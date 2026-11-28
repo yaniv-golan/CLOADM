@@ -42,7 +42,9 @@ const machine = (roms = true) => {
   check('the known-good CRCs are MAME\'s ROM_START(d64plus)',
     p.roms.find((s) => s.id === 'basic').crcs[0] === '60A4634C' && p.roms.find((s) => s.id === 'basic64').crcs[0] === '17893A42'
     && p.roms.find((s) => s.id === 'chargen').crcs[0] === '514F1450' && p.roms.find((s) => s.id === 'prom').crcs[0] === '92B6728D');
-  check('it offers no options the Dragon 64 does not', JSON.stringify(Object.keys(p.options)) === JSON.stringify(['cpu', 'ram']));
+  // Every option it has is the Dragon 64's too: cpu, ram and, since its Pak lockstep matched to HALT, ssc.
+  check('it offers no options the Dragon 64 does not', JSON.stringify(Object.keys(p.options)) === JSON.stringify(['cpu', 'ram', 'ssc'])
+    && Object.keys(p.options).every((k) => k in Emu.profiles.dragon64.options));
 }
 
 // ---- the two screens ----

@@ -6,7 +6,35 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+
+#### Added
+
+- **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
+  the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
+  allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
+  --ssc`) matches MAME 0.264 to HALT: identical in every register and cycle count, reaching HALT at instruction 195,913,
+  the Dragon 64's trace (the four Dragons share the SAM cartridge port's `$FF7D`/`$FF7E` decode). The masked case is
+  pinned in the gate per model (`trace <profile> ssc masked`); the interrupt case (`compare.js`) has not been run for
+  these three and is not claimed.
+
+- **The Speech/Sound Pak on the CoCo clones and the PAL CoCo 3.** The Dynacom MX-1600, LZ Color64, Codimex CD-6809,
+  Prológica CP-400 and CoCo 3 (PAL) now offer the Pak in the cartridge port's board menu, as the CoCos and the
+  Dragon 64 already did. Each is offered because its Pak instruction lockstep (`run.js <model> --ssc`) matches
+  MAME 0.264 to HALT: identical in every register and cycle count. The four NTSC clones fold into the CoCo 1/2's
+  own trace (HALT at 195,913; 1,164,214 instructions compared) and the PAL CoCo 3 into the CoCo 3's (HALT at
+  213,485), the same SAM/GIME frame construction the Dragon 64's comparison documents. The MX-1600's AY sound was
+  also compared with MAME's recording, identical (187 of 187 writes, 0 LSB); the other four's, and every one of
+  the five's SP0256 comparisons, are not run. The AY and SP0256 comparisons' own set stays the CoCo 1/2, 2B, 3 and
+  the Dragon 64 (the tools' PROFILES). A regression-gate key (`trace <model> ssc masked`) pins each new model's
+  masked trace.
+
+- **The Speech/Sound Pak is offered on the Dragon 200-E and the Dragon 64 Plus.** Their `run.js <profile> --ssc` runs
+  matched MAME 0.264 instruction for instruction to HALT (Dragon 200-E: 1,156,994 compared, HALT at 195,913; Dragon 64
+  Plus: 1,145,138 compared, HALT at 195,913), and their interrupt cases matched device write for device write with
+  identical work RAM. The offer rests on the masked lockstep to HALT, and the Dragon Professional (Alpha)'s matched
+  too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
+  its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 #### Changed
 

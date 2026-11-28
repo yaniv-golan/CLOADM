@@ -2473,7 +2473,8 @@ export class Session {
   // ---------------- programs and media ----------------
   // ---------------- the Speech/Sound Pak ----------------
   // The Pak is a cartridge-port board, offered where the machine's profile has the `ssc` option: the CoCo 1/2,
-  // CoCo 2B, CoCo 3 and the Dragon 64 (each with its own `--ssc` lockstep against MAME). The PIC (TMS7040) ROM is
+  // CoCo 2B, CoCo 3, the Dragon 64, Dragon 32, Dragon 200 and Tano Dragon 64 (each with its own `--ssc` lockstep
+  // against MAME). The PIC (TMS7040) ROM is
   // the user's, like BASIC and DOS, and so is the SP0256's allophone ROM, which is optional: the Pak speaks with it,
   // and plays music only without it (the insert message and the ROM panel say which).
   get offersSsc() { return !!(this.personMachine && this.personMachine.profile.options && this.personMachine.profile.options.ssc); }
