@@ -2,7 +2,8 @@
 // RENUM's three walks must agree on the suffix. With references growing and shrinking
 // on the same line, LIST also checks the line links and the untouched remainder.
 // Then its range and room checks, each with a mutant that must fail it [OWN]: the last new number 63999 is allowed
-// (one line, and two from 63990 in steps of 5), new numbers running into a line before old are ?FC ERROR, as is a
+// (one line, and two from 63990 in steps of 5), a reference to 64000 is ?SN ERROR and one to 63999 is not, new
+// numbers running into a line before old are ?FC ERROR, as is a
 // last number past 63999 (60000 in steps of 10000: past 65535, the addition's carry), and references that grow past
 // the memory left are ?OM ERROR (which leaves the program half renumbered: open, docs/clean-room-basic.md section 10).
 // And the records renum (bb2), renum-errors and renum-wrap (bb15), replayed whole: ours identical to the original's
@@ -46,6 +47,8 @@ const CHECKS = [
   ['RENUM 63999 on one line: its last number 63999 is allowed', ['1 REM A'], 'RENUM 63999', ['OK', 'LIST', '63999 REM A', 'OK']],
   ['RENUM 63990,0,5 on two lines: 63990 and 63995', ['1 REM A', '2 REM B'], 'RENUM 63990,0,5', ['OK', 'LIST', '63990 REM A', '63995 REM B', 'OK']],
   ['RENUM 10,20 with line 10 kept: the new 10 runs into it, ?FC ERROR', ['10 REM A', '20 REM B', '30 REM C'], 'RENUM 10,20', ['?FC ERROR', 'OK', 'LIST', '10 REM A', '20 REM B', '30 REM C', 'OK']],
+  ['a reference to 64000 is ?SN ERROR, the program unchanged', ['5 GOTO 64000', '10 REM END'], 'RENUM', ['?SN ERROR', 'OK', 'LIST', '5 GOTO 64000', '10 REM END', 'OK']],
+  ['a reference to 63999 is renumbered as any other (no such line: left as it is)', ['5 GOTO 63999', '10 REM END'], 'RENUM', ['OK', 'LIST', '10 GOTO 63999', '20 REM END', 'OK']],
   ['RENUM 60000,0,10000 on two lines: 70000, ?FC ERROR', ['1 REM A', '2 REM B'], 'RENUM 60000,0,10000', ['?FC ERROR', 'OK', 'LIST', '1 REM A', '2 REM B', 'OK']],
 ];
 const OM = ['1 ON A GOTO ' + refs, '2 REM', 'CLEAR 24850'];
@@ -64,7 +67,9 @@ for (const [what, from, to, fails] of [
   ['RNCOUNT counts by 2', 'RNCOUNT LEAY    1,Y', 'RNCOUNT LEAY    2,Y', (r) => JSON.stringify(after(r, CHECKS[1][1], CHECKS[1][2])) !== JSON.stringify(CHECKS[1][3])],
   ['63999 itself refused (BLO)', '        BLS     RNB0', '        BLO     RNB0', (r) => JSON.stringify(after(r, CHECKS[0][1], CHECKS[0][2])) !== JSON.stringify(CHECKS[0][3])],
   ['a line before old equal to new allowed (BHI)', '        BHS     RNFC\n        BRA     RNW3', '        BHI     RNFC\n        BRA     RNW3', (r) => JSON.stringify(after(r, CHECKS[2][1], CHECKS[2][2])) !== JSON.stringify(CHECKS[2][3])],
-  ['the addition\'s carry ignored', '        BCS     RNFC', '        BRN     RNFC', (r) => JSON.stringify(after(r, CHECKS[3][1], CHECKS[3][2])) !== JSON.stringify(CHECKS[3][3])],
+  ['the addition\'s carry ignored', '        BCS     RNFC', '        BRN     RNFC', (r) => JSON.stringify(after(r, CHECKS[5][1], CHECKS[5][2])) !== JSON.stringify(CHECKS[5][3])],
+  ['64000 taken as a reference (6400)', '        CMPD    #6399           ; renum-wrap', '        CMPD    #6400           ; renum-wrap', (r) => JSON.stringify(after(r, CHECKS[3][1], CHECKS[3][2])) !== JSON.stringify(CHECKS[3][3])],
+  ['63999 refused as a reference (6398)', '        CMPD    #6399           ; renum-wrap', '        CMPD    #6398           ; renum-wrap', (r) => JSON.stringify(after(r, CHECKS[4][1], CHECKS[4][2])) !== JSON.stringify(CHECKS[4][3])],
   ['no room check as references grow', '        JSR     ROOMCK', '        NOP\n        NOP\n        NOP', (r) => !omOk(r)],
 ]) {
   assert.ok(fails(mutant(from, to)), `mutant "${what}" must fail its check`); n++;

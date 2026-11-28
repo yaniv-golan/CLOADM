@@ -12,7 +12,8 @@
 // empty line under its first copy; EDIT of a missing line and EDIT with no number are ?UL ERROR; EDIT in a program
 // shows both copies and comes back with no OK. Mutants of each rule must not be identical. Then the line EDIT edits
 // after output mid-row holds no carriage return, and our own rules [OWN]: S moves the cursor on to the n-th c after
-// the cursor, control keys in C and insertion do nothing, : is no digit of a count, LEFT at the text's start and C at
+// the cursor, control keys in C and insertion do nothing, : is no digit of a count, EDIT's copies go to the screen
+// after a POKE 111,254, LEFT at the text's start and C at
 // the line's end do nothing, insertion stops when the line is full, and LIST is as before once EDIT has spelt a line
 // out.
 const fs = require('fs'), path = require('path');
@@ -115,6 +116,10 @@ const ownCases = [
     '#timeout 20\n10 PRINT "ABC"\n#nowait\nEDIT 10\n#type 2:D\\n\nLIST\n',
     (t) => t.includes('LIST|10 RINT "ABC"|OK'),
     ['        CMPA    #9\n', '        CMPA    #10\n']],
+  ['after POKE 111,254 EDIT shows both copies on the screen',
+    '#timeout 20\n#printer-ready\n10 PRINT "A"\n#nowait\nPOKE 111,254:EDIT 10\n#type \\n\nLIST\n',
+    (t) => t.includes('POKE 111,254:EDIT 10|10 PRINT "A"|10 PRINT "A"|LIST|10 PRINT "A"|OK'),
+    ['        CLR     <DEVNUM         ; the copies', '        TST     <DEVNUM         ; the copies']],
   ['C at the line\'s end changes nothing',
     '#timeout 20\n10 PRINT 7\n#nowait\nEDIT 10\n#type 99 3CZZZ\\n\nLIST\nPRINT 1\n',
     (t) => t.includes('LIST|10 PRINT 7|OK|PRINT 1| 1|OK'),

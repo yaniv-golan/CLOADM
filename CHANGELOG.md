@@ -260,13 +260,14 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
   the line, or the program's next lines, is not run.
   A negative number to a whole power of 32768 or more takes its sign from that power's parity, as on the original
   (bb14b): `(-1)^32769` is negative, where ours gave a positive result. No bytes added.
-  Printing a number of one digit is no longer faster than on the original (bb14): `PRINT` waits a little after it,
-  and bb13b `cas-echo-5` now matches the original. 11 bytes (16,277; 81 bytes free).
+  Printing a number of one digit is no longer faster than on the original (bb14): `PRINT` waits a little after it
+  (bb13b `cas-echo-5`, 2% faster before, is now 2.8% slower). 11 bytes (16,277; 81 bytes free).
   The printer takes each byte as long as on the original (bb14): `PRINT #-2` of 300 bytes counts the original's 6
   fields, and bb13a's `TIMER` after a `PRINT #-2` its 1. 5 bytes (16,282; 76 bytes free). `LLIST` takes as long
   as on the original too, a little longer at the end of each line (bb14 time-printer is identical): 11 bytes
   (16,293; 65 bytes free).
-  `RENUM` refuses a line reference of 64000 or more with `?SN ERROR`, leaving the program as it was, and a step that
+  `RENUM` refuses a line reference of 64000 or more with `?SN ERROR` (references before it in the program are already
+  renumbered then, an open fault), and a step that
   takes the last line past 65535 with `?FC ERROR`, both as on the original (bb15). 3 bytes (16,301; 57 bytes free).
   `PRINT USING` with a format of 128 characters or more prints its field where the original's does (bb14): ours read
   such a format before its start from the 128th character on, putting the digit in the wrong place and then giving
@@ -277,7 +278,7 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
   character out and SHIFT with the up arrow goes back to the commands; `EDIT 10X` is `?SN ERROR`, and a line of 32
   characters leaves an empty line under its first copy. All ten `EDIT` records are identical on ours
   (`tests/basic-edit.test.js`). 132 bytes (16,351; 7 bytes free). After `PRINT "XY";` the line follows XY on its
-  row, as on the original (bb15); all sixteen `EDIT` records are identical.
+  row, as on the original (bb15); all sixteen `EDIT` records are identical. 7 bytes (16,303; 55 bytes free).
 
 #### Changed
 

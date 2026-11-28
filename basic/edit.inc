@@ -18,6 +18,7 @@
 * in EDTAB and called (B its count, X the cursor); it returns to take the next one, or leaves EDIT (ENTER, E, Q).
 EDIT    JSR     <ZLINGET        ; (0 with no number)
         JSR     ENDCHK
+        CLR     <DEVNUM         ; the copies on the screen, after a POKE 111,254 too [OWN]
 EDIT1   JSR     FNDLIN
         LBCC    ULERR
         LDD     #LINBUF
