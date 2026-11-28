@@ -348,9 +348,11 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 //   NTSC 14,934-cycle frame -> 48 frames -> 48 x 14,934 - 708,037 = 8,795 trailing cycles = 2,931 instructions
 //         (198,844 - 195,913), which is the CoCo's key and the four NTSC clones'.
 // So a model's key is another model's exactly when its frame is the same length, which is why the CoCo and the
-// clones share one hash and the PAL machines share the other. The trace TO HALT is identical on every model: same
+// clones share one hash and the PAL Dragons share the other. The trace TO HALT is identical on every model: same
 // hash (7b896afc), 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change that
-// moves one model's run is visible in its own key rather than averaged away.
+// moves one model's run is visible in its own key rather than averaged away. The PAL CoCo 3 is apart from all of
+// these: it runs the CoCo 3's GIME trace (HALT at 213,485, not the SAM models' 195,913), so its key is its own,
+// and its compared count (214,081 against the CoCo 3's 217,083) is again the frame boundary - the PAL field's.
 //
 // What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so removing the
 // `ssc` option from js/machines/profiles.js leaves both Dragon keys green (measured). The gate for the offer is
