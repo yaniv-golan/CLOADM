@@ -357,6 +357,17 @@ PYTAB   FCB     'O'
         FCB     0
         FDB     PYLN
 
+* FLOG's final additions (placed here to keep the published table and the other entry
+* addresses fixed). At exponent 1, [BB bb10, bb13c] captures cancellation at one's
+* place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+LOGADD  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
+        RTS
+* Keyboard bit masks. The eight bytes here balance the tokenizer below the fixed vector table.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"
@@ -369,8 +380,6 @@ PYTAB   FCB     'O'
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
-* Keyboard bit masks. The eight bytes here balance the tokenizer below the fixed vector table.
-BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
         INCLUDE "cassette.inc"
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
@@ -378,15 +387,6 @@ BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
         INCLUDE "tokens.inc"
-* FLOG's final additions (placed here to keep the published table and the other entry
-* addresses fixed). At exponent 1, [BB bb10, bb13c] captures cancellation at one's
-* place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
-        RTS
-LOGADD  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
-        RTS
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]

@@ -76,12 +76,11 @@ GSERR   JMP     <ZERROR
 * GARBAG: the garbage collector. Every string in use (the variables', the arrays', the temporaries') is moved up
 * to the top of the string space, the highest first, so the free space below them is all in one piece.
 GARBAG  PSHS    D,X,Y,U
-        LDD     <MEMTOP
-        STD     <GCTOP          ; where the strings kept so far begin
-        STD     <GCLIM          ; strings below this are still to do
-GC1     CLRA
-        CLRB
-        STD     <GCBEST
+        LDU     <MEMTOP         ; U is the destination end, moving down as strings are packed
+        STU     <GCTOP
+        STU     <GCLIM
+GC1     LDX     #0
+        STX     <GCBEST
         LDD     <FRETOP
         STD     <GCADR
         LDX     #TMPDSC         ; the temporaries
@@ -90,7 +89,7 @@ GC2     CMPX    <TEMPPT
         BSR     GCCHK
         LEAX    5,X
         BRA     GC2
-GC3     LDX     <VARTAB         ; the simple variables
+GC3     LDX     <VARTAB
 GC4     CMPX    <ARYTAB
         BHS     GC6
         TST     1,X
@@ -100,7 +99,7 @@ GC4     CMPX    <ARYTAB
         LEAX    -2,X
 GC5     LEAX    7,X
         BRA     GC4
-GC6     LDX     <ARYTAB         ; the arrays of strings
+GC6     LDX     <ARYTAB
 GC7     CMPX    <ARYEND
         BHS     GC10
         LDD     2,X
@@ -112,44 +111,33 @@ GC7     CMPX    <ARYEND
         ASLB
         ADDB    #5
         ADCA    #0
-        LEAU    D,X             ; the first element
-        PSHS    X
-GC8     PSHS    Y               ; the elements up to the array's end
-        CMPU    ,S++
+        LEAX    D,X
+        PSHS    Y               ; each candidate is already in X for GCCHK
+GC8     CMPX    ,S
         BHS     GC8A
-        TFR     U,X
         BSR     GCCHK
-        LEAU    5,U
+        LEAX    5,X
         BRA     GC8
-GC8A    PULS    X
+GC8A    LEAS    2,S
 GC9     TFR     Y,X
         BRA     GC7
-* move the highest string found up under the ones kept
 GC10    LDX     <GCBEST
         BEQ     GC12
-        LDD     2,X
-        STD     <GCLIM
-        LDB     ,X
+        LDY     2,X
+        STY     <GCLIM          ; the next search stops at the old start
         CLRA
-        PSHS    D
-        LDD     <GCTOP
-        SUBD    ,S
-        STD     <GCTOP
-        LDU     2,X             ; copied from the end down (it only moves up)
-        PULS    D
-        LEAU    D,U
-        LDY     <GCTOP
-        LEAY    D,Y
-GC11    LDA     ,-U
-        STA     ,-Y
+        LDB     ,X              ; GCCHK selected a nonempty string
+        LEAY    D,Y             ; source and destination both run backwards, including overlap
+GC11    LDA     ,-Y
+        STA     ,-U
         DECB
         BNE     GC11
-        LDD     <GCTOP
-        STD     2,X
-        LBRA    GC1
-GC12    LDD     <GCTOP
-        STD     <FRETOP
+        STU     2,X
+        STU     <GCTOP
+        BRA     GC1
+GC12    STU     <FRETOP
         PULS    D,X,Y,U,PC
+
 * GCCHK: the descriptor at X is the best so far if its string is in the string space, below GCLIM, and higher
 * than the best found
 GCCHK   TST     ,X
