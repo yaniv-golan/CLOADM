@@ -259,7 +259,8 @@ const runRamp = (opts, set) => {
   const left = runRamp({ left: true }, (i) => { i.setTouchPort(1); i.touchDpad(-1, 0); });
   check('the left port\'s D-pad, read through the mux: the ramp stops at once (0 < 1)', left.stop === 1 && left.reads === 2, `stop ${left.stop} reads ${left.reads}`);
   const sound = runRamp({ soundOn: true });
-  check('the same ramp with the sound on (the mux on the speaker) counts nothing', sound.stop === 33 && sound.reads === 0, `stop ${sound.stop} reads ${sound.reads}`);
+  // (the sound enable, PIA1 CB2, is the counter's heuristic only: the comparator answers either way, and the stop is the same)
+  check('the same ramp with the sound enabled (PIA1 CB2 high) counts nothing', sound.stop === 33 && sound.reads === 0, `stop ${sound.stop} reads ${sound.reads}`);
   // the keyboard scan alone: fire-scan.asm reads PIA0 A again and again without moving the DAC
   const scan = runFire('dragon64', null);
   check('a keyboard scan alone is not a joystick read (at most the first read, from no DAC seen yet)', scan.m.joyProbe.reads <= 1, `${scan.m.joyProbe.reads}`);

@@ -23642,6 +23642,16 @@ async function mobileChecks(browser, base, check) {
       });
       check(`${L}, 2048 on Arrows: exactly one visible BREAK (the strip's); every pad key 44 px and more, the round button 96 and more, none over the strip`,
         pk.breaks.join() === 'tkBreak' && !pk.small.length && pk.fire[0] >= 96 && pk.fire[1] >= 96 && !pk.overStrip.length, JSON.stringify(pk));
+      // the D-pad's four arm buttons (for assistive technology and pointers; touch uses the whole 8-way surface): on the
+      // short screen, where the pad is tight (104 px), at least WCAG 2.5.8's 24x24; where it is not (393x659 with 2048,
+      // which offers no Joystick and so keeps no settings row), at least 2.5.5's 44x44
+      if (w === 320 || w === 393) {
+        const arms = await page.evaluate(() => ({ tight: document.getElementById('touchPad').classList.contains('tight'),
+          sizes: [...document.querySelectorAll('#touchDpad .padarm')].map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; }) }));
+        const min = w === 320 ? 24 : 44;
+        check(`${L}, 2048 on Arrows: the pad ${w === 320 ? 'tight' : 'not tight'}, each D-pad arm button at least ${min}x${min} px`,
+          arms.tight === (w === 320) && arms.sizes.length === 4 && arms.sizes.every(([aw, ah]) => aw >= min && ah >= min), JSON.stringify(arms));
+      }
       if (w === 375) {
         await tap(page, '#tkBreak');
         check(`${L}, 2048: the strip's BREAK goes back to the welcome menu`, await until(page, () => window.emu.session.welcomeRunning, null, 15000));

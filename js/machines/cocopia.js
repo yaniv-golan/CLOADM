@@ -71,10 +71,12 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
     }
   };
   // How often the program has read the joystick comparator (the page's "This program reads the joystick." hint,
-  // js/ui/touch-keys.js): a read of PIA0's row port with the sound off (PIA1 CB2 low, so the mux is on the sticks, not
-  // the speaker) and the DAC moved since the previous read -- what a joystick routine does, stepping the DAC towards the
-  // pot and reading PA7 after each step. A keyboard scan leaves the DAC alone, and a program playing the DAC has the
-  // sound on. Only counted: nothing the machine does depends on it, and it is not machine state (no snapshot holds it).
+  // js/ui/touch-keys.js): a read of PIA0's row port with the sound disabled (PIA1 CB2 low) and the DAC moved since the
+  // previous read -- what a joystick routine does, stepping the DAC towards the pot and reading PA7 after each step. A
+  // keyboard scan leaves the DAC alone, and a program playing the DAC enables the sound. (The sound enable is only a
+  // heuristic: which pot the comparator sees is the analogue mux, PIA0 CA2 and CB2, and the comparator itself never
+  // looks at the sound enable; a joystick read with the sound on is simply not counted, so the hint fails safe.)
+  // Only counted: nothing the machine does depends on it, and it is not machine state (no snapshot holds it).
   const probe = m.joyProbe = { reads: 0, dac: -1 };
   p0.a.input = () => {
     const dacNow = p1.a.outValue() >> 2;

@@ -897,7 +897,7 @@ stick and FIRE held at once, ABC's one keypress, the pad's ENTER on the matrix, 
 a reload, a mocked gamepad standing the joystick down with its toast, the mouse-as-right-joystick yielding to the
 stick, the welcome menu ignoring taps under the joystick, and no part of the panel over `#screen`. The `gameControls` group
 checks the phone's game controls through the page with real touches: the switch's words and
-its group name; the D-pad's arm names and targets (52 px), sliding from one direction to the next without lifting
+its group name; the D-pad's arm names and targets (52 px where the pad is not tight; see the note on short screens below), sliding from one direction to the next without lifting
 (the arrow keys held in Arrows, a full push in Joystick, both ports), the round button (SPACE in Arrows; FIRE in
 Joystick, 112 px, its orange measured against its word at 9.9:1 or more), Arrows and Joystick equally tall upright with
 the screen at the page's width (377 px at 393x659), a pressed arm lighter and FIRE darker, both sunk, FIRE's orange
@@ -908,6 +908,32 @@ in the right one, `navigator.vibrate(10)` on each change of direction and on FIR
 with the Input tab's setting off (which a settings export carries), and "This program reads the joystick." for a
 program of our own that ramps the DAC and reads PA7 (and not for one that never does), never switching by itself,
 once per program. Not verified automatically: a real phone's vibration and the feel of the D-pad under a thumb.
+
+On short upright screens (the panel's .tight state: where the screen would otherwise lose the page's width, such as
+460 and 548 px of height, and 659 px when Joystick is offered and its settings row is kept) the D-pad is 104 px: touch
+uses the whole 8-way surface, and its four arm buttons, for assistive technology and pointers, are about 35 px, which
+meets WCAG 2.5.8 (24 px minimum) but not the 44 px 2.5.5 target that the panel meets elsewhere. The `mobile` group
+checks both sides: at 320x460 (tight) each arm is at least 24x24, at 393x659 with 2048 (not tight) at least 44x44.
+
+The mutants that turned these checks red, to replay (each a one-line change, the suite run, the change undone):
+
+| Mutant | Where | Fails |
+|---|---|---|
+| The read counter counts with the sound enabled (drop `!p1.b.c2() &&`) | `js/machines/cocopia.js` | `tests/touch-joystick.test.js` |
+| The read counter counts every read (drop `&& dacNow !== probe.dac`) | `js/machines/cocopia.js` | `tests/touch-joystick.test.js` |
+| FIRE always on joystick 0 (`this.m.fire[0]` in `touchFire`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| A port change keeps the old port held (no release in `setTouchPort`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| A Hi-Res interface does not take its port (`touchJoystickPorts` returns `[0, 1]`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| The D-pad pushes partway (`stickAxis(x / 2)` in `touchDpad`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| No vibration (`navigator.vibrate(0)`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Joystick offered for 2048 and LIZA (`offer` tests `thumb`, not `joystick === false`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| The joystick hint switches by itself (`setMode('joystick')` after its toast) | `js/ui/touch-keys.js` | `--only gameControls` |
+| FIRE in BREAK's red (`#B3261E`) | `play/index.html` | `--only gameControls` |
+| No Hi-Res toast (its `page.toast` removed) | `js/ui/touch-keys.js` | `--only gameControls` |
+| The D-pad cannot slide (its `pointermove` does not call `dpadAt`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Joystick taller than Arrows (`.joyrow`'s row `auto`, not `44px`) | `play/index.html` | `--only gameControls` |
+| The joystick hint every time (its `seen.includes(id)` check removed) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Tight arms at 20 px (the tight D-pad `60px`, not `104px`) | `play/index.html` | `--only mobile` |
 
 Not verified automatically: a real gamepad and a real mouse (the browser check drives a mocked
 `navigator.getGamepads`; the Rat is driven in Node), and the feel of the touch keyboard and the touch stick on a
