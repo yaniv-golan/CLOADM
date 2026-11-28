@@ -649,6 +649,10 @@ const REQUIRED = require.main !== module;
     // chat (never the chat machine's: current() refuses it) or replay in a Session of their own; open, play and skip
     // start LIZA afresh on a postcard's model, as openSharedProgram does a program, for an arrival from a link
     'postcards',
+    // type-ins (js/typein-share.js): play and skip type a shared program into the machine openSharedProgram opened for
+    // an arrival from a link (the person's, never the chat's: step stops when it is no longer personMachine); pending
+    // only reads the arrival
+    'typeIns',
     // the BASIC program as a tape (Share's program mode, the command box): basicProgramBytes and programTape read the
     // SHOWN machine's program (readByte) and its ROMs for the guard; programTapeDefault reads the last loaded name. None
     // changes a machine
