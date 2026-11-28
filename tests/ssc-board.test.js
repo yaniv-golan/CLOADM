@@ -132,6 +132,13 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
       .filter((k) => !INT3_RUN.some((x) => x.key === k));
     check('every recorded `ssc int3` key names a model in INT3_RUN (no stray interrupt key)',
       int3Stray.length === 0, int3Stray.join(', '));
+    // And every id either list names is a model that offers the Pak: a typo'd or stale id (one whose model
+    // was never enabled, or was renamed away) would otherwise pass silently - it is in neither the offered
+    // set nor the recorded keys, so no other check here names it.
+    const offeredSet = new Set(offered);
+    const unknownIds = [...INT3_RUN, ...INT3_NOT_RUN].filter((x) => !offeredSet.has(x.id)).map((x) => x.id);
+    check('every INT3_RUN and INT3_NOT_RUN id is a model that offers the Pak',
+      unknownIds.length === 0, unknownIds.join(', '));
   }
 }
 

@@ -89,6 +89,6 @@ const INT3_RUN = [
 // Models offered the Pak whose interrupt case (compare.js) has NOT been run, each with the reason. They are not in
 // the gate: their masked key is what their offer rests on.
 const INT3_NOT_RUN = [
-  { id: 'coco3p', why: 'run: MAME differs at $0405, the sound-activity bit (MAME DF, ours FF), as on the CoCo 3; device writes identical. Measured 2026-11-28: ours reached HALT after 25,078 instructions (the GIME path at the PAL frame rate); MAME: HALT reached, 107 device writes' },
+  { id: 'coco3p', why: 'Run, differs at $0405 (MAME DF, ours FF), as coco3; not claimed' },
 ];
 module.exports = { runInt3, INT3_RUN, INT3_NOT_RUN };
