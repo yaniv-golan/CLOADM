@@ -367,8 +367,8 @@ These are hard rules for everyone who works on this ROM.
 * **`LIST` and `LLIST` end the line** [BB bb13c stmt-list-end]: on the original `LIST:PRINT 1` prints no 1 and a
   program's `10 LIST:PRINT 2` runs neither 2 nor line 20 after it; `LLIST` the same (its printer bytes the listing
   alone). Ours' `LIST` now ends through `READY`, as its BREAK did (`LLIST` with it, `READY` ending the printer's
-  output): 1 byte fewer. Still open from bb13a `stmt-printer`: `TIMER=0:PRINT #-2,"0123456789":PRINT TIMER` counts 1
-  field on the original and 0 on ours (a printer's byte takes longer there; one record, phase-dependent).
+  output): 1 byte fewer. bb13a `stmt-printer`'s `TIMER=0:PRINT #-2,"0123456789":PRINT TIMER`, 1 field on the
+  original and 0 on ours, is the original's now ("The printer's speed" below).
 * **`EDIT`'s full set** [BB bb11 `stmt-edit2`, `stmt-edit3`; bb12 `stmt-edit4` to `stmt-edit4e`; bb13c `stmt-edit5`]:
   I, nC, nS c, nK c, A, E and Q, LEFT and SHIFT with the up arrow in insertion, `?SN ERROR` for anything after the
   number, and the empty line under the first copy of a line of 32 characters (the first copy is now printed from the
@@ -391,6 +391,10 @@ These are hard rules for everyone who works on this ROM.
   bytes). `FOUT` itself is not changed, so `STR$` keeps the wait its records sized (`FOIDLY`). bb13b `cas-echo-5`
   is identical now. 11 bytes, and `E10INC`, `E10DEC` and `E10ADJ` go back to `fpconv.inc` above `$A000`, so that
   the code below the published call table still ends there: 16,277, 81 free.
+* **The printer's speed** [BB bb14 time-printer]: 300 bytes through `PRINT #-2` (ten lines of 29 letters and a
+  carriage return) take 6 fields on the original, 4 on ours, the empty loop 1 on both: a byte about 120 cycles
+  slower there. `PRTOUT` now waits 122 cycles after each byte (`LDB #24`, `DECB`, `BNE`): 6 fields, and bb13a
+  `stmt-printer` is identical. 5 bytes (above `$A000`): 16,282, 76 free.
 * **Running it:** `m.setRoms({ basic: rom, basic64: null })` on a `dragon64` machine (Node), or
   `node tools/build-basic.js --out /tmp/d64_1.rom` then `node cli/cloadm.js --roms /tmp/d64_1.rom --type 'PRINT 2+2\n' --screen`.
 

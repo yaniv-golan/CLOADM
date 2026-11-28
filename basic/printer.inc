@@ -61,7 +61,10 @@ PRO1    LDB     2,X             ; (PIA1B)
         CMPA    #13
         BNE     PRO2
         CLR     PCOL
-PRO2    PULS    B,X,PC
+PRO2    LDB     #24             ; a wait of 122 cycles a byte, so that the printer's bytes are no faster than the
+PRO3    DECB                    ; original's [BB bb14 time-printer: 300 bytes through PRINT #-2 take 6 fields
+        BNE     PRO3            ; there, 4 here without it]
+        PULS    B,X,PC
 
 * PEEK(address) (misc.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md section 3)
 PEEK    JSR     GETADR
