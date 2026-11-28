@@ -47,6 +47,11 @@ const changes = [
   ['saved scanline phase',core,"'line','phase'","'line'"],
   ['saved palette byte',core,"'control','paletteByte'","'control'"],
   ['mode 1 overflow',sprite,'simple ? 4 : 8','simple ? 5 : 8'],
+  ['mode 1 zoomed transparent second dot',sprite,'zoom === 2 && (i & 1) ? SHOW : HIT','zoom === 2 && (i & 1) ? HIT : HIT'],
+  ['full sprite line index',sprite,'Math.min(index,31)','index'],
+  ['LMCM terminal row',engine,'!(last && code === LMCM)','!(last && (code === LMCM && false))'],
+  ['SRCH MXD bank',engine,'c.xRead,c.sy,c.destExtra) === c.colour','c.xRead,c.sy,c.sourceExtra) === c.colour'],
+  ['YMMM ignores NX',engine,'const sharedX = code === YMMM;','const sharedX = false;'],
   ['mode 2 overflow',sprite,'simple ? 4 : 8','simple ? 4 : 9'],
   ['collision',sprite,'if (flags & HIT) v.s[0] |= 32','if (false) v.s[0] |= 32'],
   ['early clock',sprite,'colour & 128 ? 32 : 0','colour & 128 ? 31 : 0'],
@@ -81,7 +86,7 @@ const changes = [
   ['in-flight snapshot',core,"'command','credit'","'credit'"],
 ];
 
-const run = () => spawnSync(process.execPath,['tests/v9958.test.js'],{cwd:work,encoding:'utf8',timeout:20000});
+const run = () => spawnSync(process.execPath,['tests/v9958.test.js'],{cwd:work,encoding:'utf8',timeout:60000});
 try {
   const files = ['js/package.json','js/util.js','js/video/frame.js','tests/v9958.test.js',
     ...[core,video,sprite,engine].map(n => 'js/chips/'+n+'.js')];
@@ -91,16 +96,22 @@ try {
   }
   const base = run();
   if (base.status !== 0 || !base.stdout.includes('all V9958 checks passed')) throw Error('original failed: '+base.stderr);
-  let killed = 0;
+  let killed = 0; const bad = [];
   for (const [name,unit,before,after] of changes) {
     const p = path.join(work,'js/chips',unit+'.js'), src = fs.readFileSync(p,'utf8');
     if (!src.includes(before)) throw Error('missing mutation site: '+name);
     fs.writeFileSync(p,src.replace(before,after));
     const r = run(), caught = r.status === 1 && /AssertionError/.test(r.stderr);
     fs.writeFileSync(p,src);
-    console.log((caught ? 'killed' : 'SURVIVED/ERROR')+'  '+name);
-    if (caught) killed++; else if (r.stderr) console.error(r.stderr.slice(0,350));
+    // A killed-by-timeout result is not a killed mutant: report it as such, separately.
+    const timedOut = !caught && (r.signal === 'SIGTERM' || r.error?.code === 'ETIMEDOUT');
+    console.log((caught ? 'killed' : timedOut ? 'TIMED OUT' : 'SURVIVED/ERROR')+'  '+name);
+    if (caught) killed++; else {
+      bad.push(name+(timedOut ? ' (timeout)' : ''));
+      if (r.stderr) console.error(r.stderr.slice(0,350));
+    }
   }
   console.log(killed+'/'+changes.length+' mutants killed');
+  if (bad.length) console.log('not killed: '+bad.join(', '));
   if (killed !== changes.length) process.exitCode = 1;
 } finally { fs.rmSync(work,{recursive:true,force:true}); }

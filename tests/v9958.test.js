@@ -59,6 +59,32 @@ function sprites(V9958) {
   v.step(line); assert.equal(pixel(v,16,27),white,'colour changes on second sprite row');
   const split = fixture('G5',0x80,[[0,0x09]]);
   assert.deepEqual([pixel(split,16),pixel(split,17)],[red,black]);
+  // MAME 0.264 v9938.cpp `sprite_mode1`: a transparent (colour 0) sprite's first dot of a
+  // magnified pair carries only the hit marker (0x40), but its second dot carries only the
+  // visible bit (0x80) — `col[x+1] |= 0x80`. So over a lit background the pair leaves the
+  // background's first output column alone and blanks the second: at R#18 adjust 0, cell 8
+  // is output pixels 32/33 and cell 9 is 34/35, and background tile 0 is drawn white.
+  const zoomed = new V9958();
+  reg(zoomed,0,0); reg(zoomed,1,64|1); reg(zoomed,8,0);
+  reg(zoomed,7,0xf1); reg(zoomed,16,2); zoomed.write(2,0x70); zoomed.write(2,0);
+  reg(zoomed,2,8); reg(zoomed,4,16); reg(zoomed,10,0);
+  reg(zoomed,5,0x27); reg(zoomed,6,8); reg(zoomed,7,1);
+  for (let i = 0; i < 32; i++) put(zoomed,0x2000+i,0);
+  put(zoomed,0x0000,0xf2); put(zoomed,0x8000,0xff); put(zoomed,0x4000,0xff);
+  put(zoomed,0x1380,255,8,0,0); put(zoomed,0x1384,208);
+  zoomed.step(27*line);
+  assert.deepEqual([32,33,34,35].map(x => pixel(zoomed,x)),[white,white,black,black],
+    'mode 1 zoomed transparent second dot hides, first does not');
+  // MAME `sprite_mode2`: the scan loop's `if (p >= 31) break` leaves `p` at 31 without
+  // masking it, so 32 attribute entries with none in range on this line (raw Y 100, well
+  // above the line) and no terminator write S#0's low five bits as 31 and leave the
+  // collision and 5th-sprite bits clear.
+  const full = new V9958(); reg(full,0,6); reg(full,1,64); reg(full,8,0); reg(full,7,0xf1);
+  reg(full,16,2); full.write(2,0x70); full.write(2,0);
+  reg(full,5,0x27); reg(full,6,8); reg(full,7,1);
+  for (let i = 0; i < 32; i++) put(full,0x1200+i*4,100,i*8,0,2);
+  full.step(27*line);
+  assert.equal(status(full,0)&127,31,'full 32-sprite line: low five bits are 31, nothing else');
 }
 function commands(V9958, state) {
   function word(v, n, x) { reg(v,n,x); reg(v,n+1,x >> 8); }
@@ -88,6 +114,36 @@ function commands(V9958, state) {
   start(v,0x60,{sx:0,c:1,arg:2}); v.step(line); assert.equal(status(v,8),1);
   start(v,0x60,{sx:255,c:14}); v.step(line); assert.equal(status(v,2)&17,0);
   assert.equal(status(v,8),0); assert.equal(status(v,9),255);
+  // MAME `lmcm_engine` stores SY as the row of the last byte read: the rectangle's terminal
+  // row, not the row past it. Four rows from SY=0 leave R#34/35 at 3, while LMMM advances to 4.
+  const lm = new V9958(); screen(lm,'G4'); lm.step(line);
+  put(lm,0,0x10); put(lm,128,0x11); put(lm,256,0x12); put(lm,384,0x13);
+  start(lm,0xa0,{sx:0,sy:0,nx:1,ny:4});
+  // LMCM is a hand-transfer command: each S#7 read releases one byte.
+  for (let n = 0; n < 20 && (status(lm,2) & 1); n++) { status(lm,7); lm.step(line); }
+  assert.deepEqual([lm.r[34],lm.r[35]],[3,0],'LMCM keeps the terminal source row');
+  // MAME `srch_engine` looks in the bank R#45's MXD bit selects (bit 5, the destination bank).
+  // A byte only in the command expansion bank is found with MXD=1; the same colour in the
+  // plain bank is missed.
+  const found = new V9958(); screen(found,'G4'); found.step(line);
+  put(found,0,0x12); start(found,0x50,{dx:0,c:14,arg:32});
+  start(found,0x60,{sx:0,c:14,arg:32}); found.step(line);
+  assert.equal(status(found,2)&16,16,'SRCH finds the expansion bank with MXD set');
+  assert.deepEqual([status(found,8),status(found,9)],[0,254]);
+  const missed = new V9958(); screen(missed,'G4'); missed.step(line);
+  put(missed,0,14); start(missed,0x60,{sx:0,c:14,arg:32}); missed.step(line);
+  assert.equal(status(missed,2)&16,0,'SRCH ignores the plain bank when MXD is set');
+  // MAME `ymmm_engine` reads NX nowhere: it copies from DX to the row edge whatever NX says,
+  // and its source X is the destination X. Two rows from (0,0) fill the whole destination row.
+  for (const nx of [1,7]) {
+    const ymm = new V9958(); screen(ymm,'G4'); ymm.step(line);
+    put(ymm,0,0x11,0x22,0x33,0x44,0x55);
+    start(ymm,0xe0,{sx:0,sy:0,dx:0,dy:8,nx,ny:2});
+    for (let n = 0; n < 200 && (status(ymm,2) & 1); n++) ymm.step(line);
+    assert.deepEqual([0,1,2,3,4,5].map(c => get(ymm,(8<<7)+c)),[0x11,0x22,0x33,0x44,0x55,0],
+      'YMMM moves the whole row with NX='+nx);
+    assert.equal(ymm.r[42],0,'YMMM completes both rows');
+  }
   start(v,0x70,{dx:10,dy:4,nx:4,ny:2,c:15}); v.step(line);
   // (10,4),(11,5),(12,5),(13,6),(14,6)
   assert.deepEqual([517,645,646,774,775].map(a => get(v,a)),[0xf0,15,0xf0,15,0xf0]);
@@ -265,7 +321,12 @@ async function main() {
   for (const chip of [a,copy]) {
     chip.write(2,7); chip.write(1,0x87); chip.step(2*line-47); status(chip,2);
   }
-  assert.deepEqual(copy.getFrame(),a.getFrame());
+  // Compare the raw bytes: assert.deepEqual on a 253,504-element frame prints a diff of
+  // every element and takes seconds to fail, which the mutation tool's per-run timeout
+  // turned into a false "timeout" for the mutant this check exists to kill.
+  const frameBytes = chip => Buffer.from(chip.getFrame().data.buffer,
+    chip.getFrame().data.byteOffset, chip.getFrame().data.byteLength);
+  assert.equal(Buffer.compare(frameBytes(copy),frameBytes(a)),0,'restored frame');
   assert.deepEqual(copy.saveState(),a.saveState());
   sprites(V9958); commands(V9958,state);
   console.log('all V9958 checks passed');
