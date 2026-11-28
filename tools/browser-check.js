@@ -971,7 +971,7 @@ async function cartridgeChecks(browser, base, check) {
 }
 
 // The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the models whose lockstep
-// with MAME matched (the four CoCos and the four Dragons run so far), the Insert button runs OUR tone firmware as
+// with MAME matched (the three CoCos and the four Dragons run so far), the Insert button runs OUR tone firmware as
 // the PIC, and the machine's music path runs. Every ROM here is built by our own tools (tools/mame-diff/ssc/), never a real dump.
 async function sscBoardChecks(browser, base, check) {
   const { toneFirmware } = require('../tools/mame-diff/ssc/gen-roms.js');
