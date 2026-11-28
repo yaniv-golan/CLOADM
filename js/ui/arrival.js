@@ -27,6 +27,16 @@
  * Replay types the lines at about 25 characters a second, each once LIZA asks for it; a key on the machine (or Skip
  * to the end) types the rest at once. Then the card says "Your turn: type to LIZA." and goes at their first key.
  *
+ * A program file (js/file-share.js: a #z= whose payload is the program file link, byte 0 = 5; never a short link) opens
+ * a fresh machine of the sender's model on the sender's BASIC and loads the file from the link's bytes:
+ *   "Someone sent you <NAME> (a tape). It's running." (or, not started: "It's in the deck: type CLOADM.", "It's in
+ *    drive 1: type DIR.", "It's loaded at $XXXX: type EXEC.")
+ * with [Start from the beginning] (the file opened again from the link's bytes on a fresh machine) and "Got a real
+ * Dragon?" (CoCo) with the files for a real machine, made here: .CAS .WAV for a tape, .VDK .DSK for a disk, .CAS .WAV
+ * and .VDK (Dragon) or .DSK (CoCo) for a binary, .ROM for a cartridge. One that runs on Microsoft BASIC without the
+ * model's ROMs here says "This program runs on Microsoft BASIC, so it needs the <machine> ROMs." [Add ROMs…] and stays
+ * until they are added. No Send it back and no Report: it is a long link.
+ *
  * A program shared with its source (js/source-share.js: a #z= whose payload is the source link, or a short link holding
  * one) opens a fresh machine of the sender's model, puts the source in the Assembler and runs NOTHING:
  *   "Someone sent you a program with its source: <name>, N lines. It's open in the Assembler; press Run to build and
@@ -40,6 +50,7 @@ import { profiles } from '../machines/profiles.js';
 import { $ } from './page.js';
 import { POSTCARD_TEXT } from '../postcard.js';
 import { SOURCE_TEXT } from '../source-share.js';
+import { FILE_TEXT, fileArrivalText } from '../file-share.js';
 
 export const arrivalText = (machine) => `Someone sent you this ${machine}, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.`;
 export const programArrivalText = (lines, listed) => `Someone sent you a BASIC program (${lines} line${lines === 1 ? '' : 's'}).${listed ? ' It\'s listed below; type RUN to start it.' : ''}`;
@@ -53,13 +64,33 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     const a = session.arrivedFromLink;
     card.hidden = !a;
     if (!a) return;
-    const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null;
+    const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null, fl = a.file || null;
+    const flRoms = !!fl && fl.state === 'needs-roms';
     card.classList.toggle('basic', !!b);
-    card.classList.toggle('needs', needs);
+    card.classList.toggle('needs', needs || flRoms);
     card.classList.toggle('postcard', !!pc);
-    $('arrivalText').textContent = src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
+    card.classList.toggle('file', !!fl);
+    $('arrivalText').textContent = fl ? fileArrivalText(fl) : src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
       : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines)) : b ? programArrivalText(b.lines, b.listed) : arrivalText(a.machine);
-    $('arrivalMoment').hidden = !!b || !!pc || !!src;
+    $('arrivalMoment').hidden = !!b || !!pc || !!src || !!fl;
+    // a program file: Add ROMs… while it waits for them; else Start from the beginning and the files for a real machine
+    $('arrivalFileRoms').hidden = !flRoms;
+    $('arrivalFile').hidden = !fl || flRoms;
+    const exts = fl && !flRoms && fileCard ? session.fileShares.downloads(fileCard) : [];
+    const real = $('arrivalFileReal');
+    real.hidden = !exts.length;
+    $('arrivalFileRealText').textContent = exts.length ? FILE_TEXT.real(fl.family) : '';
+    for (const old of real.querySelectorAll('button')) old.remove();
+    for (const ext of exts) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = ext; btn.dataset.ext = ext;
+      btn.onclick = () => {
+        if (!fileCard) return;
+        try { const f = session.fileShares.download(fileCard, ext); page.download(f.name, f.bytes, f.type); page.toast(`Saved ${f.name}`); }
+        catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); }
+      };
+      real.append(btn);
+    }
     $('arrivalSource').hidden = !src;
     $('btnSourceRun').hidden = !src || src.state === 'mismatch';
     $('arrivalPostcard').hidden = !pc || pc.state === 'done';
@@ -224,6 +255,42 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   };
   $('btnSourceShow').onclick = () => { page.openView('#debugger'); $('asmSource').focus(); };
 
+  // ---------------- a program file ----------------
+  let fileCard = null;       // the program file that arrived (Start from the beginning opens it again from its bytes)
+  let fileOpening = false;   // (the open switches machines and ROMs, which emit 'roms' and 'machine': not a second arrival)
+  // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
+  async function doFile(card, link) {
+    fileCard = card; fileOpening = true;
+    try { await session.fileShares.open(card, link); }
+    catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return; }
+    finally { fileOpening = false; }
+    show();
+    page.focus();
+  }
+  function openFile(card, link = { kind: 'long' }) {
+    openOrAsk(programSwitch(card), () => { heldHash = null; doFile(card, link); }, relink);
+  }
+  async function takeFileLink(hash) {
+    let card;
+    try { card = await session.fileShares.read(hash); }
+    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
+    if (!card) return false;
+    heldHash = hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    openFile(card, { kind: 'long' });
+    return true;
+  }
+  // Start from the beginning: a fresh machine again, and the file loaded again from the link's bytes, started as the
+  // link did (never a power cycle of the machine as it is)
+  $('btnFileStart').onclick = () => { if (fileCard) doFile(fileCard, { kind: 'long' }); };
+  $('btnFileRoms').onclick = () => openRoms();
+  // ROMs added while a program file waits for them: it opens now
+  session.on((ev) => {
+    const a = session.arrivedFromLink;
+    if (ev !== 'roms' || fileOpening || !fileCard || !a || !a.file || a.file.state !== 'needs-roms') return;
+    if (session.machineRoms(fileCard.machine).bootable) doFile(fileCard, { kind: 'long' });
+  });
+
   $('btnArrivalRoms').onclick = () => openRoms();
   $('btnArrivalCopy').onclick = async () => {
     const text = $('arrivalListing').textContent;
@@ -244,5 +311,5 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     else if (ev === 'machine' && session.shownMachine.id !== waiting.prog.machine) waiting = null;
   });
   show();
-  return { show, openProgram, takeProgramLink, openPostcard, takePostcardLink, openSource, takeSourceLink };
+  return { show, openProgram, takeProgramLink, openPostcard, takePostcardLink, openSource, takeSourceLink, openFile, takeFileLink };
 }

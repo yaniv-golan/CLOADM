@@ -1,0 +1,264 @@
+/*
+ * "Share your program file" (the Share screen's More ways to share, js/ui/share.js; the arrival card, js/ui/arrival.js):
+ * the tape, disk, binary or cartridge image the person loaded from their own device, shared as the file itself, in a
+ * LONG link only (js/media/snapshot.js, the program file link: byte 0 = 5). The file lives in the link's fragment,
+ * which browsers never send to a server: nothing is uploaded, and it is never sealed or put in a short link
+ * (js/media/link-crypto.js refuses kind 5).
+ *  - the sender: offered only when the machine on screen's last load came from a file on the person's device (a tape,
+ *    a disk, a binary or a cartridge image, on a Dragon or a CoCo) and that file is still in its drive or port, or
+ *    known (a tape or a binary: its bytes are kept). The link holds the file, its name and kind, the machine and its
+ *    options, the BASIC it ran on ('builtin': CLOADM's built-in firmware; 'microsoft': the machine's own ROMs, which
+ *    the recipient adds), and whether it starts when opened. A link over FILE_LINK_MAX packed is never made.
+ *  - the recipient: a fresh machine of the sender's model and options, on the same BASIC, the file loaded from the
+ *    link's bytes and started as the sender chose (or put in the deck, in drive 1, or in memory, waiting to be
+ *    typed for). Start from the beginning does that again from the link's bytes; never a bare power cycle. The files
+ *    for a real machine (.CAS, .WAV, .VDK, .DSK, .ROM) are made here from the link's bytes.
+ * Browser-free: the page hands in nothing; downloads are { name, bytes, type } for it to save.
+ */
+import { SessionError } from './errors.js';
+import { profiles } from './machines/profiles.js';
+import { detectMedia } from './media/detect.js';
+import { formats } from './media/formats.js';
+import { buildCas, casToWav } from './media/cassette.js';
+import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError } from './media/dos.js';
+import { SnapshotError, packFileLink, fileLinkTooBig, decodeFileLink, isFileLink } from './media/snapshot.js';
+import { buildUrl } from './config.js';
+import { fromBase64Url, toBase64Url } from './util.js';
+
+// what each file type is, as the person reads it
+export const FILE_KINDS = Object.freeze({ cas: 'tape', bin: 'program', vdk: 'disk', dsk: 'disk', ccc: 'cartridge', rom: 'cartridge' });
+const A_KIND = { tape: 'a tape', disk: 'a disk', program: 'a program', cartridge: 'a cartridge' };
+const hex4 = (v) => v.toString(16).toUpperCase().padStart(4, '0');
+// a size as the file line says it
+export const fileSize = (n) => (n < 1024 ? `${n} bytes` : `${(Math.round(n / 102.4) / 10).toString()} KB`);
+
+export const FILE_TEXT = Object.freeze({
+  entry: 'Share your program file…',
+  title: 'Share your program file',
+  rights: 'Only share programs you have the right to share: your own, or ones whose author lets them be passed on.',
+  rightsCartridge: 'Only share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial cartridge.',
+  autorun: 'Start it when the link opens',
+  copy: 'Copy program link',
+  line: (name, kind, size, machine) => `${name} · ${kind} · ${size} · ${machine}`,
+  note: (n) => `The file goes inside the link. Nothing is uploaded: this is a long link (${n} characters), and that's the only kind for files.`,
+  tooBig: (n) => `This file makes a link of ${n} characters, too long for most posts. Share the file itself instead.`,
+  running: (name, kind) => `Someone sent you ${name} (${A_KIND[kind]}). It's running.`,
+  tape: (name) => `Someone sent you ${name} (a tape). It's in the deck: type CLOADM.`,
+  disk: (name) => `Someone sent you ${name} (a disk). It's in drive 1: type DIR.`,
+  program: (name, at) => `Someone sent you ${name} (a program). It's loaded at $${hex4(at)}: type EXEC.`,
+  needsRoms: (machine) => `This program runs on Microsoft BASIC, so it needs the ${machine} ROMs.`,
+  addRoms: 'Add ROMs…',
+  real: (family) => (family === 'coco' ? 'Got a real CoCo?' : 'Got a real Dragon?'),
+});
+// the card's text for an arrival's `file` (arrivedFromLink.file)
+export function fileArrivalText(f) {
+  if (f.state === 'needs-roms') return FILE_TEXT.needsRoms(f.machineName);
+  if (f.state === 'running') return FILE_TEXT.running(f.name, f.kind);
+  if (f.kind === 'tape') return FILE_TEXT.tape(f.name);
+  if (f.kind === 'disk') return FILE_TEXT.disk(f.name);
+  return FILE_TEXT.program(f.name, f.at);
+}
+
+// the file type of a file the person loaded, or null when it is not one a program file link holds
+export function fileTypeOf(name, bytes) {
+  const media = detectMedia(name, bytes), ext = (/\.([^.]+)$/.exec(name) || [])[1]?.toLowerCase() || '';
+  if (media.kind === 'cas' && media.family !== 'mc10' && formats.identify(name, bytes).kind === 'cas' && ext !== 'wav') return 'cas';
+  if (media.kind === 'binary') return 'bin';
+  if (media.kind === 'cart') return ext === 'ccc' ? 'ccc' : 'rom';
+  if (media.kind === 'disk') {
+    try { diskSectors(bytes, name); } catch (e) { return null; }
+    return media.diskFormat === 'vdk' ? 'vdk' : 'dsk';
+  }
+  return null;
+}
+const FAMILIES = ['dragon', 'coco'];
+
+export class FileShares {
+  constructor(session) {
+    this.s = session;
+    this.loaded = new WeakMap();   // machine -> { name, bytes, type, stored? }: the file the person last loaded on it
+  }
+
+  // ---------------- the sender ----------------
+  // A file the person loaded on m from their own device (Session.load, Drives.importImage): remembered as m's last
+  // load, for "Share your program file". One of the project's own programs, or a file of a type a link doesn't hold,
+  // clears it (the last load is then not one to share). stored: a disk's name in the Library (its drive holds that).
+  noteLoad(m, name, bytes, { ours = false, stored = null } = {}) {
+    const type = ours ? null : fileTypeOf(name, bytes);
+    if (!type) { this.loaded.delete(m); return; }
+    this.loaded.set(m, { name, bytes: bytes.slice(), type, stored });
+  }
+  // the file the machine on screen can share -> { name, bytes, type, kind, size, machineName } or null: its last load,
+  // from the person's device, on a Dragon or a CoCo, never NitrOS-9, and still in its drive or port (a disk, a
+  // cartridge) or known (a tape, a binary)
+  shareable(m = this.s.shownMachine) {
+    const rec = m && this.loaded.get(m);
+    if (!rec || !FAMILIES.includes(m.profile.lineage) || this.s.nitros9On(m) || this.s.chatMachines) return null;
+    const kind = FILE_KINDS[rec.type];
+    if (kind === 'disk' && !this.s.drives.status().drives.some((d) => d.name === rec.stored)) return null;
+    if (kind === 'cartridge' && !(m.cartPort && this.s.cartFiles.get(m.cartPort) === rec.name)) return null;
+    return { name: rec.name, bytes: rec.bytes, type: rec.type, kind, size: fileSize(rec.bytes.length), machineName: m.profile.name.replace(/^Tandy /, '') };
+  }
+  // what the link holds: { machine, config, basic, name, type, autorun, bytes }; SessionError when there is no file to share
+  card({ autorun = true } = {}, m = this.s.shownMachine) {
+    const f = this.shareable(m);
+    if (!f) throw new SessionError('There is no program file of yours on this machine to share.');
+    return { machine: m.id, config: this.s.shareConfig(m), basic: m.hasRom ? 'microsoft' : 'builtin', name: f.name, type: f.type,
+      autorun: f.kind === 'cartridge' ? true : !!autorun, bytes: f.bytes };
+  }
+  // the long link: the machine's address with the file in the fragment (#z=; nothing is uploaded) -> { url, chars,
+  // tooBig: over FILE_LINK_MAX packed, when no link is given (url '') }
+  async link(base, card) {
+    const bytes = await packFileLink(card);
+    const url = `${buildUrl(base, { machine: card.machine, config: card.config }).split('#')[0]}#z=${toBase64Url(bytes)}`;
+    const tooBig = fileLinkTooBig(bytes);
+    return { url: tooBig ? '' : url, chars: url.length, tooBig };
+  }
+
+  // ---------------- reading one ----------------
+  // the machine and its options must be ones this CLOADM has (the program link's rule, Session.checkedProgram)
+  checked(card) {
+    if (!card || !Object.hasOwn(profiles, card.machine)) throw new SessionError('This program file is for a machine this CLOADM doesn\'t have.');
+    this.s.checkedProgram({ machine: card.machine, config: card.config, text: '' });
+    return card;
+  }
+  async fromBytes(bytes) {
+    let card;
+    try { card = await decodeFileLink(bytes); }
+    catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
+    try { return this.checked(card); }
+    catch (e) { throw new SessionError(/doesn't have/.test(e.message) ? e.message : 'This link\'s program file is damaged: it was cut short or changed on the way.'); }
+  }
+  // a URL's fragment -> the program file a #z= link holds, null when it holds none
+  async read(hash) {
+    const m = /^#?z=(.*)$/.exec(hash || '');
+    if (!m) return null;
+    let bytes;
+    try { bytes = fromBase64Url(m[1]); } catch (e) { return null; }
+    return isFileLink(bytes) ? this.fromBytes(bytes) : null;
+  }
+
+  // ---------------- the recipient ----------------
+  // Would opening it need ROMs this browser doesn't have? (basic 'microsoft' and the model's BASIC ROMs not stored)
+  needsRoms(card) { return card.basic === 'microsoft' && !this.s.machineRoms(card.machine).bootable; }
+  // A program file arrives (or starts again: Start from the beginning): a fresh machine of the sender's model and options,
+  // on the sender's BASIC (the built-in firmware, or this browser's ROMs for 'microsoft'), the file loaded from the
+  // link's bytes and started as the link says. -> arrivedFromLink's `file`: { name, type, kind, family, machineName,
+  // state: 'running' | 'waiting' (in the deck, the drive or memory, typed for) | 'needs-roms', at (a waiting binary's
+  // load address) }. Without the ROMs it waits, running without them, until they are added (call it again).
+  async open(card, link = { kind: 'long' }) {
+    this.checked(card);
+    const s = this.s, id = card.machine, p = profiles[id], kind = FILE_KINDS[card.type];
+    const config = Object.keys(card.config).length ? Object.assign(s.savedConfig(id), card.config) : undefined;
+    const roms = card.basic === 'microsoft' && !this.needsRoms(card);
+    if (roms) s.stubChosen.delete(id); else s.stubChosen.add(id);
+    const m = s.switchMachine(id, config, { menu: false });
+    if (!roms && m.hasRom) s.runWithoutRoms({ menu: false });
+    const info = { name: card.name, type: card.type, kind, family: p.lineage, machineName: p.name.replace(/^Tandy /, ''), state: 'waiting', at: null };
+    const arrived = () => {
+      s.arrivedFromLink = { kind: link && link.kind === 'short' ? 'short' : 'long', id: null, machine: m.profile.name, program: null, file: info };
+      s.emit('arrival');
+      return info;
+    };
+    if (card.basic === 'microsoft' && !roms) { info.state = 'needs-roms'; return arrived(); }
+    if (m.hasRom) {
+      m.ensureBooted();
+      for (let i = 0; i < 5 * m.fps && s._bootStatusOf(m).state !== 'ok' && m.runFrame(); i++);
+    }
+    const bytes = card.bytes.slice();
+    try {
+      if (kind === 'disk') await this.openDisk(card, bytes, info, m);
+      else if (kind === 'cartridge' || card.autorun) { this.loadAs(card, bytes); info.state = 'running'; }
+      else if (kind === 'tape') s.insertTape(card.name, bytes);
+      else {
+        const d = formats.identify(card.name, bytes);
+        if (d.kind !== 'binary' || d.basic) { this.loadAs(card, bytes); info.state = 'running'; }
+        else {
+          s.inject(d.segments, null, m);
+          info.at = d.segments[0].addr;
+          // BASIC's EXEC with no address runs from the last one CLOADM or LOADM set ($9D-$9E in Color BASIC and the
+          // Dragon's: [CBU p.A1]): set it, so EXEC alone starts the program
+          if (m.hasRom && d.exec != null) { m.poke(0x9D, d.exec >> 8); m.poke(0x9E, d.exec & 0xFF); }
+        }
+      }
+    } catch (e) { throw e instanceof SessionError ? new SessionError(`${card.name} couldn't be opened here: ${e.message}`) : e; }
+    return arrived();
+  }
+  // the file loaded as a dropped one is (Session.load), on the link's BASIC: on the built-in firmware a tape goes
+  // straight into memory (the fast load), never through ROMs this browser happens to have stored for the model
+  loadAs(card, bytes) {
+    const s = this.s, fast = s.fastCas;
+    if (card.basic === 'builtin') s.fastCas = true;
+    try { s.load(card.name, bytes, { remember: false }); } finally { s.fastCas = fast; }
+  }
+  // a disk: into drive 1 (the first drive), and, when it is to start, the first machine-code file on it loaded and
+  // run (read off the disk here, as its DOS would load it: no DOS ROM is needed)
+  async openDisk(card, bytes, info, m) {
+    await this.s.drives.importImage(card.name, bytes, 0, { note: false });
+    if (!card.autorun) return;
+    let files = [];
+    try {
+      const { raw } = diskSectors(bytes, card.name);
+      files = info.family === 'coco' ? readRsDos(raw).filter((f) => f.type === 'binary') : readDragonDos(raw);
+    } catch (e) { if (!(e instanceof DosError)) throw e; }
+    for (const f of files) {
+      const d = formats.identify(`${f.name}.BIN`, f.data);
+      if (d.kind !== 'binary' || d.basic || d.exec == null) continue;
+      this.s.inject(d.segments, d.exec, m);
+      info.state = 'running';
+      return;
+    }
+  }
+
+  // ---------------- the files for a real machine ----------------
+  // the buttons the card offers for this link (its type and the model's family): ['.CAS', '.WAV'] and so on
+  downloads(card) {
+    const family = profiles[card.machine] ? profiles[card.machine].lineage : null;
+    if (!FAMILIES.includes(family)) return [];
+    const kind = FILE_KINDS[card.type];
+    if (kind === 'tape') return ['.CAS', '.WAV'];
+    if (kind === 'disk') return ['.VDK', '.DSK'];
+    if (kind === 'cartridge') return ['.ROM'];
+    return family === 'coco' ? ['.CAS', '.WAV', '.DSK'] : ['.CAS', '.WAV', '.VDK'];
+  }
+  // the program in a binary, for a tape and a disk: its bytes from the lowest address to the end of the highest
+  // segment (gaps zero), its load and start addresses, whether it is a tokenised BASIC program, and its bytes in the
+  // family's binary file format (as they are, when they already are one)
+  binary(card, family) {
+    const d = formats.identify(card.name, card.bytes);
+    if (d.kind !== 'binary') throw new SessionError(`${card.name} is not a binary this CLOADM reads.`);
+    const segs = d.segments.filter((g) => g.data.length), lo = Math.min(...segs.map((g) => g.addr)), hi = Math.max(...segs.map((g) => g.addr + g.data.length));
+    const data = new Uint8Array(hi - lo);
+    for (const g of segs) data.set(g.data, g.addr - lo);
+    const exec = d.exec != null ? d.exec : lo;
+    // (a BASIC program: DragonDOS's file is the binary header with type 1; RS-DOS's is $FF, the length, then the program)
+    const dragon = card.bytes[0] === 0x55, file = family === 'coco'
+      ? (d.basic ? Uint8Array.from([0xFF, data.length >> 8, data.length & 0xFF, ...data]) : !dragon ? card.bytes : formats.writeDecb([{ addr: lo, data }], exec))
+      : (dragon ? card.bytes : formats.writeDragonDos([{ addr: lo, data }], exec, { type: d.basic ? 1 : 2 }));
+    return { data, load: lo, exec, basic: !!d.basic, file };
+  }
+  // ext (one of downloads(card)) -> { name: the link's name with that extension, bytes, type }; made here from the
+  // link's bytes
+  download(card, ext) {
+    const family = profiles[card.machine].lineage, kind = FILE_KINDS[card.type];
+    if (!this.downloads(card).includes(ext)) throw new SessionError(`No ${ext} for this file.`);
+    const base = card.name.replace(/\.[^.]*$/, '') || 'PROGRAM', out = (bytes, type = 'application/octet-stream') => ({ name: `${base}${ext}`, bytes, type });
+    try {
+      if (kind === 'cartridge') return out(card.bytes.slice());
+      if (kind === 'disk') {
+        const { raw, tracks, heads } = diskSectors(card.bytes, card.name);
+        return out(ext === '.VDK' ? toVdk(raw, tracks, heads) : toJvc(raw, tracks, heads));
+      }
+      const tape = () => {
+        if (kind === 'tape') return card.bytes.slice();
+        const b = this.binary(card, family);
+        return buildCas([b.basic ? { name: dosName(card.name), type: 'basic', data: b.data } : { name: dosName(card.name), type: 'binary', load: b.load, exec: b.exec, data: b.data }], { family });
+      };
+      if (ext === '.CAS') return out(tape());
+      if (ext === '.WAV') return out(casToWav(tape(), { family, gaps: 'player' }), 'audio/wav');
+      const b = this.binary(card, family), name = dosName(card.name);
+      if (ext === '.VDK') return out(toVdk(dragonDosDisk([{ name, ext: b.basic ? 'BAS' : 'BIN', data: b.file }]), 40, 1));
+      return out(toJvc(rsDosDisk([{ name, ext: b.basic ? 'BAS' : 'BIN', type: b.basic ? 'basic' : 'binary', ascii: false, data: b.file }]), 35, 1));
+    } catch (e) { throw e instanceof SessionError ? e : new SessionError(`${base}${ext} couldn't be made: ${e.message}`); }
+  }
+}

@@ -87,5 +87,7 @@ export * from './media/snapshot.js';
 export * from './media/png.js';
 export * from './media/qr.js';
 export * from './media/link-crypto.js';
+export * from './media/dos.js';
+export * from './file-share.js';
 export * from './media/includes.js';
 export * from './media/basic.js';

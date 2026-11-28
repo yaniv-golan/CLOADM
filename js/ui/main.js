@@ -442,7 +442,7 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
   // a share link's moment (#z=, Share screen): opened like a dropped snapshot, once the visit has started
   // (a BASIC program's link, Share your program, is a #z= too: its payload says which, js/ui/arrival.js)
   // (and so are a LIZA postcard, js/postcard.js, and a program's source, js/source-share.js)
-  if (/^#z=/.test(location.hash)) { if (!await arrival.takeProgramLink(location.hash) && !await arrival.takePostcardLink(location.hash) && !await arrival.takeSourceLink(location.hash)) await snapshots.takeLink(location.hash); }
+  if (/^#z=/.test(location.hash)) { if (!await arrival.takeProgramLink(location.hash) && !await arrival.takePostcardLink(location.hash) && !await arrival.takeSourceLink(location.hash) && !await arrival.takeFileLink(location.hash)) await snapshots.takeLink(location.hash); }
   // a short link's moment (#l=<id>.<key>: its arrival page on s.cloadm.dev sends the visitor here): fetched, opened
   // with its key in this browser, then opened like the rest
   else if (/^#l=/.test(location.hash)) await snapshots.takeShortLink(location.hash, linkStore);

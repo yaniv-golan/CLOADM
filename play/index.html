@@ -325,6 +325,7 @@
   #arrival.basic { top: 4%; bottom: auto; }
   /* a LIZA postcard: at the top too, clear of the chat, which grows from the foot */
   #arrival.postcard { top: 4%; bottom: auto; }
+  #arrival.file { top: 4%; bottom: auto; }
   #arrival.needs { max-height: 92%; }
   #arrival [hidden] { display: none; }
   #arrival pre { margin: 8px 0; padding: 8px; max-height: 40vh; overflow: auto; background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-8);
@@ -2016,6 +2017,18 @@
     border-radius: var(--r-14, 14px); color: var(--text); background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
   #bugReport:not([open]) { display: none; }
   #bugReport::backdrop { background: rgba(0, 0, 0, .55); }
+  #fileShare { box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 16px 20px 20px; border: 1px solid var(--line-strong);
+    border-radius: var(--r-14, 14px); color: var(--text); background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+  #fileShare:not([open]) { display: none; }
+  #fileShare::backdrop { background: rgba(0, 0, 0, .55); }
+  #fileShare .filehead { display: flex; align-items: center; gap: 8px; }
+  #fileShare h2 { flex: 1; margin: 0; font-size: 20px; }
+  #fileShare p { margin: 0; }
+  #fileShareRights { color: var(--text); font-weight: 600; }   /* the rights line: full contrast, never muted */
+  #fileShareTooBig { color: var(--orange); }
+  #fileShareTooBig[hidden] { display: none; }
+  #fileShare .check { display: flex; gap: 8px; align-items: center; }
+  #fileShare .check[hidden] { display: none; }
   #bugReport h2 { margin: 0; font-size: 20px; }
   #bugReport p { margin: 0; }
   #bugText { margin: 0; overflow: auto; min-height: 120px; background: var(--panel-deep); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
@@ -2211,6 +2224,9 @@ npx serve -l 8000 .</pre>
   <details class="disc" id="shareMore">
     <summary><h2 id="moreHeading">More ways to share</h2></summary>
     <div class="col" hidden>
+      <!-- "Share your program file" (js/ui/share.js, js/file-share.js): only when the machine's last load was the person's
+           own tape, disk, binary or cartridge image, still in its drive or port or known; it opens #fileShare -->
+      <button id="btnShareFile" type="button" hidden>Share your program file…</button>
       <div class="linkset" id="longSet">
         <h3 class="sub" id="longHeading">Long link (works offline; nothing is uploaded)</h3>
         <p class="small" id="longNote">Holds the whole moment in the address; nothing is uploaded.</p>
@@ -2310,6 +2326,10 @@ npx serve -l 8000 .</pre>
             <div class="bar"><button id="btnArrivalRoms" type="button" class="primary">Add ROMs</button><button id="btnArrivalCopy" type="button">Copy the listing</button></div></div>
           <div class="bar" id="arrivalSource" hidden><button id="btnSourceRun" type="button" class="primary">Run</button><button id="btnSourceShow" type="button">Show source</button></div>
           <div class="bar" id="arrivalPostcard" hidden><button id="btnPostcardReplay" type="button" class="primary">Replay</button><button id="btnPostcardSkip" type="button">Skip to the end</button></div>
+          <!-- a program file (js/file-share.js): Add ROMs… while it waits for them; Start from the beginning; the files for a real machine -->
+          <div class="bar" id="arrivalFileRoms" hidden><button id="btnFileRoms" type="button" class="primary">Add ROMs…</button></div>
+          <div class="bar" id="arrivalFile" hidden><button id="btnFileStart" type="button">Start from the beginning</button></div>
+          <div class="bar" id="arrivalFileReal" hidden><span id="arrivalFileRealText"></span></div>
           <div class="bar" id="arrivalMoment"><button id="btnArrivalStart" type="button">Start from the beginning</button><button id="btnArrivalBack" type="button" class="primary">Send it back</button></div>
           <a id="arrivalReport" target="_blank" rel="noopener noreferrer" hidden>Report this link</a></div>
       </div>
@@ -3128,6 +3148,17 @@ npx serve -l 8000 .</pre>
 <!-- a phone's sheets (js/ui/phone-sheets.js): the page's own controls move into them while the on-screen panel is on,
      and back when it is off; each is a modal dialog -->
 <!-- "Copy bug report" (js/ui/bug-report.js): the report, shown before it is copied -->
+<!-- "Share your program file" (js/ui/share.js): the rights line first, in full-contrast text; the file; whether it starts;
+     Copy program link, and the note that it is a long link that uploads nothing (or, over the cap, why there is none) -->
+<dialog id="fileShare" hidden aria-labelledby="fileShareTitle" aria-describedby="fileShareRights">
+  <div class="filehead"><h2 id="fileShareTitle">Share your program file</h2><button type="button" id="btnFileShareDone">Done</button></div>
+  <p id="fileShareRights"></p>
+  <p id="fileShareLine" class="small"></p>
+  <label class="check"><input type="checkbox" id="fileShareAutorun" checked> Start it when the link opens</label>
+  <div class="bar"><button type="button" id="btnFileShareCopy" class="primary">Copy program link</button></div>
+  <p id="fileShareNote" class="small"></p>
+  <p id="fileShareTooBig" hidden></p>
+</dialog>
 <dialog id="bugReport" hidden aria-labelledby="bugReportTitle" aria-describedby="bugReportNote">
   <h2 id="bugReportTitle">Copy bug report</h2>
   <p id="bugReportNote" class="muted">This is everything that will be copied. Nothing is sent: paste it into an issue yourself. It never holds your Claude key, your ROMs or their file names (only their CRCs).</p>

@@ -26977,6 +26977,201 @@ const programsOk = (prog, id) => {
   return JSON.stringify(names) === JSON.stringify(want) && prog.every((p) => p.desc === DESIGN_PROGRAMS[p.name] && p.desc.length <= 34 && p.nameSize === '16px' && p.descSize === '13px'
     && p.muted && p.oneLine && p.tagCentred && !p.extra) && prog.filter((p) => p.tag === 'on screen now').length <= 1;
 };
+// "Share your program file" (js/file-share.js; js/ui/share.js's sheet, js/ui/arrival.js's card): a long link (#z=, byte 0
+// = 5) holding the person's own file, never uploaded. Our own programs only: the screen fill as a tape and a binary, the
+// tape firmware's stand-in BASIC (tools/mame-diff/tape/standin.asm) for CLOADM and EXEC, a cartridge of synthetic bytes.
+//  * sender: ESCAPE.cas opened from the device: "More ways to share" offers Share your program file…; the sheet's first
+//    body text is the rights line, exactly, in full-contrast text; the file line; the link's length in the note; and the
+//    whole flow (Share, the sheet, Copy) makes no network request at all (every request is routed to fail);
+//  * recipient (a fresh context): the card's exact words, the program running; no Send it back or Report; Start from
+//    the beginning gives a NEW machine with the file read again from the link (a changed byte comes back); each download
+//    (.CAS, .WAV) loads again in another fresh context and runs;
+//  * a link that does not start, on Microsoft BASIC: without ROMs the card says it needs them (Add ROMs…); with the
+//    stand-in BASIC added it opens, "It's in the deck: type CLOADM.", and typing CLOADM then EXEC runs the tape;
+//  * a cartridge (synthetic bytes): the cartridge rights line, no autorun switch, .ROM the only download, its bytes;
+//  * over the cap: the orange line, exactly, and Copy program link disabled.
+async function fileLinkChecks(browser, base, check) {
+  const Emu = require('../tests/load')();
+  const L = 'fileLink';
+  const FILL = Uint8Array.from([0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]);
+  const ESCAPE = Buffer.from(Emu.buildCas([{ name: 'ESCAPE', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL }], { family: 'dragon' }));
+  const errors = [];
+  const newPage = async (ctx) => { const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return p; };
+  const opts = { viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] };
+  const screenA = (p, v = 0x41) => waitFor(p, (want) => { const s = window.emu.session; return Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 + i)).every((b) => b === want); }, v, 15000);
+  const openSheet = async (p) => {
+    await p.evaluate(() => document.getElementById('btnShare').click());
+    await p.waitForSelector('#share', { state: 'visible' });
+    await waitFor(p, () => !!document.getElementById('shareLink').value);
+    await p.click('#shareMore > summary');
+    const entry = await p.evaluate(() => { const b = document.getElementById('btnShareFile'); return b.checkVisibility() ? b.textContent : null; });
+    if (entry) { await p.click('#btnShareFile'); await waitFor(p, () => document.getElementById('fileShare').open); }
+    return entry;
+  };
+  const sheet = (p) => p.evaluate(() => {
+    const d = document.getElementById('fileShare'), body = [...d.querySelectorAll(':scope > :not(.filehead)')].filter((e) => e.checkVisibility());
+    const rights = document.getElementById('fileShareRights');
+    return { title: document.getElementById('fileShareTitle').textContent, done: document.getElementById('btnFileShareDone').textContent, first: body[0] && body[0].id,
+      rights: rights.textContent, rightsColor: getComputedStyle(rights).color, textColor: getComputedStyle(document.body).color, rightsOpacity: getComputedStyle(rights).opacity,
+      line: document.getElementById('fileShareLine').textContent, autorun: document.getElementById('fileShareAutorun').closest('label').checkVisibility() ? document.getElementById('fileShareAutorun').closest('label').textContent.trim() : null,
+      copy: document.getElementById('btnFileShareCopy').textContent, disabled: document.getElementById('btnFileShareCopy').disabled,
+      note: document.getElementById('fileShareNote').checkVisibility() ? document.getElementById('fileShareNote').textContent : null,
+      big: document.getElementById('fileShareTooBig').checkVisibility() ? document.getElementById('fileShareTooBig').textContent : null,
+      bigColor: getComputedStyle(document.getElementById('fileShareTooBig')).color,
+      orange: (() => { const t = document.createElement('i'); t.style.color = 'var(--orange)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })() };
+  });
+  const RIGHTS = 'Only share programs you have the right to share: your own, or ones whose author lets them be passed on.';
+  const card = (p) => p.evaluate(() => ({ shown: !document.getElementById('arrival').hidden, text: document.getElementById('arrivalText').textContent,
+    real: document.getElementById('arrivalFileReal').checkVisibility() ? document.getElementById('arrivalFileRealText').textContent : null,
+    buttons: [...document.querySelectorAll('#arrivalFileReal button')].filter((b) => b.checkVisibility()).map((b) => b.textContent),
+    start: document.getElementById('btnFileStart').checkVisibility(), roms: document.getElementById('btnFileRoms').checkVisibility() ? document.getElementById('btnFileRoms').textContent : null,
+    back: document.getElementById('btnArrivalBack').checkVisibility(), report: document.getElementById('arrivalReport').checkVisibility() }));
+
+  // ---------------- the sender ----------------
+  const sctx = await browser.newContext(opts);
+  const sp = await newPage(sctx);
+  await sp.goto(`${base}?machine=dragon64`);
+  await linkIn(sp);
+  await sp.setInputFiles('#fileProgram', { name: 'ESCAPE.cas', mimeType: 'application/octet-stream', buffer: ESCAPE });
+  check(`${L}: ESCAPE.cas opened from the device runs, and is the machine's file to share`, await screenA(sp) && await waitFor(sp, () => !!window.emu.session.fileShares.shareable()));
+  // from here to the copied link: every request fails, and is counted
+  const net = [];
+  await sp.route('**/*', (r) => { net.push(r.request().url()); return r.abort(); });
+  const entry = await openSheet(sp);
+  check(`${L}: More ways to share offers "Share your program file…"`, entry === 'Share your program file…', String(entry));
+  const s1 = await sheet(sp);
+  check(`${L}: the sheet: "Share your program file" with Done; its first body text is the rights line, exactly, in full-contrast text`,
+    s1.title === 'Share your program file' && s1.done === 'Done' && s1.first === 'fileShareRights' && s1.rights === RIGHTS && s1.rightsColor === s1.textColor && s1.rightsOpacity === '1', JSON.stringify(s1));
+  check(`${L}: the file line, the switch (on), Copy program link`, s1.line === 'ESCAPE.cas · tape · 428 bytes · Dragon 64' && s1.autorun === 'Start it when the link opens'
+    && await sp.isChecked('#fileShareAutorun') && s1.copy === 'Copy program link' && !s1.disabled && s1.big === null, JSON.stringify(s1));
+  if (shotDir) await sp.screenshot({ path: path.join(shotDir, 'file-link-sheet.png') });
+  await sp.click('#btnFileShareCopy');
+  const link = await sp.evaluate(() => navigator.clipboard.readText());
+  const n = (/long link \((\d+) characters\)/.exec(s1.note || '') || [])[1];
+  check(`${L}: the note says it is a long link of the copied link's length, uploading nothing`,
+    s1.note === `The file goes inside the link. Nothing is uploaded: this is a long link (${link.length} characters), and that's the only kind for files.` && Number(n) === link.length, `${s1.note} / ${link.length}`);
+  check(`${L}: the link is this page's address with #z= whose byte 0 is 5`, link.startsWith(base) && /#z=/.test(link) && Buffer.from(link.split('#z=')[1], 'base64url')[0] === 5, link.slice(0, 80));
+  check(`${L}: the whole flow (Share, the sheet, Copy) made no network request`, net.length === 0, net.join(' '));
+  await sp.unroute('**/*');
+  // the switch off: a link that waits
+  await sp.click('#fileShareAutorun');
+  await waitFor(sp, (l) => document.getElementById('fileShareNote').textContent !== '' && !document.getElementById('btnFileShareCopy').disabled, null);
+  await sp.click('#btnFileShareCopy');
+  const waitLink = await sp.evaluate(() => navigator.clipboard.readText());
+  await sp.click('#btnFileShareDone');
+  check(`${L}: Done closes the sheet; the switch off makes another link`, await waitFor(sp, () => !document.getElementById('fileShare').open && document.getElementById('fileShare').hidden) && waitLink !== link);
+
+  // ---------------- the recipient ----------------
+  const rctx = await browser.newContext(opts);
+  const rp = await newPage(rctx);
+  await rp.goto(link);
+  await linkIn(rp);
+  check(`${L}: the link opens a Dragon 64 on the built-in firmware, the program running`, await screenA(rp) && await rp.evaluate(() => window.emu.session.shownMachine.id === 'dragon64' && !window.emu.session.shownMachine.hasRom));
+  const c1 = await card(rp);
+  check(`${L}: the card: "Someone sent you ESCAPE.cas (a tape). It's running.", Start from the beginning, "Got a real Dragon?" .CAS .WAV; no Send it back, no Report`,
+    c1.shown && c1.text === 'Someone sent you ESCAPE.cas (a tape). It\'s running.' && c1.start && c1.real === 'Got a real Dragon?' && c1.buttons.join() === '.CAS,.WAV' && !c1.back && !c1.report && c1.roms === null, JSON.stringify(c1));
+  if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-arrival.png') });
+  // each download loads again, in a fresh context
+  for (const ext of ['.CAS', '.WAV']) {
+    const [dl] = await Promise.all([rp.waitForEvent('download'), rp.click(`#arrivalFileReal button[data-ext="${ext}"]`)]);
+    const bytes = fs.readFileSync(await dl.path());
+    const fctx = await browser.newContext(opts);
+    const fp = await newPage(fctx);
+    await fp.goto(`${base}?machine=dragon64`);
+    await linkIn(fp);
+    await fp.setInputFiles('#fileProgram', { name: dl.suggestedFilename(), mimeType: 'application/octet-stream', buffer: bytes });
+    check(`${L}: ${ext}: ESCAPE${ext} loads in a fresh context and runs`, dl.suggestedFilename() === `ESCAPE${ext}` && await screenA(fp), dl.suggestedFilename());
+    await closeCtx(fctx);
+  }
+  // Start from the beginning: the screen and the program changed, then a NEW machine with the file read again
+  await rp.evaluate(() => { const m = window.emu.session.shownMachine; m.__before = true; for (let i = 0; i < 0x200; i++) m.poke(0x400 + i, 0x60); m.poke(0x7004, 0x5A); });
+  await rp.click('#btnFileStart');
+  check(`${L}: Start from the beginning: a new machine, the program read again from the link (its changed byte back), the screen at the program's start`,
+    await waitFor(rp, () => { const s = window.emu.session, m = s.shownMachine; return !m.__before && s.readByte(0x7004) === 0x41; }, null, 15000) && await screenA(rp)
+    && (await card(rp)).text === 'Someone sent you ESCAPE.cas (a tape). It\'s running.');
+  await closeCtx(rctx);
+
+  // ---------------- not started, on Microsoft BASIC: needs ROMs, then CLOADM and EXEC ----------------
+  // the tape's program writes "ST" at $4000 (tools/browser-check.js tapeChecks' start code)
+  const startCode = [0x1A, 0x50, 0x86, 0xF8, 0xB7, 0xFF, 0x22, 0xB7, 0xFF, 0xC0, 0xB7, 0xFF, 0xC3, 0xB7, 0xFF, 0xC5, 0xCC, 0x53, 0x54, 0xFD, 0x40, 0x00, 0x20, 0xFE];
+  const plain = Emu.buildCas([{ name: 'PLAIN', type: 'binary', load: 0x0E00, exec: 0x0E00, data: Uint8Array.from(startCode) }], { family: 'coco' });
+  const msLink = `${base}?machine=coco#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'coco', config: {}, basic: 'microsoft', name: 'PLAIN.CAS', type: 'cas', autorun: false, bytes: plain })).toString('base64url')}`;
+  const mctx = await browser.newContext(opts);
+  const mp = await newPage(mctx);
+  await mp.goto(msLink);
+  await linkIn(mp);
+  await waitFor(mp, () => !document.getElementById('arrival').hidden);
+  const c2 = await card(mp);
+  check(`${L}: Microsoft BASIC and no ROMs here: "This program runs on Microsoft BASIC, so it needs the CoCo ROMs." with Add ROMs…`,
+    c2.text === 'This program runs on Microsoft BASIC, so it needs the CoCo ROMs.' && c2.roms === 'Add ROMs…' && !c2.start && c2.real === null, JSON.stringify(c2));
+  await mp.focus('#screen');
+  await mp.keyboard.press('A');
+  check(`${L}: ... a key on the machine does not take that card away`, (await card(mp)).shown);
+  await mp.evaluate(async () => {
+    const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+    const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+    const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+    const img = new Uint8Array(hi - lo).fill(0x12);
+    for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+    s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+  });
+  check(`${L}: with the (stand-in) ROMs added it opens on them: "Someone sent you PLAIN.CAS (a tape). It's in the deck: type CLOADM."`,
+    await waitFor(mp, () => document.getElementById('arrivalText').textContent === 'Someone sent you PLAIN.CAS (a tape). It\'s in the deck: type CLOADM.' && window.emu.session.shownMachine.hasRom && !!window.emu.session.shownMachine.deck.tape, null, 20000),
+    await mp.textContent('#arrivalText'));
+  const c3 = await card(mp);
+  check(`${L}: ... on a CoCo: "Got a real CoCo?" .CAS .WAV`, c3.real === 'Got a real CoCo?' && c3.buttons.join() === '.CAS,.WAV', JSON.stringify(c3));
+  await mp.focus('#screen');
+  await mp.keyboard.type('CLOADM');
+  await mp.keyboard.press('Enter');
+  await waitFor(mp, () => window.emu.machine.ram[0x80] === 0x50, null, 30000);   // ('P': at the prompt after CLOADM)
+  await mp.keyboard.type('EXEC');
+  await mp.keyboard.press('Enter');
+  check(`${L}: typing CLOADM then EXEC loads the tape and runs it ("ST" at $4000)`, await waitFor(mp, () => { const r = window.emu.machine.ram; return r[0x4000] === 0x53 && r[0x4001] === 0x54; }, null, 30000),
+    await mp.evaluate(() => `stage ${String.fromCharCode(window.emu.machine.ram[0x80])}`));
+  await closeCtx(mctx);
+
+  // ---------------- a cartridge (synthetic bytes) ----------------
+  const cart = Buffer.alloc(0x2000, 0x12);
+  Buffer.from([0x8E, 0x04, 0x00, 0x86, 0x43, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]).copy(cart);
+  await sp.click('#shareBack'); await sp.waitForSelector('#share', { state: 'hidden' });
+  await sp.setInputFiles('#fileProgram', { name: 'game.rom', mimeType: 'application/octet-stream', buffer: cart });
+  await screenA(sp, 0x43);
+  await openSheet(sp);
+  const s2 = await sheet(sp);
+  check(`${L}: a cartridge: the cartridge rights line first, exactly; no switch (it always starts)`, s2.first === 'fileShareRights'
+    && s2.rights === 'Only share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial cartridge.' && s2.autorun === null
+    && s2.line === 'game.rom · cartridge · 8 KB · Dragon 64', JSON.stringify(s2));
+  await sp.click('#btnFileShareCopy');
+  const cartLink = await sp.evaluate(() => navigator.clipboard.readText());
+  await sp.click('#btnFileShareDone');
+  const cctx = await browser.newContext(opts);
+  const cpg = await newPage(cctx);
+  await cpg.goto(cartLink);
+  await linkIn(cpg);
+  await screenA(cpg, 0x43);
+  const c4 = await card(cpg);
+  check(`${L}: the cartridge's card: running; .ROM the only download`, c4.text === 'Someone sent you game.rom (a cartridge). It\'s running.' && c4.buttons.join() === '.ROM', JSON.stringify(c4));
+  const [rom] = await Promise.all([cpg.waitForEvent('download'), cpg.click('#arrivalFileReal button[data-ext=".ROM"]')]);
+  check(`${L}: .ROM is game.ROM, the cartridge's bytes`, rom.suggestedFilename() === 'game.ROM' && fs.readFileSync(await rom.path()).equals(cart), rom.suggestedFilename());
+  await closeCtx(cctx);
+
+  // ---------------- over the cap ----------------
+  const noise = Buffer.alloc(70016);
+  for (let i = 0; i < noise.length / 32; i++) require('crypto').createHash('sha256').update(`cloadm ${i}`).digest().copy(noise, i * 32);
+  const huge = Buffer.concat([Buffer.from([0x55, 2, 0x10, 0, 0xFF, 0xF0, 0x10, 0x00, 0xAA]), noise.subarray(0, 0xFFF0)]);
+  await sp.click('#shareBack'); await sp.waitForSelector('#share', { state: 'hidden' });
+  await sp.setInputFiles('#fileProgram', { name: 'huge.bin', mimeType: 'application/octet-stream', buffer: huge });
+  await waitFor(sp, () => { const f = window.emu.session.fileShares.shareable(); return !!f && f.name === 'huge.bin'; }, null, 10000);
+  await openSheet(sp);
+  const s3 = await sheet(sp);
+  const chars = Number((/a link of (\d+) characters/.exec(s3.big || '') || [])[1]);
+  check(`${L}: over the cap: the orange line, exactly, and Copy program link disabled`, chars > 87000 && s3.big === `This file makes a link of ${chars} characters, too long for most posts. Share the file itself instead.`
+    && s3.bigColor === s3.orange && s3.disabled && s3.note === null, JSON.stringify(Object.assign({}, s3, { textColor: undefined })));
+  if (shotDir) await sp.screenshot({ path: path.join(shotDir, 'file-link-too-big.png') });
+  await closeCtx(sctx);
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+}
+
 const GROUPS = (base, site) => [
   ['models', (b) => modelsChecks(b, base, check)],
   ['reset', (b) => resetChecks(b, base, check)],
@@ -27071,6 +27266,7 @@ const GROUPS = (base, site) => [
   ['postcard', (b) => postcardChecks(b, base, site, check)],
   ['programTape', (b) => programTapeChecks(b, base, check)],
   ['sourceShare', (b) => sourceShareChecks(b, base, site, check)],
+  ['fileLink', (b) => fileLinkChecks(b, base, check)],
   ['favicon', (b) => faviconChecks(b, site, check)],
   ['closedViews', (b) => closedViewsChecks(b, base, check)],
   ['uiModel', (b) => uiModelChecks(b, base, check)],

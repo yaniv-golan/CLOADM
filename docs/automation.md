@@ -1046,9 +1046,10 @@ a server). Byte 0 says which, and is the format's version:
 | `2` | a BASIC program ("Share your program"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-basic', version: 1, machine, config, text }`, `text` the program as LIST shows it (one `NUMBER TEXT` line per program line, `\n` between them, characters `$20`-`$7E` only) | `programLink(base)` | `readProgramLink(hash)`, then `openSharedProgram(prog)` |
 | `3` (0.4) | a LIZA postcard ("Send it as a postcard"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-liza', version: 1, machine, lines }`, `lines` 1 to 20 strings as LIZA's READLN keeps a line (characters `$20`-`$60` and `$7B`-`$7E`: upper case, at most 60) | `postcards.link(base)` | `postcards.read(hash)`, then `postcards.open(card, link, lizaBytes)` |
 | `4` (0.4) | a program's source ("Share your program and its source", the Assembler's Share…): deflate-raw of UTF-8 JSON `{ format: 'cloadm-asm', version: 1, machine, config, name, source, crc }`, `source` at most 64 KB of UTF-8, `name` its file name (1 to 64 characters, no `/` or `\`), `crc` the CRC-32 of what it builds to (`sourceCrc(segments, exec)`: each segment's address and length, 16 bits big-endian, and its bytes, then the start address and `1`, or `FF FF 0`); no built bytes | `sources.link(base, card)` | `sources.read(hash)`, then `sources.open(card, link, include)` and `sources.run(card, include)` |
+| `5` (0.4.3) | a program file ("Share your program file"; a long link only, never sealed or uploaded): deflate-raw of a container, at most 64 KB packed (`FILE_LINK_MAX`; a larger one is never made): a u32 little-endian header length, the header as UTF-8 JSON `{ format: 'cloadm-file', version: 1, machine, config, basic, name, type, autorun }`, then the file's bytes exactly as they were loaded. `basic` is what it runs on: `'builtin'` (CLOADM's built-in firmware), `'microsoft'` (the model's own BASIC, from the recipient's ROMs), or `'cloadm'`, RESERVED for CLOADM's own clean-room BASIC, which a later version adds: this version writes only the first two, and a link naming `'cloadm'` is refused as needing a newer CLOADM. `name` 1 to 64 characters (no `/`, `\` or control characters); `type` one of `cas`, `bin`, `vdk`, `dsk`, `ccc`, `rom`; `autorun` whether it starts when opened | `fileShares.link(base, card)` | `fileShares.read(hash)`, then `fileShares.open(card, link)` |
 
-`5` to `31` are kept for later versions: a page that doesn't know one says the link was made by a newer CLOADM, which is
-what a page that reads only moments says of a program link. A later change to the program's JSON raises its `version`
+`6` to `31` are kept for later versions: a page that doesn't know one says the link was made by a newer CLOADM, which is
+what a page that reads only moments says of a program link (and what pages before 0.4.3 say of a program file). A later change to the program's JSON raises its `version`
 (refused the same way).
 
 A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same payload sealed in the browser (`js/media/link-crypto.js`):
@@ -1059,7 +1060,7 @@ with no preview picture), a postcard's the postcard link's bytes (`postcards.sho
 | Bytes | |
 |---|---|
 | 0 | the sealed format's version, `1`; `2` to `31` are kept for later layouts (refused as "made by a newer CLOADM") |
-| 1 | the kind, in the clear: `1` a moment, `2` a BASIC program, `3` a LIZA postcard, `4` a program's source (both 0.4) (the same numbers as a long link's byte 0); `5` to `31` are kept for later kinds under this version (refused as "made by a newer CLOADM"), `0` and `32` up are not kinds. The short-link server reads it to name what the link opens on its arrival page ("A moment on a Dragon 64", "A moment on an MC-10", "A BASIC program for the Dragon 64", "A postcard from LIZA on a Dragon 64" or "A program and its source for the Dragon 64") |
+| 1 | the kind, in the clear: `1` a moment, `2` a BASIC program, `3` a LIZA postcard, `4` a program's source (both 0.4) (the same numbers as a long link's byte 0; a program file, `5`, is never sealed: `sealMoment` refuses it); `5` to `31` are kept for later kinds under this version (refused as "made by a newer CLOADM"), `0` and `32` up are not kinds. The short-link server reads it to name what the link opens on its arrival page ("A moment on a Dragon 64", "A moment on an MC-10", "A BASIC program for the Dragon 64", "A postcard from LIZA on a Dragon 64" or "A program and its source for the Dragon 64") |
 | 2-13 | the AES-GCM IV |
 | the rest | the ciphertext with its 16-byte tag; bytes 0 and 1 are its additional authenticated data, so neither can be changed without the key refusing it |
 
@@ -1091,6 +1092,19 @@ family }`, `NAME.CAS` (`NAME.C10` on the MC-10 family) as `buildCas` writes one 
 from TXTTAB to VARTAB, `basicProgramBytes()`), or with `wav` that tape as `casToWav` plays it (`NAME.WAV`). The name is
 cleaned by `Session.programTapeName` (upper case letters and digits, 8 at most, else `PROGRAM`). It refuses when there is
 no BASIC program, and when the program holds a 16-byte run of the machine's ROMs or a cartridge's.
+
+`fileShares` (`js/file-share.js`) is a program file shared as the file itself. `fileShares.shareable()` is the file the
+machine on screen can share, or `null`: its last load from the person's own device (`load`, or a disk image put in a
+drive), a tape, a binary, a disk (VDK or 18-sector JVC) or a cartridge image, on a Dragon or a CoCo, and still in its drive
+or port (a disk, a cartridge). `fileShares.card({ autorun })` is what the link holds (`basic: 'microsoft'` when the
+machine runs on its ROMs, else `'builtin'`; a cartridge always starts); `fileShares.link(base, card)` gives `{ url,
+chars, tooBig }`, with no `url` over the cap. `fileShares.open(card, link)` switches to a fresh machine of the card's
+model and options, on its BASIC, and loads the file from the link's bytes: `arrivedFromLink.file` is `{ name, type,
+kind, family, machineName, state, at }`, `state` `'running'`, `'waiting'` (a tape in the deck, a disk in the first
+drive, a binary in memory at `at` with BASIC's EXEC address set) or `'needs-roms'` (call it again once they are added).
+`fileShares.downloads(card)` and `fileShares.download(card, ext)` make the files for a real machine from the link's bytes
+(`js/media/dos.js` writes the DragonDOS and RS-DOS disks): `.CAS` and `.WAV` for a tape, `.VDK` and `.DSK` for a disk,
+`.CAS`, `.WAV` and `.VDK` (Dragon) or `.DSK` (CoCo) for a binary, `.ROM` for a cartridge.
 
 `sources` (`js/source-share.js`) is a program shared with its source. `sources.card({ source, name, res })` makes the
 card from an `assemble` result on the machine on screen, refusing a source over 64 KB and a build holding a 16-byte run of
