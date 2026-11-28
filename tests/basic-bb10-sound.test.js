@@ -100,8 +100,8 @@ const floor = mutantImage('play.inc', 'LDD     #PLAYW-1\n        LDX     #0', 'L
 check('rounding down breaks the recorded bb12 durations or write counts', !durationsAgree(floor));
 // Every note one field longer: the comparison above must turn red. T255's own length check cannot see it: a note
 // shorter than a field lasts anything from a few cycles to a field and a period by its phase, so one within a field of
-// the original's (its tolerance) and one a field longer overlap; here the mutant's T255 lasts 19,358 cycles, which is
-// also what a one-field T255 lasted on another base. The other windows' lengths are what catch it.
+// the original's (its tolerance) and one a field longer overlap; here the mutant's T255 lasts 19,358 cycles, within a
+// field and a period of a one-field note. The other windows' lengths are what catch it.
 const longer = replayCase(mutantImage('play.inc', 'LDD     #PLAYW-1\n        LDX     #0', 'LDD     #PLAYW-1\n        LDX     #1'), lengths);
 const longerBad = lengthsDiffs(longer).filter((l) => / length \d+ vs \d+ cycles$/.test(l));
 check('a note one field longer breaks the snd-play-length comparison by its lengths', longerBad.length > 0, longerBad.length + ' windows');

@@ -400,7 +400,7 @@ an interrupted one. The original's interrupt takes 104 cycles there; ours, entry
 (`IRQSRV`, `boot.inc`: it took 66), so those five medians match the measured ones to the cycle too [BB bb2
 `snd-play-pitch` o1]. The tone loop plays any period exactly to the cycle (section 7).
 
-**Length and tempo.** The working model counts `ceil(255 / (L × T))` fields, then adds successive halved
+**Length and tempo** [UM, BB]: the working model counts `ceil(255 / (L x T))` fields, then adds successive halved
 parts for dots and caps the result at 255. bb12 `snd-play-stop` distinguishes upward rounding at non-divisors.
 bb10 `snd-play-dac` at T255 L1 distinguishes numerators 255 and 256. The phase of the first field affects the
 elapsed time. A short request counts one field and can emit different numbers of writes at the same pitch.
@@ -457,13 +457,13 @@ one by the other), and the delay before `SOUND`'s gate and its gate-on `MUL`s ar
 | `SNDP0`, `SNDPK` (`sound.inc`) | 100, 20 | `SOUND t`'s period, SNDP0 + SNDPK x (256 - t) cycles |
 | `SNDU` (`sound.inc`) | 4 | `SOUND`'s unit in fields |
 
-* **The SOUND loop.** The simple bb2 tones fit `length = 13 + (writes − 2) × period / 4 + 111 × f`
+* **The SOUND loop.** The simple bb2 tones fit `length = 13 + (writes - 2) x period / 4 + 111 x f`
   cycles, where `f` is an integer and the switch-on event counts as one write. The bb2 `t200` opening has
   median 1,275.5 cycles, halfway between its usual 1,220 and a period that is 111 cycles longer. SOUND
-  emits four writes per period and ends low. Its ordinary period is `100 + 20 × (256 − t)`. The field handler
+  emits four writes per period and ends low. Its ordinary period is `100 + 20 x (256 - t)`. The field handler
   costs 104 cycles and SOUND spends seven cycles refreshing its sampled timer on a field change.
 * **The PLAY loop.** Two equal delays of `8k` cycles and a fine delay of `5(j+1)` supplement 67 cycles
-  of overhead. With `n = period − 67`, choose `j = (13n − 1) mod 16` and `k = (n − 5(j+1))/16`.
+  of overhead. With `n = period - 67`, choose `j = (13n - 1) mod 16` and `k = (n - 5(j+1))/16`.
   The loop checks the field deadline once per period. The original can stop between writes and hold
   the last level. That difference remains visible in bb10 and bb12.
 * **`PLAY`** [UM; OWN where marked]: the string's commands as section 6 lists them, read with `mini.inc` (`MSCMD`,

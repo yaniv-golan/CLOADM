@@ -21,8 +21,10 @@ const changed = (file, from, to) => buildBasic({ edit: (f, src) => {
   if (!src.includes(from)) throw new Error('mutant source missing: ' + from);
   return src.replace(from, to);
 } }).rom;
-// the keyword search's early exit (a branch to KSNEXT taken on a mismatch), found by its target rather than its text:
-// if no such branch is found the mutant's checks below fail instead of the test stopping
+// the keyword search's return on tape input: after a complete word, the conditional branch to KSNEXT that only typed
+// input takes, so that it walks on through the tables. Made unconditional, tape input walks them all too. Found by
+// its target and a signed or unsigned condition; if no such branch is found the mutant's checks below fail instead
+// of the test stopping
 let lookupFound = false;
 const slowLookup = buildBasic({ edit: (f, src) => {
   if (f !== 'crunch.inc') return src;

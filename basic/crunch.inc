@@ -92,9 +92,10 @@ CRDONE  CLR     ,U+
         CLR     ,U+
         PULS    X,Y,U,PC
 
-* KWMAT: the longest keyword at X (its first character in A; a digit starts none, so it is not looked up: a program
-* as text loads its lines about as fast as the original does [BB bb8 cas-multi]). C set if one matches: A = its
-* token, KWFN nonzero for a function, KWLEN its length. Keeps X, U.
+* KWMAT: the keyword at X, the first complete one found: no word in the tables prefixes another, so it is the only one.
+* Its first character is in A (a digit starts none, so it is not looked up: a program as text loads its lines about as
+* fast as the original does [BB bb8 cas-multi]). C set if one matches: A = its token, KWFN nonzero for a function,
+* KWLEN its length. Keeps X, U.
 KWMAT   PSHS    X,U
         CMPA    #'0'            ; (a digit starts none: not looked up)
         BLO     KW0

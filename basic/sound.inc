@@ -154,7 +154,7 @@ JY4     LDX     #JOYV
 * delay loops and one fine loop give P = TOVH + 16k + 5(j+1). For n = P - TOVH, j = (13n-1) & 15
 * because 5 x 13 = 1 mod 16. The shortest PLAY period leaves a positive k.
 * U addresses k (0-1), the levels (2-3), j (4), the field deadline (5-6) and the saved period (7-8).
-* This partial implementation still completes the period on expiry and PYEND sets the idle high level.
+* When the field deadline passes the period still completes; PYEND then sets the idle high level.
 TONE    PSHS    D
         TFR     X,D
         ADDD    TIMER
