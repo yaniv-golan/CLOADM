@@ -3,8 +3,10 @@
  *  - romLines: the Share screen's one ROM line when the moment uses ROMs, a cartridge's image or both: that the link holds
  *    none of them, and what whoever opens it needs; and its compact form. True by construction:
  *    Session.shareFile takes every byte of them out (tests/share-roms.test.js proves it).
- *  - forumText: "Copy as text for a forum", the link with a one-line description as BBCode and as Markdown. Text only: no
- *    image tag, as nothing serves a picture for a link yet.
+ *  - shortRomNote, SHORT_ROM_TEXT: the note under Copy link for a moment on the person's own ROMs or a cartridge, whose
+ *    short link is checked on the tap (Session.shortLinkFile);
+ *  - forumText: "Copy as text", the link with a one-line description as plain text (the link on its own line), BBCode
+ *    and Markdown; programText, program mode's. Text only: no image tag, as nothing serves a picture for a link yet.
  */
 // machine: the name the Share screen shows ("Dragon 64"); needs: Session.shareFile's `needs` ([{ kind, label, ... }]: 'rom' and
 // 'dos' are ROMs, 'cartridge' the cartridge); cartridge: the cartridge's file or label name as the Library shows it, or
@@ -20,13 +22,27 @@ export const romLines = (machine, needs, cartridge = null) => {
   if (roms) return { full: `This link holds none of your ROMs. Whoever opens it needs their own ${machine} ROMs.`, brief: `Needs your ${machine} ROMs to open.` };
   return null;
 };
-// the note under Copy link when the moment is on ROMs, a cartridge or both, so the link it gives is the long one: said
-// in the same plain words for each (needs as for romLines; why is Session.romCodeIn, for a moment with no needs list)
-export const longLinkNote = (needs, why = null) => {
+// The short link of a moment on the person's own ROMs or a cartridge (Session.shortLinkFile): the note under Copy link.
+// shortRomNote(machine, needs, cartridge, checked): what whoever opens it needs, in romLines' words; before the tap the
+// check has not run, so it is said only once it has (checked). null when the moment needs nothing. mixed: the check found
+// code it can't take out, so the tap gave the long link (neutral, not a warning).
+const needsOf = (machine, needs, cartridge) => {
   const list = needs || [];
-  const roms = list.some((x) => x.kind !== 'cartridge') || why === 'roms', cart = list.some((x) => x.kind === 'cartridge') || why === 'cartridge';
-  const what = roms && cart ? 'ROMs or a cartridge' : cart ? 'a cartridge' : 'ROMs';
-  return `Copy link gives a long link: short links are only for moments that run without ${what}.`;
+  const roms = list.some((x) => x.kind !== 'cartridge'), cart = list.some((x) => x.kind === 'cartridge');
+  const same = cartridge ? `the same cartridge: ${cartridge}` : 'the same cartridge';
+  if (roms && cart) return { what: 'none of your ROMs or your cartridge are', need: `their own ${machine} ROMs and ${same}` };
+  if (cart) return { what: 'none of your cartridge is', need: same };
+  if (roms) return { what: 'none of your ROMs are', need: `their own ${machine} ROMs` };
+  return null;
+};
+export const SHORT_ROM_TEXT = Object.freeze({
+  checking: 'Checking for ROM code…',
+  mixed: 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.',
+});
+export const shortRomNote = (machine, needs, cartridge = null, checked = false) => {
+  const n = needsOf(machine, needs, cartridge);
+  if (!n) return null;
+  return checked ? `Short link. Checked in this browser: ${n.what} in it. Whoever opens it needs ${n.need}.` : `Short link. Whoever opens it needs ${n.need}.`;
 };
 
 // the description a forum post carries: what the link opens
@@ -35,10 +51,22 @@ export const forumDescription = (name, { program = false } = {}) => (program ? `
   : `The ${name} in CLOADM, exactly as I left it. Opens in the browser.`);
 // [ and ] in the text would end BBCode's tag early, and Markdown's link text: they are left out of the description
 const plain = (t) => String(t).replace(/[[\]]/g, '');
+// three forms: plain (the description as it is, then the link on a line of its own, so a post shows its preview), BBCode
+// and Markdown
 export function forumText(link, name, opts = {}) {
   const d = plain(forumDescription(name, opts));
   return {
+    plain: `${forumDescription(name, opts)}\n${link}`,
     bbcode: `[url=${link}]${d}[/url]`,
     markdown: `[${d}](${link.replace(/\)/g, '%29').replace(/ /g, '%20')})`,
   };
+}
+
+// "Copy as text" in program mode: the program's listing and its link, in the format chosen: plain (the listing, a blank
+// line, the link), BBCode ([code] block) or Markdown (``` block)
+export const TEXT_FORMATS = Object.freeze(['plain', 'bbcode', 'markdown']);
+export function programText(text, link, format = 'plain') {
+  if (format === 'bbcode') return `[code]\n${text}\n[/code]\n${link}\n`;
+  if (format === 'markdown') return `\`\`\`\n${text}\n\`\`\`\n${link}\n`;
+  return `${text}\n\n${link}\n`;
 }

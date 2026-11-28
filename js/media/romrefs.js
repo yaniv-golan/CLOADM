@@ -14,6 +14,9 @@
  * Byte arrays are Uint8Arrays and plain arrays of byte values (the printout, DriveWire's buffers and queues). A
  * tape being recorded is left out of a shared snapshot (share.dropped): its pulse timings could spell out ROM code.
  * restoreRoms puts everything back from the recipient's own images, found by CRC.
+ * A short link's check (Session.shortLinkFile) takes out every image the browser holds (extra), and also refuses a copy
+ * spread out one byte in every few (strides: romStrideIn). Its limit: an image the browser does not hold can't be
+ * looked for, so a fragment of one passes.
  *
  * Browser-free and pure: no Session, no storage.
  */
@@ -86,12 +89,29 @@ export function romWindowIn(a, images, index = windowIndex(images)) {
   return null;
 }
 
+// is any non-uniform WINDOW-byte window of the images in a, spread out every `stride` bytes (an interleaved copy: ROM
+// bytes with other bytes between them, which no reference can take out)? -> { at, stride, image, off } or null
+export function romStrideIn(a, images, strides, index = windowIndex(images)) {
+  for (const stride of strides) {
+    for (let p = 0; p < stride; p++) {
+      const sub = new Uint8Array(Math.ceil((a.length - p) / stride));
+      for (let k = 0; k < sub.length; k++) sub[k] = a[p + k * stride];
+      const hit = romWindowIn(sub, images, index);
+      if (hit) return { at: p + hit.at * stride, stride, image: hit.image, off: hit.off };
+    }
+  }
+  return null;
+}
+
 // The images a shared snapshot of this state refers to. images: the machine's own ROMs, [{ crc, bytes, kind,
-// label }]; the cartridge port's images are added from the state.
+// label }]; the cartridge port's images are added from the state. extra: more images to take out ([{ crc, bytes, kind,
+// label }]: every ROM and cartridge this browser holds, Session.shareImages, for a short link), each listed in
+// snap.share.images only when the moment holds some of it, so whoever opens it needs nothing it doesn't use.
+// strides: also refuse a copy spread out every so many bytes (romStrideIn; the short link's check asks for it).
 //   snap -> a copy whose state holds no ROM code, with snap.share = { images: [{ crc, size, kind, label }],
 //           placed: [{ path, crc }], refs: [{ path, at, crc, off, len }] }
 // Throws when ROM code is left that can't be told apart (never seen in practice; then nothing is shared).
-export function stripRoms(snap, machineRoms) {
+export function stripRoms(snap, machineRoms, extra = [], { strides = [] } = {}) {
   const out = Object.assign({}, snap, { state: structuredClone(snap.state) });
   const images = machineRoms.map((r) => ({ crc: r.crc, bytes: r.bytes, kind: r.kind || 'rom', label: r.label }));
   const placed = [];
@@ -110,6 +130,8 @@ export function stripRoms(snap, machineRoms) {
       placed.push({ path, crc });
     }
   }
+  const listed = images.length;
+  for (const x of extra) if (!images.some((y) => y.crc === x.crc)) images.push({ crc: x.crc, bytes: x.bytes, kind: x.kind || 'rom', label: x.label });
   const index = windowIndex(images);
   const refs = [];
   for (const { path, value, list } of byteArrays(out.state, '', [])) {
@@ -122,8 +144,11 @@ export function stripRoms(snap, machineRoms) {
   for (const { path, value } of byteArrays(out.state, '', [])) {
     const left = romWindowIn(value, images, index);
     if (left) throw new Error(`ROM code is left in ${path} at ${left.at} that can't be told apart from the data around it`);
+    const spread = strides.length ? romStrideIn(value, images, strides, index) : null;
+    if (spread) throw new Error(`ROM code is left in ${path} at ${spread.at}, one byte in every ${spread.stride}`);
   }
-  out.share = { images: images.map((x) => ({ crc: x.crc, size: x.bytes.length, kind: x.kind, label: x.label })), placed, refs, dropped };
+  const used = new Set(refs.map((r) => r.crc));
+  out.share = { images: images.filter((x, n) => n < listed || used.has(x.crc)).map((x) => ({ crc: x.crc, size: x.bytes.length, kind: x.kind, label: x.label })), placed, refs, dropped };
   return out;
 }
 

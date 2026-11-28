@@ -797,7 +797,8 @@
   #share .seg { display: inline-flex; gap: 10px; align-items: center; font: 14px var(--font-mono); }
   #share .seg label { display: flex; gap: 4px; align-items: center; }
   #share.program-mode #btnShareShot, #share.program-mode #btnShareClip, #share.program-mode #btnShareDownload,
-  #share.program-mode #btnShareProgramPage, #share.program-mode #previewSwitch, #share.program-mode #btnShareGif { display: none; }
+  #share.program-mode #btnShareProgramPage, #share.program-mode #previewSwitch, #share.program-mode #btnShareGif,
+  #share.program-mode #clipLength, #share.program-mode #shareGifNote { display: none; }
   #share.program-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
   /* "Send it as a postcard" (a chat with LIZA): only the lines travel, so the moment's extras give way, all but Save
      picture (the postcard replayed: liza-postcard.png) */
@@ -807,12 +808,12 @@
   /* "Share your program and its source": only the source travels; the moment's extras give way */
   #share.source-mode #btnShareClip, #share.source-mode #btnShareDownload, #share.source-mode #btnShareProgramPage, #share.source-mode #btnShareShot,
   #share.source-mode #previewSwitch, #share.source-mode #btnShareGif, #share.source-mode #shareForum, #share.source-mode #shareShotWhy,
-  #share.source-mode #shareClipWhy, #share.source-mode #shareGifWhy, #share.source-mode #shareDownloadWhy, #share.source-mode #programCard { display: none; }
+  #share.source-mode #shareClipWhy, #share.source-mode #clipLength, #share.source-mode #shareGifNote, #share.source-mode #shareGifWhy, #share.source-mode #shareDownloadWhy, #share.source-mode #programCard { display: none; }
   #share #postcardCard[hidden], #share #postcardTrim[hidden] { display: none; }
   #share #postcardCard p { margin: 0; font-size: 15px; color: var(--text); }
   #share.postcard-mode #btnShareClip, #share.postcard-mode #btnShareDownload, #share.postcard-mode #btnShareProgramPage,
   #share.postcard-mode #previewSwitch, #share.postcard-mode #btnShareGif, #share.postcard-mode #shareForum,
-  #share.postcard-mode #shareClipWhy, #share.postcard-mode #shareGifWhy, #share.postcard-mode #shareDownloadWhy, #share.postcard-mode #programCard { display: none; }
+  #share.postcard-mode #shareClipWhy, #share.postcard-mode #clipLength, #share.postcard-mode #shareGifNote, #share.postcard-mode #shareGifWhy, #share.postcard-mode #shareDownloadWhy, #share.postcard-mode #programCard { display: none; }
   #share.postcard-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
   #share .disc [hidden] { display: none; }
   #share .disc { border: 1px solid var(--line); border-radius: var(--r-14); padding: 4px 16px; }
@@ -2217,10 +2218,10 @@ npx serve -l 8000 .</pre>
         <div class="linkrow"><label for="shareLink" class="sr-only">Long link</label><input id="shareLink" readonly><button id="btnShareCopyLong">Copy</button></div>
         <label class="switch"><input type="checkbox" id="shareAlwaysLong"> Always use long links (nothing leaves this device)</label>
       </div>
-      <!-- program mode only: the program's text for a forum post (a ``` or [code] block, then the link) and as a .bas file -->
+      <!-- program mode only: the program's text with its link (plain, a [code] block or a ``` block, then the link) and as a .bas file -->
       <div class="linkset" id="programMore" hidden>
-        <div class="bar"><button id="btnProgramForum">Copy as text for a forum</button>
-          <span class="seg" role="radiogroup" aria-label="Forum text style"><label><input type="radio" name="forumStyle" value="md" checked> ```</label><label><input type="radio" name="forumStyle" value="bb"> [code]</label></span></div>
+        <div class="bar"><button id="btnProgramForum">Copy as text</button>
+          <span class="seg" role="radiogroup" aria-label="Text format"><label><input type="radio" name="programTextFormat" value="plain" checked> Plain text</label><label><input type="radio" name="programTextFormat" value="bbcode"> BBCode</label><label><input type="radio" name="programTextFormat" value="markdown"> Markdown</label></span></div>
         <div class="bar"><button id="btnProgramBas">Download .bas</button><button id="btnProgramCas">Download .CAS</button><button id="btnProgramWav">Download .WAV</button></div>
         <!-- the program as a tape (Session.programTape): its name on the tape, and what the files are for -->
         <div class="linkrow tapename"><label for="programTapeName">Name on tape</label><input id="programTapeName" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
@@ -2230,20 +2231,23 @@ npx serve -l 8000 .</pre>
         <!-- the buttons are direct children: js/ui/share.js's place() moves btnShareShot/btnShareClip to sit beside
              Copy, using btnShareDownload as the insert point, so all three must share one parent. The reasons are
              siblings, not wrappers, for the same reason. -->
-        <button id="btnShareGif" title="Save 6-second GIF">Save GIF</button><span class="why muted small" id="shareGifWhy" hidden></span>
+        <button id="btnShareGif" title="Save 6-second GIF">Save GIF</button><span class="why muted small" id="shareGifWhy" hidden></span><span class="muted small" id="shareGifNote" hidden>The GIF stays 6 s: a 30 s GIF is too big to post.</span>
         <button id="btnShareShot">Save picture</button><span class="why muted small" id="shareShotWhy" hidden></span>
-        <button id="btnShareClip">Save clip</button><span class="why muted small" id="shareClipWhy" hidden></span>
+        <button id="btnShareClip">Save clip</button><span class="seg" role="radiogroup" aria-label="Clip length" id="clipLength"><label><input type="radio" name="clipLength" value="6" checked> 6 s</label><label><input type="radio" name="clipLength" value="30"> 30 s</label></span><span class="why muted small" id="shareClipWhy" hidden></span>
         <button id="btnShareDownload">Download snapshot</button><span class="why muted small" id="shareDownloadWhy" hidden></span>
       </div>
     </div>
   </details>
   <details class="disc" id="shareForum">
-    <summary><h2 id="forumHeading">Copy as text for a forum</h2></summary>
+    <summary><h2 id="forumHeading">Copy as text</h2></summary>
     <div class="col" hidden>
       <p>The link with one line saying what it opens, for a forum post or a README: the short link once Copy link has made one, otherwise the long link (or the program's page). Copying it here sends nothing anywhere.</p>
       <p class="muted" id="forumGifHint">Attach the GIF from Save GIF to show it in your post.</p>
-      <div class="snippet"><h3 class="eyebrow">BBCode</h3><pre id="forumBbcode"></pre><div class="bar"><button id="btnForumBbcodeCopy">Copy</button></div></div>
-      <div class="snippet"><h3 class="eyebrow">Markdown</h3><pre id="forumMarkdown"></pre><div class="bar"><button id="btnForumMarkdownCopy">Copy</button></div></div>
+      <!-- the format (js/ui/share.js): Plain text by default, the choice remembered in this browser (program mode's own
+           control below shares it) -->
+      <span class="seg" role="radiogroup" aria-label="Text format"><label><input type="radio" name="textFormat" value="plain" checked> Plain text</label><label><input type="radio" name="textFormat" value="bbcode"> BBCode</label><label><input type="radio" name="textFormat" value="markdown"> Markdown</label></span>
+      <p class="small" id="forumFormatNote">For Facebook, WhatsApp and email. The link is on a line of its own, so it shows a preview. BBCode for forums; Markdown for GitHub and Discord.</p>
+      <div class="snippet"><pre id="forumText"></pre><div class="bar"><button id="btnForumCopy">Copy</button></div></div>
     </div>
   </details>
   <details class="disc" id="shareEmbed">
@@ -3042,6 +3046,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/video/card.js">
 <link rel="modulepreload" href="js/video/bezel.js">
 <link rel="modulepreload" href="js/wyrmfire/pin.js">
+<link rel="modulepreload" href="js/share-text.js">
 <link rel="modulepreload" href="js/session.js">
 <link rel="modulepreload" href="js/media/avi.js">
 <link rel="modulepreload" href="js/host/input.js">
@@ -3111,7 +3116,6 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/claude.js">
 <link rel="modulepreload" href="js/ui/ask.js">
 <link rel="modulepreload" href="js/ui/command-box.js">
-<link rel="modulepreload" href="js/share-text.js">
 <link rel="modulepreload" href="js/media/gif.js">
 <link rel="modulepreload" href="js/ui/share.js">
 <link rel="modulepreload" href="js/version.js">

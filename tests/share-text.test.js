@@ -3,9 +3,11 @@
 // The Share screen's words (js/share-text.js), on real moments from Session.shareFile:
 //  - the ROM line "This link holds none of your ROMs. Whoever opens it needs their own <machine> ROMs." (and its
 //    compact form) is what the screen writes exactly when the moment uses ROMs (or a cartridge's image), and the note
-//    under Copy link is the neutral long-link sentence (that the line is TRUE is tests/share-roms.test.js's proof: no
-//    16-byte window of a ROM is in the link; where each shows is tools/browser-check.js's);
-//  - "Copy for a forum": BBCode and Markdown, each the link and one line saying what it opens, and no image tag.
+//    under Copy link is the short link's (shortRomNote: before the tap, once the check passed, and the long link when
+//    ROM code is mixed in; that the line is TRUE is tests/share-roms.test.js's and tests/short-link-roms.test.js's
+//    proof: no 16-byte window of a ROM is in the link; where each shows is tools/browser-check.js's);
+//  - "Copy as text": Plain text (the link on its own line), BBCode and Markdown, each the link and one line saying what it
+//    opens, and no image tag; program mode's (programText).
 // The "ROMs" are stand-ins built from this project's own firmware (examples/*.bin), never real ROMs.
 const fs = require('fs'), path = require('path');
 const Emu = require('./load')();
@@ -16,7 +18,7 @@ const OURS = fs.readFileSync(path.join(__dirname, '../examples/liza.bin'));
 const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0; i < size; i++) b[i] = OURS[(i * 5 + seed) % OURS.length] ^ (i >> 8) & 0xFF; return b; };
 
 (async () => {
-  const { romLines, longLinkNote, forumText, forumDescription } = await import('../js/share-text.js');
+  const { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, forumDescription, programText } = await import('../js/share-text.js');
 
   // without ROMs: the built-in firmware, nothing needed, no line
   const bare = new Emu.Session({ store: Emu.memoryStore() });
@@ -46,11 +48,22 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
   check('ROMs and a cartridge, no name known: "...and the same cartridge."', romLines('Dragon 64', [...roms, ...cart]).full === 'This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
   check('the disk ROM counts as a ROM', romLines('Dragon 64', [{ kind: 'dos', label: 'the disk ROM' }]).full === mine.full);
   check('...and compact forms for a cartridge and for both', romLines('Dragon 64', cart).brief === 'Needs the same cartridge to open.' && romLines('Dragon 64', [...roms, ...cart]).brief === 'Needs your Dragon 64 ROMs and the same cartridge to open.');
-  check('the note under Copy link is the neutral sentence, naming what the moment is on: ROMs, a cartridge, or both',
-    longLinkNote(file.needs, 'roms') === 'Copy link gives a long link: short links are only for moments that run without ROMs.'
-    && longLinkNote(cart, 'cartridge') === 'Copy link gives a long link: short links are only for moments that run without a cartridge.'
-    && longLinkNote([...roms, ...cart], 'roms') === 'Copy link gives a long link: short links are only for moments that run without ROMs or a cartridge.'
-    && longLinkNote(null, 'roms') === 'Copy link gives a long link: short links are only for moments that run without ROMs.');
+  // the short link of a moment on ROMs, a cartridge or both (Session.shortLinkFile): the note under Copy link, exact
+  check('short link, ROMs: the note once the check passed, exact', shortRomNote('Dragon 64', file.needs, null, true)
+    === 'Short link. Checked in this browser: none of your ROMs are in it. Whoever opens it needs their own Dragon 64 ROMs.', shortRomNote('Dragon 64', file.needs, null, true));
+  check('short link, a cartridge: the note once the check passed, exact', shortRomNote('Dragon 64', cart, null, true)
+    === 'Short link. Checked in this browser: none of your cartridge is in it. Whoever opens it needs the same cartridge.');
+  check('short link, both: the note once the check passed, exact', shortRomNote('Dragon 64', [...roms, ...cart], null, true)
+    === 'Short link. Checked in this browser: none of your ROMs or your cartridge are in it. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
+  check('short link, before any tap: the sentence without the check\'s words, for ROMs, a cartridge and both',
+    shortRomNote('Dragon 64', file.needs) === 'Short link. Whoever opens it needs their own Dragon 64 ROMs.'
+    && shortRomNote('Dragon 64', cart) === 'Short link. Whoever opens it needs the same cartridge.'
+    && shortRomNote('Dragon 64', [...roms, ...cart]) === 'Short link. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
+  check('short link: the cartridge named as romLines names it, when it is known', shortRomNote('Dragon 64', cart, 'my copy.ccc', true)
+    === 'Short link. Checked in this browser: none of your cartridge is in it. Whoever opens it needs the same cartridge: my copy.ccc.');
+  check('short link: nothing needed, no note', shortRomNote('Dragon 64', []) === null);
+  check('the check\'s label and the mixed-in note, exact', SHORT_ROM_TEXT.checking === 'Checking for ROM code…'
+    && SHORT_ROM_TEXT.mixed === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.');
 
   // a cartridge alone (no BASIC ROMs): its image is the person's too
   const c = new Emu.Session({ store: Emu.memoryStore() });
@@ -71,14 +84,21 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
   check('forum: Markdown is the link with the description', f.markdown === `[${d}](${link})`, f.markdown);
   check('forum: a bundled program\'s own page says it opens from the start', forumDescription('2048', { program: true }) === '2048 in CLOADM, from the start. Opens in the browser.'
     && forumText('https://cloadm.dev/2048/', '2048', { program: true }).markdown === '[2048 in CLOADM, from the start. Opens in the browser.](https://cloadm.dev/2048/)');
-  check('forum: text only, no image tag in either', !/\[img\]|!\[/i.test(f.bbcode + f.markdown));
+  check('plain text: the description as it is, then the link on a line of its own', f.plain === `${d}\n${link}`, JSON.stringify(f.plain));
+  check('forum: text only, no image tag in any form', !/\[img\]|!\[/i.test(f.bbcode + f.markdown + f.plain));
   const odd = forumText('https://x.test/a b)c', 'X [1]');
   check('forum: brackets in the name and ) or spaces in the link cannot break the markup', odd.markdown === '[The X 1 in CLOADM, exactly as I left it. Opens in the browser.](https://x.test/a%20b%29c)'
     && odd.bbcode.startsWith('[url=https://x.test/a b)c]The X 1 in'), JSON.stringify(odd));
+  check('plain text keeps the brackets (only BBCode and Markdown leave them out)', odd.plain === 'The X [1] in CLOADM, exactly as I left it. Opens in the browser.\nhttps://x.test/a b)c', JSON.stringify(odd.plain));
+  // program mode's "Copy as text": the listing and the link
+  const listing = '10 PRINT "HI"\n20 GOTO 10', plink = 'https://s.cloadm.dev/abcd1234#k';
+  check('program text, plain: the listing, a blank line, then the link', programText(listing, plink) === `${listing}\n\n${plink}\n` && programText(listing, plink, 'plain') === programText(listing, plink));
+  check('program text, BBCode and Markdown: the code block, then the link', programText(listing, plink, 'bbcode') === `[code]\n${listing}\n[/code]\n${plink}\n`
+    && programText(listing, plink, 'markdown') === `\`\`\`\n${listing}\n\`\`\`\n${plink}\n`);
 
   // the Share screen uses these, not copies of them
   const share = fs.readFileSync(path.join(__dirname, '../js/ui/share.js'), 'utf8');
-  check('js/ui/share.js writes the ROM line and the forum text from js/share-text.js', /from '\.\.\/share-text\.js'/.test(share) && /romLines\(name, file\.needs, session\.cartridgeName\(\)\)/.test(share) && /longLinkNote/.test(share) && /forumText\(/.test(share) && /const forumUrl = \(\) => \(short \? short\.url : captured\.untouched \? captured\.untouched\.page : captured\.link\)/.test(share)
+  check('js/ui/share.js writes the ROM line and the forum text from js/share-text.js', /from '\.\.\/share-text\.js'/.test(share) && /romLines\(name, file\.needs, session\.cartridgeName\(\)\)/.test(share) && /shortRomNote\(/.test(share) && !/longLinkNote/.test(share) && /forumText\(/.test(share) && /const forumUrl = \(\) => \(short \? short\.url : captured\.untouched \? captured\.untouched\.page : captured\.link\)/.test(share)
     && /gifFromFrames\(/.test(share));
   // Save GIF follows the stage's WYRMFIRE rules (no recordingGuard of its own): setShots turns it off with the picture and
   // the clip, its click refuses the person's own WAD's level, and the Freedoom level's GIF carries the level's credit
