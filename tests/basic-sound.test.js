@@ -10,6 +10,8 @@
 // DAC left where the last one ended, sound off), =var; and X var$; (nested). SOUND, AUDIO and the errors are in
 // tests/basic-sound-audio.test.js, JOYSTK in tests/basic-sound-joystk.test.js; the shared code is
 // tests/basic/basic-sound-lib.js.
+const { buildBasic } = require('../tools/build-basic.js');
+const { Basic } = require('./basic/harness.js');
 const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SNDP0, SNDPK, IRQC, boot, typeAll, last, wav, cleanPeriods, st, period, etPeriod, NOTES } = require('./basic/basic-sound-lib.js');
 
 // ---- the fitted equates against the real ROM's black-box measures (tests/basic/bb/bb2-real.jsonl, measures only) ----
@@ -80,11 +82,30 @@ const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SND
   const fields = (L, T, d = 0) => { let q = Math.ceil(PLAYW / (L * T)), c = q; for (let i = 0; i < d; i++) { q >>= 1; c += q; } return Math.min(c, 255); };
   const near = (t, c) => t && t.length > (c - 1) * FIELD - 2 * t.period && t.length < c * FIELD + 2 * t.period;
   const cases = [['A', 4, 2, 0], ['L1A', 1, 2, 0], ['L2A', 2, 2, 0], ['L8A', 8, 2, 0], ['L64A', 64, 2, 0], ['T1L4A', 4, 1, 0], ['T5L4A', 4, 5, 0],
-    ['T2L4.A', 4, 2, 1], ['T2L4..A', 4, 2, 2], ['L13T3A', 13, 3, 0], ['T1L1A', 1, 1, 0], ['T1L1.A', 1, 1, 1]];
+    ['T2L4.A', 4, 2, 1], ['T2L4..A', 4, 2, 2], ['L13T3A', 13, 3, 0], ['T1L1A', 1, 1, 0], ['T1L1.A', 1, 1, 1],
+    ['T8L4' + '.'.repeat(9) + 'A', 4, 8, 9], ['T8L4' + '.'.repeat(129) + 'A', 4, 8, 129]];
   for (const [s, L, T, d] of cases) {
     const m = wav(b, `PLAY "${s}"`), t = m.tones[0], c = fields(L, T, d);
     check(`PLAY "${s}": one tone of ${c} fields`, m.tones.length === 1 && near(t, c), t ? `${(t.length / FIELD).toFixed(2)} fields (period ${t.period})` : 'no tone');
   }
+  // the count kept (PLDOT, until the next L) stops at 8 dots: lengths alone cannot pin it, as the 7th and 8th dots add
+  // at most a field, within a length's tolerance
+  const dotsKept = (rom, d) => { const x = rom ? new Basic(rom) : b; if (rom && !x.waitOk({ limit: 600, stable: 3 })) throw new Error('no OK at boot');
+    typeAll(x, [`PLAY "T255L4${'.'.repeat(d)}A":PRINT PEEK(${EQ('PLDOT')})`]); return last(x).trim(); };
+  const kept = [7, 8, 9, 129].map((d) => dotsKept(null, d));
+  check('PLAY keeps 7, 8, 8 and 8 dots for 7, 8, 9 and 129', kept.join() === '7,8,8,8', kept.join());
+  const cap7 = buildBasic({ edit: (f, text) => { if (f !== 'play.inc') return text; if (!/CMPB +#8 /.test(text)) throw new Error('dot mutant: no CMPB #8'); return text.replace(/CMPB +#8 /, 'CMPB    #7 '); } }).rom;
+  const kept7 = dotsKept(cap7, 9);
+  check('mutant "dots capped at 7" fails the kept-count check', kept7 !== '8', kept7 + ' kept for 9 dots');
+  // mutant: dots counted without the cap of 8, so 129 dots read as a negative count and add nothing
+  // (INCB and three NOPs keep the size of CMPB #8 / ADCB #0)
+  const cap = /CMPB +#8( +;.*)\n( +)ADCB +#0/;
+  let used = false;
+  const mrom = buildBasic({ edit: (f, text) => { if (f !== 'play.inc') return text; if (!cap.test(text)) throw new Error('dot mutant: no dot cap in play.inc'); used = true; return text.replace(cap, 'INCB\n$2NOP\n$2NOP\n$2NOP'); } }).rom;
+  const mb = new Basic(mrom);
+  if (!mb.waitOk({ limit: 600, stable: 3 })) throw new Error('dot mutant: no OK at boot');
+  const mm = wav(mb, `PLAY "T8L4${'.'.repeat(129)}A"`), mt = mm.tones[0];
+  check('mutant "dots uncapped" fails the 129-dot check', used && !(mm.tones.length === 1 && near(mt, fields(4, 8, 129))), mt ? `${(mt.length / FIELD).toFixed(2)} fields` : 'no tone');
   // A sub-field request waits for the next field boundary. At the same pitch, different
   // starting phases give different numbers of complete four-write periods.
   const shortCounts = [];

@@ -82,7 +82,8 @@ PDT1    JSR     MSGET           ; (keeps B)
         BCS     PDT3
         CMPA    #'.'
         BNE     PDT2
-        INCB
+        CMPB    #8              ; one more dot, up to 8: each adds half the last part, nothing after 8 halvings, so
+        ADCB    #0              ;   more change nothing; uncapped, 129 dots to 255 added nothing and 256 wrapped to 0 [OWN]
         BRA     PDT1
 PDT2    JSR     MSBACK
 PDT3    STB     PLDOT
@@ -240,6 +241,6 @@ PLD3    DEC     2,S
         BCC     PLD3
         LDB     #255
 PLD4    CLRA
-PLD5    TFR     D,X
+PLD5    TFR     D,X             ; (a label no branch takes: tests/basic-size.test.js finds play.inc's last routine by it)
         LEAS    3,S
         RTS
