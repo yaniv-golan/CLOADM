@@ -81,7 +81,7 @@ const OL = (start, ...items) => ({ type: 'ol', start, items });
   md('a fence keeps blank lines and indentation', '```\na\n\n    b\n```', [CODE('', 'a\n\n    b')]);
   md('a ``` inside a ~~~ fence is code', '~~~\n```\n~~~', [CODE('', '```')]);
   md('a longer fence closes only with as long a one', '````\n```\n````', [CODE('', '```')]);
-  // M10: the parser must keep every line after a fence that is not closed
+  // the parser must keep every line after a fence that is not closed
   md('an unclosed fence is code to the end', 'Here:\n```basic\n10 PRINT "A"\n20 PRINT "B"\n\n30 END', [P(T('Here:')), CODE('basic', '10 PRINT "A"\n20 PRINT "B"\n\n30 END')]);
   md('an unclosed fence that has just opened is an empty code block', 'x\n```', [P(T('x')), CODE('', '')]);
   md('empty input', '', []);
