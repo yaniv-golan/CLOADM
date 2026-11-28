@@ -26,35 +26,31 @@ EDIT1   JSR     FNDLIN          ; return (it ends one only off column 0) [OWN: a
         LDD     #EDPUT
         STD     <ZCHROUT+1
         JSR     LSTLIN
-        LDD     #CHROUT
-        STD     <ZCHROUT+1
+        JSR     PRTOFF
         CLR     [TMPPTR]
         LDX     #LINBUF         ; the first copy, and always its carriage return: a line of 32 characters
         JSR     PRTSTR          ; leaves an empty one under it [BB bb11 stmt-edit3]
-        JSR     CRLF
-        LBSR    EDNUM
+        LBSR    EDNEW
 EDC0    CLRB                    ; no count yet (KEYWT keeps B)
 EDC1    JSR     KEYWT
-        CMPA    #'0'
-        BLO     EDC2
-        CMPA    #'9'
-        BHI     EDC2
         SUBA    #'0'            ; count x 10 + the digit
+        CMPA    #9
+        BHI     EDC2
         PSHS    A
         LDA     #10
         MUL
         ADDB    ,S+
         BRA     EDC1
-EDC2    TSTB                    ; the count: 1 when none was typed
+EDC2    ADDA    #'0'            ; restore the command key
+        TSTB                    ; the count: 1 when none was typed
         BNE     EDC3
         INCB
-EDC3    LDU     #EDTAB-2
-EDC4    LEAU    2,U
-        TST     ,U
+EDC3    LDU     #EDTAB
+EDC4    TST     ,U
         BEQ     EDC0            ; not a command: nothing
-        CMPA    ,U
+        CMPA    ,U++
         BNE     EDC4
-        LDA     1,U
+        LDA     -1,U
         LDU     #EDBASE
         JSR     A,U
         BRA     EDC0
@@ -104,7 +100,7 @@ EDAGIN  LEAS    2,S             ; A: all again, from the line as stored
         JSR     CRLF
         LBRA    EDIT1
 EDLST   BSR     EDREST          ; L: the rest shown, and the line again from its start
-        JSR     CRLF
+EDNEW   JSR     CRLF
 * EDNUM: the number and its space shown again, X and TMPPT2 on the text after them
 EDNUM   LDX     #LINBUF
 EDN1    LDA     ,X+
@@ -129,12 +125,6 @@ EDDEL   TST     ,X              ; nD: n characters gone
         DECB
         BNE     EDDEL
         RTS
-* EDDEL1: the character at X out of the line
-EDDEL1  PSHS    X
-EDD1    LDA     1,X
-        STA     ,X+
-        BNE     EDD1
-        PULS    X,PC
 EDCHG   TST     ,X              ; nC: n characters changed, as far as the line goes
         BEQ     EDSH1
 EDCH1   JSR     KEYWT
@@ -151,6 +141,8 @@ EDSRCH  BSR     EDFIND          ; nS c: on to the n-th c, the characters passed 
         SUBD    ,S++            ; (B: how many; none at the line's end, where EDSHOW shows nothing)
         BRA     EDSHOW
 EDKILL  BSR     EDFIND          ; nK c: the characters up to the n-th c gone
+        FCB     $8C             ; CMPX immediate consumes the two bytes of LEAU
+EDDEL1  LEAU    1,X             ; D and LEFT remove one, K removes up to EDFIND's U
         PSHS    X
 EDK1    LDA     ,U+
         STA     ,X+
@@ -159,12 +151,11 @@ EDK1    LDA     ,U+
 * EDFIND: a key (the character c), then U = the B-th c after X, or the line's 0 when there are fewer
 EDFIND  JSR     KEYWT           ; (keeps B)
         TFR     X,U
-EDF1    TST     ,U+
+EDF1    TST     ,U
         BEQ     EDF2
+        LEAU    1,U
         CMPA    ,U
         BNE     EDF1
         DECB
         BNE     EDF1
-        RTS
-EDF2    LEAU    -1,U
-        RTS
+EDF2    RTS

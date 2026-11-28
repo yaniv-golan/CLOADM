@@ -49,10 +49,10 @@ for (const name of CASES) {
 // each mutant against the case that shows its rule
 for (const [what, name, from, to] of [
   ['EDIT prints no first copy', 'stmt-edit', '        JSR     PRTSTR', '        CMPX    PRTSTR'],
-  ['the first copy ends as LIST does (no empty line under 32 characters)', 'stmt-edit3', '        JSR     PRTSTR          ; leaves an empty one under it [BB bb11 stmt-edit3]\n        JSR     CRLF', '        JSR     PRTSTR\n        JSR     NEWLIN'],
+  ['the first copy ends as LIST does (no empty line under 32 characters)', 'stmt-edit3', '        LBSR    EDNEW', '        JSR     NEWLIN\n        LBSR    EDNUM'],
   ['ENTER does not show the rest of the line', 'stmt-edit', 'EDENT   BSR     EDREST', 'EDENT   BRN     EDREST'],
   ['X inserts where it is instead of at the end', 'stmt-edit', 'EDXT    BSR     EDREST', 'EDXT    BRN     EDREST'],
-  ['L does not start the line again', 'stmt-edit', 'EDLST   BSR     EDREST          ; L: the rest shown, and the line again from its start\n        JSR     CRLF', 'EDLST   BSR     EDREST\n        RTS'],
+  ['L does not start the line again', 'stmt-edit', 'EDLST   BSR     EDREST', 'EDLST   BSR     EDREST\n        RTS'],
   ['space moves to the end, not by the count', 'stmt-edit', "' ',EDSHOW-EDBASE", "' ',EDREST-EDBASE"],
   ['nD deletes one character', 'stmt-edit', '        DECB\n        BNE     EDDEL', '        RTS\n        BNE     EDDEL'],
   ['H keeps the rest of the line', 'stmt-edit', 'EDHAK   CLR     ,X', 'EDHAK   TST     ,X'],
@@ -61,8 +61,8 @@ for (const [what, name, from, to] of [
   ['I is not a command', 'stmt-edit2', "'I',EDINS-EDBASE", "'#',EDINS-EDBASE"],
   ['nC changes one character', 'stmt-edit2', '        DECB\n        BNE     EDCHG', '        RTS\n        BNE     EDCHG'],
   ['nS and nK find the first c whatever n is', 'stmt-edit2', '        DECB\n        BNE     EDF1', '        RTS\n        BNE     EDF1'],
-  ['K deletes the c too', 'stmt-edit2', 'EDKILL  BSR     EDFIND          ; nK c: the characters up to the n-th c gone\n        PSHS    X', 'EDKILL  BSR     EDFIND\n        LEAU    1,U\n        PSHS    X'],
-  ['K with no such c deletes nothing', 'stmt-edit5', 'EDF2    LEAU    -1,U', 'EDF2    TFR     X,U'],
+  ['K deletes the c too', 'stmt-edit2', 'EDKILL  BSR     EDFIND', 'EDKILL  BSR     EDFIND\n        LEAU    1,U'],
+  ['K with no such c deletes nothing', 'stmt-edit5', '        BEQ     EDF2', '        BNE     EDFMORE\n        TFR     X,U\n        RTS\nEDFMORE'],
   ['A keeps the changes made', 'stmt-edit2', '        LBRA    EDIT1', '        LBRA    EDNUM'],
   ['E shows the rest', 'stmt-edit2', "'E',EDEND-EDBASE", "'E',EDENT-EDBASE"],
   ['Q stores the line', 'stmt-edit2', "'Q',EDQUIT-EDBASE", "'Q',EDEND-EDBASE"],
