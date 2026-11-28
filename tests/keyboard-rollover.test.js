@@ -17,6 +17,7 @@
 //  * the same word typed without Shift, and 20 seeded human-like timings (each next key 40-150 ms after the last,
 //    and the last let go from 30 ms before to 70 ms after it: a roll inside the 4-frame window): the strict firmware
 //    shows every letter;
+//  * "A B" with SPACE rolled in from A and B from SPACE shows all three (with the window off, strict loses them);
 //  * a held letter is still a chord: A held 400 ms with D pressed 100 ms in reaches the matrix with both down,
 //    and the plain firmware shows AD.
 const fs = require('fs');
@@ -44,7 +45,7 @@ function echo(id, strict, queue) {
   return { s, m: s.shownMachine, kb: new HostInput(s.shownMachine, s.keys) };
 }
 const hostEvent = (code, shift) => ({
-  code, key: code === 'ShiftLeft' ? 'Shift' : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code,
+  code, key: code === 'ShiftLeft' ? 'Shift' : code === 'Space' ? ' ' : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code,
   shiftKey: shift, repeat: false, ctrlKey: false, metaKey: false, altKey: false,
 });
 // play [frame, code, 'down'|'up'] events, one emulated frame per frame number, then let the queue drain
@@ -92,6 +93,16 @@ for (const id of ['dragon32', 'dragon64']) {
     play(e, ROLL);
     check(`${id}, strict key-echo, roll window off: the D is lost, as on the user's Dragon (the test sees the bug)`,
       shows(e.m, CLOAD.slice(0, 4)), show(screen(e.m, 8)));
+  }
+  {
+    // "A B" typed fast: SPACE rolled in from A, B rolled in from SPACE (a user's Dragon 32 lost such a SPACE)
+    const ab = [[0, 'KeyA', 'down'], [4, 'Space', 'down'], [5, 'KeyA', 'up'], [9, 'KeyB', 'down'], [10, 'Space', 'up'], [14, 'KeyB', 'up']];
+    const e = echo(id, true);
+    play(e, ab);
+    check(`${id}, strict key-echo: "A B" with a rolled SPACE shows all three characters`, shows(e.m, expectedCodes('a b')), show(screen(e.m, 6)));
+    const off = echo(id, true, { roll: 0 });
+    play(off, ab);
+    check(`${id}, strict key-echo, roll window off: the rolled SPACE and B are lost (the test sees the bug)`, shows(off.m, expectedCodes('a')), show(screen(off.m, 6)));
   }
   {
     // the same timing without Shift: plain capitals

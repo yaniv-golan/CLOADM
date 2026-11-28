@@ -133,12 +133,17 @@ const bothDown = (log, a, b) => {   // a frame when keys a and b were both down 
     at(log, 'A', false) === 3 && at(log, 'D', true) === 4, log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
 }
 {
-  // SPACE and the named keys never roll: an arrow held and SPACE pressed (a game moving and firing) go together at once,
-  // and so does SPACE pressed with a letter held
+  // the named keys never roll: an arrow held and SPACE pressed (a game moving and firing) go together at once
   const log = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'ArrowLeft', 'up']]);
   check('an arrow held and SPACE pressed: SPACE goes down the next frame, with the arrow held', at(log, 'SPACE', true) === 3 && bothDown(log, 'LEFT', 'SPACE'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // SPACE is a typed character: with a letter held past the window it chords after waiting the window's 4 frames
   const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'KeyA', 'up']]);
-  check('a letter held and SPACE pressed: SPACE goes down the next frame, with the letter held', at(log2, 'SPACE', true) === 3 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  check('a letter held and SPACE pressed: SPACE waits 4 frames, then goes down with the letter held', at(log2, 'SPACE', true) === 7 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // "A B" typed fast, SPACE rolled in from A and B rolled in from SPACE: each goes down alone, a frame after the one before is up
+  const log3 = rollPlay([[0, 'KeyA', 'down'], [4, 'Space', 'down'], [5, 'KeyA', 'up'], [9, 'KeyB', 'down'], [10, 'Space', 'up'], [14, 'KeyB', 'up']]);
+  check('"A B" with a rolled SPACE: A, SPACE and B each go down alone, a frame after the key before is up',
+    !bothDown(log3, 'A', 'SPACE') && !bothDown(log3, 'SPACE', 'B') && at(log3, 'SPACE', true) === at(log3, 'A', false) + 1 && at(log3, 'B', true) === at(log3, 'SPACE', false) + 1
+      && log3.filter((e) => e.d).map((e) => e.k).join() === 'A,SPACE,B', log3.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
 }
 {
   // positional mode and the on-screen keys keep the host's overlap: only translated typing rolls

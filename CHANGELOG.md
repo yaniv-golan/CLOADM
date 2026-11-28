@@ -38,11 +38,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
-- **Typing fast no longer drops a letter when you press the next key before letting go of the previous one.** On a
-  user's Dragon 32, CLOAD typed quickly lost its D: D went down while A was still held, and BASIC ignored it. In
-  translated mode a typed character that rolls in from the one before now reaches the machine alone, a frame after
-  the earlier key comes up. A key you keep held for longer than 4 frames (about 80 ms on a Dragon, 67 ms on a CoCo),
-  as in a game, still goes down together with the next one; Shift, Space, the arrows and positional mode are as
+- **Typing fast no longer drops a letter or a space when you press the next key before letting go of the previous
+  one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and BASIC ignored
+  it), and a space typed that way was sometimes lost too. In translated mode a typed character, Space included, that
+  rolls in from the one before now reaches the machine alone, a frame after the earlier key comes up. A key you keep
+  held for longer than 4 frames (about 80 ms on a Dragon, 67 ms on a CoCo), as in a game, still goes down together
+  with the next one, so a letter held with Space pressed (strafing and firing, say) now waits up to those 4 frames
+  before both are down. Shift, the arrows (an arrow held with Space fires at once) and positional mode are as
   before. (`js/machines/keyqueue.js`, `js/host/input.js`; `tests/keyboard-rollover.test.js`, browser-check group
   `keyboardRollover`)
 

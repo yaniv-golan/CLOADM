@@ -11071,8 +11071,9 @@ async function keyboardSymbolsChecks(browser, base, check) {
 // down, stands in for it. Real key events (Playwright's keyboard), Shift held for the capitals, on the Dragon 32
 // and 64: CLOAD with each next key 20, 40, 60 and 80 ms after the last and the last let go 15 ms after it, and the
 // user's own timing (tests/fixtures/keyboard/cload-roll.json, 20 ms a frame), must put CLOAD (SHIFTed: inverse) on
-// the screen. A held letter stays a chord: A held 400 ms with D pressed 100 ms in reaches the matrix with both down
-// (the plain key-echo shows AD).
+// the screen, and so must "A B" with SPACE rolled in from A and B from SPACE. An arrow held with SPACE (a game moving
+// and firing) goes down together at once, and a held letter stays a chord: A held 400 ms with D pressed 100 ms in
+// reaches the matrix with both down (the plain key-echo shows AD).
 async function keyboardRolloverChecks(browser, base, check) {
   const Emu = require('../tests/load')();
   const { keyechoBinary, expectedCodes } = require('./keyecho/gen-keyecho.js');
@@ -11124,6 +11125,35 @@ async function keyboardRolloverChecks(browser, base, check) {
       const got = await screen(want.length + 1);
       check(`keyboard rollover (${id}, strict key-echo): the user's rolled CLOAD (their key log's timing) shows every letter`, got.join() === [...want, 0x60].join(), show(got));
       if (shotDir && id === 'dragon32') await page.screenshot({ path: path.join(shotDir, 'keyboard-rollover-dragon32.png') });
+    }
+    // "A B" typed fast: SPACE pressed 15 ms before A is let go, B 15 ms before SPACE is; strict key-echo shows all three
+    {
+      await load(true);
+      await page.keyboard.down('KeyA'); await page.waitForTimeout(60);
+      await page.keyboard.down('Space'); await page.waitForTimeout(15); await page.keyboard.up('KeyA'); await page.waitForTimeout(60);
+      await page.keyboard.down('KeyB'); await page.waitForTimeout(15); await page.keyboard.up('Space'); await page.waitForTimeout(60);
+      await page.keyboard.up('KeyB');
+      const ab = expectedCodes('a b');
+      await settle(ab.length);
+      const got = await screen(ab.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): "A B" typed with SPACE rolled in from A and B from SPACE shows all three`, got.join() === [...ab, 0x60].join(), show(got));
+    }
+    // an arrow held and SPACE pressed (a game moving and firing): SPACE goes down while the arrow is held, without waiting
+    {
+      await load(false);
+      await page.evaluate(() => {
+        const m = window.emu.machine, o = m.setKey.bind(m);
+        window.__fire = { both: 0, frames: null, down: new Set(), at: {} };
+        m.setKey = (k, d) => { const f = window.__fire; if (d) { f.down.add(k); f.at[k] = m.frameCount; } else f.down.delete(k); if (f.down.has('UP') && f.down.has('SPACE')) f.both++; o(k, d); };
+      });
+      await page.keyboard.down('ArrowUp'); await page.waitForTimeout(100);
+      const pressed = await page.evaluate(() => window.emu.machine.frameCount);
+      await page.keyboard.down('Space'); await page.waitForTimeout(200);
+      await page.keyboard.up('Space'); await page.keyboard.up('ArrowUp');
+      await waitFor(page, () => window.emu.session.keys.pending === 0);
+      const f = await page.evaluate(() => ({ both: window.__fire.both, space: window.__fire.at.SPACE }));
+      check(`keyboard rollover (${id}): an arrow held and SPACE pressed go down together, SPACE within 2 frames of its press (not held back)`,
+        f.both > 0 && f.space - pressed <= 2, `both down: ${f.both}; SPACE in ${f.space - pressed} frames`);
     }
     // a held letter is a chord: A held 400 ms, D pressed 100 ms in; both down in the matrix together
     {

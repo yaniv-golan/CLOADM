@@ -855,8 +855,10 @@ was down, and the ROM cannot be used. The fixture is the user's key log (`tests/
 frames and key codes, CLOAD with Shift held, D down one frame before A came up). The stand-in is the key-echo
 firmware's STRICT scan, our own model of such a routine (it ignores a new key while another key, SHIFT aside, is down);
 with the KeyQueue's roll window off it loses the D exactly as the user's Dragon did, with the window on it shows
-every letter, and a key held past the window still chords. That the real ROM then takes the D is a manual check on the
-user's machine.
+every letter, and a key held past the window still chords. SPACE rolls too (the same user's Dragon later lost a rolled
+SPACE): "A B" with SPACE rolled in from A and B from SPACE shows all three on the strict scan, and none after the A
+with the window off, while an arrow held with SPACE still goes down together at once. That the real ROM then takes
+the D and the SPACE is a manual check on the user's machine.
 
 | What | Source | Checked by |
 |---|---|---|
