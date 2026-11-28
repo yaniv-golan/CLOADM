@@ -6755,9 +6755,10 @@ async function phoneChecks(browser, base, check) {
     const { left: L0, width: W } = layoutAt;
     const layoutBoxOk = L0 === 0 && (W === 1440 || W === 1425);
     const mainW = W - 40 - 364 - 20;
-    // (the heights: the slots row 347 since the one cassette card, its empty state Load a tape…, its line and Insert only;
-    // the drawer 938 since the Media tab's hint under "Load tapes into memory directly")
-    const baseline = [[Math.round(L0 + 20 + (mainW - 900) / 2), 849, 900, 347], [Math.round(L0 + W - 20 - 364), 88, 364, 938]];
+    // (the heights: the slots row 388 since the one cassette card, its empty state Load a tape…, its line and Insert only,
+    // with the controls under its picture where the card is too narrow for both side by side (no label wraps); the drawer
+    // 938 since the Media tab's hint under "Load tapes into memory directly")
+    const baseline = [[Math.round(L0 + 20 + (mainW - 900) / 2), 849, 900, 388], [Math.round(L0 + W - 20 - 364), 88, 364, 938]];
     const before = { rects: layoutAt.rects, order: await order() };
     const setKeys = (v) => p.evaluate((v) => { const s = document.getElementById('selTouchKeys'); s.value = v; s.dispatchEvent(new Event('change')); }, v);
     await setKeys('on');
