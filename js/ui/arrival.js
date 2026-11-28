@@ -65,7 +65,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     card.hidden = !a;
     if (!a) return;
     const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null, fl = a.file || null;
-    const flRoms = !!fl && fl.state === 'needs-roms';
+    const flRoms = !!fl && (fl.state === 'needs-roms' || fl.state === 'needs-dos');   // (waiting for the machine's ROMs, or a disk ROM)
     card.classList.toggle('basic', !!b);
     card.classList.toggle('needs', needs || flRoms);
     card.classList.toggle('postcard', !!pc);
@@ -258,7 +258,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   // ---------------- a program file ----------------
   let fileCard = null;       // the program file that arrived (Start from the beginning opens it again from its bytes)
   let fileOpening = false;   // (the open switches machines and ROMs, which emit 'roms' and 'machine': not a second arrival)
-  let fileWaiting = null;    // a program file waiting for its model's ROMs (Add ROMs… power cycles, which ends the arrival)
+  let fileWaiting = null;    // { card, dos }: a program file waiting for its model's ROMs or its disk ROM (Add ROMs… power cycles, which ends the arrival)
   // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
   async function doFile(card, link) {
     fileCard = card; fileOpening = true; fileWaiting = null;
@@ -266,7 +266,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     try { info = await session.fileShares.open(card, link); }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return; }
     finally { fileOpening = false; }
-    if (info.state === 'needs-roms') fileWaiting = card;
+    if (info.state === 'needs-roms' || info.state === 'needs-dos') fileWaiting = { card, dos: info.state === 'needs-dos' };
     show();
     page.focus();
   }
@@ -290,9 +290,11 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   // ROMs added while a program file waits for them: it opens now
   session.on((ev) => {
     if (fileOpening || !fileWaiting) return;
-    if (ev === 'roms' && session.machineRoms(fileWaiting.machine).bootable) doFile(fileWaiting, { kind: 'long' });
+    const w = fileWaiting.card;
+    const ready = () => (fileWaiting.dos ? session.drives.dosChoices().some((c) => !c.builtin && c.ready) : session.machineRoms(w.machine).bootable);
+    if (ev === 'roms' && ready()) doFile(w, { kind: 'long' });
     // another model (the person switched away): it no longer waits there
-    else if (ev === 'machine' && session.shownMachine.id !== fileWaiting.machine) fileWaiting = null;
+    else if (ev === 'machine' && session.shownMachine.id !== w.machine) fileWaiting = null;
   });
 
   $('btnArrivalRoms').onclick = () => openRoms();

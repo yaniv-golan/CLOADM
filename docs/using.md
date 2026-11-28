@@ -635,15 +635,19 @@ offers **Share your program file…** (on the Dragons and the CoCos). Its sheet 
 programs you have the right to share: your own, or ones whose author lets them be passed on." (for a cartridge: "Only
 share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial
 cartridge."), then the file (its name, tape, disk, program or cartridge, its size and the machine), **Start it when the
-link opens** (on) and **Copy program link**. The file lives in the link's fragment (after `#`), which browsers never send
+link opens** (on; only when you run it on your ROMs: on the built-in firmware, and for a cartridge, it always starts, as
+there is no BASIC there to type CLOADM into) and **Copy program link**. On the built-in firmware a disk is offered only
+when it holds a program to start. The file lives in the link's fragment (after `#`), which browsers never send
 to a server: the file is never uploaded, and it is always a long link (the note under the button gives its length and
 says that a long link is the only kind for files). A file that would make a link of over 64 KB
 packed (about 87,000 characters) gets none: "This file makes a link of N characters, too long for most posts. Share the
 file itself instead." The link opens on your machine and your BASIC: the built-in firmware, or, if you ran it on your
 ROMs, the recipient's own ROMs ("This program runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs."
 **Add ROMs…**, and the card stays until they are added). Whoever opens it gets a fresh machine with the file loaded:
-"Someone sent you &lt;NAME&gt; (a tape). It's running." or, if you turned the switch off, "It's in the deck: type
-CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC.". **Start from the beginning** loads the
+"Someone sent you &lt;NAME&gt; (a tape). It's running." or, if you ran it on your ROMs and turned the switch off, "It's in the deck: type
+CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC."; a disk that waits for DIR where there is no disk ROM says "This disk runs on
+&lt;DOS&gt;, so it needs the &lt;DOS&gt; ROM." with **Add ROMs…**. A disk that starts runs the first machine-code file in
+its directory, read off the disk (no disk ROM needed). **Start from the beginning** loads the
 file again from the link on a fresh machine. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
 the link: **.CAS** and **.WAV** for a tape, **.VDK** and **.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS)
 or **.DSK** (RS-DOS) for a program, **.ROM** for a cartridge. The link's format: [Share

@@ -26986,6 +26986,7 @@ const programsOk = (prog, id) => {
 //  * recipient (a fresh context): the card's exact words, the program running; no Send it back or Report; Start from
 //    the beginning gives a NEW machine with the file read again from the link (a changed byte comes back); each download
 //    (.CAS, .WAV) loads again in another fresh context and runs;
+//  * on the built-in firmware the sheet has no switch (it always starts: no BASIC to type CLOADM into);
 //  * a link that does not start, on Microsoft BASIC: without ROMs the card says it needs them (Add ROMs…); with the
 //    stand-in BASIC added it opens, "It's in the deck: type CLOADM.", and typing CLOADM then EXEC runs the tape;
 //  * a cartridge (synthetic bytes): the cartridge rights line, no autorun switch, .ROM the only download, its bytes;
@@ -27045,8 +27046,9 @@ async function fileLinkChecks(browser, base, check) {
   const s1 = await sheet(sp);
   check(`${L}: the sheet: "Share your program file" with Done; its first body text is the rights line, exactly, in full-contrast text`,
     s1.title === 'Share your program file' && s1.done === 'Done' && s1.first === 'fileShareRights' && s1.rights === RIGHTS && s1.rightsColor === s1.textColor && s1.rightsOpacity === '1', JSON.stringify(s1));
-  check(`${L}: the file line, the switch (on), Copy program link`, s1.line === 'ESCAPE.cas · tape · 428 bytes · Dragon 64' && s1.autorun === 'Start it when the link opens'
-    && await sp.isChecked('#fileShareAutorun') && s1.copy === 'Copy program link' && !s1.disabled && s1.big === null, JSON.stringify(s1));
+  // (on the built-in firmware it always starts: there is no BASIC to type CLOADM into, so the sheet has no switch)
+  check(`${L}: the file line, no switch on the built-in firmware (it always starts), Copy program link`, s1.line === 'ESCAPE.cas · tape · 428 bytes · Dragon 64' && s1.autorun === null
+    && s1.copy === 'Copy program link' && !s1.disabled && s1.big === null, JSON.stringify(s1));
   if (shotDir) await sp.screenshot({ path: path.join(shotDir, 'file-link-sheet.png') });
   await sp.click('#btnFileShareCopy');
   const link = await sp.evaluate(() => navigator.clipboard.readText());
@@ -27056,13 +27058,9 @@ async function fileLinkChecks(browser, base, check) {
   check(`${L}: the link is this page's address with #z= whose byte 0 is 5`, link.startsWith(base) && /#z=/.test(link) && Buffer.from(link.split('#z=')[1], 'base64url')[0] === 5, link.slice(0, 80));
   check(`${L}: the whole flow (Share, the sheet, Copy) made no network request`, net.length === 0, net.join(' '));
   await sp.unroute('**/*');
-  // the switch off: a link that waits
-  await sp.click('#fileShareAutorun');
-  await waitFor(sp, (l) => document.getElementById('fileShareNote').textContent !== '' && !document.getElementById('btnFileShareCopy').disabled, null);
-  await sp.click('#btnFileShareCopy');
-  const waitLink = await sp.evaluate(() => navigator.clipboard.readText());
+  check(`${L}: the link says it starts (byte 0 = 5, autorun true)`, await (async () => { const c = await Emu.decodeFileLink(Buffer.from(link.split('#z=')[1], 'base64url')); return c.autorun === true && c.basic === 'builtin'; })());
   await sp.click('#btnFileShareDone');
-  check(`${L}: Done closes the sheet; the switch off makes another link`, await waitFor(sp, () => !document.getElementById('fileShare').open && document.getElementById('fileShare').hidden) && waitLink !== link);
+  check(`${L}: Done closes the sheet`, await waitFor(sp, () => !document.getElementById('fileShare').open && document.getElementById('fileShare').hidden));
 
   // ---------------- the recipient ----------------
   const rctx = await browser.newContext(opts);

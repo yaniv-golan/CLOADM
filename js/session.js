@@ -1577,7 +1577,7 @@ export class Session {
   settleArrival(m) {
     if (!this.arrivedFromLink || m !== this.personMachine) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
-    if (this.arrivedFromLink.file && this.arrivedFromLink.file.state === 'needs-roms') return;   // (the same for a program file)
+    if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
     this.arrivedFromLink = null;
     this.emit('arrival');
   }

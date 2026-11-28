@@ -351,7 +351,8 @@ export async function decodeSourceLink(bytes) {
 //                 64 characters, no / or \ or control characters); type: 'cas' | 'bin' | 'vdk' | 'dsk' | 'ccc' | 'rom';
 //                 autorun: whether it starts when the link opens
 //     the rest    the file's bytes, exactly as they were loaded (at least one)
-// A later change to the header raises its version (a page refuses a version it doesn't know, saying it is newer); a
+// Version 1 readers ignore header keys they don't know (decodeFileLink reads only the ones above). A change that older
+// pages must not silently ignore raises `version` (a page refuses a version it doesn't know, saying it is newer); a
 // change to the bytes around it takes a new byte 0.
 export const FILE_LINK_VERSION = 5;
 export const FILE_FORMAT = 'cloadm-file';

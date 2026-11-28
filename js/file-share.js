@@ -48,12 +48,15 @@ export const FILE_TEXT = Object.freeze({
   disk: (name, family) => `Someone sent you ${name} (a disk). It's in drive ${family === 'coco' ? 0 : 1}: type DIR.`,
   program: (name, at) => `Someone sent you ${name} (a program). It's loaded at $${hex4(at)}: type EXEC.`,
   needsRoms: (machine) => `This program runs on Microsoft BASIC, so it needs the ${machine} ROMs.`,
+  // a disk that waits for DIR on a machine with no disk ROM here: the same pattern, the disk ROM named
+  needsDos: (dos) => `This disk runs on ${dos}, so it needs the ${dos} ROM.`,
   addRoms: 'Add ROMs…',
   real: (family) => (family === 'coco' ? 'Got a real CoCo?' : 'Got a real Dragon?'),
 });
 // the card's text for an arrival's `file` (arrivedFromLink.file)
 export function fileArrivalText(f) {
   if (f.state === 'needs-roms') return FILE_TEXT.needsRoms(f.machineName);
+  if (f.state === 'needs-dos') return FILE_TEXT.needsDos(f.dos);
   if (f.state === 'running') return FILE_TEXT.running(f.name, f.kind);
   if (f.kind === 'tape') return FILE_TEXT.tape(f.name);
   if (f.kind === 'disk') return FILE_TEXT.disk(f.name, f.family);
@@ -73,6 +76,22 @@ export function fileTypeOf(name, bytes) {
   return null;
 }
 const FAMILIES = ['dragon', 'coco'];
+// The program a disk starts with when its link opens: the first machine-code file in its directory (DragonDOS: any
+// binary; RS-DOS: a file of type 2) that has a start address, read off the disk here as its DOS would load it, so no
+// DOS ROM is needed. A heuristic: a disk whose loader is not its first binary starts the wrong one. -> { segments,
+// exec } or null
+export function diskProgram(bytes, name, family) {
+  let files = [];
+  try {
+    const { raw } = diskSectors(bytes, name);
+    files = family === 'coco' ? readRsDos(raw).filter((f) => f.type === 'binary') : readDragonDos(raw);
+  } catch (e) { if (!(e instanceof DosError)) throw e; }
+  for (const f of files) {
+    const d = formats.identify(`${f.name}.BIN`, f.data);
+    if (d.kind === 'binary' && !d.basic && d.exec != null) return { segments: d.segments, exec: d.exec };
+  }
+  return null;
+}
 
 export class FileShares {
   constructor(session) {
@@ -89,23 +108,27 @@ export class FileShares {
     if (!type) { this.loaded.delete(m); return; }
     this.loaded.set(m, { name, bytes: bytes.slice(), type, stored });
   }
-  // the file the machine on screen can share -> { name, bytes, type, kind, size, machineName } or null: its last load,
-  // from the person's device, on a Dragon or a CoCo, never NitrOS-9, and still in its drive or port (a disk, a
-  // cartridge) or known (a tape, a binary)
+  // the file the machine on screen can share -> { name, bytes, type, kind, size, machineName, alwaysStarts } or null:
+  // its last load, from the person's device, on a Dragon or a CoCo, never NitrOS-9, and still in its drive or port (a
+  // disk, a cartridge) or known (a tape, a binary). alwaysStarts: a cartridge, and anything on the built-in firmware,
+  // which has no BASIC to type CLOADM, EXEC or DIR into, always starts when its link opens (the sheet has no switch);
+  // so on the built-in firmware a disk is offered only when it holds a program to start (diskProgram)
   shareable(m = this.s.shownMachine) {
     const rec = m && this.loaded.get(m);
     if (!rec || !FAMILIES.includes(m.profile.lineage) || this.s.nitros9On(m) || this.s.chatMachines) return null;
     const kind = FILE_KINDS[rec.type];
     if (kind === 'disk' && !this.s.drives.status().drives.some((d) => d.name === rec.stored)) return null;
     if (kind === 'cartridge' && !(m.cartPort && this.s.cartFiles.get(m.cartPort) === rec.name)) return null;
-    return { name: rec.name, bytes: rec.bytes, type: rec.type, kind, size: fileSize(rec.bytes.length), machineName: m.profile.name.replace(/^Tandy /, '') };
+    if (kind === 'disk' && !m.hasRom && !diskProgram(rec.bytes, rec.name, m.profile.lineage)) return null;
+    return { name: rec.name, bytes: rec.bytes, type: rec.type, kind, size: fileSize(rec.bytes.length), machineName: m.profile.name.replace(/^Tandy /, ''),
+      alwaysStarts: kind === 'cartridge' || !m.hasRom };
   }
   // what the link holds: { machine, config, basic, name, type, autorun, bytes }; SessionError when there is no file to share
   card({ autorun = true } = {}, m = this.s.shownMachine) {
     const f = this.shareable(m);
     if (!f) throw new SessionError('There is no program file of yours on this machine to share.');
     return { machine: m.id, config: this.s.shareConfig(m), basic: m.hasRom ? 'microsoft' : 'builtin', name: f.name, type: f.type,
-      autorun: f.kind === 'cartridge' ? true : !!autorun, bytes: f.bytes };
+      autorun: f.alwaysStarts ? true : !!autorun, bytes: f.bytes };
   }
   // the long link: the machine's address with the file in the fragment (#z=; nothing is uploaded) -> { url, chars,
   // tooBig: over FILE_LINK_MAX packed, when no link is given (url '') }
@@ -146,9 +169,12 @@ export class FileShares {
   // on the sender's BASIC (the built-in firmware, or this browser's ROMs for 'microsoft'), the file loaded from the
   // link's bytes and started as the link says. -> arrivedFromLink's `file`: { name, type, kind, family, machineName,
   // state: 'running' | 'waiting' (in the deck, the first drive or memory, typed for) | 'needs-roms', at (a waiting binary's
-  // load address) }. Without the ROMs it waits, running without them, until they are added (call it again).
-  async open(card, link = { kind: 'long' }) {
-    this.checked(card);
+  // load address) | 'needs-dos' (a disk to DIR, on a machine with no disk ROM here: dos names it). Without the ROMs it
+  // waits, running without them, until they are added (call it again). A link for the built-in firmware always starts
+  // (it has no BASIC to type into), whatever its autorun says: a hand-made link may say false.
+  async open(link0, link = { kind: 'long' }) {
+    this.checked(link0);
+    const card = Object.assign({}, link0, { autorun: link0.autorun || link0.basic === 'builtin' || FILE_KINDS[link0.type] === 'cartridge' });
     const s = this.s, id = card.machine, p = profiles[id], kind = FILE_KINDS[card.type];
     const config = Object.keys(card.config).length ? Object.assign(s.savedConfig(id), card.config) : undefined;
     const roms = card.basic === 'microsoft' && !this.needsRoms(card);
@@ -168,7 +194,16 @@ export class FileShares {
     }
     const bytes = card.bytes.slice();
     try {
-      if (kind === 'disk') await this.openDisk(card, bytes, info, m);
+      if (kind === 'disk') {
+        await this.openDisk(card, bytes, info, m);
+        // waiting for DIR on Microsoft BASIC with no disk ROM here (the bare controller went in): it says which ROM
+        const st = s.drives.status();
+        if (info.state === 'waiting' && card.basic === 'microsoft' && st.dos && st.dos.bare) {
+          const c = s.drives.bareChoice();
+          info.state = 'needs-dos';
+          info.dos = (c ? c.name : 'a disk ROM').replace(/ cartridge$/, '');
+        }
+      }
       else if (kind === 'cartridge' || card.autorun) { this.loadAs(card, bytes); info.state = 'running'; }
       else if (kind === 'tape') s.insertTape(card.name, bytes);
       else {
@@ -192,23 +227,15 @@ export class FileShares {
     if (card.basic === 'builtin') s.fastCas = true;
     try { s.load(card.name, bytes, { remember: false }); } finally { s.fastCas = fast; }
   }
-  // a disk: into the first drive (drive 1 to DragonDOS, drive 0 to RS-DOS), and, when it is to start, the first machine-code file on it loaded and
-  // run (read off the disk here, as its DOS would load it: no DOS ROM is needed)
+  // a disk: into the first drive (drive 1 to DragonDOS, drive 0 to RS-DOS), and, when it is to start, its program
+  // (diskProgram) loaded and run
   async openDisk(card, bytes, info, m) {
     await this.s.drives.importImage(card.name, bytes, 0, { note: false });
     if (!card.autorun) return;
-    let files = [];
-    try {
-      const { raw } = diskSectors(bytes, card.name);
-      files = info.family === 'coco' ? readRsDos(raw).filter((f) => f.type === 'binary') : readDragonDos(raw);
-    } catch (e) { if (!(e instanceof DosError)) throw e; }
-    for (const f of files) {
-      const d = formats.identify(`${f.name}.BIN`, f.data);
-      if (d.kind !== 'binary' || d.basic || d.exec == null) continue;
-      this.s.inject(d.segments, d.exec, m);
-      info.state = 'running';
-      return;
-    }
+    const prog = diskProgram(bytes, card.name, info.family);
+    if (!prog) return;
+    this.s.inject(prog.segments, prog.exec, m);
+    info.state = 'running';
   }
 
   // ---------------- the files for a real machine ----------------

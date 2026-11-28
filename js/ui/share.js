@@ -851,7 +851,8 @@ export function setupShare(page, { linkStore }) {
     const cart = f.kind === 'cartridge';
     $('fileShareRights').textContent = cart ? FILE_TEXT.rightsCartridge : FILE_TEXT.rights;
     $('fileShareLine').textContent = FILE_TEXT.line(f.name, f.kind, f.size, f.machineName);
-    $('fileShareAutorun').closest('label').hidden = cart;
+    // (a cartridge, and anything on the built-in firmware, always starts: no BASIC to type CLOADM, EXEC or DIR into)
+    $('fileShareAutorun').closest('label').hidden = f.alwaysStarts;
     const card = session.fileShares.card({ autorun: $('fileShareAutorun').checked });
     fileLink = await session.fileShares.link(location.href, card);
     $('btnFileShareCopy').disabled = fileLink.tooBig;

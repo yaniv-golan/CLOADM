@@ -28,7 +28,7 @@
  *    n of its sectors used), sectors 3 to 18 the directory, 8 entries of 32 bytes a sector: bytes 0-7 the name and 8-10
  *    the extension, space padded, 11 the file type (0 BASIC, 1 data, 2 machine code, 3 text), 12 the ASCII flag ($00
  *    binary, $FF ASCII), 13 the first granule, 14-15 the bytes in the last sector (high byte first; a full sector is
- *    256), the rest 0. A first byte of $00 is a deleted entry, $FF the end of the directory. A blank disk is $FF
+ *    256, and a reader takes 0 as 256 too), the rest 0. A first byte of $00 is a deleted entry, $FF the end of the directory. A blank disk is $FF
  *    throughout (MAME's format()).
  *  - A machine-code file is the DECB binary (writeDecb's, LOADM's), as it is.
  * The images: a VDK is a 12-byte header ("dk", its size, the version and source bytes, tracks, sides, flags and a 0)
@@ -165,6 +165,9 @@ export function readDragonDos(raw) {
 
 // ---------------- RS-DOS ----------------
 const RS_TRACKS = 35, RS_DIR = 17, RS_GRANULES = 68, RS_GRAN = 9, RS_ENTRY = 32;
+// Disk BASIC's directory is sectors 3 to 11 (72 entries): the writer stays inside it. The reader looks through sectors 3
+// to 18 as MAME's does (it stops at the first $FF entry, which a Disk BASIC disk has by sector 11).
+export const RS_DIR_ENTRIES = 72;
 const granuleAt = (g) => ((Math.floor(g / 2) + (g >= 34 ? 1 : 0)) * SPT + (g % 2) * RS_GRAN) * SECTOR;
 const RS_TYPES = { basic: 0, data: 1, binary: 2, text: 3 };
 // files: [{ name, ext, type: 'basic' | 'data' | 'binary' | 'text', ascii, data }] -> the sectors of a fresh 35-track
@@ -173,7 +176,7 @@ export function rsDosDisk(files) {
   const raw = new Uint8Array(RS_TRACKS * SPT * SECTOR).fill(0xFF);
   const fat = new Uint8Array(RS_GRANULES).fill(0xFF);
   const dirAt = (RS_DIR * SPT + 2) * SECTOR;
-  if (files.length > 16 * 8) throw new DosError('the directory is full');
+  if (files.length > RS_DIR_ENTRIES) throw new DosError('the directory is full');
   files.forEach((f, k) => {
     checkFile(f);
     if (!(f.type in RS_TYPES)) throw new DosError(`${f.name}: a file type is basic, data, binary or text`);
@@ -208,8 +211,9 @@ export function readRsDos(raw) {
       if (g >= RS_GRANULES || hops >= RS_GRANULES) throw new DosError('a file\'s granules run off the disk');
       const next = fat[g];
       if (next >= 0xC0 && next <= 0xC9) {
-        const sectors = next - 0xC0, lastBytes = (e[14] << 8) | e[15];
-        if (!sectors || lastBytes < 1 || lastBytes > SECTOR) throw new DosError('a file\'s last granule is damaged');
+        // as MAME reads them: $C0 (no sectors) counts as one ($C1, max(v, $C1)), and 0 bytes in the last sector as 256
+        const sectors = Math.max(next - 0xC0, 1), lastBytes = ((e[14] << 8) | e[15]) || SECTOR;
+        if (lastBytes > SECTOR) throw new DosError('a file\'s last granule is damaged');
         parts.push(raw.subarray(granuleAt(g), granuleAt(g) + (sectors - 1) * SECTOR + lastBytes));
         break;
       }
