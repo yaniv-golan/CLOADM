@@ -1850,6 +1850,13 @@ offered on the Alpha (`js/machines/profiles.js`), and it has no Pak rows in the 
 
 ## Deviations from MAME
 
+* **The YM2413's preset instruments.** MAME 0.264's device wrapper loads `ym2413_instruments.bin` over ymfm's
+  published table at start-up (`src/devices/sound/ymopl.cpp:206-226`; the SHA-1 of the device region differs
+  from the published table), so a stock MAME run plays the real chip's dumped presets and this core plays ymfm's
+  published table. Our preset and drum digests are therefore compared against ymfm's table on both sides, not
+  against a stock MAME run. For a WAV comparison of the core against a stock MAME device, use instrument zero,
+  which is the same on both.
+
 * Playing a `.CAS` file (`js/media/tape.js`): MAME rewrites the file's leaders, making every leader in front of a
   namefile, and in front of the block after one, exactly 128 bytes (a longer one is shortened), adds one $55 to
   every block, and plays a run of $55 bytes between two blocks about four times as long (measured with
@@ -2602,15 +2609,13 @@ picture and keeps it the same in every field. The fast-rate picture has no autom
 * About one in five 1983 Dragons wouldn't run at the fast rates. We emulate a machine that accepts the POKEs.
 * Nothing persists past a reset or a power cycle: there is no "damage".
 
----
-
-See also: [The HD6309 core](cpu6309.md) · [MAME 0.289 results](mame-0289-results.md) · [Development](development.md) · [Machines](machines.md)
-
 ## Standalone SuperSprite FM+ sound cores
 
 `node tests/ym2149.test.js` checks the two DAC ladders and the pin-26 clock used on the board.
 `node tests/ym2413.test.js` measures envelope times and audio periods and compares two native-rate
-streams to MAME 0.264's standalone ymfm with its published default instruments. MAME's device
-wrapper replaces that table at start-up (`src/devices/sound/ymopl.cpp:206-226`). The SHA-1 of the
-device region differs from the published table. Use instrument zero for a stock-device WAV
-comparison of the core, and use the same published table on both sides when comparing presets and drums.
+streams to stock ymfm's published default instruments (the deviation below says why not MAME's table).
+
+---
+
+See also: [The HD6309 core](cpu6309.md) · [MAME 0.289 results](mame-0289-results.md) · [Development](development.md) · [Machines](machines.md)
+

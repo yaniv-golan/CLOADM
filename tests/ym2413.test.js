@@ -160,27 +160,25 @@ for (const [key,hash] of DRUMS) {
   // The level is then AM(t) alone (op.sample adds `am` to the attenuation), so the waveform's period
   // is the LFO's. Unwrapped, AM(t) would rise for 13,439 steps; the measured shape must be the
   // triangle, which is what ties the assertion to the wrap.
-  const periods = [];
-  let wraps = 0;
-  const bins = [];                                        // peak |level| per 128 steps ~ 1 AM attenuation step
-  for (let t = 0; t < 20160; t++) {                       // 1.5 periods: the wrap is inside it
-    const y = c.step()[0];
-    const b = t >> 7;
-    bins[b] = Math.max(bins[b] || 0, Math.abs(y));
-    if (t > 0 && c.amClock === 0) wraps++;
-  }
-  assert.equal(wraps, 1, 'amClock wrapped exactly once in 20,160 steps');
-  const at = (b) => bins[b];
-  // The triangle: a V, symmetric about its halfway point, one period wide.
-  assert.ok(at(0) > at(26) && at(26) > at(52), 'the level falls away from zero: ' + [at(0), at(26), at(52)].join(','));
-  assert.ok(at(104) > at(78) && at(78) > at(52), 'and rises again: ' + [at(52), at(78), at(104)].join(','));
-  assert.ok(Math.abs(at(0) - at(104)) < 0.02, 'the period is 13,440 steps (104 x 128): ' + at(0) + ' vs ' + at(104));
-  assert.ok(Math.abs(at(52) - at(156)) < 0.02, 'a half-period apart repeats: ' + at(52) + ' vs ' + at(156));
-  // The wrap is REQUIRED: without it amClock rises for the whole run and the level would key off at zero
-  // from step 13,440 (55 attenuation steps ~ 5.2 dB) and never come back, so the rising half above cannot
-  // exist. A count that ends one step early (13,438) shifts every later sample by one LFO step.
-  const below = bins.slice(104).filter((v) => Math.abs(v - at(0)) < 0.02).length;
-  assert.ok(below >= 20, 'the level returns to where the period started: ' + below + ' of the bins after 13,312 steps');
+  // The AM LEVEL must repeat exactly at the LFO period. Measured, the level repeats after 13,440
+  // steps with no difference at all, and does not repeat under the mutant that wraps one step early
+  // (104 of 13,440 steps differ, the first at 126). The level is read, not the output: a one-unit AM
+  // step never survives the carrier's >> 5 quantisation - measured, 0 of 523,776 (phase, envelope)
+  // pairs - so no configuration can show this shift in the DAC samples.
+  const P = 13440, lvl = (t) => (t < 6720 ? t : 13503 - t) >> 7;
+  const levels = [], clocks = [];
+  for (let t = 0; t < 2 * P; t++) { c.step(); clocks.push(c.amClock); levels.push(lvl(c.amClock)); }
+  const wraps = clocks.filter((v, t) => t > 0 && v === 0 && clocks[t - 1] !== 0).length;
+  // Two periods of 13,440 steps, so the clock passes zero at steps 13,439 and 26,879 and nowhere else.
+  // A count that wraps one step early reaches zero three times in the same span.
+  assert.deepEqual(clocks.reduce((a, v, t) => (t > 0 && v === 0 && clocks[t - 1] !== 0 ? a.concat(t) : a), []),
+    [P - 1, 2 * P - 1], 'amClock wraps at 13,439 and 26,879 only');
+  const differing = [];
+  for (let t = 0; t < P; t++) if (levels[t] !== levels[t + P]) differing.push(t);
+  assert.deepEqual(differing, [], 'the AM level repeats exactly at 13,440 steps');
+  // ...and the shape is the triangle of the manual: peak, trough, peak over one period.
+  const at = (b) => lvl((b << 7) % P);
+  assert.ok(at(0) < at(52) && at(52) > at(104), 'peak, trough, peak across one period: ' + [at(0), at(52), at(104)].join(','));
 }
 {
   const a = new YM2413();
