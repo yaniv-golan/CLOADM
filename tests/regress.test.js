@@ -346,17 +346,19 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // Dragon 64, 32 and 200) about 40 frames have gone by and roughly 3,300 trailing cycles remain (1,107 instructions,
 // 197,020 - 195,913 measured), and with a 14,934-cycle frame (NTSC: the CoCo 1/2, 2B and Tano) about 48 frames and
 // roughly 8,800 cycles (2,931 instructions, 198,844 - 195,913 measured). So those six models fall into two keys by
-// frame length, not by anything the Pak does. The CoCo 3 is NOT one of them: it goes through the GIME and reaches
-// HALT on its own run (217,083 instructions, 780,705 cycles, hash 876f807d). The trace TO HALT is the same on the six
+// frame length, not by anything the Pak does. The CoCo 3 is NOT one of them: it goes through the GIME and has its own
+// run, HALT at 213,485 instructions / 780,705 cycles, hash 876f807d (217,083 is that run's count at the FRAME END,
+// the same measure as the 198,844 and 197,020 above). The trace TO HALT is the same on the six
 // SAM models: hash 7b896afc, 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change
 // that moves one model's run is visible in its own key rather than averaged away.
 //
 // The Dragon 200-E and the 64 Plus are in the PAL group: measured, each reaches HALT at 708,037 cycles and takes
 // the 87ece521 key at 197,020 instructions, exactly the Dragon 64's, so the three share one hash for the same reason.
 //
-// What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so removing the
-// `ssc` option from js/machines/profiles.js leaves both Dragon keys green (measured). The gate for the offer is
-// tests/ssc-board.test.js, whose `dragon64 offers it` check fails on that mutation.
+// What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so taking the `ssc`
+// option off a model leaves its masked key green (measured). The gate for the offer is tests/ssc-board.test.js:
+// its per-model `offers it` checks fail when a model's option goes, and its derived checks hold the two directions
+// between the option and the recorded keys.
 cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
 // The three Dragons the Pak was verified on after the 64: the 200-E and the 64 Plus (the Professional is NOT
 // offered: its instruction lockstep matched, but the interrupt case differs, see below). Each has its own

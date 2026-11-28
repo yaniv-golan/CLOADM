@@ -354,14 +354,15 @@ making sound, and this emulator stubs it to a constant high (`soundActive` in `j
 follows the AY's level only (`coco_ssc.cpp`: the AY is routed through it, the SP0256 straight to the speaker); it is
 deferred, and the CoCo 3's `$0405` difference in `ssc/compare.js` comes from it.
 
-**Where the Pak is offered, and where it is not.** The cartridge port's board menu offers it on the four models
-whose Pak **instruction lockstep** (`run.js <profile> --ssc`, the masked case) has matched MAME 0.264 to HALT: CoCo
-1/2 (`coco`), CoCo 2B (`coco2b`), CoCo 3 (`coco3`) and the Dragon 64 (`dragon64`). The five other CoCo profiles
-(the MX-1600, LZ Color64 and CD-6809 clones, the PAL CoCo 3 and the Prológica CP-400) and the other Dragons do not
-offer it. MAME 0.264
-lists the `ssc` slot on every Dragon driver, but only the Dragon 64 has been run here, so only the 64 is offered;
-the Dragon 32, 200, 200-E, Tano Dragon 64, Dragon Professional (Alpha) and Dragon 64 Plus would each need their own `run.js <profile> --ssc` first. The MC-10 and Alice have no
-cartridge port at all.
+**Where the Pak is offered, and where it is not.** The cartridge port's board menu offers it on the six models
+whose Pak **instruction lockstep** (`run.js <profile> --ssc`, the masked case) has matched MAME 0.264 to HALT AND
+whose interrupt case (`compare.js`) matched with it: CoCo 1/2 (`coco`), CoCo 2B (`coco2b`), CoCo 3 (`coco3`), the
+Dragon 64 (`dragon64`), the Dragon 200-E (`dragon200e`) and the Dragon 64 Plus (`d64plus`). The Dragon 200-E and
+the 64 Plus also matched the interrupt case (see the mode table). The five other CoCo profiles (the MX-1600, LZ
+Color64 and CD-6809 clones, the PAL CoCo 3 and the Prológica CP-400) and the other Dragons do not offer it. MAME
+0.264 lists the `ssc` slot on every Dragon driver, but the Dragon 32, the Dragon 200 and the Tano Dragon 64 have
+not been run here, and the Dragon Professional (Alpha)'s interrupt case does not match, so it is not offered even
+though its lockstep did (its own note above says why). The MC-10 and Alice have no cartridge port at all.
 The Dragon 64's lockstep needed one harness change before it could pass, not a product change. The masked run is
 the same firmware at the same address (`ssc.asm` at `$A000`, the Dragon 64's BASIC socket): the Pak's decode is
 the CoCo's `$FF7D`/`$FF7E` on that machine too, which is why the same firmware reaches HALT there at the same
