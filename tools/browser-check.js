@@ -1070,9 +1070,10 @@ async function cartridgeChecks(browser, base, check) {
   await closeCtx(ctx);
 }
 
-// The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the four models whose
-// lockstep with MAME matched (CoCo 1/2, CoCo 2B, CoCo 3, Dragon 64), the Insert button runs OUR tone firmware as
-// the PIC, and the machine's music path runs. Every ROM here is built by our own tools (tools/mame-diff/ssc/), never a real dump.
+// The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the models whose lockstep
+// with MAME matched, which the `ssc` profile option names (this group derives its list from it, so no count is
+// written here), the Insert button runs OUR tone firmware as the PIC, and the machine's music path runs. Every ROM
+// here is built by our own tools (tools/mame-diff/ssc/), never a real dump.
 async function sscBoardChecks(browser, base, check) {
   const { toneFirmware } = require('../tools/mame-diff/ssc/gen-roms.js');
   const ctx = await browser.newContext();

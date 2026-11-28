@@ -360,8 +360,8 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // its per-model `offers it` checks fail when a model's option goes, and its derived checks hold the two directions
 // between the option and the recorded keys.
 cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
-// The three Dragons the Pak was verified on after the 64: the 200-E and the 64 Plus (the Professional is NOT
-// offered: its instruction lockstep matched, but the interrupt case differs, see below). Each has its own
+// Two more Dragons whose Pak lockstep matched to HALT after the 64: the 200-E and the 64 Plus. (The Professional
+// is NOT offered: its lockstep matched, but its interrupt run shows MAME resetting itself, see below.) Each has its own
 // `run.js <profile> --ssc` identical to HALT on MAME 0.264 (dragon200e: 1,156,994 instructions compared, HALT at
 // 195,913; d64plus: 1,145,138, HALT at 195,913). Their keys are the Dragon 64's numbers exactly (int3 de1f455b /
 // masked 87ece521, 7,506 / 197,020 instructions), because ssc.asm touches nothing these machines do differently: the
@@ -373,8 +373,9 @@ cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
 // instructions, HALT at 195,913), but `node tools/mame-diff/ssc/compare.js dgnalpha` differs: MAME resets its own
 // Alpha at frame 385 of BOTH cases (measured with no Pak in the slot and with firmware sitting in its HALT loop), so
 // the firmware runs a second time and reaches 214 device writes to our 107. A key recorded here would pin OUR run,
-// which is fine by itself; the reason it is not here is the offer: profiles.js offers the Pak only on models whose
-// comparison was identical, and this one's was not.
+// which is fine by itself; the reason it is not here is the offer: profiles.js offers the Pak where the MASKED
+// lockstep matched to HALT, and the Alpha is held back because its interrupt run shows MAME resetting itself (the
+// CoCo 3, offered, has an interrupt comparison that differs too, so the interrupt case is not what decides the offer).
 cases.push(['trace dragon200e ssc int3', () => sscInt3Hash('dragon200e')]);
 cases.push(['trace d64plus ssc int3', () => sscInt3Hash('d64plus')]);
 // The MASKED case (the source as it ships: IOCNT0 = $0C, so INT3 stays masked and every command times out). Its
