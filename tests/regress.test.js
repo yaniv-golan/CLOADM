@@ -340,12 +340,17 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 //
 // The interrupt key is the same number as the CoCo's (df189e5b, 7,506 instructions) because that run's firmware is
 // the same and touches no Dragon-specific I/O; the masked key differs from the CoCo's RECORDED hash (87ece521
-// against 5023fa01) only because sscMaskedHash runs on to the end of the frame in which HALT is first seen, and a
-// 49.97 Hz PAL frame folds in a different number of trailing HALT-loop passes than a 59.92 Hz NTSC one - fewer,
-// measured: 197,020 - 195,913 = 1,107 trailing instructions on the Dragon against 198,844 - 195,913 = 2,931 on
-// the CoCo. The trace TO HALT is identical on both models: same hash (7b896afc), 195,913 instructions, 708,037
-// cycles. The keys are kept per model anyway, as on the CoCos, so a change that moves one model's run is visible
-// in its own key rather than averaged away.
+// against 5023fa01) only because sscMaskedHash runs on to the END OF THE FRAME in which HALT is first seen, and each
+// model's frame is a different length, so a different number of HALT-loop passes follow. The count is the frame
+// boundary, not a rate: HALT is at 708,037 cycles on every model, and the run stops at the first frame end after it,
+//   PAL  17,784-cycle frame -> 40 frames -> 40 x 17,784 - 708,037 = 3,323 trailing cycles = 1,107 instructions
+//         (197,020 - 195,913), which is the Dragon 64's, 32's and 200's key;
+//   NTSC 14,934-cycle frame -> 48 frames -> 48 x 14,934 - 708,037 = 8,795 trailing cycles = 2,931 instructions
+//         (198,844 - 195,913), which is the CoCo's and the Tano's key.
+// So a model's key is the other model's exactly when its frame is the same length, which is why the three PAL Dragons
+// share one hash and the two NTSC models share the other. The trace TO HALT is identical on every model: same hash
+// (7b896afc), 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change that moves one
+// model's run is visible in its own key rather than averaged away.
 //
 // What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so removing the
 // `ssc` option from js/machines/profiles.js leaves both Dragon keys green (measured). The gate for the offer is

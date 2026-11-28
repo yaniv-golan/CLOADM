@@ -214,8 +214,8 @@ Both sides run our own firmware (`ssc/gen-ay.js`): the TMS7040 plays every step 
 reset, so no 6809 handshake is in the sound, and the 6809 only opens the mux. The program covers every channel's
 volume 0-15 alone and against the others, all 16 envelope shapes on one, two and three channels and through a tone
 gate, tone periods 0, 1, $FFF and others, noise periods 0, 1, 16 and 31 alone and mixed, and a write to a
-deselected chip. Two checks, on each of the four models the AY comparison covers (CoCo 1/2, CoCo 2B, CoCo 3 and
-the Dragon 64; see the note below on the models offered the Pak since), both passing on MAME 0.264:
+deselected chip. Two checks, on each of the models the AY comparison covers (CoCo 1/2, CoCo 2B, CoCo 3 and the
+Dragon 64), both passing on MAME 0.264, and run once more as a probe on the Dragon 32 (the row below);
 
 | Model | AY data writes (MAME's time, Lua tap on the PIC's port C) | Levels (steady samples, 48 kHz, 2 channels) |
 |---|---|---|
@@ -223,6 +223,12 @@ the Dragon 64; see the note below on the models offered the Pak since), both pas
 | CoCo 2B | 187 of 187, within 0.331 | 539,538 compared, 0 LSB |
 | CoCo 3 | 187 of 187, within 0.456 | 533,726 compared, 0 LSB |
 | Dragon 64 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
+| Dragon 32 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
+
+One of the three Dragons this branch newly offers the Pak on was also run through this comparison, as a probe
+(`SSC_PROBE=1 node tools/mame-diff/ssc/audio.js dragon32`, its frame the Dragon 64's): identical, as the row above
+shows, so the AY side is confirmed there too. The Dragon 200 and the Tano Dragon 64 have NOT been through it (see
+"Where the Pak is offered" below, and the note on the three's coverage).
 
 The write limit is half a card cycle: MAME's Pak clock is 894,886 Hz, ours 894,886.25, which drifts a third of a
 cycle over the 1.33 s program (measured worst 0.456 cycle, on the CoCo 3, in the table above). The levels are compared at every sample where both recordings hold one value for three samples running,
