@@ -7,11 +7,11 @@ no ROMs. The user supplies their own dumps to the server; never ask for, fetch o
 
 | `model` | Machine | CPU | ROM files for BASIC (the first group is required) | Options |
 |---|---|---|---|---|
-| `dragon32` | Dragon 32 | 6809 | Dragon 32 BASIC: `d32.rom` | cpu, ram, hires |
+| `dragon32` | Dragon 32 | 6809 | Dragon 32 BASIC: `d32.rom` | cpu, ram, hires, ssc |
 | `dragon64` | Dragon 64 (the default) | 6809/6309 | 32K-mode BASIC: `d64_1.rom`; optional 64K-mode BASIC: `d64_2.rom` | cpu, ram, hires, ssc |
-| `dragon200` | Dragon 200 | 6809 | 32K-mode BASIC: `ic18.rom`; optional 64K-mode BASIC: `ic17.rom` | cpu, ram, hires |
+| `dragon200` | Dragon 200 | 6809 | 32K-mode BASIC: `ic18.rom`; optional 64K-mode BASIC: `ic17.rom` | cpu, ram, hires, ssc |
 | `dragon200e` | Dragon 200-E | 6809 | 32K-mode BASIC: `ic18_v1.4e.ic34`; optional 64K-mode: `ic17_v1.4e.ic37`; character generator: `rom26.ic1` | cpu, ram, hires, inverseVideo |
-| `tanodr64` | Tano Dragon 64 | 6809/6309 | as the Dragon 64 | cpu, ram, hires |
+| `tanodr64` | Tano Dragon 64 | 6809/6309 | as the Dragon 64 | cpu, ram, hires, ssc |
 | `dgnalpha` | Dragon Professional (Alpha) | 6809 | boot ROM: `alpha_bt_10.rom` or `alpha_bt_04.rom`; BASIC: `alpha_ba.rom` | cpu, ram |
 | `d64plus` | Dragon 64 Plus | 6809 | as the Dragon 64, plus the 80-column board's character generator `chargen.ic22` | cpu, ram |
 | `coco` | Color Computer 1/2 | 6809/6309 | Color BASIC: `bas12.rom`, `bas11.rom`, `bas10.rom` or `bas13.rom`; optional Extended Color BASIC: `extbas11.rom` or `extbas10.rom` | cpu, ram, hires, becker, ssc |

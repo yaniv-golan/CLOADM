@@ -970,8 +970,8 @@ async function cartridgeChecks(browser, base, check) {
   await closeCtx(ctx);
 }
 
-// The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the four models whose
-// lockstep with MAME matched (CoCo 1/2, CoCo 2B, CoCo 3, Dragon 64), the Insert button runs OUR tone firmware as
+// The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the models whose lockstep
+// with MAME matched (the four CoCos and the four Dragons run so far), the Insert button runs OUR tone firmware as
 // the PIC, and the machine's music path runs. Every ROM here is built by our own tools (tools/mame-diff/ssc/), never a real dump.
 async function sscBoardChecks(browser, base, check) {
   const { toneFirmware } = require('../tools/mame-diff/ssc/gen-roms.js');
@@ -1082,6 +1082,25 @@ async function sscBoardChecks(browser, base, check) {
   });
   check('Speech/Sound Pak: not offered on the MC-10, and the Session refuses it with a clear message',
     unverified.hidden === true && /can't take the Speech\/Sound Pak/.test(unverified.msg), JSON.stringify(unverified));
+  // and on every model, the offer follows the profile's `ssc` option and nothing else: derived from the profiles,
+  // not from a named sample, so a branch that enables a model cannot collide with this check (it adds the option,
+  // and this then requires the offer to follow it) while an offer widened by any other means (a family rule, a
+  // stray option) is caught on the model it widens. The MC-10 above is the one model this proves through the page.
+  const follow = await page.evaluate(() => {
+    const s = window.emu.session, here = s.shownMachine && s.shownMachine.profile.id;
+    const wrong = [];
+    for (const id of Object.keys(window.emu.profiles)) {
+      if (id === here) continue;                       // (the shown machine is the MC-10, checked above)
+      const p = window.emu.profiles[id];
+      s.switchMachine(id);
+      const hasOption = !!(p.options && p.options.ssc);
+      if (s.offersSsc !== hasOption) wrong.push(`${id}: offers=${s.offersSsc} option=${hasOption}`);
+    }
+    s.switchMachine(here);                             // leave the page on the machine it was on
+    return wrong;
+  });
+  check('Speech/Sound Pak: on every model, offersSsc follows the `ssc` profile option (true exactly where it is)',
+    follow.length === 0, follow.join('; '));
   // back to the 64: it goes in with the same PIC ROM and the card's AY takes the tone firmware's programming, so
   // the Pak inserts and its PIC runs on this machine too (the offer itself rests on the `--ssc` lockstep and
   // `compare.js` runs, not on this case: the same firmware programs the AY on any model forced to take it).

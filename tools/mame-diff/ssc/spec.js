@@ -1,8 +1,8 @@
 /*
- * The Speech/Sound Pak comparison (stage 2): MAME's `<system> -ext ssc` (`coco`, `coco2b`, `coco3`, `dragon64`)
- * against our emulator, driven by our own firmware on both sides.
+ * The Speech/Sound Pak comparison (stage 2): MAME's `<system> -ext ssc` (`coco`, `coco2b`, `coco3`, `dragon64`,
+ * `dragon32`, `dragon200`, `tanodr64`) against our emulator, driven by our own firmware on both sides.
  *
- *   node tools/mame-diff/run.js coco --ssc        (or coco2b, coco3, dragon64)
+ *   node tools/mame-diff/run.js dragon32 --ssc    (or any id in `profiles` below)
  *
  * WHAT GOES INTO MAME, AND WHY IT IS OURS
  * MAME's coco_ssc device takes two ROMs from its own romset, coco_ssc: the TMS7040's internal ROM

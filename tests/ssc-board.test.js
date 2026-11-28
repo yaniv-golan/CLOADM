@@ -60,10 +60,24 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     const e2 = throws(() => Emu.resolveConfig(id, { ssc: 'music' }));
     check(`${name}: the ssc option itself is unknown to that model`, e2 && /unknown option "ssc"/.test(e2.message), e2 ? e2.message : 'accepted');
   }
-  // No sample for "has a cartridge port but has not run the lockstep": that is a transient state, and every
-  // branch that runs one enables `ssc` on it, so a named model there collides with the branch that does. The
-  // offered set (above) is the only stable assertion; a model with no `ssc` option is asserted on the 6803
-  // machines, which no branch of this work can enable.
+  // No sample is named for "has a cartridge port but has not run the lockstep": that is a transient state, and
+  // every branch that runs one enables `ssc` on it, so a named model there collides with the branch that does.
+  // Instead the whole property is asserted over EVERY model, derived from the profiles rather than from a list:
+  // `offersSsc` must be true for exactly the models whose profile has the `ssc` option, and false for every other
+  // model. That catches an offer widened by any means (a family rule, a stray `ssc` added to a profile) on any
+  // model, including one this test never names, so it cannot collide with a branch that enables a model: enabling
+  // one adds the option, and the check then requires the offer to follow it.
+  {
+    const wrong = [];
+    for (const id of Object.keys(Emu.profiles)) {
+      const t = new Emu.Session({ store: kv(), welcomeMenu: false });
+      t.switchMachine(id);
+      const hasOption = !!(Emu.profiles[id].options && Emu.profiles[id].options.ssc);
+      if (t.offersSsc !== hasOption) wrong.push(`${id}: offersSsc=${t.offersSsc}, ssc option=${hasOption}`);
+    }
+    check('offersSsc follows the `ssc` profile option on every model (true exactly where the option is)',
+      wrong.length === 0, wrong.join('; '));
+  }
 }
 
 // ---------------------------------------------------------------- the PIC ROM's three states

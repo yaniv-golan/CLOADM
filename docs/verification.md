@@ -214,7 +214,8 @@ Both sides run our own firmware (`ssc/gen-ay.js`): the TMS7040 plays every step 
 reset, so no 6809 handshake is in the sound, and the 6809 only opens the mux. The program covers every channel's
 volume 0-15 alone and against the others, all 16 envelope shapes on one, two and three channels and through a tone
 gate, tone periods 0, 1, $FFF and others, noise periods 0, 1, 16 and 31 alone and mixed, and a write to a
-deselected chip. Two checks, on each of the four models the Pak is offered on, both passing on MAME 0.264:
+deselected chip. Two checks, on each of the four models the AY comparison covers (CoCo 1/2, CoCo 2B, CoCo 3 and
+the Dragon 64; see the note below on the models offered the Pak since), both passing on MAME 0.264:
 
 | Model | AY data writes (MAME's time, Lua tap on the PIC's port C) | Levels (steady samples, 48 kHz, 2 channels) |
 |---|---|---|
@@ -401,7 +402,8 @@ once through the page, all with our own stand-in speech program, and hears the s
 path once the stand-in speech image is added. Offering the Pak on these models rests on the instruction lockstep above; the interrupt case
 (`compare.js`) additionally passes on the CoCo 1/2, the CoCo 2B and the Dragon 64, and on the CoCo 3 it does not. The
 Dragon 32, Dragon 200 and Tano Dragon 64 are offered on the masked lockstep alone: their interrupt case has not been run.
-That pass is weaker than it sounds: those three models' work RAM matches because the firmware's fixed read lands
+That pass is weaker than it sounds: the CoCo 1/2's, the 2B's and the Dragon 64's work RAM matches because the
+firmware's fixed read lands
 outside a sound-activity window this emulator does not model (above), so it is not evidence about bit 5 either
 way. The CoCo 3's Pak is offered on the strength of its lockstep and its identical device-write sequence, with that
 one status bit recorded as a known gap.
