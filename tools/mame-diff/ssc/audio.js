@@ -21,8 +21,8 @@
 //      too (reported on its own line), but where it comes from in MAME's sound path is not established
 //      (docs/verification.md), so it is not applied to the result.
 // The 2 LSB tolerance covers float rounding: MAME sums its streams and resamples them in 32-bit floats in its own
-// order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step here
-// is 58 LSB).
+// order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step this
+// firmware plays is 30 LSB: B 0-15 with A at 15; A alone steps by 52, C with A at 7 and B at 3 by 49 — docs/verification.md).
 const fs = require('fs'), path = require('path');
 const { loadEmu, romImage, writeRoms } = require('../lib/firmware.js');
 const { runMame } = require('../lib/mame.js');
