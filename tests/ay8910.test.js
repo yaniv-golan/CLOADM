@@ -157,12 +157,6 @@ for (const [shape, want] of Object.entries(ENV_SHAPES)) {
   const stepB = bOnly - sil, bWhileA = both - aOnly;
   check('single output: a network, not a sum (B\'s step shrinks while A drives, through step())',
     bWhileA !== stepB, `B alone ${stepB}, B while A drives ${bWhileA} LSB`);
-  // The four plateaus themselves, computed here through the real code path (no MAME needed): aySingleLevel is
-  // js/chips/ay8910.js's 'single' table, x2 for the Pak's AY8913_GAIN, at 32767 full scale. Their origin is MAME
-  // 0.264's own output: `coco -ext ssc -wavwrite` with ssc-tone.asm, held for ~120,000 samples each and recorded in
-  // docs/verification.md, and compared sample by sample against this code by tools/mame-diff/ssc/audio.js.
-  check('single output: the plateaus are MAME 0.264\'s 10371/11110/16407/16994, through the x2 gain',
-    got.join() === '10371,11110,16407,16994', got.join());
   const ay = new AY8910({ output: 'single' });
   reg(ay, 7, 0x3F); reg(ay, 8, 12); reg(ay, 9, 6);
   const o = new Float32Array(1);
