@@ -343,4 +343,4 @@ HELD    FCB     0
 fs.rmSync(TMP, { recursive: true, force: true });
 
 console.log(`\n${n - fail}/${n} debug-tools checks passed`);
-if (fail) process.exit(1);
+process.exitCode = fail ? 1 : 0;
