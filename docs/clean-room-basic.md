@@ -574,18 +574,22 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
   that `^` takes through `EXP(y LOG x)` is not 1 either (`1^1E9` 1.17513837, `1^100000.5` 1.00001614; `SQR(1)` is
   1): the original's, byte for byte [BB bb13c fn-log-pow]. `tests/basic/fpmodel.js` models the steps (`log`);
   `tests/basic-math.test.js` holds the ROM to it bit for bit and to the error the steps allow. 6 bytes more than the
-  series it replaces (16,319, 39 free; `FSQR` and `ABS` change sides of `$A000`). Open: bb13c `fn-log-pow`'s `LOG`
-  of .625, .6875, .75, .9375 and .99 (1 to 44 units; 24 of the 29 recorded `LOG` values are the original's, and no
-  change of the series' coefficients makes more: one of the original's steps differs from ours), and `EXP(2)` and
-  `SQR` of 3, 1E30 and 1E8, a unit each, through `EXP`.
+  series it replaces (16,319, 39 free at that revision). Five bb13c LOG arguments remain open.
+  **`EXP`** splits the rounded product by 1/ln 2 into its floor and fraction f. It evaluates a
+  degree-seven polynomial in f and adds the floor to the result exponent. Start with a Chebyshev-node
+  least-squares fit of (2^f - 1)/f, retaining the constant 1 in 2^f. Work backward from each
+  recorded packed result through the rounded final additions and products to get intervals for the
+  remaining polynomial. A constrained fit of its coefficients matches bb10's EXP and SQR bytes,
+  bb2/bb3's SQR(1E8) residual, and the bb13c powers. The coefficients are our own. The fit uses
+  the larger corrections allowed for high powers of f while keeping the whole-interval error small.
+  The model compares packed output, including the mantissa left by each underflow path.
   **`^`** is always `EXP(y LOG |x|)`, a whole exponent too, as the original's [BB bb13c fn-log-pow, bb10
   num-print-big]: its 2^2 is 4 and a unit, 2^10 1024 and 6, 2^-1 just under .5, 2^66 195,0,0,0,44, while 2^30 and 2^60
   come out exact; a base below 0 takes a whole exponent (else `?FC ERROR`) and gives the sign by its parity ((-2)^3 is
   -8 and a unit), the whole exponent's [BB bb14b fn-pow-odd: (-1)^32769 is -1.00000529, (-1)^65537 -1.00001058]:
   `QINT` makes the exponent a 32-bit integer and its lowest bit is the sign, a power of 2^32 and more even (the
   mantissa has no lower bit), where ours took 32768 and more as even before (0 bytes); `0^0` is 1, `0^y` 0, `?/0
-  ERROR` below 0. 28 of bb13c's 33 powers are the original's; the other five (2^-2, 3^.5, 10^2, 10^3, 10^20) a unit
-  off through `LOG` and `EXP`. 22 bytes fewer than the repeated squaring it replaces: 16,197, 161 free.
+  ERROR` below 0. All 33 packed powers in bb13c now match.
 * **`RND`:** the sequence after cold start is visible to programs, so ours is the original's, inferred from the values
   the black-box case `rnd-seq` (bb8) recorded (open question 5): a 32-bit seed at `$0116-$0119`, high byte first;
   each step makes it seed x `$40E64DAB` + `$05B0658B` (mod 2^32), with `MULMAN`'s 64-bit product. `RND(0)` is the new
@@ -1009,7 +1013,7 @@ All answered by the project owner and kept here with the decision, except where 
    exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. (b) `LOG`'s
    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
    original's, and 24 of its 29 `LOG` values; open, `LOG` of .625, .6875, .75, .9375 and .99 (a step of the original's
-   differs from ours, not its coefficients); and `^` (now always `EXP(y LOG |x|)`, 28 of 33 as the original's): `0^0`, `X^Y`
+   differs from ours, not its coefficients); and `^` (now always `EXP(y LOG |x|)`, 33 of 33 as the original's): `0^0`, `X^Y`
    for X = 2, 3, 10 and Y = 1-12, 30, 60-70, -1, -2, .5 (whether a whole power is ever exact); `(-2)^3`, `(-2)^2`
    bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
    `?/0 ERROR`), as bytes. (d) Octal: `&O9`, `&O18` and `VAL("&O19")` (ours takes 9 as a digit and adds: 17, 16, 17;

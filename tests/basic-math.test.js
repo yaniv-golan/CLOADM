@@ -25,10 +25,12 @@ for (let i = 0; i < 20; i++) m.runFrame();
 const cpu = m.cpu, ram = m.ram, TRAP = 0x3000;
 ram[TRAP] = 0x20; ram[TRAP + 1] = 0xFE;
 const STOPS = new Map([[TRAP, 'ok'], [sym('OVERR'), 'OV'], [sym('DZERR'), '/0'], [sym('FCERR'), 'FC']]);
+let elapsed;
 function call(name) {
+  elapsed = 0;
   cpu.s = 0x7E00; cpu.s -= 2; ram[cpu.s] = TRAP >> 8; ram[cpu.s + 1] = TRAP & 0xFF;
   cpu.cc |= 0x50; cpu.dp = 0; cpu.jump(sym(name));
-  for (let i = 0; i < 2000000; i++) { const st = STOPS.get(cpu.pc); if (st) return st; cpu.step(); }
+  for (let i = 0; i < 2000000; i++) { const st = STOPS.get(cpu.pc); if (st) return st; elapsed += cpu.step(); }
   throw new Error(`${name} did not return`);
 }
 const FAC = sym('FACEXP'), ARG = sym('ARGEXP');
@@ -97,6 +99,33 @@ sweep('LOG', 'FLOG', (i) => 10 ** (rnd() * 60 - 30), Math.log, { tol: 2, absScal
 // |t| 2^-32, and 1/ln 2's own rounding adds as much again, so e^x is off by up to ln 2 |t| 2^-31 = |x| units, plus
 // the series' 3
 sweep('EXP', 'FEXP', (i) => rnd() * 170 - 85, Math.exp, { tol: [3, Math.abs, '|x|'] });
+// A separate deterministic grid leaves the existing accuracy sweeps' inputs intact.
+const expInputs = Array.from({ length: COUNT }, (_, i) => packedOf(-90 + 180 * (i + 0.25) / COUNT));
+for (const x of [0, 2, -89, -90, 89, -1]) expInputs.push(packedOf(x));
+for (const k of [-129, -128, -1, 1, 126, 127]) {
+  const x = packedOf(k * Math.LN2);
+  for (const d of [-1n, 0n, 1n]) expInputs.push({ ...x, m: x.m + d });
+}
+function expDisagreements() {
+  const bad = [];
+  for (const x of expInputs) {
+    let want;
+    try { want = String(F.pack(F.exp(x))); } catch (e) { if (!(e instanceof F.OV)) throw e; want = 'OV'; }
+    const r = rom1('FEXP', x);
+    const got = r.st === 'ok' ? String(F.pack(get(FAC))) : r.st;
+    if (got !== want) bad.push(`${num(x)}: ${got} vs ${want}`);
+  }
+  return bad;
+}
+const expBad = expDisagreements();
+check('EXP: packed results, underflow mantissas and overflow agree with the model', !expBad.length, expBad[0]);
+// A different low coefficient can satisfy a numerical tolerance while changing stored bytes.
+const alteredExp = rom.slice();
+alteredExp[sym('EXP2TAB') - 0x8000 + 6 * 5 + 4] ^= 4;
+m.setRoms({ basic: alteredExp });
+const expMutant = expDisagreements();
+m.setRoms({ basic: rom });
+check('EXP: perturbing the linear coefficient fails the same model comparison', expMutant.length > 0, expMutant[0]);
 // SIN, COS and TAN work in turns, as the original [BB bb10 fn-last-bit, fn-trig-big], so they are as exact as x / 2 pi
 // rounded, not as the sine: the bounds that were here (2 units of 1 for SIN and COS, 2 of the result for small
 // arguments) were our own, and the original is outside them (SIN(.001) 82 units below the nearest, SIN(100) 56,
@@ -195,14 +224,14 @@ ex('COS(0) = 1', 'FCOS', 0, 1);
 ex('ATN(0) = 0', 'FATN', 0, 0);
 // ^ is always EXP(y LOG |x|), whole exponents too, as the original's: its five bytes, read from the record
 // [BB bb13c fn-log-pow: each line X Y and the bytes of X^Y]
-const powRecord = (() => {
-  const rec = require('fs').readFileSync(require('path').join(__dirname, 'basic/bb/bb13c-real.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).find((r) => r.case === 'fn-log-pow');
-  const got = new Map();
-  for (const l of rec.transcript) { const m = /^ ?(-?\d+) +(-?\d+) (\d+(?:,\d+){4}),$/.exec(l); if (m) got.set(`${m[1]} ${m[2]}`, m[3]); }
-  return got;
-})();
-const POW = [[2, 2], [2, 10], [2, -1], [2, 30], [2, 60], [10, -2], [-2, 3], [-2, 2], [0, 0], [0, 2]].map(([a, b]) => [a, b, powRecord.get(`${a} ${b}`)]);
-check('bb13c fn-log-pow holds the ten powers checked here', POW.every(([, , w]) => typeof w === 'string'), JSON.stringify(POW));
+const powerLines = require('fs').readFileSync(require('path').join(__dirname, 'basic/bb/bb13c-real.jsonl'), 'utf8')
+  .trim().split('\n').map(JSON.parse).find((r) => r.case === 'fn-log-pow').transcript;
+const POW = [];
+for (const line of powerLines.slice(powerLines.indexOf('RUN') + 1)) {
+  const m = /^ *([-+.\dE]+) +([-+.\dE]+) (\d+(?:,\d+){4}),$/.exec(line);
+  if (m) POW.push([Number(m[1]), Number(m[2]), m[3]]);
+}
+check('bb13c fn-log-pow holds all 33 powers', POW.length === 33);
 for (const [a, b, want] of POW) {
   const r = rom1('FPOWER', packedOf(a), packedOf(b));
   check(`${a}^${b} is the original's ${want} [BB bb13c]`, r.st === 'ok' && String(F.pack(get(FAC))) === want, r.st === 'ok' ? String(F.pack(get(FAC))) : r.st);
@@ -241,6 +270,16 @@ for (const [x, i, f] of [[3.7, 3, 3], [-3.7, -4, -3], [-3, -3, -3], [0.5, 0, 0],
   const a = packedOf(x);
   const ri = rom1('FINT', a), rf = rom1('FTRUNC', a);
   check(`INT(${x}) = ${i}, FIX(${x}) = ${f}`, ri.v === num(packedOf(i)) && rf.v === num(packedOf(f)), `${ri.v} ${rf.v}`);
+}
+// Snapshot f18224cb, counted from routine entry through RTS (interrupts masked).
+const cycleFloors = [
+  ['FEXP', -89, 38410], ['FEXP', 0, 7480], ['FEXP', 2, 38247], ['FEXP', 80, 39175],
+  ['FSQR', 3, 64600], ['FSQR', 1e8, 66020], ['FPOWER', 2, 64074, -2], ['FPOWER', 10, 64321, 20]
+];
+for (const [fn, a, floor, b] of cycleFloors) {
+  const result = rom1(fn, packedOf(a), b === undefined ? undefined : packedOf(b));
+  check(`${fn}(${[a, b].filter(x => x !== undefined).join(', ')}): snapshot cycle floor ${floor}`,
+    result.st === 'ok' && elapsed >= floor, String(elapsed));
 }
 // errors
 const errOf = (fnName, a, b) => rom1(fnName, packedOf(a), b === undefined ? undefined : packedOf(b)).st;

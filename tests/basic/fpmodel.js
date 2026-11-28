@@ -316,4 +316,24 @@ function log(x0) {
   const w = round(sub(HALF, mul(t, acc)));
   return neg(mul(LN2, sub(w, fromNumber(e))));
 }
-module.exports = { fint, sin, cos, tan, log, LOGSER, SINTURNS, POWBYTES, fromU32, fromI16, qint, mul10, div10, fout, fin, finTen, TEN, HALF, E8, E9, ZERO, unpack, pack, round, norm40, add, sub, neg, mul, div, cmp, fromNumber, toNumber, OV, DZ };
+// EXP uses the rounded base-two argument and evaluates 2^f, f in [0,1).
+// Separate packed coefficients let the machine test detect changes to the generator.
+const EXP2CO = [
+  [113,52,110,81,110], [116,22,127,102,250], [119,47,235,114,217], [122,29,132,233,152],
+  [124,99,89,49,128], [126,117,253,234,241], [128,49,114,23,249], [129,0,0,0,0]
+].map(unpack);
+const INVLN2 = round(fromNumber(Math.LOG2E));
+const EXPMAX = round(fromNumber(127 * Math.LN2)), EXPMIN = round(fromNumber(-129 * Math.LN2));
+function exp(x0) {
+  const x = round(x0);
+  if (cmp(x, EXPMAX) > 0) throw new OV();
+  if (cmp(x, EXPMIN) < 0) return zeroOf(x);
+  const t = round(mul(INVLN2, x)), k = fint(t), f = round(sub(t, k));
+  let p = EXP2CO[0];
+  for (let i = 1; i < EXP2CO.length; i++) p = add(EXP2CO[i], mul(f, p));
+  const e = p.e + toNumber(k);
+  if (e <= 0) return zeroOf(p);
+  if (e > 255) throw new OV();
+  return { ...p, e };
+}
+module.exports = { exp, fint, sin, cos, tan, log, LOGSER, SINTURNS, POWBYTES, fromU32, fromI16, qint, mul10, div10, fout, fin, finTen, TEN, HALF, E8, E9, ZERO, unpack, pack, round, norm40, add, sub, neg, mul, div, cmp, fromNumber, toNumber, OV, DZ };

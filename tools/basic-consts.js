@@ -1,6 +1,6 @@
 // The clean-room BASIC's mathematical constants (basic/mathfn.inc), computed here from the constants' decimal
 // expansions and exact rationals (BigInt), rounded to nearest in the 5-byte format: pi, ln 2 and sqrt 3 to 36
-// digits, Taylor coefficients 1/k!, 1/(2k+1), and SIN's fitted series (below). tools/build-basic.js
+// digits, rational coefficients 1/(2k+1), and the fitted EXP, LOG and SIN series (below). tools/build-basic.js
 // includes the result as "mathconst.inc"; the tables are the series' coefficients, highest power first (which
 // ones a series takes is given where basic/mathfn.inc calls POLY).
 function mathConstsInc() {
@@ -21,12 +21,13 @@ function mathConstsInc() {
   const fcb = (name, b, c) => `${name.padEnd(8)}FCB     ${b.map(x=>'$'+x.toString(16).toUpperCase().padStart(2,'0')).join(',')}   ; ${c}`;
   const PI='3.14159265358979323846264338327950288', LN2='0.69314718055994530941723212145817657', SQ3='1.73205080756887729352772935274463415', SQRH='0.70710678118654752440084436210484904';
   const out=[];
-  const fact=(n)=>{let f=1n;for(let i=2n;i<=n;i++)f*=i;return f;};
-  // two tables serve all five series. A series with alternating signs is evaluated in -x^2 with the signs left
-  // off, which gives the same bits: every step of Horner's rule then differs from the signed one only in its sign.
-  out.push('FACTAB');
-  out.push('* 1/k!, k = 11 down to 0: EXP\'s series');
-  for (let k=11;k>=0;k--) out.push(fcb('', packed(1n,fact(BigInt(k))), `1/${k}!`));
+  // On [0,1], fit (2^f - 1)/f as a degree-six polynomial at 128 Chebyshev points.
+  // Retain the fit's linear coefficient in 2^f. Adjust the six higher coefficients
+  // within the intervals left by the rounded BB results (section 5). The constant is 1.
+  out.push('EXP2TAB');
+  const exp2 = [[113,52,110,81,110], [116,22,127,102,250], [119,47,235,114,217], [122,29,132,233,152],
+    [124,99,89,49,128], [126,117,253,234,241], [128,49,114,23,249], [129,0,0,0,0]];
+  for (const b of exp2) out.push(fcb('', b, `${val(b)}`));
   // SIN's series, sin(pi v) = v (c1 + c3 v^2 + ... + c11 v^10) for v (half turns) from -1/2 to 1/2: our own
   // least-squares fit of sin(2 pi u) / u in u^2 at 400 Chebyshev points of u in [0, 1/4] (relative weight), six
   // terms, the coefficients rounded to the format and scaled to half turns (an exact power of two each). Then the
