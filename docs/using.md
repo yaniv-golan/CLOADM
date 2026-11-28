@@ -130,7 +130,7 @@ The [README](../README.md#what-works) has the short version of this table.
 | **Games** | 2048 and Minesweeper, written for CLOADM, on every 6809 model with 32K or more, with or without ROMs ([details](#games)); WYRMFIRE, a GPL 3D game for the Dragon 64 with the Freedoom level, or E1M1 of your own DOOM WAD converted in the browser ([details](#wyrmfire)) | |
 | **Input** | Keyboard in two modes (translated: the character typed; positional: the physical key), keyboard joystick, gamepads (two joysticks, dead zone), the Tandy and CoCo Max 3 Hi-Res interfaces, the CoCo 3 "The Rat" mouse, the CoCo Max Hi-Res module, mouse as the right joystick; an on-screen keyboard on phones and tablets (split for the thumbs when held sideways) and a touch joystick with FIRE, a pad with an 8-way thumb stick for WYRMFIRE, a tappable welcome menu | |
 | **Tools** | Assembler, Debugger, snapshots, POKE book; a command line, MCP server and Node API for CI and agents ([Automation](automation.md), [MCP](mcp.md)) | Step back (rewind) |
-| **Links, embedding, offline** | Every setting as a URL parameter (machine, RAM, CPU, a program, tape, cartridge or disk to load, display, input); the Share screen's one **Copy link**: an untouched bundled program gives its page (`cloadm.dev/2048/`), otherwise a short link (`s.cloadm.dev/<id>#<key>`, about 50 characters, sealed in your browser, with a QR code and an optional public preview picture; online and without ROMs), or the long link where a short one can't be made; with a BASIC program in memory, **Share the program instead** (the program's text only, listed, not run, on a fresh machine for whoever opens it; or as a **.CAS / .WAV** tape); from the Debugger's Assembler, **Share…** sends a program as its source (built and run only when they press Run); with LIZA running, **Send it as a postcard instead** (only the lines you typed, which LIZA replays for whoever opens it, with a **Replay** card; **Share your program file…** puts the tape, disk, .bin or cartridge image you loaded in a long link, never uploaded, with the files for a real machine on the arrival card; **Save picture** (the share card: the true-pixel picture in a CRT monitor with its name and cloadm.dev) and **Save clip** (6 seconds) beside Copy link on a desktop; under "More ways to share" the long link ("Long link (works offline; nothing is uploaded)"), "Always use long links", **Save GIF** (6 seconds, looping, the machine's own pixels at 2x) and the snapshot file (and on a phone Save picture and Save clip); **Copy as text for a forum** (BBCode or Markdown; it never uploads: the short link once Copy link has made one, else the program's page or the long link); **Copy bug report** (a preview first, never your key or ROMs); the FAQ and About pages; a phone held sideways gets a two-column Share screen; plus the embed code for a blog post; whoever opens a shared moment gets an arrival card (Start from the beginning, Send it back); embed mode with a JavaScript API; works offline once visited; **Install CLOADM…** in the app bar's **More ▾** (behind **Menu** on a phone), runs the browser's own prompt where there is one and shows the steps elsewhere, with a one-time offer once a program has run a minute; settings export and import (never ROMs) | A touch keyboard in embeds |
+| **Links, embedding, offline** | Every setting as a URL parameter (machine, RAM, CPU, a program, tape, cartridge or disk to load, display, input); the Share screen's one **Copy link**: an untouched bundled program gives its page (`cloadm.dev/2048/`), otherwise a short link (`s.cloadm.dev/<id>#<key>`, about 50 characters, sealed in your browser, with a QR code and an optional public preview picture; online, and on your own ROMs or a cartridge too once a check in your browser finds none of their code in the moment), or the long link where a short one can't be made; with a BASIC program in memory, **Share the program instead** (the program's text only, listed, not run, on a fresh machine for whoever opens it; or as a **.CAS / .WAV** tape); from the Debugger's Assembler, **Share…** sends a program as its source (built and run only when they press Run); with LIZA running, **Send it as a postcard instead** (only the lines you typed, which LIZA replays for whoever opens it, with a **Replay** card; **Share your program file…** puts the tape, disk, .bin or cartridge image you loaded in a long link, never uploaded, with the files for a real machine on the arrival card; **Save picture** (the share card: the true-pixel picture in a CRT monitor with its name and cloadm.dev) and **Save clip** (6 or 30 seconds, with Stop) beside Copy link on a desktop; under "More ways to share" the long link ("Long link (works offline; nothing is uploaded)"), "Always use long links", **Save GIF** (6 seconds, looping, the machine's own pixels at 2x) and the snapshot file (and on a phone Save picture and Save clip); **Copy as text** (Plain text, BBCode or Markdown; it never uploads: the short link once Copy link has made one, else the program's page or the long link); **Copy bug report** (a preview first, never your key or ROMs); the FAQ and About pages; a phone held sideways gets a two-column Share screen; plus the embed code for a blog post; whoever opens a shared moment gets an arrival card (Start from the beginning, Send it back); embed mode with a JavaScript API; works offline once visited; **Install CLOADM…** in the app bar's **More ▾** (behind **Menu** on a phone), runs the browser's own prompt where there is one and shows the steps elsewhere, with a one-time offer once a program has run a minute; settings export and import (never ROMs) | A touch keyboard in embeds |
 
 ### Games
 
@@ -532,20 +532,37 @@ The **Share screen** has one job: send this exact moment to someone. The app bar
 share sheet; it hands over the link only) or **Copy link** is the main button, and Copy link stays beside Share… because a link
 with a snapshot can pass 1000 characters and some share targets cut it short. **Save picture** (the share card: the
 picture at true pixels in a CRT monitor, the program's or machine's name and "cloadm.dev", 1200x630, the same picture a
-short link's preview shows) and **Save clip** (6 seconds of the screen) sit beside Copy link on a desktop; on a phone, and
+short link's preview shows) and **Save clip** (6 or 30 seconds of the screen, as **Clip length** beside it says; this
+browser remembers the choice) sit beside Copy link on a desktop; on a phone, and
 on a phone held sideways, they are under **More ways to share**, with the snapshot file (its size is on the button).
 **Save GIF** is first in that row everywhere: 6 seconds of the machine's own pixels at 2x, no CRT look, looping (WYRMFIRE's rules
 hold for it as for the picture and the clip: off for your own WAD's level, and "-freedoom" with the level's credit for
-the Freedoom level). Under **Copy as text for a
-forum**: a link with a one-line description, as BBCode and as Markdown (text only: attach the GIF to show the picture).
+the Freedoom level). While a clip records, its button counts down ("Recording… 24 s · Stop") and a tap on it stops and
+saves what has been recorded; the status says how long the clip is and its size ("Saved Dragon64-moment.webm: 30 seconds
+of the screen, 7.8 MB."; under 1 MB in whole KB, "640 KB"). Clips record at 2 Mbit/s, about 7 to 8 MB for 30 seconds; the GIF stays 6 seconds whatever the
+clip's length. Under **Copy as text**: a link with a one-line description, as **Plain text** (the default: the line,
+then the link on a line of its own, for Facebook, WhatsApp and email), **BBCode** (forums) or
+**Markdown** (GitHub, Discord); the choice is remembered (text only: attach the GIF to show the picture).
 It never uploads anything: it carries the short link once Copy link has made one, otherwise an untouched program's page,
 otherwise the long link. Under
 **Embed in a web page**: the embed code. After a tap, the field the tap made (the short link, or the long link) is
 scrolled into view and focused. A
 line under the picture says what the link does, and a ROM line says whether the person opening it needs their own ROMs;
-with ROMs in use it is one sentence, "This link holds none of your ROMs. Whoever opens it needs their own &lt;machine&gt; ROMs."
-(on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This link holds none of your cartridge. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs or your cartridge… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Copy link gives a long
-link: short links are only for moments that run without ROMs." ("…without a cartridge." for a cartridge alone, "…without ROMs or a cartridge." for both). While NitrOS-9 runs
+with ROMs in use it is one sentence, "This browser took out the copies of your ROMs it found. Whoever opens it needs their own &lt;machine&gt; ROMs."
+(on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This browser took out the copies of your cartridge it found. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs and cartridge it found… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Short link, made after your ROMs' code is taken out. Whoever opens it adds their own
+&lt;machine&gt; ROMs." (or "…your cartridge's code… needs the same cartridge: &lt;its file name&gt;." or both), which becomes
+"Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own &lt;machine&gt; ROMs."
+once the link is made; while that note names what is needed, the ROM line gives way, so it is said once. A moment on your own ROMs or a cartridge has a short link
+too: on the tap your browser checks the moment against every ROM stored in it (for every machine, not only this one)
+and every cartridge in the Library, and takes out the copies of their code it finds, so the sealed moment holds
+references to them by CRC in their place ("Checking for ROM code…" on the button while it takes a while). The server
+then stores that sealed moment, with the copies the check found taken out, and the optional public preview picture. What the check does not catch: an image this
+browser doesn't hold (even a fragment of one passes); a copy changed every few bytes (no 16-byte run of it is left); a
+copy XORed, compressed or otherwise encoded; and a copy spread out more than 4 bytes apart. Every moment is checked,
+on your ROMs or not (a program can load a copy of a ROM or cartridge you hold into RAM), and where ROM code is on the
+screen itself the link goes without its preview picture, which is public. Where ROM code is mixed into memory in a way that
+can't be taken out (a copy spread out one byte in every few), the tap gives the long link, says "Long link: ROM code is
+mixed into this moment's memory, so it stays off our server. The long link is never uploaded.", and sends nothing. While NitrOS-9 runs
 the link starts NitrOS-9 fresh instead (no snapshot file). The link there, the long link, carries the moment itself (the snapshot rides in the
 fragment after `#z=`, which browsers never send to a server: a version byte, then the snapshot packed with deflate,
 its byte arrays raw rather than in base64, and without the rendered picture, which the machine draws again on the first
@@ -592,7 +609,7 @@ bundled program's page reads "&lt;program&gt; · &lt;machine&gt;" instead. It ne
 
 A moment the page's guardrails keep out of a link at all switches Copy off, with the reason inline (said once, there,
 not also under the picture). A short link is never
-offered for a moment on ROMs, a cartridge or NitrOS-9: the long link works there (whoever opens it adds their own ROMs).
+offered for a NitrOS-9 moment or one with your own WAD's level loaded: the long link works there (NitrOS-9's boots it from their own image; WYRMFIRE's starts the Freedoom level).
 
 **Share your program.** With a BASIC program in memory, a card above Copy link says "Your BASIC program · N lines ·
 **Share the program instead**". The moment stays the default; the card's switch shares the program's text instead: the
@@ -600,8 +617,9 @@ heading reads "Share your program", the picture is the first lines LIST shows, i
 "What they'll see first · LIST" ("LIST" is never cut: on a narrow column the prefix gives way), and **Share the whole moment instead** switches back. Copy link makes a short link that
 holds only the program's text, sealed in your browser as a moment's is, with no preview picture, and it works with your
 own ROMs in (the program carries no ROM code); offline, or with "Always use long links", it gives the long link, which
-carries the text. **More ways to share** then offers **Copy as text for a forum** (the listing in a Markdown code fence or a `[code]`
-block, then the link), **Download .bas** (the listing as a text file), **Download .CAS** and **Download .WAV** (the program
+carries the text. **More ways to share** then offers **Copy as text** (Plain text: the listing, a blank line, then the
+link; or the listing in a `[code]` block or a Markdown code fence, then the link; the same remembered choice as the
+moment's), **Download .bas** (the listing as a text file), **Download .CAS** and **Download .WAV** (the program
 as a tape, as CSAVE writes it: `NAME.CAS` on a Dragon or CoCo, `NAME.C10` on the MC-10 and Alice, and the WAV a real
 machine's cassette port plays; "Name on tape", 8 upper case letters and digits at most, starts as the loaded file's name
 or PROGRAM; the note says "For &lt;Dragon|CoCo|MC-10&gt; BASIC: CLOAD it in another emulator, or play the WAV into a

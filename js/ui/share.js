@@ -12,31 +12,34 @@
  *    toggle, and toasts "Short link copied"; "Show a preview picture (public)" is on by default;
  *  - a bundled program that HAS been played keeps the short-link primary, and "More ways to share" offers "Link to
  *    <program> from the start" (its program page).
- * Where the short link can't be made (offline, a moment on ROMs, a cartridge, NitrOS-9, the server's kill switch:
- * Session.shortLinkRefusal, or the store refusing) the same tap copies the LONG link and the note says why. "Always use
+ * Where the short link can't be made (offline, NitrOS-9, the server's kill switch: Session.shortLinkRefusal, or the store
+ * refusing) the same tap copies the LONG link and the note says why. A moment on the person's own ROMs or a cartridge has
+ * a short link too: the tap first checks it against every ROM and cartridge this browser holds (Session.shortLinkFile;
+ * "Checking for ROM code…" on the button when that takes over CHECK_LABEL_MS), and where code is mixed in that can't be
+ * taken out it gives the long link with a neutral note, and nothing is sent to the server. "Always use
  * long links" (this browser, localStorage) makes every tap copy the long one. A clipboard write that rejects leaves the
  * field selected with a press-Ctrl/⌘+C note: Copy never leaves the person with nothing.
  * After a tap the field it made (the short link's, or the long link's under "More ways to share") is scrolled into view
  * and focused.
  * "Save picture" (the share card: the picture at true pixels in a CRT monitor, the program's or machine's name beside
  * it and "cloadm.dev" on it, 1200 x 630, js/video/bezel.js; the same renderer as the short link's preview picture) and
- * "Save clip" (6 seconds of the screen: MediaRecorder, MP4 where the browser records it, WebM otherwise, its title says
- * which) sit beside Copy on a desktop, and under "More ways to share" on a phone and a short landscape screen.
+ * "Save clip" (6 or 30 seconds of the screen, "Clip length" beside it, a page preference; Stop saves what was recorded:
+ * MediaRecorder at CLIP_BITS, MP4 where the browser records it, WebM otherwise, its title says which) sit beside Copy on a desktop, and under "More ways to share" on a phone and a short landscape screen.
  * "More ways to share" (collapsed): "Link to <program> from the start" when there is one, the long link, "Long link
  * (works offline; nothing is uploaded)" with its field, Copy and the "Always use long links" switch; then (phone, short
  * landscape) Save picture and Save clip, and the snapshot file.
  * A short landscape screen (a phone on its side, at most 420px tall) has its own layout (play/index.html): the picture
  * on the left, the right column scrolling on its own, the ROM line in one line (its full sentence the line's title and
  * what assistive technology reads).
- * Launch-prep additions: with ROMs in use, the ROM line is one sentence, "This link holds none of your ROMs. Whoever
+ * Launch-prep additions: with ROMs in use, the ROM line is one sentence, "This browser took out the copies of your ROMs it found. Whoever
  * opens it needs their own <machine> ROMs." (js/share-text.js romLines; its compact form, "Needs your <machine> ROMs to
  * open.", is the short-landscape layout's one line), the caption reads "This moment · <machine>", and the note under
- * Copy link says why that link is a long one. "Save GIF" (the machine's own frames at true pixels scaled 2x, no CRT look, GIF_SECONDS long,
+ * Copy link says that the short link holds none of it (js/share-text.js shortRomNote). "Save GIF" (the machine's own frames at true pixels scaled 2x, no CRT look, GIF_SECONDS long,
  * looping: js/media/gif.js) is first in "More ways to share"'s save row. The GIF follows the stage's WYRMFIRE rules as the
  * picture and the clip do (setShots): off, its reason beside it, for the person's own WAD's level; a GIF of the Freedoom
- * level carries "-freedoom" in its name and the level's credit in its comment. "Copy as text for a forum" (collapsed, before "Embed in a web page"): the
- * link with a one-line description as BBCode and as Markdown (js/share-text.js forumText), text only; its link never
- * uploads (forumUrl): the short link a Copy-link tap made, else an untouched program's page, else the long link.
+ * level carries "-freedoom" in its name and the level's credit in its comment. "Copy as text" (collapsed, before "Embed in a web page"): the
+ * link with a one-line description as Plain text (the default; the choice remembered in this browser), BBCode or Markdown
+ * (js/share-text.js forumText), text only; its link never uploads (forumUrl): the short link a Copy-link tap made, else an untouched program's page, else the long link.
  * "Embed in a web page" (collapsed): the iframe and script for a blog post, written by js/config.js (buildUrl) from the
  * machine, program and options chosen here ("Offer 'Ask Claude ↗'" adds askclaude=1: the embed's corner chip).
  * (The settings export/import lives on the Machine tab: js/ui/settings-file.js.)
@@ -47,13 +50,14 @@
  * (js/chips/mc6847.js textScreenFrame), captioned "What they'll see first · LIST", and the switch "Share the whole moment
  * instead" back. The one link is the program's: the short link holds only the program's text, sealed
  * (Session.programShortLink), the long link carries it (Session.programLink; both are js/media/snapshot.js's program
- * link). "More ways to share" then offers "Copy as text for a forum" (a ``` or [code] block, then the link), "Download
+ * link). "More ways to share" then offers "Copy as text" (the listing as plain text, a [code] block or a ``` block, then
+ * the link: js/share-text.js programText), "Download
  * .bas" and the long link. A program that can't be shared as text (over load_basic's limit, or bytes that don't type
  * back the same) says so in the card, with the switch back, and Copy stays dark.
  */
 import { profiles } from '../machines/profiles.js';
 import { buildUrl } from '../config.js';
-import { romLines, longLinkNote, forumText } from '../share-text.js';
+import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText } from '../share-text.js';
 import { gifFromFrames } from '../media/gif.js';
 import { CanvasPresenter } from '../video/canvas.js';
 import { textScreenFrame } from '../chips/mc6847.js';
@@ -92,7 +96,13 @@ export function capturedAgo(then, now = Date.now()) {
   return n(Math.floor(s / 86400), 'day');
 }
 const AGO_MS = 15000;   // how often the card's time is said again while the screen is open
-const CLIP_SECONDS = 6, GIF_SECONDS = 6;
+const CLIP_LENGTHS = [6, 30], GIF_SECONDS = 6, CLIP_BITS = 2_000_000;
+// how long the ROM check may take before the button says "Checking for ROM code…" (until then it says MAKING)
+const CHECK_LABEL_MS = 150;
+// page preferences (this browser, not settings): the clip's length, and the format "Copy as text" copies in
+const CLIP_PREF = 'cloadm.clipSeconds', TEXT_PREF = 'cloadm.textFormat';
+const pref = (k, ok, dflt) => { try { const v = localStorage.getItem(k); return ok(v) ? v : dflt; } catch (e) { return dflt; } };
+const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* no storage: for this visit */ } };
 // what the browser can record, best first
 const clipType = () => {
   if (typeof MediaRecorder === 'undefined') return null;
@@ -144,10 +154,8 @@ export function setupShare(page, { linkStore }) {
     // each control moves WITH its reason (the .why span beside it), so a reason is never left under a bar its button
     // has left. The reason is a sibling of the button, not a wrapper: an insert point -- btnShareDownload -- has to be
     // a sibling of what is inserted, and a wrapper would also put the button out of reach of place()'s own lookup.
-    for (const [id, whyId] of [['btnShareShot', 'shareShotWhy'], ['btnShareClip', 'shareClipWhy']]) {
-      const b = $(id), w = $(whyId);
-      to.insertBefore(b, at);
-      if (w) to.insertBefore(w, at);
+    for (const ids of [['btnShareShot', 'shareShotWhy'], ['btnShareClip', 'clipLength', 'shareClipWhy']]) {
+      for (const id of ids) to.insertBefore($(id), at);
     }
     fitCaption();
     if (isOpen()) view.style.setProperty('--share-top', `${Math.max(0, Math.round(view.getBoundingClientRect().top + window.scrollY))}px`);
@@ -340,10 +348,10 @@ export function setupShare(page, { linkStore }) {
   const MOMENT_PREFIX = 'This moment ·', PROGRAM_PREFIX = "What they'll see first ·";
   const OFFLINE_LONG = "You're offline, so this is the long link: it works without any server.";
   const UNAVAILABLE_LONG = "Short links aren't available right now, so this is the long link: it works without any server.";
-  // why the short link can't be made for this capture, or null: the Session's own refusals (ROMs, a cartridge,
-  // NitrOS-9: Session.shortLinkRefusal), then the browser's office. 'offline' is its own answer, for the note.
+  // why the short link can't be made for this capture, or null: the Session's own refusals (NitrOS-9, the person's own
+  // WAD: Session.shortLinkRefusal), then the browser's office. 'offline' is its own answer, for the note.
   const shortWhy = () => {
-    // a program's short link holds only its text: the moment's refusals (ROMs, a cartridge) are not about it
+    // a program's short link holds only its text: the moment's refusals are not about it
     if (programMode) return !captured || !captured.programLink ? 'Not for this moment.' : !navigator.onLine ? 'offline' : null;
     if (postcardMode) return !captured || !captured.postcard ? 'Not for this moment.' : !navigator.onLine ? 'offline' : null;
     if (sourceMode) return !captured || !captured.source || !captured.source.link ? 'Not for this moment.' : captured.source.longOnly ? SOURCE_TEXT.shortTooBig : !navigator.onLine ? 'offline' : null;
@@ -402,7 +410,7 @@ export function setupShare(page, { linkStore }) {
     // a postcard says what it is on its buttons: "Copy postcard link" on a desktop; on a phone "Share postcard…", then
     // "Copy link"
     $('btnShareNative').textContent = postcardMode ? 'Share postcard…' : 'Share…';
-    if ($('btnShareCopy').textContent !== MAKING) $('btnShareCopy').textContent = copyLabel();
+    if (![MAKING, SHORT_ROM_TEXT.checking].includes($('btnShareCopy').textContent)) $('btnShareCopy').textContent = copyLabel();
     const program = mode === 'program' && captured.untouched;
     // the program-page note, said once, in the line under the picture. Its second sentence promises the moment's link,
     // and in this mode that link always exists: a program page is only the primary when nothing was refused, so
@@ -462,13 +470,25 @@ export function setupShare(page, { linkStore }) {
     // (it is WYRMFIRE's own disk controller), and the own-WAD sentence explains a choice this view never offers.
     // (the stage's program mode says its own reason in #programWhy; a WYRMFIRE moment is never in program mode --
     // captureWyrmfire returns before any program text exists -- so the two rules cannot both apply.)
-    // A moment on the person's own ROMs or a cartridge is the one refusal that is no warning: Copy link simply gives the
-    // long link, said in the neutral note under the buttons, not in orange. (NitrOS-9 and the rest keep their own reasons.)
+    // A moment on the person's own ROMs or a cartridge: its short link is checked on the tap (Session.shortLinkFile), and
+    // the note under the buttons says what whoever opens it needs -- and, once the check has passed, that it holds none of
+    // them. A check that found code mixed in gives the long link, said in the same neutral note, never in orange.
     const code = session.romCodeIn();
-    const onRoms = !!why && !programMode && !postcardMode && !sourceMode && !fallbackWhy && !!captured && !captured.wyrmfire && !captured.refusal && !session.longLinkRefusal() && (code === 'roms' || code === 'cartridge');
-    if (onRoms) $('primaryNote').textContent = longLinkNote(captured.file && captured.file.needs, code);
+    // (a moment on the built-in firmware whose short link refers to an image after all, a copy a program loaded: the same)
+    const romMoment = !programMode && !postcardMode && !sourceMode && !!captured && !captured.wyrmfire && !captured.refusal && !!captured.file
+      && (code === 'roms' || code === 'cartridge' || !!(short && short.checked && short.needs && short.needs.length));
+    const mixed = fallbackWhy === SHORT_ROM_TEXT.mixed;
+    if (romMoment && mixed) $('primaryNote').textContent = SHORT_ROM_TEXT.mixed;
+    else if (romMoment && mode === 'short' && !fallbackWhy) {
+      // (named by whose images they are: a copy of another machine's ROM names that machine too)
+      const needs = short && short.checked ? short.needs : captured.file.needs, who = session.shareNeedsNames(needs);
+      $('primaryNote').textContent = shortRomNote(who.machine, needs, who.cartridge, !!(short && short.checked)) || '';
+    }
+    // the need said once: while the note names it, the ROM line (which says it too) gives way; it stays where no note
+    // names the need (the long link, its fallbacks)
+    if (romMoment && /^Short link[.,] /.test($('primaryNote').textContent)) $('shareRom').hidden = true;
     $('primaryWhy').textContent = captured && captured.wyrmfire ? ''
-      : onRoms ? ''
+      : mixed ? ''
       : sourceMode ? (captured.source && captured.source.refusal) || fallbackWhy || (why === 'offline' ? OFFLINE_LONG : why || '')
       : programMode || postcardMode ? fallbackWhy || (why === 'offline' ? OFFLINE_LONG : '')
       : captured && captured.refusal ? captured.refusal : fallbackWhy || (nothingToCopy ? 'This moment can\'t be put in a link.' : why === 'offline' ? OFFLINE_LONG : why && why !== 'Not for this moment.' ? why : '');
@@ -522,12 +542,20 @@ export function setupShare(page, { linkStore }) {
     if (mode === 'long') { await copyText(longLink, 'Long link copied', 'shareLink'); showMade('shareLink'); return; }
     const btn = $('btnShareCopy');
     btn.disabled = true; btn.textContent = MAKING;
+    let mixed = false;
     try {
+      // a moment on the person's own ROMs or a cartridge is checked first, against every image this browser holds
+      // (Session.shortLinkFile): the label says so only when that takes a while
+      let file = captured.file;
+      if (!programMode && !postcardMode && !sourceMode) {
+        const slow = setTimeout(() => { btn.textContent = SHORT_ROM_TEXT.checking; }, CHECK_LABEL_MS);
+        try { file = await session.shortLinkFile(captured.file); } catch (e) { mixed = !!e.romMixed; throw e; } finally { clearTimeout(slow); btn.textContent = MAKING; }
+      }
       // the program's short link holds only its text (no preview picture); the moment's, the moment
       short = programMode ? await session.programShortLink(linkStore, captured.program)
         : postcardMode ? await session.postcards.shortLink(linkStore, captured.postcard.card)
         : sourceMode ? await session.sources.shortLink(linkStore, captured.source.card)
-        : await session.shortLink(linkStore, { preview: $('sharePreview').checked, file: captured.file, name: captured.cardName });
+        : await session.shortLink(linkStore, { preview: $('sharePreview').checked, file, name: captured.cardName });
       keepToken(short.id, short.deleteToken);
       $('shareShort').value = short.url;
       drawQr(short.url);
@@ -539,8 +567,9 @@ export function setupShare(page, { linkStore }) {
     } catch (e) {
       // the server answered nothing or refused (offline is caught above by shortWhy; a kill switch, a limit, a store
       // that isn't there land here): the long link instead, and the note says why it is that one, never the server's words
+      // (ROM code mixed into the moment: the long link, and the server was never asked)
       const ok = await copyText(longLink, 'Long link copied', 'shareLink');
-      fallbackWhy = UNAVAILABLE_LONG;
+      fallbackWhy = mixed ? SHORT_ROM_TEXT.mixed : UNAVAILABLE_LONG;
       if (!ok) page.toast('Press Ctrl+C to copy the link');
     } finally {
       btn.disabled = false;
@@ -549,7 +578,7 @@ export function setupShare(page, { linkStore }) {
     }
     if (!short) showMade('shareLink');
   };
-  // the link "Copy as text for a forum" carries, and it never uploads: the short link if a Copy-link tap has made one, else
+  // the link "Copy as text" carries, and it never uploads: the short link if a Copy-link tap has made one, else
   // an untouched bundled program's page, else the long link. The upload, and its consent next to the cloadm.dev note, stay
   // on Copy link alone.
   const forumUrl = () => (short ? short.url : captured.untouched ? captured.untouched.page : captured.link);
@@ -610,13 +639,26 @@ export function setupShare(page, { linkStore }) {
     if (captured && captured.card) page.download(`${captured.base}.png`, captured.card, 'image/png');
   };
 
-  // the clip: the screen as it plays (from now), recorded for CLIP_SECONDS
+  // the clip: the screen as it plays (from now), recorded for the length chosen ("Clip length", 6 s or 30 s: a page
+  // preference, CLIP_PREF), at CLIP_BITS. While it records, the button counts down and a tap on it stops: Stop saves
+  // what has been recorded so far.
   const kind = clipType();
   const clipBtn = $('btnShareClip');
-  const clipLabel = () => { clipBtn.textContent = 'Save clip'; clipBtn.title = `Save ${CLIP_SECONDS}-second clip (${kind.label})`; };
-  if (!kind) { clipBtn.disabled = true; clipBtn.textContent = 'Clip: this browser can\'t record video'; }
-  else clipLabel();
+  const clipSeconds = () => Number(pref(CLIP_PREF, (v) => CLIP_LENGTHS.includes(Number(v)), String(CLIP_LENGTHS[0])));
+  const clipLabel = () => { clipBtn.textContent = 'Save clip'; clipBtn.title = `Save ${clipSeconds()}-second clip (${kind.label})`; };
+  // the GIF stays GIF_SECONDS whatever the clip's length: said under it while 30 s is chosen
+  const syncClipLength = () => {
+    const n = clipSeconds();
+    for (const r of view.querySelectorAll('input[name="clipLength"]')) r.checked = Number(r.value) === n;
+    $('shareGifNote').hidden = n === GIF_SECONDS;
+    if (kind && !recording) clipLabel();
+  };
+  let recording = null;   // { rec, stop } while a clip records
+  for (const r of view.querySelectorAll('input[name="clipLength"]')) r.addEventListener('change', () => { if (r.checked) { setPref(CLIP_PREF, r.value); syncClipLength(); } });
+  if (!kind) { clipBtn.disabled = true; clipBtn.textContent = 'Clip: this browser can\'t record video'; for (const r of view.querySelectorAll('input[name="clipLength"]')) r.disabled = true; }
+  syncClipLength();
   clipBtn.onclick = () => {
+    if (recording) { recording.stop(); return; }
     // never of the person's own WAD's level (id Software's game data): the button is off then, and so is this
     if (session.romCodeIn(session.shownMachine) === 'userdata') { page.status(WYRMFIRE_TEXT.userClips, true); return; }
     // drawn from the machine's own frames at true pixels (the screen canvas is hidden behind this view)
@@ -625,25 +667,35 @@ export function setupShare(page, { linkStore }) {
     let drawing = true;
     const draw = () => { if (!drawing) return; presenter.present(session.shownMachine.render()); requestAnimationFrame(draw); };
     requestAnimationFrame(draw);
-    const stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: kind.type }), parts = [];
+    const length = clipSeconds();
+    const stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: kind.type, videoBitsPerSecond: CLIP_BITS }), parts = [];
+    let t0 = 0, tick = null, timer = null;
     rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
     rec.onstop = () => {
       drawing = false;
+      clearInterval(tick); clearTimeout(timer);
+      recording = null;
       stream.getTracks().forEach((t) => t.stop());
+      const secs = Math.max(1, Math.min(length, Math.round((performance.now() - t0) / 1000)));
       const blob = new Blob(parts, { type: kind.type.split(';')[0] });
       const name = `${captured ? captured.base : 'CLOADM'}.${kind.ext}`;
       page.download(name, blob);
-      clipBtn.disabled = false; clipLabel();
+      clipLabel();
+      for (const r of view.querySelectorAll('input[name="clipLength"]')) r.disabled = false;
       // a clip of the Freedoom level says so in its name and here; the person's own WAD's clip is never made (the
       // button is off), so the own case cannot reach this line
-      page.status(`Saved ${name}: ${CLIP_SECONDS} seconds of the screen.${captured && captured.wyrmfire === 'freedoom' ? ` ${WYRM_TEXT.level}.` : ''}`);
+      page.status(`Saved ${name}: ${secs} second${secs === 1 ? '' : 's'} of the screen, ${fileSizeText(blob.size)}.${captured && captured.wyrmfire === 'freedoom' ? ` ${WYRM_TEXT.level}.` : ''}`);
     };
-    clipBtn.disabled = true;
-    let left = CLIP_SECONDS;
-    clipBtn.textContent = `Recording… ${left} s`;
-    const tick = setInterval(() => { left--; if (left > 0) clipBtn.textContent = `Recording… ${left} s`; else clearInterval(tick); }, 1000);
+    const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
+    recording = { stop };
+    for (const r of view.querySelectorAll('input[name="clipLength"]')) r.disabled = true;
+    let left = length;
+    const say = () => { clipBtn.textContent = `Recording… ${left} s · Stop`; clipBtn.title = 'Stop: save what has been recorded'; };
+    say();
+    tick = setInterval(() => { left--; if (left > 0) say(); else clearInterval(tick); }, 1000);
+    t0 = performance.now();
     rec.start(500);
-    setTimeout(() => rec.stop(), CLIP_SECONDS * 1000);
+    timer = setTimeout(stop, length * 1000);
   };
 
   // Save GIF: the machine's own frames at true pixels, scaled 2x, no CRT look, GIF_SECONDS long and looping
@@ -680,36 +732,44 @@ export function setupShare(page, { linkStore }) {
     requestAnimationFrame(take);
   };
 
-  // ---------------- copy as text for a forum ----------------
-  // the link with a one-line description, as BBCode and as Markdown (js/share-text.js forumText); text only, no image tag.
-  // Its link is forumUrl(): what the preview shows is exactly what its Copy copies.
-  // (in program mode the stage's own "Copy as text for a forum", the program's text in a code block, is the forum text:
-  // this disclosure, the moment's link, steps aside)
+  // ---------------- copy as text ----------------
+  // the link with a one-line description, as Plain text (the link on its own line, so a post shows its preview), BBCode or
+  // Markdown (js/share-text.js forumText), text only, no image tag; the format chosen is remembered in this browser
+  // (TEXT_PREF, a page preference), shared with program mode's "Copy as text". Its link is forumUrl(): what the preview
+  // shows is exactly what its Copy copies.
+  // (in program mode the stage's own "Copy as text", the program's text with its link, is the text: this disclosure,
+  // the moment's link, steps aside)
+  const textFormat = () => pref(TEXT_PREF, (v) => TEXT_FORMATS.includes(v), 'plain');
+  const syncFormat = () => {
+    const f = textFormat();
+    for (const r of view.querySelectorAll('input[name="textFormat"], input[name="programTextFormat"]')) r.checked = r.value === f;
+  };
+  for (const r of view.querySelectorAll('input[name="textFormat"], input[name="programTextFormat"]')) {
+    r.addEventListener('change', () => { if (r.checked) { setPref(TEXT_PREF, r.value); syncFormat(); syncForum(); } });
+  }
+  syncFormat();
   function syncForum() {
     $('shareForum').hidden = programMode || postcardMode || sourceMode;
     if (!captured || captured.refusal || (!captured.link && !captured.untouched)) {
-      for (const id of ['forumBbcode', 'forumMarkdown']) $(id).textContent = '';
-      for (const id of ['btnForumBbcodeCopy', 'btnForumMarkdownCopy']) $(id).disabled = true;
+      $('forumText').textContent = '';
+      $('btnForumCopy').disabled = true;
       return;
     }
     // a WYRMFIRE moment's link starts the game afresh (Session.shareUrl), so it is described the way a program page is
     const wyrm = !!captured.wyrmfire, program = wyrm || (!short && !!captured.untouched);
     const url = forumUrl(), name = wyrm ? 'WYRMFIRE' : program ? captured.untouched.name : captured.machine;
-    const f = forumText(url, name, { program });
-    $('forumBbcode').textContent = f.bbcode; $('forumMarkdown').textContent = f.markdown;
-    for (const id of ['btnForumBbcodeCopy', 'btnForumMarkdownCopy']) $(id).disabled = false;
+    $('forumText').textContent = forumText(url, name, { program })[textFormat()];
+    $('btnForumCopy').disabled = false;
   }
-  const forumCopy = (which, btn) => async () => {
+  $('btnForumCopy').onclick = async () => {
     if (!captured) return;
-    const b = $(btn);
+    const b = $('btnForumCopy');
     syncForum();
-    const text = $(which === 'bbcode' ? 'forumBbcode' : 'forumMarkdown').textContent;
+    const text = $('forumText').textContent;
     try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
-    catch (e) { getSelection().selectAllChildren($(which === 'bbcode' ? 'forumBbcode' : 'forumMarkdown')); b.textContent = 'Press Ctrl+C'; }
+    catch (e) { getSelection().selectAllChildren($('forumText')); b.textContent = 'Press Ctrl+C'; }
     setTimeout(() => { b.textContent = 'Copy'; }, 2000);
   };
-  $('btnForumBbcodeCopy').onclick = forumCopy('bbcode', 'btnForumBbcodeCopy');
-  $('btnForumMarkdownCopy').onclick = forumCopy('markdown', 'btnForumMarkdownCopy');
   // ---------------- share your program ----------------
   // In program mode the caption's name is "LIST", which is never cut: where the prefix and it don't both fit (a short
   // landscape screen's narrow column), the prefix gives way, as a program page's caption has none. Measured on the laid
@@ -807,13 +867,11 @@ export function setupShare(page, { linkStore }) {
     $('shortMade').hidden = true; $('shareShort').value = ''; $('sharePreview').disabled = false;
     syncProgram();
   };
-  // the program's text for a forum post: a ``` (Markdown) or [code] (BBCode) block, then the link (the short link when
-  // one was made here, else the long link: nothing is uploaded for it)
+  // the program's text with its link, in the format chosen (js/share-text.js programText: plain, a [code] block or a ```
+  // block), the link the short link when one was made here, else the long link: nothing is uploaded for it
   $('btnProgramForum').onclick = () => {
     if (!captured || !captured.programLink) return;
-    const link = short ? short.url : captured.programLink, text = captured.program.text;
-    const bb = view.querySelector('input[name="forumStyle"]:checked').value === 'bb';
-    copyText(bb ? `[code]\n${text}\n[/code]\n${link}\n` : `\`\`\`\n${text}\n\`\`\`\n${link}\n`, 'Program text copied');
+    copyText(programText(captured.program.text, short ? short.url : captured.programLink, textFormat()), 'Program text copied');
   };
   // the program as a tape: .CAS (.C10 on the MC-10 family) and .WAV (Session.programTape), named as the field says. The
   // field keeps what a tape's name can be (upper case, letters and digits, 8 at most) as it is typed

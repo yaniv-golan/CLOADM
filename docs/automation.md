@@ -1055,7 +1055,12 @@ what a page that reads only moments says of a program link (and what pages befor
 A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same payload sealed in the browser (`js/media/link-crypto.js`):
 a moment's short link the `.cloadm` file, a program's short link the program link's bytes above (`programShortLink(store)`,
 with no preview picture), a postcard's the postcard link's bytes (`postcards.shortLink(store)`, no picture either), a source's the source link's bytes
-(`sources.shortLink(store, card)`, no picture). The stored object (`<id>.bin`) is:
+(`sources.shortLink(store, card)`, no picture). A moment on the person's own ROMs or a cartridge has one too: its
+`.cloadm` is the moment stripped again against every image the browser holds (`shortLinkFile(file)`, over
+`shareImages()`: the ROMs stored for every machine's and cartridge's sockets and the cartridges in the Library and the
+recent list), so it holds references by CRC and no byte of any of them; where code is left that can't be taken out (a
+copy spread out one byte in every 2, 3 or 4) it throws a `SessionError` with `romMixed` set, and the caller gives the
+long link without calling the store. The stored object (`<id>.bin`) is:
 
 | Bytes | |
 |---|---|

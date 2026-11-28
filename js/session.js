@@ -111,12 +111,13 @@ import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
 import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
-import { missingImages, restoreRoms, stripRoms, romWindowIn } from './media/romrefs.js';
+import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
 // an error meant for the user (bad file, missing ROM, ...); shared with the parts the Session drives
 import { SessionError } from './errors.js';
+import { SHORT_ROM_TEXT } from './share-text.js';
 export { SessionError };
 
 // store: { get(key) -> string | null, set(key, value), remove(key), keys() -> [key] } — small settings only
@@ -1949,15 +1950,13 @@ export class Session {
   longLinkRefusal(m = this.shownMachine) {
     return this.nitros9On(m) ? 'Not for a NitrOS-9 moment: its memory holds your own NitrOS-9. The link below boots NitrOS-9 from their image instead.' : null;
   }
-  // Why the moment on screen can't have a short link, or null when it can. A short link is stored on a server, so it is
-  // only for moments with no code from anyone's ROM or cartridge in them at all (romCodeIn null): a long link of such a
-  // moment carries references, not the code, but a short link is offered only where there is nothing to refer to.
+  // Why the moment on screen can't have a short link, or null when it can. A moment on the person's own ROMs or a
+  // cartridge may have one: the link carries references, never their code (shareFile), and the tap checks it against
+  // every image this browser holds first (shortLinkFile); a moment that check can't clear gets the long link.
   shortLinkRefusal(m = this.shownMachine) {
     const n9 = this.longLinkRefusal(m);
     if (n9) return n9;
     const why = this.romCodeIn(m);
-    if (why === 'roms') return 'Not for a moment on your own ROMs: short links are only for machines running without ROMs. The long link works (whoever opens it adds their own ROMs).';
-    if (why === 'cartridge') return 'Not with a cartridge plugged in: short links are only for machines running without ROMs or cartridges. The long link works.';
     // A level converted from the person's own WAD is id Software's game data: a short link would put it on a server,
     // and the preview picture is public. Refused on 'userdata' itself -- not on whether this moment happens to have a
     // snapshot file, which is a separate rule that could change -- so the own-WAD case cannot be reopened by accident.
@@ -1992,15 +1991,18 @@ export class Session {
   async shortLink(store, { preview = true, now = new Date(), file = null, name = null } = {}) {
     const m = this.shownMachine, why = this.shortLinkRefusal(m);
     if (why) throw new SessionError(why);
-    const f = file || await this.shareFile(now);
+    const f = await this.shortLinkFile(file || await this.shareFile(now), m);
     const { key, sealed } = await sealMoment(f.bytes, SEALED_KIND.moment);
     if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This moment is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
-    const png = preview ? await this.previewPicture(m, name) : null;
+    // the preview is public and drawn from the live screen, not the stripped moment: none when ROM code is on screen
+    // (romOnScreen), said with the plain "no picture" note (pictureNote null)
+    const onScreen = preview ? await this.romOnScreen(f, m) : false;
+    const png = preview && !onScreen ? await this.previewPicture(m, name) : null;
     let r;
     try { r = await store.create({ machine: m.id, sealed, png }); }
     catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png,
-      pictureNote: preview && !png ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
+    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
+      pictureNote: preview && !png && !onScreen ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
   }
   // a URL's fragment ('#l=<id>.<key>', where a short link's arrival page sends it) -> { snap, id } (or { program, id }
   // for a program's short link: programShortLink; { postcard, id } for a LIZA postcard's, { source, id } for a source's), null when it has
@@ -2178,14 +2180,108 @@ export class Session {
     // NitrOS-9's memory is the user's own NitrOS-9 image: a moment of it is never put in a link. shareUrl's link
     // (nitros9=1) boots NitrOS-9 from the recipient's own image instead.
     if (this.nitros9On(m)) throw new SessionError('A NitrOS-9 moment isn\'t shared as a snapshot: its memory holds your NitrOS-9. The link boots NitrOS-9 from their own DriveWire image instead.');
-    const own = m.profile.roms.filter((r) => m.roms[r.id]).map((r) => ({ crc: crc32(m.roms[r.id]), bytes: m.roms[r.id], kind: 'rom', label: r.label }));
+    const raw = m.snapshot();
     let snap;
-    try { snap = stripRoms(m.snapshot(), own); }
+    try { snap = stripRoms(raw, this.#ownImages(m)); }
     catch (e) { throw new SessionError(`This snapshot can't be shared: ${e.message}. Share the picture or a clip instead.`); }
     const meta = { name: m.profile.name, taken: now.toISOString(), program: this.momentProgram(m) };
+    const f = await this.#momentFile(m, snap, meta);
+    this.#rawMoment.set(f, { raw, machine: m });
+    return f;
+  }
+  // the machine's own ROM images, as stripRoms takes them
+  #ownImages(m) { return m.profile.roms.filter((r) => m.roms[r.id]).map((r) => ({ crc: crc32(m.roms[r.id]), bytes: m.roms[r.id], kind: 'rom', label: r.label })); }
+  // a stripped moment as the file shareFile gives
+  async #momentFile(m, snap, meta) {
     const bytes = await encodeSnapshot(snap, meta);
     // moment: what the file holds, for snapshotLink to write the same moment in the link's form
-    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(now)}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped, moment: { snap, meta } };
+    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(new Date(meta.taken))}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped, moment: { snap, meta } };
+  }
+  // shareFile's moment before its ROM code was taken out (never handed out: shortLinkFile strips it again, wider)
+  #rawMoment = new WeakMap();
+  // the short link's check also refuses ROM code spread out one byte in every 2, 3 or 4 (an interleaved copy: no
+  // reference can take it out, and the long link, never uploaded, is what such a moment gets)
+  static SHORT_ROM_STRIDES = Object.freeze([2, 3, 4]);
+  // the files shortLinkFile has checked against every image this browser holds
+  #checked = new WeakSet();
+  // Every ROM and cartridge image this browser holds, for the short link's check (shortLinkFile): the ROMs stored for
+  // every machine's and cartridge's sockets, and the cartridges in the Library and in the recent list (.rom, .dgn, .ccc
+  // up to 128K, as js/media/formats.js takes a cartridge) -> [{ crc, bytes, kind, label }], each image once
+  // Whose images a short link's needs are, in the words its note uses (js/share-text.js shortRomNote) -> { machine:
+  // the machines whose ROMs it needs ("Dragon 64", or "Dragon 64 and CoCo 1/2" when a copy of another machine's ROM
+  // is referred to too; the machine on screen when none is known), cartridge: the cartridge's name (the one plugged
+  // in, else the Library's or recent list's file the copy came from), or null }
+  shareNeedsNames(needs, m = this.shownMachine) {
+    const name = (p) => p.name.replace(/^Tandy /, ''), owners = romOwners();
+    const own = new Set(m.profile.roms.filter((r) => m.roms[r.id]).map((r) => crc32(m.roms[r.id])));
+    const machines = [];
+    for (const x of needs || []) {
+      if (x.kind === 'cartridge') continue;
+      const id = own.has(x.crc) ? m.id : this.roms.usedBy(x.crc)[0];
+      const n = id && owners[id] ? name(owners[id]) : name(m.profile);
+      if (!machines.includes(n)) machines.push(n);
+    }
+    const cartNeed = (needs || []).find((x) => x.kind === 'cartridge');
+    const cartridge = this.cartridgeName(m) || (cartNeed && cartNeed.label !== 'the cartridge' ? cartNeed.label : null);
+    return { machine: machines.length ? machines.join(' and ') : name(m.profile), cartridge };
+  }
+  async shareImages() {
+    const out = new Map(), owners = romOwners();
+    for (const sk of this.roms.sockets()) {
+      if (out.has(sk.crc)) continue;
+      const p = owners[sk.owner], slot = p && p.roms.find((r) => r.id === sk.socket);
+      out.set(sk.crc, { crc: sk.crc, bytes: this.roms.image(sk.crc), kind: 'rom', label: `${p ? p.name : sk.owner} ${slot ? slot.label : sk.socket}` });
+    }
+    const cart = (name) => /\.(rom|dgn|ccc)$/i.test(name);
+    const add = (bytes, name) => {
+      if (!bytes || !bytes.length || bytes.length > 0x20000) return;
+      const crc = crc32(bytes);
+      if (!out.has(crc)) out.set(crc, { crc, bytes, kind: 'cartridge', label: name.split('/').pop() });
+    };
+    for (const r of this.index.recentMedia()) if (cart(r.name)) add(this.index.recentData(r.crc), r.name);
+    let listed = [];
+    try { listed = await this.media.list(LIBRARY_PREFIX); } catch (e) { /* no library to read: the stored ROMs and the recent list still count */ }
+    for (const f of listed) {
+      if (!cart(f.name) || f.size > 0x20000) continue;
+      try { add(await this.media.read(f.name.startsWith(LIBRARY_PREFIX) ? f.name : LIBRARY_PREFIX + f.name), f.name); } catch (e) { /* gone since the listing */ }
+    }
+    return [...out.values()];
+  }
+  // Is ROM code on screen, where the public preview picture would show it? Yes when the moment's references into
+  // memory (file's, from shortLinkFile) overlap what the screen is drawn from (Machine.screenMemory), or when that
+  // memory as it is now (after the capture, too: the live screen is what the picture shows) holds a run of any image
+  // this browser holds, or one spread out one byte in every 2 to 4. A screen drawn from memory a machine doesn't say
+  // (screenMemory null: the Dragon 64 Plus's 80-column view) counts as holding it, whenever there is any image to hold.
+  async romOnScreen(file, m = this.shownMachine) {
+    const mem = m.memoryArray(), ranges = m.screenMemory();
+    const refs = file.moment && file.moment.snap.share ? file.moment.snap.share.refs.filter((x) => x.path === 'memory') : [];
+    const cart = m.cartPort && typeof m.cartPort.rom === 'function' ? m.cartPort.rom() : null;
+    const images = [...this.#ownImages(m), ...(cart && cart.length ? [{ bytes: cart }] : []), ...await this.shareImages()];
+    if (!ranges) return images.length > 0 || refs.length > 0;
+    if (refs.some((x) => ranges.some(([s, e]) => x.at < e && x.at + x.len > s))) return true;
+    if (!images.length) return false;
+    const index = windowIndex(images);
+    return ranges.some(([s, e]) => { const a = mem.subarray(s, e); return !!romWindowIn(a, images, index) || !!romStrideIn(a, images, Session.SHORT_ROM_STRIDES, index); });
+  }
+  // A short link's moment: the moment shareFile captured (`file`, one of its own), its code taken out again against
+  // every image this browser holds (shareImages), not only the machine's own, whatever the machine runs. -> the file to
+  // seal (the same form as shareFile's, its needs the images it refers to); SessionError with romMixed set when code is
+  // left that can't be taken out: then it gets the long link, and nothing is uploaded.
+  // Its limits (docs/using.md): only images this browser holds are looked for, and only as 16-byte runs or spread one
+  // byte in every 2 to 4; a copy changed every few bytes, XORed, compressed or otherwise encoded is not found.
+  async shortLinkFile(file, m = this.shownMachine) {
+    if (this.#checked.has(file)) return file;
+    // every moment, on ROMs or not: a program can load a copy of any image this browser holds into RAM (a .bin, say)
+    const held = this.#rawMoment.get(file);
+    if (!held) throw new Error('shortLinkFile: not a moment shareFile captured');
+    const raw = held.raw, on = held.machine;
+    const extra = await this.shareImages();
+    let snap;
+    try { snap = stripRoms(raw, this.#ownImages(on), extra, { strides: Session.SHORT_ROM_STRIDES }); }
+    catch (e) { throw Object.assign(new SessionError(SHORT_ROM_TEXT.mixed), { romMixed: true }); }
+    const f = await this.#momentFile(on, snap, file.moment.meta);
+    this.#checked.add(f);
+    return f;
   }
   // Can ROM code be in the machine's memory? 'roms' (the user's own ROMs are loaded), 'cartridge' (a cartridge is
   // plugged in), 'nitros9' (NitrOS-9 from the user's own image runs: bootNitros9) or null (the built-in stub, no

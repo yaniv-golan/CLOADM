@@ -2049,13 +2049,30 @@ OpenCV 5.1's QR detectors (162 symbols: levels L to H, versions 1 to 10, all mas
 missed decode with its Aruco detector); that is a manual cross-check, not part of the suite. `tests/short-link.test.js`:
 AES-GCM sealing round trip and tampering, the store's requests over a mocked fetch, every request searched for the key
 (as text, hex, base64, bytes) and for the moment's bytes, a moment opened from `#l=` running on identically, and each
-guardrail (ROMs, cartridge, NitrOS-9, too large) refusing before any request. `tests/shortlink-worker.test.js`: the Worker
+guardrail (NitrOS-9, the person's own WAD, too large) refusing before any request. `tests/short-link-roms.test.js`: a
+moment on the person's own ROMs or a cartridge (stand-ins built from this project's firmware) has a short link, made
+from the moment stripped against every image the browser holds (`Session.shareImages`: a Dragon 64 in its 64K mode
+holding its BASIC and part of a second machine's ROM seals with no 16-byte window of either, decoded from the sealed
+bytes with the link's key); a copy interleaved one byte in every two or three is refused (`romMixed`) before the store
+is called; and the documented limit, a 16-byte fragment of an image the browser does not hold passes, is asserted. Every moment
+is checked: on the built-in firmware, a stored ROM of another machine, a Library cartridge and a recent-list cartridge
+copied into RAM each travel as a reference. The preview picture is never sent when ROM code is on screen (the moment's
+references overlap `Machine.screenMemory`, or that memory holds image code now): 512 bytes in a Dragon's text screen,
+another machine's ROM there, a moved screen followed, a CoCo 3 whose ROM copy is off its screen keeping its
+preview, ROM code put on the screen after the capture (interleaved: only the live re-scan with its strides sees it), the
+Dragon 64 Plus's 80-column screen (its own video RAM: no preview while it shows), and the CoCo 3's GIME graphics, 80-column
+text and compatibility modes, each with ROM code inside its drawn range (beyond 7,200 bytes where the mode draws more) and
+past it. Not caught, by design and documented: images the browser doesn't hold, copies changed every few bytes, XORed,
+compressed or encoded copies, and strides over 4. `tests/shortlink-worker.test.js`: the Worker
 in Node against an in-memory R2 bucket: the three objects, the arrival page's CSP hashes worked out in the test, every
 PNG rule, every limit, the kill switch, delete tokens, concurrent counts, no address stored. The browser check's
 `shortLink` group runs the same Worker behind Playwright routes for s.cloadm.dev and cloadm.dev: one tap on the Share
 screen's Copy link makes it, copies it and shows its field with its QR toggle, opened from its arrival page in another
 profile (s.cloadm.dev asked for the page and the moment only: no ping), deleted, the kill switch (the tap copies the
-long link, the note says short links aren't available), offline (the offline note), and a cartridge moment. The daily
+long link, the note says short links aren't available), offline (the offline note), a cartridge moment, and a moment on
+stand-in ROMs: the check label when the check is slow, the uploaded sealed bytes decrypted with the link's key and holding
+no 16-byte window of either stand-in machine's ROM, the note word for word, the link opened in a fresh profile with and
+without the ROMs; and an interleaved copy, which gets the long link with no request at all to the server. The daily
 open count (the Cron Trigger) is tested in Node
 against a mocked GraphQL API: the request, the counted days, a failure and the catch-up after it.
 Not verified here: the deployed Worker on Cloudflare (its bindings, the R2 custom domain, the cache rule and CORS rule);

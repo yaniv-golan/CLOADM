@@ -51,6 +51,35 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
+  too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
+  cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
+  their place. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
+  This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs." (or the
+  cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
+  picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
+  every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it
+  stays off our server. The long link is never uploaded.", and nothing is sent to the server: a copy interleaved with
+  other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
+  this browser holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or
+  spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of
+  any image you hold. When ROM code is on the screen itself, the link goes without its public preview picture. This
+  changes what the short-link server stores: sealed moments taken on your own
+  ROMs, with the copies the check found taken out, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
+  refusals. (`Session.shortLinkFile`, `Session.shareImages`, `js/media/romrefs.js`; `tests/short-link-roms.test.js`)
+
+- **Copy as text has Plain text.** The Share screen's "Copy as text" (was "Copy as text for a forum") offers Plain
+  text, BBCode and Markdown, Plain text first and chosen by default, and remembers your choice. Plain text is the line
+  saying what the link opens, then the link on a line of its own, so Facebook, WhatsApp and email show its preview.
+  Program mode's "Copy as text" offers the same three: its Plain text is the listing, a blank line, then the link.
+  (`js/share-text.js`)
+
+- **Save clip records 6 or 30 seconds, and Stop saves what you have.** A "Clip length" choice (6 s or 30 s) sits beside
+  Save clip, and this browser remembers it. While it records, the button counts down, "Recording… 24 s · Stop", and a
+  tap stops it and saves what has been recorded. The status names the clip's real length and size, "Saved
+  Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
+  says so while 30 s is chosen.
+
 - **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
   slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
   tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then

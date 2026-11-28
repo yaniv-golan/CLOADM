@@ -427,6 +427,18 @@ class GIME {
     return ((r[14] * 8) | (r[13] * 0x800) | ((r[11] & 0x0F) * 0x80000)) & this.ramMask;
   }
 
+  // The physical RAM the picture is drawn from, in the current mode: [[start, end), ...] (wrapping within RAM). A text
+  // mode: its rows (textScreen); a GIME graphics mode: its bytes per row (or 256 with HVEN) for 225 lines, the most
+  // there are; compatibility (VDG) modes: 32 bytes for 225 lines. Read by a share link's preview check.
+  screenMemory() {
+    const r = this.regs, n = this.ramMask + 1;
+    const span = (s, len) => { const a = s & this.ramMask, e = a + Math.min(len, n); return e <= n ? [[a, e]] : [[a, n], [0, e - n]]; };
+    if ((r[0] & 0x80) || this.legacy) return span(this.videoBase(), 32 * 225);
+    const text = this.textScreen();
+    if (text) return span(text.base, text.rows * text.pitch + 256);
+    return span(this.nativeVideoBase(), ((r[15] & 0x80) ? 256 : HRES_BYTES[(r[9] >> 2) & 7]) * 225);
+  }
+
   // ---------------- the text screen, for readers ----------------
   // The GIME-mode text screen as the next frame will draw it, from the registers: null when the GIME is not in a
   // GIME text mode (compatibility mode, or HRES set: a bitmap). Reads only: no register, counter or memory changes.

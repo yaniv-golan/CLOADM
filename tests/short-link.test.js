@@ -6,8 +6,8 @@
 //  * THE KEY NEVER LEAVES THE PAGE: every request made while making and opening a link is searched for the key (as
 //    text, as bytes, in base64 and hex) and for the moment's own bytes; none has either
 //  * a moment opened from a short link runs on exactly as the original (instructions, cycles, frames, memory)
-//  * guardrails: a moment on ROMs, with a cartridge, or under NitrOS-9 gets no short link, with its reason, and no
-//    request is made; one too large is refused before any upload; a picture with too many colours goes without one
+//  * guardrails: a moment under NitrOS-9 or with the person's own WAD gets no short link, with its reason, and no
+//    request is made (a moment on ROMs or with a cartridge may have one: tests/short-link-roms.test.js); one too large is refused before any upload; a picture with too many colours goes without one
 const Emu = require('./load')();
 
 let fail = 0;
@@ -153,11 +153,17 @@ function server({ fail: failWith = null } = {}) {
     const fake = (size, seed) => { const x = new Uint8Array(size); let v = seed; for (let i = 0; i < size; i++) { v = (v * 1103515245 + 12345) >>> 0; x[i] = v >>> 24; } return x; };
     const cases = [];
     const roms = new Emu.Session(); roms.switchMachine('dragon64'); roms.shownMachine.setRoms({ basic: fake(0x4000, 3) });
-    cases.push(['on your own ROMs', roms, /Not for a moment on your own ROMs/]);
     const cart = new Emu.Session(); cart.switchMachine('coco'); cart.load('my copy.ccc', fake(0x2000, 5));
-    cases.push(['with a cartridge', cart, /Not with a cartridge plugged in/]);
+    // a moment on the person's own ROMs, or with a cartridge, may have a short link now (checked on the tap:
+    // Session.shortLinkFile; what the link holds is tests/short-link-roms.test.js's)
+    for (const [what, s, code] of [['on your own ROMs', roms, 'roms'], ['with a cartridge', cart, 'cartridge']]) {
+      const sv = server();
+      const r = await s.shortLink(new Emu.ShortLinkStore({ fetch: sv.fetch }), { preview: false });
+      check(`${what}: romCodeIn is "${code}", shortLinkRefusal is null, and the short link is made, checked, through one request`,
+        s.romCodeIn() === code && s.shortLinkRefusal() === null && r.checked === true && /^https:\/\/s\.cloadm\.dev\/id000001#/.test(r.url) && sv.requests.length === 1, JSON.stringify({ code: s.romCodeIn(), why: s.shortLinkRefusal(), url: r.url }));
+    }
     const n9 = new Emu.Session(); n9.switchMachine('coco3'); n9.nitros9On = () => true;   // (NitrOS-9 itself: tests/nitros9-session.test.js)
-    cases.push(['under NitrOS-9', n9, /Not for a NitrOS-9 moment/]);
+    cases.push(['under NitrOS-9', n9, /^Not for a NitrOS-9 moment: its memory holds your own NitrOS-9\. The link below boots NitrOS-9 from their image instead\.$/]);
     for (const [what, s, re] of cases) {
       const sv = server();
       const e = await rejects(s.shortLink(new Emu.ShortLinkStore({ fetch: sv.fetch })));
@@ -176,7 +182,7 @@ function server({ fail: failWith = null } = {}) {
       own.startWyrmfire(engine, level.slice(), { level: 'user', name: 'DOOM1.WAD' });
       // the guard is on romCodeIn itself, so it is true whatever the page's `file` gate does
       check('guardrail, own WAD: romCodeIn is "userdata", and shortLinkRefusal refuses it by name',
-        own.romCodeIn() === 'userdata' && /Not for a moment with your own WAD loaded/.test(own.shortLinkRefusal() || ''), own.shortLinkRefusal());
+        own.romCodeIn() === 'userdata' && own.shortLinkRefusal() === 'Not for a moment with your own WAD loaded: a short link is stored on a server, and that level is id Software\'s game data. The long link works, and it only starts WYRMFIRE with the Freedoom level.', own.shortLinkRefusal());
       // One call, with the methods it would have to go through COUNTED. Asserting over an empty `sent` alone (as an
       // earlier version did) proves nothing: an empty collection satisfies any "no bad entry" test, including one
       // where previewPicture ran and its result was thrown away.
@@ -200,9 +206,10 @@ function server({ fail: failWith = null } = {}) {
     }
     check('guardrail: the ROM and cartridge moments keep their long link', roms.longLinkRefusal() === null && cart.longLinkRefusal() === null);
     // too large: refused before anything is sent
-    const big = new Emu.Session(); big.switchMachine('dragon64');
+    // (a real moment that will not pack: a 512K CoCo 3 whose memory is noise)
+    const big = new Emu.Session(); big.switchMachine('coco3', { ram: 512 }); { const mem = big.shownMachine.memoryArray(); let x = 0x9E3779B9; for (let i = 0; i < mem.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; mem[i] = x & 0xFF; } }   // (xorshift32)
     const sv = server();
-    const e = await rejects(big.shortLink(new Emu.ShortLinkStore({ fetch: sv.fetch }), { file: { bytes: fake(70 * 1024, 9) } }));
+    const e = await rejects(big.shortLink(new Emu.ShortLinkStore({ fetch: sv.fetch })));
     check('a moment over 64 KB sealed: refused, no request, the long link offered', e instanceof Emu.SessionError && /too large for a short link.*long link works/.test(e.message) && sv.requests.length === 0, e && e.message);
     // a picture with too many colours goes without one, and says so
     const many = new Emu.Session(); many.switchMachine('dragon64');
