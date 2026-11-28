@@ -450,10 +450,6 @@ MOVFM   LDD     ,X
         CLR     <FACEXT         ; the guard byte
         RTS
 
-* ABS(x)
-ABS     CLR     <FACSGN
-        RTS
-
 * NEGD: D = -D (line.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md section 3)
 NEGD    COMA
         COMB

@@ -474,3 +474,6 @@ RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
         CLR     <VARCRE
         PULS    X,PC
 
+* ABS(x) (mathfn.inc's; here, above $A000, so that the code below the published call table ends at $A000)
+ABS     CLR     <FACSGN
+        RTS

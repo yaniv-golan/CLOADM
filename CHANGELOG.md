@@ -266,6 +266,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
   fields, and bb13a's `TIMER` after a `PRINT #-2` its 1. 5 bytes (16,282; 76 bytes free). `LLIST` takes as long
   as on the original too, a little longer at the end of each line (bb14 time-printer is identical): 11 bytes
   (16,293; 65 bytes free).
+  `RENUM` refuses a line reference of 64000 or more with `?SN ERROR`, leaving the program as it was, and a step that
+  takes the last line past 65535 with `?FC ERROR`, both as on the original (bb15). 3 bytes (16,301; 57 bytes free).
   `PRINT USING` with a format of 128 characters or more prints its field where the original's does (bb14): ours read
   such a format before its start from the 128th character on, putting the digit in the wrong place and then giving
   `?FC ERROR`. No bytes added.

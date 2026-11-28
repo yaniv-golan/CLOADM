@@ -5,7 +5,8 @@
 // (one line, and two from 63990 in steps of 5), new numbers running into a line before old are ?FC ERROR, as is a
 // last number past 63999 (60000 in steps of 10000: past 65535, the addition's carry), and references that grow past
 // the memory left are ?OM ERROR (which leaves the program half renumbered: open, docs/clean-room-basic.md section 10).
-// And the bb2 record renum, replayed whole: ours identical to the original's.
+// And the records renum (bb2), renum-errors and renum-wrap (bb15), replayed whole: ours identical to the original's
+// (a reference of 64000 and more ?SN ERROR, the program unchanged), with a mutant without the reference's check.
 const assert = require('node:assert/strict');
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
@@ -27,10 +28,10 @@ assert.deepEqual(mixed.slice(mixed.lastIndexOf('LIST') + 1), [
   '1 GOTO 1', '20 IF A THEN 26 ELSE 23', '23 ON A GOSUB 20,26,99', '26 REM LAST', 'OK',
 ]);
 
-// Preserve the snapshot's distinction between MUL16's overflow and a new line
-// above 63999. Both errors must precede any change to the stored program.
+// A last new number past 65535 and one past 63999 are both ?FC ERROR, as on the original [BB bb15 renum-errors],
+// before any change to the stored program.
 const original = ['1 REM FIRST', '2 GOTO 1', '3 REM LAST'];
-for (const [command, error] of [['RENUM 10,0,33000', '?OM ERROR'], ['RENUM 63999,0,1', '?FC ERROR']]) {
+for (const [command, error] of [['RENUM 10,0,33000', '?FC ERROR'], ['RENUM 63999,0,1', '?FC ERROR']]) {
   const t = transcript([...original, command, 'LIST']);
   assert.deepEqual(t.slice(t.indexOf(command) + 1), [error, 'OK', 'LIST', ...original, 'OK']);
 }
@@ -69,11 +70,20 @@ for (const [what, from, to, fails] of [
   assert.ok(fails(mutant(from, to)), `mutant "${what}" must fail its check`); n++;
 }
 
-// the bb2 record renum, replayed whole
-const record = fs.readFileSync(path.join(__dirname, 'basic/bb/bb2-real.jsonl'), 'utf8').trim().split('\n')
-  .map((l) => JSON.parse(l)).find((r) => r.case === 'renum');
-const replay = runCase(rom, fs.readFileSync(path.join(__dirname, 'basic/cases/renum.bas'), 'utf8'));
-const cmp = compare(new Map([['renum', record]]), new Map([['renum', { ...replay, case: 'renum' }]]));
-assert.equal(cmp.same, 1, `bb2 renum: ours identical to the original's record: ${cmp.report.slice(0, 3).join(' | ')}`); n++;
+// the records renum (bb2), renum-errors and renum-wrap (bb15), replayed whole
+const recordOf = (file, name) => fs.readFileSync(path.join(__dirname, `basic/bb/${file}-real.jsonl`), 'utf8').trim().split('\n')
+  .map((l) => JSON.parse(l)).find((r) => r.case === name);
+const same = (rom2, file, name) => {
+  const replay = runCase(rom2, fs.readFileSync(path.join(__dirname, `basic/cases/${name}.bas`), 'utf8'));
+  return compare(new Map([[name, recordOf(file, name)]]), new Map([[name, { ...replay, case: name }]]));
+};
+for (const [file, name] of [['bb2', 'renum'], ['bb15', 'renum-errors'], ['bb15', 'renum-wrap']]) {
+  const cmp = same(rom, file, name);
+  assert.equal(cmp.same, 1, `${file} ${name}: ours identical to the original's record: ${cmp.report.slice(0, 3).join(' | ')}`); n++;
+}
+assert.equal(same(mutant('        CMPD    #6399           ; renum-wrap', '        CMPD    #65535          ; renum-wrap'), 'bb15', 'renum-wrap').same, 0,
+  'mutant "a reference of 64000 and more taken": renum-wrap no longer identical'); n++;
+assert.equal(same(mutant('        BCS     RNFC', '        BRN     RNFC'), 'bb15', 'renum-errors').same, 0,
+  'mutant "the last number\'s carry ignored": renum-errors no longer identical'); n++;
 
 console.log(`${n}/${n} passed`);

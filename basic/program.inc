@@ -310,7 +310,8 @@ PKNONE  LDA     #'!'            ; a token with no keyword (cannot be typed)
 * RENUM [new [, old [, step]]]: the lines from old on (all, by default) are numbered from new (10) in steps of step
 * (10), and every reference to them after GO TO, GO SUB, THEN and ELSE (and in ON's lists) follows [UM]; a number
 * after RUN or RESTORE is left as it is [BB bb2 renum]. ?FC ERROR when the new numbers would run into the lines
-* before old or past 63999, or the step is 0.
+* before old or past 63999 (or 65535: bb15 renum-errors), or the step is 0; ?SN ERROR for a reference of 64000 or
+* more (bb15 renum-wrap; one found after earlier references were rewritten leaves them so: open, section 10).
 * A reference to a line that does not exist is left as it is [OWN].
 RENUM   LDD     #10
         STD     <RNNEW
@@ -342,15 +343,13 @@ RNA3    JSR     ENDCHK
         BSR     RNWALK
         LEAY    ,Y
         LBEQ    RNEND
-        LEAY    -1,Y            ; the last new number: new + (count - 1) x step
-        TFR     Y,D
-        LDX     <RNINC
-        PSHS    X
-        JSR     MUL16           ; keep MUL16's overflow error before the addition
-        LEAS    2,S
-        ADDD    <RNNEW
+        LDD     <RNNEW          ; the last new number: new + (count - 1) x step, by additions; past 65535 or 63999:
+RNC1    LEAY    -1,Y            ; ?FC ERROR [BB bb15 renum-errors: RENUM 10,0,33000 on three lines]
+        BEQ     RNC2
+        ADDD    <RNINC
         BCS     RNFC
-        CMPD    #63999
+        BRA     RNC1
+RNC2    CMPD    #63999
         BLS     RNB0
 RNFC    JMP     <ZFCERR
 * Run U's operation on each line from RNOLD on. Before the cut, the old
@@ -434,7 +433,9 @@ RNR1    LDA     ,X
         BHI     RNR2
         LEAX    1,X
         PSHS    A
-        LDD     <BINVAL         ; x 10 + the digit (a number too big for a line just finds none)
+        LDD     <BINVAL         ; x 10 + the digit; 64000 and more: ?SN ERROR, as a line number typed [BB bb15
+        CMPD    #6399           ; renum-wrap: GOTO 65541, 65536, 65535 and 99999]
+        LBHI    LGERR
         LSLB
         ROLA
         LSLB
