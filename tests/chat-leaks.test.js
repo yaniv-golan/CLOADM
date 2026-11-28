@@ -655,6 +655,10 @@ const REQUIRED = require.main !== module;
     // id, options and ROMs for the guard) or a fragment; open switches to a fresh machine of the link's model and run
     // builds and starts it there, as openSharedProgram does a program, for an arrival from a link
     'sources',
+    // a program file shared as the file (js/file-share.js): shareable, card, link, read and downloads read the SHOWN
+    // machine (its last load, id and options; never while the chat is open: shareable refuses it) or the link's bytes;
+    // open switches to a fresh machine of the link's model and loads the file there, as sources.open does, for an arrival
+    'fileShares',
     // sharePicture renders the SHOWN machine's frame into the share card ("Save picture") and shareCardName reads its
     // program watch or profile for the card's name; both change nothing
     'sharePicture', 'shareCardName',

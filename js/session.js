@@ -106,6 +106,7 @@ import { programPage } from './program-pages.js';
 import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
 import { LizaPostcards } from './postcard.js';
 import { SourceShares } from './source-share.js';
+import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
@@ -696,6 +697,7 @@ export class Session {
     this.postcards = new LizaPostcards(this);
     // a program shared as its source (js/source-share.js)
     this.sources = new SourceShares(this);
+    this.fileShares = new FileShares(this);   // "Share your program file" (js/file-share.js): the last file loaded, per machine
     // The stored-ROM CRCs that did not start BASIC, per machine (Map<Machine, Set<crcs>>): a fresh try is a power-on
     // or a switch, which forgets them (poweredOn clears every machine's; adopt forgets the machine left behind), and
     // another set of ROMs is another key (storedRomsWaiting).
@@ -1591,6 +1593,7 @@ export class Session {
   settleArrival(m) {
     if (!this.arrivedFromLink || m !== this.personMachine) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
+    if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
     this.arrivedFromLink = null;
     this.emit('arrival');
   }
@@ -2658,6 +2661,9 @@ export class Session {
     this.lastLoaded = { name, bytes };   // (js/bugreport.js: its name and SHA-256; set first, so a file that fails to load is named too)
     this.touch(this.shownMachine);   // a load makes a bundled program a moment (untouchedBundledProgram)
     const msg = this.loadMedia(name, bytes, askAddresses, { run });
+    // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
+    // project's own programs, or a load kept off the recent list (a program file link opening), is not
+    this.fileShares.noteLoad(m, name, bytes, { ours: ours || !remember });
     // a program that started: what the last one found is over, and this one is watched afresh (data only, a tape
     // in the deck: what runs is still the program that was running)
     if (this.loadStarted) this.needsBasic.loaded(m, name, bytes, ours);

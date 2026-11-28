@@ -65,6 +65,7 @@ import { WYRM_TEXT } from './wyrmfire.js';
 import { crc32 } from '../util.js';
 import { POSTCARD_TEXT, POSTCARD_FILE } from '../postcard.js';
 import { SOURCE_TEXT, sourceLines } from '../source-share.js';
+import { FILE_TEXT } from '../file-share.js';
 import { cardPicture } from '../video/card.js';
 import { encodeIndexedPng } from '../media/png.js';
 
@@ -177,6 +178,7 @@ export function setupShare(page, { linkStore }) {
   // ---------------- share this moment ----------------
   async function capture() {
     const m = session.shownMachine, frame = m.render();
+    $('btnShareFile').hidden = true;   // (shown below, for a moment whose last load was the person's own file)
     // WYRMFIRE: the link starts it afresh with the Freedoom level (Session.shareUrl), never this moment; with the
     // person's own WAD, no picture and no clip (id Software's game data)
     const wyrm = session.wyrmfireOn(m) || session.romCodeIn(m) === 'userdata';
@@ -227,6 +229,8 @@ export function setupShare(page, { linkStore }) {
     short = null; fallbackWhy = '';
     $('shortMade').hidden = true; $('shareShort').value = ''; $('sharePreview').disabled = false;
     syncProgram();    // (the program card, and the moment's heading and picture; it calls syncLongNote, then syncPrimary)
+    // "Share your program file…": only when this machine's last load was the person's own file, still in place
+    $('btnShareFile').hidden = !session.fileShares.shareable(m);
     // one line under the picture, what the link does; then, only as needed, what the person opening it needs
     const rom = $('shareRom'), extra = $('shareExtra');
     // the ROM line: the full sentence, and its one line for a short landscape screen (play/index.html shows one)
@@ -832,6 +836,47 @@ export function setupShare(page, { linkStore }) {
   $('btnProgramBas').onclick = () => {
     if (!captured || !captured.programLink) return;
     page.download(`${captured.base}.bas`, new TextEncoder().encode(`${captured.program.text}\n`), 'text/plain');
+  };
+
+  // ---------------- share your program file ----------------
+  // The tape, disk, binary or cartridge image the person loaded, as the file itself in a long link (js/file-share.js):
+  // the rights line first (the cartridge variant for a cartridge), the file, "Start it when the link opens" (not for a
+  // cartridge: it always starts), and Copy program link, with the note that the link uploads nothing. A file whose link
+  // would be over the cap gets no link: the orange line says so and Copy stays dark. Nothing here touches the network.
+  const fileSheet = $('fileShare');
+  let fileLink = null;   // { url, chars, tooBig } of what the sheet shows
+  async function syncFileSheet() {
+    const f = session.fileShares.shareable();
+    if (!f) { closeFileSheet(); return; }
+    const cart = f.kind === 'cartridge';
+    $('fileShareRights').textContent = cart ? FILE_TEXT.rightsCartridge : FILE_TEXT.rights;
+    $('fileShareLine').textContent = FILE_TEXT.line(f.name, f.kind, f.size, f.machineName);
+    // (a cartridge, and anything on the built-in firmware, always starts: no BASIC to type CLOADM, EXEC or DIR into)
+    $('fileShareAutorun').closest('label').hidden = f.alwaysStarts;
+    const card = session.fileShares.card({ autorun: $('fileShareAutorun').checked });
+    fileLink = await session.fileShares.link(location.href, card);
+    $('btnFileShareCopy').disabled = fileLink.tooBig;
+    $('fileShareNote').textContent = fileLink.tooBig ? '' : FILE_TEXT.note(fileLink.chars);
+    $('fileShareNote').hidden = fileLink.tooBig;
+    $('fileShareTooBig').textContent = fileLink.tooBig ? FILE_TEXT.tooBig(fileLink.chars) : '';
+    $('fileShareTooBig').hidden = !fileLink.tooBig;
+  }
+  function closeFileSheet() { if (fileSheet.open) fileSheet.close(); fileSheet.hidden = true; }
+  $('btnShareFile').onclick = async () => {
+    $('fileShareAutorun').checked = true;
+    fileLink = null;
+    try { await syncFileSheet(); } catch (e) { page.status(e.message, true); return; }
+    fileSheet.hidden = false;
+    fileSheet.showModal();
+    (fileLink && !fileLink.tooBig ? $('btnFileShareCopy') : $('btnFileShareDone')).focus();
+  };
+  $('fileShareAutorun').onchange = () => syncFileSheet().catch((e) => page.status(e.message, true));
+  $('btnFileShareDone').onclick = () => closeFileSheet();
+  fileSheet.addEventListener('close', () => { fileSheet.hidden = true; });
+  $('btnFileShareCopy').onclick = async () => {
+    if (!fileLink || fileLink.tooBig) return;
+    try { await navigator.clipboard.writeText(fileLink.url); page.toast('Program link copied'); }
+    catch (e) { page.toast('Press Ctrl+C to copy the link'); }
   };
 
   // ---------------- embed ----------------

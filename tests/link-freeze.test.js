@@ -16,6 +16,9 @@
 //        lines, which LIZA, started afresh on a Dragon 64, answers one by one;
 //      - (0.4) a long link (#z=, byte 0 = 4) and a sealed object (version 1, kind 4) holding a program's source: the
 //        moment's fill program as 9 lines of assembly, which builds to its crc here, waits for Run, then fills the screen;
+//      - (0.4.3) a long link (#z=, byte 0 = 5) holding a program file: FILL.CAS, a tape of one machine-code file FILL
+//        (load and exec $7000, the moment's 14 bytes) for the Dragon 64's built-in firmware, started when opened; it
+//        opens on a fresh Dragon 64 without ROMs and fills the screen. (No sealed fixture: a program file is never sealed.)
 //  * the snapshot config rule (Session.checkedSnapshot): a moment's config is the keys its model takes, each with one
 //    of its values, and from a link mameCompat is off; anything else is damaged; what is remembered as the model's
 //    config is only its own options, never mameCompat or hires.
@@ -39,6 +42,8 @@ const GOLDEN = {
   // 0.4: a program's source (byte 0 = 4; sealed kind 4)
   'z4-source.json': '616d5a43d9e160a2bfd1a06b270eda3fdbdefc03c1ed2942402fa25a0bbb7252',
   'sealed1-source.json': '1e308a579a07903a5cfffeb6ff2d5ebb69b74c938618b29c791721a187317f3f',
+  // 0.4.3: a program file (byte 0 = 5; long links only, never sealed)
+  'z5-file.json': '9b152eb8f0ec02cee06fea300d1424beb67043073c15e894c5547710970bdacc',
 };
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
@@ -206,6 +211,26 @@ function sourceChecks(label, s, card) {
     const got = await s.readShortLink(`#l=golden01.${f.key}`, storeWith(f.sealed));
     check('sealed1-source: opens as a source', !!got.source && !got.snap && !got.program && !got.postcard);
     sourceChecks('sealed1-source', s, got.source);
+  }
+
+  {
+    const f = fixture('z5-file.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z5-file: a long link whose byte 0 is 5 (a program file)', bytes[0] === 5 && f.format.linkByte0 === 5);
+    const s = fresh();
+    const card = await s.fileShares.read(`#z=${f.z}`);
+    // the tape, worked out by hand from the cassette format: a namefile block (FILL, type 2, exec and load $7000), one
+    // data block of the 14 bytes, the end-of-file block, each after a 128-byte $55 leader ($3C, type, length, the data, checksum, $55: 5 bytes around the data)
+    const tape = Emu.formats.identify('FILL.CAS', card.bytes);
+    check('z5-file: FILL.CAS, a tape for the Dragon 64\'s built-in firmware, started when opened', card.machine === 'dragon64' && card.basic === 'builtin' && card.name === 'FILL.CAS'
+      && card.type === 'cas' && card.autorun === true && JSON.stringify(card.config) === JSON.stringify({ cpu: '6809', ram: 64, ssc: 'none' }), JSON.stringify(Object.assign({}, card, { bytes: card.bytes.length })));
+    check('z5-file: the tape holds one machine-code file FILL at $7000, the fill program\'s 14 bytes', card.bytes.length === 3 * 128 + (5 + 15) + (5 + 14) + 5 && tape.kind === 'cas' && tape.files.length === 1
+      && tape.files[0].name === 'FILL' && tape.files[0].fileType === 2 && tape.files[0].load === 0x7000 && tape.files[0].exec === 0x7000 && Array.from(tape.files[0].data).join() === FILL.join(), `${card.bytes.length}`);
+    const info = await s.fileShares.open(card);
+    s.runFrames(5);
+    const screen = Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 + i));
+    check('z5-file: it opens on a fresh Dragon 64 without ROMs, runs, and fills the screen with "A"', info.state === 'running' && s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom
+      && screen.every((b) => b === 0x41) && s.shownMachine.cpu.pc === 0x700C, s.shownMachine.cpu.pc.toString(16));
   }
 
   // ---- 3. the snapshot config rule ----

@@ -2153,14 +2153,46 @@ through the Worker, the forum text and the `.bas` file, the refusal, the 653x280
 the ROM dropped; a short link with the ROM stored). What real BASIC does with LIST and RUN after the load is load_basic's
 own behaviour (docs/claude.md).
 
+## Share your program file (a program file link and its downloads)
+
+No MAME oracle for the link: it is a container (AGENTS.md 4.6), a long link only (byte 0 = 5), never sealed or
+uploaded. `tests/file-link.test.js` checks the format (a round trip per type, the container laid out by hand, the 64 KB
+cap, a newer version and the reserved `basic: 'cloadm'` refused as newer, an unknown header key ignored, damaged links
+in their exact words, the sealer refusing kind 5), that the 0.4.2 release (its own `js/`, from its git tag) refuses a
+kind-5 link as made by a newer CLOADM, the sender's rules and the recipient's states with the card's exact words, and
+the downloads. The browser check (`fileLink`) drives the sheet (the rights line first, no network request at all), the
+arrival, Start from the beginning, each download loaded again in a fresh context, CLOADM and EXEC on our stand-in BASIC,
+the ROM cases and the cap. No ROM is involved: the programs are our own bytes, BASIC is our stand-in and a disk ROM is
+synthetic bytes.
+
+The downloads are format conversions, checked against the formats' own descriptions and back through our readers
+(`formats.identify`, `wavToCas`, `readDragonDos`, `readRsDos`, and `detectMedia`'s directory-track test):
+
+* DragonDOS, from the DragonDOS 1.2 disassembly (github.com/prime6809/DragonDOS): the sector bitmap's bit order and
+  polarity (GetBit, `ddos12.asm` L2975-2988: LSN & 7 = 0 is the $01 bit, a 1 bit a free sector), the fresh disk's bitmap
+  (BuildBAM, L1051-1106, with the directory tracks 16 and 20 marked used: `dosdefs.asm` L382-384), the allocation
+  block's LSN high byte first (`ddos12.asm` L2054-2057, L2614-2616, L2710), the directory entry and the geometry bytes
+  (`dosdefs.asm`). The test checks the bytes at offsets worked out by hand from these.
+* RS-DOS, from MAME's `src/lib/formats/fs_coco_rsdos.cpp`: the granule map, the 32-byte entries, the granules around
+  track 17, a last sector of "0 bytes" read as 256 and a `$C0` tail read as one sector; the writer keeps to Disk BASIC's
+  72-entry directory (sectors 3-11).
+* .WAV is `casToWav` of the .CAS, as the page's WAV export makes it, and decodes back to the same bytes.
+
+Not verified: our .VDK and .DSK opened in MAME with real DragonDOS and Disk BASIC ROMs (needs the person's own ROMs:
+`mame dragon64 -ext dragon_fdc -flop1 FILL.VDK`, then `DIR` lists FILL BIN and `LOAD"FILL.BIN":EXEC` fills the screen;
+`mame coco -ext coco_fdc -flop1 FILL.DSK`, then `DIR` and `LOADM"FILL":EXEC`), and what Disk BASIC itself writes in an
+entry for a full last sector (we write 256, as MAME's writer does; we read 0 as 256 too).
+
 ## The frozen link formats (golden links)
 
 No MAME oracle: a link is a container (AGENTS.md 4.6). Since 0.3.0 every link and sealed object ever written must keep
 opening (AGENTS.md rule 7). `tests/fixtures/links/` holds one golden link per format version, written once by
 `tools/gen-link-fixtures.js` and never regenerated: a long link holding a moment (`#z=`, byte 0 = 1), one holding a
 BASIC program (byte 0 = 2), one holding a LIZA postcard (byte 0 = 3) and one holding a program's source (byte 0 = 4),
-and a short link's sealed object of each kind (version 1, kinds 1 to 4, each with its key): eight files, `z1-moment`,
-`z2-program`, `z3-postcard`, `z4-source` and `sealed1-moment`, `sealed1-program`, `sealed1-postcard`, `sealed1-source`.
+a program file (byte 0 = 5, 0.4.3: `FILL.CAS`, the fill below as a tape, for the built-in firmware, started when opened;
+a program file is never sealed, so it has no sealed fixture), and a short link's sealed object of each kind (version 1,
+kinds 1 to 4, each with its key): nine files, `z1-moment`, `z2-program`, `z3-postcard`, `z4-source`, `z5-file` and
+`sealed1-moment`, `sealed1-program`, `sealed1-postcard`, `sealed1-source`.
 `tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each in a fresh Session
 and checks it against values worked out by hand from what made it: the moment is a Dragon 64 on the built-in firmware
 whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the program,

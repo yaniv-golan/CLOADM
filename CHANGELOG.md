@@ -10,6 +10,19 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
+  Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
+  the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,
+  which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
+  gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
+  ROMs), the file loaded and running (or, on their ROMs with the switch off, in the deck, the first drive or memory,
+  waiting for CLOADM, DIR or EXEC; on the built-in firmware it always starts), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
+  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is a new long-link kind (byte 0 = 5, its
+  header `{ format: 'cloadm-file', version: 1, … }`; `basic: 'cloadm'` is reserved for CLOADM's own BASIC, and read as
+  needing a newer CLOADM until then); older pages say it was made by a newer CLOADM, and its golden link is
+  `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
+  `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
