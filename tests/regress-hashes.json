@@ -877,6 +877,26 @@
     "instructions": 102238,
     "halted": true
   },
+  "trace dragon200e ssc int3": {
+    "hash": "de1f455b",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace d64plus ssc int3": {
+    "hash": "de1f455b",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace dragon200e ssc masked": {
+    "hash": "87ece521",
+    "instructions": 197020,
+    "halted": true
+  },
+  "trace d64plus ssc masked": {
+    "hash": "87ece521",
+    "instructions": 197020,
+    "halted": true
+  },
   "trace dragon32 ssc masked": {
     "hash": "87ece521",
     "instructions": 197020,

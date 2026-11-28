@@ -355,11 +355,32 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // hash 7b896afc, 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change that moves
 // one model's run is visible in its own key rather than averaged away.
 //
+// The Dragon 200-E and the 64 Plus are in the PAL group: measured, each reaches HALT at 708,037 cycles and takes
+// the 87ece521 key at 197,020 instructions, exactly the Dragon 64's, so the three share one hash for the same reason.
+//
 // What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so taking the `ssc`
-// option off a model leaves its masked key green (measured). The gate for the offer is tests/ssc-board.test.js:
+// option off a model leaves the run out of regress, where nothing fails. The gate for the offer is tests/ssc-board.test.js:
 // its per-model `offers it` checks fail when a model's option goes, and its derived checks hold the two directions
 // between the option and the recorded keys.
 cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
+// Two more Dragons whose Pak lockstep matched to HALT after the 64: the 200-E and the 64 Plus. (The Professional
+// is NOT offered: its lockstep matched, but its interrupt run shows MAME resetting itself, see below.) Each has its own
+// `run.js <profile> --ssc` identical to HALT on MAME 0.264 (dragon200e: 1,156,994 instructions compared, HALT at
+// 195,913; d64plus: 1,145,138, HALT at 195,913). Their keys are the Dragon 64's numbers exactly (int3 de1f455b /
+// masked 87ece521, 7,506 / 197,020 instructions), because ssc.asm touches nothing these machines do differently: the
+// 200-E's character generator is video only, and the 64 Plus's second board sits on its own CRTC at $FFE0-$FFE2 which
+// the firmware never writes. That is why they are separate keys even though they agree today: a change to one model's
+// port or clock that the firmware does feel must be visible in that model's key, not hidden behind a shared hash.
+//
+// The Dragon Professional (dgnalpha) is deliberately absent. Its masked lockstep matched to HALT (1,156,994
+// instructions, HALT at 195,913), but `node tools/mame-diff/ssc/compare.js dgnalpha` differs: MAME resets its own
+// Alpha at frame 385 of BOTH cases (measured with no Pak in the slot and with firmware sitting in its HALT loop), so
+// the firmware runs a second time and reaches 214 device writes to our 107. A key recorded here would pin OUR run,
+// which is fine by itself; the reason it is not here is the offer: profiles.js offers the Pak where the MASKED
+// lockstep matched to HALT, and the Alpha is held back because its interrupt run shows MAME resetting itself (the
+// CoCo 3, offered, has an interrupt comparison that differs too, so the interrupt case is not what decides the offer).
+cases.push(['trace dragon200e ssc int3', () => sscInt3Hash('dragon200e')]);
+cases.push(['trace d64plus ssc int3', () => sscInt3Hash('d64plus')]);
 // The MASKED case (the source as it ships: IOCNT0 = $0C, so INT3 stays masked and every command times out). Its
 // 37 time-outs are pinned in tests/ssc.test.js, but the gate needs this run's full trace too: AGENTS 4.4.7 asks
 // for every diagnostic firmware run to be in the fast gate, and a core that started taking a masked interrupt

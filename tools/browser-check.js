@@ -1071,8 +1071,10 @@ async function cartridgeChecks(browser, base, check) {
 }
 
 // The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the models whose lockstep
-// with MAME matched (the three CoCos and the four Dragons run so far), the Insert button runs OUR tone firmware as
-// the PIC, and the machine's music path runs. Every ROM here is built by our own tools (tools/mame-diff/ssc/), never a real dump.
+// with MAME matched (the `ssc` profile option names those models), the Insert button runs OUR tone firmware as
+// the PIC, and the machine's music path runs. Only the every-model offer check below derives from the `ssc`
+// option; the per-model page loops (the Dragons, the CoCo clones) are literal lists. Every ROM here is built by
+// our own tools (tools/mame-diff/ssc/), never a real dump.
 async function sscBoardChecks(browser, base, check) {
   const { toneFirmware } = require('../tools/mame-diff/ssc/gen-roms.js');
   const ctx = await browser.newContext();
@@ -1161,14 +1163,21 @@ async function sscBoardChecks(browser, base, check) {
   check('Speech/Sound Pak: the cartridge button shows it, and the machine runs', /Speech\/Sound Pak/.test(after.btn) && after.frames > 0, JSON.stringify(after));
   // offered on the Dragon 64 too, which is what its `--ssc` lockstep and outcome comparison establish. The
   // machine is switched rather than reloaded, so the board menu has to update with it.
-  await page.evaluate(() => window.emu.session.switchMachine('dragon64'));
-  await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'dragon64', null, { timeout: 15000 });
-  const onDragon = await page.evaluate(() => {
-    const o = document.querySelector('#selCartBoard option[value="ssc"]');
-    return { hidden: o && o.hidden, offers: window.emu.session.offersSsc, port: !!window.emu.machine.hasCartridgePort };
-  });
-  check('Speech/Sound Pak: offered on the Dragon 64 (its board-menu option is shown)',
-    onDragon.hidden === false && onDragon.offers === true && onDragon.port === true, JSON.stringify(onDragon));
+  //
+  // Per model, through the page, on a literal list (the derived every-model check below covers the rest): the
+  // option must be shown in the board menu AND the Session must agree. A model joins a list here once its own
+  // `run.js <profile> --ssc` matched to HALT, which is what the profiles.js comment says the offer rests on.
+  const OFFER = ['dragon64', 'dragon200e', 'd64plus'];
+  for (const id of OFFER) {
+    await page.evaluate((m) => window.emu.session.switchMachine(m), id);
+    await page.waitForFunction((m) => window.emu.machine && window.emu.machine.profile.id === m, id, { timeout: 15000 });
+    const on = await page.evaluate(() => {
+      const o = document.querySelector('#selCartBoard option[value="ssc"]');
+      return { hidden: o && o.hidden, offers: window.emu.session.offersSsc, port: !!window.emu.machine.hasCartridgePort };
+    });
+    check(`Speech/Sound Pak: offered on the ${id} (its board-menu option is shown)`,
+      on.hidden === false && on.offers === true && on.port === true, JSON.stringify(on));
+  }
   // the CoCo clones and the PAL CoCo 3 too, each offered on its own `--ssc` lockstep against MAME 0.264 (the four
   // NTSC clones fold into the CoCo 1/2's trace, coco3p into the CoCo 3's; `trace <id> ssc masked` in the regression
   // gate). On each, the machine is switched (so the board menu has to update with it), its board-menu option is

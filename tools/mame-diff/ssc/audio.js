@@ -22,7 +22,8 @@
 //      (docs/verification.md), so it is not applied to the result.
 // The 2 LSB tolerance covers float rounding: MAME sums its streams and resamples them in 32-bit floats in its own
 // order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step this
-// firmware plays is 30 LSB: B 0-15 with A at 15; A alone steps by 52, C with A at 7 and B at 3 by 49 — docs/verification.md).
+// firmware plays is 30 LSB: B 0-15 with A at 15; A alone steps by 52, C with A at 7 and B at 3 by 49, all three
+// together by 153 — docs/verification.md).
 const fs = require('fs'), path = require('path');
 const { loadEmu, romImage, writeRoms } = require('../lib/firmware.js');
 const { runMame } = require('../lib/mame.js');
@@ -36,10 +37,9 @@ const OUT_RATE = 48000, SKIP = 960, TOLERANCE = 2;
 // (js/machines/ssc.js, AY_DIV): the port's clock x 2 / 8, 223,721.6 a second on the NTSC machines.
 const SECONDS = 6;
 // the models this AY comparison has been run on (CoCo 1/2, CoCo 2B, CoCo 3 and Dragon 64). The page offers the Pak
-// on more models than this (js/machines/profiles.js's `ssc` option; dragon32, dragon200 and tanodr64, the CoCo
-// clones and the PAL CoCo 3 joined on the masked instruction lockstep alone, and the Dragon 32 and the MX-1600 have
-// each been through this comparison once as a probe), so a model outside this list is refused here rather than
-// compared unverified.
+// on more models than this (js/machines/profiles.js's `ssc` option; the others joined on the masked instruction
+// lockstep alone, and the Dragon 32, the MX-1600 and the Dragon 200-E have each been through this comparison once
+// as a probe), so a model outside this list is refused here rather than compared unverified.
 const PROFILES = ['coco', 'coco2b', 'coco3', 'dragon64'];
 
 // The machine's ROM sockets, each holding the 6809 program laid at its own base and size (as ssc/spec.js does).
