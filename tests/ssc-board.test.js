@@ -44,10 +44,11 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
   }
-  // a sample of the models that must refuse: the Dragons whose Pak has not been through the lockstep (the 200-E,
-  // 64 Plus and Alpha), the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the
-  // same `ssc` option check). The Dragon 64's, 32's, 200's and Tano's `--ssc` runs are what make them different.
-  for (const [id, name] of [['dragon200e', 'Dragon 200-E'], ['d64plus', 'Dragon 64 Plus'], ['dgnalpha', 'Dragon Professional (Alpha)'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
+  // The refusal side, kept to the 6803 machines: they have no cartridge port at all, so no branch of this work
+  // enables `ssc` on them, and the check cannot be broken by a change to any Dragon or CoCo (a model that does
+  // have the port but has not run the lockstep, such as the 200-E, is refused too, but testing one here made the
+  // test collide with the branch that enables it).
+  for (const [id, name] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${name}: offersSsc is false`, t.offersSsc === false);
@@ -59,10 +60,10 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     const e2 = throws(() => Emu.resolveConfig(id, { ssc: 'music' }));
     check(`${name}: the ssc option itself is unknown to that model`, e2 && /unknown option "ssc"/.test(e2.message), e2 ? e2.message : 'accepted');
   }
-  // a CoCo clone that has not been through the lockstep is not offered either
-  const c = new Emu.Session({ store: kv(), welcomeMenu: false });
-  c.switchMachine('mx1600');
-  check('MX-1600 (not run through the --ssc lockstep): not offered', c.offersSsc === false);
+  // No sample for "has a cartridge port but has not run the lockstep": that is a transient state, and every
+  // branch that runs one enables `ssc` on it, so a named model there collides with the branch that does. The
+  // offered set (above) is the only stable assertion; a model with no `ssc` option is asserted on the 6803
+  // machines, which no branch of this work can enable.
 }
 
 // ---------------------------------------------------------------- the PIC ROM's three states
