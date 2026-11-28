@@ -124,7 +124,7 @@ const ROWS = [
   ['insert a tape', () => {}, (s) => s.insertTape('x.cas', casTape())],
   ['rewind the tape', withTape, (s) => s.rewindTape()],
   ['eject the tape', withTape, (s) => s.ejectTape()],
-  ['skip the tape (load it instantly)', withTape, (s) => s.skipTape()],
+  ['load the deck\'s tape (the card\'s Load)', withTape, (s) => { const f = s.deckTapeFile(); return s.load(f.name, f.bytes); }],
   ['tape to WAV', withTape, (s) => s.tapeWav()],
   ['start recording', () => {}, (s) => s.startTapeRecording()],
   ['stop recording', () => { }, (s) => { s.startTapeRecording(); return s.stopTapeRecording(); }],
@@ -604,6 +604,11 @@ const REQUIRED = require.main !== module;
     'isLastRun',
     // greetingFor answers which greeting the menu takes from whether the visit began as the first (a flag, no machine)
     'indexWriteError', 'tapeRunning', 'screenAlternative', 'welcomeGenNow', 'greetingFor',
+    // tapeOffer reads the PERSON's deck tape (its first file), basicRunning and the stored ROMs: the deck's toast and the
+    // cassette card offer Load or Add ROMs… from it; tapeLoadLoses reads the load target's BASIC program pointers (a
+    // file the person is about to load, nothing changed): the page asks before a clean load loses the program
+    // deckFirstFile reads the PERSON's deck tape's first file (a parse of its bytes, kept per tape): the toast's wording
+    'tapeOffer', 'tapeLoadLoses', 'deckFirstFile',
     'pickNitros9Image', 'openMedia', 'downloadMedia', 'drives.download', 'drives.writesDone', 'printoutFile',
     // programControls reads the menu watch of the SHOWN machine: the touch panel it answers drives what is on screen
     'programControls',

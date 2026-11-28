@@ -13,7 +13,7 @@
 import { $, ESC, viewOpen, markUndrawn } from './page.js';
 
 const SHEETS = [
-  { id: 'sheetTape', chip: 'chipTape', nodes: ['.slots > .slot.tape', '#tapePanel'] },
+  { id: 'sheetTape', chip: 'chipTape', nodes: ['#tapeCard'] },
   { id: 'sheetDisks', chip: 'chipDisks', nodes: ['#driveSlot', '#nitros9Slot'] },
   { id: 'sheetCart', chip: 'chipCart', nodes: ['#cartSlot'] },
   { id: 'sheetPower', chip: 'chipPower', nodes: ['#btnReset', '#btnHardReset', '#btnPause', '#btnTurbo', '#btnFull'] },
@@ -87,7 +87,7 @@ export function setupPhoneSheets(page, { touchKeys, ask = null }) {
       if (c.getAttribute('aria-label') !== label) c.setAttribute('aria-label', label);
     };
     const tape = t ? fileOf(t.name) : 'Empty';
-    set('chipTape', tape, !!t, `Tape: ${tape}. Open the cassette deck.`);
+    set('chipTape', tape, !!t, `Tape: ${tape}. Open the cassette.`);
     // (a chip holds a short value, a count or a short name; the full names are in its sheet and its aria-label)
     const disks = !disksHere ? 'None fitted' : d.length === 0 ? 'Empty' : `${d.length} disk${d.length > 1 ? 's' : ''}`;
     const diskNames = d.map((x) => fileOf(x.name)).join(', ');

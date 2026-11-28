@@ -235,7 +235,7 @@ DATAE
   s.shownMachine.deck.eject();
   check('Session: tapeWav with no tape says so', throws(() => s.tapeWav(), /no tape in the deck/));
   const loaded = s.load('game.wav', Emu.casToWav(stream), { remember: false });
-  check('Session: load() of a WAV with a machine-code file injects it, as a .CAS', /^game\.wav loaded \(\$[0-9A-F]{4}–\$[0-9A-F]{4}\) and started at \$[0-9A-F]{4}\.$/.test(loaded), loaded);
+  check('Session: load() of a WAV with a machine-code file injects it, as a .CAS', /^\S+ loaded and started\. \$[0-9A-F]{4}–\$[0-9A-F]{4}, started at \$[0-9A-F]{4}$/.test(loaded), loaded);
   check('Session: a WAV with no tape in it is refused with the reason', throws(() => s.load('quiet.wav', Emu.writeWav(new Float32Array(4410), 44100)), /no tape blocks found/));
   check('Session: a broken WAV is refused with the reason', throws(() => s.load('bad.wav', Uint8Array.from(Buffer.from('RIFF....WAVEjunk'))), /bad\.wav: WAV file has no format chunk/));
   // a format chunk that claims 16 bytes but the file ends inside it: a WavError, not a RangeError
@@ -313,7 +313,7 @@ DATAE
   r.shownMachine.setRoms({ bas: new Uint8Array(0x2000).fill(0x12) });
   r.fastCas = true;
   msg = r.load('listing.cas', asciiTape, { remember: false });
-  check('fastCas, ASCII BASIC: loaded through BASIC (CLOAD, RUN), not fast-loaded', /loading via BASIC/.test(msg) && r.shownMachine.typist.queue.join('').startsWith('CLOAD\r'), msg);
+  check('fastCas, ASCII BASIC: loaded through BASIC (CLOAD, RUN), not fast-loaded', /through BASIC \(CLOAD\)/.test(msg) && r.shownMachine.typist.queue.join('').startsWith('CLOAD\r'), msg);
   r.shownMachine.typist.clear();
   msg = r.load('scores.cas', dataTape, { remember: false });
   check('fastCas, DATA file: in the deck, nothing typed', /SCORES is a DATA file/.test(msg) && !r.shownMachine.typist.busy && !!r.shownMachine.deck.tape, msg);

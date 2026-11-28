@@ -3902,7 +3902,7 @@ async function onScreenChecks(browser, base, check) {
     const msg = s.load('plain.cas', new Uint8Array(t));
     return { msg, ran: m.frameCount - f0, rom: m.hasRom };
   }, tape);
-  check('on screen: the tape load restarted the machine on the stand-in, running frames itself while paused', loaded.rom && loaded.ran > 0 && /Restarted/.test(loaded.msg), JSON.stringify(loaded));
+  check('on screen: the tape load restarted the machine on the stand-in, running frames itself while paused', loaded.rom && loaded.ran > 0 && /The machine was switched off and on first\.$/.test(loaded.msg), JSON.stringify(loaded));
   await invariant('the tape load\'s restart, paused', false);
   await page.click('#btnPause');
   await invariant('resumed after the tape load', false);
@@ -6191,7 +6191,7 @@ async function phoneChecks(browser, base, check) {
     await page.keyboard.press('Escape');
     const closed = await waitFor(page, (id) => !document.querySelector('dialog[open]') && document.activeElement && document.activeElement.id === id, CHIPS[i]);
     check(`phone: ${CHIPS[i]} opens its sheet "${title}" (a modal dialog, the focus inside); Esc closes it and the focus is back on the chip`,
-      opened && closed && title === ['Cassette deck', 'Disk drives', 'Cartridge port', 'Power'][i], JSON.stringify({ opened, closed, title }));
+      opened && closed && title === ['Cassette', 'Disk drives', 'Cartridge port', 'Power'][i], JSON.stringify({ opened, closed, title }));
   }
   // Esc with the drive menu open over the Disks sheet: the menu closes first, the sheet stays; the next Esc closes it
   await page.tap('#chipDisks');
@@ -6240,8 +6240,8 @@ async function phoneChecks(browser, base, check) {
   await page.setInputFiles('#fileTape', { name: 'HI.CAS', mimeType: 'application/octet-stream', buffer: Buffer.alloc(256, 0x55) });   // (leader only: a tape the deck takes)
   const named = await waitFor(page, () => document.querySelector('#chipTape .cs').textContent === 'HI.CAS');
   const tapeChip = await page.evaluate(() => ({ text: document.querySelector('#chipTape .cs').textContent, label: document.getElementById('chipTape').getAttribute('aria-label'), media: document.getElementById('chipTape').classList.contains('has-media') }));
-  check('phone: a tape mounted from the Tape sheet: its chip says HI.CAS, is outlined, and is named "Tape: HI.CAS. Open the cassette deck."',
-    named && tapeChip.media && tapeChip.label === 'Tape: HI.CAS. Open the cassette deck.', JSON.stringify(tapeChip));
+  check('phone: a tape mounted from the Tape sheet: its chip says HI.CAS, is outlined, and is named "Tape: HI.CAS. Open the cassette."',
+    named && tapeChip.media && tapeChip.label === 'Tape: HI.CAS. Open the cassette.', JSON.stringify(tapeChip));
   await page.evaluate(() => { if (document.querySelector('dialog[open]')) document.querySelector('dialog[open] .sheetdone').click(); window.emu.feedback.clear(); });
   // a stick held when a sheet opens is let go of (the Stick mode, a finger on the stick, a sheet opened)
   await page.evaluate(() => document.querySelector('[data-touchmode="joystick"]').click());
@@ -6422,7 +6422,7 @@ async function phoneChecks(browser, base, check) {
   check('phone: Menu → Programs… opens the "Programs" sheet: Runs without ROMs (Welcome menu on screen now, LIZA, Colour demo, 2048, Minesweeper, WYRMFIRE, Chat with Claude), Recent on this machine, Open your library →, the focus in it',
     progOpen && prog.title === 'Programs' && prog.heads.join('|') === 'Runs without ROMs|Recent on this machine|Open your library →'
       && prog.shelf.join('|') === 'Welcome menu on screen now|LIZA|Colour demo|2048|Minesweeper|WYRMFIRE|Chat with Claude' && prog.focus && prog.shelves === 1, JSON.stringify(prog));
-  check('phone: the Media tab keeps only the tape options (Fast tape loading, Tape sound, Load .CAS straight into memory)', prog.media.join() === 'chkFastTape,chkTapeSound,chkFastCas', JSON.stringify(prog.media));
+  check('phone: the Media tab keeps only the tape options (Fast tape loading, Tape sound, Load tapes into memory directly and its hint)', prog.media.join() === 'chkFastTape,chkTapeSound,chkFastCas,fastCasHint', JSON.stringify(prog.media));
   // the sheet's order: Last time (Run again) at the top, the no-ROM card, Runs without ROMs, Recent, Snapshots (its
   // heading and note), Open your library →
   const progOrder = await page.evaluate(() => ({ ids: [...document.querySelector('#sheetPrograms .sheetbody').children].map((e) => e.id),
@@ -6503,10 +6503,10 @@ async function phoneChecks(browser, base, check) {
     await waitFor(p, () => document.getElementById('sheetPorts').open);
     const ports = await p.evaluate(() => { const d = document.getElementById('sheetPorts'), r = d.getBoundingClientRect();
       return { title: d.querySelector('h2').textContent, r: [r.left, r.top, r.width, r.height].map(Math.round), vw: innerWidth, vh: innerHeight, focus: document.activeElement.id,
-        tabs: [...d.querySelectorAll('[role="tab"]')].map((t) => [t.textContent, Math.round(t.getBoundingClientRect().height)]), tape: document.getElementById('btnTapeName').checkVisibility() }; });
+        tabs: [...d.querySelectorAll('[role="tab"]')].map((t) => [t.textContent, Math.round(t.getBoundingClientRect().height)]), tape: document.getElementById('btnTape').checkVisibility() }; });
     if (shotDir) await p.screenshot({ path: path.join(shotDir, 'phone-sideways-ports.png') });
     await p.tap('#portTabDisks');
-    const disks = await p.evaluate(() => ({ drives: document.getElementById('driveSlot').checkVisibility(), tape: document.getElementById('btnTapeName').checkVisibility(), open: document.getElementById('sheetPorts').open }));
+    const disks = await p.evaluate(() => ({ drives: document.getElementById('driveSlot').checkVisibility(), tape: document.getElementById('btnTape').checkVisibility(), open: document.getElementById('sheetPorts').open }));
     await p.tap('#portTabCart');
     const cart = await p.evaluate(() => document.getElementById('cartSlot').checkVisibility() && document.getElementById('btnCart').checkVisibility());
     await p.keyboard.press('Escape');
@@ -6524,15 +6524,15 @@ async function phoneChecks(browser, base, check) {
     if (shotDir) await p.screenshot({ path: path.join(shotDir, 'phone-sideways-settings.png') });
     await p.keyboard.press('Escape');
     check('phone sideways: Power… (Reset, Switch off and on, Pause, Turbo, Hide keys) and Settings… (the tabs) are in reach from the keys\' Menu', power && settings);
-    // a tape in: the ports' sheet shows the deck without the cassette panel's own heading and Hide button, and the
+    // a tape in: the ports' sheet shows the cassette card without its own "Cassette" title or deck picture, and the
     // Cartridge tab without the card's "Cartridge port" title (the tabs say it); the arrow keys move between the tabs
     await p.setInputFiles('#fileTape', { name: 'HI.CAS', mimeType: 'application/octet-stream', buffer: Buffer.alloc(256, 0x55) });
-    await waitFor(p, () => !document.getElementById('tapePanel').hidden);
+    await waitFor(p, () => document.getElementById('tapeName').textContent === 'HI.CAS');
     await p.evaluate(() => window.emu.feedback.clear());
     await p.tap('#tkMenu'); await p.tap('#tkMenuSheet [data-item="ports"]');
     await waitFor(p, () => document.getElementById('sheetPorts').open && document.getElementById('portTabTape').getAttribute('aria-selected') === 'true');
-    const deck = await p.evaluate(() => ({ panel: document.getElementById('tapePanel').checkVisibility(), head: document.querySelector('#tapePanel .deckhead').checkVisibility(),
-      fold: document.getElementById('btnDeckFold').checkVisibility() }));
+    const deck = await p.evaluate(() => ({ panel: document.getElementById('tapeCard').checkVisibility() && document.getElementById('tapeName').checkVisibility(),
+      head: document.getElementById('tapeTitle').checkVisibility(), fold: document.getElementById('tapeDeckArt').checkVisibility() }));
     await p.keyboard.press('ArrowRight');
     const right = await p.evaluate(() => ({ sel: document.getElementById('portTabDisks').getAttribute('aria-selected'), focus: document.activeElement.id, drives: document.getElementById('driveSlot').checkVisibility() }));
     await p.keyboard.press('ArrowRight');
@@ -6542,7 +6542,7 @@ async function phoneChecks(browser, base, check) {
     await p.keyboard.press('ArrowLeft');
     const left = await p.evaluate(() => document.getElementById('portTabCart').getAttribute('aria-selected') === 'true' && document.activeElement.id === 'portTabCart');
     await p.keyboard.press('Escape');
-    check('phone sideways: with a tape in, the ports\' sheet shows the deck without its own heading or Hide button, and the Cartridge tab without the "Cartridge port" title',
+    check('phone sideways: with a tape in, the ports\' sheet shows the cassette card without its own title or deck picture, and the Cartridge tab without the "Cartridge port" title',
       deck.panel && !deck.head && !deck.fold && cartTitle.sel === 'true' && cartTitle.cart && !cartTitle.title, JSON.stringify({ deck, cartTitle }));
     check('phone sideways: ArrowRight and ArrowLeft move between the ports\' tabs (selecting and focusing them, wrapping round)',
       right.sel === 'true' && right.focus === 'portTabDisks' && right.drives && wrap && left, JSON.stringify({ right, wrap, left }));
@@ -6755,7 +6755,10 @@ async function phoneChecks(browser, base, check) {
     const { left: L0, width: W } = layoutAt;
     const layoutBoxOk = L0 === 0 && (W === 1440 || W === 1425);
     const mainW = W - 40 - 364 - 20;
-    const baseline = [[Math.round(L0 + 20 + (mainW - 900) / 2), 849, 900, 254], [Math.round(L0 + W - 20 - 364), 88, 364, 891]];
+    // (the heights: the slots row 388 since the one cassette card, its empty state Load a tape…, its line and Insert only,
+    // with the controls under its picture where the card is too narrow for both side by side (no label wraps); the drawer
+    // 938 since the Media tab's hint under "Load tapes into memory directly")
+    const baseline = [[Math.round(L0 + 20 + (mainW - 900) / 2), 849, 900, 388], [Math.round(L0 + W - 20 - 364), 88, 364, 938]];
     const before = { rects: layoutAt.rects, order: await order() };
     const setKeys = (v) => p.evaluate((v) => { const s = document.getElementById('selTouchKeys'); s.value = v; s.dispatchEvent(new Event('change')); }, v);
     await setKeys('on');
@@ -7865,9 +7868,10 @@ async function feedbackChecks(browser, base, check) {
     await ev(() => { location.hash = ''; });
 
     if (label === 'desktop') {
-      // buttons that can't work are disabled with the reason: Rewind with no tape
-      check('feedback: Rewind is disabled while the deck is empty, saying why', await ev(() => { const b = document.getElementById('btnRewind'); return b.disabled && b.title === 'No tape inserted'; })
-        && /No tape · Insert tape…/.test(await page.textContent('#tapeName')));
+      // the cassette card's tape controls are not there to fail: with the deck empty Rewind is hidden, not disabled, and
+      // the card says "Empty" once
+      check('feedback: Rewind is hidden (not disabled) while the deck is empty, and the card says "Empty"', await ev(() => { const b = document.getElementById('btnRewind'); return b.hidden && !b.disabled; })
+        && await page.textContent('#tapeState') === 'Empty');
       // what the machine shows itself is not repeated: a typed POKE, Reset
       await tryClick('#btnReset');
       check('feedback: Reset says nothing (the screen shows it)', await quietFor(page, /\S/, 500));
@@ -8267,286 +8271,456 @@ async function slotChecks(browser, base, check) {
   await closeCtx(ctx);
 }
 
-// the cassette panel: hidden without a tape; a tape inserted through the deck shows
-// its label, length and blocks; the motor running fast-forward, then at real speed (one setting with the Media
-// tab's); a read error (BASIC's ?IO ERROR as the motor stops) and its rewind; skipping the tape; recording; phone
+// The cassette card (js/ui/tape-panel.js, play/index.html #tapeCard): one card for the deck, empty or with a tape in,
+// at the desktop and phone sizes. The tapes are our own (buildCas); the ROMs are the stand-in (tests/fixtures/reset-firmware).
+//  - Empty: "Cassette", "Empty" once, [Load a tape…] (aria-label "Load a tape"; 48 px in the phone's sheet), the line
+//    saying it loads and starts, [Insert only (I'll type CLOAD)…], Record; Rewind, Eject and Save .WAV hidden, not disabled;
+//    the deck picture aria-hidden and no button; no "tap the deck" / "click the deck" anywhere.
+//  - Load a tape… with machine code: it runs (its bytes in memory, the PC at its loop) and the toast is "ESCAPE loaded and
+//    started." with the addresses under Details. The bar (the HUD), the card and the phone's sheet then say "Loaded and
+//    started", with no % and no $; the card shows Load again, and no Load or Skip.
+//  - Insert only…: nothing runs; the toast offers Load inline, and Load runs it. A BASIC tape with no ROMs: the toast
+//    offers Add ROMs… (which opens Your ROMs) and no Load, and the card has no Load.
+//  - Record without ROMs: "Recording. Without BASIC there's no CSAVE here: …"; Record's title.
+//  - With the stand-in ROMs (BASIC at OK): a data file's toast, the machine-code tape's "type CLOADM, or press Load.",
+//    Load doing what Open… does; with a BASIC program in memory, a tape that loads through BASIC asks first (Load anyway,
+//    Cancel; Cancel keeps the program, Load anyway loads); the deck's Fast tape loading and the Media tab's are one setting.
+//  - A long tape played: "Loading · block n of 34", fast-forward, the deck picture's reels turning; the end ("At the end ·
+//    block 34 of 34", nothing turning); a read error as its own row, outside the closed Deck details, with Rewind and try
+//    again; the card's Load; a power cycle keeps the tape; Eject empties the card; Record shows "Recording".
+// Screenshots: empty, inserted and loaded at 1440x900, 390x844 and 844x390.
+// the words the cassette UX review retired (and the deck paragraph's): none may be on the page
+const OLD_TAPE_COPY = ['click the deck to insert', 'tap the deck to insert', 'Skip the tape (load instantly)', 'Load it now', 'Real speed: off', 'as it once taught us'];
+const oldTapeCopy = (page) => page.evaluate((list) => { const t = document.body.textContent + ' ' + [...document.querySelectorAll('[aria-label],[title]')].map((e) => `${e.getAttribute('aria-label') || ''} ${e.getAttribute('title') || ''}`).join(' '); return list.filter((x) => t.includes(x)); }, OLD_TAPE_COPY);
+// the card as it shows: its visible text, its visible buttons, what is hidden
+const cardNow = (page) => page.evaluate(() => {
+  const card = document.getElementById('tapeCard'), vis = (id) => document.getElementById(id).checkVisibility();
+  return { text: card.innerText.replace(/\s+/g, ' ').trim(), state: vis('tapeState') ? document.getElementById('tapeState').textContent : null,
+    buttons: [...card.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => b.textContent.trim()),
+    disabled: [...card.querySelectorAll('button')].filter((b) => b.disabled).map((b) => b.id), hud: document.getElementById('hudState').textContent,
+    hudShown: vis('tapeHud') };
+});
+const tapeToast = (page) => page.evaluate(() => { const a = document.querySelector('#toastText button.inline'), act = document.getElementById('toastAction'), r = a ? a.getBoundingClientRect() : null;
+  return { text: document.getElementById('toastText').textContent.replace(/\s+/g, ' ').trim(), inline: a ? a.textContent : null, inlineVisible: !!a && a.checkVisibility(),
+    action: !act.hidden ? act.textContent : null, details: document.getElementById('toastDetails').textContent, error: document.getElementById('toast').classList.contains('error'),
+    rect: r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height }, vw: innerWidth, vh: innerHeight }; });
 async function tapePanelChecks(browser, base, check) {
-  const block = (type, data) => { let sum = (type + data.length) & 0xFF; for (const v of data) sum = (sum + v) & 0xFF; return [0x55, 0x3C, type, data.length, ...data, sum]; };
-  const code = [0x20, 0xFE, ...Array.from({ length: 7998 }, (_, i) => (i * 13) & 0xFF)];   // BRA * then data: it waits when run
-  // A long leader (plain $55) before the blocks, so the tape lasts long enough at fast-forward for the panel's
-  // own speed readout to settle. That readout is measured over 1 s windows and reads x1 until the first window
-  // closes, so a tape that ran through in ~1.6 s showed "LOADING and fast-forward faster than real time" for
-  // only ~0.6 s - and on a machine quick enough for the tape to finish inside that first second, it never showed
-  // it at all. Padding the leader (not the data: the block count, the $3000-$4F3F load and the skip tests depend
-  // on that) widens the window and keeps END OF TAPE out of the way, so the two states stay distinct.
-  const bytes = [...Array(128).fill(0x55), ...Array(16000).fill(0x55), ...block(0, [...Buffer.from('DECK    '), 2, 0, 0, 0x30, 0x00, 0x30, 0x00])];
-  for (let i = 0; i < code.length; i += 250) bytes.push(...Array(16).fill(0x55), ...block(1, code.slice(i, i + 250)));
-  bytes.push(...block(0xFF, []));
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-tape-'));
-  fs.writeFileSync(path.join(tmp, 'deck.cas'), Buffer.from(bytes));
-  // The tape's toast and the deck's line about BASIC's own S and F follow whether BASIC runs (Node: tests/tape-no-basic.test.js).
-  // No BASIC (the stub): "<name> is in the deck. There's no BASIC to type CLOAD into: [Load it now]", the button inline in the
-  // sentence, visible, inside the screen and big enough to tap on a phone; Load it now loads the tape's program and starts it;
-  // the S-and-F line is hidden. BASIC running (our stand-in ROMs, as the reset group uses): the old toast, no button, the line shown.
-  {
-    const small = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-tape-nobasic-'));
-    const prog = [0x86, 0x42, 0xB7, 0x31, 0x00, 0x20, 0xFE];   // LDA #$42, STA $3100, BRA *
-    fs.writeFileSync(path.join(small, 'nobasic.cas'), Buffer.from([...Array(128).fill(0x55), ...block(0, [...Buffer.from('NOBASIC '), 2, 0, 0, 0x30, 0x00, 0x30, 0x00]), ...Array(16).fill(0x55), ...block(1, prog), ...block(0xFF, [])]));
-    const fw = require('../tests/fixtures/reset-firmware').build(require('../tests/load')());
-    const toastOf = (page) => page.evaluate(() => { const a = document.querySelector('#toastText button.inline'), r = a ? a.getBoundingClientRect() : null;
-      return { text: document.getElementById('toastText').textContent.replace(/\s+/g, ' ').trim(), action: a ? a.textContent : null, visible: !!a && a.checkVisibility(),
-        error: document.getElementById('toast').classList.contains('error'), rect: r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height }, vw: innerWidth, vh: innerHeight }; });
-    for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-      const ctx = await browser.newContext({ viewport, hasTouch: label === 'phone' });
-      const page = await ctx.newPage();
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(`${base}?machine=dragon64`);
-      await ready(page);
-      await stubPrompt(page);
-      await page.setInputFiles('#fileTape', path.join(small, 'nobasic.cas'));
-      await waitFor(page, () => /is in the deck/.test(document.getElementById('toast').textContent));
-      const toast = await toastOf(page);
-      check(`tape, no BASIC (${label}): the toast says "nobasic.cas is in the deck. There's no BASIC to type CLOAD into: [Load it now]"`,
-        toast.text === "nobasic.cas is in the deck. There's no BASIC to type CLOAD into: Load it now" && toast.action === 'Load it now' && toast.visible && !toast.error, JSON.stringify(toast));
-      const r = toast.rect;
-      check(`tape, no BASIC (${label}): the Load it now button is inside the screen${label === 'phone' ? ' and at least 44 px tall' : ''}`,
-        !!r && r.left >= 0 && r.right <= toast.vw && r.top >= 0 && r.bottom <= toast.vh && r.w > 0 && (label !== 'phone' || r.h >= 44), JSON.stringify(r));
-      await waitFor(page, () => !document.getElementById('tapePanel').hidden);
-      check(`tape, no BASIC (${label}): the deck does not talk about BASIC's own S and F`, await page.isHidden('#tapeBasicNote'), await page.evaluate(() => document.getElementById('tapeBasicNote').checkVisibility() + ''));
-      if (shotDir) await page.screenshot({ path: path.join(shotDir, `tape-no-basic-${label}.png`) });
-      if (label === 'phone') await page.tap('#toastText button.inline'); else await page.click('#toastText button.inline');
-      const started = await waitFor(page, () => window.emu.machine.read(0x3100) === 0x42 && /started at/.test(document.getElementById('toast').textContent), null, 15000);
-      check(`tape, no BASIC (${label}): Load it now loads the program and starts it, and the usual start toast follows`, started, await page.textContent('#toast'));
-      // The person's OWN tape is their file, so the Media tab's "Recent on this machine" must list it once Skip has run
-      // it: a tape put in the deck is not remembered on insert (nothing has run yet), and skipTape() is the load. It
-      // went in with remember: false, the flag LIZA and the games use for programs that are OURS -- so a tape the
-      // person supplied never reached the list, and the Media tab said "Nothing loaded yet".
-      const recentAfterSkip = await page.evaluate(() => {
-        const s = window.emu.session, m = s.personMachine.id;
-        const rows = s.library.recentMedia().filter((r) => r.machine === m);
-        // the drawer's own render, once it has had the 'loaded'/'lastrun' event this load emitted
-        const drawn = [...document.querySelectorAll('#recentList .row')].map((b) => b.textContent);
-        return { names: rows.map((r) => r.name), stored: rows.map((r) => !!r.stored), crcs: rows.map((r) => String(r.crc).toUpperCase()), drawn, lastRun: s.lastRun };
-      });
-      check(`tape, no BASIC (${label}): the tape Skip loaded is in "Recent on this machine", as a row the person can click`,
-        JSON.stringify(recentAfterSkip.names) === JSON.stringify(['nobasic.cas']) && recentAfterSkip.stored.every(Boolean)
-          && recentAfterSkip.drawn.some((t) => t.startsWith('nobasic.cas')) && JSON.stringify(recentAfterSkip.lastRun) === JSON.stringify({ kind: 'recent', name: 'nobasic.cas', crc: recentAfterSkip.crcs[0] }),
-        JSON.stringify(recentAfterSkip));
-      check(`tape, no BASIC (${label}): no page errors`, !errors.length, errors.join('; '));
-      await closeCtx(ctx);
-    }
-    // phone portrait: the Cassette deck sheet has the big cassette only (no small reel icon), its empty line is a real
-    // button, the hint says "tap"; Load it now and Skip the tape close the sheet so the program's start is seen
-    {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-      const page = await ctx.newPage();
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(`${base}?machine=dragon64`);
-      await ready(page);
-      await stubPrompt(page);
-      await page.tap('#chipTape');
-      await waitFor(page, () => document.getElementById('sheetTape').open);
-      const empty = await page.evaluate(() => { const b = document.getElementById('btnTapeName'), r = b.getBoundingClientRect();
-        return { tag: b.tagName, text: b.textContent, h: Math.round(r.height), vis: b.checkVisibility(), reels: document.getElementById('btnTape').checkVisibility(),
-          hint: document.getElementById('tapeState').textContent, inSheet: document.getElementById('sheetTape').contains(b) }; });
-      check('tape sheet (phone): "No tape · Insert tape…" is a button in the sheet, at least 44 px tall, and the hint says "tap the deck"',
-        empty.tag === 'BUTTON' && empty.text === 'No tape · Insert tape…' && empty.vis && empty.inSheet && empty.h >= 44 && /^tap the deck to insert$/.test(empty.hint), JSON.stringify(empty));
-      check('tape sheet (phone): the slot\'s small deck picture (the reels) is not shown in the sheet', !empty.reels, JSON.stringify(empty));
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#btnTapeName')]);
-      await chooser.setFiles(path.join(small, 'nobasic.cas'));
-      await waitFor(page, () => /is in the deck/.test(document.getElementById('toast').textContent));
-      const cassette = await page.evaluate(() => { const c = document.querySelector('#sheetTape #tapePanel .cassette'); return !!c && c.checkVisibility(); });
-      check('tape sheet (phone): the big cassette stays in the sheet; the line then names the tape', cassette && await page.evaluate(() => document.getElementById('tapeName').textContent === 'nobasic.cas'));
-      if (shotDir) await page.screenshot({ path: path.join(shotDir, 'tape-sheet-phone.png') });
-      await page.tap('#toastText button.inline');
-      check('tape sheet (phone): Load it now closes the sheet, and the program has started', await waitFor(page, () => !document.getElementById('sheetTape').open && window.emu.machine.read(0x3100) === 0x42, null, 15000), await page.textContent('#toast'));
-      // Skip the tape (a second tape, no BASIC still): from inside the sheet
-      await page.evaluate(() => window.emu.session.switchMachine('dragon64'));
-      await stubPrompt(page);
-      await page.tap('#chipTape');
-      await waitFor(page, () => document.getElementById('sheetTape').open);
-      await page.evaluate(async (b) => { window.emu.session.insertTape('again.cas', new Uint8Array(b)); }, [...fs.readFileSync(path.join(small, 'nobasic.cas'))]);
-      await waitFor(page, () => !document.getElementById('btnSkipTape').hidden && document.getElementById('btnSkipTape').checkVisibility());
-      await page.tap('#btnSkipTape');
-      check('tape sheet (phone): Skip the tape closes the sheet, and the program has started', await waitFor(page, () => !document.getElementById('sheetTape').open && window.emu.machine.read(0x3100) === 0x42, null, 15000));
-      // Rewind (and every other control) leaves the sheet open
-      check('tape sheet (phone): no page errors', !errors.length, errors.join('; '));
-      await closeCtx(ctx);
-    }
-    {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      const page = await ctx.newPage();
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(`${base}?machine=dragon64`);
-      await ready(page);
-      await page.evaluate((b) => {
-        const crc = (bytes) => { let c = -1; for (const v of bytes) { c ^= v; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } return ((c ^ -1) >>> 0).toString(16).toUpperCase().padStart(8, '0'); }
-        for (const id of ['dragon64', 'tanodr64']) window.emu.profiles[id].roms[0].crcs.push(crc(b));
-      }, [...fw.basic]);
-      await dropFiles(page, [['d64_1.rom', Buffer.from(fw.basic)], ['d64_2.rom', Buffer.from(fw.basic64)]]);
-      await waitFor(page, () => window.emu.session.bootStatus().state === 'ok' && window.emu.machine.id === 'dragon64');
-      await page.setInputFiles('#fileTape', path.join(small, 'nobasic.cas'));
-      await waitFor(page, () => /nobasic\.cas inserted/.test(document.getElementById('toast').textContent));
-      const toast = await toastOf(page);
-      check('tape, BASIC running: the toast is "Tape nobasic.cas inserted. Type CLOAD or CLOADM." with no button in it',
-        toast.text === 'Tape nobasic.cas inserted. Type CLOAD or CLOADM.' && toast.action === null, JSON.stringify(toast));
-      await waitFor(page, () => !document.getElementById('tapePanel').hidden);
-      check("tape, BASIC running: the deck's line about BASIC's own S and F is shown", await page.isVisible('#tapeBasicNote') && /BASIC's own S and F/.test(await page.textContent('#tapeBasicNote')));
-      check('tape, BASIC running: no page errors', !errors.length, errors.join('; '));
-      await closeCtx(ctx);
-    }
-    fs.rmSync(small, { recursive: true, force: true });
-  }
-  for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-    const errors = [];
-    const ctx = await browser.newContext({ viewport });
+  const Emu = require('../tests/load')();
+  const fw = require('../tests/fixtures/reset-firmware').build(Emu);
+  const small = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-tape-card-'));
+  const PROG = [0x86, 0x42, 0xB7, 0x31, 0x00, 0x20, 0xFE];   // LDA #$42, STA $3100, BRA * (at $3000)
+  const tapeFile = (file, files) => { fs.writeFileSync(path.join(small, file), Buffer.from(Emu.buildCas(files))); return path.join(small, file); };
+  const escape = tapeFile('escape.cas', [{ name: 'ESCAPE', type: 'binary', load: 0x3000, exec: 0x3000, data: PROG }]);
+  const nobasic = tapeFile('nobasic.cas', [{ name: 'NOBASIC', type: 'binary', load: 0x3000, exec: 0x3000, data: PROG }]);
+  const hello = tapeFile('hello.cas', [{ name: 'HELLO', type: 'basic', data: [0x1E, 0x07, 0x00, 0x0A, 0x87, 0x00, 0x00, 0x00] }]);
+  const scores = tapeFile('scores.cas', [{ name: 'SCORES', type: 'data', data: [...Buffer.from('42\r')] }]);
+  const ran = (page) => waitFor(page, (p) => window.emu.machine.read(0x3100) === 0x42 && p.every((v, i) => window.emu.machine.read(0x3000 + i) === v)
+    && window.emu.machine.cpu.pc >= 0x3005 && window.emu.machine.cpu.pc <= 0x3006, PROG, 15000);
+  const sheetOpen = (page) => page.evaluate(() => document.getElementById('sheetTape').open);
+  // on a phone the card is in the Tape sheet: opened by its chip
+  const showCard = async (page, phone) => { if (phone && !(await sheetOpen(page))) { await page.tap('#chipTape'); await waitFor(page, () => document.getElementById('sheetTape').open); } };
+  const pick = async (page, id, file, phone) => {
+    await showCard(page, phone);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), phone ? page.tap(`#${id}`) : page.click(`#${id}`)]);
+    await chooser.setFiles(file);
+  };
+
+  // ---- no ROMs (the stub), desktop and phone
+  for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }], ['sideways', { width: 844, height: 390 }]]) {
+    const phone = label === 'phone', sideways = label === 'sideways';
+    const ctx = await browser.newContext(label === 'desktop' ? { viewport } : { viewport, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
+    const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}?machine=dragon64`);
     await ready(page);
     await stubPrompt(page);
-    const hiddenAtFirst = await page.isHidden('#tapePanel');
-    await page.setInputFiles('#fileTape', path.join(tmp, 'deck.cas'));
-    await waitFor(page, () => !document.getElementById('tapePanel').hidden);
-    const text = (id) => page.textContent(`#${id}`);
-    check(`tape panel (${label}): hidden without a tape; the inserted tape's label, length and blocks`, hiddenAtFirst && (await text('tapeLabel')) === 'deck.cas'
-      && /^\d:\d\d$/.test(await text('tapeLength')) && (await text('tapeEyebrow')) === 'STOPPED · BLOCK 0 OF 34'
-      && /^Counter 000 · 1200\/2400 Hz · motor off$/.test(await text('tapeCounter'))
-      && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${await text('tapeEyebrow')} | ${await text('tapeCounter')}`);
-    if (label === 'phone') {
-      if (shotDir) { await (await page.$('#tapePanel')).screenshot({ path: path.join(shotDir, 'tape-panel-phone.png') }); }
-      check(`tape panel (${label}): no page errors`, !errors.length, errors.join('; '));
+    // held sideways there are no chips: the card is in Menu's "Tape, disks and cartridge" sheet; this size is for the
+    // screenshots and the toasts (the card's own checks are the desktop's and the upright phone's)
+    const shot = async (what, keepOpen = false) => {
+      if (sideways) { await page.evaluate(() => document.getElementById('navPorts').click()); await waitFor(page, () => document.getElementById('sheetPorts').open); }
+      // (the desktop's card is below the screen, out of the viewport: the card itself)
+      if (shotDir) { if (label === 'desktop') await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, `tape-card-${what}-${label}.png`) }); else await page.screenshot({ path: path.join(shotDir, `tape-card-${what}-${label}.png`) }); }
+      if (sideways && !keepOpen) await closeSheet(page);
+    };
+    // the card's buttons as laid out: no label wraps inside its button, the primary one first on the first row, every
+    // row of the bar left-aligned with the same height and gap; and no tap highlight box
+    const buttonsLaidOut = () => page.evaluate(() => {
+      const bs = [...document.querySelectorAll('#tapeCard .tapeempty > button, #tapeCard .bar button')].filter((b) => b.checkVisibility()).map((b) => {
+        const r = b.getBoundingClientRect(), cs = getComputedStyle(b);
+        return { text: b.textContent.trim(), left: Math.round(r.left), top: Math.round(r.top), h: Math.round(r.height), oneLine: b.scrollWidth <= b.clientWidth + 1 && r.height < 2 * parseFloat(cs.lineHeight || '20') + 20,
+          tap: cs.webkitTapHighlightColor };
+      });
+      const bar = bs.filter((b) => b.text !== 'Load a tape…' && !/^Insert only/.test(b.text));
+      const rows = [...new Set(bar.map((b) => b.top))];
+      const lefts = rows.map((t) => Math.min(...bar.filter((b) => b.top === t).map((b) => b.left)));
+      return { bs, firstText: bs.length ? bs[0].text : null, rowsLeftAligned: lefts.every((l) => l === lefts[0]), heights: [...new Set(bar.map((b) => b.h))] };
+    });
+    if (sideways) {
+      await shot('empty');
+      await page.setInputFiles('#fileTape', nobasic);
+      await waitFor(page, () => /NOBASIC is in the deck/.test(document.getElementById('toastText').textContent));
+      const t = await tapeToast(page);
+      check('tape card (844x390): the insert toast offers Load inline, inside the window', t.text === "NOBASIC is in the deck. Without BASIC there's no CLOADM to type: press Load." && t.inline === 'Load'
+        && t.inlineVisible && t.rect.left >= 0 && t.rect.right <= t.vw && t.rect.bottom <= t.vh, JSON.stringify(t));
+      // (the screenshot opens Menu's ports sheet, which ends the toast: the card's own Load, in that sheet)
+      await shot('inserted', true);
+      await waitFor(page, () => document.getElementById('sheetPorts').open && document.getElementById('btnTapeLoad').checkVisibility());
+      await page.tap('#btnTapeLoad');
+      check('tape card (844x390): the card\'s Load, in Menu\'s ports sheet, closes the sheet and runs it', await ran(page) && await waitFor(page, () => !document.getElementById('sheetPorts').open));
+      await shot('loaded');
+      check('tape card (844x390): no page errors', !errors.length, errors.join('; '));
       await closeCtx(ctx);
       continue;
     }
-    // the motor on, fast tape (the default): loading, counting, fast-forward
-    //
-    // The state is waited for, not sampled after a fixed 1500 ms. The tape runs through in a few seconds of wall
-    // clock at fast-forward, so a fixed sample landed after END OF TAPE whenever the machine was quick that
-    // moment (x36 and x39 were both seen, and this check was flaky in consequence). The sampler is installed
-    // BEFORE the motor switches on and records every state the panel shows, so a LOADING frame cannot be missed
-    // however soon it comes, and the assertion is on what was shown rather than on one instant's luck.
-    await page.evaluate(() => {
-      window.__seen = [];
-      const note = () => window.__seen.push({
-        eyebrow: document.getElementById('tapeEyebrow').textContent,
-        speed: document.getElementById('tapeSpeed').textContent,
-        state: document.getElementById('tapePanel').dataset.state,
-        leftReelWound: parseFloat(getComputedStyle(document.getElementById('reelL')).getPropertyValue('--wound')),
-        moving: document.getElementById('tapePanel').hasAttribute('data-moving'),
-      });
-      note();   // STOPPED, before the motor
-      // the panel repaints every 250 ms on its own; sampling faster than that, and on the two texts changing
-      // together, catches every state it shows
-      window.__sampler = setInterval(note, 50);
-      window.__mo = new MutationObserver(note);
-      for (const id of ['tapeEyebrow', 'tapeSpeed']) window.__mo.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true });
-      window.__motor = setInterval(() => window.emu.machine.deck.setMotor(true), 20);
+    await showCard(page, phone);
+    const empty = await cardNow(page);
+    const parts = await page.evaluate(() => {
+      const b = document.getElementById('btnTape'), r = b.getBoundingClientRect(), art = document.getElementById('tapeDeckArt');
+      return { label: b.getAttribute('aria-label'), text: b.textContent, h: Math.round(r.height), help: document.getElementById('tapeLoadHelp').textContent,
+        artHidden: art.getAttribute('aria-hidden') === 'true' && !art.querySelector('button') && art.tagName !== 'BUTTON',
+        hiddenNotDisabled: ['btnRewind', 'btnEjectTape', 'btnTapeWav'].every((id) => { const e = document.getElementById(id); return !e.checkVisibility() && !e.disabled; }),
+        record: document.getElementById('btnRecord').checkVisibility(), recordTitle: document.getElementById('btnRecord').title,
+        sheetText: document.getElementById('sheetTape').innerText };
     });
-    // The reels are part of the frame looked for: the left reel's --wound is 1 - progress to three places, so a
-    // fast-forward frame still in block 1 (progress under 0.0005, as on a runner that was slow while the first 1 s
-    // speed window closed) shows it at 1.000 although the tape is moving; requiring the reel on the FIRST fast frame
-    // failed there (CI, wound 1 at BLOCK 1 OF 34). What is asserted is unchanged: one frame shows LOADING, a speed
-    // above x1 and the left reel unwound, all at once.
-    // The check must not depend on how far the machine got in its first seconds: on a slow runner the tape can still
-    // be inside block 1 (progress under 0.0005) for several panel repaints. Once the panel shows PLAYING, the tape is
-    // moved a quarter of the way in (the same seekByte as the end-of-tape step below), so the frame waited for below
-    // needs only the panel to repaint, whatever the runner's speed; the bound on that wait is the failure timeout.
-    // The reels are still what is asserted: with the --wound styles frozen (tape-panel.js not updating them) the
-    // left reel reads 1 for ever and this check goes red after the full 20 s. That the deck really plays the tape
-    // on is asserted separately, by the position sample after the frame.
-    const playing = await waitFor(page, () => window.__seen.some((s) => s.state === 'playing'), null, 20000);
-    if (playing) await page.evaluate(() => { const t = window.emu.machine.deck.tape; t.seekByte(Math.floor(t.bytes.length / 4)); });
-    const isFastLoading = (s) => /^LOADING · BLOCK \d+ OF 34$/.test(s.eyebrow) && /^Fast-forward ×\d+$/.test(s.speed) && Number(s.speed.split('×')[1]) > 1 && s.leftReelWound < 1;
-    // waiting for the frame is the condition; the timeout only bounds a failure. The speed readout is measured
-    // over 1 s windows and reads x1 until the first closes, so this is the frame that shows every condition at once.
-    const sawLoading = await waitFor(page, () => window.__seen.some((s) => /^LOADING · BLOCK \d+ OF 34$/.test(s.eyebrow) && /^Fast-forward ×\d+$/.test(s.speed) && +s.speed.split('×')[1] > 1
-      && s.moving && s.leftReelWound < 1), null, 20000);
-    // The seek above moves idx and the reel by itself, so the frame alone no longer shows that the deck plays on: the
-    // tape position is sampled before and after half a second of natural playback and must advance, the panel still
-    // saying LOADING at x>1 (or END OF TAPE, which only an advance can reach). A deck that stopped advancing the tape
-    // would pass the frame check on the seek jump and fails here.
-    const idx0 = await page.evaluate(() => window.emu.machine.deck.tape.idx);
-    await page.waitForTimeout(500);
-    const adv = await page.evaluate((i0) => {
-      const t = window.emu.machine.deck.tape, eyebrow = document.getElementById('tapeEyebrow').textContent, speed = document.getElementById('tapeSpeed').textContent;
-      return { idx0: i0, idx1: t.idx, eyebrow, speed, ok: t.idx > i0 && (/^LOADING · BLOCK \d+ OF 34$/.test(eyebrow) && /^Fast-forward ×\d+$/.test(speed) && +speed.split('×')[1] > 1 || /^END OF TAPE/.test(eyebrow)) };
-    }, idx0);
-    check('tape panel: motor on: the tape position keeps advancing in natural playback after the seek, LOADING at x>1', adv.ok, JSON.stringify(adv));
-    const seen = await page.evaluate(() => window.__seen);
-    // one shown frame with all of it: loading fast, the reels turning and the tape wound on (the first moving frame can
-    // come while the left reel still reads 1.000 to three places)
-    const loading = seen.find((x) => isFastLoading(x) && x.moving && x.leftReelWound < 1) || seen.find(isFastLoading);
-    check('tape panel: motor on: LOADING · BLOCK n OF 34, fast-forward faster than real time, the reels turn',
-      sawLoading && !!loading && loading.state === 'playing' && loading.leftReelWound < 1 && loading.moving,
-      `loading=${JSON.stringify(loading)} states=${[...new Set(seen.map((s) => s.state))].join(',')} frames=${seen.length}`);
-    // the end of the tape, checked on its own so that it cannot stand in for the LOADING assertion above
-    // The rest of the tape is skipped to its last block first: at fast-forward the run to the end takes as long as the
-    // page is fast, and under load (another test suite, MAME) 20 s were not enough (seen stuck at block 1 and 27 of
-    // 34). What is checked is what the panel shows when the tape ends, not how fast it gets there.
-    await page.evaluate(() => { const t = window.emu.machine.deck.tape; t.seekByte(t.bytes.length - 8); });
-    const sawEnd = await waitFor(page, () => document.getElementById('tapeEyebrow').textContent === 'END OF TAPE · 34 BLOCKS', null, 20000);
-    await waitFor(page, () => !document.getElementById('tapePanel').hasAttribute('data-moving'), null, 5000);
-    const endState = await page.evaluate(() => ({ eyebrow: document.getElementById('tapeEyebrow').textContent, state: document.getElementById('tapePanel').dataset.state,
-      stamp: !document.getElementById('tapeEnd').hidden, moving: document.getElementById('tapePanel').hasAttribute('data-moving'),
-      anims: document.getAnimations().filter((a) => a.playState === 'running').length }));
-    check('tape panel: at the end (the motor still on): END OF TAPE with its block count, the stamp, and nothing turning',
-      sawEnd && endState.state === 'end' && endState.stamp && !endState.moving && endState.anims === 0, JSON.stringify(endState));
-    // done with the tape here; stop the sampler so it is not still recording during the blocks below
-    await page.evaluate(() => { clearInterval(window.__sampler); window.__mo.disconnect(); });
-    // real speed: the same setting as the Media tab's checkbox
-    await page.click('#btnRealSpeed');
-    // (at the end of the tape nothing moves, so no speed is shown, whatever the setting)
-    await waitFor(page, () => !window.emu.session.fastTape && document.getElementById('btnRealSpeed').getAttribute('aria-pressed') === 'true');
-    const real = { pressed: await page.getAttribute('#btnRealSpeed', 'aria-pressed'), box: await page.isChecked('#chkFastTape'),
-      fast: await page.evaluate(() => window.emu.session.fastTape), speed: await text('tapeSpeed') };
-    check('tape panel: "Real speed" turns fast tape loading off (the Media tab\'s checkbox too)', real.pressed === 'true' && !real.box && !real.fast
-      && real.speed === '', JSON.stringify(real));
-    if (shotDir) await (await page.$('#tapePanel')).screenshot({ path: path.join(shotDir, 'tape-panel-desktop.png') });
-    // a read error: BASIC's report on the screen as the motor stops (written into the text screen here)
-    await page.evaluate(() => {
-      clearInterval(window.__motor);
-      const m = window.emu.machine, put = (row, t) => { for (let i = 0; i < 32; i++) { const c = (t[i] || ' ').charCodeAt(0); m.ram[0x400 + row * 32 + i] = c >= 64 ? c - 64 : c; } };
-      put(14, '?IO ERROR'); put(15, 'OK');
-      m.deck.setMotor(false);
-    });
-    await waitFor(page, () => /^READ ERROR/.test(document.getElementById('tapeEyebrow').textContent));
-    const err = { eyebrow: await text('tapeEyebrow'), retry: await page.isVisible('#btnTapeRetry') };
-    await page.click('#btnTapeRetry');
-    await waitFor(page, () => document.getElementById('tapeEyebrow').textContent === 'STOPPED · BLOCK 0 OF 34' && document.getElementById('btnTapeRetry').hidden);
-    check('tape panel: a read error names its block and offers a rewind, which rewinds and clears it', /^READ ERROR · BLOCK \d+ OF 34$/.test(err.eyebrow) && err.retry
-      && (await text('tapeEyebrow')) === 'STOPPED · BLOCK 0 OF 34' && await page.isHidden('#btnTapeRetry'), JSON.stringify(err));
-    // skip the tape: the program, in memory at once
-    await page.click('#btnSkipTape');
-    await waitFor(page, () => /and started at/.test(document.getElementById('toast').textContent));
-    check('tape panel: "Skip the tape" loads it instantly', /^deck\.cas loaded \(\$3000–\$4F3F\) and started at \$3000\.$/.test(await text('toast'))
-      && await page.evaluate((c) => c.every((v, i) => window.emu.machine.ram[0x3000 + i] === v), code), await text('toast'));
-    // a power cycle keeps the tape, so the panel stays
-    await page.click('#btnHardReset');
-    await emuFrames(page, 5);   // the power cycle has happened and the machine runs again
-    check('tape panel: a power cycle keeps the tape, and the panel', await page.isVisible('#tapePanel') && await page.evaluate(() => !!window.emu.machine.deck.tape));
-    // recording, with no tape in the deck (taken out with the slot's Eject)
+    check(`tape card (${label}): empty: "Empty" once, Load a tape… (aria-label "Load a tape"), its line, Insert only (I'll type CLOAD)…, Record`,
+      (empty.text.match(/Empty/g) || []).length === 1 && empty.state === 'Empty' && parts.label === 'Load a tape' && parts.text === 'Load a tape…'
+      && parts.help === 'Loads and starts the first program on it, as Open… does.' && JSON.stringify(empty.buttons) === JSON.stringify(['Load a tape…', "Insert only (I'll type CLOAD)…", 'Record'])
+      && parts.record && parts.recordTitle === 'Record what the machine writes to tape as a .CAS', JSON.stringify({ empty, parts }));
+    check(`tape card (${label}): empty: Rewind, Eject and Save .WAV are hidden, not disabled; the deck picture is a picture (aria-hidden), not a button`,
+      parts.hiddenNotDisabled && parts.artHidden && !empty.disabled.length, JSON.stringify({ empty, parts }));
+    if (phone) {
+      check('tape card (phone): no tap highlight box on the Tape chip or in its sheet', await page.evaluate(() => ['chipTape', 'sheetTape'].every((id) => getComputedStyle(document.getElementById(id)).webkitTapHighlightColor === 'rgba(0, 0, 0, 0)')));
+      check('tape card (phone): the Tape sheet is "Cassette", its Load a tape… at least 48 px tall, and no "tap the deck"',
+        await page.textContent('#sheetTapeTitle') === 'Cassette' && parts.h >= 48 && !/tap the deck|click the deck/.test(parts.sheetText), JSON.stringify(parts));
+    }
+    check(`tape card (${label}): none of the retired cassette words is on the page`, !(await oldTapeCopy(page)).length, (await oldTapeCopy(page)).join());
+    const lay0 = await buttonsLaidOut();
+    check(`tape card (${label}): empty: Load a tape… is the first button, no label wraps in its button, no tap highlight box`,
+      lay0.firstText === 'Load a tape…' && lay0.bs.every((b) => b.oneLine && b.tap === 'rgba(0, 0, 0, 0)'), JSON.stringify(lay0));
+    await shot('empty');
+    // 1. Load a tape… : Open…'s loader, tapes only: it loads and starts
+    await page.evaluate(() => { window.emu.machine.ram[0x3100] = 0; });
+    await pick(page, 'btnTape', escape, phone);
+    const started = await ran(page);
+    await waitFor(page, () => /^ESCAPE loaded and started\./.test(document.getElementById('toastText').textContent));
+    const loadedToast = await tapeToast(page);
+    await page.click('#toastAction');
+    const details = await page.evaluate(() => { const d = document.getElementById('toastDetails'); return d.checkVisibility() ? d.textContent : null; });
+    check(`tape card (${label}): Load a tape… with machine code runs it (its bytes in memory, the PC in its loop), "ESCAPE loaded and started." with Details "$3000–$3006, started at $3000"`,
+      started && loadedToast.text === 'ESCAPE loaded and started.' && loadedToast.action === 'Details' && details === '$3000–$3006, started at $3000' && (!phone || !(await sheetOpen(page))),
+      JSON.stringify({ loadedToast, details }));
+    // 4. the one vocabulary: the bar, the card (and on a phone the sheet) say "Loaded and started", no % and no $
+    await showCard(page, phone);
+    await waitFor(page, () => document.getElementById('tapeState').textContent === 'Loaded and started');
+    const after = await cardNow(page);
+    check(`tape card (${label}): loaded: the bar and the card say "Loaded and started", with no % or $`,
+      after.state === 'Loaded and started' && after.hud === 'Loaded and started' && !/[%$]/.test(after.text) && !/[%$]/.test(after.hud), JSON.stringify(after));
+    check(`tape card (${label}): loaded: Load again, Rewind, Eject, Record, Save .WAV; no Load and no Skip`,
+      JSON.stringify(after.buttons) === JSON.stringify(['Load again', 'Rewind', 'Eject', 'Record', 'Save .WAV']) && !after.buttons.some((b) => b === 'Load' || /^Skip/.test(b)), JSON.stringify(after));
+    const lay1 = await buttonsLaidOut();
+    // (one height for every row: the page's button, at least 40 px (43 with its padding and border), 44 on touch)
+    check(`tape card (${label}): loaded: Load again is the first button on the first row; the wrapped rows left-aligned, one height (at least ${phone ? '44' : '40'} px), no label wrapped, no tap highlight box`,
+      lay1.firstText === 'Load again' && lay1.rowsLeftAligned && lay1.heights.length === 1 && lay1.heights[0] >= (phone ? 44 : 40) && lay1.bs.every((b) => b.oneLine && b.tap === 'rgba(0, 0, 0, 0)'), JSON.stringify(lay1));
+    await shot('loaded');
+    // the person's own tape is their file: it is in "Recent on this machine"
+    const recent = await page.evaluate(() => window.emu.session.library.recentMedia().filter((r) => r.machine === window.emu.session.personMachine.id).map((r) => r.name));
+    check(`tape card (${label}): the tape it loaded is in "Recent on this machine"`, JSON.stringify(recent) === JSON.stringify(['escape.cas']), JSON.stringify(recent));
     await page.click('#btnEjectTape');
-    const gone = await waitFor(page, () => document.getElementById('tapePanel').hidden);
+    await waitFor(page, () => !window.emu.machine.deck.tape && document.getElementById('tapeState').textContent === 'Empty');
+    // 2. Insert only…: in the deck, nothing runs; the toast's Load runs it
+    await stubPrompt(page);
+    await page.evaluate(() => { window.emu.machine.ram[0x3100] = 0; });
+    await pick(page, 'btnTapeInsert', escape, phone);
+    await waitFor(page, () => /ESCAPE is in the deck/.test(document.getElementById('toastText').textContent));
+    const ins = await tapeToast(page);
+    const inserted = await cardNow(page);
+    const notRun = await maybeWaitFor('Insert only must not run the tape', page, () => window.emu.machine.read(0x3100) === 0x42, null, 1500);
+    check(`tape card (${label}): Insert only… puts it in the deck and runs nothing: "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press [Load]."`,
+      notRun === false && ins.text === "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press Load." && ins.inline === 'Load' && ins.inlineVisible
+      && inserted.state === 'In the deck' && inserted.buttons[0] === 'Load', JSON.stringify({ ins, inserted }));
+    const r = ins.rect;
+    check(`tape card (${label}): the toast's Load is inside the window${phone ? ' and at least 44 px tall' : ''}`,
+      !!r && r.left >= 0 && r.right <= ins.vw && r.top >= 0 && r.bottom <= ins.vh && (!phone || r.h >= 44), JSON.stringify(r));
+    await shot('inserted');
+    if (phone) await page.tap('#toastText button.inline'); else await page.click('#toastText button.inline');
+    check(`tape card (${label}): the toast's Load runs it, with the load's own toast`, await ran(page)
+      && await waitFor(page, () => /^ESCAPE loaded and started\./.test(document.getElementById('toastText').textContent)) && (!phone || !(await sheetOpen(page))));
+    // 9. Record with no ROMs
+    await showCard(page, phone);
+    await page.click('#btnEjectTape');
     await page.click('#btnRecord');
-    await waitFor(page, () => !document.getElementById('tapePanel').hidden && /^RECORDING/.test(document.getElementById('tapeEyebrow').textContent));
-    check('tape panel: gone with the tape; shown while recording', gone && await page.isVisible('#tapePanel')
-      && /^RECORDING/.test(await text('tapeEyebrow')), await text('tapeEyebrow'));
+    const rec = await waitFor(page, () => document.getElementById('toastText').textContent === "Recording. Without BASIC there's no CSAVE here: only a program that writes to tape fills it.")
+      && await waitFor(page, () => document.getElementById('tapeState').textContent === 'Recording to a new tape');
+    check(`tape card (${label}): Record without ROMs: "Recording. Without BASIC there's no CSAVE here: only a program that writes to tape fills it.", the card says "Recording to a new tape"`, rec,
+      `${await page.textContent('#toastText')} | ${await page.textContent('#tapeState')}`);
     await page.click('#btnRecord');
-    check('tape panel: no page errors', !errors.length, errors.join('; '));
+    // the recording stopped, no tape in: Save .WAV saves the last recording, and says so
+    const lastRec = await waitFor(page, () => { const b = document.getElementById('btnTapeWav'); return b.checkVisibility() && b.textContent === 'Save last recording (.WAV)'; });
+    check(`tape card (${label}): with no tape and a last recording, the WAV button reads "Save last recording (.WAV)"`, lastRec, await page.textContent('#btnTapeWav'));
+    // 3. a BASIC tape and no ROMs: Add ROMs…, never Load
+    await pick(page, 'btnTapeInsert', hello, phone);
+    await waitFor(page, () => /HELLO is a BASIC tape/.test(document.getElementById('toastText').textContent));
+    const roms = await tapeToast(page), noLoad = await cardNow(page);
+    check(`tape card (${label}): with a tape in, the WAV button reads "Save .WAV"`, noLoad.buttons.includes('Save .WAV') && !noLoad.buttons.includes('Save last recording (.WAV)'), JSON.stringify(noLoad.buttons));
+    check(`tape card (${label}): a BASIC tape with no ROMs: "HELLO is a BASIC tape, and BASIC needs the Dragon 64 ROMs." with Add ROMs…, and no Load (toast or card)`,
+      roms.text === 'HELLO is a BASIC tape, and BASIC needs the Dragon 64 ROMs.' && roms.action === 'Add ROMs…' && roms.inline === null && !noLoad.buttons.includes('Load') && !noLoad.buttons.includes('Load again'),
+      JSON.stringify({ roms, noLoad }));
+    await page.click('#toastAction');
+    check(`tape card (${label}): its Add ROMs… opens Your ROMs, as every Add ROMs… does`, await waitFor(page, () => location.hash === '#add-roms'));
+    check(`tape card (${label}): no page errors`, !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
-  fs.rmSync(tmp, { recursive: true, force: true });
+
+  // ---- BASIC at OK (the stand-in ROMs, as the reset group uses them), desktop
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`);
+    await ready(page);
+    await page.evaluate((b) => {
+      const crc = (bytes) => { let c = -1; for (const v of bytes) { c ^= v; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } return ((c ^ -1) >>> 0).toString(16).toUpperCase().padStart(8, '0'); };
+      for (const id of ['dragon64', 'tanodr64']) window.emu.profiles[id].roms[0].crcs.push(crc(b));
+    }, [...fw.basic]);
+    await dropFiles(page, [['d64_1.rom', Buffer.from(fw.basic)], ['d64_2.rom', Buffer.from(fw.basic64)]]);
+    await waitFor(page, () => window.emu.session.bootStatus().state === 'ok' && window.emu.machine.id === 'dragon64');
+    await page.setInputFiles('#fileTape', scores);
+    await waitFor(page, () => /SCORES is a data file/.test(document.getElementById('toastText').textContent));
+    const data = await tapeToast(page);
+    check('tape card, BASIC running: a data file: "SCORES is a data file. It\'s in the deck for the program that reads it." with no button',
+      data.text === "SCORES is a data file. It's in the deck for the program that reads it." && data.inline === null && data.action === null && !(await cardNow(page)).buttons.includes('Load'), JSON.stringify(data));
+    // the machine-code tape through Insert only…: Load does what Open… does (one session.load of its name and bytes)
+    await page.evaluate(() => { const s = window.emu.session, load = s.load; window.__loads = [];
+      s.load = function (name, bytes, opts) { window.__loads.push({ name, crc: [...bytes].reduce((a, v) => (a * 31 + v) >>> 0, 7) }); return load.call(this, name, bytes, opts); }; });
+    const tapeCrc = [...fs.readFileSync(nobasic)].reduce((a, v) => (a * 31 + v) >>> 0, 7);
+    const clear = () => page.evaluate(() => { document.getElementById('toastText').textContent = ''; window.__loads.length = 0; });
+    // (Insert only… is the empty card's: a tape in the deck is ejected first)
+    const insertOnly = async () => {
+      if (await page.isVisible('#btnEjectTape')) await page.click('#btnEjectTape');
+      await clear();
+      await pick(page, 'btnTapeInsert', nobasic, false);
+      await waitFor(page, () => /NOBASIC is a machine-code tape/.test(document.getElementById('toastText').textContent));
+      return tapeToast(page);
+    };
+    const t1 = await insertOnly();
+    check('tape card, BASIC running: Insert only… gives "NOBASIC is a machine-code tape: type CLOADM, or press [Load]." and loads nothing',
+      t1.text === 'NOBASIC is a machine-code tape: type CLOADM, or press Load.' && t1.inline === 'Load' && t1.inlineVisible && await page.evaluate(() => window.__loads.length === 0), JSON.stringify(t1));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'tape-card-basic-insert.png') });
+    const THROUGH = 'Loading NOBASIC through BASIC (CLOADM). The machine was switched off and on first.';
+    await page.click('#toastText button.inline');
+    await waitFor(page, (w) => window.__loads.length === 1 && document.getElementById('toastText').textContent === w, THROUGH);
+    const viaLoad = await page.evaluate(() => ({ loads: window.__loads.slice(), toast: document.getElementById('toastText').textContent.trim() }));
+    await clear();
+    await page.setInputFiles('#fileProgram', nobasic);
+    await waitFor(page, (w) => window.__loads.length === 1 && document.getElementById('toastText').textContent === w, THROUGH);
+    const viaOpen = await page.evaluate(() => ({ loads: window.__loads.slice(), toast: document.getElementById('toastText').textContent.trim() }));
+    check(`tape card, BASIC running (fast loading into memory off): Load does what Open… does, "${THROUGH}"`,
+      viaLoad.loads.length === 1 && viaLoad.loads[0].name === 'nobasic.cas' && viaLoad.loads[0].crc === tapeCrc && viaLoad.toast === THROUGH
+        && JSON.stringify(viaLoad) === JSON.stringify(viaOpen), JSON.stringify({ viaLoad, viaOpen }));
+    // 8. a BASIC program in memory: a tape that loads through BASIC asks first
+    await waitFor(page, () => window.emu.session.bootStatus().state === 'ok');
+    const putProgram = (text = '10 PRINT "KEEP ME"') => page.evaluate((text) => {
+      const E = window.emu.Emu, m = window.emu.session.personMachine, start = 0x2401, p = E.buildProgram(E.parseProgram(text, E.DIALECTS.dragon), start), end = start + p.length;
+      p.forEach((v, i) => m.poke(start + i, v));
+      m.ram[0x19] = start >> 8; m.ram[0x1A] = start & 0xFF; m.ram[0x1B] = end >> 8; m.ram[0x1C] = end & 0xFF;
+      return [...window.emu.session.basicProgramBytes()].join();
+    }, text);
+    const prog = await putProgram();
+    await clear();
+    await page.setInputFiles('#fileProgram', nobasic);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    const ask = await page.evaluate(() => ({ text: document.getElementById('mediaOfferText').textContent, yes: document.getElementById('btnMediaSwitch').textContent,
+      no: document.getElementById('btnMediaAnyway').textContent, focus: document.activeElement.id, loads: window.__loads.length }));
+    check('tape card, a BASIC program in memory: Open… a tape asks "Loading NOBASIC switches the machine off and on, and the BASIC program in memory is lost." [Load anyway] [Cancel], nothing loaded yet',
+      ask.text === 'Loading NOBASIC switches the machine off and on, and the BASIC program in memory is lost.' && ask.yes === 'Load anyway' && ask.no === 'Cancel' && ask.focus === 'btnMediaAnyway' && ask.loads === 0, JSON.stringify(ask));
+    if (shotDir) await page.locator('#mediaOffer').screenshot({ path: path.join(shotDir, 'tape-card-load-asks.png') });
+    await page.click('#btnMediaAnyway');
+    const kept = await page.evaluate(() => ({ hidden: document.getElementById('mediaOffer').hidden, loads: window.__loads.length, prog: [...(window.emu.session.basicProgramBytes() || [])].join() }));
+    check('tape card: Cancel keeps the program, and loads nothing', kept.hidden && kept.loads === 0 && kept.prog === prog, JSON.stringify(kept));
+    await page.setInputFiles('#fileProgram', nobasic);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    await page.click('#btnMediaSwitch');
+    check('tape card: Load anyway loads it through BASIC', await waitFor(page, (w) => window.__loads.length === 1 && document.getElementById('toastText').textContent === w, THROUGH));
+    // 6. Fast tape loading: one setting, in the Media tab and the card's Deck details, both ways; session.fastTape follows
+    await page.click('#deckDetails > summary');
+    const sf = await page.evaluate(() => [...document.querySelectorAll('#deckDetails p')].filter((p) => p.checkVisibility()).map((p) => p.innerText.trim()));
+    check('tape card: Deck details, open, shows BASIC\'s S and F as visible text',
+      sf.includes('While BASIC loads, it shows S as it searches and F when it finds the file. A read error marks the block and offers Rewind and try again.'), JSON.stringify(sf));
+    const fastOf = () => page.evaluate(() => [document.getElementById('chkFastTape').checked, document.getElementById('chkDeckFastTape').checked, window.emu.session.fastTape]);
+    const f0 = await fastOf();
+    await page.click('#chkDeckFastTape');
+    const f1 = await fastOf();
+    await page.click('#chkFastTape');
+    const f2 = await fastOf();
+    check('tape card: Fast tape loading is one setting: the card\'s checkbox turns the Media tab\'s and session.fastTape, and the Media tab\'s turns the card\'s',
+      JSON.stringify([f0, f1, f2]) === JSON.stringify([[true, true, true], [false, false, false], [true, true, true]]), JSON.stringify([f0, f1, f2]));
+    check('tape card: the Media tab says "Load tapes into memory directly (skip BASIC\'s CLOAD)" with its hint', await page.evaluate(() => document.getElementById('chkFastCas').parentElement.textContent.trim() === "Load tapes into memory directly (skip BASIC's CLOAD)"
+      && document.getElementById('fastCasHint').textContent === 'For Open…, drops and the Library when BASIC is running. A BASIC program still needs RUN.'));
+    // with "Load tapes into memory directly" on, Load runs the program at once: no question, the program kept until then
+    await page.evaluate(() => { const c = document.getElementById('chkFastCas'); if (!c.checked) c.click(); });
+    await waitFor(page, () => window.emu.session.bootStatus().state === 'ok');
+    await putProgram();
+    await insertOnly();
+    await page.click('#toastText button.inline');
+    const fastRan = await ran(page);
+    const fast = await page.evaluate(() => ({ loads: window.__loads, toast: document.getElementById('toastText').textContent, offer: !document.getElementById('mediaOffer').hidden }));
+    check('tape card, BASIC running, loading into memory directly: Load runs the program, "NOBASIC loaded and started.", no question',
+      fastRan && fast.loads.length === 1 && fast.loads[0].crc === tapeCrc && fast.toast === 'NOBASIC loaded and started.' && !fast.offer, JSON.stringify(fast));
+    // ... and a BASIC tape loaded directly over a BASIC program in memory takes its place: asked first, on the same card
+    const kept2 = await putProgram('10 PRINT "KEEP ME"\n20 GOTO 10');
+    await clear();
+    await page.setInputFiles('#fileProgram', hello);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    const ask2 = await page.evaluate(() => ({ text: document.getElementById('mediaOfferText').textContent, yes: document.getElementById('btnMediaSwitch').textContent,
+      no: document.getElementById('btnMediaAnyway').textContent, focus: document.activeElement.id, loads: window.__loads.length }));
+    check('tape card, loading into memory directly with a BASIC program in memory: Open… HELLO asks "Loading HELLO replaces the BASIC program in memory (2 lines)." [Load anyway] [Cancel]',
+      ask2.text === 'Loading HELLO replaces the BASIC program in memory (2 lines).' && ask2.yes === 'Load anyway' && ask2.no === 'Cancel' && ask2.focus === 'btnMediaAnyway' && ask2.loads === 0, JSON.stringify(ask2));
+    await page.keyboard.press('Escape');
+    const esc2 = await page.evaluate(() => ({ hidden: document.getElementById('mediaOffer').hidden, loads: window.__loads.length, prog: [...(window.emu.session.basicProgramBytes() || [])].join() }));
+    check('tape card: Esc cancels it: nothing loaded, the program kept', esc2.hidden && esc2.loads === 0 && esc2.prog === kept2, JSON.stringify(esc2));
+    await page.setInputFiles('#fileProgram', hello);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    await page.click('#btnMediaAnyway');
+    const cancel2 = await page.evaluate(() => ({ loads: window.__loads.length, prog: [...(window.emu.session.basicProgramBytes() || [])].join(), focus: document.activeElement.id }));
+    check('tape card: Cancel keeps the program (its bytes unchanged) and loads nothing', cancel2.loads === 0 && cancel2.prog === kept2, JSON.stringify(cancel2));
+    await page.setInputFiles('#fileProgram', hello);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    await page.click('#btnMediaSwitch');
+    check('tape card: Load anyway replaces it with HELLO ("HELLO loaded. Type RUN to start it.")', await waitFor(page, () => window.__loads.length === 1 && document.getElementById('toastText').textContent === 'HELLO loaded. Type RUN to start it.')
+      && await page.evaluate((k) => [...(window.emu.session.basicProgramBytes() || [])].join() !== k, kept2));
+    // Record with BASIC
+    await page.click('#btnEjectTape');
+    await page.click('#btnRecord');
+    check('tape card, BASIC running: Record says "Recording: type CSAVE or CSAVEM, then press Stop and save."',
+      await waitFor(page, () => document.getElementById('toastText').textContent === 'Recording: type CSAVE or CSAVEM, then press Stop and save.'));
+    await page.click('#btnRecord');
+    // ROMs stored, the welcome menu running (no BASIC on screen): a BASIC tape can be loaded, through BASIC, and says so
+    // (Load tapes into memory directly off again: with it on, a tokenised BASIC tape would go into memory, where the stub has no BASIC)
+    await page.evaluate(() => { const c = document.getElementById('chkFastCas'); if (c.checked) c.click(); window.emu.session.runWithoutRoms(); });
+    await waitFor(page, () => window.emu.session.welcomeOnScreen && window.emu.machine.useStub, null, 15000);
+    for (const [file, name, want] of [['hello.cas', 'HELLO', 'HELLO is a BASIC tape: press Load to run it through BASIC.'], ['anon.cas', '', 'This tape holds a BASIC program: press Load to run it through BASIC.']]) {
+      if (await page.isVisible('#btnEjectTape')) await page.click('#btnEjectTape');
+      await clear();
+      await page.setInputFiles('#fileTape', tapeFile(file, [{ name, type: 'basic', data: [0x1E, 0x07, 0x00, 0x0A, 0x87, 0x00, 0x00, 0x00] }]));
+      await waitFor(page, (w) => document.getElementById('toastText').textContent === w, want);
+      const t = await tapeToast(page);
+      check(`tape card, ROMs stored and the welcome menu running: a BASIC tape says "${want}" with Load inline, never "Without BASIC…"`, t.text === want && t.inline === 'Load', JSON.stringify(t));
+    }
+    await page.click('#btnEjectTape');
+    check('tape card, BASIC running: no page errors', !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+
+  // ---- a long tape played on the card (no ROMs: the motor switched by the check)
+  {
+    const block = (type, data) => { let sum = (type + data.length) & 0xFF; for (const v of data) sum = (sum + v) & 0xFF; return [0x55, 0x3C, type, data.length, ...data, sum]; };
+    const code = [0x20, 0xFE, ...Array.from({ length: 7998 }, (_, i) => (i * 13) & 0xFF)];   // BRA * then data: it waits when run
+    // a long leader, so the tape lasts long enough at fast-forward for the speed readout's first 1 s window to close
+    const bytes = [...Array(128).fill(0x55), ...Array(16000).fill(0x55), ...block(0, [...Buffer.from('DECK    '), 2, 0, 0, 0x30, 0x00, 0x30, 0x00])];
+    for (let i = 0; i < code.length; i += 250) bytes.push(...Array(16).fill(0x55), ...block(1, code.slice(i, i + 250)));
+    bytes.push(...block(0xFF, []));
+    fs.writeFileSync(path.join(small, 'deck.cas'), Buffer.from(bytes));
+    for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const errors = [];
+      const ctx = await browser.newContext({ viewport });
+      const page = await ctx.newPage();
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`${base}?machine=dragon64`);
+      await ready(page);
+      await stubPrompt(page);
+      await page.setInputFiles('#fileTape', path.join(small, 'deck.cas'));
+      await waitFor(page, () => document.getElementById('tapeName').textContent === 'deck.cas');
+      const first = await cardNow(page);
+      check(`tape card, played (${label}): a tape of one file shows no "File n of m" line`, await page.isHidden('#tapeFile'));
+      check(`tape card, played (${label}): in the deck: its name, "In the deck", no page scrolled sideways`, first.state === 'In the deck'
+        && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), JSON.stringify(first));
+      if (label === 'phone') { check('tape card, played (phone): no page errors', !errors.length, errors.join('; ')); await closeCtx(ctx); continue; }
+      // the motor on, fast tape (the default): every state the card shows is sampled
+      await page.evaluate(() => {
+        window.__seen = [];
+        const note = () => window.__seen.push({ state: document.getElementById('tapeState').textContent, speed: document.getElementById('tapeSpeed').textContent,
+          card: document.getElementById('tapeCard').dataset.state, moving: document.getElementById('tapeCard').hasAttribute('data-moving'),
+          spinning: document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.classList.contains('reel')) });
+        note();
+        window.__sampler = setInterval(note, 50);
+        window.__motor = setInterval(() => window.emu.machine.deck.setMotor(true), 20);
+      });
+      const playing = await waitFor(page, () => window.__seen.some((s) => s.card === 'playing'), null, 20000);
+      if (playing) await page.evaluate(() => { const t = window.emu.machine.deck.tape; t.seekByte(Math.floor(t.bytes.length / 4)); });
+      const isFast = (s) => /^Loading · block \d+ of 34$/.test(s.state) && /^Fast-forward ×\d+$/.test(s.speed) && +s.speed.split('×')[1] > 1 && s.moving && s.spinning;
+      const saw = await waitFor(page, () => window.__seen.some((s) => /^Loading · block \d+ of 34$/.test(s.state) && /^Fast-forward ×\d+$/.test(s.speed) && +s.speed.split('×')[1] > 1 && s.moving && s.spinning), null, 20000);
+      const seen = await page.evaluate(() => window.__seen);
+      check('tape card, played: motor on: "Loading · block n of 34", fast-forward faster than real time (in Deck details), the deck picture\'s reels turning',
+        saw && seen.some(isFast), `states=${[...new Set(seen.map((s) => s.state))].slice(0, 6).join(' | ')}`);
+      await page.evaluate(() => { const t = window.emu.machine.deck.tape; t.seekByte(t.bytes.length - 8); });
+      const sawEnd = await waitFor(page, () => document.getElementById('tapeState').textContent === 'At the end · block 34 of 34', null, 20000);
+      await waitFor(page, () => !document.getElementById('tapeCard').hasAttribute('data-moving'), null, 5000);
+      const end = await page.evaluate(() => ({ state: document.getElementById('tapeState').textContent, hud: document.getElementById('hudState').textContent,
+        anims: document.getAnimations().filter((a) => a.playState === 'running').length }));
+      check('tape card, played: at the end (the motor still on): "At the end · block 34 of 34" on the card and the bar, nothing turning',
+        sawEnd && end.hud === end.state && end.anims === 0, JSON.stringify(end));
+      await page.evaluate(() => { clearInterval(window.__sampler); });
+      // 10. a read error: BASIC's report on the screen as the motor stops (written into the text screen here)
+      await page.evaluate(() => {
+        clearInterval(window.__motor);
+        const m = window.emu.machine, put = (row, t) => { for (let i = 0; i < 32; i++) { const c = (t[i] || ' ').charCodeAt(0); m.ram[0x400 + row * 32 + i] = c >= 64 ? c - 64 : c; } };
+        put(14, '?IO ERROR'); put(15, 'OK');
+        m.deck.setMotor(false);
+      });
+      await waitFor(page, () => document.getElementById('tapeErrorRow').checkVisibility());
+      const err = await page.evaluate(() => { const row = document.getElementById('tapeErrorRow'), fold = document.getElementById('deckDetails');
+        return { text: document.getElementById('tapeErrorText').textContent, rowShown: row.checkVisibility(), retry: document.getElementById('btnTapeRetry').checkVisibility(),
+          inFold: fold.contains(row), foldOpen: fold.open, state: document.getElementById('tapeState').checkVisibility() }; });
+      check('tape card, played: a read error is a row outside the closed Deck details, "Read error at block n" with Rewind and try again',
+        /^Read error at block \d+$/.test(err.text) && err.rowShown && err.retry && !err.inFold && !err.foldOpen && !err.state, JSON.stringify(err));
+      if (shotDir) await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, 'tape-card-read-error.png') });
+      await page.click('#btnTapeRetry');
+      check('tape card, played: Rewind and try again rewinds and clears it', await waitFor(page, () => !document.getElementById('tapeErrorRow').checkVisibility()
+        && document.getElementById('tapeState').textContent === 'In the deck'));
+      // the card's Load: the program, in memory at once (no ROMs)
+      await page.click('#btnTapeLoad');
+      await waitFor(page, () => /^DECK loaded and started\./.test(document.getElementById('toastText').textContent));
+      check('tape card, played: the card\'s Load loads and starts it', await page.evaluate((c) => c.every((v, i) => window.emu.machine.ram[0x3000 + i] === v), code)
+        && await page.textContent('#btnTapeLoad') === 'Load again');
+      await page.click('#btnHardReset');
+      await emuFrames(page, 5);
+      check('tape card, played: a power cycle keeps the tape', await page.evaluate(() => !!window.emu.machine.deck.tape && document.getElementById('tapeName').textContent === 'deck.cas'));
+      await page.click('#btnEjectTape');
+      check('tape card, played: Eject empties the card', await waitFor(page, () => document.getElementById('tapeState').textContent === 'Empty' && document.getElementById('btnTape').checkVisibility()));
+      check('tape card, played: no page errors', !errors.length, errors.join('; '));
+      await closeCtx(ctx);
+    }
+  }
+  // prefers-reduced-motion: the reels stand still while the tape plays; the card's words alone say it is loading
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`);
+    await ready(page);
+    await stubPrompt(page);
+    await page.setInputFiles('#fileTape', path.join(small, 'deck.cas'));
+    await waitFor(page, () => document.getElementById('tapeName').textContent === 'deck.cas');
+    await page.evaluate(() => { window.emu.session.fastTape = false; window.__motor = setInterval(() => window.emu.machine.deck.setMotor(true), 20); });
+    const moving = await waitFor(page, () => document.getElementById('tapeCard').hasAttribute('data-moving') && /^Loading · block \d+ of 34$/.test(document.getElementById('tapeState').textContent), null, 20000);
+    const still = await page.evaluate(() => ({ anims: document.getAnimations().filter((a) => a.playState === 'running').map((a) => a.effect && a.effect.target && a.effect.target.className), state: document.getElementById('tapeState').textContent }));
+    check('tape card, reduced motion: the tape playing ("Loading · block n of 34"), no reel turns: no animation runs', moving && still.anims.length === 0, JSON.stringify(still));
+    await page.evaluate(() => clearInterval(window.__motor));
+    check('tape card, reduced motion: no page errors', !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+  fs.rmSync(small, { recursive: true, force: true });
   await tapeExtrasChecks(browser, base, check);
 }
 
-// The tape's extras, at the desktop and phone sizes: the Ctrl+K commands "Insert a tape…" (the tape picker),
-// "Rewind the tape" and "Eject the tape" (the last two only while a tape is in); Eject (the palette's, the slot's)
-// hides the deck, says "Tape ejected." and leaves the focus on the slot's deck button; a tape of three files says
-// which one is loading.
+// The tape's extras, at the desktop and phone sizes: the Ctrl+K commands "Load a program, tape, disk or cartridge…" ("loads
+// and starts it") and "Insert a tape without loading…" ("for typing CLOAD or CLOADM yourself", the tape picker in its
+// insert mode), still found by "open" and "insert"; "Rewind the tape" and "Eject the tape" (the last two only while a tape
+// is in); Eject (the palette's, the card's) empties the card, says "Tape ejected." and leaves the focus on the card's Load
+// a tape… (the Tape chip on a phone with its sheet closed); a tape of three files says which one is loading (Deck details).
 async function tapeExtrasChecks(browser, base, check) {
   const block = (type, data) => { let sum = (type + data.length) & 0xFF; for (const v of data) sum = (sum + v) & 0xFF; return [0x55, 0x3C, type, data.length, ...data, sum]; };
   const file = (name) => [...Array(128).fill(0x55), ...block(0, [...Buffer.from(name.padEnd(8)), 2, 0, 0, 0x30, 0x00, 0x30, 0x00]),
@@ -8598,16 +8772,27 @@ async function tapeExtrasChecks(browser, base, check) {
     await palette('tape');
     const empty = await rowsNow();
     const row = (l) => empty.find((r) => r.label === l);
+    const LOAD = 'Load a program, tape, disk or cartridge…', INSERT = 'Insert a tape without loading…';
+    await palette('open');
+    const byOpen = await rowsNow();
+    await palette('insert');
+    const byInsert = await rowsNow();
+    const muted = [];
+    for (const q of ['rewind', 'eject the tape', 'wav']) { await palette(q); muted.push(...await rowsNow()); }
+    const [r1row, r2row, r3row] = ['Rewind the tape', 'Eject the tape', 'Save the tape as .WAV'].map((l) => muted.find((x) => x.label === l));
     await close();
-    // (the box shows at most 8 commands: "tape" matches seven, so all three muted rows show, after the others)
-    check(`tape extras (${label}): with no tape, Ctrl+K "tape" lists "Insert a tape…" and, muted after the rows that apply ("No tape in", aria-disabled, no disabled attribute), Rewind, Eject and Save .WAV`,
-      row('Insert a tape…') && !row('Insert a tape…').off && ['Rewind the tape', 'Eject the tape', 'Save the tape as .WAV'].every((l) => row(l) && row(l).off && row(l).line === 'No tape in' && !row(l).disabledAttr)
-      && empty.filter((r) => r.off).every((r) => r.line === 'No tape in' && !r.disabledAttr)
-      && empty.findIndex((r) => r.off) > empty.findIndex((r) => r.label === 'Insert a tape…') && empty.filter((r) => !/^Ask Claude/.test(r.label)).every((r, i, a) => !r.off || a.slice(i).every((x) => x.off)),
-      JSON.stringify(empty));
+    check(`tape extras (${label}): Ctrl+K "tape" lists "${LOAD}" ("loads and starts it") and "${INSERT}" ("for typing CLOAD or CLOADM yourself"); "open" still finds the first, "insert" the second`,
+      row(LOAD) && !row(LOAD).off && row(LOAD).line === 'loads and starts it' && row(INSERT) && !row(INSERT).off && row(INSERT).line === 'for typing CLOAD or CLOADM yourself'
+      && byOpen.some((r) => r.label === LOAD) && byInsert.some((r) => r.label === INSERT), JSON.stringify({ empty, byOpen, byInsert }));
+    // (muted rows come after the rows that apply, each "No tape in", aria-disabled, no disabled attribute)
+    check(`tape extras (${label}): with no tape, Rewind, Eject and Save .WAV are muted after the rows that apply ("No tape in", aria-disabled, no disabled attribute)`,
+      [r1row, r2row, r3row].every((r) => r && r.off && r.line === 'No tape in' && !r.disabledAttr)
+      && [empty].every((rows) => rows.filter((r) => r.off).every((r) => r.line === 'No tape in' && !r.disabledAttr)
+        && rows.filter((r) => !/^Ask Claude/.test(r.label)).every((r, i, a) => !r.off || a.slice(i).every((x) => x.off))),
+      JSON.stringify({ empty, muted }));
     // choosing them says why, in the box, and does nothing
     const deck = () => JSON.stringify([!!window.emu.machine.deck.tape, window.emu.session.tapeRecording]);
-    const r1 = await refuse('rewind', 'Rewind the tape', 'No tape in. Insert one with "Insert a tape…".', deck);
+    const r1 = await refuse('rewind', 'Rewind the tape', 'No tape in. Insert one with "Insert a tape without loading…".', deck);
     await close();
     const r2 = await refuse('eject the tape', 'Eject the tape', 'No tape in the deck.', deck);
     await close();
@@ -8616,14 +8801,15 @@ async function tapeExtrasChecks(browser, base, check) {
     await close();
     check(`tape extras (${label}): with no tape, choosing Rewind, Eject or Save as .WAV keeps the box open, does nothing, shows why on the row and says it once`,
       [r1, r2, r3].every(refusedOk), JSON.stringify([r1, r2, r3]));
-    // "Insert a tape…" opens the tape picker (seen in the page: a headless browser does not always open a chooser)
+    // "Insert a tape without loading…" opens the tape picker (seen in the page: a headless browser does not always open a chooser)
     await page.evaluate(() => { const i = document.getElementById('fileTape'); window.__tapePicks = 0; i.click = () => { window.__tapePicks++; }; });
-    await runRow('insert a tape', 'Insert a tape…');
-    check(`tape extras (${label}): "Insert a tape…" opens the tape picker (.cas and .wav)`, await waitFor(page, () => window.__tapePicks === 1)
+    await runRow('insert a tape', 'Insert a tape without loading…');
+    check(`tape extras (${label}): "Insert a tape without loading…" opens the tape picker (.cas and .wav)`, await waitFor(page, () => window.__tapePicks === 1)
       && /\.cas/.test(await page.getAttribute('#fileTape', 'accept')) && /\.wav/.test(await page.getAttribute('#fileTape', 'accept')));
     await page.evaluate(() => { delete document.getElementById('fileTape').click; });
     await page.setInputFiles('#fileTape', { name: 'three.cas', mimeType: 'application/octet-stream', buffer: three });
-    await waitFor(page, () => !document.getElementById('tapePanel').hidden);
+    check(`tape extras (${label}): the picker opened by the palette's Insert puts the tape in the deck, nothing loaded`,
+      await waitFor(page, () => document.getElementById('tapeName').textContent === 'three.cas' && document.getElementById('tapeState').textContent === 'In the deck'));
     await palette('rewind');
     const w1 = await rowsNow();
     await palette('eject');
@@ -8634,18 +8820,21 @@ async function tapeExtrasChecks(browser, base, check) {
     // the second file loading: the machine paused so the tape stays there
     await page.evaluate(() => document.getElementById('btnPause').click());   // (on a phone in the Power sheet: a setting-up step)
     await page.evaluate(() => { const d = window.emu.machine.deck; d.tape.seekByte(d.tape.bytes.length / 2); d.setMotor(true); });
-    const eyebrow = await waitFor(page, () => /^LOADING · FILE 2 OF 3 · BLOCK \d+ OF 9$/.test(document.getElementById('tapeEyebrow').textContent))
-      && await page.textContent('#tapeEyebrow');
-    check(`tape extras (${label}): a 3-file tape says "LOADING · FILE 2 OF 3 · BLOCK n OF 9"`, !!eyebrow, eyebrow || await page.textContent('#tapeEyebrow'));
-    if (shotDir && await page.isVisible('#tapePanel')) await page.locator('#tapePanel').screenshot({ path: path.join(shotDir, `tape-extras-file2-${label}.png`) });
+    const file2 = await waitFor(page, () => /^Loading · block \d+ of 9$/.test(document.getElementById('tapeState').textContent)
+      && /^File 2 of 3 · Block \d+ of 9 · /.test(document.getElementById('tapeCounter').textContent));
+    check(`tape extras (${label}): a 3-file tape's card shows "File 2 of 3" under its name (on a phone, in its closed sheet)`, await page.evaluate(() => { const f = document.getElementById('tapeFile'); return !f.hidden && f.textContent === 'File 2 of 3'; }),
+      await page.textContent('#tapeFile'));
+    check(`tape extras (${label}): a 3-file tape says "Loading · block n of 9", and Deck details "File 2 of 3 · Block n of 9"`, file2,
+      `${await page.textContent('#tapeState')} | ${await page.textContent('#tapeCounter')}`);
+    if (shotDir && await page.isVisible('#tapeCard')) await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, `tape-extras-file2-${label}.png`) });
     // Rewind through the palette (still paused: a running machine would play the tape on from the start at once)
     await runRow('rewind the tape', 'Rewind the tape');
     check(`tape extras (${label}): "Rewind the tape" rewinds it`, await waitFor(page, () => window.emu.machine.deck.tape.progress() < 0.05));
     // Eject through the palette, while the motor runs (a CLOAD waiting): the deck goes, the motor stays on
     await page.evaluate(() => window.emu.machine.deck.setMotor(true));
     await runRow('eject the tape', 'Eject the tape');
-    check(`tape extras (${label}): "Eject the tape": the deck hides, "Tape ejected.", the focus on the slot's deck button (on a phone the Tape chip), the motor still on`,
-      await waitFor(page, () => !window.emu.machine.deck.tape && document.getElementById('tapePanel').hidden && /^Tape ejected\.$/.test(document.getElementById('toastText').textContent)
+    check(`tape extras (${label}): "Eject the tape": the card is empty, "Tape ejected.", the focus on its Load a tape… (on a phone the Tape chip), the motor still on`,
+      await waitFor(page, () => !window.emu.machine.deck.tape && document.getElementById('tapeState').textContent === 'Empty' && /^Tape ejected\.$/.test(document.getElementById('toastText').textContent)
         && document.activeElement === document.getElementById(document.getElementById('chipRow').checkVisibility() ? 'chipTape' : 'btnTape') && window.emu.machine.deck.motor),
       JSON.stringify(await page.evaluate(() => ({ active: document.activeElement.id, toast: document.getElementById('toastText').textContent }))));
     await page.evaluate(() => document.getElementById('btnPause').click());   // running again
@@ -8654,22 +8843,22 @@ async function tapeExtrasChecks(browser, base, check) {
     await close();
     check(`tape extras (${label}): with the tape out, Rewind and Eject are muted again ("No tape in")`,
       ['Rewind the tape', 'Eject the tape'].every((l) => { const r = gone.find((x) => x.label === l); return r && r.off && r.line === 'No tape in'; }), JSON.stringify(gone));
-    // the slot's Eject button: disabled without a tape; with one, it ejects as the palette does
-    const disabled = await page.isDisabled('#btnEjectTape');
+    // the card's Eject button: hidden (not disabled) without a tape; with one, it ejects as the palette does
+    const hiddenEmpty = await page.evaluate(() => { const b = document.getElementById('btnEjectTape'); return b.hidden && !b.disabled; });
     await page.setInputFiles('#fileTape', { name: 'three.cas', mimeType: 'application/octet-stream', buffer: three });
-    await waitFor(page, () => !document.getElementById('tapePanel').hidden && !document.getElementById('btnEjectTape').disabled);
+    await waitFor(page, () => document.getElementById('tapeName').textContent === 'three.cas' && !document.getElementById('btnEjectTape').hidden);
     if (label === 'phone') { await page.tap('#chipTape'); await waitFor(page, () => document.getElementById('sheetTape').open); }   // (the deck is in the Tape sheet there)
     const box = await page.evaluate(() => { const b = document.getElementById('btnEjectTape').getBoundingClientRect(), r = document.getElementById('btnRewind').getBoundingClientRect(); return { b: b.toJSON(), r: r.toJSON() }; });
-    if (shotDir) await page.locator('.slot.tape').screenshot({ path: path.join(shotDir, `tape-extras-slot-${label}.png`) });
+    if (shotDir) await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, `tape-extras-slot-${label}.png`) });
     if (label === 'phone') {
-      const heights = await page.evaluate(() => [...document.querySelectorAll('.slot.tape .bar button')].map((b) => [b.id, b.getBoundingClientRect().height]));
-      check(`tape extras (${label}, touch): the slot's Rewind, Eject, Record and Save .WAV are at least 44 px tall`, heights.length === 4 && heights.every(([, h]) => h >= 44), JSON.stringify(heights));
+      const heights = await page.evaluate(() => [...document.querySelectorAll('#tapeCard .bar button')].filter((b) => b.checkVisibility()).map((b) => [b.id, b.getBoundingClientRect().height]));
+      check(`tape extras (${label}, touch): the card's Load, Rewind, Eject, Record and Save .WAV are at least 44 px tall`, heights.length === 5 && heights.every(([, h]) => h >= 44), JSON.stringify(heights));
     }
     await page.click('#btnEjectTape');
-    check(`tape extras (${label}): the slot's Eject (next to Rewind, disabled with no tape) ejects: deck hidden, toast, focus on the deck button (in the phone's sheet, where the deck picture is left out, the "Insert tape…" button)`,
-      disabled && Math.abs(box.b.top - box.r.top) < 4 && box.b.left > box.r.left
-      && await waitFor(page, () => !window.emu.machine.deck.tape && document.getElementById('tapePanel').hidden && /^Tape ejected\.$/.test(document.getElementById('toastText').textContent)
-        && document.activeElement === document.getElementById(document.getElementById('btnTape').checkVisibility() ? 'btnTape' : 'btnTapeName') && document.getElementById('tapeName').textContent === 'No tape · Insert tape…'), JSON.stringify(box));
+    check(`tape extras (${label}): the card's Eject (after Rewind, hidden with no tape) ejects: the card empty, the toast, the focus on Load a tape…`,
+      hiddenEmpty && ((Math.abs(box.b.top - box.r.top) < 4 && box.b.left > box.r.left) || box.b.top > box.r.top)
+      && await waitFor(page, () => !window.emu.machine.deck.tape && document.getElementById('tapeState').textContent === 'Empty' && /^Tape ejected\.$/.test(document.getElementById('toastText').textContent)
+        && document.activeElement === document.getElementById('btnTape') && document.getElementById('tapeName').hidden), JSON.stringify(box));
     check(`tape extras (${label}): no page errors`, !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
@@ -8679,9 +8868,10 @@ async function tapeExtrasChecks(browser, base, check) {
 // tablet, phone (upright) and phone (sideways) sizes, a machine-code tape dropped on the screen loads through BASIC
 // (our stand-in, tape/standin.asm, in the CoCo's BASIC sockets) at real speed: the HUD comes up wholly in the viewport
 // without scrolling, under the picture's text (never on it), on top where it is (nothing covers it), with the tape's
-// name and block; exactly one animation runs on the page while the tape moves (the cassette panel's window); "Deck"
-// brings the panel into view (not sideways, where the touch keys cover the page). At the end of the tape: "End of
-// tape" in the HUD, the stamp on the cassette, nothing animating although BASIC leaves the motor on, and the HUD goes.
+// name and block ("Loading · block n of 14", the cassette card's words); the only animations on the page while the tape
+// moves are the cassette card's two reels; "Deck" brings the card into view (not sideways, where the touch keys cover the
+// page). At the end of the tape: "At the end · block 14 of 14" in the HUD and on the card, nothing animating although
+// BASIC leaves the motor on, and the HUD goes.
 // Tape sound (desktop and phone): on by default; its voice is heard while the tape plays and silent once the motor
 // stops (the Web Audio output stage's own measure, audio.tapeLevel); the HUD's switch turns it off (and the Media
 // tab's checkbox, remembered) and nothing is heard then.
@@ -8731,16 +8921,16 @@ async function tapeHudChecks(browser, base, check) {
       return { r: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, text, vw: innerWidth, vh: innerHeight, scrollY,
         onTop: !!top && h.contains(top), name: document.getElementById('hudName').textContent, state: document.getElementById('hudState').textContent,
         anims: document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a.effect && a.effect.target ? `${a.effect.target.id || a.effect.target.className}` : '?')),
-        inSheet: !!document.getElementById('tapePanel').closest('dialog.sheet:not([open])') };
+        inSheet: !!document.getElementById('tapeCard').closest('dialog.sheet:not([open])') };
     });
     check(`tape HUD (${label}): hidden before; a dropped tape shows it in the viewport without scrolling, on top, with the name and block`,
       hiddenFirst && playing && hud.r.left >= 0 && hud.r.top >= 0 && hud.r.right <= hud.vw && hud.r.bottom <= hud.vh && hud.scrollY === 0 && hud.onTop
-      && hud.name === 'Space Game.cas' && /\d+\/14$/.test(hud.state), JSON.stringify(hud));
+      && hud.name === 'Space Game.cas' && /^Loading · block \d+ of 14$/.test(hud.state), JSON.stringify(hud));
     check(`tape HUD (${label}): never over the picture's text`, !rectsMeet(hud.r, hud.text), JSON.stringify([hud.r, hud.text]));
     const sayPlay = await page.textContent('#hudSay');
     // (with the touch keys the deck is in its sheet, closed: then nothing turns at all)
-    check(`tape HUD (${label}): ${hud.inSheet ? 'no animation runs while the tape plays: the reels are in the closed Tape sheet' : 'one animation runs while the tape plays: the cassette panel\'s reels'}`,
-      hud.inSheet ? hud.anims.length === 0 : hud.anims.length === 1 && hud.anims[0] === 'window', hud.anims.join());
+    check(`tape HUD (${label}): ${hud.inSheet ? 'no animation runs while the tape plays: the reels are in the closed Tape sheet' : 'the only animations while the tape plays are the cassette card\'s two reels'}`,
+      hud.inSheet ? hud.anims.length === 0 : hud.anims.length === 2 && hud.anims.every((a) => a === 'reel'), hud.anims.join());
     if (shotDir) await page.screenshot({ path: path.join(shotDir, `tape-hud-${label.replace(' ', '-')}.png`) });
     if (sound) {
       // unlocked by a click (browsers allow sound only after one); then the tape's voice while it plays
@@ -8823,21 +9013,21 @@ async function tapeHudChecks(browser, base, check) {
     }
     if (label !== 'phone sideways') {
       await page.click('#btnHudDeck');
-      const inView = await waitFor(page, () => { const r = document.getElementById('tapePanel').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 100; }, null, 10000);
-      check(`tape HUD (${label}): "Deck" brings the cassette panel into view`, inView && await page.isVisible('#tapeWave'));
+      const inView = await waitFor(page, () => { const r = document.getElementById('tapeCard').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 100; }, null, 10000);
+      check(`tape HUD (${label}): "Deck" brings the cassette card into view`, inView && await page.isVisible('#tapeState'));
     } else check(`tape HUD (${label}): no "Deck" where the touch keys cover the page`, await page.isHidden('#btnHudDeck'));
     // the end of the tape: the motor left on (as BASIC may), and nothing turns
     await page.evaluate(() => { const t = window.emu.machine.deck.tape; t.seekByte(t.bytes.length); window.emu.machine.deck.setMotor(true); });
-    const ended = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'end' && document.getElementById('hudState').textContent === 'End of tape', null, 10000);
-    const end = await page.evaluate(() => ({ motor: window.emu.machine.deck.motor, stamp: !document.getElementById('tapeEnd').hidden, moving: document.getElementById('tapePanel').hasAttribute('data-moving'),
-      anims: document.getAnimations().filter((a) => a.playState === 'running').length, eyebrow: document.getElementById('tapeEyebrow').textContent }));
+    const ended = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'end' && document.getElementById('hudState').textContent === 'At the end · block 14 of 14', null, 10000);
+    const end = await page.evaluate(() => ({ motor: window.emu.machine.deck.motor, card: document.getElementById('tapeCard').dataset.state, moving: document.getElementById('tapeCard').hasAttribute('data-moving'),
+      anims: document.getAnimations().filter((a) => a.playState === 'running').length, state: document.getElementById('tapeState').textContent }));
     await emuFrames(page, 30);   // more updates after the end: none may announce again
     const said = await page.evaluate(() => window.__said);
     check(`tape HUD (${label}): exactly two polite announcements from the tape going in to its end: playing, then the end`,
       await page.getAttribute('#hudSay', 'aria-live') === 'polite' && sayPlay === 'Tape Space Game.cas playing'
       && JSON.stringify(said) === JSON.stringify(['Tape Space Game.cas playing', 'End of tape Space Game.cas']), JSON.stringify(said));
-    check(`tape HUD (${label}): at the end of the tape (motor still on): "End of tape", the stamp on the cassette, nothing animating`,
-      ended && end.motor && end.stamp && !end.moving && end.anims === 0 && /^END OF TAPE/.test(end.eyebrow), JSON.stringify(end));
+    check(`tape HUD (${label}): at the end of the tape (motor still on): "At the end · block 14 of 14" in the HUD and on the card, nothing animating`,
+      ended && end.motor && end.card === 'end' && !end.moving && end.anims === 0 && end.state === 'At the end · block 14 of 14', JSON.stringify(end));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, `tape-hud-${label.replace(' ', '-')}-end.png`) });
     const gone = await waitFor(page, () => document.getElementById('tapeHud').hidden, null, 15000);
     check(`tape HUD (${label}): it goes a few seconds after the end`, gone);
@@ -9406,7 +9596,7 @@ async function commandsChecks(browser, site, check) {
   // written out here rather than read from COMMANDS (the page's own list is checked against them)
   const WANT = [
     ['Claude', ['Chat with Claude, full screen', 'What is this code doing?']],
-    ['Files', ['Take snapshot', 'Open a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
+    ['Files', ['Take snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
     ['Views', ['Programs', 'WYRMFIRE', 'Open the Library', 'Open the Debugger']],
     ['Settings', ['Your ROMs', 'Display settings', 'Input settings', 'POKEs', 'Machine settings']],   // (Your ROMs first)
     ['Machine', ['Pause or resume', 'Turbo', 'Fullscreen', 'Reset', 'Switch off and on', 'Switch machine…', 'Copy bug report', 'Help']],
@@ -10888,7 +11078,7 @@ async function tapeChecks(browser, base, check) {
   check('tape: Save .WAV saves the recording as it was written, which decodes to the same bytes', wav.suggestedFilename() === 'recording.wav' && Buffer.from(fromWav.bytes).equals(Buffer.from(stream)));
   // a WAV recording inserted as a tape, then exported again
   await page.setInputFiles('#fileTape', { name: 'game.wav', mimeType: 'audio/wav', buffer: Buffer.from(Emu.casToWav(stream)) });
-  check('tape: a WAV recording goes in the deck, decoded', await waitFor(page, () => /^game\.wav is in the deck \(decoded from the recording: 3 blocks\)\. There's no BASIC to type CLOAD into/.test(document.getElementById('toast').textContent))   // (the stub: no BASIC; the WAV is decoded, its blocks counted in tests/session.test.js)
+  check('tape: a WAV recording goes in the deck, decoded', await waitFor(page, () => / \(decoded from the recording: 3 blocks\)[.,:]/.test(document.getElementById('toast').textContent))   // (the stub: no BASIC; the WAV is decoded, its blocks counted in tests/session.test.js)
     && await waitFor(page, () => document.getElementById('tapeName').textContent === 'game.wav'), await page.textContent('#toast'));
   const [wav2] = await Promise.all([page.waitForEvent('download'), page.click('#btnTapeWav')]);
   check('tape: Save .WAV exports the tape in the deck', wav2.suggestedFilename() === 'game.wav' && Buffer.from(Emu.wavToCas(new Uint8Array(fs.readFileSync(await wav2.path()))).bytes).equals(Buffer.from(stream)));
@@ -10935,7 +11125,7 @@ async function tapeChecks(browser, base, check) {
   const plain = Buffer.from([...Array(128).fill(0x55), ...blk(0, [...Buffer.from('PLAIN   '), 2, 0, 0, 0x0E, 0x00, 0x0E, 0x00]),
     ...Array(128).fill(0x55), ...blk(1, startCode), ...blk(0xFF, [])]);
   await dropFiles(page, [['plain.cas', plain]]);
-  const said = await waitFor(page, () => /^Restarted for a clean load\. plain\.cas: tape inserted \[PLAIN \(BINARY\)\] – loading via BASIC$/.test(document.getElementById('toastText').textContent), null, 10000);
+  const said = await waitFor(page, () => /^Loading PLAIN through BASIC \(CLOADM\)\. The machine was switched off and on first\.$/.test(document.getElementById('toastText').textContent), null, 10000);
   check('tape: a dropped machine-code tape restarts the machine first, and the page says so', said, await page.textContent('#toastText'));
   const ran = await waitFor(page, () => { const r = window.emu.machine.ram; return r[0x4000] === 0x53 && r[0x4001] === 0x54 && r[0x80] === 0x45; }, null, 30000);
   check('tape: ...CLOADM loads it and EXEC, typed on its own line once the tape stops, runs it', ran,
@@ -10954,7 +11144,7 @@ async function tapeChecks(browser, base, check) {
   await page.evaluate(() => document.querySelector('#shelf :is(a, button)[data-shelf="welcome"]').click());
   const menu = await waitFor(page, () => window.emu.session.welcomeRunning && window.emu.machine.useStub, null, 15000);
   await dropFiles(page, [['plain.cas', plain]]);
-  const again = await waitFor(page, () => /^Using your ROMs again to load plain\.cas through BASIC\. Restarted for a clean load\. plain\.cas: tape inserted/.test(document.getElementById('toastText').textContent), null, 10000);
+  const again = await waitFor(page, () => /^Using your ROMs again\. Loading PLAIN through BASIC \(CLOADM\)\. The machine was switched off and on first\.$/.test(document.getElementById('toastText').textContent), null, 10000);
   check('tape: after the welcome menu (no ROMs), a dropped tape uses the stored ROMs again, and the page says so', menu && again, await page.textContent('#toastText'));
   const ranAgain = await waitFor(page, () => { const m = window.emu.machine, r = m.ram; return m.hasRom && r[0x4000] === 0x53 && r[0x4001] === 0x54 && r[0x80] === 0x45; }, null, 30000);
   check('tape: ...and it loads through BASIC and runs', ranAgain,
@@ -12184,10 +12374,11 @@ async function urlChecks(browser, base, check) {
   await open('?machine=dragon64&load=https://files.example/demo.bin');
   check('link: load= fetches a program and runs it', await waitFor(page, () => /demo\.bin/.test(document.getElementById('toast').textContent) && window.emu.machine.cpu.pc >= 0x4000), await msg());
   await open('?machine=dragon64&tape=https://files.example/game.cas');
-  check('link: tape= puts the tape in the deck, without running it', await waitFor(page, () => document.getElementById('tapeName').textContent === 'game.cas')
-    && /^game\.cas is in the deck\. There's no BASIC to type CLOAD into/.test(await msg()), await msg());
+  check('link: tape= puts the tape in the deck, without running it: the insert toast with [Load]', await waitFor(page, () => document.getElementById('tapeName').textContent === 'game.cas')
+    && await page.textContent('#toastText') === "CLOADM is in the deck. Without BASIC there's no CLOADM to type: press Load." && await page.textContent('#toastText button.inline') === 'Load', await msg());
   await open('?machine=dragon64&tape=https://files.example/game.cas&autorun');
-  check('link: tape= with autorun loads and runs it', /^game\.cas loaded \(\$[0-9A-F]{4}–\$[0-9A-F]{4}\) and started at \$[0-9A-F]{4}\.$/.test(await msg()), await msg());
+  check('link: tape= with autorun loads and runs it', await page.textContent('#toastText') === 'CLOADM loaded and started.' && await page.textContent('#toastAction') === 'Details'
+    && /^\$3000–\$[0-9A-F]{4}, started at \$3000$/.test(await page.textContent('#toastDetails')) && await page.textContent('#tapeState') === 'Loaded and started', await msg());
   await open('?machine=coco&cart=https://files.example/pak.ccc');
   check('link: cart= plugs in a cartridge, which starts', await waitFor(page, () => window.emu.machine.cpu.pc === 0xC000) && /pak\.ccc: Program Pak inserted, running at \$C000/.test(await msg()), await msg());
   await open('?machine=coco&load=https://files.example/missing.bin');
@@ -13698,11 +13889,12 @@ async function firstUseChecks(browser, base, check) {
     const cas = Buffer.from([...Array(128).fill(0x55), ...block(0, [...Buffer.from('HI      '), 2, 0, 0, 0x30, 0x00, 0x30, 0x00]), ...Array(64).fill(0x55),
       ...block(1, code.slice(0, 255)), ...block(1, code.slice(255)), ...block(0xFF, [])]);
     await dropFiles(page, [['HI.CAS', cas]]);
-    const said = await toastSeen(page, /^HI\.CAS loaded/, 10000);
-    await waitFor(page, () => !document.getElementById('tapePanel').hidden && /^LOADED/.test(document.getElementById('tapeEyebrow').textContent), null, 10000);
-    const st = await page.evaluate(() => ({ toast: document.getElementById('toastText').textContent, eyebrow: document.getElementById('tapeEyebrow').textContent, pc: window.emu.machine.cpu.pc }));
-    check(`${L}: a machine-code tape that starts says "HI.CAS loaded ($3000–$30FF) and started at $3000." and the deck "LOADED · STARTED $3000"`,
-      said && st.toast === 'HI.CAS loaded ($3000–$30FF) and started at $3000.' && st.eyebrow === 'LOADED · STARTED $3000' && st.pc === 0x3000, JSON.stringify(st));
+    const said = await toastSeen(page, /^HI loaded and started\./, 10000);
+    await waitFor(page, () => document.getElementById('tapeState').textContent === 'Loaded and started', null, 10000);
+    const st = await page.evaluate(() => ({ toast: document.getElementById('toastText').textContent, details: document.getElementById('toastDetails').textContent,
+      deck: document.getElementById('tapeState').textContent, pc: window.emu.machine.cpu.pc }));
+    check(`${L}: a machine-code tape that starts says "HI loaded and started." (Details "$3000–$30FF, started at $3000") and the deck "Loaded and started"`,
+      said && st.toast === 'HI loaded and started.' && st.details === '$3000–$30FF, started at $3000' && st.deck === 'Loaded and started' && st.pc === 0x3000, JSON.stringify(st));
     await shot(page, 'tape-started');
     check(`${L} (tape): no page errors`, !errors.length, errors.join('; '));
     await closeCtx(ctx);
@@ -16449,7 +16641,9 @@ async function askStatusChecks(browser, base, check) {
 // the first time Claude wants to act (Allow), the activity pill and Stop, the restore point and Undo, and the move
 // to full screen and back with the same conversation.
 // the strings the Ask Claude copy fix removed: none may be anywhere in the page text (hidden elements included)
-const OLD_COPY = ['Your screen', 'Your memory', 'your screen or program', 'Claude can see', 'use the machine'];
+// (and the words the cassette UX review retired: the deck's old hints, buttons and paragraph)
+const OLD_COPY = ['Your screen', 'Your memory', 'your screen or program', 'Claude can see', 'use the machine',
+  'click the deck to insert', 'tap the deck to insert', 'Skip the tape (load instantly)', 'Load it now', 'Real speed: off', 'as it once taught us'];
 const oldCopy = (page) => page.evaluate((list) => { const t = document.body.textContent + ' ' + [...document.querySelectorAll('[aria-label],[placeholder]')].map((e) => (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('placeholder') || '')).join(' '); return list.filter((x) => t.includes(x)); }, OLD_COPY);
 
 async function askChecks(browser, base, check) {
