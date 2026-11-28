@@ -157,6 +157,7 @@
     "power-on.test.js": 1.2,
     "prepush.test.js": 1.1,
     "press-break.test.js": 0.4,
+    "printout.test.js": 0.1,
     "privacy-copy.test.js": 0.1,
     "private-paths.test.js": 0.9,
     "probes.test.js": 1,
@@ -256,6 +257,7 @@
     "wyrmfire-session.test.js": 5.7,
     "wyrmfire-sprites.test.js": 1.8,
     "wyrmfire-wad.test.js": 0.1,
+    "zip-programs.test.js": 0.2,
     "zip.test.js": 0.2
   }
 }
