@@ -42,16 +42,19 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
   tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
   **Record**; Rewind, Eject and Save .WAV are hidden, not disabled, until a tape is in. With a tape in it shows the tape's
-  name, what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
+  name (and "File 2 of 3" on a tape of several files), what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
   block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2"; no percentages or
   addresses), a progress bar and **Load** (**Load again** once it is loaded and started), **Rewind**, **Eject**, **Save
-  .WAV**; a read error is a row of its own with **Rewind and try again**. **Deck details** folds the block, counter and
+  .WAV** (with no tape, **Save last recording (.WAV)** once something was recorded); a read error is a row of its own
+  with **Rewind and try again**; recording with no tape says "Recording to a new tape". The deck's reels turn while the
+  tape moves, and stand still where the system asks for reduced motion. **Deck details** folds the block, counter and
   motor, **Fast tape loading** (the Media tab's own setting, which replaces the "Real speed" switch) and **Tape sound**.
   The tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card, its **Load a tape…** 48 px
   tall. A tape put in with Insert only names its command from its first file: "ESCAPE is a machine-code tape: type
   CLOADM, or press Load.", "HELLO is a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck
   for the program that reads it."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press
-  Load.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
+  Load.", a BASIC tape whose stored ROMs can still run it (the welcome menu on screen, or BASIC not at OK yet) "HELLO is
+  a BASIC tape: press Load to run it through BASIC.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
   **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
   **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
   off and on first.", with the name on the tape; and before that switch off and on loses a BASIC program in memory, the

@@ -607,7 +607,8 @@ const REQUIRED = require.main !== module;
     // tapeOffer reads the PERSON's deck tape (its first file), basicRunning and the stored ROMs: the deck's toast and the
     // cassette card offer Load or Add ROMs… from it; tapeLoadLoses reads the load target's BASIC program pointers (a
     // file the person is about to load, nothing changed): the page asks before a clean load loses the program
-    'tapeOffer', 'tapeLoadLoses',
+    // deckFirstFile reads the PERSON's deck tape's first file (a parse of its bytes, kept per tape): the toast's wording
+    'tapeOffer', 'tapeLoadLoses', 'deckFirstFile',
     'pickNitros9Image', 'openMedia', 'downloadMedia', 'drives.download', 'drives.writesDone', 'printoutFile',
     // programControls reads the menu watch of the SHOWN machine: the touch panel it answers drives what is on screen
     'programControls',

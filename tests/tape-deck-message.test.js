@@ -91,10 +91,24 @@ for (const [what, file, bytes, want, offer] of cases) {
   const msg = b.insertTape('escape.cas', tape(code('ESCAPE')));
   check('ROMs in, OK not printed yet: no CLOADM to type yet, and Load (a load restarts it)', msg === NO_CLOADM('ESCAPE') && b.tapeOffer === 'load', msg);
   const hm = b.insertTape('hello.cas', tape(tok('HELLO')));
-  check('... and a BASIC tape there: no CLOAD to type yet, and Load (the ROMs are in)', hm === "HELLO is in the deck. Without BASIC there's no CLOAD to type." && b.tapeOffer === 'load', hm);
+  check('... and a BASIC tape there: "HELLO is a BASIC tape." (the page adds ": press Load to run it through BASIC."), and Load', hm === 'HELLO is a BASIC tape.' && b.tapeOffer === 'load', hm);
   b.insertTape('escape.cas', tape(code('ESCAPE')));
   frames(b, 2);
   check('... once OK shows, the same tape in the deck offers Load', b.basicRunning && b.tapeOffer === 'load');
+}
+
+// ---- ROMs stored, the machine running without them by choice (the welcome menu): a BASIC tape is loadable ----
+{
+  const w = session(true);
+  w.runWithoutRoms({ menu: false });
+  frames(w, 2);
+  check('(set-up) running without ROMs by choice, the ROMs stored', !w.basicRunning && w.personMachine.useStub && w.storedRomsWaiting(w.personMachine));
+  const hm = w.insertTape('hello.cas', tape(tok('HELLO')));
+  check('ROMs stored, no BASIC running: "HELLO is a BASIC tape." with Load (never "Without BASIC…")', hm === 'HELLO is a BASIC tape.' && w.tapeOffer === 'load', hm);
+  const um = w.insertTape('y.cas', tape(tok('')));
+  check('... unnamed: "This tape holds a BASIC program."', um === 'This tape holds a BASIC program.' && w.tapeOffer === 'load', um);
+  const cm = w.insertTape('escape.cas', tape(code('ESCAPE')));
+  check('... machine code keeps "Without BASIC there\'s no CLOADM to type."', cm === NO_CLOADM('ESCAPE'), cm);
 }
 
 // ---- the deck's words (Session.tapeSays): one vocabulary, no percentages or addresses ----

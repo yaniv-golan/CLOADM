@@ -384,6 +384,8 @@
   #tapeCard h2.title { margin: 0; font-weight: 400; }
   #tapeCard .inner { flex: 1; }
   .tapestate { font-size: 15px; color: var(--text-2); }
+  .tapefile { font-size: 14px; color: var(--muted); }
+  .tapefile[hidden] { display: none; }
   #tapeCard[data-state="error"] .tapestate { color: #FF6B5E; }
   .tapeempty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .tapeempty[hidden], .tapeerror[hidden] { display: none; }
@@ -2396,6 +2398,7 @@ npx serve -l 8000 .</pre>
         <div class="inner">
           <h2 class="title" id="tapeTitle">Cassette</h2>
           <div class="name" id="tapeName" hidden></div>
+          <div class="tapefile" id="tapeFile" hidden></div>
           <div class="tapestate" id="tapeState">Empty</div>
           <div class="stripe-bar" id="tapeBarBox" aria-hidden="true" hidden><div id="tapeBar"></div></div>
           <div class="tapeerror" id="tapeErrorRow" role="alert" hidden><span id="tapeErrorText"></span>

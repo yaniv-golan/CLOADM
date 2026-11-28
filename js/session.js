@@ -3690,6 +3690,9 @@ export class Session {
     if (kind === 'basic' && !this.tapeLoadable(first)) {
       return `${first.name ? `${first.name} is a BASIC tape` : 'This tape holds a BASIC program'}${decoded}, and BASIC needs the ${m.profile.name} ROMs.`;
     }
+    // a BASIC tape a load can run (ROMs stored, or BASIC not at OK yet): its load goes through BASIC (the page adds
+    // ": press Load to run it through BASIC."); machine code has no CLOADM to type
+    if (kind === 'basic') return `${first.name ? `${first.name} is a BASIC tape` : 'This tape holds a BASIC program'}${decoded}.`;
     return `${first.name ? `${it} in the deck` : 'This tape is in the deck'}${decoded}. Without BASIC there's no ${cmd} to type.`;
   }
   // Can a load (Open…'s, the deck's Load) run this tape's first file on the person's machine: machine code always

@@ -1053,7 +1053,11 @@ tape", 48 px in the phone's sheet titled "Cassette", **Insert only (I'll type CL
 the PC in its loop), toast "ESCAPE loaded and started." with Details "$3000–$3006, started at $3000"; the HUD and the card
 then say "Loaded and started" with no % or $, and show **Load again** and no Load or Skip; **Insert only…** runs nothing
 and its toast's inline **Load** runs it; a BASIC tape with no ROMs offers **Add ROMs…** (which opens Your ROMs) and no
-Load; Record's copy with and without BASIC; with the stand-in ROMs a data file's toast, Load equal to Open… ("Loading
+Load; Record's copy with and without BASIC, the card's "Recording to a new tape" and then "Save last recording (.WAV)" (with
+a tape, "Save .WAV"); with the ROMs stored and the welcome menu running, a BASIC tape's "HELLO is a BASIC tape: press
+Load to run it through BASIC." (unnamed: "This tape holds a BASIC program: …"); Deck details' S and F line as visible
+text; "File 2 of 3" under a 3-file tape's name and no such line for one file; under emulated reduced motion, a playing
+tape and no animation running; with the stand-in ROMs a data file's toast, Load equal to Open… ("Loading
 NOBASIC through BASIC (CLOADM). The machine was switched off and on first."), the question before a clean load loses a
 BASIC program in memory (Cancel keeps it, Load anyway loads), Fast tape loading one setting in the Media tab and the
 card's Deck details (both ways, `session.fastTape` following); a long tape played ("Loading · block n of 34",

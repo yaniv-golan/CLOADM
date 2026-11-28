@@ -134,9 +134,13 @@ export function setupTapePanel(page) {
     // measured speed: emulated frames per real second against the machine's own rate
     const now = performance.now();
     if (now - speed.at >= 1000) { speed = { at: now, frame: m.frameCount, x: (m.frameCount - speed.frame) / m.fps / ((now - speed.at) / 1000) }; }
-    const says = !st && rec ? 'Recording' : tapeSays(st);
+    const says = !st && rec ? 'Recording to a new tape' : tapeSays(st);
     put($('tapeName'), 'hidden', !st);
     put($('tapeName'), 'textContent', st ? st.name : '');
+    // a tape of several files: which one the deck has reached, under its name (one file: nothing)
+    const fileLine = st && st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files}` : '';
+    put($('tapeFile'), 'hidden', !fileLine);
+    put($('tapeFile'), 'textContent', fileLine);
     // a read error is its own row, with the way out; the status line stands aside for it
     put($('tapeState'), 'hidden', !!(st && st.error));
     put($('tapeState'), 'textContent', says);
@@ -152,6 +156,7 @@ export function setupTapePanel(page) {
     put($('btnEjectTape'), 'hidden', !st);
     // Save .WAV: the tape in the deck, or the last recording when there is no tape
     put($('btnTapeWav'), 'hidden', !st && !(page.tape && page.tape.recorded()));
+    put($('btnTapeWav'), 'textContent', st ? 'Save .WAV' : 'Save last recording (.WAV)');
     put($('tapeCounter'), 'textContent', st ? `${st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files} · ` : ''}Block ${st.block} of ${st.blocks} · Counter ${pad3(st.seconds)} · Motor ${st.motor ? 'on' : 'off'}` : rec ? `Motor ${m.deck.motor ? 'on' : 'off'}` : '');
     put($('tapeSpeed'), 'textContent', !st || !st.playing ? '' : st.realSpeed ? 'Real speed' : `Fast-forward ×${Math.max(1, Math.round(speed.x))}`);
     if (!st) return;

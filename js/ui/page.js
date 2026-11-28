@@ -1,6 +1,6 @@
 /* What the page's panels share: the session, feedback (js/ui/feedback.js: toasts and attention), focus and file
  * helpers. */
-import { SessionError } from '../session.js';
+import { SessionError, tapeFileKind } from '../session.js';
 import { createFeedback, currentView } from './feedback.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -143,7 +143,11 @@ export function createPage(session, audio) {
       try { msg = page.session.insertTape(name, bytes); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
       const offer = page.session.tapeOffer;
       if (offer === 'load') {
-        page.toast(msg.replace(/\.$/, page.session.basicRunning ? ', or press {action}.' : ': press {action}.'), { action: { label: 'Load', run: () => page.loadDeckTape() } });
+        // with BASIC: "…: type CLOADM, or press Load."; without it, machine code "…: press Load." and a BASIC tape (its
+        // load goes through BASIC) "…: press Load to run it through BASIC."
+        const basicTape = tapeFileKind(page.session.deckFirstFile()) === 'basic';
+        const how = page.session.basicRunning ? ', or press {action}.' : basicTape ? ': press {action} to run it through BASIC.' : ': press {action}.';
+        page.toast(msg.replace(/\.$/, how), { action: { label: 'Load', run: () => page.loadDeckTape() } });
       } else if (offer === 'roms') page.toast(msg, { action: { label: 'Add ROMs…', run: () => { page.sheets.closeTape(); page.showRoms(); } } });
       else page.status(msg);
       return true;
