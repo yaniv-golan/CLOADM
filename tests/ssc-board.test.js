@@ -39,15 +39,15 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
 {
   const s = await session();
   check('coco offers the Speech/Sound Pak', s.offersSsc === true);
-  for (const id of ['coco2b', 'coco3', 'dragon64']) {
+  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon200e', 'd64plus', 'dgnalpha']) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
   }
-  // a sample of the models that must refuse: the other Dragons (the 32 here, and also the 200-E, Tano 64, 64 Plus
-  // and Alpha), the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the same
-  // `ssc` option check). The Dragon 64's `--ssc` run is what makes the 64 different from them here.
-  for (const [id, name] of [['dragon32', 'Dragon 32'], ['dragon200', 'Dragon 200'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
+  // a sample of the models that must refuse: the other Dragons (the 32 here, and also the 200 and the Tano 64),
+  // the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the same `ssc` option
+  // check). The three Dragons above are what makes those three different from them here.
+  for (const [id, name] of [['dragon32', 'Dragon 32'], ['dragon200', 'Dragon 200'], ['tanodr64', 'Tano Dragon 64'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${name}: offersSsc is false`, t.offersSsc === false);

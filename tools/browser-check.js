@@ -1061,15 +1061,25 @@ async function sscBoardChecks(browser, base, check) {
   check('Speech/Sound Pak: the cartridge button shows it, and the machine runs', /Speech\/Sound Pak/.test(after.btn) && after.frames > 0, JSON.stringify(after));
   // offered on the Dragon 64 too, which is what its `--ssc` lockstep and outcome comparison establish. The
   // machine is switched rather than reloaded, so the board menu has to update with it.
-  await page.evaluate(() => window.emu.session.switchMachine('dragon64'));
-  await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'dragon64', null, { timeout: 15000 });
-  const onDragon = await page.evaluate(() => {
-    const o = document.querySelector('#selCartBoard option[value="ssc"]');
-    return { hidden: o && o.hidden, offers: window.emu.session.offersSsc, port: !!window.emu.machine.hasCartridgePort };
-  });
-  check('Speech/Sound Pak: offered on the Dragon 64 (its board-menu option is shown)',
-    onDragon.hidden === false && onDragon.offers === true && onDragon.port === true, JSON.stringify(onDragon));
-  // ...but a machine the Pak is NOT verified on still refuses it, so the offer is per model and not per family
+  //
+  // The offer is per model, so every model that carries the `ssc` option is checked here through the page: the
+  // option must be shown in the board menu AND the Session must agree. One list, so adding a model in
+  // js/machines/profiles.js adds it here in the same edit. A model is only added once its own
+  // `run.js <profile> --ssc` matched to HALT, which is what the profiles.js comment says the offer rests on.
+  const OFFER = ['dragon64', 'dragon200e', 'd64plus', 'dgnalpha'];
+  for (const id of OFFER) {
+    await page.evaluate((m) => window.emu.session.switchMachine(m), id);
+    await page.waitForFunction((m) => window.emu.machine && window.emu.machine.profile.id === m, id, { timeout: 15000 });
+    const on = await page.evaluate(() => {
+      const o = document.querySelector('#selCartBoard option[value="ssc"]');
+      return { hidden: o && o.hidden, offers: window.emu.session.offersSsc, port: !!window.emu.machine.hasCartridgePort };
+    });
+    check(`Speech/Sound Pak: offered on the ${id} (its board-menu option is shown)`,
+      on.hidden === false && on.offers === true && on.port === true, JSON.stringify(on));
+  }
+  // ...but a machine the Pak is NOT verified on still refuses it, so the offer is per model and not per family.
+  // dragon32 is the closest refusal to the four above (same Dragon matrix and family), so a mutation that made
+  // the offer family-wide instead of per model shows up here.
   await page.evaluate(() => window.emu.session.switchMachine('dragon32'));
   await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'dragon32', null, { timeout: 15000 });
   const dragon32 = await page.evaluate(() => {
