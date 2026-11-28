@@ -225,7 +225,7 @@ Dragon 64), both passing on MAME 0.264, and run once more as a probe on the Drag
 | Dragon 64 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
 | Dragon 32 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
 
-One of the three Dragons this branch newly offers the Pak on was also run through this comparison, as a probe
+One of the three Dragons newly offered the Pak was also run through this comparison, as a probe
 (`SSC_PROBE=1 node tools/mame-diff/ssc/audio.js dragon32`, its frame the Dragon 64's): identical, as the row above
 shows, so the AY side is confirmed there too. The Dragon 200 and the Tano Dragon 64 have NOT been through it (see
 "Where the Pak is offered" below, for the masked lockstep those three rest on).
