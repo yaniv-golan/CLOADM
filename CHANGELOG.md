@@ -23,6 +23,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
   `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
 
+- **Type-ins.** Sharing a BASIC program now offers **Where it's from (optional)** (say "Dragon User, June 1983, p. 34";
+  at most 80 plain characters) and **Open it as a type-in (typed in line by line)**. Whoever opens a type-in sees "A
+  type-in from <source> · N lines" with **Type it in** and **Skip to the end**: BASIC waits at its prompt, and Type it
+  in types the program a line at a time, each line once BASIC is ready for it, at most 25 characters a second ("Typing
+  line i of N… A key on the machine types the rest at once."), until "All N lines are in. Type RUN to start it." A
+  program shared with a source but not as a type-in arrives listed as before, its card ending " · from <source>". The
+  source is only ever shown as text. The program link's JSON gains version 2 (`source`, `typeIn`), written only when
+  either is set: a plain program's link is still version 1, and pages before 0.4.3 say a version 2 was made by a newer
+  CLOADM. Short links carry it sealed, their format unchanged. Golden links `tests/fixtures/links/z2-program-v2.json`
+  and `sealed1-program-v2.json`. Needs the machine's BASIC ROM, as any shared program does; that RUN runs the typed
+  program is not checked automatically yet (it needs a ROM-free BASIC). (`js/typein-share.js`, `js/media/snapshot.js`,
+  `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
+  group)
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>

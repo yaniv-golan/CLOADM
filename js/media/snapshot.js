@@ -204,16 +204,26 @@ export async function decodeLongLink(bytes, { maxBytes = SNAPSHOT_MAX_BYTES } = 
 //               machine: a profile id (js/machines/profiles.js); config: its options, as a share link's (Session
 //               .shareUrl); text: the program, one "NUMBER TEXT" line per program line, joined with "\n", only
 //               characters $20-$7E (js/media/basic.js parseProgram takes it as it is)
+//               version 2 (0.4.3) is version 1 with two optional keys: source, where the program is from (1 to
+//               PROGRAM_SOURCE_MAX characters, only $20-$7E: isProgramSource), and typeIn (a boolean: true opens it as a
+//               type-in, typed in line by line: js/typein-share.js). A link is written as version 2 only when it has either;
+//               a plain one stays version 1, which every page reads (a page that reads only 1 says a 2 is newer)
 // A later change to the JSON raises its version (a page refuses a version it doesn't know, saying it is newer); a
 // change to the bytes around it takes a new byte 0.
 export const PROGRAM_LINK_VERSION = 2;
 export const PROGRAM_FORMAT = 'cloadm-basic';
-export const PROGRAM_FORMAT_VERSION = 1;
+export const PROGRAM_FORMAT_VERSION = 2;
 export const PROGRAM_TEXT_MAX = 65536;   // characters (js/claude/basicload.js BASIC_PROGRAM_TEXT_MAX: load_basic's limit)
+export const PROGRAM_SOURCE_MAX = 80;    // characters of a program's source ("Where it's from")
+// where a program is from, as a link may carry it: 1 to PROGRAM_SOURCE_MAX characters, each $20-$7E
+export const isProgramSource = (v) => typeof v === 'string' && v.length >= 1 && v.length <= PROGRAM_SOURCE_MAX && /^[\x20-\x7E]+$/.test(v);
 
-// { machine, config, text } -> the link's bytes
-export async function encodeProgramLink({ machine, config = {}, text }) {
-  const json = JSON.stringify({ format: PROGRAM_FORMAT, version: PROGRAM_FORMAT_VERSION, machine, config, text });
+// { machine, config, text, source?, typeIn? } -> the link's bytes: version 1 when it has neither source nor typeIn,
+// version 2 (with them) otherwise
+export async function encodeProgramLink({ machine, config = {}, text, source = null, typeIn = false }) {
+  if (source != null && !isProgramSource(source)) throw new SnapshotError(`A program's source is 1 to ${PROGRAM_SOURCE_MAX} plain characters.`);
+  const extra = Object.assign({}, source != null ? { source } : {}, typeIn ? { typeIn: true } : {});
+  const json = JSON.stringify(Object.assign({ format: PROGRAM_FORMAT, version: Object.keys(extra).length ? 2 : 1, machine, config, text }, extra));
   const packed = await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw'));
   const out = new Uint8Array(1 + packed.length);
   out[0] = PROGRAM_LINK_VERSION;
@@ -222,7 +232,8 @@ export async function encodeProgramLink({ machine, config = {}, text }) {
 }
 // is this the BASIC program link's payload (byte 0)?
 export const isProgramLink = (bytes) => !!bytes && bytes.length > 1 && bytes[0] === PROGRAM_LINK_VERSION;
-// the link's bytes -> { machine, config, text }; SnapshotError when they are not one this page reads
+// the link's bytes -> { machine, config, text, source (null when none), typeIn }; SnapshotError when they are not one
+// this page reads
 export async function decodeProgramLink(bytes) {
   const damaged = () => new SnapshotError('This link\'s program is damaged: it was cut short or changed on the way.');
   if (!isProgramLink(bytes)) throw damaged();
@@ -233,9 +244,13 @@ export async function decodeProgramLink(bytes) {
   try { v = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(box)); } catch (e) { throw damaged(); }
   if (!v || v.format !== PROGRAM_FORMAT || typeof v.version !== 'number') throw damaged();
   if (v.version > PROGRAM_FORMAT_VERSION) throw new SnapshotError(`This program link was made by a newer CLOADM (program format ${v.version}; this page reads ${PROGRAM_FORMAT_VERSION}). Reload the page to update it.`);
-  if (v.version !== PROGRAM_FORMAT_VERSION || typeof v.machine !== 'string' || typeof v.text !== 'string' || !v.config || typeof v.config !== 'object' || Array.isArray(v.config)
+  if (!(v.version === 1 || v.version === 2) || typeof v.machine !== 'string' || typeof v.text !== 'string' || !v.config || typeof v.config !== 'object' || Array.isArray(v.config)
     || v.text.length > PROGRAM_TEXT_MAX || /[^\x20-\x7E\n]/.test(v.text)) throw damaged();
-  return { machine: v.machine, config: v.config, text: v.text };
+  // version 1 has neither key; version 2 has either or both, each as written (a 2 with neither is not one we write)
+  const hasSource = Object.hasOwn(v, 'source'), hasTypeIn = Object.hasOwn(v, 'typeIn');
+  if (v.version === 1 && (hasSource || hasTypeIn)) throw damaged();
+  if (v.version === 2 && (!(hasSource || hasTypeIn) || (hasSource && !isProgramSource(v.source)) || (hasTypeIn && typeof v.typeIn !== 'boolean'))) throw damaged();
+  return { machine: v.machine, config: v.config, text: v.text, source: hasSource ? v.source : null, typeIn: v.typeIn === true };
 }
 
 // the payload links share one shape: byte 0 (the kind, in the long link's version byte), then deflate-raw of UTF-8 JSON

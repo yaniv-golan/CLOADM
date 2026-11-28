@@ -23,6 +23,8 @@ const POSTCARD = { machine: 'dragon64', lines: ['I MISS MY DRAGON', 'BECAUSE IT 
 // a program's source (0.4): the same fill as the moment's, as assembly, and the crc of what it builds to
 const SOURCE = '        ORG     $7000\nSTART   LDX     #$0400\n        LDA     #$41\nLOOP    STA     ,X+\n        CMPX    #$0600\n        BNE     LOOP\nDONE    BRA     DONE\n        END     START\n';
 
+// a type-in (0.4.3): the program, with where it is from, opened as a type-in (the program link's format version 2)
+const TYPE_IN_SOURCE = 'Dragon User, June 1983, p. 34';
 // a program file (0.4.3): the moment's fill as a tape of our own (one machine-code file, FILL, at $7000), for the
 // Dragon 64's built-in firmware, started when the link opens
 const FILE_CAS = () => Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL[0].data }], { family: 'dragon' });
@@ -37,6 +39,8 @@ async function main() {
   const program = await Emu.encodeProgramLink({ machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, text: PROGRAM });
   const sealedMoment = await Emu.sealMoment(file.bytes, Emu.SEALED_KIND.moment);
   const sealedProgram = await Emu.sealMoment(program, Emu.SEALED_KIND.program);
+  const programV2 = await Emu.encodeProgramLink({ machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, text: PROGRAM, source: TYPE_IN_SOURCE, typeIn: true });
+  const sealedProgramV2 = await Emu.sealMoment(programV2, Emu.SEALED_KIND.program);
   const postcard = await Emu.encodePostcardLink(POSTCARD);
   const sealedPostcard = await Emu.sealMoment(postcard, Emu.SEALED_KIND.postcard);
   const built = Emu.assemble(SOURCE, '6809');
@@ -57,6 +61,9 @@ async function main() {
     'z4-source.json': { what: 'a long link (#z=) holding a program\'s source', format: { linkByte0: Emu.SOURCE_LINK_VERSION, sourceFormat: 1 }, machine: 'dragon64', z: b64(source) },
     'sealed1-source.json': { what: 'a short link\'s sealed object holding a program\'s source', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.source, sourceFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedSource.sealed), key: sealedSource.key },
+    'z2-program-v2.json': { what: 'a long link (#z=) holding a BASIC program with its source, as a type-in (program format 2)', format: { linkByte0: Emu.PROGRAM_LINK_VERSION, programFormat: 2 }, machine: 'dragon64', z: b64(programV2) },
+    'sealed1-program-v2.json': { what: 'a short link\'s sealed object holding a BASIC program with its source, as a type-in (program format 2)', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.program, programFormat: 2 },
+      machine: 'dragon64', sealed: b64(sealedProgramV2.sealed), key: sealedProgramV2.key },
     // (never sealed: a program file is a long link only)
     'z5-file.json': { what: 'a long link (#z=) holding a program file (a tape)', format: { linkByte0: Emu.FILE_LINK_VERSION, fileFormat: 1 }, machine: 'dragon64', z: b64(programFile) },
   };

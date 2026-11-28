@@ -54,6 +54,9 @@
  * the link: js/share-text.js programText), "Download
  * .bas" and the long link. A program that can't be shared as text (over load_basic's limit, or bytes that don't type
  * back the same) says so in the card, with the switch back, and Copy stays dark.
+ * In program mode, under Copy (as the moment's picture switch is), "Where it's from (optional)" (at most 80 characters, $20-$7E: "Use plain letters,
+ * digits and punctuation." otherwise, and Copy stays dark) and "Open it as a type-in (typed in line by line)"
+ * (js/typein-share.js): the program link carries them (its format version 2); with neither it stays version 1.
  */
 import { profiles } from '../machines/profiles.js';
 import { buildUrl } from '../config.js';
@@ -64,7 +67,7 @@ import { textScreenFrame } from '../chips/mc6847.js';
 import { listingRows } from '../media/basic.js';
 import { qrEncode } from '../media/qr.js';
 import { $, showView } from './page.js';
-import { Session, WYRMFIRE_TEXT } from '../session.js';
+import { Session, SessionError, WYRMFIRE_TEXT } from '../session.js';
 import { WYRM_TEXT } from './wyrmfire.js';
 import { crc32 } from '../util.js';
 import { POSTCARD_TEXT, POSTCARD_FILE } from '../postcard.js';
@@ -122,7 +125,8 @@ export function setupShare(page, { linkStore }) {
   const view = $('share');
   let started = false;   // the visit has started (ready()): until then there is no machine to capture
   let captured = null;   // { file: { name, bytes } | null, card: the share card's PNG bytes, cardName, link | null, base: file name without extension, ... }
-  let programMode = false;   // sharing the BASIC program's text instead of the moment (the program card's switch)
+  let programMode = false;
+  let programRelinks = 0;    // (each change to the program's source or type-in makes its link again: the last one wins)   // sharing the BASIC program's text instead of the moment (the program card's switch)
   let postcardMode = false;  // sending the chat with LIZA as a postcard instead of the moment (the postcard card's switch)
   let sourceMode = false;    // sharing the Assembler's source (its Share…) instead of the moment
 
@@ -219,6 +223,9 @@ export function setupShare(page, { linkStore }) {
     // (a BASIC program in memory also saves as a tape, its family's: Session.programTape)
     if (program) program.tape = session.basicProgramBytes(m) ? { family: m.profile.lineage } : null;
     $('programTapeName').value = session.programTapeDefault();
+    // (a new capture starts plain: no source, not a type-in)
+    $('programSource').value = ''; $('programTypeIn').checked = false; $('programSourceWhy').textContent = '';
+    programRelinks++;
     const programLink = program && !program.refusal ? await session.programLink(location.href, program) : '';
     // the chat with LIZA, when there is one to send: its link, and its picture replayed from that link
     const postcard = await postcardOf(session.postcards.current());
@@ -552,7 +559,7 @@ export function setupShare(page, { linkStore }) {
         try { file = await session.shortLinkFile(captured.file); } catch (e) { mixed = !!e.romMixed; throw e; } finally { clearTimeout(slow); btn.textContent = MAKING; }
       }
       // the program's short link holds only its text (no preview picture); the moment's, the moment
-      short = programMode ? await session.programShortLink(linkStore, captured.program)
+      short = programMode ? await session.programShortLink(linkStore, captured.program, programOpts())
         : postcardMode ? await session.postcards.shortLink(linkStore, captured.postcard.card)
         : sourceMode ? await session.sources.shortLink(linkStore, captured.source.card)
         : await session.shortLink(linkStore, { preview: $('sharePreview').checked, file, name: captured.cardName });
@@ -786,6 +793,7 @@ export function setupShare(page, { linkStore }) {
   function syncProgram() {
     const p = captured && captured.program, on = !!p && programMode;
     $('programCard').hidden = !p;
+    $('programTypeInSet').hidden = !on || !!p.refusal;
     if (p) {
       $('programLines').textContent = `${p.lines} line${p.lines === 1 ? '' : 's'}`;
       $('btnProgramMode').textContent = on ? 'Share the whole moment instead' : 'Share the program instead';
@@ -867,6 +875,25 @@ export function setupShare(page, { linkStore }) {
     $('shortMade').hidden = true; $('shareShort').value = ''; $('sharePreview').disabled = false;
     syncProgram();
   };
+  // "Where it's from" and "Open it as a type-in" (js/typein-share.js): the program's link carries them (format version 2; a
+  // plain one stays version 1). A change makes the link again, and a short link made before is not this one: it goes.
+  // A source with characters a link can't carry says so under the field, and Copy stays dark until it is fixed.
+  function programOpts() { return { source: $('programSource').value, typeIn: $('programTypeIn').checked }; }
+  async function relinkProgram() {
+    if (!captured || !captured.program || captured.program.refusal) return;
+    const at = ++programRelinks, was = captured;
+    let link = '', why = '';
+    try { link = await session.programLink(location.href, was.program, programOpts()); }
+    catch (e) { if (!(e instanceof SessionError)) throw e; why = e.message; }
+    if (at !== programRelinks || captured !== was) return;   // (a later change, or a new capture, has the say)
+    was.programLink = link;
+    $('programSourceWhy').textContent = why;
+    short = null; fallbackWhy = '';
+    $('shortMade').hidden = true; $('shareShort').value = '';
+    syncProgram();
+  }
+  $('programSource').addEventListener('input', relinkProgram);
+  $('programTypeIn').addEventListener('change', relinkProgram);
   // the program's text with its link, in the format chosen (js/share-text.js programText: plain, a [code] block or a ```
   // block), the link the short link when one was made here, else the long link: nothing is uploaded for it
   $('btnProgramForum').onclick = () => {

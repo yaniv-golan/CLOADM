@@ -2170,6 +2170,25 @@ through the Worker, the forum text and the `.bas` file, the refusal, the 653x280
 the ROM dropped; a short link with the ROM stored). What real BASIC does with LIST and RUN after the load is load_basic's
 own behaviour (docs/claude.md).
 
+Type-ins (0.4.3, `js/typein-share.js`: the program link's format version 2, with `source` and `typeIn`). No MAME oracle: a
+link is a container and the typing is the page's (AGENTS.md 4.6). `tests/typein-share.test.js` checks the format (a plain
+program still version 1; version 2 round-trips through the long and the short link, the sealed object still version 1,
+kind 2; sources over 80 characters, with control characters, `$7F` or beyond `$7E`, a version 1 with either key and a
+version 2 with neither are damaged; version 3 is a newer CLOADM's), that the released 0.4.2 decoder (read from the
+`v0.4.2` tag) still opens a plain link and refuses a version 2 as made by a newer CLOADM, the sender's field
+(`sourceFromField`) and the copy, and the arrival on the stand-in BASIC in its keyboard-reading form
+(`basic-standin.js` with `{ scan: true }`: its idle loop reads the PIA's rows, as BASIC at its prompt does): nothing
+loaded or typed until Type it in, every line typed with its Enter, each line after the first only once the Enter
+before was taken and the keyboard read again, the card's states in order, Skip, the wait for ROMs, a plain link with a
+source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
+built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
+own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`
+checks) drives the sender's field and switch (the error, the version 1 and 2 links, the short link through the Worker)
+and the arrival: the card's words at each step, a pace never above 25 a second, a key typing the rest (and not itself),
+RUN ending the card, a source of markup shown as its characters with no element made and nothing run, no source, and a
+plain link with a source. Not verified automatically: that BASIC stores the typed lines and RUN runs them, which needs a
+ROM-free BASIC (CLOADM's clean-room BASIC, not yet in the tree); the stand-in stores nothing typed.
+
 ## Share your program file (a program file link and its downloads)
 
 No MAME oracle for the link: it is a container (AGENTS.md 4.6), a long link only (byte 0 = 5), never sealed or
@@ -2208,12 +2227,15 @@ opening (AGENTS.md rule 7). `tests/fixtures/links/` holds one golden link per fo
 BASIC program (byte 0 = 2), one holding a LIZA postcard (byte 0 = 3) and one holding a program's source (byte 0 = 4),
 a program file (byte 0 = 5, 0.4.3: `FILL.CAS`, the fill below as a tape, for the built-in firmware, started when opened;
 a program file is never sealed, so it has no sealed fixture), and a short link's sealed object of each kind (version 1,
-kinds 1 to 4, each with its key): nine files, `z1-moment`, `z2-program`, `z3-postcard`, `z4-source`, `z5-file` and
-`sealed1-moment`, `sealed1-program`, `sealed1-postcard`, `sealed1-source`.
+kinds 1 to 4, each with its key), and (0.4.3) the BASIC program in the program format's version 2, with its source and
+as a type-in, as a long link and a sealed object: eleven files, `z1-moment`, `z2-program`, `z2-program-v2`,
+`z3-postcard`, `z4-source`, `z5-file` and `sealed1-moment`, `sealed1-program`, `sealed1-program-v2`,
+`sealed1-postcard`, `sealed1-source`.
 `tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each in a fresh Session
 and checks it against values worked out by hand from what made it: the moment is a Dragon 64 on the built-in firmware
 whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the program,
-opened on our stand-in BASIC, lists as written; the postcard (a 0.4 kind) replays its three lines on a Dragon 64, each
+opened on our stand-in BASIC, lists as written (and its version 2 opens there as a type-in of 3 lines with nothing
+loaded, its card naming the source); the postcard (a 0.4 kind) replays its three lines on a Dragon 64, each
 answered on screen; and the source (also 0.4) is `fill.asm`, 9 lines, which runs nothing when opened and, on Run, builds
 to its recorded CRC and fills the screen with `A`. Its check that the generator never overwrites runs the generator on a
 temporary copy of the fixtures (`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files

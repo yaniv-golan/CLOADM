@@ -25927,6 +25927,156 @@ async function shortLinkChecks(browser, base, site, check) {
   await closeCtx(ctx);
 }
 
+// Type-ins (js/typein-share.js, the program link's format version 2; tests/typein-share.test.js in Node), part of the basicShare
+// group. BASIC is our stand-in (tests/fixtures/basic-standin.js with { scan: true }: BASIC's pointers and OK, and an
+// idle loop that reads the keyboard, as BASIC at its prompt does, but stores nothing typed).
+// The sender: program mode's "Where it's from (optional)" (placeholder, maxlength 80; a character outside $20-$7E says
+// "Use plain letters, digits and punctuation." and Copy goes dark) and "Open it as a type-in (typed in line by line)";
+// the long link is version 1 with neither and version 2 with them, and Copy's short link carries them sealed.
+// The recipient: the short link opens as "A type-in from <source> · 3 lines" [Type it in] [Skip to the end]; Type it
+// in says "Typing line i of 3… A key on the machine types the rest at once.", never faster than POSTCARD_CPS (25)
+// characters a second of the machine's time; a key on the machine types the rest (the key itself is not typed);
+// then "All 3 lines are in. Type RUN to start it.", and typing RUN ends the card. A source that looks like markup is
+// shown as its characters (no element made, no script run); no source: "A type-in · 3 lines"; a plain link with a
+// source: the listed card and " · from <source>".
+// NOT covered here (no ROM-free BASIC yet): that the typed lines are stored and RUN runs them, and the 25 a second
+// itself (through the keyboard matrix the Typist's own rate, about 10 keys a second, is the cap; Node measures the
+// pace on the built-in firmware). Both wait for the clean-room BASIC.
+async function typeInChecks(browser, base, site, check) {
+  const { pathToFileURL } = require('url');
+  const Emu = require('../tests/load')();
+  const { build } = require('../tests/fixtures/basic-standin');
+  const W = await import(pathToFileURL(path.join(__dirname, '../shortlink/worker.js')).href);
+  const { MemoryBucket, memoryLimiter } = await import(pathToFileURL(path.join(__dirname, '../shortlink/memory-bucket.js')).href);
+  const local = site.replace(/\/$/, '');
+  const env = { BUCKET: new MemoryBucket(), RATE_IP: memoryLimiter(100), RATE_ALL: memoryLimiter(1000), DAILY_CAP: '100', ALLOWED_ORIGINS: `${local},https://cloadm.dev`, REPORT_EMAIL: 'abuse@example.com' };
+  const serve = (ctx) => ctx.route('https://s.cloadm.dev/**', async (route) => {
+    const r = route.request(), u = new URL(r.url()), origin = r.headers().origin;
+    if (u.pathname.startsWith('/api/')) {
+      const res = await W.default.fetch(new Request(r.url(), { method: r.method(), headers: r.headers(), body: ['GET', 'HEAD'].includes(r.method()) ? null : r.postDataBuffer() }), env, {});
+      return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
+    }
+    const cors = origin && env.ALLOWED_ORIGINS.split(',').includes(origin) ? { 'access-control-allow-origin': origin } : {};
+    const o = env.BUCKET.objects.get(decodeURIComponent(u.pathname.slice(1)));
+    if (!o) return route.fulfill({ status: 404, headers: cors, body: 'Not Found' });
+    return route.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'application/octet-stream' }, cors), body: Buffer.from(o.bytes) });
+  });
+  const romsOf = (id) => Object.fromEntries(Object.entries(build(Emu, id, { scan: true })).map(([k, v]) => [k, [...v]]));
+  const TEXT = '10 PRINT "HELLO"\n20 GOTO 10\n30 END';
+  const SOURCE = 'Dragon User, June 1983, p. 34';
+  const errors = [];
+  const unpack = async (url) => { const b = Buffer.from(url.split('#z=')[1], 'base64url'); return JSON.parse(new TextDecoder().decode(new Uint8Array(await new Response(new Blob([b.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()))); };
+
+  // ---- the sender ----
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+  await serve(ctx);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?machine=dragon64`);
+  await linkIn(page);
+  await page.evaluate((roms) => { const m = window.emu.session.shownMachine; m.setRoms(Object.fromEntries(Object.entries(roms).map(([k, v]) => [k, new Uint8Array(v)]))); m.reset(true); }, romsOf('dragon64'));
+  check('typeIn: the stand-in BASIC boots to OK', await waitFor(page, () => window.emu.session.bootStatus().state === 'ok'));
+  await page.evaluate((t) => window.emu.session.loadBasic(t), TEXT);
+  await page.evaluate(() => document.getElementById('btnShare').click()); await page.waitForSelector('#share', { state: 'visible' });
+  await waitFor(page, () => !!document.getElementById('shareLink').value);
+  check('typeIn: the moment\'s mode has no source field or type-in switch', await page.evaluate(() => !document.getElementById('programTypeInSet').checkVisibility()));
+  await page.click('#btnProgramMode');
+  const fields = await page.evaluate(() => { const f = document.getElementById('programSource'), l = document.querySelector('label[for="programSource"]'), c = document.getElementById('programTypeIn');
+    return { shown: f.checkVisibility() && c.checkVisibility(), label: l.textContent, placeholder: f.placeholder, max: f.maxLength, value: f.value, box: c.parentElement.textContent.trim(), checked: c.checked }; });
+  check('typeIn: program mode offers "Where it\'s from (optional)" (placeholder "Dragon User, June 1983, p. 34", at most 80) and "Open it as a type-in (typed in line by line)", empty and off',
+    fields.shown && fields.label === 'Where it\'s from (optional)' && fields.placeholder === SOURCE && fields.max === 80 && fields.value === '' && fields.box === 'Open it as a type-in (typed in line by line)' && !fields.checked, JSON.stringify(fields));
+  const plain = await unpack(await page.inputValue('#shareLink'));
+  check('typeIn: with neither, the long link is the program format\'s version 1, with neither key', plain.version === 1 && !('source' in plain) && !('typeIn' in plain), JSON.stringify(plain));
+  await page.fill('#programSource', 'Café Computing');
+  const bad = await waitFor(page, () => document.getElementById('programSourceWhy').textContent !== '') && await page.evaluate(() => ({ why: document.getElementById('programSourceWhy').textContent,
+    shown: document.getElementById('programSourceWhy').checkVisibility(), copy: document.getElementById('btnShareCopy').disabled }));
+  check('typeIn: a character outside $20-$7E (é): "Use plain letters, digits and punctuation." under the field, and Copy is dark', bad && bad.why === 'Use plain letters, digits and punctuation.' && bad.shown && bad.copy, JSON.stringify(bad));
+  await page.fill('#programSource', SOURCE);
+  await page.check('#programTypeIn');
+  // (each change makes the link again: wait for the one with both)
+  let v2 = null;
+  for (let i = 0; i < 100 && !(v2 && v2.typeIn === true && v2.source === SOURCE); i++) { await page.waitForTimeout(50); v2 = await unpack(await page.inputValue('#shareLink')).catch(() => null); }
+  v2 = v2 && await page.evaluate(() => !document.getElementById('btnShareCopy').disabled && document.getElementById('programSourceWhy').textContent === '') ? v2 : null;
+  check('typeIn: fixed, and the switch on: the message goes, Copy is live, the long link is version 2 with the source and typeIn', v2 && v2.version === 2 && v2.source === SOURCE && v2.typeIn === true && v2.text === TEXT, JSON.stringify(v2));
+  if (shotDir) await page.screenshot({ path: path.join(shotDir, 'typein-sender.png'), fullPage: true });
+  await page.click('#btnShareCopy');
+  const made = await waitFor(page, () => !document.getElementById('shortMade').hidden, null, 15000);
+  const url = await page.inputValue('#shareShort');
+  const m = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(url) || [];
+  const sealed = m[1] && env.BUCKET.objects.get(`${m[1]}.bin`);
+  const opened = sealed ? await Emu.decodeProgramLink((await Emu.openMoment(new Uint8Array(sealed.bytes), m[2])).bytes).catch((e) => e) : null;
+  check('typeIn: Copy\'s short link: the sealed object version 1, kind 2 (unchanged), holding the source and the type-in', made && sealed && sealed.bytes[0] === 1 && sealed.bytes[1] === 2
+    && opened && opened.source === SOURCE && opened.typeIn === true && opened.text === TEXT, JSON.stringify(opened));
+
+  // ---- the recipient: the stand-in stored for the Dragon 64 ----
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  await serve(ctx2);
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.goto(`${base}?machine=mc10`); await linkIn(p2);
+  await p2.evaluate(async (roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); await s.index.settled(); }, romsOf('dragon64'));
+  // what the type-in types, and on which of the machine's frames (Session.queueText is how it types)
+  const spy = () => p2.evaluate(() => { const s = window.emu.session; window.__typed = []; const q = s.queueText.bind(s);
+    s.queueText = (t, mm) => { window.__typed.push({ t, f: s.personMachine.frameCount, fps: s.personMachine.fps }); return q(t, mm); }; });
+  const card = () => p2.evaluate(() => { const vis = (id) => document.getElementById(id).checkVisibility();
+    return { shown: vis('arrival'), text: document.getElementById('arrivalText').textContent, kids: document.getElementById('arrivalText').children.length,
+      buttons: ['btnTypeInPlay', 'btnTypeInSkip', 'btnArrivalStart', 'btnArrivalBack', 'btnPostcardReplay'].filter(vis).map((id) => document.getElementById(id).textContent) }; });
+  await p2.goto(`${base}#l=${m[1]}.${m[2]}`);
+  await linkIn(p2);
+  await spy();
+  const want = `A type-in from ${SOURCE} · 3 lines`;
+  const c1 = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000) && await card();
+  const empty = await p2.evaluate(() => { const s = window.emu.session, w = (a) => (s.readByte(a) << 8) | s.readByte(a + 1); return { id: s.shownMachine.id, empty: w(w(0x19)) === 0, typed: window.__typed.length }; });
+  check(`typeIn: the short link opens "${want}" [Type it in] [Skip to the end] on a fresh Dragon 64, nothing loaded or typed`,
+    c1 && c1.shown && c1.buttons.join() === 'Type it in,Skip to the end' && empty.id === 'dragon64' && empty.empty && empty.typed === 0, JSON.stringify([c1, empty]));
+  if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-arrival.png') });
+  await p2.click('#btnTypeInPlay');
+  const c2 = await card();
+  check('typeIn: Type it in: "Typing line 1 of 3… A key on the machine types the rest at once." [Skip to the end]',
+    c2.text === 'Typing line 1 of 3… A key on the machine types the rest at once.' && c2.buttons.join() === 'Skip to the end', JSON.stringify(c2));
+  const line2 = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'Typing line 2 of 3… A key on the machine types the rest at once.', null, 20000);
+  const pace = await p2.evaluate(() => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: t.map((x) => x.t).join('') }; });
+  check('typeIn: line 1 typed, then "Typing line 2 of 3…"; never faster than 25 characters a second of the machine\'s time',
+    line2 && pace.text.startsWith('10 PRINT "HELLO"\n') && (pace.n - 1) <= 25 * pace.span + 1, JSON.stringify(pace));
+  // a key on the machine: the rest at once; the key itself is not typed
+  await p2.focus('#screen');
+  await p2.keyboard.press('q');
+  const done = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, 20000);
+  const c3 = await card();
+  const all = await p2.evaluate(() => window.__typed.map((x) => x.t).join(''));
+  check('typeIn: a key on the machine types the rest (not the key itself): "All 3 lines are in. Type RUN to start it.", with no buttons',
+    done && all === `${TEXT}\n` && c3.buttons.length === 0, JSON.stringify([c3, all]));
+  if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-done.png') });
+  await p2.keyboard.type('RUN');
+  await p2.keyboard.press('Enter');
+  check('typeIn: typing RUN ends the card (that RUN runs the lines needs a BASIC that stores them: the clean-room BASIC)', await waitFor(p2, () => document.getElementById('arrival').hidden, null, 5000));
+
+  // a source that looks like markup: its characters, never an element or a script
+  const HTML = '<script>window.__ran=1</script><img src=x onerror="window.__ran=2"><b>bold</b>';
+  const z = async (prog) => Buffer.from(await Emu.encodeProgramLink(Object.assign({ machine: 'dragon64', config: {}, text: TEXT }, prog))).toString('base64url');
+  // (a link is opened on a fresh visit: about:blank between, or a hash change alone would not load the page again)
+  await p2.goto('about:blank');
+  await p2.goto(`${base}#z=${await z({ source: HTML, typeIn: true })}`);
+  await linkIn(p2);
+  const h = await waitFor(p2, () => /^A type-in from /.test(document.getElementById('arrivalText').textContent), null, 15000) && await card();
+  const ran = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
+  check('typeIn: a source of markup is shown as its characters: no element made in the card, nothing run', h && h.text === `A type-in from ${HTML} · 3 lines` && h.kids === 0 && ran.els === 0 && ran.ran === null, JSON.stringify([h, ran]));
+  // no source
+  await p2.goto('about:blank');
+  await p2.goto(`${base}#z=${await z({ typeIn: true })}`);
+  await linkIn(p2);
+  check('typeIn: no source: "A type-in · 3 lines"', await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines', null, 15000), (await card()).text);
+  // a plain link with a source: the listed card, then " · from <source>"
+  await p2.goto('about:blank');
+  await p2.goto(`${base}#z=${await z({ source: SOURCE })}`);
+  await linkIn(p2);
+  const fromText = `Someone sent you a BASIC program (3 lines). It's listed below; type RUN to start it. · from ${SOURCE}`;
+  check('typeIn: a plain link with a source: the listed card, then " · from <source>"', await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, fromText, 15000), (await card()).text);
+  check('typeIn: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx2);
+  await closeCtx(ctx);
+}
+
 // "Share your program" (js/ui/share.js program mode, js/ui/arrival.js; tests/basic-share.test.js in Node).
 // BASIC is our stand-in (tests/fixtures/basic-standin.js: BASIC's pointers and OK, our own code), on the sender's
 // Dragon 64 and the recipient's MC-10 and Dragon 64. The card shows only with a program in memory; its switch puts the
@@ -28150,7 +28300,8 @@ const GROUPS = (base, site) => [
   ['phoneChat', (b) => phoneChatChecks(b, base, check)],
   ['share', (b) => shareChecks(b, base, site, check)],
   ['shortLink', (b) => shortLinkChecks(b, base, site, check)],
-  ['basicShare', (b) => basicShareChecks(b, base, site, check)],
+  // (type-ins are shared programs: their checks run with the group's)
+  ['basicShare', async (b) => { await basicShareChecks(b, base, site, check); await typeInChecks(b, base, site, check); }],
   ['switchLoses', (b) => switchLosesChecks(b, base, site, check)],
   ['postcard', (b) => postcardChecks(b, base, site, check)],
   ['programTape', (b) => programTapeChecks(b, base, check)],

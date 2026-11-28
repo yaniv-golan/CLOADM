@@ -818,6 +818,9 @@
   #share .tapename label { flex: none; align-self: center; font-size: 14px; color: var(--text-2); }
   #share .tapename input { flex: none; width: 10ch; font-family: var(--font-mono); text-transform: uppercase; }
   #share #programCard p { margin: 0; font-size: 15px; color: var(--text); }
+  #share #programTypeInSet { gap: 6px; }
+  #share #programTypeInSet[hidden] { display: none; }
+  #share #programTypeInSet label[for="programSource"] { flex: none; align-self: center; font-size: 14px; color: var(--text-2); }
   #share button.linkish { background: none; border: 0; padding: 0; min-height: 0; color: var(--phosphor); text-decoration: underline; font: inherit; cursor: pointer; }
   #share .seg { display: inline-flex; gap: 10px; align-items: center; font: 14px var(--font-mono); }
   #share .seg label { display: flex; gap: 4px; align-items: center; }
@@ -2226,6 +2229,14 @@ npx serve -l 8000 .</pre>
       <p id="primaryWhy" class="why"></p>
       <p id="primaryNote" class="small"></p>
       <p class="small" id="shortTerms">Stores a sealed copy on cloadm.dev that only people with the link can open; the server can't read it. Links don't expire; a link reported for abuse can be removed.</p>
+      <!-- program mode: where it is from, and whether it opens as a type-in (js/typein.js; the program link's version 2), what
+           the next tap makes, as the moment's picture switch below is (after Copy: heading, card and Copy stay in a short
+           landscape screen's first view) -->
+      <div class="col" id="programTypeInSet" hidden>
+        <div class="linkrow"><label for="programSource">Where it's from (optional)</label><input id="programSource" maxlength="80" placeholder="Dragon User, June 1983, p. 34" autocomplete="off" spellcheck="false"></div>
+        <p id="programSourceWhy" class="why"></p>
+        <label class="switch"><input type="checkbox" id="programTypeIn"> Open it as a type-in (typed in line by line)</label>
+      </div>
       <!-- the picture switch before the link a tap makes: what the screen shows and the tab order are the same order -->
       <label class="switch" id="previewSwitch"><input type="checkbox" id="sharePreview" role="switch" checked> Show a preview picture (public)</label>
       <div id="shortMade" hidden>
@@ -2343,6 +2354,7 @@ npx serve -l 8000 .</pre>
           <div id="arrivalRoms" hidden><p id="arrivalNeed"></p>
             <div class="bar"><button id="btnArrivalRoms" type="button" class="primary">Add ROMs</button><button id="btnArrivalCopy" type="button">Copy the listing</button></div></div>
           <div class="bar" id="arrivalSource" hidden><button id="btnSourceRun" type="button" class="primary">Run</button><button id="btnSourceShow" type="button">Show source</button></div>
+          <div class="bar" id="arrivalTypeIn" hidden><button id="btnTypeInPlay" type="button" class="primary">Type it in</button><button id="btnTypeInSkip" type="button">Skip to the end</button></div>
           <div class="bar" id="arrivalPostcard" hidden><button id="btnPostcardReplay" type="button" class="primary">Replay</button><button id="btnPostcardSkip" type="button">Skip to the end</button></div>
           <!-- a program file (js/file-share.js): Add ROMs… while it waits for them; Start from the beginning; the files for a real machine -->
           <div class="bar" id="arrivalFileRoms" hidden><button id="btnFileRoms" type="button" class="primary">Add ROMs…</button></div>
@@ -3076,6 +3088,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/media/snapshot.js">
 <link rel="modulepreload" href="js/config.js">
 <link rel="modulepreload" href="js/postcard.js">
+<link rel="modulepreload" href="js/typein-share.js">
 <link rel="modulepreload" href="js/media/romrefs.js">
 <link rel="modulepreload" href="js/source-share.js">
 <link rel="modulepreload" href="js/media/dos.js">
