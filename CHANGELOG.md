@@ -132,6 +132,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   conversation in both views" and the firmware line, and the side column is one settings card that also says what is
   sent to Anthropic.
 
+#### Fixed
+
+- **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
+  previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and
+  BASIC ignored it), and a space typed that way was sometimes lost too. In translated mode a typed character (a
+  letter, digit, symbol, Space, Enter or Clear) that rolls in from the one before now reaches the machine alone, a
+  frame after the earlier key comes up, even when you let the earlier key go well after pressing the next (up to 12
+  frames: about 240 ms on a Dragon, 200 ms on a CoCo; "typing" lost its N with a shorter wait, and RUN lost its
+  Enter). A key you keep held for longer than that, as in a game, still goes down together with the next one, so a
+  game that chords two letter keys, or a letter and Space, in the default keyboard mode waits up to those 12 frames
+  before both are down. The arrows (an arrow held with Space fires at once), Break, Shift, the keyboard joystick and
+  positional mode stay instant. (`js/machines/keyqueue.js`, `js/host/input.js`; `tests/keyboard-rollover.test.js`,
+  browser-check group `keyboardRollover`)
+
 ### 0.4.2
 
 #### Added

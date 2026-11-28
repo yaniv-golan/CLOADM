@@ -1,0 +1,11 @@
+{
+  "about": "A person typing CLOAD fast on a Dragon 32 with its BASIC ROM, Shift held for the capitals: the host's key events, by emulated frame (relative to the Shift press) and KeyboardEvent.code, from a user's DevTools key log of 2026-11-28 (frames and codes only). D went down one frame before A came up, and BASIC never took the D.",
+  "events": [
+    [0, "ShiftLeft", "down"],
+    [10, "KeyC", "down"], [15, "KeyC", "up"],
+    [21, "KeyL", "down"], [25, "KeyL", "up"],
+    [31, "KeyO", "down"], [36, "KeyO", "up"],
+    [43, "KeyA", "down"], [48, "KeyD", "down"], [49, "KeyA", "up"], [53, "KeyD", "up"],
+    [140, "ShiftLeft", "up"]
+  ]
+}

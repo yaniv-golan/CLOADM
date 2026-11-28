@@ -338,6 +338,15 @@ loading on click. On a phone the actions sit in a bar along the bottom edge.
 `Esc` = BREAK, `Home` = CLEAR, `Backspace`/arrows = arrow keys, `Enter` = ENTER. Symbols type what your keyboard
 says (translated mode): `:` is `:` and `*` is `*`, whichever of them needs Shift on your keyboard or the machine's.
 
+Typing fast is safe: each key is held long enough for the machine to read it, and in translated mode a key you press
+before letting go of the previous one (a letter, digit, symbol, Space, Enter or Clear) reaches the machine on its own,
+a moment after the earlier key comes up, since the machines' BASIC can ignore a key pressed while another is down.
+That wait lasts up to 12 frames (about 240 ms on a Dragon, 200 ms on a CoCo), enough for a fast typist who lets keys
+go late. A key you keep held longer than that still goes down together with the next one, so a game that chords two
+letter keys, or a letter and Space, in this mode gets up to those 12 frames of delay on the second key. The arrows (an
+arrow held with Space fires at once), Break, Shift and the keyboard joystick are never delayed; positional mode passes
+every overlap through as it is, so it suits such a game.
+
 On a Mac keyboard without `Home` or forward `Delete`, CLEAR is `Fn`+`←` (Home) or `Fn`+`Delete`. `Option` and `Cmd`
 stay with the Mac (on the CoCo 3, `Option` alone is ALT).
 

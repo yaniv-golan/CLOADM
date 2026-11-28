@@ -150,6 +150,7 @@ for (const [id, layout] of [['dragon64', 'dragon'], ['coco', 'coco'], ['coco3', 
   check('keyboard joystick: releasing centres the left joystick', m.joy[1][1] === 32, `y=${m.joy[1][1]}`);
   input.keydown({ key: ' ', code: 'Space' });
   check('keyboard joystick: Space fires the left joystick', m.fire[1] === true && m.fire[0] === false);
+  check('keyboard joystick: Space does not also type SPACE', !held(q).includes('SPACE'), held(q).join('+'));
   input.keyup({ key: ' ', code: 'Space' });
   check('keyboard joystick: releasing Space drops fire', m.fire[1] === false);
   input.keydown({ key: '8', code: 'Numpad8' });         // numpad drives the right joystick

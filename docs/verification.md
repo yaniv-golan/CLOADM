@@ -860,6 +860,23 @@ what it decodes to the screen, so the characters typed through US-layout key eve
 holds it), Claude's typing and pasted text are read back from video RAM on the Dragon 64, Dragon 200-E, CoCo,
 CoCo 3 (6809 and 6309), MC-10 and Alice.
 
+Rolled typing (`tests/keyboard-rollover.test.js`, the roll checks in `tests/keyqueue.test.js`, browser-check group
+`keyboardRollover`) has no MAME or ROM oracle: the failure was a Dragon 32's BASIC ignoring a key pressed while another
+was down, and the ROM cannot be used. The fixture is the user's key log (`tests/fixtures/keyboard/cload-roll.json`:
+frames and key codes, CLOAD with Shift held, D down one frame before A came up). The stand-in is the key-echo
+firmware's STRICT scan, our own model of such a routine (it ignores a new key while another key, SHIFT aside, is down);
+with the KeyQueue's roll window off it loses the D exactly as the user's Dragon did, with the window on it shows
+every letter, and a key held past the window still chords. SPACE rolls too (the same user's Dragon later lost a rolled
+SPACE): "A B" with SPACE rolled in from A and B from SPACE shows all three on the strict scan, and none after the A
+with the window off, while an arrow held with SPACE still goes down together at once. The window is 12 frames: with
+4, the user's Dragon lost the N of "typing", whose I was let go long after the N was pressed. Twelve is the smallest
+window that keeps a roll apart when the earlier key is let go up to 200 ms after the next press at 60 Hz (at 50 Hz, 12
+frames are 240 ms); the tests type "typing" and "this is a test of fast typing" with keys let go 100-200 ms after the
+next press, fail with a 4-frame window, and on the CoCo fail with 11 frames (an I let go exactly 200 ms after the N).
+ENTER and CLEAR roll as well: "RUN" with ENTER pressed while the N is still down keeps the ENTER on the strict scan
+(Dragon 32 and CoCo) and loses it with the window off; the arrows and BREAK never roll. That
+the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
+
 | What | Source | Checked by |
 |---|---|---|
 | Dragon keyboard matrix | MAME 0.264 `src/mame/trs/dragon.cpp`, `INPUT_PORTS_START( dragon_keyboard )` (ports `row0`-`row6`, bits PB0-PB7) | `tests/input.test.js` positional map: every one of the 55 physical keys reaches the matrix position whose legend it names |

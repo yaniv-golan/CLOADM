@@ -11256,6 +11256,139 @@ async function keyboardSymbolsChecks(browser, base, check) {
   }
 }
 
+// Typing fast rolls one key into the next (js/machines/keyqueue.js `roll`): the user's Dragon 32, with its BASIC
+// ROM, lost the D of CLOAD typed with Shift held when D went down before A came up. No ROM here: the STRICT key-echo
+// firmware (tools/keyecho/gen-keyecho.js), our own model of a routine that ignores a key pressed while another is
+// down, stands in for it. Real key events (Playwright's keyboard), Shift held for the capitals, on the Dragon 32
+// and 64: CLOAD with each next key 20, 40, 60 and 80 ms after the last and the last let go 15 ms after it, and the
+// user's own timing (tests/fixtures/keyboard/cload-roll.json, 20 ms a frame), must put CLOAD (SHIFTed: inverse) on
+// the screen, and so must "A B" with SPACE rolled in from A and B from SPACE. An arrow held with SPACE (a game moving
+// and firing) goes down together at once, "typing" with the I let go 150 ms after the N is pressed keeps its N (the
+// 12-frame window), and a held letter stays a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with
+// both down (the plain key-echo shows AD).
+async function keyboardRolloverChecks(browser, base, check) {
+  const Emu = require('../tests/load')();
+  const { keyechoBinary, expectedCodes } = require('./keyecho/gen-keyecho.js');
+  const ROLL = JSON.parse(fs.readFileSync(path.join(__dirname, '../tests/fixtures/keyboard/cload-roll.json'), 'utf8')).events;
+  const show = (codes) => codes.map((v) => { const c = v & 0x3F, t = String.fromCharCode(c < 32 ? c + 64 : c); return v === 0x60 ? '.' : v & 0x40 ? t : `[${t}]`; }).join('');
+  for (const id of ['dragon32', 'dragon64']) {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=${id}`);
+    await ready(page);
+    await waitFor(page, () => window.emu && window.emu.started);
+    await page.evaluate(() => window.emu.session.endWelcome(window.emu.session.shownMachine));
+    const load = async (strict) => {
+      await page.evaluate((bin) => window.emu.session.load('keyecho.bin', new Uint8Array(bin), { remember: false }), [...keyechoBinary(Emu, id, { strict })]);
+      await waitFor(page, () => { const m = window.emu.machine, a = m.profile.textScreen || 0x400; return m.ram[a] === 0x60 && m.ram[a + 1] === 0x60; });
+      await page.focus('#screen');
+    };
+    const screen = (n) => page.evaluate((n) => { const m = window.emu.machine, a = m.profile.textScreen || 0x400; return [...m.ram.slice(a, a + n)]; }, n);
+    const settle = async (n) => { await waitFor(page, () => window.emu.session.keys.pending === 0); await waitFor(page, (n) => { const m = window.emu.machine; return m.ram[(m.profile.textScreen || 0x400) + n - 1] !== 0x60; }, n).catch(() => {}); await page.waitForTimeout(150); };
+    const want = expectedCodes('CLOAD');
+    // CLOAD with Shift held: each next key `gap` ms after the last goes down, the last let go 15 ms after it
+    for (const gap of [20, 40, 60, 80]) {
+      await load(true);
+      await page.keyboard.down('Shift');
+      const keys = ['KeyC', 'KeyL', 'KeyO', 'KeyA', 'KeyD'];
+      await page.keyboard.down(keys[0]);
+      for (let i = 1; i < keys.length; i++) { await page.waitForTimeout(gap); await page.keyboard.down(keys[i]); await page.waitForTimeout(15); await page.keyboard.up(keys[i - 1]); }
+      await page.waitForTimeout(60);
+      await page.keyboard.up(keys[keys.length - 1]);
+      await page.keyboard.up('Shift');
+      await settle(want.length);
+      const got = await screen(want.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): CLOAD typed with Shift held, each key rolled into the next ${gap} ms apart, shows every letter`,
+        got.join() === [...want, 0x60].join(), show(got));
+    }
+    // the user's timing, a frame at a time (20 ms)
+    {
+      await load(true);
+      let t = 0;
+      for (const [f, code, what] of ROLL) {
+        const due = f * 20;
+        if (due > t) { await page.waitForTimeout(due - t); t = due; }
+        const key = code === 'ShiftLeft' ? 'Shift' : code;
+        if (what === 'down') await page.keyboard.down(key); else await page.keyboard.up(key);
+      }
+      await settle(want.length);
+      const got = await screen(want.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): the user's rolled CLOAD (their key log's timing) shows every letter`, got.join() === [...want, 0x60].join(), show(got));
+      if (shotDir && id === 'dragon32') await page.screenshot({ path: path.join(shotDir, 'keyboard-rollover-dragon32.png') });
+    }
+    // "A B" typed fast: SPACE pressed 15 ms before A is let go, B 15 ms before SPACE is; strict key-echo shows all three
+    {
+      await load(true);
+      await page.keyboard.down('KeyA'); await page.waitForTimeout(60);
+      await page.keyboard.down('Space'); await page.waitForTimeout(15); await page.keyboard.up('KeyA'); await page.waitForTimeout(60);
+      await page.keyboard.down('KeyB'); await page.waitForTimeout(15); await page.keyboard.up('Space'); await page.waitForTimeout(60);
+      await page.keyboard.up('KeyB');
+      const ab = expectedCodes('a b');
+      await settle(ab.length);
+      const got = await screen(ab.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): "A B" typed with SPACE rolled in from A and B from SPACE shows all three`, got.join() === [...ab, 0x60].join(), show(got));
+    }
+    // an arrow held and SPACE pressed (a game moving and firing): SPACE goes down while the arrow is held, without waiting
+    {
+      await load(false);
+      await page.evaluate(() => {
+        const m = window.emu.machine, o = m.setKey.bind(m);
+        window.__fire = { both: 0, frames: null, down: new Set(), at: {} };
+        m.setKey = (k, d) => { const f = window.__fire; if (d) { f.down.add(k); f.at[k] = m.frameCount; } else f.down.delete(k); if (f.down.has('UP') && f.down.has('SPACE')) f.both++; o(k, d); };
+      });
+      await page.keyboard.down('ArrowUp'); await page.waitForTimeout(100);
+      const pressed = await page.evaluate(() => window.emu.machine.frameCount);
+      await page.keyboard.down('Space'); await page.waitForTimeout(200);
+      await page.keyboard.up('Space'); await page.keyboard.up('ArrowUp');
+      await waitFor(page, () => window.emu.session.keys.pending === 0);
+      const f = await page.evaluate(() => ({ both: window.__fire.both, space: window.__fire.at.SPACE }));
+      check(`keyboard rollover (${id}): an arrow held and SPACE pressed go down together, SPACE within 2 frames of its press (not held back)`,
+        f.both > 0 && f.space - pressed <= 2, `both down: ${f.both}; SPACE in ${f.space - pressed} frames`);
+    }
+    // long dwell: "typing" with the I let go 150 ms after the N goes down (the 4-frame window lost that N on a user's
+    // Dragon 32); strict key-echo shows every letter
+    {
+      await load(true);
+      const word = ['KeyT', 'KeyY', 'KeyP', 'KeyI', 'KeyN', 'KeyG'];
+      await page.keyboard.down(word[0]);
+      for (let i = 1; i < word.length; i++) {
+        await page.waitForTimeout(90); await page.keyboard.down(word[i]);
+        await page.waitForTimeout(word[i] === 'KeyN' ? 150 : 20); await page.keyboard.up(word[i - 1]);
+      }
+      await page.waitForTimeout(90); await page.keyboard.up(word[word.length - 1]);
+      const t = expectedCodes('typing');
+      await settle(t.length);
+      const got = await screen(t.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): "typing" with the I let go 150 ms after the N is pressed shows every letter`, got.join() === [...t, 0x60].join(), show(got));
+    }
+    // a held letter is a chord: A held 600 ms, D pressed 100 ms in; after the 12-frame window both are down together
+    {
+      await load(false);
+      await page.evaluate(() => {
+        const m = window.emu.machine, o = m.setKey.bind(m);
+        window.__rollBoth = 0; window.__rollDown = new Set();
+        m.setKey = (k, d) => { if (d) window.__rollDown.add(k); else window.__rollDown.delete(k); if (window.__rollDown.has('A') && window.__rollDown.has('D')) window.__rollBoth++; o(k, d); };
+      });
+      await page.keyboard.down('KeyA');
+      await page.waitForTimeout(100);
+      await page.keyboard.down('KeyD');
+      await page.waitForTimeout(500);
+      await page.keyboard.up('KeyA');
+      await page.waitForTimeout(100);
+      await page.keyboard.up('KeyD');
+      const ad = expectedCodes('ad');
+      await settle(ad.length);
+      const got = await screen(ad.length + 1), both = await page.evaluate(() => window.__rollBoth);
+      check(`keyboard rollover (${id}, plain key-echo): a letter held 600 ms with another pressed is a chord (both down together) and shows AD`,
+        both > 0 && got.join() === [...ad, 0x60].join(), `${show(got)}; both down: ${both}`);
+    }
+    check(`keyboard rollover (${id}): no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+}
+
 async function touchJoystickChecks(browser, base, check) {
   // the panel's geometry and mode, as the page sees it
   const state = (page) => page.evaluate(() => {
@@ -28104,6 +28237,7 @@ const GROUPS = (base, site) => [
   ['inputScreen', (b) => inputScreenChecks(b, base, check)],
   ['touchJoystick', (b) => touchJoystickChecks(b, base, check)],
   ['keyboardSymbols', (b) => keyboardSymbolsChecks(b, base, check)],
+  ['keyboardRollover', (b) => keyboardRolloverChecks(b, base, check)],
   ['focus', (b) => focusChecks(b, base, check)],
   ['menuFocus', (b) => menuFocusChecks(b, base, check)],
   ['uiQa', (b) => uiQaChecks(b, base, check)],
