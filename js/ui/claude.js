@@ -57,6 +57,24 @@ export function drawAccept(button, paused, plain, resumeLabel) {
 // the click on a card's accept button: yes, and Resume too only if the button read "… and resume" (drawAccept)
 export const acceptClick = (session, button, opts = {}) => session.consent.answer(true, { ...opts, resume: button.dataset.resume === '1' });
 
+// What Claude sees (the side panel's card before the first message), What's shared (its settings fold, and the full
+// screen's card): one text, its two paragraphs. suggest: Suggest questions with Claude is on, so an empty chat sends
+// the screen's text too
+export function sharedText(machine, suggest) {
+  return [
+    `Claude reads only this emulated ${machine}, never your computer. ${suggest ? 'Nothing is sent until you send a message, except the screen\'s text when you open an empty chat, for suggested questions.' : 'Nothing is sent until you send a message.'}`,
+    'Then your message, the machine\'s facts and the chat so far go to Anthropic with your API key, and Claude can read the screen and any memory, ROM areas included, without asking. Anything that changes the machine asks you first.',
+  ];
+}
+// the line under the message box once the chat has begun, and in the full screen's card, with its What's shared
+export const SENT_TEXT = 'Sent to Anthropic with your key.';
+// draw sharedText into a box of paragraphs (only when it changed)
+export function drawShared(box, machine, suggest) {
+  const t = sharedText(machine, suggest);
+  if ([...box.children].map((p) => p.textContent).join('\n') === t.join('\n')) return;
+  box.replaceChildren(...t.map((x) => { const p = document.createElement('p'); p.textContent = x; return p; }));
+}
+
 // what load_basic's card says about the load it asks for (Session.consent.pending.load)
 export function loadCardText(load) {
   const span = load.lines === 1 ? `line ${load.first}` : `lines ${load.first} to ${load.last}`;
@@ -344,6 +362,13 @@ export function setupClaude(page) {
   let editingKey = false;
   $('btnClaudeKeyChange').onclick = () => { editingKey = true; render(); $('claudeKeyInput').focus(); };
   $('btnClaudeKeyForget').onclick = () => { forgetKey(); $('claudeKeyInput').value = ''; render(); };
+  // What's shared, under the card's "Sent to Anthropic with your key."
+  $('btnClaudeShared').onclick = () => {
+    const on = $('claudeShared').hidden;
+    $('claudeShared').hidden = !on;
+    $('btnClaudeShared').setAttribute('aria-expanded', String(on));
+    if (on) $('claudeShared').focus();
+  };
 
   // ---------------- the BASIC session (full screen) ----------------
   $('chkClaudeTools').onchange = () => session.consent.setAllowed($('chkClaudeTools').checked);
@@ -442,9 +467,12 @@ export function setupClaude(page) {
     const loading = !!(pend && pend.kind === 'load');      // load_basic's own card, on every call
     const asking = !!pend && !loading;                     // the consent question
     $('claudeSession').classList.toggle('asking', !!pend);
+    // (the card's question only while it asks; otherwise the switch's help says what it allows)
     $('claudeConsentText').textContent = asking
-      ? 'Claude wants to type into your BASIC session. With permission it can type, POKE, run and press BREAK. You can watch it in the corner of the screen, Stop it, and restore everything: a restore point is made first.'
-      : `Claude can read this ${modelName()}'s screen text and memory at any time, nothing outside the emulator. Typing, POKEs and running need your permission; loading a BASIC program asks every time (with the switch on, its card offers Don\'t ask again this session).`;
+      ? 'Claude wants to type into your BASIC session. With permission it can type, POKE, run and press BREAK. You can watch it in the corner of the screen, Stop it, and restore everything: a restore point is made first.' : '';
+    $('claudeConsentText').hidden = !asking;
+    // What's shared: the side panel's text, folded under the card's line
+    drawShared($('claudeShared'), modelName(), session.claudeSuggest);
     $('claudeConsentAsk').hidden = !asking;
     $('claudeLoad').hidden = !loading;
     if (loading) $('claudeLoadText').textContent = loadCardText(pend.load);
@@ -478,9 +506,7 @@ export function setupClaude(page) {
     restoreLine($('claudeRestore'), { points, busy: !!(chat && chat.busy), restore, id: 'claude' });
     $('claudeRestore').hidden = !points.length && !last;
     const basic = session.chatMachines && session.chatMachines.basic;
-    $('claudeSpec').textContent = basic ? `${basic.profile.name} · chat firmware, no ROM needed` : '';
-    $('claudeBasicNote').textContent = basic && !basic.hasRom
-      ? 'No BASIC ROMs added, so BASIC programs won\'t run here. Claude can still read and change the machine\'s memory.' : '';
+    $('claudeBasicNote').textContent = basic && !basic.hasRom ? 'No BASIC ROMs added, so BASIC programs won\'t run here.' : '';
     // the swap and the picture-in-picture
     const peeking = session.chatView === 'basic';
     $('claudePip').hidden = !full || !state.pip;
