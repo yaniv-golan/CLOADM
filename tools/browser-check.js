@@ -8309,27 +8309,42 @@ async function tapePanelChecks(browser, base, check) {
         data.text === 'SCORES is a data file, which a program reads (OPEN "I",#-1).' && data.action === null, JSON.stringify(data));
       await waitFor(page, () => !document.getElementById('tapePanel').hidden);
       check("tape, BASIC running: the deck's line about BASIC's own S and F is shown", await page.isVisible('#tapeBasicNote') && /BASIC's own S and F/.test(await page.textContent('#tapeBasicNote')));
-      // the machine-code tape through the deck's own insert button (the slot's deck), fast loading on
-      await page.evaluate(() => { const c = document.getElementById('chkFastCas'); if (!c.checked) c.click();
-        const s = window.emu.session, load = s.load; window.__loads = [];
-        s.load = function (name, bytes, opts) { window.__loads.push({ name, n: bytes.length, crc: [...bytes].reduce((a, v) => (a * 31 + v) >>> 0, 7) }); return load.call(this, name, bytes, opts); }; });
+      // the machine-code tape through the deck's own insert button (the slot's deck). Load is Open…'s loader: with fast
+      // tape loading off (the default) Open… restarts and loads through BASIC (types CLOADM, then EXEC), and so must Load
+      // (Skip the tape, a different path, fast-loads instead); then, fast loading on, Load runs the program
+      await page.evaluate(() => { const s = window.emu.session, load = s.load; window.__loads = [];
+        s.load = function (name, bytes, opts) { window.__loads.push({ name, crc: [...bytes].reduce((a, v) => (a * 31 + v) >>> 0, 7) }); return load.call(this, name, bytes, opts); }; });
+      const tapeCrc = [...fs.readFileSync(path.join(small, 'nobasic.cas'))].reduce((a, v) => (a * 31 + v) >>> 0, 7);
       const deckButton = await page.evaluate(() => ['btnTape', 'btnTapeName'].find((id) => document.getElementById(id).checkVisibility()));
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(`#${deckButton}`)]);
-      await chooser.setFiles(path.join(small, 'nobasic.cas'));
-      await waitFor(page, () => /NOBASIC is a machine-code tape/.test(document.getElementById('toast').textContent));
-      const toast = await toastOf(page);
+      const deckInsert = async () => {
+        await page.evaluate(() => { document.getElementById('toastText').textContent = ''; window.__loads.length = 0; });
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(`#${deckButton}`)]);
+        await chooser.setFiles(path.join(small, 'nobasic.cas'));
+        await waitFor(page, () => /NOBASIC is a machine-code tape/.test(document.getElementById('toast').textContent));
+        return toastOf(page);
+      };
+      const toast = await deckInsert();
       check(`tape, BASIC running: the deck's insert button (#${deckButton}) gives "NOBASIC is a machine-code tape: type CLOADM, or press [Load]."`,
         toast.text === 'NOBASIC is a machine-code tape: type CLOADM, or press Load.' && toast.action === 'Load' && toast.visible && !toast.error, JSON.stringify(toast));
       if (shotDir) await page.screenshot({ path: path.join(shotDir, 'tape-deck-load-toast.png') });
-      check('tape, BASIC running: the program is only in the deck before Load (nothing loaded, nothing run)',
-        await page.evaluate(() => window.emu.machine.read(0x3100) !== 0x42 && window.__loads.length === 0));
+      check('tape, BASIC running: the tape is only in the deck before Load (nothing loaded)', await page.evaluate(() => window.__loads.length === 0));
+      await page.click('#toastText button.inline');
+      await waitFor(page, () => window.__loads.length === 1 && /loading via BASIC|loaded/.test(document.getElementById('toastText').textContent));
+      const viaLoad = await page.evaluate(() => ({ loads: window.__loads.slice(), toast: document.getElementById('toastText').textContent.trim() }));
+      await page.evaluate(() => { document.getElementById('toastText').textContent = ''; window.__loads.length = 0; });
+      await page.setInputFiles('#fileProgram', path.join(small, 'nobasic.cas'));
+      await waitFor(page, () => window.__loads.length === 1 && /loading via BASIC|loaded/.test(document.getElementById('toastText').textContent));
+      const viaOpen = await page.evaluate(() => ({ loads: window.__loads.slice(), toast: document.getElementById('toastText').textContent.trim() }));
+      check('tape, BASIC running (fast tape loading off): Load does what Open… does with the same file: one session.load of its name and bytes, "Restarted for a clean load … loading via BASIC"',
+        viaLoad.loads.length === 1 && viaLoad.loads[0].name === 'nobasic.cas' && viaLoad.loads[0].crc === tapeCrc && /^Restarted for a clean load\. nobasic\.cas: tape inserted \[NOBASIC \(BINARY\)\] – loading via BASIC/.test(viaLoad.toast)
+          && JSON.stringify(viaLoad) === JSON.stringify(viaOpen), JSON.stringify({ viaLoad, viaOpen }));
+      await page.evaluate(() => { const c = document.getElementById('chkFastCas'); if (!c.checked) c.click(); });
+      await deckInsert();
       await page.click('#toastText button.inline');
       const ran = await waitFor(page, () => window.emu.machine.read(0x3100) === 0x42 && window.emu.machine.cpu.pc >= 0x3005 && window.emu.machine.cpu.pc <= 0x3006, null, 15000);
       const after = await page.evaluate(() => ({ loads: window.__loads, toast: document.getElementById('toastText').textContent }));
-      const tapeCrc = [...fs.readFileSync(path.join(small, 'nobasic.cas'))].reduce((a, v) => (a * 31 + v) >>> 0, 7);
-      check('tape, BASIC running: Load runs the program, through Open…\'s loader: one session.load of the tape\'s own name and bytes, and its "loaded and started" toast',
-        ran && after.loads.length === 1 && after.loads[0].name === 'nobasic.cas' && after.loads[0].crc === tapeCrc
-          && /^nobasic\.cas loaded \(\$3000.\$3006\) and started at \$3000\./.test(after.toast), JSON.stringify(after));
+      check('tape, BASIC running (fast tape loading on): Load runs the program, Open…\'s "loaded and started" toast',
+        ran && after.loads.length === 1 && after.loads[0].crc === tapeCrc && /^nobasic\.cas loaded \(\$3000.\$3006\) and started at \$3000\./.test(after.toast), JSON.stringify(after));
       if (shotDir) await page.screenshot({ path: path.join(shotDir, 'tape-deck-load-ran.png') });
       check('tape, BASIC running: no page errors', !errors.length, errors.join('; '));
       await closeCtx(ctx);
