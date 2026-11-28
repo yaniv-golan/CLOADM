@@ -39,15 +39,15 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
 {
   const s = await session();
   check('coco offers the Speech/Sound Pak', s.offersSsc === true);
-  for (const id of ['coco2b', 'coco3', 'dragon64']) {
+  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon32', 'dragon200', 'tanodr64']) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
   }
-  // a sample of the models that must refuse: the other Dragons (the 32 here, and also the 200-E, Tano 64, 64 Plus
-  // and Alpha), the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the same
-  // `ssc` option check). The Dragon 64's `--ssc` run is what makes the 64 different from them here.
-  for (const [id, name] of [['dragon32', 'Dragon 32'], ['dragon200', 'Dragon 200'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
+  // a sample of the models that must refuse: the Dragons whose Pak has not been through the lockstep (the 200-E,
+  // 64 Plus and Alpha), the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the
+  // same `ssc` option check). The Dragon 64's, 32's, 200's and Tano's `--ssc` runs are what make them different.
+  for (const [id, name] of [['dragon200e', 'Dragon 200-E'], ['d64plus', 'Dragon 64 Plus'], ['dgnalpha', 'Dragon Professional (Alpha)'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${name}: offersSsc is false`, t.offersSsc === false);

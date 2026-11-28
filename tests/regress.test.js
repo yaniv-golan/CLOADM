@@ -357,6 +357,12 @@ cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
 // would move this hash even if the out-of-firmware count somehow stayed 37.
 // One entry per model the page offers the Pak on, for the same reason the int3 case has one each. Each is backed
 // by its own `run.js <profile> --ssc` identical to HALT on MAME 0.264 (README verification table).
+//
+// The Dragon 32, Dragon 200 and Tano Dragon 64 are offered the Pak on the strength of this masked run alone
+// (`run.js <profile> --ssc`: identical in every register and cycle count, HALT reached at instruction 195,913 on
+// each, measured on MAME 0.264). Their interrupt case (`compare.js <profile>`) has NOT been run here, so no
+// `trace <p> ssc int3` key exists for them and none is claimed; the four Dragons share the SAM machine's cartridge
+// decode, which is why the same firmware reaches HALT at the same instruction on all of them.
 function sscMaskedHash(profileId = 'coco') {
   const t = require('../tools/mame-diff/ssc/spec.js').trace(profileId, 'masked');
   const m = t.machine();
@@ -373,7 +379,7 @@ function sscMaskedHash(profileId = 'coco') {
   m.cpu.trace = null;
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted };
 }
-for (const id of ['coco', 'coco2b', 'coco3', 'dragon64']) cases.push([`trace ${id} ssc masked`, () => sscMaskedHash(id)]);
+for (const id of ['coco', 'coco2b', 'coco3', 'dragon64', 'dragon32', 'dragon200', 'tanodr64']) cases.push([`trace ${id} ssc masked`, () => sscMaskedHash(id)]);
 // cassette: our writer and reader firmware, compared with MAME by outcome (tools/mame-diff/tape/run-tape.js:
 // MAME's recording of the writer, and MAME reading our files with the reader). The 6809 pair
 // (tape/csave.asm, cload.asm) on the Dragon, CoCo and CoCo 3; the 6803 pair (csave6803.asm, cload6803.asm) on

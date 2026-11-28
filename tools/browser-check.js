@@ -1069,16 +1069,18 @@ async function sscBoardChecks(browser, base, check) {
   });
   check('Speech/Sound Pak: offered on the Dragon 64 (its board-menu option is shown)',
     onDragon.hidden === false && onDragon.offers === true && onDragon.port === true, JSON.stringify(onDragon));
-  // ...but a machine the Pak is NOT verified on still refuses it, so the offer is per model and not per family
-  await page.evaluate(() => window.emu.session.switchMachine('dragon32'));
-  await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'dragon32', null, { timeout: 15000 });
-  const dragon32 = await page.evaluate(() => {
+  // ...but a machine the Pak is NOT verified on still refuses it, so the offer is per model and not per family.
+  // The Dragon 200-E shares the 64's SAM cartridge decode but its own Pak lockstep has not been run, so it is the
+  // refusal sample here (the Dragon 32, formerly, now offers the Pak like the 64).
+  await page.evaluate(() => window.emu.session.switchMachine('dragon200e'));
+  await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'dragon200e', null, { timeout: 15000 });
+  const unverified = await page.evaluate(() => {
     const o = document.querySelector('#selCartBoard option[value="ssc"]');
     let msg = null; try { window.emu.session.insertSsc(); } catch (e) { msg = e.message; }
     return { hidden: o && o.hidden, msg };
   });
-  check('Speech/Sound Pak: not offered on a Dragon 32, and the Session refuses it with a clear message',
-    dragon32.hidden === true && /can't take the Speech\/Sound Pak/.test(dragon32.msg), JSON.stringify(dragon32));
+  check('Speech/Sound Pak: not offered on a Dragon 200-E, and the Session refuses it with a clear message',
+    unverified.hidden === true && /can't take the Speech\/Sound Pak/.test(unverified.msg), JSON.stringify(unverified));
   // back to the 64: it goes in with the same PIC ROM and the card's AY takes the tone firmware's programming, so
   // the Pak inserts and its PIC runs on this machine too (the offer itself rests on the `--ssc` lockstep and
   // `compare.js` runs, not on this case: the same firmware programs the AY on any model forced to take it).
