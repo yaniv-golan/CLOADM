@@ -28,8 +28,8 @@ check('docs/claude.md: the Consent paragraph says the ROM areas Claude peeks at 
   /ROM areas Claude peeks at or disassembles are sent too/.test(read('docs/claude.md')));
 check('docs/claude.md: the tools paragraph says peek and disassemble read ROM areas and that it is sent to Anthropic',
   /Both read whatever the machine has mapped at the address, ROM areas included, and what they return is sent to Anthropic as part of your conversation/.test(read('docs/claude.md')));
-check('the Ask Claude panel footer names the machine memory with the ROM areas',
-  /id="askSendNote">Your messages and what Claude reads from the machine's memory \(ROM areas included\) go to Anthropic with your key\./.test(read('play/index.html')));
+check('the Ask Claude panel\'s What Claude sees / What\'s shared names any memory with the ROM areas, going to Anthropic',
+  /Claude can read the screen and any memory, ROM areas included, without asking/.test(read('js/ui/claude.js')) && /go to Anthropic with your API key/.test(read('js/ui/claude.js')));
 check('the Help page answers "Do my ROMs ever leave my browser?"', /Do my ROMs ever leave my browser\?/.test(read('help/index.html')));
 
 console.log(fail ? `${fail} FAILED` : 'all privacy copy checks passed');

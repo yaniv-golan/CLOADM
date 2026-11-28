@@ -24,8 +24,20 @@ const ROOT = path.join(__dirname, '..');
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log('ok   ', name, detail); };
 
-const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('cloadm-regress-cost-'));
-const before = leftovers().length;
+// The tool makes its work copy under os.tmpdir(), and the check at the end requires it to clean the copy up. Counting
+// that copy in the SHARED tmpdir was wrong: a concurrent run of this suite, or of the tool itself, leaves a
+// `cloadm-regress-cost-*` entry there for a moment and the check flipped red although this run had cleaned up after
+// itself (measured: planting a `cloadm-regress-cost-foreignRACE` directory while the tool ran gave "1 left").
+// So the child gets a tmpdir OF ITS OWN, and the check counts that directory alone. Chosen over counting our own
+// directory in the shared tmpdir by its name: the requirement here is "the tool left nothing behind", and a private
+// tmpdir makes that a statement about one empty directory rather than about a name no other process happens to hold -
+// it stays true whatever else is running, and whatever a future tool leaves under the same prefix.
+// ownTmp is made INSIDE a parent of its own, and the parent is what makes the next check evidence: the tool reports
+// where it worked (its `work` field), so a run that stopped honouring TMPDIR would report a directory outside
+// parentTmp, and an empty ownTmp would no longer pass quietly for the wrong reason.
+const parentTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-regress-cost-parent-'));
+const ownTmp = fs.mkdtempSync(path.join(parentTmp, 'cloadm-regress-cost-run-'));
+const leftovers = () => fs.readdirSync(ownTmp).filter((d) => d.startsWith('cloadm-regress-cost-'));
 
 // the cases are CHOSEN from tests/regress-hashes.json by their recorded workloads, SPREAD in cost: six
 // traces (9.4M instructions down to a few hundred) and six videos (2200 frames down to 80), so the fit has
@@ -44,7 +56,7 @@ const only = `/${chosen.map((n) => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 // run it touched least). One pass was what went red under load ("video slope -2.527"): a single slow run per case, on a
 // machine running other suites alongside, was all the fit had.
 const REPEAT = 2;
-const r = cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', only, '--repeat', String(REPEAT)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+const r = cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', only, '--repeat', String(REPEAT)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, TMPDIR: ownTmp } });
 const out = (r.stdout || '') + (r.stderr || '');
 check('a moved ROOT would crash it at once (this is the regression that happened)', r.status === 0 && !/ENOENT/.test(out),
   (out.split('\n').find((l) => /ENOENT|Error/.test(l)) || out.split('\n')[0] || '').slice(0, 160));
@@ -153,7 +165,33 @@ check('every fit reports its noise share (the measurement says how much to trust
 check('it names its noisy machine in its own words when the fit cannot be trusted (never a silent pass)',
   (tf.noise <= 0.5 && vf.noise <= 0.5) || /the machine looks noisy/.test(out), `trace ${tf.noise} video ${vf.noise}`);
 check(`it names how many cases it measured (every chosen one: ${chosen.length}), each the fastest of ${REPEAT} runs`, new RegExp(`^measuring ${chosen.length} cases, one process each, the fastest of ${REPEAT} interleaved runs\\.\\.\\.`).test(out), (out.split('\n')[0] || '').slice(0, 80));
-check('no copy is left in the temp directory', leftovers().length === before, `${leftovers().length - before} left`);
+// The temp directories are removed on every way out, a throw in any check included: they are this RUN's private
+// directories, and leaving them behind would be the very thing being tested for. ownTmp lives inside parentTmp,
+// so removing the parent removes both. Nothing defined inside this block is used after it.
+try {
+check('no copy is left in the temp directory', leftovers().length === 0, `${leftovers().length} left: ${leftovers().join(', ')}`);
+// An empty ownTmp is not evidence on its own: the run must have worked inside it. The tool reports the directory it
+// made its copy in ("work:"), so this is the tool's own answer rather than the parent's guess - a tool that stopped
+// honouring TMPDIR would report a directory outside parentTmp and the check above would pass for the wrong reason.
+{
+  const saidWork = (out.match(/^work: (.+)$/m) || [])[1] || '';
+  check('the run worked in this run\'s private tmpdir (an empty ownTmp is not evidence otherwise)',
+    saidWork.startsWith(parentTmp + path.sep), `work ${saidWork || '(none reported)'}; ownTmp under ${parentTmp}`);
+}
+// And the check itself must be able to fail: a copy planted in THIS RUN's tmpdir is what "left behind" looks like,
+// and the predicate has to see it. Judged by the same expression the check above uses, so this measures that the
+// expression is a real one rather than that the empty directory is empty. (Without it, a check that could never
+// go red - because the child got a private directory and nothing was ever counted - would pass just as quietly.)
+{
+  const planted = path.join(ownTmp, 'cloadm-regress-cost-planted');
+  fs.mkdirSync(planted);
+  try {
+    check('...and that check can fail: a copy planted in this run\'s tmpdir is counted',
+      leftovers().length === 1 && leftovers()[0] === 'cloadm-regress-cost-planted', leftovers().join(', '));
+  } finally {
+    fs.rmSync(planted, { recursive: true, force: true });
+  }
+}
 
 // F2's mutant, as a DELTA rather than an assertion about this file: the tool is run again from a copy in which the
 // workload numbers it fits against are gone (every recorded value dropped before the names are chosen), which is the
@@ -248,6 +286,10 @@ check('no copy is left in the temp directory', leftovers().length === before, `$
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
   }
+}
+
+} finally {
+  try { fs.rmSync(parentTmp, { recursive: true, force: true }); } catch (e) { /* best effort */ }
 }
 
 console.log(fail ? `\n${fail} FAILED` : '\nall measure-regress-cost checks passed');

@@ -55,6 +55,52 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   FIRE and on each D-pad direction change, on Android. (`js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
   `js/host/input.js`, `js/machines/cocopia.js` counts the joystick reads, `play/index.html`)
 
+- **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
+  slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
+  tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
+  **Record**; Rewind, Eject and Save .WAV are hidden, not disabled, until a tape is in. With a tape in it shows the tape's
+  name (and "File 2 of 3" on a tape of several files), what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
+  block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2"; no percentages or
+  addresses), a progress bar and **Load** (**Load again** once it is loaded and started), **Rewind**, **Eject**, **Save
+  .WAV** (with no tape, **Save last recording (.WAV)** once something was recorded); a read error is a row of its own
+  with **Rewind and try again**; recording with no tape says "Recording to a new tape". The deck's reels turn while the
+  tape moves, and stand still where the system asks for reduced motion. **Deck details** folds the block, counter and
+  motor, **Fast tape loading** (the Media tab's own setting, which replaces the "Real speed" switch) and **Tape sound**.
+  The tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card, its **Load a tape…** 48 px
+  tall. A tape put in with Insert only names its command from its first file: "ESCAPE is a machine-code tape: type
+  CLOADM, or press Load.", "HELLO is a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck
+  for the program that reads it."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press
+  Load.", a BASIC tape whose stored ROMs can still run it (the welcome menu on screen, or BASIC not at OK yet) "HELLO is
+  a BASIC tape: press Load to run it through BASIC.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
+  **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
+  **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
+  off and on first.", with the name on the tape; and before a load loses a BASIC program in memory, the page asks
+  (**Load anyway**, **Cancel**): "Loading ESCAPE switches the machine off and on, and the BASIC program in memory is
+  lost." through BASIC, or "Loading HELLO replaces the BASIC program in memory (12 lines)." for a BASIC tape loaded into
+  memory directly. Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
+  and **Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself"). The Media tab's "Load .CAS straight into
+  memory" is now "Load tapes into memory directly (skip BASIC's CLOAD)", with a hint. Recording says "Recording: type CSAVE
+  or CSAVEM, then press Stop and save.", or without BASIC that only a program that writes to tape fills it.
+  `Session.skipTape` is gone: Load is Open…'s loader (`Session.deckTapeFile`, `tapeOffer`, `tapeLoadLoses`, `tapeSays`).
+  (`js/session.js`, `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`,
+  `play/index.html`)
+
+- **Ask Claude is less cluttered, and Claude's replies are formatted.** The panel says what is sent in one place:
+  before your first message a card, "What Claude sees", says that Claude reads only the emulated machine, that
+  nothing is sent until you send a message, and that then your message, the machine's facts and the chat so far go
+  to Anthropic with your API key, with the screen and any memory (ROM areas included). After that a short line under
+  the message box says "Sent to Anthropic with your key." and **What's shared** shows the full text again. The
+  "Claude can read" bar, the two notes by the message box and the Ctrl K line are gone. The switch "Let Claude use
+  the emulator" and the API key's Change and Forget move behind a gear (**Chat settings**) at the top of the panel,
+  and **Full screen** is an icon button there. Claude's replies now show bold, italic, lists and code blocks instead
+  of the raw `**` and ``` marks, and look different from your messages (yours on the right in a bubble, Claude's
+  under a "Claude" label). Anything in a reply that looks like HTML or a link stays plain text. On a phone the sheet
+  grows when the first reply arrives, and held sideways the message box no longer runs off the bottom of the window.
+  In the full-screen chat the marks are taken out before the reply reaches the chat screen, and the chat screen now
+  keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
+  conversation in both views" and the firmware line, and the side column is one settings card that also says what is
+  sent to Anthropic.
+
 ### 0.4.2
 
 #### Added

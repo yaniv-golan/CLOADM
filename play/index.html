@@ -375,10 +375,35 @@
   #selCartBoard { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
   .deck { flex: none; width: 110px; height: 70px; display: flex; align-items: center; justify-content: center; gap: 22px; background: #1E1E1E;
     border: 1px solid var(--line-strong); border-radius: var(--r-10); padding: 0; }
-  /* the slot's deck is a still picture: the one deck that moves is the cassette panel's (#tapePanel) */
-  #btnTapeName { font-weight: 700; text-align: left; }
-  @media (pointer: coarse) { #btnTapeName { min-height: 44px; } }
+  /* the cassette card: its deck is a picture (aria-hidden) whose reels turn only while the tape really moves
+     (data-moving: js/ui/tape-panel.js), never at the end of the tape or with the motor on and nothing under the head */
   .reel { width: 30px; height: 30px; border-radius: 50%; border: 5px dotted #D8D8D8; }
+  @keyframes reel-spin { to { transform: rotate(360deg); } }
+  #tapeCard[data-moving] .reel { animation: reel-spin 1.2s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { #tapeCard .reel { animation: none !important; } }
+  #tapeCard h2.title { margin: 0; font-weight: 400; }
+  /* a label never wraps inside its button: where the card is too narrow for the picture beside the controls, the
+     controls go under it; the buttons wrap as whole buttons, the primary one (Load a tape…, Load again) first */
+  #tapeCard { flex-wrap: wrap; }
+  #tapeCard .inner { flex: 1 1 240px; }
+  #tapeCard button { white-space: nowrap; }
+  /* no tap highlight box on the touch panel (it stayed drawn over the Tape chip that opened the sheet) */
+  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow { -webkit-tap-highlight-color: transparent; }
+  #tapeCard button:active { filter: brightness(.85); }
+  #tapeCard button:focus-visible { box-shadow: none; outline: 2px solid var(--phosphor); outline-offset: -2px; }
+  .tapestate { font-size: 15px; color: var(--text-2); }
+  .tapefile { font-size: 14px; color: var(--muted); }
+  .tapefile[hidden] { display: none; }
+  #tapeCard[data-state="error"] .tapestate { color: #FF6B5E; }
+  .tapeempty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .tapeempty[hidden], .tapeerror[hidden] { display: none; }
+  .tapeempty p, #deckDetails p { margin: 0; font-size: 14px; line-height: 1.5; }
+  .tapeerror { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #FF6B5E; }
+  #deckDetails summary { cursor: pointer; color: var(--text-2); display: list-item; }
+  #deckDetails[open] { display: flex; flex-direction: column; gap: 8px; }
+  #deckDetails .counter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font: 14px var(--font-mono); color: var(--muted); margin-top: 6px; }
+  #panel-media .hint-under { margin: -4px 0 0 26px; font-size: 13px; }
+  @media (pointer: coarse) { #tapeCard button { min-height: 44px; } #deckDetails summary { line-height: 44px; } }
   button.rec { color: var(--orange); }
   button.rec[aria-pressed="true"] { background: var(--orange); border-color: var(--orange); color: var(--on-orange); }
   .cart { flex: 1; border: 1px dashed var(--line-strong); background: transparent; color: var(--muted); }
@@ -657,7 +682,6 @@
   #claudeBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
   #claudeBar h1 { font-size: 18px; letter-spacing: .06em; margin: 0; }
   #claudeBar .pill { border: 1px solid var(--line); border-radius: var(--pill); padding: 2px 10px; font-size: 14px; color: var(--muted); }
-  #claudeSpec { font: 14px var(--font-mono); color: var(--muted); }
   #claudeBar[hidden], #claude[hidden] { display: none; }
   body.claude-open .drawer, body.claude-open .slots, body.claude-open .hint, body.claude-open #welcomeBackBar { display: none !important; }
   #claude { flex: 1 1 320px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
@@ -1246,7 +1270,7 @@
      "← Emulator" leads back), the chat bar on one row, no bezel, and the picture without its border (page.cropBorder,
      fitActive: scaled, never reflowed). Without a key the key card comes first, and the machine keyboard stands
      aside while the phone's own keyboard types the key. ---- */
-  body.chat-phone .appbar, body.chat-phone #claudeSpec, body.chat-phone #claudeSame, body.chat-phone .plate { display: none !important; }
+  body.chat-phone .appbar, body.chat-phone .plate { display: none !important; }
   /* the screen's keyboard and sound hints are about a computer's keyboard and BASIC; on a phone's chat they would only
      cover the text */
   body.chat-phone #focusHint, body.chat-phone #keyHint, body.chat-phone #soundHint { display: none !important; }
@@ -1509,47 +1533,13 @@
     .mag .title { font-size: 17px; } }
 
 
-  /* ---- the cassette panel ---- */
-  #tapePanel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-18); padding: 16px;
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; align-items: center; }
-  #tapePanel[hidden] { display: none; }
-  #tapePanel .cassette { aspect-ratio: 1.6; border-radius: 18px; background: linear-gradient(180deg, #2B2B2B, #161616);
-    box-shadow: 0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.08); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-  #tapePanel .label { background: #EDE6C8; color: #222; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
-    font: 800 18px var(--font-ui); font-stretch: 75%; }
-  #tapePanel .label span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #tapeLength { font: 14px var(--font-mono); flex: none; }
-  #tapePanel .window { flex: 1; background: #0E0E0E; border-radius: 40px; display: flex; align-items: center; justify-content: space-around; padding: 0 6%; }
-  #tapePanel .gate { width: 30%; height: 26%; background: #1A1A1A; border-radius: 4px; border: 1px solid #333; }
-  .bigreel { --wound: 1; width: 26%; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(circle, #EEE 0 18%, #3B2A1C 19% calc(19% + 51% * var(--wound)), #1A1A1A calc(20% + 51% * var(--wound))); }
-  /* the one thing that moves while a tape plays: the window's turn, one animation for both reels (a registered
-     property they inherit), and only while the tape really moves (data-moving: js/ui/tape-panel.js), never at the end
-     of the tape or with the motor on and nothing under the head */
-  @property --reel-turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-  @keyframes reel-turn { to { --reel-turn: 360deg; } }
-  .bigreel i { width: 26%; aspect-ratio: 1; border-radius: 50%; border: 4px dashed #333; transform: rotate(var(--reel-turn)); }
-  #tapePanel[data-moving] .window { animation: reel-turn 1.2s linear infinite; }
-  @media (prefers-reduced-motion: reduce) { #tapePanel .window { animation: none !important; } }
-  #tapePanel .cassette { position: relative; }
-  #tapeEnd { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%) rotate(-6deg); padding: 6px 14px; border: 3px solid var(--orange);
-    border-radius: 6px; color: var(--orange); background: rgba(14, 14, 14, .88); font: 800 22px var(--font-ui); letter-spacing: .08em; white-space: nowrap; }
-  #tapeEnd[hidden] { display: none; }
-  #tapePanel .deckhead { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: -8px; }
-  #tapePanel .deckhead h2 { margin: 0; font-size: 16px; }
-  #tapePanel.folded .deckart, #tapePanel.folded #tapeWave, #tapePanel.folded .stripe-bar, #tapePanel.folded p { display: none; }
-  #tapePanel .deckinfo { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  #tapePanel .mono { font-family: var(--font-mono); }
-  .eyebrow-tape { font-size: 14px; color: var(--orange); letter-spacing: .06em; }
-  .eyebrow-tape.error { color: #FF6B5E; }
-  #tapeWave { width: 100%; height: 64px; border-radius: 10px; background: var(--panel-deep); }
+  /* ---- the cassette card's progress stripe, in the VDG colours ---- */
   .stripe-bar { height: 8px; border-radius: 4px; overflow: hidden; background: #1D2420; }
-  #tapeBar { height: 100%; width: 0; background: linear-gradient(90deg, #30D82B 0 12.5%, #F2EA4A 0 25%, #2A35E8 0 37.5%, #D8202A 0 50%, #EDE6C8 0 62.5%, #2BD8D8 0 75%, #D02BD8 0 87.5%, #F08A1F 0);
-    background-size: var(--stripe-w, 100%) 100%; }
-  #tapePanel .counter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
-  #tapePanel button.pill { border-radius: var(--pill); min-height: 44px; padding: 10px 18px; }
-  #tapePanel button[aria-pressed="true"] { background: var(--phosphor); border-color: var(--phosphor); color: var(--on-phosphor); font-weight: 700; }
-  #tapePanel p { margin: 0; font-size: 14px; line-height: 1.5; }
+  .stripe-bar[hidden] { display: none; }
+  /* --p is the progress, 0 to 1, the one value js/ui/tape-panel.js writes: the bar is that wide, and its stripe keeps its
+     full-width colours (the bar only uncovers more of it) */
+  #tapeBar { height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #30D82B 0 12.5%, #F2EA4A 0 25%, #2A35E8 0 37.5%, #D8202A 0 50%, #EDE6C8 0 62.5%, #2BD8D8 0 75%, #D02BD8 0 87.5%, #F08A1F 0);
+    background-size: calc(100% / max(var(--p, 1), 0.001)) 100%; }
 
   /* ---- the tape HUD: on the screen's border under its text (or over it), in view wherever the screen is, while a
      tape plays and for a moment after; never over the picture's text area (js/ui/tape-panel.js places it) ---- */
@@ -1609,7 +1599,7 @@
     width: min(600px, calc(100vw - 24px - var(--safe-l) - var(--safe-r))); background: var(--panel);
     border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 30px 70px rgba(0,0,0,.7); overflow: hidden; }
   #cmdBox[hidden] { display: none; }
-  .appbar nav kbd, #askEmptyCmd kbd { font: 13px var(--font-mono); opacity: .8; background: none; border: 0; padding: 0; color: inherit; box-shadow: none; }
+  .appbar nav kbd { font: 13px var(--font-mono); opacity: .8; background: none; border: 0; padding: 0; color: inherit; box-shadow: none; }
   .cmdhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
   #cmdInput { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; font-size: 17px; padding: 4px 0; outline: none; box-shadow: none; }
   .cmdhead kbd { font: 13px var(--font-mono); color: var(--muted); }
@@ -1638,34 +1628,65 @@
   #askGrip { position: absolute; left: 0; top: 50%; width: 12px; height: 56px; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; cursor: col-resize; z-index: 2; }
   #askGrip span { width: 4px; height: 40px; border-radius: 2px; background: var(--line-strong); }
   #askHandle, .askpeek { display: none; }
-  .askhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #1D2420; }
+  .askhead { display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 14px; border-bottom: 1px solid #1D2420; }
   .askhead strong { font-size: 17px; white-space: nowrap; }
   .viewswitch button { white-space: nowrap; }
-  .askhead .viewswitch { margin-left: 6px; }
   .askhead .grow { flex: 1; }
   #ask button.icon { width: 36px; height: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent;
-    border: 1px solid var(--line); border-radius: 8px; color: var(--text-2); }
-  #ask #btnAskMore { display: none; }
-  #askSee { padding: 8px 14px; border-bottom: 1px solid #1D2420; font-size: 13px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  #askSee .chip { border: 1px solid var(--line); border-radius: var(--pill); padding: 2px 8px; color: var(--text-2); font: inherit; letter-spacing: normal; }
-  #askBody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    border: 0; border-radius: 8px; color: var(--text-2); }
+  #ask button.icon:hover, #ask button.icon[aria-expanded="true"] { background: var(--line); color: var(--text); }
+  @media (pointer: coarse) { #ask button.icon { width: 44px; height: 44px; min-height: 44px; } }
+  /* the settings fold under the gear: it pushes the conversation down */
+  #askSettings { flex: none; max-height: 60%; overflow-y: auto; padding: 12px 14px; border-bottom: 1px solid #1D2420; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+  #askSettings[hidden], #askAbout[hidden], #askFoot[hidden] { display: none; }
+  #askSettings p { margin: 0; font-size: 13px; line-height: 1.5; }
+  .setrow { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+  .setrow .grow { flex: 1; }
+  #askSwitchLabel { flex: 1; font-weight: 600; }
+  #askKeyLine > span:first-child { font-weight: 600; }
+  #askKeyState { font-size: 13px; }
+  #askShared { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; font-size: 14px; outline: none; }
+  #askShared:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+  .sharedtext p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+  .sharedtext p:last-child { margin-bottom: 0; }
+  #askSettings .sharedtext p + p { margin-top: 6px; }
+  button.switch { flex: none; width: 44px; height: 26px; min-height: 26px; padding: 0; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--ground); position: relative; cursor: pointer; }
+  button.switch > span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-3); transition: left .15s; }
+  button.switch[aria-checked="true"] { background: var(--phosphor); border-color: var(--phosphor); }
+  button.switch[aria-checked="true"] > span { left: 21px; background: var(--on-phosphor); }
+  @media (prefers-reduced-motion: reduce) { button.switch > span { transition: none; } }
+  #askAbout { flex: none; margin: 0; padding: 6px 14px; border-bottom: 1px solid #1D2420; font-size: 13px; }
+  #askBody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px; }
   #askEmpty { display: flex; flex-direction: column; gap: 10px; }
-  #askEmpty[hidden] { display: none; }
-  #askEmpty p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  #askEmpty[hidden], #askSees[hidden] { display: none; }
+  #askEmpty > p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  #askSees { gap: 6px; }
   #askSuggest { display: flex; flex-direction: column; gap: 8px; }
   #askSuggest button, #askOpeners button { text-align: left; background: var(--ground); border: 1px solid var(--line); border-radius: var(--r-10); padding: 11px 13px; font-size: 15px; }
   #askSuggest button { min-height: 44px; }
   #askSuggest button[aria-pressed="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
   #askChoose { display: flex; flex-wrap: wrap; gap: 8px; }
-  #askChoose[hidden], #askSuggestLabel[hidden] { display: none; }
+  #askChoose[hidden], #askSuggestLabel[hidden], #askSuggestBy[hidden] { display: none; }
   #askChoose button { min-height: 44px; padding: 0 14px; }
   #askOpeners[hidden], #askOpeners button[hidden] { display: none; }
   #askOpeners button { border-radius: var(--pill); padding: 9px 16px; display: inline-flex; align-items: center; }
-  #askMessages { display: flex; flex-direction: column; gap: 12px; }
-  #askMessages .msg { max-width: 92%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-  #askMessages .msg[data-role="user"] { align-self: flex-end; background: var(--line); }
-  #askMessages .msg[data-role="claude"] { align-self: flex-start; background: var(--panel); }
-  #askMessages .msg.note { font: 13px var(--font-mono); color: var(--text-3); background: none; border: 0; padding: 0; }
+  /* the conversation: yours a bubble on the right, Claude's a labelled, boxless reply; 18 px between turns */
+  #askMessages { display: flex; flex-direction: column; gap: 18px; }
+  #askMessages .msg { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+  #askMessages .msg[data-role="user"] { align-self: flex-end; max-width: 82%; background: var(--line); border-radius: 16px 16px 4px 16px; padding: 9px 13px; white-space: pre-wrap; }
+  #askMessages .msg[data-role="claude"] { align-self: stretch; background: none; }
+  #askMessages .msg.note { font: 13px var(--font-mono); color: var(--text-3); background: none; border: 0; padding: 0; white-space: pre-wrap; }
+  .who { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--phosphor); line-height: 18px; margin-bottom: 4px; }
+  .who svg { flex: none; }
+  .md { padding-left: 24px; font-size: 15px; line-height: 1.6; color: var(--text); min-width: 0; }
+  .md > * + *, .md li > * + * { margin-top: 10px; }
+  .md p { margin: 0; white-space: pre-wrap; }
+  .md .md-h { font-weight: 700; }
+  .md ol, .md ul { margin-block: 0; padding-left: 22px; }
+  .md li + li { margin-top: 4px; }
+  .md code { font: 13px/1.5 var(--font-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .md pre { margin: 0; font: 13px/1.5 var(--font-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; max-width: 100%; box-sizing: border-box; }
+  .md pre code { font: inherit; background: none; border: 0; padding: 0; }
   #askConsent[hidden], #askLoad[hidden], #claudeLoad[hidden], #askKeyMsg[hidden], #askKeyForm[hidden], #askComposer[hidden] { display: none; }
   .askcard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
   #askConsent, #askLoad { border-color: var(--phosphor); padding: 14px; }
@@ -1705,14 +1726,11 @@
   #askKeyForm.refused #askKeyInput, #claudeKeyCard.refused #claudeKeyInput, #claudeKeyCard.refused { border-color: #FF7A70; }
   #askKeyForm p { margin: 0; font-size: 13px; line-height: 1.5; }
   #askKeyForm p strong { color: var(--text-2); }
-  #askComposer { border-top: 1px solid #1D2420; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  #askComposer { flex: none; border-top: 1px solid #1D2420; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
   #askComposer .bar { flex-wrap: nowrap; }
   #askInput { flex: 1; min-width: 0; background: var(--ground); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-10); padding: 11px 12px; font: inherit; font-size: 15px; }
-  .askfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
-  .askfoot label { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
-  #askKeyLine { font-size: 13px; }
-  #askSendNote { margin: 6px 0 0; font-size: 12px; }
-  #askSendsLine { margin: 0 0 6px; font-size: 12px; line-height: 1.35; }
+  #askFoot { margin: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #askFoot .link, #askKeyLine .link { font-size: 13px; }
   #askRail { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; position: sticky; top: 12px; }
   #askRail button { width: 52px; height: 52px; min-height: 52px; padding: 0; background: transparent; border: 1px solid var(--line); border-radius: var(--r-10); color: var(--text-2); font-size: 11px; }
   #askRail button[aria-pressed="true"] { border-color: var(--phosphor); color: var(--text); }
@@ -1794,6 +1812,9 @@
   #claudeKeyCard { display: flex; flex-direction: column; gap: 8px; }
   #claudeKeyCard label { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
   #claudeSession.asking { border-color: var(--phosphor); }
+  #claudeSession .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+  #claudeToolsHelp, #claudeSent { margin: 0; font-size: 13px; line-height: 1.5; }
+  #claudeConsentText[hidden], #claudeShared[hidden], #claudeKeySaved[hidden] { display: none; }
   #claude #claudeSession h2 { font-size: 17px; font-stretch: 100%; }
   #claudeRestore { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 10px; }
   #claudeRestore .actions, #claudeRestore .restoreline { margin: 0; }
@@ -1814,7 +1835,7 @@
     body.ask-open .layout > .drawer { display: flex; }
   }
   @media (max-width: 700px) {
-    #btnAsk kbd, #navCmdKbd, #askEmptyCmd { display: none; }
+    #btnAsk kbd, #navCmdKbd { display: none; }
     #btnAsk { order: 1; padding: 0 12px; min-height: 44px; }
     #btnAsk svg, #btnAskPop svg { display: none; }
     /* the bottom sheet: peek, half and full heights */
@@ -1826,26 +1847,20 @@
        it) instead of the form spilling over the intro */
     #ask:has(#askKeyForm:not([hidden])) { overflow-y: auto; }
     #ask:has(#askKeyForm:not([hidden])) #askBody { flex: none; overflow: visible; }
-    #askGrip, .askhead .viewswitch button#btnAskSide, #ask #btnAskMin { display: none; }
-    .askhead .viewswitch { border: 0; padding: 0; margin: 0; }
-    #btnAskFull { border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
-    #ask #btnAskMore { display: inline-flex; }
+    #askGrip, #ask #btnAskMin { display: none; }
     #askHandle { display: flex; justify-content: center; padding: 6px; min-height: 0; background: none; border: 0; width: 100%; }
     #askHandle span { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
-    .askhead { padding: 0 12px 8px; border: 0; }
-    #askSee, .askfoot label { display: none; }
-    #ask.more .askfoot label { display: flex; }
+    .askhead { padding: 0 8px 4px 12px; border: 0; }
     #askBody { padding: 0 12px 8px; gap: 8px; }
     #askComposer { padding: 8px 12px; }
     #askInput, #btnAskSend { height: 44px; }
-    #ask[data-height="peek"] .askhead, #ask[data-height="peek"] #askSee, #ask[data-height="peek"] #askBody, #ask[data-height="peek"] #askStatus, #ask[data-height="peek"] #askComposer, #ask[data-height="peek"] #askKeyForm { display: none; }
+    #ask[data-height="peek"] .askhead, #ask[data-height="peek"] #askSettings, #ask[data-height="peek"] #askAbout, #ask[data-height="peek"] #askBody, #ask[data-height="peek"] #askStatus, #ask[data-height="peek"] #askComposer, #ask[data-height="peek"] #askKeyForm { display: none; }
     #ask[data-height="peek"] .askpeek { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
     .askpeek span { flex: 1; font-size: 14px; color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .askpeek button { min-height: 40px; background: var(--warn-panel); border: 1px solid var(--orange); border-radius: var(--pill); padding: 0 12px; font-size: 14px; }
     body.ask-open .layout > .drawer { display: none; }
     body.ask-open .layout { padding-bottom: 50vh; }
     #askActing { width: auto; justify-content: space-between; }
-    #claudeSame { display: none; }
   }
   /* held SIDEWAYS (a phone or any short landscape window), the Ask panel is a right-side sheet, not the upright
      bottom sheet -- the keys' Menu's "Ask Claude…" opens it down the right, and so does the header's button there. It
@@ -1857,6 +1872,8 @@
       width: min(420px, calc(100vw - 24px)); height: auto; max-height: none; border-radius: var(--r-14); border: 1px solid var(--line-strong); }
     #ask[data-height] { top: calc(8px + var(--safe-t)); height: auto; }
     #askHandle { display: none; }
+    /* (a low window: the header gives its padding to the conversation) */
+    .askhead { padding-block: 2px; }
     body.ask-open .layout { padding-bottom: 20px; }
     /* no key yet: the key form is taller than this window, so the whole panel scrolls and the example questions above
        it stay reachable */
@@ -1926,7 +1943,7 @@
      Capture & share and the links go behind Menu, as on a phone held upright */
   @media (orientation: landscape) and (max-height: 500px) {
     .appbar { padding: 8px 16px; }
-    #status, .appbar nav, #btnShare, #askKbd, #navCmdKbd, #askEmptyCmd { display: none; }
+    #status, .appbar nav, #btnShare, #askKbd, #navCmdKbd { display: none; }
     #btnMenu { display: inline-flex; }
     .appbar nav { order: 2; }
     /* (its Menu is the phone's: Share…, Settings… and the snapshots are rows there, as upright, also 701 px and wider; the
@@ -2055,10 +2072,10 @@
   .sheetbody > .slot { margin: 0; padding: 0; border: 0; background: none; }
   /* (the sheet's own heading, or the ports sheet's tab, says it; and the sheet is the way to show or hide the deck) */
   :is(#sheetCart, #sheetPorts) #cartSlot > .inner > .title { display: none; }
-  :is(#sheetTape, #sheetPorts) #tapePanel .deckhead { display: none; }
-  :is(#sheetTape, #sheetPorts) #tapePanel { margin: 0; }
-  /* the sheet has the big cassette: the slot's small deck picture would repeat it (the line below it inserts a tape) */
-  :is(#sheetTape, #sheetPorts) .slot.tape > .deck { display: none; }
+  /* the sheet's heading says "Cassette": the card's own title would repeat it, and its picture takes room a phone has not */
+  :is(#sheetTape, #sheetPorts) #tapeCard > .deck, :is(#sheetTape, #sheetPorts) #tapeTitle { display: none; }
+  /* the sheet's main button: 48 px, the width of the sheet */
+  :is(#sheetTape, #sheetPorts) #btnTape { min-height: 48px; align-self: stretch; }
   #sheetPower .sheetbody { flex-direction: row; flex-wrap: wrap; }
   /* Settings: from the screen's foot to the window's (js/ui/phone-sheets.js sets --sheet-h, at least half the window),
      so the screen shows what a Display setting does; Expand takes the whole height */
@@ -2171,8 +2188,6 @@ npx serve -l 8000 .</pre>
   <h1 id="claudeBarHeading">CHAT WITH CLAUDE</h1>
   <span id="claudeStatus" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="claudeStatusText">Thinking…</span><button id="btnClaudeResume" hidden>Resume</button><button id="btnClaudeStop">Stop</button></span>
   <div class="viewswitch" role="group" aria-label="View"><button id="btnFullSide" aria-pressed="false">Side panel</button><button id="btnFullFull" aria-pressed="true">Full screen</button></div>
-  <span class="muted" id="claudeSame">Same conversation in both views</span>
-  <span id="claudeSpec"></span>
 </div>
 
 <!-- Share: a view of /play/ at #share. Each view (Share, the Debugger, Add ROMs, the Library) is the page's main landmark
@@ -2314,7 +2329,7 @@ npx serve -l 8000 .</pre>
           <div id="tapeHud" role="group" aria-label="Tape" hidden data-state="ready"><span class="hudplay" aria-hidden="true"></span>
             <span id="hudName"></span><span id="hudState"></span><span class="hudbar" aria-hidden="true"><i id="hudBar"></i></span>
             <button id="btnHudSound" type="button" aria-pressed="true" aria-label="Tape sound" title="Tape sound: hear the tape as it plays"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/><path class="on" d="M11 5.5c1.2 1.4 1.2 3.6 0 5M12.8 3.8c2.1 2.4 2.1 6 0 8.4" stroke="currentColor" stroke-width="1.4" fill="none"/><path class="off" d="M11 6l4 4M15 6l-4 4" stroke="currentColor" stroke-width="1.4"/></svg></button>
-            <button id="btnHudDeck" type="button" aria-controls="tapePanel">Deck</button></div>
+            <button id="btnHudDeck" type="button" aria-controls="tapeCard">Deck</button></div>
           <div id="fsClaude" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="fsClaudeText"></span><button id="btnFsResume" hidden>Resume</button><button id="btnFsStop">Stop</button></div>
           <!-- an embed whose snippet asks for it (askclaude=1): the "Ask Claude ↗" chip, js/ui/ask-popout.js -->
           <a id="embedAsk">Ask Claude ↗</a></div>
@@ -2446,14 +2461,31 @@ npx serve -l 8000 .</pre>
     <!-- the machine's ports under the screen, a complementary landmark of the emulator: their labels are controls' text,
          not the main content a reading mode should show (it leaves an aside out) -->
     <aside class="slots" aria-label="Tape, disks and cartridges">
-      <div class="slot tape">
-        <button class="deck" id="btnTape" aria-label="Cassette deck: insert a tape"><span class="reel"></span><span class="reel"></span></button>
+      <!-- the cassette card (js/ui/tape-panel.js and drawer.js): one card for the deck, empty or with a tape in -->
+      <div class="slot tape" id="tapeCard" role="group" aria-labelledby="tapeTitle">
+        <div class="deck" id="tapeDeckArt" aria-hidden="true"><span class="reel"></span><span class="reel"></span></div>
         <div class="inner">
-          <div class="title">Cassette · <span id="tapeState">click the deck to insert</span></div>
-          <div class="name" id="tapeName"><button type="button" id="btnTapeName" class="link">No tape · Insert tape…</button></div>
-          <div class="bar"><button id="btnRewind">Rewind</button><button id="btnEjectTape">Eject</button>
-            <button id="btnRecord" class="rec" aria-pressed="false" title="Record what the machine writes to tape (CSAVE, CSAVEM) as a .CAS file">Record</button>
-            <button id="btnTapeWav" title="Save the tape in the deck, or the last recording, as a WAV file">Save .WAV</button></div>
+          <h2 class="title" id="tapeTitle">Cassette</h2>
+          <div class="name" id="tapeName" hidden></div>
+          <div class="tapefile" id="tapeFile" hidden></div>
+          <div class="tapestate" id="tapeState">Empty</div>
+          <div class="stripe-bar" id="tapeBarBox" aria-hidden="true" hidden><div id="tapeBar"></div></div>
+          <div class="tapeerror" id="tapeErrorRow" role="alert" hidden><span id="tapeErrorText"></span>
+            <button id="btnTapeRetry" class="warn">Rewind and try again</button></div>
+          <div class="tapeempty" id="tapeEmpty">
+            <button id="btnTape" class="primary" aria-label="Load a tape">Load a tape…</button>
+            <p class="muted" id="tapeLoadHelp">Loads and starts the first program on it, as Open… does.</p>
+            <button id="btnTapeInsert">Insert only (I'll type CLOAD)…</button>
+          </div>
+          <div class="bar"><button id="btnTapeLoad" hidden>Load</button><button id="btnRewind" hidden>Rewind</button><button id="btnEjectTape" hidden>Eject</button>
+            <button id="btnRecord" class="rec" aria-pressed="false" title="Record what the machine writes to tape as a .CAS">Record</button>
+            <button id="btnTapeWav" title="Save the tape in the deck, or the last recording, as a WAV file" hidden>Save .WAV</button></div>
+          <details id="deckDetails"><summary>Deck details</summary>
+            <div class="mono counter"><span id="tapeCounter"></span><span id="tapeSpeed"></span></div>
+            <label><input type="checkbox" id="chkDeckFastTape" checked> Fast tape loading</label>
+            <label><input type="checkbox" id="chkDeckTapeSound" checked> Tape sound</label>
+            <p class="muted">While BASIC loads, it shows S as it searches and F when it finds the file. A read error marks the block and offers Rewind and try again.</p>
+          </details>
         </div>
       </div>
       <div class="slot" id="driveSlot" hidden>
@@ -2507,29 +2539,6 @@ npx serve -l 8000 .</pre>
     </aside>
     <!-- the tape HUD's announcements (js/ui/tape-panel.js): off the screen, so nothing lies over its picture -->
     <span id="hudSay" class="sr-only" role="status" aria-live="polite"></span>
-    <!-- the cassette panel: while a tape is in the deck or it records -->
-    <section id="tapePanel" aria-label="Cassette deck" hidden>
-      <div class="deckhead"><h2>Cassette deck</h2><button id="btnDeckFold" class="pill" aria-expanded="true">Hide the deck</button></div>
-      <div class="deckart">
-        <div class="cassette">
-          <div id="tapeEnd" hidden>END OF TAPE</div>
-          <div class="label"><span id="tapeLabel"></span><span id="tapeLength"></span></div>
-          <div class="window" aria-hidden="true"><span class="bigreel" id="reelL"><i></i></span><span class="gate"></span><span class="bigreel" id="reelR"><i></i></span></div>
-        </div>
-      </div>
-      <div class="deckinfo">
-        <div class="mono eyebrow-tape" id="tapeEyebrow" role="status"></div>
-        <canvas id="tapeWave" aria-hidden="true"></canvas>
-        <div class="stripe-bar" aria-hidden="true"><div id="tapeBar"></div></div>
-        <div class="mono counter"><span id="tapeCounter"></span><span id="tapeSpeed"></span></div>
-        <div class="bar"><button id="btnRealSpeed" class="pill" aria-pressed="false">Real speed: off</button>
-          <button id="btnSkipTape" class="pill">Skip the tape (load instantly)</button>
-          <button id="btnTapeRetry" class="pill warn" hidden>Rewind and try again</button></div>
-        <p class="muted"><span id="tapeBasicNote">The screen shows BASIC's own S and F in its top-left corner while it searches and finds, and the line on
-          the screen's border says where the tape is.</span> Tape sound (its switch there, or the Media tab) plays the tape as a recorder's
-          speaker would. Turn on real speed to load at the original pace. A read error marks the block and offers a rewind, as it once taught us to adjust the volume.</p>
-      </div>
-    </section>
     <div class="hint">Or drop any file on the screen. <kbd>Esc</kbd> is BREAK, <kbd>Home</kbd> is CLEAR, <kbd>Backspace</kbd> is ←.</div>
   </main>
 
@@ -2539,23 +2548,30 @@ npx serve -l 8000 .</pre>
     <button id="askHandle" aria-label="Change the height of Ask Claude"><span></span></button>
     <div class="askhead">
       <strong>Ask Claude</strong>
-      <div class="viewswitch" role="group" aria-label="View"><button id="btnAskSide" aria-pressed="true">Side panel</button><button id="btnAskFull" aria-pressed="false">Full screen</button></div>
       <span class="grow"></span>
-      <button id="btnAskMore" class="icon" aria-label="More: the emulator switch" aria-expanded="false">⋯</button>
+      <button id="btnAskGear" class="icon" aria-label="Chat settings" aria-expanded="false" aria-controls="askSettings"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path stroke-linejoin="round" d="M6.8 1.5h2.4l.4 1.8 1.3.6 1.6-1 1.7 1.7-1 1.6.6 1.3 1.8.4v2.4l-1.8.4-.6 1.3 1 1.6-1.7 1.7-1.6-1-1.3.6-.4 1.8H6.8l-.4-1.8-1.3-.6-1.6 1-1.7-1.7 1-1.6-.6-1.3-1.8-.4V6.8l1.8-.4.6-1.3-1-1.6 1.7-1.7 1.6 1 1.3-.6z"/></svg></button>
+      <button id="btnAskFull" class="icon" aria-label="Full screen"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5.5V2h3.5M12 5.5V2H8.5M2 8.5V12h3.5M12 8.5V12H8.5"/></svg></button>
       <button id="btnAskMin" class="icon" aria-label="Minimise"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10h8"/></svg></button>
       <button id="btnAskClose" class="icon" aria-label="Close"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3.5 3.5 7 7m0-7-7 7"/></svg></button>
     </div>
     <div class="askpeek"><strong>Ask Claude</strong><span id="askPeekText">Ask about this machine</span><button id="btnAskPeekStop" hidden>Stop</button><button id="btnAskPeekOpen">Open</button></div>
-    <div id="askSee"></div>
+    <!-- the settings fold (the gear): pushes the conversation down -->
+    <div id="askSettings" hidden>
+      <div class="setrow"><span id="askSwitchLabel">Let Claude use the emulator</span><button id="swAskMachine" class="switch" role="switch" aria-checked="false" aria-labelledby="askSwitchLabel" aria-describedby="askSwitchHelp"><span aria-hidden="true"></span></button></div>
+      <p class="muted" id="askSwitchHelp">Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK, after a restore point. Stop works at any time.</p>
+      <div class="setrow" id="askKeyLine"><span>API key</span><span class="muted" id="askKeyState">Saved in this browser.</span><span class="grow"></span><button class="link" id="btnAskKeyChange">Change</button><button class="link" id="btnAskKeyForget">Forget</button></div>
+      <section id="askShared" tabindex="-1" aria-labelledby="askSharedHead"><strong id="askSharedHead">What's shared</strong><div class="sharedtext"></div></section>
+    </div>
+    <p id="askAbout" class="muted" hidden></p>
     <div id="askBody">
       <div id="askEmpty">
-        <p id="askEmptyText">Claude reads only this emulated <span id="askEmptyModel"></span> (its screen text and memory), never your computer. It types or changes things only if you allow it.</p>
-        <div class="muted" id="askSuggestLabel" hidden>You could ask, once Claude is connected:</div>
+        <section id="askSees" class="askcard" aria-labelledby="askSeesHead"><strong id="askSeesHead">What Claude sees</strong><div class="sharedtext"></div></section>
+        <p id="askEmptyLead">Ask anything about this <span id="askEmptyModel"></span>: an error, a program, a POKE.</p>
+        <div class="muted" id="askSuggestLabel">You could ask:</div>
         <div class="muted" id="askSuggestBy" hidden>Suggested by Claude</div>
         <div id="askSuggest" role="group" aria-label="Example questions"></div>
         <div id="askChoose" hidden><button id="btnAskHaveKey">I have an API key</button><button id="btnAskUseClaude">I use Claude →</button></div>
         <p id="askSuggestNote" class="sr-only" aria-live="polite"></p>
-        <p id="askEmptyCmd" class="muted"><kbd id="askEmptyKbd">Ctrl K</kbd>: find a command or ask</p>
       </div>
       <div id="askMessages" aria-live="polite"></div>
       <div id="askConsent" class="askcard" hidden>
@@ -2563,7 +2579,7 @@ npx serve -l 8000 .</pre>
         <p id="askConsentText"></p>
         <p id="askConsentPaused" class="paused" hidden></p>
         <div class="bar"><button id="btnAskAllow" class="primary">Allow</button><button id="btnAskTell">Just tell me the fix</button></div>
-        <div class="muted">You can change this any time with the switch below.</div>
+        <div class="muted">You can change this any time in Chat settings (the gear).</div>
       </div>
       <div id="askLoad" class="askcard" hidden>
         <strong>Load this BASIC program?</strong>
@@ -2583,11 +2599,8 @@ npx serve -l 8000 .</pre>
       <p class="muted"><strong>Your key stays yours.</strong> Stored only in this browser. The emulated machine never sees it, and it's left out of snapshots, share links and exported settings.</p>
     </div>
     <div id="askComposer" hidden>
-      <p class="muted" id="askSendsLine">Nothing is sent until you ask (or open an empty chat with Suggest questions on). Then your question, the machine's facts and the chat so far go to Anthropic with your key (or your Claude account in the plugin), and Claude can read the screen and any memory (ROM areas included) without asking. Only changes to the machine ask you first.</p>
       <div class="bar"><input id="askInput" aria-label="Message to Claude" autocomplete="off" placeholder="Ask about this machine…"><button id="btnAskSend" class="primary">Send</button></div>
-      <div class="askfoot"><label><input type="checkbox" id="chkAskMachine"> Let Claude use the emulator</label>
-        <span class="muted" id="askKeyLine"><span id="askKeyState">API key · Saved in this browser.</span> <button class="link" id="btnAskKeyChange">Change</button> <button class="link" id="btnAskKeyForget">Forget</button></span></div>
-      <p class="muted" id="askSendNote">Your messages and what Claude reads from the machine's memory (ROM areas included) go to Anthropic with your key.</p>
+      <p class="muted" id="askFoot" hidden><span>Sent to Anthropic with your key.</span> <button class="link" id="btnAskShared" aria-expanded="false" aria-controls="askSettings">What's shared</button></p>
     </div>
   </aside>
   <nav id="askRail" aria-label="Machine settings" hidden></nav>
@@ -2606,14 +2619,10 @@ npx serve -l 8000 .</pre>
       <p><strong>Your key stays yours.</strong> Stored only in this browser. The emulated machine never sees it, and it's left out of snapshots, share links and exported settings.</p>
       <div id="claudeKeyMsg" role="status"></div>
     </section>
-    <section class="card row" id="claudeKeySaved" hidden>
-      <span><strong>Key saved ✓</strong><br><span class="muted" id="claudeKeyTag">Saved in this browser.</span></span>
-      <span><button class="link" id="btnClaudeKeyChange">Change</button> <button class="link" id="btnClaudeKeyForget">Forget</button></span>
-    </section>
     <div id="claudeHelp" role="status" hidden></div>
     <section class="card" id="claudeSession">
       <h2>Your BASIC session</h2>
-      <p id="claudeConsentText"></p>
+      <p id="claudeConsentText" hidden></p>
       <p id="claudeConsentPaused" class="paused" hidden></p>
       <div class="bar" id="claudeConsentAsk" hidden><button id="btnClaudeAllow" class="primary">Allow</button><button id="btnClaudeTell">Just tell me the fix</button></div>
       <div id="claudeLoad" hidden>
@@ -2621,7 +2630,14 @@ npx serve -l 8000 .</pre>
         <label class="loadnoask"><input type="checkbox" id="chkClaudeLoadNoAsk"> Don't ask again this session</label>
         <div class="bar"><button id="btnClaudeLoad" class="primary">Load it</button><button id="btnClaudeLoadNo">Don't load</button></div>
       </div>
-      <label class="switch"><input type="checkbox" id="chkClaudeTools"> Let Claude use the emulator</label>
+      <label class="switch"><input type="checkbox" id="chkClaudeTools" aria-describedby="claudeToolsHelp"> Let Claude use the emulator</label>
+      <p class="muted" id="claudeToolsHelp">Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK in your BASIC session, after a restore point. Stop works at any time. Loading a program always asks.</p>
+      <div class="row" id="claudeKeySaved" hidden>
+        <span><strong>Key saved ✓</strong><br><span class="muted" id="claudeKeyTag">Saved in this browser.</span></span>
+        <span><button class="link" id="btnClaudeKeyChange">Change</button> <button class="link" id="btnClaudeKeyForget">Forget</button></span>
+      </div>
+      <p class="muted" id="claudeSent">Sent to Anthropic with your key. <button class="link" id="btnClaudeShared" aria-expanded="false" aria-controls="claudeShared">What's shared</button></p>
+      <div id="claudeShared" class="sharedtext" tabindex="-1" hidden></div>
       <div id="claudeBasicNote"></div>
       <div id="claudeRestore" hidden><div id="claudeActions" class="actions" hidden></div></div>
     </section>
@@ -2652,7 +2668,8 @@ npx serve -l 8000 .</pre>
       <a href="play/#library" id="linkLibrary">Open your library →</a>
       <label><input type="checkbox" id="chkFastTape" checked> Fast tape loading</label>
       <label><input type="checkbox" id="chkTapeSound" checked> Tape sound (hear the tape as it plays)</label>
-      <label><input type="checkbox" id="chkFastCas"> Load .CAS straight into memory (skip the tape)</label>
+      <label><input type="checkbox" id="chkFastCas" aria-describedby="fastCasHint"> Load tapes into memory directly (skip BASIC's CLOAD)</label>
+      <p class="muted hint-under" id="fastCasHint">For Open…, drops and the Library when BASIC is running. A BASIC program still needs RUN.</p>
     </div>
     <div role="tabpanel" id="panel-display" aria-labelledby="tab-display" hidden>
       <div class="views"><button id="btnCrt" aria-pressed="true">CRT · composite</button><button id="btnSharp" aria-pressed="false">Sharp · RGB</button></div>
@@ -3057,6 +3074,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/claude/readtools.js">
 <link rel="modulepreload" href="js/media/basic.js">
 <link rel="modulepreload" href="js/claude/basicload.js">
+<link rel="modulepreload" href="js/claude/markdown.js">
 <link rel="modulepreload" href="js/claude/history.js">
 <link rel="modulepreload" href="js/claude/actions.js">
 <link rel="modulepreload" href="js/claude/chat.js">
@@ -3148,6 +3166,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/settings-file.js">
 <link rel="modulepreload" href="js/ui/claude-lines.js">
 <link rel="modulepreload" href="js/ui/claude.js">
+<link rel="modulepreload" href="js/ui/markdown-view.js">
 <link rel="modulepreload" href="js/ui/ask.js">
 <link rel="modulepreload" href="js/ui/command-box.js">
 <link rel="modulepreload" href="js/share-text.js">
@@ -3174,7 +3193,7 @@ npx serve -l 8000 .</pre>
   <label class="check"><input type="checkbox" id="bugSnap"> Include a snapshot of this moment (holds no part of your ROMs)</label>
   <div class="bar"><button id="btnBugCopy" class="primary">Copy</button><button id="btnBugClose">Close</button></div>
 </dialog>
-<dialog id="sheetTape" class="sheet" hidden aria-labelledby="sheetTapeTitle"><div class="sheethead"><h2 id="sheetTapeTitle">Cassette deck</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetTape"></div></dialog>
+<dialog id="sheetTape" class="sheet" hidden aria-labelledby="sheetTapeTitle"><div class="sheethead"><h2 id="sheetTapeTitle">Cassette</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetTape"></div></dialog>
 <dialog id="sheetDisks" class="sheet" hidden aria-labelledby="sheetDisksTitle"><div class="sheethead"><h2 id="sheetDisksTitle">Disk drives</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetDisks"><p class="muted sheetnote" hidden></p></div></dialog>
 <dialog id="sheetCart" class="sheet" hidden aria-labelledby="sheetCartTitle"><div class="sheethead"><h2 id="sheetCartTitle">Cartridge port</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetCart"><p class="muted sheetnote" hidden></p></div></dialog>
 <dialog id="sheetPower" class="sheet" hidden aria-labelledby="sheetPowerTitle"><div class="sheethead"><h2 id="sheetPowerTitle">Power</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody"><button type="button" id="btnHideKeys">Hide keys</button></div></dialog>

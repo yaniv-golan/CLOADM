@@ -20,6 +20,7 @@ import { TOOL_CODES, ToolError, asToolError, checkedInt } from './toolerrors.js'
 import { PACE } from '../machines/typist.js';
 import { BASIC_LINE_MAX } from '../media/basic.js';
 import { BASIC_PROGRAM_TEXT_MAX, planBasic, writeBasic } from './basicload.js';
+import { PlainStream } from './markdown.js';
 import { opensTurn, wholeTurn } from './history.js';
 import { actionRecord, readKind } from './actions.js';
 import { SessionError } from '../errors.js';
@@ -239,6 +240,8 @@ export class ChatSession {
     this.controller = null;
     this.error = null;
     this.lineBuf = '';
+    // the reply as the chat screen shows it: Markdown's markers stripped a line at a time (js/claude/markdown.js)
+    this.plain = new PlainStream();
     if (this.channel) this.channel.onReceive = (bytes) => { if (bytes) this.receive(bytes); };
     this.backend.runTool = (name, input) => this.serveTool(name, input);
   }
@@ -274,6 +277,7 @@ export class ChatSession {
     }
     this.busy = true; this.error = null; this.snapped = false;
     this.controller = new AbortController(); this.abortReason = null;
+    this.plain = new PlainStream();
     this.trim();
     const at = this.messages.length;             // where this turn starts in the conversation
     this.line = { role: 'user', content: text, turn: ++this.turns, actions: [], reads: {} };
@@ -283,7 +287,7 @@ export class ChatSession {
     try {
       const res = await this.backend.send({
         system: this.brief, messages: this.messages.slice(), tools: this.tools,
-        onText: (t) => { this.emitText(t); }, onToolUse: (n, i, r, e, v) => { used.push(n); this.emitTool(n, i, r, e, v); },
+        onText: (t) => { this.emitReply(t); }, onToolUse: (n, i, r, e, v) => { used.push(n); this.emitTool(n, i, r, e, v); },
         signal: this.controller.signal,
       });
       // The whole turn is recorded, not just its text: the person's line, each tool round as the API saw it (the
@@ -324,6 +328,7 @@ export class ChatSession {
       // whatever the turn left behind that belongs to it alone (the Session's pause) ends with it
       if (this.onTurnEnd) this.onTurnEnd();
       // the turn has ended: the firmware lays out the last line and gives a fresh prompt (examples/chat.asm)
+      this.flushReply();
       if (this.channel) this.channel.send(Uint8Array.of(END_OF_REPLY));
       this.changed();
     }
@@ -408,8 +413,20 @@ export class ChatSession {
     }
   }
 
-  emitText(t) { if (this.onText) this.onText(t); if (this.channel) this.channel.send(new TextEncoder().encode(t)); }
+  // the page's own lines (a status, a note): the reply's open line goes first
+  emitText(t) { this.flushReply(); if (this.onText) this.onText(t); if (this.channel) this.channel.send(new TextEncoder().encode(t)); }
+  // the reply as it streams: as it is to the views (the panel draws its Markdown), its plain text to the chat screen
+  emitReply(t) {
+    if (this.onText) this.onText(t);
+    const plain = this.plain.push(t);
+    if (this.channel && plain) this.channel.send(new TextEncoder().encode(plain));
+  }
+  flushReply() {
+    const rest = this.plain.flush();
+    if (this.channel && rest) this.channel.send(new TextEncoder().encode(rest));
+  }
   emitTool(name, input, result, isError, value) {
+    this.flushReply();
     if (this.onToolUse) this.onToolUse(name, input, result, isError, value);
     if (this.channel) this.channel.send(new TextEncoder().encode(`[${name}${isError ? ' failed' : ''}]\r\n`));
   }

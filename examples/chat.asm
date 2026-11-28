@@ -114,6 +114,9 @@ TCHR    FCB     0               ; the key being typed
 NOTE    FCB     0               ; the "full" notice is on the screen, on row NOTER
 NOTER   FCB     0
 NOKEY   FCB     0               ; set by the page while there is no API key: ENTER shows no "Thinking..." (the page's line comes)
+FRESH   FCB     1               ; the reply's line in LBUF began at a line end, not at a wrap: its leading spaces are drawn
+LEAD    FCB     0               ; LBUF holds only a line's leading spaces so far: they are no break point (a long word after
+                                ; an indent breaks at the row's end, not after the indent)
         ORG     $7100
 RXBUF   RMB     256
         ORG     $7200
@@ -241,7 +244,9 @@ MAINLF2 CLR     PREVCR
 MAINEOT LDA     LLEN
         BEQ     MEOT1
         JSR     FLUSHLINE
-MEOT1   CLR     ECOL
+MEOT1   LDA     #1              ; the next reply starts on a line of its own: its leading spaces are drawn
+        STA     FRESH
+        CLR     ECOL
         LDX     #PROMPT
         JSR     PUTC
         CLR     WAIT
@@ -648,20 +653,30 @@ OUTC2   LDX     #LBUF
         ABX
         STA     ,X
         INC     LLEN
+        CLR     LEAD            ; (the indent is over)
         RTS
 
+; a space at the start of a line is drawn (a code block's indent); one at the start of a row a wrap began is not
 SPACE   LDB     LLEN
+        BNE     SPACE0
+        TST     FRESH
         BEQ     SPACE2
-        CMPB    #COLS
+        LDA     #1
+        STA     LEAD
+        BRA     SPACE1
+SPACE0  CMPB    #COLS
         BLO     SPACE1
         JSR     FLUSHLINE
+        CLR     FRESH           ; (a wrap: the next row's first space is not drawn)
         RTS
 SPACE1  LDX     #LBUF
         ABX
         LDA     #32
         STA     ,X
+        TST     LEAD
+        BNE     SPACE3
         STB     LASTSP
-        INC     LLEN
+SPACE3  INC     LLEN
 SPACE2  RTS
 
 ; WRAP: the buffer is full and a non-space arrived.
@@ -670,7 +685,7 @@ SPACE2  RTS
 WRAP    LDA     LASTSP
         CMPA    #$FF
         BNE     WRAP1
-        JSR     FLUSHLINE
+        JSR     FLUSHLINE       ; (FRESH needs no clearing here: the character that did not fit follows at once)
         RTS
 WRAP1   ; FLUSHAT draws OLDLEN characters and clears LLEN, so OLDLEN (not LLEN) is what selects the
         ; break point. Keep the full length for the tail move.
@@ -704,6 +719,9 @@ TAILD   LDA     #$FF
 FLUSHLINE LDA     LLEN
         STA     OLDLEN
 FLUSHAT CLR     LLEN
+        CLR     LEAD
+        LDA     #1              ; a line end: the next line's leading spaces are drawn (a wrap clears this again)
+        STA     FRESH
         LDA     #$FF
         STA     LASTSP
         LDA     CURROW
