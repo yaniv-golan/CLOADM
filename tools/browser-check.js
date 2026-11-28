@@ -1066,7 +1066,7 @@ async function sscBoardChecks(browser, base, check) {
   // option must be shown in the board menu AND the Session must agree. One list, so adding a model in
   // js/machines/profiles.js adds it here in the same edit. A model is only added once its own
   // `run.js <profile> --ssc` matched to HALT, which is what the profiles.js comment says the offer rests on.
-  const OFFER = ['dragon64', 'dragon200e', 'd64plus', 'dgnalpha'];
+  const OFFER = ['dragon64', 'dragon200e', 'd64plus'];
   for (const id of OFFER) {
     await page.evaluate((m) => window.emu.session.switchMachine(m), id);
     await page.waitForFunction((m) => window.emu.machine && window.emu.machine.profile.id === m, id, { timeout: 15000 });

@@ -72,6 +72,10 @@ What each machine's comparison with MAME 0.264 showed when it was verified (the 
 | CoCo 2B + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 — the same trace as the CoCo, because this firmware reads only the CPU and the Pak, and the 2B differs from the CoCo 1/2 in the VDG and the keyboard matrix, which it never touches | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,157,487 instructions identical, HALT reached at 213,485 | – | – |
 | Dragon 64 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,156,994 instructions compared (a 4-second run: the count of instructions the comparison covers, not of the firmware's work), HALT reached at 195,913 — the **same trace** as the CoCo's, instruction for instruction: measured, both reach HALT after 195,913 instructions and 708,037 cycles, and the trace hash to HALT is the same (`7b896afc`) on both. The compared count differs from the CoCo's (1,164,214) only because the run is bounded by emulated seconds and the two models' clocks differ slightly (888,625 vs 894,886 Hz, 0.7 %), not because the PAL frame is longer: a longer frame holds proportionally more instructions, so the rate per emulated second is nearly the same | – | – |
+| Dragon 200-E + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,156,994 instructions identical, HALT reached at 195,913 — the Dragon 64's numbers, because ssc.asm never touches the 200-E's character generator (video only) | – | – |
+| Dragon 64 Plus + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,145,138 instructions compared (a 4-second run, as for the Dragon 64), HALT reached at 195,913 — the same trace as the Dragon 64's, instruction for instruction; the 64 Plus's second board sits on its own CRTC at `$FFE0`-`$FFE2`, which the firmware never writes. The compared count differs from the Dragon 64's 1,156,994 by 11,856, which is how much of the 4-second window the two machines' clocks cover differently; what is compared is identical | – | – |
+| Dragon 200-E + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides. As on the other Dragons, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
+| Dragon 64 Plus + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides. As on the other Dragons, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
 | Color Computer + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides (not an instruction lockstep: the two CPUs overlap, see below). **The work-RAM match is not coverage of the sound-activity bit**: `$0405` holds a `$FF7E` status read whose bit 5 comes from an activity window this emulator does not model, and this model's pass depends on the firmware's fixed read landing outside that window (see below) | – | – |
 | CoCo 2B + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides (this model's own `compare.js` run, not the CoCo's). As above, the work-RAM match is **not** coverage of bit 5 | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc int3`, interrupt case) | **outcome comparison against MAME differs**, and is not claimed: the device writes still match (107 of 107 rows) and both sides reach HALT, but the final work RAM does not — MAME leaves `$0405` = `$DF` and we leave `$FF`. `$0405` holds a `$FF7E` status read and bit 5 is the sound-activity circuit: on MAME that bit dips low for a while after an allophone load, and the firmware's fixed read 18.4 ms after the load lands **inside** that dip here and outside it on the CoCo 1/2 and 2B. Our own model stubs the circuit and always reads the bit high, so we read `$FF` on every model. This difference is **known and open** (below: it is not the card's clock, which ran 4 times fast on the CoCo 3 and is fixed; it is the stubbed circuit). Our side is still pinned in the gate as `trace coco3 ssc int3 (our side; MAME differs at $0405)` | – | – |
@@ -213,7 +217,9 @@ Both sides run our own firmware (`ssc/gen-ay.js`): the TMS7040 plays every step 
 reset, so no 6809 handshake is in the sound, and the 6809 only opens the mux. The program covers every channel's
 volume 0-15 alone and against the others, all 16 envelope shapes on one, two and three channels and through a tone
 gate, tone periods 0, 1, $FFF and others, noise periods 0, 1, 16 and 31 alone and mixed, and a write to a
-deselected chip. Two checks, on each of the four models the Pak is offered on, both passing on MAME 0.264:
+deselected chip. Two checks, on the four models the comparison's `PROFILES` covers (CoCo 1/2, CoCo 2B, CoCo 3 and Dragon 64), both
+passing on MAME 0.264. It was also run ONCE on the Dragon 200-E as a probe (`SSC_PROBE=1`, which runs a model
+outside `PROFILES` without adding it there); the Dragon 64 Plus and the Dragon Professional are not run here at all:
 
 | Model | AY data writes (MAME's time, Lua tap on the PIC's port C) | Levels (steady samples, 48 kHz, 2 channels) |
 |---|---|---|
@@ -221,6 +227,7 @@ deselected chip. Two checks, on each of the four models the Pak is offered on, b
 | CoCo 2B | 187 of 187, within 0.331 | 539,538 compared, 0 LSB |
 | CoCo 3 | 187 of 187, within 0.456 | 533,726 compared, 0 LSB |
 | Dragon 64 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
+| Dragon 200-E (probe, `SSC_PROBE=1`; not in the comparison's `PROFILES`) | 187 of 187, within 0.000 | 539,400 compared, 0 LSB, 106 distinct levels |
 
 The write limit is half a card cycle: MAME's Pak clock is 894,886 Hz, ours 894,886.25, which drifts a third of a
 cycle over the 1.33 s program (measured worst 0.456 cycle, on the CoCo 3, in the table above). The levels are compared at every sample where both recordings hold one value for three samples running,
@@ -292,6 +299,9 @@ on MAME's read. It fails if the address load is applied at once instead of at th
 first load 11 card cycles early), if the mameCompat LRQ-ahead rule is removed (load 28 on the CoCo, 39 on the Dragon,
 one polling pass of 23 cycles late), or if a field width is wrong (DELTA_9's pitch read as 4 bits: from load 27 on),
 and if `gen-speak.js` stops building the recorded image.
+
+*The Dragon 200-E and the Dragon 64 Plus are not in this comparison's `PROFILES` (the CoCo 1/2, CoCo 2B, CoCo 3
+and Dragon 64): only the Pak's instruction lockstep and interrupt case were run on them.*
 
 **The Speech/Sound Pak's SP0256 sound** (`node tools/mame-diff/ssc/speech-audio.js <coco|coco2b|coco3|dragon64>`).
 The chip's output (`js/chips/sp0256.js`, stage 3, MAME's model): the excitation (an impulse of the amplitude every
@@ -1798,6 +1808,17 @@ names it.
   same wiring), coco3 and coco3p, and on the CoCo at 4K, 16K and 32K (`--ram N`). On the Alpha
   (`alpha/pia1b.asm`) the firmware runs at `$A000` from both ROM banks, since PIA1 PB2 as an output pages between
   them. (The Dragons and the CoCo 1/2 used to read `$FA`.)
+
+**The Dragon Professional (Alpha) and the Speech/Sound Pak: not offered.** Its masked instruction lockstep matched
+MAME 0.264 to HALT (1,156,994 instructions compared, HALT at 195,913, as on the Dragon 64), but the interrupt case
+does not: `node tools/mame-diff/ssc/compare.js dgnalpha` reports MAME reaching HALT **not** reached, 214 device
+writes to our 107, and work RAM `$0403`-`$0405` `DF 5F DF` against our `FF 7F FF`. The cause is MAME's own machine,
+not the Pak: MAME's dgnalpha reads its reset vector a second time at frame 385 of a 600-frame run -- measured with
+no Pak in the slot, and with firmware that has long since reached its HALT loop (the masked case) -- so its firmware
+runs a second time from reset. That second read is not attributable to the firmware or to the Pak: measured with no
+Pak in the slot at all, and with firmware that has long since reached its HALT loop (the masked case), it still
+comes at the same frame; the CoCo reads its reset vector once in the same runs. The Pak is therefore
+not offered on the Alpha (js/machines/profiles.js), and its two model rows are absent from the table above.
 
 ## Deviations from MAME
 

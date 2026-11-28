@@ -39,7 +39,7 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
 {
   const s = await session();
   check('coco offers the Speech/Sound Pak', s.offersSsc === true);
-  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon200e', 'd64plus', 'dgnalpha']) {
+  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon200e', 'd64plus']) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
@@ -77,6 +77,19 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     }
     check('offersSsc follows the `ssc` profile option on every model (true exactly where the option is)',
       wrong.length === 0, wrong.join('; '));
+  }
+  // And the offer is backed by a gate key: every model whose profile has the `ssc` option has its own
+  // `trace <id> ssc masked` recorded in tests/regress-hashes.json (what makes a model OFFERED is that run matching
+  // MAME to HALT, AGENTS 4.4, and that run is pinned there). Derived from the profiles and the recorded keys, with
+  // no model named, so a branch that enables a model must record its key or this fails; a model that has the option
+  // but no run cannot slip through on another model's key.
+  {
+    const hashes = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'regress-hashes.json'), 'utf8'));
+    const missing = Object.keys(Emu.profiles)
+      .filter((id) => Emu.profiles[id].options && Emu.profiles[id].options.ssc)
+      .filter((id) => !hashes[`trace ${id} ssc masked`]);
+    check('every model offered the Pak has its `trace <id> ssc masked` key in the regress hashes',
+      missing.length === 0, missing.join(', '));
   }
 }
 
