@@ -17,7 +17,8 @@
 //  * the same word typed without Shift, and 20 seeded human-like timings (each next key 40-150 ms after the last,
 //    and the last let go from 30 ms before to 70 ms after it: a roll inside the 4-frame window): the strict firmware
 //    shows every letter;
-//  * "A B" with SPACE rolled in from A and B from SPACE shows all three (with the window off, strict loses them);
+//  * "A B" with SPACE rolled in from A and B from SPACE shows all three (with the window off, strict loses them), and so
+//    does the user's CLOAD followed by a rolled SPACE and X (CLOAD X);
 //  * a held letter is still a chord: A held 400 ms with D pressed 100 ms in reaches the matrix with both down,
 //    and the plain firmware shows AD.
 const fs = require('fs');
@@ -103,6 +104,18 @@ for (const id of ['dragon32', 'dragon64']) {
     const off = echo(id, true, { roll: 0 });
     play(off, ab);
     check(`${id}, strict key-echo, roll window off: the rolled SPACE and B are lost (the test sees the bug)`, shows(off.m, expectedCodes('a')), show(screen(off.m, 6)));
+  }
+  {
+    // the user's case continued: CLOAD typed with Shift held, then SPACE rolled in from the D and X rolled in from SPACE
+    // (CLOAD X, a name to load); the D, the SPACE and the X all arrive
+    const word = ROLL.filter((x) => x[1] !== 'ShiftLeft' || x[2] === 'down')
+      .concat([[51, 'Space', 'down'], [56, 'KeyX', 'down'], [57, 'Space', 'up'], [61, 'KeyX', 'up'], [70, 'ShiftLeft', 'up']]);
+    const e = echo(id, true);
+    play(e, word);
+    check(`${id}, strict key-echo: CLOAD then a rolled SPACE and X (Shift held) shows CLOAD X`, shows(e.m, expectedCodes('CLOAD X')), show(screen(e.m, 9)));
+    const off = echo(id, true, { roll: 0 });
+    play(off, word);
+    check(`${id}, strict key-echo, roll window off: the same typing loses keys (the test sees the bug)`, !shows(off.m, expectedCodes('CLOAD X')), show(screen(off.m, 9)));
   }
   {
     // the same timing without Shift: plain capitals

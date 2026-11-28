@@ -78,11 +78,12 @@ const codeEvent = (code, shift) => {
 };
 // play [frame, code, 'down'|'up'] events (frame numbers relative) into a HostInput on a recording machine; returns
 // the matrix changes as { k, d, f } (f: the frame they went in, relative to the first event) and the host frame of each press
-function rollPlay(events, { mode = 'translated', touch = false, queue = {} } = {}) {
+function rollPlay(events, { mode = 'translated', touch = false, queue = {}, joyKeys = false, onFrame = null } = {}) {
   const q = new Emu.KeyQueue(queue), log = [];
   const m = { profile: { keyboard: 'dragon' }, useStub: false, joy: [[32, 32], [32, 32]], fire: [false, false], setKey: (k, d) => log.push({ k, d, f: q.frame - 1 }) };
   const kb = new HostInput(m, q);
   kb.mode = mode;
+  kb.joyKeys = joyKeys;
   let shift = false;
   const last = Math.max(...events.map((e) => e[0]));
   for (let f = 0; f <= last + 20; f++) {
@@ -93,6 +94,7 @@ function rollPlay(events, { mode = 'translated', touch = false, queue = {} } = {
       if (t === 'down') kb.keydown(e); else kb.keyup(e);
     }
     q.step(m);
+    if (onFrame) onFrame(f, m);
   }
   return log;
 }
@@ -139,6 +141,12 @@ const bothDown = (log, a, b) => {   // a frame when keys a and b were both down 
   // SPACE is a typed character: with a letter held past the window it chords after waiting the window's 4 frames
   const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'KeyA', 'up']]);
   check('a letter held and SPACE pressed: SPACE waits 4 frames, then goes down with the letter held', at(log2, 'SPACE', true) === 7 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // the keyboard joystick owns Space (the left joystick's fire button): with it on, Space pressed while a letter is
+  // held fires on the frame it goes down and never reaches the matrix, rolled or not
+  const fires = [];
+  const log4 = rollPlay([[0, 'KeyL', 'down'], [3, 'Space', 'down'], [5, 'KeyL', 'up'], [8, 'Space', 'up']], { joyKeys: true, onFrame: (f, m) => { if (m.fire[1]) fires.push(f); } });
+  check('keyboard joystick on: Space held over a typed L is fire at once (frames 3-7) and never a matrix key; L still types',
+    fires.join() === '3,4,5,6,7' && !log4.some((e) => e.k === 'SPACE') && at(log4, 'L', true) === 0, `fire ${fires.join()}; ${log4.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' ')}`);
   // "A B" typed fast, SPACE rolled in from A and B rolled in from SPACE: each goes down alone, a frame after the one before is up
   const log3 = rollPlay([[0, 'KeyA', 'down'], [4, 'Space', 'down'], [5, 'KeyA', 'up'], [9, 'KeyB', 'down'], [10, 'Space', 'up'], [14, 'KeyB', 'up']]);
   check('"A B" with a rolled SPACE: A, SPACE and B each go down alone, a frame after the key before is up',
