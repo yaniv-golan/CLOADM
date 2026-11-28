@@ -682,7 +682,6 @@
   #claudeBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
   #claudeBar h1 { font-size: 18px; letter-spacing: .06em; margin: 0; }
   #claudeBar .pill { border: 1px solid var(--line); border-radius: var(--pill); padding: 2px 10px; font-size: 14px; color: var(--muted); }
-  #claudeSpec { font: 14px var(--font-mono); color: var(--muted); }
   #claudeBar[hidden], #claude[hidden] { display: none; }
   body.claude-open .drawer, body.claude-open .slots, body.claude-open .hint, body.claude-open #welcomeBackBar { display: none !important; }
   #claude { flex: 1 1 320px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
@@ -1241,7 +1240,7 @@
      "← Emulator" leads back), the chat bar on one row, no bezel, and the picture without its border (page.cropBorder,
      fitActive: scaled, never reflowed). Without a key the key card comes first, and the machine keyboard stands
      aside while the phone's own keyboard types the key. ---- */
-  body.chat-phone .appbar, body.chat-phone #claudeSpec, body.chat-phone #claudeSame, body.chat-phone .plate { display: none !important; }
+  body.chat-phone .appbar, body.chat-phone .plate { display: none !important; }
   /* the screen's keyboard and sound hints are about a computer's keyboard and BASIC; on a phone's chat they would only
      cover the text */
   body.chat-phone #focusHint, body.chat-phone #keyHint, body.chat-phone #soundHint { display: none !important; }
@@ -1570,7 +1569,7 @@
     width: min(600px, calc(100vw - 24px - var(--safe-l) - var(--safe-r))); background: var(--panel);
     border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 30px 70px rgba(0,0,0,.7); overflow: hidden; }
   #cmdBox[hidden] { display: none; }
-  .appbar nav kbd, #askEmptyCmd kbd { font: 13px var(--font-mono); opacity: .8; background: none; border: 0; padding: 0; color: inherit; box-shadow: none; }
+  .appbar nav kbd { font: 13px var(--font-mono); opacity: .8; background: none; border: 0; padding: 0; color: inherit; box-shadow: none; }
   .cmdhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
   #cmdInput { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; font-size: 17px; padding: 4px 0; outline: none; box-shadow: none; }
   .cmdhead kbd { font: 13px var(--font-mono); color: var(--muted); }
@@ -1599,34 +1598,65 @@
   #askGrip { position: absolute; left: 0; top: 50%; width: 12px; height: 56px; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; cursor: col-resize; z-index: 2; }
   #askGrip span { width: 4px; height: 40px; border-radius: 2px; background: var(--line-strong); }
   #askHandle, .askpeek { display: none; }
-  .askhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #1D2420; }
+  .askhead { display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 14px; border-bottom: 1px solid #1D2420; }
   .askhead strong { font-size: 17px; white-space: nowrap; }
   .viewswitch button { white-space: nowrap; }
-  .askhead .viewswitch { margin-left: 6px; }
   .askhead .grow { flex: 1; }
   #ask button.icon { width: 36px; height: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent;
-    border: 1px solid var(--line); border-radius: 8px; color: var(--text-2); }
-  #ask #btnAskMore { display: none; }
-  #askSee { padding: 8px 14px; border-bottom: 1px solid #1D2420; font-size: 13px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  #askSee .chip { border: 1px solid var(--line); border-radius: var(--pill); padding: 2px 8px; color: var(--text-2); font: inherit; letter-spacing: normal; }
-  #askBody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    border: 0; border-radius: 8px; color: var(--text-2); }
+  #ask button.icon:hover, #ask button.icon[aria-expanded="true"] { background: var(--line); color: var(--text); }
+  @media (pointer: coarse) { #ask button.icon { width: 44px; height: 44px; min-height: 44px; } }
+  /* the settings fold under the gear: it pushes the conversation down */
+  #askSettings { flex: none; max-height: 60%; overflow-y: auto; padding: 12px 14px; border-bottom: 1px solid #1D2420; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+  #askSettings[hidden], #askAbout[hidden], #askFoot[hidden] { display: none; }
+  #askSettings p { margin: 0; font-size: 13px; line-height: 1.5; }
+  .setrow { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+  .setrow .grow { flex: 1; }
+  #askSwitchLabel { flex: 1; font-weight: 600; }
+  #askKeyLine > span:first-child { font-weight: 600; }
+  #askKeyState { font-size: 13px; }
+  #askShared { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; font-size: 14px; outline: none; }
+  #askShared:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+  .sharedtext p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+  .sharedtext p:last-child { margin-bottom: 0; }
+  #askSettings .sharedtext p + p { margin-top: 6px; }
+  button.switch { flex: none; width: 44px; height: 26px; min-height: 26px; padding: 0; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--ground); position: relative; cursor: pointer; }
+  button.switch > span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-3); transition: left .15s; }
+  button.switch[aria-checked="true"] { background: var(--phosphor); border-color: var(--phosphor); }
+  button.switch[aria-checked="true"] > span { left: 21px; background: var(--on-phosphor); }
+  @media (prefers-reduced-motion: reduce) { button.switch > span { transition: none; } }
+  #askAbout { flex: none; margin: 0; padding: 6px 14px; border-bottom: 1px solid #1D2420; font-size: 13px; }
+  #askBody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px; }
   #askEmpty { display: flex; flex-direction: column; gap: 10px; }
-  #askEmpty[hidden] { display: none; }
-  #askEmpty p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  #askEmpty[hidden], #askSees[hidden] { display: none; }
+  #askEmpty > p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  #askSees { gap: 6px; }
   #askSuggest { display: flex; flex-direction: column; gap: 8px; }
   #askSuggest button, #askOpeners button { text-align: left; background: var(--ground); border: 1px solid var(--line); border-radius: var(--r-10); padding: 11px 13px; font-size: 15px; }
   #askSuggest button { min-height: 44px; }
   #askSuggest button[aria-pressed="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
   #askChoose { display: flex; flex-wrap: wrap; gap: 8px; }
-  #askChoose[hidden], #askSuggestLabel[hidden] { display: none; }
+  #askChoose[hidden], #askSuggestLabel[hidden], #askSuggestBy[hidden] { display: none; }
   #askChoose button { min-height: 44px; padding: 0 14px; }
   #askOpeners[hidden], #askOpeners button[hidden] { display: none; }
   #askOpeners button { border-radius: var(--pill); padding: 9px 16px; display: inline-flex; align-items: center; }
-  #askMessages { display: flex; flex-direction: column; gap: 12px; }
-  #askMessages .msg { max-width: 92%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-  #askMessages .msg[data-role="user"] { align-self: flex-end; background: var(--line); }
-  #askMessages .msg[data-role="claude"] { align-self: flex-start; background: var(--panel); }
-  #askMessages .msg.note { font: 13px var(--font-mono); color: var(--text-3); background: none; border: 0; padding: 0; }
+  /* the conversation: yours a bubble on the right, Claude's a labelled, boxless reply; 18 px between turns */
+  #askMessages { display: flex; flex-direction: column; gap: 18px; }
+  #askMessages .msg { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+  #askMessages .msg[data-role="user"] { align-self: flex-end; max-width: 82%; background: var(--line); border-radius: 16px 16px 4px 16px; padding: 9px 13px; white-space: pre-wrap; }
+  #askMessages .msg[data-role="claude"] { align-self: stretch; background: none; }
+  #askMessages .msg.note { font: 13px var(--font-mono); color: var(--text-3); background: none; border: 0; padding: 0; white-space: pre-wrap; }
+  .who { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--phosphor); line-height: 18px; margin-bottom: 4px; }
+  .who svg { flex: none; }
+  .md { padding-left: 24px; font-size: 15px; line-height: 1.6; color: var(--text); min-width: 0; }
+  .md > * + *, .md li > * + * { margin-top: 10px; }
+  .md p { margin: 0; white-space: pre-wrap; }
+  .md .md-h { font-weight: 700; }
+  .md ol, .md ul { margin-block: 0; padding-left: 22px; }
+  .md li + li { margin-top: 4px; }
+  .md code { font: 13px/1.5 var(--font-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .md pre { margin: 0; font: 13px/1.5 var(--font-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; max-width: 100%; box-sizing: border-box; }
+  .md pre code { font: inherit; background: none; border: 0; padding: 0; }
   #askConsent[hidden], #askLoad[hidden], #claudeLoad[hidden], #askKeyMsg[hidden], #askKeyForm[hidden], #askComposer[hidden] { display: none; }
   .askcard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
   #askConsent, #askLoad { border-color: var(--phosphor); padding: 14px; }
@@ -1666,14 +1696,11 @@
   #askKeyForm.refused #askKeyInput, #claudeKeyCard.refused #claudeKeyInput, #claudeKeyCard.refused { border-color: #FF7A70; }
   #askKeyForm p { margin: 0; font-size: 13px; line-height: 1.5; }
   #askKeyForm p strong { color: var(--text-2); }
-  #askComposer { border-top: 1px solid #1D2420; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  #askComposer { flex: none; border-top: 1px solid #1D2420; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
   #askComposer .bar { flex-wrap: nowrap; }
   #askInput { flex: 1; min-width: 0; background: var(--ground); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-10); padding: 11px 12px; font: inherit; font-size: 15px; }
-  .askfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
-  .askfoot label { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
-  #askKeyLine { font-size: 13px; }
-  #askSendNote { margin: 6px 0 0; font-size: 12px; }
-  #askSendsLine { margin: 0 0 6px; font-size: 12px; line-height: 1.35; }
+  #askFoot { margin: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #askFoot .link, #askKeyLine .link { font-size: 13px; }
   #askRail { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; position: sticky; top: 12px; }
   #askRail button { width: 52px; height: 52px; min-height: 52px; padding: 0; background: transparent; border: 1px solid var(--line); border-radius: var(--r-10); color: var(--text-2); font-size: 11px; }
   #askRail button[aria-pressed="true"] { border-color: var(--phosphor); color: var(--text); }
@@ -1755,6 +1782,9 @@
   #claudeKeyCard { display: flex; flex-direction: column; gap: 8px; }
   #claudeKeyCard label { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
   #claudeSession.asking { border-color: var(--phosphor); }
+  #claudeSession .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+  #claudeToolsHelp, #claudeSent { margin: 0; font-size: 13px; line-height: 1.5; }
+  #claudeConsentText[hidden], #claudeShared[hidden], #claudeKeySaved[hidden] { display: none; }
   #claude #claudeSession h2 { font-size: 17px; font-stretch: 100%; }
   #claudeRestore { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 10px; }
   #claudeRestore .actions, #claudeRestore .restoreline { margin: 0; }
@@ -1775,7 +1805,7 @@
     body.ask-open .layout > .drawer { display: flex; }
   }
   @media (max-width: 700px) {
-    #btnAsk kbd, #navCmdKbd, #askEmptyCmd { display: none; }
+    #btnAsk kbd, #navCmdKbd { display: none; }
     #btnAsk { order: 1; padding: 0 12px; min-height: 44px; }
     #btnAsk svg, #btnAskPop svg { display: none; }
     /* the bottom sheet: peek, half and full heights */
@@ -1787,26 +1817,20 @@
        it) instead of the form spilling over the intro */
     #ask:has(#askKeyForm:not([hidden])) { overflow-y: auto; }
     #ask:has(#askKeyForm:not([hidden])) #askBody { flex: none; overflow: visible; }
-    #askGrip, .askhead .viewswitch button#btnAskSide, #ask #btnAskMin { display: none; }
-    .askhead .viewswitch { border: 0; padding: 0; margin: 0; }
-    #btnAskFull { border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
-    #ask #btnAskMore { display: inline-flex; }
+    #askGrip, #ask #btnAskMin { display: none; }
     #askHandle { display: flex; justify-content: center; padding: 6px; min-height: 0; background: none; border: 0; width: 100%; }
     #askHandle span { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
-    .askhead { padding: 0 12px 8px; border: 0; }
-    #askSee, .askfoot label { display: none; }
-    #ask.more .askfoot label { display: flex; }
+    .askhead { padding: 0 8px 4px 12px; border: 0; }
     #askBody { padding: 0 12px 8px; gap: 8px; }
     #askComposer { padding: 8px 12px; }
     #askInput, #btnAskSend { height: 44px; }
-    #ask[data-height="peek"] .askhead, #ask[data-height="peek"] #askSee, #ask[data-height="peek"] #askBody, #ask[data-height="peek"] #askStatus, #ask[data-height="peek"] #askComposer, #ask[data-height="peek"] #askKeyForm { display: none; }
+    #ask[data-height="peek"] .askhead, #ask[data-height="peek"] #askSettings, #ask[data-height="peek"] #askAbout, #ask[data-height="peek"] #askBody, #ask[data-height="peek"] #askStatus, #ask[data-height="peek"] #askComposer, #ask[data-height="peek"] #askKeyForm { display: none; }
     #ask[data-height="peek"] .askpeek { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
     .askpeek span { flex: 1; font-size: 14px; color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .askpeek button { min-height: 40px; background: var(--warn-panel); border: 1px solid var(--orange); border-radius: var(--pill); padding: 0 12px; font-size: 14px; }
     body.ask-open .layout > .drawer { display: none; }
     body.ask-open .layout { padding-bottom: 50vh; }
     #askActing { width: auto; justify-content: space-between; }
-    #claudeSame { display: none; }
   }
   /* held SIDEWAYS (a phone or any short landscape window), the Ask panel is a right-side sheet, not the upright
      bottom sheet -- the keys' Menu's "Ask Claude…" opens it down the right, and so does the header's button there. It
@@ -1818,6 +1842,8 @@
       width: min(420px, calc(100vw - 24px)); height: auto; max-height: none; border-radius: var(--r-14); border: 1px solid var(--line-strong); }
     #ask[data-height] { top: calc(8px + var(--safe-t)); height: auto; }
     #askHandle { display: none; }
+    /* (a low window: the header gives its padding to the conversation) */
+    .askhead { padding-block: 2px; }
     body.ask-open .layout { padding-bottom: 20px; }
     /* no key yet: the key form is taller than this window, so the whole panel scrolls and the example questions above
        it stay reachable */
@@ -1887,7 +1913,7 @@
      Capture & share and the links go behind Menu, as on a phone held upright */
   @media (orientation: landscape) and (max-height: 500px) {
     .appbar { padding: 8px 16px; }
-    #status, .appbar nav, #btnShare, #askKbd, #navCmdKbd, #askEmptyCmd { display: none; }
+    #status, .appbar nav, #btnShare, #askKbd, #navCmdKbd { display: none; }
     #btnMenu { display: inline-flex; }
     .appbar nav { order: 2; }
     /* (its Menu is the phone's: Share…, Settings… and the snapshots are rows there, as upright, also 701 px and wider; the
@@ -2137,8 +2163,6 @@ npx serve -l 8000 .</pre>
   <h1 id="claudeBarHeading">CHAT WITH CLAUDE</h1>
   <span id="claudeStatus" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="claudeStatusText">Thinking…</span><button id="btnClaudeResume" hidden>Resume</button><button id="btnClaudeStop">Stop</button></span>
   <div class="viewswitch" role="group" aria-label="View"><button id="btnFullSide" aria-pressed="false">Side panel</button><button id="btnFullFull" aria-pressed="true">Full screen</button></div>
-  <span class="muted" id="claudeSame">Same conversation in both views</span>
-  <span id="claudeSpec"></span>
 </div>
 
 <!-- Share: a view of /play/ at #share. Each view (Share, the Debugger, Add ROMs, the Library) is the page's main landmark
@@ -2490,23 +2514,30 @@ npx serve -l 8000 .</pre>
     <button id="askHandle" aria-label="Change the height of Ask Claude"><span></span></button>
     <div class="askhead">
       <strong>Ask Claude</strong>
-      <div class="viewswitch" role="group" aria-label="View"><button id="btnAskSide" aria-pressed="true">Side panel</button><button id="btnAskFull" aria-pressed="false">Full screen</button></div>
       <span class="grow"></span>
-      <button id="btnAskMore" class="icon" aria-label="More: the emulator switch" aria-expanded="false">⋯</button>
+      <button id="btnAskGear" class="icon" aria-label="Chat settings" aria-expanded="false" aria-controls="askSettings"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path stroke-linejoin="round" d="M6.8 1.5h2.4l.4 1.8 1.3.6 1.6-1 1.7 1.7-1 1.6.6 1.3 1.8.4v2.4l-1.8.4-.6 1.3 1 1.6-1.7 1.7-1.6-1-1.3.6-.4 1.8H6.8l-.4-1.8-1.3-.6-1.6 1-1.7-1.7 1-1.6-.6-1.3-1.8-.4V6.8l1.8-.4.6-1.3-1-1.6 1.7-1.7 1.6 1 1.3-.6z"/></svg></button>
+      <button id="btnAskFull" class="icon" aria-label="Full screen"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5.5V2h3.5M12 5.5V2H8.5M2 8.5V12h3.5M12 8.5V12H8.5"/></svg></button>
       <button id="btnAskMin" class="icon" aria-label="Minimise"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10h8"/></svg></button>
       <button id="btnAskClose" class="icon" aria-label="Close"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3.5 3.5 7 7m0-7-7 7"/></svg></button>
     </div>
     <div class="askpeek"><strong>Ask Claude</strong><span id="askPeekText">Ask about this machine</span><button id="btnAskPeekStop" hidden>Stop</button><button id="btnAskPeekOpen">Open</button></div>
-    <div id="askSee"></div>
+    <!-- the settings fold (the gear): pushes the conversation down -->
+    <div id="askSettings" hidden>
+      <div class="setrow"><span id="askSwitchLabel">Let Claude use the emulator</span><button id="swAskMachine" class="switch" role="switch" aria-checked="false" aria-labelledby="askSwitchLabel" aria-describedby="askSwitchHelp"><span aria-hidden="true"></span></button></div>
+      <p class="muted" id="askSwitchHelp">Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK, after a restore point. Stop works at any time.</p>
+      <div class="setrow" id="askKeyLine"><span>API key</span><span class="muted" id="askKeyState">Saved in this browser.</span><span class="grow"></span><button class="link" id="btnAskKeyChange">Change</button><button class="link" id="btnAskKeyForget">Forget</button></div>
+      <section id="askShared" tabindex="-1" aria-labelledby="askSharedHead"><strong id="askSharedHead">What's shared</strong><div class="sharedtext"></div></section>
+    </div>
+    <p id="askAbout" class="muted" hidden></p>
     <div id="askBody">
       <div id="askEmpty">
-        <p id="askEmptyText">Claude reads only this emulated <span id="askEmptyModel"></span> (its screen text and memory), never your computer. It types or changes things only if you allow it.</p>
-        <div class="muted" id="askSuggestLabel" hidden>You could ask, once Claude is connected:</div>
+        <section id="askSees" class="askcard" aria-labelledby="askSeesHead"><strong id="askSeesHead">What Claude sees</strong><div class="sharedtext"></div></section>
+        <p id="askEmptyLead">Ask anything about this <span id="askEmptyModel"></span>: an error, a program, a POKE.</p>
+        <div class="muted" id="askSuggestLabel">You could ask:</div>
         <div class="muted" id="askSuggestBy" hidden>Suggested by Claude</div>
         <div id="askSuggest" role="group" aria-label="Example questions"></div>
         <div id="askChoose" hidden><button id="btnAskHaveKey">I have an API key</button><button id="btnAskUseClaude">I use Claude →</button></div>
         <p id="askSuggestNote" class="sr-only" aria-live="polite"></p>
-        <p id="askEmptyCmd" class="muted"><kbd id="askEmptyKbd">Ctrl K</kbd>: find a command or ask</p>
       </div>
       <div id="askMessages" aria-live="polite"></div>
       <div id="askConsent" class="askcard" hidden>
@@ -2514,7 +2545,7 @@ npx serve -l 8000 .</pre>
         <p id="askConsentText"></p>
         <p id="askConsentPaused" class="paused" hidden></p>
         <div class="bar"><button id="btnAskAllow" class="primary">Allow</button><button id="btnAskTell">Just tell me the fix</button></div>
-        <div class="muted">You can change this any time with the switch below.</div>
+        <div class="muted">You can change this any time in Chat settings (the gear).</div>
       </div>
       <div id="askLoad" class="askcard" hidden>
         <strong>Load this BASIC program?</strong>
@@ -2534,11 +2565,8 @@ npx serve -l 8000 .</pre>
       <p class="muted"><strong>Your key stays yours.</strong> Stored only in this browser. The emulated machine never sees it, and it's left out of snapshots, share links and exported settings.</p>
     </div>
     <div id="askComposer" hidden>
-      <p class="muted" id="askSendsLine">Nothing is sent until you ask (or open an empty chat with Suggest questions on). Then your question, the machine's facts and the chat so far go to Anthropic with your key (or your Claude account in the plugin), and Claude can read the screen and any memory (ROM areas included) without asking. Only changes to the machine ask you first.</p>
       <div class="bar"><input id="askInput" aria-label="Message to Claude" autocomplete="off" placeholder="Ask about this machine…"><button id="btnAskSend" class="primary">Send</button></div>
-      <div class="askfoot"><label><input type="checkbox" id="chkAskMachine"> Let Claude use the emulator</label>
-        <span class="muted" id="askKeyLine"><span id="askKeyState">API key · Saved in this browser.</span> <button class="link" id="btnAskKeyChange">Change</button> <button class="link" id="btnAskKeyForget">Forget</button></span></div>
-      <p class="muted" id="askSendNote">Your messages and what Claude reads from the machine's memory (ROM areas included) go to Anthropic with your key.</p>
+      <p class="muted" id="askFoot" hidden><span>Sent to Anthropic with your key.</span> <button class="link" id="btnAskShared" aria-expanded="false" aria-controls="askSettings">What's shared</button></p>
     </div>
   </aside>
   <nav id="askRail" aria-label="Machine settings" hidden></nav>
@@ -2557,14 +2585,10 @@ npx serve -l 8000 .</pre>
       <p><strong>Your key stays yours.</strong> Stored only in this browser. The emulated machine never sees it, and it's left out of snapshots, share links and exported settings.</p>
       <div id="claudeKeyMsg" role="status"></div>
     </section>
-    <section class="card row" id="claudeKeySaved" hidden>
-      <span><strong>Key saved ✓</strong><br><span class="muted" id="claudeKeyTag">Saved in this browser.</span></span>
-      <span><button class="link" id="btnClaudeKeyChange">Change</button> <button class="link" id="btnClaudeKeyForget">Forget</button></span>
-    </section>
     <div id="claudeHelp" role="status" hidden></div>
     <section class="card" id="claudeSession">
       <h2>Your BASIC session</h2>
-      <p id="claudeConsentText"></p>
+      <p id="claudeConsentText" hidden></p>
       <p id="claudeConsentPaused" class="paused" hidden></p>
       <div class="bar" id="claudeConsentAsk" hidden><button id="btnClaudeAllow" class="primary">Allow</button><button id="btnClaudeTell">Just tell me the fix</button></div>
       <div id="claudeLoad" hidden>
@@ -2572,7 +2596,14 @@ npx serve -l 8000 .</pre>
         <label class="loadnoask"><input type="checkbox" id="chkClaudeLoadNoAsk"> Don't ask again this session</label>
         <div class="bar"><button id="btnClaudeLoad" class="primary">Load it</button><button id="btnClaudeLoadNo">Don't load</button></div>
       </div>
-      <label class="switch"><input type="checkbox" id="chkClaudeTools"> Let Claude use the emulator</label>
+      <label class="switch"><input type="checkbox" id="chkClaudeTools" aria-describedby="claudeToolsHelp"> Let Claude use the emulator</label>
+      <p class="muted" id="claudeToolsHelp">Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK in your BASIC session, after a restore point. Stop works at any time. Loading a program always asks.</p>
+      <div class="row" id="claudeKeySaved" hidden>
+        <span><strong>Key saved ✓</strong><br><span class="muted" id="claudeKeyTag">Saved in this browser.</span></span>
+        <span><button class="link" id="btnClaudeKeyChange">Change</button> <button class="link" id="btnClaudeKeyForget">Forget</button></span>
+      </div>
+      <p class="muted" id="claudeSent">Sent to Anthropic with your key. <button class="link" id="btnClaudeShared" aria-expanded="false" aria-controls="claudeShared">What's shared</button></p>
+      <div id="claudeShared" class="sharedtext" tabindex="-1" hidden></div>
       <div id="claudeBasicNote"></div>
       <div id="claudeRestore" hidden><div id="claudeActions" class="actions" hidden></div></div>
     </section>
@@ -3007,6 +3038,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/claude/readtools.js">
 <link rel="modulepreload" href="js/media/basic.js">
 <link rel="modulepreload" href="js/claude/basicload.js">
+<link rel="modulepreload" href="js/claude/markdown.js">
 <link rel="modulepreload" href="js/claude/history.js">
 <link rel="modulepreload" href="js/claude/actions.js">
 <link rel="modulepreload" href="js/claude/chat.js">
@@ -3099,6 +3131,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/settings-file.js">
 <link rel="modulepreload" href="js/ui/claude-lines.js">
 <link rel="modulepreload" href="js/ui/claude.js">
+<link rel="modulepreload" href="js/ui/markdown-view.js">
 <link rel="modulepreload" href="js/ui/ask.js">
 <link rel="modulepreload" href="js/ui/command-box.js">
 <link rel="modulepreload" href="js/media/gif.js">

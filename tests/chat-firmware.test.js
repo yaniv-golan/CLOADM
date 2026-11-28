@@ -196,6 +196,74 @@ function wrap(text, width = COLS) {
   check('lowercase letters show as lowercase', /mixedCase Words here/.test(text), JSON.stringify(text.split('\n').slice(0, 4)));
 }
 
+// ---- 5b. a line's leading spaces are drawn (a code block's indent, js/claude/markdown.js); a space where a wrap
+// breaks a line is not ----
+{
+  const s = start();
+  s.run(30);
+  s.type('hi'); s.enter();
+  const long = 'abcd '.repeat(8) + 'xy efgh';   // 47 characters: 42 fit, so the row breaks at the space before "efgh"
+  s.channel.send(new TextEncoder().encode('Type:\r\n  10 PRINT "A"\r\n    20 END\r\n' + long + '\r\n'));
+  s.run(250);   // (the mailbox carries a byte a frame)
+  const rows = s.screen().map((r) => r.replace(/\s+$/, ''));
+  check('leading spaces of a reply line are drawn (a code block indented 2 and 4)', rows.includes('  10 PRINT "A"') && rows.includes('    20 END'), JSON.stringify(rows.slice(0, 8)));
+  const at = rows.findIndex((r) => r.startsWith('abcd'));
+  check('a space where a line wraps is still not drawn at the start of the next row', at >= 0 && rows[at + 1] === 'efgh', JSON.stringify(rows.slice(0, 10)));
+}
+
+// ---- 5c. the rows a wrap starts and the line a reply starts (FRESH, LEAD in examples/chat.asm) ----
+{
+  // a full row, then two spaces: the row ends at the first, and the second (the start of a row a wrap began) is not
+  // drawn either (SPACE0 clears FRESH)
+  const s = start();
+  s.run(30);
+  s.type('hi'); s.enter();
+  s.channel.send(new TextEncoder().encode('x'.repeat(42) + '  y\r\n' + 'w'.repeat(38) + ' abc  def\r\n'));
+  s.run(300);
+  const rows = s.screen().map((r) => r.replace(/\s+$/, ''));
+  const at = rows.indexOf('x'.repeat(42)), at2 = rows.indexOf('w'.repeat(38) + ' abc');
+  check('a full row then two spaces: the next row starts at "y", no space before it', at >= 0 && rows[at + 1] === 'y', JSON.stringify(rows.slice(at, at + 2)));
+  check('a word wrap whose break is a doubled space: the next row starts at "def"', at2 >= 0 && rows[at2 + 1] === 'def', JSON.stringify(rows.slice(at2, at2 + 2)));
+}
+{
+  // an indent then a word longer than the row: the indent is no break point, so the row breaks at its end, never
+  // leaving a row of only the indent (LEAD)
+  const s = start();
+  s.run(30);
+  s.type('hi'); s.enter();
+  s.channel.send(new TextEncoder().encode('    ' + 'q'.repeat(45) + '\r\n'));
+  s.run(200);
+  const rows = s.screen().map((r) => r.replace(/\s+$/, ''));
+  const at = rows.indexOf('    ' + 'q'.repeat(38));
+  check('4 spaces then a 45-character word: the row breaks at 42 (the indent and 38), the rest on the next row', at >= 0 && rows[at + 1] === 'q'.repeat(7) && !rows.includes(''.padEnd(4)), JSON.stringify(rows.slice(1, 6)));
+  // an indented line longer than a row breaks at a word as any line does: the indent ends at the first non-space
+  // (OUTC2 clears LEAD), so the spaces after it are break points again
+  const s2 = start();
+  s2.run(30);
+  s2.type('hi'); s2.enter();
+  s2.channel.send(new TextEncoder().encode('  ' + 'abcde '.repeat(7) + 'fghij\r\n'));   // (column 42 falls inside the 7th word)
+  s2.run(200);
+  const rows2 = s2.screen().map((r) => r.replace(/\s+$/, ''));
+  const at2 = rows2.indexOf('  ' + 'abcde '.repeat(6).trimEnd());
+  check('an indented line longer than a row breaks at a word: "  abcde ... abcde" (6), then "abcde fghij"', at2 >= 0 && rows2[at2 + 1] === 'abcde fghij', JSON.stringify(rows2.slice(1, 6)));
+}
+{
+  // a reply that ends right after a full row (its last space ended the row, so nothing was left to lay out): the next
+  // reply still starts on a line of its own, its indent drawn (MAINEOT sets FRESH)
+  const s = start();
+  s.run(30);
+  s.type('one'); s.enter();
+  s.channel.send(new TextEncoder().encode('x'.repeat(42) + ' '));
+  s.channel.send(Uint8Array.of(0x04));
+  s.run(120);
+  s.type('two'); s.enter();
+  s.channel.send(new TextEncoder().encode('    20 END\r\n'));
+  s.channel.send(Uint8Array.of(0x04));
+  s.run(120);
+  const rows = s.screen().map((r) => r.replace(/\s+$/, ''));
+  check('after a reply that ended on a full row, the next reply\'s indent is drawn', rows.includes('    20 END'), JSON.stringify(rows.slice(0, 10)));
+}
+
 // ---- 6. a reply longer than the screen scrolls, keeping the newest lines ----
 {
   const s = start();

@@ -9678,8 +9678,9 @@ async function commandsChecks(browser, site, check) {
     await page.keyboard.press('Escape');
     await page.click('#btnAsk');
     await waitFor(page, () => !document.getElementById('ask').hidden && document.getElementById('askEmpty').getClientRects().length > 0);
-    const ask = await page.evaluate(() => { const e = document.getElementById('askEmptyCmd'); return { shown: e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none', text: e.innerText.trim(), emptyShown: !document.getElementById('askEmpty').hidden }; });
-    check('commands (desktop): the Ask panel\'s empty state says "Ctrl K: find a command or ask"', ask.emptyShown && ask.shown && ask.text === 'Ctrl K: find a command or ask', JSON.stringify(ask));
+    // (the header's Ask Claude button carries the key; the empty state no longer repeats it)
+    const ask = await page.evaluate(() => { const e = document.getElementById('askEmpty'); return { gone: !document.getElementById('askEmptyCmd'), text: e.innerText, emptyShown: !e.hidden }; });
+    check('commands (desktop): the Ask panel\'s empty state has no "Ctrl K" line (the Ask Claude button has the key)', ask.emptyShown && ask.gone && !/Ctrl K|⌘K|find a command/.test(ask.text), JSON.stringify(ask));
     await closeCtx(ctx);
   }
   // tight mode hides the RAM size: the machine button's title and aria-label still name the machine and its RAM. At
@@ -9740,8 +9741,8 @@ async function commandsChecks(browser, site, check) {
 
   {
     const { ctx, page } = await open({ viewport: { width: 1280, height: 720 } }, () => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
-    const mac = await page.evaluate(() => [document.getElementById('navCommands').textContent.replace(/\s+/g, ' ').trim(), document.getElementById('askKbd').textContent, document.getElementById('askEmptyKbd').textContent]);
-    check('commands (Mac): ⌘K in the app bar, the Ask button and the empty state', JSON.stringify(mac) === JSON.stringify(['Commands… ⌘K', '⌘K', '⌘K']), JSON.stringify(mac));
+    const mac = await page.evaluate(() => [document.getElementById('navCommands').textContent.replace(/\s+/g, ' ').trim(), document.getElementById('askKbd').textContent]);
+    check('commands (Mac): ⌘K in the app bar and the Ask button', JSON.stringify(mac) === JSON.stringify(['Commands… ⌘K', '⌘K']), JSON.stringify(mac));
     await closeCtx(ctx);
   }
   // the platform -> hint mapping itself, each platform pinned before the page loads and asserted against the literal
@@ -9749,9 +9750,9 @@ async function commandsChecks(browser, site, check) {
   // iPad included, which no real browser here would reach. A page whose test dropped a branch fails its row.
   for (const [platform, K] of [['MacIntel', '⌘K'], ['iPhone', '⌘K'], ['iPad', '⌘K'], ['Win32', 'Ctrl K'], ['Linux x86_64', 'Ctrl K']]) {
     const { ctx, page } = await open({ viewport: { width: 1280, height: 720 } }, (p) => Object.defineProperty(navigator, 'platform', { get: () => p }), platform);
-    const got = await page.evaluate(() => [document.getElementById('navCmdKbd').textContent, document.getElementById('askKbd').textContent, document.getElementById('askEmptyKbd').textContent]);
-    check(`commands: navigator.platform "${platform}" shows the ${K} hint in the app bar, the Ask button and the empty state`,
-      JSON.stringify(got) === JSON.stringify([K, K, K]), JSON.stringify(got));
+    const got = await page.evaluate(() => [document.getElementById('navCmdKbd').textContent, document.getElementById('askKbd').textContent]);
+    check(`commands: navigator.platform "${platform}" shows the ${K} hint in the app bar and the Ask button`,
+      JSON.stringify(got) === JSON.stringify([K, K]), JSON.stringify(got));
     await closeCtx(ctx);
   }
   {
@@ -9766,8 +9767,8 @@ async function commandsChecks(browser, site, check) {
     await page.keyboard.press('Escape');
     await page.click('#btnAsk');
     await waitFor(page, () => !document.getElementById('ask').hidden && document.getElementById('askEmpty').getClientRects().length > 0);
-    const ask = await page.evaluate(() => { const e = document.getElementById('askEmptyCmd'); return { shown: e.getClientRects().length > 0, emptyShown: !document.getElementById('askEmpty').hidden }; });
-    check('commands (phone): the Ask empty-state key hint is hidden on a narrow screen', ask.emptyShown && !ask.shown, JSON.stringify(ask));
+    const ask = await page.evaluate(() => { const e = document.getElementById('askEmpty'); return { text: e.innerText, emptyShown: !e.hidden }; });
+    check('commands (phone): the Ask empty state has no key hint', ask.emptyShown && !/Ctrl K|⌘K/.test(ask.text), JSON.stringify(ask));
     await closeCtx(ctx);
   }
   {
@@ -13695,6 +13696,65 @@ async function chatRamChecks(browser, base, check) {
 // Long lines typed on the chat screen through the keyboard reach the API byte for byte: a 300-character line typed at
 // the prompt, and one typed while the previous reply still comes down the mailbox (the firmware keeps those keys in
 // its type-ahead ring and types them once the prompt is back; it used to drop them, sending only the line's tail).
+// (9) A reply's Markdown on the chat screen (full screen): the chat firmware prints what it is sent, so the page strips
+// the markers first (js/claude/markdown.js, PlainStream): no ``` or ** or ` on the screen, the code indented 2, the list
+// markers kept. And the side column says where it goes: "Sent to Anthropic with your key." and What's shared, ROM
+// areas included. Read off the screen's pixels with the chat font, as chatLongLineChecks does.
+async function chatMarkdownChecks(browser, base, check) {
+  const L = 'chat screen (Markdown)';
+  const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+  const text = (t) => sse([{ type: 'message_start', message: { id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [] } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } },
+    { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {} }, { type: 'message_stop' }]);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+  const REPLY = 'Here is **the fix**, *quickly*:\n\n```basic\n20 PRINT "HELLO"\n```\n\n3. Type `RUN`\n- done';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  await ctx.route('https://api.anthropic.com/**', (route) => (route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors })
+    : route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: text(REPLY) })));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('cloadm.anthropicKey', 'sk-ant-BROWSER-CHECK-KEY-0123456789'));
+  await page.goto(`${base}?machine=dragon64&app=claude`);
+  await started(page);
+  const idle = () => waitFor(page, () => { const c = window.emu.session.chat; return c && !c.busy && c.channel.queued === 0 && window.emu.session.chatView === 'chat'; }, null, 30000);
+  const FONT = require('./chat-font.js'), GLYPHS = [];
+  for (let c = FONT.FIRST; c <= FONT.LAST; c++) GLYPHS.push({ ch: String.fromCharCode(c), g: Array.from(FONT.table().slice((c - FONT.FIRST) * 8, (c - FONT.FIRST) * 8 + 8)) });
+  const rowsNow = () => page.evaluate((G) => {
+    const ram = window.emu.machine.ram.subarray(0x400, 0x400 + 192 * 32), rows = [];
+    for (let r = 0; r < 24; r++) {
+      let line = '';
+      for (let c = 0; c < 42; c++) {
+        const cell = [];
+        for (let y = 0; y < 8; y++) { let b = 0; for (let x = 0; x < 6; x++) { const px = c * 6 + x; b = (b << 1) | ((ram[(r * 8 + y) * 32 + (px >> 3)] >> (7 - (px & 7))) & 1); } cell.push(b); }
+        const hit = G.find((g) => g.g.every((v, i) => v === cell[i]));
+        line += hit ? hit.ch : (cell.every((v) => !v) ? ' ' : '?');
+      }
+      rows.push(line.trimEnd());
+    }
+    return rows;
+  }, GLYPHS);
+  const settled = async () => { await idle(); let a = await rowsNow(); for (let i = 0; i < 10; i++) { await emuFrames(page, 20); const b = await rowsNow(); if (b.join('\n') === a.join('\n')) return b; a = b; } return a; };
+  await idle();
+  await emuFrames(page, 3);
+  await page.focus('#screen');
+  await page.keyboard.type('fix it', { delay: 5 });
+  await page.keyboard.press('Enter');
+  await waitFor(page, () => window.emu.session.chat.messages.length > 1, null, 20000);
+  const rows = await settled();
+  const shown = rows.filter(Boolean);
+  check(`${L}: (9) no \`\`\`, ** or \` reaches the chat machine's screen`, shown.some((r) => r.startsWith('Here is the fix, quickly:')) && !shown.some((r) => /```|\*\*|`/.test(r)), JSON.stringify(shown));
+  check(`${L}: (9) the code is indented 2 under no fence line; the list markers are kept`, shown.includes('  20 PRINT "HELLO"') && shown.includes('3. Type RUN') && shown.includes('- done'), JSON.stringify(shown));
+  const side = await page.evaluate(() => ({ sent: document.getElementById('claudeSent').checkVisibility() && document.getElementById('claudeSent').textContent.replace(/\s+/g, ' ').trim() }));
+  await page.click('#btnClaudeShared');
+  const shared = await page.evaluate(() => [...document.querySelectorAll('#claudeShared p')].map((p) => p.textContent).join(' '));
+  check(`${L}: (9) "Sent to Anthropic with your key." is beside the screen, and What's shared includes ROM areas`, side.sent === "Sent to Anthropic with your key. What's shared"
+    && shared === SEES('Dragon 64') && /ROM areas included/.test(shared), JSON.stringify({ side, shared }));
+  if (shotDir) await page.screenshot({ path: path.join(shotDir, 'chat-screen-markdown.png') });
+  check(`${L}: no page errors`, !errors.length, errors.join('; '));
+  await closeCtx(ctx);
+}
+
 async function chatLongLineChecks(browser, base, check) {
   const L = 'chat screen (long lines)';
   const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
@@ -14434,7 +14494,7 @@ async function askFollowupChecks(browser, base, check) {
   {
     const { ctx, page, errors, replies, requests } = await open({ width: 1440, height: 900 });
     await page.click('#btnAsk');
-    await page.click('#chkAskMachine');
+    await askSwitch(page);
     replies.push({ body: tools([{ name: 'poke', input: { address: 0x3000, bytes: [0x11] } }]) }, { hold: true, body: text('Poked it.') });
     await page.fill('#askInput', 'Poke 3000 for me');
     await page.press('#askInput', 'Enter');
@@ -14506,7 +14566,7 @@ async function askFollowupChecks(browser, base, check) {
       // (Stop during the tool: the turn's second reply was never asked for)
       if (replies.held) { replies.held.release(); replies.held = null; }
       replies.length = 0;
-    } else await page.click('#chkAskMachine');
+    } else await askSwitch(page);
     // full screen, showing the BASIC session (the machine Claude types into, where the person's key goes)
     await page.click('#btnAskFull');
     await waitFor(page, () => window.emu.session.claudeView === 'full' && !!window.emu.session.chatMachines, null, 15000);
@@ -14638,7 +14698,7 @@ async function askFollowupChecks(browser, base, check) {
     let includeAsked = 0;
     await ctx.route('**/examples/hang-forever.asm', () => { includeAsked++; /* never answered */ });
     await page.click('#btnAsk');
-    await page.click('#chkAskMachine');
+    await askSwitch(page);
     const before = await page.evaluate(() => window.emu.machine.ram[0x3000]);
     replies.push({ body: tools([{ name: 'assemble_and_load', input: { source: ' INCLUDE "hang-forever.asm"\n FCB 9\n', org: 0x3000 } }]) }, { body: text('should not be asked') });
     await page.fill('#askInput', 'Assemble with the include');
@@ -14688,7 +14748,8 @@ async function askFollowupChecks(browser, base, check) {
     check('ask (debugger): "What is this code doing?" is a command; it opens the panel and asks with the code at the program counter',
       /^What is this code doing\?/.test(opts[0]) && /^What is this code doing\? \(3000/.test(q || '') && /LDA\s+#\$41/.test(q) && /STA\s+,X\+/.test(q) && /RTS/.test(q) && /PC=3000/.test(q),
       `${JSON.stringify(opts)} ${JSON.stringify(q)}`);
-    check('ask (debugger): the panel says Claude can read (emulator only) the code and the registers', /^Claude can read \(emulator only\):The code at \$3000Registers and symbols$/.test(await page.textContent('#askSee')));
+    check('ask (debugger): one line over the conversation says "About the code at $3000"; no chip bar', await page.isVisible('#askAbout') && (await page.textContent('#askAbout')) === 'About the code at $3000'
+      && await page.evaluate(() => document.getElementById('askAbout').getBoundingClientRect().height <= 36 && !document.getElementById('askSee')), await page.textContent('#askAbout'));
     check('ask (debugger): none of the old wording is on the page', !(await oldCopy(page)).length, (await oldCopy(page)).join());
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'ask-debugger-desktop.png') });
     check('ask (debugger): no page errors', !errors.length, errors.join('; '));
@@ -14742,9 +14803,26 @@ async function askFollowupChecks(browser, base, check) {
       await page.click('#btnClaudeView');
       check(`${L}: "Back to the chat" swaps back and hides it`, await waitFor(page, () => document.getElementById('claudePip').hidden && window.emu.session.chatView === 'chat'));
     }
-    // the copy: the BASIC session's model in the card, nothing about "your screen" or "the machine switch"
-    check(`${L}: the card says Claude reads this Dragon 64's screen text and memory, nothing outside the emulator`,
-      (await page.textContent('#claudeConsentText')) === "Claude can read this Dragon 64's screen text and memory at any time, nothing outside the emulator. Typing, POKEs and running need your permission; loading a BASIC program asks every time (with the switch on, its card offers Don't ask again this session).", await page.textContent('#claudeConsentText'));
+    // (9) the header has no "Same conversation in both views" or "<machine> · chat firmware, no ROM needed"; the side column
+    // is one settings card: the switch and its help, the key, "Sent to Anthropic with your key." with What's shared (the
+    // panel's text, ROM areas included), and the no-ROMs note; the card's question shows only while it asks
+    const card = await page.evaluate(() => ({ bar: document.getElementById('claudeBar').textContent.replace(/\s+/g, ' '), same: !!document.getElementById('claudeSame'), spec: !!document.getElementById('claudeSpec'),
+      consent: document.getElementById('claudeConsentText').checkVisibility(), help: document.getElementById('claudeToolsHelp').textContent,
+      helpFor: document.getElementById('chkClaudeTools').getAttribute('aria-describedby'),
+      sent: document.getElementById('claudeSent').checkVisibility() && document.getElementById('claudeSent').textContent.replace(/\s+/g, ' ').trim(),
+      shared: document.getElementById('claudeShared').checkVisibility(), cards: [...document.querySelectorAll('#claude > section')].filter((e) => e.checkVisibility()).map((e) => e.id) }));
+    check(`${L}: the header has neither "Same conversation in both views" nor "Dragon 64 · chat firmware, no ROM needed"`,
+      !card.same && !card.spec && !/Same conversation|chat firmware|no ROM needed/.test(card.bar), JSON.stringify(card));
+    check(`${L}: the side column is one settings card: the switch's help word for word, "Sent to Anthropic with your key. What's shared", the question hidden while nothing asks`,
+      JSON.stringify(card.cards) === '["claudeSession"]' && !card.consent && card.helpFor === 'claudeToolsHelp'
+      && card.help === 'Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK in your BASIC session, after a restore point. Stop works at any time. Loading a program always asks.'
+      && card.sent === "Sent to Anthropic with your key. What's shared" && !card.shared, JSON.stringify(card));
+    await page.click('#btnClaudeShared');
+    const shared = await page.evaluate(() => ({ shown: document.getElementById('claudeShared').checkVisibility(), exp: document.getElementById('btnClaudeShared').getAttribute('aria-expanded'),
+      text: [...document.querySelectorAll('#claudeShared p')].map((p) => p.textContent).join(' ') }));
+    check(`${L}: What's shared opens the panel's text there, word for word (ROM areas included)`, shared.shown && shared.exp === 'true' && shared.text === SEES('Dragon 64')
+      && /ROM areas included/.test(shared.text), JSON.stringify(shared));
+    await page.click('#btnClaudeShared');
     check(`${L}: the switch is "Let Claude use the emulator"`, (await page.textContent('#claudeSession label.switch')).trim() === 'Let Claude use the emulator');
     check(`${L}: none of the old wording is on the page`, !(await oldCopy(page)).length, (await oldCopy(page)).join());
     // Claude acts: the window appears and stays after the turn
@@ -14889,10 +14967,10 @@ async function askFollowupChecks(browser, base, check) {
     const boxShown = (id) => page.evaluate((x) => { const b = document.getElementById(x); return !b.closest('label').hidden && b.offsetParent !== null; }, id);
 
     // the switch off from the page: it is unticked, acting is no longer allowed, and "Don't ask again" is cleared
-    await page.click('#chkAskMachine');
+    await askSwitch(page);
     await emuFrames(page, 1);
     check('switch off from the page (side panel): the box is unticked, acting is off and "Don\'t ask again" is cleared',
-      !(await page.isChecked('#chkAskMachine')) && await page.evaluate(() => !window.emu.session.consent.allowed && !window.emu.session.consent.loadNoAsk));
+      !(await askSwitchOn(page)) && await page.evaluate(() => !window.emu.session.consent.allowed && !window.emu.session.consent.loadNoAsk));
     // with the switch off the card has no "Don't ask again" box, and ticking it anyway (as a script could) loads this
     // program but does not stop the next card: no load can go in silently
     let t = await lbTurn('10 PRINT "FOUR"', sidePanel('Load four'));
@@ -14910,7 +14988,7 @@ async function askFollowupChecks(browser, base, check) {
     check('side panel: Don\'t load gives Claude load-declined, closes the card and leaves the program in memory as it was',
       res.isError === true && res.out.error && res.out.error.code === 'load-declined' && await page.isHidden('#askLoad') && (await listing()) === '10 PRINT "FOUR"', JSON.stringify(res));
     // switch on again: the box is back, unticked; ticked and then Don't load, the next card starts unticked again
-    await page.click('#chkAskMachine');
+    await askSwitch(page);
     t = await lbTurn('10 PRINT "SIX"', sidePanel('Load six'));
     check('switch on: the card offers "Don\'t ask again this session", unticked', await loadCard() && await boxShown('chkAskLoadNoAsk') && !(await page.isChecked('#chkAskLoadNoAsk')));
     await page.check('#chkAskLoadNoAsk');
@@ -15972,7 +16050,7 @@ async function askEscChecks(browser, base, check) {
   // a no never resumes; the switch off while a call waits paused refuses it; Esc while paused with a card up is Stop.
   // Each in the side panel and in the full-screen chat (its BASIC session view, where a key reaches that machine) ----
   const UI = {
-    panel: { allow: '#btnAskAllow', tell: '#btnAskTell', paused: '#askConsentPaused', status: '#askStatusText', resume: '#btnAskStatusResume', sw: '#chkAskMachine' },
+    panel: { allow: '#btnAskAllow', tell: '#btnAskTell', paused: '#askConsentPaused', status: '#askStatusText', resume: '#btnAskStatusResume', sw: null },
     full: { allow: '#btnClaudeAllow', tell: '#btnClaudeTell', paused: '#claudeConsentPaused', status: '#claudeStatusText', resume: '#btnClaudeResume', sw: '#chkClaudeTools' },
   };
   // the Ask panel (or the full-screen chat on its BASIC session), the switch off, and one acting call whose consent
@@ -16053,7 +16131,7 @@ async function askEscChecks(browser, base, check) {
       for (let i = 0; i < 250 && !o.inc; i++) await new Promise((res) => setTimeout(res, 20));
       const reading = !!o.inc;
       const again = await key(page);
-      if (off) await page.click(u.sw);
+      if (off) await (u.sw ? page.click(u.sw) : askSwitch(page));
       if (o.inc) o.inc();
       await emuFrames(page, 10);
       const r = await page.evaluate((q) => ({ paused: !!window.emu.session.consent.paused, busy: window.emu.session.chat.busy, undo: window.emu.session.chat.undo.length, resume: !document.querySelector(q.resume).hidden }), u);
@@ -16068,7 +16146,7 @@ async function askEscChecks(browser, base, check) {
       if (off) {
         // The refusal was that pause's: the switch back on, the turn's next acting call (held reply released),
         // paused by a key during its INCLUDE read and resumed, acts once (one restore point)
-        await page.click(u.sw);
+        await (u.sw ? page.click(u.sw) : askSwitch(page));
         const sw = await page.evaluate(() => window.emu.session.consent.allowed);
         o.inc = null;
         const held2 = replies.held; replies.held = null; if (held2) held2.release();
@@ -16644,9 +16722,45 @@ async function askStatusChecks(browser, base, check) {
 // the first time Claude wants to act (Allow), the activity pill and Stop, the restore point and Undo, and the move
 // to full screen and back with the same conversation.
 // the strings the Ask Claude copy fix removed: none may be anywhere in the page text (hidden elements included)
-// (and the words the cassette UX review retired: the deck's old hints, buttons and paragraph)
+// The Ask panel's "Let Claude use the emulator" (a role=switch button) sits in the settings fold behind the gear: the
+// fold is opened first if it is closed, then the switch is pressed. askSwitchOn reads it.
+// on: the state wanted (pressed only if it is not that already); without it, one press.
+async function askSwitch(page, on = null) {
+  if (on !== null && (await page.evaluate(() => window.emu.session.consent.allowed)) === on) return;
+  if (await page.evaluate(() => document.getElementById('askSettings').hidden)) await page.click('#btnAskGear');
+  await page.click('#swAskMachine');
+}
+// Ask's one disclosure, word for word as approved: What Claude sees (the empty chat's card) and What's shared (the
+// settings fold, and the full screen's card). suggest: with Suggest questions with Claude on
+const SEES = (machine, suggest = false) => [
+  `Claude reads only this emulated ${machine}, never your computer. ${suggest ? 'Nothing is sent until you send a message, except the screen\'s text when you open an empty chat, for suggested questions.' : 'Nothing is sent until you send a message.'}`,
+  'Then your message, the machine\'s facts and the chat so far go to Anthropic with your API key, and Claude can read the screen and any memory, ROM areas included, without asking. Anything that changes the machine asks you first.',
+].join(' ');
+// every disclosure the panel shows now: the card, the line under the message box, the fold's text (visible ones only),
+// and whether any of the removed notices is still in the page
+const disclosures = (page) => page.evaluate(() => {
+  const vis = (e) => !!e && e.checkVisibility();
+  const text = (e) => [...e.querySelectorAll('p')].map((p) => p.textContent).join(' ');
+  return {
+    card: vis(document.getElementById('askSees')) ? text(document.getElementById('askSees')) : null,
+    cardTitle: document.getElementById('askSeesHead').textContent,
+    foot: vis(document.getElementById('askFoot')) ? document.getElementById('askFoot').textContent.replace(/\s+/g, ' ').trim() : null,
+    shared: vis(document.getElementById('askShared')) ? text(document.getElementById('askShared')) : null,
+    removed: ['askSendsLine', 'askSendNote', 'askEmptyText', 'askSee', 'askEmptyCmd'].filter((id) => document.getElementById(id)),
+    n: ['askSees', 'askFoot', 'askShared'].filter((id) => vis(document.getElementById(id))).length,
+  };
+});
+const askSwitchOn = (page) => page.evaluate(() => document.getElementById('swAskMachine').getAttribute('aria-checked') === 'true');
+// (11) and the notices v0.4.3 took out: the chip bar, the three disclosures, the empty state's Ctrl K line, the full screen
+// header's two lines, the side panel's old switch and key wording; and the words the cassette UX review retired
+// (the deck's old hints, buttons and paragraph)
 const OLD_COPY = ['Your screen', 'Your memory', 'your screen or program', 'Claude can see', 'use the machine',
-  'click the deck to insert', 'tap the deck to insert', 'Skip the tape (load instantly)', 'Load it now', 'Real speed: off', 'as it once taught us'];
+  'Claude can read (emulator only)', 'Nothing is sent until you ask', 'Your messages and what Claude reads',
+  'It types or changes things only if you allow it', 'find a command or ask', 'Same conversation in both views',
+  'chat firmware, no ROM needed', 'with the switch below', 'API key ·', 'Claude can still read and change',
+  'Suggested questions: the screen', 'More: the emulator switch', 'Claude can read this', 'click the deck to insert',
+  'tap the deck to insert', 'Skip the tape (load instantly)', 'Load it now', 'Real speed: off',
+  'as it once taught us'];
 const oldCopy = (page) => page.evaluate((list) => { const t = document.body.textContent + ' ' + [...document.querySelectorAll('[aria-label],[placeholder]')].map((e) => (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('placeholder') || '')).join(' '); return list.filter((x) => t.includes(x)); }, OLD_COPY);
 
 async function askChecks(browser, base, check) {
@@ -16716,12 +16830,17 @@ async function askChecks(browser, base, check) {
     await page.click('#btnAskKeySave');
     check(`${L}: Save key: the message box comes back, and the key is saved in this browser`, await vis('#askComposer') && !(await vis('#askKeyForm'))
       && await ev((k) => localStorage.getItem('cloadm.anthropicKey') === k, KEY) && /Saved in this browser/.test(await page.textContent('#ask')));
-    check(`${L}: the panel says what Claude can read (emulator only), and the switch "Let Claude use the emulator" is off`, await page.textContent('#askSee') === 'Claude can read (emulator only):Screen textMemory'
+    check(`${L}: no "Claude can read" chip bar; the message box asks about this machine; the switch "Let Claude use the emulator" is off`, !(await ev(() => document.getElementById('askSee')))
       && await page.getAttribute('#askInput', 'placeholder') === 'Ask about this machine…' && await page.textContent('#askPeekText') === 'Ask about this machine'
-      && !(await page.isChecked('#chkAskMachine')));
-    check(`${L}: the empty state says Claude reads only this emulated machine, visible${phone ? ' on the phone sheet (where "Claude can read" is hidden)' : ''}, and names it`, await vis('#askEmpty') && !(await vis('#askSee')) === phone
-      && (await page.textContent('#askEmptyText')) === 'Claude reads only this emulated Dragon 64 (its screen text and memory), never your computer. It types or changes things only if you allow it.', await page.textContent('#askEmptyText'));
-    check(`${L}: the footer line about Anthropic is visible`, await vis('#askSendNote') && await page.textContent('#askSendNote') === 'Your messages and what Claude reads from the machine\'s memory (ROM areas included) go to Anthropic with your key.');
+      && !(await askSwitchOn(page)));
+    // (1) before the first message: exactly one disclosure, the "What Claude sees" card, word for word; the old notices gone
+    const d0 = await disclosures(page);
+    check(`${L}: no chat yet: exactly one disclosure, "What Claude sees", word for word, naming the machine; no other notice is left`,
+      d0.n === 1 && d0.cardTitle === 'What Claude sees' && d0.card === SEES('Dragon 64') && d0.foot === null && !d0.removed.length, JSON.stringify(d0));
+    check(`${L}: the empty state: "Ask anything about this Dragon 64: an error, a program, a POKE.", then "You could ask:" over the questions, and no Ctrl K line`,
+      (await page.textContent('#askEmptyLead')) === 'Ask anything about this Dragon 64: an error, a program, a POKE.' && await vis('#askSuggestLabel')
+      && (await page.textContent('#askSuggestLabel')) === 'You could ask:' && await ev(() => document.getElementById('askSuggest').children.length > 0)
+      && !/Ctrl K|⌘K/.test(await page.textContent('#askEmpty')), await page.textContent('#askEmpty'));
     // the empty state follows a machine switch (the panel text updates whether or not the panel is showing)
     // the setup for the switch below: the panel is open on a live chat, which is the state the switch has to take away.
     // Without it the check after the switch would pass on a panel that was never open.
@@ -16730,10 +16849,10 @@ async function askChecks(browser, base, check) {
     await page.evaluate(() => JSON.stringify({ view: window.emu.session.claudeView, chat: !!window.emu.session.chat,
       hidden: document.getElementById('ask').hidden, open: document.body.classList.contains('ask-open') })));
     await page.evaluate(() => window.emu.session.switchMachine('coco'));
-    const named = await waitFor(page, () => /CoCo 1\/2/.test(document.getElementById('askEmptyText').textContent), null, 5000);
-    check(`${L}: switching machines updates the name in the empty state`, named && /emulated CoCo 1\/2 \(/.test(await page.textContent('#askEmptyText')), await page.textContent('#askEmptyText'));
+    const named = await waitFor(page, () => /emulated CoCo 1\/2,/.test(document.getElementById('askSees').textContent) && /this CoCo 1\/2:/.test(document.getElementById('askEmptyLead').textContent), null, 5000);
+    check(`${L}: switching machines updates the name in the empty state and its card`, named, `${await page.textContent('#askSees')} | ${await page.textContent('#askEmptyLead')}`);
     await page.evaluate(() => window.emu.session.switchMachine('dragon64'));
-    check(`${L}: and back`, await waitFor(page, () => /Dragon 64/.test(document.getElementById('askEmptyText').textContent), null, 5000));
+    check(`${L}: and back`, await waitFor(page, () => /emulated Dragon 64,/.test(document.getElementById('askSees').textContent) && /this Dragon 64:/.test(document.getElementById('askEmptyLead').textContent), null, 5000));
     // a machine switch shows the welcome menu on the machine switched back to.
     // The menu is not on the screen when switchMachine returns: the page fetches its program and starts it when the bytes
     // arrive. stubPrompt ends the menu, so it has to come after the menu started: a start that landed after it (the fetch
@@ -16753,7 +16872,8 @@ async function askChecks(browser, base, check) {
     replies.push({ body: text('A syntax error: a quote is missing.') });
     await ask('What does ?SN ERROR mean?');
     await idle();
-    const msgs = () => ev(() => [...document.querySelectorAll('#askMessages .msg')].map((m) => `${m.dataset.role}:${m.textContent}`));
+    // (each row's own text: yours without its "You:" for screen readers, Claude's without its label)
+    const msgs = () => ev(() => [...document.querySelectorAll('#askMessages .msg')].map((m) => `${m.dataset.role}:${(m.querySelector(':scope > .said, :scope > .md') || m).textContent}`));
     check(`${L}: the question goes to Claude with the brief and the tools; the answer shows in the panel`, requests.length === 1 && requests[0].messages.slice(-1)[0].content === 'What does ?SN ERROR mean?'
       && /CLOADM/.test(Array.isArray(requests[0].system) ? requests[0].system.map((b) => b.text).join('') : requests[0].system) && requests[0].tools.length >= 3
       && JSON.stringify(await msgs()) === JSON.stringify(['user:What does ?SN ERROR mean?', 'claude:A syntax error: a quote is missing.']), JSON.stringify(await msgs()));
@@ -16768,7 +16888,7 @@ async function askChecks(browser, base, check) {
     await page.click('#btnAskAllow');
     const acting = await waitFor(page, () => { const p = document.getElementById('askActing'); return p && !p.hidden && /Claude is typing line \d+/.test(p.textContent); }, null, 8000);
     check(`${L}: Allow: Claude types into the machine; the screen shows "Claude is typing line …" with Stop, and the switch is now on`, acting && await vis('#btnAskStop')
-      && await page.isChecked('#chkAskMachine') && await ev(() => document.getElementById('monitor').classList.contains('claude-acting')), await page.textContent('#askActing'));
+      && await askSwitchOn(page) && await ev(() => document.getElementById('monitor').classList.contains('claude-acting')), await page.textContent('#askActing'));
     // restore line: while the turn runs, the restore line is there with its button disabled; no "restore point made" log line
     check(`${L}: while Claude acts, the restore line says "Restore point at HH:MM · Stop first to restore", its button disabled, and no log line`,
       await waitFor(page, () => { const l = document.querySelector('#askMessages .restoreline'); return !!l && !l.hidden && l.querySelector('.rl-go').disabled; }, null, 5000)
@@ -17014,9 +17134,10 @@ async function askChecks(browser, base, check) {
     // The composer's own key line must agree: it read "API key · Saved in this browser." beside a refusal, which tells
     // the person the opposite of what just happened. A refused key is still STORED (the person may keep it or replace
     // it), so the line says it was REFUSED and that it is still saved; the Replace button says what to do about it.
-    check(`${L}: refused: the composer's key line says the key was REFUSED and is still saved, and the button offers Replace`,
-      await waitFor(page, () => { const l = document.getElementById('askKeyLine'); return !l.hidden && /Refused by Anthropic/.test(l.textContent) && /Still saved in this browser/.test(l.textContent); }, null, 5000)
-      && (await page.textContent('#btnAskKeyChange')).trim() === 'Replace' && await vis('#btnAskKeyChange'),
+    if (await ev(() => document.getElementById('askSettings').hidden)) await page.click('#btnAskGear');
+    check(`${L}: refused: the settings fold's key line says "Refused by Anthropic. Still saved in this browser." and offers Replace and Forget`,
+      await waitFor(page, () => { const l = document.getElementById('askKeyLine'); return !l.hidden && l.checkVisibility() && document.getElementById('askKeyState').textContent === 'Refused by Anthropic. Still saved in this browser.'; }, null, 5000)
+      && (await page.textContent('#btnAskKeyChange')).trim() === 'Replace' && await vis('#btnAskKeyChange') && await vis('#btnAskKeyForget'),
       `${await page.textContent('#askKeyLine')} | btn=${await page.textContent('#btnAskKeyChange')}`);
     // the refusal adds no place for the key: still only its one home, still off the page, still out of the console,
     // and still nothing in sessionStorage, a cookie or IndexedDB
@@ -17206,9 +17327,10 @@ async function askPromptsChecks(browser, base, check) {
     check(`${L}: the panel open: the questions are in it and gone from under the screen (never in both)`, await waitFor(page, () => document.querySelectorAll('#askSuggest button').length === 3
       && !document.querySelectorAll('#askStripQs button').length, null, 5000), JSON.stringify(await both()));
     await page.fill('#askInput', '');
-    check(`${L}: arrived from a link: the link's questions, three of them, with no label`, await setIs(page, 'link')
+    // (with a key, under "You could ask:", the empty state's lead for the page's own questions)
+    check(`${L}: arrived from a link: the link's questions, three of them, under "You could ask:"`, await setIs(page, 'link')
       && JSON.stringify(await chips(page)) === JSON.stringify(['What am I looking at?', 'What can I do here?', 'How do I start this from the beginning?'])
-      && !(await page.isVisible('#askSuggestLabel')), JSON.stringify(await chips(page)));
+      && await page.isVisible('#askSuggestLabel') && await page.textContent('#askSuggestLabel') === 'You could ask:', JSON.stringify(await chips(page)));
     // the person's first key ends the arrival; then the welcome menu (no ROMs here) starts
     await run(page, () => window.emu.session.personInput());
     check(`${L}: the first key ends the arrival`, await waitFor(page, () => !window.emu.session.arrivedFromLink && document.getElementById('askSuggest').dataset.set !== 'link', null, 15000), await set(page));
@@ -17255,7 +17377,7 @@ async function askPromptsChecks(browser, base, check) {
     await page.fill('#askInput', '');
     check(`${L}: the box emptied: they follow the machine again`, await setIs(page, 'code'), await set(page));
     // frozen while a pointer is down on the panel
-    await page.mouse.move(...await run(page, () => { const r = document.getElementById('askEmptyText').getBoundingClientRect(); return [r.left + 5, r.top + 5]; }));
+    await page.mouse.move(...await run(page, () => { const r = document.getElementById('askEmptyLead').getBoundingClientRect(); return [r.left + 5, r.top + 5]; }));
     await page.mouse.down();
     await run(page, () => window.emu.session.debug.halt());
     check(`${L}: with a pointer down the chips stay as they are`, await maybeWaitFor('the chips must not change under a pointer', page, () => document.getElementById('askSuggest').dataset.set !== 'code', null, 2000) === false);
@@ -17830,8 +17952,8 @@ async function phoneChatChecks(browser, base, check) {
     await page.fill('#claudeKeyInput', 'sk-ant-PHONE-CHECK-0123456789');
     await page.tap('#btnClaudeKeySave');
     check(`phone chat (${label}): with the key saved the machine keyboard is back`, await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('claudeKeyCard').hidden));
-    check(`phone chat (${label}): the BASIC session card says "No BASIC ROMs added, so BASIC programs won't run here. Claude can still read and change the machine's memory."`,
-      await page.evaluate(() => document.getElementById('claudeBasicNote').textContent) === 'No BASIC ROMs added, so BASIC programs won\'t run here. Claude can still read and change the machine\'s memory.',
+    check(`phone chat (${label}): the settings card says "No BASIC ROMs added, so BASIC programs won't run here."`,
+      await page.evaluate(() => document.getElementById('claudeBasicNote').textContent) === 'No BASIC ROMs added, so BASIC programs won\'t run here.',
       await page.evaluate(() => document.getElementById('claudeBasicNote').textContent));
     check(`phone chat (${label}): and the screen has the focus, so a keyboard types into the chat at once (PC-M3)`, await page.evaluate(() => document.activeElement.id) === 'screen',
       await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
@@ -18682,15 +18804,14 @@ async function settingsChecks(browser, base, check) {
     await openTab(page, 'Media');
     const back = await state(), boxBack = await box('what is this?');
     check('settings: On brings everything back', back.on === 'true' && back.ask && back.shelf.every(Boolean) && back.stored === '1' && boxBack.rows.some((t) => /^Ask Claude: /.test(t)), JSON.stringify({ back, boxBack }));
-    // Ask Claude, with a key saved: one line above the input says what is sent, and when
+    // Ask Claude, with a key saved: the empty chat's one card says what is sent, and when
     await page.evaluate(() => localStorage.setItem('cloadm.anthropicKey', 'sk-ant-SETTINGS-CHECK-KEY-0123456789'));
     await page.reload(); await waitFor(page, () => window.emu && window.emu.linkDone);
     await page.click('#btnAsk');
     await waitFor(page, () => document.getElementById('askInput').checkVisibility());
-    const line = await page.evaluate(() => { const l = document.getElementById('askSendsLine'), i = document.getElementById('askInput');
-      return { text: l.textContent, shown: l.checkVisibility(), above: l.getBoundingClientRect().bottom <= i.getBoundingClientRect().top + 1 }; });
-    check('Ask Claude: "Nothing is sent until you ask (or open an empty chat with Suggest questions on). …" shows, above the input', line.shown && line.above
-      && line.text === "Nothing is sent until you ask (or open an empty chat with Suggest questions on). Then your question, the machine's facts and the chat so far go to Anthropic with your key (or your Claude account in the plugin), and Claude can read the screen and any memory (ROM areas included) without asking. Only changes to the machine ask you first.", JSON.stringify(line));
+    const line = await disclosures(page), model = await page.evaluate(() => window.emu.session.personMachine.profile.name);
+    check('Ask Claude: "What Claude sees" (Claude reads only this emulated machine … Nothing is sent until you send a message. …) is the one disclosure', line.n === 1
+      && line.card === SEES(model), JSON.stringify(line));
     await page.evaluate(() => localStorage.removeItem('cloadm.anthropicKey'));
     await page.click('#btnAsk');   // (closes the panel: the settings file's buttons are on the Machine tab beside it)
     await waitFor(page, () => !document.getElementById('askInput').checkVisibility());
@@ -24266,36 +24387,37 @@ async function armGuardChecks(browser, base, check) {
   const saveTap = await pressAt('askKeyForm', 'btnAskKeySave', 600, 'tap', () => window.emu.session.keyStore.get() === 'sk-ant-ARM-CHECK-KEY-0123456789');
   check(`${L}: a touch tap at 600 ms (no pointer movement) saves the key`, saveTap.done === true, JSON.stringify(saveTap));
 
-  // ---- the switch, in the composer: a click too soon leaves it as it was ----
+  // ---- the switch, in the settings fold (the gear): a click too soon leaves it as it was ----
   // hidden, then shown again: the window starts again with that show. Opened and pressed in one go (a script's click
-  // the instant the card is back), so no timing is involved: an armed card from its first show would take it.
+  // the instant the fold is back), so no timing is involved: an armed card from its first show would take it.
   // (shown and armed first, so the show below is a second one)
+  // (a role=switch button, labelled by its text: the text is not a <label>, so a click on it is no press of the switch)
   if (!(await page.isVisible('#askComposer'))) await page.click('#btnAsk');
-  await waitFor(page, () => window.emu.armGuard.armed(document.getElementById('askComposer')), null, 5000);
-  await page.click('#btnAskClose');
-  await waitFor(page, () => !document.getElementById('askComposer').checkVisibility());
+  if (await ev(() => document.getElementById('askSettings').hidden)) await page.click('#btnAskGear');
+  await waitFor(page, () => window.emu.armGuard.armed(document.getElementById('askSettings')), null, 5000);
+  await page.click('#btnAskGear');
+  await waitFor(page, () => !document.getElementById('askSettings').checkVisibility());
   const reshown = await ev(() => {
-    document.getElementById('btnAsk').click();
-    const chk = document.getElementById('chkAskMachine'), shownNow = document.getElementById('askComposer').checkVisibility();
-    chk.click();
-    return { shownNow, aria: chk.getAttribute('aria-disabled'), checked: chk.checked, allowed: window.emu.session.consent.allowed,
-      age: performance.now() - window.emu.armGuard.shownAt(document.getElementById('askComposer')) };
+    document.getElementById('btnAskGear').click();
+    const sw = document.getElementById('swAskMachine'), shownNow = document.getElementById('askSettings').checkVisibility();
+    sw.click();
+    return { shownNow, aria: sw.getAttribute('aria-disabled'), checked: sw.getAttribute('aria-checked') === 'true', allowed: window.emu.session.consent.allowed,
+      age: performance.now() - window.emu.armGuard.shownAt(document.getElementById('askSettings')) };
   });
   check(`${L}: a card hidden and shown again starts its window again: a press the instant it is back does nothing`,
     reshown.shownNow && reshown.aria === 'true' && !reshown.checked && !reshown.allowed, JSON.stringify(reshown));
   await waitFor(page, () => document.getElementById('armAnnounce').textContent === 'Claude settings ready.', null, 5000);
-  check(`${L}: the composer is announced once by its purpose ("Claude settings ready.", no control names repeated)`,
+  check(`${L}: the settings fold is announced once by its purpose ("Claude settings ready.", no control names repeated)`,
     await ev(() => document.getElementById('armAnnounce').textContent) === 'Claude settings ready.', await ev(() => document.getElementById('armAnnounce').textContent));
   await ev(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  const swSoon = await tooSoon('askComposer', 'chkAskMachine', 'click', () => document.getElementById('chkAskMachine').checked || window.emu.session.consent.allowed);
+  const swOn = () => document.getElementById('swAskMachine').getAttribute('aria-checked') === 'true' || window.emu.session.consent.allowed;
+  const swSoon = await tooSoon('askSettings', 'swAskMachine', 'click', swOn);
   check(`${L}: "Let Claude use the emulator" clicked too soon stays off`, !swSoon.late && swSoon.done === false, JSON.stringify(swSoon));
-  const labelSoon = await tooSoon('askComposer', 'chkAskMachine', 'label', () => document.getElementById('chkAskMachine').checked || window.emu.session.consent.allowed);
-  check(`${L}: … a click on its label text too soon leaves it off too`, !labelSoon.late && labelSoon.done === false, JSON.stringify(labelSoon));
-  const swSpace = await tooSoon('askComposer', 'chkAskMachine', 'space', () => document.getElementById('chkAskMachine').checked || window.emu.session.consent.allowed);
+  const swSpace = await tooSoon('askSettings', 'swAskMachine', 'space', swOn);
   check(`${L}: … and Space on it too soon does nothing either`, !swSpace.late && swSpace.done === false, JSON.stringify(swSpace));
-  const swLate = await pressAt('askComposer', 'chkAskMachine', 600, 'space', () => window.emu.session.consent.allowed);
+  const swLate = await pressAt('askSettings', 'swAskMachine', 600, 'space', () => window.emu.session.consent.allowed);
   check(`${L}: Space on the switch at 600 ms turns it on`, swLate.done === true, JSON.stringify(swLate));
-  await page.uncheck('#chkAskMachine');
+  await askSwitch(page, false);
   check(`${L}: (and off again)`, await ev(() => !window.emu.session.consent.allowed));
 
   // ---- the consent card: Allow ----
@@ -24328,19 +24450,20 @@ async function armGuardChecks(browser, base, check) {
   const allowEnter = await pressAt('askConsent', 'btnAskAllow', 600, 'enter', answered);
   check(`${L}: Enter on Allow at 600 ms answers the card`, allowEnter.done === true, JSON.stringify(allowEnter));
   await waitFor(page, () => window.emu.session.chat && !window.emu.session.chat.busy, null, 15000);
-  await page.uncheck('#chkAskMachine');
+  await askSwitch(page, false);
   check(`${L}: (asked again, with the switch off)`, await consent());
   const allowClick = await pressAt('askConsent', 'btnAskAllow', 600, 'click', answered);
   check(`${L}: Allow clicked at 600 ms answers the card`, allowClick.done === true, JSON.stringify(allowClick));
   await waitFor(page, () => window.emu.session.chat && !window.emu.session.chat.busy, null, 15000);
 
-  // ---- Forget (the key line under the composer): too soon keeps the key ----
+  // ---- Forget (the key line in the settings fold): too soon keeps the key ----
   await page.click('#btnAskClose');
   await page.click('#btnAsk');
-  await waitFor(page, () => document.getElementById('askComposer').checkVisibility());
-  const forgetSoon = await tooSoon('askComposer', 'btnAskKeyForget', 'click', () => !window.emu.session.keyStore.get());
+  if (await ev(() => document.getElementById('askSettings').hidden)) await page.click('#btnAskGear');
+  await waitFor(page, () => document.getElementById('askSettings').checkVisibility());
+  const forgetSoon = await tooSoon('askSettings', 'btnAskKeyForget', 'click', () => !window.emu.session.keyStore.get());
   check(`${L}: Forget clicked too soon keeps the key`, !forgetSoon.late && forgetSoon.done === false, JSON.stringify(forgetSoon));
-  const forgetLate = await pressAt('askComposer', 'btnAskKeyForget', 600, 'click', () => !window.emu.session.keyStore.get());
+  const forgetLate = await pressAt('askSettings', 'btnAskKeyForget', 600, 'click', () => !window.emu.session.keyStore.get());
   check(`${L}: Forget at 600 ms forgets it`, forgetLate.done === true, JSON.stringify(forgetLate));
 
   // ---- the full-screen chat's key card and switch ----
@@ -24970,7 +25093,7 @@ async function layoutBugsChecks(browser, base, check) {
       await page.waitForTimeout(wait);
       const r = await page.evaluate(() => {
         const rect = (e) => { const b = e.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; };
-        const t = document.getElementById('askEmptyText'), tr = rect(t), k = rect(document.getElementById('askKeyForm')), a = rect(document.getElementById('ask'));
+        const t = document.querySelector('#askSees .sharedtext p'), tr = rect(t), k = rect(document.getElementById('askKeyForm')), a = rect(document.getElementById('ask'));
         // the sentence's own box, and the element on top at its first and last line (a covering box takes the hit)
         const at = (x, y) => { const el = document.elementFromPoint(x, y); return !!el && (el === t || t.contains(el)); };
         const mx = (tr.left + tr.right) / 2;
@@ -26985,6 +27108,241 @@ async function warmupChecks(browser, base, check) {
 // opens on an empty chat (Haiku, 150 tokens, the screen's text and the machine's name), the page's own questions at
 // once and Claude's in their place under "Suggested by Claude" when they arrive; a tap fills the box and sends nothing;
 // a 3 s timeout or an invalid answer keeps the page's own; the key in no console line, memory, snapshot or export.
+// The Ask panel after its declutter (v0.4.3): the one disclosure once the chat has begun, the settings fold, the two
+// kinds of rows, Markdown drawn safely and as it streams, and the height each layout gives the conversation. The
+// numbers are the brief's test plan: (2) the footnote and What's shared, (3) the gear, (4) the roles, (5) Markdown,
+// (6) XSS, (7) streaming, (8) heights, (12) screenshots. Every reply comes from a mocked API (no real key).
+async function askDeclutterChecks(browser, base, check) {
+  const KEY = 'sk-ant-DECLUTTER-CHECK-KEY-0123456789';
+  const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+  const msgStart = { type: 'message_start', message: { id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [] } };
+  const text = (t) => sse([msgStart, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } }, { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {} }, { type: 'message_stop' }]);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+  const MD = 'Here is **the fix** for line 20, *step by step*:\n\n3. Type `LIST 20`\n4. Retype the line:\n\n```basic\n20 PRINT "HELLO";A$\n30 GOTO 10 : REM a long line of code that is wider than the panel, so the block scrolls sideways inside itself\n```\n\n- Then `RUN` it.\n- Done.';
+  const XSS = 'Careful: <img src=x onerror="window.__xss=1"> and <script>window.__xss=2</script> and [click](javascript:window.__xss=3) and <!-- hidden --> stay text.';
+  const L0 = 'askDeclutter';
+
+  async function open(viewport, { touch = false } = {}) {
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: touch, isMobile: touch && viewport.width < 500 });
+    const page = await ctx.newPage();
+    const errors = [], replies = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await ctx.route('https://api.anthropic.com/**', (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: replies.shift() || text('ok') });
+    });
+    await page.addInitScript((k) => localStorage.setItem('cloadm.anthropicKey', k), KEY);
+    await page.goto(`${base}?machine=dragon64`);
+    await started(page);
+    await stubPrompt(page);
+    await page.evaluate(() => document.getElementById('btnAsk').click());
+    await waitFor(page, () => document.getElementById('askInput').checkVisibility(), null, 10000);
+    return { ctx, page, errors, replies };
+  }
+  const ask = async (page, t) => { await page.fill('#askInput', t); await page.press('#askInput', 'Enter'); return waitFor(page, () => window.emu.session.chat && !window.emu.session.chat.busy && document.querySelectorAll('#askMessages .msg[data-role="claude"]').length > 0, null, 15000); };
+  // the panel's parts, measured: the conversation's share of the panel, the composer's height and whether it lies inside
+  // the window, and whether the last line of the last reply is in view (inside the scrolled conversation and the window)
+  const measure = (page) => page.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    const a = r('ask'), b = r('askBody'), c = r('askComposer');
+    const md = [...document.querySelectorAll('#askMessages .msg[data-role="claude"] .md')].pop();
+    const last = md && md.lastElementChild && md.lastElementChild.getBoundingClientRect();
+    return { panel: Math.round(a.height), body: Math.round(b.height), share: b.height / a.height, composer: Math.round(c.height),
+      composerIn: c.top >= 0 && c.bottom <= innerHeight + 0.5 && c.right <= innerWidth + 0.5, vh: innerHeight, vw: innerWidth,
+      lastIn: !!last && last.bottom <= b.bottom + 0.5 && last.top >= b.top - 0.5 && last.bottom <= innerHeight, chips: !!document.getElementById('askSee') };
+  });
+
+  // ---- 1440x900: the disclosure after the reply, the gear, the roles, Markdown, XSS, streaming ----
+  {
+    const L = `${L0} (1440x900)`;
+    const { ctx, page, errors, replies } = await open({ width: 1440, height: 900 });
+    const ev = (fn, arg) => page.evaluate(fn, arg);
+    // (3) the gear: closed, then open, pushing the conversation down; aria-expanded follows it
+    const g0 = await ev(() => ({ hidden: document.getElementById('askSettings').hidden, exp: document.getElementById('btnAskGear').getAttribute('aria-expanded'),
+      label: document.getElementById('btnAskGear').getAttribute('aria-label'), body: document.getElementById('askBody').getBoundingClientRect().top }));
+    await page.click('#btnAskGear');
+    const g1 = await ev(() => ({ hidden: document.getElementById('askSettings').hidden, exp: document.getElementById('btnAskGear').getAttribute('aria-expanded'),
+      body: document.getElementById('askBody').getBoundingClientRect().top, fold: document.getElementById('askSettings').getBoundingClientRect().bottom,
+      role: document.getElementById('swAskMachine').getAttribute('role'), sw: document.getElementById('swAskMachine').getAttribute('aria-checked'),
+      name: document.getElementById(document.getElementById('swAskMachine').getAttribute('aria-labelledby')).textContent,
+      help: document.getElementById(document.getElementById('swAskMachine').getAttribute('aria-describedby')).textContent,
+      key: [...document.getElementById('askKeyLine').children].map((e) => e.textContent.trim()).filter(Boolean).join(' ') }));
+    check(`${L}: (3) the gear "Chat settings" opens the settings fold over the conversation and pushes it down; aria-expanded follows`,
+      g0.hidden && g0.exp === 'false' && g0.label === 'Chat settings' && !g1.hidden && g1.exp === 'true' && g1.body >= g1.fold - 0.5 && g1.body > g0.body, JSON.stringify({ g0, g1 }));
+    check(`${L}: (3) the fold: "Let Claude use the emulator" is a switch with its help word for word; "API key" "Saved in this browser." Change Forget`,
+      g1.role === 'switch' && g1.sw === 'false' && g1.name === 'Let Claude use the emulator'
+      && g1.help === 'Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK, after a restore point. Stop works at any time.'
+      && g1.key === 'API key Saved in this browser. Change Forget', JSON.stringify(g1));
+    // (3) the switch drives the session's consent, both ways, and follows it when it changes elsewhere (the card's Allow)
+    await page.click('#swAskMachine');
+    const on = await ev(() => ({ allowed: window.emu.session.consent.allowed, sw: document.getElementById('swAskMachine').getAttribute('aria-checked') }));
+    await page.click('#swAskMachine');
+    const off = await ev(() => ({ allowed: window.emu.session.consent.allowed, sw: document.getElementById('swAskMachine').getAttribute('aria-checked') }));
+    await ev(() => window.emu.session.consent.setAllowed(true));
+    await painted(page);
+    const follows = await ev(() => document.getElementById('swAskMachine').getAttribute('aria-checked'));
+    await ev(() => window.emu.session.consent.setAllowed(false));
+    check(`${L}: (3) the switch turns consent on and off, and shows the consent given elsewhere`, on.allowed === true && on.sw === 'true' && off.allowed === false && off.sw === 'false' && follows === 'true',
+      JSON.stringify({ on, off, follows }));
+    // (3) Change and Forget, from the fold
+    await page.click('#btnAskKeyChange');
+    const change = await ev(() => ({ form: document.getElementById('askKeyForm').checkVisibility(), focus: document.activeElement.id }));
+    check(`${L}: (3) Change in the fold opens the key form, focused`, change.form && change.focus === 'askKeyInput', JSON.stringify(change));
+    await page.fill('#askKeyInput', KEY);
+    await page.click('#btnAskKeySave');
+    await page.click('#btnAskKeyForget');
+    const forgot = await ev(() => ({ stored: localStorage.getItem('cloadm.anthropicKey'), form: document.getElementById('askKeyForm').checkVisibility(), line: document.getElementById('askKeyLine').checkVisibility() }));
+    check(`${L}: (3) Forget in the fold forgets the key: the key form comes back and the key line goes`, forgot.stored === null && forgot.form && !forgot.line, JSON.stringify(forgot));
+    await page.fill('#askKeyInput', KEY);
+    await page.click('#btnAskKeySave');
+    await page.click('#btnAskGear');
+    check(`${L}: (3) the gear again closes the fold`, await ev(() => document.getElementById('askSettings').hidden && document.getElementById('btnAskGear').getAttribute('aria-expanded') === 'false'));
+
+    // (5) Markdown through the mock, (4) the two kinds of row
+    replies.push(text(MD));
+    check(`${L}: (setup) the reply came`, await ask(page, 'Why does line 20 fail?'));
+    const md = await ev(() => {
+      const row = [...document.querySelectorAll('#askMessages .msg[data-role="claude"]')].pop(), box = row.querySelector('.md');
+      const ol = box.querySelector('ol');
+      return { pre: !!box.querySelector('pre > code') && box.querySelector('pre code').textContent.startsWith('20 PRINT "HELLO";A$\n30 GOTO 10'),
+        strong: box.querySelector('strong') && box.querySelector('strong').textContent, em: box.querySelector('em') && box.querySelector('em').textContent,
+        code: [...box.querySelectorAll('p code, li code')].map((c) => c.textContent), olStart: ol && ol.getAttribute('start'), olItems: ol ? ol.children.length : 0,
+        ul: box.querySelector('ul') ? box.querySelector('ul').children.length : 0, text: box.textContent,
+        preScroll: (() => { const p = box.querySelector('pre'), cs = getComputedStyle(p); return { x: cs.overflowX, wider: p.scrollWidth > p.clientWidth, inside: p.getBoundingClientRect().right <= box.getBoundingClientRect().right + 0.5,
+          font: cs.fontSize + '/' + cs.lineHeight, radius: cs.borderTopLeftRadius, border: cs.borderTopWidth }; })() };
+    });
+    check(`${L}: (5) the reply's Markdown is drawn: strong, em, inline code, ol keeping its start (3), ul, and a code block`,
+      md.pre && md.strong === 'the fix' && md.em === 'step by step' && JSON.stringify(md.code) === '["LIST 20","RUN"]' && md.olStart === '3' && md.olItems === 2 && md.ul === 2, JSON.stringify(md));
+    check(`${L}: (5) no literal \`\`\`, ** or \` is left in the reply`, !/```|\*\*|`/.test(md.text), md.text);
+    check(`${L}: (5) the code block: mono 13/1.5, 1 px border, radius 8, and it scrolls sideways inside itself`,
+      md.preScroll.x === 'auto' && md.preScroll.wider && md.preScroll.inside && md.preScroll.font === '13px/19.5px' && md.preScroll.radius === '8px' && md.preScroll.border === '1px', JSON.stringify(md.preScroll));
+    const roles = await ev(() => {
+      const u = document.querySelector('#askMessages .msg[data-role="user"]'), c = [...document.querySelectorAll('#askMessages .msg[data-role="claude"]')].pop();
+      const cu = getComputedStyle(u), cc = getComputedStyle(c), body = document.getElementById('askMessages').getBoundingClientRect(), ru = u.getBoundingClientRect(), rc = c.getBoundingClientRect();
+      const who = c.querySelector('.who'), svg = who && who.querySelector('svg'), sr = u.querySelector('.sr-only');
+      const md = c.querySelector('.md'), cm = getComputedStyle(md);
+      return { uBg: cu.backgroundColor, cBg: cc.backgroundColor, cBorder: cc.borderTopWidth, uRight: Math.round(body.right - ru.right), uLeft: Math.round(ru.left - body.left),
+        uRadius: [cu.borderTopLeftRadius, cu.borderTopRightRadius, cu.borderBottomRightRadius, cu.borderBottomLeftRadius].join(' '), uMax: cu.maxWidth,
+        cWidth: Math.round(rc.width), bodyWidth: Math.round(body.width), who: who && who.textContent, whoColor: who && getComputedStyle(who).color, whoSize: who && getComputedStyle(who).fontSize,
+        whoWeight: who && getComputedStyle(who).fontWeight, svgHidden: svg && svg.getAttribute('aria-hidden'), you: sr && sr.textContent, srHidden: sr && getComputedStyle(sr).position === 'absolute',
+        indent: cm.paddingLeft, font: cm.fontSize + '/' + cm.lineHeight, gap: getComputedStyle(document.getElementById('askMessages')).rowGap };
+    });
+    check(`${L}: (4) yours: a bubble on the right (--line background, radius 16 16 4 16, max 82%, "You:" for screen readers)`,
+      roles.uRight <= 1 && roles.uLeft > 20 && roles.uBg !== 'rgba(0, 0, 0, 0)' && roles.uRadius === '16px 16px 4px 16px' && roles.uMax === '82%' && roles.you === 'You: ' && roles.srHidden, JSON.stringify(roles));
+    check(`${L}: (4) Claude's: no box, full width, a "Claude" label (13 px, 600, its mark hidden from screen readers), text 15/1.6 indented 24 px, 18 px between turns`,
+      roles.cBg === 'rgba(0, 0, 0, 0)' && roles.cBorder === '0px' && roles.cWidth === roles.bodyWidth && roles.who === 'Claude' && roles.whoSize === '13px' && roles.whoWeight === '600'
+      && roles.svgHidden === 'true' && roles.indent === '24px' && roles.font === '15px/24px' && roles.gap === '18px', JSON.stringify(roles));
+    check(`${L}: (4) their computed backgrounds differ`, roles.uBg !== roles.cBg, JSON.stringify(roles));
+
+    // (2) after the reply: the card is gone, the line under the message box and What's shared are there
+    const d1 = await disclosures(page);
+    check(`${L}: (2) after the first message: "What Claude sees" is hidden; "Sent to Anthropic with your key. What's shared" is under the message box`,
+      d1.card === null && d1.foot === "Sent to Anthropic with your key. What's shared" && d1.n === 1, JSON.stringify(d1));
+    const foot = await ev(() => { const f = document.getElementById('askFoot').getBoundingClientRect(), i = document.getElementById('askInput').getBoundingClientRect(); return { under: f.top >= i.bottom - 0.5, h: Math.round(f.height), size: getComputedStyle(document.getElementById('askFoot')).fontSize }; });
+    check(`${L}: (2) the line is one 13 px line under the message box`, foot.under && foot.h <= 20 && foot.size === '13px', JSON.stringify(foot));
+    await page.click('#btnAskShared');
+    const opened = await ev(() => ({ exp: document.getElementById('btnAskShared').getAttribute('aria-expanded'), gear: document.getElementById('btnAskGear').getAttribute('aria-expanded'),
+      inside: document.getElementById('askSettings').contains(document.activeElement), focus: document.activeElement.id }));
+    const d2 = await disclosures(page);
+    check(`${L}: (2) What's shared opens the fold (aria-expanded=true, the focus inside it) at the same text, word for word`,
+      opened.exp === 'true' && opened.gear === 'true' && opened.inside && d2.shared === SEES('Dragon 64'), JSON.stringify({ opened, d2 }));
+    await page.click('#btnAskGear');
+
+    // (6) XSS: everything stays text
+    await ev(() => { delete window.__xss; });
+    replies.push(text(XSS));
+    await ask(page, 'And this?');
+    await emuFrames(page, 10);
+    const x = await ev(() => {
+      const box = [...document.querySelectorAll('#askMessages .msg[data-role="claude"] .md')].pop(), all = document.getElementById('askMessages');
+      return { xss: typeof window.__xss, img: all.querySelectorAll('img').length, script: all.querySelectorAll('script').length, a: all.querySelectorAll('a').length,
+        js: [...document.querySelectorAll('a[href]')].filter((e) => /^\s*javascript:/i.test(e.getAttribute('href'))).length, text: box.textContent };
+    });
+    check(`${L}: (6) a reply with <img onerror>, <script>, a javascript: link and an HTML comment runs nothing and adds no img, script or link`,
+      x.xss === 'undefined' && x.img === 0 && x.script === 0 && x.a === 0 && x.js === 0, JSON.stringify(x));
+    check(`${L}: (6) …and shows the raw text as it was written`, x.text === XSS, x.text);
+
+    // (7) streaming: a reply held in the middle of its code fence draws a code block for what has come; released, it is
+    // drawn exactly as the same reply given whole
+    const PART = 'Stream:\n\n```basic\n10 PRINT "A"\n20 PRI', REST = 'NT "B"\n```\n\nAnd **done**.';
+    await ev(([part, rest]) => {
+      const chat = window.emu.session.chat;
+      window.__realBackend = chat.backend;
+      let go = null;
+      window.__release = () => go && go();
+      chat.backend = { send: async ({ messages, onText }) => {
+        onText(part);
+        await new Promise((r) => { go = r; });
+        onText(rest);
+        const full = part + rest;
+        return { text: full, lastText: full, messages, stopReason: 'end_turn' };
+      } };
+    }, [PART, REST]);
+    await page.fill('#askInput', 'Stream it');
+    await page.press('#askInput', 'Enter');
+    const mid = await waitFor(page, () => { const b = [...document.querySelectorAll('#askMessages .msg[data-role="claude"] .md')].pop(); return !!b && /10 PRINT "A"/.test(b.textContent) && window.emu.session.chat.busy; }, null, 8000);
+    const held = await ev(() => { const b = [...document.querySelectorAll('#askMessages .msg[data-role="claude"] .md')].pop(), pre = b.querySelector('pre code'); return { pre: pre && pre.textContent, text: b.textContent }; });
+    check(`${L}: (7) held in the middle of its fence, the reply already draws a code block (no literal \`\`\`)`, mid && held.pre === '10 PRINT "A"\n20 PRI' && !/```/.test(held.text), JSON.stringify(held));
+    await ev(() => window.__release());
+    await waitFor(page, () => !window.emu.session.chat.busy, null, 8000);
+    const streamed = await ev(() => [...document.querySelectorAll('#askMessages .msg[data-role="claude"] .md')].pop().innerHTML);
+    await ev(([full]) => { window.emu.session.chat.backend = { send: async ({ messages, onText }) => { onText(full); return { text: full, lastText: full, messages, stopReason: 'end_turn' }; } }; }, [PART + REST]);
+    await page.fill('#askInput', 'Whole');
+    await page.press('#askInput', 'Enter');
+    await waitFor(page, () => !window.emu.session.chat.busy && document.querySelectorAll('#askMessages .msg[data-role="claude"]').length >= 4, null, 8000);
+    const whole = await ev(() => [...document.querySelectorAll('#askMessages .msg[data-role="claude"] .md')].pop().innerHTML);
+    check(`${L}: (7) released, the streamed reply's elements are exactly those of the same reply given whole`, streamed === whole && /<pre/.test(whole) && /<strong>done<\/strong>/.test(whole), `${streamed}\n${whole}`);
+    await ev(() => { window.emu.session.chat.backend = window.__realBackend; });
+
+    // (8) the height budget at 1440x900
+    const m = await measure(page);
+    check(`${L}: (8) the conversation has at least 70% of the panel; the composer is at most 90 px and inside the window; the last line of the reply is in view; no chip bar`,
+      m.share >= 0.7 && m.composer <= 90 && m.composerIn && m.lastIn && !m.chips, JSON.stringify(m));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'ask-declutter-1440x900.png') });
+    check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+
+  // ---- (8) and (12): the phone sheet (upright, two sizes) and the sideways panel ----
+  for (const [w, h] of [[393, 659], [390, 844], [844, 390]]) {
+    const L = `${L0} (${w}x${h})`;
+    const { ctx, page, errors, replies } = await open({ width: w, height: h }, { touch: true });
+    const ev = (fn, arg) => page.evaluate(fn, arg);
+    const empty = await disclosures(page);
+    check(`${L}: (1) no chat yet: the one disclosure, word for word`, empty.n === 1 && empty.card === SEES('Dragon 64') && !empty.removed.length, JSON.stringify(empty));
+    // (the gear takes ⋯'s place on the phone; the full screen button is an icon)
+    const head = await ev(() => ({ more: !!document.getElementById('btnAskMore'), gear: document.getElementById('btnAskGear').checkVisibility(), full: document.getElementById('btnAskFull').getAttribute('aria-label'),
+      fullText: document.getElementById('btnAskFull').textContent.trim(), size: Math.round(document.getElementById('btnAskGear').getBoundingClientRect().height),
+      coarse: matchMedia('(pointer: coarse)').matches }));
+    check(`${L}: the header: the gear (no ⋯), Full screen an icon button, ${'44 px to touch (36 px with a mouse)'}`, !head.more && head.gear && head.full === 'Full screen' && head.fullText === ''
+      && head.size === (head.coarse ? 44 : 36), JSON.stringify(head));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, `ask-declutter-empty-${w}x${h}.png`) });
+    replies.push(text(MD));
+    // (sent with Send, the message box never focused: focused, a phone's sheet goes full for its keyboard)
+    await ev(() => { document.getElementById('askInput').value = 'Why does line 20 fail?'; document.getElementById('btnAskSend').click(); });
+    await waitFor(page, () => window.emu.session.chat && !window.emu.session.chat.busy && document.querySelectorAll('#askMessages .msg[data-role="claude"]').length > 0, null, 15000);
+    await emuFrames(page, 10);
+    await ev(() => { const b = document.getElementById('askBody'); b.scrollTop = b.scrollHeight; });
+    await painted(page);
+    const m = await measure(page);
+    const sheet = await ev(() => document.getElementById('ask').dataset.height);
+    const want = w === 393 ? m.body >= 300 : w === 844 ? m.body >= 220 : m.body >= 300;
+    check(`${L}: (8) once a reply exists the conversation has ${w === 844 ? 'at least 220 px beside the screen' : 'at least 300 px'}; the composer is at most 90 px and inside the window; the last line of the reply is in view`,
+      want && m.composer <= 90 && m.composerIn && m.lastIn && !m.chips, JSON.stringify({ ...m, sheet }));
+    if (w === 844) {
+      const side = await ev(() => { const a = document.getElementById('ask').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect(); return { top: a.top, bottom: a.bottom, vh: innerHeight, beside: a.left >= s.left + 10 }; });
+      check(`${L}: (8) sideways the panel runs the window's full height beside the screen`, side.top <= 16 && side.vh - side.bottom <= 16 && side.beside, JSON.stringify(side));
+    } else {
+      check(`${L}: (8) the half sheet became tall with the first reply`, sheet === 'tall', sheet);
+    }
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, `ask-declutter-${w}x${h}.png`) });
+    check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+}
+
 async function askSuggestChecks(browser, base, check) {
   const KEY = 'sk-ant-SUGGEST-CHECK-KEY-0123456789';
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
@@ -27050,8 +27408,8 @@ async function askSuggestChecks(browser, base, check) {
     await openPanel(page);
     await page.waitForTimeout(1500);
     check('askSuggest: the setting off: no request as the panel opens on an empty chat', requests.length === 0 && !(await qs(page)).by, String(requests.length));
-    const sends = await page.textContent('#askSendsLine');
-    check('askSuggest: off: the what-is-sent line does not mention suggested questions', !/Suggested questions/.test(sends), sends);
+    const sends = await disclosures(page);
+    check('askSuggest: off: the one disclosure is "What Claude sees" without the suggested questions', sends.n === 1 && sends.card === SEES('Dragon 64') && !/suggested questions/.test(sends.card), JSON.stringify(sends));
     await ctx.close();
   }
 
@@ -27076,8 +27434,11 @@ async function askSuggestChecks(browser, base, check) {
     check('askSuggest: the request: Haiku, 150 tokens, the machine\'s name and the screen\'s text only', r.body.model === 'claude-haiku-5-5' && r.body.max_tokens === 150
       && JSON.stringify(Object.keys(r.body).sort()) === '["max_tokens","messages","model","system"]' && content === `Machine: Dragon 64\nScreen text:\n${screen}`
       && r.headers['x-api-key'] === KEY, JSON.stringify({ content, screen }));
-    const sends = await page.textContent('#askSendsLine');
-    check('askSuggest: on: the what-is-sent line adds the suggested questions', sends.endsWith(' Suggested questions: the screen\'s text, when you open an empty chat.'), sends);
+    const sends = await disclosures(page);
+    check('askSuggest: on: the one disclosure says what an empty chat sends: "Nothing is sent until you send a message, except the screen\'s text when you open an empty chat, for suggested questions."',
+      sends.n === 1 && sends.card === SEES('Dragon 64', true), JSON.stringify(sends));
+    // (the label over Claude's questions is "Suggested by Claude", not "You could ask:")
+    check('askSuggest: "You could ask:" gives way to "Suggested by Claude" over Claude\'s questions', !(await page.isVisible('#askSuggestLabel')) && await page.isVisible('#askSuggestBy'));
     // a tap fills the message box, and sends nothing
     await page.click(`#askSuggest button:text-is("${QS[1]}")`);
     await page.waitForTimeout(800);
@@ -27545,6 +27906,7 @@ const GROUPS = (base, site) => [
   ['claude', (b) => claudeChecks(b, base, check)],
   ['ask', (b) => askChecks(b, base, check)],
   ['askSuggest', (b) => askSuggestChecks(b, base, check)],
+  ['askDeclutter', (b) => askDeclutterChecks(b, base, check)],
   ['commands', (b) => commandsChecks(b, site, check)],
   ['askFollowup', (b) => askFollowupChecks(b, base, check)],
   ['askStatus', (b) => askStatusChecks(b, base, check)],
@@ -27553,7 +27915,7 @@ const GROUPS = (base, site) => [
   // (the first-use checks run with the copy's: the same kind of check, and no shard of their own)
   ['uiCopy', async (b) => { await uiCopyChecks(b, base, check); await firstUseChecks(b, base, check); }],
   ['welcomeScreen', (b) => welcomeScreenChecks(b, base, check)],
-  ['chatScreen', async (b) => { await chatScreenChecks(b, base, check); await chatLongLineChecks(b, base, check); await chatRamChecks(b, base, check); }],
+  ['chatScreen', async (b) => { await chatScreenChecks(b, base, check); await chatLongLineChecks(b, base, check); await chatMarkdownChecks(b, base, check); await chatRamChecks(b, base, check); }],
   ['phoneChat', (b) => phoneChatChecks(b, base, check)],
   ['share', (b) => shareChecks(b, base, site, check)],
   ['shortLink', (b) => shortLinkChecks(b, base, site, check)],

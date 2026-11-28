@@ -207,7 +207,7 @@ if (claude) {
     card('Claude asks to use the emulator: Allow is ready.', 'askConsent', 'btnAskAllow'),
     card('Claude asks to use the emulator: Allow is ready.', 'claudeConsentAsk', 'btnClaudeAllow'),
     card('API key form ready.', 'askKeyForm', 'btnAskKeySave'), card('API key form ready.', 'claudeKeyCard', 'btnClaudeKeySave'),
-    card('Claude settings ready.', 'askComposer', 'chkAskMachine', 'btnAskKeyForget'), card('Claude settings ready.', 'claudeKeySaved', 'btnClaudeKeyForget'),
+    card('Claude settings ready.', 'askSettings', 'swAskMachine', 'btnAskKeyForget'), card('Claude settings ready.', 'claudeKeySaved', 'btnClaudeKeyForget'),
     card('Claude settings ready.', 'claudeSession', 'chkClaudeTools'),
   ], { announce: (text) => { said.textContent = ''; requestAnimationFrame(() => { said.textContent = text; }); } });
 }

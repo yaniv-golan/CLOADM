@@ -94,8 +94,30 @@ Two ways to talk to Claude, one conversation:
   480 px (the 256-pixel picture at nearly 2×), which needs a window of at least 960 px (from 960 to 1100 px there is
   no rail, and the drawer stays below the machine). Narrower than 960 px the panel lies over the page instead, as
   docking would leave the machine too small to use; on a phone it is a bottom sheet with peek, half
-  and full heights (the restore points and the switch are in its ⋯ menu), and it moves up above the phone's own
-  keyboard while you type (the visual viewport).
+  and full heights (half grows with the first reply, so the conversation has at least 300 px, unless you moved the
+  sheet with its handle), and it moves up above the phone's own keyboard while you type (the visual viewport). Held
+  sideways it runs the window's full height beside the screen, its message box inside the window.
+  The panel's header is **Ask Claude** and icon buttons: the gear (**Chat settings**), **Full screen**, **Minimise**
+  and **Close** (36 px; 44 px on a touch screen; on a phone the gear stands where ⋯ was). The gear opens a fold
+  above the conversation and pushes it down (`aria-expanded`): **Let Claude use the emulator** (a switch: "Off:
+  Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK, after a restore point.
+  Stop works at any time."), **API key** ("Saved in this browser." **Change** **Forget**; a refused key "Refused by
+  Anthropic. Still saved in this browser." **Replace** **Forget**) and **What's shared**. There is one disclosure.
+  Before the first message the empty chat shows a card, **What Claude sees**: "Claude reads only this emulated
+  Dragon 64, never your computer. Nothing is sent until you send a message. Then your message, the machine's facts
+  and the chat so far go to Anthropic with your API key, and Claude can read the screen and any memory, ROM areas
+  included, without asking. Anything that changes the machine asks you first." (the machine's own name; with Suggest
+  questions on, the second sentence is "Nothing is sent until you send a message, except the screen's text when you
+  open an empty chat, for suggested questions."), then "Ask anything about this Dragon 64: an error, a program, a
+  POKE." and "You could ask:" over the questions. From the first message on, one 13 px line under the message box
+  says "Sent to Anthropic with your key." with **What's shared**, which opens the fold at the same text. Your
+  messages are bubbles on the right; Claude's replies have no box, a "Claude" label over them and their Markdown
+  drawn: paragraphs, headings (bold), numbered lists that keep their first number, bullet lists, code blocks (which
+  scroll sideways inside themselves), inline code, bold and italic (`js/claude/markdown.js` parses, and
+  `js/ui/markdown-view.js` builds the elements with `createElement` and `textContent` only: HTML in a reply shows as
+  text, and a link shows as the text it was written as, never a link). A reply is parsed again as each piece
+  arrives, so a code block still coming is drawn as one. `node tests/claude-markdown.test.js` and the browser check's
+  `askDeclutter` group cover it.
   Three example questions for what is on the machine now (`js/claude/prompts.js`) sit under the machine while the
   panel is closed and in its empty chat while it is open, never in both: the
   Debugger's stop, a visit that just arrived from a link (until your first key, message, load, Reset, Start over or
@@ -114,8 +136,9 @@ Two ways to talk to Claude, one conversation:
   your settings and in a settings export): "When you open an empty chat, sends the screen's text to Claude to suggest
   questions. Uses your API key." Hidden while Claude features is Off; without a key it shows, disabled, with "Needs
   your API key" beside it, and nothing is sent. While it is on, the note under Claude features reads "Nothing goes to
-  Claude until you ask, or open an empty chat with Suggest questions on." and the panel's what-is-sent line adds
-  "Suggested questions: the screen's text, when you open an empty chat." Opening the panel on an empty chat then sends
+  Claude until you ask, or open an empty chat with Suggest questions on." and the panel's What Claude sees says
+  "Nothing is sent until you send a message, except the screen's text when you open an empty chat, for suggested
+  questions." Opening the panel on an empty chat then sends
   ONE request to Claude Haiku (`claude-haiku-5-5`, 150 tokens; `js/claude/suggest.js`) with only the machine's name
   and the screen's text. The page's own questions show at once; an answer of 1-3 questions of at most 60 characters
   each, arriving within 3 s, replaces them under "Suggested by Claude", and anything else (a timeout, an error, an
@@ -262,8 +285,8 @@ Two ways to talk to Claude, one conversation:
   (400), and `askFollowupChecks` in the browser check covers Stop during a hanging `INCLUDE` and the pause ending
   with its turn.
 * **What is this code doing?** in the Ctrl+K box asks about the code at the program counter: the disassembly and
-  the registers go with the question (`Session.codeAt`), and the panel says Claude can read the code and the
-  registers. A restore point is made before
+  the registers go with the question (`Session.codeAt`), and one line over the conversation says "About the code at
+  $3000" while the question is about it. A restore point is made before
   Claude's first change in each turn. **The restore line** (`js/ui/claude-lines.js`): one small, muted
   line under the latest turn that changed the machine, "↶ Restore to 23:58 · Restore points…", in the side panel,
   the phone sheet and the full-screen chat's card alike. The first button restores the newest point (its label for
@@ -308,11 +331,19 @@ Two ways to talk to Claude, one conversation:
 * **The key states** read the same in both views: no key (the key form replaces the message box), refused
   ("[The API key was refused: check it and try again.]", the form reopens with a red border), rate limited and
   offline (with **Try again**; nothing retries by itself).
-* **Side panel / Full screen** moves the same conversation between the two views (`Session.toSidePanel`,
-  `Session.startChat`): the chat firmware is given what was said so far. Closing either view keeps the conversation
+* **Full screen** (the panel's icon button) and the full screen's **Side panel / Full screen** switch move the same
+  conversation between the two views (`Session.toSidePanel`, `Session.startChat`): the chat firmware is given what
+  was said so far, Claude's replies as plain text. Closing either view keeps the conversation
   for the visit; a machine switch ends it.
 
-**Chat with Claude** is full screen (`js/ui/claude.js`): `?app=claude`, 4 on the welcome screen, or **Full screen** in the panel. The screen is the chat only: your
+**Chat with Claude** is full screen (`js/ui/claude.js`): `?app=claude`, 4 on the welcome screen, or **Full screen** in the panel. Its side column is one
+settings card: **Let Claude use the emulator** with its help ("Off: Claude only reads and tells you what to do. On:
+it can type, POKE, run and press BREAK in your BASIC session, after a restore point. Stop works at any time. Loading
+a program always asks."), the key, "Sent to Anthropic with your key." with **What's shared** (the panel's text), and,
+without BASIC ROMs, "No BASIC ROMs added, so BASIC programs won't run here." The chat firmware prints what it is sent,
+so Claude's Markdown reaches it as plain text (`PlainStream`, a line at a time as the reply streams): `**x**`, `*x*`
+and `` `x` `` become x, a heading loses its #s, fence lines are dropped and the code under them is indented 2 spaces,
+and list markers are kept. The screen is the chat only: your
 BASIC session keeps running beside it, and its window in the corner (a strip under the screen on a phone) appears
 when Claude acts on it, or when **Ctrl+B** or **Show my BASIC session** swaps the two (the BASIC session big, the
 chat in the corner). It stays until you hide it: **Ctrl+B** again, or its **×**. **← Emulator** goes back to the

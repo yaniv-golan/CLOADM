@@ -97,6 +97,22 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   (`js/session.js`, `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`,
   `play/index.html`)
 
+- **Ask Claude is less cluttered, and Claude's replies are formatted.** The panel says what is sent in one place:
+  before your first message a card, "What Claude sees", says that Claude reads only the emulated machine, that
+  nothing is sent until you send a message, and that then your message, the machine's facts and the chat so far go
+  to Anthropic with your API key, with the screen and any memory (ROM areas included). After that a short line under
+  the message box says "Sent to Anthropic with your key." and **What's shared** shows the full text again. The
+  "Claude can read" bar, the two notes by the message box and the Ctrl K line are gone. The switch "Let Claude use
+  the emulator" and the API key's Change and Forget move behind a gear (**Chat settings**) at the top of the panel,
+  and **Full screen** is an icon button there. Claude's replies now show bold, italic, lists and code blocks instead
+  of the raw `**` and ``` marks, and look different from your messages (yours on the right in a bubble, Claude's
+  under a "Claude" label). Anything in a reply that looks like HTML or a link stays plain text. On a phone the sheet
+  grows when the first reply arrives, and held sideways the message box no longer runs off the bottom of the window.
+  In the full-screen chat the marks are taken out before the reply reaches the chat screen, and the chat screen now
+  keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
+  conversation in both views" and the firmware line, and the side column is one settings card that also says what is
+  sent to Anthropic.
+
 ### 0.4.2
 
 #### Added

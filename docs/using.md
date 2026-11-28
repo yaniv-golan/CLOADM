@@ -849,9 +849,11 @@ text to Claude Haiku once (at most once per screen and once per 30 seconds; neve
 questions replace the page's own under "Suggested by Claude" if they arrive within 3 seconds
 ([claude.md](claude.md#claude)).
 
-Either way nothing goes to Anthropic until you ask (or, with Suggest questions with Claude on, open an empty chat). Ask Claude says so above its input: then your question, the
-machine's facts and the chat so far go to Anthropic with your key, and Claude can read the screen and any memory (ROM
-areas included) without asking; only changes to the machine ask you first.
+Either way nothing goes to Anthropic until you send a message (or, with Suggest questions with Claude on, open an empty chat). Ask Claude says so
+in one card, **What Claude sees**, before your first message: then your message, the machine's facts and the chat so
+far go to Anthropic with your API key, and Claude can read the screen and any memory, ROM areas included, without
+asking; anything that changes the machine asks you first. After that a line under the message box says "Sent to
+Anthropic with your key.", and its **What's shared** opens the same text in the panel's settings (the gear).
 
 ## Known differences from MAME
 
