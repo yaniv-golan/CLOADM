@@ -8,6 +8,8 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.2
+
 #### Added
 
 - **"Printed to the printer", the first time each machine prints.** The first time a machine prints text in a visit while the
