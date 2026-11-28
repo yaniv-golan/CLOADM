@@ -196,6 +196,21 @@ function wrap(text, width = COLS) {
   check('lowercase letters show as lowercase', /mixedCase Words here/.test(text), JSON.stringify(text.split('\n').slice(0, 4)));
 }
 
+// ---- 5b. a line's leading spaces are drawn (a code block's indent, js/claude/markdown.js); a space where a wrap
+// breaks a line is not ----
+{
+  const s = start();
+  s.run(30);
+  s.type('hi'); s.enter();
+  const long = 'abcd '.repeat(8) + 'xy efgh';   // 47 characters: 42 fit, so the row breaks at the space before "efgh"
+  s.channel.send(new TextEncoder().encode('Type:\r\n  10 PRINT "A"\r\n    20 END\r\n' + long + '\r\n'));
+  s.run(250);   // (the mailbox carries a byte a frame)
+  const rows = s.screen().map((r) => r.replace(/\s+$/, ''));
+  check('leading spaces of a reply line are drawn (a code block indented 2 and 4)', rows.includes('  10 PRINT "A"') && rows.includes('    20 END'), JSON.stringify(rows.slice(0, 8)));
+  const at = rows.findIndex((r) => r.startsWith('abcd'));
+  check('a space where a line wraps is still not drawn at the start of the next row', at >= 0 && rows[at + 1] === 'efgh', JSON.stringify(rows.slice(0, 10)));
+}
+
 // ---- 6. a reply longer than the screen scrolls, keeping the newest lines ----
 {
   const s = start();

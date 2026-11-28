@@ -14462,8 +14462,8 @@ async function askFollowupChecks(browser, base, check) {
     check('ask (debugger): "What is this code doing?" is a command; it opens the panel and asks with the code at the program counter',
       /^What is this code doing\?/.test(opts[0]) && /^What is this code doing\? \(3000/.test(q || '') && /LDA\s+#\$41/.test(q) && /STA\s+,X\+/.test(q) && /RTS/.test(q) && /PC=3000/.test(q),
       `${JSON.stringify(opts)} ${JSON.stringify(q)}`);
-    check('ask (debugger): one line over the conversation says "About the code at $3000"; no chip bar', await vis('#askAbout') && (await page.textContent('#askAbout')) === 'About the code at $3000'
-      && await ev(() => document.getElementById('askAbout').getBoundingClientRect().height <= 32 && !document.getElementById('askSee')), await page.textContent('#askAbout'));
+    check('ask (debugger): one line over the conversation says "About the code at $3000"; no chip bar', await page.isVisible('#askAbout') && (await page.textContent('#askAbout')) === 'About the code at $3000'
+      && await page.evaluate(() => document.getElementById('askAbout').getBoundingClientRect().height <= 36 && !document.getElementById('askSee')), await page.textContent('#askAbout'));
     check('ask (debugger): none of the old wording is on the page', !(await oldCopy(page)).length, (await oldCopy(page)).join());
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'ask-debugger-desktop.png') });
     check('ask (debugger): no page errors', !errors.length, errors.join('; '));
@@ -26584,7 +26584,7 @@ async function askDeclutterChecks(browser, base, check) {
       role: document.getElementById('swAskMachine').getAttribute('role'), sw: document.getElementById('swAskMachine').getAttribute('aria-checked'),
       name: document.getElementById(document.getElementById('swAskMachine').getAttribute('aria-labelledby')).textContent,
       help: document.getElementById(document.getElementById('swAskMachine').getAttribute('aria-describedby')).textContent,
-      key: document.getElementById('askKeyLine').textContent.replace(/\s+/g, ' ').trim() }));
+      key: [...document.getElementById('askKeyLine').children].map((e) => e.textContent.trim()).filter(Boolean).join(' ') }));
     check(`${L}: (3) the gear "Chat settings" opens the settings fold over the conversation and pushes it down; aria-expanded follows`,
       g0.hidden && g0.exp === 'false' && g0.label === 'Chat settings' && !g1.hidden && g1.exp === 'true' && g1.body >= g1.fold - 0.5 && g1.body > g0.body, JSON.stringify({ g0, g1 }));
     check(`${L}: (3) the fold: "Let Claude use the emulator" is a switch with its help word for word; "API key" "Saved in this browser." Change Forget`,

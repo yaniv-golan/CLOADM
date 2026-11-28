@@ -114,6 +114,7 @@ TCHR    FCB     0               ; the key being typed
 NOTE    FCB     0               ; the "full" notice is on the screen, on row NOTER
 NOTER   FCB     0
 NOKEY   FCB     0               ; set by the page while there is no API key: ENTER shows no "Thinking..." (the page's line comes)
+FRESH   FCB     1               ; the reply's line in LBUF began at a line end, not at a wrap: its leading spaces are drawn
         ORG     $7100
 RXBUF   RMB     256
         ORG     $7200
@@ -650,11 +651,16 @@ OUTC2   LDX     #LBUF
         INC     LLEN
         RTS
 
+; a space at the start of a line is drawn (a code block's indent); one at the start of a row a wrap began is not
 SPACE   LDB     LLEN
+        BNE     SPACE0
+        TST     FRESH
         BEQ     SPACE2
-        CMPB    #COLS
+        BRA     SPACE1
+SPACE0  CMPB    #COLS
         BLO     SPACE1
         JSR     FLUSHLINE
+        CLR     FRESH           ; (a wrap: the next row's first space is not drawn)
         RTS
 SPACE1  LDX     #LBUF
         ABX
@@ -671,6 +677,7 @@ WRAP    LDA     LASTSP
         CMPA    #$FF
         BNE     WRAP1
         JSR     FLUSHLINE
+        CLR     FRESH
         RTS
 WRAP1   ; FLUSHAT draws OLDLEN characters and clears LLEN, so OLDLEN (not LLEN) is what selects the
         ; break point. Keep the full length for the tail move.
@@ -698,12 +705,15 @@ TAIL    LDA     LLEN
         BRA     TAIL
 TAILD   LDA     #$FF
         STA     LASTSP
+        CLR     FRESH
         RTS
 
 ; FLUSHLINE: draw LBUF[0..LLEN) at CURROW, then the next row
 FLUSHLINE LDA     LLEN
         STA     OLDLEN
 FLUSHAT CLR     LLEN
+        LDA     #1              ; a line end: the next line's leading spaces are drawn (a wrap clears this again)
+        STA     FRESH
         LDA     #$FF
         STA     LASTSP
         LDA     CURROW
