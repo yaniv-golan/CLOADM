@@ -3728,15 +3728,21 @@ export class Session {
     const ext = (t.name.split('.').pop() || '').toLowerCase();
     return { name: /^(cas|c10|k7)$/.test(ext) ? t.name : `${t.name.replace(/\.[^.]*$/, '')}.cas`, bytes: t.bytes };
   }
-  // Would loading this file switch the machine off and on (a tape through BASIC: loadMedia's clean load) and lose the
-  // BASIC program in memory -> the name the load says (the name on the tape, else the file's), or null when it would not
+  // Would loading this tape lose the BASIC program in memory: through BASIC (loadMedia's clean load switches the machine
+  // off and on), or a tokenised BASIC tape loaded into memory directly (it takes the program's place) -> null when it
+  // would not (no program in memory, a machine-code tape loaded directly, a data tape, not a tape), else { name: the
+  // name on the tape or null, file: the file's name, restart: whether the machine is switched off and on, lines: the
+  // program's lines, as sharedProgram counts them (the Programs list's question counts the same) }
   tapeLoadLoses(name, bytes) {
     const m = this.loadTarget().m, d = formats.identify(name, bytes);
     if (d.kind !== 'cas' || !d.files.length) return null;
     const first = d.files[0];
     if (first.fileType !== 0 && first.fileType !== 2) return null;
-    if (!m.hasRom || (this.fastCas && !first.ascii) || !this.basicProgramBytes(m)) return null;
-    return first.name || name;
+    if (!m.hasRom) return null;
+    const restart = !this.fastCas || !!first.ascii;
+    if (!restart && first.fileType !== 0) return null;
+    const prog = this.sharedProgram(m);
+    return prog ? { name: first.name || null, file: name, restart, lines: prog.lines } : null;
   }
   // Is BASIC running on the person's machine: ROMs in use and its OK seen since the last power-on (bootStatus 'ok'), or
   // a moment opened from a snapshot (Machine.restored, cleared by every reset): not a power-on, so no OK to wait for,

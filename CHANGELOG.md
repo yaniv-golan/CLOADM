@@ -57,8 +57,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   a BASIC tape: press Load to run it through BASIC.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
   **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
   **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
-  off and on first.", with the name on the tape; and before that switch off and on loses a BASIC program in memory, the
-  page asks (**Load anyway**, **Cancel**). Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
+  off and on first.", with the name on the tape; and before a load loses a BASIC program in memory, the page asks
+  (**Load anyway**, **Cancel**): "Loading ESCAPE switches the machine off and on, and the BASIC program in memory is
+  lost." through BASIC, or "Loading HELLO replaces the BASIC program in memory (12 lines)." for a BASIC tape loaded into
+  memory directly. Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
   and **Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself"). The Media tab's "Load .CAS straight into
   memory" is now "Load tapes into memory directly (skip BASIC's CLOAD)", with a hint. Recording says "Recording: type CSAVE
   or CSAVEM, then press Stop and save.", or without BASIC that only a program that writes to tape fills it.

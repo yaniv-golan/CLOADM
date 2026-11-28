@@ -1065,7 +1065,36 @@ fast-forward, the card's reels turning; "At the end · block 34 of 34", nothing 
 closed Deck details with **Rewind and try again**; none of the retired words ("click the deck to insert", "tap the deck
 to insert", "Skip the tape (load instantly)", "Load it now", "Real speed: off", "as it once taught us") on the page; the
 link's `tape=` (group `url`) gives the insert toast with Load, and `autorun` loads and starts. Screenshots
-`tape-card-{empty,inserted,loaded}-{desktop,phone,sideways}.png`.
+`tape-card-{empty,inserted,loaded}-{desktop,phone,sideways}.png` (the desktop's the card itself). With tapes loaded into
+memory directly, a BASIC tape over a 2-line program asks "Loading HELLO replaces the BASIC program in memory (2 lines).";
+Esc and Cancel keep the program's bytes, Load anyway replaces it. The card's buttons: the primary one (Load a tape…, Load
+again) first, no label wrapped in its button, every row of the bar left-aligned at one height, and no tap highlight box
+on the card, the toast, the Tape chip or its sheet.
+
+Mutants that turn `node tools/browser-check.js --only tapePanel` red (each applied alone to the file named, then
+reverted), for a reviewer to replay:
+
+| Mutant | Change | Turns red |
+|---|---|---|
+| M1 | `js/ui/media-panel.js`: Load a tape… calls `page.pickTape(false)` | it runs nothing |
+| M2 | `js/session.js` `tapeOffer`: `return 'load'` for a BASIC tape with no ROMs | Add ROMs…, no Load |
+| M3 | `js/ui/tape-panel.js`: the state line gets " · 100%" | no % or $ |
+| M4 | `js/ui/tape-panel.js`: the Load button always says "Load" | Load again, no Load or Skip |
+| M5 | `js/ui/tape-panel.js`: the card's Fast tape loading only calls `update()` | one setting, both ways |
+| M6 | `js/ui/tape-panel.js`: "Empty · tap the deck to insert" on touch | the empty card; the retired words |
+| M7 | `js/ui/media-panel.js` `doLoad`: never asks | the question before a clean load |
+| M8 | `js/ui/command-box.js`: "for typing CLOAD or CLOADM" (no "yourself") | Ctrl+K's subtitles |
+| M9 | `js/ui/tape-panel.js`: the error row moved into Deck details | the read-error row outside the fold |
+| N2 | `js/ui/page.js`: a loadable BASIC tape without BASIC gets ": press Load." | "press Load to run it through BASIC." |
+| N4 | `js/ui/tape-panel.js`: recording with no tape says "Recording" | "Recording to a new tape" |
+| N5 | `js/ui/tape-panel.js`: no "File n of m" line | "File 2 of 3" under the name |
+| N6 | `play/index.html`: Deck details' S and F line only as a `title` | the visible text |
+| N7 | `js/ui/tape-panel.js`: the WAV button always "Save .WAV" | "Save last recording (.WAV)" |
+| N8 | `play/index.html`: the reduced-motion rule for the reels removed | no animation under reduced motion |
+| N10 | `js/ui/tape-panel.js`: the Media tab's checkbox no longer updates the card's | one setting, both ways |
+| F1 | `js/session.js` `tapeLoadLoses`: no question for a BASIC tape loaded directly | "replaces the BASIC program in memory" |
+| F2 | `play/index.html`: the tap highlight rule removed | no tap highlight box |
+| F3 | `play/index.html`: Load after Rewind in the card's bar | the primary button first |
 
 Browser check, groups `tapeHud` and `tapePanel`. At 1440x900, 820x1180, 390x844 and 844x390 (touch at the last three),
 a tape dropped on the screen loads through our BASIC stand-in (`tools/mame-diff/tape/standin.asm`) and the tape line

@@ -137,16 +137,22 @@ for (const [what, file, bytes, want, offer] of cases) {
   const r = session(true), m = r.personMachine, start = 0x2401;
   const casCode = tape(code('ESCAPE'));
   check('no BASIC program in memory: a tape loads without asking', r.tapeLoadLoses('escape.cas', casCode) === null);
+  r.fastCas = true;
+  check('... nor a BASIC tape loaded into memory directly', r.tapeLoadLoses('hello.cas', tape(tok('HELLO'))) === null);
+  r.fastCas = false;
   const p = Emu.buildProgram(Emu.parseProgram('10 PRINT "KEEP"', Emu.DIALECTS.dragon), start), end = start + p.length;
   p.forEach((v, i) => m.poke(start + i, v));
   m.ram[0x19] = start >> 8; m.ram[0x1A] = start & 0xFF; m.ram[0x1B] = end >> 8; m.ram[0x1C] = end & 0xFF;
   check('(set-up) a BASIC program in memory', !!r.basicProgramBytes());
-  check('a BASIC program in memory: a tape that loads through BASIC would lose it, named as the tape names itself', r.tapeLoadLoses('escape.cas', casCode) === 'ESCAPE');
+  const J = (x) => JSON.stringify(x);
+  check('a BASIC program in memory: a tape that loads through BASIC would lose it (a restart), named as the tape names itself', J(r.tapeLoadLoses('escape.cas', casCode)) === J({ name: 'ESCAPE', file: 'escape.cas', restart: true, lines: 1 }), J(r.tapeLoadLoses('escape.cas', casCode)));
   check('... a data tape loads nothing, so it does not', r.tapeLoadLoses('scores.cas', tape(data('SCORES'))) === null);
   check('... a binary that is not a tape does not either', r.tapeLoadLoses('x.bin', Uint8Array.from([0x55, 0x02, 0x30, 0x00, 0x00, 0x02, 0x30, 0x00, 0xAA, 0x20, 0xFE])) === null);
   r.fastCas = true;
   check('... with tapes loaded into memory directly, a machine-code tape keeps it (no switch off and on)', r.tapeLoadLoses('escape.cas', casCode) === null);
-  check('... but an ASCII BASIC tape still goes through BASIC', r.tapeLoadLoses('list.cas', tape(ascii('LISTING'))) === 'LISTING');
+  check('... but a BASIC tape loaded directly replaces it: no restart, its line count', J(r.tapeLoadLoses('hello.cas', tape(tok('HELLO')))) === J({ name: 'HELLO', file: 'hello.cas', restart: false, lines: 1 }), J(r.tapeLoadLoses('hello.cas', tape(tok('HELLO')))));
+  check('... unnamed: no name on the tape', r.tapeLoadLoses('y.cas', tape(tok(''))).name === null);
+  check('... but an ASCII BASIC tape still goes through BASIC', r.tapeLoadLoses('list.cas', tape(ascii('LISTING'))).restart === true);
 }
 
 console.log(fail ? `\n${fail} FAILED` : '\nall passed');

@@ -382,7 +382,15 @@
   #tapeCard[data-moving] .reel { animation: reel-spin 1.2s linear infinite; }
   @media (prefers-reduced-motion: reduce) { #tapeCard .reel { animation: none !important; } }
   #tapeCard h2.title { margin: 0; font-weight: 400; }
-  #tapeCard .inner { flex: 1; }
+  /* a label never wraps inside its button: where the card is too narrow for the picture beside the controls, the
+     controls go under it; the buttons wrap as whole buttons, the primary one (Load a tape…, Load again) first */
+  #tapeCard { flex-wrap: wrap; }
+  #tapeCard .inner { flex: 1 1 240px; }
+  #tapeCard button { white-space: nowrap; }
+  /* no tap highlight box on the touch panel (it stayed drawn over the Tape chip that opened the sheet) */
+  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow { -webkit-tap-highlight-color: transparent; }
+  #tapeCard button:active { filter: brightness(.85); }
+  #tapeCard button:focus-visible { box-shadow: none; outline: 2px solid var(--phosphor); outline-offset: -2px; }
   .tapestate { font-size: 15px; color: var(--text-2); }
   .tapefile { font-size: 14px; color: var(--muted); }
   .tapefile[hidden] { display: none; }

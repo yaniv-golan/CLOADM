@@ -8325,9 +8325,23 @@ async function tapePanelChecks(browser, base, check) {
     // screenshots and the toasts (the card's own checks are the desktop's and the upright phone's)
     const shot = async (what, keepOpen = false) => {
       if (sideways) { await page.evaluate(() => document.getElementById('navPorts').click()); await waitFor(page, () => document.getElementById('sheetPorts').open); }
-      if (shotDir) await page.screenshot({ path: path.join(shotDir, `tape-card-${what}-${label}.png`) });
+      // (the desktop's card is below the screen, out of the viewport: the card itself)
+      if (shotDir) { if (label === 'desktop') await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, `tape-card-${what}-${label}.png`) }); else await page.screenshot({ path: path.join(shotDir, `tape-card-${what}-${label}.png`) }); }
       if (sideways && !keepOpen) await closeSheet(page);
     };
+    // the card's buttons as laid out: no label wraps inside its button, the primary one first on the first row, every
+    // row of the bar left-aligned with the same height and gap; and no tap highlight box
+    const buttonsLaidOut = () => page.evaluate(() => {
+      const bs = [...document.querySelectorAll('#tapeCard .tapeempty > button, #tapeCard .bar button')].filter((b) => b.checkVisibility()).map((b) => {
+        const r = b.getBoundingClientRect(), cs = getComputedStyle(b);
+        return { text: b.textContent.trim(), left: Math.round(r.left), top: Math.round(r.top), h: Math.round(r.height), oneLine: b.scrollWidth <= b.clientWidth + 1 && r.height < 2 * parseFloat(cs.lineHeight || '20') + 20,
+          tap: cs.webkitTapHighlightColor };
+      });
+      const bar = bs.filter((b) => b.text !== 'Load a tape…' && !/^Insert only/.test(b.text));
+      const rows = [...new Set(bar.map((b) => b.top))];
+      const lefts = rows.map((t) => Math.min(...bar.filter((b) => b.top === t).map((b) => b.left)));
+      return { bs, firstText: bs.length ? bs[0].text : null, rowsLeftAligned: lefts.every((l) => l === lefts[0]), heights: [...new Set(bar.map((b) => b.h))] };
+    });
     if (sideways) {
       await shot('empty');
       await page.setInputFiles('#fileTape', nobasic);
@@ -8362,10 +8376,14 @@ async function tapePanelChecks(browser, base, check) {
     check(`tape card (${label}): empty: Rewind, Eject and Save .WAV are hidden, not disabled; the deck picture is a picture (aria-hidden), not a button`,
       parts.hiddenNotDisabled && parts.artHidden && !empty.disabled.length, JSON.stringify({ empty, parts }));
     if (phone) {
+      check('tape card (phone): no tap highlight box on the Tape chip or in its sheet', await page.evaluate(() => ['chipTape', 'sheetTape'].every((id) => getComputedStyle(document.getElementById(id)).webkitTapHighlightColor === 'rgba(0, 0, 0, 0)')));
       check('tape card (phone): the Tape sheet is "Cassette", its Load a tape… at least 48 px tall, and no "tap the deck"',
         await page.textContent('#sheetTapeTitle') === 'Cassette' && parts.h >= 48 && !/tap the deck|click the deck/.test(parts.sheetText), JSON.stringify(parts));
     }
     check(`tape card (${label}): none of the retired cassette words is on the page`, !(await oldTapeCopy(page)).length, (await oldTapeCopy(page)).join());
+    const lay0 = await buttonsLaidOut();
+    check(`tape card (${label}): empty: Load a tape… is the first button, no label wraps in its button, no tap highlight box`,
+      lay0.firstText === 'Load a tape…' && lay0.bs.every((b) => b.oneLine && b.tap === 'rgba(0, 0, 0, 0)'), JSON.stringify(lay0));
     await shot('empty');
     // 1. Load a tape… : Open…'s loader, tapes only: it loads and starts
     await page.evaluate(() => { window.emu.machine.ram[0x3100] = 0; });
@@ -8386,6 +8404,10 @@ async function tapePanelChecks(browser, base, check) {
       after.state === 'Loaded and started' && after.hud === 'Loaded and started' && !/[%$]/.test(after.text) && !/[%$]/.test(after.hud), JSON.stringify(after));
     check(`tape card (${label}): loaded: Load again, Rewind, Eject, Record, Save .WAV; no Load and no Skip`,
       JSON.stringify(after.buttons) === JSON.stringify(['Load again', 'Rewind', 'Eject', 'Record', 'Save .WAV']) && !after.buttons.some((b) => b === 'Load' || /^Skip/.test(b)), JSON.stringify(after));
+    const lay1 = await buttonsLaidOut();
+    // (one height for every row: the page's button, at least 40 px (43 with its padding and border), 44 on touch)
+    check(`tape card (${label}): loaded: Load again is the first button on the first row; the wrapped rows left-aligned, one height (at least ${phone ? '44' : '40'} px), no label wrapped, no tap highlight box`,
+      lay1.firstText === 'Load again' && lay1.rowsLeftAligned && lay1.heights.length === 1 && lay1.heights[0] >= (phone ? 44 : 40) && lay1.bs.every((b) => b.oneLine && b.tap === 'rgba(0, 0, 0, 0)'), JSON.stringify(lay1));
     await shot('loaded');
     // the person's own tape is their file: it is in "Recent on this machine"
     const recent = await page.evaluate(() => window.emu.session.library.recentMedia().filter((r) => r.machine === window.emu.session.personMachine.id).map((r) => r.name));
@@ -8485,12 +8507,12 @@ async function tapePanelChecks(browser, base, check) {
         && JSON.stringify(viaLoad) === JSON.stringify(viaOpen), JSON.stringify({ viaLoad, viaOpen }));
     // 8. a BASIC program in memory: a tape that loads through BASIC asks first
     await waitFor(page, () => window.emu.session.bootStatus().state === 'ok');
-    const putProgram = () => page.evaluate(() => {
-      const E = window.emu.Emu, m = window.emu.session.personMachine, start = 0x2401, p = E.buildProgram(E.parseProgram('10 PRINT "KEEP ME"', E.DIALECTS.dragon), start), end = start + p.length;
+    const putProgram = (text = '10 PRINT "KEEP ME"') => page.evaluate((text) => {
+      const E = window.emu.Emu, m = window.emu.session.personMachine, start = 0x2401, p = E.buildProgram(E.parseProgram(text, E.DIALECTS.dragon), start), end = start + p.length;
       p.forEach((v, i) => m.poke(start + i, v));
       m.ram[0x19] = start >> 8; m.ram[0x1A] = start & 0xFF; m.ram[0x1B] = end >> 8; m.ram[0x1C] = end & 0xFF;
       return [...window.emu.session.basicProgramBytes()].join();
-    });
+    }, text);
     const prog = await putProgram();
     await clear();
     await page.setInputFiles('#fileProgram', nobasic);
@@ -8532,6 +8554,28 @@ async function tapePanelChecks(browser, base, check) {
     const fast = await page.evaluate(() => ({ loads: window.__loads, toast: document.getElementById('toastText').textContent, offer: !document.getElementById('mediaOffer').hidden }));
     check('tape card, BASIC running, loading into memory directly: Load runs the program, "NOBASIC loaded and started.", no question',
       fastRan && fast.loads.length === 1 && fast.loads[0].crc === tapeCrc && fast.toast === 'NOBASIC loaded and started.' && !fast.offer, JSON.stringify(fast));
+    // ... and a BASIC tape loaded directly over a BASIC program in memory takes its place: asked first, on the same card
+    const kept2 = await putProgram('10 PRINT "KEEP ME"\n20 GOTO 10');
+    await clear();
+    await page.setInputFiles('#fileProgram', hello);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    const ask2 = await page.evaluate(() => ({ text: document.getElementById('mediaOfferText').textContent, yes: document.getElementById('btnMediaSwitch').textContent,
+      no: document.getElementById('btnMediaAnyway').textContent, focus: document.activeElement.id, loads: window.__loads.length }));
+    check('tape card, loading into memory directly with a BASIC program in memory: Open… HELLO asks "Loading HELLO replaces the BASIC program in memory (2 lines)." [Load anyway] [Cancel]',
+      ask2.text === 'Loading HELLO replaces the BASIC program in memory (2 lines).' && ask2.yes === 'Load anyway' && ask2.no === 'Cancel' && ask2.focus === 'btnMediaAnyway' && ask2.loads === 0, JSON.stringify(ask2));
+    await page.keyboard.press('Escape');
+    const esc2 = await page.evaluate(() => ({ hidden: document.getElementById('mediaOffer').hidden, loads: window.__loads.length, prog: [...(window.emu.session.basicProgramBytes() || [])].join() }));
+    check('tape card: Esc cancels it: nothing loaded, the program kept', esc2.hidden && esc2.loads === 0 && esc2.prog === kept2, JSON.stringify(esc2));
+    await page.setInputFiles('#fileProgram', hello);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    await page.click('#btnMediaAnyway');
+    const cancel2 = await page.evaluate(() => ({ loads: window.__loads.length, prog: [...(window.emu.session.basicProgramBytes() || [])].join(), focus: document.activeElement.id }));
+    check('tape card: Cancel keeps the program (its bytes unchanged) and loads nothing', cancel2.loads === 0 && cancel2.prog === kept2, JSON.stringify(cancel2));
+    await page.setInputFiles('#fileProgram', hello);
+    await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
+    await page.click('#btnMediaSwitch');
+    check('tape card: Load anyway replaces it with HELLO ("HELLO loaded. Type RUN to start it.")', await waitFor(page, () => window.__loads.length === 1 && document.getElementById('toastText').textContent === 'HELLO loaded. Type RUN to start it.')
+      && await page.evaluate((k) => [...(window.emu.session.basicProgramBytes() || [])].join() !== k, kept2));
     // Record with BASIC
     await page.click('#btnEjectTape');
     await page.click('#btnRecord');

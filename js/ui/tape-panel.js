@@ -25,7 +25,6 @@ import { $, put, putStyle, putClass } from './page.js';
 import { tapeSays } from '../session.js';
 
 const pad3 = (n) => String(Math.max(0, Math.floor(n)) % 1000).padStart(3, '0');
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const POLL_MS = 250;
 const HUD_HOLD_MS = 5000;   // the HUD stays this long after a tape goes in, stops or ends
 
