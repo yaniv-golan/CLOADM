@@ -94,7 +94,7 @@ import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
 import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
-import { missingImages, restoreRoms, stripRoms, romWindowIn } from './media/romrefs.js';
+import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
@@ -1975,12 +1975,15 @@ export class Session {
     const f = await this.shortLinkFile(file || await this.shareFile(now), m);
     const { key, sealed } = await sealMoment(f.bytes, SEALED_KIND.moment);
     if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This moment is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
-    const png = preview ? await this.previewPicture(m, name) : null;
+    // the preview is public and drawn from the live screen, not the stripped moment: none when ROM code is on screen
+    // (romOnScreen), said with the plain "no picture" note (pictureNote null)
+    const onScreen = preview ? await this.romOnScreen(f, m) : false;
+    const png = preview && !onScreen ? await this.previewPicture(m, name) : null;
     let r;
     try { r = await store.create({ machine: m.id, sealed, png }); }
     catch (e) { throw new SessionError(e.message); }
     return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
-      pictureNote: preview && !png ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
+      pictureNote: preview && !png && !onScreen ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
   }
   // a URL's fragment ('#l=<id>.<key>', where a short link's arrival page sends it) -> { snap, id } (or { program, id }
   // for a program's short link: programShortLink; { postcard, id } for a LIZA postcard's, { source, id } for a source's), null when it has
@@ -2207,17 +2210,31 @@ export class Session {
     }
     return [...out.values()];
   }
-  // A short link of a moment on the person's own ROMs or a cartridge: the moment shareFile captured, its code taken out
-  // again against every image this browser holds (shareImages), not only the machine's own. -> the file to seal (the
-  // same form as shareFile's, its needs the images it refers to); SessionError with romMixed set when code is left
-  // that can't be taken out: then it gets the long link, and nothing is uploaded. A moment on neither is returned as
-  // it is.
+  // Is ROM code on screen, where the public preview picture would show it? Yes when the moment's references into
+  // memory (file's, from shortLinkFile) overlap what the screen is drawn from (Machine.screenMemory; all of memory
+  // when a machine doesn't say), or when that memory as it is now holds a run of any image this browser holds.
+  async romOnScreen(file, m = this.shownMachine) {
+    const mem = m.memoryArray(), ranges = m.screenMemory() || [[0, mem.length]];
+    const refs = file.moment && file.moment.snap.share ? file.moment.snap.share.refs.filter((x) => x.path === 'memory') : [];
+    if (refs.some((x) => ranges.some(([s, e]) => x.at < e && x.at + x.len > s))) return true;
+    const cart = m.cartPort && typeof m.cartPort.rom === 'function' ? m.cartPort.rom() : null;
+    const images = [...this.#ownImages(m), ...(cart && cart.length ? [{ bytes: cart }] : []), ...await this.shareImages()];
+    if (!images.length) return false;
+    const index = windowIndex(images);
+    return ranges.some(([s, e]) => { const a = mem.subarray(s, e); return !!romWindowIn(a, images, index) || !!romStrideIn(a, images, Session.SHORT_ROM_STRIDES, index); });
+  }
+  // A short link's moment: the moment shareFile captured (`file`, one of its own), its code taken out again against
+  // every image this browser holds (shareImages), not only the machine's own, whatever the machine runs. -> the file to
+  // seal (the same form as shareFile's, its needs the images it refers to); SessionError with romMixed set when code is
+  // left that can't be taken out: then it gets the long link, and nothing is uploaded.
+  // Its limits (docs/using.md): only images this browser holds are looked for, and only as 16-byte runs or spread one
+  // byte in every 2 to 4; a copy changed every few bytes, XORed, compressed or otherwise encoded is not found.
   async shortLinkFile(file, m = this.shownMachine) {
     if (this.#checked.has(file)) return file;
-    const why = this.romCodeIn(m);
-    if (why !== 'roms' && why !== 'cartridge') return file;
+    // every moment, on ROMs or not: a program can load a copy of any image this browser holds into RAM (a .bin, say)
     const held = this.#rawMoment.get(file);
-    const raw = held ? held.raw : m.snapshot(), on = held ? held.machine : m;
+    if (!held) throw new Error('shortLinkFile: not a moment shareFile captured');
+    const raw = held.raw, on = held.machine;
     const extra = await this.shareImages();
     let snap;
     try { snap = stripRoms(raw, this.#ownImages(on), extra, { strides: Session.SHORT_ROM_STRIDES }); }

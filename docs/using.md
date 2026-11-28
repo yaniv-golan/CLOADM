@@ -555,8 +555,11 @@ needs their own &lt;machine&gt; ROMs." once the link is made; while that note na
 too: on the tap your browser checks the moment against every ROM stored in it (for every machine, not only this one)
 and every cartridge in the Library, and takes their code out, so the sealed moment holds references to them by CRC,
 never a byte of them ("Checking for ROM code…" on the button while it takes a while). The server then stores that
-sealed moment, which holds no ROM bytes, and the optional public preview picture. The check can only look for the images
-this browser holds: a fragment of a ROM it doesn't hold is not found. Where ROM code is mixed into memory in a way that
+sealed moment, which holds no ROM bytes, and the optional public preview picture. What the check does not catch: an image this
+browser doesn't hold (even a fragment of one passes); a copy changed every few bytes (no 16-byte run of it is left); a
+copy XORed, compressed or otherwise encoded; and a copy spread out more than 4 bytes apart. Every moment is checked,
+on your ROMs or not (a program can load a copy of a ROM or cartridge you hold into RAM), and where ROM code is on the
+screen itself the link goes without its preview picture, which is public. Where ROM code is mixed into memory in a way that
 can't be taken out (a copy spread out one byte in every few), the tap gives the long link, says "Long link: ROM code is
 mixed into this moment's memory, so it stays off our server. The long link is never uploaded.", and sends nothing. While NitrOS-9 runs
 the link starts NitrOS-9 fresh instead (no snapshot file). The link there, the long link, carries the moment itself (the snapshot rides in the

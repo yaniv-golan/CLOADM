@@ -633,7 +633,7 @@ const REQUIRED = require.main !== module;
     // readShortLink fetches and decodes a snapshot, which openSnapshot (classified on its own) then opens;
     // shortLinkFile strips the moment shareFile captured again, against every stored image (shareImages reads the
     // ROM store and the Library), and changes no machine
-    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'readShortLink',
+    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'romOnScreen', 'readShortLink',
     // cartridgeName reads the file name the SHOWN machine's cartridge came from (the Share screen's ROM line names it)
     'cartridgeName',
     // "Share your program": sharedProgram reads the SHOWN machine's BASIC program (readByte); programLink and

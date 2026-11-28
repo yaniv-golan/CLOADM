@@ -206,9 +206,10 @@ function server({ fail: failWith = null } = {}) {
     }
     check('guardrail: the ROM and cartridge moments keep their long link', roms.longLinkRefusal() === null && cart.longLinkRefusal() === null);
     // too large: refused before anything is sent
-    const big = new Emu.Session(); big.switchMachine('dragon64');
+    // (a real moment that will not pack: a 512K CoCo 3 whose memory is noise)
+    const big = new Emu.Session(); big.switchMachine('coco3', { ram: 512 }); { const mem = big.shownMachine.memoryArray(); let x = 0x9E3779B9; for (let i = 0; i < mem.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; mem[i] = x & 0xFF; } }   // (xorshift32)
     const sv = server();
-    const e = await rejects(big.shortLink(new Emu.ShortLinkStore({ fetch: sv.fetch }), { file: { bytes: fake(70 * 1024, 9) } }));
+    const e = await rejects(big.shortLink(new Emu.ShortLinkStore({ fetch: sv.fetch })));
     check('a moment over 64 KB sealed: refused, no request, the long link offered', e instanceof Emu.SessionError && /too large for a short link.*long link works/.test(e.message) && sv.requests.length === 0, e && e.message);
     // a picture with too many colours goes without one, and says so
     const many = new Emu.Session(); many.switchMachine('dragon64');

@@ -15,8 +15,9 @@
  * tape being recorded is left out of a shared snapshot (share.dropped): its pulse timings could spell out ROM code.
  * restoreRoms puts everything back from the recipient's own images, found by CRC.
  * A short link's check (Session.shortLinkFile) takes out every image the browser holds (extra), and also refuses a copy
- * spread out one byte in every few (strides: romStrideIn). Its limit: an image the browser does not hold can't be
- * looked for, so a fragment of one passes.
+ * spread out one byte in every 2, 3 or 4 (strides: romStrideIn). What it does NOT catch: an image the browser does not
+ * hold (it can't be looked for, so even a fragment of one passes); a copy changed every few bytes (no 16-byte run of
+ * it is left); one XORed, compressed or otherwise encoded; one spread out more than 4 bytes apart.
  *
  * Browser-free and pure: no Session, no storage.
  */

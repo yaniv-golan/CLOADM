@@ -48,7 +48,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it
   stays off our server. The long link is never uploaded.", and nothing is sent to the server: a copy interleaved with
   other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
-  this browser holds. This changes what the short-link server stores: sealed moments taken on your own
+  this browser holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or
+  spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of
+  any image you hold. When ROM code is on the screen itself, the link goes without its public preview picture. This
+  changes what the short-link server stores: sealed moments taken on your own
   ROMs, which hold no ROM bytes, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
   refusals. (`Session.shortLinkFile`, `Session.shareImages`, `js/media/romrefs.js`; `tests/short-link-roms.test.js`)
 

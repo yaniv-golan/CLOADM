@@ -96,6 +96,9 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
   check('file sizes: 0 and 900 bytes are "under 1 KB", 655360 is "640 KB", 8178892 is "7.8 MB"',
     fileSizeText(0) === 'under 1 KB' && fileSizeText(900) === 'under 1 KB' && fileSizeText(655360) === '640 KB' && fileSizeText(8178892) === '7.8 MB'
     && fileSizeText(1048576) === '1.0 MB' && fileSizeText(1024) === '1 KB', [0, 900, 655360, 8178892].map(fileSizeText).join(', '));
+  check('file sizes: never "1024 KB": 1,048,063 bytes is "1023 KB", 1,048,064 to 1,048,575 are "1.0 MB"',
+    fileSizeText(1048063) === '1023 KB' && fileSizeText(1048064) === '1.0 MB' && fileSizeText(1048575) === '1.0 MB'
+    && Array.from({ length: 2048 }, (_, i) => fileSizeText(1047000 + i)).every((t) => t !== '1024 KB'), [1048063, 1048064, 1048575].map(fileSizeText).join(', '));
   // program mode's "Copy as text": the listing and the link
   const listing = '10 PRINT "HI"\n20 GOTO 10', plink = 'https://s.cloadm.dev/abcd1234#k';
   check('program text, plain: the listing, a blank line, then the link', programText(listing, plink) === `${listing}\n\n${plink}\n` && programText(listing, plink, 'plain') === programText(listing, plink));

@@ -307,6 +307,9 @@ class D64PlusMachine extends SamMachine {
   // ---------------- the screen ----------------
   // render() returns whichever picture this.view names.
   render() { return this.view === 'plus' ? this.plusFrame : super.render(); }
+  // the plus board's 80-column screen is drawn from its own RAM banks, not memoryArray(): not said (null), so a reader
+  // counts all of memory as on screen
+  screenMemory() { return this.view === 'plus' ? null : super.screenMemory(); }
   // the snapshot's `frame` is always the VDG screen; the plus screen travels in `d64plus.plus`
   snapshotPicture() { return super.render(); }
 

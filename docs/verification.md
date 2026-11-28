@@ -1991,7 +1991,13 @@ moment on the person's own ROMs or a cartridge (stand-ins built from this projec
 from the moment stripped against every image the browser holds (`Session.shareImages`: a Dragon 64 in its 64K mode
 holding its BASIC and part of a second machine's ROM seals with no 16-byte window of either, decoded from the sealed
 bytes with the link's key); a copy interleaved one byte in every two or three is refused (`romMixed`) before the store
-is called; and the documented limit, a 16-byte fragment of an image the browser does not hold passes, is asserted. `tests/shortlink-worker.test.js`: the Worker
+is called; and the documented limit, a 16-byte fragment of an image the browser does not hold passes, is asserted. Every moment
+is checked: on the built-in firmware, a stored ROM of another machine, a Library cartridge and a recent-list cartridge
+copied into RAM each travel as a reference. The preview picture is never sent when ROM code is on screen (the moment's
+references overlap `Machine.screenMemory`, or that memory holds image code now): 512 bytes in a Dragon's text screen,
+another machine's ROM there, a moved screen followed, and a CoCo 3 whose ROM copy is off its screen keeping its
+preview. Not caught, by design and documented: images the browser doesn't hold, copies changed every few bytes, XORed,
+compressed or encoded copies, and strides over 4. `tests/shortlink-worker.test.js`: the Worker
 in Node against an in-memory R2 bucket: the three objects, the arrival page's CSP hashes worked out in the test, every
 PNG rule, every limit, the kill switch, delete tokens, concurrent counts, no address stored. The browser check's
 `shortLink` group runs the same Worker behind Playwright routes for s.cloadm.dev and cloadm.dev: one tap on the Share

@@ -25440,6 +25440,29 @@ async function shortLinkChecks(browser, base, site, check) {
       && ilv.rom === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.' /* the long link's view keeps the ROM line */, JSON.stringify(Object.assign({ workerHits }, ilv, { clip: ilv.clip.slice(0, 30), long: ilv.long.slice(0, 30) })));
     if (shotDir) await pi.screenshot({ path: path.join(shotDir, 'short-link-rom-mixed.png'), fullPage: true });
     await closeCtx(ci);
+
+    // ROM code on the screen itself (512 bytes of the stand-in BASIC in the text screen, $400-$5FF): the short link is
+    // made, but the store receives NO preview picture (it is public and drawn from the live screen), and the page says
+    // the link has none
+    const cp = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+    await serve(cp);
+    const pp = await cp.newPage();
+    pp.on('pageerror', (e) => errors.push(e.message));
+    await pp.goto(`${base}?machine=dragon64`);
+    await linkIn(pp);
+    await store(pp, false);
+    await pp.evaluate((b) => { const m = window.emu.machine; m.cpu.cc |= 0x50; m.ram.set(Uint8Array.from(b).subarray(0x200, 0x400), 0x400); }, d64.basic);
+    await pp.click('#btnPause');
+    await openShare(pp);
+    const asked = await pp.evaluate(() => document.getElementById('sharePreview').checked);
+    await pp.click('#btnShareCopy');
+    const madeP = await waitFor(pp, () => !document.getElementById('shortMade').hidden, null, 20000);
+    const pid = (/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#/.exec(await pp.inputValue('#shareShort')) || [])[1];
+    const picNote = await pp.textContent('#shortPicNote');
+    check('shortLink, ROM code on screen: the preview switch on, the short link made, but the store receives no preview PNG, and the page says "Without a preview picture."',
+      asked && madeP && !!pid && env.BUCKET.objects.has(`${pid}.bin`) && !env.BUCKET.objects.has(`${pid}.png`) && picNote === 'Without a preview picture.',
+      JSON.stringify({ asked, pid, png: !!pid && env.BUCKET.objects.has(`${pid}.png`), picNote }));
+    await closeCtx(cp);
   }
 
   // A first visit (a fresh profile, nothing stored) opening a link to a moment of ANOTHER model than the page boots: the

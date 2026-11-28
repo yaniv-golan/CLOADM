@@ -123,7 +123,7 @@ async function opened(store, url) {
   }
 
   // ---------------- an interleaved copy: the long link, and the store never called ----------------
-  for (const stride of [2, 3]) {
+  for (const stride of [2, 3, 4]) {
     const s = session(), m = s.shownMachine;
     const src = roms.basic.subarray(0x800, 0xA00);
     for (let i = 0; i < src.length; i++) { m.ram[0x2000 + i * stride] = src[i]; for (let k = 1; k < stride; k++) m.ram[0x2000 + i * stride + k] = (i * 7 + k) & 0xFF; }
@@ -153,12 +153,81 @@ async function opened(store, url) {
       s.romCodeIn() === 'cartridge' && byteArrays(o.snap).every((a) => firstWindow(a, windows([cart])) < 0) && r.needs.length === 1 && r.needs[0].kind === 'cartridge', JSON.stringify(r.needs));
   }
 
-  // ---------------- a moment without ROMs: unchanged (no check, the file as it is) ----------------
+  // ---------------- every moment is checked, not only one on ROMs (the person's other images in RAM) ----------------
+  // A machine on the built-in firmware (romCodeIn null) whose RAM holds a copy of an image this browser holds, put there
+  // as a program would load it: a stored ROM of another machine, a cartridge in the Library, a cartridge known only from
+  // the recent list. The short link holds none of it, each a reference the link then needs.
   {
-    const s = new Emu.Session({ store: Emu.memoryStore() });
-    s.switchMachine('dragon64');
-    const f = await s.shareFile();
-    check('a moment without ROMs: shortLinkFile gives the same file back (no check needed)', (await s.shortLinkFile(f)) === f);
+    const stubWith = async (setup) => {
+      const s = new Emu.Session({ store: Emu.memoryStore() });
+      await setup(s);
+      s.switchMachine('dragon64');
+      for (let i = 0; i < 5; i++) s.shownMachine.runFrame();
+      return s;
+    };
+    const cases = [
+      ['a stored CoCo ROM, loaded into RAM as a .bin', coco.extbas, async (s) => { for (const [k, v] of Object.entries(coco)) s.roms.put('coco', k, v, `${k}.rom`); }],
+      ['a cartridge in the Library', pak, async (s) => { await s.media.write('library/game.ccc', pak); }],
+      ['a cartridge only in the recent list', pak, async (s) => { s.switchMachine('coco'); s.load('recent.ccc', pak); await s.index.settled(); }],
+    ];
+    for (const [what, image, setup] of cases) {
+      const s = await stubWith(setup), m = s.shownMachine;
+      const copy = image.subarray(0x100, 0x900);   // 2K of it
+      m.ram.set(copy, 0x3000);
+      const store = keeping();
+      const r = await s.shortLink(store, { preview: false });
+      const o = await opened(store, r.url);
+      check(`every moment is checked: on the built-in firmware, ${what}: sealed with no 16-byte window of it, a reference the link needs`,
+        s.romCodeIn() === null && store.sent.length === 1 && byteArrays(o.snap).every((a) => firstWindow(a, windows([copy])) < 0)
+        && o.snap.share.refs.some((x) => x.crc === Emu.crc32(image) && x.at === 0x3000 && x.len === 0x800) && r.needs.some((x) => x.crc === Emu.crc32(image)),
+        JSON.stringify({ code: s.romCodeIn(), needs: r.needs.map((x) => x.label) }));
+    }
+    // (the control) nothing of any image in it: the moment needs nothing
+    const s = await stubWith(async (x) => { for (const [k, v] of Object.entries(coco)) x.roms.put('coco', k, v, `${k}.rom`); });
+    const r = await s.shortLink(keeping(), { preview: false });
+    check('every moment is checked: a moment with none of them in it needs nothing', r.checked && r.needs.length === 0, JSON.stringify(r.needs));
+  }
+
+  // ---------------- the preview picture: never when ROM code is on screen ----------------
+  // The public preview is drawn from the live screen, not the stripped moment. 512 bytes of a stored ROM in the text
+  // screen ($400-$5FF on a Dragon) would be in it: no picture is sent, with the plain "no picture" note (pictureNote null).
+  {
+    const shot = async (place, preview = true) => {
+      const s = session(), m = s.shownMachine;
+      m.cpu.cc |= 0x50;   // (a still screen: the stand-in ROM's code is not run)
+      place(m);
+      const store = keeping();
+      const r = await s.shortLink(store, { preview });
+      return { r, png: store.sent[0].png, s };
+    };
+    const onScreen = await shot((m) => m.ram.set(roms.basic.subarray(0x200, 0x400), 0x400));
+    check('preview: 512 bytes of a ROM in the text screen ($400-$5FF): no PNG sent, the link made, no "too many colours" note',
+      onScreen.png === null && onScreen.r.picture === false && onScreen.r.pictureNote === null && /^https:/.test(onScreen.r.url), JSON.stringify({ png: !!onScreen.png, note: onScreen.r.pictureNote }));
+    const offScreen = await shot((m) => m.ram.set(roms.basic.subarray(0x200, 0x400), 0x3000));
+    check('preview: (the control) the same bytes off the screen ($3000): the preview is sent', offScreen.png instanceof Uint8Array && offScreen.png.length > 100 && offScreen.r.picture === true,
+      JSON.stringify({ png: offScreen.png && offScreen.png.length, note: offScreen.r.pictureNote }));
+    const other = await shot((m) => m.ram.set(coco.bas.subarray(0x300, 0x500), 0x400));
+    check('preview: another machine\'s stored ROM on screen: no PNG sent either', other.png === null && other.r.picture === false);
+    check('preview: a screen moved (the SAM\'s display start at $0E00) is followed: ROM bytes at $0E00 count as on screen, at $400 no longer',
+      await (async () => {
+        const at = async (addr) => (await shot((m) => { for (let k = 0; k < 7; k++) m.write(0xFFC6 + 2 * k + ((0x0E00 >> (9 + k)) & 1), 0); m.ram.set(roms.basic.subarray(0x200, 0x400), addr); })).png;
+        return (await at(0x0E00)) === null && (await at(0x400)) instanceof Uint8Array;
+      })());
+    // the CoCo 3 copies its ROM into RAM, always: that copy is not on its 32-column screen, so its moment keeps a preview
+    const c3 = new Emu.Session({ store: Emu.memoryStore() });
+    const c3roms = Object.fromEntries(Emu.profiles.coco3.roms.map((r, k) => [r.id, standIn(r.size || 0x8000, 61 + k * 13)]));
+    for (const [k, v] of Object.entries(c3roms)) c3.roms.put('coco3', k, v, `${k}.rom`);
+    c3.switchMachine('coco3', { ram: 128 });
+    const m3 = c3.shownMachine;
+    m3.memoryArray().set(c3roms[Emu.profiles.coco3.roms[0].id], m3.memoryArray().length - 0x8000);
+    m3.cpu.cc |= 0x50;
+    const st3 = keeping();
+    const r3 = await c3.shortLink(st3, { preview: true });
+    check('preview: a CoCo 3 with its ROM copied into RAM (off the screen) keeps its preview', st3.sent[0].png instanceof Uint8Array && r3.picture,
+      JSON.stringify({ ranges: m3.screenMemory(), note: r3.pictureNote }));
+    // what each family says its screen is
+    const dr = (() => { const x = new Emu.Session({ store: Emu.memoryStore() }); x.switchMachine('dragon64'); for (let i = 0; i < 5; i++) x.shownMachine.runFrame(); return x.shownMachine.screenMemory(); })(), mc = (() => { const x = new Emu.Session({ store: Emu.memoryStore() }); x.switchMachine('mc10'); return x.shownMachine.screenMemory(); })();
+    check('screenMemory: a Dragon\'s text screen from $400, 6K; the MC-10\'s from $4000', JSON.stringify(dr) === JSON.stringify([[0x400, 0x1C00]]) && mc[0][0] === 0x4000, JSON.stringify({ dr, mc }));
   }
 
   console.log(`${n - fail}/${n} short-link-with-ROMs checks passed`);

@@ -470,7 +470,9 @@ export function setupShare(page, { linkStore }) {
     // the note under the buttons says what whoever opens it needs -- and, once the check has passed, that it holds none of
     // them. A check that found code mixed in gives the long link, said in the same neutral note, never in orange.
     const code = session.romCodeIn();
-    const romMoment = !programMode && !postcardMode && !sourceMode && !!captured && !captured.wyrmfire && !captured.refusal && !!captured.file && (code === 'roms' || code === 'cartridge');
+    // (a moment on the built-in firmware whose short link refers to an image after all, a copy a program loaded: the same)
+    const romMoment = !programMode && !postcardMode && !sourceMode && !!captured && !captured.wyrmfire && !captured.refusal && !!captured.file
+      && (code === 'roms' || code === 'cartridge' || !!(short && short.checked && short.needs && short.needs.length));
     const mixed = fallbackWhy === SHORT_ROM_TEXT.mixed;
     if (romMoment && mixed) $('primaryNote').textContent = SHORT_ROM_TEXT.mixed;
     else if (romMoment && mode === 'short' && !fallbackWhy) $('primaryNote').textContent = shortRomNote(captured.machine, short && short.checked ? short.needs : captured.file.needs, session.cartridgeName(), !!(short && short.checked)) || '';
