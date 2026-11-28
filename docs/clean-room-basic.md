@@ -566,7 +566,7 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
   it replaces.
   **`LOG`: the original's reduction** (question 12) [BB bb10 fn-last-bit; OWN for the coefficients]. x = m 2^e with
   m from 1/2 to 1; t = 1 - sqrt 2 / (m + sqrt 1/2); log2 m = t P(t^2) - 1/2 with P four terms (`LOGSER`, our own
-  least-squares fit of log2((1+t)/(1-t)) / t, its third term 91 units higher and its fourth 1, `tools/basic-consts.js`);
+  four-term fit of log2((1+t)/(1-t)) / t, adjusted in all four coefficients, `tools/basic-consts.js`);
   then (log2 m + e) ln 2, each step rounded. The - 1/2 cancels near 1 as the original's does: every one of
   `fn-last-bit`'s 13 `LOG` values is the original's bit for bit (its `LOG(1.1)` 27 units from the nearest, `LOG(.9)`,
   and `LOG(.5)` and `LOG(2)` one unit either side of ln 2), and with them `SQR` (x^.5, through `LOG`) of .1, .5 and 2
@@ -574,7 +574,16 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
   that `^` takes through `EXP(y LOG x)` is not 1 either (`1^1E9` 1.17513837, `1^100000.5` 1.00001614; `SQR(1)` is
   1): the original's, byte for byte [BB bb13c fn-log-pow]. `tests/basic/fpmodel.js` models the steps (`log`);
   `tests/basic-math.test.js` holds the ROM to it bit for bit and to the error the steps allow. 6 bytes more than the
-  series it replaces (16,319, 39 free at that revision). Five bb13c LOG arguments remain open.
+  series it replaces (16,319, 39 free at that revision). The adjusted fit matches all 29 distinct recorded arguments
+  across bb10 and bb13c. For each, solve for the interval of packed P values that, after
+  the rounded product by t, offset, exponent addition and scaling, yields the recorded
+  bytes. Use these intervals to constrain all four coefficients in powers of t²/.03.
+  For exponent 1 (inputs in [1,2)), retain 1 − (1/2 − p), with p rounded. This
+  reproduces the recorded cancellation at 1.0001 and 1.01. For other exponents form
+  (e − 1/2) + p. Its offset is exactly representable, avoiding a second rounding at
+  2.7029464365914464 in the existing accuracy sweep.
+  On a grid of 80,001 points across the reduced interval, the maximum error in tP in units
+  of 2^-31 is 0.675 or less (formerly 1.115 or less), before evaluating in packed arithmetic.
   **`EXP`** splits the rounded product by 1/ln 2 into its floor and fraction f. It evaluates a
   degree-seven polynomial in f and adds the floor to the result exponent. Start with a Chebyshev-node
   least-squares fit of (2^f - 1)/f, retaining the constant 1 in 2^f. Work backward from each
@@ -1012,10 +1021,7 @@ All answered by the project owner and kept here with the decision, except where 
    the steps of 10, the other records below 1 need all of them. Probe: the printed value of chosen bytes with
    exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. (b) `LOG`'s
    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
-   original's, and 24 of its 29 `LOG` values; open, `LOG` of .625, .6875, .75, .9375 and .99 (a step of the original's
-   differs from ours, not its coefficients); and `^` (now always `EXP(y LOG |x|)`, 33 of 33 as the original's): `0^0`, `X^Y`
-   for X = 2, 3, 10 and Y = 1-12, 30, 60-70, -1, -2, .5 (whether a whole power is ever exact); `(-2)^3`, `(-2)^2`
-   bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
+   original's. All 29 distinct LOG arguments and all 33 powers now match the BB bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
    `?/0 ERROR`), as bytes. (d) Octal: `&O9`, `&O18` and `VAL("&O19")` (ours takes 9 as a digit and adds: 17, 16, 17;
    the record has only `&O8`, 8).
 13. **The cold start's length. Decided** (2026-11-27): exempt from "never faster". Ours reaches its first

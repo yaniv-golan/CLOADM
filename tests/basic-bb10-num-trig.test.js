@@ -14,9 +14,9 @@ run(['fn-trig-big', 'fn-last-bit'], [
   // LOG (the original's reduction, section 5): its series one term short; no - 1/2 (1/2 less t P left as it is); its
   // third coefficient 200 units higher (a copy of LOGSER with that one term changed, beside the call)
   [['fn-last-bit'], 'LOG\'s series one term short', 'mathfn.inc', '        LDD     #$0504', '        LDD     #$0503'],
-  [['fn-last-bit'], 'LOG without its - 1/2', 'mathfn.inc', '        FCB     F_SUBX+K_HALF,F_STO+3,0', '        FCB     F_STO+3,0,0'],
-  [['fn-last-bit'], 'LOG\'s third coefficient 200 units higher', 'mathfn.inc', '        LDX     #LOGSER\n        LDD     #$0504\n        JSR     ODDPOL          ; t P(t^2)\n',
-    '        LDX     #LOGMUT\n        LDD     #$0504\n        JSR     ODDPOL\n        BRA     LOGM1\nLOGMUT  FCB     $7F,$5D,$0C,$1A,$53,$80,$13,$A3,$8F,$F3,$80,$76,$38,$74,$21,$82,$38,$AA,$3B,$28\nLOGM1\n'],
+  [['fn-last-bit'], 'LOG without its - 1/2', 'd64basic.asm', 'F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0', 'F_SUBX+K_ONE,F_MUL+K_LN2,0'],
+  [['fn-last-bit'], 'LOG\'s third coefficient 200 units higher', 'mathfn.inc', '        JSR     LOGSET\n        LDD     #$0504\n        JSR     ODDPOL          ; t P(t^2)\n',
+    '        LDX     #LOGMUT\n        LDD     #$0504\n        JSR     ODDPOL\n        BRA     LOGM1\nLOGMUT  FCB     $7F,$5D,$F8,$28,$8D,$80,$13,$9D,$7C,$B4,$80,$76,$38,$8A,$F6,$82,$38,$AA,$3B,$22\nLOGM1\n'],
 ]);
 const total = tally();
 console.log(`\n${total.n - total.fail}/${total.n} passed`);

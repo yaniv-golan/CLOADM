@@ -39,12 +39,11 @@ function mathConstsInc() {
   const sinT = [[121,230,79,213,12],[125,40,10,61,47],[128,153,104,154,109],[130,35,53,224,93],[131,165,93,231,43],[130,73,15,218,162]];
   for (const b of sinT) out.push(fcb('', b, `${val(b)}`));
   // LOG's series, log2 m + 1/2 = t P(t^2) for t = 1 - sqrt 2 / (m + sqrt 1/2), m from 1/2 to 1 (t from -0.1716 to
-  // 0.1716): our own least-squares fit of log2((1+t)/(1-t)) / t in t^2 at 400 Chebyshev points of t, four terms,
-  // rounded to the format. Then the third (of t^2) is 91 units higher and the fourth (of 1) 1: with these every LOG
-  // value of fn-last-bit is the original's bit for bit, LOG(.5) and LOG(2) one unit either side of ln 2 as there [BB
-  // bb10 fn-last-bit] (any third from 60 to 122 units higher does as well; 91 is the middle). Highest power first
+  // 0.1716). The initial four-term least-squares fit is adjusted in all four coefficients.
+  // Invert the final rounding steps to find the interval of P admitted by each BB result,
+  // then fit in the scaled variable t^2 / .03. See docs/clean-room-basic.md section 5.
   out.push('LOGSER');
-  const logT = [[127,93,12,26,83],[128,19,163,143,243],[128,118,56,115,89],[130,56,170,59,40]];
+  const logT = [[127,93,248,40,141],[128,19,157,124,180],[128,118,56,138,46],[130,56,170,59,34]];
   for (const b of logT) out.push(fcb('', b, `${val(b)}`));
   out.push('ODDTAB');
   out.push('* 1/(2k+1), k = 9 down to 0. ATN: x x P(-x^2)');

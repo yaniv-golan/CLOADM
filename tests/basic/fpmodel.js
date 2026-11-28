@@ -302,9 +302,9 @@ function tan(x) {                                                      // SIN(x)
 }
 
 // LOG's steps (basic/mathfn.inc FLOG): x = m 2^e, m from 1/2 to 1; t = 1 - sqrt 2 / (m + sqrt 1/2); t P(t^2) with
-// tools/basic-consts.js's LOGSER (ODDPOL: t and t^2 rounded, Horner's rule); 1/2 less it, rounded; less e; x ln 2;
-// the sign changed (the same bits as (t P - 1/2 + e) ln 2, every step sign-symmetric)
-const LOGSER = [[127, 93, 12, 26, 83], [128, 19, 163, 143, 243], [128, 118, 56, 115, 89], [130, 56, 170, 59, 40]];
+// tools/basic-consts.js's LOGSER (ODDPOL: t and t^2 rounded, Horner's rule); the offset and exponent combined
+// before the product by ln 2. Exponent 1 retains the recorded cancellation at one's place.
+const LOGSER = [[127,93,248,40,141], [128,19,157,124,180], [128,118,56,138,46], [130,56,170,59,34]];
 const SQRHLF = unpack([128, 53, 4, 243, 52]), SQRT2 = unpack([129, 53, 4, 243, 52]), LN2 = unpack([128, 49, 114, 23, 248]);
 function log(x0) {
   const x = round(x0);
@@ -313,8 +313,9 @@ function log(x0) {
   const t2 = round(mul(t, t));
   let acc = unpack(LOGSER[0]);
   for (let i = 1; i < LOGSER.length; i++) acc = add(unpack(LOGSER[i]), mul(t2, acc));
-  const w = round(sub(HALF, mul(t, acc)));
-  return neg(mul(LN2, sub(w, fromNumber(e))));
+  const p = round(mul(t, acc));
+  const q = e === 1 ? sub(ONE, sub(HALF, p)) : add(sub(fromNumber(e), HALF), p);
+  return mul(LN2, q);
 }
 // EXP uses the rounded base-two argument and evaluates 2^f, f in [0,1).
 // Separate packed coefficients let the machine test detect changes to the generator.

@@ -4,16 +4,16 @@
 * Horner's rule; the constants come from tools/basic-consts.js.
 * tests/basic-math.test.js checks them against exact values over many arguments.
 
-* The eight EXP coefficients free 20 bytes here. Use them for the timing wait and
-* the SQR entry, so the published call table still starts on a routine boundary.
+* The eight EXP coefficients free 20 bytes here. Use them for
+* the two timing waits, so the published call table still starts on a routine boundary.
 EXPWAIT LDX     #6144           ; 49152 cycles in CW0 for the shorter, data-dependent polynomial
         JSR     CW0
         LDX     #EXPMAX
         RTS
-* SQR(x) shares the power path, with exponent 1/2.
-FSQR    JSR     <ZFPRUN
-        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
-        JMP     PW5
+LOGSET  LDX     #3072           ; 24576 cycles cover variation in the Horner products and cancellation
+        JSR     CW0
+        LDX     #LOGSER
+        RTS
 
         INCLUDE "mathconst.inc"
 FPM1    FCB     $81,$80,$00,$00,$00     ; -1
@@ -200,7 +200,7 @@ FIX     JSR     <ZFNARGN
 * terms); then (log2 m + e) ln 2, each step rounded: base 2, as the original (its SQR(144) is 12 - 3 x 2^-28 and
 * SQR(65536) 256 exactly, with EXP's base 2 below) [BB bb2 fn-sqr-bits]; the reduction's - 1/2 cancels near 1, as
 * the original's (its LOG(1.1) is 27 units from the nearest, and LOG(.5) and LOG(2) one unit either side of ln 2) [BB
-* bb10 fn-last-bit]. Worked as 1/2 - t P, less e, x ln 2, negated: the same bits.
+* bb10 fn-last-bit]. The two summation orders are described at LOGONE and LOGADD.
 FLOG    TST     <FACSGN
         LBMI    FCERR
         LDA     <FACEXP
@@ -211,17 +211,17 @@ FLOG    TST     <FACSGN
         STA     <FACEXP
         JSR     <ZFPRUN         ; m; + sqrt 1/2; sqrt 2 over that; 1 - that: t
         FCB     F_ADD+K_SQRH,F_DIVX+K_SQR2,F_SUBX+K_ONE,0
-        LDX     #LOGSER
+        JSR     LOGSET
         LDD     #$0504
         JSR     ODDPOL          ; t P(t^2)
         JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_STO+3,0 ; 1/2 - t P: - log2 m
+        FCB     F_STO+3,0       ; p = t P(t^2)
         LDB     <LOGE
+        CMPB    #1
+        LBEQ    LOGONE          ; cancellation for 1 <= x < 2
         SEX
         JSR     GIVABF
-        JSR     <ZFPRUN
-        FCB     F_SUBX+3,F_MUL+K_LN2,0  ; - log2 m - e, x ln 2
-        JMP     FNEG
+        JMP     LOGADD          ; combine e - 1/2 first, exactly
 
 * EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
 * EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]

@@ -80,9 +80,9 @@ sweep('LOG', 'FLOG', (i) => 10 ** (rnd() * 60 - 30), Math.log, { tol: 2, absScal
 // is not the oracle: the ROM is held to the model of its steps (tests/basic/fpmodel.js log) bit for bit, and to the
 // error those steps and the series allow, absolute in log2 m: q = sqrt 2 / (m + sqrt 1/2), from .83 to 1.17, rounded
 // to nearest, at most half its last place (2^-32 from 1 up), which t P(t^2) carries times P (under 2.9): 1.45 x 2^-31;
-// t P and 1/2 less it rounded at 2^-33 each: .5 x 2^-31; the series' own error, the least-squares fit's (1.11 x 2^-31
-// at most, exact arithmetic over t from -.1716 to .1716) and its third term's 91 units (.2 x 2^-31): 3.26 x 2^-31 in
-// all, held to 3.5; then x ln 2, and the result's own unit
+// t P and 1/2 less it also round. Keep the same combined allowance, 3.5 units before
+// multiplication by ln 2, and the result's own unit. The four-coefficient fit has smaller
+// peak absolute series error than the former fit (section 5).
 {
   let mism = 0, first = '', worst = 0, at = null;
   for (let i = 0; i < COUNT; i++) {
@@ -216,7 +216,7 @@ for (const [text, want] of [['.001', '131,221,12,84,205'], ['.1', '130,147,93,14
   check(`LOG(${text}) is the original's ${want} [BB bb10 fn-last-bit]`, String(got) === want && String(F.pack(F.round(F.log(a)))) === want, String(got));
 }
 // LOG(1) is ln 2 x 2^-32, not 0: L at m = 1/2 is that much above -1, which puts LOG(.5) and LOG(2) one unit either
-// side of ln 2 as the original's are [BB bb10 fn-last-bit]; the original's LOG(1) itself is not recorded yet (bb13c)
+// side of ln 2 as the original's are [BB bb10 fn-last-bit]; bb13c fn-log-pow records LOG(1) itself
 ex('LOG(1) is ln 2 x 2^-32 (the model\'s)', 'FLOG', 1, F.toNumber(F.unpack([96, 49, 114, 23, 248])));
 ex('EXP(0) = 1', 'FEXP', 0, 1);
 ex('SIN(0) = 0', 'FSIN', 0, 0);
@@ -226,6 +226,25 @@ ex('ATN(0) = 0', 'FATN', 0, 0);
 // [BB bb13c fn-log-pow: each line X Y and the bytes of X^Y]
 const powerLines = require('fs').readFileSync(require('path').join(__dirname, 'basic/bb/bb13c-real.jsonl'), 'utf8')
   .trim().split('\n').map(JSON.parse).find((r) => r.case === 'fn-log-pow').transcript;
+const logRows = powerLines.flatMap(line => {
+  const m = /^L ([^ ]+) (\d+(?:,\d+){4}),$/.exec(line);
+  return m ? [[F.unpack(F.finTen(m[1])), m[2]]] : [];
+});
+function logDisagreements() {
+  return logRows.filter(([x, want]) => {
+    const r = rom1('FLOG', x);
+    return r.st !== 'ok' || String(F.pack(get(FAC))) !== want || String(F.pack(F.log(x))) !== want;
+  });
+}
+check('LOG: all 17 bb13c records match the ROM and model', logRows.length === 17 && !logDisagreements().length);
+// Revert just the constant term to its previous value. The same BB comparison must fail.
+const alteredLog = rom.slice();
+alteredLog[sym('LOGSER') - 0x8000 + 3 * 5 + 4] = 40;
+m.setRoms({ basic: alteredLog });
+const badLogRows = logDisagreements();
+m.setRoms({ basic: rom });
+check('LOG: the previous constant term fails the bb13c comparison', badLogRows.length > 0,
+  badLogRows.map(([x]) => num(x)).join(' '));
 const POW = [];
 for (const line of powerLines.slice(powerLines.indexOf('RUN') + 1)) {
   const m = /^ *([-+.\dE]+) +([-+.\dE]+) (\d+(?:,\d+){4}),$/.exec(line);
@@ -273,6 +292,7 @@ for (const [x, i, f] of [[3.7, 3, 3], [-3.7, -4, -3], [-3, -3, -3], [0.5, 0, 0],
 }
 // Snapshot f18224cb, counted from routine entry through RTS (interrupts masked).
 const cycleFloors = [
+  ['FLOG', 0.625, 21665], ['FLOG', 0.75, 21858], ['FLOG', 0.99, 22445], ['FLOG', 2, 20876],
   ['FEXP', -89, 38410], ['FEXP', 0, 7480], ['FEXP', 2, 38247], ['FEXP', 80, 39175],
   ['FSQR', 3, 64600], ['FSQR', 1e8, 66020], ['FPOWER', 2, 64074, -2], ['FPOWER', 10, 64321, 20]
 ];

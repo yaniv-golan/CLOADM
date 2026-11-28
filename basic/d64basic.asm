@@ -359,6 +359,15 @@ PRTOFF  LDX     #CHROUT
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
         INCLUDE "tokens.inc"
+* FLOG's final additions (placed here to keep the published table and the other entry
+* addresses fixed). At exponent 1, [BB bb10, bb13c] captures cancellation at one's
+* place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+LOGADD  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
+        RTS
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]

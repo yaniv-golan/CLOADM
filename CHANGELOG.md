@@ -275,7 +275,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
 
 - Dragon 64 BASIC evaluates the fractional power of two directly in EXP. The recorded
   bytes for EXP(2), SQR(3), SQR(1E30) and all 33 bb13c powers now match, as does
-  the printed difference between SQR(1E8) and 10000.
+  the printed difference between SQR(1E8) and 10000. LOG also matches every byte of the
+  29 distinct arguments in bb10 and bb13c, including the cancellation near 1.
 
 - **For contributors: the long BASIC test suites are split by case group.** basic-cassette, basic-ram, basic-drawing,
   basic-bb10, basic-timing, basic-bb10-num, basic-sound, basic-cursor, basic-lang and basic-gfx (38 to 128 s alone)
