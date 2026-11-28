@@ -40,8 +40,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
-  cartridge in the Library, and takes their code out: the sealed moment holds references by CRC, never a byte of an
-  image. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
+  cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
+  their place. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
   This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs." (or the
   cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
   picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
@@ -52,7 +52,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of
   any image you hold. When ROM code is on the screen itself, the link goes without its public preview picture. This
   changes what the short-link server stores: sealed moments taken on your own
-  ROMs, which hold no ROM bytes, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
+  ROMs, with the copies the check found taken out, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
   refusals. (`Session.shortLinkFile`, `Session.shareImages`, `js/media/romrefs.js`; `tests/short-link-roms.test.js`)
 
 - **Copy as text has Plain text.** The Share screen's "Copy as text" (was "Copy as text for a forum") offers Plain
@@ -66,6 +66,36 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   tap stops it and saves what has been recorded. The status names the clip's real length and size, "Saved
   Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
   says so while 30 s is chosen.
+
+- **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
+  slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
+  tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
+  **Record**; Rewind, Eject and Save .WAV are hidden, not disabled, until a tape is in. With a tape in it shows the tape's
+  name (and "File 2 of 3" on a tape of several files), what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
+  block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2"; no percentages or
+  addresses), a progress bar and **Load** (**Load again** once it is loaded and started), **Rewind**, **Eject**, **Save
+  .WAV** (with no tape, **Save last recording (.WAV)** once something was recorded); a read error is a row of its own
+  with **Rewind and try again**; recording with no tape says "Recording to a new tape". The deck's reels turn while the
+  tape moves, and stand still where the system asks for reduced motion. **Deck details** folds the block, counter and
+  motor, **Fast tape loading** (the Media tab's own setting, which replaces the "Real speed" switch) and **Tape sound**.
+  The tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card, its **Load a tape…** 48 px
+  tall. A tape put in with Insert only names its command from its first file: "ESCAPE is a machine-code tape: type
+  CLOADM, or press Load.", "HELLO is a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck
+  for the program that reads it."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press
+  Load.", a BASIC tape whose stored ROMs can still run it (the welcome menu on screen, or BASIC not at OK yet) "HELLO is
+  a BASIC tape: press Load to run it through BASIC.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
+  **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
+  **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
+  off and on first.", with the name on the tape; and before a load loses a BASIC program in memory, the page asks
+  (**Load anyway**, **Cancel**): "Loading ESCAPE switches the machine off and on, and the BASIC program in memory is
+  lost." through BASIC, or "Loading HELLO replaces the BASIC program in memory (12 lines)." for a BASIC tape loaded into
+  memory directly. Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
+  and **Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself"). The Media tab's "Load .CAS straight into
+  memory" is now "Load tapes into memory directly (skip BASIC's CLOAD)", with a hint. Recording says "Recording: type CSAVE
+  or CSAVEM, then press Stop and save.", or without BASIC that only a program that writes to tape fills it.
+  `Session.skipTape` is gone: Load is Open…'s loader (`Session.deckTapeFile`, `tapeOffer`, `tapeLoadLoses`, `tapeSays`).
+  (`js/session.js`, `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`,
+  `play/index.html`)
 
 ### 0.4.2
 

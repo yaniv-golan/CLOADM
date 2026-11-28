@@ -1,6 +1,6 @@
 /* What the page's panels share: the session, feedback (js/ui/feedback.js: toasts and attention), focus and file
  * helpers. */
-import { SessionError } from '../session.js';
+import { SessionError, tapeFileKind } from '../session.js';
 import { createFeedback, currentView } from './feedback.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -134,13 +134,22 @@ export function createPage(session, audio) {
       }
       catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
     },
-    // put a tape in the deck and say so. With no BASIC running the toast offers Load it now (Skip the tape: the tape's
-    // program loads and starts), then the usual start toast follows. -> whether the tape went in
+    // put a tape in the deck (Insert only) and say so, with what the tape offers (Session.tapeOffer): Load, which opens
+    // the deck's tape as Open… does (page.loadDeckTape, js/ui/media-panel.js: the same loader, so CLOADM and EXEC, CLOAD
+    // and RUN, or a fast load), "type CLOADM, or press Load." with BASIC and "press Load." without it; Add ROMs… for a
+    // BASIC tape the machine has no ROMs to run; nothing else for a data file. -> whether the tape went in
     insertTape(name, bytes) {
       let msg;
       try { msg = page.session.insertTape(name, bytes); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
-      if (page.session.basicRunning) page.status(msg);
-      else page.toast(msg.replace(/\.$/, ': {action}'), { action: { label: 'Load it now', run: () => { page.attempt(() => page.session.skipTape()); page.sheets.closeTape(); } } });
+      const offer = page.session.tapeOffer;
+      if (offer === 'load') {
+        // with BASIC: "…: type CLOADM, or press Load."; without it, machine code "…: press Load." and a BASIC tape (its
+        // load goes through BASIC) "…: press Load to run it through BASIC."
+        const basicTape = tapeFileKind(page.session.deckFirstFile()) === 'basic';
+        const how = page.session.basicRunning ? ', or press {action}.' : basicTape ? ': press {action} to run it through BASIC.' : ': press {action}.';
+        page.toast(msg.replace(/\.$/, how), { action: { label: 'Load', run: () => page.loadDeckTape() } });
+      } else if (offer === 'roms') page.toast(msg, { action: { label: 'Add ROMs…', run: () => { page.sheets.closeTape(); page.showRoms(); } } });
+      else page.status(msg);
       return true;
     },
     readFile: async (file) => new Uint8Array(await file.arrayBuffer()),

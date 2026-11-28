@@ -185,6 +185,8 @@ const share = setupShare(page, { linkStore });
 page.share = share;   // (the command box's "Save program as .CAS/.WAV")
 page.bugReport = setupBugReport(page);
 const showRoms = () => romSockets.reveal();
+// (the tape's toast's Add ROMs…, js/ui/page.js insertTape: the same way in as every other Add ROMs…)
+page.showRoms = showRoms;
 // No Claude chat on a page shown inside someone else's page, whether by the embed flag or by being framed: the chat
 // would put its API key card there. With no controller there is no chat machine, no panel and no key card, and the
 // routes that open one (?app=claude, the Ask panel, the command box, a keypress) have nothing to reach.
@@ -232,7 +234,7 @@ session.on((ev) => { if (ev === 'speech-rom') page.toast(SSC_TEXT.speechNoRom, {
 session.on((ev, e) => { if (ev === 'media-sync-failed') page.toast(`Another tab changed your stored files, and this tab could not read the change${e && e.message ? ` (${e.message})` : ''}. Reload to see it.`); });
 library = setupLibrary(page, { loadProgram: media.loadProgram, runShelf: welcome.runShelf, changed: slots.refresh, showRoms, reconnect, diskSaid: disks.said });
 setupTypein(page, { openRoms, isVisible: () => !$('library').hidden });
-setupTapePanel(page);
+page.tapeCard = setupTapePanel(page);
 setupMultiPakPanel(page, { cartridge: (name) => drawer.cartridge(name) });
 // a view the page opened on (play/#library) has hidden the emulator: mark it so (page.js keeps it so from now on)
 markUndrawn();
