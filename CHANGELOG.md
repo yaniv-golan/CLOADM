@@ -27,6 +27,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
   is not wired up yet.
 
+- **A standalone Yamaha V9958 core** with scanline RGB output, both sprite modes, the bitmap command engine and restorable video state.
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>

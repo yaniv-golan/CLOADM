@@ -106,6 +106,20 @@ async function linkMoments() {
 
 (async () => {
   await linkMoments();
+  {
+    // Save at a TR handshake. The CPU supplies the second byte only after restoring.
+    const { V9958 } = await import('../js/chips/v9958.js');
+    const a = new V9958(), b = new V9958();
+    const reg = (v,n,x) => { v.write(1,x); v.write(1,128+n); };
+    reg(a,0,6); reg(a,1,64); reg(a,40,4); reg(a,42,1); reg(a,44,0xf1); reg(a,46,0xf0);
+    a.step(25*1368+51);
+    b.loadState(Emu.state.fromJSON(Emu.state.toJSON(a.saveState())));
+    const waiting = (b.s[2] & 129) === 129 && b.vram[0] === 0xf1 && b.vram[1] === 0;
+    for (const v of [a,b]) { reg(v,44,0x1f); v.step(2*1368-51); }
+    const restoredPixels = b.getFrame().data;
+    check('v9958: a mid-transfer snapshot resumes at the next byte and scanline',
+      waiting && b.vram[1] === 0x1f && !(b.s[2] & 1) && a.getFrame().data.every((v,i) => v === restoredPixels[i]));
+  }
   const dw = require('../tools/mame-diff/drivewire/spec.js');
   const { MemoryMediaStore } = require('../js/host/media-store-memory.js');
   const fw = dw.firmware('coco');
