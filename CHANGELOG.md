@@ -36,6 +36,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
+#### Fixed
+
+- **An older snapshot or share link opens on a model that has gained an option since.** Adding an option to a model
+  that has been released (this version adds the Speech/Sound Pak to ten more models) used to make every snapshot and
+  link taken before it on those models refuse to open: the file has no key for the option, and the config check read
+  that as a mismatch. A key the file lacks is now the model's power-on default for it, which is what opening the file
+  keeps; a machine set to another value is still refused, and a key the file names that the model does not have is
+  still refused, both as before. Opening such a file on the same model no longer asks to restart the machine, either.
+  (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
+  in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
+
 ### 0.4.2
 
 #### Added

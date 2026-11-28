@@ -20,6 +20,7 @@ import { DiskController } from './machines/fdc.js';
 import { KeyQueue } from './machines/keyqueue.js';
 import { charToKeys } from './machines/keyboards.js';
 import { cartridgeRoms, createMachine, profiles, resolveConfig, restoreSnapshot } from './machines/profiles.js';
+import { optionDefaults, configMismatch } from './machines/config.js';
 import { cpuFamily } from './cpu/cpus.js';
 import { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
 import { Debugger, codeDisassembly } from './debugger.js';
@@ -2236,7 +2237,9 @@ export class Session {
   // what must change before it opens: null (it fits the machine in use) or { machine, name, config, text }
   snapshotSwitch(snap) {
     const m = this.shownMachine, p = profiles[snap.machine];
-    const same = !!m && snap.machine === m.id && Object.keys(Object.assign({}, snap.config, m.config)).every((k) => snap.config[k] === m.config[k]);
+    // the machine in use already holds this moment's config? A key the FILE lacks (an option added since it was taken)
+    // agrees when this machine sits at that option's default, which is what opening it keeps (js/machines/config.js)
+    const same = !!m && snap.machine === m.id && !configMismatch(optionDefaults(m.profile.options), snap.config, m.config);
     if (same) return null;
     const ram = snap.config.ram && p.options.ram && p.options.ram.values.length > 1 ? ` (${snap.config.ram}K)` : '';
     return { machine: snap.machine, name: p.name, config: snap.config, text: p.name + ram };

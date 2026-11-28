@@ -524,7 +524,9 @@ Library stay there. A disk that came with a snapshot is not kept: **Save to Libr
 first. DriveWire disks stay mounted. After the switch a message says what was taken out.
 
 A page reads the snapshot versions it knows and says so when a file is newer or older, or was saved by a
-pre-release build, whose snapshots it does not read (the format is in [architecture.md](architecture.md#snapshot-format)). **Snapshots** in the drawer's Media tab keeps three
+pre-release build, whose snapshots it does not read (the format is in [architecture.md](architecture.md#snapshot-format)).
+A file saved before a model gained a setting opens all the same, on that setting's power-on value: the file says nothing
+about a setting that did not exist, so it cannot have meant anything else. **Snapshots** in the drawer's Media tab keeps three
 snapshots in this browser's storage (as `library/snapshots/slot-N.cloadm`, so the Library lists them under
 Snapshots); loading one works like opening a snapshot file.
 

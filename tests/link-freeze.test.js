@@ -39,6 +39,9 @@ const GOLDEN = {
   // 0.4: a program's source (byte 0 = 4; sealed kind 4)
   'z4-source.json': '616d5a43d9e160a2bfd1a06b270eda3fdbdefc03c1ed2942402fa25a0bbb7252',
   'sealed1-source.json': '1e308a579a07903a5cfffeb6ff2d5ebb69b74c938618b29c791721a187317f3f',
+  // 0.4.2: a long link holding a Dragon 32 moment taken before that model offered the ssc option (which the
+  // stage adds): the file has no ssc key and must still open, reading its power-on default
+  'z5-dragon32-before-ssc.json': '86aa41bc3fe82d37cd4c4b6dc769af4fb8ac8484216b0b6c9f21fcb75cbf53e4',
 };
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
@@ -153,6 +156,21 @@ function sourceChecks(label, s, card) {
     const s = fresh();
     const got = await s.readShortLink(`#l=golden01.${f.key}`, storeWith(f.sealed));
     check('sealed1-moment: opens as a moment', !!got.snap && !got.program && got.id === 'golden01');
+  {
+    // 0.4.2's Dragon 32 moment (the same fill program), whose config predates the model's ssc option
+    const f = fixture('z5-dragon32-before-ssc.json');
+    check('z5-dragon32-before-ssc: a long link whose byte 0 is 1 (a moment)', Buffer.from(f.z, 'base64url')[0] === 1 && f.format.linkByte0 === 1);
+    check('z5-dragon32-before-ssc: a Dragon 32', f.machine === 'dragon32', f.machine);
+    const s = fresh('dragon32');
+    const snap = await s.readSnapshotLink(`#z=${f.z}`);
+    check('z5-dragon32-before-ssc: its config has no ssc key', !Object.hasOwn(snap.config, 'ssc'), JSON.stringify(snap.config));
+    s.openSnapshot(snap, { link: { kind: 'long' } });
+    const m = s.shownMachine;
+    const screen = Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 + i));
+    check('z5-dragon32-before-ssc: a Dragon 32 on the built-in firmware, screen all "A"', m.id === 'dragon32' && !m.hasRom && screen.every((b) => b === 0x41), m.id);
+    s.runFrames(2);
+    check('z5-dragon32-before-ssc: it runs on in its last loop (BRA * at $700C)', m.cpu.pc === 0x700c, m.cpu.pc.toString(16));
+  }
     s.openSnapshot(got.snap, { shared: true, link: { kind: 'short', id: got.id } });
     momentChecks('sealed1-moment', s);
   }

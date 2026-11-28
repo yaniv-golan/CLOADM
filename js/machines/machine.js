@@ -32,6 +32,7 @@
  *   - call this.processEvents(this.ioTime()) before any I/O access whose result depends on time
  */
 import { BusTaps } from './bustaps.js';
+import { optionDefaults, configMismatch } from './config.js';
 import { BeckerPort } from './becker.js';
 import { devices } from './bus.js';
 import { keyboards } from './keyboards.js';
@@ -611,8 +612,8 @@ class Machine {
     if (!snap || snap.format !== SNAPSHOT_FORMAT) throw new Error('not a snapshot');
     if (!(snap.version >= SNAPSHOT_OLDEST && snap.version <= SNAPSHOT_VERSION)) throw new Error(`snapshot format version ${snap.version}; this version reads ${SNAPSHOT_OLDEST} to ${SNAPSHOT_VERSION}`);
     if (snap.machine !== this.id) throw new Error(`snapshot is for ${snap.machine}, not ${this.id}`);
-    const keys = new Set([...Object.keys(snap.config), ...Object.keys(this.config)]);
-    for (const k of keys) if (this.config[k] !== snap.config[k]) throw new Error(`snapshot needs ${k} = ${snap.config[k]} (this machine has ${this.config[k]})`);
+    const mismatch = configMismatch(optionDefaults(this.profile.options), snap.config, this.config);
+    if (mismatch) throw new Error(mismatch);
     const mine = this.romCrcs();
     for (const slot of new Set([...Object.keys(snap.roms), ...Object.keys(mine)])) {
       if (mine[slot] !== snap.roms[slot]) throw new Error(`snapshot was taken ${snap.roms[slot] == null ? 'without' : 'with a different'} ${slot} ROM`);
@@ -683,7 +684,10 @@ class Machine {
 //     raises SNAPSHOT_OLDEST instead. tests/link-freeze.test.js opens the committed golden links of every version.
 //   * the config is state too: Session.checkedSnapshot refuses a snapshot whose config has a key or value its model's
 //     options (js/machines/profiles.js) don't have, so removing an option or one of its values needs a converter for the
-//     snapshots that hold it.
+//     snapshots that hold it. ADDING an option is compatible: a file that lacks the key opens on the model's power-on
+//     default for it (js/machines/config.js configMismatch, used by Machine.checkSnapshot and Session.snapshotSwitch),
+//     which is what the restored machine would keep; a machine set to another value is still refused, since a file
+//     that says nothing about the key cannot have meant anything but the default.
 // Files from pre-release builds carry a different `format` identifier; js/media/snapshot.js refuses them by it.
 //   1: the first layout.
 //   2: the CoCo 3 adds `haltDefer`, an instruction HALT suspended (js/machines/halt-replay.js haltSuspend, with its bus
