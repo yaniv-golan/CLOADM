@@ -155,9 +155,8 @@ export function setupTapePanel(page) {
     put($('tapeCounter'), 'textContent', st ? `${st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files} · ` : ''}Block ${st.block} of ${st.blocks} · Counter ${pad3(st.seconds)} · Motor ${st.motor ? 'on' : 'off'}` : rec ? `Motor ${m.deck.motor ? 'on' : 'off'}` : '');
     put($('tapeSpeed'), 'textContent', !st || !st.playing ? '' : st.realSpeed ? 'Real speed' : `Fast-forward ×${Math.max(1, Math.round(speed.x))}`);
     if (!st) return;
-    putStyle($('tapeBar'), 'width', `${(st.progress * 100).toFixed(1)}%`);
-    // the stripe keeps its full-width colours: the bar only uncovers more of it
-    putStyle($('tapeBar'), '--stripe-w', st.progress > 0 ? `${(100 / st.progress).toFixed(1)}%` : '100%');
+    // one write per change (play/index.html derives the width and the stripe from it)
+    putStyle($('tapeBar'), '--p', st.progress.toFixed(3));
   }
 
   // Tape sound: one setting, in the HUD, the card's details and the Media tab, remembered

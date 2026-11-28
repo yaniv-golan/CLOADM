@@ -1496,8 +1496,10 @@
   /* ---- the cassette card's progress stripe, in the VDG colours ---- */
   .stripe-bar { height: 8px; border-radius: 4px; overflow: hidden; background: #1D2420; }
   .stripe-bar[hidden] { display: none; }
-  #tapeBar { height: 100%; width: 0; background: linear-gradient(90deg, #30D82B 0 12.5%, #F2EA4A 0 25%, #2A35E8 0 37.5%, #D8202A 0 50%, #EDE6C8 0 62.5%, #2BD8D8 0 75%, #D02BD8 0 87.5%, #F08A1F 0);
-    background-size: var(--stripe-w, 100%) 100%; }
+  /* --p is the progress, 0 to 1, the one value js/ui/tape-panel.js writes: the bar is that wide, and its stripe keeps its
+     full-width colours (the bar only uncovers more of it) */
+  #tapeBar { height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #30D82B 0 12.5%, #F2EA4A 0 25%, #2A35E8 0 37.5%, #D8202A 0 50%, #EDE6C8 0 62.5%, #2BD8D8 0 75%, #D02BD8 0 87.5%, #F08A1F 0);
+    background-size: calc(100% / max(var(--p, 1), 0.001)) 100%; }
 
   /* ---- the tape HUD: on the screen's border under its text (or over it), in view wherever the screen is, while a
      tape plays and for a moment after; never over the picture's text area (js/ui/tape-panel.js places it) ---- */
