@@ -404,3 +404,14 @@ SAM2     STA     ,X++
 SAM3     CMPX    #$FFD4
         BLO     SAM1
         RTS
+
+* SGN(x), from mathfn.inc. The end of SHOW puts the published call table at $A000.
+SGN     CLRA
+        CLRB
+        TST     <FACEXP
+        BEQ     SGN1
+        LDD     #1
+        TST     <FACSGN
+        BPL     SGN1
+        LDD     #-1
+SGN1    JMP     GIVABF

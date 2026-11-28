@@ -331,33 +331,40 @@ RNA2    JSR     <ZCHKCOM
         STD     <RNINC
 RNA3    JSR     ENDCHK
         LDD     <RNINC
-        LBEQ    FCERR
-* the lines before old must stay below new; count the lines to renumber
-        CLRA
-        CLRB
-        STD     <TMPCNT
-        LDX     <TXTTAB
-RNC1    LDD     ,X
-        BEQ     RNC3
+        BEQ     RNFC
+        LDU     #RNCOUNT
+        LDY     #0
+        BSR     RNWALK
+        LEAY    ,Y
+        LBEQ    RNEND
+        LEAY    -1,Y            ; the last new number: new + (count - 1) x step
+        TFR     Y,D
+        LDX     <RNINC
+        PSHS    X
+        JSR     MUL16           ; keep MUL16's overflow error before the addition
+        LEAS    2,S
+        ADDD    <RNNEW
+        BCS     RNFC
+        CMPD    #63999
+        BLS     RNB0
+RNFC    JMP     <ZFCERR
+* Run U's operation on each line from RNOLD on. Before the cut, the old
+* numbers must fit below RNNEW. The preflight checks this before any edit.
+RNWALK  LDX     <TXTTAB
+RNW1    LDD     ,X
+        BEQ     RNRET
         LDD     2,X
         CMPD    <RNOLD
-        BHS     RNC2
+        BHS     RNW2
         CMPD    <RNNEW
-        LBHS    FCERR
-        BRA     RNC2A
-RNC2    LDD     <TMPCNT
-        ADDD    #1
-        STD     <TMPCNT
-RNC2A   LDX     ,X
-        BRA     RNC1
-RNC3    LDD     <TMPCNT
-        BEQ     RNEND           ; nothing to renumber
-        SUBD    #1              ; the last new number: new + (count - 1) x step, up to 63999
-        BSR     RNMUL
-        ADDD    <RNNEW
-        LBCS    FCERR
-        CMPD    #63999
-        LBHI    FCERR
+        BHS     RNFC
+        BRA     RNW3
+RNW2    JSR     ,U
+RNW3    LDX     ,X
+        BRA     RNW1
+RNCOUNT LEAY    1,Y
+RNRET   RTS
+RNB0
 * the references, by the old numbers (the lines keep them until the end)
         LDX     <TXTTAB
 RNB1    LDD     ,X
@@ -376,7 +383,6 @@ RNBD    LDA     ,X              ; DATA: up to the next ':'
 RNB6    CMPA    #T_GO
         BNE     RNB7
         BSR     RNSPC
-        LDA     ,X
         CMPA    #T_TO
         BEQ     RNB6A
         CMPA    #T_SUB
@@ -384,7 +390,6 @@ RNB6    CMPA    #T_GO
 RNB6A   LEAX    1,X
 RNBL    BSR     RNREF           ; a list: ON ... GO TO a, b, c
         BSR     RNSPC
-        LDA     ,X
         CMPA    #','
         BNE     RNB2
         LEAX    1,X
@@ -396,27 +401,14 @@ RNB7    CMPA    #T_THEN
 RNB8    BSR     RNREF
         BRA     RNB2
 * the new numbers
-RNB9    LDX     <TXTTAB
-        LDD     <RNNEW
-        STD     <TMPPT2
-RNN1    LDD     ,X
-        BEQ     RNEND
-        LDD     2,X
-        CMPD    <RNOLD
-        BLO     RNN2
-        LDD     <TMPPT2
-        STD     2,X
-        ADDD    <RNINC
-        STD     <TMPPT2
-RNN2    LDX     ,X
-        BRA     RNN1
+RNB9    LDU     #RNPUT
+        LDY     <RNNEW
+        BSR     RNWALK
 RNEND   JSR     CLRVAR
         JMP     READY
-* RNMUL: D = D x step
-RNMUL   LDX     <RNINC
-        PSHS    X
-        JSR     MUL16
-        LEAS    2,S
+RNPUT   STY     2,X
+RNSTEP  LDD     <RNINC
+        LEAY    D,Y
         RTS
 * RNSPC: X past spaces
 RNSPC   LDA     ,X
@@ -433,7 +425,6 @@ RNREF   BSR     RNSPC
         STD     <BINVAL
 RNR1    LDA     ,X
         SUBA    #'0'
-        BLO     RNR2
         CMPA    #9
         BHI     RNR2
         LEAX    1,X
@@ -441,12 +432,11 @@ RNR1    LDA     ,X
         LDD     <BINVAL         ; x 10 + the digit (a number too big for a line just finds none)
         LSLB
         ROLA
-        PSHS    D
         LSLB
         ROLA
+        ADDD    <BINVAL
         LSLB
         ROLA
-        ADDD    ,S++
         ADDB    ,S+
         ADCA    #0
         STD     <BINVAL
@@ -455,65 +445,44 @@ RNR2    TFR     X,D
         SUBD    ,S              ; the old digits' length
         STB     <RNLEN
         BEQ     RNRNO           ; no number here
-        LDD     <BINVAL         ; its line's new number
-        CMPD    <RNOLD
-        BLO     RNRNO
-        LDX     <TXTTAB
-        LDU     #0              ; the index among the lines renumbered
-RNR3    LDD     ,X
-        BEQ     RNRNO           ; no such line: left as it is
-        LDD     2,X
-        CMPD    <RNOLD
-        BLO     RNR4
-        CMPD    <BINVAL
-        BEQ     RNR5
-        LEAU    1,U
-RNR4    LDX     ,X
-        BRA     RNR3
-RNRNO   PULS    D               ; (X is past the digits again below)
-        TFR     D,X
+        LDY     <RNNEW
+        LDU     #RNMATCH
+        JSR     RNWALK          ; on a match RNMATCH drops its own return
+        BNE     RNR5            ; end link loads zero, RNMATCH returns with Z clear
+RNRNO   PULS    X
         LDB     <RNLEN
         ABX
         RTS
-RNR5    TFR     U,D
-        BSR     RNMUL
-        ADDD    <RNNEW
+RNMATCH CMPD    <BINVAL
+        BNE     RNSTEP
+        LEAS    2,S
+        LDB     #1
+        RTS
+RNR5    TFR     Y,D
         JSR     LINSTR          ; X: the new digits, B: how many
+        STX     <TMPPT2         ; keep LINSTR's pointer across either move
         PSHS    B
-        SUBB    <RNLEN          ; the change in length
+        LDU     1,S
+        LDB     <RNLEN
+        LEAU    B,U             ; source: the text after the old digits
+        LDB     ,S
+        SUBB    <RNLEN          ; signed change in length (as before)
         BEQ     RNR8
         SEX
-        PSHS    D
-        ADDD    <VARTAB         ; room for it
+        LEAX    D,U             ; destination: the text after the new digits
+        PSHS    U
+        ADDD    <VARTAB
         JSR     ROOMCK
-        PULS    D
-        PSHS    D
-        LDY     3,S             ; the digits' start
-        LDB     <RNLEN
-        LEAY    B,Y             ; the text after the old digits
-        PULS    D
-        TSTA
-        BMI     RNR7
-        LDU     <VARTAB         ; longer: move the rest up, from the top down
-        PSHS    Y
-        LEAY    D,U
-        STY     <VARTAB
-RNR6    CMPU    ,S
-        BLS     RNR6A
-        LDA     ,-U
-        STA     ,-Y
-        BRA     RNR6
-RNR6A   LEAS    2,S
-        BRA     RNR8
-RNR7    LEAU    D,Y             ; shorter: move the rest down
-        TFR     Y,X
-        JSR     MOVDN
+        LDU     <VARTAB
+        STD     <VARTAB
+        TFR     U,D
+        SUBD    ,S              ; bytes to move, including the program's end link
+        TFR     D,Y
+        PULS    U
+        JSR     MOVBLK          ; overlapping spans: up from the end, down from the start
 RNR8    PULS    B
         LDU     ,S++            ; the digits' start: the new digits go there
-        LDX     #FBUFFR+19      ; (the digits end at FBUFFR+18: LINSTR)
-        NEGB
-        LEAX    B,X
-        NEGB
+        LDX     <TMPPT2
         JSR     CPYXU
         TFR     U,X
         JMP     RELINK          ; (the links again: the text moved)
