@@ -107,6 +107,33 @@ export function codeDisassembly(machine) {
   return { cpu, dp: cpu === '6803' || !core || !('dp' in core) ? 0 : core.dp };
 }
 
+const hex2 = (b) => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+
+// The bytes that differ between two memory images (each 65536 bytes, address = index; or any two of the same length
+// starting at `base`) -> { changed: bytes that differ, count: how many ranges, ranges: [{ start, end, length, old,
+// new }], more: ranges not listed }. A range is a run of consecutive differing bytes; old and new are its bytes as
+// hex text, a long run (over `bytes` of them) as its first and last bytes/2 with " … " between. At most `ranges`
+// ranges are listed, the lowest addresses first.
+export function memoryDiff(before, after, { base = 0, ranges = 64, bytes = 16 } = {}) {
+  if (before.length !== after.length) throw new SessionError(`the two memory images differ in size (${before.length} and ${after.length} bytes)`);
+  const list = [];
+  let changed = 0, count = 0;
+  const half = Math.max(1, bytes >> 1);
+  const shown = (img, a, b) => {
+    const hexes = (x, y) => Array.from(img.subarray(x, y), hex2).join(' ');
+    return b - a > bytes ? `${hexes(a, a + half)} … ${hexes(b - half, b)}` : hexes(a, b);
+  };
+  for (let i = 0; i < before.length;) {
+    if (before[i] === after[i]) { i++; continue; }
+    let j = i;
+    while (j < before.length && before[j] !== after[j]) j++;
+    changed += j - i; count++;
+    if (list.length < ranges) list.push({ start: base + i, end: base + j - 1, length: j - i, old: shown(before, i, j), new: shown(after, i, j) });
+    i = j;
+  }
+  return { changed, count, ranges: list, more: count - list.length };
+}
+
 export class Debugger {
   // machine: a Machine (or a family subclass) that has been reset and has its CPU
   // opts.traceSize: how many instructions trace() keeps (0 turns the trace off)
@@ -134,6 +161,10 @@ export class Debugger {
     this.hit = null;               // the watchpoint hit of the instruction just executed
     this.checkedPc = null;         // the PC whose instruction has had its breakpoint check and hasn't run yet (_go)
     this.checkedAt = 0;            // ...and the machine's redirect count then (an outside change makes it a new one)
+    // stop conditions besides breakpoints and watchpoints (setConditions): none set
+    this.conditions = { pcOutside: null, sBelow: null, illegalOpcode: false };
+    this.tracing = false;          // keep the trace with nothing else set (the frame loop then runs under the debugger)
+    this.last = null;              // the last instruction run here: { pc, s, at: the machine's redirect count then }
     // the family's read, for the debugger's own view (never through the bus taps)
     this._peekMap = this._peekMapFor(machine, machine.read.bind(machine));
     // a machine has one debugger: a new one takes the place of the one it has (detach unhooks that one's taps)
@@ -242,6 +273,64 @@ export class Debugger {
   clearWatchpoints() { this.wps.length = 0; this._syncTaps(); }
   watchpoints() { return this.wps.map((w) => ({ ...w })); }
 
+  // ---------------- stop conditions ----------------
+  // Stops of a kind no address names, for finding where a program goes wrong. Each key given changes that one
+  // condition (null or false turns it off); the others stay. -> the conditions now.
+  //   pcOutside: { start, end }, both inclusive: stop BEFORE the first instruction outside start..end that follows
+  //     one inside it (stopReason.from is the instruction that left: a jump, call, return or an interrupt taken there).
+  //     It fires on leaving, not on being outside: a stop there, or a program that starts outside, does not stop
+  //     again until the PC has come back into the range and left it once more.
+  //   sBelow: an address: stop AFTER the instruction that takes S from that address or above to below it
+  //     (stopReason.instruction is its address, stopReason.s where S went).
+  //   illegalOpcode: true: stop BEFORE an instruction the CPU does not define runs (what the disassembler shows as
+  //     FCB: the 6809 runs some of them as other instructions, the 6803 as no-ops, the 6309 traps them).
+  // A breakpoint, a watchpoint and these are checked together; a breakpoint at the same instruction stops first.
+  // They are not in snapshots (saveState): they belong to the run that sets them, as the trace does.
+  setConditions(c = {}) {
+    const next = { ...this.conditions };
+    if ('pcOutside' in c) {
+      const r = c.pcOutside;
+      if (r != null) {
+        if (typeof r !== 'object' || !isAddr(r.start) || !isAddr(r.end)) throw new SessionError('pc-outside needs a range of addresses from 0 to $FFFF');
+        if (r.start > r.end) throw new SessionError(`pc-outside range $${r.start.toString(16).toUpperCase()}-$${r.end.toString(16).toUpperCase()} ends before it starts`);
+      }
+      next.pcOutside = r == null ? null : { start: r.start, end: r.end };
+    }
+    if ('sBelow' in c) {
+      if (c.sBelow != null && !isAddr(c.sBelow)) throw new SessionError(`s-below address must be a whole number from 0 to $FFFF (got ${c.sBelow})`);
+      next.sBelow = c.sBelow == null ? null : c.sBelow;
+    }
+    if ('illegalOpcode' in c) next.illegalOpcode = !!c.illegalOpcode;
+    this.conditions = next;
+    this.last = null;              // a range is left from inside it, seen from now on
+    return this.stopConditions();
+  }
+  stopConditions() { const c = this.conditions; return { pcOutside: c.pcOutside && { ...c.pcOutside }, sBelow: c.sBelow, illegalOpcode: c.illegalOpcode }; }
+  // the conditions checked before the instruction at pc runs -> a stop's info, or null. Leaving the range is the
+  // instruction just run (this.last) inside it and this one outside, with the PC where that instruction left it
+  // (a reset, a load or a register set in between is no leaving)
+  _conditionBefore(pc) {
+    const c = this.conditions, l = this.last;
+    if (c.pcOutside && l && l.next === pc) {
+      const { start, end } = c.pcOutside, inside = (a) => a >= start && a <= end;
+      if (inside(l.pc) && !inside(pc)) return { kind: 'pc-outside', pc, from: l.pc, start, end };
+    }
+    if (c.illegalOpcode) {
+      const ins = disassemble(this.cpu, pc, { peek: (a) => this.peek(a), dp: 0 });
+      if (ins.illegal) return { kind: 'illegal-opcode', pc, bytes: ins.bytes };
+    }
+    return null;
+  }
+  // the stop the instruction just run (this.last) makes, if any: a watchpoint's access first, then S below its
+  // limit -> [kind, info] or null. Both carry `instruction`, the address of the instruction that did it.
+  _afterStop() {
+    const l = this.last;
+    if (this.hit) { const h = Object.assign(this.hit, { instruction: l.pc }); this.hit = null; return ['watchpoint', h]; }
+    const lim = this.conditions.sBelow, s = this.machine.cpu.s;
+    if (lim !== null && l.s >= lim && s < lim) return ['s-below', { instruction: l.pc, s, limit: lim, pc: this.machine.cpu.pc }];
+    return null;
+  }
+
   // ---------------- running ----------------
   // the program counter, for a front end that only wants to know where the machine is
   get pc() { return this.machine.cpu.pc; }
@@ -268,6 +357,7 @@ export class Debugger {
     if (m.runEndWatch !== null) m.runEndWatch();
     this.steps++;
     this.checkedPc = null;         // the next instruction gets its own breakpoint check
+    this.last = { pc: before.pc, s: before.s, next: cpu.pc };
     this._record(before, cycles);
     return cycles;
   }
@@ -320,7 +410,10 @@ export class Debugger {
   // a whole frame of the machine under the debugger -> false when it stopped part way (the frame stays open)
   runFrame() { return this.machine.runFrame((end) => this.runTo(end)); }
   // anything set that can stop a running machine: the frame loop runs it through the debugger only then
-  get armed() { return this.bps.size > 0 || this.wps.length > 0; }
+  get armed() {
+    const c = this.conditions;
+    return this.bps.size > 0 || this.wps.length > 0 || this.tracing || !!c.pcOutside || c.sBelow !== null || c.illegalOpcode;
+  }
   // stop the machine where it is, at the next instruction (the front end's Pause)
   halt() { this._stop('halt', { pc: this.machine.cpu.pc }); }
   // Frame bookkeeping follows machine time. A command that runs outside the frame loop (step, Over, Out, Run to)
@@ -357,9 +450,10 @@ export class Debugger {
           this._stop('until', { address: at, pc: cpu.pc });
           return i;
         }
-        if (!(first && skip === cpu.pc) && this.bps.has(cpu.pc)) {
-          this._stop('breakpoint', { address: cpu.pc, pc: cpu.pc });
-          return i;
+        if (!(first && skip === cpu.pc)) {
+          if (this.bps.has(cpu.pc)) { this._stop('breakpoint', { address: cpu.pc, pc: cpu.pc }); return i; }
+          const c = this._conditionBefore(cpu.pc);
+          if (c) { this._stop(c.kind, c); return i; }
         }
         this.checkedPc = cpu.pc; this.checkedAt = m.redirects;
       }
@@ -373,7 +467,8 @@ export class Debugger {
       }
       since = -1;
       i++;
-      if (this.hit) { const h = this.hit; this.hit = null; this._stop('watchpoint', h); return i; }
+      const after = this._afterStop();
+      if (after) { this._stop(after[0], after[1]); return i; }
       if (this.stopped) return i;  // a run-end hook stopped it after this instruction (a memory-write observer: 'write')
     }
     this.skipBp = null;
@@ -400,7 +495,8 @@ export class Debugger {
         if (this._heldTooLong(since, HELD_FRAMES.step)) return 0;
         continue;
       }
-      if (this.hit) { const h = this.hit; this.hit = null; this._stop('watchpoint', h); }
+      const after = this._afterStop();
+      if (after) this._stop(after[0], after[1]);
       this._syncFrames();
       return cycles;
     }
@@ -453,6 +549,16 @@ export class Debugger {
     });
   }
   clearTrace() { this.log.length = 0; }
+  // the last n entries of the trace (default all), oldest first, as plain data for a front end that prints or sends
+  // them: { pc, bytes (hex text), text, cycles, then the registers as they were before the instruction ran }
+  traceTail(n = this.traceSize) {
+    const all = this.trace(), from = Math.max(0, all.length - Math.max(0, n | 0));
+    return all.slice(from).map((e) => {
+      const out = { pc: e.pc, bytes: e.bytes.map(hex2).join(' '), text: e.text, cycles: e.cycles };
+      for (const r of TRACE_REGS[this.cpu]) out[r] = e[r];
+      return out;
+    });
+  }
 
   // ---------------- registers and memory ----------------
   registers() {
@@ -491,7 +597,7 @@ export class Debugger {
     this.wps = (s.watchpoints || []).map((w) => ({ start: w.start & 0xFFFF, size: w.size, read: !!w.read, write: !!w.write }));
     this._syncTaps();
     this.stopped = false; this.stopReason = null; this.skipBp = null; this.untilPc = null; this.untilS = null; this.hit = null;
-    this.checkedPc = null;
+    this.checkedPc = null; this.last = null;
     this.log.length = 0;
   }
 }

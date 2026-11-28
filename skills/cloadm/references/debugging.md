@@ -22,6 +22,31 @@ In the side panel the person can stop the machine in the page's Debugger. Then `
 Step does) and leaves the machine stopped where it ended, but `run_frames`, `type_text`, `press_keys`, `press_break`
 and `run` fail with `machine-stopped` until the person presses Resume: read the registers and memory meanwhile.
 
+## Finding where it goes wrong (on this computer)
+
+The local server has four tools for a program that crashes, runs away or corrupts memory. Use them instead of
+stepping thousands of instructions or polling memory frame by frame.
+
+- `set_watchpoints` with `[{start: "$4D00", end: "$4D0F", access: "write"}]` (`read`, `write` or `rw`): who writes
+  this? `set_stop_conditions` with `pc_outside: {start: "$3000", end: "$3FFF"}` (the program's own code: it stops
+  before the first instruction outside, `stop.from` is the jump that left), `s_below: "$3E00"` (the stack running
+  into what is under it) or `illegal_opcode: true`.
+- Then `run_frames` as usual. When one fires it returns `status: "stopped"` with `stop` (`kind`, and `instruction`:
+  the address of the instruction that did it, or `from` for pc_outside) and `trace`: the 8 instructions before,
+  oldest first, each with the registers before it ran. That trace usually shows the bug: a register out of range
+  just before the jump, the loop that wrote one byte too far.
+- Read around the stop with `registers`, `peek` and `disassemble`; the machine stays stopped. The next `run_frames`
+  continues from the stop, so call it again to see the next hit. `set_watchpoints` with `[]` and `set_stop_conditions`
+  with `null`/`false` turn them off.
+- `trace` gives up to 64 of the last instructions at any time while one of these is set (or with
+  `set_stop_conditions` `trace: true`).
+- `memory_diff`: `save: "before"`, act (press a key, run frames), then `against: "before"` lists the ranges that
+  changed with their old and new bytes. Use it to find where a game keeps its score, lives or position, then watch
+  that address.
+
+`pc_outside` also fires on a call to a ROM routine or an interrupt taken outside the range: widen the range, or read
+`stop.from` to see which it was.
+
 ## Read code
 
 `disassemble` from an address (up to 64 instructions) in the machine's own instruction set (6809, 6309 or 6803).

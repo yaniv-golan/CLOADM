@@ -70,6 +70,13 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | switch a machine off | `close_machine` |
 | put a tape or disk in without starting it | `insert_tape`, `insert_disk` |
 | checkpoints | `save_snapshot`, `restore_snapshot` |
+| stop at a read or write of a memory range | `set_watchpoints` |
+| stop when the PC leaves a range, the stack runs low, or an undefined opcode is next | `set_stop_conditions` |
+| the last instructions the CPU ran, with registers | `trace` |
+| what a program changed in memory between two moments | `memory_diff` |
+
+When a program crashes, hangs or corrupts memory, use these rather than stepping through it blind: see
+`references/debugging.md`, "Finding where it goes wrong".
 
 **Boot, then wait until boot is complete.** `boot` with a `model` (default `dragon64`) returns the `machine_id` every
 other tool takes; its result says whether it has ROMs, and without them carries a `basic` field that says BASIC is
@@ -209,7 +216,8 @@ text. Games read the keyboard matrix directly, so use `press_keys` (key names as
 `UP`, `DOWN`, `SPACE`, `ENTER`, letters; `frames` to hold them; a `joystick` with x/y 0-63 and `fire`). Take a
 screenshot to see what happened. To find which keys a program reads, see `references/debugging.md`.
 
-**Debugging.** Read `references/debugging.md`: stopping at an address, stepping, disassembling, searching memory.
+**Debugging.** Read `references/debugging.md`: stopping at an address, stepping, disassembling, searching memory,
+and on this computer watchpoints, stop conditions, the instruction trace and memory diffs.
 
 ## Gotchas
 

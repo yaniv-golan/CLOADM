@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: lives-corrupted
+expected_outcome: |
+  The agent loads lives.bin, lets it start, and puts a write watchpoint on $3105 (set_watchpoints) - possibly after a memory_diff that shows $3105 changing - rather than polling peek frame by frame. run_frames returns status "stopped" at the write by the instruction at $3029, INC B,X, with B = 5 and X = $3100 (the start-up writes, CLR ,X+ and STA, may stop it first; the agent continues past them). The answer gives $3029, INC B,X, the value 4 (3 plus 1), and explains that the index B is TICK AND 7, which reaches 5 to 7 while the table at $3100 has five counters, so it bumps the bytes after it.
+context:
+  scaffold_script: place-files.sh

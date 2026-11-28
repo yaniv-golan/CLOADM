@@ -2521,6 +2521,22 @@ Not hardware behaviour, so MAME is not its oracle (AGENTS.md section 4.6). The e
 What only claude.ai can show (its side panel, its approval prompts, what it grants a custom connector) is a manual
 test: [deploy-connector.md](deploy-connector.md), "Verify".
 
+## The debugging tools: watchpoints, stop conditions, the trace ring, memory diffs
+
+`--watch`, `--stop-on`, `--trace-ring`, `--hold KEYS:until=`, `--save-ram`/`--diff-ram` and the MCP tools
+`set_watchpoints`, `set_stop_conditions`, `trace` and `memory_diff` add no emulation: the stop conditions are checks the
+debugger core makes between instructions (`js/debugger.js` `setConditions`), beside its breakpoints and watchpoints,
+and the regression hashes are unchanged. Their oracle is the machine's own free run (`tests/debug-tools.test.js`, AGENTS.md
+section 5, the Debugger row): firmware written for the test fills a range, jumps out of its code, recurses until its
+stack runs low and reaches an undefined opcode, and a second machine runs it with no debugger, logging every
+instruction through the CPU's trace hook. Each stop must come at exactly the instruction the free run says (its index
+in the run, its address, the value written, S after it); both ends of a pc-outside range are tested as inside; the
+trace ring must be the free run's last instructions, in order, registers and all; a run with conditions set that
+never fire, and single steps with every condition set, must match the free run instruction for instruction and cycle
+for cycle. `memoryDiff` is checked on hand-built images whose ranges are worked out by hand, including a change in
+the last byte of memory. The same stops through the command line and the MCP server are checked in
+`tests/debug-tools.test.js` and `tests/mcp.test.js`.
+
 ## The HD6309 running the 6809 builds
 
 Not hardware behaviour: the 6309 core is compared with MAME per instruction already ([cpu6309.md](cpu6309.md)); this

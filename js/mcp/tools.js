@@ -41,6 +41,7 @@ import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
 import { crc32, hex as hexAddr } from '../util.js';
+import { memoryDiff } from '../debugger.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -54,6 +55,14 @@ export const PRESS_FRAMES_DEFAULT = 2;
 export const FIND_MATCHES_MAX = 64;
 export const FIND_PATTERN_MAX = 32;   // bytes   // long enough for a program that reads the keys once a frame
 export const STEP_MAX = 100000;          // instructions one step may run
+export const WATCHPOINTS_MAX = 16;       // watchpoints one set_watchpoints sets
+export const TRACE_MAX = 64;             // instructions trace returns (the Debugger's ring)
+export const STOP_TRACE = 8;             // instructions a stop's result carries
+export const RAM_SLOTS_MAX = 8;          // memory_diff's saved images per machine
+export const DIFF_RANGES_MAX = 64;       // ranges memory_diff lists (the rest are counted)
+// the stops set_watchpoints and set_stop_conditions make: run_frames ends with status "stopped" on them, and the next
+// run_frames continues from there
+export const AGENT_STOPS = Object.freeze(['watchpoint', 'pc-outside', 's-below', 'illegal-opcode']);
 // add_roms: the largest ROM file taken (from a URL, inline data or the media root), and the largest ZIP of them
 export const ROM_FILE_MAX = 1 << 20;
 export const ROM_ZIP_MAX = 4 << 20;
@@ -208,6 +217,12 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const machines = new Map();   // machine_id -> { id, session, chat }
   let nextId = 1;
   if (own) maxMachines = 1;
+  // what run_frames and step say of the debugging tools (set_watchpoints, set_stop_conditions), on a route that offers
+  // them: the side panel does not (connector/view/tools.js DEBUG_LEFT_OUT), and its listing has no bytes to spare
+  const DEBUG_NOTE = route === 'panel' ? { run: '', step: '' } : {
+    run: ', or "stopped" (a watchpoint or stop condition you set stopped it: stop says why and where, trace the instructions before it; the next run_frames continues from there)',
+    step: ' A watchpoint or stop condition you set ends the steps early, after the instruction that hit it (stop and trace say which).',
+  };
   const get = (args) => {
     const id = args && args.machine_id;
     if (typeof id !== 'string' || !machines.has(id)) throw fail('no-machine', id == null ? 'machine_id is missing' : JSON.stringify(id));
@@ -273,6 +288,16 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     const at = m.session.stoppedOn(m.session.shownMachine);
     if (at) throw new ToolError(TOOL_CODES.MACHINE_STOPPED, `stopped in the Debugger at ${hexAddr(at.pc)} (${at.kind})`);
   };
+  // A stop of the kind set_watchpoints and set_stop_conditions make, on a machine the agent set some on -> it is
+  // recorded as the agent's (m.ownStop), so the next run_frames continues from it rather than refusing
+  const agentStop = (m) => {
+    const d = m.session.debugger;
+    if (!m.watching || !d || !d.stopped || !d.stopReason || !AGENT_STOPS.includes(d.stopReason.kind)) return false;
+    m.ownStop = d.stopReason;
+    return true;
+  };
+  // a stop as a result gives it: why and where, with the instructions before it
+  const stopInfo = (d) => ({ stop: Object.assign({}, d.stopReason, { pc: d.pc }), trace: d.traceTail(STOP_TRACE) });
   // the screen, as the page's screen_text reads it (one reader)
   const screen = (t) => runReadOnlyTool(t, 'screen_text', {});
   // the page's tool path for one machine: the chat's callTool on the page's target. The consent gate is the MCP
@@ -301,6 +326,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       if (ran) n++;
       else if (s.paused) {
         if (ownStop()) return { frames: n, why: 'done' };   // the call's own breakpoint (run_frames' pc condition)
+        if (agentStop(m)) return { frames: n, why: 'stopped' };   // a watchpoint or stop condition the agent set
         notStopped(m);                                        // stopped by the Debugger part-way: machine-stopped
       }
       if (progress && n % 50 === 0 && ran) progress(n, frames);
@@ -555,11 +581,14 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // ---- running ----
   add('run_frames', {
     title: 'Run the machine',
-    description: `Let the machine run for up to \`frames\` video frames of emulated time (50 or 60 a second; default ${RUN_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}), stopping early as soon as \`until\` holds: text on the screen (a plain substring), a byte in memory, the program counter at an address, the tape stopped or at its end, or the screen changed. Use it to wait for something rather than guessing a delay. A call also stops after about ${Math.round(wallMs / 1000)} s of real time. Returns {status, frames_run, ...}: status "met" (until held: the screen is returned too; for a condition on the screen one more frame is run, so the picture shows what it saw; not for pc or memory, which stop at the instruction), "not-yet" (until has not held yet: call again to wait longer; the screen is returned so you can see why), or "done" (no until, all frames run). Time is emulated, so the same calls give the same results. Refused with machine-stopped while the Debugger has the machine stopped (nothing runs until the person resumes it).`,
+    description: `Let the machine run for up to \`frames\` video frames of emulated time (50 or 60 a second; default ${RUN_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}), stopping early as soon as \`until\` holds: text on the screen (a plain substring), a byte in memory, the program counter at an address, the tape stopped or at its end, or the screen changed. Use it to wait for something rather than guessing a delay. A call also stops after about ${Math.round(wallMs / 1000)} s of real time. Returns {status, frames_run, ...}: status "met" (until held: the screen is returned too; for a condition on the screen one more frame is run, so the picture shows what it saw; not for pc or memory, which stop at the instruction), "not-yet" (until has not held yet: call again to wait longer; the screen is returned so you can see why), or "done" (no until, all frames run)${DEBUG_NOTE.run}. Time is emulated, so the same calls give the same results. Refused with machine-stopped while the Debugger has the machine stopped (nothing runs until the person resumes it).`,
     inputSchema: withMachine(objectSchema({ frames: { type: 'integer', minimum: 1, maximum: RUN_FRAMES_MAX, description: `frames to run at most (default ${RUN_FRAMES_DEFAULT})` }, until: UNTIL })),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, readOnlyOk: true, untrustedOut: true,
     handler: async (args, { signal, progress }) => {
       const m = get(args), s = m.session;
+      // a stop the agent's own watchpoints or stop conditions made: this call continues from it
+      if (m.ownStop && s.debugger && s.debugger.stopped && s.debugger.stopReason === m.ownStop) s.debugger.resume();
+      m.ownStop = null;
       notStopped(m);
       const frames = args.frames == null ? RUN_FRAMES_DEFAULT : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
       const u = args.until;
@@ -614,6 +643,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       // screenshot now shows it whole; the status and the screen returned are then read after that frame. A pc or
       // memory condition gets no extra frame: it stops at the instruction, and the point is the machine as it is there.
       if (cond && ['text', 'screen'].includes(cond.kind) && cond.holds()) r.frames += (await runWhile(m, { frames: 1, signal })).frames;
+      if (r.why === 'stopped') return Object.assign({ status: 'stopped', frames_run: r.frames }, stopInfo(s.debugger), { machine: info(m) });
       const status = !cond ? (r.frames >= frames ? 'done' : 'not-yet') : cond.holds() ? 'met' : 'not-yet';
       const out = { status, frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
       return cond || status === 'not-yet' ? Object.assign(out, untrusted({ screen: screen(m.chat.target) })) : out;
@@ -621,7 +651,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
   add('step', {
     title: 'Step instructions',
-    description: `Run exactly \`count\` CPU instructions (default 1, at most ${STEP_MAX}) and return the registers after them, with the cycles they took. Works on a machine the Debugger has stopped, and leaves it stopped where the steps ended.`,
+    description: `Run exactly \`count\` CPU instructions (default 1, at most ${STEP_MAX}) and return the registers after them, with the cycles they took. Works on a machine the Debugger has stopped, and leaves it stopped where the steps ended.${DEBUG_NOTE.step}`,
     inputSchema: withMachine(objectSchema({ count: { type: 'integer', minimum: 1, maximum: STEP_MAX, description: 'instructions (default 1)' } })),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     handler: (args) => {
@@ -632,7 +662,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       // stepping is reading the machine an instruction at a time, as the Debugger's Step: it works on a machine the
       // Debugger has stopped, and leaves it stopped (where the steps ended) rather than resuming what the person
       // stopped; a machine that was running runs on, as before
-      const wasStopped = d.stopped;
+      const wasStopped = d.stopped, wasOwn = wasStopped && !!m.ownStop && d.stopReason === m.ownStop;
       keepWhole(m);
       const mm = m.session.shownMachine;
       for (; ran < n; ran++) {
@@ -643,10 +673,12 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         if (mm.frameCount !== fc) { m.whole = null; keepWhole(m); }
         if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { halted = true; break; }
         cycles += c;
+        // a watchpoint or stop condition the agent set: the steps end after that instruction, stopped there
+        if (agentStop(m)) { ran++; return Object.assign({ instructions: ran, cycles, registers: d.registers() }, stopInfo(d)); }
       }
       // (stopped before: it stays stopped, with the reason the steps gave - a watchpoint hit, the CPU held - or as a
       // halt when they gave none; step() itself leaves the debugger running between instructions)
-      if (wasStopped) { if (!d.stopped) d.halt(); } else d.resume();
+      if (wasStopped) { if (!d.stopped) d.halt(); if (wasOwn) m.ownStop = d.stopReason; } else d.resume();
       return { instructions: ran, cycles, registers: d.registers(), ...(halted ? { halted: true } : {}) };
     },
   });
@@ -655,6 +687,119 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     description: 'The CPU\'s registers as decimal numbers (lower-case names: pc, a, b, d, x, y, u, s, dp, cc on the 6809; the 6309\'s e, f, w, v, md too; the 6803\'s a, b, d, x, s, cc), and the CPU.',
     inputSchema: withMachine(objectSchema({})), annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => { const m = get(args); userDataGuard(m); return { cpu: m.session.shownMachine.config.cpu, registers: m.session.debug.registers() }; },
+  });
+  // ---- debugging: watchpoints, stop conditions, the instruction trace, memory diffs ----
+  const RANGE = (what) => ({
+    type: 'object', additionalProperties: false, required: ['start'], description: what,
+    properties: { start: ADDR('the first address'), end: ADDR('the last address, included (default: start)') },
+  });
+  const rangeOf = (r, name) => {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) throw fail('bad-argument', `${name} must be { start, end }`);
+    const extra = Object.keys(r).filter((k) => k !== 'start' && k !== 'end');
+    if (extra.length) throw fail('bad-argument', `${name} has no ${extra.map((k) => `"${k}"`).join(', ')} (it takes start and end)`);
+    const start = addressOf(r.start, `${name}.start`), end = r.end == null ? start : addressOf(r.end, `${name}.end`);
+    if (end < start) throw fail('bad-argument', `${name}: end ${hexAddr(end)} is before start ${hexAddr(start)}`);
+    return { start, end };
+  };
+  // the agent's watchpoints (m.watches: the Debugger's own objects, so the person's stay as they are)
+  const watchList = (m) => (m.watches || []).filter((w) => m.session.debug.wps.includes(w)).map((w) => ({ start: w.start, end: w.start + w.size - 1, access: w.read && w.write ? 'rw' : w.read ? 'read' : 'write' }));
+  add('set_watchpoints', {
+    title: 'Set watchpoints',
+    description: `Stop the machine when the program reads or writes memory in a range: run_frames (and step) then end with status "stopped" right after the instruction that made the access, giving the instruction's address (stop.instruction), the address and the value, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. Replaces the watchpoints this tool set before (at most ${WATCHPOINTS_MAX}); an empty list clears them. The person's own Debugger watchpoints are left alone. Instruction fetches are reads too.`,
+    inputSchema: withMachine(objectSchema({
+      watchpoints: {
+        type: 'array', maxItems: WATCHPOINTS_MAX, description: 'the ranges to watch ([] clears them)',
+        items: {
+          type: 'object', additionalProperties: false, required: ['start', 'access'],
+          properties: { start: ADDR('the first address'), end: ADDR('the last address, included (default: start)'), access: { type: 'string', enum: ['read', 'write', 'rw'], description: 'which accesses stop: read, write or rw (both)' } },
+        },
+      },
+    }, ['watchpoints'])),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
+    handler: (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const list = args.watchpoints;
+      if (!Array.isArray(list) || list.length > WATCHPOINTS_MAX) throw fail('bad-argument', `watchpoints is a list of at most ${WATCHPOINTS_MAX} ranges`);
+      const want = list.map((w, i) => {
+        if (!w || typeof w !== 'object' || Array.isArray(w)) throw fail('bad-argument', `watchpoints[${i}] must be { start, end, access }`);
+        if (!['read', 'write', 'rw'].includes(w.access)) throw fail('bad-argument', `watchpoints[${i}].access is "read", "write" or "rw", not ${JSON.stringify(w.access)}`);
+        const { access, ...r } = w;
+        return Object.assign(rangeOf(r, `watchpoints[${i}]`), { access });
+      });
+      const d = m.session.debug;
+      for (const w of m.watches || []) d.removeWatchpoint(w);
+      m.watches = want.map((w) => d.addWatchpoint(w.start, w.end - w.start + 1, { read: w.access !== 'write', write: w.access !== 'read' }));
+      m.watching = true;
+      return { watchpoints: watchList(m) };
+    },
+  });
+  add('set_stop_conditions', {
+    title: 'Set stop conditions',
+    description: `Stop the machine where a program goes wrong, with no address to put a breakpoint on: run_frames (and step) then end with status "stopped", giving why and where, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. pc_outside {start, end} (both included): before the first instruction outside the range that follows one inside it (stop.from is the jump, call, return or interrupt that left); it fires on leaving, so a program that starts outside is not stopped until it has been inside. s_below: after the instruction that takes S from that address or above to below it (a stack overflowing; stop.instruction is that instruction). illegal_opcode: before an opcode the CPU does not define runs. trace: keep the instruction trace (the trace tool) recording with nothing else set. Each argument given changes that condition (null or false turns it off); the others stay. Returns the conditions now.`,
+    inputSchema: withMachine(objectSchema({
+      pc_outside: { anyOf: [RANGE('the range the PC must stay in'), { type: 'null' }], description: 'stop when the PC leaves this range ({ start, end }), or null to turn it off' },
+      s_below: { anyOf: [ADDR('the lowest S may go'), { type: 'null' }], description: 'stop when S goes below this address, or null to turn it off' },
+      illegal_opcode: { type: 'boolean', description: 'stop before an undefined opcode runs' },
+      trace: { type: 'boolean', description: 'keep the instruction trace recording (it records whenever a watchpoint or condition is set)' },
+    })),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
+    handler: (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const c = {};
+      if ('pc_outside' in args) c.pcOutside = args.pc_outside == null ? null : rangeOf(args.pc_outside, 'pc_outside');
+      if ('s_below' in args) c.sBelow = args.s_below == null ? null : addressOf(args.s_below, 's_below');
+      for (const k of ['illegal_opcode', 'trace']) if (k in args && typeof args[k] !== 'boolean') throw fail('bad-argument', `${k} is true or false`);
+      if ('illegal_opcode' in args) c.illegalOpcode = args.illegal_opcode;
+      const d = m.session.debug;
+      if ('trace' in args) d.tracing = args.trace;
+      const now = d.setConditions(c);
+      m.watching = true;
+      return { pc_outside: now.pcOutside, s_below: now.sBelow, illegal_opcode: now.illegalOpcode, trace: d.tracing };
+    },
+  });
+  add('trace', {
+    title: 'Read the instruction trace',
+    description: `The last instructions the CPU ran (at most ${TRACE_MAX}), oldest first: each one's address, bytes, disassembly, cycles and the registers before it ran. The trace records only while the machine runs under the Debugger: while a watchpoint, stop condition or breakpoint is set, during step, or with set_stop_conditions trace: true. recording says whether it does now.`,
+    inputSchema: withMachine(objectSchema({ count: { type: 'integer', minimum: 1, maximum: TRACE_MAX, description: `instructions (default ${TRACE_MAX})` } })),
+    annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
+    handler: (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const count = args.count == null ? TRACE_MAX : intIn(args.count, 1, TRACE_MAX, 'count');
+      const d = m.session.debug;
+      return { instructions: d.traceTail(count), recording: d.armed };
+    },
+  });
+  add('memory_diff', {
+    title: 'Compare memory',
+    description: `Find what a program changed in memory: save copies the 64K the CPU sees now under a name (at most ${RAM_SLOTS_MAX} names per machine); against compares a saved copy with memory now, or with another saved copy given as with. Returns the changed ranges, the lowest first (at most ${DIFF_RANGES_MAX}; more says how many were left out), each with its old and new bytes as hex (a range over 16 bytes as its first and last 8).`,
+    inputSchema: withMachine(objectSchema({
+      save: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'save memory now under this name' },
+      against: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'the saved copy to compare' },
+      with: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'with against: the other saved copy (default: memory now)' },
+    })),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, readOnlyOk: true,
+    handler: (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const name = (v, k) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(v)) throw fail('bad-argument', `${k} is a name of 1 to 32 letters, digits, _ . or -`); return v; };
+      if ((args.save == null) === (args.against == null)) throw fail('bad-argument', 'give save (to keep memory now) or against (to compare), one of them');
+      if (args.with != null && args.against == null) throw fail('bad-argument', 'with goes with against');
+      const slots = m.rams || (m.rams = new Map());
+      const now = () => Uint8Array.from({ length: 0x10000 }, (_, a) => m.session.readByte(a));
+      if (args.save != null) {
+        const n = name(args.save, 'save');
+        if (!slots.has(n) && slots.size >= RAM_SLOTS_MAX) throw fail('bad-argument', `at most ${RAM_SLOTS_MAX} saved copies (saved: ${[...slots.keys()].join(', ')}); save over one of them`);
+        slots.set(n, now());
+        return { saved: n, bytes: 0x10000, slots: [...slots.keys()] };
+      }
+      const pick = (v, k) => { const n = name(v, k); if (!slots.has(n)) throw fail('bad-argument', `${k}: nothing saved as "${n}" (saved: ${[...slots.keys()].join(', ') || 'none'})`); return slots.get(n); };
+      const a = pick(args.against, 'against'), b = args.with != null ? pick(args.with, 'with') : now();
+      const r = memoryDiff(a, b, { ranges: DIFF_RANGES_MAX, bytes: 16 });
+      return { against: args.against, with: args.with != null ? args.with : 'now', changed: r.changed, count: r.count, ranges: r.ranges.map((g) => ({ start: hexAddr(g.start), end: hexAddr(g.end), length: g.length, old: g.old, new: g.new })), more: r.more };
+    },
   });
   add('screenshot', {
     title: 'Take a screenshot',

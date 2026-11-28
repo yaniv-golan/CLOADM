@@ -332,9 +332,13 @@ are open at once.
 | `press_keys` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, then let go: for games. Nothing waits for the program to read them; only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
 | `assemble_and_load` | the page's tool: assemble 6809/6803/6309 source and write it into memory (`INCLUDE` from the media root) | |
 | `run` | the page's tool: jump to an address, or type RUN | |
-| `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode) | allowed |
-| `step` | exactly `count` CPU instructions, then the registers | |
+| `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
+| `step` | exactly `count` CPU instructions, then the registers; a watchpoint or stop condition of the agent's ends the steps early | |
 | `registers` | the CPU's registers | yes |
+| `set_watchpoints` | stop at a `read`, `write` or `rw` access to a range (`start`, `end` included; at most 16, replacing the ones it set before; `[]` clears them). The person's own Debugger watchpoints are left alone | allowed |
+| `set_stop_conditions` | stop when the PC leaves a range (`pc_outside`), S goes below an address (`s_below`) or an undefined opcode is next (`illegal_opcode`); `trace` keeps the instruction trace recording with nothing else set | allowed |
+| `trace` | the last instructions run (at most 64, oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
+| `memory_diff` | `save` the 64K the CPU sees under a name (8 per machine); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
 | `screenshot` | the screen as a PNG image, always a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it | yes |
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
 | `set_display` | which of the Dragon 64 Plus's screens is shown (`main` or `plus`) | allowed |
@@ -386,6 +390,28 @@ steps as the Debugger's Step does and leaves the machine stopped where it ended 
 watchpoint hit say, or as a pause). What a tool starts runs: `load`,
 `insert_disk`, `reset`, `power_cycle`, `boot` and a machine switch release the stop (the breakpoints stay set), as the
 page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays.
+
+### Debugging: watchpoints, stop conditions, the trace and memory diffs
+
+For finding where a program goes wrong without writing scripts on the CPU's trace hook. `set_watchpoints` and
+`set_stop_conditions` arm the machine's Debugger; from then on `run_frames` (and `step`) ends as soon as one fires, with
+`"status": "stopped"`, `stop` (why and where) and `trace` (the 8 instructions before the stop, oldest first). The next
+`run_frames` continues from there; these stops are the agent's own, so unlike a stop the person makes in the Debugger
+they do not make `run_frames` refuse. `step` works from them as from any stop.
+
+| `stop.kind` | When | Fields |
+|---|---|---|
+| `watchpoint` | after the instruction whose access touched the range (instruction fetches are reads too) | `access`, `address`, `value`, `instruction` (the instruction's address), `pc` (the next one) |
+| `pc-outside` | before the first instruction outside `pc_outside` (both ends included) after one inside it: a jump, call, return or interrupt that left. It fires on leaving, so a program that starts outside is not stopped until it has been inside | `from` (the instruction that left), `pc`, `start`, `end` |
+| `s-below` | after the instruction that takes S from `s_below` or above to below it | `instruction`, `s`, `limit`, `pc` |
+| `illegal-opcode` | before an opcode the machine's CPU does not define runs (what `disassemble` shows as `FCB`) | `pc`, `bytes` |
+
+`trace` reads the Debugger's instruction trace: it records only while the machine runs under the Debugger (a
+watchpoint, a stop condition or a breakpoint set, `step`, or `set_stop_conditions` with `trace: true`), and `recording`
+says whether it does. `memory_diff` lists the ranges of consecutive changed bytes, the lowest first (at most 64; `more`
+counts the rest), each with `old` and `new` as hex, a range over 16 bytes as its first and last 8 with `…` between.
+The stop conditions and saved copies belong to the server's run, not to the machine: a snapshot carries the
+watchpoints (as the page's Debugger does) but not the conditions.
 
 ### Results and errors
 

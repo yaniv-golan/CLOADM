@@ -10,6 +10,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
+  found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
+  and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first
+  instruction outside a range (the jump out, and where it came from), `--stop-on s-below:ADDR` after the instruction
+  that takes the stack below an address, and `--stop-on illegal-opcode` before an undefined opcode runs. A stop ends
+  the step that was running, and the next one continues from it. `--trace-ring N` gives the last N instructions, with
+  their registers, at every stop and in a failed run's error. `--hold KEYS:until=COND` holds keys until a `--wait-for`
+  condition holds (the frame count its cap), and `--save-ram NAME` / `--diff-ram NAME` list the ranges memory changed
+  in, old bytes and new. The MCP server has the same as `set_watchpoints`, `set_stop_conditions`, `trace` and
+  `memory_diff`, and `run_frames` and `step` end with status `stopped` on them (the side panel leaves them out: it has
+  the page's Debugger). The stop conditions live in the debugger core beside its breakpoints (`setConditions`,
+  `traceTail`, `memoryDiff`); no emulation changed, and each stop is checked against a free run's instruction trace
+  (`tests/debug-tools.test.js`).
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>

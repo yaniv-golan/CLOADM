@@ -59,6 +59,7 @@ Then, in any order:
 | `--load-snapshot FILE` | open a snapshot, switching to its machine |
 | `--type TEXT` | type at the keyboard, then run until the machine has taken the keys (with ROMs, paced by what the machine reads: a key is held until it has been read and nothing is pressed after an ENTER until the machine reads the keyboard again, so a busy BASIC drops no key; a machine that stops reading fails the step `keys-not-taken`). `\n` or `{ENTER}` is ENTER; also `{BREAK}`, `{CLEAR}`, `{UP}`, `{DOWN}`, `{LEFT}`, `{RIGHT}`, `{SPACE}`; `\\` is a backslash |
 | `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`) |
+| `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:$4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
 | `--frames N`, `--seconds S` | run N frames, or S seconds of emulated time |
 | `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout |
 | `--timeout S` | emulated seconds each later `--wait-for` and `--type` may take (default 10) |
@@ -85,6 +86,10 @@ Then, in any order:
 | `--set-register NAME=VALUE` | set one, e.g. `pc=$3000` |
 | `--disasm [ADDR][:COUNT]` | disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine's own instruction set |
 | `--step N` | run exactly N instructions (at most 100000), then the registers |
+| `--watch read\|write\|rw:LO[-HI]` | from here on, stop at an access to LO-HI (see [Finding where a program goes wrong](#finding-where-a-program-goes-wrong)) |
+| `--stop-on COND` | from here on, stop when the PC leaves a range (`pc-outside:LO-HI`), S goes below an address (`s-below:ADDR`) or an undefined opcode is next (`illegal-opcode`) |
+| `--trace-ring N` | from here on, keep the last N instructions (at most 1024) and give them with every stop and with a failed run's error |
+| `--save-ram NAME`, `--diff-ram NAME` | keep a copy of the 64K the CPU sees; later, the ranges that changed since, with their old and new bytes |
 | `--reset` | the reset button: with ROMs a warm reset (RAM kept); on the built-in firmware the program it ran starts again, as on the page |
 | `--power-cycle` | off and on: RAM back to its power-on contents, what is inserted stays |
 | `--view main\|plus` | which of the Dragon 64 Plus's two screens is shown, and so read by `--screen` and `--screenshot`: `main` (the VDG) or `plus` (the 80-column HD6845S), as the page's Display tab sets it |
@@ -593,6 +598,67 @@ if (top.symbol !== 'WAITFS' || top.share < 0.99) fail(`the hot spot is ${top.sym
 if (top.spin.share < 0.95 || !top.spin.polls.includes('$FF03')) fail('the field-sync wait is not spin on $FF03');
 console.log('example passed');
 ```
+
+### Finding where a program goes wrong
+
+When a program crashes, hangs or corrupts something, these steps stop it at the moment it happens and say what led
+there, without a script on the CPU's trace hook. `docs/examples/crash.asm` has a bug: it calls handlers through a
+table of four, indexed by a counter nothing checks, so its fifth pass calls through the bytes after the table.
+
+```sh
+node cli/cloadm.js --asm docs/examples/crash.asm --trace-ring 6 --stop-on 'pc-outside:$3000-$30FF' --frames 50
+```
+
+```text
+stopped: the PC left $3000-$30FF: the instruction at $3010 went to $0480; PC $0480
+the last 6 instruction(s):
+  $3012  7C 30 23        INC >PASS            A=$00 B=$06 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $3015  20 F2           BRA LOOP             A=$00 B=$06 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $3009  F6 30 23        LDB >PASS            A=$00 B=$06 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $300C  58              ASLB                 A=$00 B=$04 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $300D  8E 30 1B        LDX #$301B           A=$00 B=$08 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $3010  AD 95           JSR [B,X]            A=$00 B=$08 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+```
+
+The `JSR [B,X]` with B = 8, past the table's last entry (6), is the bug. Each trace line is an instruction with the
+registers as they were before it ran. What the runaway code then did:
+
+```sh
+node cli/cloadm.js --asm docs/examples/crash.asm --watch 'write:$301B-$3022' --frames 50 --disasm '$0480:2'
+node cli/cloadm.js --asm docs/examples/crash.asm --save-ram start --frames 50 --diff-ram start
+```
+
+The first stops at the write that overwrites the table (`stopped: write of $301B (value $D0) by the instruction at
+$FF05`: it ran on through memory into the I/O page); the second lists every range the run changed, old bytes and
+new.
+
+* **`--watch read|write|rw:LO[-HI]`** (repeatable): stop right after the instruction whose access touched the range,
+  both ends included. The stop gives the instruction's address (`instruction`), the address, the value and the PC.
+  Instruction fetches are reads, so a read watch on code also sees the CPU fetch it.
+* **`--stop-on pc-outside:LO-HI`**: stop before the first instruction outside the range that follows one inside it
+  (`from` is the jump, call, return or interrupt that left: a program that calls ROM routines or takes interrupts
+  outside the range stops there too). It fires on leaving, so a program that starts outside is not stopped until it
+  has been inside. **`s-below:ADDR`**: stop after the instruction that takes S from ADDR or above to below it, a stack
+  running into the data under it. **`illegal-opcode`**: stop before an opcode the machine's CPU does not define runs
+  (what `--disasm` shows as `FCB`).
+* **A stop ends the step that was running** (`--frames`, `--seconds`, `--wait-for`, `--hold`, `--type`, `--step`)
+  there, with `stop` in its result; the run goes on with the next step, so `--registers`, `--peek` or `--disasm` after
+  it read the machine at the stop, and the next step that runs the machine continues from it. A stop is not a
+  failure: the exit code is 0 (a `--wait-for` a stop ended says `"met": false`).
+* **`--trace-ring N`** keeps the last N instructions (the Debugger's trace) and gives them as `trace` with every stop
+  and in the `error` of a failed run (a `--wait-for` that timed out, an `--expect-*` that did not hold), oldest first.
+  While it is on, or while a watch or stop condition is set, the machine runs under the debugger, an instruction at a
+  time: slower, with the same instructions and cycles as a free run.
+* **`--save-ram NAME` / `--diff-ram NAME`**: the ranges of consecutive changed bytes, the lowest first, at most 64 (the
+  rest are counted), each with its old and new bytes; a range over 16 bytes shows its first and last 8 with `…`
+  between. With `--json`: `{ name, changed, count, ranges: [{ start, end, length, old, new }], more }`.
+
+With `--json` a stop is the step's `stop` (`kind`: `watchpoint`, `pc-outside`, `s-below` or `illegal-opcode`, with
+the fields above) and `trace`, a list of `{ pc, bytes, text, cycles, a, b, x, y, u, s, dp, cc }`. The MCP server has
+the same as tools: `set_watchpoints`, `set_stop_conditions`, `trace` and `memory_diff` ([mcp.md](mcp.md#debugging-watchpoints-stop-conditions-the-trace-and-memory-diffs)).
+From Node, they are the Debugger's: `session.debug.addWatchpoint(start, size, { read, write })`,
+`setConditions({ pcOutside: { start, end }, sBelow, illegalOpcode })`, `stopReason`, `traceTail(n)` and
+`memoryDiff(before, after)` (exported by `js/emu.js`).
 
 ## For coding agents
 
