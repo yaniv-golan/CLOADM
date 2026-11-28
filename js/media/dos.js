@@ -3,20 +3,22 @@
  * on a fresh disk as DragonDOS (the Dragons) or RS-DOS (Disk Extended Color BASIC, the CoCos) writes it, the readers
  * that take the files back off, and a disk's sectors as a VDK or a JVC (.DSK) image. Pure functions, bytes in and out.
  *
- * DragonDOS (Dragon Data's DragonDOS 1.0; sources: the DragonDOS disassembly at github.com/prime6809/DragonDOS,
- * dosdefs.asm and ddos12.asm):
+ * DragonDOS (Dragon Data's DragonDOS; source: the DragonDOS 1.2 disassembly at github.com/prime6809/DragonDOS,
+ * dosdefs.asm and ddos12.asm, line numbers as given below; docs/verification.md, "Share your program file"):
  *  - 40 tracks of 18 sectors of 256 bytes on one side; a logical sector number (LSN) is track * 18 + sector - 1.
  *  - The directory is track 20 (DirPrimary $14), with a copy on track 16 (DirBackup $10). Sectors 1 and 2 hold the
  *    sector bitmap ("Bitmap uses bytes $00..$FB on first sector"): one bit per LSN, byte LSN / 8, bit LSN & 7 with LSN
  *    & 7 = 0 the $01 bit (DeleteExtent starts its mask at "LDA #$01" and shifts it left; DOSGetFree shifts right with
- *    LSRA), a 1 bit a free sector ("LDA #$FF ; mark a group of 8 sectors at once" frees them; DOSGetFree counts set
- *    bits). Sector 1's bytes $FC-$FF: the tracks (DirTracks, 40 = FmtDefTracks $28), sectors per track (DirSecPerTrk,
+ *    LSRA; GetBit, ddos12.asm L2975-2988), a 1 bit a free sector ("LDA #$FF ; mark a group of 8 sectors at once"
+ *    frees them; DOSGetFree counts set bits). A fresh disk (BuildBAM, ddos12.asm L1051-1106) has every sector free
+ *    but the two directory tracks, 16 and 20, which are marked used (dosdefs.asm L382-384: their bitmap offsets).
+ *    Sector 1's bytes $FC-$FF: the tracks (DirTracks, 40 = FmtDefTracks $28), sectors per track (DirSecPerTrk,
  *    18 on one side) and their complements.
  *  - Sectors 3 to 18 hold the directory ("Process 16 sectors starting at sector 3"), 10 entries of 25 bytes a sector
  *    (DirEntryLen $19, DirEntPerSec $0A). An entry: byte 0 its attributes (AttrDeleted $80, AttrContinued $20,
  *    AttrEndOfDir $08, AttrWriteProt $02, AttrIsCont $01; a freshly formatted entry is AttrAtFormat = $89), bytes 1-8
  *    the name and 9-11 the extension, zero padded, bytes 12-23 four allocation blocks of 3 bytes (the LSN, high byte
- *    first as the 6809 keeps a word, then the count of sectors), byte 24 the bytes in the last sector (256 = 0), or with
+ *    first, as ddos12.asm L2054-2057, L2614-2616 and L2710 read and write it with LDD/STD, then the count of sectors), byte 24 the bytes in the last sector (256 = 0), or with
  *    AttrContinued the number of the entry that continues it. A continuation entry (AttrIsCont) holds seven blocks at
  *    bytes 1-21.
  *  - A binary file is the DragonDOS binary as js/media/formats.js writeDragonDos writes it ($55 type load length exec
