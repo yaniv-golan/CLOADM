@@ -21,7 +21,8 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
   of the raw `**` and ``` marks, and look different from your messages (yours on the right in a bubble, Claude's
   under a "Claude" label). Anything in a reply that looks like HTML or a link stays plain text. On a phone the sheet
   grows when the first reply arrives, and held sideways the message box no longer runs off the bottom of the window.
-  In the full-screen chat the marks are taken out before the reply reaches the chat screen, the bar loses "Same
+  In the full-screen chat the marks are taken out before the reply reaches the chat screen, and the chat screen now
+  keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
   conversation in both views" and the firmware line, and the side column is one settings card that also says what is
   sent to Anthropic.
 

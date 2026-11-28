@@ -147,6 +147,45 @@ const OL = (start, ...items) => ({ type: 'ol', start, items });
     check('chat: the conversation keeps the Markdown (it is what Claude wrote)', chat.messages[1] && chat.messages[1].content === full, JSON.stringify(chat.messages));
   }
 
+  // ---- the turn's end lays out a last line the stream still holds (ChatSession.sendLine's finally: flushReply) ----
+  {
+    const { ChatSession, END_OF_REPLY } = await import(path.join(__dirname, '..', 'js', 'claude', 'chat.js'));
+    const { MemoryChannel } = await import(path.join(__dirname, '..', 'js', 'claude', 'channel.js'));
+    // a reply whose last line ends in a bare CR: no newline is added after it (it ends in one), and the stream holds the
+    // line until it knows the CR is not half of a CR LF; only the turn's end lets it go
+    const full = 'First line\nLast **line**\r';
+    const backend = { send: async ({ messages, onText }) => { onText(full); return { text: full, lastText: full, messages, stopReason: 'end_turn' }; } };
+    const channel = new MemoryChannel();
+    const chat = new ChatSession({ backend, channel });
+    await chat.sendLine('go');
+    const bytes = [];
+    for (let b; (b = channel.poll()) != null;) bytes.push(b);
+    const screen = Buffer.from(bytes.slice(0, -1)).toString('latin1');
+    check('chat: a reply\'s last line, held by the stream, reaches the chat screen when the turn ends, before the end of the reply',
+      screen === 'First line\nLast line\r' && bytes[bytes.length - 1] === END_OF_REPLY, JSON.stringify(screen));
+  }
+
+  // ---- a conversation moved to the full screen: its replay on the chat screen is plain text (Session.startChat) ----
+  {
+    const Emu = require('./load')();
+    const fs = require('fs');
+    const FIRMWARE = new Uint8Array(fs.readFileSync(path.join(__dirname, '..', 'examples', 'chat.bin')));
+    const s = new Emu.Session({ store: Emu.memoryStore() });
+    s.switchMachine('dragon64');
+    const REPLY = '## Fix\n\nUse **RUN** and *then* `LIST`:\n\n```basic\n10 PRINT "A"\n```\n\n1. one';
+    const backend = { send: async ({ messages, onText }) => { onText(REPLY); return { text: REPLY, lastText: REPLY, messages, stopReason: 'end_turn' }; } };
+    const chat = s.startAsk({ backend });
+    await chat.sendLine('How?');
+    const channel = new Emu.MemoryChannel();
+    s.startChat({ backend, channel, firmware: FIRMWARE });
+    const bytes = [];
+    for (let b; (b = channel.poll()) != null;) bytes.push(b);
+    const shown = Buffer.from(bytes).toString('latin1');
+    check('full screen: the replayed conversation reaches the chat screen as plain text (no **, #, ` or fence)',
+      shown.includes('> How?\r\n') && shown.includes('Fix\r\n') && shown.includes('Use RUN and then LIST:') && shown.includes('  10 PRINT "A"') && shown.includes('1. one')
+      && !/\*\*|#|`/.test(shown), JSON.stringify(shown));
+  }
+
   console.log(`\n${n - fail}/${n} markdown checks passed`);
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.error('test crashed:', e); process.exitCode = 1; });
