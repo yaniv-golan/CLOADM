@@ -23,26 +23,23 @@ export const romLines = (machine, needs, cartridge = null) => {
   return null;
 };
 // The short link of a moment on the person's own ROMs or a cartridge (Session.shortLinkFile): the note under Copy link.
-// shortRomNote(machine, needs, cartridge, checked): what whoever opens it needs, in romLines' words; before the tap the
-// check has not run, so it is said only once it has (checked). null when the moment needs nothing. mixed: the check found
-// code it can't take out, so the tap gave the long link (neutral, not a warning).
-const needsOf = (machine, needs, cartridge) => {
-  const list = needs || [];
-  const roms = list.some((x) => x.kind !== 'cartridge'), cart = list.some((x) => x.kind === 'cartridge');
-  const same = cartridge ? `the same cartridge: ${cartridge}` : 'the same cartridge';
-  if (roms && cart) return { what: 'none of your ROMs or your cartridge are', need: `their own ${machine} ROMs and ${same}` };
-  if (cart) return { what: 'none of your cartridge is', need: same };
-  if (roms) return { what: 'none of your ROMs are', need: `their own ${machine} ROMs` };
-  return null;
-};
+// shortRomNote(machine, needs, cartridge, checked): what the browser does with their code and what whoever opens it
+// needs (the cartridge named as romLines names it); before the tap the check has not run (checked false). It says what
+// the browser took out, never that nothing is left: the check finds only copies it can recognise (js/media/romrefs.js).
+// null when the moment needs nothing. mixed: the check found code it can't take out, so the tap gave the long link
+// (neutral, not a warning).
 export const SHORT_ROM_TEXT = Object.freeze({
   checking: 'Checking for ROM code…',
   mixed: 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.',
 });
 export const shortRomNote = (machine, needs, cartridge = null, checked = false) => {
-  const n = needsOf(machine, needs, cartridge);
-  if (!n) return null;
-  return checked ? `Short link. Checked in this browser: ${n.what} in it. Whoever opens it needs ${n.need}.` : `Short link. Whoever opens it needs ${n.need}.`;
+  const list = needs || [];
+  const roms = list.some((x) => x.kind !== 'cartridge'), cart = list.some((x) => x.kind === 'cartridge');
+  if (!roms && !cart) return null;
+  const same = cartridge ? `the same cartridge: ${cartridge}` : 'the same cartridge';
+  const need = roms && cart ? `adds their own ${machine} ROMs and needs ${same}` : roms ? `adds their own ${machine} ROMs` : `needs ${same}`;
+  if (checked) return `Short link. This browser took out the copies of your ${roms && cart ? 'ROMs and cartridge' : roms ? 'ROMs' : 'cartridge'} it found; whoever opens it ${need}.`;
+  return `Short link, made after your ${roms && cart ? "ROMs' and cartridge's" : roms ? "ROMs'" : "cartridge's"} code is taken out. Whoever opens it ${need}.`;
 };
 
 // the description a forum post carries: what the link opens

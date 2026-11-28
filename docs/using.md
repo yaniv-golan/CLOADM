@@ -549,9 +549,10 @@ otherwise the long link. Under
 scrolled into view and focused. A
 line under the picture says what the link does, and a ROM line says whether the person opening it needs their own ROMs;
 with ROMs in use it is one sentence, "This link holds none of your ROMs. Whoever opens it needs their own &lt;machine&gt; ROMs."
-(on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This link holds none of your cartridge. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs or your cartridge… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Short link. Whoever opens it needs their own &lt;machine&gt; ROMs." (or "…needs the same
-cartridge." or both), which becomes "Short link. Checked in this browser: none of your ROMs are in it. Whoever opens it
-needs their own &lt;machine&gt; ROMs." once the link is made; while that note names what is needed, the ROM line gives way, so it is said once. A moment on your own ROMs or a cartridge has a short link
+(on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This link holds none of your cartridge. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs or your cartridge… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Short link, made after your ROMs' code is taken out. Whoever opens it adds their own
+&lt;machine&gt; ROMs." (or "…your cartridge's code… needs the same cartridge: &lt;its file name&gt;." or both), which becomes
+"Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own &lt;machine&gt; ROMs."
+once the link is made; while that note names what is needed, the ROM line gives way, so it is said once. A moment on your own ROMs or a cartridge has a short link
 too: on the tap your browser checks the moment against every ROM stored in it (for every machine, not only this one)
 and every cartridge in the Library, and takes their code out, so the sealed moment holds references to them by CRC,
 never a byte of them ("Checking for ROM code…" on the button while it takes a while). The server then stores that

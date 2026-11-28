@@ -478,7 +478,7 @@ export function setupShare(page, { linkStore }) {
     else if (romMoment && mode === 'short' && !fallbackWhy) $('primaryNote').textContent = shortRomNote(captured.machine, short && short.checked ? short.needs : captured.file.needs, session.cartridgeName(), !!(short && short.checked)) || '';
     // the need said once: while the note names it, the ROM line (which says it too) gives way; it stays where no note
     // names the need (the long link, its fallbacks)
-    if (romMoment && /^Short link\. /.test($('primaryNote').textContent)) $('shareRom').hidden = true;
+    if (romMoment && /^Short link[.,] /.test($('primaryNote').textContent)) $('shareRom').hidden = true;
     $('primaryWhy').textContent = captured && captured.wyrmfire ? ''
       : mixed ? ''
       : sourceMode ? (captured.source && captured.source.refusal) || fallbackWhy || (why === 'offline' ? OFFLINE_LONG : why || '')

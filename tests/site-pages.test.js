@@ -61,8 +61,8 @@ check('/faq/ privacy: says plainly that Claude reads the screen and any memory, 
 // the questions added in the rewrite: what code and docs say (docs/using.md's Share, Claude features and bug report)
 // (js/host/link-store.js, docs/using.md "Otherwise a short link": sealed in the browser, the key after the #, the preview public)
 check('/faq/ share link: program pages, the sealed short link the server can\'t read, the public preview, the long link, no ROM bytes', byId['q-share']
-  && /nothing is uploaded/.test(byId['q-share'].a) && /sealed in your browser/.test(byId['q-share'].a) && /never send to a server/.test(byId['q-share'].a)
-  && /can't read/.test(byId['q-share'].a) && /preview picture is public/.test(byId['q-share'].a) && /long link/.test(byId['q-share'].a) && /byte of your\s+ROMs/.test(byId['q-share'].a));
+  && /nothing is uploaded/.test(byId['q-share'].a) && /sealed in your browser/.test(byId['q-share'].a) && /which browsers never send, so the server/.test(byId['q-share'].a)
+  && /can't read/.test(byId['q-share'].a) && /preview picture is public/.test(byId['q-share'].a) && /long link/.test(byId['q-share'].a) && /No link holds a copy of your ROMs that this browser can find\./.test(byId['q-share'].a));
 check('/faq/ Claude: optional, the Off switch, the key kept out of the machine, snapshots, share links and exported settings', byId['q-claude']
   && /Settings → Machine → Claude features/.test(byId['q-claude'].a) && /emulated machine, snapshots, share links or exported settings/.test(byId['q-claude'].a));
 check('/faq/ machines: links Help\'s list of the machines', byId['q-machines'] && /href="help\/#machines"/.test(byId['q-machines'].html));

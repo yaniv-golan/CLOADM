@@ -42,7 +42,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
   cartridge in the Library, and takes their code out: the sealed moment holds references by CRC, never a byte of an
   image. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
-  Checked in this browser: none of your ROMs are in it. Whoever opens it needs their own Dragon 64 ROMs." (or the
+  This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs." (or the
   cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
   picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
   every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it

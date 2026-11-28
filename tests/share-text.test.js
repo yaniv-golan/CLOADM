@@ -48,21 +48,33 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
   check('ROMs and a cartridge, no name known: "...and the same cartridge."', romLines('Dragon 64', [...roms, ...cart]).full === 'This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
   check('the disk ROM counts as a ROM', romLines('Dragon 64', [{ kind: 'dos', label: 'the disk ROM' }]).full === mine.full);
   check('...and compact forms for a cartridge and for both', romLines('Dragon 64', cart).brief === 'Needs the same cartridge to open.' && romLines('Dragon 64', [...roms, ...cart]).brief === 'Needs your Dragon 64 ROMs and the same cartridge to open.');
-  // the short link of a moment on ROMs, a cartridge or both (Session.shortLinkFile): the note under Copy link, exact
-  check('short link, ROMs: the note once the check passed, exact', shortRomNote('Dragon 64', file.needs, null, true)
-    === 'Short link. Checked in this browser: none of your ROMs are in it. Whoever opens it needs their own Dragon 64 ROMs.', shortRomNote('Dragon 64', file.needs, null, true));
-  check('short link, a cartridge: the note once the check passed, exact', shortRomNote('Dragon 64', cart, null, true)
-    === 'Short link. Checked in this browser: none of your cartridge is in it. Whoever opens it needs the same cartridge.');
-  check('short link, both: the note once the check passed, exact', shortRomNote('Dragon 64', [...roms, ...cart], null, true)
-    === 'Short link. Checked in this browser: none of your ROMs or your cartridge are in it. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
-  check('short link, before any tap: the sentence without the check\'s words, for ROMs, a cartridge and both',
-    shortRomNote('Dragon 64', file.needs) === 'Short link. Whoever opens it needs their own Dragon 64 ROMs.'
-    && shortRomNote('Dragon 64', cart) === 'Short link. Whoever opens it needs the same cartridge.'
-    && shortRomNote('Dragon 64', [...roms, ...cart]) === 'Short link. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
-  check('short link: the cartridge named as romLines names it, when it is known', shortRomNote('Dragon 64', cart, 'my copy.ccc', true)
-    === 'Short link. Checked in this browser: none of your cartridge is in it. Whoever opens it needs the same cartridge: my copy.ccc.'
-    && shortRomNote('Dragon 64', cart, 'stand-in.ccc') === 'Short link. Whoever opens it needs the same cartridge: stand-in.ccc.'
-    && shortRomNote('Dragon 64', [...roms, ...cart], 'stand-in.ccc', true) === 'Short link. Checked in this browser: none of your ROMs or your cartridge are in it. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.');
+  // the short link of a moment on ROMs, a cartridge or both (Session.shortLinkFile): the note under Copy link, exact.
+  // It says what the browser took out, never that nothing is left (the check finds only copies it can recognise)
+  const both = [...roms, ...cart];
+  check('short link, after the check: ROMs, a cartridge and both, exact', shortRomNote('Dragon 64', file.needs, null, true)
+    === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs.'
+    && shortRomNote('Dragon 64', cart, 'stand-in.ccc', true) === 'Short link. This browser took out the copies of your cartridge it found; whoever opens it needs the same cartridge: stand-in.ccc.'
+    && shortRomNote('Dragon 64', both, 'stand-in.ccc', true) === 'Short link. This browser took out the copies of your ROMs and cartridge it found; whoever opens it adds their own Dragon 64 ROMs and needs the same cartridge: stand-in.ccc.',
+    [shortRomNote('Dragon 64', file.needs, null, true), shortRomNote('Dragon 64', cart, 'stand-in.ccc', true), shortRomNote('Dragon 64', both, 'stand-in.ccc', true)].join(' | '));
+  check('short link, before the tap: ROMs, a cartridge and both, exact', shortRomNote('Dragon 64', file.needs)
+    === 'Short link, made after your ROMs\' code is taken out. Whoever opens it adds their own Dragon 64 ROMs.'
+    && shortRomNote('Dragon 64', cart, 'stand-in.ccc') === 'Short link, made after your cartridge\'s code is taken out. Whoever opens it needs the same cartridge: stand-in.ccc.'
+    && shortRomNote('Dragon 64', both, 'stand-in.ccc') === 'Short link, made after your ROMs\' and cartridge\'s code is taken out. Whoever opens it adds their own Dragon 64 ROMs and needs the same cartridge: stand-in.ccc.',
+    [shortRomNote('Dragon 64', file.needs), shortRomNote('Dragon 64', cart, 'stand-in.ccc'), shortRomNote('Dragon 64', both, 'stand-in.ccc')].join(' | '));
+  check('short link: a cartridge whose name is not known is "the same cartridge."', shortRomNote('Dragon 64', cart) === 'Short link, made after your cartridge\'s code is taken out. Whoever opens it needs the same cartridge.');
+  check('the check\'s label and the mixed-in note, exact', SHORT_ROM_TEXT.checking === 'Checking for ROM code…'
+    && SHORT_ROM_TEXT.mixed === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.');
+  // the copy that claimed more than the check can know never comes back, anywhere a person reads it
+  {
+    const OLD = ['none of your ROMs are in it', 'none of your cartridge is in it', 'never their bytes', 'No link holds a byte of your ROMs', 'Checked in this browser'];
+    const files = ['js/share-text.js', 'js/ui/share.js', 'js/session.js', 'play/index.html', 'help/index.html', 'faq/index.html', 'docs/using.md', 'README.md', 'CHANGELOG.md'];
+    const found = [];
+    for (const f of files) { const t = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\s+/g, ' '); for (const o of OLD) if (t.includes(o)) found.push(`${f}: ${o}`); }
+    check('the old copy is gone: none of "none of your ROMs are in it", "none of your cartridge is in it", "never their bytes", "No link holds a byte of your ROMs", "Checked in this browser"', found.length === 0, found.join('; '));
+    const help = fs.readFileSync(path.join(__dirname, '../help/index.html'), 'utf8').replace(/\s+/g, ' '), faq = fs.readFileSync(path.join(__dirname, '../faq/index.html'), 'utf8').replace(/\s+/g, ' ');
+    check('help and FAQ: the softened sentences, exact', help.includes('takes out the copies of their code it finds, leaving references, and whoever opens it adds their own.')
+      && faq.includes('No link holds a copy of your ROMs that this browser can find.'));
+  }
   check('short link: nothing needed, no note', shortRomNote('Dragon 64', []) === null);
   check('the check\'s label and the mixed-in note, exact', SHORT_ROM_TEXT.checking === 'Checking for ROM code…'
     && SHORT_ROM_TEXT.mixed === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.');
