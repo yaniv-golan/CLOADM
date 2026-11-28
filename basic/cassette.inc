@@ -97,16 +97,18 @@ CRBY1   BSR     CRBIT
         RTS
 
 * CRBLK: the next block: wait for a leader and the sync byte after it, then CBTYP, CBLEN and the data to X on
-* (X ends past it). Z set when the checksum is right. The motor is left running. When the block's leader is heard
-* (its first byte and three bits), the letter at the top left of the screen (S or F, CFIND) changes between normal and
-* inverse [BB bb4, bb5: one change a block, a little after its leader starts], unless the cassette is quiet (CQUIET).
+* (X ends past it). Z set when the checksum is right. The motor is left running. On hearing a block leader,
+* the letter at the top left of the screen (S or F, CFIND) changes once, unless the cassette is quiet. On a motor
+* restart, bb5 cas-display places the change about six fields into the audible leader. At 1,200/2,400 Hz that is
+* about 192 alternating windows [OWN fit]. Between continuous blocks four matches keep the trailing $55 from blinking
+* by itself [BB bb6 cas-errors]. Sync after a shorter leader still blinks once, before reading the block header.
 CRBLK   BSR     CMSTD           ; (its callers call it with LBSR: BSR and LBSR take the cycles of two JSRs)
-        CLRB
-        BSR     CQUIET
-        BMI     CRS0
-        LDB     #$40
-CRS0    STB     CBLNK
-        CLR     <CLEAD
+        BEQ     CRLONG          ; CMSTD sets Z only when it started the motor
+        LDB     #4
+        FCB     $8C             ; CMPX immediate consumes the other LDB
+CRLONG  LDB     #192
+        STB     <CCNT           ; initial count until CRBYTE takes CCNT for itself
+        STB     <CLEAD          ; remaining matches, zero after the blink
 CRS1    BSR     CRBIT
         ROR     <CBYTE
         LDA     <CBYTE
@@ -116,9 +118,13 @@ CRS1    BSR     CRBIT
         BEQ     CRS2
         CMPA    #$3C
         BNE     CRS1
-        TST     <CLEAD          ; the sync byte counts only after a leader
+        LDB     <CLEAD          ; the sync byte counts only after a leader
+        CMPB    <CCNT           ; no alternating window since entering CRBLK
         BEQ     CRS1
-        BSR     CRBYTE
+        TSTB                    ; already blinked on the leader?
+        BEQ     CRHEAD
+        BSR     CRFLASH
+CRHEAD  BSR     CRBYTE
         STA     <CBTYP
         STA     <CSUM
         BSR     CRBYTE
@@ -137,16 +143,18 @@ CRS3    TST     <CBCNT
 CRS4    BSR     CRBYTE
         CMPA    <CSUM
         RTS
-CRS2    LDB     <CLEAD          ; (CLEAD counts the leader's bits up to 4, when the letter blinks: a lone $55, the
-        CMPB    #4              ; one after a block, and the bits after it make no blink [BB bb6 cas-errors: no change
-        BHS     CRS1            ; at the end of the tape, after a stop at an end of file])
-        INC     <CLEAD
-        CMPB    #3
+CRS2    TST     <CLEAD
+        BEQ     CRS1
+        DEC     <CLEAD
         BNE     CRS1
-        LDB     SCREEN
-        EORB    CBLNK
-        STB     SCREEN
+        BSR     CRFLASH
         BRA     CRS1
+CRFLASH BSR     CQUIET
+        BMI     CRFDONE
+        LDA     SCREEN
+        EORA    #$40
+        STA     SCREEN
+CRFDONE RTS
 
 * CQUIET: N set when the cassette shows nothing: while a program runs (CURLIN not $FFFF: CLOAD, CLOADM, SKIPF and
 * a data file's OPEN "I", INPUT #-1 and EOF(-1) in a program leave the screen as it is: no clear, no letter, no name,

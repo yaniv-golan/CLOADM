@@ -89,7 +89,7 @@ PLLEN   RMB     1
 PLTMP   RMB     1               ; the tempo, and the volume x 4 (PLTMP must come just before PLVOL)
 PLVOL   RMB     1
 PLDOT   RMB     1               ; the length's dots
-CBLNK   RMB     1               ; the cassette: what CRBLK's blink changes in the top-left cell ($40, or 0: quiet)
+        RMB     1               ; formerly the cassette blink mask; preserve the RAM layout
 SYSR3E  RMB     0               ; (at or below SCREEN: tools/build-basic.js checks it)
 
 * ---------------- direct page ----------------
@@ -129,10 +129,10 @@ TMPCNT  RMB     2
 INQUOT  RMB     1               ; crunch: inside quotes / DATA
 JMPFLG  RMB     1               ; a statement jumped: TXTPTR is the byte before a line's text
 CONTMD  RMB     1               ; how CONT goes on (interp.inc)
-KWLEN   RMB     1               ; crunch: the best keyword's length, token, table
+KWLEN   RMB     1               ; crunch: the matched keyword's length, token, table
 KWTOK   RMB     1
 KWFN    RMB     1
-KWTMP   RMB     1
+        RMB     1               ; formerly the keyword table selector; preserve the RAM layout
 DPR1    RMB     0               ; (at or below TXTTAB)
         ORG     MEMTOP+2
 * the floating-point accumulators (fp.inc): exponent, mantissa (4), guard byte, sign; ARG laid out as FAC
@@ -225,7 +225,7 @@ CBYTE   RMB     1               ; the byte being read
 DPR8    RMB     0               ; (at or below TXTPTR)
         ORG     TXTPTR+2
 CCNT    RMB     1               ; its bits still to read
-CLEAD   RMB     1               ; a leader has been heard
+CLEAD   RMB     1               ; alternating windows left before the cassette letter blinks
 CLDBAS  RMB     1               ; a program is being loaded (2: a text line had no number); $FF: a file left open
 CBIDX   RMB     1               ; the bytes in the text block
 CEND    RMB     2               ; the end of the data to write; CLOADM's offset
@@ -352,6 +352,8 @@ PRTOFF  LDX     #CHROUT
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
+* Keyboard bit masks. The eight bytes here balance the tokenizer below the fixed vector table.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
         INCLUDE "cassette.inc"
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"

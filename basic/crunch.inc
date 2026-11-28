@@ -75,7 +75,15 @@ CRQUOT  STA     ,U+             ; a string: copied with its quotes
         CMPA    #'"'
         BNE     CRQUOT
         BRA     CRCOPY
-CRREST  LDA     ,X+
+* A remark copies raw characters, including the terminator. Tape input charges the copying separately from the
+* keyword search. The three pauses in bb8 cas-multi's LONG bound the cost of the long REM tails.
+REMDLY  EQU     52              ; 260 cycles of countdown per copied byte [OWN fit]
+CRREST  TST     <CLDBAS
+        BLE     CRRAW
+        LDB     #REMDLY
+CRPAD   DECB
+        BNE     CRPAD
+CRRAW   LDA     ,X+
         STA     ,U+
         BNE     CRREST
         LEAU    -1,U
@@ -93,24 +101,23 @@ KWMAT   PSHS    X,U
         CMPA    #'9'
         BLS     KWNO
 KW0     CLR     <KWLEN
-        CLR     <KWFN
         LDU     #KWSTMT
-        CLRB
+        LDY     #$80
         BSR     KWSCAN
         LDU     #KWFUNC
-        LDB     #1
+        LDY     #$180
         BSR     KWSCAN
-        LDA     <KWTOK
-        CLRB
-        CMPB    <KWLEN
+KWEND   LDA     <KWTOK
+        LDB     <KWLEN
+        NEGB                    ; C set exactly when a keyword length was saved
         PULS    X,U,PC
 KWNO    CLRB
         PULS    X,U,PC
-* KWSCAN: try every entry of the table at U against the text at 2,S's X (B: 1 for the function table). An entry's
-* token is its place in the table, counted in Y from $80.
-KWSCAN  STB     <KWTMP
-        LDY     #$80
-KS1     LDA     ,U
+* KWSCAN: compare the text at the saved X (2,S) with each entry at U. Y's low byte is the token and its high
+* byte selects the table (0 statement, 1 function). No word in the two published tables prefixes another
+* (tested), so a complete match already identifies the token. Tape input returns to KWMAT at once. Typed input
+* finishes the table walks to retain its line-entry pace [BB bb8 cas-cloadm2, bb11 cas-skipf-end].
+KWSCAN  LDA     ,U
         BEQ     KSDONE
         LDX     2,S             ; the text (KWMAT's saved X)
 KS2     LDA     ,U+
@@ -120,18 +127,19 @@ KS2     LDA     ,U+
         BNE     KSMISS
         TST     ,S+
         BPL     KS2
-* a whole keyword matched: longer than the best so far?
+* A complete word. Save its length, token and table.
         TFR     X,D
         SUBD    2,S
-        CMPB    <KWLEN
-        BLS     KSNEXT
         STB     <KWLEN
         TFR     Y,D
         STB     <KWTOK
-        LDA     <KWTMP
         STA     <KWFN
+        TST     <CLDBAS
+        BLE     KSNEXT
+        LEAS    2,S             ; discard the return into KWMAT and use its common result path
+        BRA     KWEND
 KSNEXT  LEAY    1,Y
-        BRA     KS1
+        BRA     KWSCAN
 KSMISS  TST     ,S+
         BMI     KSNEXT          ; that was the last letter
 KSM1    TST     ,U+

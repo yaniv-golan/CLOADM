@@ -44,8 +44,8 @@ KI4     PULS    A
         BNE     KI1
         LDB     <KEYTMP
         BMI     KINONE
-* debounce: after a wait of 300 passes (2,400 cycles [OWN]) the key must still be down
-        LDX     #300
+* debounce: after a wait of 333 passes (2,664 loop cycles [OWN fit to bb11 cas-skipf-end]) the key must still be down
+        LDX     #333
         BSR     DELAYX
         LDA     <KEYTMP
         ANDA    #7
@@ -111,8 +111,6 @@ KINONE  LDB     #$FF
 DELAYX  LEAX    -1,X
         BNE     DELAYX
         RTS
-
-BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
 * KEYWT: wait for a key with the cursor blinking at CURPOS. A = the key. Keeps the other registers.
 * [OWNER-SPEC, BB; docs/clean-room-basic.md, "The cursor"] The cursor is the screen byte itself: each pass is a

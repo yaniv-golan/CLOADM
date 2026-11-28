@@ -277,8 +277,9 @@ These are hard rules for everyone who works on this ROM.
     is moved up a row holds a row twice; the original's pictures show that in 13 of 48 passes and ours in 11, at
     varying rows. The same record times the passes: ours about 0.8 field (4.6%) faster, which bb13c `time-screen`
     takes apart.
-    Replayed, the records match as before but for two: bb8 `cas-cloadm2` now matches whole, and bb2 `snd-sound`'s
-    `SOUND 200,4` no longer does: it starts about 400 cycles later in its field (the two numbers' conversion waits), so
+    At that revision bb8 `cas-cloadm2` matched. At `68adda4f` runs 3 and 4 were late again (1,981.96 and
+    2,069.81 fields). Section 12 gives the current replay. In bb2 `snd-sound`,
+    `SOUND 200,4` then differed: it starts about 400 cycles later in its field (the two numbers' conversion waits), so
     its length, counted in fields, comes out a field longer and without the original's short first period (a phase,
     as `snd-play-length`'s above).
 * **The budget, and a size pass that keeps every cycle** [OWN]. `node tools/basic-size.js` gives three figures:
@@ -978,8 +979,7 @@ All answered by the project owner and kept here with the decision, except where 
    records in the one block buffer (`$01DA`), `OPEN "O"` keeping the buffer's bytes 11-14 as the namefile's exec and
    load; `INPUT #-1` drops what is left of a record; `OPEN "I"` of machine code or a tokenised program is `?FM
    ERROR`; `OPEN` to `#0` or `#-2` is no error and opens nothing; `EOF` of an output file is `?FM ERROR`.
-   Still open: the blink's exact frame (ours at the first leader byte heard, the original's some frames later; the
-   flags' rows match); the pause after a namefile when its name is shown (ours about 0.2 field, the original's
+   The recorded search-blink intervals and pictures are covered in section 12. Still open: the pause after a namefile when its name is shown (ours about 0.2 field, the original's
    0.13-0.15 in direct mode as in a program) and the search's clear between files (ours about 0.17 field quicker);
    what `CLEAR` and `MOTOR` do to an open file (no record); `CLOAD` with an output file open (ours: forgotten).
 11. **Reading numbers by steps of ten. Decided:** read as the original does. bb9 shows it reads 1E38, 1E30, 1E-30,
@@ -1058,7 +1058,7 @@ Every behaviour fact the ROM relies on, with its source. A fact without a source
 | 40 | The cursor is updated by the keyboard wait, not by a timer, with a fixed delay after each update; the address is read from RAM at each transition; no copy of the byte under the cursor is kept; moving the cursor does not restart the blink | [OWNER-SPEC] |
 | 41 | Native 64K mode (not built): a transition writes `$8F` over `$AF` and `$AF` over anything else; about 9,885 cycles per decrement, 475,692 per transition | [BB] black-box observation (2026-11-25) |
 | 42 | The field interrupt, from its entry to its `RTI`, takes 104 cycles: it lengthens the period it falls in by that much (octave 1's C to G medians are 104 cycles over their periods); ours pads `IRQSRV` to the same (it took 66) | [BB] bb2, `snd-play-pitch` (docs/clean-room-basic-p2.md section 6) |
-| 43 | A cassette read (`CLOAD`, `CLOADM`, `SKIPF`) clears the screen and shows `S` in the top-left cell; that letter changes between normal and inverse once a block, at the block's leader; a namefile met puts its name on the top row from the third cell; a file passed over is cleared away at its end-of-file block and `S` put back; the file wanted shows `F` (written after the name); the prompt or the error goes on the second row | [BB] bb4 `cas-cloadm`, `cas-save-load`, `cas-skipf` (top-row flags); bb5 `cas-display`, `cas-errors` (flags, `clears`, pictures); the change at the first leader byte and the end state after several data blocks are [OWN] |
+| 43 | A cassette read (`CLOAD`, `CLOADM`, `SKIPF`) clears the screen and shows `S` in the top-left cell; that letter changes between normal and inverse once a block, at the block's leader; a namefile met puts its name on the top row from the third cell; a file passed over is cleared away at its end-of-file block and `S` put back; the file wanted shows `F` (written after the name); the prompt or the error goes on the second row | [BB] bb4 `cas-cloadm`, `cas-save-load`, `cas-skipf` (top-row flags); bb5 `cas-display`, `cas-errors` (flags, `clears`, pictures); the 192/4 alternating-window model and the end state after several data blocks are [OWN] |
 | 44 | `CLOAD` of a data file is `?DS ERROR` after its end-of-file block is read (its one record the block's last); of machine code, `?FM ERROR` right after the namefile | [BB] bb5 `cas-errors` (2026-11-25) |
 | 45 | `?IO ERROR` during a load leaves the file open: the next `SKIPF` is `?AO ERROR` and does not run the motor; `CLOAD` after it works | [BB] bb5 `cas-errors` (2026-11-25); bb8 `cas-left-open` (row 50) |
 | 46 | `LIST`: a line that ends at the right edge of the screen (its last row full) is followed by no empty row; at most 249 characters of a line's text are shown (longer lines come only from tapes); written to the tape (`CSAVE ,A`) every line still ends with its carriage return [OWN] | [BB] the real records of the 36 programs in the corpus (2026-11-25): every listing identical to ours with this rule |
@@ -1082,7 +1082,7 @@ Every behaviour fact the ROM relies on, with its source. A fact without a source
 | 64 | Reading: after the motor starts the original waits before it listens (a block left with 2 `$55` before it by the decoder is missed: `?IE ERROR IN 10`); a record read by `INPUT #-1` takes about 0.11 field more than ours did, a character printed to the tape about 200 cycles less, a line of `CSAVE ,A` about 6,600 cycles more | [BB] bb10 `cas-timing` `data-read`, `data-write`, `csave-ascii`; `cas-close-pending` `open-l-m`; `cas-ascii-save` (2026-11-27: the motor's runs) |
 | 65 | `OPEN "I"` typed shows the search as `CLOAD` does (the screen cleared, `S`, the name, `F`) and reads the file's first data block (the `F` changes); after `?IO ERROR` left a file open, `CLOSE`, `CLOSE #-1`, `RUN` and a `CLOAD` of another file close it, `NEW`, `CLEAR`, an error (`?/0`), `MOTOR` and `SKIPF` (`?AO ERROR`) do not | [BB] bb10 `cas-left-open2` (2026-11-27: the clears and the top-row flags) |
 | 66 | `PLAY` writes the DAC four times a period: the middle level (31), the high, the middle, the low; a note can stop after any of the four, and the next sound starts from the level it stopped at (the first level of a tone is that one, typed or in a program); `O1C-` and `O5B+` are `?FC ERROR`. `SOUND` too writes four times a period with three levels; a pause writes about every 865 cycles | [BB] bb10 `snd-play-dac` (2026-11-27: the tones' writes, levels and first levels); bb2 `snd-sound` (writes and levels, recorded before they were compared), `snd-play-length` `pause4`, `pause8`, `pause16` (the writes); the middle level's length and a pause's level, ours [OWN] |
-| 67 | `$0097-$0098` is 1,118 at the first prompt, and still after a few lines; a key is not taken 1,118 passes later (a debounce of that length makes our typed lines about 7,000 cycles later than the original's: the sound records' starts), so ours keeps its debounce at 300 passes and reads `$0097-$0098` as the cursor's delay, the specification's 1,118 passes (less 55, our scan being slower); the cursor's blink half-cycle is 13 pictures of 2 fields, as ours | [BB] bb10 `scr-prompt-idle` (2026-11-27: the transcript and 100 pictures); bb2, bb10 the sound records' starts; [OWNER-SPEC] the delay's 1,118 passes |
+| 67 | `$0097-$0098` is 1,118 at the first prompt, and still after a few lines; a key is not taken 1,118 passes later (a debounce of that length makes our typed lines about 7,000 cycles later than the original's: the sound records' starts), so ours uses 333 passes for its key recheck (bb11 `cas-skipf-end`) and reads `$0097-$0098` as the cursor's delay, the specification's 1,118 passes (less 55, our scan being slower); the cursor's blink half-cycle is 13 pictures of 2 fields, as ours | [BB] bb10 `scr-prompt-idle` (2026-11-27: the transcript and 100 pictures); bb2, bb10 the sound records' starts; [OWNER-SPEC] the delay's 1,118 passes |
 | 68 | The interpreter's costs (section 2, the original's cost model): a digit of a number by the number so far and the digit's bits, the same in a constant, `VAL` and `READ`; a 0 about 925-1000 cycles; a product by its right operand's bytes and bits, not its left one's; `INT` 23 cycles a place it drops; `AND` alike for small and large operands; `MOTOR ON` waits about 25.4 fields with `TIMER` counting, and again when the motor already runs; `MOTOR OFF` of a motor that is off takes nothing | [BB] bb10 `time-literals`, `time-ops`, `time-mul`, `time-int`, `time-motor` |
 | 69 | The published entry points: a jump at `$8006`, `$8009`, `$800C`, `$800F`, `$8012` (keyboard, cursor blink, screen, printer, joysticks), `$8015`-`$8027` (the cassette: relay on, off, prepare to write, write a byte, prepare to read, read a byte, read a bit), a word at `$A000`, `$A004`, `$A006`, `$A008`, `$A00C`; nothing published at `$8000-$8005` or after `$8027`; `$8B2D`, `$8C37` and the RAM hooks at `$015E-$01AF` (section 3) | [DOC] Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!" (March 1983), printed pp. 4-5 and PDF p. 7, read from the page images (the text layer has OCR errors) and checked cell by cell by the maintainer's side (2026-11-27) |
 | 70 | `EDIT n` prints the line as `LIST` does (a line of 32 characters with an empty line under it), then the line's number and a space again, and takes keys, each command after an optional count n (1 when none is typed): ENTER shows the rest of the line and stores it as a typed line is stored (no `OK` after it, in direct mode or in a program, which ends there); E stores it without showing the rest; Q leaves it as it was (`OK`); A starts again from the line as stored (an insertion dropped); X shows the rest and inserts what is typed; I inserts at the cursor; L shows the rest and starts the line again (a third copy); space moves n characters on, showing them; H deletes the rest and inserts; nD deletes n characters, showing nothing for them (`2D` on `PRINT 7` leaves `INT 7`); nC changes n characters, each key typed shown in place of one (`2CZY` on `PRINT` leaves `ZYINT`); nS c moves on to the n-th c after the cursor; nK c deletes up to it (`2K"` on `PRINT "ABC"` leaves `"`), and with no such c deletes the rest; in insertion LEFT takes the last character out and SHIFT with the up arrow goes back to the commands; BREAK does nothing. `EDIT 99` with no line 99, and `EDIT` with no number, are `?UL ERROR`; `EDIT 10X` is `?SN ERROR` (`EDIT 10:PRINT 5` edits line 10). Ours [OWN]: where S leaves the cursor (the records show only that S then ENTER leaves the line as it was), C at the line's end and LEFT at the text's start do nothing, control keys in C and insertion do nothing, a count is taken modulo 256, `EDIT` with the cursor mid-row (after `PRINT "XY";`) starts the first copy on the next line and sends its output to the screen (`DEVNUM` 0, as at `OK`, after a `POKE 111,254` too), A, L and E end the copy on the screen with a carriage return even at column 0, and a line of 250 characters with its number takes no more (a stored line that lists longer is cut there) | [BB] bb10 `stmt-edit`; bb11 `stmt-edit2`, `stmt-edit3`; bb12 `stmt-edit4` to `stmt-edit4e`; bb6 `edit-digit-split`; bb13c `stmt-edit5` |
@@ -1123,14 +1123,13 @@ the tape (so `TIMER` does not count then [OWN]). Every block read or written goe
   shows nothing, below):
   * `CLOAD`, `CLOADM` and `SKIPF` clear the screen first (the line typed is wiped, not scrolled), then put `S`
     (normal) in the top-left cell; the cursor goes to the start of the second row.
-  * The letter in the top-left cell changes between normal and inverse once a block, when the block's leader is
-    heard: the records show one change for each block of the tape (the namefile's, each data block's, the end of
-    file's), never between blocks, and none for the lone `$55` after a tape's last block (bb6 `cas-errors`: after
-    `PROG`, read with a stop at its end of file, `S` stays; ours counts the leader's bits and changes the letter at
-    the fourth, a byte and three bits in). On the original it comes about 6 frames after a leader that follows a silence
-    starts, and a whole leader (about 32 frames) late for the end-of-file block of a gapped file, whose motor the
-    original stops and restarts; ours changes it at the first leader byte heard, so the same change can come up to
-    about 30 frames earlier (blink timing only: the same changes in the same order).
+  * The top-left letter changes once per block. On a motor restart, the reader waits for 192 overlapping
+    alternating eight-bit windows. At 1,200/2,400 Hz this puts the change about six PAL fields into a long
+    leader. On a continuous read it takes four windows. Sync after a shorter leader completes the pending
+    change. Sync without a leader is ignored. A lone trailer produces no extra flash (bb6 `cas-errors`).
+    The counts are our model. bb5 `cas-display` records the first three changes at 106, 194 and 258 fields
+    from the initial clear. Ours gives 106, 194 and 259. All five saved
+    pictures match pixel for pixel, including the normal `S` while skipping.
   * A namefile met puts the file's name in the top row from the third cell (`S` is then inverse, changed by that
     namefile's leader, so the row reads `s NAME` until the next block). A file passed over is read to its
     end-of-file block, then the screen is cleared again and `S` put back. A search that starts in the middle of a
@@ -1149,13 +1148,22 @@ the tape (so `TIMER` does not count then [OWN]). Every block read or written goe
     `CLOAD` of a text program sets `CURLIN` to `$FFFF` once its first data block is read (the program is gone), so
     the blocks after it blink as in direct mode: the top-left cell of whatever is on the screen (`cas-in-program`:
     one change for each program of one data block, at its end of file, `oK`).
+* **Later motor starts and field phase.** The last two starts in the bb8 `cas-cloadm2` window include a
+  typed `RUN`, a PEEK loop and the next typed load. They now measure 1,981.91 and 2,069.76 fields (recorded
+  1,980.35 and 2,068.13). Both exceed the one-field tolerance. The input recheck is 333 passes (2,664 loop cycles). bb11 `cas-skipf-end` prints
+  `3 0 2 0 0`. These are readings of the field counter during this run. The recordings do not identify a
+  separate SKIPF delay. Two other late restarts occur inside a single ASCII load, while its text lines are
+  tokenized. bb4 `cas-save-load` run 5 now starts at 414.83 (recorded 413.83), and bb12 `cas-cload-clear`
+  run 6 at 442.22 (recorded 442.01). Both ASCII-load starts are within the comparator's one-field limit.
 * **`CLOAD`:** a tokenised program goes to the start of the program area, its links are rebuilt (it may have been
   saved at another address), the variables are cleared, then `OK`. There must be room for a whole block below the
   stack before each one is read, or `?OM ERROR` [OWN]. A text program, and a data file (type 1) [BB bb5
   `cas-errors`], is read a block at a time, the motor stopped after each (it is gapped), and each line goes in as if
   typed, about a field a line on the original ([BB] bb8 `cas-multi`: 4.81, 5.83 and 3.67 fields for `LONG`'s 5, 6 and
-  4 lines; ours, its keyword look-up skipping digits and each line relinking only the lines from it on, takes as
-  long or up to 0.2 field more, with a wait, `CLNDLY`, for each line). A line without a number is `?DS ERROR` when
+  4 lines). The token tables contain no word that prefixes another. On tape input the tokenizer returns on the
+  first complete match. It keeps the per-line `CLNDLY` wait and charges 52 five-cycle passes for each raw
+  remark byte copied, including its terminator. The three cumulative starts after processing those blocks
+  are 294.84, 403.09 and 482.54 fields (original 294.51, 402.58 and 482.31). A line without a number is `?DS ERROR` when
   the next line is begun, or the file ends: the lines before it stay ([BB] bb8 `cas-multi`: `f NONUM`, `?DS ERROR`,
   `10 PRINT "BEFORE"` listed; the motor ran for `NONUM`'s first block only, and the next search went on from its
   second), so the error comes at once when more follows in the line's block, and after the next block is read when
@@ -1257,8 +1265,7 @@ reproduce. Each is recorded with its black-box case.
 | `DLOAD`, `DLOADM` (no serial link) | waits for the serial port: nothing on the screen after 250 fields, and `BREAK` does not bring `OK` back | `?FC ERROR` at once: no serial loading is built [OWN, open] | `stmt-dload` [BB bb10] |
 | `PRINT USING` E field of twelve or more places (`"############^^^^";1`) | prints garbage (`%1000000000E-10`) and runs over its own memory (`?SN ERROR IN 0` after it); on a fresh machine (bb10 `using-wide12`) `%1000000000E-10`, `%1234500000E-06%-1000000000E-10` for 12345;-1, BASIC still answering | `?FC ERROR`: a buffer overrun is never reproduced | `review-fixes`, `print-using-exp`, `using-wide12` |
 | Low RAM that one `RND` changes | 19-24, 44, 48 and more (its own scratch bytes) | 11, 49, 56, 59-63: ours' scratch bytes are where our direct page has them; no program sees a difference but by reading them [OWN: accepted, 2026-11-28] | `rnd-seq` (bb12, line 501) |
-| `CLOAD`'s sixth motor run after passing a file | starts at 442.01 fields | 443.51, a field and a half later (never sooner) [OWN: accepted, 2026-11-28] | `cas-cload-clear` (bb12) |
-| `CLOAD` after `CSAVE` of a program, the fifth motor run | starts at 413.83 fields | 416.01, 2.2 fields later (never sooner) [OWN: accepted, 2026-11-28] | `cas-save-load` |
+
 
 ## 14. The cursor
 
@@ -1279,7 +1286,7 @@ is shorter because our scan is slower than the original's, and it is the whole p
 is accepted, `KEYWT` writes `$60` at the address in `CURPOS` and returns; `BLINK` is not touched. `CHROUT` moves the
 cursor by writing `CURPOS` only, and each character it puts on the screen decrements `BLINK` (at 0 it is reloaded
 with 50, the cell not transformed). `INKEY$`, `BREAK` and `SHIFT-@` between statements scan without updates. The
-debounce in `KEYIN` waits 300 passes of `DELAYX` before it looks at a new key again.
+debounce in `KEYIN` waits 333 passes of `DELAYX` before it looks at a new key again.
 
 **Native 64K mode** (not built: the 64K-mode BASIC is out of scope, open question 7): a transition writes `$8F` if
 the byte is `$AF` and `$AF` otherwise, chosen by the BASIC configuration running, not by the machine or its RAM;
@@ -1303,7 +1310,7 @@ about 9,885 cycles per decrement and 475,692 per transition [BB].
 | The order in a pass | the update first, then the scan; the delay follows every update, a transition's or not |
 | The delay | `KEYDLY` less 55 passes of `LEAX -1,X` / `BNE` (8 cycles), in a subroutine (`DELAYX`) shared with the debounce: 1,063 at a cold start, the specification's 1,118 less what our slower scan takes, so the whole pass matches the measured cycles (9,168, 0.1% short); the tolerance, 1%, covers where the field interrupt falls. `KEYDLY` below 56 wraps (a very long delay) |
 | `$0097-$0098` | 1,118 at a cold start [BB bb10 `scr-prompt-idle`: `PEEK(151);PEEK(152)` gives 4 94, at the first prompt and after a few lines]; the specification calls it the keyboard's debounce delay, but a debounce of 1,118 passes makes our typed lines about 7,000 cycles later than the original's (the sound records' starts, bb2 and bb10), and 1,118 is the specification's count for the cursor's delay, so ours reads it as that |
-| The debounce delay | ours is the wait in `KEYIN` before a newly pressed key is read again (a bounce forgets the key): 300 passes of `DELAYX` (2,400 cycles, as before); we have no auto-repeat |
+| The debounce delay | ours is the wait in `KEYIN` before a newly pressed key is read again (a bounce forgets the key): 333 passes of `DELAYX` (2,664 loop cycles); we have no auto-repeat |
 | Cold start | the direct page is cleared, then `BLINK` is set to 1 (the first update at the prompt takes it to 0, shows the cursor and reloads it); a warm start keeps both values |
 | RAM layout | the direct-page variables are nine regions around the fixed addresses (`DPR1`-`DPR9`), and the system block one more (`SYSR1`); `tools/build-basic.js` fails if a region reaches the fixed address after it |
 
