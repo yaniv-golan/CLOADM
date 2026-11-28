@@ -15,11 +15,15 @@
 //  * the user's events, replayed: both firmwares show CLOAD (in inverse: SHIFTed letters); with the roll window
 //    off, the strict firmware shows CLOA, as the user's Dragon did;
 //  * the same word typed without Shift, and 20 seeded human-like timings (each next key 40-150 ms after the last,
+//    the last let go from 30 ms before to 200 ms after it, as a fast typist's long dwell does,
 //    and the last let go from 30 ms before to 70 ms after it: a roll inside the 4-frame window): the strict firmware
 //    shows every letter;
 //  * "A B" with SPACE rolled in from A and B from SPACE shows all three (with the window off, strict loses them), and so
 //    does the user's CLOAD followed by a rolled SPACE and X (CLOAD X);
-//  * a held letter is still a chord: A held 400 ms with D pressed 100 ms in reaches the matrix with both down,
+//  * "typing" with the I let go 150 ms after the N is pressed (a user's Dragon 32 lost that N with a 4-frame window),
+//    and "this is a test of fast typing" with every key let go 100-200 ms after the next press, on the Dragons and
+//    the CoCo; on the CoCo (60 Hz) an I let go exactly 200 ms after the N needs the whole 12-frame window;
+//  * a held letter is still a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with both down,
 //    and the plain firmware shows AD.
 const fs = require('fs');
 const path = require('path');
@@ -124,11 +128,11 @@ for (const id of ['dragon32', 'dragon64']) {
     check(`${id}, strict key-echo: the rolled CLOAD typed without Shift shows every letter`, shows(e.m, expectedCodes('cload')), show(screen(e.m, 8)));
   }
   {
-    // 20 seeded human-like timings: each next key 40-150 ms after the last; the last let go 30 ms before to 70 ms after
+    // 20 seeded human-like timings: each next key 40-150 ms after the last; the last let go 30 ms before to 200 ms after
     const r = rng(id === 'dragon32' ? 32 : 64), bad = [];
     let rolled = 0;
     for (let n = 0; n < 20; n++) {
-      const gaps = [...'cload'].map(() => 40 + r() * 110), overlaps = [...'cload'].map(() => -30 + r() * 100);
+      const gaps = [...'cload'].map(() => 40 + r() * 110), overlaps = [...'cload'].map(() => -30 + r() * 230);
       if (overlaps.slice(0, 4).some((o) => o > 20)) rolled++;   // a roll of at least a frame
       const e = echo(id, true);
       play(e, typed('cload', e.m.fps, gaps, overlaps, 40 + r() * 90));
@@ -137,13 +141,54 @@ for (const id of ['dragon32', 'dragon64']) {
     check(`${id}, strict key-echo: 20 human-like timings (${rolled} with a roll of a frame or more) all show CLOAD`, rolled >= 10 && !bad.length, bad.join(' '));
   }
   {
-    // a held letter still chords: A held 400 ms (20 frames), D pressed 100 ms (5 frames) in, both down together
+    // a held letter still chords: A held 600 ms (30 frames), D pressed 100 ms (5 frames) in; after the 12-frame window
+    // both are down together
     const e = echo(id, false), both = [];
     const orig = e.m.runFrame.bind(e.m), pos = e.m.keyPos;
     e.m.runFrame = (...a) => { if (e.m.keyCols[pos.A[1]] & (1 << pos.A[0]) && e.m.keyCols[pos.D[1]] & (1 << pos.D[0])) both.push(1); return orig(...a); };
-    play(e, [[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [20, 'KeyA', 'up'], [25, 'KeyD', 'up']]);
-    check(`${id}, plain key-echo: a letter held 400 ms with another pressed is a chord (both down together), and shows AD`,
+    play(e, [[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [30, 'KeyA', 'up'], [35, 'KeyD', 'up']]);
+    check(`${id}, plain key-echo: a letter held 600 ms with another pressed is a chord (both down together), and shows AD`,
       both.length >= 5 && shows(e.m, expectedCodes('ad')), `${both.length} frames both down; ${show(screen(e.m, 4))}`);
+  }
+}
+
+// ---- long dwell: the earlier key let go well after the next press ----
+// A user's Dragon 32 lost the N of "typing" typed fast with a 4-frame window: the I was still down 5 frames or more
+// after the N was pressed, the window ran out, and the N went down with the I held. `roll` is now 12 frames.
+// word typed with each next key `gap` ms after the last; key i let go overlaps[i] ms after key i+1 goes down, but at
+// least 30 ms before the same key is pressed again (a finger lets a key go before pressing it again: "of fast")
+const phrase = (word, fps, gap, overlaps) => {
+  const ov = overlaps.map((o, i) => { const j = word.indexOf(word[i], i + 1); return j < 0 ? o : Math.min(o, (j - i - 1) * gap - 30); });
+  return typed(word.replace(/ /g, '_'), fps, [...word].map(() => gap), ov, 90).map(([f, code, w]) => [f, code === 'Key_' ? 'Space' : code, w]);
+};
+for (const id of ['dragon32', 'dragon64', 'coco']) {
+  // "typing": I let go 150 ms after N goes down, the rest 20 ms after the next press, 90 ms between presses
+  const fps = Emu.profiles[id].fps || (id === 'coco' ? 60 : 50);
+  const typing = phrase('typing', fps, 90, [20, 20, 20, 150, 20, 0]);
+  for (const [roll, want] of [[undefined, true], [4, false]]) {
+    const e = echo(id, true, roll === undefined ? null : { roll });
+    play(e, typing);
+    const ok = shows(e.m, expectedCodes('typing'));
+    check(roll === undefined
+      ? `${id}, strict key-echo: "typing" with the I let go 150 ms after the N is pressed shows every letter`
+      : `${id}, strict key-echo, the old 4-frame window: the same "typing" loses a letter (the test sees the bug)`, ok === want, show(screen(e.m, 8)));
+  }
+  // the user's phrase, every key let go 100-200 ms (seeded) after the next press, 110 ms between presses
+  const r = rng(fps * 7), text = 'this is a test of fast typing';
+  const e = echo(id, true);
+  play(e, phrase(text, fps, 110, [...text].map(() => 100 + r() * 100)));
+  check(`${id}, strict key-echo: "${text}" with every key let go 100-200 ms after the next press shows exactly that`,
+    shows(e.m, expectedCodes(text)), show(screen(e.m, text.length + 1)));
+}
+{
+  // the window's own size: on the CoCo (60 Hz) an I let go exactly 200 ms after the N goes down needs all 12 frames;
+  // with 11 the N goes down with the I still held and the strict scan loses it
+  const fps = 60, typing = phrase('typing', fps, 90, [20, 20, 20, 200, 20, 0]);
+  for (const [roll, want] of [[undefined, true], [11, false]]) {
+    const e = echo('coco', true, roll === undefined ? null : { roll });
+    play(e, typing);
+    check(roll === undefined ? 'coco, strict key-echo: an I let go 200 ms after the N goes down: "typing" shows every letter'
+      : 'coco, strict key-echo, an 11-frame window: the same "typing" loses the N (the threshold is tested)', shows(e.m, expectedCodes('typing')) === want, show(screen(e.m, 8)));
   }
 }
 

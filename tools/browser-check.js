@@ -11072,8 +11072,9 @@ async function keyboardSymbolsChecks(browser, base, check) {
 // and 64: CLOAD with each next key 20, 40, 60 and 80 ms after the last and the last let go 15 ms after it, and the
 // user's own timing (tests/fixtures/keyboard/cload-roll.json, 20 ms a frame), must put CLOAD (SHIFTed: inverse) on
 // the screen, and so must "A B" with SPACE rolled in from A and B from SPACE. An arrow held with SPACE (a game moving
-// and firing) goes down together at once, and a held letter stays a chord: A held 400 ms with D pressed 100 ms in
-// reaches the matrix with both down (the plain key-echo shows AD).
+// and firing) goes down together at once, "typing" with the I let go 150 ms after the N is pressed keeps its N (the
+// 12-frame window), and a held letter stays a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with
+// both down (the plain key-echo shows AD).
 async function keyboardRolloverChecks(browser, base, check) {
   const Emu = require('../tests/load')();
   const { keyechoBinary, expectedCodes } = require('./keyecho/gen-keyecho.js');
@@ -11155,7 +11156,23 @@ async function keyboardRolloverChecks(browser, base, check) {
       check(`keyboard rollover (${id}): an arrow held and SPACE pressed go down together, SPACE within 2 frames of its press (not held back)`,
         f.both > 0 && f.space - pressed <= 2, `both down: ${f.both}; SPACE in ${f.space - pressed} frames`);
     }
-    // a held letter is a chord: A held 400 ms, D pressed 100 ms in; both down in the matrix together
+    // long dwell: "typing" with the I let go 150 ms after the N goes down (the 4-frame window lost that N on a user's
+    // Dragon 32); strict key-echo shows every letter
+    {
+      await load(true);
+      const word = ['KeyT', 'KeyY', 'KeyP', 'KeyI', 'KeyN', 'KeyG'];
+      await page.keyboard.down(word[0]);
+      for (let i = 1; i < word.length; i++) {
+        await page.waitForTimeout(90); await page.keyboard.down(word[i]);
+        await page.waitForTimeout(word[i] === 'KeyN' ? 150 : 20); await page.keyboard.up(word[i - 1]);
+      }
+      await page.waitForTimeout(90); await page.keyboard.up(word[word.length - 1]);
+      const t = expectedCodes('typing');
+      await settle(t.length);
+      const got = await screen(t.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): "typing" with the I let go 150 ms after the N is pressed shows every letter`, got.join() === [...t, 0x60].join(), show(got));
+    }
+    // a held letter is a chord: A held 600 ms, D pressed 100 ms in; after the 12-frame window both are down together
     {
       await load(false);
       await page.evaluate(() => {
@@ -11166,14 +11183,14 @@ async function keyboardRolloverChecks(browser, base, check) {
       await page.keyboard.down('KeyA');
       await page.waitForTimeout(100);
       await page.keyboard.down('KeyD');
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(500);
       await page.keyboard.up('KeyA');
       await page.waitForTimeout(100);
       await page.keyboard.up('KeyD');
       const ad = expectedCodes('ad');
       await settle(ad.length);
       const got = await screen(ad.length + 1), both = await page.evaluate(() => window.__rollBoth);
-      check(`keyboard rollover (${id}, plain key-echo): a letter held 400 ms with another pressed is a chord (both down together) and shows AD`,
+      check(`keyboard rollover (${id}, plain key-echo): a letter held 600 ms with another pressed is a chord (both down together) and shows AD`,
         both > 0 && got.join() === [...ad, 0x60].join(), `${show(got)}; both down: ${both}`);
     }
     check(`keyboard rollover (${id}): no page errors`, !errors.length, errors.join('; '));

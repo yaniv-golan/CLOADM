@@ -21,16 +21,19 @@
  *     Typing fast rolls one key into the next (A still down when D goes down), and BASIC's own keyboard scan can
  *     ignore a key that goes down while another is held: a Dragon 32 with its BASIC ROM lost the D of CLOAD
  *     typed that way, with D on the matrix for 5 frames and its column read 10 times. A key held longer than the
- *     window, as a game holds one, still chords, so a letter held with SPACE pressed (a game strafing and firing)
- *     goes down together after up to `roll` frames; SHIFT, CTRL, ALT and the named keys (an arrow with SPACE) are
- *     never held back. A user's Dragon 32 also lost a rolled SPACE before SPACE was a typed character here.
+ *     window, as a game holds one, still chords, so a letter held with SPACE or another letter pressed (a game
+ *     strafing and firing) goes down together after up to `roll` frames; SHIFT, CTRL, ALT and the named keys (an
+ *     arrow with SPACE) are never held back. A user's Dragon 32 also lost a rolled SPACE before SPACE was a typed
+ *     character here, and the N of "typing" with a 4-frame window: a fast typist lets the earlier key go well after
+ *     the next press. `roll` = 12 is the smallest window that keeps a roll apart when the earlier key is let go up
+ *     to 200 ms after the next press at 60 Hz (a CoCo: 12 frames, 200 ms); at 50 Hz (a Dragon) it covers 245 ms.
  * The no-ROM stub reads key codes from its own queue (Machine.stubKeys), not the matrix.
  * Not in snapshots: queued keys are host-side input, not machine state.
  */
 const MODIFIERS = new Set(['SHIFT', 'CTRL', 'ALT']);
 
 export class KeyQueue {
-  constructor({ hold = 3, gap = 2, roll = 4 } = {}) {
+  constructor({ hold = 3, gap = 2, roll = 12 } = {}) {
     this.hold = hold;
     this.gap = gap;
     this.roll = roll;          // frames a rolled character key waits for the held one to go up (0: no waiting)

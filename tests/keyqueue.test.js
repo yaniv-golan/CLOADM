@@ -123,10 +123,10 @@ const bothDown = (log, a, b) => {   // a frame when keys a and b were both down 
     bothDown(old, 'A', 'D') && at(old, 'D', true) === 48, old.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
 }
 {
-  // a held key is a chord after the window: A held 20 frames, D pressed 5 frames in
-  const log = rollPlay([[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [20, 'KeyA', 'up'], [25, 'KeyD', 'up']]);
-  check('a letter held past the window chords: D waits 4 frames, then goes down with A still held',
-    at(log, 'D', true) === 9 && bothDown(log, 'A', 'D'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // a held key is a chord after the window: A held 30 frames, D pressed 5 frames in
+  const log = rollPlay([[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [30, 'KeyA', 'up'], [35, 'KeyD', 'up']]);
+  check('a letter held past the window chords: D waits 12 frames, then goes down with A still held',
+    at(log, 'D', true) === 17 && bothDown(log, 'A', 'D'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
 }
 {
   // let go just before the next key goes down, both inside A's hold: A goes up, a frame passes, D goes down
@@ -138,9 +138,9 @@ const bothDown = (log, a, b) => {   // a frame when keys a and b were both down 
   // the named keys never roll: an arrow held and SPACE pressed (a game moving and firing) go together at once
   const log = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'ArrowLeft', 'up']]);
   check('an arrow held and SPACE pressed: SPACE goes down the next frame, with the arrow held', at(log, 'SPACE', true) === 3 && bothDown(log, 'LEFT', 'SPACE'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
-  // SPACE is a typed character: with a letter held past the window it chords after waiting the window's 4 frames
-  const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'KeyA', 'up']]);
-  check('a letter held and SPACE pressed: SPACE waits 4 frames, then goes down with the letter held', at(log2, 'SPACE', true) === 7 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // SPACE is a typed character: with a letter held past the window it chords after waiting the window's 12 frames
+  const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [30, 'Space', 'up'], [32, 'KeyA', 'up']]);
+  check('a letter held and SPACE pressed: SPACE waits 12 frames, then goes down with the letter held', at(log2, 'SPACE', true) === 15 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
   // the keyboard joystick owns Space (the left joystick's fire button): with it on, Space pressed while a letter is
   // held fires on the frame it goes down and never reaches the matrix, rolled or not
   const fires = [];

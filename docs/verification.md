@@ -857,8 +857,12 @@ firmware's STRICT scan, our own model of such a routine (it ignores a new key wh
 with the KeyQueue's roll window off it loses the D exactly as the user's Dragon did, with the window on it shows
 every letter, and a key held past the window still chords. SPACE rolls too (the same user's Dragon later lost a rolled
 SPACE): "A B" with SPACE rolled in from A and B from SPACE shows all three on the strict scan, and none after the A
-with the window off, while an arrow held with SPACE still goes down together at once. That the real ROM then takes
-the D and the SPACE is a manual check on the user's machine.
+with the window off, while an arrow held with SPACE still goes down together at once. The window is 12 frames: with
+4, the user's Dragon lost the N of "typing", whose I was let go long after the N was pressed. Twelve is the smallest
+window that keeps a roll apart when the earlier key is let go up to 200 ms after the next press at 60 Hz (at 50 Hz it
+covers 245 ms); the tests type "typing" and "this is a test of fast typing" with keys let go 100-200 ms after the next
+press, fail with a 4-frame window, and on the CoCo fail with 11 frames (an I let go exactly 200 ms after the N). That
+the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
 
 | What | Source | Checked by |
 |---|---|---|
