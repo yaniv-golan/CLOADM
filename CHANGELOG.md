@@ -259,6 +259,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
   typed `MOTOR ON:PRINT TIMER` still counts the original's 26 now that the screen's echo takes a little longer.
   `LIST` and `LLIST` end the line they are on, in a program too, as on the original (bb13c): what follows them on
   the line, or the program's next lines, is not run.
+  A negative number to a whole power of 32768 or more takes its sign from that power's parity, as on the original
+  (bb14b): `(-1)^32769` is negative, where ours gave a positive result. No bytes added.
   `PRINT USING` with a format of 128 characters or more prints its field where the original's does (bb14): ours read
   such a format before its start from the 128th character on, putting the digit in the wrong place and then giving
   `?FC ERROR`. No bytes added.

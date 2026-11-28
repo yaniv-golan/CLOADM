@@ -339,8 +339,8 @@ AT5     RTS
 * FPOWER: FAC = ARG ^ FAC, always EXP(e LOG |base|), as the original's: its 2^2 is 4 and a unit, 2^-1 just under
 * .5, 2^66 44 units over, while 2^30 and 2^60 come out exact [BB bb13c fn-log-pow, bb10 num-print-big]. A base
 * below 0 takes a whole exponent (else ?FC ERROR) and gives the result's sign by its parity ((-2)^3 is -8 and a
-* unit there; a whole exponent of 32768 or more is taken as even [OWN]); a base of 0 gives 1 to the power 0, ?/0
-* ERROR below 0, else 0 [BB bb13c].
+* unit there; the whole exponent's parity, so (-1)^32769 is -1.00000529 [BB bb14b fn-pow-odd]); a base of 0 gives
+* 1 to the power 0, ?/0 ERROR below 0, else 0 [BB bb13c].
 FPOWER  JSR     <ZFPRUN
         FCB     F_STO+5,0       ; the exponent
         JSR     MOVFA
@@ -366,11 +366,11 @@ PW1     TST     <FACSGN
         TST     <FRACNZ
         LBNE    FCERR
         LDA     <FACEXP
-        CMPA    #128+15
+        CMPA    #128+32         ; 2^32 and up: even (the mantissa holds no lower bit)
         BHI     PW2
-        JSR     INTCNV
-        ANDB    #1
-        STB     <PWSGN
+        JSR     QINT            ; |y| as a 32-bit integer, its lowest bit into PWSGN (0 from PW5)
+        LSR     <FACM+3
+        ROL     <PWSGN
 PW2     JSR     <ZFPRUN
         FCB     F_LD+6,0
         CLR     <FACSGN

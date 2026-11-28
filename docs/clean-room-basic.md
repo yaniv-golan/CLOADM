@@ -579,11 +579,13 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
   change of the series' coefficients makes more: one of the original's steps differs from ours), and `EXP(2)` and
   `SQR` of 3, 1E30 and 1E8, a unit each, through `EXP`.
   **`^`** is always `EXP(y LOG |x|)`, a whole exponent too, as the original's [BB bb13c fn-log-pow, bb10
-  num-print-big]: its 2^2 is 4 and a unit, 2^10 1024 and 6, 2^-1 just under .5, 2^66 195,0,0,0,44, while 2^30 and
-  2^60 come out exact; a base below 0 takes a whole exponent (else `?FC ERROR`) and gives the sign by its parity
-  ((-2)^3 is -8 and a unit); `0^0` is 1, `0^y` 0, `?/0 ERROR` below 0. 28 of bb13c's 33 powers are the original's;
-  the other five (2^-2, 3^.5, 10^2, 10^3, 10^20) a unit off through `LOG` and `EXP`. 22 bytes fewer than the
-  repeated squaring it replaces: 16,197, 161 free.
+  num-print-big]: its 2^2 is 4 and a unit, 2^10 1024 and 6, 2^-1 just under .5, 2^66 195,0,0,0,44, while 2^30 and 2^60
+  come out exact; a base below 0 takes a whole exponent (else `?FC ERROR`) and gives the sign by its parity ((-2)^3 is
+  -8 and a unit), the whole exponent's [BB bb14b fn-pow-odd: (-1)^32769 is -1.00000529, (-1)^65537 -1.00001058]:
+  `QINT` makes the exponent a 32-bit integer and its lowest bit is the sign, a power of 2^32 and more even (the
+  mantissa has no lower bit), where ours took 32768 and more as even before (0 bytes); `0^0` is 1, `0^y` 0, `?/0
+  ERROR` below 0. 28 of bb13c's 33 powers are the original's; the other five (2^-2, 3^.5, 10^2, 10^3, 10^20) a unit
+  off through `LOG` and `EXP`. 22 bytes fewer than the repeated squaring it replaces: 16,197, 161 free.
 * **`RND`:** the sequence after cold start is visible to programs, so ours is the original's, inferred from the values
   the black-box case `rnd-seq` (bb8) recorded (open question 5): a 32-bit seed at `$0116-$0119`, high byte first;
   each step makes it seed x `$40E64DAB` + `$05B0658B` (mod 2^32), with `MULMAN`'s 64-bit product. `RND(0)` is the new
@@ -703,6 +705,9 @@ All of them run with no ROM, on our ROM assembled at test time.
   of each rule (the `$` after `**`, the trailing sign, the four carets, the end-of-format test) changes an answer.
   Then bb14 `using-long-format` (formats of 124 to 129 letters and a field) replayed, ours identical, with a mutant
   of each read (`USCHR`'s and the field scan's) that indexes with a signed byte again.
+* **`tests/basic-pow-parity.test.js`:** a negative base to a whole power: bb14b `fn-pow-odd` replayed, ours identical,
+  with mutants of the parity rule (32768 and up even again, the bit never set, the wrong bit); and our own edges, a
+  power of 2^31+1 odd, 2^33 and 2^33+4 even.
 * **`tests/basic-printer.test.js`:** LLIST and `PRINT #-2`: bb11 `stmt-printer2` replayed, the screen and the 49 printer
   bytes identical; nothing sent while the printer's busy line (PIA 1 PB0) is held high, then the bytes in order;
   `$800F` and `$8000`;
@@ -1017,6 +1022,16 @@ All answered by the project owner and kept here with the decision, except where 
    before it had the field is lined up from its first flag. `compare.js` compares no frame counts (only spans within
    a case: tape motor runs, sound lengths), and the timing tests (`tests/basic-ram-cloadm.test.js`) measure spans between a
    case's own flags and clears, so the boot's length shows in neither.
+14. **`EXP`, `LOG`, `SQR` and `^`'s speed. Open** [BB bb14b time-math]: fields counted by `TIMER` for 120 passes,
+   the original's against ours: the empty loop 17 against 18, `EXP(2)` 177 against 282, `LOG(.625)` 172 against
+   170, `SQR(3)` 360 against 462, `3^.5` 361 against 463, `2^10` 364 against 438. Ours' `EXP` takes about 1.6 times
+   the original's (the original's about 23,700 cycles for `EXP(2)`, (177 - 17) / 120 fields), `SQR` and `^` with it
+   through `EXP`; ours' `LOG` is a little faster (152 fields against 155 over the empty loop, about 440 cycles a
+   call). The `EXP` and `LOG`
+   from outside (its coefficients and reduction, to be applied after the next size pass) carry waits sized without
+   these numbers (49,152 cycles in `EXP`, 24,576 in `LOG`): when they go in, `EXP`'s wait goes or is sized to the
+   original's exactly (its `EXP(2)` is about 24,000 cycles without it), and `LOG`'s is sized to the original's
+   (about 1,400 cycles over its own 21,600), so that its timing helpers may shrink or go.
 
 ## 11. Provenance log
 

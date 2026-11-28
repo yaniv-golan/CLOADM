@@ -226,7 +226,7 @@ for (const [a, b, want] of POW) {
     return String(F.pack(F.round({ e: r[f], m: BigInt(((r[f + 1] << 24) | (r[f + 2] << 16) | (r[f + 3] << 8) | r[f + 4]) >>> 0), x: r[f + 5], s: r[f + 6] === 0xFF })));
   };
   for (const [what, from, to] of [
-    ['a base below 0 to an odd power keeps no sign', '        ANDB    #1\n', '        ANDB    #0\n'],
+    ['a base below 0 to an odd power keeps no sign', '        ROL     <PWSGN\n', '        TST     <PWSGN\n'],
     ['a base below 0 left below 0 for LOG', '        FCB     F_LD+6,0\n        CLR     <FACSGN\n', '        FCB     F_LD+6,0\n        NOP\n        NOP\n'],
     ['0 to the power 0 is 0', '        BEQ     PW0\n', '        BRN     PW0\n'],
   ]) {
