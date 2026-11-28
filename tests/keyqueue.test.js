@@ -65,6 +65,88 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
   check('clear forgets pending changes and keys held', q5.pending === 0 && q5.want.size === 0 && q5.down.size === 0);
 }
 
+// ---- a rolled typed character is pressed alone (KeyQueue `roll`, HostInput marks typed characters) ----
+// A user's report: CLOAD typed fast on a Dragon 32 with its BASIC ROM, Shift held, lost the D, which went down
+// one frame before A came up (tests/fixtures/keyboard/cload-roll.json, their key log). Through HostInput and the
+// KeyQueue, frame by frame, against a recording machine: the matrix must have A up a frame before D goes down.
+const ROLL = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/keyboard/cload-roll.json'), 'utf8')).events;
+// a host key event for a KeyboardEvent.code, with the host's Shift as given (the key a US layout gives)
+const codeEvent = (code, shift) => {
+  const key = code === 'ShiftLeft' ? 'Shift' : code === 'Space' ? ' ' : code.startsWith('Arrow') ? code : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code;
+  return { code, key, shiftKey: shift, repeat: false, ctrlKey: false, metaKey: false, altKey: false };
+};
+// play [frame, code, 'down'|'up'] events (frame numbers relative) into a HostInput on a recording machine; returns
+// the matrix changes as { k, d, f } (f: the frame they went in, relative to the first event) and the host frame of each press
+function rollPlay(events, { mode = 'translated', touch = false, queue = {} } = {}) {
+  const q = new Emu.KeyQueue(queue), log = [];
+  const m = { profile: { keyboard: 'dragon' }, useStub: false, joy: [[32, 32], [32, 32]], fire: [false, false], setKey: (k, d) => log.push({ k, d, f: q.frame - 1 }) };
+  const kb = new HostInput(m, q);
+  kb.mode = mode;
+  let shift = false;
+  const last = Math.max(...events.map((e) => e[0]));
+  for (let f = 0; f <= last + 20; f++) {
+    for (const [at, code, t] of events) if (at === f) {
+      if (touch) { kb.touch(code, [code.replace(/^Key/, '')], 0, t === 'down'); continue; }
+      if (code === 'ShiftLeft') shift = t === 'down';
+      const e = codeEvent(code, shift);
+      if (t === 'down') kb.keydown(e); else kb.keyup(e);
+    }
+    q.step(m);
+  }
+  return log;
+}
+const at = (log, k, d) => (log.find((e) => e.k === k && e.d === d) || { f: NaN }).f;
+const bothDown = (log, a, b) => {   // a frame when keys a and b were both down in the matrix
+  const down = new Set();
+  for (let f = 0; f <= Math.max(...log.map((e) => e.f)); f++) {
+    for (const e of log.filter((x) => x.f === f)) if (e.d) down.add(e.k); else down.delete(e.k);
+    if (down.has(a) && down.has(b)) return true;
+  }
+  return false;
+};
+{
+  const log = rollPlay(ROLL);
+  const show = log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' ');
+  check('rolled CLOAD (the user\'s log): A is up before D goes down, D a frame after A', at(log, 'A', false) === 49 && at(log, 'D', true) === 50, show);
+  check('rolled CLOAD: A and D are never down together', !bothDown(log, 'A', 'D'), show);
+  check('rolled CLOAD: every letter in order, once, and SHIFT down from the first to the last',
+    log.filter((e) => e.d && e.k !== 'SHIFT').map((e) => e.k).join('') === 'CLOAD'
+      && log.filter((e) => e.k === 'SHIFT').map((e) => `${e.k}${e.d ? '+' : '-'}`).join() === 'SHIFT+,SHIFT-'
+      && at(log, 'SHIFT', false) > at(log, 'D', false), show);
+  check('rolled CLOAD: a letter typed with nothing else held goes down the frame after its press (SHIFT never makes it wait)',
+    at(log, 'C', true) === 10 && at(log, 'L', true) === 21 && at(log, 'O', true) === 31 && at(log, 'A', true) === 43, show);
+  const old = rollPlay(ROLL, { queue: { roll: 0 } });
+  check('without the roll window (roll: 0) the same events overlap A and D, as the user\'s matrix did: the fixture shows the bug',
+    bothDown(old, 'A', 'D') && at(old, 'D', true) === 48, old.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // a held key is a chord after the window: A held 20 frames, D pressed 5 frames in
+  const log = rollPlay([[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [20, 'KeyA', 'up'], [25, 'KeyD', 'up']]);
+  check('a letter held past the window chords: D waits 4 frames, then goes down with A still held',
+    at(log, 'D', true) === 9 && bothDown(log, 'A', 'D'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // let go just before the next key goes down, both inside A's hold: A goes up, a frame passes, D goes down
+  const log = rollPlay([[0, 'KeyA', 'down'], [1, 'KeyA', 'up'], [1, 'KeyD', 'down'], [2, 'KeyD', 'up']]);
+  check('a letter let go just before the next is up a full frame before the next goes down',
+    at(log, 'A', false) === 3 && at(log, 'D', true) === 4, log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // SPACE and the named keys never roll: an arrow held and SPACE pressed (a game moving and firing) go together at once,
+  // and so does SPACE pressed with a letter held
+  const log = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'ArrowLeft', 'up']]);
+  check('an arrow held and SPACE pressed: SPACE goes down the next frame, with the arrow held', at(log, 'SPACE', true) === 3 && bothDown(log, 'LEFT', 'SPACE'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'KeyA', 'up']]);
+  check('a letter held and SPACE pressed: SPACE goes down the next frame, with the letter held', at(log2, 'SPACE', true) === 3 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // positional mode and the on-screen keys keep the host's overlap: only translated typing rolls
+  const pos = rollPlay(ROLL, { mode: 'positional' });
+  check('positional mode: the same events keep A and D overlapping (no roll)', at(pos, 'D', true) === 48 && bothDown(pos, 'A', 'D'), pos.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  const touch = rollPlay(ROLL.filter((e) => e[1] !== 'ShiftLeft'), { touch: true });
+  check('on-screen keys: the same presses keep A and D overlapping (no roll)', at(touch, 'D', true) === 48 && bothDown(touch, 'A', 'D'), touch.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+
 // ---- the matrix as programs read it, on every family ----
 // press, release, next press ... with a few changes in each 1/300 s; `overlap` presses the next key first
 function hostEventsFor(text, overlap) {

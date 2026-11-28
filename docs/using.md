@@ -338,6 +338,11 @@ loading on click. On a phone the actions sit in a bar along the bottom edge.
 `Esc` = BREAK, `Home` = CLEAR, `Backspace`/arrows = arrow keys, `Enter` = ENTER. Symbols type what your keyboard
 says (translated mode): `:` is `:` and `*` is `*`, whichever of them needs Shift on your keyboard or the machine's.
 
+Typing fast is safe: each key is held long enough for the machine to read it, and in translated mode a key you press
+before letting go of the previous one reaches the machine on its own, a moment after the earlier key comes up, since
+the machines' BASIC can ignore a key pressed while another is down. A key you keep held (longer than about 80 ms, as a
+game expects) still goes down together with the next one; positional mode passes every overlap through as it is.
+
 On a Mac keyboard without `Home` or forward `Delete`, CLEAR is `Fn`+`←` (Home) or `Fn`+`Delete`. `Option` and `Cmd`
 stay with the Mac (on the CoCo 3, `Option` alone is ALT).
 

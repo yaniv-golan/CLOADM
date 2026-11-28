@@ -1,0 +1,127 @@
+// Run: node tests/keyboard-rollover.test.js
+//
+// Typing fast rolls one key into the next: the next key goes down before the last one comes up. A user's report:
+// CLOAD typed that way on a Dragon 32 with its BASIC ROM, Shift held for the capitals, lost the D. Their key log
+// (tests/fixtures/keyboard/cload-roll.json) shows D on the matrix for 5 frames with its column read 10 times, so the
+// machine's own keyboard routine ignored a key pressed while another (A) was still down. The host now presses a
+// rolled typed character alone (js/machines/keyqueue.js `roll`, js/host/input.js), keeping a held key a chord.
+//
+// No ROM may be used here (AGENTS.md section 1). The oracle is our key-echo firmware (tools/keyecho/gen-keyecho.js)
+// in two forms: the plain scan, which takes every newly pressed key, and STRICT, our own model of a routine that
+// ignores a key pressed while another key (SHIFT aside) is down. Strict is not the Dragon's ROM: it reproduces
+// the failure the user saw, so the test can see the bug (checked below with the roll window off).
+//
+// On the Dragon 32 and the Dragon 64, through HostInput and the Session's KeyQueue, frame by frame:
+//  * the user's events, replayed: both firmwares show CLOAD (in inverse: SHIFTed letters); with the roll window
+//    off, the strict firmware shows CLOA, as the user's Dragon did;
+//  * the same word typed without Shift, and 20 seeded human-like timings (each next key 40-150 ms after the last,
+//    and the last let go from 30 ms before to 70 ms after it: a roll inside the 4-frame window): the strict firmware
+//    shows every letter;
+//  * a held letter is still a chord: A held 400 ms with D pressed 100 ms in reaches the matrix with both down,
+//    and the plain firmware shows AD.
+const fs = require('fs');
+const path = require('path');
+const Emu = require('./load')();
+const { HostInput } = require('../js/host/input.js');
+const { keyechoBinary, expectedCodes } = require('../tools/keyecho/gen-keyecho.js');
+
+let fail = 0;
+const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
+
+const ROLL = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/keyboard/cload-roll.json'), 'utf8')).events;
+const SPACE = 0x60;
+const show = (codes) => codes.map((v) => { const c = v & 0x3F, t = String.fromCharCode(c < 32 ? c + 64 : c); return v === SPACE ? '.' : v & 0x40 ? t : `[${t}]`; }).join('');
+
+// a Session on `id` running key-echo (strict or plain) in place of BASIC, with a HostInput on it
+function echo(id, strict, queue) {
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  s.switchMachine(id);
+  if (queue) Object.assign(s.keys, queue);
+  s.load('keyecho.bin', keyechoBinary(Emu, id, { strict }), { remember: false });
+  // the firmware reads the matrix, as BASIC does: the host's keys go there, not into the no-ROM stub's queue
+  Object.defineProperty(s.shownMachine, 'useStub', { value: false });
+  s.runFrames(10);
+  return { s, m: s.shownMachine, kb: new HostInput(s.shownMachine, s.keys) };
+}
+const hostEvent = (code, shift) => ({
+  code, key: code === 'ShiftLeft' ? 'Shift' : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code,
+  shiftKey: shift, repeat: false, ctrlKey: false, metaKey: false, altKey: false,
+});
+// play [frame, code, 'down'|'up'] events, one emulated frame per frame number, then let the queue drain
+function play({ s, kb }, events) {
+  let shift = false;
+  const last = Math.max(...events.map((e) => e[0]));
+  for (let f = 0; f <= last; f++) {
+    for (const [at, code, t] of events) if (at === f) {
+      if (code === 'ShiftLeft') shift = t === 'down';
+      if (t === 'down') kb.keydown(hostEvent(code, shift)); else kb.keyup(hostEvent(code, shift));
+    }
+    s.runFrames(1);
+  }
+  for (let i = 0; i < 400 && s.keys.pending; i++) s.runFrames(1);
+  s.runFrames(10);
+}
+const screen = (m, n) => [...m.ram.slice(m.profile.textScreen || 0x400, (m.profile.textScreen || 0x400) + n)];
+// the screen must hold exactly `want` (VDG codes) and nothing after it
+const shows = (m, want) => screen(m, want.length + 2).join() === [...want, SPACE, SPACE].join();
+
+// A seeded generator (mulberry32) so the human-like timings are the same on every run
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// a word typed as frame events: key i goes down at the sum of gaps before it and comes up overlaps[i] ms after key
+// i+1 goes down (negative: before it), at least a frame after its own press; the last is held `last` ms
+function typed(word, fps, gaps, overlaps, last) {
+  const ev = [], f = (ms) => Math.round(ms * fps / 1000), downs = [];
+  let t = 0;
+  for (let i = 0; i < word.length; i++) { downs.push(t); t += gaps[i]; }
+  [...word].forEach((ch, i) => {
+    const code = `Key${ch.toUpperCase()}`, up = i < word.length - 1 ? downs[i + 1] + overlaps[i] : downs[i] + last;
+    ev.push([f(downs[i]), code, 'down'], [Math.max(f(downs[i]) + 1, f(up)), code, 'up']);
+  });
+  return ev.sort((a, b) => a[0] - b[0] || (a[2] === 'up' ? -1 : 1));
+}
+
+for (const id of ['dragon32', 'dragon64']) {
+  const CLOAD = expectedCodes('CLOAD');   // typed with Shift: SHIFTed letters, inverse on the screen
+  for (const strict of [true, false]) {
+    const e = echo(id, strict);
+    play(e, ROLL);
+    check(`${id}, ${strict ? 'strict' : 'plain'} key-echo: the user's rolled CLOAD (Shift held) shows every letter`, shows(e.m, CLOAD), show(screen(e.m, 8)));
+  }
+  {
+    const e = echo(id, true, { roll: 0 });
+    play(e, ROLL);
+    check(`${id}, strict key-echo, roll window off: the D is lost, as on the user's Dragon (the test sees the bug)`,
+      shows(e.m, CLOAD.slice(0, 4)), show(screen(e.m, 8)));
+  }
+  {
+    // the same timing without Shift: plain capitals
+    const e = echo(id, true);
+    play(e, ROLL.filter((x) => x[1] !== 'ShiftLeft'));
+    check(`${id}, strict key-echo: the rolled CLOAD typed without Shift shows every letter`, shows(e.m, expectedCodes('cload')), show(screen(e.m, 8)));
+  }
+  {
+    // 20 seeded human-like timings: each next key 40-150 ms after the last; the last let go 30 ms before to 70 ms after
+    const r = rng(id === 'dragon32' ? 32 : 64), bad = [];
+    let rolled = 0;
+    for (let n = 0; n < 20; n++) {
+      const gaps = [...'cload'].map(() => 40 + r() * 110), overlaps = [...'cload'].map(() => -30 + r() * 100);
+      if (overlaps.slice(0, 4).some((o) => o > 20)) rolled++;   // a roll of at least a frame
+      const e = echo(id, true);
+      play(e, typed('cload', e.m.fps, gaps, overlaps, 40 + r() * 90));
+      if (!shows(e.m, expectedCodes('cload'))) bad.push(show(screen(e.m, 8)));
+    }
+    check(`${id}, strict key-echo: 20 human-like timings (${rolled} with a roll of a frame or more) all show CLOAD`, rolled >= 10 && !bad.length, bad.join(' '));
+  }
+  {
+    // a held letter still chords: A held 400 ms (20 frames), D pressed 100 ms (5 frames) in, both down together
+    const e = echo(id, false), both = [];
+    const orig = e.m.runFrame.bind(e.m), pos = e.m.keyPos;
+    e.m.runFrame = (...a) => { if (e.m.keyCols[pos.A[1]] & (1 << pos.A[0]) && e.m.keyCols[pos.D[1]] & (1 << pos.D[0])) both.push(1); return orig(...a); };
+    play(e, [[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [20, 'KeyA', 'up'], [25, 'KeyD', 'up']]);
+    check(`${id}, plain key-echo: a letter held 400 ms with another pressed is a chord (both down together), and shows AD`,
+      both.length >= 5 && shows(e.m, expectedCodes('ad')), `${both.length} frames both down; ${show(screen(e.m, 4))}`);
+  }
+}
+
+console.log(fail ? `${fail} FAILED` : 'all passed');
+process.exitCode = fail ? 1 : 0;

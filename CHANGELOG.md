@@ -48,6 +48,13 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **Typing fast no longer drops a letter when you press the next key before letting go of the previous one.** Typed
+  quickly, CLOAD on a Dragon 32 lost its D: D went down while A was still held, and BASIC's keyboard routine ignored
+  it. In translated mode a typed character that rolls in from the one before now reaches the machine alone, a frame
+  after the earlier key comes up; a key you keep held (longer than about 80 ms, as in a game) still goes down with
+  the next one, and Shift, Space, the arrows and positional mode are as before. (`js/machines/keyqueue.js`,
+  `js/host/input.js`; `tests/keyboard-rollover.test.js`, browser-check group `keyboardRollover`)
+
 - **The printout no longer jumps to its end while you read it.** Scrolled up in the Printer box, the view stays where
   you put it as the machine prints; at the end (within about a line) it follows the printing. Opening Settings → Machine,
   on a phone or in the drawer, shows the end of the printout instead of its top. (`js/ui/printer-panel.js`)

@@ -812,6 +812,15 @@ what it decodes to the screen, so the characters typed through US-layout key eve
 holds it), Claude's typing and pasted text are read back from video RAM on the Dragon 64, Dragon 200-E, CoCo,
 CoCo 3 (6809 and 6309), MC-10 and Alice.
 
+Rolled typing (`tests/keyboard-rollover.test.js`, the roll checks in `tests/keyqueue.test.js`, browser-check group
+`keyboardRollover`) has no MAME or ROM oracle: the failure was a Dragon 32's BASIC ignoring a key pressed while another
+was down, and the ROM cannot be used. The fixture is the user's key log (`tests/fixtures/keyboard/cload-roll.json`:
+frames and key codes, CLOAD with Shift held, D down one frame before A came up). The stand-in is the key-echo
+firmware's STRICT scan, our own model of such a routine (it ignores a new key while another key, SHIFT aside, is down);
+with the KeyQueue's roll window off it loses the D exactly as the user's Dragon did, with the window on it shows
+every letter, and a key held past the window still chords. That the real ROM then takes the D is a manual check on the
+user's machine.
+
 | What | Source | Checked by |
 |---|---|---|
 | Dragon keyboard matrix | MAME 0.264 `src/mame/trs/dragon.cpp`, `INPUT_PORTS_START( dragon_keyboard )` (ports `row0`-`row6`, bits PB0-PB7) | `tests/input.test.js` positional map: every one of the 55 physical keys reaches the matrix position whose legend it names |
