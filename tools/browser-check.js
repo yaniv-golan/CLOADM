@@ -19102,7 +19102,7 @@ async function shareLayoutChecks(browser, base, check) {
       first.preview >= 120 && first.previewShown && first.copyH >= 44 && first.nativeShown && first.nativeH >= 44, JSON.stringify(first));
     const needs = state === 'ROMs needed';
     check(`share layout (${label}): the ROM line says ${needs ? 'what to add' : 'it runs without ROMs'}${first.short ? ', in one line, the full sentence its title' : ''}`,
-      (needs ? first.full === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.' && first.brief === 'Needs your Dragon 64 ROMs to open.'
+      (needs ? first.full === 'This browser took out the copies of your ROMs it found. Whoever opens it needs their own Dragon 64 ROMs.' && first.brief === 'Needs your Dragon 64 ROMs to open.'
         : first.full === 'Runs without ROMs, so it opens for anyone.' && first.brief === 'Runs without ROMs.') && first.title === first.full && first.briefShown === first.short,
       JSON.stringify(first));
     if (first.short) {
@@ -19358,7 +19358,7 @@ async function shareChecks(browser, base, site, check) {
     // appear exactly when ROMs are in use, with stand-ins)
     const noRoms = await page.evaluate(() => ({ line: document.getElementById('shareRomFull').textContent, brief: document.getElementById('shareRomBrief').textContent,
       cap: document.getElementById('shareTitle').innerText.replace(/\s+/g, ' ').trim(), note: document.getElementById('primaryNote').textContent,
-      why: document.getElementById('primaryWhy').textContent, holds: document.getElementById('share').innerText.includes('holds none of your ROMs'),
+      why: document.getElementById('primaryWhy').textContent, holds: document.getElementById('share').innerText.includes('took out the copies of your ROMs'),
       gone: !document.getElementById('shareRomFree') }));
     check(`share (${label}): without ROMs the ROM line, the caption and the area under Copy link are unchanged, and there is no second ROM line`,
       noRoms.line === 'Runs without ROMs, so it opens for anyone.' && noRoms.brief === 'Runs without ROMs.' && /^This moment · \S/.test(noRoms.cap)
@@ -19580,7 +19580,7 @@ async function shareChecks(browser, base, site, check) {
       const text = document.getElementById('share').innerText;
       return { link: document.getElementById('shareLink').value, recipient: document.getElementById('shareRomFull').textContent, brief: document.getElementById('shareRomBrief').textContent,
         needs: (await window.emu.session.shareFile()).needs.length, machine: window.emu.session.shownMachine.profile.name,
-        sentences: (text.match(/holds none of your ROMs/g) || []).length, whoever: (text.match(/Whoever opens it/g) || []).length, named: (text.match(/Dragon 64 ROMs/g) || []).length, oldWords: /holds no part of your ROMs|the person opening it adds their own/.test(text),
+        sentences: (text.match(/took out the copies of your ROMs/g) || []).length, whoever: (text.match(/Whoever opens it/g) || []).length, named: (text.match(/Dragon 64 ROMs/g) || []).length, oldWords: /holds no part of your ROMs|the person opening it adds their own/.test(text),
         romLines: document.querySelectorAll('#share .romline').length, romShown: rom.checkVisibility(), second: !!document.getElementById('shareRomFree'),
         warnOnRom: rom.classList.contains('warn') || !!rom.closest('.warn'), warnOnNote: note.classList.contains('warn') || !!note.closest('.warn'),
         romColour: getComputedStyle(rom).color, noteColour: getComputedStyle(note).color, orange,
@@ -19592,7 +19592,7 @@ async function shareChecks(browser, base, site, check) {
     // the need is said ONCE: the short link's note under Copy names it, so the ROM line (which would say it again) gives
     // way; its sentence is still written, for the long link's fallback, which shows it
     check('share: with ROMs in use, exactly one sentence on the screen names the Dragon 64 ROMs (the note under Copy link), the ROM line giving way to it; no slot labels',
-      shared.needs > 0 && shared.machine === 'Dragon 64' && shared.recipient === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.'
+      shared.needs > 0 && shared.machine === 'Dragon 64' && shared.recipient === 'This browser took out the copies of your ROMs it found. Whoever opens it needs their own Dragon 64 ROMs.'
       && shared.brief === 'Needs your Dragon 64 ROMs to open.' && shared.named === 1 && shared.sentences === 0 && shared.whoever === 1 && !shared.oldWords && shared.romLines === 1 && !shared.romShown && !shared.second
       && !/32K|64K/.test(shared.recipient), JSON.stringify(shared));
     check('share: with ROMs in use, the ROM sentence is in normal text: no .warn on it, and its colour is not the orange',
@@ -25282,13 +25282,13 @@ async function shortLinkChecks(browser, base, site, check) {
   // cartridge named by its file as the Library shows it (never a checksum)
   const romLine = () => page.evaluate(() => { const r = document.getElementById('shareRom'), t = document.getElementById('share').innerText;
     return { full: document.getElementById('shareRomFull').textContent, brief: document.getElementById('shareRomBrief').textContent, warn: r.classList.contains('warn') || !!r.closest('.warn'),
-      sentences: (t.match(/holds none of your/g) || []).length, lines: document.querySelectorAll('#share .romline').length, shown: r.checkVisibility(), named: (t.match(/Dragon 64 ROMs/g) || []).length,
+      sentences: (t.match(/took out the copies of your/g) || []).length, lines: document.querySelectorAll('#share .romline').length, shown: r.checkVisibility(), named: (t.match(/Dragon 64 ROMs/g) || []).length,
       crc: /\b[0-9a-f]{8}\b/.test(document.getElementById('shareRomFull').textContent) };
   });
   const cartOnly = await romLine();
   const noteNow = () => page.evaluate(() => ({ note: document.getElementById('primaryNote').textContent, why: document.getElementById('primaryWhy').textContent }));
-  check('shortLink: a cartridge alone: "This link holds none of your cartridge. Whoever opens it needs the same cartridge: stand-in.ccc.", one sentence, no .warn, no checksum',
-    cartOnly.full === 'This link holds none of your cartridge. Whoever opens it needs the same cartridge: stand-in.ccc.' && cartOnly.brief === 'Needs the same cartridge to open.'
+  check('shortLink: a cartridge alone: "This browser took out the copies of your cartridge it found. Whoever opens it needs the same cartridge: stand-in.ccc.", one sentence, no .warn, no checksum',
+    cartOnly.full === 'This browser took out the copies of your cartridge it found. Whoever opens it needs the same cartridge: stand-in.ccc.' && cartOnly.brief === 'Needs the same cartridge to open.'
     && cartOnly.sentences === 0 && cartOnly.lines === 1 && !cartOnly.shown /* (the note under Copy names the need) */ && !cartOnly.warn && !cartOnly.crc, JSON.stringify(cartOnly));
   await page.click('#shareBack');
   const ours2 = Buffer.concat(['liza.bin', 'welcome.bin', 'demo.bin', 'chat.bin'].map((f) => fs.readFileSync(path.join(ROOT, 'examples', f))));
@@ -25300,8 +25300,8 @@ async function shortLinkChecks(browser, base, site, check) {
   const bothNote = await noteNow();
   check('shortLink: ROMs and a cartridge: the note under Copy link names both, "Short link, made after your ROMs\' and cartridge\'s code is taken out. Whoever opens it adds their own Dragon 64 ROMs and needs the same cartridge: stand-in.ccc.", and no orange reason',
     bothNote.note === 'Short link, made after your ROMs\' and cartridge\'s code is taken out. Whoever opens it adds their own Dragon 64 ROMs and needs the same cartridge: stand-in.ccc.' && bothNote.why === '', JSON.stringify(bothNote));
-  check('shortLink: ROMs and a cartridge: "This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.", one sentence, no .warn',
-    both.full === 'This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.'
+  check('shortLink: ROMs and a cartridge: "This browser took out the copies of your ROMs and cartridge it found. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.", one sentence, no .warn',
+    both.full === 'This browser took out the copies of your ROMs and cartridge it found. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.'
     && both.brief === 'Needs your Dragon 64 ROMs and the same cartridge to open.' && both.sentences === 0 && both.lines === 1 && !both.shown && both.named === 1 && !both.warn && !both.crc, JSON.stringify(both));
 
   // A moment on the person's own ROMs (stand-ins made from this project's firmware, never real ROMs): the Dragon 64's two
@@ -25365,13 +25365,14 @@ async function shortLinkChecks(browser, base, site, check) {
     await pr.click('#btnShareCopy');
     const madeR = await waitFor(pr, () => !document.getElementById('shortMade').hidden, null, 20000);
     const got = await pr.evaluate(() => ({ url: document.getElementById('shareShort').value, note: document.getElementById('primaryNote').textContent, why: document.getElementById('primaryWhy').textContent,
-      labels: window.__labels, rom: document.getElementById('shareRom').checkVisibility(), named: (document.getElementById('share').innerText.match(/Dragon 64 ROMs/g) || []).length }));
+      labels: window.__labels, rom: document.getElementById('shareRom').checkVisibility(), named: (document.getElementById('share').innerText.match(/Dragon 64 and CoCo 1\/2 ROMs/g) || []).length }));
     const mr = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(got.url || '');
     check('shortLink, own ROMs: the tap shows "Checking for ROM code…" while the (slowed) check runs, then "Making the short link…", and makes the short link',
       madeR && !!mr && got.labels.includes('Checking for ROM code…') && got.labels.indexOf('Making the short link…') >= 0
       && got.labels.indexOf('Checking for ROM code…') < got.labels.lastIndexOf('Making the short link…'), JSON.stringify(got));
-    check('shortLink, own ROMs: the note once made, word for word, and the only sentence naming the Dragon 64 ROMs (the ROM line gives way)',
-      got.note === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs.' && got.why === '' && !got.rom && got.named === 1, JSON.stringify(got));
+    // (the moment holds a copy of the CoCo's ROM too, so the note names both machines' ROMs: Session.shareNeedsNames)
+    check('shortLink, own ROMs: the note once made, word for word, naming both machines whose ROMs it refers to, and the only sentence naming them (the ROM line gives way)',
+      got.note === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 and CoCo 1/2 ROMs.' && got.why === '' && !got.rom && got.named === 1, JSON.stringify(got));
     const posted = env.requests.slice(reqBefore).filter((q) => /\/api\/new$/.test(q.url));
     let sealedOk = false, detail = '';
     if (mr && posted.length === 1) {
@@ -25437,7 +25438,7 @@ async function shortLinkChecks(browser, base, site, check) {
     check('shortLink, interleaved ROM code: the long link is copied, with the exact neutral note, and the Worker gets ZERO requests',
       fell && ilv.note === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.' && ilv.why === '' && !ilv.made
       && ilv.clip === ilv.long && /#z=/.test(ilv.clip) && !ilv.orange && workerHits.length === 0
-      && ilv.rom === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.' /* the long link's view keeps the ROM line */, JSON.stringify(Object.assign({ workerHits }, ilv, { clip: ilv.clip.slice(0, 30), long: ilv.long.slice(0, 30) })));
+      && ilv.rom === 'This browser took out the copies of your ROMs it found. Whoever opens it needs their own Dragon 64 ROMs.' /* the long link's view keeps the ROM line */, JSON.stringify(Object.assign({ workerHits }, ilv, { clip: ilv.clip.slice(0, 30), long: ilv.long.slice(0, 30) })));
     if (shotDir) await pi.screenshot({ path: path.join(shotDir, 'short-link-rom-mixed.png'), fullPage: true });
     await closeCtx(ci);
 
@@ -25463,6 +25464,38 @@ async function shortLinkChecks(browser, base, site, check) {
       asked && madeP && !!pid && env.BUCKET.objects.has(`${pid}.bin`) && !env.BUCKET.objects.has(`${pid}.png`) && picNote === 'Without a preview picture.',
       JSON.stringify({ asked, pid, png: !!pid && env.BUCKET.objects.has(`${pid}.png`), picNote }));
     await closeCtx(cp);
+
+    // a moment on the built-in firmware (no ROMs in the machine) that turns out to need an image: 2K of the stored CoCo
+    // ROM loaded into RAM, as a program would. Before the tap it runs without ROMs, so no note; the tap checks it anyway
+    // (Session.shortLinkFile, every moment), the code becomes a reference, and the note then names whose ROMs it needs
+    // (the CoCo's, not the Dragon 64 on screen) while the ROM line ("Runs without ROMs") gives way
+    const cs = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+    await serve(cs);
+    const ps = await cs.newPage();
+    ps.on('pageerror', (e) => errors.push(e.message));
+    await ps.goto(`${base}?machine=dragon64`);
+    await linkIn(ps);
+    await ps.evaluate(async (c) => { const s = window.emu.session; for (const [k, v] of Object.entries(c)) s.roms.put('coco', k, Uint8Array.from(v), `${k}.rom`); await s.index.settled(); }, coco);
+    await waitFor(ps, () => window.emu.session.welcomeRunning, null, 60000);
+    await ps.evaluate((c) => { window.emu.machine.ram.set(Uint8Array.from(c).subarray(0x100, 0x900), 0x3000); }, coco.extbas);
+    await ps.click('#btnPause');
+    await openShare(ps);
+    const stubPre = await ps.evaluate(() => ({ code: window.emu.session.romCodeIn(), note: document.getElementById('primaryNote').textContent, rom: document.getElementById('shareRomFull').textContent,
+      romShown: document.getElementById('shareRom').checkVisibility() }));
+    await ps.uncheck('#sharePreview');
+    const reqStub = env.requests.length;
+    await ps.click('#btnShareCopy');
+    const madeS = await waitFor(ps, () => !document.getElementById('shortMade').hidden, null, 20000);
+    const stubAfter = await ps.evaluate(() => ({ url: document.getElementById('shareShort').value, note: document.getElementById('primaryNote').textContent,
+      romShown: document.getElementById('shareRom').checkVisibility(), named: (document.getElementById('share').innerText.match(/CoCo 1\/2 ROMs/g) || []).length }));
+    const ms = /#([A-Za-z0-9_-]{22})$/.exec(stubAfter.url || ''), postS = env.requests.slice(reqStub).filter((q) => /\/api\/new$/.test(q.url));
+    let stubClean = false;
+    if (ms && postS.length === 1) { const snap = Emu.state.fromJSON(unseal(postS[0].body, ms[1]).text); stubClean = byteArraysOf(snap).every((a) => leaksIn(a) < 0) && snap.share.refs.some((r) => r.at === 0x3000 && r.len === 0x800); }
+    check('shortLink, built-in firmware holding a copy of a stored CoCo ROM: before the tap "Runs without ROMs" and no note; the tap makes the short link with the copy taken out, and the note names the CoCo 1/2 ROMs, once',
+      stubPre.code === null && stubPre.note === '' && stubPre.romShown && stubPre.rom === 'Runs without ROMs, so it opens for anyone.' && madeS && stubClean
+      && stubAfter.note === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own CoCo 1/2 ROMs.' && !stubAfter.romShown && stubAfter.named === 1,
+      JSON.stringify({ stubPre, stubAfter: Object.assign({}, stubAfter, { url: undefined }), stubClean, posts: postS.length }));
+    await closeCtx(cs);
   }
 
   // A first visit (a fresh profile, nothing stored) opening a link to a moment of ANOTHER model than the page boots: the

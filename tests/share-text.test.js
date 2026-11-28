@@ -1,7 +1,7 @@
 // Run: node tests/share-text.test.js
 //
 // The Share screen's words (js/share-text.js), on real moments from Session.shareFile:
-//  - the ROM line "This link holds none of your ROMs. Whoever opens it needs their own <machine> ROMs." (and its
+//  - the ROM line "This browser took out the copies of your ROMs it found. Whoever opens it needs their own <machine> ROMs." (and its
 //    compact form) is what the screen writes exactly when the moment uses ROMs (or a cartridge's image), and the note
 //    under Copy link is the short link's (shortRomNote: before the tap, once the check passed, and the long link when
 //    ROM code is mixed in; that the line is TRUE is tests/share-roms.test.js's and tests/short-link-roms.test.js's
@@ -36,16 +36,16 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
   const file = await s.shareFile();
   check('ROMs in use: the moment needs them', file.needs.length === p.roms.length, JSON.stringify(file.needs.map((x) => x.label)));
   const mine = romLines('Dragon 64', file.needs);
-  check('ROMs in use: the line is the one exact sentence, naming the machine and not the slots', mine.full === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.'
+  check('ROMs in use: the line is the one exact sentence, naming the machine and not the slots', mine.full === 'This browser took out the copies of your ROMs it found. Whoever opens it needs their own Dragon 64 ROMs.'
     && !/32K|64K/.test(mine.full), mine.full);
   check('...and its compact form, for where space is short', mine.brief === 'Needs your Dragon 64 ROMs to open.' && romLines('CoCo 3', file.needs).brief === 'Needs your CoCo 3 ROMs to open.');
   check('no needs: no line', romLines('Dragon 64', []) === null && romLines('Dragon 64', bareFile.needs) === null);
   // a cartridge, alone and with ROMs, named the way the Library names it (never a checksum), or not named when it is not known
   const cart = [{ crc: 'aaaa', kind: 'cartridge', label: 'the cartridge' }], roms = [{ crc: 'bbbb', kind: 'rom', label: '32K-mode BASIC' }];
-  check('a cartridge alone: its own sentence, with its name', romLines('Dragon 64', cart, 'my copy.ccc').full === 'This link holds none of your cartridge. Whoever opens it needs the same cartridge: my copy.ccc.');
-  check('a cartridge alone, no name known: the sentence ends at "the same cartridge."', romLines('Dragon 64', cart).full === 'This link holds none of your cartridge. Whoever opens it needs the same cartridge.');
-  check('ROMs and a cartridge: the combined sentence, with the name', romLines('Dragon 64', [...roms, ...cart], 'my copy.ccc').full === 'This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: my copy.ccc.');
-  check('ROMs and a cartridge, no name known: "...and the same cartridge."', romLines('Dragon 64', [...roms, ...cart]).full === 'This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
+  check('a cartridge alone: its own sentence, with its name', romLines('Dragon 64', cart, 'my copy.ccc').full === 'This browser took out the copies of your cartridge it found. Whoever opens it needs the same cartridge: my copy.ccc.');
+  check('a cartridge alone, no name known: the sentence ends at "the same cartridge."', romLines('Dragon 64', cart).full === 'This browser took out the copies of your cartridge it found. Whoever opens it needs the same cartridge.');
+  check('ROMs and a cartridge: the combined sentence, with the name', romLines('Dragon 64', [...roms, ...cart], 'my copy.ccc').full === 'This browser took out the copies of your ROMs and cartridge it found. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: my copy.ccc.');
+  check('ROMs and a cartridge, no name known: "...and the same cartridge."', romLines('Dragon 64', [...roms, ...cart]).full === 'This browser took out the copies of your ROMs and cartridge it found. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
   check('the disk ROM counts as a ROM', romLines('Dragon 64', [{ kind: 'dos', label: 'the disk ROM' }]).full === mine.full);
   check('...and compact forms for a cartridge and for both', romLines('Dragon 64', cart).brief === 'Needs the same cartridge to open.' && romLines('Dragon 64', [...roms, ...cart]).brief === 'Needs your Dragon 64 ROMs and the same cartridge to open.');
   // the short link of a moment on ROMs, a cartridge or both (Session.shortLinkFile): the note under Copy link, exact.
@@ -66,10 +66,12 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
     && SHORT_ROM_TEXT.mixed === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.');
   // the copy that claimed more than the check can know never comes back, anywhere a person reads it
   {
-    const OLD = ['none of your ROMs are in it', 'none of your cartridge is in it', 'never their bytes', 'No link holds a byte of your ROMs', 'Checked in this browser'];
+    const OLD = ['This link holds none of your', 'none of your ROMs are in it', 'none of your cartridge is in it', 'never their bytes', 'No link holds a byte of your ROMs', 'Checked in this browser'];
+    // (and the shown ROM line's full forms, exact: romLines above)
     const files = ['js/share-text.js', 'js/ui/share.js', 'js/session.js', 'play/index.html', 'help/index.html', 'faq/index.html', 'docs/using.md', 'README.md', 'CHANGELOG.md'];
     const found = [];
-    for (const f of files) { const t = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\s+/g, ' '); for (const o of OLD) if (t.includes(o)) found.push(`${f}: ${o}`); }
+    // (the CHANGELOG's [Unreleased] section only: a released section is history and keeps its words)
+    for (const f of files) { let t = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); if (f === 'CHANGELOG.md') { const u = t.indexOf('## [Unreleased]'), next = t.slice(u + 5).search(/\n#{2,3} [^#]/); t = t.slice(u, next < 0 ? undefined : u + 5 + next); } t = t.replace(/\s+/g, ' '); for (const o of OLD) if (t.includes(o)) found.push(`${f}: ${o}`); }
     check('the old copy is gone: none of "none of your ROMs are in it", "none of your cartridge is in it", "never their bytes", "No link holds a byte of your ROMs", "Checked in this browser"', found.length === 0, found.join('; '));
     const help = fs.readFileSync(path.join(__dirname, '../help/index.html'), 'utf8').replace(/\s+/g, ' '), faq = fs.readFileSync(path.join(__dirname, '../faq/index.html'), 'utf8').replace(/\s+/g, ' ');
     check('help and FAQ: the softened sentences, exact', help.includes('takes out the copies of their code it finds, leaving references, and whoever opens it adds their own.')

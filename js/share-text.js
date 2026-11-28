@@ -1,8 +1,9 @@
 /*
  * The Share screen's words that need no page (tests/share-text.test.js runs them in Node):
- *  - romLines: the Share screen's one ROM line when the moment uses ROMs, a cartridge's image or both: that the link holds
- *    none of them, and what whoever opens it needs; and its compact form. True by construction:
- *    Session.shareFile takes every byte of them out (tests/share-roms.test.js proves it).
+ *  - romLines: the Share screen's one ROM line when the moment uses ROMs, a cartridge's image or both: what the strip
+ *    took out (Session.shareFile and, for a short link, Session.shortLinkFile take out the copies of them they find, as
+ *    references: tests/share-roms.test.js, tests/short-link-roms.test.js), never that none is left (copies the strip
+ *    can't recognise are not found: js/media/romrefs.js), and what whoever opens it needs; and its compact form.
  *  - shortRomNote, SHORT_ROM_TEXT: the note under Copy link for a moment on the person's own ROMs or a cartridge, whose
  *    short link is checked on the tap (Session.shortLinkFile);
  *  - forumText: "Copy as text", the link with a one-line description as plain text (the link on its own line), BBCode
@@ -16,10 +17,10 @@ export const romLines = (machine, needs, cartridge = null) => {
   const list = needs || [];
   const roms = list.some((x) => x.kind !== 'cartridge'), cart = list.some((x) => x.kind === 'cartridge');
   const same = cartridge ? `the same cartridge: ${cartridge}` : 'the same cartridge';
-  if (roms && cart) return { full: `This link holds none of your ROMs or your cartridge. Whoever opens it needs their own ${machine} ROMs and ${same}.`,
+  if (roms && cart) return { full: `This browser took out the copies of your ROMs and cartridge it found. Whoever opens it needs their own ${machine} ROMs and ${same}.`,
     brief: `Needs your ${machine} ROMs and the same cartridge to open.` };
-  if (cart) return { full: `This link holds none of your cartridge. Whoever opens it needs ${same}.`, brief: 'Needs the same cartridge to open.' };
-  if (roms) return { full: `This link holds none of your ROMs. Whoever opens it needs their own ${machine} ROMs.`, brief: `Needs your ${machine} ROMs to open.` };
+  if (cart) return { full: `This browser took out the copies of your cartridge it found. Whoever opens it needs ${same}.`, brief: 'Needs the same cartridge to open.' };
+  if (roms) return { full: `This browser took out the copies of your ROMs it found. Whoever opens it needs their own ${machine} ROMs.`, brief: `Needs your ${machine} ROMs to open.` };
   return null;
 };
 // The short link of a moment on the person's own ROMs or a cartridge (Session.shortLinkFile): the note under Copy link.

@@ -2188,6 +2188,24 @@ export class Session {
   // Every ROM and cartridge image this browser holds, for the short link's check (shortLinkFile): the ROMs stored for
   // every machine's and cartridge's sockets, and the cartridges in the Library and in the recent list (.rom, .dgn, .ccc
   // up to 128K, as js/media/formats.js takes a cartridge) -> [{ crc, bytes, kind, label }], each image once
+  // Whose images a short link's needs are, in the words its note uses (js/share-text.js shortRomNote) -> { machine:
+  // the machines whose ROMs it needs ("Dragon 64", or "Dragon 64 and CoCo 1/2" when a copy of another machine's ROM
+  // is referred to too; the machine on screen when none is known), cartridge: the cartridge's name (the one plugged
+  // in, else the Library's or recent list's file the copy came from), or null }
+  shareNeedsNames(needs, m = this.shownMachine) {
+    const name = (p) => p.name.replace(/^Tandy /, ''), owners = romOwners();
+    const own = new Set(m.profile.roms.filter((r) => m.roms[r.id]).map((r) => crc32(m.roms[r.id])));
+    const machines = [];
+    for (const x of needs || []) {
+      if (x.kind === 'cartridge') continue;
+      const id = own.has(x.crc) ? m.id : this.roms.usedBy(x.crc)[0];
+      const n = id && owners[id] ? name(owners[id]) : name(m.profile);
+      if (!machines.includes(n)) machines.push(n);
+    }
+    const cartNeed = (needs || []).find((x) => x.kind === 'cartridge');
+    const cartridge = this.cartridgeName(m) || (cartNeed && cartNeed.label !== 'the cartridge' ? cartNeed.label : null);
+    return { machine: machines.length ? machines.join(' and ') : name(m.profile), cartridge };
+  }
   async shareImages() {
     const out = new Map(), owners = romOwners();
     for (const sk of this.roms.sockets()) {

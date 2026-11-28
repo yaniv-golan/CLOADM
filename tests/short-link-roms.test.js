@@ -182,6 +182,23 @@ async function opened(store, url) {
         && o.snap.share.refs.some((x) => x.crc === Emu.crc32(image) && x.at === 0x3000 && x.len === 0x800) && r.needs.some((x) => x.crc === Emu.crc32(image)),
         JSON.stringify({ code: s.romCodeIn(), needs: r.needs.map((x) => x.label) }));
     }
+    // whose they are, in the note's words: the machine whose ROM was copied, the cartridge's file
+    {
+      const s1 = await stubWith(async (x) => { for (const [k, v] of Object.entries(coco)) x.roms.put('coco', k, v, `${k}.rom`); });
+      s1.shownMachine.ram.set(coco.extbas.subarray(0x100, 0x900), 0x3000);
+      const r1 = await s1.shortLink(keeping(), { preview: false }), w1 = s1.shareNeedsNames(r1.needs);
+      const s2 = await stubWith(async (x) => { await x.media.write('library/game.ccc', pak); });
+      s2.shownMachine.ram.set(pak.subarray(0x100, 0x900), 0x3000);
+      const r2 = await s2.shortLink(keeping(), { preview: false }), w2 = s2.shareNeedsNames(r2.needs);
+      const s3 = session(); s3.shownMachine.ram.set(roms.basic64, 0x8000); s3.shownMachine.ram.set(coco.extbas.subarray(0x200, 0x600), 0x3000);
+      const r3 = await s3.shortLink(keeping(), { preview: false }), w3 = s3.shareNeedsNames(r3.needs);
+      const { shortRomNote } = await import('../js/share-text.js');
+      check('a built-in-firmware moment that needs another machine\'s ROM names that machine, not the one on screen: "…adds their own CoCo 1/2 ROMs."',
+        w1.machine === 'CoCo 1/2' && shortRomNote(w1.machine, r1.needs, w1.cartridge, true) === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own CoCo 1/2 ROMs.', JSON.stringify(w1));
+      check('...one that needs a Library cartridge names its file: "…needs the same cartridge: game.ccc."',
+        w2.cartridge === 'game.ccc' && shortRomNote(w2.machine, r2.needs, w2.cartridge, true) === 'Short link. This browser took out the copies of your cartridge it found; whoever opens it needs the same cartridge: game.ccc.', JSON.stringify(w2));
+      check('...and a Dragon 64 moment holding a CoCo ROM copy too names both: "Dragon 64 and CoCo 1/2"', w3.machine === 'Dragon 64 and CoCo 1/2', JSON.stringify(w3));
+    }
     // (the control) nothing of any image in it: the moment needs nothing
     const s = await stubWith(async (x) => { for (const [k, v] of Object.entries(coco)) x.roms.put('coco', k, v, `${k}.rom`); });
     const r = await s.shortLink(keeping(), { preview: false });

@@ -31,7 +31,7 @@
  * A short landscape screen (a phone on its side, at most 420px tall) has its own layout (play/index.html): the picture
  * on the left, the right column scrolling on its own, the ROM line in one line (its full sentence the line's title and
  * what assistive technology reads).
- * Launch-prep additions: with ROMs in use, the ROM line is one sentence, "This link holds none of your ROMs. Whoever
+ * Launch-prep additions: with ROMs in use, the ROM line is one sentence, "This browser took out the copies of your ROMs it found. Whoever
  * opens it needs their own <machine> ROMs." (js/share-text.js romLines; its compact form, "Needs your <machine> ROMs to
  * open.", is the short-landscape layout's one line), the caption reads "This moment · <machine>", and the note under
  * Copy link says that the short link holds none of it (js/share-text.js shortRomNote). "Save GIF" (the machine's own frames at true pixels scaled 2x, no CRT look, GIF_SECONDS long,
@@ -475,7 +475,11 @@ export function setupShare(page, { linkStore }) {
       && (code === 'roms' || code === 'cartridge' || !!(short && short.checked && short.needs && short.needs.length));
     const mixed = fallbackWhy === SHORT_ROM_TEXT.mixed;
     if (romMoment && mixed) $('primaryNote').textContent = SHORT_ROM_TEXT.mixed;
-    else if (romMoment && mode === 'short' && !fallbackWhy) $('primaryNote').textContent = shortRomNote(captured.machine, short && short.checked ? short.needs : captured.file.needs, session.cartridgeName(), !!(short && short.checked)) || '';
+    else if (romMoment && mode === 'short' && !fallbackWhy) {
+      // (named by whose images they are: a copy of another machine's ROM names that machine too)
+      const needs = short && short.checked ? short.needs : captured.file.needs, who = session.shareNeedsNames(needs);
+      $('primaryNote').textContent = shortRomNote(who.machine, needs, who.cartridge, !!(short && short.checked)) || '';
+    }
     // the need said once: while the note names it, the ROM line (which says it too) gives way; it stays where no note
     // names the need (the long link, its fallbacks)
     if (romMoment && /^Short link[.,] /.test($('primaryNote').textContent)) $('shareRom').hidden = true;
