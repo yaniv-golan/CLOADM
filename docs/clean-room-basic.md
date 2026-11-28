@@ -394,7 +394,12 @@ These are hard rules for everyone who works on this ROM.
 * **The printer's speed** [BB bb14 time-printer]: 300 bytes through `PRINT #-2` (ten lines of 29 letters and a
   carriage return) take 6 fields on the original, 4 on ours, the empty loop 1 on both: a byte about 120 cycles
   slower there. `PRTOUT` now waits 122 cycles after each byte (`LDB #24`, `DECB`, `BNE`): 6 fields, and bb13a
-  `stmt-printer` is identical. 5 bytes (above `$A000`): 16,282, 76 free.
+  `stmt-printer` is identical. 5 bytes (above `$A000`): 16,282, 76 free. `LLIST 1-9` (nine lines of 28 bytes and
+  a carriage return, 261 bytes) and the `PRINT TIMER` typed after it count 82 fields there, 80 here with that wait
+  alone: `LSTLIN` waits 4,750 cycles more at the end of each line on the printer (`DEVNUM` negative there; the tape
+  ends at `LSDLY` before it, the screen not at all), 82 fields. 11 bytes below `$A000`, and `LINE` (its statement
+  entry, through the token table only) goes back to `io.inc` above it: 16,293, 65 free. `time-printer` is
+  identical on ours.
 * **Running it:** `m.setRoms({ basic: rom, basic64: null })` on a `dragon64` machine (Node), or
   `node tools/build-basic.js --out /tmp/d64_1.rom` then `node cli/cloadm.js --roms /tmp/d64_1.rom --type 'PRINT 2+2\n' --screen`.
 

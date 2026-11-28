@@ -269,7 +269,12 @@ LL3     LDA     <DEVNUM         ; (to the tape, CSAVE ,A: every line ends with i
         JSR     DELAYX
 LL3A    JSR     CRLF
 LL4     PULS    X,PC
-LL3B    JSR     COLMN           ; (the printer's column on the printer: LLIST)
+LL3B    TST     <DEVNUM         ; on the printer (LLIST): a wait of 4,750 cycles after each line, so that a listing
+        BPL     LL3C            ; on the printer is no faster than the original's [BB bb14 time-printer: LLIST 1-9
+        LDX     #593            ; and the PRINT TIMER typed after it count 82 fields there, 80 here with PRTOUT's
+LL3D    LEAX    -1,X            ; wait alone]
+        BNE     LL3D
+LL3C    JSR     COLMN           ; (the printer's column on the printer: LLIST)
         BEQ     LL4
         BRA     LL3A
 * LSTCH: A to the screen, unless 249 characters of the line are out already. Keeps X, U.

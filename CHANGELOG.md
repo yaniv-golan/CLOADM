@@ -263,7 +263,9 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
   Printing a number of one digit is no longer faster than on the original (bb14): `PRINT` waits a little after it,
   and bb13b `cas-echo-5` now matches the original. 11 bytes (16,277; 81 bytes free).
   The printer takes each byte as long as on the original (bb14): `PRINT #-2` of 300 bytes counts the original's 6
-  fields, and bb13a's `TIMER` after a `PRINT #-2` its 1. 5 bytes (16,282; 76 bytes free).
+  fields, and bb13a's `TIMER` after a `PRINT #-2` its 1. 5 bytes (16,282; 76 bytes free). `LLIST` takes as long
+  as on the original too, a little longer at the end of each line (bb14 time-printer is identical): 11 bytes
+  (16,293; 65 bytes free).
   `PRINT USING` with a format of 128 characters or more prints its field where the original's does (bb14): ours read
   such a format before its start from the 128th character on, putting the digit in the wrong place and then giving
   `?FC ERROR`. No bytes added.

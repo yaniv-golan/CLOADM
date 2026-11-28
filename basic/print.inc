@@ -106,9 +106,3 @@ PRTN1   LDA     ,X+
         BNE     PRTN1
 PRTN2   RTS
 
-* LINE: LINE INPUT when INPUT follows, otherwise the graphics LINE (line.inc) (io.inc's;
-* here so that a routine starts at $A000: docs/clean-room-basic.md section 3)
-LINE    CMPA    #T_INPUT
-        LBNE    GLINE
-        JSR     <ZCHRGET
-        JMP     LNINP
