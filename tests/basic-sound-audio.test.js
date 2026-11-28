@@ -24,6 +24,16 @@ const { check, tally, FIELD, SNDH, SNDL, SNDU, boot, typeAll, last, wav, st, sou
   }
 }
 
+// Deadlines are differences modulo 65536. Cross both the sign change and the 16-bit wrap.
+{
+  const b = boot();
+  for (const start of [32764, 65532]) {
+    typeAll(b, [`TIMER=${start}:SOUND 200,3:PRINT TIMER`]);
+    const fields = (Number(last(b)) - start + 65536) % 65536;
+    check('SOUND across TIMER ' + start, fields >= 12 && fields <= 13, fields);
+  }
+}
+
 // ---- AUDIO, the sound switch, BREAK ----
 {
   const b = boot();
@@ -68,7 +78,7 @@ const { check, tally, FIELD, SNDH, SNDL, SNDU, boot, typeAll, last, wav, st, sou
 
 // ---- mutants of SOUND (built from edited source): the check above must catch a period 4 cycles long and a sound a
 // unit long, each turning at least one SOUND check red ----
-for (const [name, from, to] of [['a period 4 cycles long', 'ADDD    #SNDP0', 'ADDD    #SNDP0+4'], ['a sound a unit long', 'LDA     #SNDU', 'LDA     #SNDU+1']]) {
+for (const [name, from, to] of [['a period 4 cycles long', 'BRN     SDLOW', 'TST     1,S'], ['a sound a unit long', 'LDA     #SNDU', 'LDA     #SNDU+1']]) {
   let used = false;
   const mrom = buildBasic({ edit: (f, text) => { if (f !== 'sound.inc') return text; if (!text.includes(from)) throw new Error(`mutant ${name}: no ${from}`); used = true; return text.replace(from, to); } }).rom;
   const mb = new Basic(mrom);

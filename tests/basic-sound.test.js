@@ -6,8 +6,7 @@
 // DAC is heard, with its CPU cycle) and checked against what the document specifies, computed here from its formulas
 // and the ROM's equates (the constants fitted to the black-box measures, section 7), not from the 6809 code: every
 // note's period to the cycle (the note table rounded on its octave's grid) and within a step of that grid of equal
-// temperament, lengths in fields (PLAYW / (L x T), dots, at most 255) and TIMER counting through them, a note of 0
-// fields still three periods, the levels 31 - V and 31 + V and the default's, where the next sound starts from (the
+// temperament, lengths in fields (ceil(PLAYW / (L x T)), dots, at most 255) and TIMER counting through them, sub-field requests through the next field, the levels 31 - V and 31 + V and the default's, where the next sound starts from (the
 // DAC left where the last one ended, sound off), =var; and X var$; (nested). SOUND, AUDIO and the errors are in
 // tests/basic-sound-audio.test.js, JOYSTK in tests/basic-sound-joystk.test.js; the shared code is
 // tests/basic/basic-sound-lib.js.
@@ -30,7 +29,7 @@ const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SND
   check('SNDP0 and SNDPK give SOUND\'s measured periods', sp.every(([a, b]) => a === b), JSON.stringify(sp));
   const sl = [1, 2, 5, 10, 20].map((d) => snd('snd-sound', `d${d}`)[0].length / FIELD - d * SNDU);
   check('SNDU: each measured SOUND length between d x SNDU - 1 and d x SNDU fields', sl.every((x) => x > -1 && x <= 0), sl.map((x) => x.toFixed(2)).join(' '));
-  const pl = [1, 2, 4, 8, 16, 32].map((L) => snd('snd-play-length', `l${L}`)[0].length / FIELD - Math.floor(PLAYW / (2 * L)));
+  const pl = [1, 2, 4, 8, 16, 32].map((L) => snd('snd-play-length', `l${L}`)[0].length / FIELD - Math.ceil(PLAYW / (2 * L)));
   check('PLAYW: each measured L1-L32 length at T2 between n - 1 and n fields', pl.every((x) => x > -1 && x <= 0.1), pl.map((x) => x.toFixed(2)).join(' '));
   const v = snd('snd-play-volume', 'v20')[0], d = snd('snd-play-length', 'l4')[0];
   check('VMID and PVDEF give the measured levels (V20, the default)', v.low === VMID - 20 && v.high === VMID + 20 && d.low === ((EQ('VMID') + 2 - PVDEF) & 0xFC) >> 2 && d.high === ((EQ('VMID') + 2 + PVDEF) & 0xFC) >> 2);
@@ -73,12 +72,12 @@ const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SND
 }
 
 // ---- lengths in fields: L, T, dots, pauses ----
-// A note of 1/L at tempo T with d dots lasts c = PLAYW / (L x T) fields rounded down, each dot adding half the last
+// A note of 1/L at tempo T with d dots lasts c = PLAYW / (L x T) fields rounded up, each dot adding half the last
 // part, at most 255; it stops at the end of the period in which the c-th field since its start begins, so it lasts
 // from c - 1 fields to c fields and a period
 {
   const b = boot();
-  const fields = (L, T, d = 0) => { let q = Math.floor(PLAYW / (L * T)), c = q; for (let i = 0; i < d; i++) { q >>= 1; c += q; } return Math.min(c, 255); };
+  const fields = (L, T, d = 0) => { let q = Math.ceil(PLAYW / (L * T)), c = q; for (let i = 0; i < d; i++) { q >>= 1; c += q; } return Math.min(c, 255); };
   const near = (t, c) => t && t.length > (c - 1) * FIELD - 2 * t.period && t.length < c * FIELD + 2 * t.period;
   const cases = [['A', 4, 2, 0], ['L1A', 1, 2, 0], ['L2A', 2, 2, 0], ['L8A', 8, 2, 0], ['L64A', 64, 2, 0], ['T1L4A', 4, 1, 0], ['T5L4A', 4, 5, 0],
     ['T2L4.A', 4, 2, 1], ['T2L4..A', 4, 2, 2], ['L13T3A', 13, 3, 0], ['T1L1A', 1, 1, 0], ['T1L1.A', 1, 1, 1]];
@@ -86,12 +85,21 @@ const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SND
     const m = wav(b, `PLAY "${s}"`), t = m.tones[0], c = fields(L, T, d);
     check(`PLAY "${s}": one tone of ${c} fields`, m.tones.length === 1 && near(t, c), t ? `${(t.length / FIELD).toFixed(2)} fields (period ${t.period})` : 'no tone');
   }
-  // a note of 0 fields: three periods, every one exact, four writes each (the middle, the high, the middle, the low
-  // [BB bb10 snd-play-dac: four writes a period]). On a fresh machine, so that the typing before it does not move a
-  // field interrupt into the three periods (which lengthens the one it falls in by the handler's cycles)
-  let m = wav(boot(), 'PLAY "T255L4A"');
-  check('PLAY "T255L4A": 0 fields, three periods, each exact, 12 writes', m.tones.length === 1 && m.tones[0].period === period(33) && m.events.filter((e) => e.dac && e.on).length === 12,
-    `${m.tones[0] && m.tones[0].period}, ${m.events.filter((e) => e.dac && e.on).length} writes`);
+  // A sub-field request waits for the next field boundary. At the same pitch, different
+  // starting phases give different numbers of complete four-write periods.
+  const shortCounts = [];
+  let m;
+  for (const prefix of ['', 'X=1:', 'X=1+2:', 'X=SQR(3):']) {
+    m = wav(b, prefix + 'PLAY "T255L4A"');
+    const writes = m.events.filter((e) => e.dac && e.on);
+    const wave = [VMID, 46, VMID, 17];
+    shortCounts.push(writes.length);
+    check('sub-field PLAY ' + prefix + 'one field at the default A pitch',
+      m.tones.length === 1 && near(m.tones[0], 1) && writes.length >= 4 && writes.length % 4 === 0 &&
+      writes.every((e, i) => e.v === wave[i % 4]) && (writes.length === 4 || m.tones[0].period === period(33)),
+      writes.length + ' writes');
+  }
+  check('the field phase changes the length of a sub-field note', new Set(shortCounts).size > 1, shortCounts.join(', '));
   // a dot after a note or a pause: ?FC ERROR, after the note has played
   for (const [s, k] of [['L4A.', 1], ['L4.A.', 1], ['AP8.C', 1]]) {
     m = wav(b, `PLAY "${s}"`);
