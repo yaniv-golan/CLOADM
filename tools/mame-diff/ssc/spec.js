@@ -46,9 +46,9 @@ module.exports = {
   // `ssc` option in js/machines/profiles.js). Measured with MAME 0.264: coco, coco2b and coco3 match, and so
   // does dragon64 (MAME lists the `ssc` slot on the Dragon drivers too, and ours matched its run to HALT);
   // mx1600, lzcolor64, cd6809 and coco3p are listed so they can be run, but have not been (offer nothing for them
-  // until they have). The other Dragon-family profiles (dragon32, dragon200, dragon200e, tanodr64, dgnalpha and
-  // d64plus) are not listed here at all.
-  profiles: ['coco', 'coco2b', 'coco3', 'dragon64', 'mx1600', 'lzcolor64', 'cd6809', 'coco3p'],
+  // until they have). dragon200e, d64plus and dgnalpha are listed and run here; dragon32, dragon200 and tanodr64
+  // are not (their MAME drivers list the slot, but this project has not run them).
+  profiles: ['coco', 'coco2b', 'coco3', 'dragon64', 'mx1600', 'lzcolor64', 'cd6809', 'coco3p', 'dragon200e', 'd64plus', 'dgnalpha'],
   trace(profileId, caseId = 'masked') {
     if (!this.profiles.includes(profileId)) throw new Error(`the Speech/Sound Pak comparison does not cover ${profileId}`);
     if (caseId !== 'masked' && caseId !== 'int3') throw new Error(`unknown SSC case: ${caseId}`);
