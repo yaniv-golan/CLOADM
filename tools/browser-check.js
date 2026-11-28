@@ -788,7 +788,142 @@ async function romInputChecks(browser, base, check) {
   // the redirect answered the page's fetch (it was not a missing file at the server that refused it)
   check('?rom= that redirects: refused, saying so, the redirect not followed', movedAsked === 1 && /redirect/i.test(await page.textContent('#toast')) && archive.length === 0,
     `${movedAsked} ${await page.textContent('#toast')} ${archive.join(' ')}`);
+  // a ZIP of programs through every door a drop or Open… is (the Add ROMs screen keeps its own reading; romUi):
+  // the program runs, and no "No ROMs could be used" is said for what loaded. LIZA is ours (examples/liza.bin);
+  // the ZIPs are built here with the same zip() the ROM cases above use — no real ROM anywhere. The complaint,
+  // if the drop refused the ZIP, is a toast, and a toast is replaced by the next one, so it is watched for over
+  // the whole load (an in-page poll of the toast's text, live until LIZA is up).
+  {
+    const liza = fs.readFileSync(path.join(ROOT, 'examples/liza.bin'));
+    const gameZip = () => zip([['liza.bin', liza, 0]]);
+    const watchComplaint = () => page.evaluate(() => {
+      window.__zipComplaint = false;
+      const look = () => { const t = document.getElementById('toast'); if (t && !t.hidden && /No ROMs could be used/.test(t.textContent)) window.__zipComplaint = true; };
+      const iv = setInterval(look, 100); setTimeout(() => clearInterval(iv), 20000);
+      return true;
+    });
+    const complained = () => page.evaluate(() => !!window.__zipComplaint);
+    // a Dragon with no stored ROMs: the stub, and no family-mismatch offer for a Dragon program
+    await page.evaluate(() => window.emu.session.switchMachine('dragon32'));
+    await waitFor(page, () => window.emu.machine.id === 'dragon32');
+    await emuFrames(page, 2);
+    await watchComplaint();
+    await page.setInputFiles('#fileProgram', { name: 'game.zip', mimeType: 'application/zip', buffer: gameZip() });
+    check('Open…: a ZIP of one program loads it (LIZA runs)', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
+    check('Open…: a ZIP of one program is never said to be a drop of no ROMs', !(await complained()), await page.textContent('#toast'));
+    await watchComplaint();
+    await dropFiles(page, [['game.zip', gameZip()]]);
+    check('drop: a ZIP of one program loads it (LIZA runs)', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
+    check('drop: a ZIP of one program is never said to be a drop of no ROMs', !(await complained()), await page.textContent('#toast'));
+    // a ZIP of a program AND a ROM image (a usual ROM name over seeded bytes — Session.isRom's own bar): the ROM
+    // replaces the socket it fits (the group's first drop put D1 in dragon64's basic socket), the program runs.
+    // First back to the stub's menu, so LIZA being up afterwards is THIS drop's doing, not the last one's.
+    const DZIP = fake(16384, 99), DZIP_CRC = require('../tests/load')().crc32(new Uint8Array(DZIP));
+    await page.evaluate(() => window.emu.session.runWithoutRoms({ menu: true }));
+    await waitFor(page, () => !window.emu.session.screenText().join('').includes('I AM LIZA'));
+    await watchComplaint();
+    await dropFiles(page, [['mix.zip', zip([['liza.bin', liza, 0], ['d64_1.rom', DZIP, 0]])]]);
+    check('drop: a ZIP of a program and a ROM image takes the ROM (the socket now holds it)',
+      // the CRC goes in as the wait's argument: an evaluate carries no closure from this file
+      await waitFor(page, (crc) => window.emu.session.machineRoms('dragon64').sockets.find((s) => s.id === 'basic').crc === crc, DZIP_CRC),
+      await romStatus(page, 'dragon64'));
+    check('drop: a ZIP of a program and a ROM image runs the program too',
+      await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')), await page.textContent('#toast'));
+    check('drop: a ZIP of a program and a ROM image is never said to be a drop of no ROMs', !(await complained()), await page.textContent('#toast'));
+    // a ZIP of a program and an UNRECOGNISED .rom (seeded bytes under a plausible name: synthetic only, no known
+    // CRC, no usual file name): the program runs, the .rom is reported "Not ROMs" as before, and it never reaches
+    // the cartridge slot — the loader's cart case would plug it in as a Program Pak (js/session.js load()), and
+    // that method's own guard catches only what Session.isRom recognises, which this image is not.
+    await page.evaluate(() => window.emu.session.runWithoutRoms({ menu: true }));
+    await waitFor(page, () => !window.emu.session.screenText().join('').includes('I AM LIZA'));
+    // the No-ROMs report is a toast this drop's own load replaces within its 4 s (feedback.show(): a new toast
+    // replaces the one up), so it cannot be polled after the fact: a MutationObserver on the toast box records
+    // the report the moment it is shown (the same pattern as the speech-ROM counter at the Pak cases above).
+    // The check below waits on the observer's output, so a watcher that never ran fails it; the program load
+    // it must not disturb is itself asserted by the 'runs the program' check on the screen.
+    await page.evaluate(() => {
+      window.__junkZipReport = null;
+      const el = document.getElementById('toast');
+      new MutationObserver(() => {
+        if (/No ROMs could be used\.[^]*Not ROMs: junk\.zip: Dragon 64 BASIC\.rom/.test(el.textContent)) {
+          window.__junkZipReport = document.getElementById('toastText').textContent + ' | ' + document.getElementById('toastDetails').textContent;
+        }
+      }).observe(el, { attributes: true, childList: true, subtree: true, characterData: true });
+      return true;
+    });
+    const cartBefore = await page.evaluate(() => window.emu.machine.cartPort && window.emu.machine.cartPort.name);
+    await dropFiles(page, [['junk.zip', zip([['liza.bin', liza, 0], ['Dragon 64 BASIC.rom', fake(16384, 0x35), 0]])]]);
+    check('drop: a ZIP of a program and an unrecognised .rom runs the program',
+      await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')), await page.textContent('#toast'));
+    const cartAfter = await page.evaluate(() => window.emu.machine.cartPort && window.emu.machine.cartPort.name);
+    check('drop: a ZIP of a program and an unrecognised .rom never fills the cartridge slot',
+      !cartAfter && !cartBefore, `before ${cartBefore}, after ${cartAfter}`);
+    check('drop: the unrecognised .rom is reported "Not ROMs", not claimed as a ROM',
+      await waitFor(page, () => window.__junkZipReport !== null, null, 15000),
+      await page.evaluate(() => window.__junkZipReport));
+    // the same .rom OPEN ON ITS OWN is a cartridge, as the CHANGELOG and using.md say: loose it goes to the
+    // loader, whose cart case plugs it in as a Program Pak. The page-level truth of that sentence, driven
+    // through the same drop path (a loose file is a drop of one file with no archive around it).
+    await page.evaluate(() => window.emu.session.runWithoutRoms({ menu: true }));
+    await waitFor(page, () => !window.emu.session.screenText().join('').includes('I AM LIZA'));
+    await dropFiles(page, [['Dragon 64 BASIC.rom', fake(16384, 0x35)]]);
+    const looseCart = await waitFor(page, () => window.emu.machine.cartPort && window.emu.machine.cartPort.name === 'Program Pak', null, 10000);
+    check('the same .rom opened on its own plugs in as a Program Pak (the bullet\'s "open it on its own")',
+      looseCart && await page.evaluate(() => window.emu.machine.cartPort.name) === 'Program Pak',
+      await page.evaluate(() => window.emu.machine.cartPort && window.emu.machine.cartPort.name));
+  }
   check('ROM input: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx);
+}
+
+// Open… on a phone (reported on 0.4.1 from an iPhone held upright): a ROM image chosen with Open… goes to Your
+// ROMs, as a drop on the screen sends it, and never into the cartridge slot. Before, the BASIC ROM went in as a
+// Program Pak and the Library then added it as the machine's BASIC too, so BASIC started with itself plugged in
+// ("No OK after 5 seconds"). A program picked with it still loads, and a plain cartridge still goes in.
+// Synthetic images only (fake(): seeded bytes under the usual file name).
+async function phoneOpenRomChecks(browser, base, check) {
+  const { devices } = require('playwright');
+  const ctx = await browser.newContext({ ...devices['iPhone 15'], serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?machine=dragon64`); await started(page);
+  const open = async (files) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#btnLoad')]);
+    await chooser.setFiles(files);
+  };
+  const state = () => page.evaluate(() => ({ cart: window.emu.machine.cartPort && window.emu.machine.cartPort.name, chip: document.querySelector('#chipCart .cs').textContent,
+    basic: window.emu.session.machineRoms('dragon64').sockets.find((x) => x.id === 'basic').crc, hasRom: window.emu.machine.hasRom, toast: document.getElementById('toast').textContent }));
+  const D1 = fake(16384, 11), demo = fs.readFileSync(path.join(ROOT, 'examples/demo.bin'));
+  await open([{ name: 'd64_1.rom', mimeType: 'application/octet-stream', buffer: D1 }, { name: 'demo.bin', mimeType: 'application/octet-stream', buffer: demo }]);
+  const added = await waitFor(page, () => window.emu.machine.hasRom && /demo\.bin loaded/.test(document.getElementById('toast').textContent), null, 10000);
+  const s1 = await state();
+  check('phone Open… (iPhone, upright): a ROM image goes to Your ROMs, the BASIC socket holds it and the machine runs with it',
+    added && s1.hasRom && s1.basic === require('../tests/load')().crc32(new Uint8Array(D1)), JSON.stringify(s1));
+  check('phone Open…: nothing goes into the cartridge slot (the chip says Empty, not "Program Pak")', s1.cart === null && s1.chip === 'Empty', JSON.stringify(s1));
+  check('phone Open…: a program picked with the ROM still loads after it', /demo\.bin loaded/.test(s1.toast), s1.toast);
+  // a cartridge that is not a ROM image still goes in through Open…
+  await open({ name: 'game.rom', mimeType: 'application/octet-stream', buffer: fake(8192, 12) });
+  const inserted = await waitFor(page, () => !!window.emu.machine.cartPort, null, 10000);
+  const s2 = await state();
+  check('phone Open…: a cartridge image still goes into the slot as a Program Pak', inserted && s2.cart === 'Program Pak' && /Program P/.test(s2.chip), JSON.stringify(s2));
+  // a ZIP of programs through the phone's Open… (the only way in there): the program runs, nothing is refused
+  // (the complaint, if it were said, is a toast: watched for over the whole load, as the romInput group does)
+  {
+    const liza = fs.readFileSync(path.join(ROOT, 'examples/liza.bin'));
+    await page.evaluate(() => window.emu.session.runWithoutRoms({ menu: true }));
+    await page.evaluate(() => {
+      window.__zipComplaint = false;
+      const look = () => { const t = document.getElementById('toast'); if (t && !t.hidden && /No ROMs could be used/.test(t.textContent)) window.__zipComplaint = true; };
+      const iv = setInterval(look, 100); setTimeout(() => clearInterval(iv), 20000);
+    });
+    await open({ name: 'game.zip', mimeType: 'application/zip', buffer: zip([['liza.bin', liza, 0]]) });
+    check('phone Open…: a ZIP of one program loads it (LIZA runs)',
+      await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'), null, 15000));
+    check('phone Open…: a ZIP of one program is never said to be a drop of no ROMs',
+      await page.evaluate(() => !window.__zipComplaint), await page.textContent('#toast'));
+  }
+  check('phone Open…: no page errors', !errors.length, errors.join('; '));
   await closeCtx(ctx);
 }
 
@@ -2016,7 +2151,7 @@ async function typingChecks(browser, base, check) {
 }
 
 // The printer: bytes the machine prints appear in the Machine tab's Printer box, "Save
-// printout" downloads them as received, and Clear empties it. The Dragon's parallel port, driven by writing its
+// printout" downloads them as text (a .txt, CR LF line ends), and Clear empties it. The Dragon's parallel port, driven by writing its
 // PIAs (the stub firmware does not print): one byte per strobe pulse, a DAC tone inside the last pulse and after it
 // printing nothing, and BUSY (PIA1 PB0) low, the printer ready (tests/dragon-printer.test.js); the serial printers are
 // checked against MAME (run.js --printer).
@@ -2044,8 +2179,8 @@ async function printerChecks(browser, base, check) {
     && /Parallel printer port/.test(await page.textContent('#printerKind')));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnPrintSave')]);
   const bytes = fs.readFileSync(await dl.path());
-  check('printer: "Save printout" downloads the bytes as received', dl.suggestedFilename() === 'dragon64-printout.prn'
-    && bytes.toString('latin1') === 'HELLO PRINTER\r', `${dl.suggestedFilename()}, ${JSON.stringify(bytes.toString('latin1'))}`);
+  check('printer: "Save printout" downloads the text, CR LF line ends', dl.suggestedFilename() === 'dragon64-printout.txt'
+    && bytes.toString('latin1') === 'HELLO PRINTER\r\n', `${dl.suggestedFilename()}, ${JSON.stringify(bytes.toString('latin1'))}`);
   await page.click('#btnPrintClear');
   check('printer: Clear empties it', await page.textContent('#printout') === '' && await page.isDisabled('#btnPrintSave'));
   await pickMachine(page, 'coco');
@@ -2054,13 +2189,13 @@ async function printerChecks(browser, base, check) {
   await waitFor(page, () => window.emu.session.welcomeRunning);
   await stubPrompt(page);
   await openTab(page, 'Machine');
-  check('printer: the CoCo shows its serial printer', /Serial printer on the RS-232 port, 600 baud/.test(await page.textContent('#printerKind')));
+  check('printer: the CoCo shows its serial printer', await page.textContent('#printerKind') === 'Serial printer, 600 baud');
   // the serial port: plug in the terminal at 9600 baud, type a line (it goes to the machine), and what the machine
   // sends (frames driven onto its TXD here) shows in the terminal
   await page.selectOption('#selSerial', 'terminal');
   await page.selectOption('#selBaud', '9600');
   check('serial: the terminal is plugged in at 9600 baud', await page.evaluate(() => JSON.stringify(window.emu.session.serial.device)) === JSON.stringify({ chip: 'bit-banger', kind: 'terminal', baud: 9600, kinds: ['printer', 'terminal', 'loopback'] })
-    && await page.isVisible('#terminal') && /unplugged/.test(await page.textContent('#printerKind')));
+    && await page.isVisible('#terminal') && await page.textContent('#printerKind') === 'Not plugged in · choose Printer under Serial port');
   // a second subscriber beside the terminal panel (session.serial), kept across the machine switch below
   await page.evaluate(() => {
     window.serialSeen = { tx: [], rx: [] };
@@ -2162,6 +2297,329 @@ async function printerChecks(browser, base, check) {
   check('printer: the BASIC session\'s printout is there when it comes back on screen', (await page.textContent('#printout')).endsWith('Z'));
   check('printer: no page errors', !errors.length, errors.join('; '));
   await closePage(page);
+}
+
+// The Printer box (js/ui/printer-panel.js) on a desktop (1440x900) and a phone, upright (393x659) and sideways
+// (844x390), printed to by tools/printer-program.js on the built-in firmware (no ROMs): the Dragon's parallel printer
+// ($FF, a title, a TAB, a long line, then a line about every tenth of a second) and the CoCo's 600-baud serial printer.
+// Scrolled up, the view stays put while it prints; at the end (within a line) it follows; it shows the end when it
+// opens. The count is lines of text ("nothing yet", Save and Clear disabled, for a NUL or a $FF alone); Save writes the
+// text as shown (CR LF, no $FF or NUL); the switch confirmation names the printout; the first print of each machine
+// toasts "Printed to the printer" once, its Show opening Settings → Machine at the box; the copy; the box's role, tab
+// stop and name; only new text is appended, and nothing while the box is hidden. The expected text and line counts are
+// worked out here from the printed bytes by the rules, not by js/printout.js.
+async function printerPanelChecks(browser, base, check) {
+  const Emu = require('./mame-diff/lib/firmware').loadEmu();
+  const { printerProgram, TEST_BYTES, LONG_LINE } = require('./printer-program.js');
+  const bin = (port, bytes, slow) => [...printerProgram(Emu, { port, bytes, slow })];
+  const slowDragon = bin('dragon', TEST_BYTES, true), ffOnly = bin('dragon', [0xFF], false);
+  const nulOnly = bin('coco', [0x00], false), slowCoco = bin('coco', TEST_BYTES, true);
+  const textOf = (b) => {
+    let t = '';
+    for (let i = 0; i < b.length; i++) {
+      const c = b[i];
+      if (c === 13) { t += '\n'; if (b[i + 1] === 10) i++; } else if (c === 10) t += '\n'; else if (c === 9 || (c >= 32 && c < 127)) t += String.fromCharCode(c);
+    }
+    return t;
+  };
+  const linesOf = (t) => (/\S/.test(t) ? t.split('\n').length - (t.endsWith('\n') ? 1 : 0) : 0);
+  const HEAD = `CLOADM PRINTER TEST\n\tTABBED\n${LONG_LINE}\nLINE 0001\n`;
+  const PRINTED = 'Printed to the printer';
+  for (const [L, opts] of [['printer panel 1440x900', { viewport: { width: 1440, height: 900 } }],
+    ['printer panel 393x659', { viewport: { width: 393, height: 659 }, hasTouch: true, isMobile: true }],
+    ['printer panel 844x390', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {
+    const ctx = await browser.newContext({ ...opts, serviceWorkers: 'block', acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`);
+    await started(page);
+    await stubPrompt(page);
+    // every toast raised, counted (page.toast looks feedback.toast up at each call: js/ui/page.js)
+    await page.evaluate(() => { const f = window.emu.feedback, t = f.toast; window.toasts = []; f.toast = (text, o) => { window.toasts.push(String(text)); return t(text, o); }; });
+    const printToasts = () => page.evaluate((p) => window.toasts.filter((t) => t === p).length, PRINTED);
+    const load = (b) => page.evaluate((b) => window.emu.session.load('printer.bin', new Uint8Array(b), { remember: false }), b);
+    const panelShown = () => page.evaluate(() => document.getElementById('printout').checkVisibility());
+    // the box hidden as a person hides it: the phone's sheet closed, the desktop drawer on another tab
+    const hide = async () => { if (await page.evaluate(() => !!document.querySelector('dialog.sheet[open]'))) await closeSheet(page); else await page.click('[role="tab"]:text-is("Display")'); await painted(page); };
+    const show = async () => { await openTab(page, 'Machine'); await painted(page); await painted(page); };
+    // the box as it is now, with the bytes it shows, read in one go (between two frames)
+    const box = () => page.evaluate(() => {
+      const b = document.getElementById('printout');
+      return { text: b.textContent, state: document.getElementById('printState').textContent, bytes: [...window.emu.machine.printed],
+        gap: b.scrollHeight - b.scrollTop - b.clientHeight, top: b.scrollTop, line: parseFloat(getComputedStyle(b).lineHeight) || 16,
+        save: document.getElementById('btnPrintSave').disabled, clear: document.getElementById('btnPrintClear').disabled };
+    });
+    const linesShown = (n) => waitFor(page, (n) => parseInt(document.getElementById('printState').textContent, 10) >= n, n, 20000);
+    const linesPrinted = (n) => waitFor(page, (n) => window.emu.session.printoutLines() >= n, n, 20000);
+    // the machine switch's question for `id`, read and cancelled
+    const switchQuestion = async (id) => {
+      if (await page.isVisible('#machineBtn')) await page.click('#machineBtn');
+      else { await page.click('#tkMenu'); await page.click('#tkMenuSheet [data-item="machine"]'); }
+      await waitFor(page, () => !document.getElementById('machineMenu').hidden);
+      await page.evaluate((id) => document.querySelector(`#machineMenu button[data-machine="${id}"]`).click(), id);
+      await waitFor(page, () => !document.getElementById('switchConfirm').hidden);
+      await painted(page);
+      return page.textContent('#switchText');
+    };
+    const names = await page.evaluate(() => [window.emu.profiles.dragon64.name, window.emu.profiles.coco.name]);
+
+    // ---- the first print: the toast, once; Show opens Settings → Machine at the box, at its end ----
+    check(`${L}: the box is out of sight before printing`, !(await panelShown()));
+    await load(slowDragon);
+    check(`${L}: the first print toasts "Printed to the printer" with Show`, await toastSeen(page, /^Printed to the printer$/)
+      && await page.textContent('#toastAction') === 'Show', await page.textContent('#toastText'));
+    await linesPrinted(12);
+    await page.click('#toastAction');
+    await waitFor(page, () => document.getElementById('printout').checkVisibility());
+    await painted(page);
+    const at = await page.evaluate(() => {
+      const h = document.getElementById('printerHeading').getBoundingClientRect(), b = document.getElementById('printout');
+      let sc = b.parentElement;
+      while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      const v = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const sheet = document.getElementById('sheetSettings');
+      return { tab: document.getElementById('tab-machine').getAttribute('aria-selected'), sheet: sheet.open, inSheet: sheet.contains(b),
+        headSeen: document.elementFromPoint(h.left + 4, h.top + h.height / 2) === document.getElementById('printerHeading'), headTop: Math.round(h.top), boxBottom: Math.round(b.getBoundingClientRect().bottom), view: [Math.round(Math.max(0, v.top)), Math.round(Math.min(innerHeight, v.bottom))], focused: document.activeElement === b,
+        gap: b.scrollHeight - b.scrollTop - b.clientHeight, line: parseFloat(getComputedStyle(b).lineHeight) || 16, scrolls: b.scrollHeight > b.clientHeight };
+    });
+    check(`${L}: Show opens Settings → Machine (the phone's sheet, or the drawer) with the Printer box in view, focused, at its end`,
+      at.tab === 'true' && at.sheet === at.inSheet && at.headSeen && at.headTop >= at.view[0] - 1 && at.boxBottom <= at.view[1] + 1 && at.focused && at.scrolls && at.gap <= at.line, JSON.stringify(at));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, `${L.replace(/ /g, '-')}-show.png`) });
+
+    // ---- the count, and the text as appended ----
+    await page.evaluate(() => {
+      const b = document.getElementById('printout');
+      window.ptNode = b.firstChild; window.ptRemoved = 0;
+      new MutationObserver((rs) => { for (const r of rs) window.ptRemoved += r.removedNodes.length; }).observe(b, { childList: true });
+    });
+    let s = await box();
+    check(`${L}: the count is the lines of text ("n lines"), the text the bytes' text`, s.state === `${linesOf(textOf(s.bytes))} lines` && s.text === textOf(s.bytes)
+      && s.text.startsWith(HEAD) && !s.save && !s.clear, `${s.state}, ${linesOf(textOf(s.bytes))} by the rules`);
+    // at the end: it follows
+    await linesShown(parseInt(s.state, 10) + 4);
+    s = await box();
+    check(`${L}: at the end, the view follows the printing`, s.gap <= 1, JSON.stringify({ gap: s.gap, top: s.top }));
+    // scrolled up: it stays put
+    await page.evaluate(() => { document.getElementById('printout').scrollTop = 0; });
+    const n0 = parseInt((await box()).state, 10);
+    await linesShown(n0 + 4);
+    s = await box();
+    check(`${L}: scrolled up, the view stays put while it prints`, s.top === 0 && s.gap > s.line, JSON.stringify({ gap: s.gap, top: s.top, state: s.state }));
+    // half a line from the end: within a line, so it follows
+    await page.evaluate(() => { const b = document.getElementById('printout'); b.scrollTop = b.scrollHeight - b.clientHeight - (parseFloat(getComputedStyle(b).lineHeight) || 16) / 2; });
+    await linesShown(parseInt((await box()).state, 10) + 4);
+    s = await box();
+    check(`${L}: within a line of the end, the view follows`, s.gap <= 1, JSON.stringify({ gap: s.gap, top: s.top }));
+    const kept = await page.evaluate(() => { const b = document.getElementById('printout'); return { same: b.firstChild === window.ptNode, nodes: b.childNodes.length, removed: window.ptRemoved }; });
+    s = await box();
+    check(`${L}: many updates append to one text node (nothing re-rendered), and the text is the printout's`,
+      kept.same && kept.nodes === 1 && kept.removed === 0 && s.text === textOf(s.bytes), JSON.stringify(kept));
+
+    // ---- hidden: nothing rendered; shown again: caught up, at its end ----
+    await page.evaluate(() => { document.getElementById('printout').scrollTop = 0; });
+    await hide();
+    await page.evaluate(() => {
+      window.ptHidden = 0;
+      const o = new MutationObserver((rs) => { window.ptHidden += rs.length; });
+      for (const id of ['printout', 'printState']) o.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true });
+      window.ptLines = window.emu.session.printoutLines();
+    });
+    await linesPrinted(n0 + 20);
+    check(`${L}: while the box is hidden, nothing in it changes as it prints`, await page.evaluate(() => window.ptHidden) === 0
+      && !(await panelShown()), String(await page.evaluate(() => window.ptHidden)));
+    await show();
+    s = await box();
+    check(`${L}: opened again, it shows the whole text, at its end`, s.text === textOf(s.bytes) && s.gap <= 1 && s.state === `${linesOf(s.text)} lines`,
+      JSON.stringify({ gap: s.gap, state: s.state }));
+
+    // ---- Save printout: the text as shown, CR LF, plain ASCII ----
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnPrintSave')]);
+    const file = fs.readFileSync(await dl.path());
+    const after = textOf(await page.evaluate(() => [...window.emu.machine.printed]));
+    const asText = file.toString('latin1');
+    check(`${L}: Save printout writes dragon64-printout.txt: the text, CR LF line ends, no $FF or NUL, plain ASCII`,
+      dl.suggestedFilename() === 'dragon64-printout.txt' && file[0] === 0x43 && !file.includes(0xFF) && !file.includes(0x00) && file.every((c) => c === 9 || c === 10 || c === 13 || (c >= 32 && c < 127))
+      && !/\r(?!\n)|(?<!\r)\n/.test(asText) && after.startsWith(asText.replace(/\r\n/g, '\n')) && asText.startsWith(HEAD.replace(/\n/g, '\r\n')),
+      `${dl.suggestedFilename()} ${JSON.stringify(asText.slice(0, 40))}`);
+
+    // ---- the switch confirmation names the printout ----
+    await hide();
+    check(`${L}: with a printout, the switch says it is lost`, await switchQuestion('coco')
+      === `Switching to ${names[1]} resets the ${names[0]}. The running program and the printout will be lost.`, await page.textContent('#switchText'));
+    // the question on screen and answerable (held sideways, the app bar stays while it is open: js/ui/touch-keys.js)
+    const ask = await page.evaluate(() => {
+      const on = (id) => { const e = document.getElementById(id), r = e.getBoundingClientRect();
+        return e.checkVisibility() && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; };
+      return { text: on('switchText'), yes: on('btnSwitch'), cancel: on('btnSwitchCancel') };
+    });
+    check(`${L}: the switch question is on screen, its Switch and Cancel there to press`, ask.text && ask.yes && ask.cancel, JSON.stringify(ask));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, `${L.replace(/ /g, '-')}-switch.png`) });
+    await page.click('#btnSwitchCancel');
+    // the program stopped (the machine started again: a Dragon's reset may print its $FF), the printout cleared
+    await stubPrompt(page);
+    await show();
+    await page.click('#btnPrintClear');
+    await painted(page);
+    s = await box();
+    check(`${L}: cleared: "nothing yet", Save and Clear disabled`, s.state === 'nothing yet' && s.save && s.clear && s.text === '', JSON.stringify(s.state));
+    await hide();
+    check(`${L}: without a printout, the switch says what it said before`, await switchQuestion('coco')
+      === `Switching to ${names[1]} resets the ${names[0]}. The running program will be lost.`, await page.textContent('#switchText'));
+    await page.click('#btnSwitchCancel');
+    // a $FF alone: nothing to see
+    await show();
+    await load(ffOnly);
+    await waitFor(page, () => window.emu.machine.printed.includes(0xFF));
+    await emuFrames(page, 2); await painted(page);
+    s = await box();
+    check(`${L}: a $FF-only printout: "nothing yet", Save and Clear disabled`, s.bytes.length > 0 && s.bytes.every((b) => b === 0xFF) && s.state === 'nothing yet' && s.save && s.clear,
+      JSON.stringify({ bytes: s.bytes, state: s.state }));
+    await hide();
+    check(`${L}: a $FF-only printout is no printout to the switch`, await switchQuestion('coco')
+      === `Switching to ${names[1]} resets the ${names[0]}. The running program will be lost.`, await page.textContent('#switchText'));
+    await page.click('#btnSwitchCancel');
+    // the Dragon prints again: no second toast this session
+    await load(slowDragon);
+    await linesPrinted(4);
+    await emuFrames(page, 2);
+    check(`${L}: the toast comes once per machine: none when the Dragon prints again`, await printToasts() === 1, JSON.stringify(await page.evaluate(() => window.toasts)));
+    // the box shown with lines (Save and Clear on) before the switch, so the CoCo's NUL alone must turn them off
+    await show();
+    s = await box();
+    check(`${L}: printing lines again, Save and Clear are on`, !s.save && !s.clear && /^\d+ lines?$/.test(s.state), s.state);
+    await hide();
+
+    // ---- the CoCo's serial printer: a NUL alone, then its first print toasts; the copy ----
+    await switchQuestion('coco');
+    await page.click('#btnSwitch');
+    await waitFor(page, () => window.emu.machine.id === 'coco');
+    await stubPrompt(page);
+    await emuFrames(page, 2);
+    await page.evaluate(() => { window.emu.machine.printed.length = 0; window.emu.session.checkPrinter(); });
+    await load(nulOnly);
+    await waitFor(page, () => window.emu.machine.printed.length > 0);
+    await emuFrames(page, 4);
+    await show();
+    s = await box();
+    check(`${L}: a NUL-only printout on the CoCo: "nothing yet", Save and Clear disabled, no toast`, s.bytes.every((b) => b === 0) && s.state === 'nothing yet' && s.save && s.clear
+      && await printToasts() === 1, JSON.stringify({ bytes: s.bytes, state: s.state }));
+    check(`${L}: the CoCo's printer reads "Serial printer, 600 baud"`, await page.textContent('#printerKind') === 'Serial printer, 600 baud', await page.textContent('#printerKind'));
+    // a RAM change with no text printed asks as before (the select put back on Cancel)
+    const ramQuestion = async (to, shot = null) => {
+      await page.selectOption('#ramSel', to);
+      await waitFor(page, () => !document.getElementById('switchConfirm').hidden);
+      await painted(page);
+      if (shotDir && shot) await page.screenshot({ path: path.join(shotDir, `${L.replace(/ /g, '-')}-${shot}.png`) });
+      // in a phone's sheet the question stands at the sheet's foot however the sheet is scrolled: its bottom within
+      // 40 px above the sheet's bottom edge, the sheet at its top and at its end (null: no sheet, a desktop)
+      const foot = await page.evaluate(() => {
+        const q = document.getElementById('switchConfirm'), d = q.closest('dialog.sheet[open]');
+        if (!d) return null;
+        const at = [];
+        for (const top of [0, d.scrollHeight]) {
+          d.scrollTop = top;
+          const gap = d.getBoundingClientRect().bottom - q.getBoundingClientRect().bottom;
+          at.push(Math.round(gap));
+        }
+        return at;
+      });
+      const text = await page.textContent('#switchText');
+      const ask = await page.evaluate(() => { const e = document.getElementById('btnSwitchCancel'), r = e.getBoundingClientRect();
+        return e.checkVisibility() && r.width > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; });
+      // (pressed as a person would; one that cannot be pressed fails the check below, and is answered by script so
+      // the run goes on)
+      if (ask) await page.click('#btnSwitchCancel'); else await page.evaluate(() => document.getElementById('btnSwitchCancel').click());
+      const kept = await page.evaluate(() => window.emu.machine.config.ram === 64 && document.getElementById('ramSel').value === '64');
+      return { text, ask, kept, foot };
+    };
+    let ram = await ramQuestion('16');
+    check(`${L}: a RAM change with only a NUL printed: "The running program will be lost.", Cancel there and the RAM kept`,
+      ram.text === `Changing RAM switches the ${names[1]} off and on. The running program will be lost.` && ram.ask && ram.kept, JSON.stringify(ram));
+    const phoneSheet = await page.evaluate(() => !!document.getElementById('ramSel').closest('dialog.sheet[open]'));
+    check(`${L}: the RAM question stands at the foot of the phone's sheet, scrolled to its top or its end`,
+      phoneSheet ? Array.isArray(ram.foot) && ram.foot.every((g) => g >= 0 && g <= 40) : ram.foot === null, JSON.stringify({ phoneSheet, foot: ram.foot }));
+    // Esc answers Cancel: the RAM kept, and in a phone's sheet the focus back on the RAM select that asked
+    await page.focus('#ramSel');
+    await page.selectOption('#ramSel', '16');
+    await waitFor(page, () => !document.getElementById('switchConfirm').hidden);
+    await page.keyboard.press('Escape');
+    await waitFor(page, () => document.getElementById('switchConfirm').hidden);
+    const esc = await page.evaluate(() => ({ ram: window.emu.machine.config.ram, sel: document.getElementById('ramSel').value, focus: document.activeElement && (document.activeElement.id || document.activeElement.tagName),
+      sheet: !!document.querySelector('dialog.sheet[open]') }));
+    check(`${L}: Esc cancels the RAM question, the RAM kept${phoneSheet ? ', the focus back on the RAM select in the sheet' : ''}`,
+      esc.ram === 64 && esc.sel === '64' && (!phoneSheet || (esc.focus === 'ramSel' && esc.sheet)), JSON.stringify(esc));
+    await hide();
+    await load(slowCoco);
+    check(`${L}: the CoCo's first print toasts too (once for each machine)`, await toastSeen(page, /^Printed to the printer$/) && await printToasts() === 2);
+    await linesPrinted(2);
+    await page.click('#toastAction');
+    await waitFor(page, () => document.getElementById('printout').checkVisibility());
+    await painted(page);
+    s = await box();
+    check(`${L}: the CoCo's Show opens the box, at its end, its text the 600-baud bytes'`, s.gap <= 1 && s.text === textOf(s.bytes) && s.text.startsWith('CLOADM PRINTER TEST\n'),
+      JSON.stringify({ gap: s.gap, text: s.text.slice(0, 30) }));
+    if (shotDir) await page.locator('#printerHeading').screenshot({ path: path.join(shotDir, `${L.replace(/ /g, '-')}-heading.png`) }).catch(() => {});
+    // a RAM change with text printed names the printout, as a switch does
+    await show();
+    ram = await ramQuestion('16', 'ram');
+    check(`${L}: a RAM change with text printed: "The running program and the printout will be lost."`,
+      ram.text === `Changing RAM switches the ${names[1]} off and on. The running program and the printout will be lost.` && ram.ask && ram.kept, JSON.stringify(ram));
+    await page.selectOption('#selSerial', 'terminal');
+    await painted(page);
+    const copy = await page.evaluate(() => {
+      const st = document.getElementById('printState'), row = st.parentElement, line = parseFloat(getComputedStyle(st).lineHeight) || 20;
+      return { kind: document.getElementById('printerKind').textContent, ws: getComputedStyle(st).whiteSpace, oneLine: st.getBoundingClientRect().height < line * 1.5,
+        fits: row.scrollWidth <= row.clientWidth + 1 };
+    });
+    check(`${L}: unplugged: "Not plugged in · choose Printer under Serial port"; the count does not wrap`,
+      copy.kind === 'Not plugged in · choose Printer under Serial port' && copy.ws === 'nowrap' && copy.oneLine && copy.fits, JSON.stringify(copy));
+    if (shotDir) await page.evaluate(() => document.getElementById('printerHeading').scrollIntoView({ block: 'start' }));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, `${L.replace(/ /g, '-')}-unplugged.png`) });
+    const a11y = await page.evaluate(() => { const b = document.getElementById('printout'); return { role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), label: b.getAttribute('aria-label'), live: !!b.closest('[aria-live]') || b.hasAttribute('aria-live') }; });
+    check(`${L}: the printout is a region, a tab stop, named "Printout", not a live region`, a11y.role === 'region' && a11y.tab === '0' && a11y.label === 'Printout' && !a11y.live, JSON.stringify(a11y));
+    check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+  // A printout already in the machine is not a print: a snapshot holding one, opened in a fresh visit, then only a
+  // $FF printed (as a Dragon's reset prints), toasts nothing; the first text printed after it does.
+  {
+    const L = 'printer panel, a snapshot with a printout';
+    const snap = async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+      const page = await ctx.newPage();
+      await page.goto(`${base}?machine=dragon64`);
+      await started(page);
+      await stubPrompt(page);
+      await page.evaluate((b) => window.emu.session.load('printer.bin', new Uint8Array(b), { remember: false }), bin('dragon', TEST_BYTES, false));
+      await waitFor(page, () => window.emu.session.printoutLines() >= 3);
+      const bytes = await page.evaluate(async () => [...(await window.emu.session.snapshotFile()).bytes]);
+      await closeCtx(ctx);
+      return bytes;
+    };
+    const bytes = await snap();
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`);
+    await started(page);
+    await page.evaluate(() => { const f = window.emu.feedback, t = f.toast; window.toasts = []; f.toast = (text, o) => { window.toasts.push(String(text)); return t(text, o); }; });
+    await page.evaluate(async (b) => { const s = window.emu.session; s.openSnapshot(await s.readSnapshot(new Uint8Array(b))); }, bytes);
+    await waitFor(page, () => window.emu.session.printoutLines() >= 3);
+    await emuFrames(page, 2);
+    const before = await page.evaluate(() => window.emu.machine.printed.length);
+    await page.evaluate((b) => window.emu.session.load('ff.bin', new Uint8Array(b), { remember: false }), ffOnly);
+    await waitFor(page, (n) => window.emu.machine.printed.length > n && window.emu.machine.printed[window.emu.machine.printed.length - 1] === 0xFF, before);
+    await emuFrames(page, 4);
+    const toastsNow = await page.evaluate((p) => window.toasts.filter((t) => t === p).length, PRINTED);
+    check(`${L}: opened, then a $FF alone printed: no "Printed to the printer"`, toastsNow === 0, JSON.stringify(await page.evaluate(() => window.toasts)));
+    await page.evaluate((b) => window.emu.session.load('printer.bin', new Uint8Array(b), { remember: false }), slowDragon);
+    check(`${L}: ...and the first text printed after it toasts`, await toastSeen(page, /^Printed to the printer$/)
+      && await page.evaluate((p) => window.toasts.filter((t) => t === p).length, PRINTED) === 1);
+    check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
 }
 
 // DriveWire: the Becker port option from the URL, an image added through the page (into the page's
@@ -2734,6 +3192,30 @@ async function romUiChecks(browser, base, check) {
   await dropFiles(page, [['mc10.rom', fake(4096, 25)]]);
   check('Add ROMs: a drop that needs explaining opens it', await waitFor(page, romsOpen)
     && /✗ mc10\.rom: named like a .*MC-10.* ROM, but it is 4K instead of 8K\. Not loaded/.test(await page.textContent('#romFound')), await page.textContent('#romFound'));
+  await page.click('#btnRomBack');
+  // the Add ROMs screen keeps its own reading of a ZIP of programs: a drop on the page loads them, but this
+  // screen is a ROM drop zone — nothing there is a program. Its report lands in report.ignored, which this
+  // screen does not display (it names loose non-ROM files beside the drop zone, not an archive's), so the
+  // observable is the load the screen must not do: session.lastLoaded names whatever the program loader last
+  // loaded, and it must still name what the last REAL load left there, not the ZIP's program. (The screen text
+  // is not the test: a program for another family loads without showing its banner, so LIZA-on-screen would
+  // not go red for a load that happened.)
+  {
+    await openRoms(page);
+    const liza = fs.readFileSync(path.join(ROOT, 'examples/liza.bin'));
+    const before = await page.evaluate(() => ({ loaded: window.emu.session.lastLoaded && window.emu.session.lastLoaded.name,
+      sockets: window.emu.session.machineRoms('dragon64').sockets.map((s) => s.crc || '').join(',') }));
+    await dropFiles(page, [['game.zip', zip([['liza.bin', liza, 0]])]], null, 'romDrop');
+    // the drop is asynchronous, and a wrong load would be its own last act: give it a real span to happen in
+    // (an expected-outcome wait, so a hung page cannot read as green), then read the state it must not have reached
+    // (loadedAnyway: the wait times out when nothing loaded — false is the pass; true would mean a load happened)
+    const loadedAnyway = await maybeWaitFor('no program may load from a drop on the Add ROMs screen', page,
+      (was) => !!window.emu.session.lastLoaded && window.emu.session.lastLoaded.name !== was, before.loaded, 10000);
+    const after = await page.evaluate(() => ({ loaded: window.emu.session.lastLoaded && window.emu.session.lastLoaded.name,
+      sockets: window.emu.session.machineRoms('dragon64').sockets.map((s) => s.crc || '').join(',') }));
+    check('Add ROMs: a ZIP of programs dropped there loads nothing and changes no socket',
+      loadedAnyway === false && after.loaded === before.loaded && before.sockets === after.sockets, JSON.stringify({ loadedAnyway, before, after }));
+  }
   await page.click('#btnRomBack');
   // the Machine tab's "Add ROMs →" opens it too
   await page.click('#tab-machine');
@@ -3880,6 +4362,11 @@ async function mediaChecks(browser, base, check) {
   await waitFor(page, () => !document.getElementById('mediaOffer').hidden);
   check('media: a CoCo binary on a Dragon offers to switch', /^game\.bin is a DECB binary for a CoCo; the Dragon 64 may not run it\.$/.test(await page.textContent('#mediaOfferText'))
     && await page.textContent('#btnMediaSwitch') === 'Open on CoCo 1/2', await page.textContent('#mediaOffer'));
+  // the offer keeps the keyboard focus: Open… sorts the files first (js/ui/rom-panel.js take), which must not take the
+  // focus back to the screen after the loader has shown the offer (a short wait lets any later focus call happen)
+  await page.waitForTimeout(300);
+  check('media: the offer has the focus (Open on…), not the screen', await page.evaluate(() => document.activeElement && document.activeElement.id) === 'btnMediaSwitch',
+    await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)));
   if (shotDir) await page.locator('#mediaOffer').screenshot({ path: path.join(shotDir, 'media-offer.png') });
   await page.click('#btnMediaSwitch');
   check('media: "Open on" switches machine and runs it there', await waitFor(page, () => window.emu.machine.id === 'coco' && window.emu.machine.cpu.a === 0x41 && window.emu.machine.cpu.pc === 0x3002));
@@ -5690,43 +6177,61 @@ async function phoneChecks(browser, base, check) {
     hiddenNow && chipsWhileHidden && back && await page.evaluate(() => document.getElementById('chipRow').checkVisibility()), JSON.stringify({ hiddenNow, chipsWhileHidden, back }));
   // The screen's height is measured from the panel's own box (--tk-below, js/ui/touch-keys.js): a class change that
   // resizes the panel must update that length in the same task, or the screen keeps the height of the layout that was
-  // there before. A wait cannot see that frame -- by the time a check reads, the layout has caught up -- so BOTH
-  // transitions (Hide keys, Show keys) and the reads after each happen in ONE page task here, with no await and no
-  // second evaluate between a click and its read: a task boundary is the only thing that lets the ResizeObservers run.
-  // WHAT THIS PROVES, exactly: that fit() runs inside apply(), at the instant the class changes (red 3/3 on clean main,
-  // the first read after each click off by the whole panel: gotDown 330 against the 56 the keys-hidden layout needs).
-  // It does NOT reproduce the 18 px overflow itself, which needs a frame between the two transitions (measured: at the
-  // frame after a Show keys click, not synchronously); the group's own "upright, the page does not scroll" check is
-  // what saw that, intermittently, before the fix.
-  await page.tap('#chipPower');                     // (Hide keys is in the Power sheet; the keys are up here)
-  await waitFor(page, () => document.getElementById('sheetPower').open && !document.getElementById('touchKeys').hidden);
-  const sameTask = await page.evaluate(() => {
-    const doc = document.documentElement, below = () => parseFloat(getComputedStyle(doc).getPropertyValue('--tk-below'));
-    // what the length must be for the layout showing now: the same sum js/ui/touch-keys.js's fit() makes (the chip
+  // there before. A wait cannot see that frame -- by the time a check reads, the layout has caught up -- so each
+  // transition (Hide keys, Show keys) and the reads after it happen in ONE page task here, with no await and no second
+  // evaluate between a click and its read: a task boundary is the only thing that lets the ResizeObservers run.
+  // Between the two transitions the page DOES get its frames (two animation frames, as between two taps), so the
+  // observers settle --tk-below on the keys-hidden layout (56 px) first: that is the length a Show keys click finds,
+  // and the one the screen kept for a frame before the fix. Without that pause both clicks would run on the length of
+  // the keys-up layout, which happens to be right again after Show keys, and the overflow could not be seen.
+  // Measured on main (fit() not in apply()), read in the Show keys task: Keys mode gotUp 56 against 330 and
+  // scrollHeight 677 in 659 (the screen 283 px, the keys-hidden one, over a 266 px keyboard: the browser check's
+  // failure on a Mac, where its own read hit that frame); Stick mode gotUp 56 against 312, scrollHeight 685 before the
+  // first tap (sound's chip still under the screen) -- after it the stick's panel and the keys-hidden screen happen to
+  // sum to the window, so there the length is the only witness. Both modes, because the panel's height differs
+  // (the keyboard 266 px, the stick 248 px) and each is a length the screen must be sized from at once.
+  // (The stick's screen growing from 257 to 283 px after the first tap is not part of this: that tap starts sound,
+  // "Tap for sound" leaves the strip under the screen (--chip-room, play/index.html), and the screen takes it back.)
+  const want = () => {
+    // what --tk-below must be for the layout showing now: the same sum js/ui/touch-keys.js's fit() makes (the chip
     // row's foot, or the panel's, past the screen)
-    const want = () => {
-      const m = document.querySelector('.layout > main > .monitor').getBoundingClientRect();
-      const chips = document.getElementById('chipRow'), box = document.getElementById('touchKeys');
-      const last = chips.checkVisibility() ? chips : box.hidden ? null : box;
-      return last ? Math.round(last.getBoundingClientRect().bottom - m.bottom) : 56;
-    };
-    // (the boxes the first transition starts from: measured with the keys up, before anything changes)
-    const wantUp0 = want(), gotUp0 = below();
-    document.getElementById('btnHideKeys').click();
-    const gotDown = below();                         // the FIRST read after the click: no task boundary since it
-    const wantDown = want(), shDown = doc.scrollHeight;
-    document.getElementById('btnShowKeys').click();
-    const gotUp = below();                           // ditto: the first read after the click
-    const wantUp = want(), shUp = doc.scrollHeight;
-    return { up: !document.getElementById('touchKeys').hidden, wantUp0, gotUp0, gotDown, wantDown, shDown, gotUp, wantUp, shUp, h: innerHeight };
-  });
-  check('phone: the panel\'s height is measured again in the task that changes it, so the screen never keeps the height of the layout before (Hide keys, then Show keys, each read with no frame between)',
-    sameTask.up && sameTask.gotUp0 === sameTask.wantUp0 && sameTask.gotDown === sameTask.wantDown && sameTask.gotUp === sameTask.wantUp
-      && sameTask.shDown <= sameTask.h && sameTask.shUp <= sameTask.h, JSON.stringify(sameTask));
-  await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.body.classList.contains('touch-keys'));
-  // the page does not scroll: the header, the screen, the panel and the chips fit the window
-  const fits = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, h: innerHeight }));
-  check('phone: upright, the page does not scroll (scrollHeight within the window)', fits.sh <= fits.h, JSON.stringify(fits));
+    const m = document.querySelector('.layout > main > .monitor').getBoundingClientRect();
+    const chips = document.getElementById('chipRow'), box = document.getElementById('touchKeys');
+    const last = chips.checkVisibility() ? chips : box.hidden ? null : box;
+    return last ? Math.round(last.getBoundingClientRect().bottom - m.bottom) : 56;
+  };
+  for (const mode of ['keys', 'joystick']) {
+    await page.evaluate((m) => document.querySelector(`[data-touchmode="${m}"]`).click(), mode);
+    await waitFor(page, (m) => document.getElementById('touchKeys').dataset.mode === m, mode);
+    await page.tap('#chipPower');                     // (Hide keys is in the Power sheet; the keys are up here)
+    await waitFor(page, () => document.getElementById('sheetPower').open && !document.getElementById('touchKeys').hidden);
+    const down = await page.evaluate(`(() => {
+      const doc = document.documentElement, below = () => parseFloat(getComputedStyle(doc).getPropertyValue('--tk-below')), want = ${want};
+      // (the boxes the first transition starts from: measured with the keys up, before anything changes)
+      const wantUp0 = want(), gotUp0 = below();
+      document.getElementById('btnHideKeys').click();
+      const gotDown = below();                         // the FIRST read after the click: no task boundary since it
+      return { wantUp0, gotUp0, gotDown, wantDown: want(), shDown: doc.scrollHeight };
+    })()`);
+    // two frames, as between two taps: the observers run and settle the length on the keys-hidden layout
+    const settled = await page.evaluate(`new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() =>
+      res(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tk-below')) === (${want})()))))`);
+    const up = await page.evaluate(`(() => {
+      const doc = document.documentElement, below = () => parseFloat(getComputedStyle(doc).getPropertyValue('--tk-below')), want = ${want};
+      document.getElementById('btnShowKeys').click();
+      const gotUp = below();                           // ditto: the first read after the click
+      return { up: !document.getElementById('touchKeys').hidden, mode: document.getElementById('touchKeys').dataset.mode, gotUp, wantUp: want(), shUp: doc.scrollHeight, h: innerHeight };
+    })()`);
+    const t = { ...down, settled, ...up };
+    check(`phone: ${mode === 'keys' ? 'Keys' : 'Stick'} mode: the panel's height is measured again in the task that changes it, so the screen never keeps the height of the layout before (Hide keys, two frames, then Show keys, each read with no frame after its click)`,
+      t.up && t.mode === mode && t.settled && t.gotUp0 === t.wantUp0 && t.gotDown === t.wantDown && t.gotUp === t.wantUp
+        && t.shDown <= t.h && t.shUp <= t.h, JSON.stringify(t));
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.body.classList.contains('touch-keys'));
+    // the page does not scroll: the header, the screen, the panel and the chips fit the window
+    const fits = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, h: innerHeight }));
+    check(`phone: upright${mode === 'keys' ? '' : ', Stick mode'}, the page does not scroll (scrollHeight within the window)`, fits.sh <= fits.h, JSON.stringify(fits));
+  }
+  await page.evaluate(() => document.querySelector('[data-touchmode="keys"]').click());
   // Menu → Settings…: the Settings sheet with its tabs, each at least 44 px tall; Display one tap further; its top
   // edge at or below the screen's foot; Expand makes it the whole height, Collapse gives that back
   await page.tap('#btnMenu');
@@ -5978,6 +6483,10 @@ async function phoneChecks(browser, base, check) {
   // nothing. Its height is capped to the room above its bottom offset and it scrolls inside; at each size, every row
   // must be reachable by a REAL tap -- scrolled into view, then the row is what is on top at its own centre -- and the
   // sheet's top edge must be at or below 0.
+  // scrolled: the sizes whose real sheet scrolls (the fitMenu case below needs one; asserted after the loop).
+  // fitName: the fitMenu case's name, used by both its check and its SKIP so the two cannot drift apart.
+  const scrolled = [];
+  const fitName = (label) => `ui qa (landscape ${label}, touch keys): a row that appears while a menu box is scrolled to its end leaves it where it was (fitMenu puts scrollTop back)`;
   for (const [label, viewport] of [['653x280', { width: 653, height: 280 }], ['659x343', { width: 659, height: 343 }], ['852x393', { width: 852, height: 393 }], ['844x390', { width: 844, height: 390 }]]) {
     const sctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
     const spage = await sctx.newPage();
@@ -6022,8 +6531,44 @@ async function phoneChecks(browser, base, check) {
     check(`ui qa (landscape ${label}, touch keys): every Menu row is reachable by a real tap (scrolled into view, topmost at its centre, 44 px tall)`,
       sm.reach.length >= 6 && sm.reach.every((x) => x.inside && x.topmost && x.h >= 44) && sm.first === 'Programs…', JSON.stringify(sm.reach));
     check(`ui qa (landscape ${label}, touch keys): no page errors with the Menu sheet open`, !serrors.length, serrors.join('; '));
+    // fitMenu measures with its cap off, which clamps scrollTop to 0 for a moment; it must put the position back. The
+    // case: a row appears while the box is scrolled to its end. Run on a box with no stylesheet cap of its own (the
+    // real sheets have one, which keeps them from clamping), so the clamp is real. The mutation that drops
+    // `box.scrollTop = was` in js/ui/menu.js leaves the box at 0.
+    //
+    // A SKIP here, never silence: the sheet's own scroll is the precondition, so a size where the real sheet does not
+    // scroll cannot run this case. After the loop, one size must have scrolled: if none does, that is a FAIL, not four
+    // quiet SKIPs. (`fitName` is one string because the SKIP and the check must name the same case: they are the only
+    // two places it can be reported, and a drift between them would make a skipped case look like a passing one.)
+    if (sm.scrolls) scrolled.push(label);
+    else skip(fitName(label), `the real Menu sheet does not scroll here (scrollHeight <= clientHeight + 1, the negation of the check's own test), so the case cannot arise`);
+    if (sm.scrolls) {
+      const fit = await spage.evaluate(async () => {
+        const { fitMenu } = await import('./js/ui/menu.js');
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:0;top:0;width:200px;overflow-y:auto;background:#000;z-index:99';
+        const rows = [];
+        for (let i = 0; i < 8; i++) { const r = document.createElement('div'); r.textContent = `row ${i}`; r.style.cssText = 'height:44px;line-height:44px'; rows.push(r); box.append(r); }
+        rows[7].hidden = true;                          // 7 rows showing: 308 px, in a room of 150
+        document.body.append(box);
+        fitMenu(box, rows, 150);
+        box.scrollTop = 1e6;                            // scrolled to its end
+        const before = box.scrollTop;
+        rows[7].hidden = false;                         // a row comes
+        fitMenu(box, rows, 150);
+        const out = { before, after: box.scrollTop, capped: box.style.maxHeight };
+        box.remove();
+        return out;
+      });
+      check(fitName(label), fit.before > 0 && fit.after === fit.before && !!fit.capped, JSON.stringify(fit));
+    }
     await sctx.close();
   }
+  // the four sizes share one precondition: at least one of them really scrolls its sheet. None doing so means the
+  // sheet has been made to fit at every landscape size, the case above had no subject, and its SKIPs (one per size)
+  // would otherwise leave the fitMenu contract untested while the group stayed green.
+  check('ui qa (landscape, touch keys): the Menu sheet scrolls at at least one of the four sizes (the fitMenu case above has a subject)',
+    scrolled.length > 0, `scrolled at: ${scrolled.join(', ') || 'none'}`);
 
   // a short phone upright (under 600 px; 375 x 548 and 320 x 460): no chip row (the screen keeps its room, the page does
   // not scroll); Menu has "Tape, disks and cartridge…" and "Power…" after Settings…, each with its state on a second
@@ -6094,8 +6639,34 @@ async function phoneChecks(browser, base, check) {
     // (the drawer is 90 px taller than it was: the "Runs without ROMs" shelf has WYRMFIRE's two-line row since; and
     // 110 px shorter: a link naming the machine asks no machine question, so the first visit has no side card since; and
     // taller again since every row of the shelf has two lines)
-    const baseline = [[71, 849, 900, 254], [1041, 88, 364, 891]];
-    const before = { rects: await rects(), order: await order() };
+    // WHERE, derived rather than pinned, from the element that owns the width: .layout (the body's flex row). The page
+    // sets `scrollbar-gutter: stable` on <html> from 700 px up (play/index.html, the notes line), so the body is the
+    // window less a scrollbar's gutter wherever the scrollbar takes room -- and the gutter is kept even where the
+    // scrollbar is hidden: Playwright's headless default (--hide-scrollbars, CI's and Linux's) reports
+    // documentElement.clientWidth 1440 while the layout is 1425 wide, which is how this check failed on CI when it
+    // derived from clientWidth. Only an overlay scrollbar (a Mac's) takes no gutter, and there the layout is 1440. No
+    // inner scroller is involved: the document is the only one, and it is not even scrolled here. The layout's rules:
+    // .layout pads 20 px a side and gaps 20 px; the drawer (flex 1 1 320px, but never under its min-content width) sits
+    // at its min-content width, 364 px, flush right; main is the rest; .slots (max-width 900) is centred in main:
+    //   drawer.left = L + W - 20 - 364 ; main = W - 40 - 364 - 20 ; slots.left = L + 20 + (main - 900) / 2
+    // (L, W: the .layout box's left and width). At W 1425 that is 1041 and 71, at 1440 it is 1056 and 78 (a Mac).
+    // The drawer's 364 is a text measure, its widest unbreakable line: 363.86 px in this container's fonts, under 363.5
+    // on CI's (measured 363 there, and its left 1042), 364 on a Mac -- within the 1 px the comparison allows. A layout
+    // change still fails it: the heights, widths and the formula's constants are asserted.
+    // The box the formula derives from is itself asserted (L0 0, W 1440 or 1425), or a layout change that moved everything
+    // would move the expectations with it.
+    // The layout box and the rects come from ONE evaluate (a scrollbar that appeared between two round-trips would
+    // otherwise be read before and measured after).
+    const layoutAt = await p.evaluate(() => {
+      const l = document.querySelector('.layout').getBoundingClientRect();
+      return { left: l.left, width: l.width,
+        rects: ['.slots', '.layout > .drawer'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }) };
+    });
+    const { left: L0, width: W } = layoutAt;
+    const layoutBoxOk = L0 === 0 && (W === 1440 || W === 1425);
+    const mainW = W - 40 - 364 - 20;
+    const baseline = [[Math.round(L0 + 20 + (mainW - 900) / 2), 849, 900, 254], [Math.round(L0 + W - 20 - 364), 88, 364, 891]];
+    const before = { rects: layoutAt.rects, order: await order() };
     const setKeys = (v) => p.evaluate((v) => { const s = document.getElementById('selTouchKeys'); s.value = v; s.dispatchEvent(new Event('change')); }, v);
     await setKeys('on');
     const movedIn = await waitFor(p, () => !!document.querySelector('#sheetPower #btnPause') && !!document.querySelector('#sheetSettings #panel-input') && !!document.querySelector('#sheetPrograms #shelf'));
@@ -6110,8 +6681,8 @@ async function phoneChecks(browser, base, check) {
     // pixel, so it is matched within 1 px; before and after here are the same page and must be exactly equal)
     const near = before.rects.every((r, i) => r.every((v, j) => Math.abs(v - baseline[i][j]) <= 1));
     check('desktop: .slots and the drawer where they were before the phone layout (1440 x 900, within 1 px of the measure taken then); after the touch keys on (the controls moved into the sheets) and off, back in place exactly and in their order, and a moved button still works',
-      near && movedIn && JSON.stringify(after) === JSON.stringify(before) && works === 'Resume',
-      JSON.stringify({ baseline, before, movedIn, after, works }));
+      layoutBoxOk && near && movedIn && JSON.stringify(after) === JSON.stringify(before) && works === 'Resume',
+      JSON.stringify({ layout: { left: L0, width: W }, baseline, before, movedIn, after, works }));
     const dup = await p.evaluate(() => { const seen = new Set(), d = []; for (const e of document.querySelectorAll('[id]')) { if (seen.has(e.id)) d.push(e.id); seen.add(e.id); } return d; });
     check('desktop: no duplicate ids anywhere', dup.length === 0, dup.join());
     // the palette's "Programs" on a desktop: the Media tab selected (from Display) and the focus on the shelf's first item
@@ -8831,23 +9402,62 @@ async function commandsChecks(browser, site, check) {
     check('commands (desktop): the Ask panel\'s empty state says "Ctrl K: find a command or ask"', ask.emptyShown && ask.shown && ask.text === 'Ctrl K: find a command or ask', JSON.stringify(ask));
     await closeCtx(ctx);
   }
-  // tight mode hides the RAM size: the machine button's title and aria-label still name the machine and its RAM
-  // (at 1200, the one-row bar's narrowest, in a wide font spaced wider still: with five of its links in More ▾ the bar
-  // needs both to go tight; 2 px, since "Add ROMs…" is a plain button, narrower than the bold "No BASIC · Add ROMs" was)
+  // tight mode hides the RAM size: the machine button's title and aria-label still name the machine and its RAM. At
+  // 1200 (the one-row bar's narrowest) the bar's flexible spacer absorbs any slack -- that is its job -- so nothing about
+  // the WINDOW ever reaches tight; what reaches it is CONTENT that outgrows the bar, which is what .tight is for (a
+  // larger user font, a longer name or status). Here the content is product-sourced and idle-free: the status line names
+  // the tape in the deck, so a longer tape name lengthens it, and the machine is paused so the status is its words
+  // rather than the running dot (screen.js: dot-only while running, whatever the text). The name is stepped up one
+  // character at a time until the bar goes tight; that point must arrive, and loudly, or the rest of this check would
+  // assert nothing. Then the title/aria, unchanged; then the tape comes out and tight must go: the bar is back to the
+  // content it held, paused, before any tape, read then and required to be not tight. (Not a SHORTER name: the status
+  // with any tape in is "Paused · tape A.CAS 0%" at the least, and in a wider mono font -- this container's and CI's --
+  // that alone needs tight at 1200 (with tight off the status needs 199 px and gets 184), so a short name legitimately
+  // keeps it; only a narrower font, a Mac's, let a short name take it off. fit() measures with tight off, so the
+  // over/cut read here, taken with the class on, are diagnostics, not fit()'s own inputs.)
+  // (A long load-error status is not used: it fades, so the state it creates does not last to be read.)
   {
     const { ctx, page } = await open({ viewport: { width: 1200, height: 720 } });
-    const read = () => page.evaluate(() => { const b = document.getElementById('machineBtn'), sp = document.getElementById('machineSpec');
+    const read = () => page.evaluate(() => { const b = document.getElementById('machineBtn'), sp = document.getElementById('machineSpec'),
+      bar = document.getElementById('appbar'), nav = bar.querySelector('nav'), st = document.getElementById('status');
+      const nr = nav.getBoundingClientRect(), br = bar.getBoundingClientRect();
       return { title: b.title, aria: b.getAttribute('aria-label'), want: `${document.getElementById('machineName').textContent} ${sp.textContent}`.trim(),
-        tight: document.getElementById('appbar').classList.contains('tight'), specShown: sp.getClientRects().length > 0 }; });
+        tight: bar.classList.contains('tight'), nostatus: bar.classList.contains('nostatus'), specShown: sp.getClientRects().length > 0,
+        // the app bar's own two conditions (js/ui/main.js fit()), read atomically with the class they decide
+        over: nr.right > br.right + 0.5, cut: st.scrollWidth > st.clientWidth + 0.5,
+        spacer: Math.round(bar.querySelector('.grow').getBoundingClientRect().width), status: st.textContent }; });
     const plain = await read();
-    await page.addStyleTag({ content: 'body, button, a, input, select { font-family: "DejaVu Sans", Verdana, sans-serif !important; letter-spacing: 2px !important; }' });
-    await waitFor(page, () => document.getElementById('appbar').classList.contains('tight'));
-    const tight = await read();
+    await page.click('#btnPause');   // held: the status shows its words (Paused, then the tape), not the dot
+    await waitFor(page, () => !document.getElementById('status').classList.contains('dot-only'), null, 5000);
+    const held = await read();   // paused, no tape: the content the bar returns to at the end, and it must fit untight
+    // step the tape's name up until the bar goes tight, and keep what it took (a regression that makes tight
+    // unreachable throws here, with the last state, instead of timing out later with a misleading message)
+    let at = null, last = null;
+    for (let n = 4; n <= 48; n++) {
+      const name = `${'X'.repeat(n)}.CAS`;
+      await page.evaluate((nm) => window.emu.session.insertTape(nm, new Uint8Array(300).fill(0x55)), name);
+      await waitFor(page, () => !document.getElementById('status').classList.contains('dot-only'), null, 5000);
+      last = await read();
+      if (last.tight) { at = { n, name, ...last }; break; }
+    }
+    // the precondition, as a check of its own: it must be green, and if it is not the group goes on (the title/aria check
+    // then fails on `tight` too, with its own numbers) rather than the whole group stopping on a throw
+    check('commands (app bar): content that outgrows the bar does make it tight (a long tape name, the machine paused); paused with no tape it was not',
+      !!at && !held.tight && held.status === 'Paused', at ? JSON.stringify({ held, at }) : `never tight up to a 48-character tape name; the last state: ${JSON.stringify({ held, last })}`);
+    const tight = at ? await read() : last;
     check('commands (app bar): the machine button\'s title and aria-label are "<name> <ram>K" (e.g. "Dragon 64 64K"), also in tight mode where the RAM size is hidden',
       plain.title === plain.want && plain.aria === plain.want && /\d+K$/.test(plain.want)
-      && tight.tight && !tight.specShown && tight.title === tight.want && tight.aria === tight.want, JSON.stringify({ plain, tight }));
+      && tight.tight && !tight.specShown && tight.title === tight.want && tight.aria === tight.want, JSON.stringify({ plain, at, tight }));
+    // the reverse: the tape out again, the status is back to "Paused" (which fitted), and the bar is no longer tight
+    // (the class is fit()'s, applied and removed)
+    await page.evaluate(() => window.emu.session.ejectTape());
+    const undone = await waitFor(page, () => !document.getElementById('appbar').classList.contains('tight'), null, 10000);
+    const back = await read();
+    check('commands (app bar): the tape out again (the status back to "Paused", which fitted) takes tight off (the class follows the content both ways)',
+      undone && !back.tight && back.status === 'Paused' && back.specShown, JSON.stringify({ held, back }));
     await closeCtx(ctx);
   }
+
   {
     const { ctx, page } = await open({ viewport: { width: 1280, height: 720 } }, () => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
     const mac = await page.evaluate(() => [document.getElementById('navCommands').textContent.replace(/\s+/g, ' ').trim(), document.getElementById('askKbd').textContent, document.getElementById('askEmptyKbd').textContent]);
@@ -12701,8 +13311,24 @@ async function chatScreenChecks(browser, base, check) {
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
   const ROWS = 30;   // more lines than the screen holds, so it scrolls
   const reply = Array.from({ length: ROWS }, (_, i) => `Line ${i + 1} of a long answer.`).join('\n');
+  // Every page action of a viewport runs through step(): bounded() from the lib, so an action that stalls (a key that never
+  // lands, a screenshot that never returns: seen once, `keyboard.type('poke it')` for ~12 minutes after ~80 groups ran in one
+  // browser, on a Mac) is a named FAIL -- which step, which viewport, how long it waited -- and ends THIS viewport, not the
+  // run. The bound is STEP_MS, many times what any of these takes (about a second); it is a limit, never a delay.
+  const STEP_MS = 60000;
   for (const [label, viewport] of SCREEN_VIEWPORTS) {
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const stalled = { at: null };
+    const step = async (name, fn) => {
+      const t0 = Date.now();
+      const b = await bounded(Promise.resolve().then(fn), STEP_MS);
+      if (b.outcome === 'settled') return b.value;
+      const what = b.outcome === 'timeout' ? `stalled: no result after ${Date.now() - t0} ms (bound ${STEP_MS} ms)` : `threw: ${b.error && b.error.message}`;
+      stalled.at = name;
+      check(`chat screen (${label}): step "${name}" ${what}`, false, `viewport ${label} ${JSON.stringify(viewport)}`);
+      throw stalled;
+    };
+    try {
     // the replies in order: the long answer; then Claude acting (a POKE into the BASIC session) and a short answer
     const replies = [text(reply), tools([{ name: 'poke', input: { address: 0x3000, bytes: [1] } }]), text('Done.')];
     await ctx.route('https://api.anthropic.com/**', (route) => (route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors })
@@ -12715,42 +13341,43 @@ async function chatScreenChecks(browser, base, check) {
     await started(page);
     const idle = () => waitFor(page, () => { const c = window.emu.session.chat; return c && !c.busy && c.channel.queued === 0 && window.emu.session.chatView === 'chat'; }, null, 30000);
     await idle();
-    await focusScreenByKey(page);
+    await step('focus the screen by key', () => focusScreenByKey(page));
     await emuFrames(page, 2);
-    const before = await textOverlay(page);
+    const before = await step('read the overlay (before typing)', () => textOverlay(page));
     // the focus hint: under the screen where the nameplate shows; never in a phone chat (its sticky bar is the way out)
     const phoneChat = await page.evaluate(() => document.body.classList.contains('chat-phone'));
     const plateUp = await page.evaluate(() => document.querySelector('.plate').checkVisibility());
     check(`chat screen (${label}): before typing, nothing lies over the chat's text; the focus hint shows under the screen (not in a phone chat); BASIC's key hint, the no-ROMs pill and card do not`,
       before.focused === 'screen' && before.keyHintLive && !before.over.length && before.hints.focus === (!phoneChat && plateUp) && !before.hints.keys && !before.romPill && !before.noRomsCard,
       JSON.stringify({ phoneChat, plateUp, before }));
-    if (shotDir) await page.screenshot({ path: path.join(shotDir, `chat-screen-start-${label}.png`) });
+    if (shotDir) await step('screenshot (start)', () => page.screenshot({ path: path.join(shotDir, `chat-screen-start-${label}.png`) }));
     // a reply longer than the screen: it scrolls
-    await page.keyboard.type('tell me a long story');
-    await page.keyboard.press('Enter');
+    await step('type the long-story line', () => page.keyboard.type('tell me a long story'));
+    await step('press Enter on the long-story line', () => page.keyboard.press('Enter'));
     // the typed line has reached the chat (busy while the mocked reply streams; the reply can come and go between two
     // polls, so "busy" alone timed out on every run)
     await waitFor(page, () => { const c = window.emu.session.chat; return !!c && (c.busy || c.messages.some((m) => m.role === 'user' && m.content === 'tell me a long story')); });
     await idle();
     await emuFrames(page, 10);
-    const after = await textOverlay(page);
+    const after = await step('read the overlay (after the reply)', () => textOverlay(page));
     check(`chat screen (${label}): after the reply has scrolled the screen, row 0 holds text and is wholly in view (the canvas and the tube, through the curvature), and nothing lies over the text`,
       after.lit > 0 && after.inside && !after.over.length, JSON.stringify(after));
-    if (shotDir) await page.locator('.tube').screenshot({ path: path.join(shotDir, `chat-screen-scrolled-${label}.png`) });
+    if (shotDir) await step('screenshot (scrolled)', () => page.locator('.tube').screenshot({ path: path.join(shotDir, `chat-screen-scrolled-${label}.png`) }));
     // Claude acting on the BASIC session shows its window (hidden by default; when it shows, it stays
     // off the chat's text like the hints)
-    await page.check('#chkClaudeTools');
-    await page.focus('#screen');
-    await page.keyboard.type('poke it');
-    await page.keyboard.press('Enter');
+    await step('tick Claude tools', () => page.check('#chkClaudeTools'));
+    await step('focus the screen', () => page.focus('#screen'));
+    await step('type "poke it" (pip)', () => page.keyboard.type('poke it'));
+    await step('press Enter on "poke it" (pip)', () => page.keyboard.press('Enter'));
     const pipUp = await waitFor(page, () => !document.getElementById('claudePip').hidden && window.emu.session.chatMachines.basic.ram[0x3000] === 1, null, 20000);
     await idle();
     await emuFrames(page, 3);
-    const pip = await textOverlay(page);
+    const pip = await step('read the overlay (pip)', () => textOverlay(page));
     check(`chat screen (${label}): Claude acting shows the BASIC session's window, and it lies off the chat's text`,
       pipUp && await page.isVisible('#claudePip') && !pip.over.length, JSON.stringify(pip));
-    if (shotDir) await page.screenshot({ path: path.join(shotDir, `chat-screen-pip-${label}.png`) });
+    if (shotDir) await step('screenshot (pip)', () => page.screenshot({ path: path.join(shotDir, `chat-screen-pip-${label}.png`) }));
     check(`chat screen (${label}): no page errors`, !errors.length, errors.join('; '));
+    } catch (e) { if (e !== stalled) throw e; }
     await closeCtx(ctx);
   }
 }
@@ -23698,6 +24325,12 @@ async function noRomChromeChecks(browser, base, check) {
   for (const installed of [false, true]) {
     const L = installed ? 'app bar (installed)' : 'app bar';
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    // A PC's platform, pinned before the page loads, so this block asserts the literal "Ctrl K" whatever host runs it.
+    // Before this pin the block asserted whichever platform it happened to run on: on a Mac the page correctly shows
+    // "Commands… ⌘K" (js/ui/command-box.js:151-153 derives it from navigator.platform) and these two failed for nothing.
+    // The Mac side has its own row after this loop; the platform -> key rule keeps its literals in the controlled-
+    // platforms block below.
+    await ctx.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' }));
     // (installed: the page runs as an installed app, display-mode standalone)
     if (installed) await ctx.addInitScript(() => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (/display-mode:\s*standalone/.test(q) ? { ...mm(q), matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q)); });
     const page = await ctx.newPage();
@@ -23755,6 +24388,22 @@ async function noRomChromeChecks(browser, base, check) {
       await page.evaluate(() => window.emu.session.setClaudeFeatures(true));
     }
     check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+  // the app bar on a Mac: the More ▾ hint says ⌘K there, from the page's own platform rule (js/ui/command-box.js:151-153).
+  // Its own literal, not a copy of the Linux row's: with the platform pinned to Mac, a page that always said "Ctrl K"
+  // fails this row while the Linux rows above still pass, so neither is satisfied by the other.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await ctx.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`); await started(page);
+    await page.click('#btnMore');
+    const list = await page.evaluate(() => [...document.getElementById('moreMenu').children].filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+    check('app bar (Mac): More ▾ lists "Commands… ⌘K" (the key the page shows for a Mac)', list.includes('Commands… ⌘K'), JSON.stringify(list));
+    check('app bar (Mac): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
   // The line under the tube once the hints are done (a desktop): the typing line while the screen has the focus, the Ask
@@ -26110,23 +26759,52 @@ async function menuStructureChecks(browser, base, check) {
   // a tablet with the touch keys (820x1180 upright, 1180x820 sideways but taller than 500 px): no Menu button, the app
   // bar's own links are Menu's rows in Menu's order, less what the bar or the page shows itself (Open…, Ask Claude…,
   // Share…, Add ROMs…, the machine; the ports and Power with their chips; Hide keys in Power); GitHub with its ↗; and
-  // "Ctrl K" after Commands… as the app bar shows it there
+  // "Ctrl K" after Commands… as the app bar shows it there (the Mac row after this loop says ⌘K, its own literal)
+  //
+  // The bar's links, read from the page. Shared by the PC and Mac rows below, which differ only in the platform pinned
+  // before the page loads and in the key they expect.
+  const TABLET_BAR = async (page) => page.evaluate(() => {
+    const nav = document.querySelector('#appbar nav');
+    const rows = [...nav.children].filter((e) => e.matches('a, button') && e.id !== 'btnMore' && e.checkVisibility());
+    return { platform: navigator.platform, menuBtn: document.getElementById('btnMenu').checkVisibility(), touch: document.body.classList.contains('touch-keys'),
+      rows: rows.map((e) => e.innerText.replace(/\s+/g, ' ').trim()), kbd: document.getElementById('navCmdKbd').checkVisibility(),
+      github: document.querySelector('#navGithub .ext').checkVisibility() };
+  });
+  const TABLET_WANT = (kbd) => DESIGN_MENU.flat()
+    .filter((x) => !['Open…', 'Ask Claude…', 'Share…', 'Machine…', 'Tape, disks and cartridge…', 'Power…', 'Add ROMs…', 'Hide keys'].includes(x))
+    .map((x) => (x === 'Commands…' ? `Commands… ${kbd}` : x));
+  // A PC's platform, pinned before the page loads, so these rows assert the literal "Ctrl K" whatever host runs it.
+  // Before this pin they asserted whichever platform they happened to run on: on a Mac the page correctly shows
+  // "Commands… ⌘K" (js/ui/command-box.js:151-154 derives it from navigator.platform) and both failed for nothing.
+  // (Each pin's loss is caught only on the host class that differs from it: deleting the Mac row's init below is
+  // invisible on a Mac and fails on Linux CI; deleting these PC pins is invisible on Linux and fails on a Mac.
+  // No host fails both, and each row asserts the platform it saw, so a pin changed to another value fails here.)
   for (const [w, h] of [[820, 1180], [1180, 820]]) {
     const L = `menu structure (tablet, touch keys, ${w}x${h})`;
-    const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64');
-    const bar = await page.evaluate(() => {
-      const nav = document.querySelector('#appbar nav');
-      const rows = [...nav.children].filter((e) => e.matches('a, button') && e.id !== 'btnMore' && e.checkVisibility());
-      return { menuBtn: document.getElementById('btnMenu').checkVisibility(), touch: document.body.classList.contains('touch-keys'),
-        rows: rows.map((e) => e.innerText.replace(/\s+/g, ' ').trim()), kbd: document.getElementById('navCmdKbd').checkVisibility(),
-        github: document.querySelector('#navGithub .ext').checkVisibility() };
-    });
-    const want = DESIGN_MENU.flat().filter((x) => !['Open…', 'Ask Claude…', 'Share…', 'Machine…', 'Tape, disks and cartridge…', 'Power…', 'Add ROMs…', 'Hide keys'].includes(x))
-      .map((x) => (x === 'Commands…' ? 'Commands… Ctrl K' : x));
+    const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64', { init: () => Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' }) });
+    const bar = await TABLET_BAR(page);
+    const want = TABLET_WANT('Ctrl K');
+    check(`${L}: the page is pinned to a PC's platform, so the row below really tests the Ctrl K branch`, bar.platform === 'Linux x86_64', JSON.stringify(bar.platform));
     check(`${L}: the app bar's links are Menu's rows in Menu's order (the snapshots after Settings…, GitHub ↗), "Ctrl K" after Commands… as the bar shows it`,
       bar.touch && !bar.menuBtn && JSON.stringify(bar.rows) === JSON.stringify(want) && bar.kbd && bar.github, JSON.stringify({ bar, want }));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, `menu-structure-tablet-${w}x${h}.png`) });
     check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+  // The app bar on a Mac: ⌘K after Commands…, from the page's own platform rule (js/ui/command-box.js:151-154). Its own
+  // literal, not a copy of the PC rows' above: with the platform pinned to MacIntel, a page that stopped taking its Mac
+  // branch fails this row while the PC rows stay green, and a page that always said ⌘K fails them while this one passes.
+  // (One row: the key does not depend on the viewport, and both tablet rows above already cover the bar at each size.)
+  {
+    const { ctx, page, errors } = await open({ width: 820, height: 1180 }, '?machine=dragon64', { init: () => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }) });
+    const bar = await TABLET_BAR(page);
+    const want = TABLET_WANT('⌘K');
+    // (asserted, not implied: on a Mac host the row below passes with or without the pin, so off a Mac this is what
+    // fails if the pin is dropped, and it tells a Linux CI that this row is not testing the host's own platform)
+    check('menu structure (tablet, touch keys, Mac): the page is pinned to a Mac\'s platform, so the row below really tests the ⌘K branch', bar.platform === 'MacIntel', JSON.stringify(bar.platform));
+    check('menu structure (tablet, touch keys, Mac): the app bar\'s links are Menu\'s rows in Menu\'s order (the snapshots after Settings…, GitHub ↗), "⌘K" after Commands… as the bar shows it on a Mac',
+      bar.touch && !bar.menuBtn && JSON.stringify(bar.rows) === JSON.stringify(want) && bar.kbd && bar.github, JSON.stringify({ bar, want }));
+    check('menu structure (tablet, touch keys, Mac): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
   // the open Menu, for the record (CI keeps these): upright, and sideways with the keys at 844x390
@@ -26240,12 +26918,13 @@ const GROUPS = (base, site) => [
   ['tapePanel', (b) => tapePanelChecks(b, base, check)],
   ['tapeHud', (b) => tapeHudChecks(b, base, check)],
   ['printer', (b) => printerChecks(b, base, check)],
+  ['printerPanel', (b) => printerPanelChecks(b, base, check)],
   ['driveWire', (b) => driveWireChecks(b, base, check)],
   ['nitros9', (b) => nitros9Checks(b, base, check)],
   ['webSerial', (b) => webSerialChecks(b, base, check)],
   ['snapshot', (b) => snapshotChecks(b, base, check)],
   ['liza6803', (b) => liza6803Checks(b, base, check)],
-  ['romInput', (b) => romInputChecks(b, base, check)],
+  ['romInput', async (b) => { await romInputChecks(b, base, check); await phoneOpenRomChecks(b, base, check); }],
   ['romTruth', (b) => romTruthChecks(b, base, check)],
   ['design', (b) => designChecks(b, base, check)],
   ['inputScreen', (b) => inputScreenChecks(b, base, check)],
