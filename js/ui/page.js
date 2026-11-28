@@ -134,18 +134,18 @@ export function createPage(session, audio) {
       }
       catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
     },
-    // put a tape in the deck and say so. With BASIC at its prompt and a program first on the tape, the message names
-    // its command and offers Load, which opens the tape as Open… does (page.loadProgram, js/ui/media-panel.js: the
-    // same loader, so CLOADM and EXEC, or CLOAD and RUN, or a fast load). With no BASIC running the toast offers Load it
-    // now (Skip the tape: the tape's program loads and starts), then the usual start toast follows. -> whether the
-    // tape went in
+    // put a tape in the deck (Insert only) and say so, with what the tape offers (Session.tapeOffer): Load, which opens
+    // the deck's tape as Open… does (page.loadDeckTape, js/ui/media-panel.js: the same loader, so CLOADM and EXEC, CLOAD
+    // and RUN, or a fast load), "type CLOADM, or press Load." with BASIC and "press Load." without it; Add ROMs… for a
+    // BASIC tape the machine has no ROMs to run; nothing else for a data file. -> whether the tape went in
     insertTape(name, bytes) {
       let msg;
       try { msg = page.session.insertTape(name, bytes); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
-      if (page.session.tapeLoadOffered) {
-        page.toast(msg.replace(/\.$/, ', or press {action}.'), { action: { label: 'Load', run: () => { page.sheets.closeTape(); page.loadProgram(name, bytes); } } });
-      } else if (page.session.basicRunning) page.status(msg);
-      else page.toast(msg.replace(/\.$/, ': {action}'), { action: { label: 'Load it now', run: () => { page.attempt(() => page.session.skipTape()); page.sheets.closeTape(); } } });
+      const offer = page.session.tapeOffer;
+      if (offer === 'load') {
+        page.toast(msg.replace(/\.$/, page.session.basicRunning ? ', or press {action}.' : ': press {action}.'), { action: { label: 'Load', run: () => page.loadDeckTape() } });
+      } else if (offer === 'roms') page.toast(msg, { action: { label: 'Add ROMs…', run: () => { page.sheets.closeTape(); page.showRoms(); } } });
+      else page.status(msg);
       return true;
     },
     readFile: async (file) => new Uint8Array(await file.arrayBuffer()),

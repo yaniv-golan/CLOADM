@@ -77,6 +77,18 @@ export const SSC_TEXT = Object.freeze({
 // A tape's first file (a parseCas entry, or none) -> 'code' (machine code, CLOADM), 'basic' (tokenised or ASCII, CLOAD),
 // 'data' (any other type: a program reads it) or null when there is no file to read
 export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fileType === 0 ? 'basic' : 'data');
+// What the deck is doing, in the one vocabulary the tape bar, the cassette card and the phone's Tape chip share: a
+// tapeStatus() (null: no tape) -> "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end ·
+// block 3 of 3", "Read error at block 2" (and "In the deck · block 2 of 3" for a tape stopped part way). No percentages
+// and no addresses: the load's toast has those under Details.
+export function tapeSays(st) {
+  if (!st) return 'Empty';
+  if (st.error) return `Read error at block ${st.error}`;
+  if (st.started != null) return 'Loaded and started';
+  if (st.progress >= 1) return `At the end · block ${st.blocks} of ${st.blocks}`;
+  if (st.motor) return `Loading · block ${Math.max(1, st.block)} of ${st.blocks}`;
+  return st.block ? `In the deck · block ${st.block} of ${st.blocks}` : 'In the deck';
+}
 export const OPENS_TEXT = 'It opens tapes (.cas, .wav, .c10, .k7), disks (.vdk, .dsk, .jvc, .dmk, .os9), programs (.bin, .bas, .txt), cartridges (.rom, .ccc, .dgn), snapshots (.cloadm), ROM images and ZIPs of these.';
 // the extensions OPENS_TEXT names: a file with one of them that isn't what it says (a damaged tape) is not called a
 // file CLOADM doesn't open
@@ -2743,7 +2755,8 @@ export class Session {
 
       case 'cas': {
         const first = d.files[0];
-        const list = d.files.map((f) => `${f.name} (${f.typeName})`).join(', ');
+        // the load says the name on the tape (as the machine shows it), else the file's
+        const said = first.name || name;
         const tape = new Tape(d.bytes, m.tickHz, name, m.profile.tape);
         // Only a machine-code file (type 2) or a BASIC program (type 0) is loaded. A DATA file (type 1, or any
         // other type) is read by a program (OPEN "I",#-1 and INPUT #-1): it goes in the deck, nothing is typed
@@ -2781,7 +2794,7 @@ export class Session {
               const exec = execWhenReady(m, first);
               m.typist.typeWhen(exec.decide, 'EXEC\r', exec.cancel);
             } else { m.typist.type('CLOAD\r'); m.typist.waitTape(); m.typist.type('RUN\r'); }
-            return where(`${again ? `Using your ROMs again to load ${name} through BASIC. ` : ''}Restarted for a clean load. ${name}: tape inserted [${list}] – loading via BASIC`);
+            return where(`${again ? 'Using your ROMs again. ' : ''}Loading ${said} through BASIC (${first.fileType === 2 ? 'CLOADM' : 'CLOAD'}). The machine was switched off and on first.`);
           }
         }
         let msg;
@@ -2790,14 +2803,15 @@ export class Session {
           go();
           takeOver();
           m.loadBasicProgram(first.data);
-          msg = `${name}: ${first.name} (BASIC) fast-loaded – RUN`;
+          msg = `${said} loaded. Type RUN to start it.`;
         } else {
           const seg = { addr: first.load, data: first.data };
           go();
           this.inject([seg], first.exec, m);
           if (first.exec == null) this.loadStarted = false;
           const range = `${hex(first.load)}–${hex((first.load + first.data.length - 1) & 0xFFFF)}`;
-          msg = first.exec != null ? `${name} loaded (${range}) and started at ${hex(first.exec)}.` : `${name} loaded (${range}).`;
+          // the sentence first, the addresses after it (the page shows them under Details)
+          msg = first.exec != null ? `${said} loaded and started. ${range}, started at ${hex(first.exec)}` : `${said} loaded. ${range}`;
         }
         tape.seekByte(first.end);       // the rest stays in the deck for multi-part loaders
         m.deck.insert(tape);
@@ -3651,36 +3665,74 @@ export class Session {
     this.switchMachine(m.id, Object.assign({}, this.savedConfig(m.id), { ram: need }));
     return need;
   }
-  // insert a tape for a manual CLOAD / CLOADM: .CAS bytes, or a WAV recording (decoded to .CAS)
+  // insert a tape for a manual CLOAD / CLOADM: .CAS bytes, or a WAV recording (decoded to .CAS) -> what the deck says.
+  // The command is named from the tape's first namefile (its name as the machine shows it, trimmed; "This tape" without
+  // one). With BASIC at its prompt: CLOADM for machine code, CLOAD for BASIC. Without BASIC running (the stub, or BASIC
+  // has not printed OK yet) there is nothing to type it into, and the page's Load (tapeOffer) loads it; a BASIC tape
+  // that no load could run says which ROMs it needs. A data file is in the deck for the program that reads it. A tape
+  // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
+  // the MCP tool have no such button.)
   insertTape(name, bytes) {
     const m = this.personMachine, d = formats.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
     this.emit('tape');
-    // with no BASIC running (the stub, or BASIC has not printed OK yet) there is nothing to type CLOAD into: the tape
-    // says so, and Skip the tape (skipTape) is the way to load it
     const decoded = d.wav ? ` (decoded from the recording: ${d.wav.blocks} blocks)` : '';
-    if (!this.basicRunning) return `${name} is in the deck${decoded}. There's no BASIC to type CLOAD into.`;
-    // the command is named from the tape's first namefile (its name as the machine shows it, trimmed); a tape whose
-    // first file cannot be read says what it always said
     const first = d.kind === 'cas' ? d.files[0] : null, kind = tapeFileKind(first);
-    if (!kind) return `Tape ${name} inserted${decoded}. Type CLOAD or CLOADM.`;
-    const [what, unnamed, then] = {
-      code: ['a machine-code tape', 'machine code', ': type CLOADM.'],
-      basic: ['a BASIC program', 'a BASIC program', ': type CLOAD.'],
-      data: ['a data file', 'a data file', ', which a program reads (OPEN "I",#-1).'],
-    }[kind];
-    return `${first.name ? `${first.name} is ${what}` : `This tape holds ${unnamed}`}${decoded}${then}`;
+    const basic = this.basicRunning;
+    if (!kind) return basic ? `Tape ${name} inserted${decoded}. Type CLOAD or CLOADM.` : `${name} is in the deck${decoded}. There's no BASIC to type CLOAD into.`;
+    const it = first.name ? `${first.name} is` : 'This tape';
+    if (kind === 'data') return `${first.name ? `${first.name} is a data file` : 'This tape holds a data file'}${decoded}. It's in the deck for the program that reads it.`;
+    const cmd = kind === 'code' ? 'CLOADM' : 'CLOAD';
+    if (basic) return `${first.name ? `${first.name} is ${kind === 'code' ? 'a machine-code tape' : 'a BASIC tape'}` : `This tape holds ${kind === 'code' ? 'machine code' : 'a BASIC program'}`}${decoded}: type ${cmd}.`;
+    if (kind === 'basic' && !this.tapeLoadable(first)) {
+      return `${first.name ? `${first.name} is a BASIC tape` : 'This tape holds a BASIC program'}${decoded}, and BASIC needs the ${m.profile.name} ROMs.`;
+    }
+    return `${first.name ? `${it} in the deck` : 'This tape is in the deck'}${decoded}. Without BASIC there's no ${cmd} to type.`;
   }
-  // Does the deck's insert message offer Load (the page's toast button, which opens the tape as Open… does): BASIC is
-  // at its prompt with ROMs (basicRunning) and the tape in the deck starts with a program, machine code or BASIC. Without
-  // ROMs the deck offers Load it now (skipTape) instead; a data file is read by a program, so there is nothing to load.
-  get tapeLoadOffered() {
+  // Can a load (Open…'s, the deck's Load) run this tape's first file on the person's machine: machine code always
+  // (straight into memory without ROMs); BASIC only with BASIC's ROMs, in use or stored and taken up again for a load
+  // through BASIC (loadMedia's own rule)
+  tapeLoadable(first) {
+    const kind = tapeFileKind(first), m = this.personMachine;
+    if (kind === 'code') return true;
+    if (kind !== 'basic') return false;
+    return m.hasRom || ((!this.fastCas || !!first.ascii) && this.storedRomsWaiting(m));
+  }
+  // the first file on the tape in the deck (a parseCas entry), or null; read once per tape
+  deckFirstFile() {
     const t = this.personMachine.deck.tape;
-    if (!t || !this.basicRunning) return false;
-    const kind = tapeFileKind(formats.parseCas(t.bytes)[0]);
-    return kind === 'code' || kind === 'basic';
+    if (!t) return null;
+    if (!this._deckFirst || this._deckFirst.tape !== t) this._deckFirst = { tape: t, first: formats.parseCas(t.bytes)[0] || null };
+    return this._deckFirst.first;
+  }
+  // What the page offers for the tape in the deck (the insert toast's button, the cassette card's Load): 'load' when a
+  // load can run its first file (tapeLoadable: the Load button opens the tape as Open… does), 'roms' for a BASIC tape
+  // that needs ROMs the machine has not got (Add ROMs…), null otherwise (no tape, a data file, an unreadable tape)
+  get tapeOffer() {
+    const first = this.deckFirstFile(), kind = tapeFileKind(first);
+    if (kind !== 'code' && kind !== 'basic') return null;
+    return this.tapeLoadable(first) ? 'load' : 'roms';
+  }
+  // The tape in the deck as a file to load (the cassette card's Load, the insert toast's Load) -> { name, bytes }, or null
+  // without a tape. Its bytes are always .CAS blocks (a WAV recording is decoded when it goes in), so it is named as a
+  // .CAS (.C10 / .K7 kept: the same block format).
+  deckTapeFile() {
+    const t = this.personMachine.deck.tape;
+    if (!t) return null;
+    const ext = (t.name.split('.').pop() || '').toLowerCase();
+    return { name: /^(cas|c10|k7)$/.test(ext) ? t.name : `${t.name.replace(/\.[^.]*$/, '')}.cas`, bytes: t.bytes };
+  }
+  // Would loading this file switch the machine off and on (a tape through BASIC: loadMedia's clean load) and lose the
+  // BASIC program in memory -> the name the load says (the name on the tape, else the file's), or null when it would not
+  tapeLoadLoses(name, bytes) {
+    const m = this.loadTarget().m, d = formats.identify(name, bytes);
+    if (d.kind !== 'cas' || !d.files.length) return null;
+    const first = d.files[0];
+    if (first.fileType !== 0 && first.fileType !== 2) return null;
+    if (!m.hasRom || (this.fastCas && !first.ascii) || !this.basicProgramBytes(m)) return null;
+    return first.name || name;
   }
   // Is BASIC running on the person's machine: ROMs in use and its OK seen since the last power-on (bootStatus 'ok'), or
   // a moment opened from a snapshot (Machine.restored, cleared by every reset): not a power-on, so no OK to wait for,
@@ -3703,7 +3755,8 @@ export class Session {
   get tapeRecording() { return !!this.personMachine.deck.recording; }
   startTapeRecording() {
     this.personMachine.deck.startRecording();
-    return 'Recording the cassette output: CSAVE or CSAVEM now.';
+    return this.basicRunning ? 'Recording: type CSAVE or CSAVEM, then press Stop and save.'
+      : 'Recording. Without BASIC there\'s no CSAVE here: only a program that writes to tape fills it.';
   }
   // -> { cas, wav, blocks, badBlocks, seconds }: .CAS bytes decoded from what was written, and the signal itself
   stopTapeRecording(sampleRate = 44100) {
@@ -3781,28 +3834,6 @@ export class Session {
       started: this.tapeStarted ? this.tapeStarted.exec : null,
     };
   }
-  // Skip the tape: load what is on it instantly instead (the machine is power cycled first, so whatever BASIC
-  // was doing with the tape stops; the cartridge comes out with it, as on any power cycle) -> message
-  // A tape's bytes are always .CAS blocks (a WAV recording is decoded when it goes in), so they are loaded under a
-  // .CAS name (.C10 / .K7 kept: the same block format); what would make the load fail is checked before the power
-  // cycle, which takes the tape out, so a refused skip leaves the tape where it was.
-  skipTape() {
-    const m = this.personMachine, t = m.deck.tape;
-    if (!t) throw new SessionError('There is no tape in the deck.');
-    const ext = (t.name.split('.').pop() || '').toLowerCase();
-    const name = /^(cas|c10|k7)$/.test(ext) ? t.name : `${t.name.replace(/\.[^.]*$/, '')}.cas`;
-    const d = formats.identify(name, t.bytes);
-    if (d.kind !== 'cas' || !d.files.length) throw new SessionError(`${t.name}: no complete file on this tape to load instantly.`);
-    if (d.files[0].fileType === 0 && !m.hasRom) throw this.needsRom('A BASIC tape');
-    const { bytes } = t, fast = this.fastCas;
-    this.powerCycle({ on: m });      // the person's machine (it was this.shownMachine: with the chat on screen, the chat's)
-    this.fastCas = true;
-    // remembered: this is the person's own tape, loaded at their click (Load it now / Skip the tape), so it belongs in
-    // "Recent on this machine" like any file they opened. It was remember: false -- the flag LIZA and the games use,
-    // which is for the programs that are OURS, not theirs -- so a tape the person supplied never reached the list.
-    try { return this.load(name, bytes); } finally { this.fastCas = fast; }
-  }
-
   // ---------------- the welcome program ----------------
   // Run the welcome program on the built-in stub of the machine in use (also when it has ROMs: "Use the
   // ROMs again" brings BASIC back). `bytes` is that machine's build: the 6809 build for the 6809 models,
