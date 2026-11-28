@@ -11,10 +11,11 @@
 USCHR   PSHS    X
         LDX     <USDSC
         LDB     <USPOS
-        CMPB    ,X
+        CLRA                    ; (D = USPOS: an index of 128 and more reads on into the format [BB bb14
+        CMPB    ,X              ; using-long-format], not back before it as a signed B would)
         BHS     UC1
         LDX     2,X
-        LDA     B,X
+        LDA     D,X
         ANDCC   #$FB
         PULS    X,PC
 UC1     CLRA                    ; (Z set)
@@ -169,12 +170,11 @@ UNPAIR  BSR     UNFLAG
         INC     <USNB
         INCB
 UNNEXT  INCB
-UNCHAR  CMPB    ,X              ; same signed B,U addressing as USCHR's B,X
+UNCHAR  CLRA                    ; (A 0 past the end; D unsigned, as in USCHR; the callers test A, not the flags)
+        CMPB    ,X
         BHS     UNEND
-        LDA     B,U
-        RTS
-UNEND   CLRA
-        RTS
+        LDA     D,U
+UNEND   RTS
 UNFLAG  ORA     <USFLG
         STA     <USFLG
         RTS

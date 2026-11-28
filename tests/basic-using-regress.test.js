@@ -4,10 +4,13 @@
 // (docs/clean-room-basic.md section 2, PRINT USING): ** with $ (positive and negative), ** alone, $$, ** with $ and
 // places, a trailing + with a negative number, a partial ^^^ printed as literals, and a field that ends at the very
 // end of its format string (the format A$, one #, lies just below B$, "#", in the string space: the scanner must stop
-// at A$'s length). Ours' answers [OWN]; the original's are to be recorded (bb14 using-star-dollar). Each mutant of the
-// scanner's rules must change one answer.
+// at A$'s length). The answers are the original's [BB bb14 using-star-dollar]. Each mutant of the scanner's rules must
+// change one answer. Then formats of 124 to 129 letters and a field, replayed whole against the original's record
+// [BB bb14 using-long-format]: a format character at 128 and beyond is read on into the format, not before it.
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
+const fs = require('fs'), path = require('path');
+const { compare } = require('../tools/basic-bb/compare.js');
 
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -37,6 +40,25 @@ for (const [what, from, to] of [
   const rom = buildBasic({ edit: (f, t) => { if (f !== 'using.inc') return t; if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`); return t.replace(from, to); } }).rom;
   const got = answers(rom);
   check(`mutant "${what}": an answer changes`, JSON.stringify(got) !== JSON.stringify(want), JSON.stringify(got));
+}
+
+const longRecord = fs.readFileSync(path.join(__dirname, 'basic/bb/bb14-real.jsonl'), 'utf8').trim().split('\n')
+  .map((l) => JSON.parse(l)).find((r) => r.case === 'using-long-format');
+const longText = fs.readFileSync(path.join(__dirname, 'basic/cases/using-long-format.bas'), 'utf8');
+const longSame = (rom) => {
+  const r = runCase(rom, longText);
+  return compare(new Map([['using-long-format', longRecord]]), new Map([['using-long-format', { ...r, case: 'using-long-format' }]]));
+};
+{
+  const r = longSame(buildBasic().rom);
+  check('using-long-format: ours identical to the original\'s record [BB bb14]', r.same === 1, r.report.slice(0, 3).join(' | '));
+}
+for (const [what, from, to] of [
+  ['USCHR reads with a signed index', '        LDA     D,X\n', '        LDA     B,X\n'],
+  ['the field scan reads with a signed index', '        LDA     D,U\n', '        LDA     B,U\n'],
+]) {
+  const rom = buildBasic({ edit: (f, t) => { if (f !== 'using.inc') return t; if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`); return t.replace(from, to); } }).rom;
+  check(`mutant "${what}": using-long-format no longer identical`, longSame(rom).same === 0);
 }
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;

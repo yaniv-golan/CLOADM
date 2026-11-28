@@ -376,6 +376,12 @@ These are hard rules for everyone who works on this ROM.
   and called, each returning for the next; `EDIT` after output that leaves the cursor mid-row starts its first
   copy on the next line [OWN], so the line it spells out holds no carriage return. 132 bytes: 16,351, 7 free. Every `EDIT` record (bb6, bb10 to bb13c, ten
   cases) is identical on ours; every recorded loop is as before (`cas-cloadm2`'s B 2,418).
+* **Formats of 128 characters and more** [BB bb14 `using-long-format`]: on the original a format of 126 to 131
+  characters prints its letters, the field and the value and returns to OK; ours read the format with a signed
+  byte index (`LDA B,X` in `USCHR`, `LDA B,U` in the field scan), so from the 128th character it read before the
+  format: the digit in the wrong place, then `?FC ERROR`. Both now index with D, A cleared (`LDA D,X`, `LDA D,U`),
+  and `UNCHAR` returns through one `RTS` with A cleared first (its callers test A, not the flags): 0 bytes, about 5
+  cycles more a format character. `using-long-format` and `using-star-dollar` are identical on ours.
 * **Running it:** `m.setRoms({ basic: rom, basic64: null })` on a `dragon64` machine (Node), or
   `node tools/build-basic.js --out /tmp/d64_1.rom` then `node cli/cloadm.js --roms /tmp/d64_1.rom --type 'PRINT 2+2\n' --screen`.
 
@@ -691,10 +697,12 @@ All of them run with no ROM, on our ROM assembled at test time.
   test (`$8015` to `CASON`, `$8018` to `CASOFF`, `$800C` to `SCROLL`, `$801E` to `CWDLY`, `$8006` and `$A000` to
   `CHROUT`), each failing a call. Also where the build puts the table when a mutant's code before it grows or
   shrinks.
-* **`tests/basic-using-regress.test.js`:** `PRINT USING`'s field scanner on the edges no record holds yet: `**` with
-  `$` (42 and -42), `**` alone, `$$`, `**$##.##`, a trailing `+` with -5, a partial `^^^` printed as literals, and a
-  field that ends at its format's end with a `#` after it in memory; a mutant of each rule (the `$` after `**`, the
-  trailing sign, the four carets, the end-of-format test) changes an answer. The original's answers: bb14.
+* **`tests/basic-using-regress.test.js`:** `PRINT USING`'s field scanner on its edges, the original's answers from
+  bb14 `using-star-dollar`: `**` with `$` (42 and -42), `**` alone, `$$`, `**$##.##`, a trailing `+` with -5, a
+  partial `^^^` printed as literals, and a field that ends at its format's end with a `#` after it in memory; a mutant
+  of each rule (the `$` after `**`, the trailing sign, the four carets, the end-of-format test) changes an answer.
+  Then bb14 `using-long-format` (formats of 124 to 129 letters and a field) replayed, ours identical, with a mutant
+  of each read (`USCHR`'s and the field scan's) that indexes with a signed byte again.
 * **`tests/basic-printer.test.js`:** LLIST and `PRINT #-2`: bb11 `stmt-printer2` replayed, the screen and the 49 printer
   bytes identical; nothing sent while the printer's busy line (PIA 1 PB0) is held high, then the bytes in order;
   `$800F` and `$8000`;
