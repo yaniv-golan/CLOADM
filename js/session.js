@@ -293,6 +293,7 @@ const SETTINGS = {
   claudeFeatures: (v) => v === '1' || v === '0',   // Settings -> Claude features: On ('1', the default) / Off ('0')
   oldTvWarmup: (v) => v === '1' || v === '0',      // Display -> Old TV warm-up: on ('1') / off ('0', the default)
   claudeSuggest: (v) => v === '1' || v === '0',    // Settings -> Suggest questions with Claude: on ('1') / off ('0', the default)
+  touchVibrate: (v) => v === '1' || v === '0',     // Input -> Vibrate when you press the game controls: on ('1', the default) / off ('0')
   'display.settings': (v) => { const o = parseObject(v); return !!o && Object.entries(o).every(([k, x]) => Object.hasOwn(DISPLAY_VALID, k) && DISPLAY_VALID[k](x)); },
 };
 function validSetting(k, v) {

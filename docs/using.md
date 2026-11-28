@@ -128,7 +128,7 @@ The [README](../README.md#what-works) has the short version of this table.
 | **Cartridges** | ROM cartridges (`.ROM`, `.CCC`, `.DGN`) at `$C000`, autostarting; banked ROM cartridges (up to 128K in 16K pages); the Games Master Cartridge (SN76489A) and the Orchestra-90 (stereo DACs), sound included; the Multi-Pak with four slots; all as MAME has them on the CoCo 1/2, the CoCo 3 and the Dragons (MAME offers the banked board only on the CoCos). The cartridge port's board menu picks the board, or picks it from the image; its Multi-Pak section fills the four slots and sets the front-panel switch. The Multi-Pak also takes a disk controller (DragonDOS, Delta DOS or Disk BASIC, your ROM) on the Dragon 64 and the CoCo, compared with MAME in slot 4; a slot's board menu offers it, and the drives card uses it. The Speech/Sound Pak is offered as a board on the CoCo 1/2, CoCo 2B, CoCo 3, the Dragon 64, Dragon 32, Dragon 200, Tano Dragon 64, Dragon 200-E and Dragon 64 Plus, the CoCo clones (Dynacom MX-1600, LZ Color64, Codimex CD-6809, Prológica CP-400) and the PAL CoCo 3: its music, and its speech from your own SP0256-AL2 allophone ROM (optional; without it the Pak plays music only). Its instruction lockstep is compared with MAME on every model it is offered on; the AY sound, SP0256 timing and SP0256 sound comparisons cover the CoCo 1/2, 2B, 3 and the Dragon 64, with the AY one also run on the Dragon 32, the MX-1600 and the Dragon 200-E | Speech/Sound Pak: the `$FF7E` sound-activity bit is a stub (always high) |
 | **Printer, serial, DriveWire** | Printer (Dragon parallel, CoCo/MC-10 serial), in Settings → Machine: the printout as text with its line count, saved as a `.txt`; the bit-banger and the Dragon 64's 6551 ACIA with a terminal or loopback plug; DriveWire 4 over the CoCo's Becker port, served in the browser: drives 0-3 from images in the browser's storage, printing, virtual serial channels to WebSockets; [booting NitrOS-9](#booting-nitros-9) Level 2 on the CoCo 3 from your own DriveWire image, with CLOADM's own loader instead of a ROM; serving a real CoCo over Web Serial (untested on hardware) | the full screens |
 | **Games** | 2048 and Minesweeper, written for CLOADM, on every 6809 model with 32K or more, with or without ROMs ([details](#games)); WYRMFIRE, a GPL 3D game for the Dragon 64 with the Freedoom level, or E1M1 of your own DOOM WAD converted in the browser ([details](#wyrmfire)) | |
-| **Input** | Keyboard in two modes (translated: the character typed; positional: the physical key), keyboard joystick, gamepads (two joysticks, dead zone), the Tandy and CoCo Max 3 Hi-Res interfaces, the CoCo 3 "The Rat" mouse, the CoCo Max Hi-Res module, mouse as the right joystick; an on-screen keyboard on phones and tablets (split for the thumbs when held sideways) and a touch joystick with FIRE, a pad with an 8-way thumb stick for WYRMFIRE, a tappable welcome menu | |
+| **Input** | Keyboard in two modes (translated: the character typed; positional: the physical key), keyboard joystick, gamepads (two joysticks, dead zone), the Tandy and CoCo Max 3 Hi-Res interfaces, the CoCo 3 "The Rat" mouse, the CoCo Max Hi-Res module, mouse as the right joystick; an on-screen keyboard on phones and tablets (split for the thumbs when held sideways), Arrows and a touch joystick (an 8-way D-pad or an analogue stick, FIRE, either port), a pad with an 8-way thumb stick for WYRMFIRE, a tappable welcome menu | |
 | **Tools** | Assembler, Debugger, snapshots, POKE book; a command line, MCP server and Node API for CI and agents ([Automation](automation.md), [MCP](mcp.md)) | Step back (rewind) |
 | **Links, embedding, offline** | Every setting as a URL parameter (machine, RAM, CPU, a program, tape, cartridge or disk to load, display, input); the Share screen's one **Copy link**: an untouched bundled program gives its page (`cloadm.dev/2048/`), otherwise a short link (`s.cloadm.dev/<id>#<key>`, about 50 characters, sealed in your browser, with a QR code and an optional public preview picture; online, and on your own ROMs or a cartridge too once a check in your browser finds none of their code in the moment), or the long link where a short one can't be made; with a BASIC program in memory, **Share the program instead** (the program's text only, listed, not run, on a fresh machine for whoever opens it; or as a **.CAS / .WAV** tape); from the Debugger's Assembler, **Share…** sends a program as its source (built and run only when they press Run); with LIZA running, **Send it as a postcard instead** (only the lines you typed, which LIZA replays for whoever opens it, with a **Replay** card; **Share your program file…** puts the tape, disk, .bin or cartridge image you loaded in a long link, never uploaded, with the files for a real machine on the arrival card; **Save picture** (the share card: the true-pixel picture in a CRT monitor with its name and cloadm.dev) and **Save clip** (6 or 30 seconds, with Stop) beside Copy link on a desktop; under "More ways to share" the long link ("Long link (works offline; nothing is uploaded)"), "Always use long links", **Save GIF** (6 seconds, looping, the machine's own pixels at 2x) and the snapshot file (and on a phone Save picture and Save clip); **Copy as text** (Plain text, BBCode or Markdown; it never uploads: the short link once Copy link has made one, else the program's page or the long link); **Copy bug report** (a preview first, never your key or ROMs); the FAQ and About pages; a phone held sideways gets a two-column Share screen; plus the embed code for a blog post; whoever opens a shared moment gets an arrival card (Start from the beginning, Send it back); embed mode with a JavaScript API; works offline once visited; **Install CLOADM…** in the app bar's **More ▾** (behind **Menu** on a phone), runs the browser's own prompt where there is one and shows the steps elsewhere, with a one-time offer once a program has run a minute; settings export and import (never ROMs) | A touch keyboard in embeds |
 
@@ -163,11 +163,11 @@ screen), Ctrl+K's **WYRMFIRE**
   as it was. A tab in the background waits until it is shown.
 * Keys: Up and Down move, Left and Right turn, Z and X strafe, Space fires or punches, E opens a door or uses the
   exit, 1 2 3 pick a weapon, D toggles the wall hatching, Enter skips a tune and restarts. On a touch screen it opens on
-  **Pad** (the switch is Keys | Pad: the game reads the keyboard): a thumb stick that presses the arrow keys in eight
+  **Arrows** (the switch is Keys · Arrows: the game reads the keyboard): a thumb stick that presses the arrow keys in eight
   directions (nothing within its inner fifth), FIRE (Space) and USE (E) as two big buttons, and a row with STRAFE ◀ ▶ (Z
   and X) and WEAPON 1 2 3, beside ENTER and ABC. The stick and each button take their own finger. Sideways the stick is left
   of the screen and the buttons right of it; upright they are under the screen, and a phone suggests once "Turn sideways
-  for a bigger view." The choice of Keys or Pad is kept for WYRMFIRE.
+  for a bigger view." The choice of Keys or Arrows is kept for WYRMFIRE.
 * On a phone held upright, while it plays, the screen takes the page's width (where the height is short the pad's keys
   shrink to 44 px first) and the card under it is one line, "WYRMFIRE · Freedoom level (BSD) · Details" ("your
   <file>" with your own WAD); **Details** opens the whole card as a sheet, closed by ✕, a tap outside it or Esc.
@@ -385,26 +385,37 @@ the emulator, whatever the address (`?app=claude` included) and the history behi
 
 On a phone or tablet an on-screen panel appears under the screen; held sideways it is fixed around the screen. Its ← key
 (marked DEL) is the machine's backspace, and → follows it.
-The **Keys | Pad | Stick** switch picks what the panel is. **Pad** is a D-pad (↑ ↓ ← →) with SPACE, ENTER, the
-running program's own keys (Minesweeper's F) and ABC, which shows the keyboard for one key; held sideways the D-pad is
-left of the screen and its keys right. **Stick** (offered when the machine has a joystick port of its own — not the
-MC-10 or Alice, not when the right port holds a Hi-Res interface or The Rat, and not in the phone's chat) is a
-**touch joystick**:
+The **Keys · Arrows · Joystick** switch (named Controls) picks what the panel is. **Arrows** and **Joystick** are one
+layout: a D-pad left, SPACE, ENTER, the running program's own keys (Minesweeper's F) and ABC between (ABC shows the keyboard
+for one key), and a round button right. Held sideways the D-pad (up to 198 px) is left of the screen, the keys top
+right and the round button (up to 150 px) under them; upright they are one row under the screen, the D-pad 156 px and
+the round button 112 (where the height is short, 104 and 96, so the screen keeps the page's whole width).
 
-* One stick, on the **right** joystick (the one the first gamepad drives), analogue over the machines' 0–63 with a
-  small dead zone, no eight-way snap. Touch down anywhere in the zone to set its centre; about 56 px of travel is
-  full deflection. In Keys mode held sideways the panel is the split thumb keyboard; in Stick mode the stick fills
-  the left, and the key strip (SPACE, ENTER, BREAK, 1, 2, Y, N, ABC; sideways SPACE, ENTER and BREAK read SPC, ENT and
-  BRK) and a large FIRE the right. Either way BREAK, CLEAR, the switch and Menu are one row along the bottom, clear of a
-  phone's notch and home indicator. Upright the switch,
-  the key strip, the stick and FIRE come under the screen. ABC shows the keyboard for one keypress — the whole
-  keyboard upright, the split keyboard's two halves sideways, where the screen has the height — then the stick
-  returns. The stick and FIRE can be held at once.
-* FIRE is the joystick's button bit, so it shares a keyboard row line as a real stick's fire button does, and on the
-  CoCo 3 it raises the keyboard interrupt. A gamepad connecting stands the touch stick down until it disconnects.
-* A program opens in the mode it is played with: 2048 and Minesweeper on Pad, LIZA, BASIC and anything else on Keys.
-  The switch's choice is remembered per program and machine, and `?touch=joystick` or `?touch=keys` sets it for the
-  visit.
+* The D-pad is one surface: where your finger is on it picks one of eight directions (nothing in its middle fifth), and
+  sliding the finger changes direction without lifting. Its arms are buttons named Up, Down, Left and Right, in a group
+  named "Arrow keys" or "Joystick"; a pressed arm is lighter and sinks.
+* **Arrows** holds the arrow keys (a diagonal holds two), and its round button is SPACE.
+* **Joystick** (offered when the machine has a joystick port free — not the MC-10 or Alice, not for 2048 or LIZA, which
+  never read one, and not in the phone's chat) is a **touch joystick**. Its D-pad pushes all the way (0, 32 or 63 on
+  each axis); its round button is **FIRE (joystick button)**, orange, the joystick's button bit, which shares a keyboard
+  row line as a real stick's fire button does and on the CoCo 3 raises the keyboard interrupt. Between the keys are
+  SPACE, ENTER and ABC. The D-pad and FIRE can be held at once.
+* Under the D-pad, **Right joystick · D-pad ▾** opens the joystick's settings: **Port** (Right joystick, most games', or Left
+  joystick), **Shape** (D-pad: full push in 8 directions; or Analogue stick: drag as far as you push) and **FIRE on the
+  left** (the row mirrored); Done or Esc closes them. They are remembered per program and machine. The analogue stick's zone says "Drag from
+  anywhere here": where your finger lands is its centre, about 56 px of travel is full deflection, with the gamepads'
+  small dead zone. With a Hi-Res interface or The Rat in the right port, the on-screen joystick is the left one, and a
+  toast says so once.
+* A gamepad drives the right joystick: while one is connected an on-screen joystick on that port stands down, and the
+  toast says "Your gamepad is the right joystick now. Disconnect it to use the on-screen one."
+* A program you load that reads the joystick while the panel is on Keys or Arrows gets the toast "This program reads the
+  joystick." with **Use the joystick**, once per program; the panel never switches by itself.
+* Input tab → **Vibrate when you press the game controls** (on by default): a short buzz as FIRE goes down and as the
+  D-pad's direction changes. Android only: iPhone browsers don't let a page vibrate. The controls always show their
+  state too.
+* A program opens in the mode it is played with: 2048 and Minesweeper on Arrows, WYRMFIRE on Arrows with its thumb
+  stick, LIZA, BASIC and anything else on Keys. The switch's choice is remembered per program and machine, and
+  `?touch=joystick` or `?touch=keys` sets it for the visit.
 * Keys mode: held sideways the keyboard splits for your thumbs, BREAK, CLEAR, the switch and Menu sit under it (on a
   first visit, before a program has run or ROMs are added, **Open…** sits left of BREAK and **Add ROMs…** right of
   Menu). Menu is the same list as upright (below), plus the rows the upright app bar has as buttons: Open…, Ask
@@ -423,8 +434,8 @@ MC-10 or Alice, not when the right port holds a Hi-Res interface or The Rat, and
   its bottom fading while there is more below, and it never stops through a row's text. The machine picker opens with
   the machine in use in the middle of the list.
 * On a phone held upright the whole panel fits on screen with the browser's toolbars up, the row with ENTER included:
-  the strip [Keys|Pad|Stick] [BREAK] [CLEAR] [⌄] lies between the screen and the keys, and the screen takes the room
-  that is left — the page's whole width with Pad, Stick or the keys hidden. **⌄** hides the keys; **⌨** at the bottom
+  the strip [Keys · Arrows · Joystick] [BREAK] [CLEAR] [⌄] lies between the screen and the keys, and the screen takes the room
+  that is left — the page's whole width with Arrows, Joystick or the keys hidden. **⌄** hides the keys; **⌨** at the bottom
   right brings them back. The app bar is one row: the machine, Open…, Ask Claude and **Menu** (Add ROMs… is in Menu
   while the machine has no BASIC). On a touch screen the hints say "tap a key"
   and "tap BREAK", and the install offer never appears on a phone (Install CLOADM…, in Menu, or in the panel's Menu held sideways, installs).
@@ -433,8 +444,8 @@ MC-10 or Alice, not when the right port holds a Hi-Res interface or The Rat, and
   window rather than run past it.
   A key types when your finger lifts, or once it has rested on the key a moment (so a held key works in
   games); a finger that slides off it first types nothing, so a drag or a scroll that starts on the keyboard never
-  presses a key. The joystick strip's keys (SPC, ENT, BRK, 1, 2, Y, N) work the same way, so held
-  they register after about 100 ms; the stick and FIRE act at once.
+  presses a key. The keys between the D-pad and the round button work the same way, so held they register after about
+  100 ms; the D-pad, the analogue stick and the round button act at once.
   The welcome menu's lines can be tapped (in Joystick mode a tap on the screen never reaches the menu).
   Files can be dropped anywhere on the page, and after the first ROMs are added CLOADM asks the browser to keep
   them, saying if it may not. **Open…** sorts what it is given as a drop does: a ROM image (by its contents or its

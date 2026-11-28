@@ -86,6 +86,23 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
   says so while 30 s is chosen.
 
+- **Phone game controls: Keys · Arrows · Joystick, one layout for both game modes.** The on-screen panel's switch (its
+  group named Controls) reads `Keys · Arrows · Joystick` (stored values and `?touch=` unchanged). Arrows and Joystick
+  share one layout: a D-pad left, SPACE, ENTER, the program's own keys and ABC between, a round button right, and upright the
+  panel is no taller than Arrows, so the screen keeps the page's width. The D-pad is one 8-way surface (a 20% dead zone;
+  slide to change direction); in Arrows it holds the arrow keys and the round button is SPACE, in Joystick it pushes the
+  joystick all the way (0, 32 or 63) and the round button is an orange **FIRE (joystick button)**, 112 px upright and
+  150 sideways (the old red stick and FIRE, and the strip's 1, 2, Y, N and BREAK, are gone: ABC covers them).
+  **Right joystick · D-pad ▾** under the D-pad sets the port (right, most games', or left), the shape (the D-pad, or an
+  analogue stick: "Drag from anywhere here", no centred knob) and FIRE on the left, remembered per program and machine.
+  With a Hi-Res interface in the right port the on-screen joystick is the left one, and says so. Joystick is no longer
+  offered for 2048 and LIZA, which never read one. A program you load that reads the joystick while the panel is on Keys
+  or Arrows gets "This program reads the joystick." with Use the joystick, once per program (never a switch by itself),
+  and a gamepad taking the right joystick says "Your gamepad is the right joystick now. Disconnect it to use the
+  on-screen one." Input tab → "Vibrate when you press the game controls" (on; in a settings export): a 10 ms buzz on
+  FIRE and on each D-pad direction change, on Android. (`js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
+  `js/host/input.js`, `js/machines/cocopia.js` counts the joystick reads, `play/index.html`)
+
 - **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
   slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
   tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
@@ -145,6 +162,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   before both are down. The arrows (an arrow held with Space fires at once), Break, Shift, the keyboard joystick and
   positional mode stay instant. (`js/machines/keyqueue.js`, `js/host/input.js`; `tests/keyboard-rollover.test.js`,
   browser-check group `keyboardRollover`)
+
+- **A phone's full-screen chat no longer leaves its screen under the chat bar after you add an API key.** Saving the key
+  focused the screen, and on a slow phone the page, still scrolled down to the key form, stopped with the screen's top
+  under the sticky bar. The page now goes back to the top first, where the screen belongs. (`js/ui/claude.js`)
 
 ### 0.4.2
 

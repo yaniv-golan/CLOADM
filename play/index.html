@@ -996,22 +996,86 @@
   /* A grid of ten columns, so each mode puts its pieces in named places and nothing lies over anything else:
      keys             the 10-column keyboard, then BREAK, CLEAR, the mode switch and Menu
      keys, sideways   the split keyboard either side of the screen, the switch and those buttons under it
-     stick            the mode switch, the key strip, then the stick (left) and FIRE (right)
-     stick, sideways  the stick's zone left, the strip, FIRE, the switch and the buttons right, the screen between */
+     arrows, joystick the mode switch, then the pad: the D-pad, the keys and the round button (one layout for both)
+     sideways         the D-pad left, the keys and the round button right, the switch and the buttons under the screen */
   #touchKeys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px;
     user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   #touchKeys > #touchFull { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 5px; }
-  /* Pad mode (js/ui/touch-keys.js): the D-pad left, SPACE (two keys wide), ENTER, the program's own keys and ABC right, in the
-     full keyboard's place; keys 48 px and more. A drag there never scrolls the page: a held arrow is a game's
-     whole input */
+  /* Arrows and Joystick (js/ui/touch-keys.js), one layout in the full keyboard's place: the D-pad (or Joystick's
+     analogue zone) left, SPACE, ENTER, the program's own keys and ABC down the middle, the round button right (FIRE in
+     Joystick, SPACE in Arrows); FIRE on the left mirrors the row; in Joystick the settings button under it all. A drag
+     there never scrolls the page: a held direction is a game's whole input */
   #touchKeys > #touchPad { grid-column: 1 / -1; grid-row: 2; display: none; gap: 8px; touch-action: none; }
   #touchKeys.pad > #touchFull { display: none; }
-  #touchKeys.pad > #touchPad { display: flex; }
+  #touchKeys.pad > #touchPad { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "dpad keys fire" "opts keys fire"; gap: 4px 6px; align-items: center; }
+  #touchKeys.pad > #touchPad.fireleft { grid-template-areas: "fire keys dpad" "fire keys opts"; }
+  #touchKeys #touchPad .paddpad, #touchKeys #touchPad #touchStick { grid-area: dpad; }
+  #touchKeys #touchPad:not(.thumb) .padkeys { grid-area: keys; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); grid-auto-rows: 44px; }
+  #touchKeys #touchPad:not(.thumb) .padkeys .tk { min-height: 44px; }
+  #touchKeys #touchPad:not(.thumb) .padkeys .tk[data-key="SPACE"] { grid-column: auto; }
+  #touchKeys #touchPad #touchFire { grid-area: fire; justify-self: center; }
+  #touchKeys #touchPad .tkjoyopts { grid-area: opts; }
+  #touchKeys #touchPad:not(.thumb) .padkeys { align-self: center; }
+  /* The D-pad: one surface, its four arms a cross of 52 px squares (a third of its side each), the hub between them. An
+     arm held is lighter and sinks (its shadow shorter), so the state never rests on colour alone */
+  #touchKeys #touchPad .paddpad { position: relative; width: 156px; height: 156px; touch-action: none; }
+  #touchKeys #touchPad .paddpad[hidden] { display: none; }
+  #touchKeys #touchPad .padhub, #touchKeys #touchPad .padarm { position: absolute; width: calc(100% / 3); height: calc(100% / 3); box-sizing: border-box; }
+  #touchKeys #touchPad .padhub { left: calc(100% / 3); top: calc(100% / 3); background: #262B28; }
+  #touchKeys #touchPad .padarm { border: 0; padding: 0; border-radius: var(--r-8); background: #262B28; color: #E8EDE6; font-size: 18px; box-shadow: 0 3px 0 #000; }
+  #touchKeys #touchPad .padarm.arm-up { left: calc(100% / 3); top: 0; }
+  #touchKeys #touchPad .padarm.arm-down { left: calc(100% / 3); bottom: 0; }
+  #touchKeys #touchPad .padarm.arm-left { left: 0; top: calc(100% / 3); }
+  #touchKeys #touchPad .padarm.arm-right { right: 0; top: calc(100% / 3); }
+  #touchKeys #touchPad .padarm.down { background: #3DF55A; color: #062A06; transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+  /* The round button: 112 px; FIRE is orange with black letters (9.9:1), SPACE the keys' grey. Held: it sinks (FIRE
+     darker, SPACE lighter) */
+  #touchKeys #touchPad #touchFire { width: 112px; height: 112px; border: 0; border-radius: 50%; padding: 0; background: #2A2F2B; color: #F2F2F2;
+    font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 #000; }
+  #touchKeys #touchPad #touchFire[hidden] { display: none; }
+  #touchKeys #touchPad #touchFire.fire { background: #FF9A2E; color: #000; }
+  #touchKeys #touchPad #touchFire.down { background: #59625B; transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+  #touchKeys #touchPad #touchFire.fire.down { background: #C46A10; }
+  /* Joystick's analogue stick: a zone the D-pad's size, saying "Drag from anywhere here" at rest (no knob: there is no centre
+     to aim for); a finger down puts the base ring there and the knob follows it */
+  #touchKeys #touchPad #touchStick { position: relative; box-sizing: border-box; width: 156px; height: 156px; padding: 8px; border-radius: var(--r-10);
+    border: 2px dashed #3A403C; background: #131513; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center;
+    text-align: center; color: var(--muted); font-size: 13px; }
+  #touchKeys #touchPad #touchStick[hidden] { display: none; }
+  #touchKeys #touchPad #touchStick.live .stickidle { visibility: hidden; }
+  #touchKeys #touchPad #touchKnob, #touchKeys #touchPad #touchBase { position: absolute; display: none; border-radius: 50%; pointer-events: none; }
+  #touchKeys #touchPad #touchStick.live #touchBase { display: block; width: 112px; height: 112px; margin: -56px 0 0 -56px; border: 2px solid #4A5148; box-sizing: border-box; }
+  #touchKeys #touchPad #touchStick.live #touchKnob { display: block; width: 56px; height: 56px; margin: -28px 0 0 -28px; background: #59625B; border: 2px solid var(--phosphor); box-sizing: border-box; }
+  /* "Right joystick · D-pad ▾": the joystick's settings, under the D-pad, its words on two lines there if they must
+     be. Where Joystick is offered its 44 px row is kept in Arrows too (.joyrow), so Joystick is exactly as tall as Arrows */
+  #touchKeys.pad > #touchPad.joyrow { grid-template-rows: minmax(0, 1fr) 44px; }
+  #touchKeys #touchPad .tkjoyopts { min-height: 44px; width: 0; min-width: 100%; border: 0; border-radius: var(--r-8); background: transparent; color: var(--text);
+    font-size: 13px; line-height: 16px; padding: 0 2px; text-align: center; }
+  #touchKeys #touchPad .tkjoyopts .nowrap { white-space: nowrap; }
+  /* a narrow phone (under 360 px): the arms 44 px and the button 96, so the keys keep a 44 px column between them */
+  @media (max-width: 359px) {
+    #touchKeys #touchPad .paddpad, #touchKeys #touchPad #touchStick { width: 132px; height: 132px; }
+    #touchKeys #touchPad #touchFire { width: 96px; height: 96px; }
+  }
+  /* upright where the height is short (.tight: js/ui/touch-keys.js, so the screen keeps the page's width): the D-pad (an
+     8-way surface: each direction is a whole sector of it, wider than its drawn arm) 104 px, the round button 96, the
+     keys two to a row, and in Joystick the settings under the keys */
+  #touchKeys #touchPad.tight:not(.thumb) { column-gap: 6px; }
+  #touchKeys #touchPad.tight :is(.paddpad, #touchStick) { width: 104px; height: 104px; }
+  #touchKeys #touchPad.tight #touchFire { width: 96px; height: 96px; }
+  /* the joystick's settings (#tkJoySheet): over the panel, its bottom above the button that opens it (js/ui/touch-keys.js) */
+  #tkJoySheet { position: fixed; z-index: 9; left: calc(16px + var(--safe-l)); bottom: 64px; width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box;
+    padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-10); background: #1C201D; box-shadow: 0 8px 24px #000A; }
+  #tkJoySheet[hidden] { display: none; }
+  #tkJoySheet fieldset { margin: 0 0 4px; padding: 0; border: 0; }
+  #tkJoySheet legend { padding: 4px 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  #tkJoySheet label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--text); }
+  #tkJoySheet #tkJoyDone { display: block; margin: 4px 0 0 auto; min-height: 44px; padding: 0 16px; }
   #touchKeys.keysonce.pad > #touchFull { display: flex; }
   #touchKeys.keysonce.pad > #touchPad { display: none; }
   /* two rows of 48 px, so an upright phone keeps the room for a full-width screen: the D-pad's, and SPACE, ENTER, the
      program's keys and ABC three to a row, SPACE two wide (BREAK is the strip's) */
-  #touchKeys #touchPad .padarrows { flex: none; display: grid; grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; gap: 4px; }
   #touchKeys #touchPad .padkeys { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 48px; gap: 4px; }
   #touchKeys #touchPad .padkeys .tk { font-size: 13px; }
   #touchKeys #touchPad .padkeys .tk[data-key="SPACE"] { grid-column: span 2; }
@@ -1021,7 +1085,6 @@
   #touchKeys #touchPad .padbig[hidden] { display: none; }
   #touchKeys #touchPad .padbig .tk.big { min-height: 96px; font-size: 16px; font-weight: 700; border-radius: 32px; }
   #touchKeys #touchPad .tk { height: auto; min-height: 48px; font-size: 15px; }
-  #touchKeys #touchPad .tk[aria-label] { font-size: 24px; }
   /* WYRMFIRE's pad (a program with the thumb stick: js/ui/touch-keys.js): upright, the stick left, ENTER and ABC, then
      FIRE and USE right, and under all three the labelled row, STRAFE ◀ ▶ and WEAPON 1 2 3 */
   #touchKeys #touchPad.thumb { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "stick keys big" "groups groups groups";
@@ -1033,7 +1096,7 @@
   #touchKeys #touchPad.thumb .padgroups { grid-area: groups; }
   #touchKeys #touchPad .padthumb { flex: none; position: relative; width: 120px; height: 120px; border-radius: 50%; background: #1E1E1E;
     box-shadow: inset 0 0 0 2px #3A3A3A; touch-action: none; }
-  #touchKeys #touchPad .padthumb[hidden], #touchKeys #touchPad .padarrows[hidden], #touchKeys #touchPad .padgroups[hidden] { display: none; }
+  #touchKeys #touchPad .padthumb[hidden], #touchKeys #touchPad .padgroups[hidden] { display: none; }
   #touchKeys #touchPad .thumbknob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
     background: #3A3A3A; box-shadow: 0 3px 0 #000; pointer-events: none; }
   #touchKeys #touchPad .padthumb.live .thumbknob { background: var(--orange); }
@@ -1061,18 +1124,7 @@
   body.touch-thumb #touchKeys #touchPad.tight .padcap { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; line-height: 11px;
     letter-spacing: 0; max-height: 44px; overflow: hidden; }
   #touchKeys > .tkhalf { display: none; }
-  #touchKeys > #touchStrip, #touchKeys > .tkcenter { grid-column: 1 / -1; }
-  #touchKeys > #touchStick { grid-column: 1 / span 6; }
-  #touchKeys > #touchFire { grid-column: 7 / -1; }
-  /* each mode shows only its own pieces */
-  #touchKeys:not(.joystick) > #touchStrip, #touchKeys:not(.joystick) > #touchStick, #touchKeys:not(.joystick) > #touchFire { display: none; }
-  #touchKeys.joystick > #touchFull, #touchKeys.joystick > .tkhalf { display: none; }
-  /* ABC in joystick mode: the full keyboard for one press, in the strip's and the stick's own rows -- and those
-     pieces are hidden while it is up, or the strip (same row) would lie over the keyboard and take its taps */
-  #touchKeys.keysonce.joystick > #touchFull { display: flex; }
-  #touchKeys.keysonce.joystick > #touchStrip,
-  #touchKeys.keysonce.joystick > #touchStick,
-  #touchKeys.keysonce.joystick > #touchFire { display: none; }
+  #touchKeys > .tkcenter { grid-column: 1 / -1; }
   #touchKeys .tkrow { display: flex; gap: 4px; }
   #touchKeys .tk { flex: 1; min-width: 0; height: 44px; border: 0; border-radius: var(--r-8); background: #1E1E1E; color: #F2F2F2; font-weight: 600;
     font-size: 17px; box-shadow: 0 3px 0 #000; padding: 0; }
@@ -1085,8 +1137,7 @@
   #touchKeys .tkcenter { display: contents; }
   #touchKeys .tkmode, #touchKeys .tkbtns { grid-column: 1 / -1; }
   #touchKeys > .tkcenter > .tkmode { grid-row: 1; }
-  #touchKeys > #touchFull, #touchKeys > #touchStrip { grid-row: 2; }
-  #touchKeys > #touchStick, #touchKeys > #touchFire { grid-row: 3; }
+  #touchKeys > #touchFull { grid-row: 2; }
   #touchKeys > .tkcenter > .tkbtns { grid-row: 4; }
   #touchKeys .tkbtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #touchKeys .tkbtns button { height: 44px; min-height: 44px; border-radius: var(--r-10); font-size: 15px; white-space: nowrap; padding: 0 4px; }
@@ -1094,25 +1145,14 @@
   #touchKeys .tkbtns .tk { font-size: 15px; }
   #touchKeys #tkBreak { background: #B3261E; color: #fff; border: 0; font-weight: 700; box-shadow: none; }
   #touchKeys #tkClear { background: #263029; color: var(--text); border: 0; font-weight: 700; box-shadow: none; }
-  /* the Keys | Joystick switch: a segmented control over the panel */
+  /* the Keys · Arrows · Joystick switch: a segmented control over the panel */
   #touchKeys .tkmode { display: flex; gap: 2px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--ground); }
   #touchKeys .tkmode[hidden] { display: none; }
   #touchKeys .tkmode button { flex: 1; height: 100%; min-height: 42px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; }
   #touchKeys .tkmode button[aria-pressed="true"] { background: var(--line); color: var(--text); }
-  /* joystick mode: the key strip across the top, then the stick and FIRE side by side */
-  #touchKeys #touchStrip { display: flex; flex-wrap: wrap; gap: 4px; }
-  #touchKeys #touchStrip .tk { flex: 0 0 46px; height: 44px; font-size: 13px; }
-  #touchKeys #touchStrip .tk.space { flex: 1 1 60px; }
-  #touchKeys #touchStrip .tk .short { display: none; }
   /* ← (backspace): the arrow with a small DEL under it */
   #touchKeys .tk[data-key="←"] { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 1px; }
   #touchKeys .tk[data-key="←"] .del { font-size: 9px; font-weight: 700; letter-spacing: .04em; opacity: .7; }
-  #touchKeys #touchStick { position: relative; height: 168px; border-radius: var(--r-10); border: 2px dashed #2C322D; background: #131513; touch-action: none; overflow: hidden; }
-  #touchKeys #touchKnob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin-left: -28px; margin-top: -28px; border-radius: 50%;
-    background: #30352F; border: 2px solid #4A5148; pointer-events: none; }
-  #touchKeys #touchKnob.live { background: #3A403C; border-color: var(--phosphor); }
-  #touchKeys #touchFire { height: 168px; border: 0; border-radius: var(--r-10); background: #B3261E; color: #fff; font-size: 24px; font-weight: 800; box-shadow: 0 3px 0 #000; }
-  #touchKeys #touchFire.down { background: #7A1B14; transform: translateY(2px); box-shadow: 0 1px 0 #000; }
   /* the panel's Menu held sideways (js/ui/menu.js, the same rows as the upright Menu): 260 px wide, above its Menu
      button, at the window's right, over the screen's edge (it is outside the panel for that). Never past the top of the
      window: js/ui/touch-keys.js places it (its bottom 8 px above the control row) and fits its height to the window less that row less 16 px, stopping its
@@ -1156,26 +1196,25 @@
       background: var(--ground); pointer-events: none; }
     body.touch-keys #touchKeys > * { pointer-events: auto; }
     body.touch-keys #touchKeys > #touchFull, body.touch-keys #touchKeys > #touchPad { display: none; }
-    /* ABC from joystick mode: sideways the screen keeps the whole height, so there is no room under it for a
-       keyboard; the split keyboard's halves come back instead, down the two side columns where the stick and
-       FIRE were, clear of the screen between them. One tap on either half types its key and the stick returns. */
-    body.touch-keys #touchKeys.keysonce.joystick > #touchFull { display: none; }
-    body.touch-keys #touchKeys.keysonce.joystick > .tkhalf { display: flex; }
-    body.touch-keys #touchKeys.keysonce.joystick > #touchStick,
-    body.touch-keys #touchKeys.keysonce.joystick > #touchFire,
-    body.touch-keys #touchKeys.keysonce.joystick > #touchStrip { display: none; }
     /* the split keyboard's two halves down the page's sides, between the top and the buttons under the screen;
        joystick mode has no keyboard halves at all */
     body.touch-keys #touchKeys > .tkhalf { display: flex; flex-direction: column; gap: 5px; justify-content: flex-end; grid-row: 1 / span 3; align-self: stretch; }
     /* on the shortest windows (653x280) the keys' rows close up a little, so five of them still get 40 px each
        without running into the panel's top padding */
     @media (max-height: 300px) { body.touch-keys #touchKeys > .tkhalf { gap: 3px; } }
-    body.touch-stick #touchKeys > .tkhalf, body.touch-pad #touchKeys > .tkhalf { display: none; }
-    /* Pad sideways: the D-pad left of the screen, its keys right, as the stick and FIRE */
+    body.touch-pad #touchKeys > .tkhalf { display: none; }
+    /* Arrows and Joystick sideways: the D-pad (or the analogue zone) left of the screen, up to 198 px; the keys top
+       right and the round button (up to 150 px) under them; in Joystick the settings button under the D-pad. FIRE on
+       the left mirrors the two sides. ABC's one keypress brings the split keyboard's halves back in their places. */
     body.touch-pad #touchKeys > #touchPad { display: contents; }
-    body.touch-pad #touchKeys #touchPad .padarrows { grid-column: 1; grid-row: 1 / span 3; align-self: center; justify-self: center;
-      grid-template-columns: repeat(3, minmax(48px, 64px)); grid-auto-rows: minmax(48px, 64px); }
-    body.touch-pad #touchKeys #touchPad .padkeys { grid-column: 3; grid-row: 1 / span 3; align-self: center; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 48px; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad :is(.paddpad, #touchStick) { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-self: center;
+      width: min(198px, 100%, calc(100dvh - 140px)); height: auto; aspect-ratio: 1; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad .padkeys { grid-column: 3; grid-row: 1; align-self: start; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); grid-auto-rows: 44px; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad #touchFire { grid-column: 3; grid-row: 2 / span 2; align-self: center; justify-self: center;
+      width: min(150px, 100%, calc(100dvh - 160px)); height: auto; aspect-ratio: 1; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad .tkjoyopts { grid-column: 1; grid-row: 3; align-self: end; justify-self: center; width: auto; min-width: 0; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad.fireleft :is(.paddpad, #touchStick, .tkjoyopts) { grid-column: 3; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad.fireleft :is(.padkeys, #touchFire) { grid-column: 1; }
     /* WYRMFIRE's pad sideways: left of the screen the stick, STRAFE ◀ ▶ under it; right of it FIRE and USE, then ENTER and
        ABC, then WEAPON 1 2 3; each group's caption above its keys */
     body.touch-thumb #touchKeys #touchPad .padthumb { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-self: center;
@@ -1192,13 +1231,14 @@
     body.touch-thumb #touchKeys #touchPad .padcap { flex: 1 0 100%; font-size: 10px; line-height: 12px; }
     body.touch-thumb #touchKeys #touchPad .padgroup .tk { min-height: 36px; height: 36px; }
     body.touch-pad #touchKeys.keysonce > .tkhalf { display: flex; }
+    body.touch-keys #touchKeys.keysonce.pad > #touchFull { display: none; }
     body.touch-pad #touchKeys.keysonce > #touchPad { display: none; }
     body.touch-keys #touchKeys > #touchLeft { grid-column: 1; }
     body.touch-keys #touchKeys > #touchRight { grid-column: 3; }
     /* the halves' rows share the height above the control row: 56 px each where there is room, never under 40 */
     body.touch-keys #touchKeys > .tkhalf .tkrow { flex: 0 1 56px; min-height: 40px; }
     body.touch-keys #touchKeys > .tkhalf .tk { height: auto; }
-    /* the control strip in one row under the screen, in this order: BREAK, CLEAR, Keys|Joystick, Menu
+    /* the control strip in one row under the screen, in this order: BREAK, CLEAR, Keys · Arrows · Joystick, Menu
        (hide keys is in Menu). The buttons box is unpacked so the four can order themselves. The row is centred
        under the screen and at least as wide as it, and wider where the labels need it: the halves stop above
        this row, so it may run under them, and no label is ever cut short. */
@@ -1209,7 +1249,7 @@
     body.touch-keys #touchKeys > .tkcenter #tkClear, body.touch-keys #touchKeys > .tkcenter #tkMenu { height: 44px; }
     body.touch-keys #touchKeys > .tkcenter > .tkbtns { display: contents; }
     body.touch-keys #touchKeys > .tkcenter > .tkmode { order: 3; flex: 2 0 auto; }
-    body.touch-keys #touchKeys > .tkcenter > .tkmode button { padding: 0 12px; }
+    body.touch-keys #touchKeys > .tkcenter > .tkmode button { padding: 0 8px; }
     body.touch-keys #touchKeys > .tkcenter #tkBreak { order: 1; flex: 1 0 auto; padding: 0 12px; }
     body.touch-keys #touchKeys > .tkcenter #tkClear { order: 2; flex: 1 0 auto; padding: 0 12px; }
     body.touch-keys #touchKeys > .tkcenter #tkMenu { order: 4; flex: 1 0 auto; padding: 0 12px; }
@@ -1217,20 +1257,11 @@
        Menu, 8 px clear of them (the row's 4 px gap and a margin); after that they are Menu's and the app bar's, as before */
     body.touch-keys #touchKeys > .tkcenter > #tkOpen:not([hidden]) { display: block; order: 0; flex: none; padding: 0 12px; margin-right: 4px; }
     body.touch-keys #touchKeys > .tkcenter > #tkRoms:not([hidden]) { display: block; order: 5; flex: none; padding: 0 12px; margin-left: 4px; }
-    /* joystick mode, sideways: the screen keeps the column the tube is given; the stick's zone is the left of it
-       and the strip and FIRE the right, each as wide as the other (the left half the stick, the right
-       half FIRE and the key strip); the control row is the keys mode's, under all three */
-    body.touch-stick #touchKeys, body.touch-pad #touchKeys { grid-template-columns: minmax(0, 1fr) minmax(0, min(360px, 44vw)) minmax(0, 1fr); }
-    body.touch-stick #touchKeys > #touchStick { grid-column: 1; grid-row: 1 / span 3; height: auto; align-self: stretch; }
-    body.touch-stick #touchKeys > #touchStrip { grid-column: 3; grid-row: 1; align-self: start; }
-    /* the strip's eight keys in two rows of four; SPACE, ENTER and BREAK show their short labels (SPC, ENT, BRK:
-       js/ui/touch-keys.js keeps the whole word as the button's name), so no label is cut short */
-    body.touch-stick #touchKeys > #touchStrip .tk { flex: 1 1 calc(25% - 3px); min-width: 0; font-size: 13px; }
-    body.touch-stick #touchKeys > #touchStrip .tk .long { display: none; }
-    body.touch-stick #touchKeys > #touchStrip .tk .short { display: inline; }
-    body.touch-stick #touchKeys > #touchFire { grid-column: 3; grid-row: 2 / span 2; height: auto; align-self: stretch; }
-    body.touch-stick .layout > main > .monitor, body.touch-pad .layout > main > .monitor { width: min(360px, 44vw); }
-    body.touch-stick .tube, body.touch-pad .tube { width: min(360px, 44vw); }
+    /* Arrows and Joystick sideways: the screen keeps the column the tube is given, the pad's two sides either side of it;
+       the control row is the keys mode's, under all three */
+    body.touch-pad #touchKeys { grid-template-columns: minmax(0, 1fr) minmax(0, min(360px, 44vw)) minmax(0, 1fr); }
+    body.touch-pad .layout > main > .monitor { width: min(360px, 44vw); }
+    body.touch-pad .tube { width: min(360px, 44vw); }
     /* Machine… (the panel's Menu): the machine picker lives in the app bar, which comes back over the panel while it is
        open (js/ui/touch-keys.js) */
     body.touch-keys.machine-pick .appbar { display: flex !important; position: fixed; z-index: 9; top: 0; left: 0; right: 0; background: var(--ground); }
@@ -1985,8 +2016,9 @@
        screen; well over WCAG 2.5.8's 24 px minimum target. The pad's keys are 48 and more, the strip's controls 44.) */
     body.touch-keys:not(.chat-phone) #touchKeys .tk { height: 40px; min-height: 40px; }
     body.touch-keys:not(.chat-phone) #touchKeys #touchPad .tk { height: auto; min-height: 48px; }
+    body.touch-keys:not(.chat-phone) #touchKeys #touchPad:not(.thumb) .padkeys .tk { min-height: 44px; }
     body.touch-keys:not(.chat-phone) #touchKeys > #touchFull { gap: 4px; }
-    /* the strip above the keys: [Keys|Pad|Stick] [BREAK] [CLEAR], 44 px high; the switch at its own width (short
+    /* the strip above the keys: [Keys · Arrows · Joystick] [BREAK] [CLEAR], 44 px high; the switch at its own width (short
        labels, each segment 44 px or more), BREAK and CLEAR sharing the rest (Hide keys is in the Power sheet) */
     body.touch-keys:not(.chat-phone) #touchKeys > .tkcenter { display: flex; grid-column: 1 / -1; grid-row: 1; gap: 4px; min-width: 0; }
     body.touch-keys:not(.chat-phone) #touchKeys > .tkcenter > .tkbtns { display: contents; }
@@ -1996,12 +2028,6 @@
     body.touch-keys:not(.chat-phone) #touchKeys .tkbtns #tkMenu { flex: none; width: 44px; font-size: 20px; padding: 0; }
     /* a drag on the panel is the keys' own (js/ui/touch-keys.js cancels a key the finger moves off before it commits) */
     body.touch-keys:not(.chat-phone) #touchKeys { touch-action: none; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStick, body.touch-keys:not(.chat-phone) #touchKeys #touchFire { height: 150px; }
-    /* joystick mode's strip on one row, with the short labels (SPC, ENT, BRK; each name holds both) */
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip { flex-wrap: nowrap; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip .tk { flex: 1 1 0; min-width: 0; font-size: 13px; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip .tk .long { display: none; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip .tk .short { display: inline; }
   }
   /* Show keys (⌨): after Hide keys, a 44 px button at the bottom right, clear of a phone's home indicator, always on
      screen (toasts keep clear of it: js/ui/feedback.js) */
@@ -2401,19 +2427,30 @@ npx serve -l 8000 .</pre>
       <div id="touchPad" aria-label="Pad"></div>
       <div class="tkhalf" id="touchLeft"></div>
       <div class="tkhalf" id="touchRight"></div>
-      <div id="touchStrip" aria-label="Joystick keys"></div>
-      <div id="touchStick" role="group" aria-label="Joystick"><span id="touchKnob" aria-hidden="true"></span></div>
-      <button id="touchFire" type="button" aria-label="Fire">FIRE</button>
+      <!-- (the analogue stick's zone, FIRE and the joystick's settings: js/ui/touch-keys.js moves them into #touchPad) -->
+      <div id="touchStick" role="group" aria-label="Joystick"><span class="stickidle">Drag from anywhere here</span><span id="touchBase" aria-hidden="true"></span><span id="touchKnob" aria-hidden="true"></span></div>
+      <button id="touchFire" type="button" aria-label="FIRE (joystick button)">FIRE</button>
       <div class="tkcenter">
-        <div class="tkmode" id="tkModeSwitch" role="group" aria-label="Panel mode" hidden>
+        <div class="tkmode" id="tkModeSwitch" role="group" aria-label="Controls" hidden>
           <button type="button" data-touchmode="keys" aria-pressed="true">Keys</button>
-          <button type="button" data-touchmode="pad" aria-pressed="false">Pad</button>
-          <button type="button" data-touchmode="joystick" aria-pressed="false">Stick</button></div>
+          <button type="button" data-touchmode="pad" aria-pressed="false">Arrows</button>
+          <button type="button" data-touchmode="joystick" aria-pressed="false">Joystick</button></div>
         <div class="tkbtns"><button id="tkBreak"></button><button id="tkClear"></button><button id="tkMenu" type="button" aria-expanded="false" aria-controls="tkMenuSheet">Menu</button></div>
         <button id="tkOpen" type="button" hidden>Open…</button><button id="tkRoms" type="button" hidden>Add ROMs…</button></div>
     </div>
     <!-- the panel's Menu held sideways (js/ui/touch-keys.js): outside the panel, so it stands over the screen too -->
     <div id="tkMenuSheet" role="group" aria-label="Keys menu" hidden></div>
+    <!-- the on-screen joystick's settings, opened by "Right joystick · D-pad ▾" under the pad (js/ui/touch-keys.js) -->
+    <div id="tkJoySheet" role="group" aria-label="On-screen joystick" hidden>
+      <fieldset><legend>Port</legend>
+        <label><input type="radio" name="tkJoyPort" value="0"> Right joystick (most games)</label>
+        <label><input type="radio" name="tkJoyPort" value="1"> Left joystick</label></fieldset>
+      <fieldset><legend>Shape</legend>
+        <label><input type="radio" name="tkJoyShape" value="dpad"> D-pad (full push in 8 directions)</label>
+        <label><input type="radio" name="tkJoyShape" value="analogue"> Analogue stick (drag as far as you push)</label></fieldset>
+      <label><input type="checkbox" id="tkJoyFireLeft"> FIRE on the left</label>
+      <button type="button" id="tkJoyDone">Done</button>
+    </div>
     <!-- a phone (the on-screen panel on, upright): the machine's ports and power as one row of chips under the panel,
          each opening its sheet (js/ui/phone-sheets.js); the order is fixed -->
     <div id="chipRow" role="group" aria-label="Tape, disks, cartridge and power" hidden>
@@ -2693,6 +2730,8 @@ npx serve -l 8000 .</pre>
       <div class="field"><span>On-screen keyboard</span>
         <select id="selTouchKeys" aria-label="On-screen keyboard"><option value="auto">Automatic (touch screens)</option><option value="on">Always</option><option value="off">Never</option></select></div>
       <p class="muted" style="margin:0">Tap the welcome menu's lines to choose. On a phone held sideways the keyboard splits for your thumbs.</p>
+      <label><input type="checkbox" id="chkTouchVibrate" checked aria-describedby="touchVibrateNote"> Vibrate when you press the game controls</label>
+      <p class="muted" id="touchVibrateNote" style="margin:0">Android only: iPhone browsers don't let a page vibrate.</p>
       <div class="eyebrow">Sound</div>
       <label><input type="checkbox" id="chkSound" checked> Sound</label>
     </div>

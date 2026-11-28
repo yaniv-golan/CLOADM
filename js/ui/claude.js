@@ -348,7 +348,10 @@ export function setupClaude(page) {
     // the key is in: say so on the screen (the key card is a short line, below the fold on a phone), and typing goes
     // to the chat at once (the focus was left on the page)
     if (session.claudeView === 'full') session.chatNote(KEY_SAVED_NOTE);
-    if (session.claudeView === 'full') page.focus();
+    // back to the top first: "Add key…" scrolled the page down to the form, and a focus alone scrolls only as far as
+    // brings the screen into view -- its top then under the sticky chat bar whenever the page is still taller than the
+    // window (a slow phone, the settings card not yet folded away). The screen comes first, so the top is its place.
+    if (session.claudeView === 'full') { scrollTo(0, 0); page.focus(); }
   };
   $('claudeKeyInput').onkeydown = (e) => { if (e.key === 'Enter') $('btnClaudeKeySave').click(); };
   // a phone's chat with no key: the key card and the BASIC session card are one line under the screen; "Add key…" opens
