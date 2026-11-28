@@ -36,8 +36,9 @@ const OUT_RATE = 48000, SKIP = 960, TOLERANCE = 2;
 // (js/machines/ssc.js, AY_DIV): the port's clock x 2 / 8, 223,721.6 a second on the NTSC machines.
 const SECONDS = 6;
 // the models this AY comparison has been run on (CoCo 1/2, CoCo 2B, CoCo 3 and Dragon 64). The page offers the Pak
-// on more models than this (js/machines/profiles.js's `ssc` option; dragon32, dragon200 and tanodr64 joined on the
-// masked instruction lockstep alone), so a model outside this list is refused here rather than compared unverified.
+// on more models than this (js/machines/profiles.js's `ssc` option; the CoCo clones and the PAL CoCo 3 joined on
+// the masked instruction lockstep alone, and the MX-1600 has been through this comparison once as a probe), so a
+// model outside this list is refused here rather than compared unverified.
 const PROFILES = ['coco', 'coco2b', 'coco3', 'dragon64'];
 
 // The machine's ROM sockets, each holding the 6809 program laid at its own base and size (as ssc/spec.js does).
@@ -127,10 +128,11 @@ emu.register_stop(function() for _, r in ipairs(rows) do print(r) end end)`;
 }
 
 // the whole comparison
-// SSC_PROBE=1 runs one named model even though it is outside PROFILES, to measure it before adding it there: a
-// probe's result is not a claim, and a model is added to PROFILES only once the probe passes on it.
+// SSC_PROBE=1 runs one named model even though it is outside PROFILES, to measure it before deciding whether to add
+// it: a probe's result is not a claim of coverage, so PROFILES names only the models whose result this comparison
+// stands behind. (Read as an exact value: only SSC_PROBE=1 turns it on; 0 or any other value leaves it off.)
 async function compare({ profileId = 'coco', seconds = SECONDS } = {}) {
-  if (!PROFILES.includes(profileId) && !process.env.SSC_PROBE) throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
+  if (!PROFILES.includes(profileId) && process.env.SSC_PROBE !== '1') throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
   const tag = `[${profileId} ssc audio]`;
   const { run, wav, writes: mameWrites } = mameRecord({ profileId, seconds });
   if (!fs.existsSync(wav)) {

@@ -95,6 +95,17 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
       .filter((id) => !hashes[`trace ${id} ssc masked`]);
     check('every model offered the Pak has its `trace <id> ssc masked` key in the regress hashes',
       missing.length === 0, missing.join(', '));
+    // The other direction, so a key cannot outlive its offer: every recorded `trace <id> ssc masked` key names a
+    // model that offers the Pak. Without this, taking the option off a model leaves its key behind, and a key with no
+    // case is a hash nothing runs (regress builds its cases from the profiles). The per-model `offers it` checks in
+    // this file fail on that mutation too, but only because they name those models; this one names none.
+    const orphan = Object.keys(hashes)
+      .map((k) => /^trace (\w+) ssc masked$/.exec(k))
+      .filter(Boolean)
+      .map((m) => m[1])
+      .filter((id) => !(Emu.profiles[id] && Emu.profiles[id].options && Emu.profiles[id].options.ssc));
+    check('no recorded `trace <id> ssc masked` key belongs to a model that does not offer the Pak',
+      orphan.length === 0, orphan.join(', '));
   }
 }
 

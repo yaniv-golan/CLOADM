@@ -191,7 +191,7 @@ const cart = new Uint8Array(8192).fill(0x12); cart[0] = 0x20; cart[1] = 0xFE;   
     // so no model is named here either.
     const withSsc = Object.keys(Emu.profiles).filter((id) => Emu.profiles[id].options && Emu.profiles[id].options.ssc);
     check('there is a model with the ssc option to sample', withSsc.length > 0, `(${withSsc.length} found)`);
-    const keeps = withSsc[0], base = { cpu: '6809', ram: 64, hires: 'none' };
+    const keeps = withSsc[0], base = { cpu: '6809', ram: Emu.profiles[keeps].options.ram.default, hires: 'none' };
     check('a model whose ssc option is on in its config keeps the Pak (not listed)',
       json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'music' }))) === '[]', `${keeps} ssc:music -> ${json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'music' })))}`);
     check('the same model whose config says the Pak is off loses it (listed as a cartridge)',

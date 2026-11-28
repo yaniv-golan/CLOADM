@@ -225,7 +225,7 @@ Dragon 64), both passing on MAME 0.264, and run once more as a probe on the MX-1
 | Dragon 64 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
 | MX-1600 | 187 of 187, within 0.331 | 539,538 compared, 0 LSB |
 
-One of the five models this branch newly offers the Pak on was also run through this comparison, as a probe
+One of the models offered the Pak that this comparison had not covered yet was also run through it, as a probe
 (`SSC_PROBE=1 node tools/mame-diff/ssc/audio.js mx1600`, its frame the CoCo 1/2's): identical, as the row above
 shows, so the AY side is confirmed there too. The LZ Color64, the Codimex CD-6809, the CP-400 and the PAL CoCo 3
 have NOT been through it (see "Where the Pak is offered" below, and the note on the five's coverage).
