@@ -151,7 +151,6 @@ export function setupCommandBox(page, claude, machines) {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || '');
   $('askKbd').textContent = mac ? '⌘K' : 'Ctrl K';
   $('navCmdKbd').textContent = mac ? '⌘K' : 'Ctrl K';
-  $('askEmptyKbd').textContent = mac ? '⌘K' : 'Ctrl K';
 
   // the commands matching the text: every word (but the little ones: "save my prog") starts a word of the label or
   // of its other words
