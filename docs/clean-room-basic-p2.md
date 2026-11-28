@@ -400,13 +400,10 @@ an interrupted one. The original's interrupt takes 104 cycles there; ours, entry
 (`IRQSRV`, `boot.inc`: it took 66), so those five medians match the measured ones to the cycle too [BB bb2
 `snd-play-pitch` o1]. The tone loop plays any period exactly to the cycle (section 7).
 
-**Length and tempo** [UM, BB]: a note lasts `PLAYW` / (L x T) fields, rounded down, a length's dots adding half, then a
-quarter, and so on, and at most 255 fields: `PLAYW` is 256 (a whole note at `T1` 5.12 s on the Dragon's 50 Hz). The
-original counts fields: each measured length falls between n - 1 and n fields for n = 256 / (L x T) (`snd-play-length`
-`L1`-`L64` at `T2`, `T1`-`T255` at `L4`), `TIMER` counts on through notes (`snd-timer`: 128 after four `L4` notes) and
-`T1 L1` lasts 255 fields, not 256 (`snd-timer` `break-play`). `PLAY` divides `PLAYW` by L x T (a 16-bit restoring
-division) and adds the dots; the tone loop stops at the end of the period in which `TIMER` reaches its starting value
-plus the count (section 7). A note of 0 fields (`T255 L4`) still plays three periods (the original about two).
+**Length and tempo.** The working model counts `ceil(255 / (L × T))` fields, then adds successive halved
+parts for dots and caps the result at 255. bb12 `snd-play-stop` distinguishes upward rounding at non-divisors.
+bb10 `snd-play-dac` at T255 L1 distinguishes numerators 255 and 256. The phase of the first field affects the
+elapsed time. A short request counts one field and can emit different numbers of writes at the same pitch.
 
 **Volume** [BB, OWN]: the levels are 31 + V and 31 - V on the 6-bit DAC; the default is 46 and 17 rather than V15's 46
 and 16 (`snd-play-volume`: `V5` 26-36, `V10` 21-41, `V15` 16-46, `V20` 11-51, `V31` 0-62, the default 17-46). The
@@ -451,24 +448,22 @@ and `JOYSTK`. Every constant the black-box measures fix is one equate, fitted to
 |---|---|---|
 | `NOTEA`, `NOTEP` (`play.inc`) | 44000; 894886 x 1600 / `NOTEA` | octave 3's A, 440 Hz for the 894,886 Hz clock; 16 x its period in cycles (32,541) |
 | `PRND`, `NGR1`/`NAD1`, `NGR3`/`NAD3` (`play.inc`) | 40; 32, 11; 20, 3 | the period's rounding (in quarter cycles), and each octave group's grid and constant |
-| `PLAYW` (`play.inc`) | 256 | a whole note at `T1`, in fields |
+| `PLAYW` (`play.inc`) | 255 | whole-note field budget before ceiling division |
 | `PVDEF` (`play.inc`) | 58 | the default volume: levels 46 and 17 |
 | `VMID` (`sound.inc`) | 124 | level 31, the middle the volume swings around (V n: 31 - n and 31 + n) |
 | `SNDH`, `SNDL` (`sound.inc`) | 252, 0 | `SOUND`'s levels, 63 and 0 |
 | `SNDP0`, `SNDPK` (`sound.inc`) | 100, 20 | `SOUND t`'s period, SNDP0 + SNDPK x (256 - t) cycles |
 | `SNDU` (`sound.inc`) | 4 | `SOUND`'s unit in fields |
 
-* **The tone loop** (`TONE`) [OWN]: a wave of any period from 120 cycles up, exact to the cycle: each half writes the
-  middle level, then its own (the first half the high, the second the low). A period is 68 + 8 (k1 + k2) + 5 (j + 1)
-  cycles (`TOVH`): the first half waits k1 passes of an 8-cycle loop and j + 1 passes of a 5-cycle one, the second k2
-  passes, with j (0-7) = (5n - 1) AND 7 for n = period - 68, which makes n - 5 (j + 1) a multiple
-  of 8, and k2 half of the rest. The field interrupt runs (`TIMER` counts) and lengthens the period it falls in. The
-  length is counted in fields: the loop compares `TIMER` with its starting value plus the count at the end of each
-  period and stops there once it is reached; the interrupt is held off from that check to the next period's first
-  write, so the period the last field lengthened is never completed (a completed one would split a note's measured
-  tone in two). A note ends on its low level; the original's can stop after any of its four writes, so a long period
-  (octave 1) lasts up to most of a period longer on ours (bb10 `snd-play-dac` `o1c`: 1.27 fields more, past the
-  comparison's one field: open).
+* **The SOUND loop.** The simple bb2 tones fit `length = 13 + (writes − 2) × period / 4 + 111 × f`
+  cycles, where `f` is an integer and the switch-on event counts as one write. The bb2 `t200` opening has
+  median 1,275.5 cycles, halfway between its usual 1,220 and a period that is 111 cycles longer. SOUND
+  emits four writes per period and ends low. Its ordinary period is `100 + 20 × (256 − t)`. The field handler
+  costs 104 cycles and SOUND spends seven cycles refreshing its sampled timer on a field change.
+* **The PLAY loop.** Two equal delays of `8k` cycles and a fine delay of `5(j+1)` supplement 67 cycles
+  of overhead. With `n = period − 67`, choose `j = (13n − 1) mod 16` and `k = (n − 5(j+1))/16`.
+  The loop checks the field deadline once per period. The original can stop between writes and hold
+  the last level. That difference remains visible in bb10 and bb12.
 * **`PLAY`** [UM; OWN where marked]: the string's commands as section 6 lists them, read with `mini.inc` (`MSCMD`,
   `MSGET`/`MSBACK`, `MSNUM`; `X var$;` is run by `MSCMD`, and `PLAY` adds the octave's `+` and `-`). A letter with `-`
   below C (`C-`) is the B of the octave below, `B+` the C above; past octave 1 or 5, `?FC ERROR`. Dots after a length

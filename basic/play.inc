@@ -18,8 +18,7 @@ NGR3    EQU     20              ; octaves 3-5: the grid, 20 cycles; the period N
 NAD3    EQU     3
 NGR1    EQU     32              ; octaves 1-2: the grid 32 cycles, NAD1 more
 NAD1    EQU     11
-PLAYW   EQU     256             ; a whole note at tempo 1, in fields: a note lasts PLAYW / (L x T) fields, rounded down
-*                                 [BB bb2 snd-play-length: L1-L64 at T2, T1-T255 at L4, each n - 1 to n fields]
+PLAYW   EQU     255             ; ceil(255 / (L x T)) fields [BB bb12 snd-play-stop, bb10 snd-play-dac long]
 PVDEF   EQU     58              ; the default volume: the levels 46 and 17 (V15 gives 46 and 16) [BB snd-play-volume]
 PPER    EQU     3460            ; a pause's period: four writes of the middle level, the sound left on [BB bb2 snd-play-length
 *                                 pause4, pause8, pause16: a write every 865 cycles or so through the pause]
@@ -101,7 +100,7 @@ PYV     BSR     PBYTE           ; V 0-31: the levels 31 + V and 31 - V; V0 silen
         RTS
 
 * P n: a pause of length 1/n [UM], without the length's dots [OWN]: a tone of period PPER with both halves at the
-* volume's low level, the level a note ends on, so nothing is heard and the sound stays on [BB bb2 snd-play-length
+* middle level, so nothing is heard and the sound stays on [BB bb2 snd-play-length
 * pause4: a pause and the note after it are one run]
 PYP     BSR     PBYTE
         BEQ     PFC
@@ -181,6 +180,11 @@ PYN4    ADDD    #PRND
         LSRA
         RORB                    ; y, in cycles
         PSHS    D
+* Both pitch grids divide 640. Remove groups before finding the remainder, shortening note setup
+* [BB bb2 snd-play-pitch numbers; the pitch and both grids are unchanged].
+PYNGR   SUBD    #640
+        BCC     PYNGR
+        ADDD    #640
 PYN5    SUBB    2,S             ; y's remainder on the grid
         SBCA    #0
         BCC     PYN5
@@ -214,38 +218,28 @@ PLEVS   LDA     #VMID+2
         ANDB    #$FC
         RTS
 
-* PLDUR: X = the length, in fields, of 1/B of a note with A dots: PLAYW / (B x T) by restoring division, then each
-* dot adds half the last part [OWN], at most 255
-PLDUR   PSHS    D
+* PLDUR: X = ceil(PLAYW / (B x tempo)), then a half, a quarter, ... for A dots, saturating at 255.
+* Subtract the positive divisor from PLAYW-1 until borrow; the number of attempts is the ceiling.
+* The sum stays in B and the next part in A. Carry means the dotted length has reached the cap.
+PLDUR   PSHS    A
         LDA     PLTMP
         MUL
-        PSHS    D               ; the divisor
-        LDD     #PLAYW
-        PSHS    D               ; the dividend, then the quotient
-        LDX     #16
-        CLRA
-        CLRB                    ; the remainder (below 2^15 even shifted, as PLAYW is)
-PLD1    ASL     1,S
-        ROL     ,S
-        ROLB
-        ROLA
-        CMPD    2,S
-        BLO     PLD2
-        SUBD    2,S
-        INC     1,S
-PLD2    LEAX    -1,X
-        BNE     PLD1
-        PULS    D
-        STD     ,S              ; the part a dot halves
+        PSHS    D
+        LDD     #PLAYW-1
+        LDX     #0
+PLDIV   LEAX    1,X
+        SUBD    ,S
+        BCC     PLDIV
+        TFR     X,D
+        TFR     B,A
 PLD3    DEC     2,S
         BMI     PLD4
-        LSR     ,S
-        ROR     1,S
-        ADDD    ,S
-        BRA     PLD3
-PLD4    TSTA                    ; at most 255 fields [BB bb2 snd-timer break-play: T1 L1 lasts 255]
-        BEQ     PLD5
-        LDD     #255
+        LSRA
+        STA     ,S
+        ADDB    ,S
+        BCC     PLD3
+        LDB     #255
+PLD4    CLRA
 PLD5    TFR     D,X
-        LEAS    4,S
+        LEAS    3,S
         RTS

@@ -11,7 +11,7 @@ SNDL    EQU     0
 SNDU    EQU     4               ; SOUND's unit: 4 fields (0.08 s) [BB bb2 snd-sound d1-d20: 4d-1 to 4d fields]
 SNDP0   EQU     100             ; SOUND t's period: SNDP0 + SNDPK x (256 - t) cycles [BB bb2 snd-sound: 5,200 at t = 1,
 SNDPK   EQU     20              ;   4,220, 3,220, 2,220, 1,220, 120 at 50, 100, 150, 200, 255; exact]
-TOVH    EQU     68              ; the tone loop's cycles a period outside its delay loops (counted below)
+TOVH    EQU     67              ; PLAY cycles per period outside the delay loops
 
 * AUDIO ON: the cassette input to the speaker (the multiplexer: CA2 high, CB2 low), sound on [UM; HW]; AUDIO OFF:
 * sound off, the multiplexer as it is [BB bb2 snd-audio: off with the multiplexer still on the cassette]
@@ -45,16 +45,55 @@ SOUND   JSR     <ZGETBYT
         BEQ     SNFC
         LDA     #SNDU
         MUL
+        ADDD    TIMER
         TFR     D,X
-        BSR     SNDDAC
         PULS    B
-        NEGB                    ; 256 - t
-        LDA     #SNDPK
+        NEGB
+        PSHS    B,X
+* 579 cycles before the gate: LDB + BSR + 113 five-cycle passes + RTS. Fitted to bb2 snd-sound
+* (the interrupted opening of t200); the keyboard and the global field handler keep their timing.
+        LDB     #113
+        BSR     SD1
+        LDY     TIMER
+        LDU     #PIA1A
+        BSR     SNDDAC
+        MUL                     ; 22 gate-on setup cycles: the simple bb2 tones give residue 13 (see section 7)
         MUL
-        ADDD    #SNDP0
-        LDU     #SNDH*256+SNDL
-        BSR     TONE
+* k = 256 - pitch. Four five-cycle waits per period. The ordinary path takes 100 + 20k cycles.
+* A field costs the handler's 104 plus the conditional seven-cycle LDY. Mask IRQ across the
+* deadline sample and first rising crossing so the surcharge belongs to one measured period.
+SDNEXT  LDA     #VMID
+        STA     ,U
+        BSR     SDWAIT
+        LDA     #SNDH
+        STA     ,U
+        ANDCC   #$EF
+        BSR     SDWAIT
+        LDA     #VMID
+        STA     ,U
+        LDB     ,S
+SD2     DECB
+        BNE     SD2
+        BRN     SDLOW           ; three cycles
+SDLOW   CLRA                    ; SNDL
+        STA     ,U
+        ORCC    #$10
+        CMPY    TIMER
+        BEQ     SDCHECK
+        LDY     TIMER
+SDCHECK CMPY    1,S             ; signed difference from the deadline, also across TIMER wrap
+        BPL     SDDONE
+        LDB     ,S
+SD3     DECB
+        BNE     SD3
+        BRA     SDNEXT
+SDDONE  ANDCC   #$EF
+        LEAS    3,S
         BRA     SNDOFF
+SDWAIT  LDB     2,S
+SD1     DECB
+        BNE     SD1
+        RTS
 SNFC    JMP     <ZFCERR
 
 * JOYSTK(n): axis n (0 right x, 1 right y, 2 left x, 3 left y), 0-63 [UM]. JOYSTK(0) reads all four and keeps them;
@@ -107,37 +146,22 @@ JY4     LDX     #JOYV
         LDB     B,X
         JMP     GIVB
 
-* TONE: a square wave of period D cycles (111 or more) for X fields: the first level (U's high byte), then the
-* second (U's low byte), each written to the DAC. A period is TOVH + 8 (k1 + k2) + 5 (j + 1) cycles: the first
-* half k1 passes of an 8-cycle loop and j + 1 of a 5-cycle one, the second half k2 passes; with n = D - TOVH,
-* j = (5n - 1) AND 7 (so that n - 5 (j + 1) is a multiple of 8; 5 x 5 = 25 = 1 modulo 8), k1 + k2 = (n - 5 (j + 1)) / 8,
-* k2 half of that rounded down, so every period is exact to the cycle; the field interrupt, which TIMER counts,
-* lengthens the period it falls in [OWN]. The length is counted in fields, as the original's is [BB bb2 snd-sound,
-* snd-play-length: each length falls between X - 1 and X fields; snd-timer: TIMER counts during a note]: the wave
-* stops at the end of the first period in which TIMER reached its value at the start plus X, so the period the
-* interrupt lengthened is never completed [OWN], and a note of 0 fields plays 3 periods (it still has a pitch) [OWN;
-* BB snd-play-length t255]. The wave ends on its second level.
-* The frame on the stack, at U: k1 (0-1), k2 (2-3), the levels (4-5), j (6), the periods still to play once TIMER is
-* reached (7), TIMER's value to stop at (8-9), the period (10-11).
+* TONE: PLAY period D, X positive fields, levels in U (high, low). Two equal eight-cycle
+* delay loops and one fine loop give P = TOVH + 16k + 5(j+1). For n = P - TOVH, j = (13n-1) & 15
+* because 5 x 13 = 1 mod 16. The shortest PLAY period leaves a positive k.
+* U addresses k (0-1), the levels (2-3), j (4), the field deadline (5-6) and the saved period (7-8).
+* This partial implementation still completes the period on expiry and PYEND sets the idle high level.
 TONE    PSHS    D
         TFR     X,D
         ADDD    TIMER
         PSHS    D               ; the end
-        CLRA
-        LEAX    ,X
-        BNE     TN0
-        LDD     2,S             ; a note of 0 fields: its first two periods each end 10 cycles later (DEC, BPL)
-        SUBD    #10
-        STD     2,S
-        LDA     #2
-TN0     PSHS    A
-        LDD     3,S
+        LDD     2,S
         SUBD    #TOVH
         TFR     D,X             ; n
-        LDA     #5
+        LDA     #13
         MUL
         DECB
-        ANDB    #7              ; j
+        ANDB    #15             ; j
         PSHS    B
         INCB
         LDA     #5
@@ -150,43 +174,37 @@ TN0     PSHS    A
         LSRA
         RORB
         LSRA
-        RORB                    ; k1 + k2
-        PSHS    U               ; the levels
-        TFR     D,X
+        RORB
         LSRA
-        RORB                    ; k2
-        PSHS    D
-        TFR     X,D
-        SUBD    ,S              ; k1
+        RORB                    ; k
+        PSHS    U               ; the levels
         PSHS    D
         TFR     S,U
         LDY     #PIA1A
-* one period: 23 + 5 + 21 + 19 = 68 cycles, TOVH, besides the delay loops' passes. The interrupt is held off from
+* one period: 23 + 5 + 20 + 19 = 67 cycles, TOVH, besides the delay loops' passes. The interrupt is held off from
 * reading TIMER to the first level's write, so a field that ends the note never lengthens a period that is completed.
 TN1     LDA     #VMID           ; 2  the middle
         STA     ,Y              ; 4
-        LDA     4,U             ; 5  the first level
+        LDA     2,U             ; 5  the first level
         STA     ,Y              ; 4
         ANDCC   #$EF            ; 3
         LDX     ,U              ; 5
 TN1A    LEAX    -1,X            ; 5
         BNE     TN1A            ; 3
-        LDB     6,U             ; 5
+        LDB     4,U             ; 5
 TN1B    DECB                    ; 2  (j + 1 passes)
         BPL     TN1B            ; 3
         LDA     #VMID           ; 2  the middle
         STA     ,Y              ; 4
-        LDA     5,U             ; 5  the second level
+        LDA     3,U             ; 5  the second level
         STA     ,Y              ; 4
-        LDX     2,U             ; 6
+        LDX     ,U              ; 5
 TN2     LEAX    -1,X            ; 5
         BNE     TN2             ; 3
         ORCC    #$10            ; 3
         LDD     TIMER           ; 6  (TIMER is at $0112, out of the direct page)
-        SUBD    8,U             ; 7
+        SUBD    5,U             ; 7
         BMI     TN1             ; 3
-        DEC     7,U             ; (only once TIMER is reached)
-        BPL     TN1
-        LEAS    12,S
+        LEAS    9,S
         ANDCC   #$EF
         RTS
