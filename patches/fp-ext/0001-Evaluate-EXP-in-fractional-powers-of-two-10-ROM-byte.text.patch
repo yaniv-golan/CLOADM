@@ -1,0 +1,352 @@
+From 74dca75910d8538a097ab271b5f20d879e8b05ca Mon Sep 17 00:00:00 2001
+From: Yaniv Golan <5079117+yaniv-golan@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 12:59:15 +0200
+Subject: [PATCH 1/2] Evaluate EXP in fractional powers of two (-10 ROM bytes)
+
+Match EXP(2), SQR(3), SQR(1E30), the SQR(1E8) residual and the five remaining bb13c powers. Check all 33 powers, packed EXP over its range, underflow mantissas and a changed-coefficient mutant.
+---
+ CHANGELOG.md                         |   4 ++
+ basic/cloadm-basic-d64.rom           | Bin 16384 -> 16384 bytes
+ basic/fp.inc                         |   7 ----
+ basic/mathfn.inc                     |  25 ++++++++----
+ docs/clean-room-basic.md             |  19 +++++----
+ tests/basic-math.test.js             |  57 ++++++++++++++++++++++-----
+ tests/basic/basic-bb10-num-lib.js    |   8 +---
+ tests/basic/expected/fn-sqr-bits.txt |   3 +-
+ tests/basic/fpmodel.js               |  22 ++++++++++-
+ tools/basic-consts.js                |  15 +++----
+ 10 files changed, 112 insertions(+), 48 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 15a0225..cce55a4 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -260,6 +260,10 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
+ 
+ #### Changed
+ 
++- Dragon 64 BASIC evaluates the fractional power of two directly in EXP. The recorded
++  bytes for EXP(2), SQR(3), SQR(1E30) and all 33 bb13c powers now match, as does
++  the printed difference between SQR(1E8) and 10000.
++
+ - **For contributors: the long BASIC test suites are split by case group.** basic-cassette, basic-ram, basic-drawing,
+   basic-bb10, basic-timing, basic-bb10-num, basic-sound, basic-cursor, basic-lang and basic-gfx (38 to 128 s alone)
+   are now 43 files of at most about 30 s alone, each with the checks of its cases and the mutants that break them;
+diff --git a/basic/fp.inc b/basic/fp.inc
+index a7b1f48..329ed3e 100644
+--- a/basic/fp.inc
++++ b/basic/fp.inc
+@@ -461,13 +461,6 @@ FCEQ    RTS
+ * docs/clean-room-basic.md section 3)
+ UNIMPL  JMP     <ZFCERR
+ 
+-* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
+-* is not a square root rounded once (mathfn.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md
+-* section 3)
+-FSQR    JSR     <ZFPRUN
+-        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
+-        JMP     PW5
+-
+ * RSTTMP: no temporaries in use (strings.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md
+ * section 3)
+ RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
+diff --git a/basic/mathfn.inc b/basic/mathfn.inc
+index 67adb7b..a481ef9 100644
+--- a/basic/mathfn.inc
++++ b/basic/mathfn.inc
+@@ -4,6 +4,17 @@
+ * Horner's rule; the constants come from tools/basic-consts.js.
+ * tests/basic-math.test.js checks them against exact values over many arguments.
+ 
++* The eight EXP coefficients free 20 bytes here. Use them for the timing wait and
++* the SQR entry, so the published call table still starts on a routine boundary.
++EXPWAIT LDX     #6144           ; 49152 cycles in CW0 for the shorter, data-dependent polynomial
++        JSR     CW0
++        LDX     #EXPMAX
++        RTS
++* SQR(x) shares the power path, with exponent 1/2.
++FSQR    JSR     <ZFPRUN
++        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
++        JMP     PW5
++
+         INCLUDE "mathconst.inc"
+ FPM1    FCB     $81,$80,$00,$00,$00     ; -1
+ * (FPM1, FPHALF and POWTAB follow FPCON's block: tests/basic-fp.test.js checks each against exact values)
+@@ -221,9 +232,9 @@ FLOG    TST     <FACSGN
+         FCB     F_SUBX+3,F_MUL+K_LN2,0  ; - log2 m - e, x ln 2
+         JMP     FNEG
+ 
+-* EXP(x): t = x / ln 2 (rounded), n = INT(t), r = (t - n) ln 2, e^x = 2^n e^r: base 2, as the original (its
++* EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
+ * EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
+-FEXP    LDX     #EXPMAX
++FEXP    JSR     EXPWAIT
+         JSR     FCMPM
+         LBMI    OVERR           ; above 127 ln 2: ?OV ERROR
+         LDX     #EXPMIN
+@@ -234,11 +245,11 @@ EXP1    JSR     <ZFPRUN           ; t = x / ln 2, kept
+         JSR     FINT
+         JSR     INTCNV
+         PSHS    D               ; n, kept to the end (below -128 when x is near EXPMIN)
+-        JSR     GIVABF          ; r = (t - n) ln 2
+-        JSR     <ZFPRUN
+-        FCB     F_SUBX+1,F_MUL+K_LN2,0
+-        LDX     #FACTAB
+-        LDD     #$050C
++        JSR     GIVABF          ; f = t - n
++        JSR     FPRUN           ; absolute call keeps the published $A000 boundary
++        FCB     F_SUBX+1,0
++        LDX     #EXP2TAB
++        LDD     #$0508
+         JSR     POLY
+         LDB     <FACEXP         ; x 2^n
+         CLRA
+diff --git a/docs/clean-room-basic.md b/docs/clean-room-basic.md
+index 41e13ef..b6b7919 100644
+--- a/docs/clean-room-basic.md
++++ b/docs/clean-room-basic.md
+@@ -549,16 +549,19 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
+   that `^` takes through `EXP(y LOG x)` is not 1 either (`1^1E9` 1.17513837, `1^100000.5` 1.00001614; `SQR(1)` is
+   1): the original's, byte for byte [BB bb13c fn-log-pow]. `tests/basic/fpmodel.js` models the steps (`log`);
+   `tests/basic-math.test.js` holds the ROM to it bit for bit and to the error the steps allow. 6 bytes more than the
+-  series it replaces (16,319, 39 free; `FSQR` and `ABS` change sides of `$A000`). Open: bb13c `fn-log-pow`'s `LOG`
+-  of .625, .6875, .75, .9375 and .99 (1 to 44 units; 24 of the 29 recorded `LOG` values are the original's, and no
+-  change of the series' coefficients makes more: one of the original's steps differs from ours), and `EXP(2)` and
+-  `SQR` of 3, 1E30 and 1E8, a unit each, through `EXP`.
++  series it replaces (16,319, 39 free at that revision). Five bb13c LOG arguments remain open.
++  **`EXP`** splits the rounded product by 1/ln 2 into its floor and fraction f. It evaluates a
++  degree-seven polynomial in f and adds the floor to the result exponent. Start with a Chebyshev-node
++  least-squares fit of (2^f - 1)/f, retaining the constant 1 in 2^f. Work backward from each
++  recorded packed result through the rounded final additions and products to get intervals for the
++  remaining polynomial. A constrained fit of its coefficients matches bb10's EXP and SQR bytes,
++  bb2/bb3's SQR(1E8) residual, and the bb13c powers. The coefficients are our own. The fit uses
++  the larger corrections allowed for high powers of f while keeping the whole-interval error small.
++  The model compares packed output, including the mantissa left by each underflow path.
+   **`^`** is always `EXP(y LOG |x|)`, a whole exponent too, as the original's [BB bb13c fn-log-pow, bb10
+   num-print-big]: its 2^2 is 4 and a unit, 2^10 1024 and 6, 2^-1 just under .5, 2^66 195,0,0,0,44, while 2^30 and
+   2^60 come out exact; a base below 0 takes a whole exponent (else `?FC ERROR`) and gives the sign by its parity
+-  ((-2)^3 is -8 and a unit); `0^0` is 1, `0^y` 0, `?/0 ERROR` below 0. 28 of bb13c's 33 powers are the original's;
+-  the other five (2^-2, 3^.5, 10^2, 10^3, 10^20) a unit off through `LOG` and `EXP`. 22 bytes fewer than the
+-  repeated squaring it replaces: 16,197, 161 free.
++  ((-2)^3 is -8 and a unit); `0^0` is 1, `0^y` 0, `?/0 ERROR` below 0. All 33 packed powers in bb13c now match.
+ * **`RND`:** the sequence after cold start is visible to programs, so ours is the original's, inferred from the values
+   the black-box case `rnd-seq` (bb8) recorded (open question 5): a 32-bit seed at `$0116-$0119`, high byte first;
+   each step makes it seed x `$40E64DAB` + `$05B0658B` (mod 2^32), with `MULMAN`'s 64-bit product. `RND(0)` is the new
+@@ -970,7 +973,7 @@ All answered by the project owner and kept here with the decision, except where
+    exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. (b) `LOG`'s
+    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
+    original's, and 24 of its 29 `LOG` values; open, `LOG` of .625, .6875, .75, .9375 and .99 (a step of the original's
+-   differs from ours, not its coefficients); and `^` (now always `EXP(y LOG |x|)`, 28 of 33 as the original's): `0^0`, `X^Y`
++   differs from ours, not its coefficients); and `^` (now always `EXP(y LOG |x|)`, 33 of 33 as the original's): `0^0`, `X^Y`
+    for X = 2, 3, 10 and Y = 1-12, 30, 60-70, -1, -2, .5 (whether a whole power is ever exact); `(-2)^3`, `(-2)^2`
+    bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
+    `?/0 ERROR`), as bytes. (d) Octal: `&O9`, `&O18` and `VAL("&O19")` (ours takes 9 as a digit and adds: 17, 16, 17;
+diff --git a/tests/basic-math.test.js b/tests/basic-math.test.js
+index f7ad895..a566a53 100644
+--- a/tests/basic-math.test.js
++++ b/tests/basic-math.test.js
+@@ -25,10 +25,12 @@ for (let i = 0; i < 20; i++) m.runFrame();
+ const cpu = m.cpu, ram = m.ram, TRAP = 0x3000;
+ ram[TRAP] = 0x20; ram[TRAP + 1] = 0xFE;
+ const STOPS = new Map([[TRAP, 'ok'], [sym('OVERR'), 'OV'], [sym('DZERR'), '/0'], [sym('FCERR'), 'FC']]);
++let elapsed;
+ function call(name) {
++  elapsed = 0;
+   cpu.s = 0x7E00; cpu.s -= 2; ram[cpu.s] = TRAP >> 8; ram[cpu.s + 1] = TRAP & 0xFF;
+   cpu.cc |= 0x50; cpu.dp = 0; cpu.jump(sym(name));
+-  for (let i = 0; i < 2000000; i++) { const st = STOPS.get(cpu.pc); if (st) return st; cpu.step(); }
++  for (let i = 0; i < 2000000; i++) { const st = STOPS.get(cpu.pc); if (st) return st; elapsed += cpu.step(); }
+   throw new Error(`${name} did not return`);
+ }
+ const FAC = sym('FACEXP'), ARG = sym('ARGEXP');
+@@ -97,6 +99,33 @@ sweep('LOG', 'FLOG', (i) => 10 ** (rnd() * 60 - 30), Math.log, { tol: 2, absScal
+ // |t| 2^-32, and 1/ln 2's own rounding adds as much again, so e^x is off by up to ln 2 |t| 2^-31 = |x| units, plus
+ // the series' 3
+ sweep('EXP', 'FEXP', (i) => rnd() * 170 - 85, Math.exp, { tol: [3, Math.abs, '|x|'] });
++// A separate deterministic grid leaves the existing accuracy sweeps' inputs intact.
++const expInputs = Array.from({ length: COUNT }, (_, i) => packedOf(-90 + 180 * (i + 0.25) / COUNT));
++for (const x of [0, 2, -89, -90, 89, -1]) expInputs.push(packedOf(x));
++for (const k of [-129, -128, -1, 1, 126, 127]) {
++  const x = packedOf(k * Math.LN2);
++  for (const d of [-1n, 0n, 1n]) expInputs.push({ ...x, m: x.m + d });
++}
++function expDisagreements() {
++  const bad = [];
++  for (const x of expInputs) {
++    let want;
++    try { want = String(F.pack(F.exp(x))); } catch (e) { if (!(e instanceof F.OV)) throw e; want = 'OV'; }
++    const r = rom1('FEXP', x);
++    const got = r.st === 'ok' ? String(F.pack(get(FAC))) : r.st;
++    if (got !== want) bad.push(`${num(x)}: ${got} vs ${want}`);
++  }
++  return bad;
++}
++const expBad = expDisagreements();
++check('EXP: packed results, underflow mantissas and overflow agree with the model', !expBad.length, expBad[0]);
++// A different low coefficient can satisfy a numerical tolerance while changing stored bytes.
++const alteredExp = rom.slice();
++alteredExp[sym('EXP2TAB') - 0x8000 + 6 * 5 + 4] ^= 4;
++m.setRoms({ basic: alteredExp });
++const expMutant = expDisagreements();
++m.setRoms({ basic: rom });
++check('EXP: perturbing the linear coefficient fails the same model comparison', expMutant.length > 0, expMutant[0]);
+ // SIN, COS and TAN work in turns, as the original [BB bb10 fn-last-bit, fn-trig-big], so they are as exact as x / 2 pi
+ // rounded, not as the sine: the bounds that were here (2 units of 1 for SIN and COS, 2 of the result for small
+ // arguments) were our own, and the original is outside them (SIN(.001) 82 units below the nearest, SIN(100) 56,
+@@ -195,14 +224,14 @@ ex('COS(0) = 1', 'FCOS', 0, 1);
+ ex('ATN(0) = 0', 'FATN', 0, 0);
+ // ^ is always EXP(y LOG |x|), whole exponents too, as the original's: its five bytes, read from the record
+ // [BB bb13c fn-log-pow: each line X Y and the bytes of X^Y]
+-const powRecord = (() => {
+-  const rec = require('fs').readFileSync(require('path').join(__dirname, 'basic/bb/bb13c-real.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).find((r) => r.case === 'fn-log-pow');
+-  const got = new Map();
+-  for (const l of rec.transcript) { const m = /^ ?(-?\d+) +(-?\d+) (\d+(?:,\d+){4}),$/.exec(l); if (m) got.set(`${m[1]} ${m[2]}`, m[3]); }
+-  return got;
+-})();
+-const POW = [[2, 2], [2, 10], [2, -1], [2, 30], [2, 60], [10, -2], [-2, 3], [-2, 2], [0, 0], [0, 2]].map(([a, b]) => [a, b, powRecord.get(`${a} ${b}`)]);
+-check('bb13c fn-log-pow holds the ten powers checked here', POW.every(([, , w]) => typeof w === 'string'), JSON.stringify(POW));
++const powerLines = require('fs').readFileSync(require('path').join(__dirname, 'basic/bb/bb13c-real.jsonl'), 'utf8')
++  .trim().split('\n').map(JSON.parse).find((r) => r.case === 'fn-log-pow').transcript;
++const POW = [];
++for (const line of powerLines.slice(powerLines.indexOf('RUN') + 1)) {
++  const m = /^ *([-+.\dE]+) +([-+.\dE]+) (\d+(?:,\d+){4}),$/.exec(line);
++  if (m) POW.push([Number(m[1]), Number(m[2]), m[3]]);
++}
++check('bb13c fn-log-pow holds all 33 powers', POW.length === 33);
+ for (const [a, b, want] of POW) {
+   const r = rom1('FPOWER', packedOf(a), packedOf(b));
+   check(`${a}^${b} is the original's ${want} [BB bb13c]`, r.st === 'ok' && String(F.pack(get(FAC))) === want, r.st === 'ok' ? String(F.pack(get(FAC))) : r.st);
+@@ -242,6 +271,16 @@ for (const [x, i, f] of [[3.7, 3, 3], [-3.7, -4, -3], [-3, -3, -3], [0.5, 0, 0],
+   const ri = rom1('FINT', a), rf = rom1('FTRUNC', a);
+   check(`INT(${x}) = ${i}, FIX(${x}) = ${f}`, ri.v === num(packedOf(i)) && rf.v === num(packedOf(f)), `${ri.v} ${rf.v}`);
+ }
++// Snapshot f18224cb, counted from routine entry through RTS (interrupts masked).
++const cycleFloors = [
++  ['FEXP', -89, 38410], ['FEXP', 0, 7480], ['FEXP', 2, 38247], ['FEXP', 80, 39175],
++  ['FSQR', 3, 64600], ['FSQR', 1e8, 66020], ['FPOWER', 2, 64074, -2], ['FPOWER', 10, 64321, 20]
++];
++for (const [fn, a, floor, b] of cycleFloors) {
++  const result = rom1(fn, packedOf(a), b === undefined ? undefined : packedOf(b));
++  check(`${fn}(${[a, b].filter(x => x !== undefined).join(', ')}): snapshot cycle floor ${floor}`,
++    result.st === 'ok' && elapsed >= floor, String(elapsed));
++}
+ // errors
+ const errOf = (fnName, a, b) => rom1(fnName, packedOf(a), b === undefined ? undefined : packedOf(b)).st;
+ check('SQR(-1) is ?FC ERROR', errOf('FSQR', -1) === 'FC');
+diff --git a/tests/basic/basic-bb10-num-lib.js b/tests/basic/basic-bb10-num-lib.js
+index 1feb419..d11b6e4 100644
+--- a/tests/basic/basic-bb10-num-lib.js
++++ b/tests/basic/basic-bb10-num-lib.js
+@@ -11,11 +11,6 @@ const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.l
+ const load = (f) => new Map(fs.readFileSync(path.join(__dirname, 'bb', f), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((r) => [r.case, r]));
+ const records = new Map([...load('bb9-real.jsonl'), ...load('bb10-real.jsonl')]);
+ const caseText = (c) => fs.readFileSync(path.join(__dirname, 'cases', `${c}.bas`), 'utf8');
+-// the open differences, as line numbers of the record's transcript (0-based) with ours' text there
+-const OPEN = {
+-  // EXP(2); SQR of 3 and 1E30, a unit off through EXP (LOG's values are the original's since its reduction was found)
+-  'fn-last-bit': { 96: ' 5  2 131,108,115,37,199,', 105: ' 6  3 129,93,179,215,68,', 112: ' 6  1E+30 178,99,95,169,47,' },
+-};
+ // 5E-39's bytes (1,89,199,220,238) print as 5.00000001E-39 on the original, 5E-39 on ours (open): its two record
+ // lines are one of ours, and the rest is ours one line earlier
+ const OPENWRAP = { 'num-literal-bytes': { at: 69, real: 2, ours: [' 29  5E-39 1,89,199,220,238,'] } };
+@@ -23,7 +18,6 @@ function replay(rom, c) {
+   const want = records.get(c).transcript.slice(), got = runCase(rom, caseText(c)).transcript;
+   const w = OPENWRAP[c];
+   if (w) want.splice(w.at, w.real, ...w.ours);
+-  for (const [i, t] of Object.entries(OPEN[c] || {})) want[i] = t;
+   let at = -1;
+   for (let i = 0; i < Math.max(want.length, got.length); i++) if (want[i] !== got[i]) { at = i; break; }
+   return { same: at < 0, detail: at < 0 ? `${got.length} lines` : `line ${at}: ${JSON.stringify(want[at])} vs ${JSON.stringify(got[at])}` };
+@@ -44,7 +38,7 @@ function run(CASES, MUTANTS) {
+   const { rom } = buildBasic();
+   for (const c of CASES) {
+     const r = replay(rom, c);
+-    const open = Object.keys(OPEN[c] || {}).length + (OPENWRAP[c] ? 1 : 0);
++    const open = OPENWRAP[c] ? 1 : 0;
+     check(`${c}: ours identical to the original's record${open ? ` but for its ${open} open line(s)` : ''} [BB]`, r.same, r.detail);
+   }
+   // the control: each case as recorded on the ROM the mutants are built from (EDIT left out, nothing else changed), so
+diff --git a/tests/basic/expected/fn-sqr-bits.txt b/tests/basic/expected/fn-sqr-bits.txt
+index 70756a5..50f35c7 100644
+--- a/tests/basic/expected/fn-sqr-bits.txt
++++ b/tests/basic/expected/fn-sqr-bits.txt
+@@ -1,5 +1,4 @@
+ # [BB bb2] the real ROM's transcript for SQR(1E10), 1E10^.5, LOG(1E10), EXP(11.5129255), SQR(144), SQR(65536), SQR(3) and 3^.5 (LOG and EXP in base 2, numbers scaled for printing by rounded steps of 10)
+-# [OWN] where ours differ in the last place: SQR(1E8)-1E4 (the real's 7.62939453E-06, two units of 1E4's last place where ours is one); TAN(1)-1 is the real's since SIN, COS and TAN work in turns [BB bb10 fn-last-bit]
+ OK
+ PRINT SQR(1E10)-99999;1E10^.5-99
+ 999;SQR(1E10)=1E10^.5
+@@ -11,7 +10,7 @@ PRINT LOG(1E10)-23;EXP(11.512925
+ OK
+ PRINT SQR(144)-12;SQR(65536)-256
+ ;SQR(1E8)-1E4
+--1.11758709E-08  0  3.81469727E-
++-1.11758709E-08  0  7.62939453E-
+ 06
+ OK
+ PRINT SQR(3)-1;3^.5-1;SQR(.5)*2-
+diff --git a/tests/basic/fpmodel.js b/tests/basic/fpmodel.js
+index 23d7d3a..1971eba 100644
+--- a/tests/basic/fpmodel.js
++++ b/tests/basic/fpmodel.js
+@@ -316,4 +316,24 @@ function log(x0) {
+   const w = round(sub(HALF, mul(t, acc)));
+   return neg(mul(LN2, sub(w, fromNumber(e))));
+ }
+-module.exports = { fint, sin, cos, tan, log, LOGSER, SINTURNS, POWBYTES, fromU32, fromI16, qint, mul10, div10, fout, fin, finTen, TEN, HALF, E8, E9, ZERO, unpack, pack, round, norm40, add, sub, neg, mul, div, cmp, fromNumber, toNumber, OV, DZ };
++// EXP uses the rounded base-two argument and evaluates 2^f, f in [0,1).
++// Separate packed coefficients let the machine test detect changes to the generator.
++const EXP2CO = [
++  [113,52,110,81,110], [116,22,127,102,250], [119,47,235,114,217], [122,29,132,233,152],
++  [124,99,89,49,128], [126,117,253,234,241], [128,49,114,23,249], [129,0,0,0,0]
++].map(unpack);
++const INVLN2 = round(fromNumber(Math.LOG2E));
++const EXPMAX = round(fromNumber(127 * Math.LN2)), EXPMIN = round(fromNumber(-129 * Math.LN2));
++function exp(x0) {
++  const x = round(x0);
++  if (cmp(x, EXPMAX) > 0) throw new OV();
++  if (cmp(x, EXPMIN) < 0) return zeroOf(x);
++  const t = round(mul(INVLN2, x)), k = fint(t), f = round(sub(t, k));
++  let p = EXP2CO[0];
++  for (let i = 1; i < EXP2CO.length; i++) p = add(EXP2CO[i], mul(f, p));
++  const e = p.e + toNumber(k);
++  if (e <= 0) return zeroOf(p);
++  if (e > 255) throw new OV();
++  return { ...p, e };
++}
++module.exports = { exp, fint, sin, cos, tan, log, LOGSER, SINTURNS, POWBYTES, fromU32, fromI16, qint, mul10, div10, fout, fin, finTen, TEN, HALF, E8, E9, ZERO, unpack, pack, round, norm40, add, sub, neg, mul, div, cmp, fromNumber, toNumber, OV, DZ };
+diff --git a/tools/basic-consts.js b/tools/basic-consts.js
+index bcdb83a..34b6ac8 100644
+--- a/tools/basic-consts.js
++++ b/tools/basic-consts.js
+@@ -1,6 +1,6 @@
+ // The clean-room BASIC's mathematical constants (basic/mathfn.inc), computed here from the constants' decimal
+ // expansions and exact rationals (BigInt), rounded to nearest in the 5-byte format: pi, ln 2 and sqrt 3 to 36
+-// digits, Taylor coefficients 1/k!, 1/(2k+1), and SIN's fitted series (below). tools/build-basic.js
++// digits, rational coefficients 1/(2k+1), and the fitted EXP, LOG and SIN series (below). tools/build-basic.js
+ // includes the result as "mathconst.inc"; the tables are the series' coefficients, highest power first (which
+ // ones a series takes is given where basic/mathfn.inc calls POLY).
+ function mathConstsInc() {
+@@ -21,12 +21,13 @@ function mathConstsInc() {
+   const fcb = (name, b, c) => `${name.padEnd(8)}FCB     ${b.map(x=>'$'+x.toString(16).toUpperCase().padStart(2,'0')).join(',')}   ; ${c}`;
+   const PI='3.14159265358979323846264338327950288', LN2='0.69314718055994530941723212145817657', SQ3='1.73205080756887729352772935274463415', SQRH='0.70710678118654752440084436210484904';
+   const out=[];
+-  const fact=(n)=>{let f=1n;for(let i=2n;i<=n;i++)f*=i;return f;};
+-  // two tables serve all five series. A series with alternating signs is evaluated in -x^2 with the signs left
+-  // off, which gives the same bits: every step of Horner's rule then differs from the signed one only in its sign.
+-  out.push('FACTAB');
+-  out.push('* 1/k!, k = 11 down to 0: EXP\'s series');
+-  for (let k=11;k>=0;k--) out.push(fcb('', packed(1n,fact(BigInt(k))), `1/${k}!`));
++  // On [0,1], fit (2^f - 1)/f as a degree-six polynomial at 128 Chebyshev points.
++  // Retain the fit's linear coefficient in 2^f. Adjust the six higher coefficients
++  // within the intervals left by the rounded BB results (section 5). The constant is 1.
++  out.push('EXP2TAB');
++  const exp2 = [[113,52,110,81,110], [116,22,127,102,250], [119,47,235,114,217], [122,29,132,233,152],
++    [124,99,89,49,128], [126,117,253,234,241], [128,49,114,23,249], [129,0,0,0,0]];
++  for (const b of exp2) out.push(fcb('', b, `${val(b)}`));
+   // SIN's series, sin(pi v) = v (c1 + c3 v^2 + ... + c11 v^10) for v (half turns) from -1/2 to 1/2: our own
+   // least-squares fit of sin(2 pi u) / u in u^2 at 400 Chebyshev points of u in [0, 1/4] (relative weight), six
+   // terms, the coefficients rounded to the format and scaled to half turns (an exact power of two each). Then the
+-- 
+2.51.2
+

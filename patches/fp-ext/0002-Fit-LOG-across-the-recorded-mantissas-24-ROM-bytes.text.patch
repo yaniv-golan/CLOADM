@@ -1,0 +1,303 @@
+From e78aaa54c94c133ad8e651fc6a2839e617107a09 Mon Sep 17 00:00:00 2001
+From: Yaniv Golan <5079117+yaniv-golan@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 13:07:56 +0200
+Subject: [PATCH 2/2] Fit LOG across the recorded mantissas (+24 ROM bytes)
+
+Constrain all four coefficients and retain the recorded cancellation for inputs in [1,2). Combine the exact exponent offset first elsewhere to preserve the two-unit accuracy sweep. Fix LOG(.625), LOG(.6875), LOG(.75), LOG(.9375) and LOG(.99) in bb13c; final ROM +14 bytes versus f18224cb.
+---
+ CHANGELOG.md                      |   3 ++-
+ basic/cloadm-basic-d64.rom        | Bin 16384 -> 16384 bytes
+ basic/d64basic.asm                |   9 +++++++++
+ basic/fp.inc                      |   7 +++++++
+ basic/mathfn.inc                  |  24 ++++++++++++------------
+ docs/clean-room-basic.md          |  18 ++++++++++++------
+ tests/basic-bb10-num-trig.test.js |   6 +++---
+ tests/basic-math.test.js          |  28 ++++++++++++++++++++++++----
+ tests/basic/fpmodel.js            |  11 ++++++-----
+ tools/basic-consts.js             |   9 ++++-----
+ 10 files changed, 79 insertions(+), 36 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index cce55a4..8e22a7e 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -262,7 +262,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
+ 
+ - Dragon 64 BASIC evaluates the fractional power of two directly in EXP. The recorded
+   bytes for EXP(2), SQR(3), SQR(1E30) and all 33 bb13c powers now match, as does
+-  the printed difference between SQR(1E8) and 10000.
++  the printed difference between SQR(1E8) and 10000. LOG also matches every byte of the
++  29 distinct arguments in bb10 and bb13c, including the cancellation near 1.
+ 
+ - **For contributors: the long BASIC test suites are split by case group.** basic-cassette, basic-ram, basic-drawing,
+   basic-bb10, basic-timing, basic-bb10-num, basic-sound, basic-cursor, basic-lang and basic-gfx (38 to 128 s alone)
+diff --git a/basic/d64basic.asm b/basic/d64basic.asm
+index c3d2f62..cfdd6ba 100644
+--- a/basic/d64basic.asm
++++ b/basic/d64basic.asm
+@@ -359,6 +359,15 @@ PRTOFF  LDX     #CHROUT
+         INCLUDE "play.inc"
+         INCLUDE "printer.inc"
+         INCLUDE "tokens.inc"
++* FLOG's final additions (placed here to keep the published table and the other entry
++* addresses fixed). At exponent 1, [BB bb10, bb13c] captures cancellation at one's
++* place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second rounding.
++LOGONE  JSR     <ZFPRUN
++        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
++        RTS
++LOGADD  JSR     <ZFPRUN
++        FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
++        RTS
+ ROMEND  RMB     0
+ 
+ * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]
+diff --git a/basic/fp.inc b/basic/fp.inc
+index 329ed3e..a7b1f48 100644
+--- a/basic/fp.inc
++++ b/basic/fp.inc
+@@ -461,6 +461,13 @@ FCEQ    RTS
+ * docs/clean-room-basic.md section 3)
+ UNIMPL  JMP     <ZFCERR
+ 
++* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
++* is not a square root rounded once (mathfn.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md
++* section 3)
++FSQR    JSR     <ZFPRUN
++        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
++        JMP     PW5
++
+ * RSTTMP: no temporaries in use (strings.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md
+ * section 3)
+ RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
+diff --git a/basic/mathfn.inc b/basic/mathfn.inc
+index a481ef9..bd8d6d9 100644
+--- a/basic/mathfn.inc
++++ b/basic/mathfn.inc
+@@ -4,16 +4,16 @@
+ * Horner's rule; the constants come from tools/basic-consts.js.
+ * tests/basic-math.test.js checks them against exact values over many arguments.
+ 
+-* The eight EXP coefficients free 20 bytes here. Use them for the timing wait and
+-* the SQR entry, so the published call table still starts on a routine boundary.
++* The eight EXP coefficients free 20 bytes here. Use them for
++* the two timing waits, so the published call table still starts on a routine boundary.
+ EXPWAIT LDX     #6144           ; 49152 cycles in CW0 for the shorter, data-dependent polynomial
+         JSR     CW0
+         LDX     #EXPMAX
+         RTS
+-* SQR(x) shares the power path, with exponent 1/2.
+-FSQR    JSR     <ZFPRUN
+-        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
+-        JMP     PW5
++LOGSET  LDX     #3072           ; 24576 cycles cover variation in the Horner products and cancellation
++        JSR     CW0
++        LDX     #LOGSER
++        RTS
+ 
+         INCLUDE "mathconst.inc"
+ FPM1    FCB     $81,$80,$00,$00,$00     ; -1
+@@ -209,7 +209,7 @@ SGN1    JMP     GIVABF
+ * terms); then (log2 m + e) ln 2, each step rounded: base 2, as the original (its SQR(144) is 12 - 3 x 2^-28 and
+ * SQR(65536) 256 exactly, with EXP's base 2 below) [BB bb2 fn-sqr-bits]; the reduction's - 1/2 cancels near 1, as
+ * the original's (its LOG(1.1) is 27 units from the nearest, and LOG(.5) and LOG(2) one unit either side of ln 2) [BB
+-* bb10 fn-last-bit]. Worked as 1/2 - t P, less e, x ln 2, negated: the same bits.
++* bb10 fn-last-bit]. The two summation orders are described at LOGONE and LOGADD.
+ FLOG    TST     <FACSGN
+         LBMI    FCERR
+         LDA     <FACEXP
+@@ -220,17 +220,17 @@ FLOG    TST     <FACSGN
+         STA     <FACEXP
+         JSR     <ZFPRUN         ; m; + sqrt 1/2; sqrt 2 over that; 1 - that: t
+         FCB     F_ADD+K_SQRH,F_DIVX+K_SQR2,F_SUBX+K_ONE,0
+-        LDX     #LOGSER
++        JSR     LOGSET
+         LDD     #$0504
+         JSR     ODDPOL          ; t P(t^2)
+         JSR     <ZFPRUN
+-        FCB     F_SUBX+K_HALF,F_STO+3,0 ; 1/2 - t P: - log2 m
++        FCB     F_STO+3,0       ; p = t P(t^2)
+         LDB     <LOGE
++        CMPB    #1
++        LBEQ    LOGONE          ; cancellation for 1 <= x < 2
+         SEX
+         JSR     GIVABF
+-        JSR     <ZFPRUN
+-        FCB     F_SUBX+3,F_MUL+K_LN2,0  ; - log2 m - e, x ln 2
+-        JMP     FNEG
++        JMP     LOGADD          ; combine e - 1/2 first, exactly
+ 
+ * EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
+ * EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
+diff --git a/docs/clean-room-basic.md b/docs/clean-room-basic.md
+index b6b7919..530c80d 100644
+--- a/docs/clean-room-basic.md
++++ b/docs/clean-room-basic.md
+@@ -541,7 +541,7 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
+   it replaces.
+   **`LOG`: the original's reduction** (question 12) [BB bb10 fn-last-bit; OWN for the coefficients]. x = m 2^e with
+   m from 1/2 to 1; t = 1 - sqrt 2 / (m + sqrt 1/2); log2 m = t P(t^2) - 1/2 with P four terms (`LOGSER`, our own
+-  least-squares fit of log2((1+t)/(1-t)) / t, its third term 91 units higher and its fourth 1, `tools/basic-consts.js`);
++  four-term fit of log2((1+t)/(1-t)) / t, adjusted in all four coefficients, `tools/basic-consts.js`);
+   then (log2 m + e) ln 2, each step rounded. The - 1/2 cancels near 1 as the original's does: every one of
+   `fn-last-bit`'s 13 `LOG` values is the original's bit for bit (its `LOG(1.1)` 27 units from the nearest, `LOG(.9)`,
+   and `LOG(.5)` and `LOG(2)` one unit either side of ln 2), and with them `SQR` (x^.5, through `LOG`) of .1, .5 and 2
+@@ -549,7 +549,16 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
+   that `^` takes through `EXP(y LOG x)` is not 1 either (`1^1E9` 1.17513837, `1^100000.5` 1.00001614; `SQR(1)` is
+   1): the original's, byte for byte [BB bb13c fn-log-pow]. `tests/basic/fpmodel.js` models the steps (`log`);
+   `tests/basic-math.test.js` holds the ROM to it bit for bit and to the error the steps allow. 6 bytes more than the
+-  series it replaces (16,319, 39 free at that revision). Five bb13c LOG arguments remain open.
++  series it replaces (16,319, 39 free at that revision). The adjusted fit matches all 29 distinct recorded arguments
++  across bb10 and bb13c. For each, solve for the interval of packed P values that, after
++  the rounded product by t, offset, exponent addition and scaling, yields the recorded
++  bytes. Use these intervals to constrain all four coefficients in powers of t²/.03.
++  For exponent 1 (inputs in [1,2)), retain 1 − (1/2 − p), with p rounded. This
++  reproduces the recorded cancellation at 1.0001 and 1.01. For other exponents form
++  (e − 1/2) + p. Its offset is exactly representable, avoiding a second rounding at
++  2.7029464365914464 in the existing accuracy sweep.
++  On a grid of 80,001 points across the reduced interval, the maximum error in tP in units
++  of 2^-31 is 0.675 or less (formerly 1.115 or less), before evaluating in packed arithmetic.
+   **`EXP`** splits the rounded product by 1/ln 2 into its floor and fraction f. It evaluates a
+   degree-seven polynomial in f and adds the floor to the result exponent. Start with a Chebyshev-node
+   least-squares fit of (2^f - 1)/f, retaining the constant 1 in 2^f. Work backward from each
+@@ -972,10 +981,7 @@ All answered by the project owner and kept here with the decision, except where
+    the steps of 10, the other records below 1 need all of them. Probe: the printed value of chosen bytes with
+    exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. (b) `LOG`'s
+    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
+-   original's, and 24 of its 29 `LOG` values; open, `LOG` of .625, .6875, .75, .9375 and .99 (a step of the original's
+-   differs from ours, not its coefficients); and `^` (now always `EXP(y LOG |x|)`, 33 of 33 as the original's): `0^0`, `X^Y`
+-   for X = 2, 3, 10 and Y = 1-12, 30, 60-70, -1, -2, .5 (whether a whole power is ever exact); `(-2)^3`, `(-2)^2`
+-   bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
++   original's. All 29 distinct LOG arguments and all 33 powers now match the BB bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
+    `?/0 ERROR`), as bytes. (d) Octal: `&O9`, `&O18` and `VAL("&O19")` (ours takes 9 as a digit and adds: 17, 16, 17;
+    the record has only `&O8`, 8).
+ 13. **The cold start's length. Decided** (2026-11-27): exempt from "never faster". Ours reaches its first
+diff --git a/tests/basic-bb10-num-trig.test.js b/tests/basic-bb10-num-trig.test.js
+index 167bfcf..387fa68 100644
+--- a/tests/basic-bb10-num-trig.test.js
++++ b/tests/basic-bb10-num-trig.test.js
+@@ -14,9 +14,9 @@ run(['fn-trig-big', 'fn-last-bit'], [
+   // LOG (the original's reduction, section 5): its series one term short; no - 1/2 (1/2 less t P left as it is); its
+   // third coefficient 200 units higher (a copy of LOGSER with that one term changed, beside the call)
+   [['fn-last-bit'], 'LOG\'s series one term short', 'mathfn.inc', '        LDD     #$0504', '        LDD     #$0503'],
+-  [['fn-last-bit'], 'LOG without its - 1/2', 'mathfn.inc', '        FCB     F_SUBX+K_HALF,F_STO+3,0', '        FCB     F_STO+3,0,0'],
+-  [['fn-last-bit'], 'LOG\'s third coefficient 200 units higher', 'mathfn.inc', '        LDX     #LOGSER\n        LDD     #$0504\n        JSR     ODDPOL          ; t P(t^2)\n',
+-    '        LDX     #LOGMUT\n        LDD     #$0504\n        JSR     ODDPOL\n        BRA     LOGM1\nLOGMUT  FCB     $7F,$5D,$0C,$1A,$53,$80,$13,$A3,$8F,$F3,$80,$76,$38,$74,$21,$82,$38,$AA,$3B,$28\nLOGM1\n'],
++  [['fn-last-bit'], 'LOG without its - 1/2', 'd64basic.asm', 'F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0', 'F_SUBX+K_ONE,F_MUL+K_LN2,0'],
++  [['fn-last-bit'], 'LOG\'s third coefficient 200 units higher', 'mathfn.inc', '        JSR     LOGSET\n        LDD     #$0504\n        JSR     ODDPOL          ; t P(t^2)\n',
++    '        LDX     #LOGMUT\n        LDD     #$0504\n        JSR     ODDPOL\n        BRA     LOGM1\nLOGMUT  FCB     $7F,$5D,$F8,$28,$8D,$80,$13,$9D,$7C,$B4,$80,$76,$38,$8A,$F6,$82,$38,$AA,$3B,$22\nLOGM1\n'],
+ ]);
+ const total = tally();
+ console.log(`\n${total.n - total.fail}/${total.n} passed`);
+diff --git a/tests/basic-math.test.js b/tests/basic-math.test.js
+index a566a53..7891fd8 100644
+--- a/tests/basic-math.test.js
++++ b/tests/basic-math.test.js
+@@ -80,9 +80,9 @@ sweep('LOG', 'FLOG', (i) => 10 ** (rnd() * 60 - 30), Math.log, { tol: 2, absScal
+ // is not the oracle: the ROM is held to the model of its steps (tests/basic/fpmodel.js log) bit for bit, and to the
+ // error those steps and the series allow, absolute in log2 m: q = sqrt 2 / (m + sqrt 1/2), from .83 to 1.17, rounded
+ // to nearest, at most half its last place (2^-32 from 1 up), which t P(t^2) carries times P (under 2.9): 1.45 x 2^-31;
+-// t P and 1/2 less it rounded at 2^-33 each: .5 x 2^-31; the series' own error, the least-squares fit's (1.11 x 2^-31
+-// at most, exact arithmetic over t from -.1716 to .1716) and its third term's 91 units (.2 x 2^-31): 3.26 x 2^-31 in
+-// all, held to 3.5; then x ln 2, and the result's own unit
++// t P and 1/2 less it also round. Keep the same combined allowance, 3.5 units before
++// multiplication by ln 2, and the result's own unit. The four-coefficient fit has smaller
++// peak absolute series error than the former fit (section 5).
+ {
+   let mism = 0, first = '', worst = 0, at = null;
+   for (let i = 0; i < COUNT; i++) {
+@@ -216,7 +216,7 @@ for (const [text, want] of [['.001', '131,221,12,84,205'], ['.1', '130,147,93,14
+   check(`LOG(${text}) is the original's ${want} [BB bb10 fn-last-bit]`, String(got) === want && String(F.pack(F.round(F.log(a)))) === want, String(got));
+ }
+ // LOG(1) is ln 2 x 2^-32, not 0: L at m = 1/2 is that much above -1, which puts LOG(.5) and LOG(2) one unit either
+-// side of ln 2 as the original's are [BB bb10 fn-last-bit]; the original's LOG(1) itself is not recorded yet (bb13c)
++// side of ln 2 as the original's are [BB bb10 fn-last-bit]; bb13c fn-log-pow records LOG(1) itself
+ ex('LOG(1) is ln 2 x 2^-32 (the model\'s)', 'FLOG', 1, F.toNumber(F.unpack([96, 49, 114, 23, 248])));
+ ex('EXP(0) = 1', 'FEXP', 0, 1);
+ ex('SIN(0) = 0', 'FSIN', 0, 0);
+@@ -226,6 +226,25 @@ ex('ATN(0) = 0', 'FATN', 0, 0);
+ // [BB bb13c fn-log-pow: each line X Y and the bytes of X^Y]
+ const powerLines = require('fs').readFileSync(require('path').join(__dirname, 'basic/bb/bb13c-real.jsonl'), 'utf8')
+   .trim().split('\n').map(JSON.parse).find((r) => r.case === 'fn-log-pow').transcript;
++const logRows = powerLines.flatMap(line => {
++  const m = /^L ([^ ]+) (\d+(?:,\d+){4}),$/.exec(line);
++  return m ? [[F.unpack(F.finTen(m[1])), m[2]]] : [];
++});
++function logDisagreements() {
++  return logRows.filter(([x, want]) => {
++    const r = rom1('FLOG', x);
++    return r.st !== 'ok' || String(F.pack(get(FAC))) !== want || String(F.pack(F.log(x))) !== want;
++  });
++}
++check('LOG: all 17 bb13c records match the ROM and model', logRows.length === 17 && !logDisagreements().length);
++// Revert just the constant term to its previous value. The same BB comparison must fail.
++const alteredLog = rom.slice();
++alteredLog[sym('LOGSER') - 0x8000 + 3 * 5 + 4] = 40;
++m.setRoms({ basic: alteredLog });
++const badLogRows = logDisagreements();
++m.setRoms({ basic: rom });
++check('LOG: the previous constant term fails the bb13c comparison', badLogRows.length > 0,
++  badLogRows.map(([x]) => num(x)).join(' '));
+ const POW = [];
+ for (const line of powerLines.slice(powerLines.indexOf('RUN') + 1)) {
+   const m = /^ *([-+.\dE]+) +([-+.\dE]+) (\d+(?:,\d+){4}),$/.exec(line);
+@@ -273,6 +292,7 @@ for (const [x, i, f] of [[3.7, 3, 3], [-3.7, -4, -3], [-3, -3, -3], [0.5, 0, 0],
+ }
+ // Snapshot f18224cb, counted from routine entry through RTS (interrupts masked).
+ const cycleFloors = [
++  ['FLOG', 0.625, 21665], ['FLOG', 0.75, 21858], ['FLOG', 0.99, 22445], ['FLOG', 2, 20876],
+   ['FEXP', -89, 38410], ['FEXP', 0, 7480], ['FEXP', 2, 38247], ['FEXP', 80, 39175],
+   ['FSQR', 3, 64600], ['FSQR', 1e8, 66020], ['FPOWER', 2, 64074, -2], ['FPOWER', 10, 64321, 20]
+ ];
+diff --git a/tests/basic/fpmodel.js b/tests/basic/fpmodel.js
+index 1971eba..0b8680f 100644
+--- a/tests/basic/fpmodel.js
++++ b/tests/basic/fpmodel.js
+@@ -302,9 +302,9 @@ function tan(x) {                                                      // SIN(x)
+ }
+ 
+ // LOG's steps (basic/mathfn.inc FLOG): x = m 2^e, m from 1/2 to 1; t = 1 - sqrt 2 / (m + sqrt 1/2); t P(t^2) with
+-// tools/basic-consts.js's LOGSER (ODDPOL: t and t^2 rounded, Horner's rule); 1/2 less it, rounded; less e; x ln 2;
+-// the sign changed (the same bits as (t P - 1/2 + e) ln 2, every step sign-symmetric)
+-const LOGSER = [[127, 93, 12, 26, 83], [128, 19, 163, 143, 243], [128, 118, 56, 115, 89], [130, 56, 170, 59, 40]];
++// tools/basic-consts.js's LOGSER (ODDPOL: t and t^2 rounded, Horner's rule); the offset and exponent combined
++// before the product by ln 2. Exponent 1 retains the recorded cancellation at one's place.
++const LOGSER = [[127,93,248,40,141], [128,19,157,124,180], [128,118,56,138,46], [130,56,170,59,34]];
+ const SQRHLF = unpack([128, 53, 4, 243, 52]), SQRT2 = unpack([129, 53, 4, 243, 52]), LN2 = unpack([128, 49, 114, 23, 248]);
+ function log(x0) {
+   const x = round(x0);
+@@ -313,8 +313,9 @@ function log(x0) {
+   const t2 = round(mul(t, t));
+   let acc = unpack(LOGSER[0]);
+   for (let i = 1; i < LOGSER.length; i++) acc = add(unpack(LOGSER[i]), mul(t2, acc));
+-  const w = round(sub(HALF, mul(t, acc)));
+-  return neg(mul(LN2, sub(w, fromNumber(e))));
++  const p = round(mul(t, acc));
++  const q = e === 1 ? sub(ONE, sub(HALF, p)) : add(sub(fromNumber(e), HALF), p);
++  return mul(LN2, q);
+ }
+ // EXP uses the rounded base-two argument and evaluates 2^f, f in [0,1).
+ // Separate packed coefficients let the machine test detect changes to the generator.
+diff --git a/tools/basic-consts.js b/tools/basic-consts.js
+index 34b6ac8..760e76d 100644
+--- a/tools/basic-consts.js
++++ b/tools/basic-consts.js
+@@ -39,12 +39,11 @@ function mathConstsInc() {
+   const sinT = [[121,230,79,213,12],[125,40,10,61,47],[128,153,104,154,109],[130,35,53,224,93],[131,165,93,231,43],[130,73,15,218,162]];
+   for (const b of sinT) out.push(fcb('', b, `${val(b)}`));
+   // LOG's series, log2 m + 1/2 = t P(t^2) for t = 1 - sqrt 2 / (m + sqrt 1/2), m from 1/2 to 1 (t from -0.1716 to
+-  // 0.1716): our own least-squares fit of log2((1+t)/(1-t)) / t in t^2 at 400 Chebyshev points of t, four terms,
+-  // rounded to the format. Then the third (of t^2) is 91 units higher and the fourth (of 1) 1: with these every LOG
+-  // value of fn-last-bit is the original's bit for bit, LOG(.5) and LOG(2) one unit either side of ln 2 as there [BB
+-  // bb10 fn-last-bit] (any third from 60 to 122 units higher does as well; 91 is the middle). Highest power first
++  // 0.1716). The initial four-term least-squares fit is adjusted in all four coefficients.
++  // Invert the final rounding steps to find the interval of P admitted by each BB result,
++  // then fit in the scaled variable t^2 / .03. See docs/clean-room-basic.md section 5.
+   out.push('LOGSER');
+-  const logT = [[127,93,12,26,83],[128,19,163,143,243],[128,118,56,115,89],[130,56,170,59,40]];
++  const logT = [[127,93,248,40,141],[128,19,157,124,180],[128,118,56,138,46],[130,56,170,59,34]];
+   for (const b of logT) out.push(fcb('', b, `${val(b)}`));
+   out.push('ODDTAB');
+   out.push('* 1/(2k+1), k = 9 down to 0. ATN: x x P(-x^2)');
+-- 
+2.51.2
+
