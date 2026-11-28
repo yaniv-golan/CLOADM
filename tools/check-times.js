@@ -80,7 +80,10 @@ const check = (name, cond, detail = '') => { __wrap(name, cond, detail);`;
     if (!times.length) { console.error('no times recorded; suite output:\n', (r.stdout || '').slice(-600)); return usage(''); }
     const sum = times.reduce((a, [, ms]) => a + ms, 0);
     const okCount = (r.stdout || '').split('\n').filter((l) => l.startsWith('ok ')).length;
-    console.log(JSON.stringify({ suite, wall, okCount, sumMs: sum, checks: times.map(([name, ms]) => ({ name, ms, share: sum ? ms / sum : 0 })) }));
+    // work: where the copy was made. Reported so a caller can require the tool to have used the temp directory it was
+    // given (TMPDIR), instead of assuming it: a tool that stopped honouring TMPDIR would leave no copy there, and a
+    // check on that directory would then pass for the wrong reason.
+    console.log(JSON.stringify({ suite, wall, okCount, sumMs: sum, work, checks: times.map(([name, ms]) => ({ name, ms, share: sum ? ms / sum : 0 })) }));
   } finally {
     cleanup();
   }
