@@ -107,6 +107,31 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
       .filter((id) => !(Emu.profiles[id] && Emu.profiles[id].options && Emu.profiles[id].options.ssc));
     check('no recorded `trace <id> ssc masked` key belongs to a model that does not offer the Pak',
       orphan.length === 0, orphan.join(', '));
+    // The INTERRUPT case, both directions, against the one list that says which models have had that comparison
+    // (tools/mame-diff/ssc/outcome.js: INT3_RUN for the models run, INT3_NOT_RUN for the rest with a reason). A
+    // model offered the Pak has to be in one of the two: in INT3_RUN only if its compare.js run passed, else in
+    // INT3_NOT_RUN. Without this, a branch could record a masked key only and nothing would notice. Keys are
+    // matched by the name the list gives (`key`), because the CoCo 3's carries a suffix that says MAME differs
+    // there at $0405 - an exact `<id> ssc int3` pattern would miss it.
+    const { INT3_RUN, INT3_NOT_RUN } = require('../tools/mame-diff/ssc/outcome.js');
+    const offered = Object.keys(Emu.profiles).filter((id) => Emu.profiles[id].options && Emu.profiles[id].options.ssc);
+    const runIds = new Set(INT3_RUN.map((x) => x.id));
+    const notRun = new Map(INT3_NOT_RUN.map((x) => [x.id, x.why]));
+    const unaccounted = offered.filter((id) => !runIds.has(id) && !notRun.has(id));
+    check('every model offered the Pak has its interrupt case: run (INT3_RUN) or not run with a reason (INT3_NOT_RUN)',
+      unaccounted.length === 0, unaccounted.join(', '));
+    const bothLists = INT3_RUN.map((x) => x.id).filter((id) => notRun.has(id));
+    check('no model is in both INT3_RUN and INT3_NOT_RUN', bothLists.length === 0, bothLists.join(', '));
+    const reasonless = INT3_NOT_RUN.filter((x) => !x.why || !x.why.trim()).map((x) => x.id);
+    check('every INT3_NOT_RUN entry gives a reason', reasonless.length === 0, reasonless.join(', '));
+    // Each model in INT3_RUN has its recorded key, and each recorded int3 key names a model in INT3_RUN.
+    const int3Missing = INT3_RUN.filter((x) => !hashes[x.key]).map((x) => `${x.id} (${x.key})`);
+    check('every model in INT3_RUN has its recorded `ssc int3` key', int3Missing.length === 0, int3Missing.join(', '));
+    const int3Stray = Object.keys(hashes)
+      .filter((k) => /^trace \w+ ssc int3/.test(k))
+      .filter((k) => !INT3_RUN.some((x) => x.key === k));
+    check('every recorded `ssc int3` key names a model in INT3_RUN (no stray interrupt key)',
+      int3Stray.length === 0, int3Stray.join(', '));
   }
 }
 
