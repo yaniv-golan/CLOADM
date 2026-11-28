@@ -236,6 +236,16 @@ function wrap(text, width = COLS) {
   const rows = s.screen().map((r) => r.replace(/\s+$/, ''));
   const at = rows.indexOf('    ' + 'q'.repeat(38));
   check('4 spaces then a 45-character word: the row breaks at 42 (the indent and 38), the rest on the next row', at >= 0 && rows[at + 1] === 'q'.repeat(7) && !rows.includes(''.padEnd(4)), JSON.stringify(rows.slice(1, 6)));
+  // an indented line longer than a row breaks at a word as any line does: the indent ends at the first non-space
+  // (OUTC2 clears LEAD), so the spaces after it are break points again
+  const s2 = start();
+  s2.run(30);
+  s2.type('hi'); s2.enter();
+  s2.channel.send(new TextEncoder().encode('  ' + 'abcde '.repeat(7) + 'fghij\r\n'));   // (column 42 falls inside the 7th word)
+  s2.run(200);
+  const rows2 = s2.screen().map((r) => r.replace(/\s+$/, ''));
+  const at2 = rows2.indexOf('  ' + 'abcde '.repeat(6).trimEnd());
+  check('an indented line longer than a row breaks at a word: "  abcde ... abcde" (6), then "abcde fghij"', at2 >= 0 && rows2[at2 + 1] === 'abcde fghij', JSON.stringify(rows2.slice(1, 6)));
 }
 {
   // a reply that ends right after a full row (its last space ended the row, so nothing was left to lay out): the next

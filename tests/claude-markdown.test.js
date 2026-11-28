@@ -165,6 +165,27 @@ const OL = (start, ...items) => ({ type: 'ol', start, items });
       screen === 'First line\nLast line\r' && bytes[bytes.length - 1] === END_OF_REPLY, JSON.stringify(screen));
   }
 
+  // ---- a tool call lays out the reply's open line first (ChatSession.emitTool: flushReply), so the line comes before
+  // the tool's "[name]" line, never after it ----
+  {
+    const { ChatSession } = await import(path.join(__dirname, '..', 'js', 'claude', 'chat.js'));
+    const { MemoryChannel } = await import(path.join(__dirname, '..', 'js', 'claude', 'channel.js'));
+    const backend = { send: async ({ messages, onText, onToolUse }) => {
+      onText('Let me **look**');
+      onToolUse('screen_text', {}, '{}', false, {});
+      onText(' done.\n');
+      return { text: 'Let me **look** done.\n', lastText: ' done.\n', messages, stopReason: 'end_turn' };
+    } };
+    const channel = new MemoryChannel();
+    const chat = new ChatSession({ backend, channel });
+    await chat.sendLine('go');
+    const bytes = [];
+    for (let b; (b = channel.poll()) != null;) bytes.push(b);
+    const screen = Buffer.from(bytes.slice(0, -1)).toString('latin1');
+    check('chat: a partial line before a tool call reaches the chat screen before the tool\'s "[screen_text]" line',
+      screen.startsWith('Let me look[screen_text]\r\n') && screen.indexOf('Let me look') < screen.indexOf('[screen_text]'), JSON.stringify(screen));
+  }
+
   // ---- a conversation moved to the full screen: its replay on the chat screen is plain text (Session.startChat) ----
   {
     const Emu = require('./load')();
