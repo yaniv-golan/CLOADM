@@ -20,7 +20,7 @@ const DIR = path.join(__dirname, 'fixtures');
 // BNE back to the STA / BRA *), run on the built-in firmware until it sits in its last loop
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
 const SNAP_FILE = path.join(DIR, 'dragon32-v042.cloadm');
-const LINK_FILE = path.join(DIR, 'links', 'z5-dragon32-before-ssc.json');
+const LINK_FILE = path.join(DIR, 'links', 'z1-dragon32-v042-before-ssc.json');
 
 // what the moment must come back as, however it was carried
 function momentChecks(label, s) {
