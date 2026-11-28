@@ -44,10 +44,10 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
   }
-  // a sample of the models that must refuse. Only the MC-10 family is named here: every other model that is not
-  // offered today is on some branch's `--ssc` verification list (the other Dragons, the clones), so a refusal
-  // pinned to one of them would turn red on the branch that enables it. The MC-10 and Alice have no cartridge
-  // port at all, which is why no branch will ever verify a Pak on them.
+  // The refusal side, kept to the 6803 machines: they have no cartridge port at all, so no branch of this work
+  // enables `ssc` on them, and the check cannot be broken by a change to any Dragon or CoCo (a model that does
+  // have the port but has not run the lockstep, such as the 200-E, is refused too, but testing one here made the
+  // test collide with the branch that enables it).
   for (const [id, name] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
@@ -60,9 +60,24 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     const e2 = throws(() => Emu.resolveConfig(id, { ssc: 'music' }));
     check(`${name}: the ssc option itself is unknown to that model`, e2 && /unknown option "ssc"/.test(e2.message), e2 ? e2.message : 'accepted');
   }
-  // No model outside the MC-10 family is asserted to REFUSE here on purpose (PM 484, 2026-11-28): each of the
-  // others is on some branch's `--ssc` verification list, so naming one would make this file red on the branch
-  // that enables it. What a model offers is pinned by the list above and by tests/regress.test.js's per-model keys.
+  // No sample is named for "has a cartridge port but has not run the lockstep": that is a transient state, and
+  // every branch that runs one enables `ssc` on it, so a named model there collides with the branch that does.
+  // Instead the whole property is asserted over EVERY model, derived from the profiles rather than from a list:
+  // `offersSsc` must be true for exactly the models whose profile has the `ssc` option, and false for every other
+  // model. That catches an offer widened by any means (a family rule, a stray `ssc` added to a profile) on any
+  // model, including one this test never names, so it cannot collide with a branch that enables a model: enabling
+  // one adds the option, and the check then requires the offer to follow it.
+  {
+    const wrong = [];
+    for (const id of Object.keys(Emu.profiles)) {
+      const t = new Emu.Session({ store: kv(), welcomeMenu: false });
+      t.switchMachine(id);
+      const hasOption = !!(Emu.profiles[id].options && Emu.profiles[id].options.ssc);
+      if (t.offersSsc !== hasOption) wrong.push(`${id}: offersSsc=${t.offersSsc}, ssc option=${hasOption}`);
+    }
+    check('offersSsc follows the `ssc` profile option on every model (true exactly where the option is)',
+      wrong.length === 0, wrong.join('; '));
+  }
 }
 
 // ---------------------------------------------------------------- the PIC ROM's three states

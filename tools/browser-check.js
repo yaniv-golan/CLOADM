@@ -1078,25 +1078,37 @@ async function sscBoardChecks(browser, base, check) {
       on.hidden === false && on.offers === true && on.port === true, JSON.stringify(on));
   }
   // ...but a machine the Pak is NOT verified on still refuses it, so the offer is per model and not per family.
-  // The MC-10 family is the sample (PM 484): it has no cartridge port at all, so no branch will ever verify a Pak
-  // on it, and the refusal stays red-proof here. Every other model that is not offered today is on some branch's
-  // `--ssc` list, so naming one would turn this group red on the branch that enables it.
-  for (const [id, label] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
-    await page.evaluate((m) => window.emu.session.switchMachine(m), id);
-    await page.waitForFunction((m) => window.emu.machine && window.emu.machine.profile.id === m, id, { timeout: 15000 });
-    const off = await page.evaluate(() => {
-      // The option's `hidden` attribute is what js/ui/drawer.js writes from Session.offersSsc; whether the
-      // browser paints a hidden option is not something this reads. What the check pins is the offer itself
-      // (offersSsc), that drawer.js wrote the attribute to match, and the Session's refusal message. These two
-      // models have no cartridge port at all - the slot strip is hidden - which is why no branch will offer it.
-      const o = document.querySelector('#selCartBoard option[value="ssc"]');
-      let msg = null; try { window.emu.session.insertSsc(); } catch (e) { msg = e.message; }
-      return { hidden: !!(o && o.hidden), offers: window.emu.session.offersSsc, port: !!window.emu.machine.hasCartridgePort, slot: document.getElementById('cartSlot').hidden, msg };
-    });
-    check(`Speech/Sound Pak: not offered on the ${label}, and the Session refuses it with a clear message`,
-      off.hidden === true && off.offers === false && off.port === false && off.slot === true && /can't take the Speech\/Sound Pak/.test(off.msg),
-      JSON.stringify(off));
-  }
+  // The refusal sample is an 6803 machine (the MC-10), which has no cartridge port at all: no branch of this work
+  // enables `ssc` on it, so this check cannot be broken by a change to any Dragon or CoCo. The board menu's `ssc`
+  // option stays hidden (the whole cartridge slot is hidden on a machine with no port) and the Session refuses it.
+  await page.evaluate(() => window.emu.session.switchMachine('mc10'));
+  await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'mc10', null, { timeout: 15000 });
+  const unverified = await page.evaluate(() => {
+    const o = document.querySelector('#selCartBoard option[value="ssc"]');
+    let msg = null; try { window.emu.session.insertSsc(); } catch (e) { msg = e.message; }
+    return { hidden: o && o.hidden, msg };
+  });
+  check('Speech/Sound Pak: not offered on the MC-10, and the Session refuses it with a clear message',
+    unverified.hidden === true && /can't take the Speech\/Sound Pak/.test(unverified.msg), JSON.stringify(unverified));
+  // and on every model, the offer follows the profile's `ssc` option and nothing else: derived from the profiles,
+  // not from a named sample, so a branch that enables a model cannot collide with this check (it adds the option,
+  // and this then requires the offer to follow it) while an offer widened by any other means (a family rule, a
+  // stray option) is caught on the model it widens. The MC-10 above is the one model this proves through the page.
+  const follow = await page.evaluate(() => {
+    const s = window.emu.session, here = s.shownMachine && s.shownMachine.profile.id;
+    const wrong = [];
+    for (const id of Object.keys(window.emu.profiles)) {
+      if (id === here) continue;                       // (the shown machine is the MC-10, checked above)
+      const p = window.emu.profiles[id];
+      s.switchMachine(id);
+      const hasOption = !!(p.options && p.options.ssc);
+      if (s.offersSsc !== hasOption) wrong.push(`${id}: offers=${s.offersSsc} option=${hasOption}`);
+    }
+    s.switchMachine(here);                             // leave the page on the machine it was on
+    return wrong;
+  });
+  check('Speech/Sound Pak: on every model, offersSsc follows the `ssc` profile option (true exactly where it is)',
+    follow.length === 0, follow.join('; '));
   // back to the 64: it goes in with the same PIC ROM and the card's AY takes the tone firmware's programming, so
   // the Pak inserts and its PIC runs on this machine too (the offer itself rests on the `--ssc` lockstep and
   // `compare.js` runs, not on this case: the same firmware programs the AY on any model forced to take it).

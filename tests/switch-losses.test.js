@@ -157,7 +157,16 @@ const cart = new Uint8Array(8192).fill(0x12); cart[0] = 0x20; cart[1] = 0xFE;   
     check('the Pak is in', s.sscInserted);
     check('a RAM change keeps the Pak (its ssc option puts it back): not listed', json(s.takenOut('coco', Object.assign({}, s.shownMachine.config, { ram: 16 }))) === '[]',
       json(s.takenOut('coco', Object.assign({}, s.shownMachine.config, { ram: 16 }))));
-    check('a model without it: the Pak is taken out, as a cartridge', json(s.takenOut('dragon32')) === json([{ kind: 'cartridge', name: null }]), json(s.takenOut('dragon32')));
+    // A model with no `ssc` option takes the Pak out, named as a cartridge (the new machine cannot put it back).
+    // The sample is DERIVED from the profiles, not named: the offered set grows as branches run the Pak's lockstep,
+    // and any named Dragon/CoCo would collide with whichever branch enables it next. A model whose profile has no
+    // `ssc` option serves; assert the sample really has none, so this check cannot pass by naming a model that
+    // merely happens to be un-opted-in today.
+    const withoutSsc = Object.keys(Emu.profiles).filter((id) => !(Emu.profiles[id].options && Emu.profiles[id].options.ssc));
+    const probe = withoutSsc.includes('mc10') ? 'mc10' : withoutSsc[0];
+    check('switch sample: the model has no ssc option (so the Pak is genuinely lost)',
+      !(Emu.profiles[probe].options && Emu.profiles[probe].options.ssc), probe);
+    check('a model without the ssc option: the Pak is taken out, as a cartridge', json(s.takenOut(probe)) === json([{ kind: 'cartridge', name: null }]), `${probe}: ${json(s.takenOut(probe))}`);
   }
 
   // ---- DriveWire: the Session's disks, not the machine's: not listed, still mounted after the switch
