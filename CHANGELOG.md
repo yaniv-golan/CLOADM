@@ -8,15 +8,6 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
-### 0.4.2
-
-#### Added
-
-- **A toast says "Printed to the printer", the first time each machine prints.** If a machine prints text while the
-  Printer box is out of sight, a toast tells you, once for each machine in a visit. Its Show button opens Settings →
-  Machine (the Settings sheet on a phone) at the Printer box, scrolled to the end of the printout.
-  (`js/ui/printer-panel.js`)
-
 #### Added
 
 - **The Speech/Sound Pak on the CoCo clones and the PAL CoCo 3.** The Dynacom MX-1600, LZ Color64, Codimex CD-6809,
@@ -29,6 +20,15 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the five's SP0256 comparisons, are not run. The AY and SP0256 comparisons' own set stays the CoCo 1/2, 2B, 3 and
   the Dragon 64 (the tools' PROFILES). A regression-gate key (`trace <model> ssc masked`) pins each new model's
   masked trace.
+
+### 0.4.2
+
+#### Added
+
+- **A toast says "Printed to the printer", the first time each machine prints.** If a machine prints text while the
+  Printer box is out of sight, a toast tells you, once for each machine in a visit. Its Show button opens Settings →
+  Machine (the Settings sheet on a phone) at the Printer box, scrolled to the end of the printout.
+  (`js/ui/printer-panel.js`)
 
 #### Changed
 
