@@ -50,6 +50,7 @@ import { BASIC_PROGRAM_TEXT_MAX, loadBasic as loadBasicInto, planBasic } from '.
 import { transcript } from './claude/history.js';
 import { Consent, STOPPED } from './claude/consent.js';
 import { screenRows, screenTextTool } from './claude/readtools.js';
+import { printoutText, printoutLines, printoutTxt } from './printout.js';
 import { Suggester } from './claude/suggest.js';
 
 // the status of a turn paused by the person's key, in every view that shows it with Resume and Stop (Esc is Stop then)
@@ -1047,24 +1048,23 @@ export class Session {
   // bit-banger of the others (600 baud, as MAME fits by default). It belongs to the machine, so a machine switch
   // starts a new printout.
   get printout() { return Uint8Array.from(this.shownMachine.printed); }
-  // the printout as text: printable ASCII; CR, LF and CR LF end lines. Control characters and bytes from $80 up
-  // (printer-specific codes and graphics; a Dragon's reset sends $FF, see sam.js) are left out; the file has them
-  printoutText() {
-    let out = '';
-    const b = this.shownMachine.printed;
-    for (let i = 0; i < b.length; i++) {
-      const c = b[i];
-      if (c === 13) { out += '\n'; if (b[i + 1] === 10) i++; }
-      else if (c === 10) out += '\n';
-      else if (c === 9 || (c >= 32 && c < 127)) out += String.fromCharCode(c);
-    }
-    return out;
-  }
+  // the printout as text, as the Machine tab's Printer box shows it (js/printout.js): printable ASCII and TAB; CR, LF
+  // and CR LF end lines. Control characters and bytes from $80 up (printer-specific codes and graphics; a Dragon's
+  // reset sends $FF, see sam.js) are left out; the raw file (printoutFile) has them
+  printoutText() { return printoutText(this.shownMachine.printed).text; }
+  // its lines as shown; 0 when it has nothing to see (nothing printed, or only bytes that are not text: a NUL, a $FF)
+  printoutLines() { return printoutLines(this.printoutText()); }
   clearPrintout() { this.shownMachine.printed.length = 0; this.checkPrinter(); }
-  // the printout as a file: the bytes exactly as received
+  // the printout as a raw file: the bytes exactly as received (for the command line, MCP and tests)
   printoutFile() {
     if (!this.shownMachine.printed.length) throw new SessionError('Nothing has been printed yet.');
     return { name: `${this.shownMachine.id}-printout.prn`, bytes: this.printout };
+  }
+  // the printout as a text file (the page's "Save printout"): the text exactly as shown, CR LF line ends, plain ASCII
+  printoutTextFile() {
+    const text = this.printoutText();
+    if (!printoutLines(text)) throw new SessionError('Nothing has been printed yet.');
+    return { name: `${this.shownMachine.id}-printout.txt`, bytes: printoutTxt(text) };
   }
   // after frames run: a 'printer' event when any running machine's printout changed - the shown machine, and the
   // chat's BASIC session and chat machine (startChat), which run beside each other whichever is on screen. The
@@ -1811,7 +1811,18 @@ export class Session {
     const odd = sockets.filter((s) => s.status === 'loaded-unrecognised');
     const cause = odd.length
       ? odd.map((s) => `The ${s.label} is ${s.file || 'a file'}, which isn't recognised.`).join(' ') + ' It may be a different revision, a damaged copy, or for another machine.'
-      : 'The ROMs are recognised, so this looks like a problem in CLOADM. Please report it.';
+      : m.cartPort && m.cartPort !== (m === this.drives.targetMachine ? this.drives.bareController : null)
+        // (the ROM-less disk controller a mounted disk plugs in is not one the person chose and cannot take over: it
+        // keeps the old text. The exclusion is about the machine the drives act on (Session.loadTarget's: the BASIC
+        // session beside a full-screen chat, else the one on screen), not the one on screen, because callers here pass
+        // another machine: chatTarget().bootStatus() and promptState (js/claude) pass the person's BASIC session while
+        // the chat machine is on screen, and loadMedia/restartForLoad pass the load's own target, which is that same
+        // BASIC session. Keyed on the shown machine, the bare controller in the person's machine was told as a
+        // cartridge the moment the chat opened.)
+        // a plugged-in cartridge may have taken over at power-on (a ROM image loaded as a cartridge did exactly this);
+        // NAME is the cartridge's display name, as the Cartridge chip shows it (js/ui/phone-sheets.js)
+        ? `The ROMs are recognised, but a cartridge is plugged in (${m.cartPort.name || 'Cartridge'}), and it may have taken over at power-on. Take it out and switch on again; if that doesn't help, please report it.`
+        : 'The ROMs are recognised, so this looks like a problem in CLOADM. Please report it.';
     return { state: 'failed', seconds, cause, sockets };
   }
 
@@ -2617,7 +2628,13 @@ export class Session {
   // moment of it then holds none of their code, so it can have a short link and anyone can open it. Only this run is
   // without them (stubChosen, as the welcome menu makes it): the stored ROMs are untouched and BASIC still starts on them
   // ("Use your ROMs for BASIC", or a reload). The MCP load tool and the CLI never ask: they start on the machine as it is.
+  // A machine's or a disk controller's ROM image (known contents or usual name: Session.isRom) is refused, not plugged in
+  // as a cartridge (.rom is also a cartridge's extension): BASIC in the cartridge slot autostarts into itself and never
+  // prints OK. It is a ROM to add (addRoms; the page's Open… and a drop on the screen send it there).
   load(name, bytes, { askAddresses = null, remember = true, run = true, ours = false, noRoms = false } = {}) {
+    if (detectMedia(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
+      throw new SessionError(`${name} is a ROM image for a machine or a disk controller, not a cartridge: add it as a ROM (Add ROMs on the page, \`add_roms\` for the MCP server, --roms for the command line).`);
+    }
     this.loadStarted = true;
     const m = this.loadTarget().m;
     if (noRoms && !m.useStub && !this.nitros9On(m)) this.runWithoutRoms({ menu: false });

@@ -36,7 +36,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | Floppy disks, `js/media/` | `fdc,disk,detect,state` (`disk` also selects the `disks*` suites) | `disk,media` |
 | Cassette | `tape` (also `tape-sound`) | `tape,tapePanel,tapeHud` |
 | Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,audio` | `cartridge,sscBoard,audio` |
-| Serial, printer, DriveWire | `serial,serial-api,acia,drivewire,web-serial` | `driveWire,webSerial,printer` |
+| Serial, printer, DriveWire | `serial,serial-api,acia,drivewire,web-serial,printout` | `driveWire,webSerial,printer,printerPanel` |
 | The assembler (`js/asm/`) | `asm,includes,disasm,source-share` | `debugger,sourceShare` |
 | Debugger | `debugger,debug-session,halt,probes,writewatch` | `debugger,debuggerScreen` |
 | Keyboard and input | `input,keyqueue,keyboard-symbols,touch-joystick,touch-thumb,press-break` | `input,inputScreen,touchJoystick,keyboardSymbols,typing` |
@@ -203,6 +203,7 @@ node tests/qr.test.js         # the QR encoder against ISO 18004's worked exampl
 node tests/press-break.test.js # BREAK delivery: our own firmware scans the matrix on dragon64, coco3 and mc10
 node tests/video.test.js     # scanline video: beam position, SAM display counter, mid-line mode splits
 node tests/serial.test.js    # serial line receiver and port devices, PIA output callback, printer paths, the Session's terminal
+node tests/printout.test.js  # the printout as text (js/printout.js): line ends, what is left out, the line count, the .txt bytes, the reader the Printer box appends with, the Session's printoutText/Lines/TextFile and raw printoutFile
 node tests/serial-api.test.js # session.serial on the 6551 and the bit-banger: every byte both ways, subscribers, delivery times, the trace (its hashes against the MAME-verified runs), diagnostics, --serial-trace
 node tests/disk-trace.test.js  # session.disk on the WD2797, WD2791 and WD1773: a full read, a late byte loop, a wrong length bit, rnf, write protect, status() without side effects, the trace's hashes against the MAME-verified runs, --disk-trace
 node tests/acia.test.js      # the 6551 alone: registers, data sheet rates, frames in every format both ways, errors, interrupts, state
@@ -312,7 +313,7 @@ node tools/basic-bb/corpus-stats.js real.jsonl   # a corpus run's counts: status
 node tests/basic-corpus.test.js   # corpus mode: its lint, the ROM-read guard, the listing, keyword counts, the .keys sidecar, compareCorpus
 node tools/basic-bb/sheet.js CASE.bas    # a case as a typing sheet, to run it by hand on a real Dragon; tools/basic-bb/import.js turns the written transcripts into JSONL
 node tools/basic-bb/tapes.js NAME --wav FILE   # a tape fixture (tests/basic/tapes/NAME.json) as a recording to play to a real Dragon; --cas FILE for the tape image
-node tools/wyrmfire-vendor.js <wyrmfire checkout>   # vendor WYRMFIRE at js/wyrmfire/pin.js's commit into examples/wyrmfire/ and rebuild the Freedoom level (pinned download, SHA-256 checked); tests/wyrmfire-files.test.js checks the result against the pin
+node tools/wyrmfire-vendor.js <wyrmfire checkout>   # vendor WYRMFIRE at js/wyrmfire/pin.js's commit into examples/wyrmfire/ and rebuild the Freedoom level (pinned download, SHA-256 checked); tests/wyrmfire-files.test.js checks the result against the pin; tests/wyrmfire-sprites.test.js's RAM map is re-taken from the new engine's bin/wyrmfire.sym (it fails until it is)
 node tools/build-examples.js # rebuild examples/liza.bin, liza6803-{mc10,alice}.bin, welcome.bin, welcome6803-{mc10,alice}.bin, chat.bin and starter-game/catch.bin from their .asm sources, then bring sw.js's offline file list up to date
 node tests/welcome.test.js   # welcome program on every 6809 model: screen, menu keys and events, the tune on the DAC
 node tests/welcome-tune.test.js   # when the welcome tune plays: the visit and Programs play it; a switch, Reset, a power cycle and a return are silent; both builds
