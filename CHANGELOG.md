@@ -18,6 +18,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   pinned in the gate per model (`trace <profile> ssc masked`); the interrupt case (`compare.js`) has not been run for
   these three and is not claimed.
 
+- **The Speech/Sound Pak on the CoCo clones and the PAL CoCo 3.** The Dynacom MX-1600, LZ Color64, Codimex CD-6809,
+  Prológica CP-400 and CoCo 3 (PAL) now offer the Pak in the cartridge port's board menu, as the CoCos and the
+  Dragon 64 already did. Each is offered because its Pak instruction lockstep (`run.js <model> --ssc`) matches
+  MAME 0.264 to HALT: identical in every register and cycle count. The four NTSC clones fold into the CoCo 1/2's
+  own trace (HALT at 195,913; 1,164,214 instructions compared) and the PAL CoCo 3 into the CoCo 3's (HALT at
+  213,485), the same SAM/GIME frame construction the Dragon 64's comparison documents. The MX-1600's AY sound was
+  also compared with MAME's recording, identical (187 of 187 writes, 0 LSB); the other four's, and every one of
+  the five's SP0256 comparisons, are not run. The AY and SP0256 comparisons' own set stays the CoCo 1/2, 2B, 3 and
+  the Dragon 64 (the tools' PROFILES). A regression-gate key (`trace <model> ssc masked`) pins each new model's
+  masked trace.
+
 ### 0.4.2
 
 #### Added

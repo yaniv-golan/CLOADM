@@ -341,16 +341,19 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // The interrupt key is the same number as the CoCo's (df189e5b, 7,506 instructions) because that run's firmware is
 // the same and touches no Dragon-specific I/O; the masked key differs from the CoCo's RECORDED hash (87ece521
 // against 5023fa01) only because sscMaskedHash runs on to the END OF THE FRAME in which HALT is first seen, and each
-// model's frame is a different length, so a different number of HALT-loop passes follow. On the six SAM-family models
+// model's frame is a different length, so a different number of HALT-loop passes follow. On the SAM-family models
 // HALT is at 708,037 cycles; the run stops at the first frame end after it, so with a 17,784-cycle frame (PAL: the
 // Dragon 64, 32 and 200) about 40 frames have gone by and roughly 3,300 trailing cycles remain (1,107 instructions,
-// 197,020 - 195,913 measured), and with a 14,934-cycle frame (NTSC: the CoCo 1/2, 2B and Tano) about 48 frames and
-// roughly 8,800 cycles (2,931 instructions, 198,844 - 195,913 measured). So those six models fall into two keys by
-// frame length, not by anything the Pak does. The CoCo 3 is NOT one of them: it goes through the GIME and has its own
-// run, HALT at 213,485 instructions / 780,705 cycles, hash 876f807d (217,083 is that run's count at the FRAME END,
-// the same measure as the 198,844 and 197,020 above). The trace TO HALT is the same on the six
-// SAM models: hash 7b896afc, 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change
-// that moves one model's run is visible in its own key rather than averaged away.
+// 197,020 - 195,913 measured), and with a 14,934-cycle frame (NTSC: the CoCo 1/2, 2B, the Tano and the four NTSC
+// CoCo clones) about 48 frames and roughly 8,800 cycles (2,931 instructions, 198,844 - 195,913 measured). So the
+// SAM models fall into two keys by frame length, not by anything the Pak does. The CoCo 3 is NOT one of them: it
+// goes through the GIME and has its own run, HALT at 213,485 instructions / 780,705 cycles, hash 876f807d
+// (217,083 is that run's count at the FRAME END, the same measure as the 198,844 and 197,020 above), and
+// so is the PAL CoCo 3, whose own recorded run (214,081 instructions, hash 679e025e) is the CoCo 3's trace again,
+// for the shorter compared count of its PAL field (measured: the two traces to HALT are the same as each other's).
+// The trace TO HALT is the same on the SAM models:
+// hash 7b896afc, 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change that moves
+// one model's run is visible in its own key rather than averaged away.
 //
 // What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so taking the `ssc`
 // option off a model leaves its masked key green (measured). The gate for the offer is tests/ssc-board.test.js:

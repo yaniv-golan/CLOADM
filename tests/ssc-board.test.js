@@ -39,7 +39,10 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
 {
   const s = await session();
   check('coco offers the Speech/Sound Pak', s.offersSsc === true);
-  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon32', 'dragon200', 'tanodr64']) {
+  // every model whose `--ssc` lockstep has matched to HALT on MAME 0.264: the CoCos and the Dragon 64 from
+  // the start, then the Dragon 32, Dragon 200 and Tano Dragon 64, and the four CoCo clones and the PAL CoCo 3,
+  // each its own run
+  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon32', 'dragon200', 'tanodr64', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3p']) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);

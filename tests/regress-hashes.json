@@ -891,5 +891,30 @@
     "hash": "5023fa01",
     "instructions": 198844,
     "halted": true
+  },
+  "trace mx1600 ssc masked": {
+    "hash": "5023fa01",
+    "instructions": 198844,
+    "halted": true
+  },
+  "trace lzcolor64 ssc masked": {
+    "hash": "5023fa01",
+    "instructions": 198844,
+    "halted": true
+  },
+  "trace cd6809 ssc masked": {
+    "hash": "5023fa01",
+    "instructions": 198844,
+    "halted": true
+  },
+  "trace cp400 ssc masked": {
+    "hash": "5023fa01",
+    "instructions": 198844,
+    "halted": true
+  },
+  "trace coco3p ssc masked": {
+    "hash": "679e025e",
+    "instructions": 214081,
+    "halted": true
   }
 }

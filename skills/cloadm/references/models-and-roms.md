@@ -16,12 +16,12 @@ no ROMs. The user supplies their own dumps to the server; never ask for, fetch o
 | `d64plus` | Dragon 64 Plus | 6809 | as the Dragon 64, plus the 80-column board's character generator `chargen.ic22` | cpu, ram |
 | `coco` | Color Computer 1/2 | 6809/6309 | Color BASIC: `bas12.rom`, `bas11.rom`, `bas10.rom` or `bas13.rom`; optional Extended Color BASIC: `extbas11.rom` or `extbas10.rom` | cpu, ram, hires, becker, ssc |
 | `coco2b` | Color Computer 2B | 6809 | Color BASIC `bas13.rom`; optional Extended `extbas11.rom` | cpu, ram, hires, becker, ssc |
-| `mx1600` | Dynacom MX-1600 | 6809 | `mx1600bas.rom`; optional `mx1600extbas.rom` | cpu, ram, hires, becker |
-| `lzcolor64` | LZ Color64 | 6809 | `color_basic.ci24`; optional `extendido.ci23` | cpu, ram, hires, becker |
-| `cd6809` | Codimex CD-6809 | 6809 | `cd6809bas84.rom` or `cd6809bas83.rom`; optional Extended | cpu, ram, hires, becker |
-| `cp400` | Prológica CP-400 | 6809 | `cp400bas.rom` | cpu, ram, hires, becker |
+| `mx1600` | Dynacom MX-1600 | 6809 | `mx1600bas.rom`; optional `mx1600extbas.rom` | cpu, ram, hires, becker, ssc |
+| `lzcolor64` | LZ Color64 | 6809 | `color_basic.ci24`; optional `extendido.ci23` | cpu, ram, hires, becker, ssc |
+| `cd6809` | Codimex CD-6809 | 6809 | `cd6809bas84.rom` or `cd6809bas83.rom`; optional Extended | cpu, ram, hires, becker, ssc |
+| `cp400` | Prológica CP-400 | 6809 | `cp400bas.rom` | cpu, ram, hires, becker, ssc |
 | `coco3` | Color Computer 3 | 6809/6309 | Super Extended Color BASIC: `coco3.rom` | cpu, ram, hires, becker, ssc |
-| `coco3p` | Color Computer 3 (PAL) | 6809 | `coco3p.rom` | cpu, ram, hires, becker |
+| `coco3p` | Color Computer 3 (PAL) | 6809 | `coco3p.rom` | cpu, ram, hires, becker, ssc |
 | `mc10` | TRS-80 MC-10 | 6803 | Micro Color BASIC: `mc10.rom` | cpu, ram |
 | `alice` | Matra Alice | 6803 | `alice.rom` | cpu, ram |
 
