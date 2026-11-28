@@ -21,8 +21,9 @@
 //      too (reported on its own line), but where it comes from in MAME's sound path is not established
 //      (docs/verification.md), so it is not applied to the result.
 // The 2 LSB tolerance covers float rounding: MAME sums its streams and resamples them in 32-bit floats in its own
-// order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step here
-// is 58 LSB).
+// order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step this
+// firmware plays is 30 LSB: B 0-15 with A at 15; A alone steps by 52, C with A at 7 and B at 3 by 49, all three
+// together by 153 — docs/verification.md).
 const fs = require('fs'), path = require('path');
 const { loadEmu, romImage, writeRoms } = require('../lib/firmware.js');
 const { runMame } = require('../lib/mame.js');
@@ -35,7 +36,10 @@ const OUT_RATE = 48000, SKIP = 960, TOLERANCE = 2;
 // DERIVED_CLOCK(2, 1), twice the cartridge port's, so the stream is one sample per four card cycles
 // (js/machines/ssc.js, AY_DIV): the port's clock x 2 / 8, 223,721.6 a second on the NTSC machines.
 const SECONDS = 6;
-// the models the page offers the Pak on (js/machines/profiles.js's `ssc` option)
+// the models this AY comparison has been run on (CoCo 1/2, CoCo 2B, CoCo 3 and Dragon 64). The page offers the Pak
+// on more models than this (js/machines/profiles.js's `ssc` option; the others joined on the masked instruction
+// lockstep alone, and the Dragon 32, the MX-1600 and the Dragon 200-E have each been through this comparison once
+// as a probe), so a model outside this list is refused here rather than compared unverified.
 const PROFILES = ['coco', 'coco2b', 'coco3', 'dragon64'];
 
 // The machine's ROM sockets, each holding the 6809 program laid at its own base and size (as ssc/spec.js does).
@@ -125,8 +129,11 @@ emu.register_stop(function() for _, r in ipairs(rows) do print(r) end end)`;
 }
 
 // the whole comparison
+// SSC_PROBE=1 runs one named model even though it is outside PROFILES, to measure it before deciding whether to add
+// it: a probe's result is not a claim of coverage, so PROFILES names only the models whose result this comparison
+// stands behind. (Read as an exact value: only SSC_PROBE=1 turns it on; 0 or any other value leaves it off.)
 async function compare({ profileId = 'coco', seconds = SECONDS } = {}) {
-  if (!PROFILES.includes(profileId)) throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
+  if (!PROFILES.includes(profileId) && process.env.SSC_PROBE !== '1') throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
   const tag = `[${profileId} ssc audio]`;
   const { run, wav, writes: mameWrites } = mameRecord({ profileId, seconds });
   if (!fs.existsSync(wav)) {
