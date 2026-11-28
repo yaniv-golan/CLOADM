@@ -106,41 +106,33 @@ UFEXIT  PULS    D,PC            ; restore the character without changing carry
 
 * USSTR: the string field: ! its first character, %..% that many characters, padded with spaces
 USSTR   JSR     FRESTR
-        PSHS    B,X
+        PSHS    B               ; X holds the string, the stacked byte its length
+        LDB     <USPOS
         LDA     <USKIND
-        CMPA    #1
-        BNE     USS1
-        INC     <USPOS
-        LDB     #1              ; !
-        BRA     USS3
-USS1    CLRB                    ; % ... %: the width
-USS2    INCB
-        INC     <USPOS
-        PSHS    B
-        JSR     <ZUSCHR
-        PULS    B
-        BEQ     USS3            ; (no closing %: to the end)
+        DECA
+        BEQ     USS2            ; ! has width one
+        LDU     <USDSC
+        LDY     2,U
+USS1    INCB
+        CMPB    ,U
+        BHS     USS3            ; an unterminated field runs to the format's end
+        CLRA
+        LDA     D,Y             ; unsigned index even for a 255-byte format
         CMPA    #'%'
-        BNE     USS2
-        INCB
-        INC     <USPOS
-USS3    PULS    A,X             ; A: the string's length, B: the field's
-        PSHS    B
-        CMPA    ,S
-        BLS     USS4
-        LDA     ,S              ; cut to the field
-USS4    PSHS    A
-        TFR     A,B
-        JSR     PRTN
-        PULS    A
-        PULS    B
-        PSHS    A
-        SUBB    ,S+
-        BEQ     USS6
-USS5    JSR     SPACE
+        BNE     USS1
+USS2    INCB                    ; include the closing % (or the !)
+USS3    TFR     B,A
+        SUBB    <USPOS          ; field width, at least one
+        STA     <USPOS
+USS4    LDA     #' '
+        TST     ,S
+        BEQ     USS5
+        DEC     ,S
+        LDA     ,X+
+USS5    JSR     <ZCHROUT
         DECB
-        BNE     USS5
-USS6    RTS
+        BNE     USS4
+        PULS    A,PC
 
 * USNUM: the numeric field at USPOS and the number in FAC
 USNUM   CLRA
