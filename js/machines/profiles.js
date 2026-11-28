@@ -45,9 +45,9 @@ const becker = { becker: { values: [false, true], default: false } };
 // (`dragon200e`) and Dragon 64 Plus (`d64plus`), the CoCo clones (Dynacom MX-1600 `mx1600`, LZ Color64 `lzcolor64`,
 // Codimex CD-6809 `cd6809`, Prológica CP-400 `cp400`) and the PAL CoCo 3 (`coco3p`), each compared with MAME 0.264
 // to HALT (`tools/mame-diff/run.js <profile> --ssc`, the masked case; MAME lists the `ssc` slot on every one of
-// their drivers' cartridge slots). The Dragon Professional (Alpha) is NOT offered it: its instruction lockstep
-// matched, but its interrupt run shows MAME resetting its own Alpha at frame 385 of both cases, so the firmware runs
-// a second time (see tools/mame-diff/ssc/ and the verification notes). A model without this option refuses `ssc`
+// their drivers' cartridge slots); the offer rests on that masked lockstep to HALT. The Dragon Professional (Alpha)
+// is held back although its lockstep matched, because its interrupt run shows MAME resetting its own Alpha (at frame
+// 385 of both cases; see tools/mame-diff/ssc/ and the verification notes). A model without this option refuses `ssc`
 // at resolveConfig with the usual unknown-option message, and the page does not offer the board. 'music' inserts
 // the Pak: its AY-8913, and its SP0256's speech when the user's allophone ROM is loaded (the value's name predates
 // the speech).

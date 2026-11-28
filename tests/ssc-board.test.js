@@ -49,8 +49,8 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
   }
   // The refusal side, kept to the 6803 machines: they have no cartridge port at all, so no branch of this work
   // enables `ssc` on them, and the check cannot be broken by a change to any Dragon or CoCo (a model that does
-  // have the port but has not run the lockstep, such as the 200-E, is refused too, but testing one here made the
-  // test collide with the branch that enables it).
+  // have the port but does not carry the `ssc` option, such as the Dragon Professional (`dgnalpha`), is refused too,
+  // but testing one here would collide with any branch that enables it).
   for (const [id, name] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);

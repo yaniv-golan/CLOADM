@@ -1237,8 +1237,10 @@ async function sscBoardChecks(browser, base, check) {
     unverified.hidden === true && /can't take the Speech\/Sound Pak/.test(unverified.msg), JSON.stringify(unverified));
   // and on every model, the offer follows the profile's `ssc` option and nothing else: derived from the profiles,
   // not from a named sample, so a branch that enables a model cannot collide with this check (it adds the option,
-  // and this then requires the offer to follow it) while an offer widened by any other means (a family rule, a
-  // stray option) is caught on the model it widens. The MC-10 above is the one model this proves through the page.
+  // and this then requires the offer to follow it) while an offer widened beyond the option by any other means (a
+  // family rule, say) is caught on the model it widens. It does not catch an `ssc` option added without a run (the
+  // offer follows the option): tests/ssc-board.test.js's recorded-key check ties the option to a recorded run. The
+  // MC-10 above is the one model this proves through the page.
   const follow = await page.evaluate(() => {
     const s = window.emu.session, here = s.shownMachine && s.shownMachine.profile.id;
     const wrong = [];

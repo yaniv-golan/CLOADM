@@ -32,9 +32,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **The Speech/Sound Pak is offered on the Dragon 200-E and the Dragon 64 Plus.** Their `run.js <profile> --ssc` runs
   matched MAME 0.264 instruction for instruction to HALT (Dragon 200-E: 1,156,994 compared, HALT at 195,913; Dragon 64
   Plus: 1,145,138 compared, HALT at 195,913), and their interrupt cases matched device write for device write with
-  identical work RAM. The Pak is still not offered on the Dragon Professional (Alpha): its instruction lockstep
-  matched, but MAME resets its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its
-  HALT loop), so the interrupt case cannot be compared and the offer would not rest on a verified run.
+  identical work RAM. The offer rests on the masked lockstep to HALT, and the Dragon Professional (Alpha)'s matched
+  too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
+  its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 ### 0.4.2
 

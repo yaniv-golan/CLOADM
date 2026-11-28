@@ -338,8 +338,8 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // and it is the one that should. The same holds for the 6551 ACIA: `acia dragon64` covers it, and `ssc.asm` never
 // writes $FF04-$FF07.
 //
-// The interrupt key is the same number as the CoCo's (df189e5b, 7,506 instructions) because that run's firmware is
-// the same and touches no Dragon-specific I/O; the masked key differs from the CoCo's RECORDED hash (87ece521
+// The interrupt run is the CoCo's firmware and touches no Dragon-specific I/O; its key has the CoCo's instruction
+// count (7,506) but its own hash (de1f455b; the CoCo's is 7c52d8db). The masked key differs from the CoCo's RECORDED hash (87ece521
 // against 5023fa01) only because sscMaskedHash runs on to the END OF THE FRAME in which HALT is first seen, and each
 // model's frame is a different length, so a different number of HALT-loop passes follow. On the SAM-family models
 // HALT is at 708,037 cycles; the run stops at the first frame end after it, so with a 17,784-cycle frame (PAL: the
