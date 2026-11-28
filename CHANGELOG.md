@@ -8,15 +8,6 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
-### 0.4.2
-
-#### Added
-
-- **A toast says "Printed to the printer", the first time each machine prints.** If a machine prints text while the
-  Printer box is out of sight, a toast tells you, once for each machine in a visit. Its Show button opens Settings →
-  Machine (the Settings sheet on a phone) at the Printer box, scrolled to the end of the printout.
-  (`js/ui/printer-panel.js`)
-
 #### Added
 
 - **The Speech/Sound Pak is offered on the Dragon 200-E and the Dragon 64 Plus.** Their `run.js <profile> --ssc` runs
@@ -25,6 +16,15 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   identical work RAM. The Pak is still not offered on the Dragon Professional (Alpha): its instruction lockstep
   matched, but MAME resets its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its
   HALT loop), so the interrupt case cannot be compared and the offer would not rest on a verified run.
+
+### 0.4.2
+
+#### Added
+
+- **A toast says "Printed to the printer", the first time each machine prints.** If a machine prints text while the
+  Printer box is out of sight, a toast tells you, once for each machine in a visit. Its Show button opens Settings →
+  Machine (the Settings sheet on a phone) at the Printer box, scrolled to the end of the printout.
+  (`js/ui/printer-panel.js`)
 
 #### Changed
 
