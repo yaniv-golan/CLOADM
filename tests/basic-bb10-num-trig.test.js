@@ -15,7 +15,7 @@ run(['fn-trig-big', 'fn-last-bit'], [
   // third coefficient 200 units higher (a copy of LOGSER with that one term changed, beside the call)
   [['fn-last-bit'], 'LOG\'s series one term short', 'mathfn.inc', '        LDD     #$0504', '        LDD     #$0503'],
   [['fn-last-bit'], 'LOG without its - 1/2', 'd64basic.asm', 'F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0', 'F_SUBX+K_ONE,F_MUL+K_LN2,0'],
-  [['fn-last-bit'], 'LOG\'s third coefficient 200 units higher', 'mathfn.inc', '        JSR     LOGSET\n        LDD     #$0504\n        JSR     ODDPOL          ; t P(t^2)\n',
+  [['fn-last-bit'], 'LOG\'s third coefficient 200 units higher', 'mathfn.inc', '        LDX     #LOGSER\n        LDD     #$0504\n        JSR     ODDPOL          ; t P(t^2)\n',
     '        LDX     #LOGMUT\n        LDD     #$0504\n        JSR     ODDPOL\n        BRA     LOGM1\nLOGMUT  FCB     $7F,$5D,$F8,$28,$8D,$80,$13,$9D,$7C,$B4,$80,$76,$38,$8A,$F6,$82,$38,$AA,$3B,$22\nLOGM1\n'],
 ]);
 const total = tally();

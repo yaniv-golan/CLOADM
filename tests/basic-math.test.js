@@ -25,12 +25,10 @@ for (let i = 0; i < 20; i++) m.runFrame();
 const cpu = m.cpu, ram = m.ram, TRAP = 0x3000;
 ram[TRAP] = 0x20; ram[TRAP + 1] = 0xFE;
 const STOPS = new Map([[TRAP, 'ok'], [sym('OVERR'), 'OV'], [sym('DZERR'), '/0'], [sym('FCERR'), 'FC']]);
-let elapsed;
 function call(name) {
-  elapsed = 0;
   cpu.s = 0x7E00; cpu.s -= 2; ram[cpu.s] = TRAP >> 8; ram[cpu.s + 1] = TRAP & 0xFF;
   cpu.cc |= 0x50; cpu.dp = 0; cpu.jump(sym(name));
-  for (let i = 0; i < 2000000; i++) { const st = STOPS.get(cpu.pc); if (st) return st; elapsed += cpu.step(); }
+  for (let i = 0; i < 2000000; i++) { const st = STOPS.get(cpu.pc); if (st) return st; cpu.step(); }
   throw new Error(`${name} did not return`);
 }
 const FAC = sym('FACEXP'), ARG = sym('ARGEXP');
@@ -290,17 +288,8 @@ for (const [x, i, f] of [[3.7, 3, 3], [-3.7, -4, -3], [-3, -3, -3], [0.5, 0, 0],
   const ri = rom1('FINT', a), rf = rom1('FTRUNC', a);
   check(`INT(${x}) = ${i}, FIX(${x}) = ${f}`, ri.v === num(packedOf(i)) && rf.v === num(packedOf(f)), `${ri.v} ${rf.v}`);
 }
-// Snapshot f18224cb, counted from routine entry through RTS (interrupts masked).
-const cycleFloors = [
-  ['FLOG', 0.625, 21665], ['FLOG', 0.75, 21858], ['FLOG', 0.99, 22445], ['FLOG', 2, 20876],
-  ['FEXP', -89, 38410], ['FEXP', 0, 7480], ['FEXP', 2, 38247], ['FEXP', 80, 39175],
-  ['FSQR', 3, 64600], ['FSQR', 1e8, 66020], ['FPOWER', 2, 64074, -2], ['FPOWER', 10, 64321, 20]
-];
-for (const [fn, a, floor, b] of cycleFloors) {
-  const result = rom1(fn, packedOf(a), b === undefined ? undefined : packedOf(b));
-  check(`${fn}(${[a, b].filter(x => x !== undefined).join(', ')}): snapshot cycle floor ${floor}`,
-    result.st === 'ok' && elapsed >= floor, String(elapsed));
-}
+// The speed of LOG, EXP, SQR and ^ is held against the original's own counts by bb14b time-math
+// (tests/basic-timing-math.test.js), not by cycle counts of an earlier build of ours.
 // errors
 const errOf = (fnName, a, b) => rom1(fnName, packedOf(a), b === undefined ? undefined : packedOf(b)).st;
 check('SQR(-1) is ?FC ERROR', errOf('FSQR', -1) === 'FC');

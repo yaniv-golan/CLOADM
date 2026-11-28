@@ -4,16 +4,6 @@
 * Horner's rule; the constants come from tools/basic-consts.js.
 * tests/basic-math.test.js checks them against exact values over many arguments.
 
-* The eight EXP coefficients free 20 bytes here. Use them for
-* the two timing waits, so the published call table still starts on a routine boundary.
-EXPWAIT LDX     #6144           ; 49152 cycles in CW0 for the shorter, data-dependent polynomial
-        JSR     CW0
-        LDX     #EXPMAX
-        RTS
-LOGSET  LDX     #3072           ; 24576 cycles cover variation in the Horner products and cancellation
-        JSR     CW0
-        LDX     #LOGSER
-        RTS
 
         INCLUDE "mathconst.inc"
 FPM1    FCB     $81,$80,$00,$00,$00     ; -1
@@ -211,7 +201,9 @@ FLOG    TST     <FACSGN
         STA     <FACEXP
         JSR     <ZFPRUN         ; m; + sqrt 1/2; sqrt 2 over that; 1 - that: t
         FCB     F_ADD+K_SQRH,F_DIVX+K_SQR2,F_SUBX+K_ONE,0
-        JSR     LOGSET
+        LDX     #64             ; 512 cycles: LOG(.625) no faster than the original's [BB bb14b time-math: 172
+        JSR     CW0             ; fields for 120 passes, 18 of them the loop; ours 170 without the wait]
+        LDX     #LOGSER
         LDD     #$0504
         JSR     ODDPOL          ; t P(t^2)
         JSR     <ZFPRUN
@@ -225,7 +217,8 @@ FLOG    TST     <FACSGN
 
 * EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
 * EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
-FEXP    JSR     EXPWAIT
+FEXP    LDX     #EXPMAX         ; (no wait: EXP(2) takes 189 fields for 120 passes, the original's 177 [BB bb14b
+*                                time-math])
         JSR     FCMPM
         LBMI    OVERR           ; above 127 ln 2: ?OV ERROR
         LDX     #EXPMIN

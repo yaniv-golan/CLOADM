@@ -404,6 +404,15 @@ SAM2     STA     ,X++
 SAM3     CMPX    #$FFD4
         BLO     SAM1
         RTS
+* FZERO: FAC = 0 (fp.inc's), and POS(n): the cursor's column, n not used (misc.inc's): here so that the code below
+* the published call table ends at $A000 (docs/clean-room-basic.md section 3)
+FZERO   CLR     <FACEXP
+        CLR     <FACSGN
+        CLR     <FACEXT
+        RTS
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB
 
 * SGN(x), from mathfn.inc. The end of SHOW puts the published call table at $A000.
 SGN     CLRA

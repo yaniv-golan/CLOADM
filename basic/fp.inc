@@ -474,8 +474,3 @@ RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
         CLR     <VARCRE
         PULS    X,PC
 
-* FZERO: FAC = 0
-FZERO   CLR     <FACEXP
-        CLR     <FACSGN
-        CLR     <FACEXT
-        RTS

@@ -1032,16 +1032,16 @@ All answered by the project owner and kept here with the decision, except where 
    before it had the field is lined up from its first flag. `compare.js` compares no frame counts (only spans within
    a case: tape motor runs, sound lengths), and the timing tests (`tests/basic-ram-cloadm.test.js`) measure spans between a
    case's own flags and clears, so the boot's length shows in neither.
-14. **`EXP`, `LOG`, `SQR` and `^`'s speed. Open** [BB bb14b time-math]: fields counted by `TIMER` for 120 passes,
-   the original's against ours: the empty loop 17 against 18, `EXP(2)` 177 against 282, `LOG(.625)` 172 against
-   170, `SQR(3)` 360 against 462, `3^.5` 361 against 463, `2^10` 364 against 438. Ours' `EXP` takes about 1.6 times
-   the original's (the original's about 23,700 cycles for `EXP(2)`, (177 - 17) / 120 fields), `SQR` and `^` with it
-   through `EXP`; ours' `LOG` is a little faster (152 fields against 155 over the empty loop, about 440 cycles a
-   call). The `EXP` and `LOG`
-   from outside (its coefficients and reduction, to be applied after the next size pass) carry waits sized without
-   these numbers (49,152 cycles in `EXP`, 24,576 in `LOG`): when they go in, `EXP`'s wait goes or is sized to the
-   original's exactly (its `EXP(2)` is about 24,000 cycles without it), and `LOG`'s is sized to the original's
-   (about 1,400 cycles over its own 21,600), so that its timing helpers may shrink or go.
+14. **`EXP`, `LOG`, `SQR` and `^`'s speed. Decided** [BB bb14b time-math]: fields counted by `TIMER` for 120
+   passes, the original's against ours: the empty loop 17 against 18, `EXP(2)` 177 against 187, `LOG(.625)` 172
+   against 173, `SQR(3)` 360 against 364, `3^.5` 361 against 365, `2^10` 364 against 382, every loop the original's
+   or up to 8% more (`tests/basic-timing-math.test.js`). Before the `EXP` and `LOG` from outside (base-2 `EXP` in
+   fractional powers of two, `LOG` refitted), ours' `EXP` took about 1.6 times the original's (282 fields). Those
+   came with waits sized without these numbers (49,152 cycles in `EXP`, 24,576 in `LOG`, 20 bytes of helpers): `EXP`
+   now has none (its own work is already 187 fields), and `LOG` waits 512 cycles (`LDX #64` into `CW0`, at the call
+   of its series; 170 fields without it). The 20 bytes go back below `$A000` as `FZERO` and `POS`, moved there so
+   that the code below the published call table still ends at `$A000`: the two patches and this sizing together
+   cost 0 bytes over the second size pass (16,266, 92 free).
 
 ## 11. Provenance log
 
