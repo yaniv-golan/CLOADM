@@ -42,24 +42,26 @@ const fresh = (id = 'dragon32') => { const s = new Emu.Session({ store: Emu.memo
   // ---- the file ----
   {
     const s = fresh();
-    const snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
-    check('the 0.4.2 snapshot file: read without a refusal', !!snap);
+    let snap = null;
+    try { snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE))); } catch (e) { snap = { threw: e.message }; }
+    check('the 0.4.2 snapshot file: read without a refusal', !!snap && !snap.threw, snap && snap.threw);
     check('the file\'s config has no ssc key (taken before the model offered it)', !Object.hasOwn(snap.config, 'ssc'), JSON.stringify(snap.config));
-    const msg = s.openSnapshot(snap);
-    check('it opens', /^Snapshot opened: Dragon 32/.test(msg), msg);
-    momentChecks('the opened file', s);
+    const opened = (() => { try { return s.openSnapshot(snap); } catch (e) { return 'THREW: ' + e.message; } })();
+    check('it opens', /^Snapshot opened: Dragon 32/.test(opened), opened);
+    if (/^Snapshot opened/.test(opened)) momentChecks('the opened file', s);
   }
 
   // ---- the long link (#z=, byte 0 = 1: a moment) ----
   {
     const f = JSON.parse(fs.readFileSync(LINK_FILE, 'utf8'));
     const s = fresh();
-    const snap = await s.readSnapshotLink(`#z=${f.z}`);
-    check('the 0.4.2 long link: read without a refusal', !!snap);
+    let snap = null;
+    try { snap = await s.readSnapshotLink(`#z=${f.z}`); } catch (e) { snap = { threw: e.message }; }
+    check('the 0.4.2 long link: read without a refusal', !!snap && !snap.threw, snap && snap.threw);
     check('the link\'s config has no ssc key either', !Object.hasOwn(snap.config, 'ssc'), JSON.stringify(snap.config));
-    const msg = s.openSnapshot(snap, { link: { kind: 'long' } });
-    check('it opens', /^Snapshot opened: Dragon 32/.test(msg), msg);
-    momentChecks('the opened link', s);
+    const opened = (() => { try { return s.openSnapshot(snap, { link: { kind: 'long' } }); } catch (e) { return 'THREW: ' + e.message; } })();
+    check('it opens', /^Snapshot opened: Dragon 32/.test(opened), opened);
+    if (/^Snapshot opened/.test(opened)) momentChecks('the opened link', s);
   }
 
   // ---- the machine in use already fits: opening the file asks for NO switch ----
@@ -96,11 +98,34 @@ const fresh = (id = 'dragon32') => { const s = new Emu.Session({ store: Emu.memo
     try { s.openSnapshot(hostile); } catch (x) { e = x; }
     // (the option the model lacks is refused by checkedSnapshot, the layer in front of checkSnapshot: "damaged")
     check('a file naming an option the model lacks (becker on a Dragon 32) is still refused', !!e && /damaged/.test(e.message), e && e.message);
+    // the discriminating case: an option the model lacks, named at ITS OWN DEFAULT value (becker off). Correct code
+    // refuses it (the model has no such key); an implementation that fills defaults for keys the model lacks would
+    // read "becker = false" as agreeing and open the file, quietly adding an option the model never had.
+    const atDefault = Object.assign({}, snap, { config: Object.assign({}, snap.config, { becker: false }) });
+    let e3 = null;
+    try { s.openSnapshot(atDefault); } catch (x) { e3 = x; }
+    check('a file naming an option the model lacks, at that option\'s default value, is still refused', !!e3 && /damaged/.test(e3.message), e3 && e3.message);
     // ... and the same through the link reader, which refuses it as damaged (checkedSnapshot)
     const asNow = await Emu.encodeLongLink(hostile, { name: 'Dragon 32', taken: '2026-11-27T00:00:00Z' });
     let e2 = null;
     try { await fresh().readSnapshotLink(`#z=${Buffer.from(asNow).toString('base64url')}`); } catch (x) { e2 = x; }
     check('... and as a link it is refused as damaged', !!e2 && /damaged/.test(e2.message), e2 && e2.message);
+  }
+
+  // ---- configMismatch on its own: a key the MODEL lacks is a mismatch even at that option's default ----
+  // (checkedSnapshot refuses such a file first, so the session-level checks above cannot see this function's own
+  // rule; a comparator that filled defaults for every key any model has would open the file and quietly add the
+  // option, which is what this pins)
+  {
+    const { configMismatch, optionDefaults } = require('../js/machines/config.js');
+    const { profiles } = require('../js/machines/profiles.js');
+    const d = optionDefaults(profiles.dragon32.options);
+    const mine = { mameCompat: false, cpu: '6809', ram: 32, hires: 'none', ssc: 'none' };
+    check('configMismatch: a key the model lacks (becker on a Dragon 32) is a mismatch, even at becker\'s own default',
+      configMismatch(d, Object.assign({}, mine, { becker: false }), mine) !== null,
+      configMismatch(d, Object.assign({}, mine, { becker: false }), mine));
+    check('configMismatch: the machine away from the default for a key the file lacks is a mismatch',
+      configMismatch(d, Object.assign({}, mine), Object.assign({}, mine, { ssc: 'music' })) !== null);
   }
 
   console.log(fail ? `${fail} failed` : 'all passed');
