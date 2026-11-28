@@ -1046,7 +1046,13 @@ All answered by the project owner and kept here with the decision, except where 
 12. **bb10's numbers. Open** (section 5): what is left of `num-print-big`, `num-literal-bytes` and `fn-last-bit`.
    (a) `FOUT` of 5E-39's bytes (exponent byte 1): the original's `5.00000001E-39` fits at most two steps of 1E9 before
    the steps of 10, the other records below 1 need all of them. Probe: the printed value of chosen bytes with
-   exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. (b) `LOG`'s
+   exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. Recorded
+   by bb15 `num-tiny-print` (identical bytes on both): the original prints the ninth digit one unit high on many
+   small numbers that ours prints exact, `5.00000001E-39`, `3.00000001E-39`, every `7E-n` from 7E-30 to 7E-38
+   (`7.00000001E-30`; ours `7E-30`), and the powers of 2 from 2^-127 (`4.00000001E-38`, `4.09600001E-35`,
+   `3.27680001E-34`, `5.36870913E-30` against ours' `4E-38`, `4.096E-35`, `3.2768E-34`, `5.36870912E-30`); from about
+   1E-29 up the two agree. So its scaling of a number below 1 rounds up where ours rounds to nearest, or takes other
+   steps: to be found from the sweep before any change (a model of its steps first, then the bytes: not a few). (b) `LOG`'s
    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
    original's. All 29 distinct LOG arguments and all 33 powers now match the BB bytes. (c) `COS(0)`, `SIN(pi/2)`,
    `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
