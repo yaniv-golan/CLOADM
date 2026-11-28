@@ -8,6 +8,16 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+#### Added
+
+- **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
+  the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
+  allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
+  --ssc`) matches MAME 0.264 to HALT: identical in every register and cycle count, reaching HALT at instruction 195,913,
+  the Dragon 64's trace (the four Dragons share the SAM cartridge port's `$FF7D`/`$FF7E` decode). The masked case is
+  pinned in the gate per model (`trace <profile> ssc masked`); the interrupt case (`compare.js`) has not been run for
+  these three and is not claimed.
+
 ### 0.4.2
 
 #### Added

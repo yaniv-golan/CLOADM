@@ -876,5 +876,20 @@
     "hash": "3ca5153e",
     "instructions": 102238,
     "halted": true
+  },
+  "trace dragon32 ssc masked": {
+    "hash": "87ece521",
+    "instructions": 197020,
+    "halted": true
+  },
+  "trace dragon200 ssc masked": {
+    "hash": "87ece521",
+    "instructions": 197020,
+    "halted": true
+  },
+  "trace tanodr64 ssc masked": {
+    "hash": "5023fa01",
+    "instructions": 198844,
+    "halted": true
   }
 }

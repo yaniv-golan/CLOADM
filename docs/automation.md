@@ -118,9 +118,9 @@ fails when it and the code differ:
 
 | Model | Options | Tape | Disk controller (a cartridge; your own ROM) | 6551 ACIA | Bit-banger serial port | Becker port (DriveWire) |
 |---|---|---|---|---|---|---|
-| `dragon32` | `cpu`, `ram`, `hires` | cassette | DragonDOS or Delta DOS | no | no | no |
+| `dragon32` | `cpu`, `ram`, `hires`, `ssc` | cassette | DragonDOS or Delta DOS | no | no | no |
 | `dragon64` | `cpu`, `ram`, `hires`, `ssc` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
-| `dragon200`, `tanodr64` | `cpu`, `ram`, `hires` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
+| `dragon200`, `tanodr64` | `cpu`, `ram`, `hires`, `ssc` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
 | `dragon200e` | `cpu`, `ram`, `hires`, `inverseVideo` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
 | `dgnalpha` | `cpu`, `ram` | cassette | its own, built in (2 drives) | chip only, no port | no | no |
 | `d64plus` | `cpu`, `ram` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |

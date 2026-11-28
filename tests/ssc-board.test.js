@@ -39,15 +39,16 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
 {
   const s = await session();
   check('coco offers the Speech/Sound Pak', s.offersSsc === true);
-  for (const id of ['coco2b', 'coco3', 'dragon64']) {
+  for (const id of ['coco2b', 'coco3', 'dragon64', 'dragon32', 'dragon200', 'tanodr64']) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
   }
-  // a sample of the models that must refuse: the other Dragons (the 32 here, and also the 200-E, Tano 64, 64 Plus
-  // and Alpha), the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the same
-  // `ssc` option check). The Dragon 64's `--ssc` run is what makes the 64 different from them here.
-  for (const [id, name] of [['dragon32', 'Dragon 32'], ['dragon200', 'Dragon 200'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
+  // The refusal side, kept to the 6803 machines: they have no cartridge port at all, so no branch of this work
+  // enables `ssc` on them, and the check cannot be broken by a change to any Dragon or CoCo (a model that does
+  // have the port but has not run the lockstep, such as the 200-E, is refused too, but testing one here made the
+  // test collide with the branch that enables it).
+  for (const [id, name] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${name}: offersSsc is false`, t.offersSsc === false);
@@ -59,10 +60,51 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     const e2 = throws(() => Emu.resolveConfig(id, { ssc: 'music' }));
     check(`${name}: the ssc option itself is unknown to that model`, e2 && /unknown option "ssc"/.test(e2.message), e2 ? e2.message : 'accepted');
   }
-  // a CoCo clone that has not been through the lockstep is not offered either
-  const c = new Emu.Session({ store: kv(), welcomeMenu: false });
-  c.switchMachine('mx1600');
-  check('MX-1600 (not run through the --ssc lockstep): not offered', c.offersSsc === false);
+  // No sample is named for "has a cartridge port but has not run the lockstep": that is a transient state, and
+  // every branch that runs one enables `ssc` on it, so a named model there collides with the branch that does.
+  // Instead the whole property is asserted over EVERY model, derived from the profiles rather than from a list:
+  // `offersSsc` must be true for exactly the models whose profile has the `ssc` option, and false for every other
+  // model. That catches an offer widened by any means (a family rule, a stray `ssc` added to a profile) on any
+  // model, including one this test never names, so it cannot collide with a branch that enables a model: enabling
+  // one adds the option, and the check then requires the offer to follow it.
+  {
+    const wrong = [];
+    for (const id of Object.keys(Emu.profiles)) {
+      const t = new Emu.Session({ store: kv(), welcomeMenu: false });
+      t.switchMachine(id);
+      const hasOption = !!(Emu.profiles[id].options && Emu.profiles[id].options.ssc);
+      if (t.offersSsc !== hasOption) wrong.push(`${id}: offersSsc=${t.offersSsc}, ssc option=${hasOption}`);
+    }
+    check('offersSsc follows the `ssc` profile option on every model (true exactly where the option is)',
+      wrong.length === 0, wrong.join('; '));
+  }
+  // And the offer is backed by a gate key: every model whose profile has the `ssc` option has its own
+  // `trace <id> ssc masked` recorded in tests/regress-hashes.json (what makes a model OFFERED is that run matching
+  // MAME to HALT, AGENTS 4.4, and that run is pinned there). Derived from the profiles and the recorded keys, with
+  // no model named, so a branch that enables a model must record its key or this fails. WHAT THIS DOES NOT CATCH:
+  // a key that exists under the right name but was not produced by a real run (a hand-copied hash passes this). The
+  // case list itself is derived from the profiles (tests/regress.test.js), so enabling a model always adds a case
+  // that fails until `--update` records it after the MAME comparison; this check closes the other direction, a
+  // recorded key with no offer. Neither proves a hash is genuine: that is what the recorded-run workflow is for.
+  {
+    const hashes = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'regress-hashes.json'), 'utf8'));
+    const missing = Object.keys(Emu.profiles)
+      .filter((id) => Emu.profiles[id].options && Emu.profiles[id].options.ssc)
+      .filter((id) => !hashes[`trace ${id} ssc masked`]);
+    check('every model offered the Pak has its `trace <id> ssc masked` key in the regress hashes',
+      missing.length === 0, missing.join(', '));
+    // The other direction, so a key cannot outlive its offer: every recorded `trace <id> ssc masked` key names a
+    // model that offers the Pak. Without this, taking the option off a model leaves its key behind, and a key with no
+    // case is a hash nothing runs (regress builds its cases from the profiles). The per-model `offers it` checks in
+    // this file fail on that mutation too, but only because they name those models; this one names none.
+    const orphan = Object.keys(hashes)
+      .map((k) => /^trace (\w+) ssc masked$/.exec(k))
+      .filter(Boolean)
+      .map((m) => m[1])
+      .filter((id) => !(Emu.profiles[id] && Emu.profiles[id].options && Emu.profiles[id].options.ssc));
+    check('no recorded `trace <id> ssc masked` key belongs to a model that does not offer the Pak',
+      orphan.length === 0, orphan.join(', '));
+  }
 }
 
 // ---------------------------------------------------------------- the PIC ROM's three states

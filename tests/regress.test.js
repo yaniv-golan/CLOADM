@@ -340,16 +340,22 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 //
 // The interrupt key is the same number as the CoCo's (df189e5b, 7,506 instructions) because that run's firmware is
 // the same and touches no Dragon-specific I/O; the masked key differs from the CoCo's RECORDED hash (87ece521
-// against 5023fa01) only because sscMaskedHash runs on to the end of the frame in which HALT is first seen, and a
-// 49.97 Hz PAL frame folds in a different number of trailing HALT-loop passes than a 59.92 Hz NTSC one - fewer,
-// measured: 197,020 - 195,913 = 1,107 trailing instructions on the Dragon against 198,844 - 195,913 = 2,931 on
-// the CoCo. The trace TO HALT is identical on both models: same hash (7b896afc), 195,913 instructions, 708,037
-// cycles. The keys are kept per model anyway, as on the CoCos, so a change that moves one model's run is visible
-// in its own key rather than averaged away.
+// against 5023fa01) only because sscMaskedHash runs on to the END OF THE FRAME in which HALT is first seen, and each
+// model's frame is a different length, so a different number of HALT-loop passes follow. On the six SAM-family models
+// HALT is at 708,037 cycles; the run stops at the first frame end after it, so with a 17,784-cycle frame (PAL: the
+// Dragon 64, 32 and 200) about 40 frames have gone by and roughly 3,300 trailing cycles remain (1,107 instructions,
+// 197,020 - 195,913 measured), and with a 14,934-cycle frame (NTSC: the CoCo 1/2, 2B and Tano) about 48 frames and
+// roughly 8,800 cycles (2,931 instructions, 198,844 - 195,913 measured). So those six models fall into two keys by
+// frame length, not by anything the Pak does. The CoCo 3 is NOT one of them: it goes through the GIME and has its own
+// run, HALT at 213,485 instructions / 780,705 cycles, hash 876f807d (217,083 is that run's count at the FRAME END,
+// the same measure as the 198,844 and 197,020 above). The trace TO HALT is the same on the six
+// SAM models: hash 7b896afc, 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change
+// that moves one model's run is visible in its own key rather than averaged away.
 //
-// What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so removing the
-// `ssc` option from js/machines/profiles.js leaves both Dragon keys green (measured). The gate for the offer is
-// tests/ssc-board.test.js, whose `dragon64 offers it` check fails on that mutation.
+// What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so taking the `ssc`
+// option off a model leaves its masked key green (measured). The gate for the offer is tests/ssc-board.test.js:
+// its per-model `offers it` checks fail when a model's option goes, and its derived checks hold the two directions
+// between the option and the recorded keys.
 cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
 // The MASKED case (the source as it ships: IOCNT0 = $0C, so INT3 stays masked and every command times out). Its
 // 37 time-outs are pinned in tests/ssc.test.js, but the gate needs this run's full trace too: AGENTS 4.4.7 asks
@@ -357,6 +363,12 @@ cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
 // would move this hash even if the out-of-firmware count somehow stayed 37.
 // One entry per model the page offers the Pak on, for the same reason the int3 case has one each. Each is backed
 // by its own `run.js <profile> --ssc` identical to HALT on MAME 0.264 (README verification table).
+//
+// The Dragon 32, Dragon 200 and Tano Dragon 64 are offered the Pak on the strength of this masked run alone
+// (`run.js <profile> --ssc`: identical in every register and cycle count, HALT reached at instruction 195,913 on
+// each, measured on MAME 0.264). Their interrupt case (`compare.js <profile>`) has NOT been run here, so no
+// `trace <p> ssc int3` key exists for them and none is claimed; the four Dragons share the SAM machine's cartridge
+// decode, which is why the same firmware reaches HALT at the same instruction on all of them.
 function sscMaskedHash(profileId = 'coco') {
   const t = require('../tools/mame-diff/ssc/spec.js').trace(profileId, 'masked');
   const m = t.machine();
@@ -373,7 +385,11 @@ function sscMaskedHash(profileId = 'coco') {
   m.cpu.trace = null;
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted };
 }
-for (const id of ['coco', 'coco2b', 'coco3', 'dragon64']) cases.push([`trace ${id} ssc masked`, () => sscMaskedHash(id)]);
+// DERIVED from the profiles, not a literal list: every model whose profile has the `ssc` option gets a masked case,
+// so enabling the Pak on a model cannot leave the run out of the gate (a new case has no recorded hash and fails
+// until `--update` follows a MAME comparison, which is exactly the order AGENTS 4.4 asks for). tests/ssc-board.test.js
+// checks the other half, that each offered model has its recorded key.
+for (const id of Object.keys(require('../js/machines/profiles.js').profiles).filter((id) => require('../js/machines/profiles.js').profiles[id].options.ssc)) cases.push([`trace ${id} ssc masked`, () => sscMaskedHash(id)]);
 // cassette: our writer and reader firmware, compared with MAME by outcome (tools/mame-diff/tape/run-tape.js:
 // MAME's recording of the writer, and MAME reading our files with the reader). The 6809 pair
 // (tape/csave.asm, cload.asm) on the Dragon, CoCo and CoCo 3; the 6803 pair (csave6803.asm, cload6803.asm) on
