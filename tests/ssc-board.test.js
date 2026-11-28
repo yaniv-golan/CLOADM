@@ -44,10 +44,11 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     t.switchMachine(id);
     check(`${id} offers it: its --ssc lockstep matched to HALT`, t.offersSsc === true);
   }
-  // a sample of the models that must refuse: the other Dragons (the 32 here, and also the 200 and the Tano 64),
-  // the MC-10/Alice, and the MX-1600 below (the CP-400, LZ Color64 and CD-6809 covered by the same `ssc` option
-  // check). The three Dragons above are what makes those three different from them here.
-  for (const [id, name] of [['dragon32', 'Dragon 32'], ['dragon200', 'Dragon 200'], ['tanodr64', 'Tano Dragon 64'], ['mc10', 'MC-10'], ['alice', 'Alice']]) {
+  // a sample of the models that must refuse. Only the MC-10 family is named here: every other model that is not
+  // offered today is on some branch's `--ssc` verification list (the other Dragons, the clones), so a refusal
+  // pinned to one of them would turn red on the branch that enables it. The MC-10 and Alice have no cartridge
+  // port at all, which is why no branch will ever verify a Pak on them.
+  for (const [id, name] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
     const t = new Emu.Session({ store: kv(), welcomeMenu: false });
     t.switchMachine(id);
     check(`${name}: offersSsc is false`, t.offersSsc === false);
@@ -59,10 +60,9 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
     const e2 = throws(() => Emu.resolveConfig(id, { ssc: 'music' }));
     check(`${name}: the ssc option itself is unknown to that model`, e2 && /unknown option "ssc"/.test(e2.message), e2 ? e2.message : 'accepted');
   }
-  // a CoCo clone that has not been through the lockstep is not offered either
-  const c = new Emu.Session({ store: kv(), welcomeMenu: false });
-  c.switchMachine('mx1600');
-  check('MX-1600 (not run through the --ssc lockstep): not offered', c.offersSsc === false);
+  // No model outside the MC-10 family is asserted to REFUSE here on purpose (PM 484, 2026-11-28): each of the
+  // others is on some branch's `--ssc` verification list, so naming one would make this file red on the branch
+  // that enables it. What a model offers is pinned by the list above and by tests/regress.test.js's per-model keys.
 }
 
 // ---------------------------------------------------------------- the PIC ROM's three states

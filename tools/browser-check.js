@@ -1078,17 +1078,25 @@ async function sscBoardChecks(browser, base, check) {
       on.hidden === false && on.offers === true && on.port === true, JSON.stringify(on));
   }
   // ...but a machine the Pak is NOT verified on still refuses it, so the offer is per model and not per family.
-  // dragon32 is the closest refusal to the four above (same Dragon matrix and family), so a mutation that made
-  // the offer family-wide instead of per model shows up here.
-  await page.evaluate(() => window.emu.session.switchMachine('dragon32'));
-  await page.waitForFunction(() => window.emu.machine && window.emu.machine.profile.id === 'dragon32', null, { timeout: 15000 });
-  const dragon32 = await page.evaluate(() => {
-    const o = document.querySelector('#selCartBoard option[value="ssc"]');
-    let msg = null; try { window.emu.session.insertSsc(); } catch (e) { msg = e.message; }
-    return { hidden: o && o.hidden, msg };
-  });
-  check('Speech/Sound Pak: not offered on a Dragon 32, and the Session refuses it with a clear message',
-    dragon32.hidden === true && /can't take the Speech\/Sound Pak/.test(dragon32.msg), JSON.stringify(dragon32));
+  // The MC-10 family is the sample (PM 484): it has no cartridge port at all, so no branch will ever verify a Pak
+  // on it, and the refusal stays red-proof here. Every other model that is not offered today is on some branch's
+  // `--ssc` list, so naming one would turn this group red on the branch that enables it.
+  for (const [id, label] of [['mc10', 'MC-10'], ['alice', 'Alice']]) {
+    await page.evaluate((m) => window.emu.session.switchMachine(m), id);
+    await page.waitForFunction((m) => window.emu.machine && window.emu.machine.profile.id === m, id, { timeout: 15000 });
+    const off = await page.evaluate(() => {
+      // The option's `hidden` attribute is what js/ui/drawer.js writes from Session.offersSsc; whether the
+      // browser paints a hidden option is not something this reads. What the check pins is the offer itself
+      // (offersSsc), that drawer.js wrote the attribute to match, and the Session's refusal message. These two
+      // models have no cartridge port at all - the slot strip is hidden - which is why no branch will offer it.
+      const o = document.querySelector('#selCartBoard option[value="ssc"]');
+      let msg = null; try { window.emu.session.insertSsc(); } catch (e) { msg = e.message; }
+      return { hidden: !!(o && o.hidden), offers: window.emu.session.offersSsc, port: !!window.emu.machine.hasCartridgePort, slot: document.getElementById('cartSlot').hidden, msg };
+    });
+    check(`Speech/Sound Pak: not offered on the ${label}, and the Session refuses it with a clear message`,
+      off.hidden === true && off.offers === false && off.port === false && off.slot === true && /can't take the Speech\/Sound Pak/.test(off.msg),
+      JSON.stringify(off));
+  }
   // back to the 64: it goes in with the same PIC ROM and the card's AY takes the tone firmware's programming, so
   // the Pak inserts and its PIC runs on this machine too (the offer itself rests on the `--ssc` lockstep and
   // `compare.js` runs, not on this case: the same firmware programs the AY on any model forced to take it).
