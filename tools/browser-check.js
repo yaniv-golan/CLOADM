@@ -27131,6 +27131,41 @@ async function fileLinkChecks(browser, base, check) {
     await mp.evaluate(() => { const m = window.emu.session.shownMachine; return `stage ${String.fromCharCode(m.ram[0x80])}, motor ${m.deck.motor}, tape ${m.deck.tape && m.deck.tape.name}, paused ${document.body.classList.contains('paused')}`; }));
   await closeCtx(mctx);
 
+  // ---------------- a disk on Microsoft BASIC: the card names every ROM missing; Add ROMs… opens at the first one ----------------
+  {
+    const FILLBIN = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
+    const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: FILLBIN }]), 40, 1);
+    const diskLink = `${base}?machine=dragon64#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    const dctx = await browser.newContext(opts);
+    const dp = await newPage(dctx);
+    await dp.goto(diskLink);
+    await linkIn(dp);
+    await waitFor(dp, () => !document.getElementById('arrival').hidden);
+    const d1 = await card(dp);
+    check(`${L}: a disk on Microsoft BASIC with no ROMs here: "This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM." with one Add ROMs…`,
+      d1.text === 'This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM.' && d1.roms === 'Add ROMs…' && !d1.start, JSON.stringify(d1));
+    await dp.click('#btnFileRoms');
+    check(`${L}: ... Add ROMs… opens the ROM sockets at the first missing one (the machine's, not the disk ROM's card)`,
+      await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id !== 'romDiskCard'), await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
+    await dp.evaluate(() => { history.back(); });
+    await waitFor(dp, () => location.hash !== '#add-roms');
+    // the machine's (stand-in) ROMs added: the card names what is left, and Add ROMs… lands on the disk ROM's card
+    await dp.evaluate(async () => {
+      const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+      const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+      const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+      const img = new Uint8Array(hi - lo).fill(0x12);
+      for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+      s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+    });
+    check(`${L}: ... with the BASIC ROMs added: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."`,
+      await waitFor(dp, () => document.getElementById('arrivalText').textContent === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', null, 20000), await dp.textContent('#arrivalText'));
+    await dp.click('#btnFileRoms');
+    check(`${L}: ... Add ROMs… now lands on the disk ROM's card`, await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id === 'romDiskCard'),
+      await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
+    await closeCtx(dctx);
+  }
+
   // ---------------- a cartridge (synthetic bytes) ----------------
   const cart = Buffer.alloc(0x2000, 0x12);
   Buffer.from([0x8E, 0x04, 0x00, 0x86, 0x43, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]).copy(cart);

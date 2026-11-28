@@ -365,8 +365,32 @@ const container = async (json, file) => {
     for (const [k, v] of Object.entries(build(Emu, 'coco'))) c.roms.put('coco', k, v, `${k}.rom`);
     const cocoDisk = { machine: 'coco', config: {}, basic: 'microsoft', name: 'fill.dsk', type: 'dsk', autorun: false, bytes: dsk };
     info = await c.fileShares.open(await c.fileShares.fromBytes(await Emu.encodeFileLink(cocoDisk)));
-    check('a CoCo disk that waits, with no disk ROM here: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC (RS-DOS) ROM."', info.state === 'needs-dos'
-      && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC (RS-DOS) ROM.', Emu.fileArrivalText(info));
+    check('a CoCo disk that waits, with no disk ROM here: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM."', info.state === 'needs-dos'
+      && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM.', Emu.fileArrivalText(info));
+    // nothing here at all: the card names both what the disk and the machine need (never half of it); synthetic bytes
+    // stand in for the person's own ROMs below, and nothing here runs them
+    const dragonDisk = Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk });
+    const both = fresh('coco3');
+    info = await both.fileShares.open(await both.fileShares.fromBytes(await Emu.encodeFileLink(dragonDisk)));
+    check('a Dragon disk on Microsoft BASIC, no ROMs at all here: "This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM."', info.state === 'needs-both'
+      && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM.', Emu.fileArrivalText(info));
+    both.touch(both.personMachine);
+    check('... and a key on the machine does not take that card away', !!both.arrivedFromLink && both.arrivedFromLink.file.state === 'needs-both');
+    // the BASIC ROMs added: what is left is the disk ROM
+    for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) both.roms.put('dragon64', k, v, `${k}.rom`);
+    info = await both.fileShares.open(await both.fileShares.fromBytes(await Emu.encodeFileLink(dragonDisk)));
+    check('... the BASIC ROMs added, the card names what is left: "...so it needs the DragonDOS ROM."', info.state === 'needs-dos'
+      && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', Emu.fileArrivalText(info));
+    // only the BASIC ROMs missing (a disk ROM stored): the program card's own words
+    const basicOnly = fresh('coco3');
+    basicOnly.roms.put('dragondos', 'rom', new Uint8Array(0x2000).fill(0x12), 'ddos.rom');
+    info = await basicOnly.fileShares.open(await basicOnly.fileShares.fromBytes(await Emu.encodeFileLink(dragonDisk)));
+    check('a Dragon disk with a disk ROM but no BASIC ROMs here: "This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs."', info.state === 'needs-roms'
+      && Emu.fileArrivalText(info) === 'This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs.', Emu.fileArrivalText(info));
+    const bothCoco = fresh('dragon64');
+    info = await bothCoco.fileShares.open(await bothCoco.fileShares.fromBytes(await Emu.encodeFileLink(cocoDisk)));
+    check('a CoCo disk on Microsoft BASIC, no ROMs at all here: "This disk runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM."', info.state === 'needs-both'
+      && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM.', Emu.fileArrivalText(info));
     c.roms.put('rsdos', 'rom', new Uint8Array(0x2000).fill(0x12), 'disk11.rom');
     info = await c.fileShares.open(await c.fileShares.fromBytes(await Emu.encodeFileLink(cocoDisk)));
     check('a CoCo disk that waits, with a disk ROM: in the first drive; "It\'s in drive 0: type DIR." (RS-DOS numbers it 0)', info.state === 'waiting' && c.shownMachine.id === 'coco'

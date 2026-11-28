@@ -1102,9 +1102,9 @@ sheet then has no switch; on the built-in firmware a disk is offered only when i
 chars, tooBig }`, with no `url` over the cap. `fileShares.open(card, link)` switches to a fresh machine of the card's
 model and options, on its BASIC, and loads the file from the link's bytes: `arrivedFromLink.file` is `{ name, type,
 kind, family, machineName, state, at }`, `state` `'running'`, `'waiting'` (a tape in the deck, a disk in the first
-drive (drive 1 to DragonDOS, 0 to RS-DOS), a binary in memory at `at` with BASIC's EXEC address set), `'needs-roms'`
-or `'needs-dos'` (a disk that waits for DIR on a machine with no disk ROM here: `dos` names it); call it again once they
-are added. A disk that starts runs its program read off the disk (no DOS ROM needed): the first machine-code file with a
+drive (drive 1 to DragonDOS, 0 to RS-DOS), a binary in memory at `at` with BASIC's EXEC address set), `'needs-roms'`,
+`'needs-dos'` (a disk that waits for DIR on a machine with no disk ROM here: `dos` and `dosRom` name it) or
+`'needs-both'` (that, and the machine's BASIC ROMs missing too); call it again once they are added. A disk that starts runs its program read off the disk (no DOS ROM needed): the first machine-code file with a
 start address in directory order, a heuristic (a disk whose loader is not its first binary starts the wrong one).
 `fileShares.downloads(card)` and `fileShares.download(card, ext)` make the files for a real machine from the link's bytes
 (`js/media/dos.js` writes the DragonDOS and RS-DOS disks): `.CAS` and `.WAV` for a tape, `.VDK` and `.DSK` for a disk,

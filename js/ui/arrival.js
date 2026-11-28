@@ -65,7 +65,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     card.hidden = !a;
     if (!a) return;
     const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null, fl = a.file || null;
-    const flRoms = !!fl && (fl.state === 'needs-roms' || fl.state === 'needs-dos');   // (waiting for the machine's ROMs, or a disk ROM)
+    const flRoms = !!fl && /^needs-/.test(fl.state);   // (waiting for the machine's ROMs, a disk ROM, or both)
     card.classList.toggle('basic', !!b);
     card.classList.toggle('needs', needs || flRoms);
     card.classList.toggle('postcard', !!pc);
@@ -266,7 +266,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     try { info = await session.fileShares.open(card, link); }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return; }
     finally { fileOpening = false; }
-    if (info.state === 'needs-roms' || info.state === 'needs-dos') fileWaiting = { card, dos: info.state === 'needs-dos' };
+    if (/^needs-/.test(info.state)) fileWaiting = { card, state: info.state };
     show();
     page.focus();
   }
@@ -286,12 +286,15 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   // Start from the beginning: a fresh machine again, and the file loaded again from the link's bytes, started as the
   // link did (never a power cycle of the machine as it is)
   $('btnFileStart').onclick = () => { if (fileCard) doFile(fileCard, { kind: 'long' }); };
-  $('btnFileRoms').onclick = () => openRoms();
+  // Add ROMs…: the ROM sockets at the first one missing (the machine's BASIC, else the disk ROM)
+  $('btnFileRoms').onclick = () => { const a = session.arrivedFromLink, st = a && a.file ? a.file.state : null; openRoms(st === 'needs-dos' ? { to: 'disk' } : undefined); };
   // ROMs added while a program file waits for them: it opens now
   session.on((ev) => {
     if (fileOpening || !fileWaiting) return;
     const w = fileWaiting.card;
-    const ready = () => (fileWaiting.dos ? session.drives.dosChoices().some((c) => !c.builtin && c.ready) : session.machineRoms(w.machine).bootable);
+    // (both missing: either one added opens it again, and the card then names what is still missing)
+    const dosReady = () => session.fileShares.diskRomReady(), basicReady = () => session.machineRoms(w.machine).bootable;
+    const ready = () => (fileWaiting.state === 'needs-dos' ? dosReady() : fileWaiting.state === 'needs-both' ? dosReady() || basicReady() : basicReady());
     if (ev === 'roms' && ready()) doFile(w, { kind: 'long' });
     // another model (the person switched away): it no longer waits there
     else if (ev === 'machine' && session.shownMachine.id !== w.machine) fileWaiting = null;

@@ -49,14 +49,18 @@ export const FILE_TEXT = Object.freeze({
   program: (name, at) => `Someone sent you ${name} (a program). It's loaded at $${hex4(at)}: type EXEC.`,
   needsRoms: (machine) => `This program runs on Microsoft BASIC, so it needs the ${machine} ROMs.`,
   // a disk that waits for DIR on a machine with no disk ROM here: the same pattern, the disk ROM named
-  needsDos: (dos) => `This disk runs on ${dos}, so it needs the ${dos} ROM.`,
+  // dos: the DOS a disk runs on ("DragonDOS", "Disk BASIC (RS-DOS)"); rom: its ROM's name ("DragonDOS", "Disk BASIC")
+  needsDos: (dos, rom) => `This disk runs on ${dos}, so it needs the ${rom} ROM.`,
+  // the machine's BASIC ROMs and the disk ROM both missing: the card names both, never half of what is missing
+  needsBoth: (dos, machine, rom) => `This disk runs on ${dos}, so it needs the ${machine} ROMs and the ${rom} ROM.`,
   addRoms: 'Add ROMs…',
   real: (family) => (family === 'coco' ? 'Got a real CoCo?' : 'Got a real Dragon?'),
 });
 // the card's text for an arrival's `file` (arrivedFromLink.file)
 export function fileArrivalText(f) {
   if (f.state === 'needs-roms') return FILE_TEXT.needsRoms(f.machineName);
-  if (f.state === 'needs-dos') return FILE_TEXT.needsDos(f.dos);
+  if (f.state === 'needs-dos') return FILE_TEXT.needsDos(f.dos, f.dosRom);
+  if (f.state === 'needs-both') return FILE_TEXT.needsBoth(f.dos, f.machineName, f.dosRom);
   if (f.state === 'running') return FILE_TEXT.running(f.name, f.kind);
   if (f.kind === 'tape') return FILE_TEXT.tape(f.name);
   if (f.kind === 'disk') return FILE_TEXT.disk(f.name, f.family);
@@ -169,7 +173,8 @@ export class FileShares {
   // on the sender's BASIC (the built-in firmware, or this browser's ROMs for 'microsoft'), the file loaded from the
   // link's bytes and started as the link says. -> arrivedFromLink's `file`: { name, type, kind, family, machineName,
   // state: 'running' | 'waiting' (in the deck, the first drive or memory, typed for) | 'needs-roms', at (a waiting binary's
-  // load address) | 'needs-dos' (a disk to DIR, on a machine with no disk ROM here: dos names it). Without the ROMs it
+  // load address) | 'needs-dos' (a disk to DIR, on a machine with no disk ROM here: dos and dosRom name it) | 'needs-both'
+  // (that, and the machine's BASIC ROMs missing too). Without the ROMs it
   // waits, running without them, until they are added (call it again). A link for the built-in firmware always starts
   // (it has no BASIC to type into), whatever its autorun says: a hand-made link may say false.
   async open(link0, link = { kind: 'long' }) {
@@ -187,7 +192,11 @@ export class FileShares {
       s.emit('arrival');
       return info;
     };
-    if (card.basic === 'microsoft' && !roms) { info.state = 'needs-roms'; return arrived(); }
+    // the disk ROM a disk to DIR needs, when none is stored for this machine (a disk that starts runs its program
+    // read off the disk, and needs none)
+    const dosMissing = kind === 'disk' && card.basic === 'microsoft' && !(card.autorun && diskProgram(card.bytes, card.name, info.family)) && !this.diskRomReady();
+    if (dosMissing) Object.assign(info, this.dosNames());
+    if (card.basic === 'microsoft' && !roms) { info.state = dosMissing ? 'needs-both' : 'needs-roms'; return arrived(); }
     if (m.hasRom) {
       m.ensureBooted();
       for (let i = 0; i < 5 * m.fps && s._bootStatusOf(m).state !== 'ok' && m.runFrame(); i++);
@@ -198,11 +207,7 @@ export class FileShares {
         await this.openDisk(card, bytes, info, m);
         // waiting for DIR on Microsoft BASIC with no disk ROM here (the bare controller went in): it says which ROM
         const st = s.drives.status();
-        if (info.state === 'waiting' && card.basic === 'microsoft' && st.dos && st.dos.bare) {
-          const c = s.drives.bareChoice();
-          info.state = 'needs-dos';
-          info.dos = (c ? c.name : 'a disk ROM').replace(/ cartridge$/, '');
-        }
+        if (info.state === 'waiting' && card.basic === 'microsoft' && st.dos && st.dos.bare) Object.assign(info, { state: 'needs-dos' }, this.dosNames());
       }
       else if (kind === 'cartridge' || card.autorun) { this.loadAs(card, bytes); info.state = 'running'; }
       else if (kind === 'tape') s.insertTape(card.name, bytes);
@@ -226,6 +231,15 @@ export class FileShares {
     const s = this.s, fast = s.fastCas;
     if (card.basic === 'builtin') s.fastCas = true;
     try { s.load(card.name, bytes, { remember: false }); } finally { s.fastCas = fast; }
+  }
+  // is a disk ROM stored for the machine on screen (or its disk controller built in)?
+  diskRomReady() { return this.s.drives.dosChoices().some((c) => c.ready); }
+  // the DOS the machine's disks run on, and its ROM's name: { dos: 'DragonDOS' | 'Disk BASIC (RS-DOS)', dosRom:
+  // 'DragonDOS' | 'Disk BASIC' } (the disk cartridge's name, js/roms.js, without " cartridge" and, for the ROM, the
+  // DOS's own name in brackets)
+  dosNames() {
+    const c = this.s.drives.bareChoice(), dos = (c ? c.name : 'a disk ROM').replace(/ cartridge$/, '');
+    return { dos, dosRom: dos.replace(/ \([^)]*\)$/, '') };
   }
   // a disk: into the first drive (drive 1 to DragonDOS, drive 0 to RS-DOS), and, when it is to start, its program
   // (diskProgram) loaded and run
