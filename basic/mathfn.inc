@@ -217,7 +217,7 @@ FLOG    TST     <FACSGN
 
 * EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
 * EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
-FEXP    LDX     #EXPMAX         ; (no wait: EXP(2) takes 189 fields for 120 passes, the original's 177 [BB bb14b
+FEXP    LDX     #EXPMAX         ; (no wait: EXP(2) takes 187 fields for 120 passes, the original's 177 [BB bb14b
 *                                time-math])
         JSR     FCMPM
         LBMI    OVERR           ; above 127 ln 2: ?OV ERROR

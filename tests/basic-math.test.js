@@ -2,8 +2,8 @@
 //
 // The clean-room BASIC's numeric functions (basic/mathfn.inc) against the exact values: each routine is called on
 // the Dragon 64's CPU (as in tests/basic-fp.test.js) with a packed argument, and the packed result is compared
-// with JavaScript's Math on that same argument's exact value. Our approximations are our own (Taylor series after
-// a reduction, LOG and EXP's in base 2 and SIN's in turns as the original's), so the oracle is the mathematical value, not another
+// with JavaScript's Math on that same argument's exact value. Our approximations are our own (series after
+// a reduction, their coefficients fitted, LOG and EXP's in base 2 and SIN's in turns as the original's), so the oracle is the mathematical value, not another
 // BASIC; the tolerances say how close they come, as a multiple of the 5-byte format's unit in the last place (2^-31 relative), and are the
 // project's accuracy claim for these functions. Also: exact results where the format can hold them (SQR of
 // squares, whole powers, INT and FIX), the error cases (?FC ERROR, ?OV ERROR, ?/0 ERROR), and the constants of

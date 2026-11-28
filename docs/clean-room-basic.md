@@ -1021,7 +1021,8 @@ All answered by the project owner and kept here with the decision, except where 
    the steps of 10, the other records below 1 need all of them. Probe: the printed value of chosen bytes with
    exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. (b) `LOG`'s
    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
-   original's. All 29 distinct LOG arguments and all 33 powers now match the BB bytes. (c) `COS(0)`, `SIN(pi/2)`, `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
+   original's. All 29 distinct LOG arguments and all 33 powers now match the BB bytes. (c) `COS(0)`, `SIN(pi/2)`,
+   `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
    `?/0 ERROR`), as bytes. (d) Octal: `&O9`, `&O18` and `VAL("&O19")` (ours takes 9 as a digit and adds: 17, 16, 17;
    the record has only `&O8`, 8).
 13. **The cold start's length. Decided** (2026-11-27): exempt from "never faster". Ours reaches its first
@@ -1041,7 +1042,11 @@ All answered by the project owner and kept here with the decision, except where 
    now has none (its own work is already 187 fields), and `LOG` waits 512 cycles (`LDX #64` into `CW0`, at the call
    of its series; 170 fields without it). The 20 bytes go back below `$A000` as `FZERO` and `POS`, moved there so
    that the code below the published call table still ends at `$A000`: the two patches and this sizing together
-   cost 0 bytes over the second size pass (16,266, 92 free).
+   cost 0 bytes over the second size pass (16,266, 92 free). Open: only one argument a function is timed. Ours
+   per call, by our own count: `LOG(.625)` 22,089 cycles, `LOG(2)` 21,475, `LOG(1.0001)` (through `LOGONE`) 21,940,
+   `EXP(0)` 5,231, `EXP(2)` 24,191; `LOG(.625)` is the original's to the field over the empty loop (155 against 155),
+   so if the original's `LOG` costs the same at every argument, ours' `LOG(2)` is about 4 fields faster in 120
+   passes. A probe of `LOG(2)`, `LOG(1.5)`, `EXP(0)` and `EXP(-50)` as time-math does would settle it.
 
 ## 11. Provenance log
 
@@ -1061,7 +1066,7 @@ Every behaviour fact the ROM relies on, with its source. A fact without a source
 | 10 | Keyword list (statements and functions) | [UM]; token values from the probe [BB] |
 | 11 | SHIFT-0 toggles lower case, shown as inverse; SHIFT-@ pauses; BREAK stops; CLEAR clears the screen; left arrow erases | [UM] |
 | 12 | Number printing: leading space or `-`, trailing space, nine digits, E notation | [UM]; the exact boundaries from [BB] |
-| 14 | The numeric functions: series after a reduction (turns for `SIN`, `COS` and `TAN`, row 59; base 2 for `LOG` and `EXP`: `LOG` is (ln m / ln 2 + e) ln 2, `EXP` 2^n e^((t - n) ln 2) for t = x / ln 2 rounded, n = `INT(t)`, which gives the real's `SQR(1E10)`, `SQR(144)`, `SQR(65536)` and `EXP(11.5129255)` bit for bit); the constants (pi, ln 2, sqrt 3 to 36 digits, 1/k!) | [OWN], `tools/basic-consts.js`; the base 2 from [BB] bb2, `fn-sqr-bits`; measured against the exact values (`tests/basic-math.test.js`: within 2 units in the last place, `EXP` within 3 + abs(x) (the rounding of t, as the real's), `^` within 64) |
+| 14 | The numeric functions: series after a reduction (turns for `SIN`, `COS` and `TAN`, row 59; base 2 for `LOG` and `EXP`: `LOG` is (ln m / ln 2 + e) ln 2, `EXP` 2^n 2^(t - n) for t = x / ln 2 rounded, n = `INT(t)`, 2^f by a polynomial of our own fit (`EXP2TAB`, fitted so that `EXP(2)`, `SQR(3)`, `SQR(1E30)`, `SQR(1E8)` and the 33 bb13c powers come out as the original's), which gives the real's `SQR(1E10)`, `SQR(144)`, `SQR(65536)` and `EXP(11.5129255)` bit for bit; `LOG`'s series likewise fitted to bb10 `fn-last-bit` and bb13c `fn-log-pow`); the constants (pi, ln 2, sqrt 3 to 36 digits) | [OWN], `tools/basic-consts.js`; the base 2 from [BB] bb2, `fn-sqr-bits`; the coefficients' fit from [BB] bb10 `fn-last-bit`, bb13c `fn-log-pow`; measured against the exact values (`tests/basic-math.test.js`: within 2 units in the last place, `EXP` within 3 + abs(x) (the rounding of t, as the real's), `^` within 64) |
 | 15 | `RND`: the seed (`$0116-$0119`, high byte first; `$4FC75259` at a cold start) becomes seed x `$40E64DAB` + `$05B0658B` mod 2^32; `RND(0)` is it / 2^32 with the product's bits 40-47 below it, normalised and rounded; `RND(n)`, n above 0, one step then `INT(x INT(n) + 1)`, each step rounded; `RND(-n)` seeds from the argument's mantissa bytes, then as `RND(0)`; an exponent byte of 0 is 0 whatever its sign | [BB] bb8 `rnd-seq`: inferred by fitting its 434 values and bytes and the seed bytes it saw change (open question 5); bb9 `rnd-args`, `rnd-neg` (2026-11-27): the argument made whole, the order and the roundings fitted to its 171 values and bytes, the zero forms; `tests/basic-rnd.test.js` |
 | 13 | The floating-point algorithms (rounding, guard bits, division, scaling by powers of ten). Printing scales a number into [1E8, 1E9) by steps of 1E9 below 1, then by single steps of 10, each rounded, and from 1E9 up by single quotients by 10 only (row 57): the real prints its `SQR(1E10)`, 1E5 - 6 x 2^-15, as `99999.9999`, which four rounded steps give (one product by 1E4 gives `99999.9998`); a number printed and read back (one rounded step of ten a place, row 56) can then print up to two units away in the ninth digit | [OWN], [MBF]; the steps from [BB] bb1, `fn-math` and bb2, `fn-sqr-bits`; tested bit for bit against `tests/basic/fpmodel.js` (`tests/basic-fp.test.js`) |
 | 16 | The cassette statements and their syntax: `CSAVE "name"[,A]`, `CLOAD ["name"]`, `CSAVEM "name",start,end,exec`, `CLOADM ["name"[,offset]]`, `SKIPF ["name"]`, `MOTOR ON` / `OFF`; `?IO ERROR` for a tape that will not read | [UM] |

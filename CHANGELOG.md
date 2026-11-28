@@ -181,9 +181,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
   number of 1E9 or more in a fixed field as `%` and the number as `PRINT` has it (`"##.##";1E20` is `% 1E+20`), and
   an E field with a sign of its own whose rounding carries out prints after a `%` (`"+.##^^^^";999999999` is
   `%+1.00E+09`). A number below the smallest is stored with the mantissa the original leaves (2.9E-39 as
-  0,124,160,41,60, 1E-39 as 0,32,0,0,0). Still different: `LOG` near 1 and of a few other values, so `SQR` of
-  some and whole powers (2^66), and the printing of one number with exponent byte 1
-  (`tests/basic-bb10-num-trig.test.js`). The ROM is 6 bytes smaller (15,903).
+  0,124,160,41,60, 1E-39 as 0,32,0,0,0). Still different: the printing of one number with exponent byte 1
+  (`tests/basic-bb10-num-trig.test.js`; `LOG`, `SQR` and the powers match now, below). The ROM is 6 bytes smaller (15,903).
   From the bb10 records (`tests/basic-bb10.test.js`): a block written after the motor starts now has the original's
   shape, a leader of 256 `$55`, a pause while the checksum is worked out, then the block's own `$55` and `$3C`, so the
   tape decoder reads the same leader counts as from the original's tapes (1, 2 or 258: the pause splits the leader
@@ -276,8 +275,9 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
 - Dragon 64 BASIC evaluates the fractional power of two directly in EXP. The recorded
   bytes for EXP(2), SQR(3), SQR(1E30) and all 33 bb13c powers now match, as does
   the printed difference between SQR(1E8) and 10000. LOG also matches every byte of the
-  29 distinct arguments in bb10 and bb13c, including the cancellation near 1. EXP, LOG, SQR and ^ are no faster
-  than the original's and at most 8% slower (bb14b time-math): EXP needs no wait, LOG waits 512 cycles.
+  29 distinct arguments in bb10 and bb13c, including the cancellation near 1. At the arguments bb14b time-math
+  times (EXP(2), LOG(.625), SQR(3), 3^.5, 2^10), EXP, LOG, SQR and ^ are no faster than the original's and at most
+  8% slower: EXP needs no wait, LOG waits 512 cycles. 0 bytes (16,266; 92 bytes free).
 
 - **For contributors: the long BASIC test suites are split by case group.** basic-cassette, basic-ram, basic-drawing,
   basic-bb10, basic-timing, basic-bb10-num, basic-sound, basic-cursor, basic-lang and basic-gfx (38 to 128 s alone)
