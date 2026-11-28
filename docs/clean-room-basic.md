@@ -1065,6 +1065,12 @@ All answered by the project owner and kept here with the decision, except where 
    `EXP(0)` 5,231, `EXP(2)` 24,191; `LOG(.625)` is the original's to the field over the empty loop (155 against 155),
    so if the original's `LOG` costs the same at every argument, ours' `LOG(2)` is about 4 fields faster in 120
    passes. A probe of `LOG(2)`, `LOG(1.5)`, `EXP(0)` and `EXP(-50)` as time-math does would settle it.
+15. **RENUM's two faults. Open** (ours, on 1bb1676 and since; the original's behaviour from bb15 `renum-errors` and
+   `renum-wrap` where it shows it): (a) an `?OM ERROR` while the references grow leaves the program half
+   renumbered: the references already rewritten point at the new numbers, the lines keep their old ones (a line of
+   30 references to line 2 after `CLEAR 24850`, `RENUM 10000,0,1`: `tests/basic-renum.test.js` checks only that the
+   error comes); the room for the growth is to be checked before any reference is rewritten. (b) `RNLEN`, the old
+   reference's length, is used as a signed byte, so a reference of more than 127 digits hangs `RENUM`.
 
 ## 11. Provenance log
 

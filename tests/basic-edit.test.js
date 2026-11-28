@@ -10,9 +10,9 @@
 // out and SHIFT and the up arrow go back to the commands; EDIT 10X is ?SN ERROR; a line of 32 characters leaves an
 // empty line under its first copy; EDIT of a missing line and EDIT with no number are ?UL ERROR; EDIT in a program
 // shows both copies and comes back with no OK. Mutants of each rule must not be identical. Then our own rules [OWN]:
-// S moves the cursor on to the n-th c after the cursor, control keys in C and insertion do nothing, EDIT after
-// output mid-row, LEFT at the text's start, C at the line's end, insertion stops when the line is full, and LIST is
-// as before once EDIT has spelt a line out.
+// S moves the cursor on to the n-th c after the cursor, control keys in C and insertion do nothing, : is no digit of a
+// count, EDIT after output mid-row, LEFT at the text's start, C at the line's end, insertion stops when the line is
+// full, and LIST is as before once EDIT has spelt a line out.
 const fs = require('fs'), path = require('path');
 const { runCase } = require('./basic/harness.js');
 const { buildBasic } = require('../tools/build-basic.js');
@@ -108,6 +108,10 @@ const ownCases = [
     '#timeout 20\n10 A$="7":PRINT LEN(A$)\n#nowait\nEDIT 10\n#type 4 I\n#keys RIGHT\n#type Z\\n\nRUN\n',
     (t) => t.includes('RUN| 2|OK'),
     ['        CMPA    #\' \'\n        BLO     EDINS', '        CMPA    #\' \'\n        BRN     EDINS']],
+  [': is no digit of a count: 2, :, D deletes one character',
+    '#timeout 20\n10 PRINT "ABC"\n#nowait\nEDIT 10\n#type 2:D\\n\nLIST\n',
+    (t) => t.includes('LIST|10 RINT "ABC"|OK'),
+    ['        CMPA    #9\n', '        CMPA    #10\n']],
   ['C at the line\'s end changes nothing',
     '#timeout 20\n10 PRINT 7\n#nowait\nEDIT 10\n#type 99 3CZZZ\\n\nLIST\nPRINT 1\n',
     (t) => t.includes('LIST|10 PRINT 7|OK|PRINT 1| 1|OK'),
