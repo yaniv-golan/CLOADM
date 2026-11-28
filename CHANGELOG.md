@@ -15,7 +15,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,
   which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
   gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
-  ROMs), the file loaded and running (or in the deck, drive 1 or memory, waiting for CLOADM, DIR or EXEC), **Start from
+  ROMs), the file loaded and running (or in the deck, the first drive or memory, waiting for CLOADM, DIR or EXEC), **Start from
   the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
   link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is a new long-link kind (byte 0 = 5, its
   header `{ format: 'cloadm-file', version: 1, … }`; `basic: 'cloadm'` is reserved for CLOADM's own BASIC, and read as

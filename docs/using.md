@@ -643,7 +643,7 @@ file itself instead." The link opens on your machine and your BASIC: the built-i
 ROMs, the recipient's own ROMs ("This program runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs."
 **Add ROMs…**, and the card stays until they are added). Whoever opens it gets a fresh machine with the file loaded:
 "Someone sent you &lt;NAME&gt; (a tape). It's running." or, if you turned the switch off, "It's in the deck: type
-CLOADM.", "It's in drive 1: type DIR." or "It's loaded at $XXXX: type EXEC.". **Start from the beginning** loads the
+CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC.". **Start from the beginning** loads the
 file again from the link on a fresh machine. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
 the link: **.CAS** and **.WAV** for a tape, **.VDK** and **.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS)
 or **.DSK** (RS-DOS) for a program, **.ROM** for a cartridge. The link's format: [Share

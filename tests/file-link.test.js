@@ -298,8 +298,12 @@ const container = async (json, file) => {
     s.runFrames(5);
     check('a binary that starts: it ran; "(a program). It\'s running."', info.state === 'running' && screenAll(s, 0x41) && Emu.fileArrivalText(info) === 'Someone sent you fill.bin (a program). It\'s running.');
     ({ s, info } = await open(Object.assign({}, base, { name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })));
-    check('a disk that does not start: in drive 1 (the first drive); "It\'s in drive 1: type DIR."', info.state === 'waiting' && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk')
+    check('a Dragon disk that does not start: in the first drive; "It\'s in drive 1: type DIR." (DragonDOS numbers it 1)', info.state === 'waiting' && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk')
       && Emu.fileArrivalText(info) === 'Someone sent you fill.vdk (a disk). It\'s in drive 1: type DIR.');
+    // the same on a CoCo: RS-DOS counts its first drive as 0
+    ({ s, info } = await open({ machine: 'coco', config: {}, basic: 'builtin', name: 'fill.dsk', type: 'dsk', autorun: false, bytes: dsk }));
+    check('a CoCo disk that does not start: in the first drive; "It\'s in drive 0: type DIR." (RS-DOS numbers it 0)', info.state === 'waiting' && s.shownMachine.id === 'coco'
+      && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.dsk') && Emu.fileArrivalText(info) === 'Someone sent you fill.dsk (a disk). It\'s in drive 0: type DIR.', Emu.fileArrivalText(info));
     ({ s, info } = await open(Object.assign({}, base, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: vdk })));
     s.runFrames(5);
     check('a disk that starts: its program read off the disk and run', info.state === 'running' && screenAll(s, 0x41) && Emu.fileArrivalText(info) === 'Someone sent you fill.vdk (a disk). It\'s running.');

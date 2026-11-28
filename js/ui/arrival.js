@@ -30,7 +30,7 @@
  * A program file (js/file-share.js: a #z= whose payload is the program file link, byte 0 = 5; never a short link) opens
  * a fresh machine of the sender's model on the sender's BASIC and loads the file from the link's bytes:
  *   "Someone sent you <NAME> (a tape). It's running." (or, not started: "It's in the deck: type CLOADM.", "It's in
- *    drive 1: type DIR.", "It's loaded at $XXXX: type EXEC.")
+ *    drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC.")
  * with [Start from the beginning] (the file opened again from the link's bytes on a fresh machine) and "Got a real
  * Dragon?" (CoCo) with the files for a real machine, made here: .CAS .WAV for a tape, .VDK .DSK for a disk, .CAS .WAV
  * and .VDK (Dragon) or .DSK (CoCo) for a binary, .ROM for a cartridge. One that runs on Microsoft BASIC without the

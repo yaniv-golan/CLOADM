@@ -44,7 +44,8 @@ export const FILE_TEXT = Object.freeze({
   tooBig: (n) => `This file makes a link of ${n} characters, too long for most posts. Share the file itself instead.`,
   running: (name, kind) => `Someone sent you ${name} (${A_KIND[kind]}). It's running.`,
   tape: (name) => `Someone sent you ${name} (a tape). It's in the deck: type CLOADM.`,
-  disk: (name) => `Someone sent you ${name} (a disk). It's in drive 1: type DIR.`,
+  // the first drive, by its DOS's number: DragonDOS counts drives from 1, RS-DOS (the CoCos) from 0
+  disk: (name, family) => `Someone sent you ${name} (a disk). It's in drive ${family === 'coco' ? 0 : 1}: type DIR.`,
   program: (name, at) => `Someone sent you ${name} (a program). It's loaded at $${hex4(at)}: type EXEC.`,
   needsRoms: (machine) => `This program runs on Microsoft BASIC, so it needs the ${machine} ROMs.`,
   addRoms: 'Add ROMs…',
@@ -55,7 +56,7 @@ export function fileArrivalText(f) {
   if (f.state === 'needs-roms') return FILE_TEXT.needsRoms(f.machineName);
   if (f.state === 'running') return FILE_TEXT.running(f.name, f.kind);
   if (f.kind === 'tape') return FILE_TEXT.tape(f.name);
-  if (f.kind === 'disk') return FILE_TEXT.disk(f.name);
+  if (f.kind === 'disk') return FILE_TEXT.disk(f.name, f.family);
   return FILE_TEXT.program(f.name, f.at);
 }
 
@@ -144,7 +145,7 @@ export class FileShares {
   // A program file arrives (or starts again: Start from the beginning): a fresh machine of the sender's model and options,
   // on the sender's BASIC (the built-in firmware, or this browser's ROMs for 'microsoft'), the file loaded from the
   // link's bytes and started as the link says. -> arrivedFromLink's `file`: { name, type, kind, family, machineName,
-  // state: 'running' | 'waiting' (in the deck, the drive or memory, typed for) | 'needs-roms', at (a waiting binary's
+  // state: 'running' | 'waiting' (in the deck, the first drive or memory, typed for) | 'needs-roms', at (a waiting binary's
   // load address) }. Without the ROMs it waits, running without them, until they are added (call it again).
   async open(card, link = { kind: 'long' }) {
     this.checked(card);
@@ -191,7 +192,7 @@ export class FileShares {
     if (card.basic === 'builtin') s.fastCas = true;
     try { s.load(card.name, bytes, { remember: false }); } finally { s.fastCas = fast; }
   }
-  // a disk: into drive 1 (the first drive), and, when it is to start, the first machine-code file on it loaded and
+  // a disk: into the first drive (drive 1 to DragonDOS, drive 0 to RS-DOS), and, when it is to start, the first machine-code file on it loaded and
   // run (read off the disk here, as its DOS would load it: no DOS ROM is needed)
   async openDisk(card, bytes, info, m) {
     await this.s.drives.importImage(card.name, bytes, 0, { note: false });

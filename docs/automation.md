@@ -1101,7 +1101,7 @@ machine runs on its ROMs, else `'builtin'`; a cartridge always starts); `fileSha
 chars, tooBig }`, with no `url` over the cap. `fileShares.open(card, link)` switches to a fresh machine of the card's
 model and options, on its BASIC, and loads the file from the link's bytes: `arrivedFromLink.file` is `{ name, type,
 kind, family, machineName, state, at }`, `state` `'running'`, `'waiting'` (a tape in the deck, a disk in the first
-drive, a binary in memory at `at` with BASIC's EXEC address set) or `'needs-roms'` (call it again once they are added).
+drive (drive 1 to DragonDOS, 0 to RS-DOS), a binary in memory at `at` with BASIC's EXEC address set) or `'needs-roms'` (call it again once they are added).
 `fileShares.downloads(card)` and `fileShares.download(card, ext)` make the files for a real machine from the link's bytes
 (`js/media/dos.js` writes the DragonDOS and RS-DOS disks): `.CAS` and `.WAV` for a tape, `.VDK` and `.DSK` for a disk,
 `.CAS`, `.WAV` and `.VDK` (Dragon) or `.DSK` (CoCo) for a binary, `.ROM` for a cartridge.
