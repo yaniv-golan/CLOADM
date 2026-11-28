@@ -40,6 +40,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
+#### Fixed
+
+- **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
+  volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to
+  half a hundredth of the range at the intermediate levels). The envelope now follows MAME 0.264's `m_env_table`,
+  measured against MAME's own recording of a Dragon Alpha playing an envelope. (`js/chips/ay8910.js`)
+
 ### 0.4.2
 
 #### Added

@@ -473,7 +473,12 @@ section 11b checks the manual's table, the latch, and the write-1/leave-on-0 rul
 firmware (`alpha/sound.asm`: a tone, two tones at other volumes, noise, a triangle and an attack-hold envelope, and
 the DAC alone) with `-wavwrite` at 48 kHz; we render our machine's sound levels at the same rate and in MAME's scale.
 Per segment: the pitch within 1% (all are equal), the RMS within 3% (5% for noise; the worst is 1.47%), the
-attack-hold envelope's shape within 3% of its range (0.52%). Not sample by sample: MAME resamples the AY's 125 kHz
+attack-hold envelope's shape within 1% of its range (0.41%). The AY's envelope uses MAME's `m_env_table` and its fixed
+volumes its `m_vol_table` (`ay8910.cpp:1237-1238`; the two differ by up to 0.0046 of the range at the intermediate
+levels). This segment does not separate the two tables - MAME's recording drifts more than that, so the old table
+passed here too - so the table itself is held by `tests/ay8910.test.js` against MAME 0.264's own `-wavwrite` of the
+envelope levels (`tests/fixtures/ay8910/dgnalpha-envelope-levels.json`): the measured levels fit `m_env_table`
+(0.0033 of the range) twice as well as `m_vol_table` (0.0072). Not sample by sample: MAME resamples the AY's 125 kHz
 stream through its own filter and starts its sample clock elsewhere. The DC level is not compared: MAME's mix
 carries constant offsets (its DAC and single-bit sound at -1 when silent) and our audio output removes DC.
 
