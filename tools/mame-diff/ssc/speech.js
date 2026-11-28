@@ -19,6 +19,8 @@ const { runMame } = require('../lib/mame.js');
 const { speechImage, speakPic, speakHost, cases } = require('./gen-speak.js');
 
 const SECONDS = 4;
+// the models this SP0256 timing comparison has been run on (CoCo 1/2, CoCo 2B, CoCo 3 and Dragon 64); the page
+// offers the Pak on more (the `ssc` option in js/machines/profiles.js), and this comparison covers these four.
 const PROFILES = ['coco', 'coco2b', 'coco3', 'dragon64'];
 
 function machineRoms(profile) {

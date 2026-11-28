@@ -40,9 +40,11 @@ const opts = (...parts) => Object.assign({}, ...parts);
 // the Becker port for DriveWire at $FF41-$FF42 (MAME's "Becker Port" setting on its CoCo drivers)
 const becker = { becker: { values: [false, true], default: false } };
 // The Speech/Sound Pak in the cartridge port (MAME's `-ext ssc`). Only the models this project has run
-// the Pak's lockstep on offer it: CoCo 1/2 (`coco`), CoCo 2B (`coco2b`) and CoCo 3 (`coco3`), and the Dragon 64
-// (`dragon64`, whose MAME driver lists the `ssc` slot too), each compared with MAME 0.264 to HALT
-// (`tools/mame-diff/run.js <profile> --ssc`). A model without this option refuses `ssc` at resolveConfig with the
+// the Pak's lockstep on offer it: CoCo 1/2 (`coco`), CoCo 2B (`coco2b`) and CoCo 3 (`coco3`), the Dragon 64
+// (`dragon64`, whose MAME driver lists the `ssc` slot too), the CoCo clones (Dynacom MX-1600 `mx1600`, LZ
+// Color64 `lzcolor64`, Codimex CD-6809 `cd6809`, Prológica CP-400 `cp400`) and the PAL CoCo 3 (`coco3p`),
+// each compared with MAME 0.264 to HALT (`tools/mame-diff/run.js <profile> --ssc`; MAME lists the `ssc`
+// slot on every one of their ext slots). A model without this option refuses `ssc` at resolveConfig with the
 // usual unknown-option message, and the page does not offer the board. 'music' inserts the Pak: its AY-8913, and its
 // SP0256's speech when the user's allophone ROM is loaded (the value's name predates the speech).
 const ssc = { ssc: { values: ['none', 'music'], default: 'none' } };
@@ -128,17 +130,17 @@ const P = registry({
     roms: cocoRoms({ files: ['bas13.rom'], crcs: ['D8F4D15E'], aliases: ['bas14.rom'] }, { files: ['extbas11.rom'], crcs: ['A82A6254'] }),
   },
   mx1600: {
-    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker),
+    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker, ssc),
     name: 'Dynacom MX-1600', clone: true, family: 'sam', lineage: 'coco', keyboard: 'coco', video: 'ntsc', ca1Low: true, multiPak: true, mame: 'mx1600',
     roms: cocoRoms({ files: ['mx1600bas.rom'], crcs: ['D918156E'] }, { files: ['mx1600extbas.rom'], crcs: ['322A3D58'] }),
   },
   lzcolor64: {
-    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker),
+    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker, ssc),
     name: 'LZ Color64', clone: true, family: 'sam', lineage: 'coco', keyboard: 'coco', video: 'ntsc', ca1Low: true, multiPak: true, mame: 'lzcolor64',
     roms: cocoRoms({ files: ['color_basic.ci24'], crcs: ['B0717D71'] }, { files: ['extendido.ci23'], crcs: ['D1B1560D'] }),
   },
   cd6809: {
-    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker),
+    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker, ssc),
     name: 'Codimex CD-6809', clone: true, family: 'sam', lineage: 'coco', keyboard: 'coco', video: 'ntsc', ca1Low: true, multiPak: true, mame: 'cd6809',
     roms: cocoRoms({ files: ['cd6809bas84.rom', 'cd6809bas83.rom'], crcs: ['8A9971DA', 'F8E64142'] },
       { files: ['cd6809extbas84.rom', 'cd6809extbas83.rom'], crcs: ['8DC853E2', 'E5D5AA15'] }),
@@ -148,7 +150,7 @@ const P = registry({
   // one 16K BASIC ROM, and the CoCo keyboard (only the sibling cp400c2 has a different matrix).
   // The name keeps its accent; the stub console folds it for the 32x16 screen (js/machines/stub.js).
   cp400: {
-    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker),
+    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker, ssc),
     name: 'Prológica CP-400', family: 'sam', lineage: 'coco', keyboard: 'coco', video: 'ntsc', ca1Low: true, mame: 'cp400',
     roms: [slot('basic', 'CP 400 BASIC', 0x4000, 0x8000, ['cp400bas.rom'], [], { required: true })],
   },
@@ -160,7 +162,7 @@ const P = registry({
     roms: [slot('basic', 'Super Extended Color BASIC', 0x8000, 0x8000, ['coco3.rom'], ['B4C88D6C'], { required: true })],
   },
   coco3p: {
-    options: opts(cpu('6809'), ram([128, 512]), hires(), becker),
+    options: opts(cpu('6809'), ram([128, 512]), hires(), becker, ssc),
     name: 'CoCo 3 (PAL)', family: 'coco3', lineage: 'coco', keyboard: 'coco', video: 'pal', mame: 'coco3p',
     roms: [slot('basic', 'Super Extended Color BASIC', 0x8000, 0x8000, ['coco3p.rom'], ['FF050D80'], { required: true })],
   },
