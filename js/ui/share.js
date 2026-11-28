@@ -57,7 +57,7 @@
  */
 import { profiles } from '../machines/profiles.js';
 import { buildUrl } from '../config.js';
-import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS } from '../share-text.js';
+import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText } from '../share-text.js';
 import { gifFromFrames } from '../media/gif.js';
 import { CanvasPresenter } from '../video/canvas.js';
 import { textScreenFrame } from '../chips/mc6847.js';
@@ -474,6 +474,9 @@ export function setupShare(page, { linkStore }) {
     const mixed = fallbackWhy === SHORT_ROM_TEXT.mixed;
     if (romMoment && mixed) $('primaryNote').textContent = SHORT_ROM_TEXT.mixed;
     else if (romMoment && mode === 'short' && !fallbackWhy) $('primaryNote').textContent = shortRomNote(captured.machine, short && short.checked ? short.needs : captured.file.needs, session.cartridgeName(), !!(short && short.checked)) || '';
+    // the need said once: while the note names it, the ROM line (which says it too) gives way; it stays where no note
+    // names the need (the long link, its fallbacks)
+    if (romMoment && /^Short link\. /.test($('primaryNote').textContent)) $('shareRom').hidden = true;
     $('primaryWhy').textContent = captured && captured.wyrmfire ? ''
       : mixed ? ''
       : sourceMode ? (captured.source && captured.source.refusal) || fallbackWhy || (why === 'offline' ? OFFLINE_LONG : why || '')
@@ -671,7 +674,7 @@ export function setupShare(page, { linkStore }) {
       for (const r of view.querySelectorAll('input[name="clipLength"]')) r.disabled = false;
       // a clip of the Freedoom level says so in its name and here; the person's own WAD's clip is never made (the
       // button is off), so the own case cannot reach this line
-      page.status(`Saved ${name}: ${secs} second${secs === 1 ? '' : 's'} of the screen, ${(blob.size / 1048576).toFixed(1)} MB.${captured && captured.wyrmfire === 'freedoom' ? ` ${WYRM_TEXT.level}.` : ''}`);
+      page.status(`Saved ${name}: ${secs} second${secs === 1 ? '' : 's'} of the screen, ${fileSizeText(blob.size)}.${captured && captured.wyrmfire === 'freedoom' ? ` ${WYRM_TEXT.level}.` : ''}`);
     };
     const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
     recording = { stop };

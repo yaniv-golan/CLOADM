@@ -62,6 +62,10 @@ export function forumText(link, name, opts = {}) {
   };
 }
 
+// a saved file's size, as the clip's status says it: 1 MB or more in MB to one decimal ("7.8 MB"), under 1 MB in whole
+// KB ("640 KB"), under 1 KB "under 1 KB" (never "0.0 MB"); 1 KB is 1024 bytes
+export const fileSizeText = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : 'under 1 KB');
+
 // "Copy as text" in program mode: the program's listing and its link, in the format chosen: plain (the listing, a blank
 // line, the link), BBCode ([code] block) or Markdown (``` block)
 export const TEXT_FORMATS = Object.freeze(['plain', 'bbcode', 'markdown']);

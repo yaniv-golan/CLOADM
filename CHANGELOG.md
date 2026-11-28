@@ -43,10 +43,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   cartridge in the Library, and takes their code out: the sealed moment holds references by CRC, never a byte of an
   image. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
   Checked in this browser: none of your ROMs are in it. Whoever opens it needs their own Dragon 64 ROMs." (or the
-  cartridge's, or both). A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
+  cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
+  picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
   every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it
-  stays off our server. The long link is never uploaded.", and nothing is sent to the server. The check can only look
-  for the images this browser holds. This changes what the short-link server stores: sealed moments taken on your own
+  stays off our server. The long link is never uploaded.", and nothing is sent to the server: a copy interleaved with
+  other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
+  this browser holds. This changes what the short-link server stores: sealed moments taken on your own
   ROMs, which hold no ROM bytes, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
   refusals. (`Session.shortLinkFile`, `Session.shareImages`, `js/media/romrefs.js`; `tests/short-link-roms.test.js`)
 
@@ -59,7 +61,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **Save clip records 6 or 30 seconds, and Stop saves what you have.** A "Clip length" choice (6 s or 30 s) sits beside
   Save clip, and this browser remembers it. While it records, the button counts down, "Recording… 24 s · Stop", and a
   tap stops it and saves what has been recorded. The status names the clip's real length and size, "Saved
-  Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB.". Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
+  Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
   says so while 30 s is chosen.
 
 ### 0.4.2

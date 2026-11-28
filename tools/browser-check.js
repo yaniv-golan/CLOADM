@@ -19072,7 +19072,10 @@ async function shareLayoutChecks(browser, base, check) {
       const line = range.getClientRects()[0];
       const copy = document.getElementById('btnShareCopy'), native = document.getElementById('btnShareNative'), pre = document.querySelector('#share > .preview');
       const short = innerWidth > innerHeight && innerHeight <= 420;
+      const note = document.getElementById('primaryNote');
       return { short, scroll0: scrollY === 0 && side.scrollTop === 0, copy: whole(copy.getBoundingClientRect()), romLine: !!line && whole(line),
+        romShown: rom.checkVisibility(), note: note.textContent, noteWhole: note.checkVisibility() && whole(note.getBoundingClientRect()),
+        needSentences: (document.getElementById('share').innerText.match(/Dragon 64 ROMs/g) || []).length,
         copyH: Math.round(copy.getBoundingClientRect().height), nativeShown: native.checkVisibility(), nativeH: Math.round(native.getBoundingClientRect().height),
         preview: Math.round(pre.getBoundingClientRect().width), previewShown: document.getElementById('sharePicture').checkVisibility() && pre.getBoundingClientRect().height > 50,
         previewTop: Math.round(pre.getBoundingClientRect().top), previewOfWidth: pre.getBoundingClientRect().width / innerWidth,
@@ -19090,8 +19093,11 @@ async function shareLayoutChecks(browser, base, check) {
         pageScrolls: document.documentElement.scrollHeight > innerHeight + 1, sideScrolls: own && getComputedStyle(side).overflowY === 'auto' };
     });
     if (shotDir) await page.screenshot({ path: path.join(shotDir, `share-${w}x${h}-${state.replace(/[^a-z]+/gi, '-')}.png`) });
-    check(`share layout (${label}): at scroll 0, Copy and the ROM line's first line are wholly on screen; no sideways scroll`,
-      first.scroll0 && first.copy && first.romLine && first.noSideways, JSON.stringify(first));
+    // (with ROMs the need is said once, by the short link's note under Copy: the ROM line gives way to it)
+    check(`share layout (${label}): at scroll 0, Copy and ${state === 'ROMs needed' ? 'the note naming what is needed (the ROM line giving way, one sentence naming the ROMs)' : 'the ROM line\'s first line'} are wholly on screen; no sideways scroll`,
+      first.scroll0 && first.copy && first.noSideways && (state === 'ROMs needed'
+        ? first.noteWhole && first.note === 'Short link. Whoever opens it needs their own Dragon 64 ROMs.' && !first.romShown && first.needSentences === 1
+        : first.romLine), JSON.stringify(first));
     check(`share layout (${label}): the preview is at least 120px wide and shown; Copy and Share… are at least 44px tall`,
       first.preview >= 120 && first.previewShown && first.copyH >= 44 && first.nativeShown && first.nativeH >= 44, JSON.stringify(first));
     const needs = state === 'ROMs needed';
@@ -19390,11 +19396,11 @@ async function shareChecks(browser, base, site, check) {
       heading: document.getElementById('forumHeading').textContent,
       group: document.querySelector('#shareForum [role="radiogroup"]').getAttribute('aria-label'),
       options: [...document.querySelectorAll('#shareForum input[name="textFormat"]')].map((r) => `${r.value}:${r.parentElement.textContent.trim()}:${r.checked}`),
-      note: document.getElementById('forumFormatNote').textContent, shown: document.getElementById('forumText').textContent }));
-    check(`share (${label}): "Copy as text" (between "More ways to share" and "Embed"): the "Text format" choice Plain text · BBCode · Markdown, Plain text chosen by default, and its note word for word`,
+      note: document.querySelector('#shareForum .col > p').textContent, formatNote: !!document.getElementById('forumFormatNote'), shown: document.getElementById('forumText').textContent }));
+    check(`share (${label}): "Copy as text" (between "More ways to share" and "Embed"): the "Text format" choice Plain text · BBCode · Markdown, Plain text chosen by default, and its paragraph word for word`,
       forum.heading === 'Copy as text' && forum.afterMore && forum.beforeEmbed && forum.group === 'Text format'
       && JSON.stringify(forum.options) === JSON.stringify(['plain:Plain text:true', 'bbcode:BBCode:false', 'markdown:Markdown:false'])
-      && forum.note === 'For Facebook, WhatsApp and email. The link is on a line of its own, so it shows a preview. BBCode for forums; Markdown for GitHub and Discord.'
+      && forum.note === 'The link with one line saying what it opens. Plain text for Facebook, WhatsApp and email; BBCode for forums; Markdown for GitHub and Discord. It\'s the short link once Copy link has made one, otherwise the long link (or the program\'s page). Copying it here sends nothing anywhere.' && !forum.formatNote
       && forum.shown === `${LINE}\n${forum.long}`, JSON.stringify(Object.assign({}, forum, { long: forum.long.slice(0, 40), shown: forum.shown.slice(0, 90) })));
     const before = await forumCopies();
     check(`share (${label}): with no Copy-link tap yet the text carries the long link: Plain text is the two lines exactly, BBCode and Markdown as before, no image tag, and its Copy uploads nothing`,
@@ -19439,8 +19445,8 @@ async function shareChecks(browser, base, site, check) {
     const [clip] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnShareClip')]);
     const clipBytes = fs.readFileSync(await clip.path());
     const mp4 = clipBytes.toString('latin1', 4, 8) === 'ftyp', webm = clipBytes.length >= 4 && clipBytes.readUInt32BE(0) === 0x1A45DFA3;
-    const sixSaid = await waitFor(page, (n) => new RegExp(`Saved ${n.replace('.', '\\.')}: 6 seconds of the screen, \\d+\\.\\d MB\\.`).test([...document.querySelectorAll('#toastRegion, #toast')].map((t) => t.textContent).join(' ')), clip.suggestedFilename(), 10000);
-    check('share: "Save clip" records 6 s by default ("Clip length" 6 s · 30 s beside it), in the format its title names ("Save 6-second clip (MP4)"), and says "Saved <name>: 6 seconds of the screen, N.N MB."',
+    const sixSaid = await waitFor(page, (n) => new RegExp(`Saved ${n.replace('.', '\\.')}: 6 seconds of the screen, (\\d+\\.\\d MB|\\d+ KB|under 1 KB)\\.`).test([...document.querySelectorAll('#toastRegion, #toast')].map((t) => t.textContent).join(' ')), clip.suggestedFilename(), 10000);
+    check('share: "Save clip" records 6 s by default ("Clip length" 6 s · 30 s beside it), in the format its title names ("Save 6-second clip (MP4)"), and says "Saved <name>: 6 seconds of the screen, <size>." (N.N MB, N KB or under 1 KB)',
       clipBytes.length > 2000 && await page.textContent('#btnShareClip') === 'Save clip' && six.group === 'Clip length' && six.beside
       && JSON.stringify(six.options) === JSON.stringify(['6:6 s:true', '30:30 s:false']) && six.gifNote === null && sixSaid
       && /^Save 6-second clip \((MP4|WebM)\)$/.test(clipLabel || '')
@@ -19458,7 +19464,7 @@ async function shareChecks(browser, base, site, check) {
     await page.click('#btnShareClip');   // Stop
     const stopped = await longDl;
     const stoppedBytes = stopped ? fs.readFileSync(await stopped.path()) : Buffer.alloc(0);
-    const stopSaid = !!stopped && await waitFor(page, (n) => new RegExp(`Saved ${n.replace('.', '\\.')}: [4-6] seconds of the screen, \\d+\\.\\d MB\\.`).test([...document.querySelectorAll('#toastRegion, #toast')].map((t) => t.textContent).join(' ')), stopped.suggestedFilename(), 10000);
+    const stopSaid = !!stopped && await waitFor(page, (n) => new RegExp(`Saved ${n.replace('.', '\\.')}: [4-6] seconds of the screen, (\\d+\\.\\d MB|\\d+ KB|under 1 KB)\\.`).test([...document.querySelectorAll('#toastRegion, #toast')].map((t) => t.textContent).join(' ')), stopped.suggestedFilename(), 10000);
     check('share: 30 s recording counts down ("Recording… 25 s · Stop"), and Stop at about 5 s saves what was recorded, with its real seconds and its size in MB',
       /^Recording… 2[3-6] s · Stop$/.test(counting) && stoppedBytes.length > 2000 && stopSaid && await page.textContent('#btnShareClip') === 'Save clip',
       `${counting} · ${stopped ? stopped.suggestedFilename() : 'no download'} ${stoppedBytes.length} bytes · ${await clipToast()}`);
@@ -19574,7 +19580,7 @@ async function shareChecks(browser, base, site, check) {
       const text = document.getElementById('share').innerText;
       return { link: document.getElementById('shareLink').value, recipient: document.getElementById('shareRomFull').textContent, brief: document.getElementById('shareRomBrief').textContent,
         needs: (await window.emu.session.shareFile()).needs.length, machine: window.emu.session.shownMachine.profile.name,
-        sentences: (text.match(/holds none of your ROMs/g) || []).length, whoever: (text.match(/Whoever opens it/g) || []).length, oldWords: /holds no part of your ROMs|the person opening it adds their own/.test(text),
+        sentences: (text.match(/holds none of your ROMs/g) || []).length, whoever: (text.match(/Whoever opens it/g) || []).length, named: (text.match(/Dragon 64 ROMs/g) || []).length, oldWords: /holds no part of your ROMs|the person opening it adds their own/.test(text),
         romLines: document.querySelectorAll('#share .romline').length, romShown: rom.checkVisibility(), second: !!document.getElementById('shareRomFree'),
         warnOnRom: rom.classList.contains('warn') || !!rom.closest('.warn'), warnOnNote: note.classList.contains('warn') || !!note.closest('.warn'),
         romColour: getComputedStyle(rom).color, noteColour: getComputedStyle(note).color, orange,
@@ -19583,9 +19589,11 @@ async function shareChecks(browser, base, site, check) {
         below: note.getBoundingClientRect().top >= document.getElementById('btnShareCopy').getBoundingClientRect().bottom - 1 };
     });
     // with ROMs in use: exactly one ROM sentence on the screen, in normal text (no .warn, not the orange), naming the machine
-    check('share: with ROMs in use, one ROM sentence, "This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs." and no second line, no slot labels',
+    // the need is said ONCE: the short link's note under Copy names it, so the ROM line (which would say it again) gives
+    // way; its sentence is still written, for the long link's fallback, which shows it
+    check('share: with ROMs in use, exactly one sentence on the screen names the Dragon 64 ROMs (the note under Copy link), the ROM line giving way to it; no slot labels',
       shared.needs > 0 && shared.machine === 'Dragon 64' && shared.recipient === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.'
-      && shared.brief === 'Needs your Dragon 64 ROMs to open.' && shared.sentences === 1 && shared.whoever === 2 /* the ROM line's, and the short link's note under Copy link (shortRomNote) */ && !shared.oldWords && shared.romLines === 1 && shared.romShown && !shared.second
+      && shared.brief === 'Needs your Dragon 64 ROMs to open.' && shared.named === 1 && shared.sentences === 0 && shared.whoever === 1 && !shared.oldWords && shared.romLines === 1 && !shared.romShown && !shared.second
       && !/32K|64K/.test(shared.recipient), JSON.stringify(shared));
     check('share: with ROMs in use, the ROM sentence is in normal text: no .warn on it, and its colour is not the orange',
       !shared.warnOnRom && shared.romColour !== shared.orange, JSON.stringify([shared.warnOnRom, shared.romColour, shared.orange]));
@@ -25274,14 +25282,14 @@ async function shortLinkChecks(browser, base, site, check) {
   // cartridge named by its file as the Library shows it (never a checksum)
   const romLine = () => page.evaluate(() => { const r = document.getElementById('shareRom'), t = document.getElementById('share').innerText;
     return { full: document.getElementById('shareRomFull').textContent, brief: document.getElementById('shareRomBrief').textContent, warn: r.classList.contains('warn') || !!r.closest('.warn'),
-      sentences: (t.match(/holds none of your/g) || []).length, lines: document.querySelectorAll('#share .romline').length, shown: r.checkVisibility(),
+      sentences: (t.match(/holds none of your/g) || []).length, lines: document.querySelectorAll('#share .romline').length, shown: r.checkVisibility(), named: (t.match(/Dragon 64 ROMs/g) || []).length,
       crc: /\b[0-9a-f]{8}\b/.test(document.getElementById('shareRomFull').textContent) };
   });
   const cartOnly = await romLine();
   const noteNow = () => page.evaluate(() => ({ note: document.getElementById('primaryNote').textContent, why: document.getElementById('primaryWhy').textContent }));
   check('shortLink: a cartridge alone: "This link holds none of your cartridge. Whoever opens it needs the same cartridge: stand-in.ccc.", one sentence, no .warn, no checksum',
     cartOnly.full === 'This link holds none of your cartridge. Whoever opens it needs the same cartridge: stand-in.ccc.' && cartOnly.brief === 'Needs the same cartridge to open.'
-    && cartOnly.sentences === 1 && cartOnly.lines === 1 && cartOnly.shown && !cartOnly.warn && !cartOnly.crc, JSON.stringify(cartOnly));
+    && cartOnly.sentences === 0 && cartOnly.lines === 1 && !cartOnly.shown /* (the note under Copy names the need) */ && !cartOnly.warn && !cartOnly.crc, JSON.stringify(cartOnly));
   await page.click('#shareBack');
   const ours2 = Buffer.concat(['liza.bin', 'welcome.bin', 'demo.bin', 'chat.bin'].map((f) => fs.readFileSync(path.join(ROOT, 'examples', f))));
   const romsBoth = { basic: [...Array(0x4000)].map((_, i) => ours2[(i * 3 + 101) % ours2.length] ^ ((i >> 8) + 101) & 0xFF), basic64: [...Array(0x4000)].map((_, i) => ours2[(i * 3 + 138) % ours2.length] ^ ((i >> 8) + 138) & 0xFF) };
@@ -25294,7 +25302,7 @@ async function shortLinkChecks(browser, base, site, check) {
     bothNote.note === 'Short link. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.' && bothNote.why === '', JSON.stringify(bothNote));
   check('shortLink: ROMs and a cartridge: "This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.", one sentence, no .warn',
     both.full === 'This link holds none of your ROMs or your cartridge. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.'
-    && both.brief === 'Needs your Dragon 64 ROMs and the same cartridge to open.' && both.sentences === 1 && both.lines === 1 && both.shown && !both.warn && !both.crc, JSON.stringify(both));
+    && both.brief === 'Needs your Dragon 64 ROMs and the same cartridge to open.' && both.sentences === 0 && both.lines === 1 && !both.shown && both.named === 1 && !both.warn && !both.crc, JSON.stringify(both));
 
   // A moment on the person's own ROMs (stand-ins made from this project's firmware, never real ROMs): the Dragon 64's two
   // BASIC sockets and, stored in the same browser, a CoCo's two. Test firmware copies the Dragon's BASIC into RAM, and a
@@ -25357,12 +25365,13 @@ async function shortLinkChecks(browser, base, site, check) {
     await pr.click('#btnShareCopy');
     const madeR = await waitFor(pr, () => !document.getElementById('shortMade').hidden, null, 20000);
     const got = await pr.evaluate(() => ({ url: document.getElementById('shareShort').value, note: document.getElementById('primaryNote').textContent, why: document.getElementById('primaryWhy').textContent,
-      labels: window.__labels }));
+      labels: window.__labels, rom: document.getElementById('shareRom').checkVisibility(), named: (document.getElementById('share').innerText.match(/Dragon 64 ROMs/g) || []).length }));
     const mr = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(got.url || '');
     check('shortLink, own ROMs: the tap shows "Checking for ROM code…" while the (slowed) check runs, then "Making the short link…", and makes the short link',
       madeR && !!mr && got.labels.includes('Checking for ROM code…') && got.labels.indexOf('Making the short link…') >= 0
       && got.labels.indexOf('Checking for ROM code…') < got.labels.lastIndexOf('Making the short link…'), JSON.stringify(got));
-    check('shortLink, own ROMs: the note once made, word for word', got.note === 'Short link. Checked in this browser: none of your ROMs are in it. Whoever opens it needs their own Dragon 64 ROMs.' && got.why === '', JSON.stringify(got));
+    check('shortLink, own ROMs: the note once made, word for word, and the only sentence naming the Dragon 64 ROMs (the ROM line gives way)',
+      got.note === 'Short link. Checked in this browser: none of your ROMs are in it. Whoever opens it needs their own Dragon 64 ROMs.' && got.why === '' && !got.rom && got.named === 1, JSON.stringify(got));
     const posted = env.requests.slice(reqBefore).filter((q) => /\/api\/new$/.test(q.url));
     let sealedOk = false, detail = '';
     if (mr && posted.length === 1) {
@@ -25422,11 +25431,13 @@ async function shortLinkChecks(browser, base, site, check) {
     const ilv = await pi.evaluate(async () => { const n = document.getElementById('primaryNote'), probe = document.createElement('i'); probe.style.color = 'var(--orange)'; document.body.append(probe);
       const orange = getComputedStyle(probe).color; probe.remove();
       return { note: n.textContent, why: document.getElementById('primaryWhy').textContent, made: !document.getElementById('shortMade').hidden, clip: await navigator.clipboard.readText().catch(() => ''),
-        long: document.getElementById('shareLink').value, orange: getComputedStyle(n).color === orange || !!n.closest('.warn') };
+        long: document.getElementById('shareLink').value, orange: getComputedStyle(n).color === orange || !!n.closest('.warn'),
+        rom: document.getElementById('shareRom').checkVisibility() && document.getElementById('shareRomFull').textContent };
     });
     check('shortLink, interleaved ROM code: the long link is copied, with the exact neutral note, and the Worker gets ZERO requests',
       fell && ilv.note === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.' && ilv.why === '' && !ilv.made
-      && ilv.clip === ilv.long && /#z=/.test(ilv.clip) && !ilv.orange && workerHits.length === 0, JSON.stringify(Object.assign({ workerHits }, ilv, { clip: ilv.clip.slice(0, 30), long: ilv.long.slice(0, 30) })));
+      && ilv.clip === ilv.long && /#z=/.test(ilv.clip) && !ilv.orange && workerHits.length === 0
+      && ilv.rom === 'This link holds none of your ROMs. Whoever opens it needs their own Dragon 64 ROMs.' /* the long link's view keeps the ROM line */, JSON.stringify(Object.assign({ workerHits }, ilv, { clip: ilv.clip.slice(0, 30), long: ilv.long.slice(0, 30) })));
     if (shotDir) await pi.screenshot({ path: path.join(shotDir, 'short-link-rom-mixed.png'), fullPage: true });
     await closeCtx(ci);
   }

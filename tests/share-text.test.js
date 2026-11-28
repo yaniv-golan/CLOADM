@@ -18,7 +18,7 @@ const OURS = fs.readFileSync(path.join(__dirname, '../examples/liza.bin'));
 const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0; i < size; i++) b[i] = OURS[(i * 5 + seed) % OURS.length] ^ (i >> 8) & 0xFF; return b; };
 
 (async () => {
-  const { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, forumDescription, programText } = await import('../js/share-text.js');
+  const { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, forumDescription, programText, fileSizeText } = await import('../js/share-text.js');
 
   // without ROMs: the built-in firmware, nothing needed, no line
   const bare = new Emu.Session({ store: Emu.memoryStore() });
@@ -60,7 +60,9 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
     && shortRomNote('Dragon 64', cart) === 'Short link. Whoever opens it needs the same cartridge.'
     && shortRomNote('Dragon 64', [...roms, ...cart]) === 'Short link. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge.');
   check('short link: the cartridge named as romLines names it, when it is known', shortRomNote('Dragon 64', cart, 'my copy.ccc', true)
-    === 'Short link. Checked in this browser: none of your cartridge is in it. Whoever opens it needs the same cartridge: my copy.ccc.');
+    === 'Short link. Checked in this browser: none of your cartridge is in it. Whoever opens it needs the same cartridge: my copy.ccc.'
+    && shortRomNote('Dragon 64', cart, 'stand-in.ccc') === 'Short link. Whoever opens it needs the same cartridge: stand-in.ccc.'
+    && shortRomNote('Dragon 64', [...roms, ...cart], 'stand-in.ccc', true) === 'Short link. Checked in this browser: none of your ROMs or your cartridge are in it. Whoever opens it needs their own Dragon 64 ROMs and the same cartridge: stand-in.ccc.');
   check('short link: nothing needed, no note', shortRomNote('Dragon 64', []) === null);
   check('the check\'s label and the mixed-in note, exact', SHORT_ROM_TEXT.checking === 'Checking for ROM code…'
     && SHORT_ROM_TEXT.mixed === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.');
@@ -90,6 +92,10 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
   check('forum: brackets in the name and ) or spaces in the link cannot break the markup', odd.markdown === '[The X 1 in CLOADM, exactly as I left it. Opens in the browser.](https://x.test/a%20b%29c)'
     && odd.bbcode.startsWith('[url=https://x.test/a b)c]The X 1 in'), JSON.stringify(odd));
   check('plain text keeps the brackets (only BBCode and Markdown leave them out)', odd.plain === 'The X [1] in CLOADM, exactly as I left it. Opens in the browser.\nhttps://x.test/a b)c', JSON.stringify(odd.plain));
+  // a saved clip's size: MB to one decimal from 1 MB, whole KB below it, "under 1 KB" below that (never "0.0 MB")
+  check('file sizes: 0 and 900 bytes are "under 1 KB", 655360 is "640 KB", 8178892 is "7.8 MB"',
+    fileSizeText(0) === 'under 1 KB' && fileSizeText(900) === 'under 1 KB' && fileSizeText(655360) === '640 KB' && fileSizeText(8178892) === '7.8 MB'
+    && fileSizeText(1048576) === '1.0 MB' && fileSizeText(1024) === '1 KB', [0, 900, 655360, 8178892].map(fileSizeText).join(', '));
   // program mode's "Copy as text": the listing and the link
   const listing = '10 PRINT "HI"\n20 GOTO 10', plink = 'https://s.cloadm.dev/abcd1234#k';
   check('program text, plain: the listing, a blank line, then the link', programText(listing, plink) === `${listing}\n\n${plink}\n` && programText(listing, plink, 'plain') === programText(listing, plink));

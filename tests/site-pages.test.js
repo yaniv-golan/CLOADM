@@ -77,7 +77,7 @@ check('/faq/ legal: MIT for CLOADM\'s own firmware only; WYRMFIRE a separate GPL
   byId['q-legal'] && /CLOADM's own firmware .* under the MIT License\./.test(byId['q-legal'].a) && /WYRMFIRE is a separate project under the GNU GPL 3\.0 or later/.test(byId['q-legal'].a)
   && /href="https:\/\/github\.com\/yaniv-golan\/wyrmfire"/.test(byId['q-legal'].html) && !/the games, all with/.test(byId['q-legal'].a));
 check('/faq/ share: the server stores the moment sealed (not "bytes it can\'t read": the machine and the preview are not sealed)',
-  byId['q-share'] && /stores the moment sealed, so it can't read it\./.test(byId['q-share'].a) && !/bytes it can't read/.test(byId['q-share'].a));
+  byId['q-share'] && /the server\s+stores the moment sealed and can't read it\./.test(byId['q-share'].a) && !/bytes it can't read/.test(byId['q-share'].a));
 check('no press page', !fs.existsSync(path.join(ROOT, 'press')) && !pages.some((p) => /press/.test(p)));
 
 // About

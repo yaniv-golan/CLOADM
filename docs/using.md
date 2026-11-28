@@ -539,9 +539,9 @@ on a phone held sideways, they are under **More ways to share**, with the snapsh
 hold for it as for the picture and the clip: off for your own WAD's level, and "-freedoom" with the level's credit for
 the Freedoom level). While a clip records, its button counts down ("Recording… 24 s · Stop") and a tap on it stops and
 saves what has been recorded; the status says how long the clip is and its size ("Saved Dragon64-moment.webm: 30 seconds
-of the screen, 7.8 MB."). Clips record at 2 Mbit/s, about 7 to 8 MB for 30 seconds; the GIF stays 6 seconds whatever the
+of the screen, 7.8 MB."; under 1 MB in whole KB, "640 KB"). Clips record at 2 Mbit/s, about 7 to 8 MB for 30 seconds; the GIF stays 6 seconds whatever the
 clip's length. Under **Copy as text**: a link with a one-line description, as **Plain text** (the default: the line,
-then the link on a line of its own, so Facebook, WhatsApp and email show its preview), **BBCode** (forums) or
+then the link on a line of its own, for Facebook, WhatsApp and email), **BBCode** (forums) or
 **Markdown** (GitHub, Discord); the choice is remembered (text only: attach the GIF to show the picture).
 It never uploads anything: it carries the short link once Copy link has made one, otherwise an untouched program's page,
 otherwise the long link. Under
@@ -551,7 +551,7 @@ line under the picture says what the link does, and a ROM line says whether the 
 with ROMs in use it is one sentence, "This link holds none of your ROMs. Whoever opens it needs their own &lt;machine&gt; ROMs."
 (on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This link holds none of your cartridge. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs or your cartridge… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Short link. Whoever opens it needs their own &lt;machine&gt; ROMs." (or "…needs the same
 cartridge." or both), which becomes "Short link. Checked in this browser: none of your ROMs are in it. Whoever opens it
-needs their own &lt;machine&gt; ROMs." once the link is made. A moment on your own ROMs or a cartridge has a short link
+needs their own &lt;machine&gt; ROMs." once the link is made; while that note names what is needed, the ROM line gives way, so it is said once. A moment on your own ROMs or a cartridge has a short link
 too: on the tap your browser checks the moment against every ROM stored in it (for every machine, not only this one)
 and every cartridge in the Library, and takes their code out, so the sealed moment holds references to them by CRC,
 never a byte of them ("Checking for ROM code…" on the button while it takes a while). The server then stores that
