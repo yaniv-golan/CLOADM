@@ -82,6 +82,9 @@ What each machine's comparison with MAME 0.264 showed when it was verified (the 
 | CoCo 2B + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides (this model's own `compare.js` run, not the CoCo's). As above, the work-RAM match is **not** coverage of bit 5 | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc int3`, interrupt case) | **outcome comparison against MAME differs**, and is not claimed: the device writes still match (107 of 107 rows) and both sides reach HALT, but the final work RAM does not — MAME leaves `$0405` = `$DF` and we leave `$FF`. `$0405` holds a `$FF7E` status read and bit 5 is the sound-activity circuit: on MAME that bit dips low for a while after an allophone load, and the firmware's fixed read 18.4 ms after the load lands **inside** that dip here and outside it on the CoCo 1/2 and 2B. Our own model stubs the circuit and always reads the bit high, so we read `$FF` on every model. This difference is **known and open** (below: it is not the card's clock, which ran 4 times fast on the CoCo 3 and is fixed; it is the stubbed circuit). Our side is still pinned in the gate as `trace coco3 ssc int3 (our side; MAME differs at $0405)` | – | – |
 | Dragon 64 + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides. As on the CoCo 1/2 and 2B, the work-RAM match is **not coverage of the sound-activity bit** (below), so that half is weaker than it looks; the write sequence is genuine | – | – |
+| Dragon 32 / Dragon 200 / Tano Dragon 64 + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME (measured 2026-11-28): 107 of 107 device-write rows identical, work RAM identical, HALT on both sides, ours after 7,506 instructions, on each of the three. As on the other Dragons, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
+| MX-1600 / LZ Color64 / Codimex CD-6809 / CP-400 + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME (measured 2026-11-28): 107 of 107 device-write rows identical, work RAM identical, HALT on both sides, ours after 7,506 instructions, on each of the four. As above, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
+| CoCo 3 (PAL) + Speech/Sound Pak (`--ssc int3`, interrupt case) | **outcome comparison against MAME differs**, and is not claimed, exactly as the CoCo 3's does above: the device writes still match (107 of 107 rows) and both sides reach HALT (ours after 25,078 instructions — the GIME path at the PAL frame rate), but the final work RAM does not — MAME leaves `$0405` = `$DF` and we leave `$FF` (the stubbed sound-activity circuit; the CoCo 3's row above records the class as known and open). Our side is not pinned in the gate: the PAL CoCo 3 stays in `INT3_NOT_RUN` (`tools/mame-diff/ssc/outcome.js`), so its offer rests on the masked lockstep alone | – | – |
 
 **Speech/Sound Pak** (`run.js coco --ssc`, `tools/mame-diff/ssc/`). The Pak's own ROMs are the user's, so the
 comparison installs firmware written for this project on both sides: `ssc-pic.asm` for the TMS7040 and `ssc.asm`
@@ -427,9 +430,12 @@ with an "Add ROMs" button (the stdio MCP server, `cli/mcp.js`, has no page, and 
 at all); the browser check's `sscBoard` group checks the menu label both ways, both panel lines and the toast exactly
 once through the page, all with our own stand-in speech program, and hears the speech reach the machine's sound
 path once the stand-in speech image is added. Offering the Pak on the models named above rests on the instruction lockstep above; the interrupt case
-(`compare.js`) additionally passes on the CoCo 1/2, the CoCo 2B, the Dragon 64, the Dragon 200-E and the Dragon 64
-Plus, and on the CoCo 3 it does not. The Dragon 32, Dragon 200 and Tano Dragon 64, the four NTSC CoCo clones and the
-PAL CoCo 3 are offered on the masked lockstep alone: their interrupt case (`compare.js`) has not been run. Beyond the
+(`compare.js`) additionally passes on the CoCo 1/2, the CoCo 2B, the Dragon 64, the Dragon 200-E, the Dragon 64
+Plus, the Dragon 32, the Dragon 200, the Tano Dragon 64 and the four NTSC CoCo clones (each measured 2026-11-28:
+107 of 107 device-write rows identical, work RAM identical, HALT on both sides), and on the CoCo 3 and the PAL
+CoCo 3 it does not: the PAL CoCo 3's own run (measured 2026-11-28) differs exactly as the CoCo 3's does — `$0405`,
+the sound-activity bit, MAME `$DF` against our stub's `$FF`, with the device writes still 107 of 107 identical —
+and ours reached HALT after 25,078 instructions there (the GIME path at the PAL frame rate). Beyond the
 four models in the comparisons' `PROFILES`, the AY comparison has been run only as probes, on the Dragon 32, the
 MX-1600 and the Dragon 200-E (identical, above); every other offered model's AY comparison, and the SP0256
 comparisons outside `PROFILES`, are not run.
