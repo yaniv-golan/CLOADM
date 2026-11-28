@@ -118,6 +118,13 @@ const spec = cpuOpt === '6309'
 // lets the loop drain, so anything still open (a child, a FIFO) has to be closed on the way out - see
 // lib/mame.js, whose streamTrace already kills MAME and unlinks the pipe before it resolves.
 async function main() {
+  if (args.includes('--ssfm')) {
+    const t = require('./ssfm/spec').trace(profileId, { multi: args.includes('--multi') });
+    t.install();
+    if (args.includes('--video')) return require('./ssfm/compare').video(t);
+    if (args.includes('--audio')) return require('./ssfm/compare').audio(t);
+    return lockstep({ ...t, machine: t.machine() });
+  }
   if (args.includes('--plustext') && args.includes('--video')) {
     // the Dragon 64 Plus's 80-column text screens, pixel by pixel (d64plus/run-text.js)
     if (profile.family !== 'd64plus') { console.error('--plustext: the 80-column text screens are a Dragon 64 Plus comparison'); return 2; }

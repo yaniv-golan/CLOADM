@@ -68,6 +68,8 @@ export function riffChunk(id, data) {
   return o.b;
 }
 
+import { indexedFrame } from '../video/frame.js';
+
 class AviWriter {
   // rate: { num, den } frames per second (frameRate); sampleRate: the audio's; maxBytes: the file's limit
   constructor({ rate, sampleRate = 44100, maxBytes = AVI_LIMIT }) {
@@ -92,6 +94,7 @@ class AviWriter {
   headerBytes() { return 12 + 64 + (12 + 64 + 8 + 40 + 1024) + (12 + 64 + 8 + 16); }
   // one machine frame (a Frame) and the samples (16-bit values) that play during it
   addFrame(frame, samples) {
+    frame = indexedFrame(frame);
     const { width, height } = frame;
     if (!this.frames) { this.width = width; this.height = height; }
     else if (width !== this.width || height !== this.height) {

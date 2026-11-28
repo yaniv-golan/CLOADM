@@ -23,6 +23,7 @@ import { Coco3Machine } from './coco3.js';
 
 import { Mc10Machine } from './mc10.js';
 import { AlphaMachine } from './alpha.js';
+export { SuperSpriteFM } from './ssfm.js'; // also registers it for headless restores
 import { Debugger } from '../debugger.js';
 import { registry } from '../util.js';
 
@@ -51,6 +52,12 @@ const becker = { becker: { values: [false, true], default: false } };
 // at resolveConfig with the usual unknown-option message, and the page does not offer the board. 'music' inserts
 // the Pak: its AY-8913, and its SP0256's speech when the user's allophone ROM is loaded (the value's name predates
 // the speech).
+// SuperSprite FM+ jumpers, dragon_msx2.cpp:35–44. Presence is the device in the slot.
+const ssfm = {
+  ssfmPort: { omitDefault: true, values: ['native','mpi'], default: 'native' },
+  ssfmFirstScreen: { omitDefault: true, values: ['main','v9958'], default: 'main' },
+  ssfmVideoLock: { omitDefault: true, values: ['unlocked','locked'], default: 'unlocked' },
+};
 const ssc = { ssc: { values: ['none', 'music'], default: 'none' } };
 
 const slot = (id, label, size, at, files, crcs, opts = {}) => Object.assign({ id, label, size, at, files, crcs, aliases: [], bank: 0, required: false }, opts);
@@ -69,12 +76,12 @@ const cocoRoms = (bas, extbas) => [
 const P = registry({
   // ---- SAM family: 6809 + SAM + 2 PIAs + MC6847 ----
   dragon32: {
-    options: opts(cpu('6809'), ram([32]), hires(), ssc),
+    options: opts(cpu('6809'), ram([32]), hires(), ssc, ssfm),
     name: 'Dragon 32', family: 'sam', lineage: 'dragon', keyboard: 'dragon', video: 'pal', multiPak: true, mame: 'dragon32',
     roms: [slot('basic', 'Dragon 32 BASIC', 0x4000, 0x8000, ['d32.rom'], ['E3879310'], { required: true })],
   },
   dragon64: {
-    options: opts(cpu('6809', '6309'), ram([64]), hires(), ssc),
+    options: opts(cpu('6809', '6309'), ram([64]), hires(), ssc, ssfm),
     name: 'Dragon 64', family: 'sam', lineage: 'dragon', keyboard: 'dragon', video: 'pal', acia: true, rs232: true, bankSelect: true, multiPak: true, mame: 'dragon64', mame6309: 'dragon64h',
     roms: d64Roms('d64_1.rom', '60A4634C', 'd64_2.rom', '17893A42', ['d64rom1.rom', 'd64tano.rom'], ['d64rom2.rom', 'd64tano2.rom']),
   },
@@ -89,8 +96,8 @@ const P = registry({
   // bit 7, INTEXT from its inverse and INV from the LK1 "Inverse Video" link). The matrix is the Dragon's;
   // only the legends differ (the Spanish characters), which is js/machines/keyboards.js's dragon200e.
   dragon200e: {
-    options: opts(cpu('6809'), ram([64]), hires(), ssc, { inverseVideo: { values: [false, true], default: false } }),
-    name: 'Dragon 200-E', family: 'sam', lineage: 'dragon', keyboard: 'dragon200e', video: 'pal', acia: true, rs232: true, bankSelect: true,
+    options: opts(cpu('6809'), ram([64]), hires(), ssc, { inverseVideo: { values: [false, true], default: false } }, ssfm),
+    name: 'Dragon 200-E', family: 'sam', lineage: 'dragon', keyboard: 'dragon200e', video: 'pal', acia: true, rs232: true, bankSelect: true, multiPak: true,
     mame: 'dragon200e', charGen: { intExtFromData: true },
     roms: [...d64Roms('ic18_v1.4e.ic34', '95AF0A0A', 'ic17_v1.4e.ic37', '48B985DF'),
       chip('chargen', 'Character generator', 0x1000, ['rom26.ic1'], ['565724BC'])],
@@ -129,7 +136,7 @@ const P = registry({
       { files: ['extbas11.rom', 'extbas10.rom'], crcs: ['A82A6254', '6111A086'] }),
   },
   coco2b: {
-    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker, ssc),
+    options: opts(cpu('6809'), ram([4, 16, 32, 64]), hires(), becker, ssc, ssfm),
     name: 'CoCo 2B', family: 'sam', lineage: 'coco', keyboard: 'coco', video: 'ntsc', vdg: 't1', ca1Low: true, multiPak: true, mame: 'coco2b',
     roms: cocoRoms({ files: ['bas13.rom'], crcs: ['D8F4D15E'], aliases: ['bas14.rom'] }, { files: ['extbas11.rom'], crcs: ['A82A6254'] }),
   },
@@ -161,7 +168,7 @@ const P = registry({
 
   // ---- GIME family ----
   coco3: {
-    options: opts(cpu('6809', '6309'), ram([128, 512]), hires(), becker, ssc),
+    options: opts(cpu('6809', '6309'), ram([128, 512]), hires(), becker, ssc, ssfm),
     name: 'CoCo 3', family: 'coco3', lineage: 'coco', keyboard: 'coco', video: 'ntsc', multiPak: true, mame: 'coco3', mame6309: 'coco3h',
     roms: [slot('basic', 'Super Extended Color BASIC', 0x8000, 0x8000, ['coco3.rom'], ['B4C88D6C'], { required: true })],
   },

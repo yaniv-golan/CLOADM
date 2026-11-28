@@ -699,7 +699,8 @@ class SamMachine extends Machine {
     if (hard) { this.sliceStart = this.cycle; this.sliceBase = 0; this.sliceP = this.mameP[0]; }  // the CPU's clock starts here
   }
 
-  render() { return this.vdg.frame; }
+  snapshotPicture() { return this.vdg.frame; }
+  render() { return this.cartridgePicture(this.snapshotPicture()); }
   // CART (cartridge pin 8) drives PIA1 CB1, as MAME's coco_state::cart_w
   cartLineChanged(level) { this.pia1.setC1('b', level); }
   // composite colour (the Display tab): 0 off (RGB), 1 or 2 the NTSC artifact phase; PAL machines blend lines

@@ -69,12 +69,15 @@ export function encodeGif({ width, height, palette, frames, loop = 0, comment = 
   return out;
 }
 
+import { indexedFrame } from '../video/frame.js';
+
 export function gifFromFrames(rendered, { scale = 2, delay = 4, comment = '' } = {}) {
   if (!rendered.length) throw new Error('no frames');
   const { width: w, height: h } = rendered[0];
   const colours = new Map(), palette = [], frames = [];
   let last = null;
-  for (const f of rendered) {
+  for (const renderedFrame of rendered) {
+    const f = indexedFrame(renderedFrame, true);
     if (f.width !== w || f.height !== h) throw new Error('frame size changed');
     // the frame as packed colours (its table can differ from frame to frame: a palette change mid-clip)
     const packed = new Uint32Array(w * h);

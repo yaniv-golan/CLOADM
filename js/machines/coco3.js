@@ -651,7 +651,8 @@ class Coco3Machine extends Machine {
   }
 
   // ---------------- video ----------------
-  render() { return this.gime.frame; }
+  snapshotPicture() { return this.gime.frame; }
+  render() { return this.cartridgePicture(this.snapshotPicture()); }
 }
 
 // saved in snapshots: the CPU's clock division and the clock-change model's slice (see clockChanged)

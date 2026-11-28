@@ -2449,7 +2449,7 @@ npx serve -l 8000 .</pre>
             <select id="selCartBoard" aria-label="Cartridge board for the next image" title="The board the next cartridge image goes on">
               <option value="auto">Board: automatic</option><option value="pak">Program Pak</option><option value="banked">Banked ROM</option>
               <option value="gmc">Games Master</option><option value="orch90">Orchestra-90</option>
-              <option value="ssc">Speech/Sound Pak (music; speech needs your SP0256-AL2 ROM)</option></select></div>
+              <option value="ssfm">SuperSprite FM+</option><option value="ssc">Speech/Sound Pak (music; speech needs your SP0256-AL2 ROM)</option></select></div>
           <details id="mpak"><summary>Multi-Pak…</summary>
             <div class="mpSlots">
               <div class="mpRow"><span class="mpLabel">Slot 1</span><button id="btnMpSlot1" aria-label="Multi-Pak slot 1: choose a cartridge image">Empty</button>
@@ -2634,7 +2634,7 @@ npx serve -l 8000 .</pre>
       <label><input type="checkbox" id="chkWarmup" aria-describedby="warmupHint"> Old TV warm-up</label>
       <p class="muted" id="warmupHint" style="margin:0">A one-second warm-up when the machine is switched on. Never on shared links, with Reduce motion, or when the picture runs slow.</p>
       <div class="field" id="lblScreen" hidden><span>Screen</span>
-        <select id="selScreen" aria-label="Screen"><option value="main">Dragon video</option><option value="plus">80-column (Plus)</option></select></div>
+        <select id="selScreen" aria-label="Screen"><option value="main">Dragon video</option><option value="plus">80-column (Plus)</option><option value="v9958">V9958</option></select></div>
     </div>
     <div role="tabpanel" id="panel-input" aria-labelledby="tab-input" hidden>
       <div class="eyebrow">Joysticks</div>
@@ -2988,6 +2988,12 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/machines/mc10.js">
 <link rel="modulepreload" href="js/chips/ay8910.js">
 <link rel="modulepreload" href="js/machines/alpha.js">
+<link rel="modulepreload" href="js/chips/v9958-video.js">
+<link rel="modulepreload" href="js/chips/v9958-command.js">
+<link rel="modulepreload" href="js/chips/v9958-sprites.js">
+<link rel="modulepreload" href="js/chips/v9958.js">
+<link rel="modulepreload" href="js/chips/ym2413.js">
+<link rel="modulepreload" href="js/machines/ssfm.js">
 <link rel="modulepreload" href="js/asm/dis6809.js">
 <link rel="modulepreload" href="js/asm/dis6803.js">
 <link rel="modulepreload" href="js/asm/dis7000.js">
@@ -3049,7 +3055,6 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/host/tape-sound.js">
 <link rel="modulepreload" href="js/host/audio.js">
 <link rel="modulepreload" href="js/embed-api.js">
-<link rel="modulepreload" href="js/chips/ym2413.js">
 <link rel="modulepreload" href="js/asm/symbols.js">
 <link rel="modulepreload" href="js/claude/brief.js">
 <link rel="modulepreload" href="js/claude/prompts.js">

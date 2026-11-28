@@ -20,9 +20,13 @@ Where MAME and the hardware disagree, the hardware wins and the difference is do
 [Deviations from MAME](#deviations-from-mame) below.
 
 The standalone SuperSprite FM+ V9958 has chip-level port, pixel, IRQ, command and snapshot tests
-in `tests/v9958.test.js`. A cartridge-level MAME 0.264 comparison is pending integration.
+in `tests/v9958.test.js`. The cartridge-level comparisons below await a run on MAME 0.264.
 The screen uses R#9 to select its field length. S#2 HR consumes one random bit per read in this MAME
 version. An integrating host may supply a shared random-bit source to synchronize such reads.
+
+## SuperSprite FM+
+
+The card follows MAME 0.264’s `dragon_msx2.cpp`. Run `node tools/mame-diff/run.js dragon64 --ssfm` for the CPU trace, add `--video` for the two screens or `--audio` for PCM. Add `--multi` for slot 4 with J3 set to MPI. The separate Dragon 200-E four-slot cartridge diagnostic (`dragon200e --cart multi`) also reached HALT under MAME 0.289, with 1,179,297 instructions identical. The diagnostic, capture timing and reference-version requirements are in `tools/mame-diff/ssfm/README.md`.
 
 ## Which MAME
 

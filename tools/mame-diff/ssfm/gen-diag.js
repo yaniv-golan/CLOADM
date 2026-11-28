@@ -1,0 +1,133 @@
+// Emit an original 6809 BASIC-socket diagnostic for either J3 setting.
+const MODES = [
+  ['Text 1',0,0x50], ['Text 2',4,0x50], ['Multicolour',0,0x48], ['G1',0,0x40],
+  ['G2',2,0x40], ['G3',4,0x40], ['G4',6,0x40], ['G5',8,0x40],
+  ['G6',10,0x40], ['G7',14,0x40], ['YJK',14,0x40,8], ['YJK+YAE',14,0x40,24]
+];
+const PHASE = 0x600;
+function source(mpi = false, coco3 = false) {
+  const base = mpi ? 0xff50 : 0xff70, code = [];
+  const emit = (...lines) => code.push(...lines);
+  const op = (s) => emit('        '+s);
+  const reg = (r,v) => { op('LDD #'+((v<<8)|(128+r))); op('JSR REG'); };
+  const pair = (label,r,v) => { op('LDD #'+((r<<8)|v)); op('JSR '+label); };
+  const store = (addr,value) => { op('LDA #'+value); op('STA '+addr); };
+  const status = (n,addr) => { reg(15,n); op('LDA CTRL'); op('STA '+addr); };
+  const address = (n,write) => {
+    reg(14,n>>14); store('CTRL',n&255); store('CTRL',((n>>8)&63)|(write?64:0));
+  };
+  const bytes = (addr,values) => { address(addr,true); for(const v of values) store('VRAM',v); };
+  for (const [name,off] of Object.entries({FM:6,FMD:7,VRAM:8,CTRL:9,PAL:10,IND:11,PSG:12,PSGD:13,VIDEO:14}))
+    emit(name+' EQU '+(base+off));
+  emit('        ORG $A000','RESET   ORCC #$50','        LDS #$3F00','        LDX #$0600',
+    'ZERO    CLR ,X+','        CMPX #$0680','        BNE ZERO');
+  if (mpi) { store('$FF90',4); store('$FF7F',0x33); } // INIT0.SCS on CoCo 3
+  // Fill all 128 KiB through the incrementing CPU port. G4 advances R#14 at 16K.
+  reg(0,6); reg(1,64); reg(9,2); address(0,true);
+  op('LDA #2'); op('CLRB');
+  emit('BANK    LDX #0','PATTERN STB VRAM','        INCB','        LEAX -1,X','        BNE PATTERN','        DECA','        BNE BANK');
+  for (const [i,n,v] of [[0,0xffff,0xa5],[1,0x10000,0x5a],[2,0x1ffff,0x39]]) {
+    bytes(n,[v]); address(n,false); op('LDA VRAM'); op('STA '+(0x610+i));
+  }
+  reg(0,14); bytes(0x202,[0x36,0xc9]); reg(0,6);
+  for (const [i,n] of [0x101,0x10101].entries()) { address(n,false); op('LDA VRAM'); op('STA '+(0x613+i)); }
+  // Both halves of the palette port, a fixed indirect index (bit 7) then sequential writes.
+  reg(16,6); store('PAL',0x70); store('PAL',2);
+  reg(17,0x87); store('IND',0x26); store('IND',0xf6);
+  reg(17,2); for (const v of [0,0x7f,0,0x38,0,0xf6]) store('IND',v);
+  op('LDA FM'); op('STA $0615'); op('LDA FMD'); op('STA $0616');
+  pair('SSG',0,16); pair('SSG',1,0); op('LDA PSGD'); op('STA $0617');
+  pair('SSG',6,7); pair('SSG',7,0x32); pair('SSG',8,16); pair('SSG',9,12);
+  pair('SSG',11,32); pair('SSG',12,0);
+  for (const [r,v] of [0xf1,0xe1,0x10,7,0xf3,0xe2,0x74,0x72].entries()) pair('OPLL',r,v);
+  // Each patch gets an audible key-off/key-on interval; the user patch sets AM and PM.
+  for(let n=0;n<16;n++) {
+    pair('OPLL',0x20,5); pair('OPLL',0x30,n<<4); pair('OPLL',0x10,0xaa);
+    pair('OPLL',0x20,0x17); pair('SSG',13,n); op('JSR NOTE');
+  }
+  for (let ch=6;ch<9;ch++) { pair('OPLL',0x10+ch,0xa0); pair('OPLL',0x20+ch,7); pair('OPLL',0x30+ch,0x22); }
+  pair('OPLL',14,0x3f); op('JSR NOTE'); pair('OPLL',14,0);
+  // A displayed field in every mode. Hold long enough for both video paths to capture settled fields.
+  store('VIDEO',0); reg(8,2);
+  MODES.forEach(([,r0,r1,r25=0],i) => {
+    reg(0,r0); reg(1,r1); reg(25,r25); reg(9,2|(i%2?128:0)|(i===8?8:0));
+    reg(23,i*3); reg(26,i); reg(27,i&7);
+    store('$0600',i+1); op('JSR HOLD');
+  });
+  store('$0600',13); reg(25,0); reg(23,0); reg(26,0); reg(27,0); reg(9,2);
+  // Same eight solid pattern rows, coincident sprites. Read S0 AFTER one
+  // field cleared old flags and a fresh field raised collision and overflow.
+  reg(6,3); reg(8,0);
+  for (const [i,n] of [5,9].entries()) {
+    reg(0,i?6:0); reg(1,64); reg(5,0x3c);
+    bytes(0x1800,Array(8).fill(255));
+    if(i) bytes(0x1c00,Array(9*16).fill(6));
+    const attrs=[]; for(let k=0;k<n;k++) attrs.push(40,40,0,6);
+    attrs.push(i?216:208); bytes(0x1e00,attrs);
+    op('JSR HOLD'); status(0,'$0620'); op('JSR HOLD'); status(0,0x621+i);
+  }
+  // Command parameters SX,SY,DX,DY,NX,NY,CLR,ARG via P#3. S#2
+  // carries MAME's random horizontal-retrace bit, so the strict trace exposes it as well.
+  reg(8,2); reg(0,6); reg(15,2);
+  for(let n=4;n<=15;n++) {
+    op('JSR SEED'); op('JSR PARAM'); reg(46,n<<4);
+    if(n===10) { reg(15,7); for(let k=0;k<8;k++) { op('JSR GAP'); op('LDA CTRL'); op('STA '+(0x650+k)); } reg(15,2); }
+    if(n===11||n===15) for(let k=0;k<8;k++) { op('JSR GAP'); reg(44,0x31+k); }
+    op('JSR WAITCE'); op('STA '+(0x630+n));
+    address(2,false); op('LDA VRAM'); op('STA '+(0x670+n));
+  }
+  for (const logic of [0,1,2,3,4,8,9,10,11,12]) {
+    op('JSR SEED'); op('JSR PARAM'); reg(46,0x50|logic);
+    address(2,false); op('LDA VRAM'); op('STA '+(0x660+logic));
+  }
+  // Execute every documented logical function (and its transparent variant)
+  // for each other command that combines pixels. Record the first destination
+  // byte, including a second pass with a zero source to distinguish transparency.
+  op('LDU #$0700'); op('LDY #OPCODES');
+  emit('LOGNEXT LDA ,Y+'); op('CMPA #$FF'); op('LBEQ LOGDONE'); op('STA $0640');
+  for (const zero of [false,true]) {
+    op('JSR SEED'); op('JSR PARAM');
+    if (zero) { bytes(0,[0,0]); reg(44,0); }
+    op('LDA $0640'); op('LDB #$AE'); op('JSR REG'); op('ANDA #$F0'); op('CMPA #$B0');
+    const after=zero?'READYZ':'READYC'; op('LBNE '+after);
+    for(let k=0;k<8;k++) { op('JSR GAP'); reg(44,zero?0:5); }
+    emit(after+'   JSR STATUS2'); op('JSR WAITCE'); address(2,false); op('LDA VRAM'); op('STA ,U+');
+  }
+  op('LBRA LOGNEXT'); emit('LOGDONE NOP');
+  // An active command stopped before completion. Then a line and a vertical
+  // NMI. Read BOTH interrupt sources in the handler; the trace dates each edge.
+  reg(15,2); op('JSR PARAM'); reg(41,1); reg(43,1); reg(46,0x80); reg(46,0); op('JSR WAITCE');
+  status(0,'$0624'); status(1,'$0625'); reg(19,80); reg(0,22); reg(1,96);
+  op('JSR HOLD'); reg(0,6); reg(1,64);
+  // A deterministic motherboard CG1 picture, SAM V=1, F=0. Its 1536 bytes end just before the results.
+  op('LDX #0'); emit('HOSTPIX TFR X,D'); op('EORB #$A5'); op('STB ,X+'); op('CMPX #$0600'); op('BNE HOSTPIX');
+  store('$FF23',0); store('$FF22',0xf8); store('$FF23',0x34); store('$FF22',0x80);
+  op('STA $FFC1'); op('STA $FFC2'); op('STA $FFC4'); store('VIDEO',1); store('$0600',14); op('JSR HOLD');
+  // Headless MAME publishes the completed VDG bitmap on the next mode write.
+  store('$FF03',0); store('$FF02',255); store('$FF03',0x34); store('$FF02',0); op('LDA $FF02'); emit('ENDVDG  LDA $FF03'); op('BPL ENDVDG');
+  store('$FF22',0xf0); store('$0600',16); op('JSR HOLD');
+  store('VIDEO',0); store('$0600',15); op('JSR HOLD');
+  store('$0600',0xff);
+  emit('HALT    BRA HALT','REG     STA CTRL','        STB CTRL','        RTS',
+    'OPLL    STA FM','        STB FMD','        RTS','SSG     STA PSG','        STB PSGD','        RTS',
+    'PARAM   LDD #$2091','        JSR REG','        LDX #ARGS','        LDB #14',
+    'APPLY   LDA ,X+','        STA IND','        DECB','        BNE APPLY','        RTS',
+    'ARGS    FCB 0,0,0,0,4,0,0,0,4,0,2,0,5,0',
+    'OPCODES FCB '+[7,8,9,11].flatMap(cmd=>[0,1,2,3,4,8,9,10,11,12].map(fn=>cmd*16+fn)).concat(255).join(','),
+    'STATUS2 LDD #$028F','        JSR REG','        RTS',
+    'SEED    LDD #$008E','        JSR REG','        CLRA','        LDB #64','        JSR REG',
+    '        LDA #$36','        STA VRAM','        LDA #$94','        STA VRAM','        LDA #$A7','        STA VRAM','        RTS',
+    'WAITCE  LDA CTRL','        BITA #1','        BNE WAITCE','        RTS',
+    'NOTE    LDX #2500','        BRA DELAY','GAP     LDX #80','        BRA DELAY','HOLD    LDX #23000',
+    'DELAY   LEAX -1,X','        BNE DELAY','        RTS',
+    'NMI     LDD #$008F','        JSR REG','        LDA CTRL','        BPL NOTVB','        INC $0628',
+    'NOTVB   LDD #$018F','        JSR REG','        LDA CTRL','        BITA #1','        BEQ NOTLN','        INC $0629',
+    'NOTLN   RTI','        ORG $BFF2','        FDB UNUSED,UNUSED,UNUSED,UNUSED,UNUSED,NMI,RESET',
+    'UNUSED  RTI');
+  // The CoCo 3 uses all 32 KiB of its ROM, including the vectors at its top.
+  if (coco3) emit('        ORG $FFF2','        FDB UNUSED,UNUSED,UNUSED,UNUSED,UNUSED,NMI,RESET');
+  emit('        END RESET');
+  return code.join('\n')+'\n';
+}
+if (require.main === module) process.stdout.write(source(process.argv.includes('--multi')));
+module.exports = { source, MODES, PHASE };

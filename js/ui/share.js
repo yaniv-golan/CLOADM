@@ -658,7 +658,7 @@ export function setupShare(page, { linkStore }) {
     const take = (now) => {
       while (now >= next && frames.length < GIF_SECONDS * 25) {
         const f = session.shownMachine.render();
-        frames.push({ width: f.width, height: f.height, data: Uint8Array.from(f.data), table: Uint32Array.from(f.table) });
+        frames.push({ width: f.width, height: f.height, data: f.data.slice(), table: f.table?.slice() });
         next += STEP;
       }
       const sec = GIF_SECONDS - Math.floor((now - t0) / 1000);

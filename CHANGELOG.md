@@ -10,6 +10,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- SuperSprite FM+ cartridge on the Dragon 32, Dragon 64, Dragon 200-E, CoCo 2B and CoCo 3. The Display tab follows the cartridge video selector.
+
 - **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, for the SuperSprite FM+ cartridge
   in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
   is not wired up yet.

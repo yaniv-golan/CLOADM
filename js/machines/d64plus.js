@@ -308,7 +308,7 @@ class D64PlusMachine extends SamMachine {
   // render() returns whichever picture this.view names.
   render() { return this.view === 'plus' ? this.plusFrame : super.render(); }
   // the snapshot's `frame` is always the VDG screen; the plus screen travels in `d64plus.plus`
-  snapshotPicture() { return super.render(); }
+  snapshotPicture() { return super.snapshotPicture(); }
 
   resetHardware() {
     super.resetHardware();

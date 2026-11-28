@@ -490,6 +490,27 @@ for (const [id, caseNo] of [['coco', 16], ['dragon64', 17]]) {
   const b10 = Emu.restoreSnapshot(Emu.state.fromJSON(t10), m10.roms);
   check('the MC-10: debugger state survives the snapshot too', b10.debugger && b10.debugger.breakpoints().length === 1 && b10.debugger.cpu === '6803');
 }
+// The VDP and motherboard keep separate partly drawn pictures. The timer, audio
+// grids, partially written palette pair, and running OPLL/SSG must resume together.
+{
+  const t = spec('ssfm').trace('dragon64', {multi:true}), a = t.machine();
+  for (let f=0; f<400 && a.ram[0x600]!==1; f++) a.runFrame();
+  if (a.ram[0x600]!==1) throw new Error('SSFM never reached the first display phase');
+  a.runCycles(a.now()+123);
+  a.write(0xff5a,0x72);
+  const saved = Emu.state.toJSON(a.snapshot());
+  const b = Emu.restoreSnapshot(Emu.state.fromJSON(saved),a.roms);
+  const sameFrame = a.render().data.every((c,i)=>c===b.render().data[i]);
+  const sameMain = a.snapshotPicture().data.every((c,i)=>c===b.snapshotPicture().data[i]);
+  const continuations = [a,b].map(m => {
+    m.write(0xff5a,5);
+    return run(m,t.regs,8);
+  });
+  check('SuperSprite FM+ in MPI: mid-frame and mid-note JSON restore preserves both screens, trace and audio',
+    sameFrame && sameMain && continuations[0]===continuations[1] &&
+    Emu.state.toJSON(a.screenCard.saveState())===Emu.state.toJSON(b.screenCard.saveState()));
+}
+
 // THE SPLIT IS FAITHFUL: this suite's check names must be exactly its slice of the names the unsplit suite ran.
 // Counting alone would let a dropped check and a duplicated one cancel out; the names cannot.
 {

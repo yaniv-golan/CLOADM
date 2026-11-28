@@ -232,9 +232,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       return cells;
     }
     const f = midFrame(m) ? m.whole.frame : m.session.shownMachine.render();
-    return { data: f.data.slice(), table: f.table.slice() };
+    return { data: f.data.slice(), table: f.table?.slice() };
   };
-  const sameArray = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const sameArray = (a, b) => a === b || (!!a && !!b) && a.length === b.length && a.every((v, i) => v === b[i]);
   const sameSignature = (a, b) => (typeof a === 'string' || typeof b === 'string' ? a === b : sameArray(a.data, b.data) && sameArray(a.table, b.table));
   // without the user's ROMs: what BASIC would need, so an agent need not read it off the firmware's screen
   const basicNote = (m) => {
@@ -263,7 +263,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const keepWhole = (m) => {
     if (midFrame(m)) return;
     const mm = m.session.shownMachine, f = mm.render();
-    m.whole = { machine: mm, frameCount: mm.frameCount, cycle: mm.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), table: f.table.slice() } };
+    m.whole = { machine: mm, frameCount: mm.frameCount, cycle: mm.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), table: f.table?.slice() } };
   };
   // The tools that must run the machine or press its keys (press_keys, run_frames; and the page's type_text,
   // press_break and run, which ChatSession.callTool refuses itself) refuse while the Debugger has it

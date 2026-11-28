@@ -589,9 +589,19 @@ class Machine {
   // layout is versioned by SNAPSHOT_VERSION (below); js/media/snapshot.js writes it to and reads it from files.
   // the picture a snapshot carries as `frame`: the screen render() shows, unless a machine with more than one screen
   // says which (the Dragon 64 Plus: its VDG screen here, its 80-column one in its own state, whichever is shown)
+  get screenCard() { return this.cartPort?.screenCard; }
+  cartridgePicture(main) {
+    const card = this.screenCard;
+    return card?.view === 'v9958' ? card.getFrame() : main;
+  }
   snapshotPicture() { return this.render(); }
   snapshot() {
-    return { format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, machine: this.id, config: Object.assign({}, this.config), roms: this.romCrcs(), state: this.saveState() };
+    const config = { ...this.config };
+    // Preserve existing snapshot bytes when the new jumpers are at their defaults.
+    for (const [key, option] of Object.entries(this.profile.options)) {
+      if (option.omitDefault && config[key] === option.default) delete config[key];
+    }
+    return { format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, machine: this.id, config, roms: this.romCrcs(), state: this.saveState() };
   }
   // Restores a snapshot of this very machine: same model, config and ROM set (the same sockets filled, with
   // the same CRCs). Anything else throws: state taken with other firmware would run differently.
@@ -612,7 +622,10 @@ class Machine {
     if (!(snap.version >= SNAPSHOT_OLDEST && snap.version <= SNAPSHOT_VERSION)) throw new Error(`snapshot format version ${snap.version}; this version reads ${SNAPSHOT_OLDEST} to ${SNAPSHOT_VERSION}`);
     if (snap.machine !== this.id) throw new Error(`snapshot is for ${snap.machine}, not ${this.id}`);
     const keys = new Set([...Object.keys(snap.config), ...Object.keys(this.config)]);
-    for (const k of keys) if (this.config[k] !== snap.config[k]) throw new Error(`snapshot needs ${k} = ${snap.config[k]} (this machine has ${this.config[k]})`);
+    for (const k of keys) {
+      const wanted = Object.hasOwn(snap.config, k) ? snap.config[k] : this.profile.options[k]?.default;
+      if (this.config[k] !== wanted) throw new Error(`snapshot needs ${k} = ${wanted} (this machine has ${this.config[k]})`);
+    }
     const mine = this.romCrcs();
     for (const slot of new Set([...Object.keys(snap.roms), ...Object.keys(mine)])) {
       if (mine[slot] !== snap.roms[slot]) throw new Error(`snapshot was taken ${snap.roms[slot] == null ? 'without' : 'with a different'} ${slot} ROM`);

@@ -159,6 +159,8 @@ const ROWS = [
   ['insert a Multi-Pak', () => {}, (s) => s.insertMultiPak([{ name: 'c.rom', bytes: new Uint8Array(0x2000).fill(0x39) }])],
   // (the Pak needs the user's PIC ROM, which may not be committed: this row is its refusal path, kept because a
   // refusal must still not touch the chat machine - it is marked 'may-throw')
+  ['insert a SuperSprite FM+ in the person’s machine', () => {}, (s) => s.insertSsfm()],
+  ['select the motherboard screen', () => {}, (s) => s.selectScreen('main')],
   ['insert the Speech/Sound Pak (refused without its PIC ROM)', () => {}, (s) => s.insertSsc(), 'may-throw:needs its PIC ROM'],
   // (the Pak needs the user's PIC ROM, so it cannot be put IN here: this row is what eject does when it is out, and
   // asserts that answer - it returns a sentence, it does not throw)
@@ -702,7 +704,7 @@ const REQUIRED = require.main !== module;
     'chatPromptEmpty', 'labels', 'turbo', 'fastCas', 'fastTape', 'unsavedRecording', 'menuTicket', 'carryOn',
     'lastRun', 'welcomeMenu', 'startMachine', 'caseInsensitive', 'webSerialAvailable', 'realCoco', 'driveWireMounts',
     'driveWireChannels', 'hasAnyRoms', 'hasMultiPak', 'claudeBusyActing', 'lizaFile', 'cartBoard', 'paused', 'display', 'debugger', 'stubRun',
-    'stubChosen', 'offersSsc', 'tapeRecording', 'personMachine', 'shownMachine', 'nitros9Running', 'nitros9OnScreen',
+    'stubChosen', 'offersSsfm', 'hasV9958', 'screenLocked', 'screenChoice', 'offersSsc', 'tapeRecording', 'personMachine', 'shownMachine', 'nitros9Running', 'nitros9OnScreen',
     'hasArtifactPhase', 'hasTwoScreens', 'welcomeRunning', 'welcomeRunningOn', 'welcomeOnScreen', 'lastRunOnScreen',
     // both default to the person's machine and read only its own sockets: nothing of the chat machine's
     'romsReadyButOff', 'machinesVerified',
