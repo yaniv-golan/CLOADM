@@ -9,7 +9,7 @@
 // (`js/machines/profiles.js`): a Dragon 32 snapshot file, and a long #z= link of the same moment. They are committed
 // and never regenerated; the numbers below are worked out from the moment's own program, not from what this build
 // answers. Both must open, restore and run here, where dragon32 carries `ssc`.
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Emu = require('./load')();
 
 let fail = 0;
@@ -21,6 +21,8 @@ const DIR = path.join(__dirname, 'fixtures');
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
 const SNAP_FILE = path.join(DIR, 'dragon32-v042.cloadm');
 const LINK_FILE = path.join(DIR, 'links', 'z1-dragon32-v042-before-ssc.json');
+// the snapshot file as committed: never change it, and never regenerate it to match this (its bytes are the freeze)
+const SNAP_SHA256 = '8586a23adbb4cebaa396ce5f8d3a8e23c82c620b3ebb6fea282ea15e18c4afc7';
 
 // what the moment must come back as, however it was carried
 function momentChecks(label, s) {
@@ -36,9 +38,16 @@ function momentChecks(label, s) {
   check(`${label}: the ssc option the file predates reads its power-on default`, m.config.ssc === 'none', String(m.config.ssc));
 }
 
-const fresh = (id = 'dragon32') => { const s = new Emu.Session({ store: Emu.memoryStore() }); s.switchMachine(id, undefined, { menu: false }); return s; };
+const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Session({ store: Emu.memoryStore() }); s.switchMachine(id, config, { menu: false }); return s; };
 
 (async () => {
+  // ---- the fixture's bytes: the freeze is held by the committed bytes, so a changed file fails here ----
+  {
+    const got = crypto.createHash('sha256').update(fs.readFileSync(SNAP_FILE)).digest('hex');
+    check('the 0.4.2 snapshot file is the committed one (SHA-256)', got === SNAP_SHA256,
+      got === SNAP_SHA256 ? got : `${got}, not ${SNAP_SHA256}: regenerate nothing; see tools/gen-link-fixtures.js`);
+  }
+
   // ---- the file ----
   {
     const s = fresh();
@@ -86,6 +95,48 @@ const fresh = (id = 'dragon32') => { const s = new Emu.Session({ store: Emu.memo
     check('a Dragon 32 running with ssc on: the older file still wants a switch', s.snapshotSwitch(snap) !== null, JSON.stringify(s.snapshotSwitch(snap)));
     s.openSnapshot(snap);
     check('... and once opened, the machine runs the moment\'s own settings, ssc back at its default', s.shownMachine.config.ssc === 'none', String(s.shownMachine.config.ssc));
+  }
+
+  // ---- the refusal names the value ASSUMED for the key the file lacks, not "undefined" ----
+  {
+    const s = fresh('dragon32', { ssc: 'music' });
+    const snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
+    let e = null;
+    try { s.shownMachine.checkSnapshot(snap); } catch (x) { e = x; }
+    const want = 'snapshot predates the ssc option (taken as none); this machine has ssc = music';
+    check('checkSnapshot: a machine away from the default is refused, naming the assumed default', !!e && e.message === want, e && e.message);
+    // the same sentence through the restore points, which put it inside their own
+    const s2 = fresh('dragon32', { ssc: 'music' });
+    const snap2 = await s2.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
+    let e2 = null;
+    try { s2.drives.restorePoint(s2.shownMachine, snap2); } catch (x) { e2 = x; }
+    check('... and a restore point says the same', !!e2 && e2.message === `Can't restore that point (${want}): nothing was changed, and your restore points are kept.`, e2 && e2.message);
+    // a key the FILE holds keeps the other sentence: there the file said what it needs
+    const s3 = fresh('dragon32', { mameCompat: true });
+    const snap3 = await s3.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
+    let e3 = null;
+    try { s3.shownMachine.checkSnapshot(snap3); } catch (x) { e3 = x; }
+    check('a key the file holds is still "snapshot needs ..."', !!e3 && e3.message === 'snapshot needs mameCompat = false (this machine has true)', e3 && e3.message);
+  }
+
+  // ---- a key EVERY machine has (COMMON: mameCompat) can be the missing one too ----
+  // (a file taken before the config carried mameCompat is not one CLOADM wrote, but the rule is the same one, and this
+  // is the case an optionDefaults that forgets COMMON gets wrong: the assumed value would read "undefined" instead of
+  // the power-on false)
+  {
+    const snap = await fresh().readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
+    const older = Object.assign({}, snap, { config: Object.assign({}, snap.config) });
+    delete older.config.mameCompat;
+    const s = fresh('dragon32', { mameCompat: true });
+    let e = null;
+    try { s.shownMachine.checkSnapshot(older); } catch (x) { e = x; }
+    check('a missing mameCompat is refused on a machine with it on, naming false as the assumed default',
+      !!e && e.message === 'snapshot predates the mameCompat option (taken as false); this machine has mameCompat = true', e && e.message);
+    // and on a machine at its default it is taken as false: the machine is what a restored one keeps
+    const a = fresh();
+    const restored = Emu.restoreSnapshot(older, {});
+    a.openSnapshot(older);
+    check('... and on a machine at its default the missing mameCompat is taken as false, and it opens', a.shownMachine.config.mameCompat === false && restored.config.mameCompat === false, String(a.shownMachine.config.mameCompat));
   }
 
   // ---- and a key the snapshot HAS that the model does not know is still refused, as before ----

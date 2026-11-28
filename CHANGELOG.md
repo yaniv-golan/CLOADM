@@ -44,6 +44,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   that as a mismatch. A key the file lacks is now the model's power-on default for it, which is what opening the file
   keeps; a machine set to another value is still refused, and a key the file names that the model does not have is
   still refused, both as before. Opening such a file on the same model no longer asks to restart the machine, either.
+  A refusal names the value it assumed for the key the file lacks ("snapshot predates the ssc option (taken as none);
+  this machine has ssc = music") rather than only the machine's own.
   (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
   in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
 

@@ -687,7 +687,8 @@ class Machine {
 //     snapshots that hold it. ADDING an option is compatible: a file that lacks the key opens on the model's power-on
 //     default for it (js/machines/config.js configMismatch, used by Machine.checkSnapshot and Session.snapshotSwitch),
 //     which is what the restored machine would keep; a machine set to another value is still refused, since a file
-//     that says nothing about the key cannot have meant anything but the default.
+//     that says nothing about the key cannot have meant anything but the default. A NEW option's default must
+//     reproduce the behaviour before the option existed; otherwise it needs a converter.
 // Files from pre-release builds carry a different `format` identifier; js/media/snapshot.js refuses them by it.
 //   1: the first layout.
 //   2: the CoCo 3 adds `haltDefer`, an instruction HALT suspended (js/machines/halt-replay.js haltSuspend, with its bus
