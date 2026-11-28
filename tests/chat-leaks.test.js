@@ -708,7 +708,11 @@ const REQUIRED = require.main !== module;
     'romsReadyButOff', 'machinesVerified',
     // sharedMoment: the person arrived on a shared moment and has not left it (a flag, no machine); arrivedFromLink: they
     // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine)
-    'sharedMoment', 'arrivedFromLink']) SESSION.add(n);
+    'sharedMoment', 'arrivedFromLink',
+    // lastRunOn, welcome: the machine a program last started on and the welcome menu's machine, which the touch panel
+    // only compares with shownMachine (js/ui/touch-keys.js: is what runs a program of the person's, and which); nothing
+    // of either machine is read through them
+    'lastRunOn', 'welcome']) SESSION.add(n);
   // Puppets whose reachability is decided where they live (see the note above): debug (the Debugger view closes the
   // chat, claude.js:283-286), chat (the ChatSession, not a machine), store/roms/index/media/keys/machine (the
   // Session's own services).

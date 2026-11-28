@@ -17,7 +17,7 @@
 // runs and how it is played ({ id, input, extra }, as Session.programControls), or null.
 // -> { apply(), shown, mode, hidden, setMode(mode), setHidden(on) }
 import { FULL, STRIP, SHORT, DPAD, PAD_KEYS, ARROW_NAMES, MODES, HOLD_MS, MOVE_PX, keyPress, programMode } from '../../js/ui/touch-layout.js';
-import { touchJoystickOffered, STICK_RADIUS } from '../../js/host/input.js';
+import { touchJoystickPorts, STICK_RADIUS } from '../../js/host/input.js';
 
 // What the switch chose, per program and machine: the view's storage when it works, else memory. Every read and
 // write is guarded; a read that fails or finds nothing gives null (the caller falls back to the program's mode).
@@ -159,7 +159,8 @@ export function touchPanel(box, { session, input, wanted, program = () => sessio
   bottom.id = 'keys-bottom';
   box.replaceChildren(full, pad, strip, stickArea, bottom);
 
-  const offered = () => touchJoystickOffered(session.shownMachine);
+  // (the view's stick is the right joystick's alone: offered while that port is free)
+  const offered = () => touchJoystickPorts(session.shownMachine).includes(0);
   const modeKey = () => { const p = program(); return `${session.shownMachine.id}${p ? `.${p.id}` : ''}`; };
   // the mode to show: the one chosen for this program (if still a mode, and Stick only where offered), else the
   // program's own

@@ -10,7 +10,7 @@
 // page's input takes.
 const path = require('path');
 const Emu = require('./load')();
-const { HostInput, DEAD_ZONE, STICK_RADIUS, stickVector, touchJoystickOffered, stickAxis } = require('../js/host/input.js');
+const { HostInput, DEAD_ZONE, STICK_RADIUS, stickVector, touchJoystickOffered, touchJoystickPorts, stickAxis } = require('../js/host/input.js');
 
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log('ok   ', name, detail); };
@@ -103,16 +103,44 @@ const axis = (v) => (Math.abs(v) < DEAD_ZONE ? 32 : Math.round((Math.max(-1, Mat
   check('the CoCo 3 offers it', touchJoystickOffered(machine('coco3')) === true);
   check('the MC-10 has no joystick port: no stick offered', touchJoystickOffered(machine('mc10')) === false);
   check('the Matra Alice too', touchJoystickOffered(machine('alice')) === false);
-  // a Hi-Res interface in the right port takes that port (the stick's own): the panel offers no stick
+  // a Hi-Res interface (or the Rat) takes the port it is in: the on-screen joystick has the other one
+  const J = (m) => JSON.stringify(touchJoystickPorts(m));
+  check('no interface: both ports are the on-screen joystick\'s (right 0, left 1)', J(machine('dragon64')) === '[0,1]' && J(machine('coco3')) === '[0,1]', J(machine('dragon64')));
+  check('the MC-10 and the Alice: no port at all', J(machine('mc10')) === '[]' && J(machine('alice')) === '[]');
   const h = machine('coco3', { hires: 'tandy-right' });
-  check('a Tandy Hi-Res interface in the right port: no stick offered', touchJoystickOffered(h) === false);
+  check('a Tandy Hi-Res interface in the right port: the left port only, and the joystick still offered', J(h) === '[1]' && touchJoystickOffered(h) === true, J(h));
   const h2 = machine('dragon64', { hires: 'max3-right' });
-  check('a CoCo Max 3 interface in the right port: no stick offered', touchJoystickOffered(h2) === false);
+  check('a CoCo Max 3 interface in the right port: the left port only', J(h2) === '[1]', J(h2));
   const rat = machine('coco', { hires: 'rat-right' });
-  check('The Rat in the right port: no stick offered', touchJoystickOffered(rat) === false);
-  // the left port's interface leaves the right port's stick alone
+  check('The Rat in the right port: the left port only', J(rat) === '[1]', J(rat));
   const l = machine('dragon64', { hires: 'tandy-left' });
-  check('an interface in the left port only: the right port\'s stick is still offered', touchJoystickOffered(l) === true);
+  check('an interface in the left port: the right port only', J(l) === '[0]' && touchJoystickOffered(l) === true, J(l));
+}
+
+// ---------------- the D-pad: a full push, 0, 32 or 63 on each axis; the left port ----------------
+{
+  const m = machine('dragon64'), input = new HostInput(m, new Emu.KeyQueue());
+  input.touchDpad(1, 0);
+  check('the D-pad right is the axis\'s end, 63, the other axis centred', JSON.stringify(m.joy[0]) === '[63,32]', `${m.joy[0]}`);
+  input.touchDpad(-1, -1);
+  check('the D-pad up-left is 0 on both axes (a diagonal is a full push on both)', JSON.stringify(m.joy[0]) === '[0,0]', `${m.joy[0]}`);
+  input.touchDpad(0, 1);
+  check('the D-pad down is 63 down, centred across', JSON.stringify(m.joy[0]) === '[32,63]', `${m.joy[0]}`);
+  input.touchDpad(0, 0);
+  check('the D-pad let go centres both axes', JSON.stringify(m.joy[0]) === '[32,32]', `${m.joy[0]}`);
+  // the left port: the stick, the D-pad and FIRE all go to joystick 1 (FIRE is PA1), and the right one is let go of
+  input.touchDpad(1, 1);
+  input.touchFire(true);
+  input.setTouchPort(1);
+  check('changing port lets go of the right joystick (centred, FIRE up)', JSON.stringify(m.joy[0]) === '[32,32]' && m.fire[0] === false, `${m.joy[0]} ${m.fire}`);
+  input.touchDpad(-1, 0);
+  input.touchFire(true);
+  check('on the left port the D-pad and FIRE drive joystick 1, and joystick 0 is left alone',
+    JSON.stringify(m.joy[1]) === '[0,32]' && m.fire[1] === true && m.fire[0] === false && JSON.stringify(m.joy[0]) === '[32,32]', `${m.joy} ${m.fire}`);
+  input.touchStick(STICK_RADIUS, 0);
+  check('the analogue stick on the left port too', m.joy[1][0] === 63, `${m.joy[1]}`);
+  input.setTouchPort(0);
+  check('back to the right port: the left one is let go of', JSON.stringify(m.joy[1]) === '[32,32]' && m.fire[1] === false, `${m.joy[1]} ${m.fire}`);
 }
 
 // ---------------- FIRE reaches the CPU on the joystick's row, as the gamepad's does ----------------
@@ -164,5 +192,93 @@ for (const id of ['dragon64', 'coco3']) {
 // choice); the page-level behaviour is in tools/browser-check.js (touchJoystickChecks), where a tap on the
 // menu's lines during a joystick session must not start the demo.
 
-console.log(`\n${n - fail}/${n} touch joystick checks passed`);
-process.exitCode = fail ? 1 : 0;
+// ---------------- "This program reads the joystick.": the machine counts comparator reads ----------------
+// Our own firmware (no ROM), in the BASIC socket: it turns the sound off (PIA1 CB2 low), picks a joystick and axis with
+// the mux (PIA0 CB2, CA2), then steps the DAC up from 0, reading PIA0 PA7 after each step, until the comparator says the
+// stick is below the DAC -- a joystick routine's ramp. It stores the step it stopped at, then halts. Oracle: the
+// comparator (cocopia.js: PA7 high while the pot >= the DAC) gives the stop for each stick position by hand: a stick at
+// 63 never drops below a DAC of 0..63 (64 reads, stop 64); at 32, the first DAC above it is 33 (34 reads, stop 33).
+// The count is the page's hint (js/ui/touch-keys.js, JOY_READS); the keyboard scan alone (fire-scan.asm) and the same
+// ramp with the sound on must not count.
+const ramp = ({ left = false, soundOn = false } = {}) => Emu.assemble([
+  ' ORG $8000',
+  'RESET ORCC #$50',
+  ' LDS #$0F00',
+  ' CLR $FF21',
+  ' LDA #$FC',
+  ' STA $FF20',          // PIA1 A: the DAC's six bits outputs
+  ' LDA #$34',
+  ' STA $FF21',
+  ` LDA #${soundOn ? '$3C' : '$34'}`,
+  ' STA $FF23',          // PIA1 CB2: the sound off (low) or on (high)
+  ' CLR $FF01',
+  ' CLR $FF00',          // PIA0 A: all inputs
+  ' LDA #$34',
+  ' STA $FF01',          // PIA0 CA2 low: the X axis
+  ` LDA #${left ? '$3C' : '$34'}`,
+  ' STA $FF03',          // PIA0 CB2: the right joystick (low) or the left (high)
+  ' CLRB',
+  'LOOP TFR B,A',
+  ' LSLA',
+  ' LSLA',
+  ' STA $FF20',          // the DAC at step B
+  ' LDA $FF00',          // PA7: the pot at or above the DAC
+  ' BPL DONE',
+  ' INCB',
+  ' CMPB #64',
+  ' BNE LOOP',
+  'DONE STB $0200',
+  ' LDA #$A5',
+  ' STA $0201',
+  'HALT BRA HALT',
+  ' ORG $BFFE',
+  ' FDB RESET',
+].join('\n') + '\n', '6809');
+const runRamp = (opts, set) => {
+  const asm = ramp(opts);
+  if (!asm.ok) return { error: asm.errors.map((e) => `${e.line}: ${e.message}`).join(' | ') };
+  const rom = new Uint8Array(0x4000).fill(0xFF);
+  for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+  const s = new Emu.Session();
+  s.switchMachine('dragon64');
+  const m = s.shownMachine;
+  m.setRoms({ basic: rom });
+  m.reset(true);
+  if (set) set(new HostInput(m, new Emu.KeyQueue()));
+  const from = m.joyProbe.reads;
+  for (let i = 0; i < 3; i++) s.advance(1000 / m.fps + 0.01);
+  return { m, reads: m.joyProbe.reads - from, stop: m.ram[0x200], done: m.ram[0x201] };
+};
+{
+  const right = runRamp({}, (i) => i.touchDpad(1, 0));
+  check('the ramp firmware assembles and runs to its end', !right.error && right.done === 0xA5, right.error || `$${(right.done || 0).toString(16)}`);
+  check('a stick held right (63): the ramp never drops below it, 64 reads, each counted', right.stop === 64 && right.reads === 64, `stop ${right.stop} reads ${right.reads}`);
+  const centre = runRamp({});
+  check('a centred stick (32): the ramp stops at 33 after 34 reads, each counted', centre.stop === 33 && centre.reads === 34, `stop ${centre.stop} reads ${centre.reads}`);
+  check('either is past the hint\'s threshold (8 reads)', right.reads >= 8 && centre.reads >= 8);
+  const left = runRamp({ left: true }, (i) => { i.setTouchPort(1); i.touchDpad(-1, 0); });
+  check('the left port\'s D-pad, read through the mux: the ramp stops at once (0 < 1)', left.stop === 1 && left.reads === 2, `stop ${left.stop} reads ${left.reads}`);
+  const sound = runRamp({ soundOn: true });
+  check('the same ramp with the sound on (the mux on the speaker) counts nothing', sound.stop === 33 && sound.reads === 0, `stop ${sound.stop} reads ${sound.reads}`);
+  // the keyboard scan alone: fire-scan.asm reads PIA0 A again and again without moving the DAC
+  const scan = runFire('dragon64', null);
+  check('a keyboard scan alone is not a joystick read (at most the first read, from no DAC seen yet)', scan.m.joyProbe.reads <= 1, `${scan.m.joyProbe.reads}`);
+}
+
+// ---------------- the panel's own words and settings (js/ui/touch-layout.js, no DOM) ----------------
+const layoutChecks = async () => {
+  const L = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'js/ui/touch-layout.js')).href);
+  const S = (v) => JSON.stringify(L.joySettings(v));
+  check('joystick settings: nothing stored is the right port, the D-pad, FIRE on the right', S(null) === '{"port":0,"shape":"dpad","fireLeft":false}', S(null));
+  check('joystick settings: a stored choice comes back', S('{"port":1,"shape":"analogue","fireLeft":true}') === '{"port":1,"shape":"analogue","fireLeft":true}');
+  check('joystick settings: bad values fall back field by field', S('{"port":7,"shape":"wheel","fireLeft":"yes"}') === '{"port":0,"shape":"dpad","fireLeft":false}' && S('not json') === S(null));
+  check('the summary under the pad', L.joySummary(L.joySettings(null)) === 'Right joystick · D-pad' && L.joySummary({ port: 1, shape: 'analogue' }) === 'Left joystick · Analogue stick');
+  const A = (n) => JSON.stringify(L.dirAxes(n));
+  check('a direction as axes: up -1, down 1, left -1, right 1', A(['UP']) === '[0,-1]' && A(['DOWN', 'RIGHT']) === '[1,1]' && A(['UP', 'LEFT']) === '[-1,-1]' && A([]) === '[0,0]');
+};
+layoutChecks().then(async () => {
+  const { JOY_READS } = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'js/ui/touch-layout.js')).href);
+  check('the hint\'s threshold is 8 reads: under a ramp\'s 34, over a stray read', JOY_READS === 8, `${JOY_READS}`);
+  console.log(`\n${n - fail}/${n} touch joystick checks passed`);
+  process.exitCode = fail ? 1 : 0;
+});

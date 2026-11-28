@@ -845,12 +845,31 @@ MAME-verified, and the host path is checked on its own: `tests/touch-joystick.te
 (`tools/mame-diff/sam/fire-scan.asm`) in the BASIC socket on a Dragon 64 and a CoCo 3, which sets PIA0 up as the
 machine's keyboard scan does and records the row byte with nothing down and again once a button shows, so the
 touch stick's FIRE and a gamepad's button must leave the firmware the same byte; the same test pins the vector
-to axis mapping (centre, ends, the dead zone at its edges, clamping) with values worked out by hand. The browser
-check's `touchJoystick` group drives real touch events through Chromium (CDP) at 390x844, 844x390 and 1024x768:
-drags of the travel radius and of half it read the machine's own axes, FIRE and the button bit, the stick and
-FIRE held at once, ABC's one keypress, the strip's Y on the matrix, `?touch=`, the remembered mode across a
-reload, a mocked gamepad standing the stick down, the mouse-as-right-joystick yielding to the stick, the welcome
-menu ignoring taps under the stick, and no part of the panel over `#screen`.
+to axis mapping (centre, ends, the dead zone at its edges, clamping) with values worked out by hand, the D-pad's full
+push (0, 32 or 63 on each axis), the ports (a Hi-Res interface or The Rat leaves the on-screen joystick the other one;
+changing port lets go of the old one; on the left port FIRE is PA1), and the joystick's settings as stored. The page's
+"This program reads the joystick." hint counts the machine's comparator reads (`joyProbe`, `js/machines/cocopia.js`:
+a PIA0 row-port read with the sound off and the DAC moved since the last read; only counted, nothing the machine does
+depends on it); the same test runs our own ramp firmware (sound off, the mux on a stick, the DAC stepped up from 0 with
+a PA7 read after each step) and checks the step it stops at and the reads counted against the comparator's rule worked
+out by hand (64 reads for a stick at 63, 34 for one at 32, 2 for the left port's D-pad at 0), none with the sound on,
+and at most one for the keyboard scan alone (`fire-scan.asm`). The browser check's `touchJoystick` group drives real
+touch events through Chromium (CDP) at 390x844, 844x390 and 1024x768: the D-pad's push on the machine's own axes, the
+analogue stick chosen in the settings and drags of the travel radius and of half it, FIRE and the button bit, the
+stick and FIRE held at once, ABC's one keypress, the pad's ENTER on the matrix, `?touch=`, the remembered mode across
+a reload, a mocked gamepad standing the joystick down with its toast, the mouse-as-right-joystick yielding to the
+stick, the welcome menu ignoring taps under the joystick, and no part of the panel over `#screen`. The `gameControls` group
+checks the phone's game controls through the page with real touches: the switch's words and
+its group name; the D-pad's arm names and targets (52 px), sliding from one direction to the next without lifting
+(the arrow keys held in Arrows, a full push in Joystick, both ports), the round button (SPACE in Arrows; FIRE in
+Joystick, 112 px, its orange measured against its word at 9.9:1 or more), Arrows and Joystick equally tall upright with
+the screen at the page's width, a pressed control lighter and sunk, the settings sheet's words and its choices kept per
+program and machine across a reload, the analogue stick's idle words and no knob at rest, FIRE on the left (upright and
+sideways at 198 and 150 px), no Joystick for 2048 and LIZA, the left port and its toast with a Tandy Hi-Res interface
+in the right one, `navigator.vibrate(10)` on each change of direction and on FIRE (a stub records the calls) and none
+with the Input tab's setting off (which a settings export carries), and "This program reads the joystick." for a
+program of our own that ramps the DAC and reads PA7 (and not for one that never does), never switching by itself,
+once per program. Not verified automatically: a real phone's vibration and the feel of the D-pad under a thumb.
 
 Not verified automatically: a real gamepad and a real mouse (the browser check drives a mocked
 `navigator.getGamepads`; the Rat is driven in Node), and the feel of the touch keyboard and the touch stick on a
@@ -1067,20 +1086,20 @@ Menu item is gone).
 The phone and app bar layout, with real touch
 (`hasTouch`, `isMobile`) at the visible sizes it is designed for: 320x460, 375x548 and 393x659 upright, 734x343 sideways. Every
 check failed on v0.1.8 except the guards named here. Upright, at each size: with the full keyboard the screen is at
-least as wide as v0.1.8 made it (229 px at 375x548; guard at 393x659); the strip is Keys, Pad, Stick, BREAK, CLEAR and
+least as wide as v0.1.8 made it (229 px at 375x548; guard at 393x659); the strip is Keys, Arrows, Joystick, BREAK, CLEAR and
 ⌄ (Hide keys) in one row, none overlapping (the switch clear of BREAK), none under 44x44 px, all on the page; the app
 bar is one row of 48 px (the machine, Open…, Ask Claude, Menu; Add ROMs not in it), its controls 44 px and more, and
 exactly one visible control is named Menu; ⌄ hides the keys, the screen then takes the page's width less 16 px (1 px of
 rounding allowed: the picture is whole pixels) and ⌨ (Show keys) is 44x44 inside the window and brings them back;
-scrolled to the page's foot, ⌨ covers nothing of it; 2048 opens on Pad with the screen at the page's width, exactly one visible BREAK (the strip's), every pad key 48 px and more and none over the strip, and the strip's BREAK takes 2048 back to the welcome menu. The app bar is 48 px at its first paint (an init script reads
+scrolled to the page's foot, ⌨ covers nothing of it; 2048 opens on Arrows with the screen at the page's width, exactly one visible BREAK (the strip's), every pad key 44 px and more, the round button 96 and more, and none over the strip, and the strip's BREAK takes 2048 back to the welcome menu. The app bar is 48 px at its first paint (an init script reads
 it at the first animation frame) and 2 s later, with the touch class already on. Menu wears no dot while there is no
 BASIC (its name stays "Menu"), lists Programs… first, then "Add ROMs…" (no dot), then Share,
 Settings…, the links, Commands… and Install CLOADM…, opens moving nothing in the bar with the focus on its first item
 (Tab goes to the next), and its Add ROMs opens Add ROMs; at 390x844 its Settings… brings the settings tabs into view
-with the focus on Display. Minesweeper opens on Pad (Up, Left, Down, Right, SPACE, ENTER, F, ABC, no BREAK: the strip's is the only one; every key 48 px and
-more, Stick offered); the pad's → and F reach the machine as RIGHT and F; ABC shows the keyboard for one key; Keys
-chosen in Minesweeper is remembered for it on that machine while 2048 still opens on Pad and LIZA on Keys; the MC-10's
-switch is Keys | Pad. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
+with the focus on Display. Minesweeper opens on Arrows (the D-pad's Up, Left, Right, Down in the group "Arrow keys", ENTER, F, ABC and the round
+SPACE, no BREAK: the strip's is the only one; every key 44 px and more, Joystick offered); the D-pad's Right and F reach
+the machine as RIGHT and F; ABC shows the keyboard for one key; Keys chosen in Minesweeper is remembered for it on that
+machine while 2048 still opens on Arrows and LIZA on Keys; the MC-10's switch is Keys · Arrows. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
 over no key, upright and sideways; Claude's paused status on touch is "Paused: you tapped a key · Stop ends Claude's
 turn". Guards: on a computer the toast keeps "press a key" and "BREAK (Esc)"; sideways the screen is 250x187 at
 242,52 as on v0.1.8, with one control named Menu. Sideways the panel's Menu has Machine…, Commands…, Install CLOADM… and Hide keys, and

@@ -70,7 +70,16 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
       hiresJet.armed = false;            // a low-to-high transition re-arms the edge detector, not the wait
     }
   };
+  // How often the program has read the joystick comparator (the page's "This program reads the joystick." hint,
+  // js/ui/touch-keys.js): a read of PIA0's row port with the sound off (PIA1 CB2 low, so the mux is on the sticks, not
+  // the speaker) and the DAC moved since the previous read -- what a joystick routine does, stepping the DAC towards the
+  // pot and reading PA7 after each step. A keyboard scan leaves the DAC alone, and a program playing the DAC has the
+  // sound on. Only counted: nothing the machine does depends on it, and it is not machine state (no snapshot holds it).
+  const probe = m.joyProbe = { reads: 0, dac: -1 };
   p0.a.input = () => {
+    const dacNow = p1.a.outValue() >> 2;
+    if (!p1.b.c2() && dacNow !== probe.dac) probe.reads++;
+    probe.dac = dacNow;
     let rows = 0x7F & ~m.scanKeys(p0.b.outValue());
     if (m.fire[0]) rows &= ~0x01;
     if (m.fire[1]) rows &= ~0x02;

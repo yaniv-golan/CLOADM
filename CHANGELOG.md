@@ -16,6 +16,23 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **Phone game controls: Keys · Arrows · Joystick, one layout for both game modes.** The on-screen panel's switch (its
+  group named Controls) reads `Keys · Arrows · Joystick` (stored values and `?touch=` unchanged). Arrows and Joystick
+  share one layout: a D-pad left, ENTER, the program's own keys and ABC between, a round button right, and upright the
+  panel is no taller than Arrows, so the screen keeps the page's width. The D-pad is one 8-way surface (a 20% dead zone;
+  slide to change direction); in Arrows it holds the arrow keys and the round button is SPACE, in Joystick it pushes the
+  joystick all the way (0, 32 or 63) and the round button is an orange **FIRE (joystick button)**, 112 px upright and
+  150 sideways (the old red stick and FIRE, and the strip's 1, 2, Y, N and BREAK, are gone: ABC covers them).
+  **Right joystick · D-pad ▾** under FIRE sets the port (right, most games', or left), the shape (the D-pad, or an
+  analogue stick: "Drag from anywhere here", no centred knob) and FIRE on the left, remembered per program and machine.
+  With a Hi-Res interface in the right port the on-screen joystick is the left one, and says so. Joystick is no longer
+  offered for 2048 and LIZA, which never read one. A program you load that reads the joystick while the panel is on Keys
+  or Arrows gets "This program reads the joystick." with Use the joystick, once per program (never a switch by itself),
+  and a gamepad taking the right joystick says "Your gamepad is the right joystick now. Disconnect it to use the
+  on-screen one." Input tab → "Vibrate when you press the game controls" (on; in a settings export): a 10 ms buzz on
+  FIRE and on each D-pad direction change, on Android. (`js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
+  `js/host/input.js`, `js/machines/cocopia.js` counts the joystick reads, `play/index.html`)
+
 - **WYRMFIRE 0.1.0: monsters stand on the floor, shrink with distance and no longer vanish when you turn.** A monster's
   feet are on the floor at every distance (they used to float near you and sink far away), it gets smaller the further
   away it is, it is drawn when it is at the edge of the view or half behind a pillar, and it never shows through a wall

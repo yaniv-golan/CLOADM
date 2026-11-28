@@ -1,30 +1,29 @@
 /*
- * The on-screen panel: phones and tablets can't type otherwise. Two modes, chosen with a Keys | Joystick switch
- * when the machine has a joystick port of its own to offer:
+ * The on-screen panel: phones and tablets can't type otherwise. Three modes, chosen with the switch
+ * Keys · Arrows · Joystick (a group named Controls; the stored values and ?touch= are keys, pad and joystick):
  *
  * Keys: in landscape on a phone it is the design's split thumb keyboard, the screen between its halves with
  * BREAK, CLEAR, the switch and Menu under it; in portrait (or on a larger touch screen) a ten-column keyboard
  * under the screen. Upright, the screen takes what the panel leaves. Keys go to the machine through HostInput.touch (the KeyQueue holds each press long enough
  * for the machine to see it; the no-ROM stub gets the character). SHIFT is sticky: it shifts the next key.
  *
- * Joystick: one stick drives the right joystick (joystick 0, the same one the first gamepad drives): analogue
- * 0..63, the pads' own dead zone (js/host/input.js), no 8-way snap, the base where the finger goes down and a
- * full deflection at about 56 px of travel. FIRE is the joystick's button bit - on real hardware it shares its
- * row line with the keyboard's leftmost column, so FIRE plus a key can read as a key, exactly as a stick's fire
- * button does; on the CoCo 3 it also raises the GIME's keyboard interrupt (js/machines/cocopia.js, coco3.js).
- * The key strip (SPACE, ENTER, BREAK, 1, 2, Y, N and ABC) types one press into the machine; ABC brings the
- * keyboard back for one keypress and returns to the stick (upright the whole keyboard, under the screen; sideways
- * the split keyboard's halves, which are the two side columns there, as the screen has the height). Two fingers
- * work at once: the stick and FIRE are separate pointers, and each captures its own.
- *
- * Pad: a D-pad (↑ ↓ ← →, 48 px keys), SPACE, ENTER, the running program's extra keys (Minesweeper's F) and
- * ABC, the keyboard for one key. A program whose controls say `thumb` (WYRMFIRE) has an 8-way thumb stick in the
- * D-pad's place instead (its centre is the rest; past a 20% dead zone it holds the arrow keys of the nearest of eight
- * directions: thumbKeys), its two big buttons (FIRE, USE) and its extra keys in labelled groups (STRAFE ◀ ▶, WEAPON
- * 1 2 3); the stick and each button are separate pointers, so a thumb on each side works at once. Its switch is
- * Keys | Pad: the game reads the keyboard, so there is no Stick. The switch is Keys | Pad | Stick (Stick only where the machine has a joystick port
- * and not in the phone's chat). A bundled program opens in the mode it is played with (Session.programControls: 2048
- * and Minesweeper on the pad, LIZA on the keys; anything else on the keys).
+ * Arrows and Joystick are one layout, the pad: a D-pad left, ENTER, the running program's extra keys (Minesweeper's F)
+ * and ABC between (ABC: the keyboard for one keypress, then the pad again; upright the whole keyboard, sideways the
+ * split keyboard's halves), a round button right. The D-pad is one captured 8-way surface (thumbKeys: past a 20% dead
+ * zone the nearest of eight directions; sliding changes it); its arms are its picture and its accessible buttons.
+ * - Arrows: the D-pad holds the arrow keys, and the round button is SPACE (the small SPACE is then not repeated).
+ * - Joystick (offered where the machine has a free port and the program reads a joystick): the D-pad pushes the
+ *   joystick all the way (0, 32 or 63: HostInput.touchDpad), or, as the other shape, an analogue stick (the base where
+ *   the finger lands, the pads' own dead zone, full deflection at about 56 px); SPACE, ENTER and ABC between; the round
+ *   button is FIRE, the joystick's button bit - on real hardware it shares its row line with the keyboard's leftmost
+ *   column, so FIRE plus a key can read as a key, exactly as a stick's fire button does; on the CoCo 3 it also raises
+ *   the GIME's keyboard interrupt (js/machines/cocopia.js, coco3.js). "Right joystick · D-pad ▾" sets the port, the
+ *   shape and FIRE on the left, per program and machine.
+ * The D-pad (or the stick) and the round button are separate pointers, each capturing its own, so both are held at once.
+ * A program whose controls say `thumb` (WYRMFIRE) has its 8-way thumb stick in the D-pad's place instead, its two big
+ * buttons (FIRE, USE) and its extra keys in labelled groups (STRAFE ◀ ▶, WEAPON 1 2 3); its switch is Keys · Arrows: the
+ * game reads the keyboard. A bundled program opens in the mode it is played with (Session.programControls: 2048,
+ * Minesweeper and WYRMFIRE on Arrows, LIZA on the keys; anything else on the keys).
  *
  * Shown by itself on touch screens (a coarse pointer, touch points without hover, or a first touch); the Input
  * tab's "On-screen keyboard" setting says Automatic, Always or Never, and Hide keys (in the Power sheet, js/ui/phone-sheets.js, or Menu sideways)
@@ -32,10 +31,10 @@
  * (touchMode.<id>.<program>, or touchMode.<id>), and ?touch= sets it for the visit (js/config.js; never for an
  * embed, which has no panel of its own).
  */
-import { touchJoystickOffered, STICK_RADIUS } from '../host/input.js';
+import { touchJoystickOffered, touchJoystickPorts, STICK_RADIUS } from '../host/input.js';
 import { $, ESC, markUndrawn } from './page.js';
 import { MENU, fitMenu, moreBelow } from './menu.js';
-import { SPLIT, FULL, STRIP, SHORT, DPAD, PAD_KEYS, ARROW_NAMES, MODES, HOLD_MS, MOVE_PX, keyPress, programMode, thumbKeys } from './touch-layout.js';
+import { SPLIT, FULL, PAD_KEYS, MODES, HOLD_MS, MOVE_PX, keyPress, programMode, thumbKeys, dirAxes, joySettings, joySummary, JOY_READS } from './touch-layout.js';
 
 export function setupTouchKeys(page, { input }) {
   const { session } = page;
@@ -44,7 +43,7 @@ export function setupTouchKeys(page, { input }) {
   // SHIFT keys armed (a finger on them) but not yet committed: a key that commits under them commits them first
   const shiftArmed = new Set();
 
-  function key(label, { arrow = false } = {}) {
+  function key(label) {
     const t = label === '_' ? 'SPACE' : label;
     const b = document.createElement('button');
     b.type = 'button';
@@ -52,8 +51,7 @@ export function setupTouchKeys(page, { input }) {
     b.textContent = t;
     // ← is the Dragon's and CoCo's backspace: the glyph stays, a small DEL under it says so, and its name starts with
     // that visible word (WCAG 2.5.3, label in name): "DEL (Backspace)"
-    if (arrow) b.setAttribute('aria-label', ARROW_NAMES[t]);
-    else if (t === '←') {
+    if (t === '←') {
       b.setAttribute('aria-label', 'DEL (Backspace)');
       b.replaceChildren(Object.assign(document.createElement('span'), { className: 'glyph', textContent: '←' }),
         Object.assign(document.createElement('span'), { className: 'del', textContent: 'DEL' }));
@@ -118,25 +116,48 @@ export function setupTouchKeys(page, { input }) {
   $('touchLeft').append(...rows(SPLIT.left));
   $('touchRight').append(...rows(SPLIT.right));
   $('touchFull').append(...rows(FULL));
-  // the pad: the D-pad, then the keys; the program's extras go between BREAK and ABC (padExtras, from apply())
-  const padArrows = Object.assign(document.createElement('div'), { className: 'padarrows' });
-  for (const r of DPAD) for (const l of r) padArrows.append(l ? key(l, { arrow: true }) : Object.assign(document.createElement('span'), { className: 'tkgap' }));
-  const padKeys = Object.assign(document.createElement('div'), { className: 'padkeys' });
-  const padExtra = Object.assign(document.createElement('span'), { className: 'padextra' });
+  // ---- Arrows and Joystick: one layout, the pad ----
+  // The D-pad left, SPACE, ENTER, the program's own keys and ABC between, the round button right: FIRE (the joystick's
+  // button) in Joystick, SPACE in Arrows. Joystick's other shape, the analogue stick, has its zone in the D-pad's
+  // place, and "FIRE on the left" mirrors the row. Under the pad in Joystick, "Right joystick · D-pad ▾" opens the
+  // joystick's settings (#tkJoySheet). WYRMFIRE (controls `thumb`) has its thumb stick, big buttons and labelled
+  // groups instead of the D-pad and the round button.
+  const pad = $('touchPad');
+  const el = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className }, props);
+  // The D-pad: ONE captured surface whose four arms are its picture (and its accessible buttons, Up, Down, Left and
+  // Right); where the finger is on it says the direction, of eight, past a 20% dead zone (thumbKeys), and sliding
+  // the finger changes it without lifting.
+  const dpad = el('div', 'paddpad', { id: 'touchDpad' });
+  dpad.setAttribute('role', 'group');
+  const arms = {};
+  dpad.append(el('span', 'padhub'));
+  for (const [name, label, glyph] of [['UP', 'Up', '▲'], ['LEFT', 'Left', '◀'], ['RIGHT', 'Right', '▶'], ['DOWN', 'Down', '▼']]) {
+    const b = el('button', `padarm arm-${name.toLowerCase()}`, { type: 'button' });
+    b.dataset.dir = name;
+    b.setAttribute('aria-label', label);
+    b.append(el('span', 'glyph', { textContent: glyph }));
+    b.lastChild.setAttribute('aria-hidden', 'true');
+    arms[name] = b;
+    dpad.append(b);
+  }
+  const padKeys = el('div', 'padkeys');
+  const padExtra = el('span', 'padextra');
   padKeys.append(...PAD_KEYS.map((l) => key(l)), padExtra);
-  $('touchPad').append(padArrows, padKeys);
   // the program's two big buttons (Session.programControls.big: WYRMFIRE's FIRE and USE), after the keys
-  const padBig = Object.assign(document.createElement('div'), { className: 'padbig' });
-  $('touchPad').append(padBig);
+  const padBig = el('div', 'padbig');
   // the thumb stick, in the D-pad's place for a program whose controls say `thumb`, and that program's labelled groups
-  const padThumb = Object.assign(document.createElement('div'), { className: 'padthumb', hidden: true });
+  const padThumb = el('div', 'padthumb', { hidden: true });
   padThumb.setAttribute('role', 'group');
   padThumb.setAttribute('aria-label', 'Thumb stick: the arrow keys');
-  const thumbKnob = Object.assign(document.createElement('span'), { className: 'thumbknob' });
+  const thumbKnob = el('span', 'thumbknob');
   padThumb.append(thumbKnob);
-  const padGroups = Object.assign(document.createElement('div'), { className: 'padgroups', hidden: true });
-  $('touchPad').prepend(padThumb);
-  $('touchPad').append(padGroups);
+  const padGroups = el('div', 'padgroups', { hidden: true });
+  // the analogue stick's zone and the round button (in the page's markup) and the joystick's settings button
+  const zone = $('touchStick'), knob = $('touchKnob'), stickBase = $('touchBase'), fire = $('touchFire');
+  const joyOpts = el('button', 'tkjoyopts', { type: 'button', id: 'tkJoyOpts' });
+  joyOpts.setAttribute('aria-expanded', 'false');
+  joyOpts.setAttribute('aria-controls', 'tkJoySheet');
+  pad.append(padThumb, dpad, zone, padKeys, padBig, fire, joyOpts, padGroups);
   let extrasFor = '';
   // p: the running program's controls (Session.programControls) or null
   function padExtras(p) {
@@ -149,17 +170,16 @@ export function setupTouchKeys(page, { input }) {
     padExtra.replaceChildren(...keys.filter((l) => !grouped.has(l)).map((l) => key(l)));
     // each group: its caption, then its keys, each showing its label and named "STRAFE ◀ (Z)"
     padGroups.replaceChildren(...groups.map(([caption, ks]) => {
-      const g = Object.assign(document.createElement('div'), { className: 'padgroup' });
+      const g = el('div', 'padgroup');
       g.setAttribute('role', 'group');
       g.setAttribute('aria-label', caption);
-      g.append(Object.assign(document.createElement('span'), { className: 'padcap', textContent: caption }),
+      g.append(el('span', 'padcap', { textContent: caption }),
         ...ks.map(([k, label]) => { const b = key(k); b.textContent = label; b.setAttribute('aria-label', label === k ? `${caption} ${k}` : `${caption} ${label} (${k})`); return b; }));
       return g;
     }));
     padGroups.hidden = !groups.length;
     padThumb.hidden = !thumb;
-    padArrows.hidden = thumb;
-    $('touchPad').classList.toggle('thumb', thumb);
+    pad.classList.toggle('thumb', thumb);
     if (!thumb) thumbRelease();
     // each big button sends its key and shows what it does: "FIRE" is SPACE, "USE" is E (its name: "FIRE (SPACE)")
     padBig.replaceChildren(...big.map(([k, label]) => { const b = key(k); b.classList.add('big'); b.textContent = label; b.setAttribute('aria-label', `${label} (${k})`); return b; }));
@@ -167,6 +187,16 @@ export function setupTouchKeys(page, { input }) {
     // a key that has a big button is not repeated among the small ones (FIRE is SPACE)
     for (const k of padKeys.querySelectorAll(':scope > .tk')) k.hidden = big.some(([b]) => b === k.dataset.key);
   }
+  // Vibrate when you press the game controls (the Input tab; on by default): 10 ms as FIRE goes down and as the D-pad's
+  // direction changes. Never the only sign: the control shows its state too. (An iPhone's browsers have no vibrate.)
+  const buzz = () => {
+    if (session.store.get('touchVibrate') === '0' || typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(10); } catch (e) { /* refused: no vibration, the control still shows its state */ }
+  };
+  const chkVibrate = $('chkTouchVibrate');
+  chkVibrate.checked = session.store.get('touchVibrate') !== '0';
+  chkVibrate.onchange = () => session.store.set('touchVibrate', chkVibrate.checked ? '1' : '0');
+
   // The thumb stick: one pointer of its own (the big buttons are others), captured; the keys it holds change as the
   // finger moves, and go when it lifts, when the browser takes the touch, or when the pad goes (apply)
   let thumbId = null, thumbHeld = '';
@@ -210,23 +240,56 @@ export function setupTouchKeys(page, { input }) {
   addEventListener('pointerup', thumbEnd, true);
   addEventListener('pointercancel', thumbEnd, true);
   padThumb.addEventListener('contextmenu', (e) => e.preventDefault());
-  for (const [id, label] of [['tkBreak', 'BREAK'], ['tkClear', 'CLEAR']]) $(id).replaceWith(Object.assign(key(label), { id }));
 
-  // ---- joystick mode: the stick, FIRE and the key strip ----
-  const strip = $('touchStrip');
-  for (const label of STRIP) {
-    if (label !== 'ABC') {
-      // SPACE, ENTER and BREAK carry a short label too (SPC, ENT, BRK), shown where the strip is narrow (a phone
-      // held sideways, play/index.html); the button's name holds both, "SPACE (SPC)", so either visible label is in it
-      const k = key(label), short = SHORT[label];
-      if (short) { k.setAttribute('aria-label', `${label} (${short})`); k.replaceChildren(Object.assign(document.createElement('span'), { className: 'long', textContent: label }),
-        Object.assign(document.createElement('span'), { className: 'short', textContent: short })); }
-      strip.append(k); continue;
-    }
-    strip.append(abc('tkAbc'));
+  // The D-pad: one pointer, captured. In Arrows it holds the arrow keys of its direction (a diagonal holds two); in
+  // Joystick it pushes the joystick all the way: each axis 0, 32 or 63 (HostInput.touchDpad). What it drives is fixed
+  // when the finger goes down (dpadFor), so letting go reaches the same place whatever the panel has become.
+  let dpadId = null, dpadHeld = '', dpadFor = 'arrows';
+  function dpadSet(names) {
+    const sig = names.join('+');
+    if (sig === dpadHeld) return;
+    dpadHeld = sig;
+    dpad.dataset.keys = sig;   // (what it holds: the browser check reads it)
+    for (const [k, b] of Object.entries(arms)) b.classList.toggle('down', names.includes(k));
+    if (names.length) buzz();
+    if (dpadFor === 'joystick') { input.touchDpad(...dirAxes(names)); return; }
+    if (!names.length) { input.touch('dpad', null, 0, false); return; }
+    if (session.refuseTyping()) return;
+    session.personInput();
+    input.touch('dpad', names, 0, true);
   }
+  const dpadAt = (e) => {
+    const r = dpad.getBoundingClientRect(), rad = r.width / 2;
+    dpadSet(thumbKeys(e.clientX - (r.left + rad), e.clientY - (r.top + r.height / 2), rad));
+  };
+  function dpadRelease() { dpadId = null; dpad.classList.remove('live'); dpadSet([]); }
+  dpad.addEventListener('pointerdown', (e) => {
+    if (dpadId !== null || keysOnce) return;
+    e.preventDefault();
+    try { dpad.setPointerCapture(e.pointerId); } catch (err) { /* not a pointer we can capture */ }
+    dpadId = e.pointerId;
+    dpadFor = box.dataset.mode === 'joystick' ? 'joystick' : 'arrows';
+    dpad.classList.add('live');
+    page.audio.start();
+    dpadAt(e);
+  });
+  dpad.addEventListener('pointermove', (e) => { if (e.pointerId === dpadId) { e.preventDefault(); dpadAt(e); } });
+  const dpadEnd = (e) => { if (e.pointerId === dpadId) dpadRelease(); };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) dpad.addEventListener(ev, dpadEnd);
+  addEventListener('pointerup', dpadEnd, true);
+  addEventListener('pointercancel', dpadEnd, true);
+  dpad.addEventListener('contextmenu', (e) => e.preventDefault());
+  // an arm pressed from the keyboard or a screen reader (a click with no pointer behind it): that direction, briefly
+  for (const [name, b] of Object.entries(arms)) {
+    b.addEventListener('click', (e) => {
+      if (e.detail !== 0 || dpadId !== null) return;
+      dpadFor = box.dataset.mode === 'joystick' ? 'joystick' : 'arrows';
+      dpadSet([name]);
+      setTimeout(() => { if (dpadId === null) dpadSet([]); }, 150);
+    });
+  }
+  // ABC: the pad's
   padKeys.append(abc('tkPadAbc'));
-  // ABC: the strip's (joystick mode) and the pad's
   function abc(id) {
     const b = document.createElement('button');
     b.type = 'button'; b.id = id; b.className = 'tk wide abc'; b.textContent = 'ABC';
@@ -234,7 +297,7 @@ export function setupTouchKeys(page, { input }) {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     return b;
   }
-  // ABC: the keyboard comes back for one keypress, then the stick does. A touch has IMPLICIT pointer capture on
+  // ABC: the keyboard comes back for one keypress, then the pad does. A touch has IMPLICIT pointer capture on
   // the button it landed on, so the finger that pressed ABC lifts inside ABC itself: that pointerup says nothing
   // about the key the person still means to press. ABC is therefore ARMED by its own press and ended by the next
   // press (a tap of one finger, ABC then a key), or by a press anywhere else on the panel that is not a key;
@@ -271,7 +334,9 @@ export function setupTouchKeys(page, { input }) {
     apply();
   }
 
-  const zone = $('touchStick'), knob = $('touchKnob');
+  // The analogue stick (Joystick's other shape): the base where the finger goes down, anywhere in the zone, and a
+  // full deflection at STICK_RADIUS; the pads' own dead zone and axis mapping (HostInput.touchStick). At rest the zone
+  // says "Drag from anywhere here" and draws no knob: there is no centre to aim for.
   let stickId = null, baseX = 0, baseY = 0;
   const stickAt = (e) => {
     const dx = e.clientX - baseX, dy = e.clientY - baseY;
@@ -286,20 +351,20 @@ export function setupTouchKeys(page, { input }) {
     stickId = e.pointerId;
     baseX = e.clientX; baseY = e.clientY;
     const r = zone.getBoundingClientRect();
-    knob.classList.add('live');
-    knob.style.left = `${baseX - r.left}px`;
-    knob.style.top = `${baseY - r.top}px`;
+    zone.classList.add('live');
+    for (const s of [knob, stickBase]) { s.style.left = `${baseX - r.left}px`; s.style.top = `${baseY - r.top}px`; }
     page.audio.start();
     stickAt(e);
   });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) { e.preventDefault(); stickAt(e); } });
   // let go of the stick wherever the release comes from: this zone's own pointer events, or the panel's apply()
-  // when the stick goes away. The knob returns to its rest state with it.
+  // when the stick goes away. The zone returns to its rest state with it.
   function releaseStick() {
     stickId = null;
     input.touchStickRelease();
-    knob.classList.remove('live');
-    knob.style.transform = ''; knob.style.left = ''; knob.style.top = '';
+    zone.classList.remove('live');
+    knob.style.transform = '';
+    for (const s of [knob, stickBase]) { s.style.left = ''; s.style.top = ''; }
   }
   const stickEnd = (e) => { if (e.pointerId === stickId) releaseStick(); };
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(ev, stickEnd);
@@ -309,33 +374,52 @@ export function setupTouchKeys(page, { input }) {
   addEventListener('pointercancel', (e) => { if (e.pointerId === stickId) releaseStick(); }, true);
   zone.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // FIRE: a pointer of its own, so the stick and FIRE are held at the same time
-  const fire = $('touchFire');
-  let fireId = null;   // FIRE's own pointer: another finger lifting must not let go of it
+  // The round button: FIRE in Joystick (the joystick's button bit, HostInput.touchFire), SPACE in Arrows. A pointer of
+  // its own, so the D-pad and it are held at the same time; what it is is fixed when it goes down (fireAs).
+  let fireId = null, fireAs = 'fire';   // its own pointer: another finger lifting must not let go of it
   const fireDown = (e) => {
     if (keysOnce || fireId !== null) return;   // (hidden for ABC's press, but a capture can outlive the style)
     e.preventDefault();
     try { fire.setPointerCapture(e.pointerId); } catch (err) { /* not a pointer we can capture */ }
-    fireId = e.pointerId;
-    fire.classList.add('down'); input.touchFire(true); page.audio.start();
+    firePress(e.pointerId);
   };
-  const fireUp = () => { if (fireId === null) return; fireId = null; fire.classList.remove('down'); input.touchFire(false); };
+  function firePress(id) {
+    fireAs = box.dataset.mode === 'joystick' ? 'fire' : 'space';
+    if (fireAs === 'space' && session.refuseTyping()) return;
+    fireId = id;
+    fire.classList.add('down');
+    buzz();
+    page.audio.start();
+    if (fireAs === 'fire') { input.touchFire(true); return; }
+    session.personInput();
+    input.touch('fire', ['SPACE'], 32, true);
+  }
+  const fireUp = () => {
+    if (fireId === null) return;
+    fireId = null;
+    fire.classList.remove('down');
+    if (fireAs === 'fire') input.touchFire(false); else input.touch('fire', null, 0, false);
+  };
   fire.addEventListener('pointerdown', fireDown);
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) fire.addEventListener(ev, fireUp);
   // the same way out as the stick's: if FIRE's capture is refused and the finger lifts outside it, no pointerup
-  // reaches the button -- but only FIRE's own pointer ends it (the stick's finger is a different one)
+  // reaches the button -- but only FIRE's own pointer ends it (the D-pad's finger is a different one)
   const fireEnd = (e) => { if (e.pointerId === fireId) fireUp(); };
   addEventListener('pointerup', fireEnd, true);
   addEventListener('pointercancel', fireEnd, true);
   fire.addEventListener('contextmenu', (e) => e.preventDefault());
+  // pressed from the keyboard or a screen reader: a short press
+  fire.addEventListener('click', (e) => { if (e.detail !== 0 || fireId !== null) return; firePress('key'); setTimeout(() => { if (fireId === 'key') fireUp(); }, 150); });
+  for (const [id, label] of [['tkBreak', 'BREAK'], ['tkClear', 'CLEAR']]) $(id).replaceWith(Object.assign(key(label), { id }));
 
-  // ---- the Keys | Pad | Stick switch: remembered per program and machine ----
-  // offered only where the panel is the machine's: not in the phone's full-screen chat (body.chat-phone,
-  // js/ui/claude.js), whose keys type into the chat and where a BASIC machine's joystick has no meaning
-  // (nor for a program with the thumb stick, WYRMFIRE: it reads the keyboard, so its switch is Keys | Pad)
-  const offer = () => touchJoystickOffered(session.shownMachine) && !document.body.classList.contains('chat-phone') && !(program() && program().thumb);
-  // a gamepad takes the joystick while it is connected (screen.js reads it every frame): the panel shows the
-  // keys then, without overwriting the mode the person chose, and the stick comes back when the pad goes.
+  // ---- the Keys · Arrows · Joystick switch (its group: Controls): remembered per program and machine ----
+  // Joystick is offered only where the machine has a free joystick port and the panel is the machine's: not in the
+  // phone's full-screen chat (body.chat-phone, js/ui/claude.js), whose keys type into the chat, and not for a bundled
+  // program that never reads a joystick (its controls say joystick: false: 2048, LIZA, WYRMFIRE)
+  const offer = () => touchJoystickOffered(session.shownMachine) && !document.body.classList.contains('chat-phone') && !(program() && program().joystick === false);
+  // a gamepad takes the right joystick while it is connected (screen.js reads it every frame): an on-screen joystick
+  // on the right port gives way then, the panel showing the program's own mode without overwriting the one the
+  // person chose, and it comes back when the pad goes. (One on the left port is not the gamepad's: it stays.)
   // ?touch= (js/config.js) is the visit's own mode for every machine the visit shows: in force until the switch
   // is used, it never writes what the switch remembers for a machine.
   // how many gamepads are connected (0 when none): one leaving does not bring the stick back while another is
@@ -343,16 +427,22 @@ export function setupTouchKeys(page, { input }) {
   const padCount = () => { try { return (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter((p) => p && p.connected !== false).length; } catch (e) { return 0; } };
   let padHere = padCount() > 0, visitMode = null;
   // The mode a program opens in comes from what it is played with (Session.programControls): the arrows ->
-  // Pad, a joystick -> Stick, the keyboard (LIZA, BASIC, anything else) -> Keys. The switch's choice is remembered per
+  // Arrows, a joystick -> Joystick, the keyboard (LIZA, BASIC, anything else) -> Keys. The switch's choice is remembered per
   // program and machine (touchMode.<machine>.<program>), and per machine for no program in particular (the
   // per-machine touchMode.<machine>: BASIC, the welcome menu, a file).
   const program = () => session.programControls;
   const modeKey = () => { const p = program(); return `touchMode.${session.shownMachine.id}${p ? `.${p.id}` : ''}`; };
   const modeFor = () => programMode(program());
   const wanted = () => { if (visitMode) return visitMode; const v = session.store.get(modeKey()); return MODES.includes(v) ? v : modeFor(); };
-  // Stick where it is not offered (no port, the phone's chat) or while a gamepad drives the joystick: the program's
-  // own mode if that is the pad, else Keys
-  const modus = () => { if (!session.shownMachine) return 'keys'; const w = wanted(); return w === 'joystick' && (padHere || !offer()) ? (modeFor() === 'pad' ? 'pad' : 'keys') : w; };
+  // The joystick's own settings (port, shape, FIRE on the left), remembered per program and machine like the mode
+  // (touchJoy.<machine>[.<program>]), and the port in force: the one chosen, unless a Hi-Res interface (or the Rat)
+  // holds it -- then the other.
+  const joyKey = () => { const p = program(); return `touchJoy.${session.shownMachine.id}${p ? `.${p.id}` : ''}`; };
+  const joy = () => joySettings(session.shownMachine ? session.store.get(joyKey()) : null);
+  const joyPort = () => { const free = touchJoystickPorts(session.shownMachine), want = joy().port; return free.includes(want) || !free.length ? want : free[0]; };
+  // Joystick where it is not offered (no port, the phone's chat, a program that never reads one) or while a gamepad
+  // drives its port: the program's own mode if that is Arrows, else Keys
+  const modus = () => { if (!session.shownMachine) return 'keys'; const w = wanted(); return w === 'joystick' && ((padHere && joyPort() === 0) || !offer()) ? (modeFor() === 'pad' ? 'pad' : 'keys') : w; };
   function setMode(mode, { remember = true } = {}) {
     if (!session.shownMachine) return;
     if (keysOnce) leave();   // the switch's own tap ends ABC: the mode it chooses is the one to show
@@ -406,16 +496,21 @@ export function setupTouchKeys(page, { input }) {
     const chips = $('chipRow'), last = chips.checkVisibility() ? chips : box.hidden ? null : box;
     const below = last ? Math.round(last.getBoundingClientRect().bottom - m.bottom) : 56;
     root.setProperty('--tk-below', `${below}px`);
-    thumbFit(m.top + scrollY, below);
+    padFit(m.top + scrollY, below);
   }
-  // WYRMFIRE's pad held upright: the screen should have the page's whole width, so where the height is short the pad
-  // gives way first (.tight: its keys down to 44 px), and only then the screen. tightBy: how much taller the pad is
-  // when not tight, measured when it last went tight, so it grows back only where that fits too.
-  let tightBy = 0;
+  // The pad held upright (Arrows, Joystick, WYRMFIRE's): the screen should have the page's whole width, so where the
+  // height is short the pad gives way first (.tight: the D-pad 104 px and the round button 96, WYRMFIRE's keys down to
+  // 44 px), and only then the screen. tightBy: how much taller the pad is when not tight, measured when it last went
+  // tight, so it grows back only where that fits too.
+  let tightBy = 0, tightFor = '';
   const upright = matchMedia('(orientation: portrait)');
-  function thumbFit(above, below) {
-    const pad = $('touchPad'), tight = pad.classList.contains('tight');
-    if (!document.body.classList.contains('touch-thumb') || !upright.matches || box.hidden) { if (tight) pad.classList.remove('tight'); return; }
+  function padFit(above, below) {
+    const pad = $('touchPad');
+    // (another mode or program is another pad: its tightness is measured afresh)
+    const sig = `${box.dataset.mode}|${pad.className.replace(/\s*tight/, '')}|${box.classList.contains('keysonce')}`;
+    if (sig !== tightFor) { tightFor = sig; pad.classList.remove('tight'); }
+    const tight = pad.classList.contains('tight');
+    if (!box.classList.contains('pad') || box.classList.contains('keysonce') || !upright.matches || box.hidden) { if (tight) pad.classList.remove('tight'); return; }
     const want = monitor.parentElement.clientWidth * 3 / 4, room = innerHeight - above - below - 8;
     // (a 2 px margin: the stylesheet's own sum rounds the lengths differently, and a pixel short is a screen a pixel narrow)
     if (!tight && room < want + 2) {
@@ -435,29 +530,54 @@ export function setupTouchKeys(page, { input }) {
   new ResizeObserver(fit).observe(box);
   new ResizeObserver(fit).observe($('chipRow'));
 
-  let stickWas = false;   // the stick's pieces were showing at the last apply()
+  let stickWas = false;   // the joystick's pieces were showing at the last apply()
+  let layoutWas = '';     // the pad's pieces and what they drive, at the last apply()
   function apply() {
     const wantOn = !aside && (mode() === 'on' || (mode() === 'auto' && touchScreen()));
     const on = wantOn && !hidden;
-    // the mode's classes (joystick, pad) stay up through ABC's one keypress: it takes the stick's or the pad's pieces
-    // away and brings the keyboard into that mode's grid, never the keys mode's -- whose rows the screen occupies
-    // sideways, and which would put the keyboard over it.
+    // the mode's classes (joystick, pad) stay up through ABC's one keypress: it takes the pad's pieces away and
+    // brings the keyboard into that mode's grid, never the keys mode's -- whose rows the screen occupies sideways,
+    // and which would put the keyboard over it. Arrows and Joystick are one layout: both are .pad, Joystick .joystick too.
     const m = on ? modus() : 'keys';
-    const joyMode = m === 'joystick', padMode = m === 'pad';
+    const joyMode = m === 'joystick', padMode = m === 'pad', padded = joyMode || padMode;
     const stick = joyMode && !keysOnce;
     box.hidden = !on;
     box.classList.toggle('joystick', joyMode);
-    box.classList.toggle('pad', padMode);
+    box.classList.toggle('pad', padded);
     box.classList.toggle('keysonce', keysOnce);
-    if (padMode) padExtras(program());
+    if (padded) padExtras(program());
+    // (in Arrows the round button is SPACE: the small SPACE is not repeated, as a big button's key is not)
+    if (!(padded && !padThumb.hidden)) padKeys.querySelector(':scope > .tk[data-key="SPACE"]').hidden = padMode;
     // the thumb stick goes with the pad (another mode, ABC's keyboard, hidden): nothing stays held
-    const thumbOn = padMode && !keysOnce && !padThumb.hidden;
+    const thumb = padded && !padThumb.hidden;
+    const thumbOn = thumb && !keysOnce;
     if (!thumbOn && thumbId !== null) thumbRelease();
-    document.body.classList.toggle('touch-thumb', padMode && !padThumb.hidden);
+    document.body.classList.toggle('touch-thumb', thumb);
     box.dataset.mode = m;
+    // the pad's pieces for its mode: the D-pad (or Joystick's analogue zone) and the round button, FIRE or SPACE
+    const j = joy(), analogue = joyMode && j.shape === 'analogue';
+    dpad.hidden = thumb || analogue;
+    zone.hidden = !analogue;
+    dpad.setAttribute('aria-label', joyMode ? 'Joystick' : 'Arrow keys');
+    fire.hidden = thumb;
+    fire.textContent = joyMode ? 'FIRE' : 'SPACE';
+    if (joyMode) fire.setAttribute('aria-label', 'FIRE (joystick button)'); else fire.removeAttribute('aria-label');
+    fire.classList.toggle('fire', joyMode);
+    pad.classList.toggle('fireleft', joyMode && j.fireLeft);
+    joyOpts.hidden = !joyMode;
+    // (its words in two pieces that never break inside, "Right joystick ·" and "D-pad ▾", for the narrow column upright)
+    const [portWords, shapeWords] = joySummary({ ...j, port: joyPort() }).split(' · ');
+    joyOpts.replaceChildren(el('span', 'nowrap', { textContent: `${portWords} ·` }), ' ', el('span', 'nowrap', { textContent: `${shapeWords} ▾` }));
+    if (!joyMode) closeJoySheet();
+    if (joyMode) { input.setTouchPort(joyPort()); hiresToast(); }
+    // a piece that goes, or now drives something else (a mode change, ABC, a shape or port change), lets go of
+    // whatever it held
+    const layout = `${on}|${m}|${keysOnce}|${analogue}|${joyMode ? joyPort() : ''}`;
+    if (layout !== layoutWas) { if (dpadId !== null || dpadHeld) dpadRelease(); if (fireId !== null) fireUp(); if (stickId !== null) releaseStick(); }
+    layoutWas = layout;
     document.body.classList.toggle('touch-keys', on);
     document.body.classList.toggle('touch-stick', joyMode);
-    document.body.classList.toggle('touch-pad', padMode);
+    document.body.classList.toggle('touch-pad', padded);
     // Hide keys: the page keeps the touch layout's screen (upright, the whole width: play/index.html), and ⌨ (Show keys)
     // stands bottom right
     document.body.classList.toggle('touch-hidden', wantOn && hidden);
@@ -469,7 +589,7 @@ export function setupTouchKeys(page, { input }) {
     if (side && !chat) { tkMenu.setAttribute('aria-controls', 'tkMenuSheet'); tkMenu.setAttribute('aria-expanded', String(!sheet.hidden)); }
     else { tkMenu.removeAttribute('aria-controls'); tkMenu.removeAttribute('aria-expanded'); sheet.hidden = true; }
     markUndrawn();   // (the touch layout hides the app bar, the drawer and the ports: page.js)
-    // Keys | Pad | Stick: Stick where the machine has a joystick port of its own and the panel is the machine's
+    // Keys · Arrows · Joystick: Joystick where it is offered (offer)
     $('tkModeSwitch').hidden = !on;
     box.querySelector('[data-touchmode="joystick"]').hidden = !offer();
     for (const b of box.querySelectorAll('[data-touchmode]')) b.setAttribute('aria-pressed', String(b.dataset.touchmode === m));
@@ -632,9 +752,82 @@ export function setupTouchKeys(page, { input }) {
   // a tap anywhere else closes it, the focus back on Menu unless the tap gave it to something (the panel's own keys
   // still type: the sheet is above the panel)
   page.outsidePress(sheetOpen, (t) => sheet.contains(t) || $('tkMenu').contains(t), (refocus) => { closeSheet(); if (refocus) $('tkMenu').focus(); });
+  // ---- the joystick's settings: "Right joystick · D-pad ▾" under the pad, and its sheet ----
+  // Port (right, most games'; or left), shape (the D-pad or the analogue stick) and FIRE on the left, remembered per
+  // program and machine (joyKey). A port a Hi-Res interface holds can't be chosen: its radio is disabled.
+  const joySheet = $('tkJoySheet');
+  const joyOpen = () => !joySheet.hidden && joySheet.checkVisibility();
+  function syncJoySheet() {
+    const j = joy(), free = touchJoystickPorts(session.shownMachine), port = joyPort();
+    for (const r of joySheet.querySelectorAll('[name="tkJoyPort"]')) { r.checked = +r.value === port; r.disabled = !free.includes(+r.value); }
+    for (const r of joySheet.querySelectorAll('[name="tkJoyShape"]')) r.checked = r.value === j.shape;
+    $('tkJoyFireLeft').checked = j.fireLeft;
+  }
+  // above the button that opens it, in the window (play/index.html places it; here its bottom edge is set)
+  function placeJoySheet() {
+    if (joySheet.hidden) return;
+    const b = joyOpts.getBoundingClientRect();
+    joySheet.style.bottom = `${Math.max(8, innerHeight - b.top + 8)}px`;
+  }
+  function openJoySheet() {
+    syncJoySheet();
+    joySheet.hidden = false;
+    joyOpts.setAttribute('aria-expanded', 'true');
+    placeJoySheet();
+    joySheet.querySelector('input:checked:not(:disabled), input:not(:disabled)').focus({ preventScroll: true });
+  }
+  function closeJoySheet() {
+    if (joySheet.hidden) return;
+    joySheet.hidden = true;
+    joyOpts.setAttribute('aria-expanded', 'false');
+  }
+  joyOpts.addEventListener('click', () => { if (joySheet.hidden) openJoySheet(); else closeJoySheet(); });
+  addEventListener('resize', placeJoySheet);
+  const setJoy = (patch) => { session.store.set(joyKey(), JSON.stringify({ ...joy(), ...patch })); apply(); syncJoySheet(); };
+  joySheet.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.name === 'tkJoyPort') setJoy({ port: +t.value });
+    else if (t.name === 'tkJoyShape') setJoy({ shape: t.value });
+    else if (t.id === 'tkJoyFireLeft') setJoy({ fireLeft: t.checked });
+  });
+  page.onEscape(ESC.menu, joyOpen, () => { closeJoySheet(); joyOpts.focus(); });
+  page.outsidePress(joyOpen, (t) => joySheet.contains(t) || joyOpts.contains(t), (refocus) => { closeJoySheet(); if (refocus) joyOpts.focus(); });
+  // The right port holds a Hi-Res interface (or the Rat): the on-screen joystick is the left one, said once a visit
+  // per machine as Joystick comes up there
+  const hiresTold = new Set();
+  function hiresToast() {
+    const m = session.shownMachine;
+    if (!m || hiresTold.has(m) || touchJoystickPorts(m).includes(0)) return;
+    hiresTold.add(m);
+    page.toast('The right port has the Hi-Res interface: the on-screen joystick is the left one.');
+  }
+
+  // ---- "This program reads the joystick." ----
+  // A program CLOADM doesn't list (no programControls: a file, BASIC) that reads the joystick while the panel is on Keys
+  // or Arrows: once per program, a toast offers the joystick (it never switches by itself). Reading the joystick is the
+  // comparator reads the machine counts (cocopia.js joyProbe); JOY_READS of them since the program started is a
+  // joystick routine at work, not a stray read.
+  let probeFrom = null;   // { m, reads }: the count when the program on screen started
+  const probeStart = () => { const m = session.shownMachine; probeFrom = m && m.joyProbe ? { m, reads: m.joyProbe.reads } : null; };
+  // the program on screen, for "once per program": the file that ran last (its name and bytes), else the machine's BASIC
+  const programId = () => { const last = session.lastRun; return last && session.lastRunOn === session.shownMachine ? `${last.kind}:${last.name}:${last.crc || ''}` : `basic:${session.shownMachine.id}`; };
+  const hinted = () => { try { const v = JSON.parse(session.store.get('joyHinted') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  function joyHint() {
+    const m = session.shownMachine;
+    if (!m || !probeFrom || probeFrom.m !== m || box.hidden || modus() === 'joystick' || !offer()) return;
+    if (program() || session.welcome === m || m.joyProbe.reads - probeFrom.reads < JOY_READS) return;
+    const id = programId(), seen = hinted();
+    if (seen.includes(id)) return;
+    session.store.set('joyHinted', JSON.stringify([...seen, id].slice(-50)));
+    page.toast('This program reads the joystick.', { action: { label: 'Use the joystick', run: () => setMode('joystick') } });
+  }
+  setInterval(joyHint, 500);
+  probeStart();
   // a machine switch: the mode is that machine's own; a machine without a joystick port goes back to the keys
   // a program starting or left: the mode follows what runs (Session.programControls)
   session.on((ev) => {
+    // (and what runs now is a new program for the joystick hint: its reads are counted from here)
+    if (['program', 'menu', 'loaded', 'reset', 'welcome', 'firmware', 'wyrmfire', 'machine', 'lastrun'].includes(ev)) probeStart();
     if (['program', 'menu', 'loaded', 'reset', 'welcome', 'firmware', 'wyrmfire'].includes(ev)) { apply(); return; }
     if (ev !== 'machine') return;
     // a stick the OLD machine's panel was driving is let go of, so nothing carries over. Only then: a machine whose
@@ -643,16 +836,16 @@ export function setupTouchKeys(page, { input }) {
     stickWas = false;
     apply();
   });
-  // a gamepad arriving: it drives the right joystick every frame, so the stick shows the keys while it is
-  // connected, and the mode comes back when the pad disconnects (screen.js reports both)
-  // (screen.js's own gamepadconnected toast says "Gamepad connected"; the panel's stand-down needs no second
-  // toast of its own)
+  // a gamepad arriving: it drives the right joystick every frame, so an on-screen joystick on that port gives way
+  // while it is connected, and comes back when the pad disconnects (screen.js says which toast: joystickOnRight)
   addEventListener('gamepadconnected', () => { padHere = true; apply(); });
   addEventListener('gamepaddisconnected', () => { padHere = padCount() > 0; apply(); });
   apply();
   const standAside = (on) => { if (aside !== !!on) { aside = !!on; apply(); } };
   // (a phone's sheet opening: a stick or FIRE held is let go of; its Hide keys)
-  const release = () => { releaseStick(); input.touchFire(false); fireUp(); };
+  const release = () => { releaseStick(); input.touchFire(false); fireUp(); dpadRelease(); };
   const hide = () => { hidden = true; apply(); $('btnShowKeys').focus(); };
-  return { apply, standAside, setMode, stickActive, release, hide };
+  // the panel is set to the on-screen joystick on the right port, the one a gamepad takes (screen.js's toast)
+  const joystickOnRight = () => !!session.shownMachine && !box.hidden && wanted() === 'joystick' && offer() && joyPort() === 0;
+  return { apply, standAside, setMode, stickActive, release, hide, joystickOnRight };
 }
