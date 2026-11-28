@@ -77,6 +77,9 @@ export function setupMediaPanel(page, { snapshots, disks, nitros9, keep, roms })
     if (offer.hidden) page.focus();
   }
 
+  // the deck's Load (page.insertTape's toast) opens its tape through this same loader
+  page.loadProgram = loadProgram;
+
   $('btnLoad').onclick = () => $('fileProgram').click();
   // Open… sorts what it is given as a drop on the screen does (js/ui/screen.js): a ROM image goes to Your ROMs, the
   // rest to the program loader. On a phone Open… is the only way in, and a ROM taken as a program was a cartridge

@@ -8197,7 +8197,9 @@ async function tapePanelChecks(browser, base, check) {
   // The tape's toast and the deck's line about BASIC's own S and F follow whether BASIC runs (Node: tests/tape-no-basic.test.js).
   // No BASIC (the stub): "<name> is in the deck. There's no BASIC to type CLOAD into: [Load it now]", the button inline in the
   // sentence, visible, inside the screen and big enough to tap on a phone; Load it now loads the tape's program and starts it;
-  // the S-and-F line is hidden. BASIC running (our stand-in ROMs, as the reset group uses): the old toast, no button, the line shown.
+  // the S-and-F line is hidden. BASIC running (our stand-in ROMs, as the reset group uses): the toast names the command from the
+  // tape's first file (tests/tape-deck-message.test.js) with [Load] inline for a program, which opens the tape as Open… does (the
+  // same page.loadProgram -> session.load call, fast-loaded here: the stand-in reads no keys); a data file offers no Load.
   {
     const small = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-tape-nobasic-'));
     const prog = [0x86, 0x42, 0xB7, 0x31, 0x00, 0x20, 0xFE];   // LDA #$42, STA $3100, BRA *
@@ -8298,13 +8300,37 @@ async function tapePanelChecks(browser, base, check) {
       }, [...fw.basic]);
       await dropFiles(page, [['d64_1.rom', Buffer.from(fw.basic)], ['d64_2.rom', Buffer.from(fw.basic64)]]);
       await waitFor(page, () => window.emu.session.bootStatus().state === 'ok' && window.emu.machine.id === 'dragon64');
-      await page.setInputFiles('#fileTape', path.join(small, 'nobasic.cas'));
-      await waitFor(page, () => /nobasic\.cas inserted/.test(document.getElementById('toast').textContent));
-      const toast = await toastOf(page);
-      check('tape, BASIC running: the toast is "Tape nobasic.cas inserted. Type CLOAD or CLOADM." with no button in it',
-        toast.text === 'Tape nobasic.cas inserted. Type CLOAD or CLOADM.' && toast.action === null, JSON.stringify(toast));
+      // a data file first: said, and nothing to load
+      fs.writeFileSync(path.join(small, 'scores.cas'), Buffer.from([...Array(128).fill(0x55), ...block(0, [...Buffer.from('SCORES  '), 1, 0xFF, 0xFF, 0, 0, 0, 0]), ...block(1, [...Buffer.from('42\r')]), ...block(0xFF, [])]));
+      await page.setInputFiles('#fileTape', path.join(small, 'scores.cas'));
+      await waitFor(page, () => /SCORES is a data file/.test(document.getElementById('toast').textContent));
+      const data = await toastOf(page);
+      check('tape, BASIC running: a data file\'s toast is "SCORES is a data file, which a program reads (OPEN "I",#-1)." with no button in it',
+        data.text === 'SCORES is a data file, which a program reads (OPEN "I",#-1).' && data.action === null, JSON.stringify(data));
       await waitFor(page, () => !document.getElementById('tapePanel').hidden);
       check("tape, BASIC running: the deck's line about BASIC's own S and F is shown", await page.isVisible('#tapeBasicNote') && /BASIC's own S and F/.test(await page.textContent('#tapeBasicNote')));
+      // the machine-code tape through the deck's own insert button (the slot's deck), fast loading on
+      await page.evaluate(() => { const c = document.getElementById('chkFastCas'); if (!c.checked) c.click();
+        const s = window.emu.session, load = s.load; window.__loads = [];
+        s.load = function (name, bytes, opts) { window.__loads.push({ name, n: bytes.length, crc: [...bytes].reduce((a, v) => (a * 31 + v) >>> 0, 7) }); return load.call(this, name, bytes, opts); }; });
+      const deckButton = await page.evaluate(() => ['btnTape', 'btnTapeName'].find((id) => document.getElementById(id).checkVisibility()));
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(`#${deckButton}`)]);
+      await chooser.setFiles(path.join(small, 'nobasic.cas'));
+      await waitFor(page, () => /NOBASIC is a machine-code tape/.test(document.getElementById('toast').textContent));
+      const toast = await toastOf(page);
+      check(`tape, BASIC running: the deck's insert button (#${deckButton}) gives "NOBASIC is a machine-code tape: type CLOADM, or press [Load]."`,
+        toast.text === 'NOBASIC is a machine-code tape: type CLOADM, or press Load.' && toast.action === 'Load' && toast.visible && !toast.error, JSON.stringify(toast));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, 'tape-deck-load-toast.png') });
+      check('tape, BASIC running: the program is only in the deck before Load (nothing loaded, nothing run)',
+        await page.evaluate(() => window.emu.machine.read(0x3100) !== 0x42 && window.__loads.length === 0));
+      await page.click('#toastText button.inline');
+      const ran = await waitFor(page, () => window.emu.machine.read(0x3100) === 0x42 && window.emu.machine.cpu.pc >= 0x3005 && window.emu.machine.cpu.pc <= 0x3006, null, 15000);
+      const after = await page.evaluate(() => ({ loads: window.__loads, toast: document.getElementById('toastText').textContent }));
+      const tapeCrc = [...fs.readFileSync(path.join(small, 'nobasic.cas'))].reduce((a, v) => (a * 31 + v) >>> 0, 7);
+      check('tape, BASIC running: Load runs the program, through Open…\'s loader: one session.load of the tape\'s own name and bytes, and its "loaded and started" toast',
+        ran && after.loads.length === 1 && after.loads[0].name === 'nobasic.cas' && after.loads[0].crc === tapeCrc
+          && /^nobasic\.cas loaded \(\$3000.\$3006\) and started at \$3000\./.test(after.toast), JSON.stringify(after));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, 'tape-deck-load-ran.png') });
       check('tape, BASIC running: no page errors', !errors.length, errors.join('; '));
       await closeCtx(ctx);
     }

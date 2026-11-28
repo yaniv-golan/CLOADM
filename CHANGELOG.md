@@ -16,6 +16,13 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A tape put in with the cassette deck's button says which command loads it, and offers Load.** It used to say "Type
+  CLOAD or CLOADM" whatever the tape held, so a machine-code game answered `CLOAD` with `?FM ERROR`. Now the message
+  reads the tape's first file: "ESCAPE is a machine-code tape: type CLOADM, or press Load.", "HELLO is a BASIC program:
+  type CLOAD, or press Load.", or, for a data file, that a program reads it (no Load). **Load**, offered while BASIC is at
+  its prompt, loads and starts the tape exactly as **Open…** does. A tape that can't be read keeps the old message, and
+  without ROMs the deck still offers **Load it now**. (`js/session.js`, `js/ui/page.js`)
+
 - **WYRMFIRE 0.1.0: monsters stand on the floor, shrink with distance and no longer vanish when you turn.** A monster's
   feet are on the floor at every distance (they used to float near you and sink far away), it gets smaller the further
   away it is, it is drawn when it is at the edge of the view or half behind a pillar, and it never shows through a wall

@@ -74,6 +74,9 @@ export const SSC_TEXT = Object.freeze({
 // take. Tapes: identify (js/media/formats.js) and detectMedia (.c10/.k7); disks: detectMedia's extensions; programs:
 // DragonDOS/DECB binaries and BASIC (tokenised in a binary, or a listing as text); cartridges: identify's .rom/.ccc/.dgn;
 // snapshots: js/ui/snapshot-panel.js; ROM images: js/roms.js; ZIPs: js/ui/files.js opens them.
+// A tape's first file (a parseCas entry, or none) -> 'code' (machine code, CLOADM), 'basic' (tokenised or ASCII, CLOAD),
+// 'data' (any other type: a program reads it) or null when there is no file to read
+export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fileType === 0 ? 'basic' : 'data');
 export const OPENS_TEXT = 'It opens tapes (.cas, .wav, .c10, .k7), disks (.vdk, .dsk, .jvc, .dmk, .os9), programs (.bin, .bas, .txt), cartridges (.rom, .ccc, .dgn), snapshots (.cloadm), ROM images and ZIPs of these.';
 // the extensions OPENS_TEXT names: a file with one of them that isn't what it says (a damaged tape) is not called a
 // file CLOADM doesn't open
@@ -3659,7 +3662,25 @@ export class Session {
     // says so, and Skip the tape (skipTape) is the way to load it
     const decoded = d.wav ? ` (decoded from the recording: ${d.wav.blocks} blocks)` : '';
     if (!this.basicRunning) return `${name} is in the deck${decoded}. There's no BASIC to type CLOAD into.`;
-    return `Tape ${name} inserted${decoded}. Type CLOAD or CLOADM.`;
+    // the command is named from the tape's first namefile (its name as the machine shows it, trimmed); a tape whose
+    // first file cannot be read says what it always said
+    const first = d.kind === 'cas' ? d.files[0] : null, kind = tapeFileKind(first);
+    if (!kind) return `Tape ${name} inserted${decoded}. Type CLOAD or CLOADM.`;
+    const [what, unnamed, then] = {
+      code: ['a machine-code tape', 'machine code', ': type CLOADM.'],
+      basic: ['a BASIC program', 'a BASIC program', ': type CLOAD.'],
+      data: ['a data file', 'a data file', ', which a program reads (OPEN "I",#-1).'],
+    }[kind];
+    return `${first.name ? `${first.name} is ${what}` : `This tape holds ${unnamed}`}${decoded}${then}`;
+  }
+  // Does the deck's insert message offer Load (the page's toast button, which opens the tape as Open… does): BASIC is
+  // at its prompt with ROMs (basicRunning) and the tape in the deck starts with a program, machine code or BASIC. Without
+  // ROMs the deck offers Load it now (skipTape) instead; a data file is read by a program, so there is nothing to load.
+  get tapeLoadOffered() {
+    const t = this.personMachine.deck.tape;
+    if (!t || !this.basicRunning) return false;
+    const kind = tapeFileKind(formats.parseCas(t.bytes)[0]);
+    return kind === 'code' || kind === 'basic';
   }
   // Is BASIC running on the person's machine: ROMs in use and its OK seen since the last power-on (bootStatus 'ok'), or
   // a moment opened from a snapshot (Machine.restored, cleared by every reset): not a power-on, so no OK to wait for,

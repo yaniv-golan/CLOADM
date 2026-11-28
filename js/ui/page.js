@@ -134,12 +134,17 @@ export function createPage(session, audio) {
       }
       catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
     },
-    // put a tape in the deck and say so. With no BASIC running the toast offers Load it now (Skip the tape: the tape's
-    // program loads and starts), then the usual start toast follows. -> whether the tape went in
+    // put a tape in the deck and say so. With BASIC at its prompt and a program first on the tape, the message names
+    // its command and offers Load, which opens the tape as Open… does (page.loadProgram, js/ui/media-panel.js: the
+    // same loader, so CLOADM and EXEC, or CLOAD and RUN, or a fast load). With no BASIC running the toast offers Load it
+    // now (Skip the tape: the tape's program loads and starts), then the usual start toast follows. -> whether the
+    // tape went in
     insertTape(name, bytes) {
       let msg;
       try { msg = page.session.insertTape(name, bytes); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
-      if (page.session.basicRunning) page.status(msg);
+      if (page.session.tapeLoadOffered) {
+        page.toast(msg.replace(/\.$/, ', or press {action}.'), { action: { label: 'Load', run: () => { page.sheets.closeTape(); page.loadProgram(name, bytes); } } });
+      } else if (page.session.basicRunning) page.status(msg);
       else page.toast(msg.replace(/\.$/, ': {action}'), { action: { label: 'Load it now', run: () => { page.attempt(() => page.session.skipTape()); page.sheets.closeTape(); } } });
       return true;
     },

@@ -17,7 +17,7 @@ const block = (type, data) => { let s = (type + data.length) & 255; for (const d
 const nf = [...Buffer.from('HI      '), 2, 0, 0, 0x03, 0x00, 0x03, 0x00];
 const TAPE = Uint8Array.from([...new Array(128).fill(0x55), ...block(0, nf), ...new Array(128).fill(0x55), ...block(1, [0x20, 0xFE]), ...block(0xFF, [])]);
 const NO_BASIC = "T.cas is in the deck. There's no BASIC to type CLOAD into.";
-const WITH_BASIC = 'Tape T.cas inserted. Type CLOAD or CLOADM.';
+const WITH_BASIC = 'HI is a machine-code tape: type CLOADM.';   // (tests/tape-deck-message.test.js: the message per first file)
 
 const session = (roms) => {
   const s = new Emu.Session({ store: Emu.memoryStore() });
@@ -41,7 +41,7 @@ const session = (roms) => {
   check('... and the tape says so', s.insertTape('T.cas', TAPE) === NO_BASIC);
   frames(s, 2);
   check('BASIC prints OK: it is running', s.basicRunning === true && s.bootStatus().state === 'ok');
-  check('... and the tape says what it always said: type CLOAD or CLOADM', s.insertTape('T.cas', TAPE) === WITH_BASIC, s.insertTape('T.cas', TAPE));
+  check('... and the tape names its command: type CLOADM', s.insertTape('T.cas', TAPE) === WITH_BASIC, s.insertTape('T.cas', TAPE));
   frames(s, 10);
   check('... also when OK has scrolled away (the latch keeps it)', s.basicRunning === true);
 }
@@ -56,7 +56,7 @@ const session = (roms) => {
   frames(s, 2);
   check('(set-up) the chat is on screen, a different machine from the BASIC one', s.chatMachines && s.shownMachine === s.chatMachines.chat && s.personMachine === s.chatMachines.basic && s.shownMachine !== s.personMachine);
   const msg = s.insertTape('T.cas', TAPE);
-  check('chat on screen, BASIC at OK: the message is the Type CLOAD one (the chat machine\'s boot state does not count)', msg === WITH_BASIC && s.basicRunning === true, msg);
+  check('chat on screen, BASIC at OK: the message is the type-CLOADM one (the chat machine\'s boot state does not count)', msg === WITH_BASIC && s.basicRunning === true, msg);
   check('... and the tape is in the BASIC machine\'s deck, not the chat\'s', !!s.chatMachines.basic.deck.tape && s.chatMachines.basic.deck.tape.name === 'T.cas' && !s.chatMachines.chat.deck.tape);
 }
 
@@ -67,7 +67,7 @@ const session = (roms) => {
   s.powerCycle({ menu: false });
   check('right after a power cycle BASIC is not running yet, and the tape says so', s.basicRunning === false && s.insertTape('T.cas', TAPE) === NO_BASIC, s.bootStatus().state);
   frames(s, 2);
-  check('once OK shows again it is running, and the tape says Type CLOAD', s.basicRunning === true && s.insertTape('T.cas', TAPE) === WITH_BASIC, s.bootStatus().state);
+  check('once OK shows again it is running, and the tape names CLOADM', s.basicRunning === true && s.insertTape('T.cas', TAPE) === WITH_BASIC, s.bootStatus().state);
 }
 
 // ---- a snapshot opened: not a power-on, so no OK is waited for; with BASIC's ROMs it is BASIC running ----
@@ -80,7 +80,7 @@ const session = (roms) => {
   const open = async () => { const b = session(true); b.openSnapshot(await b.readSnapshot(bytes)); return b; };
   const b = await open();
   check('a restored moment right after opening: no OK on screen, yet BASIC counts as running (it is not a power-on)', !b.screenText().some((l) => l.trim() === 'OK') && b.basicRunning === true, b.bootStatus().state);
-  check('... and the tape says Type CLOAD, not that there is no BASIC', b.insertTape('T.cas', TAPE) === WITH_BASIC);
+  check('... and the tape names CLOADM, not that there is no BASIC', b.insertTape('T.cas', TAPE) === WITH_BASIC);
   frames(b, Math.ceil(b.shownMachine.fps * 6));
   check('... and after the boot window: bootStatus is \'restored\' and BASIC counts as running', b.bootStatus().state === 'restored' && b.basicRunning === true, b.bootStatus().state);
   b.powerCycle({ menu: false });

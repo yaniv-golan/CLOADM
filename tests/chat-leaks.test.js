@@ -604,6 +604,8 @@ const REQUIRED = require.main !== module;
     'isLastRun',
     // greetingFor answers which greeting the menu takes from whether the visit began as the first (a flag, no machine)
     'indexWriteError', 'tapeRunning', 'screenAlternative', 'welcomeGenNow', 'greetingFor',
+    // tapeLoadOffered reads the PERSON's deck tape (its first file) and basicRunning: the deck's toast offers Load from it
+    'tapeLoadOffered',
     'pickNitros9Image', 'openMedia', 'downloadMedia', 'drives.download', 'drives.writesDone', 'printoutFile',
     // programControls reads the menu watch of the SHOWN machine: the touch panel it answers drives what is on screen
     'programControls',
