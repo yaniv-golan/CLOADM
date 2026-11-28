@@ -143,15 +143,17 @@ class HostInput {
       const name = this.layout[e.code];
       return name ? { keys: [name], shift: null } : null;
     }
-    if (SPECIAL[e.key]) return { keys: [SPECIAL[e.key]], shift: null };
+    // ENTER and CLEAR end or clear what is typed, so they roll like a typed character (RUN typed fast, ENTER pressed
+    // with the N still down, must not lose the ENTER); the arrows, BREAK and the modifiers never roll
+    if (SPECIAL[e.key]) return { keys: [SPECIAL[e.key]], shift: null, roll: SPECIAL[e.key] === 'ENTER' || SPECIAL[e.key] === 'CLEAR' };
     if (e.key.length !== 1) return null;
     const k = charToKeys(e.key);
     if (!k) return null;
     // letters and SPACE leave SHIFT to the host: a letter's case is the machine's own mode, and SPACE is the same
     // character either way, so a game's held Shift (with an arrow, say) stays down when SPACE fires
     // roll: a typed character, SPACE included, which the KeyQueue presses alone when it rolls in from the typed key
-    // before (keyqueue.js); the named keys (arrows, ENTER, BREAK, CLEAR) never roll, so an arrow held with SPACE
-    // (a game moving and firing) still goes down together at once
+    // before (keyqueue.js); the arrows and BREAK never roll, so an arrow held with SPACE (a game moving and firing)
+    // still goes down together at once
     return { keys: [k.key], shift: /^[A-Za-z ]$/.test(e.key) ? null : k.shift, roll: true };
   }
   modifier(e, down) {
@@ -187,7 +189,7 @@ class HostInput {
   // key pressed and released between two scans is not lost (js/machines/keyqueue.js)
   // SHIFT is the most recent held key's when its character fixes it; otherwise the host's Shift or a key that
   // holds SHIFT (an on-screen SHIFT, a positional Shift) decides
-  // A typed character (translated mode, SPACE included) is marked as one that rolls: the KeyQueue presses it alone when it
+  // A typed character (translated mode, SPACE, ENTER and CLEAR included) is marked as one that rolls: the KeyQueue presses it alone when it
   // goes down while another is still held (keyqueue.js). Positional keys, touch keys and the named keys never roll.
   publish() {
     const held = new Set(), rolls = new Set();

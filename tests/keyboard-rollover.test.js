@@ -15,14 +15,14 @@
 //  * the user's events, replayed: both firmwares show CLOAD (in inverse: SHIFTed letters); with the roll window
 //    off, the strict firmware shows CLOA, as the user's Dragon did;
 //  * the same word typed without Shift, and 20 seeded human-like timings (each next key 40-150 ms after the last,
-//    the last let go from 30 ms before to 200 ms after it, as a fast typist's long dwell does,
-//    and the last let go from 30 ms before to 70 ms after it: a roll inside the 4-frame window): the strict firmware
+//    the last let go from 30 ms before to 200 ms after it, as a fast typist's long dwell does): the strict firmware
 //    shows every letter;
 //  * "A B" with SPACE rolled in from A and B from SPACE shows all three (with the window off, strict loses them), and so
 //    does the user's CLOAD followed by a rolled SPACE and X (CLOAD X);
 //  * "typing" with the I let go 150 ms after the N is pressed (a user's Dragon 32 lost that N with a 4-frame window),
 //    and "this is a test of fast typing" with every key let go 100-200 ms after the next press, on the Dragons and
 //    the CoCo; on the CoCo (60 Hz) an I let go exactly 200 ms after the N needs the whole 12-frame window;
+//  * "RUN" with ENTER pressed while the N is still down keeps the ENTER (Dragon 32 and CoCo; lost with the window off);
 //  * a held letter is still a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with both down,
 //    and the plain firmware shows AD.
 const fs = require('fs');
@@ -189,6 +189,22 @@ for (const id of ['dragon32', 'dragon64', 'coco']) {
     play(e, typing);
     check(roll === undefined ? 'coco, strict key-echo: an I let go 200 ms after the N goes down: "typing" shows every letter'
       : 'coco, strict key-echo, an 11-frame window: the same "typing" loses the N (the threshold is tested)', shows(e.m, expectedCodes('typing')) === want, show(screen(e.m, 8)));
+  }
+}
+
+// ---- ENTER rolls too: "RUN" typed fast with ENTER pressed while the N is still down (the reviewer's case) ----
+// Key-echo starts a new line on ENTER, so an X typed after it lands on the second line when the ENTER arrived and right
+// after RUN when it was lost.
+for (const id of ['dragon32', 'coco']) {
+  const run = [[0, 'KeyR', 'down'], [4, 'KeyR', 'up'], [6, 'KeyU', 'down'], [10, 'KeyU', 'up'], [12, 'KeyN', 'down'],
+    [16, 'Enter', 'down'], [18, 'KeyN', 'up'], [22, 'Enter', 'up'], [30, 'KeyX', 'down'], [34, 'KeyX', 'up']];
+  for (const [roll, kept] of [[undefined, true], [0, false]]) {
+    const e = echo(id, true, roll === undefined ? null : { roll });
+    play(e, run);
+    const a = e.m.profile.textScreen || 0x400, line2 = e.m.ram[a + 32];
+    const ok = shows(e.m, expectedCodes('run')) && line2 === expectedCodes('x')[0];
+    check(roll === undefined ? `${id}, strict key-echo: RUN with a rolled ENTER keeps the ENTER (X on the next line)`
+      : `${id}, strict key-echo, roll window off: the rolled ENTER is lost (the test sees the bug)`, ok === kept, `${show(screen(e.m, 5))} / line 2: ${show([line2])}`);
   }
 }
 

@@ -859,9 +859,11 @@ every letter, and a key held past the window still chords. SPACE rolls too (the 
 SPACE): "A B" with SPACE rolled in from A and B from SPACE shows all three on the strict scan, and none after the A
 with the window off, while an arrow held with SPACE still goes down together at once. The window is 12 frames: with
 4, the user's Dragon lost the N of "typing", whose I was let go long after the N was pressed. Twelve is the smallest
-window that keeps a roll apart when the earlier key is let go up to 200 ms after the next press at 60 Hz (at 50 Hz it
-covers 245 ms); the tests type "typing" and "this is a test of fast typing" with keys let go 100-200 ms after the next
-press, fail with a 4-frame window, and on the CoCo fail with 11 frames (an I let go exactly 200 ms after the N). That
+window that keeps a roll apart when the earlier key is let go up to 200 ms after the next press at 60 Hz (at 50 Hz, 12
+frames are 240 ms); the tests type "typing" and "this is a test of fast typing" with keys let go 100-200 ms after the
+next press, fail with a 4-frame window, and on the CoCo fail with 11 frames (an I let go exactly 200 ms after the N).
+ENTER and CLEAR roll as well: "RUN" with ENTER pressed while the N is still down keeps the ENTER on the strict scan
+(Dragon 32 and CoCo) and loses it with the window off; the arrows and BREAK never roll. That
 the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
 
 | What | Source | Checked by |

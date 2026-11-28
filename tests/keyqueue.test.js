@@ -73,7 +73,7 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const ROLL = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/keyboard/cload-roll.json'), 'utf8')).events;
 // a host key event for a KeyboardEvent.code, with the host's Shift as given (the key a US layout gives)
 const codeEvent = (code, shift) => {
-  const key = code === 'ShiftLeft' ? 'Shift' : code === 'Space' ? ' ' : code.startsWith('Arrow') ? code : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code;
+  const key = code === 'ShiftLeft' ? 'Shift' : code === 'Space' ? ' ' : code === 'Enter' ? 'Enter' : code.startsWith('Arrow') ? code : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code;
   return { code, key, shiftKey: shift, repeat: false, ctrlKey: false, metaKey: false, altKey: false };
 };
 // play [frame, code, 'down'|'up'] events (frame numbers relative) into a HostInput on a recording machine; returns
@@ -141,6 +141,13 @@ const bothDown = (log, a, b) => {   // a frame when keys a and b were both down 
   // SPACE is a typed character: with a letter held past the window it chords after waiting the window's 12 frames
   const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [30, 'Space', 'up'], [32, 'KeyA', 'up']]);
   check('a letter held and SPACE pressed: SPACE waits 12 frames, then goes down with the letter held', at(log2, 'SPACE', true) === 15 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // ENTER rolls like a typed character: RUN typed fast, ENTER pressed with the N still down, goes in a frame after
+  // the N is up; an arrow held with ENTER (a named key that does not roll) still goes down at once
+  const log5 = rollPlay([[0, 'KeyR', 'down'], [3, 'KeyR', 'up'], [5, 'KeyU', 'down'], [8, 'KeyU', 'up'], [10, 'KeyN', 'down'], [14, 'Enter', 'down'], [17, 'KeyN', 'up'], [20, 'Enter', 'up']]);
+  check('RUN with a rolled ENTER: ENTER goes down alone, a frame after the N is up',
+    !bothDown(log5, 'N', 'ENTER') && at(log5, 'ENTER', true) === at(log5, 'N', false) + 1, log5.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  const log6 = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Enter', 'down'], [8, 'Enter', 'up'], [10, 'ArrowLeft', 'up']]);
+  check('an arrow held and ENTER pressed: ENTER goes down the next frame with the arrow held (arrows do not roll)', at(log6, 'ENTER', true) === 3 && bothDown(log6, 'LEFT', 'ENTER'), log6.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
   // the keyboard joystick owns Space (the left joystick's fire button): with it on, Space pressed while a letter is
   // held fires on the frame it goes down and never reaches the matrix, rolled or not
   const fires = [];

@@ -15,18 +15,18 @@
  *     (Shift held across "*+" and let go for the next ":" must not leave the "+" unshifted when the queue is
  *     behind the host).
  *   - a rolled character key is pressed alone: when a typed character (HostInput marks them: translated mode,
- *     a letter, digit, punctuation key or SPACE, not the named keys or a modifier) goes down while another typed
+ *     a letter, digit, punctuation key, SPACE, ENTER or CLEAR; not the arrows, BREAK or a modifier) goes down while another typed
  *     character is still held, its press waits until that key is up and a frame has passed, for at most `roll`
  *     frames from when it could first have gone in; after that it goes down with the other still held, as a chord.
  *     Typing fast rolls one key into the next (A still down when D goes down), and BASIC's own keyboard scan can
  *     ignore a key that goes down while another is held: a Dragon 32 with its BASIC ROM lost the D of CLOAD
  *     typed that way, with D on the matrix for 5 frames and its column read 10 times. A key held longer than the
  *     window, as a game holds one, still chords, so a letter held with SPACE or another letter pressed (a game
- *     strafing and firing) goes down together after up to `roll` frames; SHIFT, CTRL, ALT and the named keys (an
+ *     strafing and firing) goes down together after up to `roll` frames; SHIFT, CTRL, ALT, BREAK and the arrows (an
  *     arrow with SPACE) are never held back. A user's Dragon 32 also lost a rolled SPACE before SPACE was a typed
  *     character here, and the N of "typing" with a 4-frame window: a fast typist lets the earlier key go well after
  *     the next press. `roll` = 12 is the smallest window that keeps a roll apart when the earlier key is let go up
- *     to 200 ms after the next press at 60 Hz (a CoCo: 12 frames, 200 ms); at 50 Hz (a Dragon) it covers 245 ms.
+ *     to 200 ms after the next press at 60 Hz (a CoCo: 12 frames, 200 ms); at 50 Hz (a Dragon) 12 frames are 240 ms.
  * The no-ROM stub reads key codes from its own queue (Machine.stubKeys), not the matrix.
  * Not in snapshots: queued keys are host-side input, not machine state.
  */
