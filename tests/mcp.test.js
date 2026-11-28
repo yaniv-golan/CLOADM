@@ -1222,6 +1222,16 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     for (const a of [{}, { save: 'a', against: 'b' }, { against: 'nope' }, { with: 'before' }, { save: 'a b' }]) errs.push(['memory_diff', (await d.call('memory_diff', Object.assign(a, D))).error]);
     errs.push(['trace', (await d.call('trace', Object.assign({ count: 65 }, D))).error]);
     check('the debugging tools refuse bad arguments with bad-argument', errs.every(([, e]) => e && e.code === 'bad-argument'), J(errs.filter(([, e]) => !e || e.code !== 'bad-argument')));
+    // screenshot: the same picture as the last one, frames later, says unchanged (the program here is at HALT)
+    const sh1 = await d.call('screenshot', D);
+    await d.call('run_frames', Object.assign({ frames: 12 }, D));
+    const sh2 = await d.call('screenshot', D);
+    // (the firmware left the VDG in a graphics mode: the welcome program puts text on the screen, a new picture)
+    await d.call('load', Object.assign({ program: 'welcome' }, D));
+    await d.call('run_frames', Object.assign({ frames: 30 }, D));
+    const sh3 = await d.call('screenshot', D);
+    check('screenshot: unchanged after 12 frames of a halted program; not once another program has drawn its screen', !!sh2.data.unchanged && sh2.data.unchanged.frames === 12
+      && /stuck/.test(sh2.data.unchanged.note) && !sh3.data.unchanged && sh1.data.width === sh2.data.width, J([sh1.data.unchanged, sh2.data.unchanged, sh3.data.unchanged]));
     await d.close();
   }
 

@@ -314,6 +314,32 @@ HELD    FCB     0
   const bad = cli(['--asm', tmp('hold.asm'), '--hold', 'RIGHT:until=nothing', '--json']);
   check('--hold with a bad condition: exit 2', bad.code === 2 && bad.json.error.code === 'bad-argument');
 }
+{
+  // --type on a program that reads the keyboard matrix itself (no POLCAT): the keys are never taken, and the error says
+  // to hold the key instead, with the key the text started with
+  fs.writeFileSync(tmp('matrix.asm'), ' ORG $3000\nSTART ORCC #$50\nLOOP LDA #$FE\n STA $FF02\n LDA $FF00\n BRA LOOP\n END START\n');
+  const e = cli(['--asm', tmp('matrix.asm'), '--timeout', '0.3', '--type', '{ENTER}', '--json']);
+  check('--type a game never takes: keys-not-taken, suggesting --hold ENTER:10', e.code === 1 && e.json.error.code === 'keys-not-taken'
+    && e.json.error.message.endsWith('the program may read the keyboard directly, as games do: hold the key instead, e.g. --hold ENTER:10'), JSON.stringify(e.json.error && e.json.error.message));
+  const sp = cli(['--asm', tmp('matrix.asm'), '--timeout', '0.3', '--type', 'go\n', '--json']);
+  check('...naming the first key typed (g -> --hold G:10)', sp.code === 1 && /--hold G:10$/.test(sp.json.error.message), sp.json.error && sp.json.error.message);
+}
+{
+  // the same picture as the last --screen or --screenshot, frames later: a note (unchanged), not a failure. ANIM changes
+  // a character on the screen every field; HALTED writes it once and stops.
+  const ANIM = ' ORG $3000\nSTART ORCC #$50\n LDA #$34\n STA $FF03\nLOOP LDA $FF02\nWFS LDA $FF03\n BPL WFS\n INC $0400\n BRA LOOP\n END START\n';
+  fs.writeFileSync(tmp('anim.asm'), ANIM);
+  fs.writeFileSync(tmp('halted.asm'), ' ORG $3000\nSTART ORCC #$50\n INC $0400\nH BRA H\n END START\n');
+  const run = (f) => cli(['--asm', tmp(f), '--frames', '5', '--screenshot', tmp('a.png'), '--frames', '20', '--screenshot', tmp('b.png'), '--frames', '7', '--screen', '--screen', '--json']);
+  const an = run('anim.asm'), ha = run('halted.asm');
+  const shots = (r) => [...stepsOf(r.json, 'screenshot'), ...stepsOf(r.json, 'screen')];
+  check('an animating program: no screenshot or screen says unchanged (nor does a screen right after another, with no frame between)',
+    an.code === 0 && shots(an).slice(0, 3).every((x) => !x.unchanged) && !shots(an)[3].unchanged, JSON.stringify(shots(an).map((x) => x.unchanged)));
+  check('a halted program: the second screenshot is unchanged for 20 frames, the screen after for 7 more', ha.code === 0 && !shots(ha)[0].unchanged
+    && !!shots(ha)[1].unchanged && !!shots(ha)[2].unchanged && shots(ha)[1].unchanged.frames === 20 && shots(ha)[2].unchanged.frames === 7 && shots(ha)[2].unchanged.since === shots(ha)[1].unchanged.since + 20, JSON.stringify(shots(ha).map((x) => x.unchanged)));
+  const t = cli(['--asm', tmp('halted.asm'), '--frames', '5', '--screenshot', tmp('a.png'), '--frames', '30', '--screenshot', tmp('b.png')]);
+  check('human output: the note on stderr, exit 0', t.code === 0 && /--screenshot: the picture is the same as at the last screen or screenshot, 30 frame\(s\) ago .*the program may be stuck/.test(t.err), t.err);
+}
 fs.rmSync(TMP, { recursive: true, force: true });
 
 console.log(`\n${n - fail}/${n} debug-tools checks passed`);

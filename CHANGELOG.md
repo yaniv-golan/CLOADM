@@ -24,6 +24,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `traceTail`, `memoryDiff`); no emulation changed, and each stop is checked against a free run's instruction trace
   (`tests/debug-tools.test.js`).
 
+- **A frozen screen is flagged.** A `--screen` or `--screenshot` (and the MCP `screenshot`) whose picture is exactly
+  the last one's, frames later, says `unchanged` with how many frames, so a run of screenshots of a game that stopped
+  no longer looks like a run of successes. A `--type` the program never takes (a game reading the keyboard matrix
+  itself) now suggests `--hold KEY:10` in its `keys-not-taken` error.
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>

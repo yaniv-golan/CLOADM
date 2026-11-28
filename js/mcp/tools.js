@@ -41,7 +41,7 @@ import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
 import { crc32, hex as hexAddr } from '../util.js';
-import { memoryDiff } from '../debugger.js';
+import { memoryDiff, frameHash } from '../debugger.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -803,7 +803,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
   add('screenshot', {
     title: 'Take a screenshot',
-    description: 'The picture on the machine\'s screen as a PNG image (the frame\'s own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact.',
+    description: 'The picture on the machine\'s screen as a PNG image (the frame\'s own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact. unchanged: the same picture as the last screenshot, frames later (a stuck program?).',
     inputSchema: withMachine(objectSchema({ scale: { type: 'integer', minimum: 1, maximum: SCREENSHOT_SCALE_MAX, description: `each pixel repeated this many times across and down, 1 to ${SCREENSHOT_SCALE_MAX} (default 1: 320x240 on most models)` } })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true, image: true,
     handler: (args) => {
@@ -811,7 +811,12 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const m = get(args);
       userDataGuard(m);
       const mid = midFrame(m), frame = mid ? m.whole.frame : m.session.shownMachine.render();
-      return { width: frame.width * scale, height: frame.height * scale, mid_frame: mid, ...(mid ? { note: 'the machine stopped inside a frame: this is the last complete one; run_frames 2 to see a frame drawn entirely after this point' } : {}), image: host.png(frame, scale) };
+      // the same picture as the last screenshot, frames later: a frozen program, or one waiting for input
+      const mm = m.session.shownMachine, hash = frameHash(frame), last = m.lastShot;
+      m.lastShot = { machine: mm, hash, frame: mm.frameCount };
+      const same = last && last.machine === mm && last.hash === hash && mm.frameCount > last.frame
+        ? { unchanged: { frames: mm.frameCount - last.frame, since_frame: last.frame, note: 'the same picture as the last screenshot: the program may be stuck, or waiting for input' } } : {};
+      return { width: frame.width * scale, height: frame.height * scale, mid_frame: mid, ...(mid ? { note: 'the machine stopped inside a frame: this is the last complete one; run_frames 2 to see a frame drawn entirely after this point' } : {}), ...same, image: host.png(frame, scale) };
     },
   });
   add('reset', {

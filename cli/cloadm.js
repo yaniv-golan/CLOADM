@@ -358,6 +358,13 @@ function stopSpec(t) {
   return { pcOutside: r };
 }
 function ramName(t) { if (!/^[A-Za-z0-9_.-]{1,32}$/.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
+// what a type step that timed out suggests: a program that reads the keyboard matrix itself (a game) never takes typed
+// keys, which go through the firmware's or BASIC's keyboard routine; --hold presses the first key in the matrix
+function holdHint(items) {
+  const first = items[0];
+  const key = first == null ? null : typeof first === 'object' ? first.key : first === '\n' ? 'ENTER' : first === ' ' ? 'SPACE' : first.toUpperCase();
+  return key ? `; the program may read the keyboard directly, as games do: hold the key instead, e.g. --hold ${key}:10` : '';
+}
 function peekRange(a, n, t) { if (!n || a + n > 0x10000) throw usage(`peek ${t} runs past $FFFF or is empty`); return { address: a, length: n }; }
 function pokeRange(a, bytes) { if (a + bytes.length > 0x10000) throw usage('the bytes run past $FFFF'); return { address: a, bytes }; }
 
@@ -561,6 +568,7 @@ class Runner {
     this.json = false;           // --json: a profile's file is JSON, else a text table
     this.traceRing = 0;          // trace-ring: the instructions given with a stop or a failure (0: none)
     this.rams = new Map();       // save-ram: name -> the 64K as it was
+    this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
     this.romReport = null;
   }
@@ -772,13 +780,13 @@ class Runner {
       if (n >= limit) {
         const left = m.stubKeys.length + m.typist.queue.length;
         m.typist.clear(); m.stubKeys.length = 0;   // what was not taken is dropped, so a later step starts clean
-        throw this.stalled('keys-not-taken', `${step.where}: the machine did not take the typed keys within ${secs} s (${left} left)`);
+        throw this.stalled('keys-not-taken', `${step.where}: the machine did not take the typed keys within ${secs} s (${left} left)${holdHint(items)}`);
       }
       await this.frame(); n++;
     }
     // a paced job that ended without every key read (the machine stopped reading the keyboard, or was reset) is a step that failed
     const short = jobs.find((j) => j.status !== 'done');
-    if (short) throw this.stalled('keys-not-taken', `${step.where}: the machine took ${short.consumed} of the ${short.requested} typed keys (${short.status})`);
+    if (short) throw this.stalled('keys-not-taken', `${step.where}: the machine took ${short.consumed} of the ${short.requested} typed keys (${short.status})${holdHint(items)}`);
     return this.record(step, { text, frames: n });
   }
   async frames(step, n) { return this.record(step, { frames: await this.runFrames(n) }); }
@@ -1040,11 +1048,19 @@ class Runner {
     writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}\n`);
     Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length });
   }
-  async screenStep(step) { return this.record(step, this.screen()); }
+  async screenStep(step) { return this.record(step, Object.assign(this.screen(), this.sameAsLast(this.m.render()))); }
   async screenshot(step, { file }) {
     const frame = this.m.render();
     writeFile(file, framePng(frame));
-    return this.record(step, { file, width: frame.width, height: frame.height });
+    return this.record(step, Object.assign({ file, width: frame.width, height: frame.height }, this.sameAsLast(frame)));
+  }
+  // A screen or screenshot step whose picture is the one the last of them saw, frames later: { unchanged: { frames,
+  // since } } (since: the machine frame of that one), else nothing. A frozen program shows the same picture again
+  // and again; so does one waiting for input, so this is a note, not a failure.
+  sameAsLast(frame) {
+    const m = this.m, hash = Emu.frameHash(frame), last = this.lastPicture;
+    this.lastPicture = { machine: m, hash, frame: m.frameCount };
+    return last && last.machine === m && last.hash === hash && m.frameCount > last.frame ? { unchanged: { frames: m.frameCount - last.frame, since: last.frame } } : {};
   }
   async peek(step, { address: a, length }, s) {
     return this.record(step, { address: a, length, bytes: Array.from({ length }, (_, i) => s.readByte(a + i)) });
@@ -1470,6 +1486,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
       if (text != null) out(text);
       if (r && r.stop && !opts.json) out(stopText(r.stop) + (r.trace && r.trace.length ? `\nthe last ${r.trace.length} instruction(s):\n${traceText(r.trace)}` : ''));
       if (r && r.note && !opts.json) err(`cloadm: ${r.note}`);
+      if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since}): the program may be stuck, or waiting for input`);
     }
     runner.start();   // a command line of setup steps only still builds the machine (and checks the ROMs)
     runner.endWav();
