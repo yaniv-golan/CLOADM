@@ -44,8 +44,8 @@ KI4     PULS    A
         BNE     KI1
         LDB     <KEYTMP
         BMI     KINONE
-* debounce: after a wait of 333 passes (2,664 loop cycles [OWN fit to bb11 cas-skipf-end]) the key must still be down
-        LDX     #333
+* debounce: after a wait of 300 passes (2,400 cycles [OWN]) the key must still be down
+        LDX     #300
         BSR     DELAYX
         LDA     <KEYTMP
         ANDA    #7

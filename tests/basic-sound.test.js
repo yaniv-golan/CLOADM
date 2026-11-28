@@ -87,8 +87,9 @@ const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SND
     check(`PLAY "${s}": one tone of ${c} fields`, m.tones.length === 1 && near(t, c), t ? `${(t.length / FIELD).toFixed(2)} fields (period ${t.period})` : 'no tone');
   }
   // a note of 0 fields: three periods, every one exact, four writes each (the middle, the high, the middle, the low
-  // [BB bb10 snd-play-dac: four writes a period])
-  let m = wav(b, 'PLAY "T255L4A"');
+  // [BB bb10 snd-play-dac: four writes a period]). On a fresh machine, so that the typing before it does not move a
+  // field interrupt into the three periods (which lengthens the one it falls in by the handler's cycles)
+  let m = wav(boot(), 'PLAY "T255L4A"');
   check('PLAY "T255L4A": 0 fields, three periods, each exact, 12 writes', m.tones.length === 1 && m.tones[0].period === period(33) && m.events.filter((e) => e.dac && e.on).length === 12,
     `${m.tones[0] && m.tones[0].period}, ${m.events.filter((e) => e.dac && e.on).length} writes`);
   // a dot after a note or a pause: ?FC ERROR, after the note has played
