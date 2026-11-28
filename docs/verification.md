@@ -228,7 +228,7 @@ Dragon 64), both passing on MAME 0.264, and run once more as a probe on the Drag
 One of the three Dragons this branch newly offers the Pak on was also run through this comparison, as a probe
 (`SSC_PROBE=1 node tools/mame-diff/ssc/audio.js dragon32`, its frame the Dragon 64's): identical, as the row above
 shows, so the AY side is confirmed there too. The Dragon 200 and the Tano Dragon 64 have NOT been through it (see
-"Where the Pak is offered" below, and the note on the three's coverage).
+"Where the Pak is offered" below, for the masked lockstep those three rest on).
 
 The write limit is half a card cycle: MAME's Pak clock is 894,886 Hz, ours 894,886.25, which drifts a third of a
 cycle over the 1.33 s program (measured worst 0.456 cycle, on the CoCo 3, in the table above). The levels are compared at every sample where both recordings hold one value for three samples running,

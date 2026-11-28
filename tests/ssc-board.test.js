@@ -81,8 +81,11 @@ const storeSscRoms = (s, { pic = PIC, sp = SP_ROM } = {}) => {
   // And the offer is backed by a gate key: every model whose profile has the `ssc` option has its own
   // `trace <id> ssc masked` recorded in tests/regress-hashes.json (what makes a model OFFERED is that run matching
   // MAME to HALT, AGENTS 4.4, and that run is pinned there). Derived from the profiles and the recorded keys, with
-  // no model named, so a branch that enables a model must record its key or this fails; a model that has the option
-  // but no run cannot slip through on another model's key.
+  // no model named, so a branch that enables a model must record its key or this fails. WHAT THIS DOES NOT CATCH:
+  // a key that exists under the right name but was not produced by a real run (a hand-copied hash passes this). The
+  // case list itself is derived from the profiles (tests/regress.test.js), so enabling a model always adds a case
+  // that fails until `--update` records it after the MAME comparison; this check closes the other direction, a
+  // recorded key with no offer. Neither proves a hash is genuine: that is what the recorded-run workflow is for.
   {
     const hashes = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'regress-hashes.json'), 'utf8'));
     const missing = Object.keys(Emu.profiles)

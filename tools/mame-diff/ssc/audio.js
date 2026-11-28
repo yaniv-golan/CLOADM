@@ -128,9 +128,10 @@ emu.register_stop(function() for _, r in ipairs(rows) do print(r) end end)`;
 
 // the whole comparison
 // SSC_PROBE=1 runs one named model even though it is outside PROFILES, to measure it before adding it there: a
-// probe's result is not a claim, and a model is added to PROFILES only once the probe passes on it.
+// probe's result is not a claim, and a model is added to PROFILES only once the probe passes on it. (Read as an
+// exact value: SSC_PROBE=0 does NOT turn it off.)
 async function compare({ profileId = 'coco', seconds = SECONDS } = {}) {
-  if (!PROFILES.includes(profileId) && !process.env.SSC_PROBE) throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
+  if (!PROFILES.includes(profileId) && process.env.SSC_PROBE !== '1') throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
   const tag = `[${profileId} ssc audio]`;
   const { run, wav, writes: mameWrites } = mameRecord({ profileId, seconds });
   if (!fs.existsSync(wav)) {
