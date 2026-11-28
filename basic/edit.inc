@@ -18,16 +18,20 @@
 * in EDTAB and called (B its count, X the cursor); it returns to take the next one, or leaves EDIT (ENTER, E, Q).
 EDIT    JSR     <ZLINGET        ; (0 with no number)
         JSR     ENDCHK
-        JSR     NEWLIN          ; on a line's start, so that LSTLIN ends the line it spells out with no carriage
-EDIT1   JSR     FNDLIN          ; return (it ends one only off column 0) [OWN: after PRINT "XY"; the first copy
-        LBCC    ULERR           ; starts on the next line]; A comes in at EDIT1 after its own carriage return
+EDIT1   JSR     FNDLIN
+        LBCC    ULERR
         LDD     #LINBUF
         STD     <TMPPTR
         LDD     #EDPUT
         STD     <ZCHROUT+1
         JSR     LSTLIN
         JSR     PRTOFF
-        CLR     [TMPPTR]
+        LDX     <TMPPTR         ; the line's end: off column 0 (after PRINT "XY";) LSTLIN ended it with a carriage
+        LDA     ,-X             ; return, which is not the line's: the first copy follows XY on its row [BB bb15
+        CMPA    #13             ; stmt-edit6]
+        BEQ     EDCR
+        LEAX    1,X
+EDCR    CLR     ,X
         LDX     #LINBUF         ; the first copy, and always its carriage return: a line of 32 characters
         JSR     PRTSTR          ; leaves an empty one under it [BB bb11 stmt-edit3]
         LBSR    EDNEW

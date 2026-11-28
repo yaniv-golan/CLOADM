@@ -274,7 +274,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
   stores the line without showing the rest and Q leaves it as it was; in insertion the left arrow takes the last
   character out and SHIFT with the up arrow goes back to the commands; `EDIT 10X` is `?SN ERROR`, and a line of 32
   characters leaves an empty line under its first copy. All ten `EDIT` records are identical on ours
-  (`tests/basic-edit.test.js`). 132 bytes (16,351; 7 bytes free).
+  (`tests/basic-edit.test.js`). 132 bytes (16,351; 7 bytes free). After `PRINT "XY";` the line follows XY on its
+  row, as on the original (bb15); all sixteen `EDIT` records are identical.
 
 #### Changed
 

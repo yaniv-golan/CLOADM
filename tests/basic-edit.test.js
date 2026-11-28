@@ -2,17 +2,19 @@
 //
 // EDIT on the clean-room BASIC (docs/clean-room-basic.md): every record of EDIT on the real Dragon 64 BASIC replayed
 // whole, which ours must give identically (tests/basic/bb: bb10 stmt-edit, bb11 stmt-edit2 and stmt-edit3, bb12
-// stmt-edit4 to stmt-edit4e, bb13c stmt-edit5, bb6 edit-digit-split). EDIT n prints the line and then a second copy as
+// stmt-edit4 to stmt-edit4e, bb13c stmt-edit5, bb15 stmt-edit6 to stmt-edit6f, bb6 edit-digit-split). EDIT n prints
+// the line (after what a PRINT ending in ; left on the row) and then a second copy as
 // it is edited; ENTER keeps the line; X goes to the end and inserts; L shows the line and starts it again; a count
 // and space moves on; H deletes the rest and inserts; nD deletes n characters; I inserts; nC changes n characters;
 // nS c moves on to the n-th c and nK c deletes up to it (to the end when there is none); A starts again from the line
 // as stored; E stores without showing the rest; Q leaves the line (OK); in insertion LEFT takes the last character
 // out and SHIFT and the up arrow go back to the commands; EDIT 10X is ?SN ERROR; a line of 32 characters leaves an
 // empty line under its first copy; EDIT of a missing line and EDIT with no number are ?UL ERROR; EDIT in a program
-// shows both copies and comes back with no OK. Mutants of each rule must not be identical. Then our own rules [OWN]:
-// S moves the cursor on to the n-th c after the cursor, control keys in C and insertion do nothing, : is no digit of a
-// count, EDIT after output mid-row, LEFT at the text's start, C at the line's end, insertion stops when the line is
-// full, and LIST is as before once EDIT has spelt a line out.
+// shows both copies and comes back with no OK. Mutants of each rule must not be identical. Then the line EDIT edits
+// after output mid-row holds no carriage return, and our own rules [OWN]: S moves the cursor on to the n-th c after
+// the cursor, control keys in C and insertion do nothing, : is no digit of a count, LEFT at the text's start and C at
+// the line's end do nothing, insertion stops when the line is full, and LIST is as before once EDIT has spelt a line
+// out.
 const fs = require('fs'), path = require('path');
 const { runCase } = require('./basic/harness.js');
 const { buildBasic } = require('../tools/build-basic.js');
@@ -21,9 +23,10 @@ let n = 0, fail = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
 
 const CASES = ['stmt-edit', 'stmt-edit2', 'stmt-edit3', 'stmt-edit4', 'stmt-edit4b', 'stmt-edit4c', 'stmt-edit4d',
-  'stmt-edit4e', 'edit-digit-split', 'stmt-edit5'];
+  'stmt-edit4e', 'edit-digit-split', 'stmt-edit5', 'stmt-edit6', 'stmt-edit6b', 'stmt-edit6c', 'stmt-edit6d', 'stmt-edit6e',
+  'stmt-edit6f'];
 const records = new Map();
-for (const f of ['bb6', 'bb10', 'bb11', 'bb12', 'bb13c']) {
+for (const f of ['bb6', 'bb10', 'bb11', 'bb12', 'bb13c', 'bb15']) {
   for (const l of fs.readFileSync(path.join(__dirname, `basic/bb/${f}-real.jsonl`), 'utf8').trim().split('\n')) {
     const r = JSON.parse(l);
     if (CASES.includes(r.case)) records.set(r.case, r);
@@ -83,15 +86,15 @@ const sMoved = (r) => r.status === 'ok' && r.transcript.join('|').includes('10 P
 check('mutant "S does not move": the S check fails',
   !sMoved(runCase(mutant('edit.inc', '        BRA     EDSHOW\nEDKILL', '        RTS\nEDKILL'), sCase)));
 
-// [OWN] the edges no record shows. EDIT after output that leaves the cursor mid-row (PRINT "XY";) starts its first
-// copy on the next line, and the line it edits holds no carriage return: X, Z and ENTER store 10 PRINT "ABC"Z, which
-// runs. LEFT at the text's start takes nothing out (the number's space stays). C at the line's end changes
-// nothing, and the keys after it are not stored.
+// The edges. EDIT after output that leaves the cursor mid-row (PRINT "XY";) prints its first copy after XY on that
+// row [BB bb15 stmt-edit6], and the line it edits holds no carriage return: X, Z and ENTER store 10 PRINT "ABC"Z,
+// which runs. [OWN]: LEFT at the text's start takes nothing out (the number's space stays). C at the line's end
+// changes nothing, and the keys after it are not stored.
 const ownCases = [
   ['EDIT after PRINT "XY"; edits the line cleanly',
     '#timeout 20\n10 PRINT "ABC"\n#nowait\nPRINT "XY";:EDIT 10\n#type XZ\\n\nLIST\nRUN\n',
-    (t) => t.includes('XY|10 PRINT "ABC"|10 PRINT "ABC"Z|LIST|10 PRINT "ABC"Z|OK|RUN|ABC 0|OK'),
-    ['        JSR     NEWLIN          ; on a line', '        CMPX    NEWLIN          ; on a line']],
+    (t) => t.includes('XY10 PRINT "ABC"|10 PRINT "ABC"Z|LIST|10 PRINT "ABC"Z|OK|RUN|ABC 0|OK'),
+    ['        BEQ     EDCR\n', '        BRN     EDCR\n']],
   ['LEFT at the text\'s start takes nothing out',
     '#timeout 20\n10 PRINT "ABC"\n#nowait\nEDIT 10\n#type I\n#keys LEFT\n#keys LEFT\n#type \\n\nLIST\n',
     (t) => t.includes('EDIT 10|10 PRINT "ABC"|10 PRINT "ABC"|LIST|10 PRINT "ABC"|OK'),
@@ -119,7 +122,7 @@ const ownCases = [
 ];
 for (const [what, text, ok, [from, to]] of ownCases) {
   const r = runCase(rom, text);
-  check(`[OWN] ${what}`, r.status === 'ok' && ok(r.transcript.join('|')), r.transcript.slice(-6).join(' | '));
+  check(`${what}`, r.status === 'ok' && ok(r.transcript.join('|')), r.transcript.slice(-6).join(' | '));
   const m = runCase(mutant('edit.inc', from, to), text);
   check(`mutant of "${what}": the check fails`, !(m.status === 'ok' && ok(m.transcript.join('|'))));
 }
