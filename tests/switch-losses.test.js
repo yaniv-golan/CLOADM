@@ -158,20 +158,31 @@ const cart = new Uint8Array(8192).fill(0x12); cart[0] = 0x20; cart[1] = 0xFE;   
     check('a RAM change keeps the Pak (its ssc option puts it back): not listed', json(s.takenOut('coco', Object.assign({}, s.shownMachine.config, { ram: 16 }))) === '[]',
       json(s.takenOut('coco', Object.assign({}, s.shownMachine.config, { ram: 16 }))));
     // A model with no `ssc` option takes the Pak out, named as a cartridge (the new machine cannot put it back).
-    // The sample is DERIVED from the profiles, not named: the offered set grows as branches run the Pak's lockstep,
-    // and any named Dragon/CoCo would collide with whichever branch enables it next. It must be a model that HAS a
-    // cartridge port and no `ssc` option, so the check exercises the term that decides it (a portless machine takes
-    // the Pak out for a different reason and cannot tell the config rule apart); assert the sample is both, so the
-    // check cannot pass by naming a model that merely happens to be un-opted-in today.
+    // The sample is SYNTHETIC: a real model with a cartridge port, CLONED here with its `ssc` option deleted, rather
+    // than a real model named in the test. Every port-capable model may end up with the Pak (the 0.4.x branches run
+    // each one's lockstep), so a real sample would collide with whichever branch enables it next, and there may be
+    // no un-enabled model left at all. The clone is the one machine the test can rely on to lack the option; it is
+    // added to the registry for the length of this block and removed after, so no other check sees it.
     const hasCartPort = (id) => { try { return Emu.createMachine(id, {}).hasCartridgePort; } catch { return false; } };
-    const withoutSsc = Object.keys(Emu.profiles)
-      .filter((id) => !(Emu.profiles[id].options && Emu.profiles[id].options.ssc))
-      .filter(hasCartPort);
-    check('there is a cartridge-capable model with no ssc option to sample', withoutSsc.length > 0, `(${withoutSsc.length} found)`);
-    const probe = withoutSsc[0];
-    check('switch sample: the model has a cartridge port and no ssc option (so the Pak is genuinely lost)',
-      !(Emu.profiles[probe].options && Emu.profiles[probe].options.ssc) && Emu.createMachine(probe, {}).hasCartridgePort, probe);
-    check('a model without the ssc option: the Pak is taken out, as a cartridge', json(s.takenOut(probe)) === json([{ kind: 'cartridge', name: null }]), `${probe}: ${json(s.takenOut(probe))}`);
+    const source = Object.keys(Emu.profiles).find((id) => Emu.profiles[id].options && Emu.profiles[id].options.ssc && hasCartPort(id));
+    check('there is a cartridge-capable model with the Pak to base the sample on', !!source, String(source));
+    const SAMPLE = 'ssc-sample-without-option';
+    const prof = Emu.profiles[source];
+    Emu.profiles[SAMPLE] = Object.assign({}, prof, { name: 'Speech/Sound Pak sample (no ssc option)', options: Object.assign({}, prof.options) });
+    delete Emu.profiles[SAMPLE].options.ssc;
+    try {
+      check('the sample has a cartridge port and no ssc option (so the Pak is genuinely lost)',
+        hasCartPort(SAMPLE) && !(Emu.profiles[SAMPLE].options && Emu.profiles[SAMPLE].options.ssc), SAMPLE);
+      check('a model without the ssc option: the Pak is taken out, as a cartridge',
+        json(s.takenOut(SAMPLE)) === json([{ kind: 'cartridge', name: null }]), `${SAMPLE}: ${json(s.takenOut(SAMPLE))}`);
+      // And on it, 'music' in a config cannot save the Pak: nothing there can put it back, so it is lost whatever the
+      // config says. This needs the option itself, not the config alone.
+      check('a model with no ssc option loses the Pak even when its config says music',
+        json(s.takenOut(SAMPLE, { cpu: '6809', ram: 32, hires: 'none', ssc: 'music' })) === json([{ kind: 'cartridge', name: null }]),
+        `${SAMPLE} ssc:music -> ${json(s.takenOut(SAMPLE, { cpu: '6809', ram: 32, hires: 'none', ssc: 'music' }))}`);
+    } finally {
+      delete Emu.profiles[SAMPLE];        // the clone lives only for this block
+    }
     // The other half: on a model that HAS the option, whether the Pak is lost is decided by that model's REMEMBERED
     // config. `applySscOption` only puts the Pak back when the saved config says ssc:'music', so a model whose
     // config says 'none' (e.g. the Pak was ejected there) loses it and must be named; one that says 'music' keeps it
@@ -185,14 +196,13 @@ const cart = new Uint8Array(8192).fill(0x12); cart[0] = 0x20; cart[1] = 0xFE;   
       json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'music' }))) === '[]', `${keeps} ssc:music -> ${json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'music' })))}`);
     check('the same model whose config says the Pak is off loses it (listed as a cartridge)',
       json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'none' }))) === json([{ kind: 'cartridge', name: null }]), `${keeps} ssc:none -> ${json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'none' })))}`);
-    // And on a model with NO option, 'music' in a config cannot save it: nothing there can put the Pak back, so it
-    // is lost whatever the config says. This is the term that needs the option itself, not the config alone.
-    check('a model with no ssc option loses the Pak even when its config says music',
-      json(s.takenOut(probe, Object.assign({}, base, { ssc: 'music' }))) === json([{ kind: 'cartridge', name: null }]), `${probe} ssc:music -> ${json(s.takenOut(probe, Object.assign({}, base, { ssc: 'music' })))}`);
-    // And a machine that has NOTHING in its port loses nothing, even when the target's config would put a Pak back:
-    // the term that checks the Pak is really in it must hold. (This runs on a Session with no Pak inserted.)
+    // Nothing in the port loses nothing, whatever the target's config says: the term that checks the Pak is really
+    // in it must hold. A separate Session with no Pak inserted and no PIC ROM stored (on this one the Pak is in).
+    const none = new Emu.Session({ media: new MemoryMediaStore() });
+    none.switchMachine('coco');
     check('nothing in the port: takenOut names no cartridge, whatever the target config says',
-      json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'music' }))) === '[]', `${keeps} ssc:music -> ${json(s.takenOut(keeps, Object.assign({}, base, { ssc: 'music' })))}`);
+      !none.sscInserted && json(none.takenOut(keeps, Object.assign({}, base, { ssc: 'music' }))) === '[]',
+      `${keeps} ssc:music -> ${json(none.takenOut(keeps, Object.assign({}, base, { ssc: 'music' })))}`);
   }
 
   // ---- DriveWire: the Session's disks, not the machine's: not listed, still mounted after the switch
