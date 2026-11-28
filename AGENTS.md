@@ -63,7 +63,8 @@ Which proof levels apply to your kind of change: [section 4, "Which levels apply
    * `SNAPSHOT_OLDEST` never rises. A snapshot change that renames, removes or changes the meaning of state ships a
      converter from every older version (`js/machines/machine.js`, its versioning comment). That includes a model's
      options: a snapshot's config is checked against them (`Session.checkedSnapshot`), so an option key or value is
-     never removed without a converter for the snapshots that hold it.
+     never removed without a converter for the snapshots that hold it. A NEW option's default must reproduce the
+     behaviour before the option existed; otherwise it needs a converter.
    * No link or envelope decoder is ever dropped: a long link's byte 0 (1 = a moment, 2 = a BASIC program, 3 = a LIZA
      postcard, 4 = a program's source, 5-31 reserved), a short link's sealed object version and kind (kind 1 to 4, the
      same numbers; 5-31 reserved for later kinds under the same version), and the short-link upload body's version

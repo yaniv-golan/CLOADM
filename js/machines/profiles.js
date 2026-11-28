@@ -17,6 +17,7 @@
  * panel offers no stick there, and no Hi-Res interface or The Rat either (js/host/input.js
  * touchJoystickOffered). Every other model has the two the Dragons and CoCos share (js/machines/cocopia.js).
  */
+import { COMMON } from './config.js';
 import { SamMachine } from './sam.js';
 import { D64PlusMachine } from './d64plus.js';
 import { Coco3Machine } from './coco3.js';
@@ -52,7 +53,11 @@ const becker = { becker: { values: [false, true], default: false } };
 // at resolveConfig with the usual unknown-option message, and the page does not offer the board. 'music' inserts
 // the Pak: its AY-8913, and its SP0256's speech when the user's allophone ROM is loaded (the value's name predates
 // the speech).
-// SuperSprite FM+ jumpers, dragon_msx2.cpp:35–44. Presence is the device in the slot.
+// SuperSprite FM+ jumpers, dragon_msx2.cpp:35–44. Presence is the device in the slot. A snapshot holds every one of
+// these keys, as it does every other option's: a file that lacks one (taken before the card existed) opens on the
+// power-on default here (js/machines/config.js configMismatch), which is what the restored machine keeps.
+// `omitDefault` has exactly ONE reader, Session.shareConfig: a share link leaves the jumper out when it sits at its
+// default, so a link stays the length it was before the card existed. It never affects a snapshot or how one opens.
 const ssfm = {
   ssfmPort: { omitDefault: true, values: ['native','mpi'], default: 'native' },
   ssfmFirstScreen: { omitDefault: true, values: ['main','v9958'], default: 'main' },
@@ -210,7 +215,7 @@ for (const c of Object.values(cartridgeRoms)) c.kind = 'cartridge';
 export const profiles = P;
 export const availableProfiles = () => Object.values(P);
 // options every machine has
-const COMMON = { mameCompat: { values: [false, true], default: false } }; // reproduce MAME artefacts (comparisons only)
+// COMMON (mameCompat) and the config rules are shared with machine.js: js/machines/config.js
 
 // Resolve a config ({ option: value }) against a profile: defaults filled in, values validated.
 export const resolveConfig = (id, config = {}) => {

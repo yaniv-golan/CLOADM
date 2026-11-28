@@ -20,6 +20,7 @@ import { DiskController } from './machines/fdc.js';
 import { KeyQueue } from './machines/keyqueue.js';
 import { charToKeys } from './machines/keyboards.js';
 import { cartridgeRoms, createMachine, profiles, resolveConfig, restoreSnapshot } from './machines/profiles.js';
+import { optionDefaults, configMismatch } from './machines/config.js';
 import { cpuFamily } from './cpu/cpus.js';
 import { SuperSpriteFM } from './machines/ssfm.js';
 import { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
@@ -1897,7 +1898,10 @@ export class Session {
     return buildUrl(base, { machine: m.id, config: this.shareConfig(m), nitros9: this.nitros9On(m), ...extra });
   }
   // the machine's options a link carries: all of them except the ones that describe the comparison or a device in a
-  // port rather than the machine (a link opens the model, not the contents of its cartridge slot)
+  // port rather than the machine (a link opens the model, not the contents of its cartridge slot). An option marked
+  // omitDefault is left out when it sits at that default, which keeps a link the length it was before the option
+  // existed; the reader takes a missing key as the model's power-on default (js/machines/config.js configMismatch), so
+  // the moment it opens is the same. This is LINK PRESENTATION only: a snapshot file always holds every key.
   shareConfig(m = this.shownMachine) {
     const config = {};
     for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]
@@ -2263,7 +2267,9 @@ export class Session {
   // what must change before it opens: null (it fits the machine in use) or { machine, name, config, text }
   snapshotSwitch(snap) {
     const m = this.shownMachine, p = profiles[snap.machine];
-    const same = !!m && snap.machine === m.id && Object.keys(Object.assign({}, snap.config, m.config)).every((k) => snap.config[k] === m.config[k]);
+    // the machine in use already holds this moment's config? A key the FILE lacks (an option added since it was taken)
+    // agrees when this machine sits at that option's default, which is what opening it keeps (js/machines/config.js)
+    const same = !!m && snap.machine === m.id && !configMismatch(optionDefaults(m.profile.options), snap.config, m.config);
     if (same) return null;
     const ram = snap.config.ram && p.options.ram && p.options.ram.values.length > 1 ? ` (${snap.config.ram}K)` : '';
     return { machine: snap.machine, name: p.name, config: snap.config, text: p.name + ram };
