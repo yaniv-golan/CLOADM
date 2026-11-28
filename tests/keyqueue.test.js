@@ -146,6 +146,10 @@ const bothDown = (log, a, b) => {   // a frame when keys a and b were both down 
   const log5 = rollPlay([[0, 'KeyR', 'down'], [3, 'KeyR', 'up'], [5, 'KeyU', 'down'], [8, 'KeyU', 'up'], [10, 'KeyN', 'down'], [14, 'Enter', 'down'], [17, 'KeyN', 'up'], [20, 'Enter', 'up']]);
   check('RUN with a rolled ENTER: ENTER goes down alone, a frame after the N is up',
     !bothDown(log5, 'N', 'ENTER') && at(log5, 'ENTER', true) === at(log5, 'N', false) + 1, log5.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // CLEAR (Home) rolls too: a letter held, CLEAR pressed before it is let go, goes in a frame after the letter is up
+  const log7 = rollPlay([[0, 'KeyA', 'down'], [4, 'Home', 'down'], [7, 'KeyA', 'up'], [10, 'Home', 'up']]);
+  check('a letter held and CLEAR rolled in: CLEAR goes down alone, a frame after the letter is up',
+    !bothDown(log7, 'A', 'CLEAR') && at(log7, 'CLEAR', true) === at(log7, 'A', false) + 1, log7.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
   const log6 = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Enter', 'down'], [8, 'Enter', 'up'], [10, 'ArrowLeft', 'up']]);
   check('an arrow held and ENTER pressed: ENTER goes down the next frame with the arrow held (arrows do not roll)', at(log6, 'ENTER', true) === 3 && bothDown(log6, 'LEFT', 'ENTER'), log6.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
   // the keyboard joystick owns Space (the left joystick's fire button): with it on, Space pressed while a letter is

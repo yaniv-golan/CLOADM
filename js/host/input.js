@@ -190,7 +190,8 @@ class HostInput {
   // SHIFT is the most recent held key's when its character fixes it; otherwise the host's Shift or a key that
   // holds SHIFT (an on-screen SHIFT, a positional Shift) decides
   // A typed character (translated mode, SPACE, ENTER and CLEAR included) is marked as one that rolls: the KeyQueue presses it alone when it
-  // goes down while another is still held (keyqueue.js). Positional keys, touch keys and the named keys never roll.
+  // goes down while another is still held (keyqueue.js). The arrows, BREAK and the modifiers never roll, nor do the
+  // keyboard joystick's keys, positional keys or touch keys.
   publish() {
     const held = new Set(), rolls = new Set();
     let shift = null, anyShift = this.hostShift;
