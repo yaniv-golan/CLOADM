@@ -184,15 +184,6 @@ FINT    BSR     FTRUNC
 * INT(x), FIX(x), SGN(x) (ABS(x) is at this file's end)
 FIX     JSR     <ZFNARGN
         BRA     FTRUNC
-SGN     CLRA
-        CLRB
-        TST     <FACEXP
-        BEQ     SGN1
-        LDD     #1
-        TST     <FACSGN
-        BPL     SGN1
-        LDD     #-1
-SGN1    JMP     GIVABF
 
 * LOG(x): x = m 2^e with m in [1/2, 1); t = 1 - sqrt 2 / (m + sqrt 1/2); log2 m = t P(t^2) - 1/2 (LOGSER, four
 * terms); then (log2 m + e) ln 2, each step rounded: base 2, as the original (its SQR(144) is 12 - 3 x 2^-28 and
