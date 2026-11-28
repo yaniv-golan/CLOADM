@@ -16,12 +16,30 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
-- **A tape put in with the cassette deck's button says which command loads it, and offers Load.** It used to say "Type
-  CLOAD or CLOADM" whatever the tape held, so a machine-code game answered `CLOAD` with `?FM ERROR`. Now the message
-  reads the tape's first file: "ESCAPE is a machine-code tape: type CLOADM, or press Load.", "HELLO is a BASIC program:
-  type CLOAD, or press Load.", or, for a data file, that a program reads it (no Load). **Load**, offered while BASIC is at
-  its prompt, loads and starts the tape exactly as **Open…** does. A tape that can't be read keeps the old message, and
-  without ROMs the deck still offers **Load it now**. (`js/session.js`, `js/ui/page.js`)
+- **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
+  slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
+  tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
+  **Record**; Rewind, Eject and Save .WAV are hidden, not disabled, until a tape is in. With a tape in it shows the tape's
+  name, what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
+  block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2"; no percentages or
+  addresses), a progress bar and **Load** (**Load again** once it is loaded and started), **Rewind**, **Eject**, **Save
+  .WAV**; a read error is a row of its own with **Rewind and try again**. **Deck details** folds the block, counter and
+  motor, **Fast tape loading** (the Media tab's own setting, which replaces the "Real speed" switch) and **Tape sound**.
+  The tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card, its **Load a tape…** 48 px
+  tall. A tape put in with Insert only names its command from its first file: "ESCAPE is a machine-code tape: type
+  CLOADM, or press Load.", "HELLO is a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck
+  for the program that reads it."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press
+  Load.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
+  **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
+  **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
+  off and on first.", with the name on the tape; and before that switch off and on loses a BASIC program in memory, the
+  page asks (**Load anyway**, **Cancel**). Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
+  and **Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself"). The Media tab's "Load .CAS straight into
+  memory" is now "Load tapes into memory directly (skip BASIC's CLOAD)", with a hint. Recording says "Recording: type CSAVE
+  or CSAVEM, then press Stop and save.", or without BASIC that only a program that writes to tape fills it.
+  `Session.skipTape` is gone: Load is Open…'s loader (`Session.deckTapeFile`, `tapeOffer`, `tapeLoadLoses`, `tapeSays`).
+  (`js/session.js`, `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`,
+  `play/index.html`)
 
 - **WYRMFIRE 0.1.0: monsters stand on the floor, shrink with distance and no longer vanish when you turn.** A monster's
   feet are on the floor at every distance (they used to float near you and sink far away), it gets smaller the further

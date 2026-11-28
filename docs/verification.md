@@ -965,18 +965,19 @@ every other forbidden character "_"), two runs in one recording one file named a
 `MediaLibrary.uniqueName` gives "HELLO (2).CAS" and "(3)" once the names are taken. A 2-file tape reports file 2 of 2
 past its second namefile block. `Session.ejectTape` empties the deck, emits `'tape'`, clears the tape watch, and
 with the motor on resets nothing: the machine runs on and the motor stays on. Browser check, group `tapePanel`
-(1440x900 and 390x844): Ctrl+K without a tape lists **Insert a tape…** (which opens the tape picker, .cas and .wav),
-then Rewind, Eject and Save the tape as .WAV muted ("No tape in", aria-disabled, no disabled attribute, after every row
+(1440x900 and 390x844): Ctrl+K "tape" lists **Load a program, tape, disk or cartridge…** ("loads and starts it") and
+**Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself", which opens the tape picker, .cas and .wav,
+and puts the tape in the deck), "open" and "insert" still finding them; without a tape Rewind, Eject and Save the tape as .WAV are muted ("No tape in", aria-disabled, no disabled attribute, after every row
 that applies); choosing each of them keeps the box open, changes nothing, puts its reason on its row and says it once
-in the live region; with a tape, "rewind" and "eject" find them, not muted; a 3-file tape reads "LOADING · FILE 2 OF 3 ·
-BLOCK 4 OF 9"; **Rewind the tape** rewinds; **Eject the tape**, with the motor on, hides the deck, says "Tape
-ejected." and leaves the focus on the slot's deck button with the motor still on; the commands are then muted
-again; the slot's **Eject** sits beside **Rewind**, is disabled with no tape, and ejects the same way. Group `tape`:
+in the live region; with a tape, "rewind" and "eject" find them, not muted; a 3-file tape reads "Loading · block 4 of 9", its Deck details "File 2 of 3 · Block 4 of 9";
+**Rewind the tape** rewinds; **Eject the tape**, with the motor on, empties the cassette card, says "Tape
+ejected." and leaves the focus on its **Load a tape…** (the Tape chip on a phone) with the motor still on; the commands
+are then muted again; the card's **Eject** comes after **Rewind**, is hidden (not disabled) with no tape, and ejects the same way. Group `tape`:
 the writer firmware's recording is saved to the Library as CLOADM.CAS, byte for byte, and the toast's **Download**
 saves the same bytes under that name; the recording kept at a machine switch is offered as CLOADM.CAS and saved as
 "CLOADM (2).CAS"; both are on the Library's shelf after a reload. Two runs of the writer in one recording save one
 CLOADM.CAS, and the toast says "(2 files)"; with `?storage=fallback` ("Download and open files") the recording is
-downloaded as CLOADM.CAS and nothing is kept. On the touch phone the slot's Rewind, Eject, Record and Save .WAV are at
+downloaded as CLOADM.CAS and nothing is kept. On the touch phone the card's Load, Rewind, Eject, Record and Save .WAV are at
 least 44 px tall.
 
 ### Ctrl+K: ranking, typos, the machines, Help
@@ -1001,14 +1002,37 @@ box open, putting "You're using the Dragon 64 now." on the row, saying it once i
 nothing; "eject" with a tape in giving Eject the tape, then Eject disk muted; every muted row in the empty box
 aria-disabled and reached by the arrows.
 
-### The tape HUD and the cassette panel
+### The tape HUD and the cassette card
+
+No MAME oracle (AGENTS.md 4.6): page copy and behaviour, held to the approved cassette design. Node:
+`tests/tape-deck-message.test.js` pins every insert message (machine code, BASIC, data, unreadable, unnamed, WAV; with
+BASIC, without ROMs, before OK, on another model's name) and what the page offers for it (`Session.tapeOffer`: Load, Add
+ROMs… or nothing), the deck's words (`tapeSays`: "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started",
+"At the end · block 3 of 3", "Read error at block 2"), the fast load's "ESCAPE loaded and started. $3000–$3001, started at
+$3000" and the deck's tape as a file to load (`deckTapeFile`, a WAV-decoded tape under .cas). Browser check, group
+`tapePanel`, at 1440x900, 390x844 and 844x390: the empty card ("Empty" once, **Load a tape…** with aria-label "Load a
+tape", 48 px in the phone's sheet titled "Cassette", **Insert only (I'll type CLOAD)…**, Record; Rewind, Eject and Save
+.WAV hidden, not disabled; the deck picture aria-hidden); **Load a tape…** runs a machine-code tape (its bytes in memory,
+the PC in its loop), toast "ESCAPE loaded and started." with Details "$3000–$3006, started at $3000"; the HUD and the card
+then say "Loaded and started" with no % or $, and show **Load again** and no Load or Skip; **Insert only…** runs nothing
+and its toast's inline **Load** runs it; a BASIC tape with no ROMs offers **Add ROMs…** (which opens Your ROMs) and no
+Load; Record's copy with and without BASIC; with the stand-in ROMs a data file's toast, Load equal to Open… ("Loading
+NOBASIC through BASIC (CLOADM). The machine was switched off and on first."), the question before a clean load loses a
+BASIC program in memory (Cancel keeps it, Load anyway loads), Fast tape loading one setting in the Media tab and the
+card's Deck details (both ways, `session.fastTape` following); a long tape played ("Loading · block n of 34",
+fast-forward, the card's reels turning; "At the end · block 34 of 34", nothing turning), a read error as a row outside the
+closed Deck details with **Rewind and try again**; none of the retired words ("click the deck to insert", "tap the deck
+to insert", "Skip the tape (load instantly)", "Load it now", "Real speed: off", "as it once taught us") on the page; the
+link's `tape=` (group `url`) gives the insert toast with Load, and `autorun` loads and starts. Screenshots
+`tape-card-{empty,inserted,loaded}-{desktop,phone,sideways}.png`.
 
 Browser check, groups `tapeHud` and `tapePanel`. At 1440x900, 820x1180, 390x844 and 844x390 (touch at the last three),
 a tape dropped on the screen loads through our BASIC stand-in (`tools/mame-diff/tape/standin.asm`) and the tape line
 comes up wholly in the viewport with the page unscrolled, on top at its centre, never meeting the picture's text area,
-with the name and block; exactly one animation runs on the page while the tape moves (the cassette panel's window);
-**Deck** brings the panel into view (not held sideways, where the touch keys cover the page and it is not offered). At
-the end of the tape, with the motor still on: "End of tape", the stamp, no animation running, and the line goes; a
+with the name and the card's words ("Loading · block n of 14"); the only animations on the page while the tape moves are
+the cassette card's two reels; **Deck** brings the card into view (not held sideways, where the touch keys cover the page
+and it is not offered). At the end of the tape, with the motor still on: "At the end · block 14 of 14", no animation
+running, and the line goes; a
 polite live region has said "Tape … playing" and "End of tape …" once each. In the Claude chat view and the browser's
 Fullscreen at 1440x900 and 390x844, the line is either in view, on top and off the text, or not shown at all (the
 phone chat, whose text fills the screen); in Fullscreen at both sizes it is shown. Only geometry relationships are
@@ -1017,7 +1041,7 @@ desktop size the monitor is narrowed in place (no window resize) and, in the ver
 already lies off the new text and inside the tube (without the ResizeObserver it lies outside it). The live region is
 written exactly twice from the tape going in to its end (a MutationObserver counts the writes). DOM writes in the slots row and the
 line, per element over 2 s (desktop and phone): none with a tape stopped in the deck, and only changes while it plays
-(at most 8 a second, the position readouts); the rewrite every frame it replaced was 40-60 a second per element. The panel's
+(at most 8 a second, the position readouts); the rewrite every frame it replaced was 40-60 a second per element. The card's
 own checks (`tapePanel`) also find no reel turning at the end of the tape.
 
 ### First use (the cold usability test's findings)
@@ -1025,9 +1049,9 @@ own checks (`tapePanel`) also find no reel turning at the end of the tape.
 What a first-time visitor without the docs meets has no MAME oracle (AGENTS.md 4.6): it is page copy and page
 behaviour, checked against the approved design's own words. `tests/first-use.test.js` (Node) pins the welcome menu's
 prompt against the options it lists ("PRESS 1 TO N", N the highest number on screen) on every build, greeting and
-carry-on, and after the games menu and back; the message of a machine-code tape that loads and starts ("HI.CAS
-loaded ($3000–$30FF) and started at $3000.") and `tapeStatus().started`, which the deck reads ("LOADED · STARTED
-$3000") until the motor runs, the tape is rewound or another goes in, with no other memory above $0800 changed; the
+carry-on, and after the games menu and back; the message of a machine-code tape that loads and starts ("HI
+loaded and started. $3000–$30FF, started at $3000", the addresses under the toast's Details) and `tapeStatus().started`,
+which the deck reads ("Loaded and started") until the motor runs, the tape is rewound or another goes in, with no other memory above $0800 changed; the
 install steps for Safari on a Mac; and the Help page's "Claude: getting an API key". In Chromium, the browser check's
 first-use checks (run with the `uiCopy` group) drive the real page: a non-number key on the welcome menu shows its
 note, with Add ROMs inside the sentence, exactly once a visit (a number key does not); the API key field's console,
