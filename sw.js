@@ -162,6 +162,7 @@ const FILES = [
   'js/machines/coco3.js',
   'js/machines/cocomax.js',
   'js/machines/cocopia.js',
+  'js/machines/config.js',
   'js/machines/d64plus.js',
   'js/machines/device.js',
   'js/machines/fdc.js',
