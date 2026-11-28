@@ -636,8 +636,8 @@ programs you have the right to share: your own, or ones whose author lets them b
 share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial
 cartridge."), then the file (its name, tape, disk, program or cartridge, its size and the machine), **Start it when the
 link opens** (on) and **Copy program link**. The file lives in the link's fragment (after `#`), which browsers never send
-to a server: nothing is uploaded, and it is always a long link ("The file goes inside the link. Nothing is uploaded:
-this is a long link (N characters), and that's the only kind for files."). A file that would make a link of over 64 KB
+to a server: the file is never uploaded, and it is always a long link (the note under the button gives its length and
+says that a long link is the only kind for files). A file that would make a link of over 64 KB
 packed (about 87,000 characters) gets none: "This file makes a link of N characters, too long for most posts. Share the
 file itself instead." The link opens on your machine and your BASIC: the built-in firmware, or, if you ran it on your
 ROMs, the recipient's own ROMs ("This program runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs."

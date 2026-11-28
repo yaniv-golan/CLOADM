@@ -258,12 +258,15 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   // ---------------- a program file ----------------
   let fileCard = null;       // the program file that arrived (Start from the beginning opens it again from its bytes)
   let fileOpening = false;   // (the open switches machines and ROMs, which emit 'roms' and 'machine': not a second arrival)
+  let fileWaiting = null;    // a program file waiting for its model's ROMs (Add ROMs… power cycles, which ends the arrival)
   // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
   async function doFile(card, link) {
-    fileCard = card; fileOpening = true;
-    try { await session.fileShares.open(card, link); }
+    fileCard = card; fileOpening = true; fileWaiting = null;
+    let info;
+    try { info = await session.fileShares.open(card, link); }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return; }
     finally { fileOpening = false; }
+    if (info.state === 'needs-roms') fileWaiting = card;
     show();
     page.focus();
   }
@@ -286,9 +289,10 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   $('btnFileRoms').onclick = () => openRoms();
   // ROMs added while a program file waits for them: it opens now
   session.on((ev) => {
-    const a = session.arrivedFromLink;
-    if (ev !== 'roms' || fileOpening || !fileCard || !a || !a.file || a.file.state !== 'needs-roms') return;
-    if (session.machineRoms(fileCard.machine).bootable) doFile(fileCard, { kind: 'long' });
+    if (fileOpening || !fileWaiting) return;
+    if (ev === 'roms' && session.machineRoms(fileWaiting.machine).bootable) doFile(fileWaiting, { kind: 'long' });
+    // another model (the person switched away): it no longer waits there
+    else if (ev === 'machine' && session.shownMachine.id !== fileWaiting.machine) fileWaiting = null;
   });
 
   $('btnArrivalRoms').onclick = () => openRoms();

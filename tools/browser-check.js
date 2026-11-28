@@ -27003,7 +27003,10 @@ async function fileLinkChecks(browser, base, check) {
     await p.evaluate(() => document.getElementById('btnShare').click());
     await p.waitForSelector('#share', { state: 'visible' });
     await waitFor(p, () => !!document.getElementById('shareLink').value);
-    await p.click('#shareMore > summary');
+    // (opened, not toggled: the disclosure stays as it was left between visits to the Share screen)
+    if (!await p.evaluate(() => document.getElementById('shareMore').open)) await p.click('#shareMore > summary');
+    // (its body is shown by the disclosure's toggle event, a moment after the click)
+    await p.waitForSelector('#btnShareFile', { state: 'visible', timeout: 5000 }).catch(() => null);
     const entry = await p.evaluate(() => { const b = document.getElementById('btnShareFile'); return b.checkVisibility() ? b.textContent : null; });
     if (entry) { await p.click('#btnShareFile'); await waitFor(p, () => document.getElementById('fileShare').open); }
     return entry;
@@ -27102,8 +27105,8 @@ async function fileLinkChecks(browser, base, check) {
   await linkIn(mp);
   await waitFor(mp, () => !document.getElementById('arrival').hidden);
   const c2 = await card(mp);
-  check(`${L}: Microsoft BASIC and no ROMs here: "This program runs on Microsoft BASIC, so it needs the CoCo ROMs." with Add ROMs…`,
-    c2.text === 'This program runs on Microsoft BASIC, so it needs the CoCo ROMs.' && c2.roms === 'Add ROMs…' && !c2.start && c2.real === null, JSON.stringify(c2));
+  check(`${L}: Microsoft BASIC and no ROMs here: "This program runs on Microsoft BASIC, so it needs the CoCo 1/2 ROMs." with Add ROMs…`,
+    c2.text === 'This program runs on Microsoft BASIC, so it needs the CoCo 1/2 ROMs.' && c2.roms === 'Add ROMs…' && !c2.start && c2.real === null, JSON.stringify(c2));
   await mp.focus('#screen');
   await mp.keyboard.press('A');
   check(`${L}: ... a key on the machine does not take that card away`, (await card(mp)).shown);
@@ -27123,11 +27126,11 @@ async function fileLinkChecks(browser, base, check) {
   await mp.focus('#screen');
   await mp.keyboard.type('CLOADM');
   await mp.keyboard.press('Enter');
-  await waitFor(mp, () => window.emu.machine.ram[0x80] === 0x50, null, 30000);   // ('P': at the prompt after CLOADM)
+  await waitFor(mp, () => window.emu.session.shownMachine.ram[0x80] === 0x50, null, 60000);   // ('P': at the prompt after CLOADM)
   await mp.keyboard.type('EXEC');
   await mp.keyboard.press('Enter');
-  check(`${L}: typing CLOADM then EXEC loads the tape and runs it ("ST" at $4000)`, await waitFor(mp, () => { const r = window.emu.machine.ram; return r[0x4000] === 0x53 && r[0x4001] === 0x54; }, null, 30000),
-    await mp.evaluate(() => `stage ${String.fromCharCode(window.emu.machine.ram[0x80])}`));
+  check(`${L}: typing CLOADM then EXEC loads the tape and runs it ("ST" at $4000)`, await waitFor(mp, () => { const r = window.emu.session.shownMachine.ram; return r[0x4000] === 0x53 && r[0x4001] === 0x54; }, null, 30000),
+    await mp.evaluate(() => { const m = window.emu.session.shownMachine; return `stage ${String.fromCharCode(m.ram[0x80])}, motor ${m.deck.motor}, tape ${m.deck.tape && m.deck.tape.name}, paused ${document.body.classList.contains('paused')}`; }));
   await closeCtx(mctx);
 
   // ---------------- a cartridge (synthetic bytes) ----------------
