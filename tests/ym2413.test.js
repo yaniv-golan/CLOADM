@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { YM2413 } = require('./load')();
 const reg = (c, r, v) => { c.addressW(r); c.dataW(v); };
 const run = (c, n) => { for (let i = 0; i < n; i++) c.step(); };
@@ -127,12 +129,14 @@ const DRUMS = [
   [1, 'ec358d48c53a6a8ef507320178cfcc1046abc0872854902100b30d2579ae42fc'],
   [31, '0e5897a0ba9cb88b9dfe4fa18fb7caf41af2748ab537832604def46f9ffcaba7'],
 ];
-function digest(events) {
+function digest(events, from = 0) {
   const chip = new YM2413(), hash = crypto.createHash('sha256'), bytes = Buffer.alloc(8);
+  let step = 0;
   for (const [r,v] of events) {
     if (r >= 0) { reg(chip,r,v); continue; }
-    for (let t=0; t<v; t++) {
+    for (let t=0; t<v; t++, step++) {
       const out = chip.step();
+      if (step < from) continue;
       bytes.writeInt32LE(out[0]*32768,0); bytes.writeInt32LE(out[1]*32768,4);
       hash.update(bytes);
     }
@@ -147,13 +151,29 @@ for (const [key,hash] of DRUMS) {
   assert.equal(digest([[22,56],[23,133],[24,100],[38,5],[39,5],[40,2],[54,20],[55,37],[56,54],
     [14,32|key],[-1,4096],[14,32],[-1,1031],[14,0],[-1,179]]), hash, 'ymfm drum key ' + key);
 }
+// A one-unit AM step reaches the DAC, and the output after the wrap shows it.
+// The schedule is committed beside this test, tests/fixtures/ym2413/vib-am.schedule.txt:
+// preset 12 (vibraphone, 48 = 0xc0), 16 = 175, 32 = 0x17 (block 1, key on),
+// 16,000 steps. It is the native driver's own input text (one "register value"
+// line per write, "-1 count" for a run of steps), so the same file gives the
+// same stream either way. Hashed over the 2,560 steps from 13,440 (the first
+// wrap) to 16,000, in digest()'s bytes. The mutant that wraps one step early
+// (js/chips/ym2413.js:233, 13439 -> 13438) is red here: its first output
+// difference is at 13,567, where the baseline has AM 0 (amClock 127) and the
+// mutant AM 1 (amClock 128), and the melody sample is 2,076 against 2,062,
+// one DAC step. Run the native side with a ymfm::ym2413 driver (mame0264) fed
+// this file; hashing its output bytes 13,440*8..16,000*8 gives the value below.
+const VIB = fs.readFileSync(path.join(__dirname, 'fixtures/ym2413/vib-am.schedule.txt'), 'utf8')
+  .trim().split('\n').map(line => line.split(/\s+/).map(Number));
+assert.equal(digest(VIB, 13440),
+  'd99e11ec95a3364f244fde266485ab5f5ace4ffda8c5b65e1e83c9aff5755ab2', 'ymfm vibraphone after the wrap');
 // The AM (tremolo) period: 13,440 steps of the chip clock, one period of the
 // manual's 3.7 Hz LFO at clock/72 (3.579545 MHz / 72 / 13440 = 3.70 Hz, p.9).
 // amClock counts 0..13439 and wraps, and the triangle folds at the halfway
-// point (13,503 - t). The digests above are all shorter than 13,440, so this
-// is the only assertion that reaches the wrap: the mutant that ends the count
-// at 13,438 (one short) makes the clock run one step further before wrapping,
-// and every later step then samples a different AM level.
+// point (13,503 - t). The digests above are all shorter than 13,440, so this is
+// the only place that reads the count across the wrap: the mutant that ends the
+// count at 13,438 (one short) makes the clock run one step further before
+// wrapping, and every later step then samples a different AM level.
 {
   const c = custom(0xa1);
   reg(c,16,0); reg(c,32,0x19);            // F=0: the carrier holds one phase point
@@ -162,9 +182,11 @@ for (const [key,hash] of DRUMS) {
   // triangle, which is what ties the assertion to the wrap.
   // The AM LEVEL must repeat exactly at the LFO period. Measured, the level repeats after 13,440
   // steps with no difference at all, and does not repeat under the mutant that wraps one step early
-  // (104 of 13,440 steps differ, the first at 126). The level is read, not the output: a one-unit AM
-  // step never survives the carrier's >> 5 quantisation - measured, 0 of 523,776 (phase, envelope)
-  // pairs - so no configuration can show this shift in the DAC samples.
+  // (104 of 13,440 steps differ, the first at 126). The level is what this block reads. A one-unit AM
+  // step DOES reach the DAC elsewhere: measured on the carrier path, 12.98% of the reachable
+  // (attenuation, phase) pairs change sample()>>5 under am+1. This F=0 configuration is the exception,
+  // because the carrier holds one phase point and its envelope sits where that step is not visible.
+  // The output-level check is the vibraphone digest below.
   const P = 13440, lvl = (t) => (t < 6720 ? t : 13503 - t) >> 7;
   const levels = [], clocks = [];
   for (let t = 0; t < 2 * P; t++) { c.step(); clocks.push(c.amClock); levels.push(lvl(c.amClock)); }

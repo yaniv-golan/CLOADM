@@ -2612,8 +2612,10 @@ picture and keeps it the same in every field. The fast-rate picture has no autom
 ## Standalone SuperSprite FM+ sound cores
 
 `node tests/ym2149.test.js` checks the two DAC ladders and the pin-26 clock used on the board.
-`node tests/ym2413.test.js` measures envelope times and audio periods and compares two native-rate
-streams to stock ymfm's published default instruments (the deviation below says why not MAME's table).
+`node tests/ym2413.test.js` measures envelope times and audio periods, compares two native-rate
+streams to stock ymfm's published default instruments, and hashes the vibraphone stream after the
+first AM wrap, where a one-step error in the LFO count changes the DAC output
+([Deviations from MAME](#deviations-from-mame) above says why ymfm's table and not MAME's).
 
 ---
 
