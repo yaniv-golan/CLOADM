@@ -48,6 +48,7 @@ import { inspectOs9Disk, NITROS9_IMAGES_URL } from './media/os9.js';
 import { END_OF_REPLY } from './claude/chat.js';
 import { BASIC_PROGRAM_TEXT_MAX, loadBasic as loadBasicInto, planBasic } from './claude/basicload.js';
 import { transcript } from './claude/history.js';
+import { plainText } from './claude/markdown.js';
 import { Consent, STOPPED } from './claude/consent.js';
 import { screenRows, screenTextTool } from './claude/readtools.js';
 import { printoutText, printoutLines, printoutTxt } from './printout.js';
@@ -3408,7 +3409,8 @@ export class Session {
       kept.brief = brief;              // its replies are now read on the chat screen
       channel.onReceive = (bytes) => { if (bytes) kept.receive(bytes); };
       // what was said so far, as the firmware would have shown it; a reply still streaming goes on after it
-      const said = transcript(kept.messages).map((m) => (m.role === 'user' ? `> ${m.content}\r\n` : `${m.content}\r\n`)).join('');
+      // (Claude's replies as plain text: the chat screen would print Markdown's markers as they are)
+      const said = transcript(kept.messages).map((m) => (m.role === 'user' ? `> ${m.content}\r\n` : `${plainText(m.content)}\r\n`)).join('');
       if (said) channel.send(new TextEncoder().encode(said.replace(/\r?\n/g, '\r\n').replace(/\r\r\n/g, '\r\n')));
       if (!kept.busy) channel.send(Uint8Array.of(END_OF_REPLY));
     } else {
