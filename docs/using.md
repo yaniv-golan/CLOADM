@@ -554,9 +554,9 @@ with ROMs in use it is one sentence, "This browser took out the copies of your R
 "Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own &lt;machine&gt; ROMs."
 once the link is made; while that note names what is needed, the ROM line gives way, so it is said once. A moment on your own ROMs or a cartridge has a short link
 too: on the tap your browser checks the moment against every ROM stored in it (for every machine, not only this one)
-and every cartridge in the Library, and takes their code out, so the sealed moment holds references to them by CRC,
-never a byte of them ("Checking for ROM code…" on the button while it takes a while). The server then stores that
-sealed moment, which holds no ROM bytes, and the optional public preview picture. What the check does not catch: an image this
+and every cartridge in the Library, and takes out the copies of their code it finds, so the sealed moment holds
+references to them by CRC in their place ("Checking for ROM code…" on the button while it takes a while). The server
+then stores that sealed moment, with the copies the check found taken out, and the optional public preview picture. What the check does not catch: an image this
 browser doesn't hold (even a fragment of one passes); a copy changed every few bytes (no 16-byte run of it is left); a
 copy XORed, compressed or otherwise encoded; and a copy spread out more than 4 bytes apart. Every moment is checked,
 on your ROMs or not (a program can load a copy of a ROM or cartridge you hold into RAM), and where ROM code is on the
@@ -609,7 +609,7 @@ bundled program's page reads "&lt;program&gt; · &lt;machine&gt;" instead. It ne
 
 A moment the page's guardrails keep out of a link at all switches Copy off, with the reason inline (said once, there,
 not also under the picture). A short link is never
-offered for a moment on ROMs, a cartridge or NitrOS-9: the long link works there (whoever opens it adds their own ROMs).
+offered for a NitrOS-9 moment or one with your own WAD's level loaded: the long link works there (NitrOS-9's boots it from their own image; WYRMFIRE's starts the Freedoom level).
 
 **Share your program.** With a BASIC program in memory, a card above Copy link says "Your BASIC program · N lines ·
 **Share the program instead**". The moment stays the default; the card's switch shares the program's text instead: the

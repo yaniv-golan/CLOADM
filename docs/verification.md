@@ -1995,8 +1995,11 @@ is called; and the documented limit, a 16-byte fragment of an image the browser 
 is checked: on the built-in firmware, a stored ROM of another machine, a Library cartridge and a recent-list cartridge
 copied into RAM each travel as a reference. The preview picture is never sent when ROM code is on screen (the moment's
 references overlap `Machine.screenMemory`, or that memory holds image code now): 512 bytes in a Dragon's text screen,
-another machine's ROM there, a moved screen followed, and a CoCo 3 whose ROM copy is off its screen keeping its
-preview. Not caught, by design and documented: images the browser doesn't hold, copies changed every few bytes, XORed,
+another machine's ROM there, a moved screen followed, a CoCo 3 whose ROM copy is off its screen keeping its
+preview, ROM code put on the screen after the capture (interleaved: only the live re-scan with its strides sees it), the
+Dragon 64 Plus's 80-column screen (its own video RAM: no preview while it shows), and the CoCo 3's GIME graphics, 80-column
+text and compatibility modes, each with ROM code inside its drawn range (beyond 7,200 bytes where the mode draws more) and
+past it. Not caught, by design and documented: images the browser doesn't hold, copies changed every few bytes, XORed,
 compressed or encoded copies, and strides over 4. `tests/shortlink-worker.test.js`: the Worker
 in Node against an in-memory R2 bucket: the three objects, the arrival page's CSP hashes worked out in the test, every
 PNG rule, every limit, the kill switch, delete tokens, concurrent counts, no address stored. The browser check's

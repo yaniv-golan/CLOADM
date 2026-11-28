@@ -2229,14 +2229,17 @@ export class Session {
     return [...out.values()];
   }
   // Is ROM code on screen, where the public preview picture would show it? Yes when the moment's references into
-  // memory (file's, from shortLinkFile) overlap what the screen is drawn from (Machine.screenMemory; all of memory
-  // when a machine doesn't say), or when that memory as it is now holds a run of any image this browser holds.
+  // memory (file's, from shortLinkFile) overlap what the screen is drawn from (Machine.screenMemory), or when that
+  // memory as it is now (after the capture, too: the live screen is what the picture shows) holds a run of any image
+  // this browser holds, or one spread out one byte in every 2 to 4. A screen drawn from memory a machine doesn't say
+  // (screenMemory null: the Dragon 64 Plus's 80-column view) counts as holding it, whenever there is any image to hold.
   async romOnScreen(file, m = this.shownMachine) {
-    const mem = m.memoryArray(), ranges = m.screenMemory() || [[0, mem.length]];
+    const mem = m.memoryArray(), ranges = m.screenMemory();
     const refs = file.moment && file.moment.snap.share ? file.moment.snap.share.refs.filter((x) => x.path === 'memory') : [];
-    if (refs.some((x) => ranges.some(([s, e]) => x.at < e && x.at + x.len > s))) return true;
     const cart = m.cartPort && typeof m.cartPort.rom === 'function' ? m.cartPort.rom() : null;
     const images = [...this.#ownImages(m), ...(cart && cart.length ? [{ bytes: cart }] : []), ...await this.shareImages()];
+    if (!ranges) return images.length > 0 || refs.length > 0;
+    if (refs.some((x) => ranges.some(([s, e]) => x.at < e && x.at + x.len > s))) return true;
     if (!images.length) return false;
     const index = windowIndex(images);
     return ranges.some(([s, e]) => { const a = mem.subarray(s, e); return !!romWindowIn(a, images, index) || !!romStrideIn(a, images, Session.SHORT_ROM_STRIDES, index); });

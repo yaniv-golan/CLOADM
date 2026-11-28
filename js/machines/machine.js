@@ -522,8 +522,8 @@ class Machine {
   // snapshot keeps the debugging setup; its trace and whether it was stopped are not machine state.
   memoryArray() { return this.ram; }
   // The part of memoryArray() the picture on screen is drawn from, in the current video mode: [[start, end), ...]
-  // (indices into it, a range that wraps given as two), or null when a family doesn't say (a reader then counts all of
-  // memory as on screen). A share link's public preview picture asks it (Session.shortLink): ROM code there would be in
+  // (indices into it, a range that wraps given as two), or null when the picture is drawn from memory outside it, or a
+  // family doesn't say (a reader can't look at that screen: Session.romOnScreen then sends no preview picture). A share link's public preview picture asks it (Session.shortLink): ROM code there would be in
   // the picture. Mid-frame changes are not followed: the mode and start as they stand now.
   screenMemory() { return null; }
   // [start, start + length) of an array of n bytes, wrapping, as screenMemory gives it

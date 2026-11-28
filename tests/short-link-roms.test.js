@@ -242,6 +242,66 @@ async function opened(store, url) {
     const r3 = await c3.shortLink(st3, { preview: true });
     check('preview: a CoCo 3 with its ROM copied into RAM (off the screen) keeps its preview', st3.sent[0].png instanceof Uint8Array && r3.picture,
       JSON.stringify({ ranges: m3.screenMemory(), note: r3.pictureNote }));
+    // after the capture: the screen gets ROM code only once shareFile has captured the moment (a program kept running),
+    // spread out one byte in every two, so only the live re-scan, with its strides, can see it in the picture
+    {
+      const s4 = session(), m4 = s4.shownMachine;
+      m4.cpu.cc |= 0x50;
+      const before = await s4.shortLink(keeping(), { preview: true });
+      const file = await s4.shareFile();
+      const src = roms.basic.subarray(0x200, 0x300);
+      for (let i = 0; i < src.length; i++) { m4.ram[0x400 + i * 2] = src[i]; m4.ram[0x401 + i * 2] = (i * 7) & 0xFF; }
+      const st4 = keeping();
+      const r4 = await s4.shortLink(st4, { preview: true, file });
+      check('preview: (the control) the moment before, its screen clean, has its preview', before.picture === true);
+      check('preview: ROM code put on the screen AFTER the capture, interleaved one byte in two: the link is made from the captured moment, but no PNG is sent',
+        st4.sent.length === 1 && st4.sent[0].png === null && r4.picture === false && r4.pictureNote === null, JSON.stringify({ png: !!st4.sent[0].png, note: r4.pictureNote }));
+    }
+    // the Dragon 64 Plus's 80-column screen is drawn from its own video RAM, not memoryArray(): while it shows, no preview
+    {
+      const dp = new Emu.Session({ store: Emu.memoryStore() });
+      for (const r of Emu.profiles.d64plus.roms) dp.roms.put('d64plus', r.id, standIn(r.size, 300 + r.size % 97), `${r.id}.rom`);
+      dp.switchMachine('d64plus');
+      const mp = dp.shownMachine;
+      mp.cpu.cc |= 0x50;
+      mp.videoRam.set(roms.basic.subarray(0x200, 0x250), 0x10);   // 80 bytes of a stored ROM, in the 80-column screen
+      const vdg = keeping(); mp.view = 'vdg';
+      const rv = await dp.shortLink(vdg, { preview: true });
+      const plus = keeping(); mp.view = 'plus';
+      const rp = await dp.shortLink(plus, { preview: true });
+      check('preview: the Dragon 64 Plus showing its 80-column screen (drawn from its own video RAM) sends no PNG; showing the VDG screen it does',
+        mp.screenMemory() === null && plus.sent[0].png === null && rp.picture === false && vdg.sent[0].png instanceof Uint8Array && rv.picture === true,
+        JSON.stringify({ plusPng: !!plus.sent[0].png, vdgPng: !!vdg.sent[0].png }));
+    }
+    // the CoCo 3's GIME: what each mode draws from, so ROM code far into a big screen counts, and beyond it does not
+    {
+      const g = new Emu.Session({ store: Emu.memoryStore() });
+      for (const [k, v] of Object.entries(c3roms)) g.roms.put('coco3', k, v, `${k}.rom`);
+      g.switchMachine('coco3', { ram: 512 });
+      const mg = g.shownMachine;
+      [0x20, 0xFE].forEach((b, i) => mg.write(0x0E00 + i, b));   // BRA * in RAM, run with interrupts masked
+      const mode = (regs) => { for (const [a, v] of regs) mg.write(a, v); mg.cpu.pc = 0x0E00; mg.cpu.cc |= 0x50; for (let i = 0; i < 3; i++) mg.runFrame(); };
+      const at = async (off) => {
+        const mem = mg.memoryArray(), base = mg.gime.videoBase(), saved = mem.slice(base + off, base + off + 0x100);
+        mem.set(c3roms.basic.subarray(0x1000, 0x1100), base + off);
+        const st = keeping(); await g.shortLink(st, { preview: true });
+        mem.set(saved, base + off);
+        return st.sent[0].png === null;   // true: no preview
+      };
+      // GIME graphics, 160 bytes a row (HRES 7), 225 lines: 36,000 bytes from the video start ($60000)
+      mode([[0xFF90, 0x40], [0xFF98, 0x80], [0xFF99, 0x7C], [0xFF9B, 0x00], [0xFF9C, 0x00], [0xFF9D, 0xC0], [0xFF9E, 0x00], [0xFF9F, 0x00]]);
+      const hres = { ranges: mg.screenMemory(), in: await at(20000), out: await at(40000) };
+      check('preview, CoCo 3 GIME graphics (160 bytes a row, 225 lines): ROM code 20,000 bytes into the screen (beyond 7,200) sends no PNG; 40,000 in (past the screen) does',
+        hres.in && !hres.out, JSON.stringify(hres));
+      // GIME 80-column text with attributes, one line a row: 225 rows of 160 bytes
+      mode([[0xFF90, 0x40], [0xFF98, 0x00], [0xFF99, 0x75], [0xFF9D, 0xC0], [0xFF9E, 0x00]]);
+      const text = { ranges: mg.screenMemory(), in: await at(20000), out: await at(40000) };
+      check('preview, CoCo 3 GIME 80-column text (attributes, one line a row): ROM code 20,000 bytes in sends no PNG; 40,000 in does', text.in && !text.out, JSON.stringify(text));
+      // compatibility (VDG) mode: 32 bytes a row, 225 lines at most: 7,200 bytes
+      mode([[0xFF90, 0xC0], [0xFF99, 0x60]]);
+      const compat = { ranges: mg.screenMemory(), in: await at(6000), out: await at(9000) };
+      check('preview, CoCo 3 compatibility mode: ROM code 6,000 bytes in (inside its 7,200) sends no PNG; 9,000 in does', compat.in && !compat.out, JSON.stringify(compat));
+    }
     // what each family says its screen is
     const dr = (() => { const x = new Emu.Session({ store: Emu.memoryStore() }); x.switchMachine('dragon64'); for (let i = 0; i < 5; i++) x.shownMachine.runFrame(); return x.shownMachine.screenMemory(); })(), mc = (() => { const x = new Emu.Session({ store: Emu.memoryStore() }); x.switchMachine('mc10'); return x.shownMachine.screenMemory(); })();
     check('screenMemory: a Dragon\'s text screen from $400, 6K; the MC-10\'s from $4000', JSON.stringify(dr) === JSON.stringify([[0x400, 0x1C00]]) && mc[0][0] === 0x4000, JSON.stringify({ dr, mc }));
