@@ -23,6 +23,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
   `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
 
+- **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, for the SuperSprite FM+ cartridge
+  in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
+  is not wired up yet.
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
