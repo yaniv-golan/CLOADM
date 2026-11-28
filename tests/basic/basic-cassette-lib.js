@@ -257,7 +257,7 @@ const MUTANTS = [
   ['; writes no carriage return to the tape', 'print.inc', 'PRSEMI  BSR     TAPCR', 'PRSEMI  BSR     TAPEQ', 'write'],
   ['a string record from the tape ends at a comma', 'io.inc', '        BMI     GI5A\n        CMPA    #\',\'', '        BRA     *+2\n        CMPA    #\',\'', 'read'],
   ['OPEN "I" shows the search as CLOAD does', 'cassette.inc', 'CFIND   BSR     CQUIET\n        BMI     CF1', 'CFIND   BSR     CQUIET\n        BRA     *+2', 'read'],
-  ['a data file\'s blocks blink', 'cassette.inc', '        BMI     CRS0\n        LDB     #$40', '        BRA     *+2\n        LDB     #$40', 'read'],
+  ['a data file\'s blocks blink', 'cassette.inc', 'CRFLASH BSR     CQUIET\n        BMI     CRFDONE', 'CRFLASH BSR     CQUIET\n        BRA     *+2', 'read'],
   ['INPUT #-1 says ?EXTRA IGNORED', 'io.inc', 'INP5    TST     <ITMCOL', 'INP5    TST     <TRCFLG', 'kinds'],
   ['OPEN "I" of machine code let through', 'cassette.inc', '        LBHI    CLFM\n        TSTB', '        BRA     OP2\n        TSTB', 'kinds'],
   ['OPEN "I" of a tokenised program let through', 'cassette.inc', '        TSTB\n        LBEQ    CLFM', '        TSTB\n        BRA     OP2', 'kinds'],
