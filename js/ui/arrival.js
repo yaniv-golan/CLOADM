@@ -26,7 +26,8 @@
  *   "A type-in from <source> · N lines" [Type it in] [Skip to the end]      ("A type-in · N lines" with no source)
  *   "Typing line i of N… A key on the machine types the rest at once." [Skip to the end]
  *   "All N lines are in. Type RUN to start it."  (it goes at their first key, typing RUN)
- * A plain program link with a source says it after its usual words: "… · from <source>". A source is only ever set
+ * A program link with a source but not a type-in names it: "Someone sent you a BASIC program from <source> (N lines).
+ * It's listed below; type RUN to start it." (js/typein-share.js programArrivalText). A source is only ever set
  * as text (textContent), never as markup.
  *
  * A LIZA postcard (js/postcard.js: a #z= whose payload is the postcard link, or a short link holding one) starts LIZA
@@ -57,12 +58,11 @@ import { SessionError } from '../session.js';
 import { profiles } from '../machines/profiles.js';
 import { $ } from './page.js';
 import { POSTCARD_TEXT } from '../postcard.js';
-import { TYPEIN_TEXT } from '../typein-share.js';
+import { TYPEIN_TEXT, programArrivalText } from '../typein-share.js';
 import { SOURCE_TEXT } from '../source-share.js';
 import { FILE_TEXT, fileArrivalText } from '../file-share.js';
 
 export const arrivalText = (machine) => `Someone sent you this ${machine}, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.`;
-export const programArrivalText = (lines, listed) => `Someone sent you a BASIC program (${lines} line${lines === 1 ? '' : 's'}).${listed ? ' It\'s listed below; type RUN to start it.' : ''}`;
 
 // openShare: the Share screen's open (js/ui/share.js); startOver(program): as the snapshot toast's Start over;
 // reportUrl(id): the address "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
@@ -82,7 +82,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     $('arrivalText').textContent = fl ? fileArrivalText(fl) : src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
       : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines))
       : ti ? (ti.state === 'done' ? TYPEIN_TEXT.done(ti.lines) : ti.state === 'typing' ? TYPEIN_TEXT.typing(ti.line, ti.lines) : TYPEIN_TEXT.arrival(ti.source, ti.lines))
-      : b ? programArrivalText(b.lines, b.listed) + (b.source ? TYPEIN_TEXT.from(b.source) : '') : arrivalText(a.machine);
+      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine);
     $('arrivalMoment').hidden = !!b || !!pc || !!src || !!fl || !!ti;
     $('arrivalTypeIn').hidden = !ti || ti.state === 'done';
     $('btnTypeInPlay').hidden = !ti || ti.state !== 'ready';

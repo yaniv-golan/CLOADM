@@ -25938,7 +25938,8 @@ async function shortLinkChecks(browser, base, site, check) {
 // characters a second of the machine's time; a key on the machine types the rest (the key itself is not typed);
 // then "All 3 lines are in. Type RUN to start it.", and typing RUN ends the card. A source that looks like markup is
 // shown as its characters (no element made, no script run); no source: "A type-in · 3 lines"; a plain link with a
-// source: the listed card and " · from <source>".
+// source: "Someone sent you a BASIC program from <source> (N lines). It's listed below; type RUN to start it." (and
+// "(1 line)" for one line).
 // NOT covered here (no ROM-free BASIC yet): that the typed lines are stored and RUN runs them, and the 25 a second
 // itself (through the keyboard matrix the Typist's own rate, about 10 keys a second, is the cap; Node measures the
 // pace on the built-in firmware). Both wait for the clean-room BASIC.
@@ -26066,12 +26067,19 @@ async function typeInChecks(browser, base, site, check) {
   await p2.goto(`${base}#z=${await z({ typeIn: true })}`);
   await linkIn(p2);
   check('typeIn: no source: "A type-in · 3 lines"', await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines', null, 15000), (await card()).text);
-  // a plain link with a source: the listed card, then " · from <source>"
-  await p2.goto('about:blank');
-  await p2.goto(`${base}#z=${await z({ source: SOURCE })}`);
-  await linkIn(p2);
-  const fromText = `Someone sent you a BASIC program (3 lines). It's listed below; type RUN to start it. · from ${SOURCE}`;
-  check('typeIn: a plain link with a source: the listed card, then " · from <source>"', await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, fromText, 15000), (await card()).text);
+  // a plain link with a source: the listed card names it (3 lines, then one line); a source of markup is its characters
+  for (const [what, text, src, want] of [
+    ['3 lines', TEXT, SOURCE, `Someone sent you a BASIC program from ${SOURCE} (3 lines). It's listed below; type RUN to start it.`],
+    ['one line', '10 END', SOURCE, `Someone sent you a BASIC program from ${SOURCE} (1 line). It's listed below; type RUN to start it.`],
+    ['a source of markup', TEXT, HTML, `Someone sent you a BASIC program from ${HTML} (3 lines). It's listed below; type RUN to start it.`],
+  ]) {
+    await p2.goto('about:blank');
+    await p2.goto(`${base}#z=${Buffer.from(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text, source: src })).toString('base64url')}`);
+    await linkIn(p2);
+    const ok = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000);
+    const c = await card(), r2 = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
+    check(`typeIn: a plain link with a source (${what}): "${want}", as text`, ok && c.kids === 0 && r2.els === 0 && r2.ran === null, JSON.stringify([c, r2]));
+  }
   check('typeIn: no page errors', !errors.length, errors.join('; '));
   await closeCtx(ctx2);
   await closeCtx(ctx);

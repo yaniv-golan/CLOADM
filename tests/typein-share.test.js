@@ -151,7 +151,13 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
   {
     check('the card\'s words, exactly', TI.TYPEIN_TEXT.arrival(SOURCE, 3) === 'A type-in from Dragon User, June 1983, p. 34 · 3 lines' && TI.TYPEIN_TEXT.arrival(null, 3) === 'A type-in · 3 lines'
       && TI.TYPEIN_TEXT.typing(2, 3) === 'Typing line 2 of 3… A key on the machine types the rest at once.' && TI.TYPEIN_TEXT.done(3) === 'All 3 lines are in. Type RUN to start it.'
-      && TI.TYPEIN_TEXT.from(SOURCE) === ' · from Dragon User, June 1983, p. 34', TI.TYPEIN_TEXT.arrival(SOURCE, 3));
+      && TI.TYPEIN_TEXT.arrival(SOURCE, 1) === 'A type-in from Dragon User, June 1983, p. 34 · 1 line', TI.TYPEIN_TEXT.arrival(SOURCE, 3));
+    check('a plain program\'s card with a source, exactly (and one line: "(1 line)"); without one, as before',
+      TI.programArrivalText(3, true, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (3 lines). It\'s listed below; type RUN to start it.'
+      && TI.programArrivalText(1, true, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (1 line). It\'s listed below; type RUN to start it.'
+      && TI.programArrivalText(3, true) === 'Someone sent you a BASIC program (3 lines). It\'s listed below; type RUN to start it.'
+      && TI.programArrivalText(1, true, null) === 'Someone sent you a BASIC program (1 line). It\'s listed below; type RUN to start it.'
+      && TI.programArrivalText(3, false, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (3 lines).', TI.programArrivalText(1, true, SOURCE));
     const s = standinSession();
     const states = [];
     s.on((ev) => { if (ev !== 'arrival') return; const a = s.arrivedFromLink; if (a && a.typeIn) states.push(`${a.typeIn.state}:${a.typeIn.line}`); });
