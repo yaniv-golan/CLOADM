@@ -19,7 +19,8 @@
  * (how sampled sound is played). What step() writes depends on the output mode, fixed at construction:
  *  - 'legacy' (the default; MAME's AY8910_LEGACY_OUTPUT, the Dragon Alpha's AY-3-8912): three outputs, one per
  *    channel, each from MAME's legacy table (build_single_table, normalised: -0.125 for silence up to 0.375 at
- *    volume 15).
+ *    volume 15). A channel on the envelope uses m_env_table (zero_is_off 0), a fixed-volume one m_vol_table
+ *    (zero_is_off 1); the two differ only at the intermediate levels (AY_ENVELOPE and AY_VOLUME below).
  *  - 'single' (MAME's AY8910_SINGLE_OUTPUT alone, as coco_ssc.cpp:181 builds the Speech/Sound Pak's
  *    AY-3-8913): ONE output, out[0]. The three channels' output resistors meet at one pin, so the level is
  *    the resistor network as a whole (MAME's build_3D_table), not a sum of three channel levels. set_flags()
@@ -44,7 +45,16 @@ function volumeTable(param, zeroIsOff, rl = 1000) {
   const min = Math.min(...temp), max = Math.max(...temp);
   return Float32Array.from(temp, (v) => ((v - min) / (max - min) - 0.25) * 0.5);   // MAME's samples are floats
 }
+// The AY's fixed-volume table: build_single_table(..., m_par, normalize, m_vol_table, m_zero_is_off)
+// with m_zero_is_off = 1 for the AY type (ay8910.cpp:1237, 1594).
 export const AY_VOLUME = volumeTable(PARAM, true);
+// The AY's ENVELOPE table: build_single_table(..., m_par_env, normalize, m_env_table, 0), where
+// zero_is_off is 0 for the envelope on every type (ay8910.cpp:1238). A level-0 envelope step keeps the
+// pull-up in the network, which is the datasheet's DC offset for a channel on the envelope. It differs
+// from AY_VOLUME at steps 1-14 by up to 0.0046 of the range and agrees at both ends. MAME 0.264's own
+// -wavwrite of the Dragon Alpha on an envelope fits this table twice as well as AY_VOLUME
+// (tests/ay8910.test.js, tests/fixtures/ay8910/dgnalpha-envelope-levels.json).
+export const AY_ENVELOPE = volumeTable(PARAM, false);
 
 // Measured YM2149 resistor ladders (ay8910.cpp:618-635). The 16 fixed resistors
 // are the odd entries of the 32-level ladder. Each table has its own zero reference.
@@ -99,7 +109,7 @@ export class AY8910 {
     this.envMask = type === 'ay' ? 15 : 31;
     this.envDivider = type === 'ay' ? 2 : 1;
     this.fixedTable = type === 'ay' ? AY_VOLUME : YM_FIXED;
-    this.envTable = type === 'ay' ? AY_VOLUME : YM_ENV;
+    this.envTable = type === 'ay' ? AY_ENVELOPE : YM_ENV;
     if (output !== 'legacy' && output !== 'single') throw new Error(`AY8910: unknown output mode "${output}"`);
     this.output = output;
     this.portAWrite = portAWrite;
