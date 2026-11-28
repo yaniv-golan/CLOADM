@@ -60,9 +60,10 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
   check('SHIFT released right after a press made with it stays down `hold` frames after that press', log.join() === '1:SHIFT+,6:2+,9:SHIFT-', log.join());
 
   const q5 = new Emu.KeyQueue();
-  q5.set(['A']); q5.step({ setKey() {} }); q5.set([]); q5.set(['B']);
+  q5.set(['A'], new Set(['A'])); q5.step({ setKey() {} }); q5.set([]); q5.set(['B']);   // A pressed as a typed character
+  const rolledBefore = q5.rollDown.size;
   q5.clear();
-  check('clear forgets pending changes and keys held', q5.pending === 0 && q5.want.size === 0 && q5.down.size === 0);
+  check('clear forgets pending changes and keys held, typed characters included', rolledBefore === 1 && q5.pending === 0 && q5.want.size === 0 && q5.down.size === 0 && q5.rollDown.size === 0, `rollDown ${rolledBefore} -> ${q5.rollDown.size}`);
 }
 
 // ---- a rolled typed character is pressed alone (KeyQueue `roll`, HostInput marks typed characters) ----
