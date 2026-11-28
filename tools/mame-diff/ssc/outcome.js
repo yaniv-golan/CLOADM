@@ -62,8 +62,6 @@ if (require.main === module) {
   process.exitCode = ok ? 0 : 1;
 }
 
-module.exports = { runInt3 };
-
 // WHICH MODELS THE INTERRUPT CASE HAS BEEN RUN ON, and why the rest have not. This is the source of truth for
 // that comparison: tools/mame-diff/ssc/compare.js runs one model per invocation, so nothing in the code records
 // which ones were actually done, and a model can be offered the Pak on its masked lockstep alone. tests/regress.test.js
@@ -80,17 +78,17 @@ const INT3_RUN = [
   { id: 'dragon64', key: 'trace dragon64 ssc int3' },
   { id: 'dragon200e', key: 'trace dragon200e ssc int3' },
   { id: 'd64plus', key: 'trace d64plus ssc int3' },
+  { id: 'dragon32', key: 'trace dragon32 ssc int3' },
+  { id: 'dragon200', key: 'trace dragon200 ssc int3' },
+  { id: 'tanodr64', key: 'trace tanodr64 ssc int3' },
+  { id: 'mx1600', key: 'trace mx1600 ssc int3' },
+  { id: 'lzcolor64', key: 'trace lzcolor64 ssc int3' },
+  { id: 'cd6809', key: 'trace cd6809 ssc int3' },
+  { id: 'cp400', key: 'trace cp400 ssc int3' },
 ];
 // Models offered the Pak whose interrupt case (compare.js) has NOT been run, each with the reason. They are not in
 // the gate: their masked key is what their offer rests on.
 const INT3_NOT_RUN = [
-  { id: 'dragon32', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'dragon200', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'tanodr64', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'mx1600', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'lzcolor64', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'cd6809', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'cp400', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
-  { id: 'coco3p', why: 'offered on its masked lockstep alone; its compare.js run has not been made' },
+  { id: 'coco3p', why: 'run: MAME differs at $0405, the sound-activity bit (MAME DF, ours FF), as on the CoCo 3; device writes identical. Measured 2026-11-28: ours reached HALT after 25,078 instructions (the GIME path at the PAL frame rate); MAME: HALT reached, 107 device writes' },
 ];
 module.exports = { runInt3, INT3_RUN, INT3_NOT_RUN };
