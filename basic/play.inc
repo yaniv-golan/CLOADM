@@ -36,22 +36,6 @@ PY3     LEAX    3,X
         BNE     PY3
 PY4     JSR     [1,X]
         BRA     PY0
-* the commands: a character and its routine; the last, for any other character, a note
-PYTAB   FCB     'O'
-        FDB     PYO
-        FCB     'L'
-        FDB     PYL
-        FCB     'T'
-        FDB     PYT
-        FCB     'V'
-        FDB     PYV
-        FCB     'P'
-        FDB     PYP
-        FCB     'N'
-        FDB     PYN
-        FCB     0
-        FDB     PYLN
-
 * O n, O+, O-: the octave 1-5
 PYO     JSR     MSGET
         BCS     PYO1

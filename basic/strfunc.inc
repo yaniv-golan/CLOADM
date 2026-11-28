@@ -232,35 +232,28 @@ SG4     PULS    X
 * HEX$(n): n (0-65535) in hexadecimal, no leading zeros
 HEXS    JSR     <ZFNARGN
         JSR     GETADR
-        LDX     #FBUFFR
-        PSHS    D
-        LDB     #4              ; four digits, leading zeros dropped (the last is always kept)
-        STB     <TMPCNT
-HXS1    CLRA                    ; the top digit, shifted out of the number
-        LDB     #4
-HXS0    ASL     1,S
-        ROL     ,S
-        ROLA
-        DECB
-        BNE     HXS0
-        CMPX    #FBUFFR
-        BNE     HXS2
-        TSTA
-        BNE     HXS2
-        LDB     <TMPCNT
-        CMPB    #1
-        BNE     HXS3
-HXS2    ADDA    #'0'
-        CMPA    #'9'
-        BLS     HXS2A
-        ADDA    #7
-HXS2A   STA     ,X+
-HXS3    DEC     <TMPCNT
-        BNE     HXS1
+        LDX     #FBUFFR+4       ; write from the units nibble towards the most significant one
         CLR     ,X
-        LEAS    2,S
-        LDX     #FBUFFR
-        JMP     STRZ
+HXS1    PSHS    B
+        ANDB    #15
+        ADDB    #'0'
+        CMPB    #'9'
+        BLS     HXS2
+        ADDB    #7
+HXS2    STB     ,-X
+        PULS    B
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        LSRA
+        RORB
+        BNE     HXS1            ; the shifted low byte, then the high byte
+        TSTA
+        BNE     HXS1
+        JMP     STRZ            ; at least one digit, including for zero
 
 * INKEY$: the key pressed since the last look, or an empty string
 INKEY   JSR     KEYIN

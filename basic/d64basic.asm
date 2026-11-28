@@ -340,6 +340,23 @@ PRTOFF  LDX     #CHROUT
         INCLUDE "strfunc.inc"
         INCLUDE "mathfn.inc"
         INCLUDE "misc.inc"
+* PLAY dispatch (play.inc). Its 21 bytes fill the space below the published call table.
+* the commands: a character and its routine; the last, for any other character, a note
+PYTAB   FCB     'O'
+        FDB     PYO
+        FCB     'L'
+        FDB     PYL
+        FCB     'T'
+        FDB     PYT
+        FCB     'V'
+        FDB     PYV
+        FCB     'P'
+        FDB     PYP
+        FCB     'N'
+        FDB     PYN
+        FCB     0
+        FDB     PYLN
+
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"
