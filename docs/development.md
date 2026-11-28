@@ -306,6 +306,7 @@ node tests/basic-cassette.test.js   # the clean-room BASIC's CSAVE, CLOAD, CSAVE
 node tests/basic-bb.test.js   # the black-box tools: the lint (no case may read the ROM; graphics pages and points kept in RAM), compare (text, pictures, sound measures, tape summaries, printer bytes), the transcript recorder, #wav, #joy and the tape directives (#tape fixtures, #tape-blank, #tape-rewind, #tape-blocks), the build and its token tables
 node tools/basic-bb/run.js --rom d64_1.rom --out real.jsonl   # run the cases on any Dragon 64 BASIC ROM (a maintainer, with the real one); --ours for ours
 node tools/basic-bb/compare.js real.jsonl ours.jsonl          # the differences, case by case
+node tools/basic-bb/sound-verdict.js ours.jsonl [--only a,b]   # every sound case against its record: IDENTICAL, or its sound and tone differences
 node tools/basic-bb/corpus.js --rom d64_1.rom --corpus DIR --out real.jsonl   # corpus mode: CLOAD, LIST and RUN real .cas programs (hashed text); --ours for ours
 node tools/basic-bb/corpus-stats.js real.jsonl   # a corpus run's counts: statuses, lint kinds, how many programs use each keyword
 node tests/basic-corpus.test.js   # corpus mode: its lint, the ROM-read guard, the listing, keyword counts, the .keys sidecar, compareCorpus
