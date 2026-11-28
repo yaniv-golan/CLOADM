@@ -450,16 +450,6 @@ MOVFM   LDD     ,X
         CLR     <FACEXT         ; the guard byte
         RTS
 
-* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
-* (fpconv.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md section 3)
-E10INC  LDB     #1
-        FCB     $8C             ; (CMPX #: skips the LDB)
-E10DEC  LDB     #-1
-E10ADJ  SEX
-        ADDD    <FPE10
-        STD     <FPE10
-        RTS
-
 * ABS(x)
 ABS     CLR     <FACSGN
         RTS

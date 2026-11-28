@@ -361,8 +361,8 @@ These are hard rules for everyone who works on this ROM.
   apart and were not faster), and `SCROLL` 57 more. With `CHROUT`'s test for the printer (5 cycles a character) every
   loop of `time-screen` is the original's or slower: 18, 136, 374, 301, 155, 133 fields against 18, 136, 287, 294,
   155, 133. Open: 32 letters printed take about 30% longer than the original's (a character's own cost), and bb13b
-  `cas-echo-5`'s passes are still about 2% faster than the original's (599 fields against 613: printing a number of
-  one or two digits, which bb13d `time-print-num` times). 23 bytes with `POKE 111,254`'s path: 16,220, 138 free
+  `cas-echo-5`'s passes were still about 2% faster than the original's (599 fields against 613: printing a number
+  of one digit, which bb14 `time-print-num` timed; see "Printing a number" below). 23 bytes with `POKE 111,254`'s path: 16,220, 138 free
   (`RSTTMP` and `FSQR` go above `$A000`, so that `SCRNST` starts there again).
 * **`LIST` and `LLIST` end the line** [BB bb13c stmt-list-end]: on the original `LIST:PRINT 1` prints no 1 and a
   program's `10 LIST:PRINT 2` runs neither 2 nor line 20 after it; `LLIST` the same (its printer bytes the listing
@@ -382,6 +382,15 @@ These are hard rules for everyone who works on this ROM.
   format: the digit in the wrong place, then `?FC ERROR`. Both now index with D, A cleared (`LDA D,X`, `LDA D,U`),
   and `UNCHAR` returns through one `RTS` with A cleared first (its callers test A, not the flags): 0 bytes, about 5
   cycles more a format character. `using-long-format` and `using-star-dollar` are identical on ours.
+* **Printing a number** [BB bb14 time-print-num]: 300 passes of CLS and `PRINT N;` (and `PRINT N`), the original's
+  against ours, for N = 5: 300 (312) against 281 (294); 55: 292 (304) against 292 (304); 555: 296 (307) against 310
+  (322); 5555: 288 (299) against 323 (335); -5 as 5; `PRINT` alone 155 against 155. The original's cost hardly
+  changes with the digits, ours grows by about 1,000 cycles a digit. `PRINT` now waits 1,170 cycles after a number
+  of one digit and its sign (`LDX #145` into `DELAYX`, the printed text 2 characters), so that it is no faster: 301
+  (314). Three and four digits stay slower than the original's (5% and 12%; open, a faster digit loop would cost
+  bytes). `FOUT` itself is not changed, so `STR$` keeps the wait its records sized (`FOIDLY`). bb13b `cas-echo-5`
+  is identical now. 11 bytes, and `E10INC`, `E10DEC` and `E10ADJ` go back to `fpconv.inc` above `$A000`, so that
+  the code below the published call table still ends there: 16,277, 81 free.
 * **Running it:** `m.setRoms({ basic: rom, basic64: null })` on a `dragon64` machine (Node), or
   `node tools/build-basic.js --out /tmp/d64_1.rom` then `node cli/cloadm.js --roms /tmp/d64_1.rom --type 'PRINT 2+2\n' --screen`.
 

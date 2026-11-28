@@ -260,6 +260,8 @@ Next version: 0.4.1 (the plugin and extension manifests carry it; `tests/plugin.
   the line, or the program's next lines, is not run.
   A negative number to a whole power of 32768 or more takes its sign from that power's parity, as on the original
   (bb14b): `(-1)^32769` is negative, where ours gave a positive result. No bytes added.
+  Printing a number of one digit is no longer faster than on the original (bb14): `PRINT` waits a little after it,
+  and bb13b `cas-echo-5` now matches the original. 11 bytes (16,277; 81 bytes free).
   `PRINT USING` with a format of 128 characters or more prints its field where the original's does (bb14): ours read
   such a format before its start from the 128th character on, putting the digit in the wrong place and then giving
   `?FC ERROR`. No bytes added.
