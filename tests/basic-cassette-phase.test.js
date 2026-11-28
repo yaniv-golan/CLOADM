@@ -21,7 +21,14 @@ const changed = (file, from, to) => buildBasic({ edit: (f, src) => {
   if (!src.includes(from)) throw new Error('mutant source missing: ' + from);
   return src.replace(from, to);
 } }).rom;
-const slowLookup = changed('crunch.inc', 'BLE     KSNEXT', 'BRA     KSNEXT');
+// the keyword search's early exit (a branch to KSNEXT taken on a mismatch), found by its target rather than its text:
+// if no such branch is found the mutant's checks below fail instead of the test stopping
+let lookupFound = false;
+const slowLookup = buildBasic({ edit: (f, src) => {
+  if (f !== 'crunch.inc') return src;
+  return src.replace(/^(\s+)B(LE|LS|LO|LT)(\s+)KSNEXT\b/m, (m0, a, cc, b) => { lookupFound = true; return `${a}BRA${b}KSNEXT`; });
+} }).rom;
+check('the keyword search\'s mutant finds its branch to KSNEXT', lookupFound);
 for (const [batch, name, window, run] of [
   ['bb4', 'cas-save-load', 'cload-motor', 5],
   ['bb12', 'cas-cload-clear', 'cload-two', 6],

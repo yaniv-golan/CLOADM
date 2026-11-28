@@ -732,6 +732,11 @@ All of them run with no ROM, on our ROM assembled at test time.
   (`samplesToCas`, `formats.parseCas`), and the expected header and data bytes are written out by hand from the
   program typed; tapes built by `buildCas` from known bytes are loaded with `CLOAD` and `CLOADM`; the error paths
   (`?IO ERROR` on a bad checksum, `?FM ERROR`, `?DS ERROR`; BREAK not ending a search) and name search and `SKIPF`.
+  `basic-cassette-phase` holds the search blink, the ASCII loads' motor restarts and `SKIPF`'s `TIMER` line to their
+  records; `basic-cassette-sync` that a sync byte with no leader before it is passed over (a tape built here). Not
+  held by any test: the count of four matching windows between continuous blocks, and the blink at a sync after a
+  leader too short to blink: the emulated deck plays every leader at full length, as a tape player does, so neither
+  shows, and no record tells them apart (each moves the blink by under a field).
 * **`tests/basic-pause.test.js`:** the keyboard checks between statements: SHIFT-@ pauses a running program until
   another key, @ alone does not, BREAK stops it (`BREAK IN n`); with mutants of the ROM that must fail it.
 * **`tests/basic-cursor.test.js`** (its mutants in `tests/basic-cursor-mutants.test.js`): the cursor ([section 14](#14-the-cursor)): the countdown, the transformation of
