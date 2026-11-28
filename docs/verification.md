@@ -2605,3 +2605,12 @@ picture and keeps it the same in every field. The fast-rate picture has no autom
 ---
 
 See also: [The HD6309 core](cpu6309.md) · [MAME 0.289 results](mame-0289-results.md) · [Development](development.md) · [Machines](machines.md)
+
+## Standalone SuperSprite FM+ sound cores
+
+`node tests/ym2149.test.js` checks the two DAC ladders and the pin-26 clock used on the board.
+`node tests/ym2413.test.js` measures envelope times and audio periods and compares two native-rate
+streams to MAME 0.264's standalone ymfm with its published default instruments. MAME's device
+wrapper replaces that table at start-up (`src/devices/sound/ymopl.cpp:206-226`). The SHA-1 of the
+device region differs from the published table. Use instrument zero for a stock-device WAV
+comparison of the core, and use the same published table on both sides when comparing presets and drums.

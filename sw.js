@@ -109,6 +109,7 @@ const FILES = [
   'js/chips/sn76489.js',
   'js/chips/sp0256.js',
   'js/chips/wd17xx.js',
+  'js/chips/ym2413.js',
   'js/claude/actions.js',
   'js/claude/backend.js',
   'js/claude/basicload.js',

@@ -38,6 +38,7 @@ export { WD17xx } from './chips/wd17xx.js';
 export { FloppyDrive } from './chips/floppy.js';
 export { SN76489 } from './chips/sn76489.js';
 export { AY8910 } from './chips/ay8910.js';
+export { YM2413 } from './chips/ym2413.js';
 export * from './media/disk.js';
 export * from './machines/machine.js';
 export * from './machines/stub.js';

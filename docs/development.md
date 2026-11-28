@@ -35,7 +35,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | Machines and profiles (`js/machines/`) | `machine,models,bus,coco3,mc10,alpha,d64plus,stub-sam,state,snapshot,regress` | `models,powerOn` |
 | Floppy disks, `js/media/` | `fdc,disk,detect,state` (`disk` also selects the `disks*` suites) | `disk,media` |
 | Cassette | `tape` (also `tape-sound`) | `tape,tapePanel,tapeHud` |
-| Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,audio` | `cartridge,sscBoard,audio` |
+| Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,ym2149,ym2413,audio` | `cartridge,sscBoard,audio` |
 | Serial, printer, DriveWire | `serial,serial-api,acia,drivewire,web-serial,printout` | `driveWire,webSerial,printer,printerPanel` |
 | The assembler (`js/asm/`) | `asm,includes,disasm,source-share` | `debugger,sourceShare` |
 | Debugger | `debugger,debug-session,halt,probes,writewatch` | `debugger,debuggerScreen` |
