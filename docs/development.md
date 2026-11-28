@@ -32,6 +32,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 |---|---|---|
 | `js/cpu/` (6809, 6309, 6803) | `cpu,opcodes,disasm,asm,nmi-arm,regress` | `models,cpu6309` |
 | Video: `js/chips/` VDG, SAM, GIME, 6845, `js/video/` | `video,mc6847,mc6845,coco3,gime-vsc,composite,sammem,samrate,regress,state` | `models,display,glLoss` |
+| Standalone V9958 core | `v9958,state` (benchmark with `node tools/bench-v9958.mjs`; mutation check with `node tools/mutate-v9958.mjs`) | None until cartridge integration |
 | Machines and profiles (`js/machines/`) | `machine,models,bus,coco3,mc10,alpha,d64plus,stub-sam,state,snapshot,regress` | `models,powerOn` |
 | Floppy disks, `js/media/` | `fdc,disk,detect,state` (`disk` also selects the `disks*` suites) | `disk,media` |
 | Cassette | `tape` (also `tape-sound`) | `tape,tapePanel,tapeHud` |
