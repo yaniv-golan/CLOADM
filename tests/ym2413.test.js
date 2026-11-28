@@ -147,6 +147,41 @@ for (const [key,hash] of DRUMS) {
   assert.equal(digest([[22,56],[23,133],[24,100],[38,5],[39,5],[40,2],[54,20],[55,37],[56,54],
     [14,32|key],[-1,4096],[14,32],[-1,1031],[14,0],[-1,179]]), hash, 'ymfm drum key ' + key);
 }
+// The AM (tremolo) period: 13,440 steps of the chip clock, one period of the
+// manual's 3.7 Hz LFO at clock/72 (3.579545 MHz / 72 / 13440 = 3.70 Hz, p.9).
+// amClock counts 0..13439 and wraps, and the triangle folds at the halfway
+// point (13,503 - t). The digests above are all shorter than 13,440, so this
+// is the only assertion that reaches the wrap: the mutant that ends the count
+// at 13,438 (one short) makes the clock run one step further before wrapping,
+// and every later step then samples a different AM level.
+{
+  const c = custom(0xa1);
+  reg(c,16,0); reg(c,32,0x19);            // F=0: the carrier holds one phase point
+  // The level is then AM(t) alone (op.sample adds `am` to the attenuation), so the waveform's period
+  // is the LFO's. Unwrapped, AM(t) would rise for 13,439 steps; the measured shape must be the
+  // triangle, which is what ties the assertion to the wrap.
+  const periods = [];
+  let wraps = 0;
+  const bins = [];                                        // peak |level| per 128 steps ~ 1 AM attenuation step
+  for (let t = 0; t < 20160; t++) {                       // 1.5 periods: the wrap is inside it
+    const y = c.step()[0];
+    const b = t >> 7;
+    bins[b] = Math.max(bins[b] || 0, Math.abs(y));
+    if (t > 0 && c.amClock === 0) wraps++;
+  }
+  assert.equal(wraps, 1, 'amClock wrapped exactly once in 20,160 steps');
+  const at = (b) => bins[b];
+  // The triangle: a V, symmetric about its halfway point, one period wide.
+  assert.ok(at(0) > at(26) && at(26) > at(52), 'the level falls away from zero: ' + [at(0), at(26), at(52)].join(','));
+  assert.ok(at(104) > at(78) && at(78) > at(52), 'and rises again: ' + [at(52), at(78), at(104)].join(','));
+  assert.ok(Math.abs(at(0) - at(104)) < 0.02, 'the period is 13,440 steps (104 x 128): ' + at(0) + ' vs ' + at(104));
+  assert.ok(Math.abs(at(52) - at(156)) < 0.02, 'a half-period apart repeats: ' + at(52) + ' vs ' + at(156));
+  // The wrap is REQUIRED: without it amClock rises for the whole run and the level would key off at zero
+  // from step 13,440 (55 attenuation steps ~ 5.2 dB) and never come back, so the rising half above cannot
+  // exist. A count that ends one step early (13,438) shifts every later sample by one LFO step.
+  const below = bins.slice(104).filter((v) => Math.abs(v - at(0)) < 0.02).length;
+  assert.ok(below >= 20, 'the level returns to where the period started: ' + below + ' of the bins after 13,312 steps');
+}
 {
   const a = new YM2413();
   reg(a,48,0x41); reg(a,16,0xab); reg(a,32,0x19);
@@ -157,5 +192,26 @@ for (const [key,hash] of DRUMS) {
     if (i === 81) { a.dataW(0x74); b.dataW(0x74); }
     assert.deepEqual(a.step(), b.step());
   }
+}
+// A snapshot taken with nothing written since the last prepare(): dirty is
+// false, and the derived per-operator state (fnum, phase steps, key scaling,
+// envelope) has already been folded in by configure(). loadState has to call
+// configure() or the restored operators keep the fresh chip's zeroed values;
+// the test above saves right after a write, so dirty is still true there and a
+// missing configure() is invisible. Here it is not: 5,000 steps with no write,
+// then a FRESH chip, and the next 20,000 samples must match.
+{
+  const a = new YM2413();
+  reg(a,48,0x41); reg(a,16,0xab); reg(a,32,0x19);   // preset 5, key on
+  reg(a,23,0x93); reg(a,39,5); reg(a,14,63);
+  run(a,5000);
+  assert.equal(a.dirty, false, 'no write since prepare(): the snapshot is taken with dirty false');
+  const snap = JSON.parse(JSON.stringify(a.saveState()));
+  assert.equal(snap.dirty, false, 'the saved state carries dirty false');
+  const b = new YM2413();
+  assert.notEqual(a.ops[1].steps[0], b.ops[1].steps[0], 'the fresh chip has not been configured with these registers');
+  b.loadState(snap);
+  assert.equal(b.ops[1].steps[0], a.ops[1].steps[0], 'restored: the operator was configured from the snapshot');
+  for (let i=0; i<20000; i++) assert.deepEqual(a.step(), b.step(), 'restored sample ' + i);
 }
 console.log('all YM2413 checks passed');
