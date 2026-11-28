@@ -1811,14 +1811,13 @@ names it.
 
 **The Dragon Professional (Alpha) and the Speech/Sound Pak: not offered.** Its masked instruction lockstep matched
 MAME 0.264 to HALT (1,156,994 instructions compared, HALT at 195,913, as on the Dragon 64), but the interrupt case
-does not: `node tools/mame-diff/ssc/compare.js dgnalpha` reports MAME reaching HALT **not** reached, 214 device
-writes to our 107, and work RAM `$0403`-`$0405` `DF 5F DF` against our `FF 7F FF`. The cause is MAME's own machine,
-not the Pak: MAME's dgnalpha reads its reset vector a second time at frame 385 of a 600-frame run -- measured with
-no Pak in the slot, and with firmware that has long since reached its HALT loop (the masked case) -- so its firmware
-runs a second time from reset. That second read is not attributable to the firmware or to the Pak: measured with no
-Pak in the slot at all, and with firmware that has long since reached its HALT loop (the masked case), it still
-comes at the same frame; the CoCo reads its reset vector once in the same runs. The Pak is therefore
-not offered on the Alpha (js/machines/profiles.js), and its two model rows are absent from the table above.
+does not: `node tools/mame-diff/ssc/compare.js dgnalpha` reports MAME's HALT **not** reached, 214 device writes to
+our 107, and work RAM `$0403`-`$0405` `DF 5F DF` against our `FF 7F FF`. MAME's dgnalpha reads its reset vector a
+second time at frame 385 of a 600-frame run, so its firmware runs a second time from reset. That second read is not
+attributable to the firmware or to the Pak: measured with no Pak in the slot at all, and with the masked-build
+firmware that has long since reached its HALT loop, it still comes at the same frame, while the CoCo reads its reset
+vector once in the same runs. Why MAME's Alpha resets there is not established here. The Pak is therefore not
+offered on the Alpha (`js/machines/profiles.js`), and it has no Pak rows in the table above.
 
 ## Deviations from MAME
 
