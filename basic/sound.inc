@@ -3,14 +3,16 @@
 * port A bits 2-7; the speaker hears it when the multiplexer selects it (PIA 0 CA2 and CB2 low) and sound is on
 * (PIA 1 CB2 high). The multiplexer also picks what the joystick comparator (PIA 0 PA7) sees: CB2 the joystick (low
 * the right one), CA2 the axis (low x). The wave is our own square wave [OWN, decision 3]; its pitch, length and
-* loudness are what must match the original, and each is one equate here (the PLAY ones in play.inc).
+* loudness are what must match the original. SOUND's period (SNDP0, SNDPK), the delay before its gate and the
+* gate-on MULs are set by instruction cycles, not equates; the rest are equates here (the PLAY ones in play.inc).
 
 VMID    EQU     124             ; the DAC byte at the wave's middle: level 31, a pause's level [OWN]
 SNDH    EQU     252             ; SOUND's levels: 63 and 0, full scale [BB bb2 snd-sound, snd-audio, snd-timer]
 SNDL    EQU     0
 SNDU    EQU     4               ; SOUND's unit: 4 fields (0.08 s) [BB bb2 snd-sound d1-d20: 4d-1 to 4d fields]
 SNDP0   EQU     100             ; SOUND t's period: SNDP0 + SNDPK x (256 - t) cycles [BB bb2 snd-sound: 5,200 at t = 1,
-SNDPK   EQU     20              ;   4,220, 3,220, 2,220, 1,220, 120 at 50, 100, 150, 200, 255; exact]
+SNDPK   EQU     20              ;   4,220, 3,220, 2,220, 1,220, 120 at 50, 100, 150, 200, 255; exact]. The tone loop's
+*                                   instruction cycles set them (SDNEXT), not these values: the tests check one by the other
 TOVH    EQU     67              ; PLAY cycles per period outside the delay loops
 
 * AUDIO ON: the cassette input to the speaker (the multiplexer: CA2 high, CB2 low), sound on [UM; HW]; AUDIO OFF:

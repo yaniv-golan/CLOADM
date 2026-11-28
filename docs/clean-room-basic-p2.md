@@ -442,7 +442,9 @@ x, high y). The comparator answers on PIA0 PA7: high when the selected axis (0-6
 ### What the sound step implements
 
 `basic/sound.inc` and `basic/play.inc` hold `SOUND`, `PLAY` (every command of section 6), `AUDIO`
-and `JOYSTK`. Every constant the black-box measures fix is one equate, fitted to the bb2 batch's `snd-*` cases:
+and `JOYSTK`. The constants the black-box measures fix are equates, fitted to the bb2 batch's `snd-*` cases, except
+where instruction cycles set them: `SOUND`'s tone loop gives the period `SNDP0` and `SNDPK` describe (the tests check
+one by the other), and the delay before `SOUND`'s gate and its gate-on `MUL`s are counted cycles (`sound.inc`):
 
 | Equate | Value | What it sets |
 |---|---|---|
@@ -486,16 +488,20 @@ and `JOYSTK`. Every constant the black-box measures fix is one equate, fitted to
   for `AUDIO` without `ON` or `OFF`; `?TM ERROR` for a
   number where a string is wanted (`PLAY 5`, `X N;`) and the reverse (`O=A$;`).
 * **RAM:** the system block gives 9 bytes (`JOYV` 4; `PLOCT`, `PLLEN`, `PLDOT`, `PLTMP`, `PLVOL` 5), leaving 26;
-  the direct page gives none. A tone's working values are a 12-byte frame on the stack.
+  the direct page gives none. A tone's working values are on the stack: 9 bytes in `PLAY`'s tone loop (`TONE`), 3 in
+  `SOUND`'s.
 * **Compared with the original** (bb2, `node tools/basic-bb/compare.js` on the eight `snd-*` cases): `snd-audio`,
-  `snd-joystk` and `snd-play-length` are identical; all 156 measured periods are equal to the cycle (octave 1's C to G
-  since the field interrupt takes the original's 104 cycles, section 6). What remains differs by the field interrupt's phase, which no fit can follow:
-  where the original's last wave stopped (`snd-play-persist` `in-program`, `snd-play-pitch` `edges`: the next sound's
-  first level; `snd-play-volume` `changing`: which levels the measure gives the note before a change of volume), and a
-  field interrupt in the original's first two periods of `SOUND 200,4` that splits its measured tone in two
-  (`snd-sound` `t200`). `snd-timer`'s first line is the interpreter's speed (P1), not sound: `FOR I=1 TO 500:NEXT` reads 36 fields on ours, 29 on the
-  original, with the 104-cycle interrupt as with the 66-cycle one. Its in-program line now matches (80 and 208, was 81
-  and 209); the break test's total reads 3,284 fields, as before (the original 3,279).
+  `snd-joystk` and `snd-sound` are identical; 157 of the 158 measured periods are equal to the cycle (octave 1's C to
+  G since the field interrupt takes the original's 104 cycles, section 6). `snd-sound` holds by the delay before
+  `SOUND`'s gate (`sound.inc`): `t200`'s opening, split in two by a field interrupt in the original's first two
+  periods, matches with 41 to 70 five-cycle passes or 120 to 134, and the delay sits mid-window at 55. What remains
+  differs by the field interrupt's phase, which no fit can follow: where the original's last wave stopped
+  (`snd-play-persist` `in-program`, `snd-play-pitch` `edges`: the next sound's first level; `snd-play-volume`
+  `changing`: which levels the measure gives the note before a change of volume), and `snd-play-length` `t255`, a
+  sub-field note (`T255L4A`) that lasts 3,014 cycles on ours, too short to measure a period in, and 4,180 with period
+  2,043 on the original. `snd-timer` reads the interpreter's speed (P1)
+  equal (`FOR I=1 TO 500:NEXT`, 29 fields) and `SOUND 100,20` equal (80); `PLAY "L4CDEF"` takes 129 fields to the
+  original's 128, the in-program line 81 and 209 to 80 and 208, and the break test's total 3,282 to 3,279.
 
 ## 8. GET and PUT
 
