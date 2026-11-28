@@ -101,6 +101,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   conversation in both views" and the firmware line, and the side column is one settings card that also says what is
   sent to Anthropic.
 
+#### Fixed
+
+- **A phone's full-screen chat no longer leaves its screen under the chat bar after you add an API key.** Saving the key
+  focused the screen, and on a slow phone the page, still scrolled down to the key form, stopped with the screen's top
+  under the sticky bar. The page now goes back to the top first, where the screen belongs. (`js/ui/claude.js`)
+
 ### 0.4.2
 
 #### Added

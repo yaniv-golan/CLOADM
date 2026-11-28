@@ -18322,7 +18322,57 @@ async function phoneChatChecks(browser, base, check) {
     check(`phone chat (${label}): "Add key…" opens the key form, its field focused and on screen with Save, not covered; the machine keyboard stands aside`,
       form.input && form.save && form.onTop && form.focus === 'claudeKeyInput' && !form.fold && !form.keys, JSON.stringify(form));
     await page.fill('#claudeKeyInput', 'sk-ant-PHONE-CHECK-0123456789');
-    await page.tap('#btnClaudeKeySave');
+    // Save on a slow phone: the page is still taller than the window when the focus goes to the screen (the key form and
+    // the settings card not yet folded away), scrolled down to the form as "Add key…" left it. A focus alone scrolls only
+    // as far as brings the screen into view: its top then sits under the sticky chat bar, and on a slow phone it stays
+    // there. That moment is made here the same on any machine: a spacer keeps the page tall through the tap, and every
+    // scroll from the tap on is watched -- the screen's top must never be under the bar, not even for one scroll.
+    if (label === 'portrait') {
+      await page.evaluate(() => {
+        const sp = document.createElement('div'); sp.id = 'slowSpacer'; sp.style.height = '1500px'; document.body.append(sp);
+        // scrolled as the form leaves it: Save in view (so the tap moves nothing), the screen above it, out of view
+        const save = document.getElementById('btnClaudeKeySave').getBoundingClientRect(), tube = document.getElementById('screen').closest('.tube').getBoundingClientRect();
+        scrollTo(0, Math.max(tube.bottom + scrollY + 1, save.top + scrollY - 300));
+        window.__underBar = [];
+        window.__before = { scrollY: Math.round(scrollY), saveInView: (() => { const r = document.getElementById('btnClaudeKeySave').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })() };
+        // the screen's focus as the slow phone was traced to make it (an add-key Save under load: scrolled 368 -> 68, the
+        // screen's top put at the window's top, under the bar): a focus that finds the screen not wholly in view scrolls it
+        // to the top of the window. Measured at normal speed the browser happens to scroll to 0 instead; this makes the
+        // slow case the one checked, on any machine.
+        const scr = document.getElementById('screen'), realFocus = scr.focus;
+        scr.focus = function (opts) {
+          const t = scr.closest('.tube').getBoundingClientRect(), whole = t.top >= 0 && t.bottom <= innerHeight;
+          realFocus.call(this, { preventScroll: true });
+          if (!(opts && opts.preventScroll) && !whole) scrollTo(0, scrollY + t.top);
+        };
+        window.__watchBar = () => {
+          const t = document.getElementById('screen').closest('.tube').getBoundingClientRect(), bar = document.getElementById('claudeBar').getBoundingClientRect();
+          if (t.bottom > bar.bottom && t.top < bar.bottom - 1) window.__underBar.push({ scrollY: Math.round(scrollY), tubeTop: Math.round(t.top), barBottom: Math.round(bar.bottom) });
+        };
+        addEventListener('scroll', window.__watchBar, { passive: true });
+      });
+    }
+    if (label === 'portrait') {
+      // a thumb on Save where it is: a raw touch (CDP), so nothing scrolls the page to the button first; after the card's
+      // arm time (js/ui/arm-guard.js ARM_MS, 500 ms), as the scroll above brought it into view anew
+      await page.waitForTimeout(700);
+      const [sx, sy] = await page.evaluate(() => { const r = document.getElementById('btnClaudeKeySave').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy, id: 1, radiusX: 4, radiusY: 4, force: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+    } else await page.tap('#btnClaudeKeySave');
+    if (label === 'portrait') {
+      await emuFrames(page, 5);
+      const placed = await page.evaluate(() => {
+        removeEventListener('scroll', window.__watchBar);
+        delete document.getElementById('screen').focus;   // (the screen's own focus again: the prototype's)
+        document.getElementById('slowSpacer').remove();
+        return { before: window.__before, under: window.__underBar, scrollY, focus: document.activeElement.id };
+      });
+      check(`phone chat (${label}): Save with the page still taller than the window brings the screen back to the top, never under the chat bar, and focuses it`,
+        placed.before.scrollY > 0 && placed.before.saveInView && !placed.under.length && placed.scrollY === 0 && placed.focus === 'screen', JSON.stringify(placed));
+    }
     check(`phone chat (${label}): with the key saved the machine keyboard is back`, await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('claudeKeyCard').hidden));
     check(`phone chat (${label}): the settings card says "No BASIC ROMs added, so BASIC programs won't run here."`,
       await page.evaluate(() => document.getElementById('claudeBasicNote').textContent) === 'No BASIC ROMs added, so BASIC programs won\'t run here.',
