@@ -19,6 +19,11 @@ in lockstep. No copyrighted ROM is used for testing.
 Where MAME and the hardware disagree, the hardware wins and the difference is documented: see
 [Deviations from MAME](#deviations-from-mame) below.
 
+The standalone SuperSprite FM+ V9958 has chip-level port, pixel, IRQ, command and snapshot tests
+in `tests/v9958.test.js`. A cartridge-level MAME 0.264 comparison is pending integration.
+The screen uses R#9 to select its field length. S#2 HR consumes one random bit per read in this MAME
+version. An integrating host may supply a shared random-bit source to synchronize such reads.
+
 ## Which MAME
 
 MAME 0.264 is the reference. These areas are compared on MAME 0.289 instead, and say so where they are described:

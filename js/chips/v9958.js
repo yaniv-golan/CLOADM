@@ -2,6 +2,8 @@
 // read/write port 0..3; step(n) consumes whole 21.477272 MHz input clocks. getFrame()
 // exposes a live, tightly packed, opaque RGBA view in CLOADM byte order, ready for hashing.
 // Callback onInt(level) carries the interrupt level. The caller owns bus decoding and time.
+import { startCommand, stopCommand, runCommand, tickCommand } from './v9958-command.js';
+import { drawSprites } from './v9958-sprites.js';
 import { state } from '../util.js';
 import { adjust, bankAddress, drawBackground, initialPalette, rgb3, G6, G7, TEXT1 } from './v9958-video.js';
 
@@ -9,7 +11,7 @@ const LINE_CLOCKS = 1368, WIDTH = 544;
 const registerMask = [0x7e,0x7b,0x7f,0xff,0x3f,0xff,0x3f,0xff,0xfb,0xbf,7,3,255,255,7,15,
   15,0xbf,255,255,255,255,255,255,0,127,63,7];
 const keys = ['vram','r','s','palette','pixels','mode','colourMode','fieldLines','height','top','line','phase',
-  'rng','address','ahead','control','paletteByte','blink','blinkCount','irq'];
+  'command','credit','commandExpansion','rng','address','ahead','control','paletteByte','blink','blinkCount','irq'];
 
 export class V9958 {
   constructor({onInt = null, randomBit = null} = {}) {
@@ -21,6 +23,9 @@ export class V9958 {
     this.palette = new Uint32Array(16);
     this.pens = new Uint32Array(16);
     this.pixels = new Uint32Array(594 * WIDTH).fill(0xff000000);
+    this.command = this.commandExpansion = null;
+    this.credit = 1;
+    this.spriteLine = new Uint8Array(256);
     this.rng = 0x9d14abd7; // machine.cpp:73,833–840, isolated machine RNG unless the host supplies its bit
     this.colourMode = 0; // latched by R#25; MAME does not reset this latch on a warm reset
     this.mode = TEXT1;
@@ -68,6 +73,11 @@ export class V9958 {
           this.s[2] = (this.s[2] & ~32) | (bit << 5);
         }
         const value = this.s[n];
+        if (n === 7) {
+          this.s[2] &= ~128;
+          runCommand(this);
+          this.s[7] = this.r[44];
+        }
         if (!n) this.s[0] &= 31;
         if (n === 1) this.s[1] &= 254;
         this.updateInt();
@@ -121,10 +131,19 @@ export class V9958 {
     }
     this.r[n] = value;
     if (n < 2) {
+      const old = this.mode;
       this.mode = ((this.r[0] & 14) << 1) | ((this.r[1] >> 3) & 3);
+      if (this.command && old !== this.mode) stopCommand(this);
       this.updateInt();
     }
+    if (n === 44) {
+      this.s[2] &= ~128;
+      this.s[7] = value;
+      runCommand(this);
+      this.r[44] = value; // register_write finishes after the transfer (v9938.cpp:893–906)
+    }
     if (n === 25) this.colourMode = value & 24;
+    if (n === 46) startCommand(this,value);
     if (n === 15) this.paletteByte = -1;
   }
 
@@ -145,6 +164,7 @@ export class V9958 {
   }
 
   scanLine() { // 175–271, 1903–1958, 2065–2095; line zero is sampled at clock 1368.
+    tickCommand(this);
     const y = this.line-this.top;
     if (y === 0) this.s[2] &= ~64;
     if (y === this.height) { this.s[2] |= 64; this.s[0] |= 128; }
@@ -166,6 +186,7 @@ export class V9958 {
       const row = this.pixels.subarray(start,start+WIDTH);
       const active = !!(this.r[1] & 64) && !(this.s[2] & 64);
       drawBackground(this,row,y,active);
+      if (active) drawSprites(this,row,y);
       if (!weave) this.pixels.copyWithin(start+WIDTH,start,start+WIDTH);
     }
     if (++this.line === this.fieldLines) {
@@ -182,6 +203,7 @@ export class V9958 {
   }
   saveState() { return state.save(this,keys); }
   loadState(data) {
+    this.commandExpansion = null;
     state.load(this,data,keys);
     this.pens.set(this.palette);
     if (this.onInt) this.onInt(this.irq);

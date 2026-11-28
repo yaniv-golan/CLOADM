@@ -21,6 +21,130 @@ function screen(v, name) {
 }
 const pixel = (v, x, y = 26, field = 0) => v.getFrame().data[(2 * (y - 5) + field) * 544 + x];
 
+function sprites(V9958) {
+  function fixture(mode, flags, list, options = 0) {
+    const v = new V9958(); screen(v,mode); reg(v,1,64 | options); reg(v,8,0);
+    reg(v,5,0x27); reg(v,6,8); reg(v,7,1);
+    const simple = mode === 'G1'; const attr = simple ? 0x1380 : 0x1200;
+    for (let i = 0; i < list.length; ++i) {
+      const [x,colour] = list[i]; put(v,attr+i*4,255,x,0,colour);
+      if (!simple) put(v,0x1000+16*i,colour,colour);
+    }
+    put(v,attr+list.length*4,simple ? 208 : 216);
+    put(v,0x4000,flags); v.step(27*line);
+    return v;
+  }
+  for (const [name,limit] of [['G1',4],['G4',8],['G6',8],['G7',8]]) {
+    const list = Array.from({length:limit+1},(_,i) => [i*8,2]); list[1][0] = 0;
+    const v = fixture(name,0x80,list);
+    assert.equal(status(v,0)&127,0x60+limit,name+' overflow number and collision');
+    assert.equal(status(v,0)&127,limit,name+' status acknowledge');
+    assert.equal(pixel(v,16),name === 'G7' ? 0xff00006d : red,name+' sprite colour');
+    assert.equal(pixel(v,16+16*limit),name === 'G7' ? 0xff490000 : black,'overflow sprite absent');
+    assert.deepEqual([3,4,5,6].map(i => status(v,i)),[0,254,0,252]);
+  }
+  let v = fixture('G4',0x80,[[32,0x82],[0,0x4d]]); // EC puts first at x=0, CC ORs colours
+  assert.equal(pixel(v,16),white); assert.equal(status(v,0)&32,0);
+  v = fixture('G4',0x80,[[0,0x4f],[0,2],[0,0x21]]);
+  assert.equal(pixel(v,16),red); assert.equal(status(v,0)&32,0,'IC suppresses collision');
+  v = fixture('G4',0x80,[[0,0],[0,2]]); assert.equal(status(v,0)&32,32);
+  v = fixture('G4',0x80,[[0,2]],3);
+  assert.deepEqual([16,17,18,19,20].map(x => pixel(v,x)),[red,red,red,red,black]);
+  put(v,0x4010,0x80); v.step(line);
+  assert.equal(pixel(v,48,27),red,'right half of magnified 16-dot pattern');
+  v = fixture('G4',0xff,[[31,0x82]]); assert.equal(pixel(v,16),black,'mode 2 negative EC');
+  v = fixture('G1',0xff,[[31,0x82]]); assert.equal(pixel(v,16),red,'mode 1 clips negative EC');
+  v = fixture('G4',0xff,[[0,2],[0,1],[0,0x4d]]); assert.equal(pixel(v,16),red,'intervening base closes CC');
+  v = fixture('G4',0xff,[[0,2]]); put(v,0x4001,0x80); put(v,0x1001,15);
+  v.step(line); assert.equal(pixel(v,16,27),white,'colour changes on second sprite row');
+  const split = fixture('G5',0x80,[[0,0x09]]);
+  assert.deepEqual([pixel(split,16),pixel(split,17)],[red,black]);
+}
+function commands(V9958, state) {
+  function word(v, n, x) { reg(v,n,x); reg(v,n+1,x >> 8); }
+  function start(v, op, {sx=0,sy=0,dx=0,dy=0,nx=1,ny=1,c=0,arg=0}={}) {
+    [sx,sy,dx,dy,nx,ny].forEach((x,i) => word(v,32+2*i,x));
+    reg(v,45,arg); reg(v,44,c); reg(v,46,op);
+  }
+  // Isolate timing from the host CPU. After one idle line 13662 credits are available.
+  // G4, NX=256: each completed HMMV unit writes one byte (two pixels). Test all six
+  // distinct costs in the 0.264 table, including a PAL register write before field wrap.
+  for (const [pal,display,disabled,bytes] of [[0,0,0,31],[0,64,0,24],[0,64,2,25],
+      [2,0,2,37],[2,64,0,31],[2,64,2,31]]) {
+    const timed = new V9958(); reg(timed,0,6); reg(timed,1,display); reg(timed,8,disabled);
+    reg(timed,9,pal); timed.step(line); start(timed,0xc0,{nx:256,c:0xb3});
+    assert.equal(get(timed,bytes-1),0xb3); assert.equal(get(timed,bytes),0,'command timing select');
+    reg(timed,46,0);
+  }
+  const v = new V9958(); screen(v,'G4'); v.step(line);
+  put(v,0,0xa5);
+  for (const [op,expected] of [[0,3],[1,2],[2,11],[3,9],[4,12],[5,10],[8,3],[9,2],[10,11],[11,9],[12,12]]) {
+    put(v,0,0xa5); start(v,0x50+op,{c:3}); assert.equal(get(v,0),16*expected+5,'PSET op '+op);
+    if (op & 8) { start(v,0x50+op,{c:0}); assert.equal(get(v,0),16*expected+5,'transparent zero'); }
+  }
+  start(v,0x40,{sx:1}); assert.equal(status(v,7),5,'POINT');
+  put(v,0,0x12,0x34); start(v,0x60,{c:3}); v.step(line);
+  assert.equal(status(v,2)&17,16); assert.equal(status(v,8),2); assert.equal(status(v,9),254);
+  start(v,0x60,{sx:0,c:1,arg:2}); v.step(line); assert.equal(status(v,8),1);
+  start(v,0x60,{sx:255,c:14}); v.step(line); assert.equal(status(v,2)&17,0);
+  assert.equal(status(v,8),0); assert.equal(status(v,9),255);
+  start(v,0x70,{dx:10,dy:4,nx:4,ny:2,c:15}); v.step(line);
+  // (10,4),(11,5),(12,5),(13,6),(14,6)
+  assert.deepEqual([517,645,646,774,775].map(a => get(v,a)),[0xf0,15,0xf0,15,0xf0]);
+  start(v,0x80,{dx:3,dy:8,nx:3,ny:2,c:9}); v.step(line);
+  assert.deepEqual([1025,1026,1153,1154].map(a => get(v,a)),[9,0x99,9,0x99]);
+  put(v,0,0x12,0x34); start(v,0x90,{dx:1,dy:10,nx:3}); v.step(line);
+  assert.deepEqual([get(v,1280),get(v,1281)],[1,0x23]);
+  start(v,0xc0,{dx:2,dy:12,nx:4,ny:2,c:0xab}); v.step(line);
+  assert.deepEqual([1536,1537,1538,1665,1666].map(a => get(v,a)),[0,0xab,0xab,0xab,0xab]);
+  start(v,0xd0,{sx:2,sy:12,dx:4,dy:14,nx:4}); v.step(line);
+  assert.deepEqual([1793,1794,1795].map(a => get(v,a)),[0,0xab,0xab]);
+  put(v,126,0xdc,0xef); start(v,0xe0,{sx:0,dx:252,dy:16,nx:0}); v.step(line);
+  assert.deepEqual([2173,2174,2175].map(a => get(v,a)),[0,0xdc,0xef]);
+  start(v,0xb0,{dx:1,dy:18,nx:2,c:13}); assert.equal(status(v,2)&129,129);
+  v.step(line); assert.equal(get(v,2305),0); reg(v,44,10); assert.equal(status(v,2)&129,128);
+  assert.deepEqual([get(v,2304),get(v,2305)],[13,0xa0]);
+  start(v,0xf0,{dy:20,nx:4,c:0xb1}); reg(v,44,0x7e); v.step(line);
+  assert.deepEqual([get(v,2560),get(v,2561)],[0xb1,0x7e]);
+  start(v,0xa0,{nx:3}); v.step(line);
+  assert.equal(status(v,2)&129,129); assert.equal(status(v,7),1);
+  assert.equal(status(v,7),2); assert.equal(status(v,2)&129,128); assert.equal(status(v,7),3);
+  // The oracle's extra command bank aliases two neighbouring interleaved bytes. CPU
+  // expansion access reads FF; commands see their own bank, separately from board VRAM.
+  start(v,0x50,{dx:0,c:14,arg:32}); start(v,0x40,{arg:16});
+  assert.equal(status(v,7),14); assert.equal(get(v,0),0x12);
+  const extra = new V9958(); extra.loadState(state.fromJSON(state.toJSON(v.saveState())));
+  start(extra,0x40,{arg:16}); assert.equal(status(extra,7),14);
+  extra.loadState(new V9958().saveState()); assert.equal(extra.commandExpansion,null);
+  // Zero width runs to the edge; copy clipping is independently checked at the source.
+  start(v,0xc0,{dx:252,dy:36,nx:0,ny:1,c:0xf6}); v.step(line);
+  assert.deepEqual([4733,4734,4735,4736].map(a => get(v,a)),[0,0xf6,0xf6,0]);
+  put(v,127,0xb3); start(v,0xd0,{sx:254,dy:38,nx:8}); v.step(line);
+  assert.deepEqual([4864,4865].map(a => get(v,a)),[0xb3,0]);
+  start(v,0x80,{dx:0,dy:0,nx:1,ny:3,c:13,arg:8}); v.step(line);
+  assert.deepEqual([v.r[38],v.r[39],v.r[42]],[255,3,2],'stop on negative Y');
+  // Reversed HMMM copies overlapping bytes in traversal order.
+  put(v,0,0x12,0x34,0x56,0); start(v,0xd0,{sx:4,dx:6,nx:6,arg:4}); v.step(line);
+  assert.deepEqual([0,1,2,3].map(a => get(v,a)),[0x12,0x12,0x34,0x56]);
+
+  for (const [name,dx,addr,byte] of [['G4',1,0,3],['G5',2,0,12],['G6',2,1,48],['G7',1,1,3]]) {
+    const chip = new V9958(); screen(chip,name); start(chip,0x50,{dx,c:3});
+    assert.equal(get(chip,addr),byte,name+' command addressing');
+  }
+  // Blank NTSC, sprites disabled: cost 439. At cold start credit=1; first attempted byte
+  // leaves -438. After one line 13224 credits allow exactly 30 bytes before another debit stalls it.
+  const t = new V9958(); reg(t,0,6); reg(t,8,2);
+  start(t,0xc0,{nx:256,ny:4,c:0x6a}); assert.equal(get(t,0),0);
+  t.step(line-1); assert.equal(get(t,0),0); t.step(1);
+  assert.equal(get(t,29),0x6a); assert.equal(get(t,30),0); assert.equal(status(t,2)&1,1);
+  const resume = new V9958(); resume.loadState(state.fromJSON(state.toJSON(t.saveState())));
+  for (const chip of [t,resume]) chip.step(18*line);
+  assert.deepEqual(t.saveState(),resume.saveState()); assert.equal(get(t,511),0x6a);
+  assert.equal(status(t,2)&1,0);
+  start(t,0xc0,{nx:0,ny:0,c:0xcd}); reg(t,46,0); assert.equal(status(t,2)&1,0,'STOP');
+  start(t,0xc0,{nx:0,ny:0,c:0xee}); reg(t,0,14); assert.equal(status(t,2)&1,0,'mode switch abort');
+}
+
 async function main() {
   const { V9958 } = await import('../js/chips/v9958.js');
   const { state } = await import('../js/util.js');
@@ -143,6 +267,7 @@ async function main() {
   }
   assert.deepEqual(copy.getFrame(),a.getFrame());
   assert.deepEqual(copy.saveState(),a.saveState());
+  sprites(V9958); commands(V9958,state);
   console.log('all V9958 checks passed');
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
