@@ -377,7 +377,7 @@ the emulator, whatever the address (`?app=claude` included) and the history behi
 On a phone or tablet an on-screen panel appears under the screen; held sideways it is fixed around the screen. Its ← key
 (marked DEL) is the machine's backspace, and → follows it.
 The **Keys · Arrows · Joystick** switch (named Controls) picks what the panel is. **Arrows** and **Joystick** are one
-layout: a D-pad left, ENTER, the running program's own keys (Minesweeper's F) and ABC between (ABC shows the keyboard
+layout: a D-pad left, SPACE, ENTER, the running program's own keys (Minesweeper's F) and ABC between (ABC shows the keyboard
 for one key), and a round button right. Held sideways the D-pad (up to 198 px) is left of the screen, the keys top
 right and the round button (up to 150 px) under them; upright they are one row under the screen, the D-pad 156 px and
 the round button 112 (where the height is short, 104 and 96, so the screen keeps the page's whole width).
@@ -391,9 +391,9 @@ the round button 112 (where the height is short, 104 and 96, so the screen keeps
   each axis); its round button is **FIRE (joystick button)**, orange, the joystick's button bit, which shares a keyboard
   row line as a real stick's fire button does and on the CoCo 3 raises the keyboard interrupt. Between the keys are
   SPACE, ENTER and ABC. The D-pad and FIRE can be held at once.
-* Under FIRE, **Right joystick · D-pad ▾** opens the joystick's settings: **Port** (Right joystick, most games', or Left
+* Under the D-pad, **Right joystick · D-pad ▾** opens the joystick's settings: **Port** (Right joystick, most games', or Left
   joystick), **Shape** (D-pad: full push in 8 directions; or Analogue stick: drag as far as you push) and **FIRE on the
-  left** (the row mirrored). They are remembered per program and machine. The analogue stick's zone says "Drag from
+  left** (the row mirrored); Done or Esc closes them. They are remembered per program and machine. The analogue stick's zone says "Drag from
   anywhere here": where your finger lands is its centre, about 56 px of travel is full deflection, with the gamepads'
   small dead zone. With a Hi-Res interface or The Rat in the right port, the on-screen joystick is the left one, and a
   toast says so once.

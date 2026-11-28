@@ -981,9 +981,9 @@
      there never scrolls the page: a held direction is a game's whole input */
   #touchKeys > #touchPad { grid-column: 1 / -1; grid-row: 2; display: none; gap: 8px; touch-action: none; }
   #touchKeys.pad > #touchFull { display: none; }
-  #touchKeys.pad > #touchPad { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto; grid-template-rows: minmax(0, 1fr) 44px;
-    grid-template-areas: "dpad keys fire" "dpad keys opts"; gap: 4px 6px; align-items: center; }
-  #touchKeys.pad > #touchPad.fireleft { grid-template-areas: "fire keys dpad" "opts keys dpad"; }
+  #touchKeys.pad > #touchPad { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "dpad keys fire" "opts keys fire"; gap: 4px 6px; align-items: center; }
+  #touchKeys.pad > #touchPad.fireleft { grid-template-areas: "fire keys dpad" "fire keys opts"; }
   #touchKeys #touchPad .paddpad, #touchKeys #touchPad #touchStick { grid-area: dpad; }
   #touchKeys #touchPad:not(.thumb) .padkeys { grid-area: keys; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); grid-auto-rows: 44px; }
   #touchKeys #touchPad:not(.thumb) .padkeys .tk { min-height: 44px; }
@@ -996,20 +996,21 @@
   #touchKeys #touchPad .paddpad { position: relative; width: 156px; height: 156px; touch-action: none; }
   #touchKeys #touchPad .paddpad[hidden] { display: none; }
   #touchKeys #touchPad .padhub, #touchKeys #touchPad .padarm { position: absolute; width: calc(100% / 3); height: calc(100% / 3); box-sizing: border-box; }
-  #touchKeys #touchPad .padhub { left: calc(100% / 3); top: calc(100% / 3); background: #2A2F2B; }
-  #touchKeys #touchPad .padarm { border: 0; padding: 0; border-radius: var(--r-8); background: #2A2F2B; color: #C9CEC9; font-size: 18px; box-shadow: 0 3px 0 #000; }
+  #touchKeys #touchPad .padhub { left: calc(100% / 3); top: calc(100% / 3); background: #262B28; }
+  #touchKeys #touchPad .padarm { border: 0; padding: 0; border-radius: var(--r-8); background: #262B28; color: #E8EDE6; font-size: 18px; box-shadow: 0 3px 0 #000; }
   #touchKeys #touchPad .padarm.arm-up { left: calc(100% / 3); top: 0; }
   #touchKeys #touchPad .padarm.arm-down { left: calc(100% / 3); bottom: 0; }
   #touchKeys #touchPad .padarm.arm-left { left: 0; top: calc(100% / 3); }
   #touchKeys #touchPad .padarm.arm-right { right: 0; top: calc(100% / 3); }
-  #touchKeys #touchPad .padarm.down { background: #59625B; color: #FFF; transform: translateY(2px); box-shadow: 0 1px 0 #000; }
-  /* The round button: 112 px; FIRE is orange with black letters (9.9:1), SPACE the keys' grey. Held: lighter, and it sinks */
+  #touchKeys #touchPad .padarm.down { background: #3DF55A; color: #062A06; transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+  /* The round button: 112 px; FIRE is orange with black letters (9.9:1), SPACE the keys' grey. Held: it sinks (FIRE
+     darker, SPACE lighter) */
   #touchKeys #touchPad #touchFire { width: 112px; height: 112px; border: 0; border-radius: 50%; padding: 0; background: #2A2F2B; color: #F2F2F2;
     font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 #000; }
   #touchKeys #touchPad #touchFire[hidden] { display: none; }
   #touchKeys #touchPad #touchFire.fire { background: #FF9A2E; color: #000; }
   #touchKeys #touchPad #touchFire.down { background: #59625B; transform: translateY(3px); box-shadow: 0 1px 0 #000; }
-  #touchKeys #touchPad #touchFire.fire.down { background: #FFC07A; }
+  #touchKeys #touchPad #touchFire.fire.down { background: #C46A10; }
   /* Joystick's analogue stick: a zone the D-pad's size, saying "Drag from anywhere here" at rest (no knob: there is no centre
      to aim for); a finger down puts the base ring there and the knob follows it */
   #touchKeys #touchPad #touchStick { position: relative; box-sizing: border-box; width: 156px; height: 156px; padding: 8px; border-radius: var(--r-10);
@@ -1020,8 +1021,9 @@
   #touchKeys #touchPad #touchKnob, #touchKeys #touchPad #touchBase { position: absolute; display: none; border-radius: 50%; pointer-events: none; }
   #touchKeys #touchPad #touchStick.live #touchBase { display: block; width: 112px; height: 112px; margin: -56px 0 0 -56px; border: 2px solid #4A5148; box-sizing: border-box; }
   #touchKeys #touchPad #touchStick.live #touchKnob { display: block; width: 56px; height: 56px; margin: -28px 0 0 -28px; background: #59625B; border: 2px solid var(--phosphor); box-sizing: border-box; }
-  /* "Right joystick · D-pad ▾": the joystick's settings, under the round button, its words on two lines there if they
-     must be. Its 44 px row is kept in Arrows too (the D-pad spans it), so Joystick is exactly as tall as Arrows */
+  /* "Right joystick · D-pad ▾": the joystick's settings, under the D-pad, its words on two lines there if they must
+     be. Where Joystick is offered its 44 px row is kept in Arrows too (.joyrow), so Joystick is exactly as tall as Arrows */
+  #touchKeys.pad > #touchPad.joyrow { grid-template-rows: minmax(0, 1fr) 44px; }
   #touchKeys #touchPad .tkjoyopts { min-height: 44px; width: 0; min-width: 100%; border: 0; border-radius: var(--r-8); background: transparent; color: var(--text);
     font-size: 13px; line-height: 16px; padding: 0 2px; text-align: center; }
   #touchKeys #touchPad .tkjoyopts .nowrap { white-space: nowrap; }
@@ -1033,8 +1035,7 @@
   /* upright where the height is short (.tight: js/ui/touch-keys.js, so the screen keeps the page's width): the D-pad (an
      8-way surface: each direction is a whole sector of it, wider than its drawn arm) 104 px, the round button 96, the
      keys two to a row, and in Joystick the settings under the keys */
-  #touchKeys #touchPad.tight:not(.thumb) { column-gap: 6px; grid-template-areas: "dpad keys fire" "dpad opts fire"; }
-  #touchKeys #touchPad.tight.fireleft:not(.thumb) { grid-template-areas: "fire keys dpad" "fire opts dpad"; }
+  #touchKeys #touchPad.tight:not(.thumb) { column-gap: 6px; }
   #touchKeys #touchPad.tight :is(.paddpad, #touchStick) { width: 104px; height: 104px; }
   #touchKeys #touchPad.tight #touchFire { width: 96px; height: 96px; }
   /* the joystick's settings (#tkJoySheet): over the panel, its bottom above the button that opens it (js/ui/touch-keys.js) */
@@ -1044,6 +1045,7 @@
   #tkJoySheet fieldset { margin: 0 0 4px; padding: 0; border: 0; }
   #tkJoySheet legend { padding: 4px 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   #tkJoySheet label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--text); }
+  #tkJoySheet #tkJoyDone { display: block; margin: 4px 0 0 auto; min-height: 44px; padding: 0 16px; }
   #touchKeys.keysonce.pad > #touchFull { display: flex; }
   #touchKeys.keysonce.pad > #touchPad { display: none; }
   /* two rows of 48 px, so an upright phone keeps the room for a full-width screen: the D-pad's, and SPACE, ENTER, the
@@ -2409,6 +2411,7 @@ npx serve -l 8000 .</pre>
         <label><input type="radio" name="tkJoyShape" value="dpad"> D-pad (full push in 8 directions)</label>
         <label><input type="radio" name="tkJoyShape" value="analogue"> Analogue stick (drag as far as you push)</label></fieldset>
       <label><input type="checkbox" id="tkJoyFireLeft"> FIRE on the left</label>
+      <button type="button" id="tkJoyDone">Done</button>
     </div>
     <!-- a phone (the on-screen panel on, upright): the machine's ports and power as one row of chips under the panel,
          each opening its sheet (js/ui/phone-sheets.js); the order is fixed -->

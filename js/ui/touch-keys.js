@@ -11,7 +11,7 @@
  * and ABC between (ABC: the keyboard for one keypress, then the pad again; upright the whole keyboard, sideways the
  * split keyboard's halves), a round button right. The D-pad is one captured 8-way surface (thumbKeys: past a 20% dead
  * zone the nearest of eight directions; sliding changes it); its arms are its picture and its accessible buttons.
- * - Arrows: the D-pad holds the arrow keys, and the round button is SPACE (the small SPACE is then not repeated).
+ * - Arrows: the D-pad holds the arrow keys, and the round button is SPACE.
  * - Joystick (offered where the machine has a free port and the program reads a joystick): the D-pad pushes the
  *   joystick all the way (0, 32 or 63: HostInput.touchDpad), or, as the other shape, an analogue stick (the base where
  *   the finger lands, the pads' own dead zone, full deflection at about 56 px); SPACE, ENTER and ABC between; the round
@@ -494,9 +494,13 @@ export function setupTouchKeys(page, { input }) {
     // (keys hidden: room for ⌨, Show keys, under the screen's corner)
     // (the chips under the panel, on a phone: js/ui/phone-sheets.js; with the keys hidden, ⌨ stands beside them)
     const chips = $('chipRow'), last = chips.checkVisibility() ? chips : box.hidden ? null : box;
-    const below = last ? Math.round(last.getBoundingClientRect().bottom - m.bottom) : 56;
+    const measure = () => (last ? Math.round(last.getBoundingClientRect().bottom - m.bottom) : 56);
+    const below = measure();
     root.setProperty('--tk-below', `${below}px`);
+    // (a pad that tightens or grows back changes the panel's height: measured again at once, in this same task)
+    const was = $('touchPad').classList.contains('tight');
     padFit(m.top + scrollY, below);
+    if ($('touchPad').classList.contains('tight') !== was) root.setProperty('--tk-below', `${measure()}px`);
   }
   // The pad held upright (Arrows, Joystick, WYRMFIRE's): the screen should have the page's whole width, so where the
   // height is short the pad gives way first (.tight: the D-pad 104 px and the round button 96, WYRMFIRE's keys down to
@@ -507,7 +511,9 @@ export function setupTouchKeys(page, { input }) {
   function padFit(above, below) {
     const pad = $('touchPad');
     // (another mode or program is another pad: its tightness is measured afresh)
-    const sig = `${box.dataset.mode}|${pad.className.replace(/\s*tight/, '')}|${box.classList.contains('keysonce')}`;
+    const sig = `${box.dataset.mode}|${[...pad.classList].filter((c) => c !== 'tight').sort().join(' ')}|${box.classList.contains('keysonce')}`;
+    // (hidden: kept as it is, so Show keys brings back the size it had and the screen's measure holds)
+    if (box.hidden) return;
     if (sig !== tightFor) { tightFor = sig; pad.classList.remove('tight'); }
     const tight = pad.classList.contains('tight');
     if (!box.classList.contains('pad') || box.classList.contains('keysonce') || !upright.matches || box.hidden) { if (tight) pad.classList.remove('tight'); return; }
@@ -546,8 +552,6 @@ export function setupTouchKeys(page, { input }) {
     box.classList.toggle('pad', padded);
     box.classList.toggle('keysonce', keysOnce);
     if (padded) padExtras(program());
-    // (in Arrows the round button is SPACE: the small SPACE is not repeated, as a big button's key is not)
-    if (!(padded && !padThumb.hidden)) padKeys.querySelector(':scope > .tk[data-key="SPACE"]').hidden = padMode;
     // the thumb stick goes with the pad (another mode, ABC's keyboard, hidden): nothing stays held
     const thumb = padded && !padThumb.hidden;
     const thumbOn = thumb && !keysOnce;
@@ -564,6 +568,8 @@ export function setupTouchKeys(page, { input }) {
     if (joyMode) fire.setAttribute('aria-label', 'FIRE (joystick button)'); else fire.removeAttribute('aria-label');
     fire.classList.toggle('fire', joyMode);
     pad.classList.toggle('fireleft', joyMode && j.fireLeft);
+    // (the settings' row is kept in Arrows too wherever Joystick is offered, so the two are equally tall)
+    pad.classList.toggle('joyrow', padded && !thumb && offer());
     joyOpts.hidden = !joyMode;
     // (its words in two pieces that never break inside, "Right joystick ·" and "D-pad ▾", for the narrow column upright)
     const [portWords, shapeWords] = joySummary({ ...j, port: joyPort() }).split(' · ');
@@ -784,6 +790,7 @@ export function setupTouchKeys(page, { input }) {
   joyOpts.addEventListener('click', () => { if (joySheet.hidden) openJoySheet(); else closeJoySheet(); });
   addEventListener('resize', placeJoySheet);
   const setJoy = (patch) => { session.store.set(joyKey(), JSON.stringify({ ...joy(), ...patch })); apply(); syncJoySheet(); };
+  $('tkJoyDone').addEventListener('click', () => { closeJoySheet(); joyOpts.focus(); });
   joySheet.addEventListener('change', (e) => {
     const t = e.target;
     if (t.name === 'tkJoyPort') setJoy({ port: +t.value });

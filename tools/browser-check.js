@@ -11509,8 +11509,8 @@ async function gameControlsChecks(browser, base, check) {
     });
     check(`${L}: Arrows: the D-pad is a group named "Arrow keys" of four arms named Up, Left, Right and Down, each 52 px and more`,
       arrows.group.join() === 'group,Arrow keys' && arrows.arms.map((a) => a[0]).join() === 'Up,Left,Right,Down' && arrows.arms.every((a) => a[1] >= 52 && a[2] >= 52), JSON.stringify(arrows));
-    check(`${L}: Arrows: the round button is SPACE (its name its word), 112 px, and SPACE is not repeated between; ENTER, F and ABC there, each 44 px and more`,
-      arrows.fire[0] === 'SPACE' && arrows.fire[1] === null && arrows.fire[2] === 112 && arrows.fire[3] === '50%' && arrows.keys.map((k) => k[0]).join() === 'ENTER,F,ABC' && arrows.keys.every((k) => k[1] >= 44), JSON.stringify(arrows));
+    check(`${L}: Arrows: the round button is SPACE (its name its word), 112 px; SPACE, ENTER, F and ABC between, each 44 px and more`,
+      arrows.fire[0] === 'SPACE' && arrows.fire[1] === null && arrows.fire[2] === 112 && arrows.fire[3] === '50%' && arrows.keys.map((k) => k[0]).join() === 'SPACE,ENTER,F,ABC' && arrows.keys.every((k) => k[1] >= 44), JSON.stringify(arrows));
     const upA = await rect(page, '#touchKeys'), scrA = await rect(page, '#screen');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-arrows-upright.png') });
     // one captured surface; the arrows of the direction under the finger; sliding changes it without lifting
@@ -11545,7 +11545,8 @@ async function gameControlsChecks(browser, base, check) {
       const a = document.querySelector('#touchDpad .arm-up'), was = getComputedStyle(a).backgroundColor;
       a.classList.add('down'); const cs = getComputedStyle(a); const r = { up: was, down: cs.backgroundColor, transform: cs.transform }; a.classList.remove('down'); return r;
     });
-    check(`${L}: a pressed arm is lighter and sinks`, lightness(pressed.down) > lightness(pressed.up) + 20 && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(pressed.transform), JSON.stringify(pressed));
+    check(`${L}: a pressed arm is lighter (#3DF55A on #262B28) and sinks`, pressed.up === 'rgb(38, 43, 40)' && pressed.down === 'rgb(61, 245, 90)' && lightness(pressed.down) > lightness(pressed.up) + 20
+      && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(pressed.transform), JSON.stringify(pressed));
 
     // ---- Joystick ----
     await tapOn(t, '#tkModeSwitch [data-touchmode="joystick"]');
@@ -11562,11 +11563,14 @@ async function gameControlsChecks(browser, base, check) {
       && joy.fire[4] === 'rgb(255, 154, 46)', JSON.stringify(joy));
     const fc = contrast(joy.fire[4], joy.fire[5]);
     check(`${L}: FIRE's word on its orange: contrast 9.9:1 (${fc.toFixed(2)})`, fc >= 9.9, joy.fire.slice(4).join(' on '));
-    check(`${L}: Joystick: SPACE, ENTER, F and ABC between (no 1, 2, Y, N or BREAK: ABC covers them); "Right joystick · D-pad ▾" under the pad`,
+    check(`${L}: Joystick: SPACE, ENTER, F and ABC between (no 1, 2, Y, N or BREAK: ABC covers them); "Right joystick · D-pad ▾" shown`,
       joy.keys.join() === 'SPACE,ENTER,F,ABC' && joy.opts[0] === 'Right joystick · D-pad ▾' && joy.opts[1] === 'false', JSON.stringify(joy));
-    const upJ = await rect(page, '#touchKeys'), scrJ = await rect(page, '#screen'), optsR = await rect(page, '#tkJoyOpts'), fireR = await rect(page, '#touchFire');
-    check(`${L}: Joystick upright is as tall as Arrows, and the screen keeps the page's width in both`,
-      upJ.h === upA.h && scrJ.w === scrA.w && scrA.w >= 390 - 16 - 1 && optsR.t >= fireR.b, JSON.stringify({ arrows: upA, joystick: upJ, scrA, scrJ, optsR, fireR }));
+    const upJ = await rect(page, '#touchKeys'), scrJ = await rect(page, '#screen'), optsR = await rect(page, '#tkJoyOpts'), padR = await rect(page, '#touchDpad');
+    check(`${L}: Joystick upright is as tall as Arrows, the screen keeps the page's width in both, "Right joystick · D-pad ▾" under the D-pad`,
+      upJ.h === upA.h && scrJ.w === scrA.w && scrA.w >= 390 - 16 - 1 && optsR.t >= padR.b && optsR.l < padR.r && optsR.r > padR.l, JSON.stringify({ arrows: upA, joystick: upJ, scrA, scrJ, optsR, padR }));
+    // FIRE is never BREAK's red: the two differ in lightness
+    const reds = await page.evaluate(() => [getComputedStyle(document.getElementById('touchFire')).backgroundColor, getComputedStyle(document.getElementById('tkBreak')).backgroundColor]);
+    check(`${L}: FIRE's orange differs from BREAK's red in lightness`, Math.abs(lightness(reds[0]) - lightness(reds[1])) >= 40, reds.join(' / '));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-joystick-upright.png') });
     // a full push, 0 / 32 / 63; the D-pad and FIRE held at once
     [dx, dy, dw] = await t.at('#touchDpad');
@@ -11579,11 +11583,15 @@ async function gameControlsChecks(browser, base, check) {
     await page.waitForTimeout(60);
     const both = await page.evaluate(() => ({ joy: window.emu.machine.joy[0].slice(), fire: window.emu.machine.fire[0], down: document.getElementById('touchFire').classList.contains('down'),
       bg: getComputedStyle(document.getElementById('touchFire')).backgroundColor, tf: getComputedStyle(document.getElementById('touchFire')).transform }));
+    // FIRE lifted alone: its button goes up, the D-pad still holds the push
+    await t.end([[2, jfx, jfy]]);
+    const fireOnly = await page.evaluate(() => ({ joy: window.emu.machine.joy[0].slice(), fire: window.emu.machine.fire[0] }));
     await t.end();
     const rest = await page.evaluate(() => ({ joy: window.emu.machine.joy[0].slice(), fire: window.emu.machine.fire[0] }));
+    check(`${L}: lifting FIRE alone lets its button go and leaves the D-pad's push`, !fireOnly.fire && fireOnly.joy.join() === '32,63', JSON.stringify(fireOnly));
     check(`${L}: Joystick: the D-pad up-right is 63, 0, down is 32, 63 (a full push), held with FIRE at once; lifting centres it and lets FIRE go`,
       ur.join() === '63,0' && dn.join() === '32,63' && both.fire && both.joy.join() === '32,63' && rest.joy.join() === '32,32' && !rest.fire, JSON.stringify({ ur, dn, both, rest }));
-    check(`${L}: FIRE held is lighter and sinks`, both.down && lightness(both.bg) > lightness(joy.fire[4]) && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(both.tf), JSON.stringify(both));
+    check(`${L}: FIRE held is #C46A10 and sinks`, both.down && both.bg === 'rgb(196, 106, 16)' && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(both.tf), JSON.stringify(both));
 
     // ---- the joystick's settings ----
     await tapOn(t, '#tkJoyOpts');
@@ -11613,7 +11621,11 @@ async function gameControlsChecks(browser, base, check) {
     await tapOn(t, '#tkJoyOpts');
     await page.locator('#tkJoySheet [name="tkJoyShape"][value="analogue"]').check();
     await page.locator('#tkJoyFireLeft').check();
-    await tapOn(t, '#screen');   // (a tap outside closes it)
+    await page.locator('#tkJoyDone').click();
+    const done = await waitFor(page, () => document.getElementById('tkJoySheet').hidden && document.activeElement.id === 'tkJoyOpts');
+    check(`${L}: Done closes the settings, the focus back on the button`, done);
+    await tapOn(t, '#tkJoyOpts');
+    await tapOn(t, '#screen');   // (a tap outside closes it too)
     await waitFor(page, () => document.getElementById('tkJoySheet').hidden);
     const ana = await page.evaluate(() => {
       const z = document.getElementById('touchStick'), k = document.getElementById('touchKnob'), r = (e) => e.getBoundingClientRect();
@@ -11657,6 +11669,40 @@ async function gameControlsChecks(browser, base, check) {
     await t.start(1, qx + qw * 0.4, qy); await t.move([[1, qx, qy - qw * 0.4]]); await t.end();
     check(`${L}: with it off, FIRE and the D-pad do not vibrate`, await page.evaluate(() => window.__buzz.length) === 0, await page.evaluate(() => JSON.stringify(window.__buzz)));
     check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+
+  // ---- 393x659 (an iPhone 15's visible area), no navigator.vibrate at all (an iPhone): the screen as wide in Joystick as
+  // in Arrows (377 px), and FIRE and the D-pad work with nothing to vibrate ----
+  {
+    const L = 'game controls (393x659, no vibrate)';
+    const ctx = await ctxFor({ width: 393, height: 659 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => { delete Navigator.prototype.vibrate; });
+    await page.goto(`${base}?machine=dragon64&start=minesweeper`);
+    await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
+    await emuFrames(page, 5);
+    const a = await rect(page, '#screen');
+    const cdp = await ctx.newCDPSession(page), t = touches(page, cdp);
+    await tapOn(t, '#tkModeSwitch [data-touchmode="joystick"]');
+    await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'joystick');
+    await emuFrames(page, 5);
+    const j = await rect(page, '#screen');
+    const [fx, fy] = await t.at('#touchFire');
+    await t.start(2, fx, fy);
+    const fire = await page.evaluate(() => window.emu.machine.fire[0]);
+    await t.end();
+    const [dx, dy, dw] = await t.at('#touchDpad');
+    await t.start(1, dx, dy - dw * 0.4);
+    const up = await page.evaluate(() => window.emu.machine.joy[0].slice());
+    await t.end();
+    const fits = await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth);
+    check(`${L}: the screen 377 px wide in Arrows and in Joystick, the page not scrolling`, a.w === 377 && j.w === 377 && fits, JSON.stringify({ a, j, fits }));
+    check(`${L}: with no vibrate, FIRE and the D-pad still work and nothing throws`, fire === true && up.join() === '32,0' && !errors.length, JSON.stringify({ fire, up, errors }));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-joystick-393x659.png') });
     await closeCtx(ctx);
   }
 
@@ -23586,8 +23632,8 @@ async function mobileChecks(browser, base, check) {
       keys: [...document.querySelectorAll('#touchPad .padarm, #touchPad .tk, #touchFire')].filter((e) => e.checkVisibility()).map((e) => e.getAttribute('aria-label') || e.textContent.trim()),
       heights: [...document.querySelectorAll('#touchPad .tk')].filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().height)),
       stick: document.querySelector('[data-touchmode="joystick"]').checkVisibility() }));
-    check('mobile (Minesweeper): opens on Arrows: the D-pad (Up, Left, Right, Down, in the group "Arrow keys"), ENTER, F (its own key), ABC and the round SPACE (no BREAK: the strip\'s), every key 44 px and more; Joystick offered',
-      pad.mode === 'pad' && pad.group === 'Arrow keys' && pad.keys.join() === 'Up,Left,Right,Down,ENTER,F,ABC,SPACE' && pad.heights.every((x) => x >= 44) && pad.stick, JSON.stringify(pad));
+    check('mobile (Minesweeper): opens on Arrows: the D-pad (Up, Left, Right, Down, in the group "Arrow keys"), SPACE, ENTER, F (its own key), ABC and the round SPACE (no BREAK: the strip\'s), every key 44 px and more; Joystick offered',
+      pad.mode === 'pad' && pad.group === 'Arrow keys' && pad.keys.join() === 'Up,Left,Right,Down,SPACE,ENTER,F,ABC,SPACE' && pad.heights.every((x) => x >= 44) && pad.stick, JSON.stringify(pad));
     await page.evaluate(() => { const m = window.emu.machine, set = m.setKey.bind(m); window.pressed = []; m.setKey = (k, d) => { window.pressed.push(`${k}${d ? '+' : '-'}`); return set(k, d); }; });
     await tap(page, '#touchDpad .arm-right');
     await tap(page, '#touchPad [data-key="F"]');

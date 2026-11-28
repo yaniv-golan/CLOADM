@@ -863,7 +863,8 @@ checks the phone's game controls through the page with real touches: the switch'
 its group name; the D-pad's arm names and targets (52 px), sliding from one direction to the next without lifting
 (the arrow keys held in Arrows, a full push in Joystick, both ports), the round button (SPACE in Arrows; FIRE in
 Joystick, 112 px, its orange measured against its word at 9.9:1 or more), Arrows and Joystick equally tall upright with
-the screen at the page's width, a pressed control lighter and sunk, the settings sheet's words and its choices kept per
+the screen at the page's width (377 px at 393x659), a pressed arm lighter and FIRE darker, both sunk, FIRE's orange
+apart from BREAK's red, lifting FIRE alone leaving the D-pad's push, the sheet's Done, the settings sheet's words and its choices kept per
 program and machine across a reload, the analogue stick's idle words and no knob at rest, FIRE on the left (upright and
 sideways at 198 and 150 px), no Joystick for 2048 and LIZA, the left port and its toast with a Tandy Hi-Res interface
 in the right one, `navigator.vibrate(10)` on each change of direction and on FIRE (a stub records the calls) and none
@@ -1096,8 +1097,8 @@ it at the first animation frame) and 2 s later, with the touch class already on.
 BASIC (its name stays "Menu"), lists Programs… first, then "Add ROMs…" (no dot), then Share,
 Settings…, the links, Commands… and Install CLOADM…, opens moving nothing in the bar with the focus on its first item
 (Tab goes to the next), and its Add ROMs opens Add ROMs; at 390x844 its Settings… brings the settings tabs into view
-with the focus on Display. Minesweeper opens on Arrows (the D-pad's Up, Left, Right, Down in the group "Arrow keys", ENTER, F, ABC and the round
-SPACE, no BREAK: the strip's is the only one; every key 44 px and more, Joystick offered); the D-pad's Right and F reach
+with the focus on Display. Minesweeper opens on Arrows (the D-pad's Up, Left, Right, Down in the group "Arrow keys", SPACE, ENTER, F, ABC and the
+round SPACE, no BREAK: the strip's is the only one; every key 44 px and more, Joystick offered); the D-pad's Right and F reach
 the machine as RIGHT and F; ABC shows the keyboard for one key; Keys chosen in Minesweeper is remembered for it on that
 machine while 2048 still opens on Arrows and LIZA on Keys; the MC-10's switch is Keys · Arrows. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
 over no key, upright and sideways; Claude's paused status on touch is "Paused: you tapped a key · Stop ends Claude's
