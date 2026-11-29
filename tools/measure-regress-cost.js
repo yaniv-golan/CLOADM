@@ -129,6 +129,10 @@ function main() {
     const tr = Object.entries(out).filter(([, v]) => v.instructions != null).map(([, v]) => ({ x: v.instructions, y: v.s - startup }));
     const fr = Object.entries(out).filter(([, v]) => v.frames != null).map(([, v]) => ({ x: v.frames, y: v.s - startup }));
     const ft = fit(tr), ff = fit(fr);
+    // work: the directory the copy was made in. A caller can then REQUIRE that the tool used the temp directory it
+    // was given (TMPDIR) instead of assuming it: a tool that stopped honouring TMPDIR would leave no copy there, and
+    // a check on that directory would pass for the wrong reason.
+    console.log(`\nwork: ${dir}`);
     console.log(`\nstartup (s), subtracted: ${startup.toFixed(2)}`);
     reportFits(ft, tr.length, ff, fr.length);
     console.log('\nslowest cases:');

@@ -158,6 +158,8 @@ class SamMachine extends Machine {
   // displayRead). The family's RAM mapping decides what is there; the Dragon 64 Plus overrides it with its
   // RAM banks and its video-RAM overlay.
   displayByte(a) { return this.ram[a]; }
+  // the screen: the SAM's display start (its F bits), and the most a VDG mode fetches in a field (192 lines of 32 bytes)
+  screenMemory() { return Machine.screenSpan(this.sam.displayBase, 0x1800, this.memoryArray().length); }
 
   // The screen cursor's cell (textCursor in js/machines/machine.js): BASIC's own ROM variable (basicCursor).
   textCursor() { return basicCursor(this.ram); }

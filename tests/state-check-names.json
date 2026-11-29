@@ -1,5 +1,6 @@
 {
 "state": [
+"v9958: a mid-transfer snapshot resumes at the next byte and scanline",
 "dragon64: restored machine runs identically",
 "coco: restored machine runs identically",
 "coco3: restored machine runs identically",

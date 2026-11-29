@@ -172,8 +172,9 @@ const MISS = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'I MISS MY DRAGON', 'Y
     check('a model without LIZA is refused (a LIZA table without the Alice\'s build)', PC.lizaFileFor({ '6809': 'liza.bin', '6803': {} }, 'alice') === null
       && PC.lizaFileFor(Emu.Session.LIZA, 'alice') === 'liza6803-alice.bin' && PC.lizaFileFor(Emu.Session.LIZA, 'zx81') === null);
     // a newer CLOADM's: a byte 0 past ours (the long link), a kind past ours (the sealed object)
-    const newer = await rejects(Emu.decodeLongLink(Uint8Array.from([5, 1, 2, 3])));
-    check('a long link of byte 0 = 5: "made by a newer CLOADM"', /newer CLOADM \(link format 5/.test(newer.message), newer.message);
+    // (6: the first byte 0 kept for later; 5 is a program file since 0.4.3, which tests/file-link.test.js covers)
+    const newer = await rejects(Emu.decodeLongLink(Uint8Array.from([6, 1, 2, 3])));
+    check('a long link of byte 0 = 6: "made by a newer CLOADM"', /newer CLOADM \(link format 6/.test(newer.message), newer.message);
     const sealed = (await Emu.sealMoment(Uint8Array.of(1, 2, 3), Emu.SEALED_KIND.postcard)).sealed;
     check('Emu.SEALED_KIND.postcard is 3', Emu.SEALED_KIND.postcard === 3 && sealed[1] === 3);
     sealed[1] = 5;

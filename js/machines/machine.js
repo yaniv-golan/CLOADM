@@ -521,6 +521,16 @@ class Machine {
   // A debugger attached to this machine is saved with it (its breakpoints and watchpoints), so a restored
   // snapshot keeps the debugging setup; its trace and whether it was stopped are not machine state.
   memoryArray() { return this.ram; }
+  // The part of memoryArray() the picture on screen is drawn from, in the current video mode: [[start, end), ...]
+  // (indices into it, a range that wraps given as two), or null when the picture is drawn from memory outside it, or a
+  // family doesn't say (a reader can't look at that screen: Session.romOnScreen then sends no preview picture). A share link's public preview picture asks it (Session.shortLink): ROM code there would be in
+  // the picture. Mid-frame changes are not followed: the mode and start as they stand now.
+  screenMemory() { return null; }
+  // [start, start + length) of an array of n bytes, wrapping, as screenMemory gives it
+  static screenSpan(start, length, n) {
+    const s = ((start % n) + n) % n, e = s + Math.min(length, n);
+    return e <= n ? [[s, e]] : [[s, n], [0, e - n]];
+  }
   saveState() {
     return Object.assign(state.save(this, Machine.STATE), {
       memory: this.memoryArray().slice(),

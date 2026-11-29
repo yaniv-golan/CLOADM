@@ -19,8 +19,8 @@ How to load programs, tapes, disks and cartridges, the keys, snapshots, sharing 
   `localhost`, falls back to the older ScriptProcessorNode, which still plays. So does a browser whose AudioWorklet
   module hasn't loaded within 3 s (seen with Chromium 140 in automated testing): the fallback starts the sound then.
 * **A tape won't load:** loading through `CLOAD`/`CLOADM` needs the machine's BASIC ROM; watch the tape counter
-  on the cassette panel under the screen (**Fast tape loading** speeds it up). Without ROMs, tick **Load .CAS straight into memory** to load a
-  machine-code tape straight into memory. An MC-10 tape (`.c10`, `.k7`) needs the MC-10, and CLOADM offers to
+  on the cassette card under the screen (**Fast tape loading** speeds it up). Without ROMs, the card's **Load a tape…** puts a
+  machine-code tape straight into memory and starts it. An MC-10 tape (`.c10`, `.k7`) needs the MC-10, and CLOADM offers to
   switch.
 * **Wrong disk type:** CLOADM tells a DragonDOS disk from an RS-DOS one by its directory track and says which
   machine it is for. `DIR` and the other disk commands need the machine's disk ROM (the DragonDOS or Delta
@@ -123,14 +123,14 @@ The [README](../README.md#what-works) has the short version of this table.
 | | Today | Coming |
 |---|---|---|
 | **Machine menu** | The 17 models in five sections, each with a line saying what it holds (DRAGON: "Dragon Data's machines and their Spanish and US versions"; COCO; MC-10; CLONES; KITS, which holds the Prológica CP-400); the ✓ / needs ROMs tags once any ROMs are stored (none before: the Welcome menu says what ROMs are for); the footer describes the model under the pointer or the focus ("Codimex CD-6809: a CoCo clone, 1983."; on a phone there is no such line, and a screen reader hears the same words with the item); **Which one is mine? ↗** opens [Help's list of the machines](../help/#machines), what each is and the ROMs it takes | |
-| **Cassette** | `.CAS` played as a real 1200/2400 Hz signal through the cassette port, motor relay, fast loading; WAV recordings in; what `CSAVE`/`CSAVEM` write recorded with **Record**, and **Stop and save** puts it in your Library as a `.CAS` named after the first file's name (`CSAVE "HELLO"` saves HELLO.CAS; characters a file name can't take become `_`; no name gives "Recording HH-MM.cas"; a name already there gets " (2)"; several CSAVEs make one tape, and the message says how many files), with **Download** in its message (where the browser keeps nothing, it is downloaded under that name instead), or as `.WAV` (a recording still running when the machine is switched is offered for saving first, the same way); **Eject** beside **Rewind** takes the tape out (a `CLOAD` waiting for it keeps waiting, as on a real machine) and Ctrl+K has **Insert a tape…**, **Rewind the tape** and **Eject the tape** (with no tape in, the last two are listed muted, "No tape in", and choosing one says why instead of running); a power cycle keeps the tape, the cartridge and its disks, as on real hardware; any tape exported as `.WAV` (with the silence and leaders a tape player adds, as the emulated deck plays it); a program built into a tape for a real machine from the command line (`--assemble --format cas|wav`, [the guide](automation.md#a-tape-for-a-real-dragon-or-coco)); the cassette panel (block, and on a tape of several files which file is loading, counter, motor, fast-forward or real speed, read errors, skip the tape, folded with **Hide the deck**); a line on the screen's border while a tape loads (name, S/F, block, End of tape, **Deck**); **Tape sound**, the tape heard as a recorder's speaker plays it (on by default; its switch in that line and the Media tab) | the tape signal through the machine's own sound (`AUDIO ON`: MAME 0.264 mixes none in, so neither does CLOADM; Tape sound is how you hear it) |
-| **Floppy** | The Dragon DOS cartridge (WD2797), the Premier / Delta cartridge (WD2791) and the RS-DOS cartridge (WD1773), cycle for cycle as MAME has them; VDK, JVC (`.dsk`) and DMK images read and written, including headerless NitrOS-9 / OS-9 `.dsk` images of 18 x 256-byte sectors, whose LSN 0 states the geometry (a 40-track two-sided image used to be read as 80 single-sided, and on the CoCo's drive did not mount at all); 4 drives (the Dragon Alpha's own 2), write-protect; the drives card under the screen: click a drive to insert a file, a disk from your library or a new blank disk (the sizes the disk system uses: 40 or 80 tracks, one or two sides for DragonDOS and Delta; 35 or 40 for Disk BASIC; VDK, JVC or, double-sided, DMK), see its light while it works, write-protect, download it with what was written, eject. A drive whose changes the browser's storage refused is marked "not saved" (Download keeps them). Without a disk ROM a disk still mounts (a drop, **Open…**, the Library, a drive's menu, the `disk=` link, the command line's `--disk`): the disk controller goes in on its own, with nothing in its ROM socket, and the program running keeps running, so a game that drives the controller through its registers ($FF40-$FF4B) reads its level disk on the built-in firmware. The card says "Drives · no disk ROM · disks work for programs that read them directly"; a drive's menu offers **Insert disk…**, **New blank disk**, **From Library…** (and **Eject**) and notes that `DIR` and the other disk commands need DragonDOS or Delta DOS (on a CoCo, Disk BASIC), with **Add disk ROM…**; the cartridge port shows "Dragon disk controller · no disk ROM" (on a CoCo, "CoCo disk controller"), and **Take out** removes it. A disk ROM added afterwards goes in at the next reset or power cycle, and the page says so. Ctrl+K has **Insert a disk…**, **New blank disk** and **Eject disk** (muted, "No disk in", with no disk in). On a phone, a slot holding media comes first under the keyboard panel, so a mounted disk is never below an empty cassette deck. Disks are written back to the stored image a sector at a time. The disk ROM is yours, as every ROM; the Alpha needs none; [booting NitrOS-9](#booting-nitros-9) Level 2 on the CoCo 3 from your own 40-track floppy image, with CLOADM's own loader instead of a ROM | Booting NitrOS-9 from 80-track floppies |
+| **Cassette** | `.CAS` played as a real 1200/2400 Hz signal through the cassette port, motor relay, fast loading; WAV recordings in; what `CSAVE`/`CSAVEM` write recorded with **Record**, and **Stop and save** puts it in your Library as a `.CAS` named after the first file's name (`CSAVE "HELLO"` saves HELLO.CAS; characters a file name can't take become `_`; no name gives "Recording HH-MM.cas"; a name already there gets " (2)"; several CSAVEs make one tape, and the message says how many files), with **Download** in its message (where the browser keeps nothing, it is downloaded under that name instead), or as `.WAV` (a recording still running when the machine is switched is offered for saving first, the same way); **Eject** beside **Rewind** takes the tape out (a `CLOAD` waiting for it keeps waiting, as on a real machine) and Ctrl+K has **Load a program, tape, disk or cartridge…** (loads and starts it), **Insert a tape without loading…** (for typing `CLOAD` or `CLOADM` yourself), **Rewind the tape** and **Eject the tape** (with no tape in, the last two are listed muted, "No tape in", and choosing one says why instead of running); a power cycle keeps the tape, the cartridge and its disks, as on real hardware; any tape exported as `.WAV` (with the silence and leaders a tape player adds, as the emulated deck plays it); a program built into a tape for a real machine from the command line (`--assemble --format cas|wav`, [the guide](automation.md#a-tape-for-a-real-dragon-or-coco)); one cassette card under the screen: empty, **Load a tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**; with a tape in, its name ("File 2 of 3" under it on a tape of several files), what the deck is doing in one set of words ("In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2", the last as its own row with **Rewind and try again**), a progress bar, **Load** (**Load again** once loaded) **Rewind** **Eject** **Save .WAV** (hidden, not disabled, with no tape; **Save last recording (.WAV)** with no tape once something was recorded) and **Record** ("Recording to a new tape" with no tape in), the deck picture's reels turning while the tape moves (still, where the system asks for reduced motion), and **Deck details** (block, and on a tape of several files which file, counter, motor, fast-forward or real speed; **Fast tape loading**, the Media tab's own setting; **Tape sound**); a tape put in with Insert only says which command loads it and offers **Load** (or **Add ROMs…** for a BASIC tape the machine has no ROMs for); a line on the screen's border while a tape loads (name, the card's words, **Deck**, which brings the card into view); **Tape sound**, the tape heard as a recorder's speaker plays it (on by default; its switch in that line and the Media tab) | the tape signal through the machine's own sound (`AUDIO ON`: MAME 0.264 mixes none in, so neither does CLOADM; Tape sound is how you hear it) |
+| **Floppy** | The Dragon DOS cartridge (WD2797), the Premier / Delta cartridge (WD2791) and the RS-DOS cartridge (WD1773), cycle for cycle as MAME has them; VDK, JVC (`.dsk`) and DMK images read and written, including headerless NitrOS-9 / OS-9 `.dsk` images of 18 x 256-byte sectors, whose LSN 0 states the geometry (a 40-track two-sided image used to be read as 80 single-sided, and on the CoCo's drive did not mount at all); 4 drives (the Dragon Alpha's own 2), write-protect; the drives card under the screen: click a drive to insert a file, a disk from your library or a new blank disk (the sizes the disk system uses: 40 or 80 tracks, one or two sides for DragonDOS and Delta; 35 or 40 for Disk BASIC; VDK, JVC or, double-sided, DMK), see its light while it works, write-protect, download it with what was written, eject. A drive whose changes the browser's storage refused is marked "not saved" (Download keeps them). Without a disk ROM a disk still mounts (a drop, **Open…**, the Library, a drive's menu, the `disk=` link, the command line's `--disk`): the disk controller goes in on its own, with nothing in its ROM socket, and the program running keeps running, so a game that drives the controller through its registers ($FF40-$FF4B) reads its level disk on the built-in firmware. The card says "Drives · no disk ROM · disks work for programs that read them directly"; a drive's menu offers **Insert disk…**, **New blank disk**, **From Library…** (and **Eject**) and notes that `DIR` and the other disk commands need DragonDOS or Delta DOS (on a CoCo, Disk BASIC), with **Add disk ROM…**; the cartridge port shows "Dragon disk controller · no disk ROM" (on a CoCo, "CoCo disk controller"), and **Take out** removes it. A disk ROM added afterwards goes in at the next reset or power cycle, and the page says so. Ctrl+K has **Insert a disk…**, **New blank disk** and **Eject disk** (muted, "No disk in", with no disk in). On a phone, a slot holding media comes first under the keyboard panel, so a mounted disk is never below an empty cassette card. Disks are written back to the stored image a sector at a time. The disk ROM is yours, as every ROM; the Alpha needs none; [booting NitrOS-9](#booting-nitros-9) Level 2 on the CoCo 3 from your own 40-track floppy image, with CLOADM's own loader instead of a ROM | Booting NitrOS-9 from 80-track floppies |
 | **Cartridges** | ROM cartridges (`.ROM`, `.CCC`, `.DGN`) at `$C000`, autostarting; banked ROM cartridges (up to 128K in 16K pages); the Games Master Cartridge (SN76489A) and the Orchestra-90 (stereo DACs), sound included; the Multi-Pak with four slots; all as MAME has them on the CoCo 1/2, the CoCo 3 and the Dragons (MAME offers the banked board only on the CoCos). The cartridge port's board menu picks the board, or picks it from the image; its Multi-Pak section fills the four slots and sets the front-panel switch. The Multi-Pak also takes a disk controller (DragonDOS, Delta DOS or Disk BASIC, your ROM) on the Dragon 64 and the CoCo, compared with MAME in slot 4; a slot's board menu offers it, and the drives card uses it. The Speech/Sound Pak is offered as a board on the CoCo 1/2, CoCo 2B, CoCo 3, the Dragon 64, Dragon 32, Dragon 200, Tano Dragon 64, Dragon 200-E and Dragon 64 Plus, the CoCo clones (Dynacom MX-1600, LZ Color64, Codimex CD-6809, Prológica CP-400) and the PAL CoCo 3: its music, and its speech from your own SP0256-AL2 allophone ROM (optional; without it the Pak plays music only). Its instruction lockstep is compared with MAME on every model it is offered on; the AY sound, SP0256 timing and SP0256 sound comparisons cover the CoCo 1/2, 2B, 3 and the Dragon 64, with the AY one also run on the Dragon 32, the MX-1600 and the Dragon 200-E | Speech/Sound Pak: the `$FF7E` sound-activity bit is a stub (always high) |
 | **Printer, serial, DriveWire** | Printer (Dragon parallel, CoCo/MC-10 serial), in Settings → Machine: the printout as text with its line count, saved as a `.txt`; the bit-banger and the Dragon 64's 6551 ACIA with a terminal or loopback plug; DriveWire 4 over the CoCo's Becker port, served in the browser: drives 0-3 from images in the browser's storage, printing, virtual serial channels to WebSockets; [booting NitrOS-9](#booting-nitros-9) Level 2 on the CoCo 3 from your own DriveWire image, with CLOADM's own loader instead of a ROM; serving a real CoCo over Web Serial (untested on hardware) | the full screens |
 | **Games** | 2048 and Minesweeper, written for CLOADM, on every 6809 model with 32K or more, with or without ROMs ([details](#games)); WYRMFIRE, a GPL 3D game for the Dragon 64 with the Freedoom level, or E1M1 of your own DOOM WAD converted in the browser ([details](#wyrmfire)) | |
-| **Input** | Keyboard in two modes (translated: the character typed; positional: the physical key), keyboard joystick, gamepads (two joysticks, dead zone), the Tandy and CoCo Max 3 Hi-Res interfaces, the CoCo 3 "The Rat" mouse, the CoCo Max Hi-Res module, mouse as the right joystick; an on-screen keyboard on phones and tablets (split for the thumbs when held sideways) and a touch joystick with FIRE, a pad with an 8-way thumb stick for WYRMFIRE, a tappable welcome menu | |
+| **Input** | Keyboard in two modes (translated: the character typed; positional: the physical key), keyboard joystick, gamepads (two joysticks, dead zone), the Tandy and CoCo Max 3 Hi-Res interfaces, the CoCo 3 "The Rat" mouse, the CoCo Max Hi-Res module, mouse as the right joystick; an on-screen keyboard on phones and tablets (split for the thumbs when held sideways), Arrows and a touch joystick (an 8-way D-pad or an analogue stick, FIRE, either port), a pad with an 8-way thumb stick for WYRMFIRE, a tappable welcome menu | |
 | **Tools** | Assembler, Debugger, snapshots, POKE book; a command line, MCP server and Node API for CI and agents, with watchpoints, stop conditions, the instruction trace and memory diffs ([Automation](automation.md), [MCP](mcp.md)) | Step back (rewind) |
-| **Links, embedding, offline** | Every setting as a URL parameter (machine, RAM, CPU, a program, tape, cartridge or disk to load, display, input); the Share screen's one **Copy link**: an untouched bundled program gives its page (`cloadm.dev/2048/`), otherwise a short link (`s.cloadm.dev/<id>#<key>`, about 50 characters, sealed in your browser, with a QR code and an optional public preview picture; online and without ROMs), or the long link where a short one can't be made; with a BASIC program in memory, **Share the program instead** (the program's text only, listed, not run, on a fresh machine for whoever opens it; or as a **.CAS / .WAV** tape); from the Debugger's Assembler, **Share…** sends a program as its source (built and run only when they press Run); with LIZA running, **Send it as a postcard instead** (only the lines you typed, which LIZA replays for whoever opens it, with a **Replay** card; **Save picture** (the share card: the true-pixel picture in a CRT monitor with its name and cloadm.dev) and **Save clip** (6 seconds) beside Copy link on a desktop; under "More ways to share" the long link ("Long link (works offline; nothing is uploaded)"), "Always use long links", **Save GIF** (6 seconds, looping, the machine's own pixels at 2x) and the snapshot file (and on a phone Save picture and Save clip); **Copy as text for a forum** (BBCode or Markdown; it never uploads: the short link once Copy link has made one, else the program's page or the long link); **Copy bug report** (a preview first, never your key or ROMs); the FAQ and About pages; a phone held sideways gets a two-column Share screen; plus the embed code for a blog post; whoever opens a shared moment gets an arrival card (Start from the beginning, Send it back); embed mode with a JavaScript API; works offline once visited; **Install CLOADM…** in the app bar's **More ▾** (behind **Menu** on a phone), runs the browser's own prompt where there is one and shows the steps elsewhere, with a one-time offer once a program has run a minute; settings export and import (never ROMs) | A touch keyboard in embeds |
+| **Links, embedding, offline** | Every setting as a URL parameter (machine, RAM, CPU, a program, tape, cartridge or disk to load, display, input); the Share screen's one **Copy link**: an untouched bundled program gives its page (`cloadm.dev/2048/`), otherwise a short link (`s.cloadm.dev/<id>#<key>`, about 50 characters, sealed in your browser, with a QR code and an optional public preview picture; online, and on your own ROMs or a cartridge too once a check in your browser finds none of their code in the moment), or the long link where a short one can't be made; with a BASIC program in memory, **Share the program instead** (the program's text only, listed, not run, on a fresh machine for whoever opens it; or as a **.CAS / .WAV** tape); from the Debugger's Assembler, **Share…** sends a program as its source (built and run only when they press Run); with LIZA running, **Send it as a postcard instead** (only the lines you typed, which LIZA replays for whoever opens it, with a **Replay** card; **Share your program file…** puts the tape, disk, .bin or cartridge image you loaded in a long link, never uploaded, with the files for a real machine on the arrival card; **Save picture** (the share card: the true-pixel picture in a CRT monitor with its name and cloadm.dev) and **Save clip** (6 or 30 seconds, with Stop) beside Copy link on a desktop; under "More ways to share" the long link ("Long link (works offline; nothing is uploaded)"), "Always use long links", **Save GIF** (6 seconds, looping, the machine's own pixels at 2x) and the snapshot file (and on a phone Save picture and Save clip); **Copy as text** (Plain text, BBCode or Markdown; it never uploads: the short link once Copy link has made one, else the program's page or the long link); **Copy bug report** (a preview first, never your key or ROMs); the FAQ and About pages; a phone held sideways gets a two-column Share screen; plus the embed code for a blog post; whoever opens a shared moment gets an arrival card (Start from the beginning, Send it back); embed mode with a JavaScript API; works offline once visited; **Install CLOADM…** in the app bar's **More ▾** (behind **Menu** on a phone), runs the browser's own prompt where there is one and shows the steps elsewhere, with a one-time offer once a program has run a minute; settings export and import (never ROMs) | A touch keyboard in embeds |
 
 ### Games
 
@@ -163,11 +163,11 @@ screen), Ctrl+K's **WYRMFIRE**
   as it was. A tab in the background waits until it is shown.
 * Keys: Up and Down move, Left and Right turn, Z and X strafe, Space fires or punches, E opens a door or uses the
   exit, 1 2 3 pick a weapon, D toggles the wall hatching, Enter skips a tune and restarts. On a touch screen it opens on
-  **Pad** (the switch is Keys | Pad: the game reads the keyboard): a thumb stick that presses the arrow keys in eight
+  **Arrows** (the switch is Keys · Arrows: the game reads the keyboard): a thumb stick that presses the arrow keys in eight
   directions (nothing within its inner fifth), FIRE (Space) and USE (E) as two big buttons, and a row with STRAFE ◀ ▶ (Z
   and X) and WEAPON 1 2 3, beside ENTER and ABC. The stick and each button take their own finger. Sideways the stick is left
   of the screen and the buttons right of it; upright they are under the screen, and a phone suggests once "Turn sideways
-  for a bigger view." The choice of Keys or Pad is kept for WYRMFIRE.
+  for a bigger view." The choice of Keys or Arrows is kept for WYRMFIRE.
 * On a phone held upright, while it plays, the screen takes the page's width (where the height is short the pad's keys
   shrink to 44 px first) and the card under it is one line, "WYRMFIRE · Freedoom level (BSD) · Details" ("your
   <file>" with your own WAD); **Details** opens the whole card as a sheet, closed by ✕, a tap outside it or Esc.
@@ -271,7 +271,7 @@ whatever image is in DriveWire drive 0 then.
 ## Loading programs
 
 * **`.BIN`**: DragonDOS binaries (9-byte `$55 … $AA` header) and segmented DECB-style binaries. The emulator writes them into RAM and jumps to the exec address. DragonDOS BASIC files are loaded and `RUN`.
-* **`.CAS`**: tape images. With ROMs loaded, the emulator restarts the machine (as if you had just switched it on: memory is cleared, the tape and any cartridge stay; the status line says "Restarted for a clean load"), plays the tape through the cassette port and types `CLOAD`, then `RUN`, or `CLOADM`, then `EXEC` on a line of its own once the tape has stopped and BASIC is back at its prompt. A tape that starts itself is left alone: nothing is typed once its program is running. If the machine is running without ROMs because you chose so (the welcome menu, LIZA, the colour demo, **Run without ROMs**) and its ROMs are stored, the tape uses them again (the status line says "Using your ROMs again"); without stored ROMs, or if they don't start BASIC, a machine-code tape goes straight into memory, as before. The tape is played as a recording sounds: with silence around each namefile block and a full leader in front of the blocks BASIC looks for after starting the motor, even where the `.CAS` file has shortened them, so multi-part and autorun loaders work. Tick *Load .CAS straight into memory* (Media tab) to skip the tape. Only machine code and tokenised BASIC are loaded that way: an ASCII BASIC listing always goes through `CLOAD` (it needs the ROMs), and a DATA file is only put in the deck for the program that reads it.
+* **`.CAS`**: tape images. With ROMs loaded, the emulator restarts the machine (as if you had just switched it on: memory is cleared, the tape and any cartridge stay; the message says "Loading HELLO through BASIC (CLOAD). The machine was switched off and on first."; with a BASIC program in memory it asks first, **Load anyway** or **Cancel**, as the program would be lost; a BASIC tape loaded into memory directly over a program asks too: "Loading HELLO replaces the BASIC program in memory (12 lines)."), plays the tape through the cassette port and types `CLOAD`, then `RUN`, or `CLOADM`, then `EXEC` on a line of its own once the tape has stopped and BASIC is back at its prompt. A tape that starts itself is left alone: nothing is typed once its program is running. If the machine is running without ROMs because you chose so (the welcome menu, LIZA, the colour demo, **Run without ROMs**) and its ROMs are stored, the tape uses them again (the message starts "Using your ROMs again"); without stored ROMs, or if they don't start BASIC, a machine-code tape goes straight into memory, as before. The tape is played as a recording sounds: with silence around each namefile block and a full leader in front of the blocks BASIC looks for after starting the motor, even where the `.CAS` file has shortened them, so multi-part and autorun loaders work. Tick *Load tapes into memory directly (skip BASIC's CLOAD)* (Media tab) to skip BASIC's `CLOAD`: for **Open…**, drops and the Library when BASIC is running, a machine-code tape then goes straight into memory and starts ("ESCAPE loaded and started.", the addresses under **Details**), and a BASIC program goes into memory ready for `RUN` ("HELLO loaded. Type RUN to start it."). Only machine code and tokenised BASIC are loaded that way: an ASCII BASIC listing always goes through `CLOAD` (it needs the ROMs), and a DATA file is only put in the deck for the program that reads it. The cassette card's **Insert only (I'll type CLOAD)…** only puts a tape in the deck: its message names the command the first file needs ("ESCAPE is a machine-code tape: type CLOADM, or press Load."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press Load."; a BASIC tape whose stored ROMs can run it, "HELLO is a BASIC tape: press Load to run it through BASIC."; a BASIC tape with no ROMs, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with **Add ROMs…**; a data file, "SCORES is a data file. It's in the deck for the program that reads it."), and **Load** loads and starts it as **Open…** or a drop on the screen does.
 * **`.WAV`**: tape recordings (8, 16, 24 or 32-bit, mono or stereo, any sample rate). They are decoded to `.CAS` bytes and then load like a `.CAS`.
 * **`.ROM` / `.DGN` / `.CCC`**: cartridges mapped at `$C000`, which autostart. Up to 16K goes on a Program Pak, more
   (up to 128K) on a banked board, and the Orchestra-90's own ROM on an Orchestra-90; the board menu in the cartridge
@@ -338,6 +338,15 @@ loading on click. On a phone the actions sit in a bar along the bottom edge.
 `Esc` = BREAK, `Home` = CLEAR, `Backspace`/arrows = arrow keys, `Enter` = ENTER. Symbols type what your keyboard
 says (translated mode): `:` is `:` and `*` is `*`, whichever of them needs Shift on your keyboard or the machine's.
 
+Typing fast is safe: each key is held long enough for the machine to read it, and in translated mode a key you press
+before letting go of the previous one (a letter, digit, symbol, Space, Enter or Clear) reaches the machine on its own,
+a moment after the earlier key comes up, since the machines' BASIC can ignore a key pressed while another is down.
+That wait lasts up to 12 frames (about 240 ms on a Dragon, 200 ms on a CoCo), enough for a fast typist who lets keys
+go late. A key you keep held longer than that still goes down together with the next one, so a game that chords two
+letter keys, or a letter and Space, in this mode gets up to those 12 frames of delay on the second key. The arrows (an
+arrow held with Space fires at once), Break, Shift and the keyboard joystick are never delayed; positional mode passes
+every overlap through as it is, so it suits such a game.
+
 On a Mac keyboard without `Home` or forward `Delete`, CLEAR is `Fn`+`←` (Home) or `Fn`+`Delete`. `Option` and `Cmd`
 stay with the Mac (on the CoCo 3, `Option` alone is ALT).
 
@@ -376,26 +385,37 @@ the emulator, whatever the address (`?app=claude` included) and the history behi
 
 On a phone or tablet an on-screen panel appears under the screen; held sideways it is fixed around the screen. Its ← key
 (marked DEL) is the machine's backspace, and → follows it.
-The **Keys | Pad | Stick** switch picks what the panel is. **Pad** is a D-pad (↑ ↓ ← →) with SPACE, ENTER, the
-running program's own keys (Minesweeper's F) and ABC, which shows the keyboard for one key; held sideways the D-pad is
-left of the screen and its keys right. **Stick** (offered when the machine has a joystick port of its own — not the
-MC-10 or Alice, not when the right port holds a Hi-Res interface or The Rat, and not in the phone's chat) is a
-**touch joystick**:
+The **Keys · Arrows · Joystick** switch (named Controls) picks what the panel is. **Arrows** and **Joystick** are one
+layout: a D-pad left, SPACE, ENTER, the running program's own keys (Minesweeper's F) and ABC between (ABC shows the keyboard
+for one key), and a round button right. Held sideways the D-pad (up to 198 px) is left of the screen, the keys top
+right and the round button (up to 150 px) under them; upright they are one row under the screen, the D-pad 156 px and
+the round button 112 (where the height is short, 104 and 96, so the screen keeps the page's whole width).
 
-* One stick, on the **right** joystick (the one the first gamepad drives), analogue over the machines' 0–63 with a
-  small dead zone, no eight-way snap. Touch down anywhere in the zone to set its centre; about 56 px of travel is
-  full deflection. In Keys mode held sideways the panel is the split thumb keyboard; in Stick mode the stick fills
-  the left, and the key strip (SPACE, ENTER, BREAK, 1, 2, Y, N, ABC; sideways SPACE, ENTER and BREAK read SPC, ENT and
-  BRK) and a large FIRE the right. Either way BREAK, CLEAR, the switch and Menu are one row along the bottom, clear of a
-  phone's notch and home indicator. Upright the switch,
-  the key strip, the stick and FIRE come under the screen. ABC shows the keyboard for one keypress — the whole
-  keyboard upright, the split keyboard's two halves sideways, where the screen has the height — then the stick
-  returns. The stick and FIRE can be held at once.
-* FIRE is the joystick's button bit, so it shares a keyboard row line as a real stick's fire button does, and on the
-  CoCo 3 it raises the keyboard interrupt. A gamepad connecting stands the touch stick down until it disconnects.
-* A program opens in the mode it is played with: 2048 and Minesweeper on Pad, LIZA, BASIC and anything else on Keys.
-  The switch's choice is remembered per program and machine, and `?touch=joystick` or `?touch=keys` sets it for the
-  visit.
+* The D-pad is one surface: where your finger is on it picks one of eight directions (nothing in its middle fifth), and
+  sliding the finger changes direction without lifting. Its arms are buttons named Up, Down, Left and Right, in a group
+  named "Arrow keys" or "Joystick"; a pressed arm is lighter and sinks.
+* **Arrows** holds the arrow keys (a diagonal holds two), and its round button is SPACE.
+* **Joystick** (offered when the machine has a joystick port free — not the MC-10 or Alice, not for 2048 or LIZA, which
+  never read one, and not in the phone's chat) is a **touch joystick**. Its D-pad pushes all the way (0, 32 or 63 on
+  each axis); its round button is **FIRE (joystick button)**, orange, the joystick's button bit, which shares a keyboard
+  row line as a real stick's fire button does and on the CoCo 3 raises the keyboard interrupt. Between the keys are
+  SPACE, ENTER and ABC. The D-pad and FIRE can be held at once.
+* Under the D-pad, **Right joystick · D-pad ▾** opens the joystick's settings: **Port** (Right joystick, most games', or Left
+  joystick), **Shape** (D-pad: full push in 8 directions; or Analogue stick: drag as far as you push) and **FIRE on the
+  left** (the row mirrored); Done or Esc closes them. They are remembered per program and machine. The analogue stick's zone says "Drag from
+  anywhere here": where your finger lands is its centre, about 56 px of travel is full deflection, with the gamepads'
+  small dead zone. With a Hi-Res interface or The Rat in the right port, the on-screen joystick is the left one, and a
+  toast says so once.
+* A gamepad drives the right joystick: while one is connected an on-screen joystick on that port stands down, and the
+  toast says "Your gamepad is the right joystick now. Disconnect it to use the on-screen one."
+* A program you load that reads the joystick while the panel is on Keys or Arrows gets the toast "This program reads the
+  joystick." with **Use the joystick**, once per program; the panel never switches by itself.
+* Input tab → **Vibrate when you press the game controls** (on by default): a short buzz as FIRE goes down and as the
+  D-pad's direction changes. Android only: iPhone browsers don't let a page vibrate. The controls always show their
+  state too.
+* A program opens in the mode it is played with: 2048 and Minesweeper on Arrows, WYRMFIRE on Arrows with its thumb
+  stick, LIZA, BASIC and anything else on Keys. The switch's choice is remembered per program and machine, and
+  `?touch=joystick` or `?touch=keys` sets it for the visit.
 * Keys mode: held sideways the keyboard splits for your thumbs, BREAK, CLEAR, the switch and Menu sit under it (on a
   first visit, before a program has run or ROMs are added, **Open…** sits left of BREAK and **Add ROMs…** right of
   Menu). Menu is the same list as upright (below), plus the rows the upright app bar has as buttons: Open…, Ask
@@ -414,8 +434,8 @@ MC-10 or Alice, not when the right port holds a Hi-Res interface or The Rat, and
   its bottom fading while there is more below, and it never stops through a row's text. The machine picker opens with
   the machine in use in the middle of the list.
 * On a phone held upright the whole panel fits on screen with the browser's toolbars up, the row with ENTER included:
-  the strip [Keys|Pad|Stick] [BREAK] [CLEAR] [⌄] lies between the screen and the keys, and the screen takes the room
-  that is left — the page's whole width with Pad, Stick or the keys hidden. **⌄** hides the keys; **⌨** at the bottom
+  the strip [Keys · Arrows · Joystick] [BREAK] [CLEAR] [⌄] lies between the screen and the keys, and the screen takes the room
+  that is left — the page's whole width with Arrows, Joystick or the keys hidden. **⌄** hides the keys; **⌨** at the bottom
   right brings them back. The app bar is one row: the machine, Open…, Ask Claude and **Menu** (Add ROMs… is in Menu
   while the machine has no BASIC). On a touch screen the hints say "tap a key"
   and "tap BREAK", and the install offer never appears on a phone (Install CLOADM…, in Menu, or in the panel's Menu held sideways, installs).
@@ -424,8 +444,8 @@ MC-10 or Alice, not when the right port holds a Hi-Res interface or The Rat, and
   window rather than run past it.
   A key types when your finger lifts, or once it has rested on the key a moment (so a held key works in
   games); a finger that slides off it first types nothing, so a drag or a scroll that starts on the keyboard never
-  presses a key. The joystick strip's keys (SPC, ENT, BRK, 1, 2, Y, N) work the same way, so held
-  they register after about 100 ms; the stick and FIRE act at once.
+  presses a key. The keys between the D-pad and the round button work the same way, so held they register after about
+  100 ms; the D-pad, the analogue stick and the round button act at once.
   The welcome menu's lines can be tapped (in Joystick mode a tap on the screen never reaches the menu).
   Files can be dropped anywhere on the page, and after the first ROMs are added CLOADM asks the browser to keep
   them, saying if it may not. **Open…** sorts what it is given as a drop does: a ROM image (by its contents or its
@@ -532,20 +552,37 @@ The **Share screen** has one job: send this exact moment to someone. The app bar
 share sheet; it hands over the link only) or **Copy link** is the main button, and Copy link stays beside Share… because a link
 with a snapshot can pass 1000 characters and some share targets cut it short. **Save picture** (the share card: the
 picture at true pixels in a CRT monitor, the program's or machine's name and "cloadm.dev", 1200x630, the same picture a
-short link's preview shows) and **Save clip** (6 seconds of the screen) sit beside Copy link on a desktop; on a phone, and
+short link's preview shows) and **Save clip** (6 or 30 seconds of the screen, as **Clip length** beside it says; this
+browser remembers the choice) sit beside Copy link on a desktop; on a phone, and
 on a phone held sideways, they are under **More ways to share**, with the snapshot file (its size is on the button).
 **Save GIF** is first in that row everywhere: 6 seconds of the machine's own pixels at 2x, no CRT look, looping (WYRMFIRE's rules
 hold for it as for the picture and the clip: off for your own WAD's level, and "-freedoom" with the level's credit for
-the Freedoom level). Under **Copy as text for a
-forum**: a link with a one-line description, as BBCode and as Markdown (text only: attach the GIF to show the picture).
+the Freedoom level). While a clip records, its button counts down ("Recording… 24 s · Stop") and a tap on it stops and
+saves what has been recorded; the status says how long the clip is and its size ("Saved Dragon64-moment.webm: 30 seconds
+of the screen, 7.8 MB."; under 1 MB in whole KB, "640 KB"). Clips record at 2 Mbit/s, about 7 to 8 MB for 30 seconds; the GIF stays 6 seconds whatever the
+clip's length. Under **Copy as text**: a link with a one-line description, as **Plain text** (the default: the line,
+then the link on a line of its own, for Facebook, WhatsApp and email), **BBCode** (forums) or
+**Markdown** (GitHub, Discord); the choice is remembered (text only: attach the GIF to show the picture).
 It never uploads anything: it carries the short link once Copy link has made one, otherwise an untouched program's page,
 otherwise the long link. Under
 **Embed in a web page**: the embed code. After a tap, the field the tap made (the short link, or the long link) is
 scrolled into view and focused. A
 line under the picture says what the link does, and a ROM line says whether the person opening it needs their own ROMs;
-with ROMs in use it is one sentence, "This link holds none of your ROMs. Whoever opens it needs their own &lt;machine&gt; ROMs."
-(on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This link holds none of your cartridge. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs or your cartridge… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Copy link gives a long
-link: short links are only for moments that run without ROMs." ("…without a cartridge." for a cartridge alone, "…without ROMs or a cartridge." for both). While NitrOS-9 runs
+with ROMs in use it is one sentence, "This browser took out the copies of your ROMs it found. Whoever opens it needs their own &lt;machine&gt; ROMs."
+(on a sideways phone, "Needs your &lt;machine&gt; ROMs to open."); with a cartridge it says "This browser took out the copies of your cartridge it found. Whoever opens it needs the same cartridge: &lt;its file name&gt;." (and, with ROMs too, "…of your ROMs and cartridge it found… needs their own &lt;machine&gt; ROMs and the same cartridge: …"); and a note under Copy link says "Short link, made after your ROMs' code is taken out. Whoever opens it adds their own
+&lt;machine&gt; ROMs." (or "…your cartridge's code… needs the same cartridge: &lt;its file name&gt;." or both), which becomes
+"Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own &lt;machine&gt; ROMs."
+once the link is made; while that note names what is needed, the ROM line gives way, so it is said once. A moment on your own ROMs or a cartridge has a short link
+too: on the tap your browser checks the moment against every ROM stored in it (for every machine, not only this one)
+and every cartridge in the Library, and takes out the copies of their code it finds, so the sealed moment holds
+references to them by CRC in their place ("Checking for ROM code…" on the button while it takes a while). The server
+then stores that sealed moment, with the copies the check found taken out, and the optional public preview picture. What the check does not catch: an image this
+browser doesn't hold (even a fragment of one passes); a copy changed every few bytes (no 16-byte run of it is left); a
+copy XORed, compressed or otherwise encoded; and a copy spread out more than 4 bytes apart. Every moment is checked,
+on your ROMs or not (a program can load a copy of a ROM or cartridge you hold into RAM), and where ROM code is on the
+screen itself the link goes without its preview picture, which is public. Where ROM code is mixed into memory in a way that
+can't be taken out (a copy spread out one byte in every few), the tap gives the long link, says "Long link: ROM code is
+mixed into this moment's memory, so it stays off our server. The long link is never uploaded.", and sends nothing. While NitrOS-9 runs
 the link starts NitrOS-9 fresh instead (no snapshot file). The link there, the long link, carries the moment itself (the snapshot rides in the
 fragment after `#z=`, which browsers never send to a server: a version byte, then the snapshot packed with deflate,
 its byte arrays raw rather than in base64, and without the rendered picture, which the machine draws again on the first
@@ -592,7 +629,7 @@ bundled program's page reads "&lt;program&gt; · &lt;machine&gt;" instead. It ne
 
 A moment the page's guardrails keep out of a link at all switches Copy off, with the reason inline (said once, there,
 not also under the picture). A short link is never
-offered for a moment on ROMs, a cartridge or NitrOS-9: the long link works there (whoever opens it adds their own ROMs).
+offered for a NitrOS-9 moment or one with your own WAD's level loaded: the long link works there (NitrOS-9's boots it from their own image; WYRMFIRE's starts the Freedoom level).
 
 **Share your program.** With a BASIC program in memory, a card above Copy link says "Your BASIC program · N lines ·
 **Share the program instead**". The moment stays the default; the card's switch shares the program's text instead: the
@@ -600,8 +637,9 @@ heading reads "Share your program", the picture is the first lines LIST shows, i
 "What they'll see first · LIST" ("LIST" is never cut: on a narrow column the prefix gives way), and **Share the whole moment instead** switches back. Copy link makes a short link that
 holds only the program's text, sealed in your browser as a moment's is, with no preview picture, and it works with your
 own ROMs in (the program carries no ROM code); offline, or with "Always use long links", it gives the long link, which
-carries the text. **More ways to share** then offers **Copy as text for a forum** (the listing in a Markdown code fence or a `[code]`
-block, then the link), **Download .bas** (the listing as a text file), **Download .CAS** and **Download .WAV** (the program
+carries the text. **More ways to share** then offers **Copy as text** (Plain text: the listing, a blank line, then the
+link; or the listing in a `[code]` block or a Markdown code fence, then the link; the same remembered choice as the
+moment's), **Download .bas** (the listing as a text file), **Download .CAS** and **Download .WAV** (the program
 as a tape, as CSAVE writes it: `NAME.CAS` on a Dragon or CoCo, `NAME.C10` on the MC-10 and Alice, and the WAV a real
 machine's cassette port plays; "Name on tape", 8 upper case letters and digits at most, starts as the loaded file's name
 or PROGRAM; the note says "For &lt;Dragon|CoCo|MC-10&gt; BASIC: CLOAD it in another emulator, or play the WAV into a
@@ -628,6 +666,32 @@ your ROMs."). Whoever opens it gets a fresh machine of the same model with the s
 start it." with **Run** and **Show source**. Nothing runs until Run, which builds it and starts it only if it builds to
 exactly what yours did (INCLUDE reads only CLOADM's own examples); otherwise the card says "This source builds
 differently in this CLOADM, so it won't run here. The code is in the Assembler to read."
+
+**Share your program file.** When the last thing you loaded on this machine was a file of your own (a tape, a disk, a
+.bin or a cartridge image, opened or dropped from your device) and it is still in its drive or port, "More ways to share"
+offers **Share your program file…** (on the Dragons and the CoCos). Its sheet starts with the rights line, "Only share
+programs you have the right to share: your own, or ones whose author lets them be passed on." (for a cartridge: "Only
+share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial
+cartridge."), then the file (its name, tape, disk, program or cartridge, its size and the machine), **Start it when the
+link opens** (on; only when you run it on your ROMs: on the built-in firmware, and for a cartridge, it always starts, as
+there is no BASIC there to type CLOADM into) and **Copy program link**. On the built-in firmware a disk is offered only
+when it holds a program to start. The file lives in the link's fragment (after `#`), which browsers never send
+to a server: the file is never uploaded, and it is always a long link (the note under the button gives its length and
+says that a long link is the only kind for files). A file that would make a link of over 64 KB
+packed (about 87,000 characters) gets none: "This file makes a link of N characters, too long for most posts. Share the
+file itself instead." The link opens on your machine and your BASIC: the built-in firmware, or, if you ran it on your
+ROMs, the recipient's own ROMs ("This program runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs."
+**Add ROMs…**, and the card stays until they are added). Whoever opens it gets a fresh machine with the file loaded:
+"Someone sent you &lt;NAME&gt; (a tape). It's running." or, if you ran it on your ROMs and turned the switch off, "It's in the deck: type
+CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC."; a disk that waits for DIR where there is no disk ROM says "This disk runs on
+DragonDOS, so it needs the DragonDOS ROM." (on a CoCo: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk
+BASIC ROM."), and with the machine's ROMs missing too "...so it needs the &lt;machine&gt; ROMs and the DragonDOS ROM.";
+one **Add ROMs…** opens the ROM screen at the first one missing. A disk that starts runs the first machine-code file in
+its directory, read off the disk (no disk ROM needed). **Start from the beginning** loads the
+file again from the link on a fresh machine. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
+the link: **.CAS** and **.WAV** for a tape, **.VDK** and **.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS)
+or **.DSK** (RS-DOS) for a program, **.ROM** for a cartridge. The link's format: [Share
+links](automation.md#share-links-a-moment-or-a-basic-program).
 
 **Send a postcard from LIZA.** While LIZA runs and you have typed at least one line to it, a card above Copy link says
 "Your chat with LIZA · N lines · **Send it as a postcard instead**". The postcard holds only the lines you typed (no
@@ -831,9 +895,11 @@ text to Claude Haiku once (at most once per screen and once per 30 seconds; neve
 questions replace the page's own under "Suggested by Claude" if they arrive within 3 seconds
 ([claude.md](claude.md#claude)).
 
-Either way nothing goes to Anthropic until you ask (or, with Suggest questions with Claude on, open an empty chat). Ask Claude says so above its input: then your question, the
-machine's facts and the chat so far go to Anthropic with your key, and Claude can read the screen and any memory (ROM
-areas included) without asking; only changes to the machine ask you first.
+Either way nothing goes to Anthropic until you send a message (or, with Suggest questions with Claude on, open an empty chat). Ask Claude says so
+in one card, **What Claude sees**, before your first message: then your message, the machine's facts and the chat so
+far go to Anthropic with your API key, and Claude can read the screen and any memory, ROM areas included, without
+asking; anything that changes the machine asks you first. After that a line under the message box says "Sent to
+Anthropic with your key.", and its **What's shared** opens the same text in the panel's settings (the gear).
 
 ## Known differences from MAME
 

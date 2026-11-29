@@ -29,6 +29,25 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   no longer looks like a run of successes. A `--type` the program never takes (a game reading the keyboard matrix
   itself) now suggests `--hold KEY:10` in its `keys-not-taken` error.
 
+- **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
+  Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
+  the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,
+  which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
+  gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
+  ROMs), the file loaded and running (or, on their ROMs with the switch off, in the deck, the first drive or memory,
+  waiting for CLOADM, DIR or EXEC; on the built-in firmware it always starts), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
+  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is a new long-link kind (byte 0 = 5, its
+  header `{ format: 'cloadm-file', version: 1, … }`; `basic: 'cloadm'` is reserved for CLOADM's own BASIC, and read as
+  needing a newer CLOADM until then); older pages say it was made by a newer CLOADM, and its golden link is
+  `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
+  `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
+
+- **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, for the SuperSprite FM+ cartridge
+  in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
+  is not wired up yet.
+
+- **A standalone Yamaha V9958 core** with scanline RGB output, both sprite modes, the bitmap command engine and restorable video state.
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
@@ -54,6 +73,118 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   identical work RAM. The offer rests on the masked lockstep to HALT, and the Dragon Professional (Alpha)'s matched
   too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
+
+#### Changed
+
+- **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
+  too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
+  cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
+  their place. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
+  This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs." (or the
+  cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
+  picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
+  every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it
+  stays off our server. The long link is never uploaded.", and nothing is sent to the server: a copy interleaved with
+  other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
+  this browser holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or
+  spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of
+  any image you hold. When ROM code is on the screen itself, the link goes without its public preview picture. This
+  changes what the short-link server stores: sealed moments taken on your own
+  ROMs, with the copies the check found taken out, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
+  refusals. (`Session.shortLinkFile`, `Session.shareImages`, `js/media/romrefs.js`; `tests/short-link-roms.test.js`)
+
+- **Copy as text has Plain text.** The Share screen's "Copy as text" (was "Copy as text for a forum") offers Plain
+  text, BBCode and Markdown, Plain text first and chosen by default, and remembers your choice. Plain text is the line
+  saying what the link opens, then the link on a line of its own, so Facebook, WhatsApp and email show its preview.
+  Program mode's "Copy as text" offers the same three: its Plain text is the listing, a blank line, then the link.
+  (`js/share-text.js`)
+
+- **Save clip records 6 or 30 seconds, and Stop saves what you have.** A "Clip length" choice (6 s or 30 s) sits beside
+  Save clip, and this browser remembers it. While it records, the button counts down, "Recording… 24 s · Stop", and a
+  tap stops it and saves what has been recorded. The status names the clip's real length and size, "Saved
+  Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
+  says so while 30 s is chosen.
+
+- **Phone game controls: Keys · Arrows · Joystick, one layout for both game modes.** The on-screen panel's switch (its
+  group named Controls) reads `Keys · Arrows · Joystick` (stored values and `?touch=` unchanged). Arrows and Joystick
+  share one layout: a D-pad left, SPACE, ENTER, the program's own keys and ABC between, a round button right, and upright the
+  panel is no taller than Arrows, so the screen keeps the page's width. The D-pad is one 8-way surface (a 20% dead zone;
+  slide to change direction); in Arrows it holds the arrow keys and the round button is SPACE, in Joystick it pushes the
+  joystick all the way (0, 32 or 63) and the round button is an orange **FIRE (joystick button)**, 112 px upright and
+  150 sideways (the old red stick and FIRE, and the strip's 1, 2, Y, N and BREAK, are gone: ABC covers them).
+  **Right joystick · D-pad ▾** under the D-pad sets the port (right, most games', or left), the shape (the D-pad, or an
+  analogue stick: "Drag from anywhere here", no centred knob) and FIRE on the left, remembered per program and machine.
+  With a Hi-Res interface in the right port the on-screen joystick is the left one, and says so. Joystick is no longer
+  offered for 2048 and LIZA, which never read one. A program you load that reads the joystick while the panel is on Keys
+  or Arrows gets "This program reads the joystick." with Use the joystick, once per program (never a switch by itself),
+  and a gamepad taking the right joystick says "Your gamepad is the right joystick now. Disconnect it to use the
+  on-screen one." Input tab → "Vibrate when you press the game controls" (on; in a settings export): a 10 ms buzz on
+  FIRE and on each D-pad direction change, on Android. (`js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
+  `js/host/input.js`, `js/machines/cocopia.js` counts the joystick reads, `play/index.html`)
+
+- **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
+  slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
+  tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
+  **Record**; Rewind, Eject and Save .WAV are hidden, not disabled, until a tape is in. With a tape in it shows the tape's
+  name (and "File 2 of 3" on a tape of several files), what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
+  block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2"; no percentages or
+  addresses), a progress bar and **Load** (**Load again** once it is loaded and started), **Rewind**, **Eject**, **Save
+  .WAV** (with no tape, **Save last recording (.WAV)** once something was recorded); a read error is a row of its own
+  with **Rewind and try again**; recording with no tape says "Recording to a new tape". The deck's reels turn while the
+  tape moves, and stand still where the system asks for reduced motion. **Deck details** folds the block, counter and
+  motor, **Fast tape loading** (the Media tab's own setting, which replaces the "Real speed" switch) and **Tape sound**.
+  The tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card, its **Load a tape…** 48 px
+  tall. A tape put in with Insert only names its command from its first file: "ESCAPE is a machine-code tape: type
+  CLOADM, or press Load.", "HELLO is a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck
+  for the program that reads it."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press
+  Load.", a BASIC tape whose stored ROMs can still run it (the welcome menu on screen, or BASIC not at OK yet) "HELLO is
+  a BASIC tape: press Load to run it through BASIC.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
+  **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
+  **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
+  off and on first.", with the name on the tape; and before a load loses a BASIC program in memory, the page asks
+  (**Load anyway**, **Cancel**): "Loading ESCAPE switches the machine off and on, and the BASIC program in memory is
+  lost." through BASIC, or "Loading HELLO replaces the BASIC program in memory (12 lines)." for a BASIC tape loaded into
+  memory directly. Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
+  and **Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself"). The Media tab's "Load .CAS straight into
+  memory" is now "Load tapes into memory directly (skip BASIC's CLOAD)", with a hint. Recording says "Recording: type CSAVE
+  or CSAVEM, then press Stop and save.", or without BASIC that only a program that writes to tape fills it.
+  `Session.skipTape` is gone: Load is Open…'s loader (`Session.deckTapeFile`, `tapeOffer`, `tapeLoadLoses`, `tapeSays`).
+  (`js/session.js`, `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`,
+  `play/index.html`)
+
+- **Ask Claude is less cluttered, and Claude's replies are formatted.** The panel says what is sent in one place:
+  before your first message a card, "What Claude sees", says that Claude reads only the emulated machine, that
+  nothing is sent until you send a message, and that then your message, the machine's facts and the chat so far go
+  to Anthropic with your API key, with the screen and any memory (ROM areas included). After that a short line under
+  the message box says "Sent to Anthropic with your key." and **What's shared** shows the full text again. The
+  "Claude can read" bar, the two notes by the message box and the Ctrl K line are gone. The switch "Let Claude use
+  the emulator" and the API key's Change and Forget move behind a gear (**Chat settings**) at the top of the panel,
+  and **Full screen** is an icon button there. Claude's replies now show bold, italic, lists and code blocks instead
+  of the raw `**` and ``` marks, and look different from your messages (yours on the right in a bubble, Claude's
+  under a "Claude" label). Anything in a reply that looks like HTML or a link stays plain text. On a phone the sheet
+  grows when the first reply arrives, and held sideways the message box no longer runs off the bottom of the window.
+  In the full-screen chat the marks are taken out before the reply reaches the chat screen, and the chat screen now
+  keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
+  conversation in both views" and the firmware line, and the side column is one settings card that also says what is
+  sent to Anthropic.
+
+#### Fixed
+
+- **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
+  previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and
+  BASIC ignored it), and a space typed that way was sometimes lost too. In translated mode a typed character (a
+  letter, digit, symbol, Space, Enter or Clear) that rolls in from the one before now reaches the machine alone, a
+  frame after the earlier key comes up, even when you let the earlier key go well after pressing the next (up to 12
+  frames: about 240 ms on a Dragon, 200 ms on a CoCo; "typing" lost its N with a shorter wait, and RUN lost its
+  Enter). A key you keep held for longer than that, as in a game, still goes down together with the next one, so a
+  game that chords two letter keys, or a letter and Space, in the default keyboard mode waits up to those 12 frames
+  before both are down. The arrows (an arrow held with Space fires at once), Break, Shift, the keyboard joystick and
+  positional mode stay instant. (`js/machines/keyqueue.js`, `js/host/input.js`; `tests/keyboard-rollover.test.js`,
+  browser-check group `keyboardRollover`)
+
+- **A phone's full-screen chat no longer leaves its screen under the chat bar after you add an API key.** Saving the key
+  focused the screen, and on a slow phone the page, still scrolled down to the key form, stopped with the screen's top
+  under the sticky bar. The page now goes back to the top first, where the screen belongs. (`js/ui/claude.js`)
 
 ### 0.4.2
 

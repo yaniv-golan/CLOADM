@@ -59,7 +59,7 @@ const frames = (s, k) => { for (let i = 0; i < k; i++) s.advance(1000 / s.shownM
   s.switchMachine('dragon64', undefined, { menu: false });
   const before = s.shownMachine.ram.slice();
   const msg = s.load('HI.CAS', cas, { remember: false });
-  check('the message: "HI.CAS loaded ($3000–$30FF) and started at $3000."', msg === 'HI.CAS loaded ($3000–$30FF) and started at $3000.', msg);
+  check('the message: "HI loaded and started. $3000–$30FF, started at $3000" (the name on the tape; the page shows the addresses under Details)', msg === 'HI loaded and started. $3000–$30FF, started at $3000', msg);
   const m = s.shownMachine;
   check('...and the program is there and running', code.every((v, i) => m.ram[0x3000 + i] === v) && m.cpu.pc === 0x3000);
   frames(s, 2);

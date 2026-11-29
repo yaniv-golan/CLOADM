@@ -153,7 +153,7 @@ setupNeedsBasic(page, romSockets);
 let library = null;
 // the arrival card (a shared moment, or a shared BASIC program, which it opens): before the snapshots, which hand it a
 // program's short link
-const arrival = setupArrival(page, { openShare: () => share.open(), startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: () => romSockets.reveal(), confirmSwitch: machinePanel.confirmSwitch });
+const arrival = setupArrival(page, { openShare: () => share.open(), startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: (opts) => romSockets.reveal(opts), confirmSwitch: machinePanel.confirmSwitch });
 const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program), openProgram: arrival.openProgram, openPostcard: arrival.openPostcard, openSource: arrival.openSource });
 window.emu.arrival = arrival;   // (the browser check: a program arriving while the focus is elsewhere)
 const disks = setupDrives(page, { openRoms: () => romSockets.reveal({ to: 'disk' }) });
@@ -185,6 +185,8 @@ const share = setupShare(page, { linkStore });
 page.share = share;   // (the command box's "Save program as .CAS/.WAV")
 page.bugReport = setupBugReport(page);
 const showRoms = () => romSockets.reveal();
+// (the tape's toast's Add ROMs…, js/ui/page.js insertTape: the same way in as every other Add ROMs…)
+page.showRoms = showRoms;
 // No Claude chat on a page shown inside someone else's page, whether by the embed flag or by being framed: the chat
 // would put its API key card there. With no controller there is no chat machine, no panel and no key card, and the
 // routes that open one (?app=claude, the Ask panel, the command box, a keypress) have nothing to reach.
@@ -205,7 +207,7 @@ if (claude) {
     card('Claude asks to use the emulator: Allow is ready.', 'askConsent', 'btnAskAllow'),
     card('Claude asks to use the emulator: Allow is ready.', 'claudeConsentAsk', 'btnClaudeAllow'),
     card('API key form ready.', 'askKeyForm', 'btnAskKeySave'), card('API key form ready.', 'claudeKeyCard', 'btnClaudeKeySave'),
-    card('Claude settings ready.', 'askComposer', 'chkAskMachine', 'btnAskKeyForget'), card('Claude settings ready.', 'claudeKeySaved', 'btnClaudeKeyForget'),
+    card('Claude settings ready.', 'askSettings', 'swAskMachine', 'btnAskKeyForget'), card('Claude settings ready.', 'claudeKeySaved', 'btnClaudeKeyForget'),
     card('Claude settings ready.', 'claudeSession', 'chkClaudeTools'),
   ], { announce: (text) => { said.textContent = ''; requestAnimationFrame(() => { said.textContent = text; }); } });
 }
@@ -232,7 +234,7 @@ session.on((ev) => { if (ev === 'speech-rom') page.toast(SSC_TEXT.speechNoRom, {
 session.on((ev, e) => { if (ev === 'media-sync-failed') page.toast(`Another tab changed your stored files, and this tab could not read the change${e && e.message ? ` (${e.message})` : ''}. Reload to see it.`); });
 library = setupLibrary(page, { loadProgram: media.loadProgram, runShelf: welcome.runShelf, changed: slots.refresh, showRoms, reconnect, diskSaid: disks.said });
 setupTypein(page, { openRoms, isVisible: () => !$('library').hidden });
-setupTapePanel(page);
+page.tapeCard = setupTapePanel(page);
 setupMultiPakPanel(page, { cartridge: (name) => drawer.cartridge(name) });
 // a view the page opened on (play/#library) has hidden the emulator: mark it so (page.js keeps it so from now on)
 markUndrawn();
@@ -442,7 +444,7 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
   // a share link's moment (#z=, Share screen): opened like a dropped snapshot, once the visit has started
   // (a BASIC program's link, Share your program, is a #z= too: its payload says which, js/ui/arrival.js)
   // (and so are a LIZA postcard, js/postcard.js, and a program's source, js/source-share.js)
-  if (/^#z=/.test(location.hash)) { if (!await arrival.takeProgramLink(location.hash) && !await arrival.takePostcardLink(location.hash) && !await arrival.takeSourceLink(location.hash)) await snapshots.takeLink(location.hash); }
+  if (/^#z=/.test(location.hash)) { if (!await arrival.takeProgramLink(location.hash) && !await arrival.takePostcardLink(location.hash) && !await arrival.takeSourceLink(location.hash) && !await arrival.takeFileLink(location.hash)) await snapshots.takeLink(location.hash); }
   // a short link's moment (#l=<id>.<key>: its arrival page on s.cloadm.dev sends the visitor here): fetched, opened
   // with its key in this browser, then opened like the rest
   else if (/^#l=/.test(location.hash)) await snapshots.takeShortLink(location.hash, linkStore);
