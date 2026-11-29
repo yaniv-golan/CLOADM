@@ -167,6 +167,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   focused the screen, and on a slow phone the page, still scrolled down to the key form, stopped with the screen's top
   under the sticky bar. The page now goes back to the top first, where the screen belongs. (`js/ui/claude.js`)
 
+- **An older snapshot or share link opens on a model that has gained an option since.** Adding an option to a model
+  that has been released (this version adds the Speech/Sound Pak to ten more models) used to make every snapshot and
+  link taken before it on those models refuse to open: the file has no key for the option, and the config check read
+  that as a mismatch. A key the file lacks is now the model's power-on default for it, which is what opening the file
+  keeps; a machine set to another value is still refused, and a key the file names that the model does not have is
+  still refused, both as before. Opening such a file on the same model no longer asks to restart the machine, either.
+  A refusal names the value it assumed for the key the file lacks ("snapshot predates the ssc option (taken as none);
+  this machine has ssc = music") rather than only the machine's own.
+  (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
+  in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
+
 ### 0.4.2
 
 #### Added
