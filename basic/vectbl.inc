@@ -6,7 +6,9 @@
 * left $FF, or go without it.
         ORG     $A000
 VECTBL  FDB     KEYIN           ; $A000 the keyboard polled, as $8006 [DOC p.5]
-        RMB     2               ; $A002 (not published)
+        FDB     CHROUT          ; $A002 (not published) A written where output goes ($6F): the screen, or with 254 the
+*                                 printer; A, B, X, Y and U kept [BB 561]. The CMOC C compiler's Dragon library calls
+*                                 through it as its console output (DragonTet)
         RMB     2               ; $A004 made ready for reading, in bit sync, as $8021 [DOC p.4]: inside CRBLK here
         RMB     2               ; $A006 a block read to the address at $7E, Z set if its checksum is right [DOC p.4]:
 *                                 CRBLK reads to X
