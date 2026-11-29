@@ -223,6 +223,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
+  `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
+  `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
+  modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
+  `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
+  error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
+  an error code is left out of `--help`, `--describe` or the docs. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+
+- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
+  the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or
+  CoCo format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
+  `assemble(..., { defines })` passes any; `--asm`, `--assemble` and the page pass none).
+  (`tests/user-doc-claims.test.js`)
+
 - **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
   link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
   put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and
