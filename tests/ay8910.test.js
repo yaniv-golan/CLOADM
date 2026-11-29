@@ -136,8 +136,13 @@ for (const [shape, want] of Object.entries(ENV_SHAPES)) {
 // Matthew Westcott's 2001 measurements, ay8910.cpp:719-725), NOT read back from js/chips/ay8910.js,
 // so a table change in the chip cannot make this test agree with itself. The 16 measured levels are
 // MAME 0.264's own -wavwrite of a plain dgnalpha playing them on a triangle envelope
-// (tests/fixtures/ay8910/dgnalpha-envelope-levels.json; extracted from that recording's plateau
-// medians and normalised over its own range), which is the independent oracle for the same table.
+// (tests/fixtures/ay8910/dgnalpha-envelope-levels.json), which is the independent oracle for the same
+// table. They are reproducible from the repository:
+//   node tools/mame-diff/run.js dgnalpha --env-levels
+// records alpha/env-levels.asm in MAME 0.264 (our own firmware, no ROMs) and prints the 16 plateau
+// medians beside the committed values, agreeing within 0.005 of the range normalised over each one's
+// own range. alpha/env-levels.js extracts them; its step grid is the firmware's own envelope period,
+// never the fixture.
 const AY_RES = [15950, 15350, 15090, 14760, 14275, 13620, 12890, 11370,
   10600, 8590, 7190, 5985, 4820, 3945, 3017, 2345];
 const AY_RUP = 800000, AY_RDOWN = 8000000, AY_RL = 1000;

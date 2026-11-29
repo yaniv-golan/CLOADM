@@ -482,6 +482,14 @@ envelope levels (`tests/fixtures/ay8910/dgnalpha-envelope-levels.json`): the mea
 stream through its own filter and starts its sample clock elsewhere. The DC level is not compared: MAME's mix
 carries constant offsets (its DAC and single-bit sound at -1 when silent) and our audio output removes DC.
 
+The envelope-level fixture is reproducible from the repository: `node tools/mame-diff/run.js dgnalpha --env-levels`
+records `alpha/env-levels.asm` in MAME 0.264 (our own firmware as the boot ROM, no `-ext`, no ROMs) with `-wavwrite`
+and `alpha/env-levels.js` prints the 16 plateau medians beside the committed values, agreeing within 0.005 of the
+range normalised over each one's own range (measured 0.0035). The firmware plays the envelope one level at a time,
+a step every 131.07 ms (period `$2000` x the AY's `m_step` 2 at the 125 kHz stream), so each level is a flat plateau;
+the extractor's grid is that period - which the recording must show, or it fails - and the top plateau's start,
+never the fixture.
+
 **Dragon and CoCo sound, and the command line's `--wav`** (`run.js <dragon64|dragon32|coco> --sound`,
 `tools/mame-diff/sam/dac-sound.js`): our firmware (`sam/dac-sound.asm`, in place of BASIC) plays DAC square waves at
 two pitches, at half the swing, in the upper half of the range, and the single-bit sound. MAME records it with
