@@ -24,7 +24,8 @@
 //  * the MCP load tool with a .bas from its media root (child process, cloadm --mcp);
 //  * cloadm --type (paced typing, as Claude's type_text) on the same firmware, with a shorter listing (its keys are paced
 //    with a timeout, which it reports): every key arrives;
-//  * the first key after power-on (--type as the first step, or at frame 1 to 60, typing queued at a reset), on firmware whose
+//  * the first key after power-on or a reset (--type as the first step, or at frame 1 to 60; typing right after a reset of a
+//    running machine; --frames 200 --power-cycle --type; --frames 200 --load of a .cas, which restarts it), on firmware whose
 //    start-up takes the keys held then as already down, as the real Dragon 64 BASIC was seen to: not lost;
 //  * the start of a --type after earlier typing that ended with the same key (ENTER, a letter, {BREAK}): a press of its own;
 //  * RUN after a BASIC tape's CLOAD (Session.loadMedia): typed once the tape reaches its end-of-file block, never while the
@@ -220,18 +221,38 @@ const cliLog = (dir, steps) => {
       r.code === 0 && same(r.log, want), `exit ${r.code} ${r.j.error ? r.j.error.message : ''} ${firstDiff(r.log, want)} ${r.log.join()}`);
   }
   {
-    // a reset restarts it: Session.load of a .bas right after a restart waits the same way (loadMedia boots first, so this is the
-    // Session's own path, not the command line's)
+    // a reset re-arms the wait: the machine runs well past its start-up first (the typist has seen it read the keyboard), then is
+    // reset and typed to at once, as a load that restarts the machine does
     const s = new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: false });
     s.switchMachine('dragon64', undefined, { menu: false });
     const m = s.shownMachine, rom = fs.readFileSync(path.join(startup, 'd64_1.rom'));
     m.setRoms({ basic: new Uint8Array(rom) }); m.reset(true);
+    s.runFrames(200);
+    const before = m.ram[0x301] === 0x5A && m.typist.started;
+    m.reset(true);
     s.typeText('XYZ\n');
     for (let i = 0; i < 600 && m.typist.busy; i++) m.runFrame();
     s.runFrames(60);
     const got = Array.from({ length: m.ram[0x300] }, (_, i) => m.ram[0x340 + i]), want = D.keysFor('XYZ\r');
-    check('typing queued at a reset, on that start-up: the first key is not lost', same(got, want), `${firstDiff(got, want)} ${got.join()}`);
+    check('typing right after a reset of a machine that had been running 200 frames, on that start-up: the first key is not lost', before && same(got, want), `ran ${before} ${firstDiff(got, want)} ${got.join()}`);
   }
+}
+
+{
+  // the user's paths. --power-cycle on a machine that has been running, then --type at once: only the typist's wait sees the restart.
+  // A tape loaded on a running machine (--load prog.cas) restarts it too, but Session.restartForLoad runs it on until it has booted
+  // (150 frames and more) before CLOAD is typed, so that path keeps its C by its own wait as well
+  const startupPc = romDirFor('busy', { baseline: true });
+  {
+    const r = cliLog(startupPc, ['--frames', '200', '--power-cycle', '--type', 'CLOAD\n']), want = D.keysFor('CLOAD\r');
+    check('cloadm --frames 200 --power-cycle --type CLOAD, on that start-up: CLOAD keeps its C', r.code === 0 && same(r.log, want), `exit ${r.code} ${r.j.error ? r.j.error.message : ''} ${firstDiff(r.log, want)} ${r.log.join()}`);
+  }
+  const startup = romDirFor('busy', { baseline: true }), dir = tmpdir(), file = path.join(dir, 'prog.cas');
+  fs.writeFileSync(file, Emu.buildCas([{ name: 'PROG', type: 'basic', ascii: true, data: new TextEncoder().encode('10 PRINT 1\r') }], { family: 'dragon' }));
+  const r = cliLog(startup, ['--frames', '200', '--load', file, '--frames', '300']), want = D.keysFor('CLOAD\r');
+  const msg = r.j.steps && r.j.steps.find((x) => x.step === 'load');
+  check('cloadm --frames 200 --load prog.cas on that start-up: the machine is restarted and CLOAD keeps its C',
+    r.code === 0 && msg && /switched off and on/.test(msg.message) && same(r.log, want), `exit ${r.code} ${msg && msg.message} ${firstDiff(r.log, want)} ${r.log.join()}`);
 }
 
 // ---- the start of a --type after earlier typing: the key typed before it must have been seen to go up ----
