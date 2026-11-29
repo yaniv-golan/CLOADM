@@ -205,7 +205,7 @@ answered by then, so a `screen: "changed"` wait after it can wait for nothing; r
 expect, or for the screen to change) only if the answer is not there yet.
 
 **Write and run machine code.** Assemble with `assemble_and_load` (give `ORG` in the source, or `org`), then `run`
-with the start address (`"$3000"`), then `run_frames` until the effect, then check it. For graphics, first read
+with the start address (`"0x3000"`), then `run_frames` until the effect, then check it. For graphics, first read
 `references/hardware.md`: the VDG mode bits and the SAM's V and F bits must agree, and a picture above `$0FFF` needs the
 SAM's memory size right for the RAM (power-on sets it; set it yourself to be safe). Take values from that table, not from
 memory: one wrong bit gives another mode with plausible-looking colours.
@@ -251,7 +251,7 @@ and on this computer watchpoints, stop conditions, the instruction trace and mem
   printing through CHROUT sits at, the machine's cursor variable) is NOT one of them and is left out of the count,
   and a screen whose only block is the cursor has no `note` at all; a graphics mode is declined (`text: false`) -
   take a screenshot then.
-- **Addresses** may be given as decimal integers or hex text (`"$3000"`); `peek`, `disassemble` and `find_bytes`
+- **Addresses** may be given as decimal integers or hex text (`"0x3000"`, or `"$3000"`); `peek`, `disassemble` and `find_bytes`
   answer in hex, but `registers` and the machine summaries (`pc`) give decimal numbers. Convert with care before you
   report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
 - **Limits.** `run_frames` runs at most 3000 frames and about 25 s of real time per call (`"not-yet"` then: call

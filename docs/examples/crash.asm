@@ -5,7 +5,7 @@
 ; so the fifth pass calls through the two bytes after the table - PASS itself and the byte after it - and the program
 ; leaves its own code for whatever is at that address.
 ;
-; Run:    node cli/cloadm.js --asm docs/examples/crash.asm --trace-ring 6 --stop-on 'pc-outside:$3000-$30FF' --frames 50
+; Run:    node cli/cloadm.js --asm docs/examples/crash.asm --trace-ring 6 --stop-on 'pc-outside:0x3000-0x30FF' --frames 50
         ORG     $3000
 START   ORCC    #$50            ; no interrupts: only the program runs
         LDS     #$3F00

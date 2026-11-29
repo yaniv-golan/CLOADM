@@ -29,6 +29,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   no longer looks like a run of successes. A `--type` the program never takes (a game reading the keyboard matrix
   itself) now suggests `--hold KEY:10` in its `keys-not-taken` error.
 
+- **Addresses a shell ate are named.** Unquoted on a command line, `$4D24` is the shell variable `$4` and then `D24`,
+  so `--watch write:$4D24` used to reach the emulator as `write:D24` and fail as an unreadable number (or, as
+  `pc:D24`, an unknown label). Every address option now says `"D24" looks like an address whose $ the shell removed:
+  quote it ('$…D24') or write 0x…D24.`, and the examples in `--help`, `--describe`, the automation and game guides,
+  the skill and its evals write `0x4D24`. `$4D24` is still accepted, quoted, and in scripts.
+
 - **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
   Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
   the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,

@@ -59,7 +59,7 @@ Then, in any order:
 | `--load-snapshot FILE` | open a snapshot, switching to its machine |
 | `--type TEXT` | type at the keyboard, then run until the machine has taken the keys (with ROMs, paced by what the machine reads: a key is held until it has been read and nothing is pressed after an ENTER until the machine reads the keyboard again, so a busy BASIC drops no key; a machine that stops reading fails the step `keys-not-taken`). `\n` or `{ENTER}` is ENTER; also `{BREAK}`, `{CLEAR}`, `{UP}`, `{DOWN}`, `{LEFT}`, `{RIGHT}`, `{SPACE}`; `\\` is a backslash |
 | `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`) |
-| `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:$4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
+| `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:0x4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
 | `--frames N`, `--seconds S` | run N frames, or S seconds of emulated time |
 | `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout |
 | `--timeout S` | emulated seconds each later `--wait-for` and `--type` may take (default 10) |
@@ -90,7 +90,7 @@ e.g. --hold ENTER:10`.
 | `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too |
 | `--info` | the machine, its options, ROMs or firmware, frame count and PC |
 | `--registers` | the CPU's registers (the 6309's extra ones too) |
-| `--set-register NAME=VALUE` | set one, e.g. `pc=$3000` |
+| `--set-register NAME=VALUE` | set one, e.g. `pc=0x3000` |
 | `--disasm [ADDR][:COUNT]` | disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine's own instruction set |
 | `--step N` | run exactly N instructions (at most 100000), then the registers |
 | `--watch read\|write\|rw:LO[-HI]` | from here on, stop at an access to LO-HI (see [Finding where a program goes wrong](#finding-where-a-program-goes-wrong)) |
@@ -105,7 +105,11 @@ And outside the steps: `--describe` prints the whole interface as JSON (every st
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
 `--help` prints the summary.
 
-Addresses and values are `$hex`, `0xhex` or decimal. A regular expression is `/source/flags` or just the source; the
+Addresses and values are `0xhex`, `$hex` or decimal. The examples here write `0x4D24`: on a command line `$4D24`
+unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike). Quoted
+(`'$4D24'`) it arrives whole, and in a script (`--script`) `$` is safe, as nothing shell-parses the file. A step given
+hex digits with no prefix, which is what the shell leaves, is refused with `"D24" looks like an address whose $ the
+shell removed: quote it ('$…D24') or write 0x…D24.` A regular expression is `/source/flags` or just the source; the
 screen text it is matched against is the rows joined with newlines.
 
 **Screen text** comes from the same readers as Claude's `screen_text` tool (`js/claude/readtools.js`): the MC6847's
@@ -173,7 +177,7 @@ an image editor's copy, small palettes included, compares too; anything else (16
 `bad-media`.
 
 ```sh
-node cli/cloadm.js --load game.bin --wait-for 'mem:$3005=1' --frames 1 --diff diff.png --expect-screenshot ref.png
+node cli/cloadm.js --load game.bin --wait-for 'mem:0x3005=1' --frames 1 --diff diff.png --expect-screenshot ref.png
 ```
 
 `--wav out.wav` records the sound of every frame that runs after it until `--wav-stop` or the end of the run (also
@@ -187,7 +191,7 @@ stretch gives the average. Everything is emulated time, so the same run gives th
 `wav` step's result gives `file`, `rate`, `bits`, `dacStep`, and, once written, `samples` and `seconds`.
 
 ```sh
-node cli/cloadm.js --load game.bin --wait-for 'mem:$3008=14' --wav catch.wav --frames 12 --wav-stop
+node cli/cloadm.js --load game.bin --wait-for 'mem:0x3008=14' --wav catch.wav --frames 12 --wav-stop
 cmp catch.wav tests/sound/catch.wav     # a sound effect, as a regression reference
 ```
 
@@ -263,7 +267,7 @@ ROMs, takes no steps and runs in a fraction of a second, for a build script that
 ```sh
 node cli/cloadm.js --assemble game.asm --cpu 6809 --format dragondos --out game.bin --map game.map
 node cli/cloadm.js --assemble game.asm --machine coco --out game.bin     # --format decb, and the CPU, come from the model
-node cli/cloadm.js --load game.bin --symbols game.map --wait-for pc:LOOP --expect-mem '$3100=65'   # a second process runs it
+node cli/cloadm.js --load game.bin --symbols game.map --wait-for pc:LOOP --expect-mem '0x3100=65'   # a second process runs it
 ```
 
 | Option | |
@@ -366,8 +370,8 @@ records that tick's counter in `$3101` and inverts one byte of the picture on ro
 and the key is visible in the picture and in `$3101`:
 
 ```sh
-node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:$3100=3' --hold SPACE:2 --wait-for 'mem:$3100=7' --expect-mem '$3101=5' --step 200 --json
-node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:$3100=3' --hold SPACE:2 --frames 1 --screenshot key.png
+node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:2 --wait-for 'mem:0x3100=7' --expect-mem '0x3101=5' --step 200 --json
+node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:2 --frames 1 --screenshot key.png
 ```
 
 The first command's `--json` steps (trimmed) are:
@@ -613,7 +617,7 @@ there, without a script on the CPU's trace hook. `docs/examples/crash.asm` has a
 table of four, indexed by a counter nothing checks, so its fifth pass calls through the bytes after the table.
 
 ```sh
-node cli/cloadm.js --asm docs/examples/crash.asm --trace-ring 6 --stop-on 'pc-outside:$3000-$30FF' --frames 50
+node cli/cloadm.js --asm docs/examples/crash.asm --trace-ring 6 --stop-on 'pc-outside:0x3000-0x30FF' --frames 50
 ```
 
 ```text
@@ -631,7 +635,7 @@ The `JSR [B,X]` with B = 8, past the table's last entry (6), is the bug. Each tr
 registers as they were before it ran. What the runaway code then did:
 
 ```sh
-node cli/cloadm.js --asm docs/examples/crash.asm --watch 'write:$301B-$3022' --frames 50 --disasm '$0480:2'
+node cli/cloadm.js --asm docs/examples/crash.asm --watch 'write:0x301B-0x3022' --frames 50 --disasm '0x0480:2'
 node cli/cloadm.js --asm docs/examples/crash.asm --save-ram start --frames 50 --diff-ram start
 ```
 
@@ -696,7 +700,7 @@ jobs:
       # Machine code needs no ROMs: assemble the program, run it, wait for its title, keep a screenshot
       - run: >
           node cloadm/cli/cloadm.js --machine coco --asm game/src/game.asm
-          --wait-for 'text:PRESS FIRE' --type ' ' --wait-for 'mem:$0100=1'
+          --wait-for 'text:PRESS FIRE' --type ' ' --wait-for 'mem:0x0100=1'
           --screenshot game.png --json > result.json
       # BASIC needs your ROMs: a base64 ROM pack in a repository secret, written outside the workspace
       - run: |
@@ -1051,7 +1055,7 @@ or a timer.
 disk there (it says so on stderr, and as `note` in `--json`), so the same guest runs without Node:
 
 ```sh
-node cli/cloadm.js --disk t.vdk --asm docs/examples/diskread.asm --wait-for 'mem:$3100=$A5' --peek '$3200:4' --peek '$3300:4'
+node cli/cloadm.js --disk t.vdk --asm docs/examples/diskread.asm --wait-for 'mem:0x3100=0xA5' --peek '0x3200:4' --peek '0x3300:4'
 ```
 
 `--wait-for` runs until the guest sets its done byte, and `--peek` shows the first bytes of the two sectors it read; `--disk` may come

@@ -340,6 +340,35 @@ HELD    FCB     0
   const t = cli(['--asm', tmp('halted.asm'), '--frames', '5', '--screenshot', tmp('a.png'), '--frames', '30', '--screenshot', tmp('b.png')]);
   check('human output: the note on stderr, exit 0', t.code === 0 && /--screenshot: the picture is the same as at the last screen or screenshot, 30 frame\(s\) ago .*the program may be stuck/.test(t.err), t.err);
 }
+{
+  // An address a shell stripped: "$4D24" unquoted is the variable $4 then D24. Every address option says so, exactly; bare
+  // hex digits with a letter get the same; anything else keeps the plain message.
+  const SAID = (t) => `"${t}" looks like an address whose $ the shell removed: quote it ('$…${t}') or write 0x…${t}.`;
+  const refusals = [['--watch', 'write:D24'], ['--peek', 'D24'], ['--poke', 'D24=1'], ['--wait-for', 'mem:D24=1'], ['--stop-on', 's-below:D24'],
+    ['--stop-on', 'pc-outside:3000-D24'], ['--expect-mem', 'D24=1'], ['--disasm', 'D24:2']].map((a) => cli(['--asm', tmp('fw.asm'), ...a, '--json']));
+  check('a stripped address (D24) in watch, peek, poke, wait-for mem:, stop-on, expect-mem and disasm: exit 2, the shell message exactly',
+    refusals.every((r) => r.code === 2 && r.json.error.code === 'bad-argument' && r.json.error.message.endsWith(SAID('D24'))), JSON.stringify(refusals.map((r) => r.json.error && r.json.error.message)));
+  const pc = cli(['--asm', tmp('fw.asm'), '--wait-for', 'pc:D24', '--json']);
+  check('wait-for pc:D24 (no such label, hex digits): the shell message, not "no label"', pc.code === 2 && pc.json.error.message.endsWith(SAID('D24')), pc.json.error && pc.json.error.message);
+  const lbl = cli(['--asm', tmp('fw.asm'), '--wait-for', 'pc:NOPE', '--json']);
+  check('...while a label that is not hex keeps "no label"', lbl.code === 2 && /no label NOPE/.test(lbl.json.error.message), lbl.json.error && lbl.json.error.message);
+  const bare = cli(['--asm', tmp('fw.asm'), '--peek', '4D19', '--json']), other = cli(['--asm', tmp('fw.asm'), '--peek', 'zz', '--json']), dec = cli(['--asm', tmp('fw.asm'), '--peek', '1234', '--json']);
+  check('bare hex 4D19 stays refused (with the same advice); other bad input keeps the plain message; decimal still reads as decimal',
+    bare.code === 2 && bare.json.error.message.endsWith(SAID('4D19')) && other.code === 2 && other.json.error.message.endsWith('address "zz" is not a number from 0 to 65535 (0xhex, \'$hex\' or decimal)')
+    && dec.code === 0 && stepsOf(dec.json, 'peek')[0].address === 1234, JSON.stringify([bare.json.error, other.json.error]));
+  // the real thing: a shell given $4D24 unquoted, and the two forms the message offers
+  const sh = spawnSync('sh', ['-c', `"${process.execPath}" "${CLI}" --asm "${tmp('fw.asm')}" --peek $4D24 --json`], { cwd: ROOT, encoding: 'utf8' });
+  check('through sh, an unquoted --peek $4D24 arrives as D24 and is refused with the message', sh.status === 2 && JSON.parse(sh.stdout).error.message.endsWith(SAID('D24')), sh.stdout.slice(0, 300));
+  const ok = cli(['--asm', tmp('fw.asm'), '--peek', '0x4D24', '--peek', '$4D24', '--json']);
+  check('0x4D24 and a quoted $4D24 both read $4D24', ok.code === 0 && stepsOf(ok.json, 'peek').every((x) => x.address === 0x4D24), JSON.stringify(ok.json.error));
+  // the examples a reader copies use 0x: --describe's, and the command lines in the guides
+  const desc = JSON.parse(cli(['--describe']).out), dollar = /\$[0-9A-Fa-f]{2,4}\b/;
+  check('--describe and --help: no example or help text shows a $hex address', desc.steps.every((x) => !dollar.test(x.example) && !dollar.test(x.help)) && !/(^|[^'])\$[0-9A-F]{4}/m.test(cli(['--help']).out.split('Addresses and values')[0]),
+    desc.steps.filter((x) => dollar.test(x.example) || dollar.test(x.help)).map((x) => x.name).join());
+  const cmdLines = ['docs/automation.md', 'docs/game-development.md'].flatMap((f) => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').map((l) => [f, l]))
+    .filter(([, l]) => /node cli\/cloadm\.js|^\s+--[a-z]/.test(l) && dollar.test(l));
+  check('docs/automation.md and docs/game-development.md: no command line shows a $hex address', !cmdLines.length, cmdLines.map(([f, l]) => `${f}: ${l.trim().slice(0, 80)}`).join(' | '));
+}
 fs.rmSync(TMP, { recursive: true, force: true });
 
 console.log(`\n${n - fail}/${n} debug-tools checks passed`);

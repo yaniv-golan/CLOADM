@@ -76,7 +76,15 @@ const usage = (msg, code = 'bad-argument') => new CliError(code, msg);
 const media = (msg, code = 'bad-media') => new CliError(code, msg);
 
 // ---------------- argument values ----------------
-// An address or byte: $hex, 0xhex or decimal (a number is taken as it is).
+// What a shell leaves of $hex unquoted: "$4D24" is the variable $4 (one digit) and then D24, so the text is hex digits
+// with a letter in them, which is no decimal number. -> the error that says so, with the address's tail as given (the
+// digit the shell took cannot be known), or null. Bare hex such as 4D19 gets it too: it is refused either way (it reads
+// as neither decimal nor a prefixed hex), and the quoted or 0x form is the fix for both.
+function shellStripped(t, what) {
+  if (!/^[0-9a-f]+$/i.test(t) || !/[a-f]/i.test(t)) return null;
+  return usage(`"${t}" looks like ${what === 'address' ? 'an address' : `a ${what}`} whose $ the shell removed: quote it ('$…${t}') or write 0x…${t}.`);
+}
+// An address or byte: 0xhex, $hex or decimal (a number is taken as it is).
 function number(text, what, max) {
   if (typeof text === 'number') {
     if (!Number.isInteger(text) || text < 0 || text > max) throw usage(`${what} ${text} is not a whole number from 0 to ${max}`);
@@ -85,7 +93,8 @@ function number(text, what, max) {
   const t = String(text).trim();
   const m = /^(?:\$|0x)([0-9a-f]+)$/i.exec(t) || /^(\d+)$/.exec(t);
   const v = m ? parseInt(m[1], m[0] === m[1] ? 10 : 16) : NaN;
-  if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} ($hex, 0xhex or decimal)`);
+  if (!m) { const e = shellStripped(t, what); if (e) throw e; }
+  if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} (0xhex, '$hex' or decimal)`);
   return v;
 }
 const address = (t) => number(t, 'address', 0xFFFF);
@@ -204,7 +213,7 @@ const STEPS = {
     parse: condition,
   },
   'expect-screen': { arg: 'REGEX', help: 'the screen text must match now, or exit 1', example: '--expect-screen \'OK\'', parse: regex },
-  'expect-mem': { arg: 'ADDR=VALUE', help: 'the byte must hold the value now, or exit 1', example: '--expect-mem \'$3100=5\'', parse: memTest },
+  'expect-mem': { arg: 'ADDR=VALUE', help: 'the byte must hold the value now, or exit 1', example: '--expect-mem \'0x3100=5\'', parse: memTest },
   'expect-screenshot': {
     arg: 'FILE', help: 'the frame must match a reference PNG pixel for pixel (up to the tolerance), or exit 1; the result counts the differing pixels and gives the first', example: '--expect-screenshot ref.png',
     parse: (t) => ({ file: t }),
@@ -218,7 +227,7 @@ const STEPS = {
     parse: (t) => t,
   },
   hold: {
-    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +. With until=COND (wait-for's text:, mem: or pc:) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:$4D04=5',
+    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +. With until=COND (wait-for's text:, mem: or pc:) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
     parse: holdKeys,
   },
   wav: {
@@ -258,16 +267,16 @@ const STEPS = {
     parse: (t) => ({ file: t }),
   },
   peek: {
-    arg: 'ADDR[:LEN]', help: 'LEN bytes (default 1) of memory as the CPU sees it, without side effects', example: '--peek \'$0400:32\'',
+    arg: 'ADDR[:LEN]', help: 'LEN bytes (default 1) of memory as the CPU sees it, without side effects', example: '--peek \'0x0400:32\'',
     parse: (t) => { const m = /^([^:]+)(?::(.+))?$/.exec(t); if (!m) throw usage(`peek is ADDRESS[:LENGTH], not "${t}"`); return peekRange(address(m[1]), m[2] ? number(m[2], 'length', 0x10000) : 1, t); },
   },
   poke: {
-    arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'$3100=1,2,3\'',
+    arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'0x3100=1,2,3\'',
     parse: (t) => { const m = /^([^=]+)=(.+)$/.exec(t); if (!m) throw usage(`poke is ADDRESS=VALUE[,VALUE...], not "${t}"`); return pokeRange(address(m[1]), m[2].split(',').map(byte)); },
   },
   registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
   'set-register': {
-    arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=$3000 (lower-case names as registers gives them)', example: '--set-register \'pc=$3000\'',
+    arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=0x3000 (lower-case names as registers gives them)', example: '--set-register \'pc=0x3000\'',
     parse: (t) => {
       const m = /^([a-z]+)=(.+)$/i.exec(t);
       if (!m) throw usage(`set-register is NAME=VALUE, not "${t}"`);
@@ -278,7 +287,7 @@ const STEPS = {
     },
   },
   disasm: {
-    arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'$3000:16\'',
+    arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'0x3000:16\'',
     parse: (t) => {
       const m = /^([^:]*)(?::(.+))?$/.exec(t);
       if (!m) throw usage(`disasm is [ADDRESS][:COUNT], not "${t}"`);
@@ -298,11 +307,11 @@ const STEPS = {
     parse: (t) => { if (t !== 'main' && t !== 'plus') throw usage(`view is main or plus, not "${t}"`); return t; },
   },
   watch: {
-    arg: 'read|write|rw:LO[-HI]', help: 'from here on, stop the machine at an access to LO-HI (both included): the step running then ends there, its result giving the accessing instruction\'s address, the address and the value (repeatable; a later running step continues from the stop)', example: '--watch write:$4000-$40FF',
+    arg: 'read|write|rw:LO[-HI]', help: 'from here on, stop the machine at an access to LO-HI (both included): the step running then ends there, its result giving the accessing instruction\'s address, the address and the value (repeatable; a later running step continues from the stop)', example: '--watch write:0x4000-0x40FF',
     parse: watchSpec,
   },
   'stop-on': {
-    arg: 'pc-outside:LO-HI|s-below:ADDR|illegal-opcode', help: 'from here on, stop the machine before the first instruction outside LO-HI after one inside it (the jump out), after the instruction that takes S below ADDR, or before an opcode the CPU does not define runs; the step running then ends there, as with watch (repeatable)', example: '--stop-on pc-outside:$3000-$3FFF',
+    arg: 'pc-outside:LO-HI|s-below:ADDR|illegal-opcode', help: 'from here on, stop the machine before the first instruction outside LO-HI after one inside it (the jump out), after the instruction that takes S below ADDR, or before an opcode the CPU does not define runs; the step running then ends there, as with watch (repeatable)', example: '--stop-on pc-outside:0x3000-0x3FFF',
     parse: stopSpec,
   },
   'trace-ring': {
@@ -800,7 +809,12 @@ class Runner {
   resolved(c, s, what) {
     if (c.kind !== 'pc' || !c.label) return c;
     const at = Emu.lookupSymbol(s.labels, c.label);
-    if (at === undefined) throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
+    if (at === undefined) {
+      // pc:D24 is a label to the parser, but no label and hex digits: most likely $4D24 with its $ taken by the shell
+      const e = shellStripped(c.label, 'address');
+      if (e) { e.message = `${what}: ${e.message}`; throw e; }
+      throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
+    }
     return Object.assign({}, c, { address: at });
   }
   // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
@@ -1249,7 +1263,8 @@ ${rows.join('\n')}
   --list-machines               list the models and their options (with --json: as JSON)
   --help                        this text
 
-Addresses and values are $hex, 0xhex or decimal. Time is emulated time; nothing depends on the wall clock.
+Addresses and values are 0xhex, $hex or decimal: write 0x4D24, or quote '$4D24' (a shell reads $4 as a variable).
+Time is emulated time; nothing depends on the wall clock.
 Exit codes: 0 success, 1 a condition failed, 2 usage error, 3 media or ROM error, 4 internal error.
 Guide: docs/automation.md`;
 }

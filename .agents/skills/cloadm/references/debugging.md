@@ -5,12 +5,12 @@ On this computer, save a snapshot before you poke or step through something you 
 
 ## Stop at an address (a breakpoint)
 
-`run_frames` with `until: {pc: "$3012"}` runs until the program counter reaches that address and stops at that
+`run_frames` with `until: {pc: "0x3012"}` runs until the program counter reaches that address and stops at that
 instruction (`status: "met"`). Then read the registers, peek memory, or step. `"not-yet"` means the code did not get
 there in those frames: the branch you expected was not taken, or the program is waiting for input. Give it the input
 or look at where it is (the result carries the PC).
 
-A watchpoint on data: `until: {address: "$0400", value: 72}` stops as soon as that byte holds that value.
+A watchpoint on data: `until: {address: "0x0400", value: 72}` stops as soon as that byte holds that value.
 
 ## Step
 
@@ -27,9 +27,9 @@ and `run` fail with `machine-stopped` until the person presses Resume: read the 
 The local server has four tools for a program that crashes, runs away or corrupts memory. Use them instead of
 stepping thousands of instructions or polling memory frame by frame.
 
-- `set_watchpoints` with `[{start: "$4D00", end: "$4D0F", access: "write"}]` (`read`, `write` or `rw`): who writes
-  this? `set_stop_conditions` with `pc_outside: {start: "$3000", end: "$3FFF"}` (the program's own code: it stops
-  before the first instruction outside, `stop.from` is the jump that left), `s_below: "$3E00"` (the stack running
+- `set_watchpoints` with `[{start: "0x4D00", end: "0x4D0F", access: "write"}]` (`read`, `write` or `rw`): who writes
+  this? `set_stop_conditions` with `pc_outside: {start: "0x3000", end: "0x3FFF"}` (the program's own code: it stops
+  before the first instruction outside, `stop.from` is the jump that left), `s_below: "0x3E00"` (the stack running
   into what is under it) or `illegal_opcode: true`.
 - Then `run_frames` as usual. When one fires it returns `status: "stopped"` with `stop` (`kind`, and `instruction`:
   the address of the instruction that did it, or `from` for pc_outside) and `trace`: the 8 instructions before,
