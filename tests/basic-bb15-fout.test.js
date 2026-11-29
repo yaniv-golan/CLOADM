@@ -28,7 +28,9 @@ const repeat = buildBasic({ edit(file, source) {
   assert.ok(start >= 0 && end > start && source.slice(start, end).includes('JSR     E10ADJ'), 'large-step path');
   const entry = source.lastIndexOf('\n', start - 2) + 1;
   assert.match(source.slice(entry, start), /^\w*\s+CLRB\b/);
-  const labeled = source.slice(0, entry) + 'FOMUT   CLRB\n' + source.slice(start, end);
+  const afterAdjust = source.indexOf('\n', source.indexOf('JSR     E10ADJ', start)) + 1;
+  assert.ok(afterAdjust > start && afterAdjust <= end);
+  const labeled = source.slice(0, entry) + 'FOMUT   CLRB\n' + source.slice(start, afterAdjust);
   return labeled + '        BRA     FOMUT\n' + source.slice(end);
 } }).rom;
 const witnesses = [

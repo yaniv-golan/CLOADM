@@ -115,6 +115,11 @@ FOU0A   LDB     #8
         JSR     FMULP
         LDB     #-9
         JSR     E10ADJ
+        BRA     FOSMALL         ; the three original cycles when the value used only one large step
+FOQUICK JMP     FORDEC
+FOSMALL CLRB
+        JSR     FCMPP
+        BGT     FOQUICK           ; still below 1: another decimal place is needed
 FOFIX
 FO3     LDX     #FP1E8          ; while FAC < 1E8: x 10
         JSR     FCMPM
@@ -453,12 +458,3 @@ QI2     ADDB    #24
         CLR     <FACEXT         ; (the bits shifted out of the integer)
         PULS    X
 QI3     RTS
-
-* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
-E10INC  LDB     #1
-        FCB     $8C             ; (CMPX #: skips the LDB)
-E10DEC  LDB     #-1
-E10ADJ  SEX
-        ADDD    <FPE10
-        STD     <FPE10
-        RTS

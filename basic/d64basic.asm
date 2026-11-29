@@ -387,6 +387,26 @@ BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
         INCLUDE "tokens.inc"
+* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
+E10INC  LDB     #1
+        FCB     $8C             ; (CMPX #: skips the LDB)
+E10DEC  LDB     #-1
+E10ADJ  SEX
+        ADDD    <FPE10
+        STD     <FPE10
+        RTS
+
+FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of the sum fit in the guard byte
+        DEC     <ARGEXP
+        DEC     <ARGEXP
+        JSR     FADD
+        DEC     <FPE10+1        ; here FPE10 runs from -9 to at worst -47
+        LDA     <FACEXP
+        ADDA    #3
+        STA     <FACEXP
+        CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
+        BLO     FORDEC
+        JMP     FO3
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]
