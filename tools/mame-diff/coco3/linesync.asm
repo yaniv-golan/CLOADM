@@ -7,20 +7,23 @@
 *     by a poll of $FF92 bit 5 (the read that sees it also clears it; $FF92 enables the timer, the CPU's IRQ is
 *     masked).
 *  3. The GIME timer on HS ($FF91 bit 5 clear), 3 lines (5 lines a count): 300 expiries, polled as in 2.
-* Part 1 starts once the first line after power-on has gone by (a 100-cycle delay before the first clear): that
-* line's HS fall sets our CA1 flag but not MAME's, whose PIA0 CA1 input starts low (with our CA1 low at power-on the
-* whole firmware is identical to MAME's, that first edge included; docs/verification.md). It halts after about 0.5 million cycles, short of the whole-hertz drift (fieldsync.asm). Ends in its HALT loop.
+*  0. First, from reset, one wait for an HS rise (CRA $36): HS starts low and PIA0 CA1 high, so neither the power-on
+*     line's fall nor the next rise is an edge on CA1, and the first flag is the rise after that (a CA1 that started
+*     low would see the first rise). Part 1 then begins with the line's fall (js/machines/coco3.js hsFallEvent).
+* It halts after about 0.5 million cycles, short of the whole-hertz drift (fieldsync.asm). Ends in its HALT loop.
         ORG     $8000
 RESET   ORCC    #$50
         LDS     #$1F00
 * 1. HS, PIA0 CA1
         CLR     $FF01 ; data direction register A
         CLR     $FF00 ; DDRA: all inputs
+        LDA     #$36
+        STA     $FF01 ; CA1 rising edge
+        LDA     $FF00
+HSRISE  LDA     $FF01
+        BPL     HSRISE
         LDA     #$34
-        STA     $FF01
-        LDB     #20
-DELAY   DECB            ; 20 x 5 cycles: past the first line's HS fall
-        BNE     DELAY
+        STA     $FF01 ; CA1 falling edge
         LDX     #1000
 HSWAIT  LDA     $FF00 ; clear the HS flag
 HSPOLL  LDA     $FF01

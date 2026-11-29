@@ -46,6 +46,21 @@ for (const [name, t, at] of cases) {
   }
 }
 
+// CoCo 3 power-on: the first line's HS fall is no edge on PIA0 CA1 (js/machines/coco3.js hsFallEvent, its 'powerOn'
+// event). A snapshot taken before that fall carries the event, and the restored machine runs linesync.asm (HS polled
+// from reset) exactly as the uninterrupted one does.
+{
+  const t = spec('coco3').fieldsync('coco3', { file: 'linesync.asm' });
+  const a = t.machine();
+  a.runCycles(a.cycle + 100);
+  const held = a.queue.some((e) => e.name === 'fall' && e.arg === 'powerOn');
+  const text = Emu.state.toJSON(a.snapshot());
+  const continued = run(a, t.regs, 40);
+  const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+  check('coco3 power-on line: restored machine runs identically', held && continued === run(b, t.regs, 40),
+    held ? '' : '(the power-on fall was not in the snapshot)');
+}
+
 // A share link's moment (#z=, js/media/snapshot.js encodeLongLink) leaves the picture out: taken mid-frame and
 // opened from the link's bytes, the machine runs on with the same instructions, cycles, sound and frames as the
 // uninterrupted one, and its first frame is the same picture restored from the file (which keeps the picture) except
