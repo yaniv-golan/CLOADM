@@ -106,6 +106,24 @@ for (const id of ['dragon32', 'dragon64', 'coco', 'coco2b', 'coco3']) {
   check('tapeGaps: the gapped rule ends with the gapped file\'s end-of-file block', [...tg.keys()].filter((k) => k >= short.length).length === 2, `(${[...tg.keys()].join(' ')})`);
 }
 
+// ---------------- tapeGaps: which flag, and where the gapped rule ends ----------------
+// Hand-built tapes, every block behind a 1-byte leader: [type, data] blocks. The namefile is name (8), file type, the ASCII flag
+// (byte 9) and the gap flag (byte 10), exec and load; only the gap flag says the blocks were written with the motor stopped.
+{
+  const blk = (type, data) => { let sum = (type + data.length) & 0xFF; for (const d of data) sum = (sum + d) & 0xFF; return [0x55, 0x3C, type, data.length, ...data, sum, 0x55]; };
+  const nf = (ascii, gap) => [0x00, [...'F       '].map((c) => c.charCodeAt(0)).concat([0x01, ascii, gap, 0, 0, 0, 0])];
+  const tape = (list) => Uint8Array.from(list.flatMap(([t, d]) => blk(t, d)));
+  const data = (n, k) => [0x01, Array.from({ length: n }, (_, i) => (i * 7 + k) & 0xFF)];
+  // the blocks a player puts a leader in front of: their index in the tape
+  const padded = (bytes) => { const g = Emu.tapeGaps(bytes), bl = [...Emu.casBlocks(bytes)]; return bl.map((b, i) => [...g].some(([at, v]) => v.lead > 0 && at <= b.start && at >= b.start - 2) ? i : -1).filter((i) => i >= 0); };
+  const four = (ascii, gap) => tape([nf(ascii, gap), data(30, 1), data(30, 2), [0xFF, []]]);
+  check('tapeGaps: ASCII flag $FF and gap flag 0 (written without gaps): only the namefile and the block after it get a leader', JSON.stringify(padded(four(0xFF, 0x00))) === '[0,1]', JSON.stringify(padded(four(0xFF, 0x00))));
+  check('tapeGaps: ASCII flag 0 and gap flag $FF: every block gets a leader', JSON.stringify(padded(four(0x00, 0xFF))) === '[0,1,2,3]', JSON.stringify(padded(four(0x00, 0xFF))));
+  // a data block after the gapped file's end-of-file block, with no namefile of its own: not part of that file
+  const after = tape([nf(0xFF, 0xFF), data(30, 1), data(30, 2), [0xFF, []], data(30, 3), data(30, 4)]);
+  check('tapeGaps: blocks after a gapped file\'s end-of-file block, with no namefile, get no leader', JSON.stringify(padded(after)) === '[0,1,2,3]', JSON.stringify(padded(after)));
+}
+
 // ---------------- the Session: record, save, insert, read back ----------------
 {
   const s = new Emu.Session();

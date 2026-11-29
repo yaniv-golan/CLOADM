@@ -107,6 +107,20 @@ const { Emu, spec, check, run, counts, checkNames, missingFromSlice } = require(
   const bad = Emu.state.fromJSON(Emu.state.toJSON(old)); bad.version = 5;
   let refused = false; try { Emu.restoreSnapshot(bad, a.roms); } catch (e) { refused = /layout 2/.test(e.message); }
   check('...and the same file claiming version 5 is refused', refused);
+  // version 4 snapshots taken in the byte the new made-up leader goes in front of, for the second data block and the
+  // end-of-file block (here the block's first byte, $3C: its one $55 is the block before's trailing byte): the place is
+  // counted back from the end of that byte's entries, so the restored tape is in the same half cycle of that byte, after
+  // its new made-up leader, not inside the leader (as counting from the byte's start would put it)
+  const placed = [2, 3].map((i) => {
+    const at = [...now.keys()].find((p) => p >= cut[i - 1].end && p <= cut[i].start), k = 3, want = t.byteStart[at + 1] - 16 + k;
+    let made = 0;
+    for (const [p, g] of now) if (p <= at) made += 16 * (g.lead - ((before.get(p) || { lead: 0 }).lead));
+    const v4 = Emu.state.fromJSON(text);
+    v4.version = 4; v4.state.deck.tape.layout = 2; v4.state.deck.tape.idx = want - made; v4.state.deck.tape.left = 7;
+    const r = Emu.restoreSnapshot(v4, a.roms).deck.tape;
+    return at !== undefined && !before.has(at) && r.idx === want && r.left === 7 && r.bytePosition() === at && made === 16 * 128 * (i - 1);
+  });
+  check('a version 4 snapshot in the byte a new leader is made up in front of (second data block, end-of-file block) restores in that same byte, after the leader', placed.every(Boolean), JSON.stringify(placed));
 }
 
 // an MC-10 with a tape part way, saved as version 2 (before tapes had a layout): its tape is not padded (the

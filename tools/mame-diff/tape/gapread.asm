@@ -3,8 +3,8 @@
 *
 * Reads a file block by block the way BASIC reads a gapped DATA file (OPEN "I",#-1 then INPUT#-1): for every
 * block, the namefile included, it switches the motor on and waits about half a second (60000 x 8 cycles) before
-* it looks for a block, as BASIC's CASON does, reads the block, switches the motor off and spends a while with it
-* (BASIC handing the buffer to INPUT#-1) before the next one (Color BASIC Unravelled II, CASON/CSRDON). The tape
+* it looks for a block, reads the block, switches the motor off and spends a while with it (the buffer handed to
+* INPUT#-1) before the next one. The tape
 * moves only while the motor runs, so each block needs a leader longer than the wait in front of it: on a real
 * tape the leader the writer put there after its own wait.
 * Each block read goes in a table at $1000, 4 bytes: type, length, checksum good (1) or bad (0), first data byte;

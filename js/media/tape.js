@@ -100,7 +100,9 @@ class Tape {
   static fromState(s, version, profileTape = {}) {
     if (s.layout === 3) { const t = new Tape(s.bytes, s.tickHz, s.name, s.opts); t.idx = s.idx; t.left = s.left; return t; }
     if (s.layout === 2) {
-      if (version >= 5) throw new Error('snapshot: tape layout 2 in a version 5 file (version 5 writes layout 3)');
+      // only versions 3 and 4 wrote layout 2: from version 5 on a file writes layout 3 or later, so a later version's bump
+      // keeps this refusal as it is (its own note in js/machines/machine.js carries layout 3 forward)
+      if (version >= 5) throw new Error(`snapshot: tape layout 2 in a version ${version} file (version 5 and later write layout 3 or later)`);
       const t = new Tape(s.bytes, s.tickHz, s.name, s.opts), old = build(s.bytes, s.tickHz, s.opts, { gappedBlocks: false });
       // the byte of the image old.idx is in, and how far before the end of its range: what was made up in front of a byte
       // only ever grew, so the same distance before the same byte is the same place

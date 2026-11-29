@@ -828,8 +828,7 @@ On the 6809 models `run-tape.js` also runs a pair for a file written and read bl
 between blocks, as BASIC writes a DATA file (`OPEN "O",#-1`, `PRINT#-1`, `CLOSE#-1`; the namefile's gap flag `$FF`) and
 reads it (`INPUT#-1`). `tape/gapwrite.asm` writes the numbers 1 to 100 as `PRINT#-1` does (a namefile, data blocks of
 255 and 237 bytes, an end-of-file block), each block after its own motor start and half-second wait and with a short
-leader of 8 `$55` bytes, the shape the maintainers measured in a recording of BASIC writing such a file (4 to 12
-bytes). MAME's recording of it decodes to exactly the 559 bytes written (`spec.js` `gappedStream`, built from the
+leader of 8 `$55` bytes. The source for that shape (section 4.6 of AGENTS.md: MAME has no BASIC of ours to record): measured by the maintainers in the raw recording samples of CLOADM running a user-supplied Dragon 64 BASIC ROM (OPEN"O",#-1 + PRINT#-1, 100 numbers): motor on, ~503 ms silence, 4-12 bytes of $55, then the block, per block. The CPU core is lockstep-verified against MAME, so the leader is the ROM's own output. MAME's recording of it decodes to exactly the 559 bytes written (`spec.js` `gappedStream`, built from the
 format), as our capture does. `tape/gapread.asm` restarts the motor with BASIC's half-second wait before every block
 and reads all four blocks, good checksums and the text's sum, from our captured WAV (its silences kept), the WAV we
 export from the captured `.CAS` and the WAV of `buildCas`'s DATA file, in MAME 0.264 and on our machines alike; our

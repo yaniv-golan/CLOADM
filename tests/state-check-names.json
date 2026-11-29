@@ -240,6 +240,7 @@
 "a version 4 snapshot (tape layout 2) of a gapped tape restores at the same entry of the same byte",
 "...and reads on to the same blocks as the machine it was taken from (all four)",
 "...and the same file claiming version 5 is refused",
+"a version 4 snapshot in the byte a new leader is made up in front of (second data block, end-of-file block) restores in that same byte, after the leader",
 "a version 2 MC-10 snapshot restores its tape unpadded, at the same place",
 "Hi-Res interface mid-wait: the one-shot is in the snapshot and the restored machine measures identically",
 "refused on another machine",

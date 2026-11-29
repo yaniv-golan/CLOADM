@@ -6,12 +6,14 @@
 * space and a carriage return) collected in a 255-byte buffer, and every block written on its own, which is what
 * the namefile's gap flag ($FF) says: the motor relay on (PIA1 CA2), about half a second (65536 x 8 cycles) for
 * the motor to get up to speed, the leader, the block, the motor off; then the next buffer is filled with the motor
-* stopped (Color BASIC Unravelled II, CASON; the namefile's ASCII and gap flags). Blocks: the namefile (name "D",
+* stopped. Blocks: the namefile (name "D",
 * type 1 data, ASCII $FF, gaps $FF), a full data block of 255 bytes, one of 237 and the end-of-file block.
 *
-* What each block looks like on the tape is what the maintainers measured in a recording of BASIC writing such a
-* file: the motor on, about half a second with nothing written (the wait), then a SHORT leader, a few $55 bytes
-* (4 to 12 measured; 8 here), then the block ($3C, type, length, data, checksum, $55). A reader that waits as long
+* What each block looks like on the tape (AGENTS.md 4.6; docs/verification.md, "Cassette"): measured by the
+* maintainers in the raw recording samples of CLOADM running a user-supplied Dragon 64 BASIC ROM (OPEN"O",#-1 +
+* PRINT#-1, 100 numbers): motor on, ~503 ms silence, 4-12 bytes of $55, then the block, per block. The CPU core is
+* lockstep-verified against MAME, so the leader is the ROM's own output. Here: the motor on, about half a second with
+* nothing written (the wait), 8 bytes of $55, then the block ($3C, type, length, data, checksum, $55). A reader that waits as long
 * after starting the motor finds that leader on a real tape, the two waits lining up; a .CAS file keeps the bytes
 * and not the silence, so a player must put a leader back in front of each block (js/media/cassette.js tapeGaps).
 * tests/tape-gapped.test.js builds the same stream independently (spec.js gappedStream) and requires the capture
