@@ -7,14 +7,6 @@ POKE    JSR     EVADR
         PULS    X
         STB     ,X
         RTS
-* EXEC [address]: call machine code (it returns with RTS); without an address, the last one given [UM]
-EXEC    BEQ     EXC1
-        JSR     EVADR
-        STD     <EXECAD
-EXC1    LDX     <EXECAD
-        LBEQ    FCERR           ; no address ever given
-        JSR     ,X
-        JMP     <ZCHRGOT
 * USRn(x): call the machine code DEF USRn gave, with x in FAC; it returns its result in FAC [UM]
 USR     BSR     USRNUM
         PSHS    X

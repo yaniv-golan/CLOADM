@@ -456,6 +456,3 @@ NEGD    COMA
         ADDD    #1
         RTS
 
-* the statements and functions that come later in this phase, or in P2 (interp.inc's; here so that a routine starts at
-* $A000: docs/clean-room-basic.md section 3)
-UNIMPL  JMP     <ZFCERR

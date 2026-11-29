@@ -43,13 +43,6 @@ GI6     STX     <TXTPTR
 GIOK    ANDCC   #$FE
         RTS
 
-* RESTORE: READ starts again from the program's first DATA [UM]. It takes no line number: RESTORE 20 is
-* ?SN ERROR (what follows it is left for the statement runner) [BB bb1 io-data]
-* (here, beside READ, above the published call table, so that a routine starts at $A000: section 3)
-RESTOR  LDD     <TXTTAB
-        SUBD    #1
-        STD     <DATPTR
-        RTS
 * READ variable, ...: each takes the next DATA item (?OD ERROR when there are no more)
 READ    LDA     #1
         STA     <ITMCOL
@@ -211,3 +204,15 @@ LINE    CMPA    #T_INPUT
         LBNE    GLINE
         JSR     <ZCHRGET
         JMP     LNINP
+* EXEC [address]: call machine code (it returns with RTS); without an address, the last one given [UM] (misc.inc's;
+* here, above the published call table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
+EXEC    BEQ     EXC1
+        JSR     EVADR
+        STD     <EXECAD
+EXC1    LDX     <EXECAD
+        LBEQ    FCERR           ; no address ever given
+        JSR     ,X
+        JMP     <ZCHRGOT
+* the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call
+* table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
+UNIMPL  JMP     <ZFCERR

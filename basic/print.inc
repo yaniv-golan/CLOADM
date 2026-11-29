@@ -39,12 +39,8 @@ PR1     CMPA    #';'
         TST     <VALTYP
         BNE     PRSTR
         JSR     FOUT
-        JSR     <ZPRTSTR
-        CMPX    #FBUFFR+3       ; one digit and its sign (X past the 0): a wait, so that it is no faster than the
-        BNE     PRN1            ; original's [BB bb14 time-print-num: 300 passes of PRINT 5; 300 fields, ours 281
-        LDX     #145            ; without it; two digits and more already its or slower]
-        JSR     DELAYX
-PRN1    BSR     TAPEQ
+        JSR     <ZPRTSTR        ; (FOUT's wait for a whole number is sized by its digits: fpconv.inc, FOPAD)
+        BSR     TAPEQ
         BEQ     PRNXT           ; (no space after it on the tape)
         JSR     SPACE
         BRA     PRNXT

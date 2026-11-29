@@ -74,7 +74,14 @@ FO2     CLRA
 * below 1E9. A whole number has its digits as they are: no scaling, the same nine digits less the zeros that
 * would end them. It is one when the exponent and the mantissa's trailing 0 bits reach 32 bits (128 + 32).
 * (PRINT USING's exponent form wants all nine digits in FPDIG: it sets FONINE)
-FOIDLY  EQU     625
+* A whole number waits 7 x (FOPAD - FOSLP x its exponent byte) cycles, none from 155 up: the original's time to print
+* a number hardly changes with its digits, ours grows by about 1,000 cycles a digit, so the wait shrinks as the number
+* grows [BB bb14 time-print-num: 300 passes of PRINT 5; 300 fields, 55; 292, 555; 296, 5555; 288; ours 302, 299, 298,
+* 299; bb13c time-ops STR$(I) 285 and LEN(STR$(I)) 314, ours 289 and 314; ram-pointers2 STR$(I) 174, ours 176; bb10
+* scr-prompt-idle's blink identical]. Those three hold it on both sides: a few steps either way moves one of them
+* out (docs/clean-room-basic.md section 2, "A whole number's wait by its size")
+FOPAD   EQU     5861
+FOSLP   EQU     38
         TST     <FONINE
         BNE     FOU0A
         LDA     <FACEXP
@@ -87,9 +94,14 @@ FOI2    DECA
         BNE     FOI2
         CMPA    #128+32
         BLO     FOU0A
-        LDX     #FOIDLY         ; a delay, 8 cycles a step: ours would be faster than the original otherwise
-FOI3    LEAX    -1,X            ; [BB ram-pointers2, 2026-11-26: 300 passes of A$=STR$(I) take 174 fields on it]
+        LDA     #FOSLP          ; the wait: FOSLP x the exponent byte - FOPAD, counted up to 0, 7 cycles a step
+        LDB     <FACEXP
+        MUL
+        SUBD    #FOPAD
+        BPL     FOI4            ; (none: a number of 2^26 and more)
+FOI3    ADDD    #1
         BNE     FOI3
+FOI4
         JSR     QINT
         BRA     FO6
 FOU0A   LDB     #8

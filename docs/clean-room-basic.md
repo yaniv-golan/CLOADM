@@ -398,6 +398,22 @@ These are hard rules for everyone who works on this ROM.
   last clear, against the original's 613: slower now by 2.8%, the wait sized for `PRINT 5;` being longer than such
   a print needs (its transcript is identical, its clears' times not). 11 bytes, and `E10INC`, `E10DEC` and `E10ADJ` go back to `fpconv.inc` above `$A000`, so that
   the code below the published call table still ends there: 16,277, 81 free.
+* **A whole number's wait by its size** [BB bb14 time-print-num, bb13c time-ops and time-screen, ram-pointers2, bb10
+  scr-prompt-idle]: `FOUT`'s fixed wait for a whole number (`FOIDLY`, 625 steps of 8 cycles) and `PRINT`'s for one
+  digit give way to one wait that shrinks as the number grows: 7 x (`FOPAD` - `FOSLP` x the exponent byte) cycles,
+  5861 and 38, counted up to 0 (none from 2^26 up), as the original's time hardly changes with the digits and ours
+  grows by about 1,000 cycles a digit. Ours against the original's, in fields: `PRINT N;` for 5, 55, 555, 5555 and
+  -5, 302, 299, 298, 299, 301 against 300, 292, 296, 288, 300 (`PRINT N` 314, 311, 311, 311, 314 against 312, 304,
+  307, 299, 312), so 555 and 5555 are within 4% where they were 5 and 12% slower; `STR$(I)` 289 and `LEN(STR$(I))`
+  314 against 285 and 314, `PRINT I;` 301 against 294, ram-pointers2's `STR$(I)` 176 against 174 (its bound +2).
+  The base and the slope have almost no room: `LEN(STR$(I))` is the original's own count, ram-pointers2's `STR$`
+  its ceiling, and bb10 `scr-prompt-idle`'s cursor blink (whose phase the numbers it prints set) identical only in
+  bands of four or five steps of the base; at slope 40, which the bb14 counts alone allowed, no base held all three.
+  A later change to printing a number, or to `STR$`, must look at these three first. bb13b `cas-echo-5`'s clears
+  (`PRINT I` for 1 to 15) span 660 fields against the original's 624 (5.8% slower; 641 before; measured by no test).
+  3 bytes fewer: 12 fewer below `$A000` in `PRINT`, so `RESTOR` goes back beside `CLRVAR` and `EXEC` and `UNIMPL` go
+  to `io.inc` above it, so that a routine still starts there: 16,317, 41 free. Every record keeps its verdict;
+  cas-cloadm2's loop B is 2416 fields (2419 before).
 * **The printer's speed** [BB bb14 time-printer]: 300 bytes through `PRINT #-2` (ten lines of 29 letters and a
   carriage return) take 6 fields on the original, 4 on ours, the empty loop 1 on both: a byte about 120 cycles
   slower there. `PRTOUT` now waits 122 cycles after each byte (`LDB #24`, `DECB`, `BNE`): 6 fields, and bb13a
