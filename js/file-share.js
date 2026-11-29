@@ -83,7 +83,7 @@ const FAMILIES = ['dragon', 'coco'];
 // The program a disk starts with when its link opens: the first machine-code file in its directory (DragonDOS: any
 // binary; RS-DOS: a file of type 2) that has a start address, read off the disk here as its DOS would load it, so no
 // DOS ROM is needed. A heuristic: a disk whose loader is not its first binary starts the wrong one. -> { segments,
-// exec } or null
+// exec, name, ext } (the file's name and extension in the directory) or null
 export function diskProgram(bytes, name, family) {
   let files = [];
   try {
@@ -92,7 +92,7 @@ export function diskProgram(bytes, name, family) {
   } catch (e) { if (!(e instanceof DosError)) throw e; }
   for (const f of files) {
     const d = formats.identify(`${f.name}.BIN`, f.data);
-    if (d.kind === 'binary' && !d.basic && d.exec != null) return { segments: d.segments, exec: d.exec };
+    if (d.kind === 'binary' && !d.basic && d.exec != null) return { segments: d.segments, exec: d.exec, name: f.name, ext: f.ext };
   }
   return null;
 }

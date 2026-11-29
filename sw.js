@@ -206,6 +206,7 @@ const FILES = [
   'js/media/png.js',
   'js/media/qr.js',
   'js/media/romrefs.js',
+  'js/media/setup-detect.js',
   'js/media/snapshot.js',
   'js/media/tape.js',
   'js/media/zip.js',
