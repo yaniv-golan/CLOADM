@@ -3,7 +3,7 @@
 * pressed key reads 0). A key's code is row * 8 + column. SHIFT is column 7, row 6.
 
 * KEYIN: scan the keyboard once. A = the character of a key newly pressed (Z clear), or A = 0 (Z set).
-* Keeps B, X, U.
+* Keeps B, X, U. Leaves PIA 0 port B at 0, every column low, so a key held reads 0 in $FF00 straight after [BB 561].
 KEYIN   PSHS    B,X,U
         LDU     #ROLLTB
         LDA     #$FF
@@ -98,11 +98,11 @@ KI8     CMPA    #'A'
         TST     CASEFL          ; (0: lower case; 255, or anything else, upper case [BB bb6; OWN])
         BNE     KIOK
         ORA     #$20
-KIOK    LDB     #$FF
+KIOK    LDB     #0              ; every column left low, as the original leaves $FF02 [BB 561]
         STB     PIA0B
         TSTA
         PULS    B,X,U,PC
-KINONE  LDB     #$FF
+KINONE  LDB     #0
         STB     PIA0B
         CLRA
         PULS    B,X,U,PC
