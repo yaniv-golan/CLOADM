@@ -7,6 +7,10 @@
 // at A$'s length). The answers are the original's [BB bb14 using-star-dollar]. Each mutant of the scanner's rules must
 // change one answer. Then formats of 124 to 129 letters and a field, replayed whole against the original's record
 // [BB bb14 using-long-format]: a format character at 128 and beyond is read on into the format, not before it.
+// Last, a string field with no closing %, after 124 to 130 letters [OWN: the original's is not recorded]: the field
+// runs to the format's end, so "%" and five spaces are six places and "XYZWVU" fills them; the letters, the string and
+// "/" are on the screen, each line starting afresh. Mutants: the field scan reading with a signed index (from the
+// 128th character it reads before the format) and the scan reading one byte past the format's end.
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
 const fs = require('fs'), path = require('path');
@@ -59,6 +63,24 @@ for (const [what, from, to] of [
 ]) {
   const rom = buildBasic({ edit: (f, t) => { if (f !== 'using.inc') return t; if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`); return t.replace(from, to); } }).rom;
   check(`mutant "${what}": using-long-format no longer identical`, longSame(rom).same === 0);
+}
+
+// the unclosed string field: N letters, then the field "%" and five spaces, run to the format's end
+const OPEN = 'CLEAR 1000:FOR N=124 TO 130:F$=STRING$(N,"A")+"%     ":PRINT USING F$;"XYZWVU";:PRINT "/":NEXT';
+const openRows = (rom) => {
+  const t = runCase(rom, OPEN + '\n').transcript, k = t.lastIndexOf('NG F$;"XYZWVU";:PRINT "/":NEXT');
+  return t.slice(k + 1, t.lastIndexOf('OK'));
+};
+const rows = (text) => { const r = []; for (let i = 0; i < text.length; i += 32) r.push(text.slice(i, i + 32)); return r; };
+const openWant = [];
+for (let N = 124; N <= 130; N++) openWant.push(...rows('A'.repeat(N) + 'XYZWVU/'));
+check('a string field with no closing %, after 124 to 130 letters: it runs to the format\'s end, six places', JSON.stringify(openRows(buildBasic().rom)) === JSON.stringify(openWant));
+for (const [what, from, to] of [
+  ['the string field scan reads with a signed index', '        LDA     D,Y             ; unsigned', '        LDA     B,Y             ; unsigned'],
+  ['the string field scan reads one byte past the format', '        BHS     USS3            ; an unterminated', '        BHI     USS3            ; an unterminated'],
+]) {
+  const rom = buildBasic({ edit: (f, t) => { if (f !== 'using.inc') return t; if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`); return t.replace(from, to); } }).rom;
+  check(`mutant "${what}": the unclosed field's lines change`, JSON.stringify(openRows(rom)) !== JSON.stringify(openWant));
 }
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;
