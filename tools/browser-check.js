@@ -8019,7 +8019,17 @@ async function libraryChecks(browser, base, check) {
   const cas = Buffer.from([...Array(128).fill(0x55), ...block(0, nameBlock), ...Array(64).fill(0x55), ...block(1, [0x39, 1, 2, 3]), ...block(0xFF, [])]);
   const bin = Buffer.from([0x55, 2, 0x30, 0x00, 0x00, 0x04, 0x30, 0x00, 0xAA, 0x12, 0x34, 0x56, 0x78]);
   const dsk = fs.readFileSync(path.join(ROOT, 'tests/fixtures/disks/rsdos.dsk'));
-  const ccc = fake(8192, 5), d32 = fake(16384, 77);
+  // the Dragon 32's ROM is our scanning firmware (tests/typing-firmware.js): the type-in's keys are typed as the machine reads
+  // them, so the ROM must read the keyboard (a ROM of random bytes reads none, and the typing would wait for it)
+  const d32 = (() => {
+    const Emu = require('../tests/load')(), m0 = Emu.createMachine('dragon32'), enter = m0.keyPos.ENTER[1] * 8 + m0.keyPos.ENTER[0];
+    const asm = Emu.assemble(require('../tests/typing-firmware')('6809', enter, 'busy') + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+    if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+    const rom = Buffer.alloc(16384, 0xFF);
+    for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+    return rom;
+  })();
+  const ccc = fake(8192, 5);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-lib-'));
   const files = { 'HELLO.CAS': cas, 'HELLO.BIN': bin, 'UTILS.DSK': dsk, 'GAME.CCC': ccc, 'd32.rom': d32 };
   for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(tmp, n), b);
@@ -8150,7 +8160,7 @@ async function libraryChecks(browser, base, check) {
     check('library: ejected, the disk can be deleted (done when the Library is left, which ends its Undo)',
       await waitFor(page, async () => !(await window.emu.session.library.listMedia()).some((x) => x.name === 'disks/UTILS.DSK'), null, 3000));
 
-    // type-in: on the stub it asks for ROMs; with BASIC (the Dragon 32's synthetic ROM) the listing is typed key by key
+    // type-in: on the stub it asks for ROMs; with a ROM (the Dragon 32's: our scanning firmware) the listing is typed key by key
     await page.evaluate(() => { location.hash = '#library'; });
     await libShown(true);
     const listing = '10 CLS\n20 PRINT "HI"\n30 GOTO 20\n';

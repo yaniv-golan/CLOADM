@@ -897,7 +897,11 @@ is our scanning firmware (`tests/typing-firmware.js`, mode `grow`) as the BASIC 
 logs every new key press as its matrix position and after the n-th ENTER reads no key for n times about 170 ms (over 6 s by
 the end, past paced typing's timeout). The expected log is each character's key position from the machine's matrix. With
 the typist's old fixed timing the log misses keys from the first lines on (65 of 215 on the Dragon 64), as the Dragon lost
-"17" of "1710 RETURN"; that the real ROM now keeps every line is a manual check with the user's ROMs.
+"17" of "1710 RETURN"; that the real ROM now keeps every line is a manual check with the user's ROMs. The first key of a
+`--type` after earlier typing is checked on the same firmware with a strict scan (a key that goes down in the pass in which
+another comes up is ignored: our model of how "CLOAD" lost its C; that BASIC does so is not verified here). RUN after a BASIC
+tape's CLOAD is checked with the firmware running the cassette motor as a CLOAD of a gapped tape does (on, resting 30, 150 or
+400 frames mid-file, on to the end): RUN is typed once, after the end-of-file block, and not at all when the tape stops short.
 
 | What | Source | Checked by |
 |---|---|---|
