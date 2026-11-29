@@ -54,6 +54,8 @@
 // (sam/dac-sound.js).
 // --cass-sound (dragon64, dragon32, coco, ...): the sound mux with the cassette input selected while a tape plays
 // (BASIC's AUDIO ON), against MAME's -wavwrite (sam/cass-sound.js).
+// --env-levels (dgnalpha): the AY envelope's 16 levels against MAME's -wavwrite of alpha/env-levels.asm, pasted
+// beside tests/fixtures/ay8910/dgnalpha-envelope-levels.json (alpha/env-levels.js).
 // --board (dgnalpha): the Alpha's own hardware (alpha/board.asm: ROM paging, PIA2, AY-3-8912, modem).
 // --cart: a cartridge (cart/spec.js setups: banked ROM, Games Master, Orchestra-90, Multi-Pak)
 // with our firmware as its ROM, in lockstep; --audio then also compares MAME's -wavwrite recording with ours.
@@ -272,6 +274,12 @@ async function main() {
   if (args.includes('--cass-sound')) {
     if (profile.family === 'sam') return require('./sam/cass-sound.js').compare(profileId, { keep: args.includes('--keep') });
     console.error('--cass-sound: the cassette sound comparison is for the SAM machines (sam/cass-sound.js)');
+    process.exitCode = 2;
+    return undefined;
+  }
+  if (args.includes('--env-levels')) {
+    if (profile.family === 'alpha') return require('./alpha/env-levels.js').compare(profileId, { keep: args.includes('--keep') });
+    console.error('--env-levels: the AY envelope-level comparison is for dgnalpha (alpha/env-levels.js)');
     process.exitCode = 2;
     return undefined;
   }

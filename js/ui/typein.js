@@ -6,8 +6,9 @@
  * says so and offers to add them. (The design's "From a photo…" needs text recognition, which CLOADM doesn't
  * have; it is not built.)
  *
- * The keys go through the Typist (js/machines/typist.js): each key is held 3 frames and released 2, so the
- * speed is the machine's frame rate / 5 keys a second, as a careful typist.
+ * The keys go through the Typist (js/machines/typist.js): each key is held until the machine has read it (3 frames
+ * or more) and the next waits until it has seen that one go up (2 more), so the speed is about the machine's frame
+ * rate / 5 keys a second, as a careful typist, and slower while BASIC stores a line: nothing is typed it doesn't read.
  *
  * The screen beside it is drawn at a whole number of device pixels per line, as the main screen's integer
  * scaling does (fitPicture), the largest that fits the card: stretched by a fraction with nearest-neighbour

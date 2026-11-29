@@ -32,6 +32,7 @@
  *   - call this.processEvents(this.ioTime()) before any I/O access whose result depends on time
  */
 import { BusTaps } from './bustaps.js';
+import { optionDefaults, configMismatch } from './config.js';
 import { BeckerPort } from './becker.js';
 import { devices } from './bus.js';
 import { keyboards } from './keyboards.js';
@@ -207,6 +208,7 @@ class Machine {
     if (hard) this.ram.fill(0);
     this.clearKeys();
     this.typist.clear('machine-restarted');   // Claude's typing ends: the machine restarted under it (not a Stop)
+    this.typist.restarted();                   // typing waits for it to read the keyboard again
     // (an EXEC waiting for a load goes with the typist's queue, and its probe with it: Typist.clear)
     this.stubKeys = [];
     this.resetHardware(hard);
@@ -621,8 +623,8 @@ class Machine {
     if (!snap || snap.format !== SNAPSHOT_FORMAT) throw new Error('not a snapshot');
     if (!(snap.version >= SNAPSHOT_OLDEST && snap.version <= SNAPSHOT_VERSION)) throw new Error(`snapshot format version ${snap.version}; this version reads ${SNAPSHOT_OLDEST} to ${SNAPSHOT_VERSION}`);
     if (snap.machine !== this.id) throw new Error(`snapshot is for ${snap.machine}, not ${this.id}`);
-    const keys = new Set([...Object.keys(snap.config), ...Object.keys(this.config)]);
-    for (const k of keys) if (this.config[k] !== snap.config[k]) throw new Error(`snapshot needs ${k} = ${snap.config[k]} (this machine has ${this.config[k]})`);
+    const mismatch = configMismatch(optionDefaults(this.profile.options), snap.config, this.config);
+    if (mismatch) throw new Error(mismatch);
     const mine = this.romCrcs();
     for (const slot of new Set([...Object.keys(snap.roms), ...Object.keys(mine)])) {
       if (mine[slot] !== snap.roms[slot]) throw new Error(`snapshot was taken ${snap.roms[slot] == null ? 'without' : 'with a different'} ${slot} ROM`);
@@ -693,7 +695,11 @@ class Machine {
 //     raises SNAPSHOT_OLDEST instead. tests/link-freeze.test.js opens the committed golden links of every version.
 //   * the config is state too: Session.checkedSnapshot refuses a snapshot whose config has a key or value its model's
 //     options (js/machines/profiles.js) don't have, so removing an option or one of its values needs a converter for the
-//     snapshots that hold it.
+//     snapshots that hold it. ADDING an option is compatible: a file that lacks the key opens on the model's power-on
+//     default for it (js/machines/config.js configMismatch, used by Machine.checkSnapshot and Session.snapshotSwitch),
+//     which is what the restored machine would keep; a machine set to another value is still refused, since a file
+//     that says nothing about the key cannot have meant anything but the default. A NEW option's default must
+//     reproduce the behaviour before the option existed; otherwise it needs a converter.
 // Files from pre-release builds carry a different `format` identifier; js/media/snapshot.js refuses them by it.
 //   1: the first layout.
 //   2: the CoCo 3 adds `haltDefer`, an instruction HALT suspended (js/machines/halt-replay.js haltSuspend, with its bus
@@ -708,8 +714,13 @@ class Machine {
 //   4: the CoCo 3's GIME adds `vsc`, the vertical fine scroll ($FF9C) latched at the start of the field
 //      (js/chips/gime.js vscLine). A version 1 to 3 file has none and restores with 0, as no field scrolled before
 //      this build; the next field latches $FF9C.
+//   5: a tape's `layout` is 3: the signal js/media/tape.js plays also has a leader made up in front of every block of a
+//      gapped file (js/media/cassette.js tapeGaps), so its position counts those entries too. A layout 2 tape (versions
+//      3 and 4) is converted: the same entry of the same byte of the image, counted back from the byte's own bits
+//      (Tape.fromState); the tape then plays the new layout, so the later blocks of a gapped file in a version 4
+//      snapshot's tape get their made-up leaders from there on. A layout 2 tape in a file of version 5 or later is refused.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 5;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB
