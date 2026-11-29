@@ -398,9 +398,9 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
         BLO     FORDEC
         JMP     FO3
 
-* Contiguous space from PAINT (one byte) and DRAW (19). A routine can
+* Space remaining after the packed-byte fill and the DRAW reduction. A routine can
 * replace this reservation without moving the published cassette jump operands.
-GFXROOM RMB     20
+GFXROOM RMB     15
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"

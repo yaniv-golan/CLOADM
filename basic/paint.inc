@@ -3,7 +3,7 @@
 * one seed at the left end of each open stretch above, then below, so the
 * LIFO order and the three bytes per pending seed (including the sentinel)
 * preserve the CHKSTK threshold. A byte of uniform border or fill colour
-* cannot contain another seed. PNBYTE is its last native column modulo 8 or 4.
+* cannot contain another seed. Uniform zero bytes also need only one test. PNBYTE is its last native column modulo 8 or 4.
 PL      EQU     TMPPTR
 PR      EQU     TMPPTR+1
 PYMAX   EQU     TMPCNT
@@ -30,27 +30,21 @@ PAINT   JSR     GXYRP
 PNW     STA     <PNBYTE
         LDA     #255            ; sentinel row; DP supplies the third stack byte
         PSHS    A,B,DP
+        LDD     #$BFFF
+        STD     <PYMAX          ; halve these inclusive native limits along with the seed
         LDA     <GXY+3
         LDB     <GXY+1
-        PSHS    D               ; native seed below the native limits
-        LDD     #$BFFF
         PSHS    D
         LDA     2,X
         LSRA
         BCC     PN1
+        LSR     <PXMAX
         LSR     1,S
-        LSR     3,S
 PN1     LSRA
         BCC     PN2
+        LSR     <PYMAX
         LSR     ,S
-        LSR     2,S
 PN2     PULS    D
-        STD     <PYMAX
-        PULS    D
-        BRA     PNSEED
-PNPOP   PULS    A,B,DP
-        CMPA    #255
-        BEQ     PNDONE
 PNSEED  BSR     PTEST
         BEQ     PNPOP
 PNLEFT  TSTB
@@ -60,13 +54,25 @@ PNLEFT  TSTB
         BNE     PNLEFT
         INCB
 PNRUN   STB     <PL
-PNPIX   BSR     PMARK
+PNPIX   PSHS    D
+        BSR     PNTEST
         BEQ     PNEND
+        TSTA                    ; the high bit is set only for the first pixel
+        BPL     PNONE
+        TST     ,X              ; every pixel of an all-zero byte is open here
+        BNE     PNONE
+        LDA     #$FF
+        LDB     <PNBYTE
+        ORB     1,S
+        STB     1,S
+PNONE   JSR     PLOTM
+        PULS    D
         CMPB    <PXMAX
         BEQ     PNFULL
         INCB
         BRA     PNPIX
-PNEND   DECB
+PNEND   PULS    D
+        DECB
 PNFULL  STB     <PR
         TSTA
         BEQ     PNDOWN
@@ -77,16 +83,12 @@ PNDOWN  CMPA    <PYMAX
         BEQ     PNPOP
         INCA
         BSR     PROW
-        BRA     PNPOP
-PNDONE  RTS
+PNPOP   PULS    A,B,DP
+        CMPA    #255
+        BNE     PNSEED
+        RTS
 
-* PTEST leaves Z set on border or paint, PMARK also paints an open pixel.
-PMARK   PSHS    D
-        BSR     PNTEST
-        BEQ     PNREST
-        JSR     PLOTM
-        ANDCC   #$FB
-PNREST  PULS    D,PC
+* PTEST leaves Z set for fill or border. PNTEST also returns the pixel mask.
 PTEST   PSHS    D
         BSR     PNTEST
         PULS    D,PC
@@ -109,14 +111,15 @@ PROW    PULS    Y
 PNNEXT  BSR     PTEST
         BEQ     PNCLOSE
         TST     <PFLAG
-        BNE     PNADV
+        BNE     PNBULK
         COM     <PFLAG
         JSR     CHKSTK
         PSHS    A,B,DP
-        BRA     PNADV
+        BRA     PNBULK
 PNCLOSE CLR     <PFLAG
-        PSHS    A
-        LDA     ,X              ; a uniformly blocked byte cannot start a seed
+PNBULK  PSHS    A
+        LDA     ,X              ; every pixel here has the same open/closed state
+        BEQ     PNSKIP
         CMPA    <GCOLB
         BEQ     PNSKIP
         CMPA    <PBORD
