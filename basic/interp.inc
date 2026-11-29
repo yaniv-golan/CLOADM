@@ -37,10 +37,9 @@ NEWSTT  LDX     <TXTPTR
         CMPA    #':'
         BEQ     NEWST1
         CMPA    #T_ELSE         ; the end of a THEN part: the rest of the line is skipped
-        BNE     NEWSN
+        BNE     EXSN            ; something after a complete statement (the ?SN shared)
         JSR     REM
         BRA     NEWSTT
-NEWSN   JMP     <ZSNERR           ; something after a complete statement
 NEWEOL  JSR     DIRCHK
         BEQ     DIREND          ; the end of a direct line
         LDD     1,X             ; the next line's link: 0 is the end of the program
@@ -155,7 +154,7 @@ LG1     BCC     LG2
         PSHS    A
         LDD     <BINVAL
         CMPD    #6399           ; another digit would reach 64000 or more
-        BHI     LGERR
+        BHI     SYNERR
         ASLB                    ; x 10
         ROLA
         ASLB
@@ -170,7 +169,6 @@ LG1     BCC     LG2
         BRA     LG1
 LG2     LDD     <BINVAL
         RTS
-LGERR   JMP     <ZSNERR
 
 * ---------------- END, STOP, CONT, REM, TRON, TROFF ----------------
 * CONTMD: 0 = CONT goes on after the statement at OLDTXT (STOP, END); 1 = OLDTXT is just before a statement

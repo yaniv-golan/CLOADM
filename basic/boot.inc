@@ -32,6 +32,8 @@ COLD2   LDA     #$7E            ; a JMP to each address of the list
         STD     ,U++
         CMPX    #ZINITE
         BNE     COLD2
+        LDD     #EXRTS          ; EXEC's default: an RTS of ours, so a bare EXEC returns [OWN; the original's is its own, BB 532]
+        STD     <EXECAD
         LDD     #STRTOP
         STD     <MEMTOP
         LDD     #STRTOP-STRDEF

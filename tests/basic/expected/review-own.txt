@@ -1,4 +1,4 @@
-# [OWN] VARPTR of a variable that does not exist is ?FC ERROR; EXEC with no address ever given is ?FC ERROR
+# [OWN] VARPTR of a variable that does not exist is ?FC ERROR; [BB 532] EXEC with no address ever given returns (a cold start's default, an RTS)
 OK
 10 DIM A(3):A(1)=7
 20 A(0)=VARPTR(Z)
@@ -9,5 +9,4 @@ PRINT A(1)
  7
 OK
 EXEC
-?FC ERROR
 OK

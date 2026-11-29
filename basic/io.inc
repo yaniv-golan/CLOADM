@@ -205,13 +205,14 @@ LINE    CMPA    #T_INPUT
         LBNE    GLINE
         JSR     <ZCHRGET
         JMP     LNINP
-* EXEC [address]: call machine code (it returns with RTS); without an address, the last one given [UM] (misc.inc's;
+* EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
+* EXRTS's RTS (boot.inc) [UM] (misc.inc's;
 * here, above the published call table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
 EXEC    BEQ     EXC1
         JSR     EVADR
         STD     <EXECAD
 EXC1    LDX     <EXECAD
-        LBEQ    FCERR           ; no address ever given
+        LBEQ    FCERR           ; 0 POKEd into $9D-$9E: not run [OWN]
         JSR     ,X
         JMP     <ZCHRGOT
 * the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call

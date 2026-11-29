@@ -440,7 +440,7 @@ RNR1    LDA     ,X
         PSHS    A
         LDD     <BINVAL         ; x 10 + the digit; 64000 and more: ?SN ERROR, as a line number typed [BB bb15
         CMPD    #6399           ; renum-wrap: GOTO 65541, 65536, 65535 and 99999]
-        LBHI    LGERR
+        LBHI    SYNERR
         LSLB
         ROLA
         LSLB

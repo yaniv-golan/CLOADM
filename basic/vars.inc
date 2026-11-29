@@ -295,10 +295,9 @@ DIM     INC     <DIMFLG
         JSR     PTRGET
         CLR     <DIMFLG
         JSR     <ZCHKCOM
-        BNE     DIM1
+        BNE     EVRTS           ; (expr.inc's RTS, shared)
         JSR     <ZCHRGET
         BRA     DIM
-DIM1    RTS
 
 * LET name = expression
 LET     JSR     PTRNEW
