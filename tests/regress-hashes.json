@@ -378,19 +378,19 @@
     "halted": true
   },
   "sound coco cart gmc": {
-    "hash": "770ec276",
+    "hash": "32ea7d07",
     "frames": 360,
-    "events": 31568
+    "events": 31570
   },
   "sound coco cart orch90": {
-    "hash": "cc64f70f",
+    "hash": "102e4ada",
     "frames": 240,
-    "events": 1785
+    "events": 1787
   },
   "sound coco cart multi": {
-    "hash": "443421c0",
+    "hash": "42cb1a55",
     "frames": 120,
-    "events": 612
+    "events": 614
   },
   "trace coco3 cart banked": {
     "hash": "ff1ea29c",
@@ -418,19 +418,19 @@
     "halted": true
   },
   "sound coco3 cart gmc": {
-    "hash": "11ec0433",
+    "hash": "2966ef27",
     "frames": 360,
-    "events": 31570
+    "events": 31572
   },
   "sound coco3 cart orch90": {
-    "hash": "2909bd31",
+    "hash": "77636bb5",
     "frames": 240,
-    "events": 1785
+    "events": 1787
   },
   "sound coco3 cart multi": {
-    "hash": "551e17f4",
+    "hash": "4100baa0",
     "frames": 120,
-    "events": 612
+    "events": 614
   },
   "trace dragon64 cart gmc": {
     "hash": "953a7f8f",
@@ -448,19 +448,19 @@
     "halted": true
   },
   "sound dragon64 cart gmc": {
-    "hash": "a8a6a656",
+    "hash": "5f1acf0b",
     "frames": 360,
-    "events": 32142
+    "events": 32144
   },
   "sound dragon64 cart orch90": {
-    "hash": "9de4143f",
+    "hash": "c7580452",
     "frames": 240,
-    "events": 1785
+    "events": 1787
   },
   "sound dragon64 cart multi": {
-    "hash": "0e20c69c",
+    "hash": "004bc3c5",
     "frames": 120,
-    "events": 612
+    "events": 614
   },
   "trace dragon32 cart multi": {
     "hash": "44f9ea1a",

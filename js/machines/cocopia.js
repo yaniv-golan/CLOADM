@@ -159,4 +159,12 @@ function updateSound(m) {
   m.setSoundLevel(lvl);
 }
 
-export { wireCocoPias, dacLevelFor, deriveDacLevel };
+// the C2 latch a version 1 to 6 file's build answered from the control byte (js/chips/mc6821.js's c2() before this
+// build): bit 5 set is an output, set/reset (bit 4) takes bit 3, strobe idles high, and a bit 5 of 0 read as low. That
+// build kept no latch, so this is exactly the level its machine saw, and it is what the restored one now holds.
+function deriveC2(side, d) {
+  if (!(d.cr & 0x20)) return false;
+  if (d.cr & 0x10) return !!(d.cr & 0x08);
+  return true;
+}
+export { wireCocoPias, dacLevelFor, deriveDacLevel, deriveC2 };

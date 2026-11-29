@@ -28,7 +28,7 @@ import { MC6847 } from '../chips/mc6847.js';
 import { SAM6883 } from '../chips/sam6883.js';
 import { cpus } from '../cpu/cpus.js';
 import { Acia6551, InterruptHub } from './bus.js';
-import { wireCocoPias, deriveDacLevel } from './cocopia.js';
+import { wireCocoPias, deriveDacLevel, deriveC2 } from './cocopia.js';
 import { SerialPort } from './rs232.js';
 import { Machine } from './machine.js';
 import { TextConsole, banner, stubRom, basicCursor } from './stub.js';
@@ -725,7 +725,7 @@ class SamMachine extends Machine {
   }
   loadState(s) {
     super.loadState(s);
-    this.sam.loadState(s.sam); this.pia0.loadState(s.pia0); this.pia1.loadState(s.pia1);
+    this.sam.loadState(s.sam); this.pia0.loadState(s.pia0, deriveC2); this.pia1.loadState(s.pia1, deriveC2);
     // a version 1 to 5 file has no dacLevel: derive the held level from the PIAs just loaded (machine.js's note, "6:")
     if (this._deriveDacLevel) { this.dacLevel = deriveDacLevel(this); this._deriveDacLevel = false; }
     if (this.profile.lineage === 'dragon') this.strobeHigh = (this.pia1.a.outValue() & 0x02) !== 0;   // the printer's strobe, as the PIA left it

@@ -151,6 +151,24 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A cartridge's sound keeps playing after a program turns it off by clearing the PIA's control register.** The
+  PIA's C2 lines are an output latch, not a value read back out of the control byte (MAME 0.264's 6821pia.cpp:
+  `control_b_w` loads the latch on every write, bit 3 in set/reset mode and 1 in strobe mode, whatever bit 5 says).
+  The emulator recomputed the line from the control byte instead, so a program that wrote a control byte with bit 5
+  clear (`CLR $FF23`, a common "sound off") was read as "the line is low" for as long as the byte stayed clear,
+  while the machine that byte really sets - CB2 high, sound on - kept playing. The latch is now kept for all four
+  lines (both PIAs), a port B write or read moves it as MAME's `port_b_w`/`port_b_r` do, and CA2's control write
+  loads it only while CA2 is an output, as `control_a_w` does. The four lines drive SNDEN and the sound mux's two
+  select lines on every Dragon and CoCo, and the cassette motor on PIA1 CA2. Existing sound/mux regression hashes
+  for the cartridges moved (nine, all `cart ...` sound runs, listed in the commit). (`js/chips/mc6821.js`,
+  `js/machines/cocopia.js`; the comparison `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js
+  <dragon64|coco|coco3> --cb2-crb` against MAME 0.264: all 35 windows on all three models)
+
+- **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
+  file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
+  level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are
+  re-recorded.
+
 - **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
   dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
   was typed with each key held for a fixed time, and the line after a long one was typed while BASIC was still storing
