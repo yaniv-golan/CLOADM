@@ -24,15 +24,16 @@
 //  * the MCP load tool with a .bas from its media root (child process, cloadm --mcp);
 //  * cloadm --type (paced typing, as Claude's type_text) on the same firmware, with a shorter listing (its keys are paced
 //    with a timeout, which it reports): every key arrives;
-//  * the start of a --type: right after boot, after another --type, after a --load's typing, after {BREAK}, on firmware
-//    whose scan ignores a key pressed in the same pass as another comes up: the first key is not lost (it waits until the
-//    machine has seen the key before it go up, whichever typing pressed that one);
+//  * the first key after power-on (--type as the first step, or at frame 1 to 60, typing queued at a reset), on firmware whose
+//    start-up takes the keys held then as already down, as the real Dragon 64 BASIC was seen to: not lost;
+//  * the start of a --type after earlier typing that ended with the same key (ENTER, a letter, {BREAK}): a press of its own;
 //  * RUN after a BASIC tape's CLOAD (Session.loadMedia): typed once the tape reaches its end-of-file block, never while the
 //    motor rests mid-file (BASIC storing lines), whatever the pause; not typed when the tape stops short.
 // Mutants (each turns this red): Typist.type()'s keys back on the fixed timing; the key let go as soon as it was held
 // PACE.holdFrames, read or not; the next key pressed without waiting for the machine to see the one before go up; that
 // wait forgotten when the next key is queued after the one before is over; a paced job's first key not waiting for it;
-// RUN after CLOAD back on "the motor off for a second".
+// {BREAK} back on a fixed 3 frames; the first key pressed before the machine reads the keyboard after power-on; RUN after
+// CLOAD back on "the motor off for a second".
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync, spawn } = require('child_process');
 const Emu = require('./load')();
@@ -108,6 +109,23 @@ for (const id of ['dragon64', 'coco3', 'mc10']) {
   }
 }
 {
+  // a machine that debounces (a key counts only when two reads of its column in a row agree): a key is held until its column has
+  // been read PACE.holdScans times, and one read once before the machine went busy is held on (READ_HOLD_FRAMES) for the next read
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  s.switchMachine('dragon64');
+  const m = s.shownMachine, { six, enter, base, logAt, keysFor } = info('dragon64');
+  const asm = Emu.assemble(firmware(six, enter, 'busy', { debounce: true }), six), rom = new Uint8Array(0x4000).fill(0xFF);
+  rom.set(asm.segments[0].data, 0);
+  m.setRoms({ basic: rom }); m.reset(true); m.cpu.jump(asm.exec);
+  s.runFrames(6);
+  const text = listing(12);
+  s.typeText(text);
+  for (let i = 0; i < 20000 && m.typist.busy; i += 10) s.runFrames(10);
+  s.runFrames(60);
+  const got = Array.from({ length: m.ram[base] }, (_, i) => m.ram[logAt + i]), want = keysFor(text.replace(/\n/g, '\r'));
+  check('dragon64: typing into firmware that debounces each key over two reads: every key, in order', same(got, want), firstDiff(got, want));
+}
+{
   // a postcard's lines, skipped to the end, go in at once through Session.queueText
   const t = session('dragon64'), text = listing(20);
   t.s.queueText(text, t.m);
@@ -175,11 +193,13 @@ const parse = (out) => { try { return JSON.parse(out); } catch (e) { return { un
   check('cloadm --type a 12-line listing (paced as type_text): every key, in order', r.status === 0 && same(p.log.slice(0, p.count), want), `exit ${r.status} ${j.error ? j.error.message : ''} ${firstDiff(p.log.slice(0, p.count || 0), want)}`);
 }
 
-// ---- the start of a --type: the key typed before it (the last of an earlier --type, often ENTER) must have been seen to go up ----
-// The firmware's strict scan ignores a key that goes down in the same pass as another comes up, so a first key pressed before the
-// machine has seen the ENTER before it go up is lost ("CLOAD" went in as "LOAD"). Right after boot nothing was typed before.
-function strictRoms() {
-  const asm = Emu.assemble(firmware('6809', D.keysFor('\r')[0], 'busy', { strict: true }) + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+// ---- the first key typed after power-on: not pressed until the machine reads the keyboard ----
+// Maintainers' runs with the real Dragon 64 ROMs: `--frames N --type 'CLOAD "SPACEDEF"'` went in as LOAD for N = 1 to 60 and as CLOAD
+// from 80, and XYZ typed at frame 1 as YZ: BASIC's start-up looks at the matrix once and takes a key held then as one already down.
+// The firmware's 'baseline' start-up does that (about 40 frames reading nothing, then one read of every column as the keys already
+// down); the typist waits until the machine has read the keyboard in START_READ_FRAMES frames since power-on.
+function romDirFor(busy, opts) {
+  const asm = Emu.assemble(firmware('6809', D.keysFor('\r')[0], busy, opts) + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
   if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
   const rom = new Uint8Array(0x4000).fill(0xFF);
   for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
@@ -187,77 +207,107 @@ function strictRoms() {
   fs.writeFileSync(path.join(dir, 'd64_1.rom'), rom); fs.writeFileSync(path.join(dir, 'd64_2.rom'), rom);
   return dir;
 }
+const cliLog = (dir, steps) => {
+  const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--roms', dir, ...steps, '--frames', '60', '--peek', '0x300:1', '--peek', '0x340:64'], { encoding: 'utf8' });
+  const j = parse(r.stdout), p = peekLog(j, 64);
+  return { code: r.status, j, log: p.log.slice(0, p.count || 0) };
+};
 {
-  const strict = strictRoms();
-  const cli = (steps) => {
-    const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--roms', strict, ...steps, '--frames', '60', '--peek', '0x300:1', '--peek', '0x340:64'], { encoding: 'utf8' });
-    const j = parse(r.stdout), p = peekLog(j, 64);
-    return { code: r.status, j, log: p.log.slice(0, p.count || 0) };
-  };
-  {
-    const r = cli(['--type', 'CLOAD\n']), want = D.keysFor('CLOAD\r');
-    check('--type right after boot (the first step): its first key is not lost', r.code === 0 && same(r.log, want), `exit ${r.code} ${firstDiff(r.log, want)}`);
+  const startup = romDirFor('busy', { baseline: true });
+  for (const [steps, text] of [[[], 'CLOAD\n'], [['--frames', '1'], 'CLOAD\n'], [['--frames', '30'], 'CLOAD\n'], [['--frames', '60'], 'CLOAD\n'], [['--frames', '1'], 'XYZ']]) {
+    const r = cliLog(startup, [...steps, '--type', text]), want = D.keysFor(text.replace(/\n/g, '\r'));
+    check(`--type ${JSON.stringify(text)} ${steps.length ? `at frame ${steps[1]}` : 'as the first step'} after power-on, on a start-up that takes the keys held as already down: the first key is not lost`,
+      r.code === 0 && same(r.log, want), `exit ${r.code} ${r.j.error ? r.j.error.message : ''} ${firstDiff(r.log, want)} ${r.log.join()}`);
   }
-  for (const [what, steps, text] of [
-    ['after another --type that ended with ENTER', ['--type', 'PRINT\n', '--type', 'CLOAD\n'], 'PRINT\rCLOAD\r'],
-    ['after a --load of a listing (its last key ENTER)', ['--frames', '10', '--load', 'LISTING', '--type', 'CLOAD\n'], 'NEW\r10 A\rRUN\rCLOAD\r'],
-    ['after a BREAK pressed with {BREAK}', ['--frames', '10', '--type', 'PRINT{BREAK}CLOAD\n'], null],
+  {
+    // a reset restarts it: Session.load of a .bas right after a restart waits the same way (loadMedia boots first, so this is the
+    // Session's own path, not the command line's)
+    const s = new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: false });
+    s.switchMachine('dragon64', undefined, { menu: false });
+    const m = s.shownMachine, rom = fs.readFileSync(path.join(startup, 'd64_1.rom'));
+    m.setRoms({ basic: new Uint8Array(rom) }); m.reset(true);
+    s.typeText('XYZ\n');
+    for (let i = 0; i < 600 && m.typist.busy; i++) m.runFrame();
+    s.runFrames(60);
+    const got = Array.from({ length: m.ram[0x300] }, (_, i) => m.ram[0x340 + i]), want = D.keysFor('XYZ\r');
+    check('typing queued at a reset, on that start-up: the first key is not lost', same(got, want), `${firstDiff(got, want)} ${got.join()}`);
+  }
+}
+
+// ---- the start of a --type after earlier typing: the key typed before it must have been seen to go up ----
+// A typing job ends once its last key is let go, without waiting for the machine to see it go up. The next --type pressing the same
+// key at once (ENTER after ENTER, B after B) is then one press to the machine, and the second is lost: the next typing waits for that.
+{
+  const busy = romDirFor('busy');
+  const BREAK = (() => { const m = Emu.createMachine('dragon64'); return m.keyPos.BREAK[1] * 8 + m.keyPos.BREAK[0]; })();
+  for (const [what, steps, want] of [
+    ['ENTER after a --type that ended with ENTER', ['--frames', '10', '--type', 'PRINT\n', '--type', '\n'], D.keysFor('PRINT\r\r')],
+    ['B after a --type that ended with B', ['--frames', '10', '--type', 'AB', '--type', 'BC\n'], D.keysFor('ABBC\r')],
+    ['RUN after a --load (its last key ENTER), ENTER first', ['--frames', '10', '--load', 'LISTING', '--type', '\n'], D.keysFor('NEW\r10 A\rRUN\r\r')],
+    ['{BREAK} after {BREAK}', ['--frames', '10', '--type', 'P{BREAK}', '--type', '{BREAK}Q\n'], [...D.keysFor('P'), BREAK, BREAK, ...D.keysFor('Q\r')]],
   ]) {
     const dir = tmpdir(), file = path.join(dir, 'listing.bas');
     fs.writeFileSync(file, '10 A\n');
-    const r = cli(steps.map((x) => (x === 'LISTING' ? file : x)));
-    // ({BREAK} is a key of its own between the two runs of text)
-    const want = text ? D.keysFor(text) : [...D.keysFor('PRINT'), (() => { const m = Emu.createMachine('dragon64'); return m.keyPos.BREAK[1] * 8 + m.keyPos.BREAK[0]; })(), ...D.keysFor('CLOAD\r')];
-    check(`the start of a --type ${what}: its first key is not lost`, r.code === 0 && same(r.log, want), `exit ${r.code} ${r.j.error ? r.j.error.message : ''} ${firstDiff(r.log, want)} ${r.log.join()}`);
+    const r = cliLog(busy, steps.map((x) => (x === 'LISTING' ? file : x)));
+    check(`the start of a --type: ${what} is a press of its own`, r.code === 0 && same(r.log, want), `exit ${r.code} ${r.j.error ? r.j.error.message : ''} ${firstDiff(r.log, want)} ${r.log.join()}`);
   }
 }
 
 // ---- RUN after a BASIC tape's CLOAD: typed once the tape has played to its end-of-file block, never in a pause mid-load ----
-// The firmware ('tape') reads CLOAD's keys, then runs the motor as BASIC loading a tape with gaps does: on, off for `off` frames
+// The firmware ('tape') reads CLOAD's keys, then runs the tape as BASIC loading a tape with gaps does: on, stopped for `off` frames
 // (storing lines), on again to the end. RUN used to follow "motor off for a second", so a pause longer than that got RUN typed
-// mid-load (and lost while BASIC was busy) on some listings and not others.
+// mid-load (and lost while BASIC was busy) on some listings and not others. On a Dragon (a padded tape: silence and leaders the
+// deck adds), a CoCo (its two ROM sockets) and the MC-10 (no motor relay: its deck runs while the cassette input is polled, and its
+// tapes play unpadded), as Tape.bytePosition and the file's end are counted differently on each.
 {
   const listingText = '10 PRINT "HELLO"\r20 GOTO 10\r';
-  const cas = Emu.buildCas([{ name: 'PROG', type: 'basic', ascii: true, data: new TextEncoder().encode(listingText) }], { family: 'dragon' });
-  const tapeSession = (tape) => {
+  const tapeSession = (id, tape) => {
     const s = new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: false });
-    s.switchMachine('dragon64', undefined, { menu: false });
-    const m = s.shownMachine;
-    const asm = Emu.assemble(firmware('6809', D.keysFor('\r')[0], 'tape', { tape }) + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+    s.switchMachine(id, undefined, { menu: false });
+    const m = s.shownMachine, { six, enter, base, logAt, keysFor } = info(id);
+    const org = six === '6809' ? 0x8000 : 0xE000, vector = six === '6809' ? 'BFFE' : 'FFFE';
+    const asm = Emu.assemble(firmware(six, enter, 'tape', { tape }) + '\n        ORG     $' + vector + '\n        FDB     START\n', six);
     if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
-    const rom = new Uint8Array(0x4000).fill(0xFF);
-    for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
-    m.setRoms({ basic: rom }); m.reset(true);
+    const rom = new Uint8Array(six === '6809' ? 0x4000 : 0x2000).fill(0xFF);
+    for (const seg of asm.segments) rom.set(seg.data, seg.addr - org);
+    m.setRoms(id === 'coco' ? { extbas: rom.slice(0, 0x2000), bas: rom.slice(0x2000) } : { basic: rom });
+    m.reset(true);
     s.runFrames(10);
+    const family = id === 'mc10' ? 'mc10' : id === 'coco' ? 'coco' : 'dragon';
+    const cas = Emu.buildCas([{ name: 'PROG', type: 'basic', ascii: true, data: new TextEncoder().encode(listingText) }], { family });
     const msg = s.load('prog.cas', cas, { remember: false });
-    const log = () => Array.from({ length: m.ram[0x300] }, (_, i) => m.ram[0x340 + i]);
-    return { s, m, msg, log };
+    const log = () => Array.from({ length: m.ram[base] }, (_, i) => m.ram[logAt + i]);
+    return { s, m, msg, log, keysFor };
   };
-  const R = D.keysFor('R')[0], rPos = Emu.createMachine('dragon64').keyPos.R;
-  for (const off of [30, 150, 400]) {
-    const t = tapeSession({ on1: 150, off, on2: 400 });
-    let early = false, motorRan = false, paused = false;
-    for (let i = 0; i < 3000 && (t.m.typist.busy || i < 100); i++) {
-      t.m.runFrame();
-      if (t.m.deck.motor) motorRan = true;
-      // while the motor rests mid-file, RUN is neither pressed nor queued as keys
-      if (motorRan && !t.m.deck.motor && !t.m.deck.tape.atEnd()) {
-        paused = true;
-        if ((t.m.keyCols[rPos[1]] & (1 << rPos[0])) || t.m.typist.queue.some((x) => typeof x === 'string')) early = true;
+  // frames the tape runs before the pause: into the data block, short of the end-of-file block
+  const ON1 = { dragon64: 150, coco: 150, mc10: 60 };
+  for (const id of ['dragon64', 'coco', 'mc10']) {
+    const rPos = Emu.createMachine(id).keyPos.R;
+    for (const off of id === 'dragon64' ? [30, 150, 400] : [150]) {
+      const t = tapeSession(id, { on1: ON1[id], off, on2: 400 });
+      let early = false, motorRan = false, paused = false, at = -1;
+      for (let i = 0; i < 3000 && (t.m.typist.busy || i < 100); i++) {
+        t.m.runFrame();
+        if (t.m.deck.motor) motorRan = true;
+        // while the tape rests mid-file, RUN is neither pressed nor queued as keys
+        if (motorRan && !t.m.deck.motor && !t.m.deck.tape.atEnd()) {
+          paused = true; at = t.m.deck.tape.bytePosition();
+          if ((t.m.keyCols[rPos[1]] & (1 << rPos[0])) || t.m.typist.queue.some((x) => typeof x === 'string')) early = true;
+        }
       }
+      t.s.runFrames(60);
+      const want = t.keysFor('CLOAD\rRUN\r'), R = t.keysFor('R')[0];
+      check(`${id}: CLOAD of a tape that rests ${off} frames mid-file (at byte ${at}): RUN typed once, after the end-of-file block, never in the pause`,
+        /through BASIC \(CLOAD\)/.test(t.msg) && paused && !early && same(t.log(), want) && t.log().filter((c) => c === R).length === 1, `${t.msg} paused ${paused} early ${early} ${firstDiff(t.log(), want)}`);
     }
-    t.s.runFrames(60);
-    const want = D.keysFor('CLOAD\rRUN\r');
-    check(`CLOAD of a tape whose motor rests ${off} frames mid-file: RUN typed once, after the end-of-file block, never in the pause`,
-      /through BASIC \(CLOAD\)/.test(t.msg) && paused && !early && same(t.log(), want) && t.log().filter((c) => c === R).length === 1, `${t.msg} paused ${paused} early ${early} ${firstDiff(t.log(), want)}`);
-  }
-  {
-    // the tape stops short of its end (BASIC stopped with an error): no RUN, and the decision is dropped in time
-    const t = tapeSession({ on1: 150, off: 40, on2: 20 });
-    let n = 0;
-    while (t.m.typist.busy && n < 6000) { t.m.runFrame(); n++; }
-    t.s.runFrames(60);
-    check('CLOAD of a tape that stops before its end-of-file block: no RUN is typed, and the typing ends', !t.m.typist.busy && same(t.log(), D.keysFor('CLOAD\r')), `busy ${t.m.typist.busy} ${t.log().join()}`);
+    {
+      // the tape stops short of its end (BASIC stopped with an error): no RUN, and the decision is dropped in time
+      const t = tapeSession(id, { on1: ON1[id], off: 40, on2: 20 });
+      let n = 0;
+      while (t.m.typist.busy && n < 6000) { t.m.runFrame(); n++; }
+      t.s.runFrames(60);
+      check(`${id}: CLOAD of a tape that stops before its end-of-file block: no RUN is typed, and the typing ends`, !t.m.typist.busy && same(t.log(), t.keysFor('CLOAD\r')), `busy ${t.m.typist.busy} ${t.log().join()}`);
+    }
   }
 }
 

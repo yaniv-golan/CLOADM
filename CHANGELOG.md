@@ -159,16 +159,18 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   however long BASIC takes. Claude's typing and `--type` already waited this way. (`js/machines/typist.js`;
   `tests/typed-listing.test.js`, with our own firmware that stays busy longer after every Enter)
 
-- **The first key of a `--type` is no longer lost.** Typing started right after earlier typing (another `--type`, a
-  listing's last Enter, a `{BREAK}`) pressed its first key before the machine had seen the key before it go up, and BASIC
-  could drop it: `CLOAD "SPACEDEF"` went in as `LOAD "SPACEDEF"`. Every typed key now waits for that, and `{BREAK}` is held
-  until the machine reads it, as a typed character is. (`js/machines/typist.js`; `tests/typed-listing.test.js`)
+- **The first key typed just after the machine is switched on is no longer lost.** Typing that started in the first second
+  or so after power-on or a reset (`--type` as the first step, or within ~60 frames) pressed its first key while BASIC was
+  still starting, and BASIC took it as a key already held: `CLOAD "SPACEDEF"` went in as `LOAD "SPACEDEF"`, `XYZ` as `YZ`.
+  Typing now waits until the machine reads the keyboard. A `--type` that starts with the key the one before ended with
+  (Enter after Enter, a `{BREAK}` after a `{BREAK}`) now types it as a press of its own, and `{BREAK}` is held until the
+  machine reads it. (`js/machines/typist.js`; `tests/typed-listing.test.js`)
 
 - **A BASIC tape loaded through `CLOAD` now gets its `RUN` every time, and only once the load is over.** `RUN` followed
   the cassette motor staying off for a second, so a listing saved as text, whose load stops the motor between blocks
   while BASIC stores the lines, got `RUN` typed in the middle of the load: lost on some listings, not on others. `RUN` is
-  now typed once the tape has played to the program's end-of-file block and BASIC is back at its prompt, and not at all
-  if the tape stops before the end. (`js/session.js`; `tests/typed-listing.test.js`)
+  now typed once the tape has played to the program's end-of-file block and has stopped, as BASIC reads the keyboard
+  again, and not at all if the tape stops before the end. (`js/session.js`; `tests/typed-listing.test.js`)
 
 - **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
   previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and

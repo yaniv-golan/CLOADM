@@ -3,11 +3,15 @@
 // $4300), and is busy where a line editor or a scroll is busy, reading no keys: after each ENTER, and every fourth pass over the keyboard.
 // busy: 'busy' = ten frames without reading the keyboard after ENTER; 'hang' = never read it again after ENTER; 'grow' = busy
 // longer after every ENTER, ten frames more each time (the n-th ENTER: about n*170 ms on a Dragon), as BASIC is storing each line of a
-// listing typed into a program that keeps growing (the count of ENTERs is at $0337, the MC-10's at $4337); 'tape' (6809, a Dragon or
-// CoCo's PIA1) = after the first ENTER, the cassette motor runs as BASIC's CLOAD of a tape with gaps runs it: on for opts.tape.on1
-// frames, off for opts.tape.off (BASIC storing what it read), on again for opts.tape.on2, then off; after later ENTERs, 'busy'.
-// opts.strict (6809): a scan that sees a key come up ignores a key that went down in the same pass over the keyboard (a key
-// pressed before the machine has seen the one before it go up is lost), as a routine that takes one change at a time.
+// listing typed into a program that keeps growing (the count of ENTERs is at $0337, the MC-10's at $4337); 'tape' = after the first
+// ENTER, the cassette runs as BASIC's CLOAD of a tape with gaps runs it: for opts.tape.on1 frames, then stopped for opts.tape.off
+// (BASIC storing what it read), then on again for opts.tape.on2, then stopped; after later ENTERs, 'busy'. On a Dragon or CoCo the
+// motor relay (PIA1 CA2) is switched; the MC-10 has none, and its deck runs while the program polls the cassette input (port 2).
+// opts.baseline (6809): start-up as BASIC's, which a maintainer's runs on the real ROMs showed losing a key typed in the first
+// ~60 frames after power-on: about 40 frames reading no key, then one read of every column taken as the keys already down (a key
+// held then is never new), then the prompt's scanning.
+// opts.debounce (6809): a key counts as down or up only when two reads of its column in a row agree, as keyboard routines debounce:
+// a key let go after a single read of its column is never taken.
 module.exports = function firmware(six, enterCode, busy, opts = {}) {
   const wait = six === '6809'
     ? `        LDX     #18750\nBUSY    LEAX    -1,X\n        BNE     BUSY`
@@ -15,9 +19,22 @@ module.exports = function firmware(six, enterCode, busy, opts = {}) {
   const base = six === '6809' ? '$03' : '$43';
   const after = busy === 'hang' ? 'HANG    BRA     HANG'
     : busy === 'grow' ? '        JMP     GROWS' : busy === 'tape' ? '        JMP     TAPES' : wait;
-  // about n frames without reading the keyboard (6809 on a Dragon: each pass of the inner loop is about 8.4 frames)
-  const frames = (label, n) => `        LDB     #${Math.max(1, Math.round(n / 8.43))}\n${label}O   LDX     #18750\n${label}I   LEAX    -1,X\n        BNE     ${label}I\n        DECB\n        BNE     ${label}O`;
-  const tapes = busy !== 'tape' ? '' : `TAPES   INC     $0337
+  // about n frames without reading the keyboard (6809 on a Dragon: each pass of the inner loop is about 8.4 frames; 6803 on the MC-10,
+  // about 10); poll: reading the cassette input all the while (the MC-10's port 2), which runs the MC-10's tape
+  const frames = (label, n, poll = false) => (six === '6809'
+    ? `        LDB     #${Math.max(1, Math.round(n / 8.43))}\n${label}O   LDX     #18750\n${label}I   LEAX    -1,X\n        BNE     ${label}I\n        DECB\n        BNE     ${label}O`
+    : `        LDB     #${Math.max(1, Math.round(n / 10))}\n${label}O   LDX     #${poll ? 16667 : 25000}\n${label}I   ${poll ? 'LDA     $03\n        ' : ''}DEX\n        BNE     ${label}I\n        DECB\n        BNE     ${label}O`);
+  const tapes = busy !== 'tape' ? '' : six !== '6809' ? `TAPES   INC     $4337
+        LDA     $4337
+        CMPA    #1
+        BEQ     MOTOR
+${frames('TW', 10)}
+        JMP     NOBUSY
+MOTOR   EQU     *
+${frames('T1', opts.tape.on1, true)}
+${frames('T2', opts.tape.off)}
+${frames('T3', opts.tape.on2, true)}
+        JMP     NOBUSY` : `TAPES   INC     $0337
         LDA     $0337
         CMPA    #1
         BEQ     MOTOR
@@ -35,16 +52,36 @@ ${frames('T3', opts.tape.on2)}
         LDA     #$34
         STA     $FF21
         JMP     NOBUSY`;
-  const strict = !opts.strict ? '' : `STRCHK  LDA     $0334
+  const baseline = !opts.baseline ? '' : `${frames('BL', 40)}
+        LDX     #$0320
+        CLRB
+BASE    LDY     #STB
+        LDA     B,Y
+        STA     $FF02
+        LDA     $FF00
+        ORA     #$80
+        STA     ,X+
+        INCB
+        CMPB    #8
+        BNE     BASE`;
+  // debounce: the column's raw rows (bit set = up) replaced by the debounced ones, from the read before at $0328 + column
+  const debounce = !opts.debounce ? '' : `DEBNC   LDX     #$0328
+        LDB     $0331
+        LDA     B,X
+        EORA    $0330
         COMA
-        ANDA    $0330
-        ANDA    #$7F
-        BEQ     STR1
-        STA     $0338
-STR1    TST     $0338
-        BEQ     STR2
-        CLR     $0333
-STR2    JMP     STRBK`;
+        STA     $0339
+        LDA     $0330
+        STA     B,X
+        LDA     $0339
+        COMA
+        ANDA    $0334
+        STA     $033A
+        LDA     $0330
+        ANDA    $0339
+        ORA     $033A
+        STA     $0330
+        JMP     DEBBK`;
   // (out of line, jumped to and back: inline, it would put the loop's branches out of reach; not a subroutine, as the MC-10's stack
   // at $01FF is not RAM)
   const grows = busy !== 'grow' ? '' : `GROWS   INC     ${base}37\n        LDB     ${base}37\nGROW    EQU     *\n${wait}\n        DECB\n        BNE     GROW\n        JMP     NOBUSY`;
@@ -79,9 +116,10 @@ INIT    LDA     #$FF
         STA     ,X+
         DECB
         BNE     INIT
+${opts.debounce ? '        LDX     #$0328\n        LDB     #8\nINIT2   LDA     #$FF\n        STA     ,X+\n        DECB\n        BNE     INIT2' : ''}
+${baseline}
 LOOP    EQU     *
 ${every}
-${opts.strict ? '        CLR     $0338' : ''}
         CLRB
 COL     STB     $0331
         LDX     #STB
@@ -94,13 +132,13 @@ COL     STB     $0331
         LDB     $0331
         LDA     B,X
         STA     $0334
+${opts.debounce ? '        JMP     DEBNC\nDEBBK   LDX     #$0320\n        LDB     $0331' : ''}
         LDA     $0330
         COMA
         ANDA    $0334
         STA     $0333
         LDA     $0330
         STA     B,X
-${opts.strict ? '        JMP     STRCHK\nSTRBK   EQU     *' : ''}
         LDA     $0333
         BEQ     NEXT
         CLR     $0332
@@ -124,12 +162,11 @@ NOB     INC     $0332
 NEXT    LDB     $0331
         INCB
         CMPB    #8
-        BNE     COL
-        BRA     LOOP
+${opts.debounce ? '        LBNE    COL\n        LBRA    LOOP' : '        BNE     COL\n        BRA     LOOP'}
 STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
 ${grows}
 ${tapes}
-${strict}
+${debounce}
 `;
   return `
         ORG     $E000
@@ -201,5 +238,6 @@ NEXT    LDB     $4331
         BRA     LOOP
 STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
 ${grows}
+${tapes}
 `;
 };

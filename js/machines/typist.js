@@ -35,6 +35,11 @@ const READ_HOLD_FRAMES = 25;
 // a key whose column the machine has not read while it read the keyboard this many times (two passes over all eight
 // columns) is one it is not looking at (a routine waiting for ENTER alone reads only ENTER's column): it is not waited for
 const UNREAD_SCANS = 16;
+// After power-on or a reset, nothing is pressed until the machine has read the keyboard in this many frames: BASIC's start-up
+// takes one look at the matrix and treats a key held then as one already down, so a key typed in the first ~60 frames on a
+// Dragon 64 with its ROM was never read as new ("CLOAD" went in as "LOAD", "XYZ" as "YZ"); a machine at its prompt reads the
+// keyboard every frame
+const START_READ_FRAMES = 3;
 export const PACE = Object.freeze({ holdScans: 4, holdFrames: 3, releaseScans: 2, gapFrames: 2, resumeScans: 2, timeoutFrames: 300 });
 
 // One paced typing job: what was asked, what the machine took, and a promise that settles when it ends.
@@ -68,6 +73,8 @@ class Typist {
     this.state = null;      // key held down / released, with frames left in that phase
     this.unseenUp = null;    // the last key let go, which the machine has not yet seen go up: { col, base, kbase }. The next key
                              // typed, whenever it comes (another job, the next --type), waits for that first
+    this.readFrames = 0;     // frames since power-on or reset in which the machine read the keyboard (up to START_READ_FRAMES)
+    this.lastScans = null;
   }
   type(text) { for (const ch of text) this.queue.push(ch); }
   // Type text paced by consumption (see the header). '\n' or '\r' is Enter. Returns the job; job.promise
@@ -121,11 +128,16 @@ class Typist {
     if (this.state && !this.state.job) { for (const k of this.state.keys) this.m.setKey(k, false); this.state = null; }
     this.unseenUp = null;
   }
+  // the machine was reset (Machine.reset): typing waits again for it to start reading the keyboard
+  restarted() { this.readFrames = 0; this.lastScans = this.m.keyScans; }
+  // has the machine been reading the keyboard since it started (START_READ_FRAMES)?
+  get started() { return this.readFrames >= START_READ_FRAMES; }
   // drop a job's keys still waiting (it has ended: nothing of it is typed later)
   dropJob(job) { this.queue = this.queue.filter((it) => !(it && it.job === job)); }
   // once per frame
   step() {
     const m = this.m, st = this.state;
+    if (m.keyScans !== this.lastScans) { if (this.lastScans !== null && this.readFrames < START_READ_FRAMES) this.readFrames++; this.lastScans = m.keyScans; }
     if (st && st.job) { this.stepPaced(st); return; }
     if (st && st.plain) { this.stepPlain(st); return; }
     if (st) {
@@ -168,6 +180,7 @@ class Typist {
   }
   // ---------------- type()'s keys, by what the machine reads ----------------
   typeKeys(keys, col) {
+    if (!this.started) { this.state = { plain: true, phase: 'start', frames: 0, keys: [], next: { keys, col } }; return; }
     // the key before is up, but the machine has not seen it go yet (it was the last one queued then): wait for that first
     if (this.unseenUp) { this.state = Object.assign({ plain: true, phase: 'up', frames: PACE.gapFrames, keys: [], next: { keys, col } }, this.unseenUp); this.unseenUp = null; return; }
     this.pressPlain(keys, col);
@@ -190,6 +203,7 @@ class Typist {
   stepPlain(st) {
     const m = this.m, seen = this.reads(st.col) - st.base;   // (down: reads of its column since it went down)
     st.frames++;
+    if (st.phase === 'start') { if (this.started) { this.state = null; this.typeKeys(st.next.keys, st.next.col); } return; }
     if (st.phase === 'down') {
       // read enough times; or read, and then held READ_HOLD_FRAMES without being read enough (the machine went busy
       // with it, or reads its column no more): it has the key, which is let go so nothing sees it held after. Or never
@@ -221,6 +235,8 @@ class Typist {
   startPaced(item) {
     const m = this.m, job = item.job;
     if (job.status !== 'typing') { this.dropJob(job); return; }
+    // the machine has only just started (power-on, reset): wait until it reads the keyboard
+    if (!m.useStub && !this.started) { this.state = { job, item, phase: 'start', frames: 0, keys: [] }; return; }
     // the key typed before (another job's last, a BREAK pressed) is up, but the machine has not seen it go: wait for that
     if (this.unseenUp && !m.useStub) {
       this.state = Object.assign({ job, item, phase: 'settle', frames: 0, keys: [] }, this.unseenUp);
@@ -266,6 +282,11 @@ class Typist {
     const m = this.m, job = st.job;
     if (job.status !== 'typing') { for (const k of st.keys) m.setKey(k, false); this.state = null; this.dropJob(job); return; }
     st.frames++;
+    if (st.phase === 'start') {
+      if (this.started) this.state = null;
+      else if (st.frames > PACE.timeoutFrames) this.fail(st, 'resume');
+      return;
+    }
     if (st.phase === 'settle') {
       if (this.seenUp(st)) this.state = null;
       else if (st.frames > PACE.timeoutFrames) this.fail(st, 'resume');
