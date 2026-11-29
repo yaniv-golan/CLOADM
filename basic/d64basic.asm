@@ -38,7 +38,7 @@ BLKBUF  EQU     $01DA           ; the cassette's block buffer, 255 bytes below t
                                 ; cas-data-errors: OPEN "O" builds its namefile over the last record written]
 
 * ---------------- system RAM, $0100-$01FF: laid out one after another, so nothing overlaps ----------------
-* (TIMER falls at $0112 after the vectors; the regions SYSR0 and SYSR1 end at or below the fixed addresses after
+* (TIMER falls at $0112 after the vectors; the regions SYSR0 and USREND end at or below the fixed addresses after
 * them, RNDX and CASEFL; $0114 is the printer's column, PCOL:)
 RNDX    EQU     $0115           ; 128 from a cold start on: RND neither reads nor writes it, and NEW, CLEAR and RUN
 *                                 leave it [BB bb9 rnd-state]
@@ -66,7 +66,7 @@ CFGAP   RMB     1               ; $FF: the motor stops between blocks (the addre
 NAMEND  RMB     0               ; below the cold USR table
         ORG     $0134           ; published cold table address [OWNER-SPEC]
 USRTAB  RMB     20              ; DEF USR0-9 addresses
-SYSR1   RMB     0               ; (at or below CASEFL)
+USREND  RMB     0               ; end of the ten cold slots (at or below CASEFL)
         ORG     CASEFL+1
 FPT1    RMB     5               ; packed temporaries of the numeric functions (mathfn.inc; FPRUN finds FPTn as
 FPT2    RMB     5               ; FPT1 + 5 (n - 1): they stay together)
@@ -371,8 +371,6 @@ LOGONE  JSR     <ZFPRUN
 LOGADD  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
         RTS
-* Keyboard bit masks. The eight bytes here balance the tokenizer below the fixed vector table.
-BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"

@@ -46,7 +46,8 @@ GIOK    ANDCC   #$FE
 * READ variable, ...: each takes the next DATA item (?OD ERROR when there are no more)
 READ    LDA     #1
         STA     <ITMCOL
-RD1     JSR     PTRNEW
+RD1     BSR     RD6             ; 12 cycles per DATA item [BB time-ops: READ 32767]
+        JSR     PTRNEW
         PSHS    X
         LDD     <TXTPTR         ; the program's text pointer kept; the DATA pointer used instead
         PSHS    D

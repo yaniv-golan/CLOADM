@@ -84,3 +84,15 @@ POKE    JSR     EVADR
 POS     LDB     <CURPOS+1
         ANDB    #31
         JMP     GIVB
+
+* Keyboard bit masks. Placed past the fixed entries to make room for cold USR initialization.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
+
+* Cold clear, first span. CGCOPY overwrites every byte of the fetch template.
+* Skipping its redundant clear pays for initializing the ten USR slots.
+CLRTOP  LDX     #0
+CLRT1   CLR     ,X+
+        CMPX    #ZCHRGET
+        BNE     CLRT1
+        LEAX    CGEND-ZCHRGET,X
+        RTS

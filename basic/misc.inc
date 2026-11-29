@@ -40,12 +40,10 @@ USR     BSR     USRNUM
         PSHS    X
         JSR     <ZFNARGN
         PULS    X
-        LDX     ,X
-        LBEQ    FCERR           ; never defined
-        JSR     ,X
+        JSR     [,X]            ; cold slots call FCERR; the routine returns its result in FAC
         CLR     <VALTYP
         RTS
-* USRNUM: an optional digit after USR: X = its entry in USRTAB
+* USRNUM: an optional digit after USR: X = its entry in the table selected at USRPTR
 USRNUM  CLRB
         JSR     <ZCHRGOT
         BCC     UN1
@@ -53,7 +51,7 @@ USRNUM  CLRB
         TFR     A,B
         JSR     <ZCHRGET
 UN1     ASLB
-        LDX     #USRTAB
+        LDX     <USRPTR
         ABX
         RTS
 

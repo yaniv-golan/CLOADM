@@ -20,7 +20,7 @@ PIAI    LDD     ,X++
         CMPA    #$55
         BEQ     WARM
 
-COLD    LDX     #0              ; clear the direct page and the system RAM below the screen
+COLD    LBSR    CLRTOP          ; 9 cycles: preserve cold field phase while seeding USR
 COLD1   CLR     ,X+
         CMPX    #SCREEN
         BNE     COLD1
@@ -37,6 +37,12 @@ CGCOPY  LDD     ,X++
         STD     ,U++
         CMPX    #CGIMEND
         BNE     CGCOPY
+        LDX     #USRTAB         ; the pointer and cold slots survive a warm reset
+        STX     <USRPTR
+        LDD     #FCERR
+USRSEED STD     ,X++
+        CMPX    #USREND
+        BNE     USRSEED
         LDD     #EXRTS          ; EXEC's default: an RTS of ours, so a bare EXEC returns [OWN; the original's is its own, BB 532]
         STD     <EXECAD
         LDD     #STRTOP
