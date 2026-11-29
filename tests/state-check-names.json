@@ -76,7 +76,12 @@
 "the PIA's CB2 latch: a control write sets it (strobe mode loads 1), and a port B data write clears it",
 "the PIA's CB2 latch and CA2 latch survive saveState/loadState",
 "a machine snapshot carries a C2 latch its control byte does not determine",
-"the PIA's CB2 latch: a control byte with bit 5 clear still loads it (bit 3 in set/reset mode)"
+"the PIA's CB2 latch: a control byte with bit 5 clear still loads it (bit 3 in set/reset mode)",
+"CB2 after a CRB write is the 64-row table of MAME control_b_w (bit 4 -> bit 3, else 1, bit 5 ignored)",
+"CA2's latch is loaded only while CRA5 is set (control_a_w), unlike CB2's",
+"the same two writes on CB2 DO load it ($3C -> $10 gives 0: an input byte, but a B-side write)",
+"dragon64: a v6 file (no outC2) derives its C2 latches from the saved control bytes",
+"dragon64: a version 7 file without outC2 is refused (the converter's range ends at 6)"
 ],
 "state-fdc": [
 "snapshot taken during the read sector (dragon64 dragonfdc)",

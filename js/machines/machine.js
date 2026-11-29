@@ -560,6 +560,11 @@ class Machine {
     // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
     // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
     this._deriveDacLevel = this.restoringVersion < 6 && !('dacLevel' in s);
+    // a file before version 7 has no C2 latch (js/chips/mc6821.js outC2): its latch is DERIVED from the saved
+    // control byte once the PIAs are loaded (deriveC2, js/machines/cocopia.js; machine.js's version note, "7:").
+    // The version is the boundary, as for dacLevel above and for the same reason: a file of version 7 or later that
+    // lacks a latch is malformed, not old.
+    this._deriveC2 = this.restoringVersion < 7;
     if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();

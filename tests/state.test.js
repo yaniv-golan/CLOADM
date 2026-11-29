@@ -352,6 +352,42 @@ async function linkMoments() {
     }
   }
 
+  // The 64-row CRB table and the CA2/CB2 asymmetry, taken from MAME 0.264 6821pia.cpp's source rules row by row, so
+  // a rule the sound recording only catches in one window is pinned in all 64. control_b_w:791-803 -- `if
+  // (c2_set_mode(m_ctl_b)) temp = c2_set(m_ctl_b); else temp = true; set_out_cb2(temp);` -- the latch takes bit 3 in
+  // set/reset mode (bit 4) and 1 in strobe mode, ON EVERY WRITE WHATEVER BIT 5 SAYS. control_a_w:743-777 -- `if
+  // (c2_output(m_ctl_a)) { ... }` -- CA2's latch is loaded ONLY while CRA5 is set; a write that makes it an input
+  // leaves the latch and tells the handler 1. The table is the rule written out, not a recording, and the chip is
+  // asked for every row.
+  {
+    const { MC6821 } = Emu;
+    const cb2 = (cr) => { const p = new MC6821(); p.write(3, cr); return p.b.c2(); };
+    const bad = [];
+    for (let cr = 0; cr < 64; cr++) {
+      const want = (cr & 0x10) ? !!(cr & 0x08) : true;   // control_b_w: bit 4 -> bit 3, else 1
+      const got = cb2(cr);
+      if (got !== want) bad.push(`$${cr.toString(16).padStart(2, '0')}: got ${got}, source says ${want}`);
+    }
+    check('CB2 after a CRB write is the 64-row table of MAME control_b_w (bit 4 -> bit 3, else 1, bit 5 ignored)',
+      bad.length === 0, bad.length ? `${bad.length} of 64 differ: ${bad.slice(0, 6).join('; ')}` : '64/64');
+    // CA2: the latch moves only WHILE CRA5 is set (control_a_w); from an output write, a write with bit 5 clear
+    // leaves it where the output write put it. A uniform both-sides rule (CB2's own) would move it here.
+    const ca2 = (fromCr, toCr) => { const p = new MC6821(); p.write(1, fromCr); p.write(1, toCr); return p.a.c2(); };
+    const asym = [
+      [0x34, 0x00, false],   // output, bit 3 clear -> 0; then an input: stays 0 (a uniform rule would give 1)
+      [0x3C, 0x00, true],    // output, bit 3 set -> 1; then an input: stays 1
+      [0x3C, 0x10, true],    // then bit 5 clear and bit 3 clear: an input, the latch stays 1
+      [0x3C, 0x18, true],    // ... and bit 3 SET while an input: still an input, the latch still stays 1
+    ];
+    const badA = asym.filter(([f, t, w]) => ca2(f, t) !== w).map(([f, t, w]) => `$${f.toString(16)}->$${t.toString(16)}: got ${ca2(f, t)}, want ${w}`);
+    check('CA2\'s latch is loaded only while CRA5 is set (control_a_w), unlike CB2\'s',
+      badA.length === 0, badA.join('; ') || `${asym.length}/${asym.length}`);
+    // and the same two writes on CB2 DO load it, which is the rule that differs between the sides
+    const b1 = (() => { const p = new MC6821(); p.write(3, 0x3C); p.write(3, 0x10); return p.b.c2(); })();
+    check('the same two writes on CB2 DO load it ($3C -> $10 gives 0: an input byte, but a B-side write)',
+      b1 === false, String(b1));
+  }
+
   // A PIA's C2 OUTPUT LATCH (outC2, js/chips/mc6821.js; snapshot version 7) is not a function of the control byte:
   // MAME 0.264 6821pia.cpp control_b_w loads it on every control write (bit 3 in set/reset mode, 1 in strobe mode,
   // whatever bit 5 says), and port_b_w drives it to bit 3 in strobe mode. So a CRB of $24 has bit 3 clear but its
@@ -429,6 +465,30 @@ async function linkMoments() {
     const old = JSON.parse(text); old.version = 4; delete old.state.dacLevel;
     const c = Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(old)), a.roms);
     check('dragon64: a v4 file with SNDEN off derives dacLevel 0', c.dacLevel === 0, String(c.dacLevel));
+    // A version 1 to 6 file has no C2 latch either (outC2, snapshot version 7): its latch is DERIVED from the saved
+    // control byte (deriveC2, js/machines/cocopia.js), which is what that build's c2() answered from it -- bit 5 clear
+    // low, bit 4 clear high, otherwise bit 3. The consent fixture at version 6 is that case: SNDEN on (PIA1 CRB $3C,
+    // bit 5 and bit 4 set, bit 3 set -> the latch is 1), and the derived latch must be 1, not the 0 a fresh PIA has.
+    {
+      const fix = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/consent/mid-chat.snapshot.json'), 'utf8'));
+      const v6 = JSON.parse(JSON.stringify(fix)); v6.version = 6;
+      for (const side of ['a', 'b']) for (const pia of ['pia0', 'pia1']) delete v6.state[pia][side].outC2;
+      const s = new Emu.Session({ store: Emu.memoryStore() }); s.switchMachine('dragon64');
+      const r = Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(v6)), s.shownMachine.roms);
+      const crb = v6.state.pia1.b.cr;
+      check('dragon64: a v6 file (no outC2) derives its C2 latches from the saved control bytes',
+        r.pia1.b.c2() === true && r.pia0.a.c2() === false && r.pia0.b.c2() === false,
+        `pia1.b ${r.pia1.b.c2()} (CRB ${crb.toString(16)}), pia0.a ${r.pia0.a.c2()}, pia0.b ${r.pia0.b.c2()}`);
+      // ... and a version 7 file that LACKS the latch is malformed, not old: the version is the boundary, not the
+      // presence of the key (js/machines/machine.js _deriveC2). A converter whose range ran one version too far
+      // would quietly derive it here instead of refusing.
+      const v7 = JSON.parse(JSON.stringify(fix));       // already version 7
+      for (const side of ['a', 'b']) for (const pia of ['pia0', 'pia1']) delete v7.state[pia][side].outC2;
+      let v7err = '';
+      try { Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(v7)), s.shownMachine.roms); } catch (err) { v7err = err.message; }
+      check('dragon64: a version 7 file without outC2 is refused (the converter\'s range ends at 6)',
+        /missing "outC2"/.test(v7err), v7err || 'restored');
+    }
     // the derivation itself, mux by mux (deriveDacLevel): SNDEN on -> the recomputed level for the mux, SNDEN off -> 0.
     // (a v1-5 build recomputed on every write while SNDEN was high and held 0 while low, so this is the level it held.)
     {

@@ -589,7 +589,10 @@ class Coco3Machine extends Machine {
     super.loadState(s);
     state.load(this, s, Coco3Machine.STATE);
     state.load(this.halt, s, HaltReplay.STATE);
-    this.gime.loadState(s.gime, this.restoringVersion); this.pia0.loadState(s.pia0, deriveC2); this.pia1.loadState(s.pia1, deriveC2);
+    this.gime.loadState(s.gime, this.restoringVersion);
+    // a version 1 to 6 file has no C2 latch: derive it from the control byte as the PIAs load (machine.js's note, "7:")
+    const dC2 = this._deriveC2 ? deriveC2 : null;
+    this.pia0.loadState(s.pia0, dC2); this.pia1.loadState(s.pia1, dC2);
     // a version 1 to 5 file has no dacLevel: derive the held level from the PIAs just loaded (machine.js's note, "6:")
     if (this._deriveDacLevel) { this.dacLevel = deriveDacLevel(this); this._deriveDacLevel = false; }
     if (!s.hires) throw new Error('snapshot: missing "hires"');

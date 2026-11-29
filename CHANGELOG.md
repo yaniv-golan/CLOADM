@@ -210,7 +210,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
   file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
   level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are
-  re-recorded.
+  re-recorded, and the golden version 7 moment link is `tests/fixtures/links/z1-v7-moment.json`.
 
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can

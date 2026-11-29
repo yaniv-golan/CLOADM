@@ -30,6 +30,14 @@ const TYPE_IN_SOURCE = 'Dragon User, June 1983, p. 34';
 const FILE_CAS = () => Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL[0].data }], { family: 'dragon' });
 
 async function main() {
+  // The version 6 moment's bytes are the COMMITTED fixture's, carried through the generator unchanged: a later build
+  // cannot write a version 6 file any more (its saveState is version 7), so the file is read from tests/fixtures/links
+  // and written back as it was when regenerating into another folder. link-freeze pins those bytes by hash; a fixture
+  // whose bytes changed here would fail it. (tools/gen-link-fixtures.js never regenerates an existing fixture, so this
+  // is only ever read when the folder is new.)
+  const v6File = path.join(__dirname, '../tests/fixtures/links/z1-v6-moment.json');
+  if (!fs.existsSync(v6File)) throw new Error(`z1-v6-moment.json must exist in ${path.dirname(v6File)}: its bytes are the version 6 fixture's, and this build cannot write a version 6 file`);
+  const V6_Z = JSON.parse(fs.readFileSync(v6File, 'utf8')).z;
   const s = new Emu.Session({ store: Emu.memoryStore() });
   s.switchMachine('dragon64', undefined, { menu: false });
   s.inject(FILL, 0x7000);
@@ -86,8 +94,13 @@ async function main() {
     'z1-mx1600-v042-before-ssc.json': { what: 'a long link (#z=) holding a Dynacom MX-1600 moment taken on 0.4.2, before the model offered ssc', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: mxSnap.version }, machine: 'mx1600', z: b64(mxLink) },
     // 0.4.3: a moment in snapshot version 6, the first layout with the DAC's held level (`dacLevel`): a version 6 file
     // must keep opening, as versions 1 to 5 do (the earlier moment fixtures carry version 4 and a file without the key,
-    // and the tape fix's version 5 carries the tape layout 3)
-    'z1-v6-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 6', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: file.moment.snap.version }, machine: 'dragon64', z: b64(long) },
+    // and the tape fix's version 5 carries the tape layout 3). The version and the bytes are FIXED here, not taken
+    // from `file.moment` (which is the current build's, now version 7): a fixture regenerated for a later version
+    // would stop being a version 6 file at all.
+    'z1-v6-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 6', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: 6 }, machine: 'dragon64', z: V6_Z },
+    // 0.4.3: a moment in snapshot version 7, the first layout with each PIA's C2 output latch (`outC2`): a version 7
+    // file opens with its latches, and a version 1 to 6 file derives them from its control bytes (tests/state.test.js)
+    'z1-v7-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 7', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: 7 }, machine: 'dragon64', z: b64(long) },
     'sealed1-source.json': { what: 'a short link\'s sealed object holding a program\'s source', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.source, sourceFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedSource.sealed), key: sealedSource.key },
     'z2-program-v2.json': { what: 'a long link (#z=) holding a BASIC program with its source, as a type-in (program format 2)', format: { linkByte0: Emu.PROGRAM_LINK_VERSION, programFormat: 2 }, machine: 'dragon64', z: b64(programV2) },

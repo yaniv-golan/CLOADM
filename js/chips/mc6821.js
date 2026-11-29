@@ -68,6 +68,25 @@ class MC6821 {
     // port A's pins are all inputs now, pulled high, which its output callback sees (MAME 6821pia.cpp
     // device_reset: out_a(0xff))
     if (this.a.onOutput) this.a.onOutput(this.a.outValue());
+    // MAME 0.264 6821pia.cpp device_reset gives the two C2 lines DIFFERENT reset treatment, and this reset keeps
+    // the difference that matters:
+    //   :144  m_out_ca2 = 0;            -- CA2's latch cleared
+    //   :151  m_out_cb2 = 0;            -- CB2's latch cleared
+    //   :167  if (!m_ca2_handler.isunset()) m_ca2_handler(1);  -- CA2's handler told 1
+    // (and no m_cb2_handler call anywhere in the function). So after reset MAME's CA2 PIN reads as pulled up (an
+    // input) and CB2's reads 0. Both latches are cleared above, which is MAME's :144 and :151.
+    //
+    // The handler call at :167 needs no model here. The CoCo wiring (js/machines/cocopia.js changed()) is the only
+    // consumer of the state, and it DERIVES the sound from the latches on every change (p0.a.c2(), p0.b.c2(),
+    // p1.b.c2()); it does not act on the handler's argument, which is why MAME's own pia0_ca2_w / pia1_cb2_w
+    // ignore theirs and just call update_sound(). With both latches 0 that derivation is MAME's: the mux on mux 0
+    // (both selects low) and SNDEN low. And the pin-vs-latch distinction (:167 makes the PIN high while the latches
+    // are 0) has no consumer, because coco.h:198-200 reads ca2_output()/cb2_output() -- the LATCH -- and not
+    // ca2_output_z(). The first window of sam/cb2-crb.js confirms it: after reset and the firmware's prime, MAME
+    // and ours both sit at 0.2422.
+    //
+    // If a machine ever reads the PIN (a *_output_z() consumer) or acts on a C2 handler's argument, this is the
+    // place to add MAME's :167 asymmetry.
   }
   notifyIrq() { if (this.onIrq) this.onIrq(); }
   irqA() { return this.a.irq(); }
