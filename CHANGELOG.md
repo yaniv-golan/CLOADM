@@ -221,6 +221,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **The side panel has no Debugger, and now says so.** The skill (and the connector instructions taken from it) told
+  the agent to ask the person to press Resume in the panel's Debugger, and the panel's refusal of a debugging tool sent
+  them to "the page's Debugger"; the panel has none. They now say where the machine stopped and ask how to go on, and
+  docs/mcp.md lists the tools the panel leaves out for its 8 KB tool list. The automation guide's step table renders
+  whole again (a paragraph had split it, so the rows from `--wav` on showed as plain text), and a test keeps it whole.
+
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can
   take a few seconds. A disk ROM added in that time (the DragonDOS or Disk BASIC ROM) was passed over: the card still

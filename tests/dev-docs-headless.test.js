@@ -138,6 +138,17 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
   check('the first command line gives the steps the guide prints (5, 2 and 2 frames; the key seen at tick 5; 800 cycles for 200 instructions)',
     run1.status === 0 && want.every(([step, field, value], i) => steps[i] && steps[i].step === step && steps[i][field] === value), run1.stderr + JSON.stringify(steps).slice(0, 300));
   check('the guide\'s JSON lines are those steps', want.every(([step], i) => doc.includes(`"step": "${step}"`)) && doc.includes('"frames": 5, "from": 2, "met": true') && doc.includes('"seen": { "SPACE": 2 }, "read": true') && doc.includes('"cycles": 800'));
+  // "The command line"'s step table is one table: every step `--describe` lists that is not a machine setup step is a
+  // row of it, with no paragraph or blank line breaking it (a break leaves the rows after it as plain text)
+  {
+    const at = doc.indexOf('Then, in any order:'), lines = doc.slice(at).split('\n').slice(1);
+    const first = lines.findIndex((l) => l.startsWith('|')), rows = [];
+    for (let i = first; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i]);
+    const after = lines.slice(first + rows.length).find((l) => l.trim());
+    const steps = JSON.parse(cli(['--describe'], { cwd: ROOT }).stdout).steps.filter((st) => !st.setup).map((st) => st.name);
+    const missing = steps.filter((nm) => !rows.some((r) => r.includes(`\`--${nm}`)));
+    check('"The command line": the step table is unbroken and has a row for every step', first >= 0 && /^\| Step \| What it does \|$/.test(rows[0]) && !missing.length && !/^\|/.test(after || ''), `missing: ${missing.join(', ')}; ${rows.length} rows`);
+  }
   // "The picture as text": its command line prints exactly the text block after it
   {
     const at = doc.indexOf('### The picture as text'), part = doc.slice(at, doc.indexOf('\n### ', at + 10));

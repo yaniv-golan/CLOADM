@@ -391,7 +391,10 @@ machine stopped: `machine_info`, `screen_text`, `peek`, `disassemble`, `find_byt
 steps as the Debugger's Step does and leaves the machine stopped where it ended (with the reason its steps gave, a
 watchpoint hit say, or as a pause). What a tool starts runs: `load`,
 `insert_disk`, `reset`, `power_cycle`, `boot` and a machine switch release the stop (the breakpoints stay set), as the
-page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays.
+page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays. (This is the
+toolbox's behaviour for a host that shows a Debugger beside it. Neither host CLOADM ships does: the side panel has no
+Debugger, and the local server's machines have no page; the agent's own watchpoints and stop conditions are not such a
+stop, and `run_frames` continues from them.)
 
 ### Debugging: watchpoints, stop conditions, the trace and memory diffs
 
@@ -585,8 +588,9 @@ account or organization has yet.
   machine stops after about 25 s of real time, `run_frames` after 3000 frames (call it again to wait longer, as
   everywhere), and a result that would be longer is refused with `too-long`.
 * Claude's listing of a panel's tools must stay under 8 KB, so the local server's debugging tools are not offered there:
-  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff`, `screen_pixels` and `poke_words` (the person has the
-  page's Debugger, and Claude sees `screenshot`'s image).
+  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff`, `screen_pixels` and `poke_words`. The panel has no
+  Debugger either: `run_frames` until a `pc` or a memory byte, `step` and `registers` work there, and Claude sees
+  `screenshot`'s image.
 
 Errors the panel adds to the [ones above](#results-and-errors):
 
