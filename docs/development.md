@@ -356,6 +356,7 @@ node tools/mame-diff/run.js <profile> --ops     # every instruction class at the
 node tools/mame-diff/ssc/speech.js <profile>    # the Speech/Sound Pak's SP0256 timing: address loads and status reads against MAME (coco, coco2b, coco3, dragon64)
 node tools/mame-diff/ssc/speech-audio.js <profile>   # the SP0256's sound on our own image (gen-voice.js) against MAME's -wavwrite at 9,285 Hz, within 1 LSB
 node tools/mame-diff/run.js <profile> --pia1b   # PIA1 port B's input pins (RAM size sense, serial in), with MAME (SAM machines, the Alpha and CoCo 3)
+node tools/mame-diff/run.js coco3 --fieldsync [linesync.asm] [--cpu 6309]   # FS, HS and the GIME timer as the CPU first sees them, polled (CoCo 3; coco3h with --cpu 6309)
 node tools/mame-diff/run.js <profile> --reset [--cpu 6309]   # the Reset button (sam/reset.asm): MAME's soft reset and ours, RAM kept, BASIC's warm-start vector taken and refused (SAM machines; the 6309 on dragon64h, tanodr64h)
 node tools/mame-diff/run.js dragon64 --fdc --images   # floppy controllers in lockstep with MAME, then the disk images byte for byte (also --fdc premierfdc, coco, coco3, dgnalpha --fdc alphafdc; --write: the mounting tests' firmware; --nmi: when the 6809 starts taking NMI; --multi: in a Multi-Pak's slot 4 with the Multi-Pak firmware; --blank vdk:40x1: a new blank disk formatted, add --no-trace for images only)
 node tools/mame-diff/run.js dgnalpha --board          # the Dragon Alpha's own hardware in lockstep (alpha/board.asm)

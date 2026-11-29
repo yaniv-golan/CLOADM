@@ -686,6 +686,28 @@ identical to HALT (720984, 720984, 720984, 720984 and 911939 instructions compar
 lines; bits 4-7 ignored; the field-start latch; compatibility mode; `mameCompat`; the text screen the reader sees;
 snapshots); `tests/state-carts.test.js` saves mid-field, scrolled and between a write and its latch.
 
+The same whole-hertz drift bounds the polled GIME events. `run.js coco3 --fieldsync` (`coco3/fieldsync.asm`) sets PIA0
+port B as BASIC's ENDVDG leaves it (DDRB `$FF`, CRB `$34`) and waits for FS 160 times, each wait a read of `$FF02`
+and an 8-cycle poll of `$FF03` bit 7, so the trace shows the cycle FS is first seen in every field, the poll landing
+on each phase of the edge. `run.js coco3 --fieldsync linesync.asm` (`coco3/linesync.asm`) does the same for HS on
+PIA0 CA1 (CRA `$34`, 1000 lines), then the GIME timer on its 3.58 MHz clock (1000 counts, 1002 clocks: 600
+expiries walking across the CPU's cycle grid) and on HS (3 lines: 300 expiries), each seen by a poll of `$FF92`.
+Both halt short of the first drift crossing by design: fieldsync at instruction 597,080 (about 2.4 million cycles),
+linesync at 84,446. Result against MAME 0.264, on `coco3` and on `coco3h` with `--cpu 6309`: identical in every
+register and cycle count to HALT. An unbounded FS or HS poll past about 2.6 million cycles diverges by one poll:
+with 520 FS waits, MAME sees the flag 8 cycles earlier than ours in every 8th field from field 181 (instruction
+679,207, `$FF03` read as `$B4` by MAME and `$34` by ours), and in two fields of every 8 from field 349. That is one
+cycle of drift every 2,603,183 cycles (14,934 MAME cycles are 16,688,159,162,163,426 as, a field of 477,888 GIME
+clocks 16,688,152,751,490,048 as), while our FS event fires on its scheduled tick in every field. The real CoCo 3
+derives its CPU clock from the GIME's crystal, so it has no such drift.
+linesync starts its HS waits after a 100-cycle delay, past the first line after power-on: that line's HS fall sets our
+PIA0 CA1 flag but not MAME's. With our CA1 input starting low at power-on, as the CoCo 1/2 profiles' `ca1Low` already
+sets it, the whole firmware is identical to MAME's with no delay, that first edge included (measured; not changed
+here). `tests/regress.test.js` holds both traces on both CPUs (`trace coco3 fieldsync.asm`, `trace coco3
+linesync.asm`, and their ` 6309` keys). Mutants that turn them red: FS reaching PIA0 CB1 one cycle late (the
+fieldsync hash), HS never setting the CA1 flag, and the timer reloading with the value plus three instead of two
+(linesync never reaches HALT).
+
 The Dragon 200-E's character generator is a character ROM, and like the BASIC ROMs it is the user's to supply:
 CLOADM never ships or fetches one. Its video comparison installs, in both emulators, a 4K pattern built by
 `tools/mame-diff/sam/spec.js` (`genChargen()`), so it proves the VDG's composed address
