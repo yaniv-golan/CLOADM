@@ -210,6 +210,7 @@ class Machine {
     if (hard) this.ram.fill(0);
     this.clearKeys();
     this.typist.clear('machine-restarted');   // Claude's typing ends: the machine restarted under it (not a Stop)
+    this.typist.restarted();                   // typing waits for it to read the keyboard again
     // (an EXEC waiting for a load goes with the typist's queue, and its probe with it: Typist.clear)
     this.stubKeys = [];
     this.resetHardware(hard);

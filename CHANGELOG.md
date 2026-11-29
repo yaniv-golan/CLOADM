@@ -151,6 +151,27 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
+  dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
+  was typed with each key held for a fixed time, and the line after a long one was typed while BASIC was still storing
+  the one before, so its first keys were never read: on a Dragon 64, "1710 RETURN" became "10 RETURN" and replaced line 10.
+  Each key is now held until the machine has read it, and the next one waits until the machine has seen it go up,
+  however long BASIC takes. Claude's typing and `--type` already waited this way. (`js/machines/typist.js`;
+  `tests/typed-listing.test.js`, with our own firmware that stays busy longer after every Enter)
+
+- **The first key typed just after the machine is switched on is no longer lost.** Typing that started in the first second
+  or so after power-on or a reset (`--type` as the first step, or within ~60 frames) pressed its first key while BASIC was
+  still starting, and BASIC took it as a key already held: `CLOAD "SPACEDEF"` went in as `LOAD "SPACEDEF"`, `XYZ` as `YZ`.
+  Typing now waits until the machine reads the keyboard. A `--type` that starts with the key the one before ended with
+  (Enter after Enter, a `{BREAK}` after a `{BREAK}`) now types it as a press of its own, and `{BREAK}` is held until the
+  machine reads it. (`js/machines/typist.js`; `tests/typed-listing.test.js`)
+
+- **A BASIC tape loaded through `CLOAD` now gets its `RUN` every time, and only once the load is over.** `RUN` followed
+  the cassette motor staying off for a second, so a listing saved as text, whose load stops the motor between blocks
+  while BASIC stores the lines, got `RUN` typed in the middle of the load: lost on some listings, not on others. `RUN` is
+  now typed once the tape has played to the program's end-of-file block and has stopped, as BASIC reads the keyboard
+  again, and not at all if the tape stops before the end. (`js/session.js`; `tests/typed-listing.test.js`)
+
 - **A DAC write made while sound is switched off no longer sounds wrong, and the sound level follows the mux.** The
   Color Computer's programs sometimes turn the sound off (PIA1 CB2 low) to use the DAC for reading the joysticks, and
   the last level is meant to stay where it was, as a capacitor holds it on the real machine. The machine fell to
