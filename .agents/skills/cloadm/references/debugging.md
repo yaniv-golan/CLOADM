@@ -47,6 +47,14 @@ stepping thousands of instructions or polling memory frame by frame.
 `pc_outside` also fires on a call to a ROM routine or an interrupt taken outside the range: widen the range, or read
 `stop.from` to see which it was.
 
+**A crash after a while, a stack leak?** A program that runs fine for seconds and then crashes may be losing stack: a
+push with no matching pull on one path. Where it crashes is only the symptom. Check the stack first: read S with
+`registers` at two moments some frames apart, at the same point in the program (stop at the same `pc` each time). If S
+is lower the second time, it leaks. Then find the instruction: `set_stop_conditions` with `s_below` set *below the
+deepest level S normally reaches* (S during the program's deepest call, a few bytes under the first reading, or it
+fires on every frame's ordinary pushes), and `run_frames`. The stop's `instruction` and the `trace` show the push
+whose pull a branch skips.
+
 ## Read code
 
 `disassemble` from an address (up to 64 instructions) in the machine's own instruction set (6809, 6309 or 6803).
