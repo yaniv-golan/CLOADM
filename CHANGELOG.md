@@ -177,6 +177,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
+  here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can
+  take a few seconds. A disk ROM added in that time (the DragonDOS or Disk BASIC ROM) was passed over: the card still
+  said "This disk runs on DragonDOS, so it needs the DragonDOS ROM." with the ROM already stored. ROMs added while a
+  link's file is opening now count once it has opened: the file opens again with them, and the card says what is next.
+  (`js/ui/arrival.js`; the browser check's `fileLink` group adds the ROM at the reopen's own disk mount)
+
 - **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
   dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
   was typed with each key held for a fixed time, and the line after a long one was typed while BASIC was still storing

@@ -28637,6 +28637,59 @@ async function fileLinkChecks(browser, base, check) {
     await closeCtx(dctx);
   }
 
+  // ---------------- the disk ROM added while the BASIC ROMs' reopen is still opening the disk ----------------
+  // Adding the BASIC ROMs opens the waiting disk link again (js/ui/arrival.js doFile); its import into the library
+  // takes seconds on a loaded machine, and it decides whether the disk still needs its ROM only at the end, from the
+  // controller the mount put in. ROMs added in that time must not be lost. Here the DragonDOS ROM is added at the
+  // mount itself (the first 'disks' event of the reopen), when the bare controller is in and the reopen has not
+  // settled: a fixed point in the reopen, not a moment the check hopes to hit. Once the reopen settles the card must
+  // be re-evaluated, and with both ROMs stored the disk waits for DIR, not for a ROM.
+  {
+    const FILLBIN = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
+    const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: FILLBIN }]), 40, 1);
+    const diskLink = `${base}?machine=dragon64#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    const rctx = await browser.newContext(opts);
+    const rp = await newPage(rctx);
+    await rp.goto(diskLink);
+    await linkIn(rp);
+    await waitFor(rp, () => !document.getElementById('arrival').hidden && /needs the Dragon 64 ROMs and the DragonDOS ROM/.test(document.getElementById('arrivalText').textContent));
+    // every open of the file in this step is collected, and each one awaited (bounded: a reopen that never settles
+    // reports pending and fails, not hangs) until no further open has started
+    const both = await rp.evaluate(async () => {
+      const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+      const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+      const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+      const img = new Uint8Array(hi - lo).fill(0x12);
+      for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+      const shares = s.fileShares, open = shares.open, opens = [];
+      shares.open = function (...a) { const p = open.apply(this, a); opens.push(p); return p; };
+      const PENDING = {};
+      try {
+        s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+        const during = opens.length;   // (the BASIC ROMs' reopen, now at its first await)
+        let atMount = false;
+        const off = s.on((ev) => {
+          if (ev !== 'disks' || atMount) return;
+          atMount = true; off();
+          s.addRoms([{ name: 'ddos10.rom', bytes: new Uint8Array(0x2000).fill(0x39) }]);
+        });
+        for (let done = 0; done < opens.length; done++) {
+          try { if (await Promise.race([opens[done], new Promise((r) => setTimeout(() => r(PENDING), 120000))]) === PENDING) return { pending: true, opens: opens.length }; }
+          catch (e) { return { error: String(e && e.message), opens: opens.length }; }
+          await new Promise((r) => setTimeout(r, 0));   // (a reopen the settled one starts begins in its continuation)
+        }
+        off();
+        const f = s.arrivedFromLink && s.arrivedFromLink.file;
+        return { during, atMount, opens: opens.length, dosStored: !!s.roms.get('dragondos').rom, text: document.getElementById('arrivalText').textContent, state: f && f.state };
+      } finally { shares.open = open; }
+    });
+    if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-disk-rom-during-reopen.png') });
+    check(`${L}: the DragonDOS ROM added while the BASIC ROMs' reopen is opening the disk (at its mount): once it settles, the card is re-evaluated: "Someone sent you fill.vdk (a disk). It's in drive 1: type DIR."`,
+      both.during === 1 && both.atMount && both.dosStored && !both.pending && !both.error && both.state === 'waiting'
+      && both.text === 'Someone sent you fill.vdk (a disk). It\'s in drive 1: type DIR.', JSON.stringify(both));
+    await closeCtx(rctx);
+  }
+
   // ---------------- a cartridge (synthetic bytes) ----------------
   const cart = Buffer.alloc(0x2000, 0x12);
   Buffer.from([0x8E, 0x04, 0x00, 0x86, 0x43, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]).copy(cart);
