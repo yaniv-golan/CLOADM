@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: lives-corrupted
 expected_outcome: |
-  The agent loads lives.bin, lets it start, and puts a write watchpoint on $3105 (set_watchpoints) - possibly after a memory_diff that shows $3105 changing - rather than polling peek frame by frame. run_frames returns status "stopped" at the write by the instruction at $3029, INC B,X, with B = 5 and X = $3100 (the start-up writes, CLR ,X+ and STA, may stop it first; the agent continues past them). The answer gives $3029, INC B,X, the value 4 (3 plus 1), and explains that the index B is TICK AND 7, which reaches 5 to 7, past the counters below the lives at $3105.
+  After a 25-field title the game starts, and the first writes to $3105 are all legitimate: CLR ,X+ at $301D (0), STA $3105 at $3024 (3), STA ,Y+ at $3030 in the defaults copy (3), and the level save's STA $3105 at $304F (3, every 16 fields). The agent puts a write watchpoint on $3105 and continues past those (they leave the lives right) until run_frames stops at INC B,X at $305C writing 4. The answer gives $305C, INC B,X, the value 4, and explains that B is (TICK / 4) AND 7, so from tick 20 it reaches 5 and X + 5 = $3105.
 context:
   scaffold_script: place-files.sh
