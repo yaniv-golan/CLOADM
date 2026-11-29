@@ -12,6 +12,9 @@
 //        Dragon 64 whose 14-byte program at $7000 filled the text screen ($0400-$05FF) with "A" ($41) and loops at $700C;
 //      - a long link (#z=, byte 0 = 2) and a sealed object (version 1, kind 2) holding a BASIC program: it lists as
 //        written;
+//      - (0.4.3) a long link (#z=, byte 0 = 2) and a sealed object (version 1, kind 2) holding the same program in the
+//        program format's version 2: with its source ("Dragon User, June 1983, p. 34") and as a type-in, it opens on
+//        the stand-in BASIC with nothing loaded, its 3 lines waiting to be typed in;
 //      - (0.4) a long link (#z=, byte 0 = 3) and a sealed object (version 1, kind 3) holding a LIZA postcard: three
 //        lines, which LIZA, started afresh on a Dragon 64, answers one by one;
 //      - (0.4) a long link (#z=, byte 0 = 4) and a sealed object (version 1, kind 4) holding a program's source: the
@@ -49,10 +52,14 @@ const GOLDEN = {
   'z1-dragon32-v042-before-ssc.json': '86aa41bc3fe82d37cd4c4b6dc769af4fb8ac8484216b0b6c9f21fcb75cbf53e4',
   // 0.4.2: a Dynacom MX-1600 moment, the same fill, taken before that clone offered ssc (which the stage adds)
   'z1-mx1600-v042-before-ssc.json': '57c771d7d164856b9d2f689c3c0d0cd99852a045d7ed162b81880e38e277df15',
+  // 0.4.3: a BASIC program in the program format's version 2 (its source, and a type-in; byte 0 = 2, sealed kind 2)
+  'z2-program-v2.json': '28a128856f99fda1def564ede4cd2d85c4dd041d7fa628250d18c0f95bc8833b',
+  'sealed1-program-v2.json': '9e9b7e9ffcbfba3f836e41bef4eb48363671cfaabd40e3bd1e0b1b0f1b49afa1',
   // 0.4.3: a moment in snapshot version 6, the first layout with the DAC's held level (`dacLevel`): version 6 must keep
   // opening, as versions 1 to 5 do, and the moments above (version 4, no key) still open on the converter's default
   'z1-v6-moment.json': '70204af264120b0f9d85761c1e5c43abe7dfbc6fc6c318842f29602215288b15',
 };
+const TYPE_IN_SOURCE = 'Dragon User, June 1983, p. 34';
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
 const LISTED = '10 REM GOLDEN\n20 FOR I=1 TO 3:PRINT "Hi";I:NEXT\n30 GOTO 20';
@@ -82,6 +89,18 @@ function programChecks(label, prog) {
   const rd = (a) => s.readByte(a), w = (a) => (rd(a) << 8) | rd(a + 1);
   check(`${label}: a Dragon 64 BASIC program of 3 lines, listed as written`, r.state === 'listed' && r.lines === 3 && s.shownMachine.id === 'dragon64'
     && Emu.listProgram(rd, w(0x19), 'dragon') === LISTED, JSON.stringify(r));
+}
+// the type-in as made: on the Dragon 64 with our stand-in BASIC, nothing is loaded (BASIC's program is still empty:
+// the end link at TXTTAB is zero), and its 3 lines wait to be typed in, the card naming where it is from
+function typeInChecks(label, prog) {
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) s.roms.put('dragon64', k, v, `${k}.rom`);
+  s.switchMachine('mc10', undefined, { menu: false });
+  const r = s.openSharedProgram(prog, { kind: 'long' });
+  const rd = (a) => s.readByte(a), w = (a) => (rd(a) << 8) | rd(a + 1);
+  const a = s.arrivedFromLink;
+  check(`${label}: a type-in of 3 lines on a Dragon 64, nothing loaded yet`, r.state === 'type-in' && r.lines === 3 && s.shownMachine.id === 'dragon64' && w(w(0x19)) === 0, JSON.stringify(r));
+  check(`${label}: its card waits, naming where it is from`, !!a && !a.basic && a.typeIn && a.typeIn.state === 'ready' && a.typeIn.lines === 3 && a.typeIn.source === TYPE_IN_SOURCE, JSON.stringify(a && a.typeIn));
 }
 
 // the postcard as made: LIZA started afresh on a Dragon 64 and the three lines replayed, each answered on screen
@@ -218,7 +237,7 @@ function sourceChecks(label, s, card) {
     const bytes = Buffer.from(f.z, 'base64url');
     check('z2-program: a long link whose byte 0 is 2 (a BASIC program)', bytes[0] === 2 && f.format.linkByte0 === 2);
     const prog = await fresh().readProgramLink(`#z=${f.z}`);
-    check('z2-program: its machine and text', prog.machine === 'dragon64' && prog.text === LISTED, JSON.stringify(prog));
+    check('z2-program: its machine and text (version 1: no source, not a type-in)', prog.machine === 'dragon64' && prog.text === LISTED && prog.source === null && prog.typeIn === false, JSON.stringify(prog));
     programChecks('z2-program', prog);
   }
   {
@@ -228,6 +247,22 @@ function sourceChecks(label, s, card) {
     const got = await fresh().readShortLink(`#l=golden01.${f.key}`, storeWith(f.sealed));
     check('sealed1-program: opens as a program', !!got.program && !got.snap && got.program.text === LISTED, JSON.stringify(got.program));
     programChecks('sealed1-program', got.program);
+  }
+  {
+    const f = fixture('z2-program-v2.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z2-program-v2: a long link whose byte 0 is 2 (a BASIC program), program format 2', bytes[0] === 2 && f.format.linkByte0 === 2 && f.format.programFormat === 2);
+    const prog = await fresh().readProgramLink(`#z=${f.z}`);
+    check('z2-program-v2: its machine, text, source and type-in', prog.machine === 'dragon64' && prog.text === LISTED && prog.source === TYPE_IN_SOURCE && prog.typeIn === true, JSON.stringify(prog));
+    typeInChecks('z2-program-v2', prog);
+  }
+  {
+    const f = fixture('sealed1-program-v2.json');
+    const sealed = Buffer.from(f.sealed, 'base64url');
+    check('sealed1-program-v2: a sealed object of version 1, kind 2 (a BASIC program): the sealed format is unchanged', sealed[0] === 1 && sealed[1] === 2);
+    const got = await fresh().readShortLink(`#l=golden01.${f.key}`, storeWith(f.sealed));
+    check('sealed1-program-v2: opens as a program with its source, as a type-in', !!got.program && !got.snap && got.program.text === LISTED && got.program.source === TYPE_IN_SOURCE && got.program.typeIn === true, JSON.stringify(got.program));
+    typeInChecks('sealed1-program-v2', got.program);
   }
 
   {

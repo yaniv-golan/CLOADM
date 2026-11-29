@@ -21,6 +21,15 @@
  * A short link's program card ends with Report this link too. Start from the beginning and Send it back are a
  * moment's: a program's card has neither.
  *
+ * A type-in (a program link of format version 2 with typeIn: js/typein-share.js) is not loaded: BASIC waits at its prompt,
+ * the card docked at the top:
+ *   "A type-in from <source> · N lines" [Type it in] [Skip to the end]      ("A type-in · N lines" with no source)
+ *   "Typing line i of N… A key on the machine types the rest at once." [Skip to the end]
+ *   "All N lines are in. Type RUN to start it."  (it goes at their first key, typing RUN)
+ * A program link with a source but not a type-in names it: "Someone sent you a BASIC program from <source> (N lines).
+ * It's listed below; type RUN to start it." (js/typein-share.js programArrivalText). A source is only ever set
+ * as text (textContent), never as markup.
+ *
  * A LIZA postcard (js/postcard.js: a #z= whose payload is the postcard link, or a short link holding one) starts LIZA
  * afresh on the sender's model and waits, the card docked at the top:
  *   "A postcard from LIZA · N lines" [Replay] [Skip to the end]
@@ -49,11 +58,11 @@ import { SessionError } from '../session.js';
 import { profiles } from '../machines/profiles.js';
 import { $ } from './page.js';
 import { POSTCARD_TEXT } from '../postcard.js';
+import { TYPEIN_TEXT, programArrivalText } from '../typein-share.js';
 import { SOURCE_TEXT } from '../source-share.js';
 import { FILE_TEXT, fileArrivalText } from '../file-share.js';
 
 export const arrivalText = (machine) => `Someone sent you this ${machine}, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.`;
-export const programArrivalText = (lines, listed) => `Someone sent you a BASIC program (${lines} line${lines === 1 ? '' : 's'}).${listed ? ' It\'s listed below; type RUN to start it.' : ''}`;
 
 // openShare: the Share screen's open (js/ui/share.js); startOver(program): as the snapshot toast's Start over;
 // reportUrl(id): the address "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
@@ -64,15 +73,19 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     const a = session.arrivedFromLink;
     card.hidden = !a;
     if (!a) return;
-    const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null, fl = a.file || null;
+    const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null, fl = a.file || null, ti = a.typeIn || null;
     const flRoms = !!fl && /^needs-/.test(fl.state);   // (waiting for the machine's ROMs, a disk ROM, or both)
-    card.classList.toggle('basic', !!b);
+    card.classList.toggle('basic', !!b || !!ti);
     card.classList.toggle('needs', needs || flRoms);
     card.classList.toggle('postcard', !!pc);
     card.classList.toggle('file', !!fl);
     $('arrivalText').textContent = fl ? fileArrivalText(fl) : src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
-      : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines)) : b ? programArrivalText(b.lines, b.listed) : arrivalText(a.machine);
-    $('arrivalMoment').hidden = !!b || !!pc || !!src || !!fl;
+      : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines))
+      : ti ? (ti.state === 'done' ? TYPEIN_TEXT.done(ti.lines) : ti.state === 'typing' ? TYPEIN_TEXT.typing(ti.line, ti.lines) : TYPEIN_TEXT.arrival(ti.source, ti.lines))
+      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine);
+    $('arrivalMoment').hidden = !!b || !!pc || !!src || !!fl || !!ti;
+    $('arrivalTypeIn').hidden = !ti || ti.state === 'done';
+    $('btnTypeInPlay').hidden = !ti || ti.state !== 'ready';
     // a program file: Add ROMs… while it waits for them; else Start from the beginning and the files for a real machine
     $('arrivalFileRoms').hidden = !flRoms;
     $('arrivalFile').hidden = !fl || flRoms;
@@ -213,14 +226,18 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   }
   $('btnPostcardReplay').onclick = () => { session.postcards.play(); page.focus(); };
   $('btnPostcardSkip').onclick = () => { session.postcards.skip(); page.focus(); };
-  // while the postcard still has lines to type, a key on the machine is not typed into LIZA: it skips to the end
-  // (the window's capture phase, ahead of js/ui/screen.js's keyboard)
+  $('btnTypeInPlay').onclick = () => { session.typeIns.play(); page.focus(); };
+  $('btnTypeInSkip').onclick = () => { session.typeIns.skip(); page.focus(); };
+  // while a postcard or a type-in still has lines to type, a key on the machine is not typed into it: it skips to the
+  // end (the window's capture phase, ahead of js/ui/screen.js's keyboard)
+  const replaying = () => (session.postcards.pending ? session.postcards : session.typeIns.pending ? session.typeIns : null);
   addEventListener('keydown', (e) => {
-    if (!session.postcards.pending || !page.toMachine(e) || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+    const r = replaying();
+    if (!r || !page.toMachine(e) || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!e.repeat) session.postcards.skip();
+    if (!e.repeat) r.skip();
   }, true);
-  addEventListener('keyup', (e) => { if (session.postcards.pending && page.toMachine(e)) e.stopImmediatePropagation(); }, true);
+  addEventListener('keyup', (e) => { if (replaying() && page.toMachine(e)) e.stopImmediatePropagation(); }, true);
 
   // ---------------- a program with its source ----------------
   let sourceCard = null;   // the source that arrived (Run builds it again)

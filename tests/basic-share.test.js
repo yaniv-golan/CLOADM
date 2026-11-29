@@ -88,7 +88,8 @@ const LISTED = {
     const bytes = Buffer.from(hash.slice(3), 'base64url');
     check(`${id}: the long link is #z= with byte 0 = 2, and names the machine in its address too`, bytes[0] === 2 && new URL(url).searchParams.get('machine') === id, url.slice(0, 80));
     const prog = await a.readProgramLink(hash);
-    check(`${id}: the link carries the machine and the text, nothing else`, prog && prog.machine === id && prog.text === LISTED[family] && Object.keys(prog).sort().join() === 'config,machine,text', JSON.stringify(prog));
+    check(`${id}: the link carries the machine and the text, nothing else`, prog && prog.machine === id && prog.text === LISTED[family] && Object.keys(prog).sort().join() === 'config,machine,source,text,typeIn'
+      && prog.source === null && prog.typeIn === false, JSON.stringify(prog));
     // the recipient: another browser, on another machine, with the stand-in stored for the sender's model
     const b = basicSession(id);
     b.switchMachine(id === 'mc10' ? 'dragon32' : 'mc10', undefined, { menu: false });
@@ -190,8 +191,9 @@ const LISTED = {
     const pack = async (v) => { const p = new Uint8Array(await new Response(new Blob([new TextEncoder().encode(JSON.stringify(v))]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); const o = new Uint8Array(p.length + 1); o[0] = 2; o.set(p, 1); return o; };
     const s = new Emu.Session({ store: Emu.memoryStore() });
     const read = (bytes) => rejects(s.readProgramLink(`#z=${Buffer.from(bytes).toString('base64url')}`));
-    const newer = await read(await pack({ format: 'cloadm-basic', version: 2, machine: 'dragon64', config: {}, text: '10 END' }));
-    check('a newer program format says so', newer instanceof Emu.SessionError && /newer CLOADM \(program format 2/.test(newer.message), newer && newer.message);
+    // (0.4.3 reads versions 1 and 2: a 3 is a newer CLOADM's)
+    const newer = await read(await pack({ format: 'cloadm-basic', version: 3, machine: 'dragon64', config: {}, text: '10 END' }));
+    check('a newer program format says so', newer instanceof Emu.SessionError && /newer CLOADM \(program format 3; this page reads 2\)/.test(newer.message), newer && newer.message);
     const damaged = (e) => e instanceof Emu.SessionError && /program is damaged/.test(e.message);
     check('cut short: damaged', damaged(await read(raw.subarray(0, raw.length - 3))));
     check('another format: damaged', damaged(await read(await pack({ format: 'cloadm-state', version: 1, machine: 'dragon64', config: {}, text: '10 END' }))));
