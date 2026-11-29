@@ -843,6 +843,17 @@ written, as our own capture of the same firmware does. MAME then reads, with our
 pair unchanged in its 32K BASIC socket. Tape images and WAVs are compared by the bytes they hold, not sample by
 sample: MAME pads `.CAS` playback with silence and writes its own sample timing. The WAVs `buildCas` and `casToWav` make for the same program (a sine and a square wave, with a player's gaps: the layout `tapeGaps` shares with the deck) are read the same way (`run-tape.js` builds them and checks that `buildCas` writes exactly the stream the writer firmware writes).
 
+On the 6809 models `run-tape.js` also runs a pair for a file written and read block by block with the motor stopped
+between blocks, as BASIC writes a DATA file (`OPEN "O",#-1`, `PRINT#-1`, `CLOSE#-1`; the namefile's gap flag `$FF`) and
+reads it (`INPUT#-1`). `tape/gapwrite.asm` writes the numbers 1 to 100 as `PRINT#-1` does (a namefile, data blocks of
+255 and 237 bytes, an end-of-file block), each block after its own motor start and half-second wait and with a short
+leader of 8 `$55` bytes. The source for that shape (section 4.6 of AGENTS.md: MAME has no BASIC of ours to record): measured by the maintainers in the raw recording samples of CLOADM running a user-supplied Dragon 64 BASIC ROM (OPEN"O",#-1 + PRINT#-1, 100 numbers): motor on, ~503 ms silence, 4-12 bytes of $55, then the block, per block. The CPU core is lockstep-verified against MAME, so the leader is the ROM's own output. MAME's recording of it decodes to exactly the 559 bytes written (`spec.js` `gappedStream`, built from the
+format), as our capture does. `tape/gapread.asm` restarts the motor with BASIC's half-second wait before every block
+and reads all four blocks, good checksums and the text's sum, from our captured WAV (its silences kept), the WAV we
+export from the captured `.CAS` and the WAV of `buildCas`'s DATA file, in MAME 0.264 and on our machines alike; our
+machine also reads the captured `.CAS` in full, where MAME's `.CAS` player loses the second data block (below,
+"Deviations from MAME").
+
 **The BASIC program as a tape** (`tools/mame-diff/tape/run-program-tape.js`, on the Dragon 64, the CoCo 1/2 and the
 MC-10): Share's Download .CAS and .WAV (`Session.programTape`) for a program made on our stand-in BASIC, padded to
 exactly 255 tokenised bytes (one data block). MAME 0.264 reads the `.CAS` (`.C10` on the MC-10) and the WAV with our
@@ -862,7 +873,10 @@ after the motor starts for the namefile and again for the data blocks: it reads 
 type, length, checksum and first byte, on all 8 runs. Without the made-up leaders, our machine loses the first data
 block of the one-byte-leader and two-file images. `tests/tape.test.js` pins the signal (silences and made-up leaders
 worked out from the image), `tests/tape-load.test.js` loads tapes through `Session.load` with a BASIC stand-in
-(`tape/standin.asm`), and `tests/state-tape.test.js` snapshots a tape in the silence and inside a block.
+(`tape/standin.asm`), and `tests/state-tape.test.js` snapshots a tape in the silence and inside a block. A gapped file
+(the namefile's gap flag set) also gets a leader made up to 128 bytes in front of every one of its blocks, with no
+silence (below, "Deviations from MAME"); `tests/tape-gapped.test.js` reads such a file with one-, two- and eight-byte
+leaders with `tape/gapread.asm`.
 
 The MC-10 and Alice use their own 6803 pair (`tape/csave6803.asm`, `tape/cload6803.asm`), since the machine has a
 6803 and no motor relay: the writer toggles P20 a square cycle per bit and the reader times the cycles on P24,
@@ -2026,7 +2040,16 @@ offered on the Alpha (`js/machines/profiles.js`), and it has no Pak rows in the 
   `tape/gaps.asm`: a run of n bytes between blocks gives 4n - 3). A `.CAS` file is the bytes that were on the
   tape; we play them as they are and only make up leaders that are too short for BASIC to find the block, with
   MAME's silences. What a program reads is the same (`tape/cloadm.asm`, above); the comparison of the signal
-  checks the silences and shows the runs between them without comparing them.
+  checks the silences and shows the runs between them without comparing them. MAME 0.264 makes up leaders only in front of a
+  namefile, the block after one and the block after an end-of-file block (`src/lib/formats/coco_cas.cpp`, `cas_load`);
+  we also make up the leader in front of every block of a gapped file (the namefile's gap flag set: a DATA file or an
+  ASCII listing, which BASIC reads with the motor stopped and restarted between blocks): BASIC writes those blocks with
+  a short leader after its half-second wait, so a `.CAS` file of one, a recording of BASIC's included, holds a few
+  `$55` bytes there and none of the silence. MAME plays the file's own leaders, and a reader that waits half a second
+  after starting the motor misses the block (measured with `tape/gapread.asm` on the `.CAS` of `tape/gapwrite.asm`'s
+  recording, 8-byte leaders: MAME reads the namefile, the first data block and the end-of-file block, missing the
+  second data block, and `run-tape.js` checks exactly that; our machine reads all four).
+  A file with full leaders in front of every block reads the same in both.
 
 * The Speech/Sound Pak's speech on the sound path (`js/machines/ssc.js`, `SP_LAG`): each speech sample's level is
   heard from two sample periods after its period starts, about 0.2 ms late. The chip makes a sample when its period

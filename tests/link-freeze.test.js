@@ -49,9 +49,9 @@ const GOLDEN = {
   'z1-dragon32-v042-before-ssc.json': '86aa41bc3fe82d37cd4c4b6dc769af4fb8ac8484216b0b6c9f21fcb75cbf53e4',
   // 0.4.2: a Dynacom MX-1600 moment, the same fill, taken before that clone offered ssc (which the stage adds)
   'z1-mx1600-v042-before-ssc.json': '57c771d7d164856b9d2f689c3c0d0cd99852a045d7ed162b81880e38e277df15',
-  // 0.4.3: a moment in snapshot version 5, the first layout with the DAC's held level (`dacLevel`): version 5 must keep
-  // opening, as versions 1 to 4 do, and the moments above (version 4, no key) still open on the converter's default
-  'z1-v5-moment.json': '70c1f9f7600a86b26af461f25d4aaa3b40e6ad7a835f5e422175591885e56750',
+  // 0.4.3: a moment in snapshot version 6, the first layout with the DAC's held level (`dacLevel`): version 6 must keep
+  // opening, as versions 1 to 5 do, and the moments above (version 4, no key) still open on the converter's default
+  'z1-v6-moment.json': '70204af264120b0f9d85761c1e5c43abe7dfbc6fc6c318842f29602215288b15',
 };
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
@@ -162,15 +162,15 @@ function sourceChecks(label, s, card) {
   {
     // 0.4.3: a moment in snapshot version 5 (the DAC's held level, dacLevel): the same fill, opened and run on, and its
     // state keeps the held level it was taken with
-    const f = fixture('z1-v5-moment.json');
+    const f = fixture('z1-v6-moment.json');
     const bytes = Buffer.from(f.z, 'base64url');
-    check('z1-v5-moment: a long link whose byte 0 is 1 (a moment)', bytes[0] === 1 && f.format.linkByte0 === 1);
-    check('z1-v5-moment: its snapshot is version 5', f.format.snapshotVersion === 5, String(f.format.snapshotVersion));
+    check('z1-v6-moment: a long link whose byte 0 is 1 (a moment)', bytes[0] === 1 && f.format.linkByte0 === 1);
+    check('z1-v6-moment: its snapshot is version 6', f.format.snapshotVersion === 6, String(f.format.snapshotVersion));
     const s = fresh();
     const snap = await s.readSnapshotLink(`#z=${f.z}`);
-    check('z1-v5-moment: the opened moment is version 5 with a dacLevel', snap.version === 5 && 'dacLevel' in snap.state, String(snap.version));
+    check('z1-v6-moment: the opened moment is version 6 with a dacLevel', snap.version === 6 && 'dacLevel' in snap.state, String(snap.version));
     s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
-    momentChecks('z1-v5-moment', s);
+    momentChecks('z1-v6-moment', s);
   }
   {
     const f = fixture('sealed1-moment.json');

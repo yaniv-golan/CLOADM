@@ -187,7 +187,7 @@ node tests/liza6803.test.js  # LIZA for the 6803: same conversation as the 6809 
 node tests/state.test.js     # snapshots: save mid-run and part-way along a swept line, restore, identical frames
 node tests/state-fdc.test.js # the same for floppy controllers mid-transfer, one machine per controller (the slow part of the old state suite)
 node tests/state-carts.test.js  # the same for cartridges, a Multi-Pak and the Speech/Sound Pak mid-activity
-node tests/state-tape.test.js   # the same for the cassette deck: a recording in progress, a tape being played
+node tests/state-tape.test.js   # the same for the cassette deck: a recording in progress, a tape being played (and an older tape layout converted)
 node tests/snapshot.test.js  # snapshot files: format and version, defective files, every model opened elsewhere, ROMs by CRC, switching, slots
 node tests/long-link.test.js # share links' #z= form: hand-built vectors, every model opened from a link, pre-launch #s= links refused, refusals
 node tests/program-pages.test.js # the program pages and cards are what tools/program-cards.js makes; PNG and card vectors
@@ -271,12 +271,13 @@ node tools/flicker-measure.js # a .cas dropped on stored ROMs, first visit vs re
                               # writes (the toast placement loop's cost: see "the page's per-frame work" below)
 node tests/readme.test.js    # README.md and docs/*.md: only what GitHub renders; links, anchors and pictures resolve; no private or ROM-folder links
 node tests/tape.test.js      # cassette: WAV files, decoding impaired recordings, capturing csave.asm's output on every SAM model and the MC-10, Session
+node tests/tape-gapped.test.js  # a DATA file written and read block by block, the motor stopped between (gapwrite.asm, gapread.asm): the recording decodes exactly, short leaders made up, the Session
 node tests/tape-sound.test.js  # Tape sound: the tape's signal per frame tick for tick, silence when it stops, the low-pass, not machine state; the mux's cassette bias
 node tools/mame-diff/run.js dragon64 --cass-sound   # the sound mux on the cassette input while a tape plays, against MAME's -wavwrite (dragon32, coco too)
 node tools/mame-diff/run.js dragon64 --snden-hold   # the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux, against MAME's -wavwrite
 node tests/tape-load.test.js # a tape dropped on the page: restarted, CLOADM, EXEC only when BASIC is back, a self-starting tape left alone (BASIC stand-in)
 node tests/input.test.js     # input: both keyboard modes on every family, the keyboard joystick, gamepads, the CoCo Max module
-node tools/mame-diff/tape/run-tape.js [profile ...]   # MAME records our writer firmware; MAME reads our .CAS and WAVs with our reader firmware
+node tools/mame-diff/tape/run-tape.js [profile ...]   # MAME records our writer firmware; MAME reads our .CAS and WAVs with our reader firmware (and the gapped DATA-file pair on the 6809 models)
 node tools/mame-diff/tape/run-program-tape.js [profile ...]   # MAME reads the BASIC program tapes Share makes (Session.programTape: .CAS/.C10 and .WAV) with our reader firmware
 node tools/mame-diff/tape/run-playback.js [profile ...]   # how a .CAS is played: the same silences and the same blocks read as MAME (--ours: ours only)
 node tests/tokens.test.js    # design tokens: agreed values, WCAG contrast, self-hosted WOFF2 fonts and licences

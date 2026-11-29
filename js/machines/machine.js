@@ -557,8 +557,8 @@ class Machine {
     // a file before version 5 has no `dacLevel` (the level sound holds while it is disabled): a version 1 to 4 build
     // recomputed it on every write while SNDEN was high and held 0 while it was low, so the level it held is DERIVED
     // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
-    // note, "5:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
-    this._deriveDacLevel = this.restoringVersion < 5 && !('dacLevel' in s);
+    // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
+    this._deriveDacLevel = this.restoringVersion < 6 && !('dacLevel' in s);
     if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
@@ -721,14 +721,19 @@ class Machine {
 //   4: the CoCo 3's GIME adds `vsc`, the vertical fine scroll ($FF9C) latched at the start of the field
 //      (js/chips/gime.js vscLine). A version 1 to 3 file has none and restores with 0, as no field scrolled before
 //      this build; the next field latches $FF9C.
-//   5: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
-//      (js/machines/cocopia.js updateSound). A version 1 to 4 file has none, and its level is DERIVED from the
-//      restored PIA state (deriveDacLevel, js/machines/cocopia.js): a version 1 to 4 build recomputed the level on
+//   5: a tape's `layout` is 3: the signal js/media/tape.js plays also has a leader made up in front of every block of a
+//      gapped file (js/media/cassette.js tapeGaps), so its position counts those entries too. A layout 2 tape (versions
+//      3 and 4) is converted: the same entry of the same byte of the image, counted back from the byte's own bits
+//      (Tape.fromState); the tape then plays the new layout, so the later blocks of a gapped file in a version 4
+//      snapshot's tape get their made-up leaders from there on. A layout 2 tape in a file of version 5 or later is refused.
+//   6: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
+//      (js/machines/cocopia.js updateSound). A version 1 to 5 file has none, and its level is DERIVED from the
+//      restored PIA state (deriveDacLevel, js/machines/cocopia.js): a build before this one recomputed the level on
 //      every write while SNDEN was high and held 0 while it was low, so that file's machine held the recomputed
 //      level while SNDEN is high (mux 0 the DAC, mux 1 and 2 the 32-step bias, mux 3 0) and 0 while it is low. That
 //      is the level the restored machine already had at the moment of restore, so it is identical to the old output.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB

@@ -243,12 +243,13 @@ from its beginning; a page ignores a `program` it does not have. A moment opened
 (for its next snapshot or link) until something else runs on that machine: a load, a program started, a Reset or a
 power cycle. The layout is `SNAPSHOT_VERSION` in `js/machines/machine.js`.
 
-A page reads `SNAPSHOT_OLDEST` to `SNAPSHOT_VERSION` (now 1 to 5) and says so when a file is newer or older. Files from
+A page reads `SNAPSHOT_OLDEST` to `SNAPSHOT_VERSION` (now 1 to 6) and says so when a file is newer or older. Files from
 pre-release builds carry the identifier `"cloadm-snapshot"` and another layout; a page recognises them and says it does
 not read them. `SNAPSHOT_VERSION` goes up whenever a `saveState()` changes what it writes, and `js/machines/machine.js`
 records what changed. A version that only adds state keeps `SNAPSHOT_OLDEST`, so older files stay readable: a key an
 older file lacks takes the restored machine's power-on value. A version that renames, removes or changes the meaning of
-state sets `SNAPSHOT_OLDEST` to itself.
+state ships a converter from every older version (version 5's tape layout is one: `Tape.fromState`); `SNAPSHOT_OLDEST`
+never rises.
 
 ## The embed protocol
 

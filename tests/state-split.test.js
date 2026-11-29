@@ -19,10 +19,11 @@ const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.l
 const PARTS = ['state', 'state-fdc', 'state-carts', 'state-tape'];
 // the checks the unsplit tests/state.test.js ran (its ok lines) when it was split, 224, plus every check added to a
 // slice since, each also named in the manifest: the 6803's two port-2 checks, the Speech/Sound Pak's three
-// mid-speech checks, the five printout checks and the six share-link moment checks (state.test.js), and the nine
-// DAC-hold snapshot checks (state.test.js, snapshot version 5: the mid-hold save and its continuation, the consent
-// fixture as a v4 file, the v4 SNDEN-off default, and five deriveDacLevel cases)
-const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 9; // + the standalone V9958 mid-transfer snapshot
+// mid-speech checks, the five printout checks and the six share-link moment checks (state.test.js), the nine
+// DAC-hold snapshot checks (state.test.js, snapshot version 6: the mid-hold save and its continuation, the consent
+// fixture as a v4 file, the v4 SNDEN-off default, and five deriveDacLevel cases) and the four tape layout 2 checks
+// (state-tape.test.js)
+const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 9 + 4; // + the standalone V9958 mid-transfer snapshot
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'state-check-names.json'), 'utf8'));
 
