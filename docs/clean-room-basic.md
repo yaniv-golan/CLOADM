@@ -53,6 +53,12 @@ These are hard rules for everyone who works on this ROM.
   the bytes; code that matches by accident (the behaviour and the direct-page addresses being fixed) is rewritten so
   that its bytes differ, with the same behaviour and timing: `KEYWT`'s blink (`KW1`) now works in B, each
   instruction taking the cycles the A form took and each write at the same cycle.
+* **Instructions a fixed address forces** (ruling, 2026-11-29). Where programs rely on the original's code being at
+  fixed places and in a fixed shape, the few instructions that shape leaves no choice about are interface data too,
+  as the tables above are: the character fetch in low RAM ([clean-room-basic-fixed-entries.md](clean-room-basic-fixed-entries.md)),
+  whose entries are fixed at `$9F` and `$A5` and whose text pointer is fixed at `$A6-$A7`, the operand of its load,
+  forces the 6-byte increment of that pointer (no register free) and the load whose operand it is. Everything else
+  stays our own code, written from the behaviour, and the private check above runs on the result before it ships.
 
 ## 2. Source and build
 
@@ -1138,7 +1144,8 @@ All answered by the project owner and kept here with the decision, except where 
 16. **Fixed entry points and the live character fetch. Open**: programs that call the ROM at fixed addresses
    ($BBE5, CMOC's $BA77/$BA79 and others) or patch the character fetch in low RAM ($9F-$AA, the pointer at $A6:
    Dunjunz), and CROSS-LIB's $7E $BB at $8000. The design, the evidence for each address, a prototype's measurements
-   and the order: [clean-room-basic-fixed-entries.md](clean-room-basic-fixed-entries.md).
+   and the order: [clean-room-basic-fixed-entries.md](clean-room-basic-fixed-entries.md). The instructions the fetch's
+   fixed shape forces are interface data (section 1, ruling of 2026-11-29).
 
 ## 11. Provenance log
 

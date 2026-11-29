@@ -28,8 +28,9 @@ Nothing else in $00-$FF is named by the evidence for this; no [UM] or [MBF] desc
 - $9F-$A4: advance the 16-bit pointer at $A6 without touching any register but the condition codes (CHRGET's callers
   keep X, Y, U, B): `INC <$A7 / BNE $A5 / INC <$A6`. With the entries fixed at $9F and $A5, a pointer at $A6 and no
   register to spare, this is the only 6-byte sequence that does it: the bytes are dictated by the interface, as an
-  interrupt vector's are. It is written from that requirement, not copied, and the clean-room check on its bytes runs on it; whether bytes
-  the interface dictates count as interface data (section 1 of clean-room-basic.md) is an open ruling.
+  interrupt vector's are. It is written from that requirement, not copied. Ruled interface data (2026-11-29;
+  clean-room-basic.md section 1, "Instructions a fixed address forces"): this increment and the load below; everything
+  else here is our own code, and the clean-room check runs on the result before it ships.
 - $A5: `LDA >$xxxx`, the operand being the pointer itself (dictated: a load at $A5 whose operand is at $A6).
 - $A8: `JMP CGREST`, our own ROM routine: skip a space (back to $9F) and set the flags as CGFLAG does now
   (ELSE and ':' end a statement, C for a digit). Its address is ours, so the 12 bytes differ from the original's in
