@@ -129,7 +129,10 @@ export class TypeIns {
         else r.given = null;                                     // (not read: the same key is given again)
       }
       if (r.phase === 'resume') {                                // after an Enter: BASIC reads the keyboard again
-        // (a machine that does not, for PACE.timeoutFrames frames, will not: the type-in ends, paced or skipping)
+        // (a machine that does not, for PACE.timeoutFrames frames, will not: the type-in ends, paced or skipping.
+        // 300 frames: 6 s on a 50 Hz Dragon, 5 s on a 60 Hz CoCo or MC-10, the longest the page holds a person's
+        // keys for a type-in that cannot go on; an unread key while skipping is bounded the same: the paced job's own
+        // timeout)
         if (n === 0 && ++r.waited > PACE.timeoutFrames) { this.end(); return; }
         if (r.waitStub && m.stubKeys.length) break;              // (the stub: once it has taken the Enter)
         if (r.waitStub) { r.waitStub = false; r.base = m.keyScans; }
