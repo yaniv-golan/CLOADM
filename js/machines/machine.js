@@ -713,8 +713,13 @@ class Machine {
 //   4: the CoCo 3's GIME adds `vsc`, the vertical fine scroll ($FF9C) latched at the start of the field
 //      (js/chips/gime.js vscLine). A version 1 to 3 file has none and restores with 0, as no field scrolled before
 //      this build; the next field latches $FF9C.
+//   5: a tape's `layout` is 3: the signal js/media/tape.js plays also has a leader made up in front of every block of a
+//      gapped file (js/media/cassette.js tapeGaps), so its position counts those entries too. A layout 2 tape (versions
+//      3 and 4) is converted: the same entry of the same byte of the image, counted back from the byte's own bits
+//      (Tape.fromState); the tape then plays the new layout, so the later blocks of a gapped file in a version 4
+//      snapshot's tape get their made-up leaders from there on. A layout 2 tape in a file of version 5 or later is refused.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 5;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB

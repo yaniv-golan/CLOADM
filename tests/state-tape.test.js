@@ -70,6 +70,59 @@ const { Emu, spec, check, run, counts, checkNames, missingFromSlice } = require(
   check('...and the same file claiming version 3 is refused', refused);
 }
 
+// a gapped file with 1-byte leaders (js/media/cassette.js tapeGaps makes up a leader in front of each of its blocks since
+// snapshot version 5, tape layout 3) read by tools/mame-diff/tape/gapread.asm: a snapshot inside the second data block, and
+// the same moment as version 4 wrote it (layout 2: its position counted without the leaders now made up in front of the
+// second data block and the end-of-file block), restore at the same entry of the same byte and read on to the same blocks
+{
+  const tape = require('../tools/mame-diff/tape/spec.js');
+  const f = tape.firmware('dragon64', 'gapread.asm'), full = tape.gappedStream();
+  // every block's leader cut to 1 byte, its own $55 in front of the $3C (the trailing $55 of the block before cut too, so
+  // nothing in front of a data block counts as its leader: 128 bytes are made up)
+  const blocks = [...Emu.casBlocks(full)], parts = [];
+  let from = 0;
+  for (const b of blocks) { let r = b.start; while (r > from && full[r - 1] === 0x55) r--; parts.push(...full.slice(from, r), 0x55); from = b.start; }
+  const bytes = Uint8Array.from([...parts, ...full.slice(from)]), cut = [...Emu.casBlocks(bytes)];
+  const a = f.machine();
+  a.deck.insert(new Emu.Tape(bytes, a.tickHz, 'gapped.cas', a.profile.tape));
+  const t = a.deck.tape, regs = ['a', 'b', 'x', 'y', 'u', 's', 'pc', 'dp', 'cc'].map((name) => ({ name }));
+  for (let i = 0; i < 4000 && !(t.bytePosition() > cut[2].start + 100 && a.deck.motor); i++) a.runFrame();
+  const inBlock = t.bytePosition() > cut[2].start + 100 && t.bytePosition() < cut[2].end;
+  const text = Emu.state.toJSON(a.snapshot()), st = Emu.state.fromJSON(text).state.deck.tape;
+  // layout 2's position: the leaders it did not make up (in front of the second data block and the end-of-file block) taken out
+  const now = Emu.tapeGaps(bytes), before = Emu.tapeGaps(bytes, { gappedBlocks: false });
+  let extra = 0;
+  for (const [at, g] of now) if (at <= t.bytePosition()) extra += 16 * (g.lead - ((before.get(at) || { lead: 0 }).lead));
+  const old = Emu.state.fromJSON(text);
+  old.version = 4; old.state.deck.tape.layout = 2; old.state.deck.tape.idx = st.idx - extra;
+  const b = Emu.restoreSnapshot(old, a.roms), c = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+  check('a version 4 snapshot (tape layout 2) of a gapped tape restores at the same entry of the same byte', inBlock && st.layout === 3 && extra === 16 * 128
+    && b.deck.tape.idx === st.idx && b.deck.tape.left === st.left, `(byte ${t.bytePosition()}, ${extra / 16} leader bytes made up before it)`);
+  const same = run(b, regs, 30) === run(c, regs, 30);
+  for (let i = 0; i < 4000 && a.cpu.pc !== f.haltPc; i++) a.runFrame();
+  for (let i = 0; i < 4000 && b.cpu.pc !== f.haltPc; i++) b.runFrame();
+  const table = (m) => Buffer.from(m.ram.slice(0x1000, m.cpu.u)).toString('hex');
+  check('...and reads on to the same blocks as the machine it was taken from (all four)', same && table(b) === table(a) && table(a).length === 4 * 4 * 2
+    && tape.gapTable(a.ram.slice(0x1000, a.cpu.u)).every((e) => e.ok === 1), tape.showGapTable(tape.gapTable(b.ram.slice(0x1000, b.cpu.u))));
+  const bad = Emu.state.fromJSON(Emu.state.toJSON(old)); bad.version = 5;
+  let refused = false; try { Emu.restoreSnapshot(bad, a.roms); } catch (e) { refused = /layout 2/.test(e.message); }
+  check('...and the same file claiming version 5 is refused', refused);
+  // version 4 snapshots taken in the byte the new made-up leader goes in front of, for the second data block and the
+  // end-of-file block (here the block's first byte, $3C: its one $55 is the block before's trailing byte): the place is
+  // counted back from the end of that byte's entries, so the restored tape is in the same half cycle of that byte, after
+  // its new made-up leader, not inside the leader (as counting from the byte's start would put it)
+  const placed = [2, 3].map((i) => {
+    const at = [...now.keys()].find((p) => p >= cut[i - 1].end && p <= cut[i].start), k = 3, want = t.byteStart[at + 1] - 16 + k;
+    let made = 0;
+    for (const [p, g] of now) if (p <= at) made += 16 * (g.lead - ((before.get(p) || { lead: 0 }).lead));
+    const v4 = Emu.state.fromJSON(text);
+    v4.version = 4; v4.state.deck.tape.layout = 2; v4.state.deck.tape.idx = want - made; v4.state.deck.tape.left = 7;
+    const r = Emu.restoreSnapshot(v4, a.roms).deck.tape;
+    return at !== undefined && !before.has(at) && r.idx === want && r.left === 7 && r.bytePosition() === at && made === 16 * 128 * (i - 1);
+  });
+  check('a version 4 snapshot in the byte a new leader is made up in front of (second data block, end-of-file block) restores in that same byte, after the leader', placed.every(Boolean), JSON.stringify(placed));
+}
+
 // an MC-10 with a tape part way, saved as version 2 (before tapes had a layout): its tape is not padded (the
 // family's profile says pad: false), so it restores exactly as it was, not 3 s longer
 {
