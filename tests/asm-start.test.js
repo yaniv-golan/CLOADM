@@ -87,6 +87,17 @@ function run(snap) {
     s.shownMachine.runFrame();
     check('the same machine a field later does not give the same trace', J(run(s.shownMachine.snapshot()).pcs) !== J(c.pcs));
   }
+  // ...and one instruction changed after the wait loop (INC FRAME made three NOPs, the same three bytes) does not either
+  {
+    const s = new Emu.Session({ welcomeMenu: false });
+    s.switchMachine('coco', {}, { menu: false });
+    s.shownMachine.restore(mcp.snap);
+    const at = Emu.assemble(SOURCE, '6809').symbols.get('WAITFS') + 3;   // WAITFS: LDA $FF03 (3 bytes), BPL (2), then INC FRAME
+    check('the instruction after the wait loop is INC FRAME (extended)', s.readByte(at + 2) === 0x7C);
+    for (let i = 0; i < 3; i++) s.shownMachine.poke(at + 2 + i, 0x12);   // INC $3100 (7C 31 00) -> NOP NOP NOP
+    const bent = run(s.shownMachine.snapshot());
+    check('one instruction changed after the wait loop: the trace and the frames differ', J(bent.pcs) !== J(c.pcs) && J(bent.frames) !== J(c.frames), J(bent.frames));
+  }
 
   process.exitCode = fail ? 1 : 0;
   console.log(fail ? `\n${fail} FAILED` : '\nall asm-start checks passed');

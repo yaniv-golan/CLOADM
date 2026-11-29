@@ -366,7 +366,10 @@ the read-only tools and for what gives the same result when repeated) and `openW
 `load_basic`, `press_break`, `assemble_and_load` and `run` are the tools the in-page Claude uses
 ([claude.md](claude.md)), with the same parameters, run through the same code on the same kind of machine: their
 results, checks and refusals are the page's, byte for byte (`tests/mcp.test.js` compares them). The page's own consent
-switch and cards are replaced by your MCP client's approval of each call.
+switch and cards are replaced by your MCP client's approval of each call. `assemble_and_load` then `run` writes a
+program into the live machine and jumps to it, where the command line's `--asm` restarts the built-in firmware and
+runs its first 2 frames before the jump: a loop timed against the field sync may poll a different number of times
+from one to the other, though it does the same work (`tests/asm-start.test.js`).
 
 **Time.** `run_frames` and anything that types run in emulated time and stop after a frame limit or about 25 seconds
 of real time, whichever comes first; `run_frames` then answers `"status": "not-yet"` with the screen, and the agent
