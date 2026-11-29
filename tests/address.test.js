@@ -11,7 +11,7 @@
 //  - MCP run's target and until.pc / until.address read the same way.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const Emu = require('./load')();
-const T = require('../js/mcp/tools.js');
+const T = require('../js/mcp/tools.js'), LT = require('../js/mcp/local-tools.js');
 
 const ROOT = path.join(__dirname, '..');
 let fail = 0;
@@ -51,7 +51,7 @@ const BEEF = 0x3010, BUF = 0x3012;
 
   // ---------------- the CLI and MCP, the same strings ----------------
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
-  const tb = T.createToolbox(host);
+  const tb = LT.createLocalToolbox(host);
   const b = await tb.call('boot', { model: 'coco', roms: false });
   const D = { machine_id: b.data.machine.machine_id };
   const asm = await tb.call('assemble_and_load', Object.assign({ source: SOURCE }, D));
@@ -86,6 +86,30 @@ const BEEF = 0x3010, BUF = 0x3012;
   // ...and a label defined AFTER the step's place on the command line is not read: the step runs with the labels it has then
   const before = cli(['-m', 'coco', '--poke-word', 'BUF=1', '--asm', path.join(TMP, 'p.asm')]);
   check('the CLI reads a label when its step runs: --poke-word BUF before --asm is "no label BUF"', before.code === 2 && /--poke-word: address: no label BUF \(none are loaded/.test(before.json.error.message), J(before.json && before.json.error));
+
+  // ---------------- peek, poke and disassemble (the page's own tools) read the same way ----------------
+  {
+    const at = (r) => (r.ok ? (r.data.machine_output || r.data).address : { error: r.error.code, detail: r.error.detail });
+    const out = [];
+    for (const ref of ['$3012', '0x3012', '12306', 'BUF', 'buf', '3000']) {
+      // poke the byte that is already there (BUF holds 0; 3000 holds $A5 from poke_words), so later checks see the same memory
+      const mp = at(await tb.call('peek', Object.assign({ address: ref }, D))), mo = at(await tb.call('poke', Object.assign({ address: ref, bytes: [ref === '3000' ? 0xA5 : 0] }, D))), md = at(await tb.call('disassemble', Object.assign({ address: ref, count: 1 }, D)));
+      const c = cli(['-m', 'coco', '--asm', path.join(TMP, 'p.asm'), '--peek', ref, '--poke', `${ref}=0`, '--disasm', `${ref}:1`]);
+      const step = (n) => (c.code === 0 ? c.json.steps.find((x) => x.step === n).address : c.code);
+      out.push([ref, mp, mo, md, step('peek'), step('poke'), step('disasm')]);
+    }
+    check('peek, poke and disassemble give the same address as --peek, --poke and --disasm for the same strings ($hex, 0xhex, decimal, a label in any case; "3000" is 3000)',
+      out.every(([ref, ...got]) => got.every((a) => a === (ref === '3000' ? 3000 : BUF))), J(out));
+    const refused = [];
+    for (const ref of ['C000', 'NOPE']) {
+      for (const [tool, args] of [['peek', {}], ['poke', { bytes: [1] }], ['disassemble', {}]]) {
+        const r = await tb.call(tool, Object.assign({ address: ref }, args, D));
+        refused.push([ref, tool, r.ok ? 'ok' : r.error.code, r.ok ? '' : r.error.detail]);
+      }
+    }
+    check('peek, poke and disassemble refuse "C000" (naming $C000 and 0xC000) and a name that is no label, as bad-address',
+      refused.every(([ref, , code, detail]) => code === 'bad-address' && (ref === 'C000' ? /\$C000 or 0xC000/.test(detail) : /no label NOPE/.test(detail))), J(refused));
+  }
 
   // ---------------- MCP run's target and until read the same way ----------------
   {

@@ -662,7 +662,7 @@ emulator.
 
   | Code | Remedy the model is given |
   |---|---|
-  | `bad-address` | use an address from 0 to 65535 |
+  | `bad-address` | use an address 0-65535: a number or decimal digits, hex with its prefix ("$3000" or "0x3000"), or a label of the assembled program |
   | `not-ram` | that address is ROM or I/O on this machine's memory map: write to RAM |
   | `too-large` | send less: the limit for this parameter is given in detail |
   | `bad-length` | use a length from 1 to 65536 bytes: 65536 is the whole address space, and a read over 256 bytes is truncated |

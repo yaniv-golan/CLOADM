@@ -78,7 +78,6 @@ const WORDS = [
   ['assemble_and_load.org', 'if the source has its own ORG', 'if the source has ORG'],
   ['run.target', ' as a number or decimal digits, "$3000" hex, or a label', ', "$3000" or a label'],
   ['load_basic.program', 'The program listing: numbered', 'Numbered'],
-  ['poke.address', 'Decimal integer ', 'Decimal '],
 ];
 const NO_ENUM = ['switch_machine.model'];   // boot lists the models
 // properties the panel does not list: it has no files, so no tapes for fast_cas to load (the toolbox still takes them)

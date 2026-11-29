@@ -54,14 +54,14 @@ async function mcpChecks(modFile) {
   const own = new Emu.Session({ welcomeMenu: false });
   own.switchMachine('dragon64', {}, { menu: false });
   own.runFrames(2);
-  const tb = T.createToolbox({ roms: () => [], png: () => new Uint8Array(0), program: () => null, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) }, { session: own });
+  const tb = T.createLocalToolbox({ roms: () => [], png: () => new Uint8Array(0), program: () => null, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) }, { session: own });
   const r = await tb.call('poke_words', { machine_id: 'm1', address: '0x3100', words: [0x1234, 513] });
   const bytes = [0, 1, 2, 3].map((i) => own.readByte(0x3100 + i));
   if (!(r.ok && JSON.stringify(bytes) === '[18,52,2,1]' && r.data.written === 4 && r.data.length === 4 && JSON.stringify(r.data.words) === '[4660,513]' && JSON.stringify(r.data.bytes) === '[18,52,2,1]')) bad.push(`poke_words: ${JSON.stringify([r, bytes])}`);
   return { bad, tb };
 }
 (async () => {
-  const { bad, tb } = await mcpChecks(path.join(ROOT, 'js', 'mcp', 'tools.js'));
+  const { bad, tb } = await mcpChecks(path.join(ROOT, 'js', 'mcp', 'local-tools.js'));
   check('MCP poke_words: 0x1234 and 513 at $3100 are $12 $34 $02 $01 in memory, through poke (written 4), with words and bytes', !bad.length, bad.join('\n'));
   const big = await tb.call('poke_words', { machine_id: 'm1', address: 0x3000, words: [65536] });
   const empty = await tb.call('poke_words', { machine_id: 'm1', address: 0x3000, words: [] });
@@ -70,8 +70,8 @@ async function mcpChecks(modFile) {
   check('MCP poke_words: over 65535 or none is bad-argument; past $FFFF is the page poke\'s past-end; into ROM its not-ram',
     !big.ok && big.error.code === 'bad-argument' && !empty.ok && empty.error.code === 'bad-argument' && !past.ok && past.error.code === 'past-end' && !rom.ok && rom.error.code === 'not-ram',
     JSON.stringify([big.error, empty.error, past.error, rom.error]));
-  const mutant = mutantModule(TMP, 'js/mcp/tools.js', 'bytes = words.flatMap((w) => [w >> 8, w & 0xFF])', 'bytes = words.flatMap((w) => [w & 0xFF, w >> 8])');
-  check('mutant (low byte first) is in tools.js', !!mutant);
+  const mutant = mutantModule(TMP, 'js/mcp/local-tools.js', 'bytes = words.flatMap((w) => [w >> 8, w & 0xFF])', 'bytes = words.flatMap((w) => [w & 0xFF, w >> 8])');
+  check('mutant (low byte first) is in local-tools.js', !!mutant);
   if (mutant) check('mutant: poke_words writing the low byte first fails', (await mcpChecks(mutant)).bad.length > 0);
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fail ? `${fail} FAILED` : `${n}/${n} poke-word checks passed`);

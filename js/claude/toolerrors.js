@@ -18,6 +18,7 @@
  * ride on `.tool`, so a caller can show the remedy without parsing a message.
  */
 import { SessionError } from '../errors.js';
+import { AddressError, readAddress } from '../address.js';
 
 // The stable codes. Tests import these, never the literal strings.
 export const TOOL_CODES = Object.freeze({
@@ -56,7 +57,7 @@ export const TOOL_CODES = Object.freeze({
 
 // code -> the remedy sentence the model is given. Keep each one an instruction: what to do instead.
 export const TOOL_ERRORS = Object.freeze({
-  'bad-address': 'use an address from 0 to 65535',
+  'bad-address': 'use an address 0-65535: a number or decimal digits, hex with its prefix ("$3000" or "0x3000"), or a label of the assembled program',
   'not-ram': "that address is ROM or I/O on this machine's memory map: write to RAM",
   'too-large': 'send less: the limit for this parameter is given in detail',
   'bad-length': 'use a length from 1 to 65536 bytes: 65536 is the whole address space, and a read over 256 bytes is truncated',
@@ -111,6 +112,10 @@ export const asToolError = (e) => (e instanceof ToolError ? e : new ToolError(TO
 
 // A whole number in range, or the ToolError naming which bound failed. Shared by every tool that takes an
 // address, a length or a count, so the codes cannot drift between them.
+// an address, read as everywhere (js/address.js: a number, "$3000" / "0x3000", decimal digits, a label of labels)
+export function checkedAddress(value, labels = null) {
+  try { return readAddress(value, { labels }); } catch (e) { if (e instanceof AddressError) throw new ToolError(TOOL_CODES.BAD_ADDRESS, e.message); throw e; }
+}
 export function checkedInt(value, { min, max, code }) {
   if (typeof value !== 'number' || !Number.isFinite(value) || Math.trunc(value) !== value) throw new ToolError(TOOL_CODES.NOT_A_NUMBER, value);
   if (value < min || value > max) throw new ToolError(code, value);

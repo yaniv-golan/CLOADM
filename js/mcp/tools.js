@@ -9,9 +9,10 @@
  * names with their own schemas and run through the page's own path (ChatSession.callTool on Session.chatTarget()),
  * so their results, checks and refusals are the page's, byte for byte, with no second implementation: machine_info,
  * screen_text, peek, disassemble, poke, type_text, load_basic, press_break, assemble_and_load, run. The rest are named
- * in the same style after the embed API (js/embed-api.js: load, insert_tape, reset, power_cycle, switch_machine,
- * set_display) and the command line's extras (boot, close_machine, list_machines, list_models, run_frames, step,
- * registers, screenshot, insert_disk, save_snapshot, restore_snapshot, and add_roms and remove_roms for the user's own ROMs).
+ * in the same style after the embed API (js/embed-api.js: load, reset, power_cycle, switch_machine, set_display) and
+ * the command line's extras (boot, list_machines, list_models, find_bytes, hold, run_frames, step, registers,
+ * screenshot). The tools only the local server offers (files, ROMs, debugging) are js/mcp/local-tools.js's: Claude's
+ * side panel folds this file into its view and never carries them.
  *
  * Every machine tool takes `machine_id`, the handle boot returns; at most MAX_MACHINES are open at once. A call never
  * blocks for long: anything that runs the machine stops after a frame limit or WALL_MS of wall time, whichever comes
@@ -35,15 +36,14 @@ import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onS
 import { AddressError, readAddress } from '../address.js';
 import { profiles } from '../machines/profiles.js';
 import { ChatSession, actingTools } from '../claude/chat.js';
-import { readOnlyTools, runReadOnlyTool, ADDRESS_MIN, ADDRESS_MAX } from '../claude/readtools.js';
+import { readOnlyTools, runReadOnlyTool, addressSchema, ADDRESS_MAX } from '../claude/readtools.js';
 import { TOOL_CODES, TOOL_ERRORS, ToolError, asToolError } from '../claude/toolerrors.js';
 import { detectMedia } from '../media/detect.js';
 import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable } from '../roms.js';
 import { crc32, hex as hexAddr } from '../util.js';
-import { DEBUG_LIMITS, bytePattern, findBytes, frameHash, memoryDiff, patternText } from '../debugger.js';
-import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
+import { DEBUG_LIMITS, bytePattern, findBytes, frameHash, patternText } from '../debugger.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -52,10 +52,9 @@ export const RUN_FRAMES_DEFAULT = 60;
 export const SCREENSHOT_SCALE_MAX = 3;
 export const PRESS_FRAMES_DEFAULT = 2;
 // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
-const { findMatches: FIND_MATCHES_MAX, findPattern: FIND_PATTERN_MAX, watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES } = DEBUG_LIMITS;
+const { findMatches: FIND_MATCHES_MAX, findPattern: FIND_PATTERN_MAX } = DEBUG_LIMITS;
 export const STEP_MAX = 100000;          // instructions one step may run
 export const TRACE_DEFAULT = 64;         // instructions trace returns unless asked for more (DEBUG_LIMITS.trace at most)
-const TRACE_MAX = DEBUG_LIMITS.trace;
 export const STOP_TRACE = 8;             // instructions a stop's result carries
 // the stops set_watchpoints and set_stop_conditions make: run_frames ends with status "stopped" on them, and the next
 // run_frames continues from there
@@ -116,7 +115,7 @@ const MACHINE_ID = { type: 'string', description: 'the machine\'s handle, as boo
 const objectSchema = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const withMachine = (schema) => objectSchema(Object.assign({ machine_id: MACHINE_ID }, schema.properties || {}), ['machine_id', ...(schema.required || [])]);
 const PATH = (what) => ({ type: 'string', minLength: 1, description: `path of the ${what}, relative to the server's media root` });
-const ADDR = (what) => ({ anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', minLength: 1 }], description: `${what}: 0-65535, as a number or decimal digits, "$3000" / "0x3000" hex (hex needs the prefix), or a label` });
+const ADDR = addressSchema;   // as the page's peek, poke and disassemble take one
 const UNTIL = {
   type: 'object', additionalProperties: false,
   description: 'stop as soon as this holds (checked after every frame; pc stops at the instruction). Give one of: text (with ignore_case if you like), address with value, pc, tape, or screen.',
@@ -410,7 +409,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   if (own) register(own);   // m1, for good
 
   const T = {};   // name -> tool
-  const add = (name, def) => { T[name] = Object.assign({ name }, def); };
+  // after: the tool this one is listed right after (a local tool among the toolbox's own, js/mcp/local-tools.js)
+  const add = (name, def, after = null) => { T[name] = Object.assign({ name }, def, after ? { after } : {}); };
 
   // ---- machines ----
   add('list_models', {
@@ -494,14 +494,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       return { machine: info(m), ...basicNote(m) };
     },
   });
-  add('close_machine', {
-    title: 'Close a machine',
-    description: 'Switch a machine off and forget its machine_id.',
-    inputSchema: withMachine(objectSchema({})), annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
-    handler: (args) => { const m = get(args); machines.delete(m.id); return { closed: m.id }; },
-  });
-  if (own) delete T.close_machine;   // the host's machine stays on
-
   // ---- the page's tools ----
   const pageTool = (spec, { readOnly: ro, destructive = true, untrustedOut = false }) => add(spec.name, {
     title: pageTitle(spec.name),
@@ -525,23 +517,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
   for (const spec of readOnlyTools()) pageTool(spec, { readOnly: true, untrustedOut: spec.name !== 'machine_info' });
   for (const spec of actingTools()) pageTool(spec, { readOnly: false, destructive: true });
-
-  // ---- 16-bit values, through the page's poke ----
-  add('poke_words', {
-    title: 'Write 16-bit values to memory',
-    description: 'Write 16-bit values (0-65535) through the machine\'s map, high byte first: big-endian, as the 6809 and 6803 store a word, so words [4660] (0x1234) at 0x3100 writes 0x12 at 0x3100 and 0x34 at 0x3101. The bytes go through poke, with its checks and its result {address, length, written, skipped, not_taken}, plus words and bytes.',
-    inputSchema: withMachine(objectSchema({
-      address: ADDR('the address of the first word\'s high byte'),
-      words: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 65535 }, minItems: 1, maxItems: 128, description: 'the values, 0-65535, each written high byte first' },
-    }, ['address', 'words'])),
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    handler: async (args, { signal }) => {
-      const m = get(args), address = addressOf(args.address, 'address', m.session.labels);
-      if (!Array.isArray(args.words) || !args.words.length || args.words.length > 128) throw fail('bad-argument', 'words is a list of 1 to 128 values, 0-65535');
-      const words = args.words.map((w, i) => intIn(w, 0, 0xFFFF, `words[${i}]`)), bytes = words.flatMap((w) => [w >> 8, w & 0xFF]);
-      return Object.assign(await T.poke.handler({ machine_id: m.id, address, bytes }, { signal }), { words, bytes });
-    },
-  });
 
   // ---- memory search ----
   add('find_bytes', {
@@ -688,121 +663,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     inputSchema: withMachine(objectSchema({})), annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => { const m = get(args); userDataGuard(m); return { cpu: m.session.shownMachine.config.cpu, registers: m.session.debug.registers() }; },
   });
-  // ---- debugging: watchpoints, stop conditions, the instruction trace, memory diffs ----
-  const RANGE = (what) => ({
-    type: 'object', additionalProperties: false, required: ['start'], description: what,
-    properties: { start: ADDR('the first address'), end: ADDR('the last address, included (default: start)') },
-  });
-  const rangeOf = (r, name, labels = null) => {
-    if (!r || typeof r !== 'object' || Array.isArray(r)) throw fail('bad-argument', `${name} must be { start, end }`);
-    const extra = Object.keys(r).filter((k) => k !== 'start' && k !== 'end');
-    if (extra.length) throw fail('bad-argument', `${name} has no ${extra.map((k) => `"${k}"`).join(', ')} (it takes start and end)`);
-    const start = addressOf(r.start, `${name}.start`, labels), end = r.end == null ? start : addressOf(r.end, `${name}.end`, labels);
-    if (end < start) throw fail('bad-argument', `${name}: end ${hexAddr(end)} is before start ${hexAddr(start)}`);
-    return { start, end };
-  };
-  // the agent's watchpoints (m.watches: the Debugger's own objects, so the person's stay as they are)
-  const watchList = (m) => (m.watches || []).filter((w) => m.session.debug.wps.includes(w)).map((w) => ({ start: hexAddr(w.start), end: hexAddr(w.start + w.size - 1), access: w.read && w.write ? 'rw' : w.read ? 'read' : 'write' }));
-  add('set_watchpoints', {
-    title: 'Set watchpoints',
-    description: `Stop the machine when the program reads or writes memory in a range: run_frames (and step) then end with status "stopped" right after the instruction that made the access, giving the instruction's address (stop.instruction), the address and the value, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. Replaces the watchpoints this tool set before (at most ${WATCHPOINTS_MAX}); an empty list clears them. The person's own Debugger watchpoints are left alone. Instruction fetches are reads too.`,
-    inputSchema: withMachine(objectSchema({
-      watchpoints: {
-        type: 'array', maxItems: WATCHPOINTS_MAX, description: 'the ranges to watch ([] clears them)',
-        items: {
-          type: 'object', additionalProperties: false, required: ['start', 'access'],
-          properties: { start: ADDR('the first address'), end: ADDR('the last address, included (default: start)'), access: { type: 'string', enum: ['read', 'write', 'rw'], description: 'which accesses stop: read, write or rw (both)' } },
-        },
-      },
-    }, ['watchpoints'])),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
-    handler: (args) => {
-      const m = get(args);
-      userDataGuard(m);
-      const list = args.watchpoints;
-      if (!Array.isArray(list) || list.length > WATCHPOINTS_MAX) throw fail('bad-argument', `watchpoints is a list of at most ${WATCHPOINTS_MAX} ranges`);
-      const want = list.map((w, i) => {
-        if (!w || typeof w !== 'object' || Array.isArray(w)) throw fail('bad-argument', `watchpoints[${i}] must be { start, end, access }`);
-        if (!['read', 'write', 'rw'].includes(w.access)) throw fail('bad-argument', `watchpoints[${i}].access is "read", "write" or "rw", not ${JSON.stringify(w.access)}`);
-        const { access, ...r } = w;
-        return Object.assign(rangeOf(r, `watchpoints[${i}]`, m.session.labels), { access });
-      });
-      const d = m.session.debug;
-      for (const w of m.watches || []) d.removeWatchpoint(w);
-      m.watches = want.map((w) => d.addWatchpoint(w.start, w.end - w.start + 1, { read: w.access !== 'write', write: w.access !== 'read' }));
-      m.watching = true;
-      return { watchpoints: watchList(m) };
-    },
-  });
-  add('set_stop_conditions', {
-    title: 'Set stop conditions',
-    description: `Stop the machine where a program goes wrong, with no address to put a breakpoint on: run_frames (and step) then end with status "stopped", giving why and where, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. pc_outside {start, end} (both included): before the first instruction outside the range that follows one inside it (stop.from is the jump, call, return or interrupt that left); it fires on leaving, so a program that starts outside is not stopped until it has been inside. s_below: after the instruction that takes S from that address or above to below it (a stack overflowing; stop.instruction is that instruction). illegal_opcode: before an opcode the CPU does not define runs. trace: keep the last N instructions (the trace tool; at most ${TRACE_MAX}, 0 stops it), recording with nothing else set. Each argument given changes that condition (null or false turns it off); the others stay. Returns the conditions now.`,
-    inputSchema: withMachine(objectSchema({
-      pc_outside: { anyOf: [RANGE('the range the PC must stay in'), { type: 'null' }], description: 'stop when the PC leaves this range ({ start, end }), or null to turn it off' },
-      s_below: { anyOf: [ADDR('the lowest S may go'), { type: 'null' }], description: 'stop when S goes below this address, or null to turn it off' },
-      illegal_opcode: { type: 'boolean', description: 'stop before an undefined opcode runs' },
-      trace: { type: 'integer', minimum: 0, maximum: TRACE_MAX, description: `keep the last N instructions recording (0 stops; ${TRACE_DEFAULT} are kept whenever a watchpoint or condition is set)` },
-    })),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
-    handler: (args) => {
-      const m = get(args);
-      userDataGuard(m);
-      const c = {};
-      if ('pc_outside' in args) c.pcOutside = args.pc_outside == null ? null : rangeOf(args.pc_outside, 'pc_outside', m.session.labels);
-      if ('s_below' in args) c.sBelow = args.s_below == null ? null : addressOf(args.s_below, 's_below', m.session.labels);
-      if ('illegal_opcode' in args && typeof args.illegal_opcode !== 'boolean') throw fail('bad-argument', 'illegal_opcode is true or false');
-      const ring = 'trace' in args ? intIn(args.trace, 0, TRACE_MAX, 'trace') : null;
-      if ('illegal_opcode' in args) c.illegalOpcode = args.illegal_opcode;
-      const d = m.session.debug;
-      if (ring !== null) { d.tracing = ring > 0; d.traceSize = Math.max(ring, TRACE_DEFAULT); }
-      const now = d.setConditions(c);
-      m.watching = true;
-      // addresses as hex text, as the stops give them
-      return { pc_outside: now.pcOutside && { start: hexAddr(now.pcOutside.start), end: hexAddr(now.pcOutside.end) }, s_below: now.sBelow === null ? null : hexAddr(now.sBelow), illegal_opcode: now.illegalOpcode, trace: d.tracing ? d.traceSize : 0 };
-    },
-  });
-  add('trace', {
-    title: 'Read the instruction trace',
-    description: `The last instructions the CPU ran (count, default ${TRACE_DEFAULT}, at most ${TRACE_MAX}: the trace keeps ${TRACE_DEFAULT} unless set_stop_conditions trace asks for more), oldest first: each one's address, bytes, disassembly, cycles and the registers before it ran. The trace records only while the machine runs under the Debugger: while a watchpoint, stop condition or breakpoint is set, during step, or with set_stop_conditions trace: N. recording says whether it does now, and kept how many it keeps.`,
-    inputSchema: withMachine(objectSchema({ count: { type: 'integer', minimum: 1, maximum: TRACE_MAX, description: `instructions (default ${TRACE_DEFAULT})` } })),
-    annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
-    handler: (args) => {
-      const m = get(args);
-      userDataGuard(m);
-      const count = args.count == null ? TRACE_DEFAULT : intIn(args.count, 1, TRACE_MAX, 'count');
-      const d = m.session.debug;
-      return { instructions: hexTrace(d.traceTail(count)), recording: d.armed, kept: d.traceSize };
-    },
-  });
-  add('memory_diff', {
-    title: 'Compare memory',
-    description: `Find what a program changed in memory: save copies the 64K the CPU sees now under a name (at most ${RAM_SLOTS_MAX} names per machine); against compares a saved copy with memory now, or with another saved copy given as with. Returns the changed ranges, the lowest first (at most ${DIFF_RANGES_MAX}; more says how many were left out), each with its old and new bytes as hex (a range over 16 bytes as its first and last 8).`,
-    inputSchema: withMachine(objectSchema({
-      save: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'save memory now under this name' },
-      against: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'the saved copy to compare' },
-      with: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'with against: the other saved copy (default: memory now)' },
-    })),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, readOnlyOk: true,
-    handler: (args) => {
-      const m = get(args);
-      userDataGuard(m);
-      const name = (v, k) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(v)) throw fail('bad-argument', `${k} is a name of 1 to 32 letters, digits, _ . or -`); return v; };
-      if ((args.save == null) === (args.against == null)) throw fail('bad-argument', 'give save (to keep memory now) or against (to compare), one of them');
-      if (args.with != null && args.against == null) throw fail('bad-argument', 'with goes with against');
-      const slots = m.rams || (m.rams = new Map());
-      const now = () => Uint8Array.from({ length: 0x10000 }, (_, a) => m.session.readByte(a));
-      if (args.save != null) {
-        const n = name(args.save, 'save');
-        if (!slots.has(n) && slots.size >= RAM_SLOTS_MAX) throw fail('bad-argument', `at most ${RAM_SLOTS_MAX} saved copies (saved: ${[...slots.keys()].join(', ')}); save over one of them`);
-        slots.set(n, now());
-        return { saved: n, bytes: 0x10000, slots: [...slots.keys()] };
-      }
-      const pick = (v, k) => { const n = name(v, k); if (!slots.has(n)) throw fail('bad-argument', `${k}: nothing saved as "${n}" (saved: ${[...slots.keys()].join(', ') || 'none'})`); return slots.get(n); };
-      const a = pick(args.against, 'against'), b = args.with != null ? pick(args.with, 'with') : now();
-      const r = memoryDiff(a, b, { ranges: DIFF_RANGES_MAX, bytes: DIFF_BYTES });
-      return { against: args.against, with: args.with != null ? args.with : 'now', changed: r.changed, count: r.count, ranges: r.ranges.map((g) => ({ start: hexAddr(g.start), end: hexAddr(g.end), length: g.length, old: g.old, new: g.new })), more: r.more };
-    },
-  });
   add('screenshot', {
     title: 'Take a screenshot',
     description: `The picture on the machine's screen as a PNG image (the frame's own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact${DEBUG_NOTE.pixels}. unchanged: the same picture as the last screenshot, frames later (a stuck program?).`,
@@ -819,30 +679,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const same = last && last.machine === mm && last.hash === hash && mm.frameCount > last.frame
         ? { unchanged: { frames: mm.frameCount - last.frame, since_frame: last.frame, note: 'the same picture as the last screenshot: the program may be stuck, or waiting for input' } } : {};
       return { width: frame.width * scale, height: frame.height * scale, mid_frame: mid, ...(mid ? { note: 'the machine stopped inside a frame: this is the last complete one; run_frames 2 to see a frame drawn entirely after this point' } : {}), ...same, image: host.png(frame, scale) };
-    },
-  });
-  // the picture as text (js/screen-pixels.js), from the frame screenshot sends: for an agent that cannot look at the
-  // PNG, or needs exact pixel positions; the CLI's --screen-gfx
-  add('screen_pixels', {
-    title: 'Read the screen\'s pixels',
-    description: `The picture on the screen as text, read from the same frame screenshot sends (mid_frame as there): for a graphics screen, which screen_text cannot read, or when you need exact pixel positions and colours. text holds a header (the mode, e.g. "RG6 256x192 2-colour (PMODE 4)", the picture's size in its own pixels, and a one-character legend of each colour as #RRGGBB with a name and its pixel count; the most common colour is "."), a ruler of x every 8 columns, and every row with its y; colours, rows and the sizes come as fields too. One character a pixel of the screen's mode; a picture wider than ${PIXELS_COLS_MAX} is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. region {x, y, width, height} (in the picture's pixels) shows that part a pixel a character; scale sets the block (${PIXELS_SCALES.join(', ')}).`,
-    inputSchema: withMachine(objectSchema({
-      region: {
-        type: 'object', additionalProperties: false, required: ['x', 'y', 'width', 'height'], description: 'the part to show, in the picture\'s own pixels (default: all of it)',
-        properties: { x: { type: 'integer', minimum: 0 }, y: { type: 'integer', minimum: 0 }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 } },
-      },
-      scale: { type: 'integer', enum: [...PIXELS_SCALES], description: 'pixels a character across and down (default: 1 for a region, else the least that fits)' },
-    })),
-    annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
-    handler: (args) => {
-      const m = get(args);
-      userDataGuard(m);
-      const r = args.region;
-      if (r != null && (typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !['x', 'y', 'width', 'height'].includes(k)))) throw fail('bad-argument', 'region is { x, y, width, height }');
-      const mid = midFrame(m), frame = mid ? m.whole.frame : m.session.shownMachine.render();
-      let out;
-      try { out = screenPixels(m.session.shownMachine, frame, { region: r, scale: args.scale }); } catch (e) { if (e instanceof PixelsError) throw fail('bad-argument', e.message); throw e; }
-      return Object.assign({ mid_frame: mid }, out);
     },
   });
   add('reset', {
@@ -908,67 +744,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       };
     },
   });
-  add('insert_tape', {
-    title: 'Insert a tape',
-    description: 'Put a .cas or .wav file from the media root in the cassette deck without loading it (then type CLOAD or CLOADM with type_text).',
-    inputSchema: withMachine(objectSchema({ path: PATH('tape') }, ['path'])), annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    handler: (args) => {
-      const m = get(args), { name, bytes } = host.readMedia(str(args.path, 'path'));
-      const kind = formats.identify(name, bytes).kind;
-      if (kind !== 'cas' && kind !== 'wav') throw fail('bad-media', `${name} reads as ${kind}, not a tape`);
-      return { inserted: name, message: m.session.insertTape(name, bytes) };
-    },
-  });
-  add('insert_disk', {
-    title: 'Insert a disk',
-    description: 'Put a disk image (VDK, JVC/DSK, DMK) from the media root in a drive; plugs in the disk cartridge with the user\'s disk ROM, or without one the disk controller alone (DIR and the other disk commands then do not work; a program that drives the controller itself does). Writes the machine makes stay in the emulator: the file is not changed.',
-    inputSchema: withMachine(objectSchema({ path: PATH('disk image'), drive: { type: 'integer', minimum: 0, maximum: 3, description: 'the drive (default 0)' } }, ['path'])),
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    handler: async (args) => {
-      const m = get(args), drive = args.drive == null ? 0 : intIn(args.drive, 0, 3, 'drive');
-      const { name, bytes } = host.readMedia(str(args.path, 'path'));
-      return { inserted: name, drive, message: await m.session.drives.importImage(name, bytes, drive) };
-    },
-  });
-  add('save_snapshot', {
-    title: 'Save a snapshot',
-    description: 'Save the whole machine as a snapshot file under the media root (the page opens it too): restore_snapshot later continues exactly from here. The name must end .cloadm-state; an existing file of that name is replaced only if it is a snapshot.',
-    inputSchema: withMachine(objectSchema({ path: { type: 'string', minLength: 1, pattern: '\\.cloadm-state$', description: 'path of the snapshot file to write, relative to the server\'s media root, ending .cloadm-state (e.g. "before.cloadm-state")' } }, ['path'])),
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    handler: async (args) => {
-      const m = get(args), path = str(args.path, 'path');
-      // only snapshots: a snapshot's name, and never over a file that is something else (a config file, a program,
-      // a shell's start-up file in a broad media root)
-      if (!/\.cloadm-state$/.test(path)) throw fail('bad-argument', `path: a snapshot's name ends .cloadm-state, not ${JSON.stringify(path)}`);
-      if (host.checkWritable) host.checkWritable(path);
-      let old = null;
-      try { old = host.readMedia(path); } catch (e) { if (!e.missing) throw e; }
-      if (old) {
-        let isSnapshot = true;
-        try { await m.session.readSnapshot(old.bytes); } catch (e) { isSnapshot = false; }
-        if (!isSnapshot) throw fail('cannot-write', `${path} is there and is not a snapshot; it is not replaced`);
-      }
-      const { bytes } = await m.session.snapshotFile(host.date());
-      host.writeMedia(path, bytes);
-      return { saved: path, size: bytes.length };
-    },
-  });
-  add('restore_snapshot', {
-    title: 'Restore a snapshot',
-    description: 'Restore a snapshot file from the media root into this machine_id (switching model if it was taken on another): it continues exactly as the saved machine would have.',
-    inputSchema: withMachine(objectSchema({ path: PATH('snapshot file') }, ['path'])),
-    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    handler: async (args) => {
-      const m = get(args), { name, bytes } = host.readMedia(str(args.path, 'path'));
-      let snap;
-      try { snap = await m.session.readSnapshot(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
-      const message = m.session.openSnapshot(snap);
-      m.chat = chatFor(m.session);
-      m.whole = null;
-      return { restored: name, message, machine: info(m) };
-    },
-  });
-
   // ---- the user's ROMs: add_roms, remove_roms ----
   // Which socket of each model the files fill, as boot fills them (Session.addRoms, with that model in use: a file of
   // the right size for a free socket counts too; a socket holds the last file put in it) -> { model: { bootable, held } }
@@ -986,8 +761,13 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const withBasic = (st) => Object.keys(st).filter((id) => st[id].bootable);
   const baseName = (n) => String(n).split(/[\\/]/).pop();
   // more tools from the caller: the local server's own (js/mcp/local-tools.js), with what a tool is built from
-  if (extend) extend({ add, get, fail, host, intIn, addressOf, hexAddr, str, PATH, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName });
-  const list = Object.values(T).filter((t) => !readOnly || t.readOnlyOk);
+  if (extend) extend({ add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own });
+  const ordered = [];
+  for (const t of Object.values(T)) {
+    const at = t.after ? ordered.findIndex((x) => x.name === t.after) : -1;
+    if (at >= 0) ordered.splice(at + 1, 0, t); else ordered.push(t);
+  }
+  const list = ordered.filter((t) => !readOnly || t.readOnlyOk);
   // Every hint stated on every tool, none left to a client's default: a tool that changes nothing is idempotent and
   // not destructive; nothing reaches beyond the server and its media root (openWorldHint false) but add_roms, which
   // fetches a URL the person gives it.

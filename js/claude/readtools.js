@@ -19,7 +19,7 @@
  * result that echoes the request, and coded failures from js/claude/toolerrors.js.
  */
 import { MC6847 } from '../chips/mc6847.js';
-import { TOOL_CODES, ToolError, checkedInt } from './toolerrors.js';
+import { TOOL_CODES, ToolError, checkedAddress, checkedInt } from './toolerrors.js';
 import { disassemble } from '../asm/disassembler.js';
 import { codeDisassembly } from '../debugger.js';
 import { GIME } from '../chips/gime.js';
@@ -39,6 +39,8 @@ export const DISASSEMBLE_MIN = 1;                        // instructions per cal
 // the promise in the description and the behaviour cannot drift.
 export const PEEK_DEFAULT_LENGTH = 16;
 export const DISASSEMBLE_DEFAULT_COUNT = 8;
+// an address parameter, as every tool takes one (js/address.js reads it): a number, or text
+export const addressSchema = (what) => ({ anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', minLength: 1 }], description: `${what}: 0-65535, as a number or decimal digits, "$3000" / "0x3000" hex (hex needs the prefix), or a label` });
 
 // The API tool array for the read-only tools. Kept in step with READ_ONLY_TOOLS by a test.
 // Every integer parameter is typed "integer" (not "number") and carries the range the code enforces, with the
@@ -54,7 +56,7 @@ export function readOnlyTools() {
       name: 'peek',
       description: 'Read bytes of memory, as the machine sees them (RAM, ROM, cartridge). Reads only; nothing is changed. Returns {address,length,hex,truncated}: hex is the bytes as rows of up to 16, each "$0400: 4C 49 5A ..." (the row address, then the bytes in hex).',
       input_schema: schema({
-        address: int('the first address, 0 to 65535 ($0000-$FFFF)', ADDRESS_MIN, ADDRESS_MAX),
+        address: addressSchema('the first address'),
         length: int(`how many bytes, ${PEEK_LENGTH_MIN} to ${PEEK_LENGTH_MAX}; at most ${PEEK_MAX} are returned and the result says when it truncated; omit for ${PEEK_DEFAULT_LENGTH}`, PEEK_LENGTH_MIN, PEEK_LENGTH_MAX),
       }, ['address']),
     },
@@ -62,7 +64,7 @@ export function readOnlyTools() {
       name: 'disassemble',
       description: "Decode the instructions at an address, in this machine's own CPU instruction set (6809, 6803 or 6309), as the CPU would read them. Reads only; nothing is changed.",
       input_schema: schema({
-        address: int('the address to decode from, 0 to 65535 ($0000-$FFFF)', ADDRESS_MIN, ADDRESS_MAX),
+        address: addressSchema('the address to decode from'),
         count: int(`how many instructions, ${DISASSEMBLE_MIN} to ${DISASSEMBLE_MAX}; omit for ${DISASSEMBLE_DEFAULT_COUNT}`, DISASSEMBLE_MIN, DISASSEMBLE_MAX),
       }, ['address']),
     },
@@ -565,7 +567,7 @@ export const PEEK_MAX = 256;
 const PEEK_ROW = 16;
 export function peekTool(target, input) {
   if (!toolMachine(target)) throw new ToolError(TOOL_CODES.NO_MACHINE);
-  const addr = checkedInt(input ? input.address : undefined, { min: ADDRESS_MIN, max: ADDRESS_MAX, code: TOOL_CODES.BAD_ADDRESS });
+  const addr = checkedAddress(input ? input.address : undefined, target.labels ? target.labels() : null);
   const asked = input && input.length != null ? checkedInt(input.length, { min: PEEK_LENGTH_MIN, max: PEEK_LENGTH_MAX, code: TOOL_CODES.BAD_LENGTH }) : PEEK_DEFAULT_LENGTH;
   // the check is on the bytes actually read, not on the bytes asked for: an asked-for 4096 at $F800 is
   // completed by the 256-byte read it truncates to, so refusing it would contradict the remedy
@@ -594,7 +596,7 @@ export function disassembleTool(target, input) {
   const m = toolMachine(target);
   if (!m) throw new ToolError(TOOL_CODES.NO_MACHINE);
   const { cpu, dp } = codeDisassembly(m);
-  const addr = checkedInt(input ? input.address : undefined, { min: ADDRESS_MIN, max: ADDRESS_MAX, code: TOOL_CODES.BAD_ADDRESS });
+  const addr = checkedAddress(input ? input.address : undefined, target.labels ? target.labels() : null);
   // the cap is the bound checkedInt enforces, so there is ONE rejection path and one detail format: a count of 0
   // or above the cap is bad-count, and asking for more is refused rather than silently truncated to the cap
   const asked = input && input.count != null ? checkedInt(input.count, { min: DISASSEMBLE_MIN, max: DISASSEMBLE_MAX, code: TOOL_CODES.BAD_COUNT }) : DISASSEMBLE_DEFAULT_COUNT;

@@ -126,7 +126,17 @@ const D = { machine_id: 'm1' };
     const panel = await import(path.join(ROOT, 'connector/view/tools.js'));
     const build = await import(path.join(ROOT, 'connector/build.js'));
     const offered = build.panelTools();
-    check('the side panel lists none of them, nor boot\'s fast_cas', ['set_registers', 'profile', 'printout', 'load_symbols'].every((n) => !offered.some((t) => t.name === n) && panel.LEFT_OUT.includes(n))
+    // every tool the panel leaves out lives in js/mcp/local-tools.js only: the toolbox the panel folds has none of them
+    // (so its view carries none of their code), the local server's has all, each where the list had it when they were
+    // one file (a local tool right after the toolbox tool it follows)
+    const T = require('../js/mcp/tools.js');
+    const own = T.createToolbox(host()).tools().map((t) => t.name), local = LT.createLocalToolbox(host()).tools().map((t) => t.name);
+    check('the tools the panel leaves out are local-tools.js\'s only, listed where they were', panel.LEFT_OUT.every((n) => !own.includes(n) && local.includes(n))
+      && local.indexOf('close_machine') === local.indexOf('switch_machine') + 1 && local.indexOf('poke_words') === local.indexOf('run') + 1
+      && local.slice(local.indexOf('registers') + 1, local.indexOf('registers') + 5).join() === 'set_watchpoints,set_stop_conditions,trace,memory_diff'
+      && local.indexOf('screen_pixels') === local.indexOf('screenshot') + 1 && local.slice(local.indexOf('load') + 1, local.indexOf('load') + 5).join() === 'insert_tape,insert_disk,save_snapshot,restore_snapshot',
+    J({ own, local }));
+    check('the side panel lists none of them, nor boot\'s fast_cas',['set_registers', 'profile', 'printout', 'load_symbols'].every((n) => !offered.some((t) => t.name === n) && panel.LEFT_OUT.includes(n))
       && !('fast_cas' in offered.find((t) => t.name === 'boot').inputSchema.properties));
   }
 

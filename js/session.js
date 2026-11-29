@@ -3654,6 +3654,8 @@ export class Session {
       writeKind: (addr) => basic().writeKind(addr),
       writeSegments: (res) => this.injectAssembled(res, basic()),
       checkRun: (t) => this.checkRunTarget(t, basic()),
+      // the labels of the program in use (an assembly's, or a symbol map's): peek, poke and disassemble read them
+      labels: () => this.labels,
       run: (t) => this.runAt(t, basic()),
       // stopped by the Debugger -> { pc, kind }, else null (Session.stoppedOn): the tools that must run it refuse
       stopped: () => this.stoppedOn(basic()),

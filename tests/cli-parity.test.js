@@ -11,7 +11,7 @@
 //  - --set-registers sets several at once (the former --set-register is gone).
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const Emu = require('./load')();
-const T = require('../js/mcp/tools.js');
+const T = require('../js/mcp/tools.js'), LT = require('../js/mcp/local-tools.js');
 
 const ROOT = path.join(__dirname, '..');
 let fail = 0;
@@ -21,7 +21,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-cli-parity-'));
 const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }); let json = null; try { json = JSON.parse(r.stdout); } catch (e) { /* none */ } return { code: r.status, json, err: r.stderr, out: r.stdout }; };
 const step = (r, name, i = 0) => (r.json ? r.json.steps.filter((x) => x.step === name)[i] : undefined);
 const host = { roms: () => [], png: () => new Uint8Array(0), program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', f))), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
-const boot = async (model = 'coco') => { const tb = T.createToolbox(host); const b = await tb.call('boot', { model, roms: false }); return { tb, id: b.data.machine.machine_id }; };
+const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host); const b = await tb.call('boot', { model, roms: false }); return { tb, id: b.data.machine.machine_id }; };
 
 (async () => {
   // ---------------- the joystick: Minesweeper's cursor ----------------

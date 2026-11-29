@@ -14,7 +14,7 @@
 //    MCP gains labels.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const Emu = require('./load')();
-const T = require('../js/mcp/tools.js');
+const T = require('../js/mcp/tools.js'), LT = require('../js/mcp/local-tools.js');
 
 const ROOT = path.join(__dirname, '..');
 let fail = 0;
@@ -81,7 +81,7 @@ const attempt = (fn) => { try { fn(); return null; } catch (e) { return e; } };
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
     readMedia: (p) => ({ name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(path.join(TMP, p))) }) };
   const mcp = async () => {
-    const tb = T.createToolbox(host);
+    const tb = LT.createLocalToolbox(host);
     const b = await tb.call('boot', { model: 'coco', roms: false });
     const id = b.data.machine.machine_id;
     await tb.call('run_frames', { machine_id: id, frames: 2 });

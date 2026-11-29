@@ -383,13 +383,13 @@ cases.forEach((c, i) => {
   check('--screen-gfx with a malformed region: exit 2 before anything runs', usage.status === 2 && /screen-gfx is \[X,Y,WIDTH,HEIGHT\]\[\/N\]/.test(JSON.parse(usage.stdout).error.message));
 }
 (async () => {
-  const T = await import(url.pathToFileURL(path.join(ROOT, 'js', 'mcp', 'tools.js')).href);
+  const LT = await import(url.pathToFileURL(path.join(ROOT, 'js', 'mcp', 'local-tools.js')).href);
   const own = new Emu.Session({ welcomeMenu: false }), c = cases[0];
   own.switchMachine('dragon64', {}, { menu: false });
   own.runAssembled(Emu.assemble(c.source, '6809'));
   own.runFrames(15);
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => null, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
-  const tb = T.createToolbox(host, { session: own }), id = 'm1';
+  const tb = LT.createLocalToolbox(host, { session: own }), id = 'm1';
   const r = await tb.call('screen_pixels', { machine_id: id, region: { x: 36, y: 96, width: 16, height: 16 } });
   check('MCP screen_pixels: the region as the renderer gives it, mid_frame false', r.ok && JSON.stringify(r.data.rows) === JSON.stringify(expectedRows(c.pic, c.chars, c.rgb, { x: 36, y: 96, width: 16, height: 16 }).rows) && r.data.mid_frame === false && typeof r.data.text === 'string', JSON.stringify(r).slice(0, 300));
   const bad = await tb.call('screen_pixels', { machine_id: id, region: { x: 0, y: 0, width: 300, height: 1 } });

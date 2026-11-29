@@ -665,7 +665,7 @@ STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
     const s = boot('dragon64'); s.consent.setAllowed(true);
     const chat = ask(s); const m = s.shownMachine;
     const err = async (name, input) => { const r = await call(chat, name, input); return r.ok ? `ok ${JSON.stringify(r.out)}` : r.err.code; };
-    check('poke: bad-address / not-a-number', await err('poke', { address: 70000, bytes: [1] }) === C.BAD_ADDRESS && await err('poke', { address: '$30', bytes: [1] }) === C.NOT_A_NUMBER && await err('poke', { address: 1.5, bytes: [1] }) === C.NOT_A_NUMBER);
+    check('poke: bad-address (out of range, hex with no prefix, a fraction, a name that is no label)', (await Promise.all([70000, 'C000', 1.5, 'NOPE', '$10000'].map((address) => err('poke', { address, bytes: [1] })))).every((c) => c === C.BAD_ADDRESS));
     check('poke: empty, bad-byte, too-long, past-end', await err('poke', { address: 0x3000, bytes: [] }) === C.EMPTY && await err('poke', { address: 0x3000 }) === C.EMPTY
       && await err('poke', { address: 0x3000, bytes: [256] }) === C.BAD_BYTE && await err('poke', { address: 0x3000, bytes: [-1] }) === C.BAD_BYTE && await err('poke', { address: 0x3000, bytes: [1.5] }) === C.NOT_A_NUMBER
       && await err('poke', { address: 0x3000, bytes: new Array(257).fill(1) }) === C.TOO_LARGE && await err('poke', { address: 0xFFFF, bytes: [1, 2] }) === C.PAST_END);

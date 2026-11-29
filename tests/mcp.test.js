@@ -281,7 +281,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('disassemble: byte for byte the in-page tool\'s answer', J(mDis.data.machine_output) === J(pageRead(ps, 'disassemble', { address: 0x3000, count: 12 }).out));
   check('machine_info: byte for byte the in-page tool\'s answer (not wrapped: the emulator\'s own words), then the route, "local"', J(mInfo.data) === J(Object.assign({}, pageRead(ps, 'machine_info', {}).out, { route: 'local' })), J(mInfo.data));
   // the same refusals, with the same { code, remedy, detail }
-  for (const [name, input] of [['peek', { address: 70000 }], ['peek', { address: 65535, length: 2 }], ['peek', { address: 1, length: 0 }], ['peek', { address: '1024' }], ['disassemble', { address: 0, count: 65 }]]) {
+  for (const [name, input] of [['peek', { address: 70000 }], ['peek', { address: 65535, length: 2 }], ['peek', { address: 1, length: 0 }], ['peek', { address: '4D24' }], ['disassemble', { address: 'NOPE' }], ['disassemble', { address: 0, count: 65 }]]) {
     const mine = await s.call(name, Object.assign({}, input, M)), theirs = pageRead(ps, name, input);
     check(`${name} ${J(input)}: refused exactly as the page refuses it`, mine.res.isError && theirs.error && J(mine.error) === J(theirs.error), `${J(mine.error)} vs ${J(theirs.error)}`);
   }
@@ -1262,7 +1262,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
     const own = new Emu.Session({ welcomeMenu: false });
     own.switchMachine('dragon64', {}, { menu: false });
-    const tb = T.createToolbox(host, { session: own });
+    const LT = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/local-tools.js')).href), tb = LT.createLocalToolbox(host, { session: own });
     const P = { machine_id: 'm1' };
     await tb.call('assemble_and_load', Object.assign({ source: ' ORG $3000\nS ORCC #$50\n LDX #$4000\nF STA ,X+\n BRA F\n' }, P));
     await tb.call('run', Object.assign({ target: '0x3000' }, P));
