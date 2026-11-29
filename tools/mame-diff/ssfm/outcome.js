@@ -1,6 +1,6 @@
 // The CPU's observable results. A missing device can run to HALT; these bytes
 // distinguish it from a working card, using independent inputs from gen-diag.
-const { trace } = require('./spec');
+const { trace, parts, NAMES } = require('./spec');
 function outcome(t) {
   const m = t.machine(), card = m.screenCard;
   const screens = new Set(), edges = [];
@@ -49,5 +49,19 @@ function verify(r) {
   }
   assert.deepEqual(r.logicalTransfers,want,'LINE, LMMV, LMMM and LMMC logical results');
 }
-if(require.main === module) console.log(JSON.stringify(outcome(trace(process.argv[2] || 'dragon64',{multi:process.argv.includes('--multi')})),null,2));
-module.exports = { outcome, verify };
+// Every part, in order (each runs from reset, so a single run's results are only one part's). verifyParts() checks the
+// fields each part records, through the same verify() the one-run comparison used, rearranged.
+const all = (id, opts = {}) => parts().map((part) => Object.assign({ part, name: NAMES[part] }, outcome(trace(id, { ...opts, part }))));
+function verifyParts(rs) {
+  const assert = require('node:assert/strict');
+  for (const r of rs) assert.ok(r.reached, `part ${r.part} (${r.name}) reached HALT`);
+  const by = Object.fromEntries(rs.map((r) => [r.part, r]));
+  assert.equal(by.B.modes + by.C.modes, 12, 'twelve display modes between parts B and C');
+  // the parts' fields where the old single run had them all: one object, checked by the same verify()
+  verify({ reached: true, modes: 12, view: by.E.view,
+    banks: by.A.banks, ports: by.A.ports, sprites: by.D.sprites, vertical: by.D.vertical, horizontal: by.D.horizontal,
+    edges: by.D.edges, commands: by.D.commands, logic: by.D.logic, commandBytes: by.D.commandBytes,
+    logicalTransfers: by.D.logicalTransfers, transfer: by.D.transfer });
+}
+if(require.main === module) console.log(JSON.stringify(all(process.argv[2] || 'dragon64',{multi:process.argv.includes('--multi')}),null,2));
+module.exports = { outcome, verify, all, verifyParts };

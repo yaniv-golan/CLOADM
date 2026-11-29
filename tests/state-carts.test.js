@@ -493,7 +493,9 @@ for (const [id, caseNo] of [['coco', 16], ['dragon64', 17]]) {
 // The VDP and motherboard keep separate partly drawn pictures. The timer, audio
 // grids, partially written palette pair, and running OPLL/SSG must resume together.
 {
-  const t = spec('ssfm').trace('dragon64', {multi:true}), a = t.machine();
+  // part B is the one that shows the first display mode: the firmware is five parts now (each from reset, so that a
+  // lockstep comparison fits inside the MAME clock's 2,603,183-cycle slip), and part A alone never writes a phase.
+  const t = spec('ssfm').trace('dragon64', {multi:true, part:'B'}), a = t.machine();
   for (let f=0; f<400 && a.ram[0x600]!==1; f++) a.runFrame();
   if (a.ram[0x600]!==1) throw new Error('SSFM never reached the first display phase');
   a.runCycles(a.now()+123);

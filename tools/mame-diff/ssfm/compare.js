@@ -10,6 +10,9 @@ phases.set(14,'motherboard after FF7E=1');
 phases.set(15,'VDP after FF7E=0');
 
 function video(t) {
+  // only the phases this part writes (a part runs from reset and leaves the others at zero)
+  const mine = new Set(t.phases || [...phases.keys()]);
+  const nameOf = (ph) => phases.get(ph) || `phase ${ph}`;
   // :screen and the cartridge screen run asynchronously. Allow both interlaced fields
   // to be replaced even on a 60 Hz host displaying the PAL cartridge.
   const directory = JSON.stringify(t.work+'/');
@@ -36,10 +39,10 @@ end)`;
     const ph = m.read(PHASE);
     if (ph===255) break;
     if (ph!==last) { last=ph; age=0; }
-    if (++age!==(ph>=1 && ph<=12 ? 9 : 5) || !phases.has(ph)) continue;
+    if (++age!==(ph>=1 && ph<=12 ? 9 : 5) || !mine.has(ph)) continue;
     seen.add(ph);
     const file = path.join(t.work,ph+'.raw');
-    if (!fs.existsSync(file)) { console.error(phases.get(ph)+': no MAME capture'); failures++; continue; }
+    if (!fs.existsSync(file)) { console.error(nameOf(ph)+': no MAME capture'); failures++; continue; }
     const raw=fs.readFileSync(file), start=raw.indexOf(10)+1;
     const [w,h,view]=raw.toString('ascii',0,start-1).split(' ').map(Number);
     const frame=m.render(), rgb=E.frameToRGBA(frame);
@@ -55,7 +58,7 @@ end)`;
         colours.add(a);
         if (a!==(((b&255)<<16)|(b&0xff00)|((b>>16)&255))) diff++;
       }
-      console.log(t.label,phases.get(ph),width+'x'+height,colours.size+' colours,',diff+' different pixels; view',view);
+      console.log(t.label,nameOf(ph),width+'x'+height,colours.size+' colours,',diff+' different pixels; view',view);
       if (diff || colours.size<4 || view!==1 || m.screenCard.view!=='main') failures++;
       continue;
     }
@@ -66,11 +69,11 @@ end)`;
       if ((v&255)!==((src>>16)&255) || ((v>>8)&255)!==((src>>8)&255) || ((v>>16)&255)!==(src&255)) different++;
     }
     const selected = view===(ph===14?1:2) && m.screenCard.view===(ph===14?'main':'v9958');
-    console.log(t.label,phases.get(ph),w+'x'+h,'vs',frame.width+'x'+frame.height,
+    console.log(t.label,nameOf(ph),w+'x'+h,'vs',frame.width+'x'+frame.height,
       'view',view,geometry ? different+' different pixels' : 'geometry differs');
     if (!geometry || !selected || different) failures++;
   }
-  if (failures || seen.size!==phases.size) { keepWorkDir(t.work,'video mismatch'); return 1; }
+  if (failures || seen.size!==mine.size) { keepWorkDir(t.work,'video mismatch'); return 1; }
   return 0;
 }
 

@@ -549,8 +549,9 @@ for (const id of ['coco', 'coco3']) cases.push([`drivewire ${id}`, () => driveWi
 // Semantic cartridge firmware cases run before a 0.264-qualified trace hash
 // exists. Keep them in the normal shard/--only selection, across both port maps.
 for (const id of ['dragon64','coco2b']) for (const multi of [false,true]) {
-  const {outcome,verify}=require('../tools/mame-diff/ssfm/outcome');
-  cases.push([`ssfm ${id} ${multi?'mpi':'native'}`, () => outcome(spec('ssfm').trace(id,{multi})), verify]);
+  // every part of the firmware (each from reset: MAME's 6809 clock slips against its GIME every 2,603,183 cycles)
+  const {all,verifyParts}=require('../tools/mame-diff/ssfm/outcome');
+  cases.push([`ssfm ${id} ${multi?'mpi':'native'} (every part)`, () => all(id,{multi}), verifyParts]);
 }
 
 // --shard i/n: run shard i (0-based) of n. The cases share no state -- each builds its own machine -- so the
