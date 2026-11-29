@@ -2860,8 +2860,11 @@ its compatibility-mode PMODE 4. The expected text is built in the test from the 
 sheet's colour sets and the GIME's 6-bit RGB coding, never by running the renderer; the downsampled views from the same
 pictures by the stated rule (each block its rarest colour). A frame whose mode pixels are split (built by hand) must be
 shown at the frame's resolution with a note. Mutants of the renderer (an off-by-one column, swapped colour channels or
-legend letters, the wrong mode width for the VDG and for the GIME, a block showing its commonest colour, a region off
-by a row, a ruler counting columns) each turn a case red.
+legend letters, the wrong mode width for the VDG and for the GIME, a block showing its commonest colour, a tie between
+two equally rare colours broken the other way, a region off by a row, a ruler counting columns) each turn a case red.
+Composite colours are told from the frame's own colour codes (the VDG's artifact and PAL-blend codes, the GIME's
+artifact mixes) and the CoCo 3's monitor setting: an NTSC CoCo with artifact colours on must get the note and more
+than the mode's 2 colours, the same with them off neither, and the CoCo 3 on its composite monitor the note.
 
 ## The HD6309 running the 6809 builds
 

@@ -129,6 +129,31 @@ function gimeGeometry(g) {
   return { mode: `GIME text, ${n} columns${t.attr ? ' with attributes' : ''} (${n * 8}x${height} dots)`, area, grid: { width: n * 8, height }, dots };
 }
 
+// When the picture shows composite colours rather than the mode's own: a note saying so, else null. What a person sees
+// is what is shown (that is the point), but then a colour is not a pixel's value: an NTSC artifact colour comes from
+// a pixel and its neighbours (js/chips/artifacter.js), a PAL blend from two lines, and the CoCo 3's composite monitor
+// shows its 64 colours in other hues than their RGB names say. The frame says which pixels have them: the VDG draws
+// artifact colours as codes 12-39 and PAL blends as 40-55 (js/chips/mc6847.js MIX, PAL_CODE), the GIME its artifact
+// mixes from 64 (js/chips/gime.js mixCodes).
+const BITS = 'to know which pixels are set, read video memory (peek)';
+function compositeNote(m, frame, area) {
+  const g = m.gime, vdg = !g && m.vdg && m.vdg.firstMode;
+  if (!(g && g.regs) && !vdg) return null;
+  let artifact = 0, blend = 0;
+  const d = frame.data, W = frame.width;
+  for (let y = area.y; y < area.y + area.height; y++) {
+    for (let x = area.x; x < area.x + area.width; x++) {
+      const c = d[y * W + x];
+      if (g ? c >= 64 : c >= 12 && c < 40) artifact++; else if (!g && c >= 40 && c < 56) blend++;
+    }
+  }
+  const notes = [];
+  if (g && g.monitor === 'composite') notes.push('the CoCo 3 is on its composite monitor, so the palette\'s colours show in a composite monitor\'s hues and a colour\'s name is the hue seen, not the palette value\'s RGB name');
+  if (artifact) notes.push(`NTSC artifact colours are on: ${artifact} frame pixels show them, so the 256x192 two-colour mode's 2 colours show as a composite monitor shows them; a set pixel colours its neighbours, and a colour is not one pixel's value`);
+  if (blend) notes.push(`PAL colour blending is on: ${blend} frame pixels show two different colours one above the other as one blended colour`);
+  return notes.length ? `composite colours: ${notes.join('; ')}; ${BITS}` : null;
+}
+
 // does every one of the grid's pixels cover frame pixels of one colour? (the colour as seen: the table's RGBA)
 function fits(frame, area, grid) {
   if (!grid || area.width % grid.width) return false;
@@ -162,7 +187,7 @@ export function screenPixels(m, frame, { region = null, scale = null } = {}) {
   }
   const pw = area.width / grid.width, ph = Math.ceil(area.height / grid.height);
   const reg = region ? checkedRegion(region, grid) : { x: 0, y: 0, width: grid.width, height: grid.height };
-  if (scale != null && !PIXELS_SCALES.includes(scale)) throw new PixelsError(`scale is ${PIXELS_SCALES.join(', ')}, not ${scale}`);
+  if (scale != null && !PIXELS_SCALES.includes(scale)) throw new PixelsError(`scale is ${PIXELS_SCALES.join(', ')}, not ${JSON.stringify(scale)}`);
   const s = scale != null ? scale : region ? 1 : PIXELS_SCALES.find((k) => Math.ceil(reg.width / k) <= PIXELS_COLS_MAX) || 8;
   // the region's pixels as RGBA, and how many of each colour
   const d = frame.data, t = frame.table, W = frame.width, px = new Uint32Array(reg.width * reg.height), count = new Map();
@@ -207,7 +232,8 @@ export function screenPixels(m, frame, { region = null, scale = null } = {}) {
     picture: { x: area.x, y: area.y, width: grid.width, height: grid.height, pixelWidth: pw, pixelHeight: ph },
     region: reg, scale: s, colours, rows,
   };
-  if (note) out.note = note;
+  const composite = compositeNote(m, frame, area), notes = [note, composite].filter(Boolean);
+  if (notes.length) out.note = notes.join('. ');
   out.text = pixelsText(out);
   return out;
 }
@@ -227,7 +253,7 @@ export function pixelsText(p) {
   const head = [
     `screen: ${p.mode}`,
     `picture: ${pic.width}x${pic.height} pixels, each ${pic.pixelWidth}x${pic.pixelHeight} frame pixels, at (${pic.x},${pic.y}) in the ${p.frame.width}x${p.frame.height} frame`,
-    `shown: ${r.x === 0 && r.y === 0 && r.width === pic.width && r.height === pic.height ? 'the whole picture' : `x ${r.x}-${r.x + r.width - 1}, y ${r.y}-${r.y + r.height - 1}`}, ${s === 1 ? 'one character a pixel' : `one character a ${s}x${s} block of pixels (downsampled ${s}x${s}): each shows the colour in its block that is rarest in what is shown, so a line one pixel wide stays visible; ask for a region for every pixel`}`,
+    `shown: ${r.x === 0 && r.y === 0 && r.width === pic.width && r.height === pic.height ? 'the whole picture' : `x ${r.x}-${r.x + r.width - 1}, y ${r.y}-${r.y + r.height - 1}`}, ${s === 1 ? 'one character a pixel' : `one character a ${s}x${s} block of pixels (downsampled ${s}x${s}): each shows the colour in its block that is rarest in what is shown, so a line one pixel wide stays visible, but a hole (one pixel of the common colour missing from a line) does not: check lines with a region, a pixel a character`}`,
     `position: the character in column c of row y is pixel (${r.x === 0 ? '' : `${r.x} + `}c${s === 1 ? '' : ` x ${s}`}, y); the ruler gives x every 8 columns`,
     `colours: ${p.colours.map((c) => `${c.char} ${c.rgb} ${c.name} (${c.pixels})`).join(', ')}`,
   ];

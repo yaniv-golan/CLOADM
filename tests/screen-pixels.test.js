@@ -101,7 +101,9 @@ const cases = [];
   cases.push({
     name: 'Dragon 64 PMODE 3', machine: 'dragon64', cpu: '6809', source: vdgProgram({ sam: 6, mode: 0xE0, bytes: [...bytes] }), frames: 15,
     pic: p, chars: { green: 'G', yellow: 'Y', blue: 'B', red: 'R' }, rgb: { green: '#30D200', yellow: '#C1E500', blue: '#4C3AB4', red: '#9A3236' }, mode: /^MC6847 graphics, CG6 128x192 4-colour \(PMODE 3\), CSS 0$/, size: [128, 192, 2, 1],
-    views: [{ s: 1 }, { region: { x: 56, y: 28, width: 12, height: 12 }, s: 1 }],
+    // (64,100) yellow and (65,100) blue, one pixel each, in one 2x2 block: equally rare, so the later in the legend
+    // (yellow: the lighter of the two) is shown
+    views: [{ s: 1 }, { region: { x: 56, y: 28, width: 12, height: 12 }, s: 1 }, { region: { x: 64, y: 100, width: 2, height: 2 }, scale: 2, s: 2 }],
   });
 }
 // CG1 (64x64, four colours, each pixel 4x3 frame pixels): the SAM in G1C (V = 1); bytes are 4 pixels, 16 a row
@@ -344,6 +346,28 @@ cases.forEach((c, i) => {
   check('a screen with no known picture area (the Dragon 64 Plus\'s 80 columns) is the whole frame, a frame pixel a character', /the whole frame/.test(plus.mode) && plus.picture.width === 320 && plus.picture.height === 240 && plus.picture.x === 0);
 }
 
+// Composite colours: on an NTSC CoCo with artifact colours on (its default), PMODE 4's two colours show as more; the
+// CoCo 3's composite monitor (its default) shows the palette in other hues. Both say so in a note, and the colours
+// are what the frame shows; the RGB cases above (artifacts off) have no note.
+{
+  const c = cases[0], s = new Emu.Session({ welcomeMenu: false });
+  s.switchMachine('coco', {}, { menu: false });
+  s.runAssembled(Emu.assemble(c.source, '6809'));
+  s.runFrames(15);
+  const m = s.shownMachine, r = Emu.screenPixels(m, m.render(), { region: { x: 0, y: 0, width: 256, height: 192 } });
+  check('an NTSC CoCo with artifact colours on: the note says so (frame pixels with artifact colours, read video memory for the bits), and the legend has more than the mode\'s 2 colours',
+    /^composite colours: NTSC artifact colours are on: \d+ frame pixels show them.*read video memory \(peek\)$/.test(r.note || '') && r.colours.length > 2 && r.text.includes('\nnote: composite colours'), `${r.note} ${r.colours.length}`);
+  s.shownMachine.setComposite(0); s.runFrames(2);
+  const off = Emu.screenPixels(m, m.render());
+  check('the same with artifact colours off: no note, the mode\'s 2 colours', !off.note && off.colours.length === 2, `${off.note} ${off.colours.length}`);
+  const g = cases.find((k) => k.name === 'CoCo 3 GIME 320x192 4 colours'), s3 = new Emu.Session({ welcomeMenu: false });
+  s3.switchMachine('coco3', {}, { menu: false });
+  s3.runAssembled(Emu.assemble(g.source, '6809'));
+  s3.runFrames(15);
+  const r3 = Emu.screenPixels(s3.shownMachine, s3.shownMachine.render());
+  check('the CoCo 3 on its composite monitor: the note says the colours are the composite monitor\'s hues', /composite monitor/.test(r3.note || '') && r3.picture.width === 320, r3.note);
+}
+
 // ---------------- the command line and the MCP tool give the same ----------------
 {
   const c = cases[0], src = path.join(TMP, 'pmode4.asm');
@@ -370,6 +394,12 @@ cases.forEach((c, i) => {
   check('MCP screen_pixels: the region as the renderer gives it, mid_frame false', r.ok && JSON.stringify(r.data.rows) === JSON.stringify(expectedRows(c.pic, c.chars, c.rgb, { x: 36, y: 96, width: 16, height: 16 }).rows) && r.data.mid_frame === false && typeof r.data.text === 'string', JSON.stringify(r).slice(0, 300));
   const bad = await tb.call('screen_pixels', { machine_id: id, region: { x: 0, y: 0, width: 300, height: 1 } });
   check('MCP screen_pixels: a region past the picture is bad-argument', !bad.ok && bad.error.code === 'bad-argument' && /runs past the picture/.test(bad.error.detail), JSON.stringify(bad));
+  for (const [what, args, want] of [['scale 3', { scale: 3 }, /scale is 1, 2, 4, 8, not 3/], ['scale "2"', { scale: '2' }, /scale is 1, 2, 4, 8, not "2"/],
+    ['a region as an array', { region: [0, 0, 8, 8] }, /region is \{ x, y, width, height \}/], ['a region with an extra key', { region: { x: 0, y: 0, width: 8, height: 8, z: 1 } }, /region is \{ x, y, width, height \}/],
+    ['a negative x', { region: { x: -1, y: 0, width: 8, height: 8 } }, /whole numbers/]]) {
+    const e = await tb.call('screen_pixels', Object.assign({ machine_id: id }, args));
+    check(`MCP screen_pixels refuses ${what}: bad-argument, the detail quoting it`, !e.ok && e.error.code === 'bad-argument' && want.test(e.error.detail), JSON.stringify(e.error));
+  }
   const scale = await tb.call('screen_pixels', { machine_id: id, scale: 4 });
   check('MCP screen_pixels: scale 4 gives 64x48 characters', scale.ok && scale.data.rows.length === 48 && scale.data.rows[0].length === 64);
   // stopped inside a frame (step), it reads the last whole frame, as screenshot does
@@ -387,6 +417,7 @@ cases.forEach((c, i) => {
     ['the wrong mode width (the GIME\'s)', 'const width = bytes * 8 / bpp,', 'const width = bytes * 4 / bpp,'],
     ['a block shows its commonest colour', 'if (count.get(v) < count.get(pick)', 'if (count.get(v) > count.get(pick)'],
     ['a region off by a row', 'area.y + (reg.y + y) * ph', 'area.y + (reg.y + y + 1) * ph'],
+    ['a tie between two equally rare colours goes the other way', '(count.get(v) === count.get(pick) && rank.get(v) > rank.get(pick))', '(count.get(v) === count.get(pick) && rank.get(v) < rank.get(pick))'],
     ['the ruler counts columns, not x', 'const l = String(r.x + c * s);', 'const l = String(r.x + c);'],
   ];
   for (const [what, from, to] of mutants) {

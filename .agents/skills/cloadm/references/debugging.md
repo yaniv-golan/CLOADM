@@ -65,8 +65,13 @@ the picture as text, from the same frame `screenshot` sends: a header naming the
 every 8 columns and each row with its y. Use it instead of decoding video memory yourself. The whole screen comes in
 2x2 (or larger) blocks when it is wider than 160 pixels; each block shows its rarest colour, so a one-pixel line
 survives, but exact positions need a `region` (`{x, y, width, height}` in the mode's pixels), which is shown a pixel
-a character. Look at the whole screen first, then a region around what matters. Positions are the mode's pixels, not
-bytes: in PMODE 4 a byte is 8 pixels across, in PMODE 3 4. The command line has the same as `--screen-gfx [X,Y,W,H]`.
+a character. Look at the whole screen first, then a region around what matters: a hole in a line (one pixel of the
+common colour missing) does not show in blocks, so check lines with a region. `.` is the most common colour of each
+view, so it can be a different colour in a region than in the whole screen: read the legend each time. Positions are
+the mode's pixels, not bytes: in PMODE 4 a byte is 8 pixels across, in PMODE 3 4. A `note` saying composite colours
+(NTSC artifact colours on a CoCo, PAL blending on a Dragon, the CoCo 3's composite monitor) means the colours are what
+a TV shows, not the pixels' values: a set pixel can colour its neighbours; `peek` video memory for the bits. The
+command line has the same as `--screen-gfx [X,Y,W,H]`.
 
 ## Read code
 

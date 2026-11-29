@@ -16,7 +16,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   pixels and a one-character legend of its colours (`#RRGGBB`, a name, a count), then a character a pixel with x every
   8 columns and y on every row. It is read from the frame the screenshot comes from, so it shows what a person sees.
   A picture wider than 160 pixels comes in 2x2 (or larger) blocks, each showing its rarest colour so a thin line
-  stays, and `X,Y,W,H` (`region`) shows a part a pixel a character. The side panel leaves the tool out (its listing has
+  stays (a hole in a line does not, so the header says to check lines with a region), and `X,Y,W,H` (`region`) shows a
+  part a pixel a character. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite
+  monitor) a note says the colours are what a TV shows, not the pixels' values. The side panel leaves the tool out (its listing has
   no room; Claude there sees the screenshot).
 
 - **16-bit pokes.** `--poke-word ADDR=W[,W...]` and the MCP tool `poke_words` write values high byte first, as the

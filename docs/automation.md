@@ -500,7 +500,11 @@ common colour is `.`, the others a letter from their name where it is free (`G` 
 buff, `C` cyan, `M` magenta, `O` orange, `K` black, `W` white; a GIME colour is named after the nearest, "like cyan"),
 each with its `#RRGGBB` and how many pixels have it. The ruler gives x every 8 columns and every row starts with its y.
 Without a region, a picture wider than 160 pixels is shown in blocks (2x2 for 256 or 320, 4x4 for 640), said in the
-header; each block shows its rarest colour, so a line one pixel wide is not lost. `X,Y,W,H` shows that region a pixel a
+header; each block shows its rarest colour, so a line one pixel wide is not lost, but a hole in a line (one pixel of the
+common colour missing) does not show: check lines with a region. `.` is the most common colour of each view, so read the
+legend each time. On a machine showing composite colours (NTSC artifact colours on a CoCo's PMODE 4, PAL blending on a
+Dragon, the CoCo 3's composite monitor) a `note` in the header says so: the colours are what a TV shows, a set pixel can
+colour its neighbours, and video memory (`--peek`) gives the bits. `X,Y,W,H` shows that region a pixel a
 character; `/N` sets the block yourself (`--screen-gfx /1`: all of it, every pixel). With `--json` the result has the
 fields too: `mode`, `picture` (`width`, `height`, `pixelWidth`, `pixelHeight`, `x`, `y`), `region`, `scale`, `colours`
 (`char`, `rgb`, `name`, `pixels`), `rows`, and `text`. The MCP tool `screen_pixels` gives the same.
