@@ -23,7 +23,8 @@
  *                                        an option left out is the model's default
  *     firmware,                          'roms' (the model's own, the recipient's) | 'builtin' (CLOADM's own firmware);
  *                                        'cloadm' is reserved for CLOADM's own BASIC and read as "newer"
- *     about?: { title?, credit?, notes? }          printable ASCII ($20-$7E), at most 60 / 80 / 280 characters
+ *     about?: { title?, description?, credit?, notes? }   printable ASCII ($20-$7E), at most 60 / 280 / 80 / 280
+ *                                        characters: what it is called, what it is, where it is from, what to expect
  *     hints?: { display?: { view?, phase? }, input?: { stick?, fire?, keys? }, fastLoad? }
  *                                        view 'crt' | 'sharp', phase 1 | 2, stick 'right' | 'left', fire boolean,
  *                                        keys 'positional' | 'translated', fastLoad boolean; for the visit only
@@ -36,8 +37,12 @@
  *              disk in drive 0-3 (drive given only then), a cartridge in the port, a binary in memory, a BASIC
  *              listing as the program, a source in the Assembler
  *     dos      null | 'dragondos' | 'deltados' | 'rsdos'
- *     cart     null | { board: 'auto' | 'pak' | 'banked' | 'gmc' | 'orch90' }: exactly when a cartridge file is there
- *     steps    0 to LINK_STEPS_MAX commands from the step grammar (checkLinkStep), typed on Run
+ *     cart     null | { board: 'auto' | 'pak' | 'banked' | 'gmc' | 'orch90' }: exactly when a cartridge file is there.
+ *              Never beside a DOS in v1: the DOS's controller is in the cartridge port, and both at once need a
+ *              Multi-Pak, which a later v adds
+ *     steps    0 to LINK_STEPS_MAX commands from the step grammar (checkLinkStep), TYPED INTO BASIC on Run: so only
+ *              with firmware 'roms'. On 'builtin' (no BASIC to type into) there are none: Run starts the placed
+ *              program itself (a binary or a tape's at its start address, a cartridge from its port: "Run starts it")
  *     type     null | { lines, into: 'basic' | 'liza' }: a type-in (numbered program lines) or a LIZA postcard
  *     build    null | { crc }: the asm file builds to this sourceCrc, or is not run
  *   moment: { snapshot, program }
@@ -67,7 +72,7 @@ export const HEADER_MAX = 16 * 1024;
 export const LINK_SEALED_MAX = 64 * 1024;             // a short link's sealed object (shortlink/worker.js MAX_SEALED)
 export const LINK_SHORT_MAX = LINK_SEALED_MAX - SEAL_OVERHEAD - 1;   // packed bytes after byte 0, so that the sealed object fits
 export const LINK_FILES_MAX = 6, LINK_STEPS_MAX = 6, LINK_STEP_MAX = 64;
-export const LINK_TITLE_MAX = 60, LINK_CREDIT_MAX = 80, LINK_NOTES_MAX = 280;
+export const LINK_TITLE_MAX = 60, LINK_DESCRIPTION_MAX = 280, LINK_CREDIT_MAX = 80, LINK_NOTES_MAX = 280;
 export const LINK_LISTING_MAX = 65536, LINK_SOURCE_MAX = 65536;      // a BASIC listing's characters, a source's bytes of UTF-8
 export const LINK_POSTCARD_MAX = 20;                  // a postcard's lines (each isPostcardLine)
 export const LINK_FILE_NAME_MAX = 64;
@@ -184,10 +189,11 @@ function checkHeader(h, ctx) {
   oneOf(h.firmware, ['roms', 'builtin'], 'the firmware');
   if (!Array.isArray(h.blobs) || h.blobs.some((n) => !Number.isInteger(n) || n < 0 || n > UNPACK_MAX)) bad('the blobs are not a list of lengths');
   if (Object.hasOwn(h, 'about')) {
-    keys(h.about, 'about', [], ['title', 'credit', 'notes']);
+    keys(h.about, 'about', [], ['title', 'description', 'credit', 'notes']);
     if (!Object.keys(h.about).length) bad('about is empty');
     if (Object.hasOwn(h.about, 'title')) text(h.about.title, LINK_TITLE_MAX, 'the title');
     if (Object.hasOwn(h.about, 'credit')) text(h.about.credit, LINK_CREDIT_MAX, 'the credit');
+    if (Object.hasOwn(h.about, 'description')) text(h.about.description, LINK_DESCRIPTION_MAX, 'the description');
     if (Object.hasOwn(h.about, 'notes')) text(h.about.notes, LINK_NOTES_MAX, 'the notes');
   }
   if (Object.hasOwn(h, 'hints')) checkHints(h.hints, p);
@@ -252,7 +258,9 @@ function checkStart(h, p, ctx) {
     const i = blobRef(f.data, ctx, `${f.name}'s data`);
     if (ctx.bytes) checkFileBytes(f, ctx.bytes(i));
   }
-  if (s.files.length && !['dragon', 'coco'].includes(p.lineage)) bad(`the ${p.name} doesn't take Dragon or CoCo files`);
+  // a binary goes straight into memory and a source into the Assembler on any model (CLOADM's own programs run so on
+  // the MC-10 too); tapes, disks, cartridges and BASIC listings are Dragon and CoCo media
+  if (s.files.some((f) => !['bin', 'asm'].includes(f.type)) && !['dragon', 'coco'].includes(p.lineage)) bad(`the ${p.name} doesn't take Dragon or CoCo media`);
   if (s.dos !== null) {
     oneOf(s.dos, Object.keys(LINK_DOSES), 'the DOS');
     if (LINK_DOSES[s.dos] !== p.lineage) bad(`${s.dos} is not a DOS for the ${p.name}`);
@@ -264,7 +272,9 @@ function checkStart(h, p, ctx) {
     oneOf(s.cart.board, LINK_CART_BOARDS, 'the cartridge board');
   }
   if ((s.cart !== null) !== cartFile) bad('cart is given exactly when a cartridge file is');
+  if (cartFile && s.dos !== null) bad('a cartridge and a DOS at once need a Multi-Pak, which this version of links doesn\'t have');
   if (!Array.isArray(s.steps) || s.steps.length > LINK_STEPS_MAX) bad(`steps is a list of at most ${LINK_STEPS_MAX}`);
+  if (s.steps.length && h.firmware !== 'roms') bad('steps are typed into BASIC: on the built-in firmware Run starts the program itself');
   for (const step of s.steps) {
     let r;
     try { r = checkLinkStep(step); } catch (e) { bad(e.detail || 'a step is refused'); }
@@ -431,12 +441,18 @@ function checked(header, blobs, making) {
   }
 }
 
+// link (in memory) -> { header, blobs }, after checking it is one a page would open (LinkError 'invalid' when not):
+// everything encodeLink checks but the sizes it packs to
+export function checkLink(link) {
+  const { header, blobs } = toHeader(link);
+  checked(header, blobs, true);
+  return { header, blobs };
+}
+
 // link (in memory) -> the link's bytes; LinkError 'invalid' when it is not one a page would open, 'big' when its
 // packed bytes are over LINK_MAX
 export async function encodeLink(link) {
-  const { header, blobs } = toHeader(link);
-  if (!Array.isArray(header.blobs)) throw new LinkError('Not a link to make.', 'invalid');
-  checked(header, blobs, true);
+  const { header, blobs } = checkLink(link);
   const json = new TextEncoder().encode(JSON.stringify(header));
   if (json.length > HEADER_MAX) throw new LinkError(`Can't make this link: its header is over ${HEADER_MAX / 1024} KB.`, 'big', 'header');
   const total = 4 + json.length + blobs.reduce((n, b) => n + b.length, 0);
@@ -573,4 +589,117 @@ export async function linkFromCard({ card, files }) {
   } else throw cardError('open is neither start nor moment');
   if (left.size) throw cardError(`${[...left].join(', ')} ${left.size > 1 ? 'are' : 'is'} beside it but not named in it`);
   return link;
+}
+
+// ---------------- program cards: a program's own .json ----------------
+// A program is described by a link card on disk (docs/automation.md, "Link format (0.4.3)"), used three ways: as a
+// SIDECAR (loading demo.bin finds demo.json beside it: sidecarPath), as a DESCRIPTOR (loading liza.json picks the file
+// for the machine in use), and packed into a share link. Precedence: explicit arguments > the .json > detection
+// (mergeSetup). A program card is a link card with two more keys, neither of which a link ever carries:
+//   catalog?: { menu?, shareable? }   booleans: shown in the welcome menu and Programs list; may be shared as a file link
+//   variants?: [ { when, config?, firmware?, hints?, open: { start } } ]   in place of machine, config and open: one
+//              program built for several machines. when: { machines?, lineages?, cpus? } (lists; each one given must
+//              hold the machine in use, at least one given); the first variant that matches is used, and the link it
+//              makes is that variant on that machine (a link is concrete; a card on disk may offer several). firmware
+//              is the variant's, else the card's; hints are the card's with the variant's over them.
+// "Needs BASIC" is firmware 'roms'; a program on 'builtin' has no steps: Run starts it.
+export const PROGRAM_CARD_EXT = '.json';
+const CPUS = ['6809', '6309', '6803'];
+const LINEAGES = ['dragon', 'coco', 'mc10'];
+
+// a program file's path -> its sidecar's ('games/demo.bin' -> 'games/demo.json'; a name without an extension gains one)
+export function sidecarPath(file) {
+  const slash = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')), dot = file.lastIndexOf('.');
+  return (dot > slash + 1 ? file.slice(0, dot) : file) + PROGRAM_CARD_EXT;
+}
+
+// layers, highest precedence first (explicit arguments, the .json, detection) -> one setup: a plain object's keys
+// merged layer by layer (config.ram from one layer, config.cpu from another), anything else (a list, a string, bytes)
+// taken whole from the first layer that gives it. A key left out or undefined is not given; null is given (it clears).
+export function mergeSetup(...layers) {
+  const plain = (v) => isObj(v) && Object.getPrototypeOf(v) === Object.prototype;
+  const given = layers.filter((l) => l !== undefined && l !== null);
+  if (!given.length) return undefined;
+  if (!plain(given[0])) return given[0];
+  const out = {};
+  for (const k of new Set(given.filter(plain).flatMap((l) => Object.keys(l)))) {
+    const vals = [];
+    for (const l of given) {
+      if (!plain(l)) break;   // a whole value in a higher layer hides the lower ones
+      if (l[k] !== undefined) vals.push(l[k]);
+    }
+    if (!vals.length) continue;
+    if (!plain(vals[0])) { out[k] = vals[0]; continue; }
+    // an object merged with the objects below it, down to the first layer that gives a whole value (which, being
+    // lower, neither replaces it nor is merged)
+    const run = [];
+    for (const v of vals) { if (!plain(v)) break; run.push(v); }
+    out[k] = mergeSetup(...run);
+  }
+  return out;
+}
+
+const variantMatches = (when, machine, cpu) => (!when.machines || when.machines.includes(machine)) && (!when.lineages || when.lineages.includes(profiles[machine].lineage))
+  && (!when.cpus || when.cpus.includes(cpu));
+function checkVariant(v, i) {
+  const what = `variant ${i + 1}`;
+  keys(v, what, ['when', 'open'], ['config', 'firmware', 'hints']);
+  keys(v.when, `${what}'s when`, [], ['machines', 'lineages', 'cpus']);
+  if (!Object.keys(v.when).length) bad(`${what}'s when is empty`);
+  const list = (k, ok) => {
+    if (!Object.hasOwn(v.when, k)) return;
+    if (!Array.isArray(v.when[k]) || !v.when[k].length || !v.when[k].every(ok)) bad(`${what}'s when.${k} is not a list of ${k}`);
+  };
+  list('machines', (m) => typeof m === 'string' && Object.hasOwn(profiles, m));
+  list('lineages', (l) => LINEAGES.includes(l));
+  list('cpus', (c) => CPUS.includes(c));
+  keys(v.open, `${what}'s open`, ['start']);
+}
+
+// (the .json: text or its parsed value, resolve(name) -> the bytes of a file it names (or a promise of them), { machine,
+// config }: the machine in use and its options, for a card with variants) -> { link, card, catalog, variant }: link
+// is the concrete link (checked as a page would open it), card its card.json (one variant, no catalog), catalog the
+// card's ({} when it has none), variant the index used (null without variants). LinkError: 'invalid' for a card that
+// is not one, or has no variant for the machine; 'newer' for a card of a newer CLOADM.
+export async function cardFromJson(json, resolve, { machine = null, config = {} } = {}) {
+  let card = json;
+  if (typeof json === 'string') { try { card = JSON.parse(json); } catch (e) { throw cardError('it is not JSON'); } }
+  if (!isObj(card)) throw cardError('it is not an object');
+  if (typeof card.v === 'number' && Number.isInteger(card.v) && card.v > LINK_V) throw new LinkError(newerText(`program card version ${card.v}; this page reads ${LINK_V}`), 'newer', 'v');
+  let concrete, catalog = {}, variant = null;
+  try {
+    if (Object.hasOwn(card, 'catalog')) {
+      keys(card.catalog, 'catalog', [], ['menu', 'shareable']);
+      for (const [k, v] of Object.entries(card.catalog)) if (typeof v !== 'boolean') bad(`catalog.${k} is not true or false`);
+      catalog = Object.assign({}, card.catalog);
+    }
+    const rest = Object.fromEntries(Object.entries(card).filter(([k]) => k !== 'catalog'));
+    if (Object.hasOwn(card, 'variants')) {
+      keys(rest, 'the program card', ['v', 'variants'], ['about', 'hints', 'firmware']);
+      if (!Array.isArray(card.variants) || !card.variants.length) bad('variants is not a list of variants');
+      card.variants.forEach(checkVariant);
+      if (typeof machine !== 'string' || !Object.hasOwn(profiles, machine)) bad('a card with variants needs the machine in use');
+      const p = profiles[machine], cpu = isObj(config) && config.cpu !== undefined ? config.cpu : p.options.cpu.default;
+      variant = card.variants.findIndex((v) => variantMatches(v.when, machine, cpu));
+      if (variant < 0) throw new LinkError(`This program has no version for the ${p.name}${p.options.cpu.values.length > 1 ? ` with the ${cpu}` : ''}.`, 'invalid', 'no variant matches');
+      const v = card.variants[variant];
+      const hints = mergeSetup(v.hints, card.hints);
+      concrete = Object.assign({ v: card.v, machine, config: Object.assign({}, v.config || {}), firmware: v.firmware !== undefined ? v.firmware : card.firmware },
+        card.about ? { about: card.about } : {}, hints ? { hints } : {}, { open: v.open });
+    } else concrete = rest;
+  } catch (e) { if (e instanceof Bad) throw cardError(e.message); throw e; }
+  // the files it names, through the resolver
+  const files = new Map();
+  const names = concrete.open && isObj(concrete.open.start) && Array.isArray(concrete.open.start.files) ? concrete.open.start.files.map((f) => f && f.data)
+    : concrete.open && isObj(concrete.open.moment) ? [concrete.open.moment.snapshot] : [];
+  for (const n of names) {
+    if (typeof n !== 'string' || files.has(n)) continue;
+    let bytes;
+    try { bytes = await resolve(n); } catch (e) { bytes = null; }
+    if (!(bytes instanceof Uint8Array)) throw cardError(`it names ${JSON.stringify(n)}, which isn't there`);
+    files.set(n, bytes);
+  }
+  const link = await linkFromCard({ card: concrete, files });
+  checkLink(link);
+  return { link, card: concrete, catalog, variant };
 }

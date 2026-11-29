@@ -93,7 +93,8 @@ const AREAS = [
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)
   { paths: ['tests/fixtures/links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'short-link'], groups: [] },
   // the one link format of 0.4.3 (being introduced: nothing on the page uses it yet), its fixtures and the Worker it uploads to
-  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'short-link', 'shortlink-worker'], groups: [] },
+  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'program-card', 'short-link', 'shortlink-worker'], groups: [] },
+  { paths: ['tests/fixtures/cards/'], suites: ['link-freeze', 'program-card'], groups: [] },
   { paths: ['shortlink/'], suites: ['shortlink-worker'], groups: [] },
   // the share card: Save picture and a short link's preview picture (one renderer)
   { paths: ['js/video/bezel.js'], suites: ['bezel', 'share-card', 'short-link'], groups: ['share', 'shortLink'] },

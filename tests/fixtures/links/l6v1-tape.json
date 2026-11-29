@@ -1,10 +1,10 @@
 {
- "what": "a long link holding FILL.CAS for a Dragon 64 (built-in firmware): steps CLOADM, EXEC; stick right; a title and notes",
+ "what": "a long link holding FILL.CAS for a Dragon 64 (built-in firmware: no steps, Run starts it); stick right; a title and notes",
  "format": {
   "linkFormat": 6,
   "v": 1,
   "label": 5
  },
  "machine": "dragon64",
- "z": "BsWQzUoDMRRGUxGX-grhQ1yFUqWUGroptUKh4kIGBKmQyaSd0DQZJqlFyoArVyIufQOf0Y2VzNBnaFY39-fcw_1qEbLFC_glw0rIXFsFjqwUC2d7XTBIZ-d6Ab6FLNbg6PU712AoxQq812XwXoLDOqtQMcx1udqIMjLStTZBWzCI1K1DJAQdTCzdamPAYF1QHhyTQOfaGE9DrqiXpVKWbnTI6ZDFlKUboYNvR36ubfARpW3RMH3QcgmOUi_ygKpicIWyTUWUdUtRukXta9fGREcT1z5tYcWq1plMp-3R8AEM4bWIGSk8GDIRRJw_T8E7FUO9EZmSS1Qzhsz5PVLWm5rYB1VEPEbT--HNHRjGj-MRZnt40xWvkzWf6Jwal8ah7lV_ViUHfgNyFk9CKaVHhBSkIN-HVkoGrdPPY_I-_Hn7OCEXv_Tv-dBGyWBHdsk_"
+ "z": "BsWQwUoDMRRFUxGX-gvhIq5CUSmlhm6KIBS6k66kQiaTzoRmkjDJWKQM6MaVuPYP_EY3VjJDv6FZJfe9nHd47wNCdngBv2GohCy1VeDIa1E4Ox6BQTq71gX4DtI34BhPru_AUIsKfDxiCEGCwzqr0DKsdV1tRZ0YWaNN1BYMInNNTISoo0mlB20MGKyLKoBjHulaGxNoLBUNslbK0q2OJZ2xFFm6FTqGYeKX2saQUNr6nhmilhtw1LooI9qWwXll-4qouxZfu6LztY0xydGksU87WFF1OvPFYng_ewRDfPUpkSKAIRdRpP-XGfh1y9BNRK7kBu2KIXfhgJTdpP4eovIJvzrQ-jitI-8fSTIzLktdo9vJql0e-UzJRdoBpZSeEOKJJ9_HVlpOB-dfp-Rj9vP2eUaufunf87GNltM92S__AQ"
 }

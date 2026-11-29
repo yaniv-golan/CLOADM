@@ -248,7 +248,7 @@ function server({ fail: failWith = null } = {}) {
   {
     const enc = (t) => new TextEncoder().encode(t);
     const cas = Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: Uint8Array.of(0x20, 0xFE) }], { family: 'dragon' });
-    const tape = { v: 1, machine: 'dragon64', config: {}, firmware: 'builtin', open: L.startOpening({ files: [{ name: 'FILL.CAS', type: 'cas', data: cas, put: 'deck' }], steps: ['CLOADM', 'EXEC'] }) };
+    const tape = { v: 1, machine: 'dragon64', config: {}, firmware: 'roms', open: L.startOpening({ files: [{ name: 'FILL.CAS', type: 'cas', data: cas, put: 'deck' }], steps: ['CLOADM', 'EXEC'] }) };
     const program = { v: 1, machine: 'dragon64', config: {}, firmware: 'roms', open: L.startOpening({ files: [{ name: 'P.BAS', type: 'bas', data: enc('10 PRINT"HI"'), put: 'program' }], steps: ['RUN'] }) };
     const a = await L.sealedLink(tape), b = await L.sealedLink(tape);
     check('0.4.3 sealed: version 2, label 5 (program files), the clear header as written', a.sealed[0] === 2 && a.sealed[1] === 5 && a.label === 5 && Emu.isLinkKey(a.key));

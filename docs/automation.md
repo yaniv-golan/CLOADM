@@ -1190,7 +1190,7 @@ its files placed, steps typed on Run). The long link is `#z=` + base64url of the
 The header (version `v` 1) is checked strictly: an unknown or missing key, a wrong type or a value outside its list
 makes the link damaged, and a `v` above the page's is "made by a newer CLOADM". Its keys: `v`, `machine`, `config`
 (the model's own options; never `mameCompat`), `firmware` (`roms` | `builtin`; `cloadm` reserved), `about`
-(`title` ≤ 60, `credit` ≤ 80, `notes` ≤ 280 printable ASCII), `hints` (`display.view`, `display.phase`,
+(`title` ≤ 60, `description` ≤ 280, `credit` ≤ 80, `notes` ≤ 280 printable ASCII), `hints` (`display.view`, `display.phase`,
 `input.stick`, `input.fire`, `input.keys`, `fastLoad`), `open` and `blobs`. Byte strings are blobs, referenced as
 `{"$b": i}` (a moment's typed arrays as `{"$b": i, "as": "Uint16Array"}`, its non-finite numbers `{"$num": "Infinity"}`).
 
@@ -1199,7 +1199,9 @@ makes the link damaged, and a `v` above the page's is "made by a newer CLOADM". 
   Assembler), `dos` (`null` | `dragondos` | `deltados` | `rsdos`, on the model's own ROMs), `cart` (`{ board }` exactly
   when a cartridge is there), `steps` (0-6 commands of the step grammar), `type` (`{ lines, into: basic | liza }`, a
   type-in of numbered lines or a LIZA postcard) and `build` (`{ crc }` for the one `asm` file). `steps` and `type` are
-  not both given.
+  not both given. Steps are typed into BASIC, so they need `firmware: roms`; on `builtin` there are none and Run starts
+  the placed program itself. A cartridge never sits beside a DOS in v1 (that needs a Multi-Pak, a later `v`). A `bin`
+  or `asm` file may go to any model; the other types are Dragon and CoCo media.
 * `open.moment`: `snapshot` (`{ format, version, machine, config, roms, state, share? }`, its picture left out) and
   `program` (the bundled program it is a moment of, or `null`).
 
@@ -1218,9 +1220,20 @@ the content), bytes 2-13 the IV, then AES-GCM of the link's bytes with bytes 0-1
 name, a moment's snapshot by `moment.cloadm`) beside those files. `cardFromLink` and `linkFromCard` convert, and
 packing, unpacking and packing again gives the same bytes.
 
+**Program cards.** A program's own `.json` is a link card with two more keys a link never carries: `catalog`
+(`{ menu, shareable }`, booleans: shown in the welcome menu and Programs list; may be shared as a file link) and
+`variants` (in place of `machine`, `config` and `open`: a list of `{ when, config?, firmware?, hints?, open: { start } }`,
+`when` being `{ machines?, lineages?, cpus? }`; the first that holds for the machine in use is taken, and the link it
+makes is that one variant). It is used as a sidecar (`sidecarPath('demo.bin')` is `demo.json`), as a descriptor
+(`liza.json` picks the build for the machine), and packed into a link. Precedence is explicit arguments, then the
+`.json`, then detection: `mergeSetup(explicit, json, detected)`. `cardFromJson(json, resolve, { machine, config })`
+reads one (resolve(name) gives a file's bytes) and returns `{ link, card, catalog, variant }`.
+`tests/fixtures/cards/liza.json` is the golden one.
+
 Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`
 or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
-`openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `uploadBody(machine, sealed, png)`.
+`openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
+`cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `uploadBody(machine, sealed, png)`.
 
 ### Share links: a moment, or a BASIC program
 

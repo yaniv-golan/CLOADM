@@ -46,10 +46,10 @@ async function main() {
     typein: link('dragon64', D64, 'roms', { type: { lines: LISTING.split('\n'), into: 'basic' } }, { about: { credit: CREDIT } }),
     postcard: link('dragon64', D64, 'builtin', { program: 'liza', type: { lines: POSTCARD, into: 'liza' } }),
     source: link('dragon64', D64, 'builtin', { files: [{ name: 'fill.asm', type: 'asm', data: enc(SOURCE), put: 'assembler' }], build: { crc: Emu.sourceCrc(built.segments, built.exec) } }),
-    // a tape of our own (one machine-code file, FILL, load and exec $7000) for the Dragon 64's built-in firmware
+    // a tape of our own (one machine-code file, FILL, load and exec $7000) for the Dragon 64's built-in firmware, which
+    // has no BASIC to type steps into: Run starts it
     tape: link('dragon64', D64, 'builtin', {
       files: [{ name: 'FILL.CAS', type: 'cas', data: Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL }], { family: 'dragon' }), put: 'deck' }],
-      steps: ['CLOADM', 'EXEC'],
     }, { about: { title: 'Fill', notes: 'It fills the screen with A, then waits.' }, hints: { input: { stick: 'right' } } }),
     // an RS-DOS disk of our own holding one ASCII BASIC program, HELLO.BAS, on a CoCo's own ROMs with Disk BASIC
     disk: link('coco', COCO, 'roms', {
@@ -76,7 +76,7 @@ async function main() {
   await long('postcard', 'a long link holding a LIZA postcard of three lines');
   await sealed('postcard', 'a short link\'s sealed object holding the same postcard');
   await long('source', 'a long link holding the fill as 9 lines of assembly, with its crc');
-  await long('tape', 'a long link holding FILL.CAS for a Dragon 64 (built-in firmware): steps CLOADM, EXEC; stick right; a title and notes');
+  await long('tape', 'a long link holding FILL.CAS for a Dragon 64 (built-in firmware: no steps, Run starts it); stick right; a title and notes');
   await sealed('tape', 'a short link\'s sealed object holding the same tape');
   await long('disk', 'a long link holding an RS-DOS disk (HELLO.BAS) for a 64K CoCo on its own ROMs: dos rsdos, RUN"HELLO"');
   await long('cart', 'a long link holding a Program Pak (the fill) for a 64K CoCo, built-in firmware, board auto');

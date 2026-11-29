@@ -51,7 +51,7 @@ const SHAPES = {
   typein: () => start('dragon64', D64, 'roms', { type: { lines: LISTING.split('\n'), into: 'basic' } }),
   postcard: () => start('dragon64', D64, 'builtin', { program: 'liza', type: { lines: ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'], into: 'liza' } }),
   source: () => start('dragon64', D64, 'builtin', { files: [{ name: 'fill.asm', type: 'asm', data: enc(SOURCE), put: 'assembler' }], build: { crc: 0x12345678 } }),
-  tape: () => start('dragon64', D64, 'builtin', { files: [{ name: 'FILL.CAS', type: 'cas', data: CAS, put: 'deck' }], steps: ['CLOADM', 'EXEC'] },
+  tape: () => start('dragon64', D64, 'roms', { files: [{ name: 'FILL.CAS', type: 'cas', data: CAS, put: 'deck' }], steps: ['CLOADM', 'EXEC'] },
     { about: { title: 'Fill', notes: 'It fills the screen with A.' }, hints: { input: { stick: 'right', fire: true }, display: { view: 'crt', phase: 2 }, fastLoad: true } }),
   disk: () => start('coco', { ram: 64, cpu: '6809' }, 'roms', { files: [{ name: 'GAMES.DSK', type: 'dsk', data: DSK, put: 'drive', drive: 0 }], dos: 'rsdos', steps: ['RUN"HELLO"'] }),
   cart: () => start('coco', { ram: 64 }, 'roms', { files: [{ name: 'PAK.ROM', type: 'rom', data: PAK, put: 'cart' }], cart: { board: 'auto' } }),
@@ -346,6 +346,12 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     await refused('a DOS on the built-in firmware', start('coco', {}, 'builtin', { files: [{ name: 'G.DSK', type: 'dsk', data: DSK, put: 'drive', drive: 0 }], dos: 'rsdos' }));
     await refused('Dragon or CoCo files on an MC-10', start('mc10', {}, 'roms', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }] }));
     await refused('a stick on the MC-10 (no joystick port)', Object.assign(start('mc10', {}, 'roms', { type: { lines: ['10 END'], into: 'basic' } }), { hints: { input: { stick: 'right' } } }));
+    await refused('steps on the built-in firmware (no BASIC to type into: Run starts the program)', start('dragon64', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }], steps: ['CLOADM', 'EXEC'] }));
+    await made('a tape on the built-in firmware without steps', start('dragon64', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }] }));
+    await refused('a cartridge and a disk with its DOS (a Multi-Pak, not in v1)', start('coco', {}, 'roms', { files: [{ name: 'PAK.ROM', type: 'rom', data: PAK, put: 'cart' },
+      { name: 'G.DSK', type: 'dsk', data: DSK, put: 'drive', drive: 0 }], cart: { board: 'auto' }, dos: 'rsdos' }));
+    await made('a cartridge and a disk without a DOS', start('coco', {}, 'roms', { files: [{ name: 'PAK.ROM', type: 'rom', data: PAK, put: 'cart' },
+      { name: 'G.DSK', type: 'dsk', data: DSK, put: 'drive', drive: 0 }], cart: { board: 'auto' } }));
     await refused('a start that opens nothing', start('dragon64', {}, 'builtin', {}));
     await refused('a link given its own blobs key', Object.assign(SHAPES.tape(), { blobs: [1] }));
     // the decoder holds the same rules: one hand-built header per rule family
@@ -355,6 +361,8 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
       check(`damaged (read): ${what}`, e instanceof L.LinkError && e.reason === 'damaged', e instanceof Error ? e.detail : 'it opened');
     };
     await byHand('LIZA\'s lines without program: liza', (h) => { h.firmware = 'builtin'; st(h).steps = []; st(h).files = []; h.blobs = []; st(h).type = { lines: ['HI'], into: 'liza' }; });
+    await byHand('steps on the built-in firmware', (h) => { h.firmware = 'builtin'; });
+    await byHand('a cartridge beside a DOS', (h) => { st(h).files = [{ name: 'PAK.ROM', type: 'rom', data: { $b: 0 }, put: 'cart' }]; st(h).cart = { board: 'auto' }; st(h).dos = 'dragondos'; st(h).steps = []; });
     await byHand('build without an asm file', (h) => { st(h).build = { crc: 5 }; });
     await byHand('steps and type both', (h) => { h.firmware = 'roms'; st(h).type = { lines: ['10 END'], into: 'basic' }; });
     await byHand('a cartridge board without a cartridge', (h) => { st(h).cart = { board: 'auto' }; });

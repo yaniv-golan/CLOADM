@@ -14,9 +14,12 @@
 //        waiting to be typed, nothing loaded;
 //      - l6v1-postcard, sealed2-postcard: three lines LIZA answers one by one;
 //      - l6v1-source: the fill's 9 lines, building to the crc; Run fills the screen;
-//      - l6v1-tape, sealed2-tape: FILL.CAS, steps CLOADM/EXEC, stick right, title and notes; it fills the screen;
+//      - l6v1-tape, sealed2-tape: FILL.CAS on the built-in firmware (no steps: Run starts it), stick right, title and
+//        notes; it fills the screen;
 //      - l6v1-disk: an RS-DOS disk holding HELLO.BAS, on a CoCo's own ROMs with dos rsdos and RUN"HELLO";
-//      - l6v1-cart: a Program Pak of the fill on a CoCo's built-in firmware: it fills the screen.
+//      - l6v1-cart: a Program Pak of the fill on a CoCo's built-in firmware: it fills the screen;
+//  * the golden program card, tests/fixtures/cards/liza.json (a .json card on disk, not packed: LIZA's three builds as
+//    variants): its bytes, its catalog, and which build each machine gets, read through cardFromJson from examples/.
 // (Until the page moves to this format, the fills are run through the Session's existing paths; the next branch runs
 // them through the one link opener instead, with the same expectations.)
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -36,11 +39,13 @@ const GOLDEN = {
   'l6v1-postcard.json': 'd9a2920a58675c1962e540088cdea5e8635c7900f2dd2f03853af238abf07336',
   'sealed2-postcard.json': 'fcb89a0efb7d2bc602fc0d49fff0164194fcb79642586b9ee320ca56e18aa274',
   'l6v1-source.json': '246d35eacf117abb8d282317c860848a65f1b1d4423ed5a57f7a98304ba73915',
-  'l6v1-tape.json': '14e9a71fe883ac6e4b71e26df30762521c873c461b0d58c78deba9c7e7f90cd8',
-  'sealed2-tape.json': '2a18b1d51982921add66c878b6adba60d11733d2964b61770d700d3b7094f73b',
+  'l6v1-tape.json': 'b2b9c158ea7476d55dc84cc84e0bf8c7199aa00855f949bb684e5c40b0296aa9',
+  'sealed2-tape.json': 'c2cde03a669995c4e07ed2210cd3b3198db637d268daf52d91a6de4624df29b3',
   'l6v1-disk.json': '764833c9d76ee0237da3761f557ee35d3a1d3f9d08e2498759b557f4ed0bd649',
   'l6v1-cart.json': 'fd7875b19bf2bbe06ec3f79865c53e0d216c9323aec75e2547c7bee6e01cdc5d',
 };
+const CARDS = path.join(__dirname, 'fixtures/cards');
+const GOLDEN_CARDS = { 'liza.json': '20afe8f98cc141e9f6da468f06e53cadff62e9d8dd5a84700b955593bea59316' };
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
 const LISTED = '10 REM GOLDEN\n20 FOR I=1 TO 3:PRINT "Hi";I:NEXT\n30 GOTO 20';
 const CREDIT = 'Dragon User, June 1983, p. 34';
@@ -173,7 +178,7 @@ const shape = (link) => JSON.parse(JSON.stringify(link, (k, v) => (ArrayBuffer.i
     const { link, label, sealed } = await open(name);
     const cas = link.open.start.files[0].data;
     check(`${name}: header as written`, json(shape(link)) === json({ v: 1, machine: 'dragon64', config: D64, firmware: 'builtin', about: { title: 'Fill', notes: 'It fills the screen with A, then waits.' },
-      hints: { input: { stick: 'right' } }, open: { start: { program: null, files: [{ name: 'FILL.CAS', type: 'cas', data: `<${cas.length}>`, put: 'deck' }], dos: null, cart: null, steps: ['CLOADM', 'EXEC'], type: null, build: null } } }), json(shape(link)));
+      hints: { input: { stick: 'right' } }, open: { start: { program: null, files: [{ name: 'FILL.CAS', type: 'cas', data: `<${cas.length}>`, put: 'deck' }], dos: null, cart: null, steps: [], type: null, build: null } } }), json(shape(link)));
     if (sealed) check(`${name}: sealed version 2, label 5 (program files)`, sealed[0] === 2 && sealed[1] === 5 && label === 5);
     // the tape worked out by hand: a namefile block, one data block of 14 bytes, the end-of-file block, each after a
     // 128-byte $55 leader, with 5 bytes around its data ($3C, type, length, checksum, $55)
@@ -207,6 +212,30 @@ const shape = (link) => JSON.parse(JSON.stringify(link, (k, v) => (ArrayBuffer.i
     s.runFrames(10);
     check('l6v1-cart: on a fresh CoCo without ROMs the cartridge starts and fills the screen (looping at $C00C)', s.shownMachine.id === 'coco' && !s.shownMachine.hasRom && screenA(s)
       && s.shownMachine.cpu.pc === 0xC00C, s.shownMachine.cpu.pc.toString(16));
+  }
+
+  // the golden program card: LIZA's three builds, by machine
+  {
+    const names = fs.readdirSync(CARDS).sort();
+    check('the golden program cards are the ones committed, no more and no fewer', json(names) === json(Object.keys(GOLDEN_CARDS)), names.join(' '));
+    for (const [name, hash] of Object.entries(GOLDEN_CARDS)) {
+      const got = crypto.createHash('sha256').update(fs.readFileSync(path.join(CARDS, name))).digest('hex');
+      check(`cards/${name}: its bytes are the committed ones`, got === hash, got);
+    }
+    const text = fs.readFileSync(path.join(CARDS, 'liza.json'), 'utf8');
+    const fromExamples = (n) => new Uint8Array(fs.readFileSync(path.join(__dirname, '../examples', n)));
+    for (const [machine, config, variant, file, ram] of [['dragon64', {}, 0, 'liza.bin', undefined], ['coco3', { cpu: '6309' }, 0, 'liza.bin', undefined], ['dragon32', {}, 0, 'liza.bin', undefined],
+      ['coco', {}, 0, 'liza.bin', undefined], ['mc10', {}, 1, 'liza6803-mc10.bin', 20], ['alice', {}, 2, 'liza6803-alice.bin', 20]]) {
+      const r = await L.cardFromJson(text, fromExamples, { machine, config });
+      const f = r.link.open.start.files[0];
+      check(`cards/liza.json on the ${machine}${config.cpu ? ` (${config.cpu})` : ''}: variant ${variant + 1}, ${file} in memory, built-in firmware${ram ? `, ram ${ram}` : ''}`,
+        r.variant === variant && f.name === file && f.put === 'memory' && f.type === 'bin' && r.link.firmware === 'builtin' && r.link.config.ram === ram
+        && Buffer.from(f.data).equals(Buffer.from(fromExamples(file))) && r.link.open.start.steps.length === 0, `${r.variant} ${f.name}`);
+    }
+    const r = await L.cardFromJson(text, fromExamples, { machine: 'dragon64' });
+    check('cards/liza.json: title LIZA with a description; catalog: in the menu, not shareable; keys translated', r.link.about.title === 'LIZA' && /ELIZA/.test(r.link.about.description)
+      && json(r.catalog) === json({ menu: true, shareable: false }) && json(r.link.hints) === json({ input: { keys: 'translated' } }));
+    check('cards/liza.json: the link a variant makes packs and opens to the same', (await L.decodeLink(await L.encodeLink(r.link))).open.start.files[0].name === 'liza.bin');
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');
