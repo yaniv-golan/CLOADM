@@ -127,6 +127,7 @@ const FILES = [
   'js/claude/readtools.js',
   'js/claude/suggest.js',
   'js/claude/toolerrors.js',
+  'js/condition-text.js',
   'js/conditions.js',
   'js/config.js',
   'js/cpu/cpu6309.js',

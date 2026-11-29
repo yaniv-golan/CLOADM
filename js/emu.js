@@ -29,6 +29,7 @@ export { CocoMax } from './machines/cocomax.js';
 export * from './machines/keyqueue.js';
 export * from './config.js';
 export * from './conditions.js';
+export * from './condition-text.js';
 export * from './program-pages.js';
 export * from './embed-api.js';
 export * from './machines/bus.js';

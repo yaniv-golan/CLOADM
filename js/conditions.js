@@ -7,7 +7,7 @@
  *   pc:ADDR, pc:LABEL        { pc }                 the PC reaches it; a label loaded now wins over bare hex
  *   tape:stopped, tape:end   { tape }               the motor is off, or the last byte has played
  *   screen:changed           { screen: "changed" }  the screen differs from when the wait began
- * Addresses are read by the surface's own reader, passed in.
+ * Addresses are read by the surface's own reader, passed in. The text form is js/condition-text.js's.
  */
 import { screenTextTool } from './claude/readtools.js';
 
@@ -21,31 +21,11 @@ export const UNTIL_KEYS = Object.freeze(['text', 'ignore_case', 'address', 'valu
 export class ConditionError extends Error {}
 const fail = (message) => { throw new ConditionError(message); };
 
-const textIn = (t, what) => {
+// a text condition's text: 1 to UNTIL_TEXT_MAX characters (what: the name a refusal gives it)
+export const checkUntilText = (t, what) => {
   if (typeof t !== 'string' || !t || t.length > UNTIL_TEXT_MAX) fail(`${what}: 1 to ${UNTIL_TEXT_MAX} characters of text`);
   return t;
 };
-// the command line's \n and \\
-const unescape = (t) => t.replace(/\\(\\|n)/g, (m, c) => (c === 'n' ? '\n' : '\\'));
-const escape = (t) => t.replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
-
-// the command line's text -> a condition (address and byte: its number readers)
-export function conditionFromText(text, { address, byte }) {
-  const m = /^(text|text\/i|mem|pc|tape|screen):([\s\S]+)$/.exec(String(text));
-  if (!m) fail(`a condition is text:TEXT, text/i:TEXT, mem:ADDRESS=VALUE, pc:ADDRESS (or a label), tape:stopped, tape:end or screen:changed, not "${text}"`);
-  const [, kind, rest] = m;
-  if (kind === 'text' || kind === 'text/i') return { kind: 'text', text: textIn(unescape(rest), kind), ignoreCase: kind === 'text/i' };
-  if (kind === 'mem') {
-    const mv = /^([^=]+)=(.+)$/.exec(rest);
-    if (!mv) fail(`mem: expected ADDRESS=VALUE, not "${rest}"`);
-    return { kind: 'mem', address: address(mv[1].trim()), value: byte(mv[2].trim()) };
-  }
-  if (kind === 'pc') return { kind: 'pc', ref: rest.trim() };
-  if (kind === 'tape') { if (!TAPE_STATES.includes(rest)) fail(`tape: is stopped or end, not "${rest}"`); return { kind: 'tape', tape: rest }; }
-  if (!SCREEN_STATES.includes(rest)) fail(`screen: is changed, not "${rest}"`);
-  return { kind: 'screen', screen: rest };
-}
-
 // the MCP server's object -> a condition (address(v, name): its address reader)
 export function conditionFromObject(u, { address }) {
   if (typeof u !== 'object' || u === null || Array.isArray(u)) fail('until must be an object');
@@ -54,7 +34,7 @@ export function conditionFromObject(u, { address }) {
   const kinds = [u.text != null, u.address != null || u.value != null, u.pc != null, u.tape != null, u.screen != null].filter(Boolean).length;
   if (kinds !== 1) fail('until takes one condition: text, address with value, pc, tape, or screen');
   if (u.ignore_case != null && (u.text == null || typeof u.ignore_case !== 'boolean')) fail('until.ignore_case is true or false, and goes with until.text');
-  if (u.text != null) return { kind: 'text', text: textIn(u.text, 'until.text'), ignoreCase: u.ignore_case === true };
+  if (u.text != null) return { kind: 'text', text: checkUntilText(u.text, 'until.text'), ignoreCase: u.ignore_case === true };
   if (u.screen != null) { if (!SCREEN_STATES.includes(u.screen)) fail(`until.screen is "changed", not ${JSON.stringify(u.screen)}`); return { kind: 'screen', screen: u.screen }; }
   if (u.tape != null) { if (!TAPE_STATES.includes(u.tape)) fail(`until.tape is "stopped" or "end", not ${JSON.stringify(u.tape)}`); return { kind: 'tape', tape: u.tape }; }
   if (u.pc != null) {
@@ -86,15 +66,6 @@ export function lookupSymbol(symbols, name) {
   const up = name.toUpperCase(), hits = [...symbols].filter(([k]) => k.toUpperCase() === up);
   return hits.length === 1 ? hits[0][1] : undefined;
 }
-const hex = (v, d) => `$${v.toString(16).toUpperCase().padStart(d, '0')}`;
-// the command line's form
-export function conditionText(c) {
-  if (c.kind === 'text') return `text${c.ignoreCase ? '/i' : ''}:${escape(c.text)}`;
-  if (c.kind === 'mem') return `mem:${hex(c.address, 4)}=${hex(c.value, 2)}`;
-  if (c.kind === 'pc') return `pc:${c.label || (c.address !== undefined ? hex(c.address, 4) : c.ref)}`;
-  return `${c.kind}:${c.kind === 'tape' ? c.tape : c.screen}`;
-}
-
 // what screen:changed compares: a text screen's characters (a VDG semigraphics block by its shape, not its colour, so
 // BASIC's blinking cursor is no change), or a graphics screen's pixels and palette
 function screenSignature(s, picture) {
