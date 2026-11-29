@@ -1135,6 +1135,10 @@ All answered by the project owner and kept here with the decision, except where 
    reference of 64000 or more is `?SN ERROR` as it is reached (bb15 `renum-wrap`, the program unchanged there, its
    one reference the first); one found after others were rewritten leaves those rewritten, as (a). A check of every
    reference before any change, as the room check in (a) wants, would close both: about 25 bytes (30, with (b)).
+16. **Fixed entry points and the live character fetch. Open**: programs that call the ROM at fixed addresses
+   ($BBE5, CMOC's $BA77/$BA79 and others) or patch the character fetch in low RAM ($9F-$AA, the pointer at $A6:
+   Dunjunz), and CROSS-LIB's $7E $BB at $8000. The design, the evidence for each address, a prototype's measurements
+   and the order: [clean-room-basic-fixed-entries.md](clean-room-basic-fixed-entries.md).
 
 ## 11. Provenance log
 
