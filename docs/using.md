@@ -640,7 +640,7 @@ p. 34"; at most 80 characters, plain letters, digits and punctuation: anything e
 punctuation." and Copy link waits until it is fixed) and **Open it as a type-in (typed in line by line)** go into the
 link. A type-in is not loaded for whoever opens it: BASIC waits at its prompt, and the card at the top says "A type-in
 from &lt;source&gt; · N lines" ("A type-in · N lines" with no source) with **Type it in** and **Skip to the end**. Type
-it in types the program into BASIC a line at a time, each line once BASIC is ready for it, at most 25 characters a
+it in types the program into BASIC a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a
 second (through the keyboard, as you would; a BASIC on its keyboard takes about 10 a second), saying "Typing line i of
 N… A key on the machine types the rest at once."; a key on the machine, or Skip to the end, types the rest as fast as
 BASIC takes it. Then "All N lines are in. Type RUN to start it.", and the card goes at your first key. A program shared

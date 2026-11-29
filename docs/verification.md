@@ -2178,8 +2178,9 @@ version 2 with neither are damaged; version 3 is a newer CLOADM's), that the rel
 `v0.4.2` tag) still opens a plain link and refuses a version 2 as made by a newer CLOADM, the sender's field
 (`sourceFromField`) and the copy, and the arrival on the stand-in BASIC in its keyboard-reading form
 (`basic-standin.js` with `{ scan: true }`: its idle loop reads the PIA's rows, as BASIC at its prompt does): nothing
-loaded or typed until Type it in, every line typed with its Enter, each line after the first only once the Enter
-before was taken and the keyboard read again, the card's states in order, Skip, the wait for ROMs, a plain link with a
+loaded or typed until Type it in, every line typed with its Enter, every key a paced key (`Typist.typePaced`: held
+until the machine has read it, given again if not; a BASIC that reads no key gets nothing past the first, however long
+it waits), each line after the first only once the Enter before was read and the keyboard read again, the card's states in order, Skip, the wait for ROMs, a plain link with a
 source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
 built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
 own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`

@@ -11,7 +11,8 @@
 //     punctuation." otherwise) and the type-in switch reach the link through Session.programLink / programShortLink;
 //  4. the arrival: a type-in opens on BASIC (our stand-in, tests/fixtures/basic-standin.js, its idle loop reading the
 //     keyboard: no ROM) with nothing loaded and its card waiting; Type it in types each line, only after the line
-//     before was taken and the machine reads the keyboard again; Skip types the rest; the card's words at each step;
+//     before was read (each key a paced key: held until read, given again if not; a BASIC that reads no key gets
+//     nothing past the first) and the machine reads the keyboard again; Skip types the rest; the card's words at each step;
 //     without the BASIC ROM it waits as any program does, and a plain link with a source says it on its usual card;
 //     a source that looks like markup is kept as the text it is;
 //  5. the pace: POSTCARD_CPS (25) characters a second of the machine's time, measured on the built-in firmware, whose
@@ -23,6 +24,7 @@ const Emu = require('./load')();
 const { build } = require('./fixtures/basic-standin');
 const TI = require('../js/typein-share.js');
 const { POSTCARD_CPS } = require('../js/postcard.js');
+const { PACE } = require('../js/machines/typist.js');
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -165,26 +167,43 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     const m = s.shownMachine, rd = (a) => s.readByte(a), w = (a) => (rd(a) << 8) | rd(a + 1);
     check('a type-in opens on a fresh Dragon 64 at BASIC\'s prompt, nothing loaded', r.state === 'type-in' && r.lines === 3 && m.id === 'dragon64' && w(w(0x19)) === 0 && s.screenText()[0].startsWith('OK'), JSON.stringify(r));
     check('its card: ready, 3 lines, the source', JSON.stringify(s.arrivedFromLink.typeIn) === JSON.stringify({ lines: 3, source: SOURCE, state: 'ready', line: 0 }) && !s.arrivedFromLink.basic);
-    // what is typed, and when (frame), against the machine's keyboard reads
+    // what is typed, and when (frame), against the machine's keyboard reads: through the keyboard every key is a paced
+    // key (Typist.typePaced), each one given only once the one before was read
     let f = 0;
     const typed = [];
-    const q = s.queueText.bind(s);
-    s.queueText = (t, mm) => { typed.push({ f, t, scans: m.keyScans, idle: !m.typist.busy }); return q(t, mm); };
+    const tp = m.typist.typePaced.bind(m.typist);
+    m.typist.typePaced = (t) => { const prev = typed.length ? typed[typed.length - 1].job : null; const job = tp(t); typed.push({ f, t: t.replace('\r', '\n'), scans: m.keyScans, idle: !m.typist.busy || m.typist.queue.length === 1, prevDone: !prev || prev.status === 'done', job }); return job; };
+    const qt = s.queueText.bind(s);
+    let unpaced = 0;
+    s.queueText = (t, mm) => { unpaced++; return qt(t, mm); };
     s.runFrames(20);
     check('nothing is typed until Type it in', typed.length === 0 && s.typeIns.pending);
     s.typeIns.play();
     check('Type it in: "Typing line 1 of 3"', s.arrivedFromLink.typeIn.state === 'typing' && s.arrivedFromLink.typeIn.line === 1);
     for (; f < 3000 && s.arrivedFromLink && s.arrivedFromLink.typeIn.state !== 'done'; f++) s.runFrames(1);
-    check('every line typed, each with its Enter, in order', typed.map((x) => x.t).join('') === `${TEXT}\n`, JSON.stringify(typed.map((x) => x.t).join('')));
+    check('every line typed, each with its Enter, in order, each key a paced key (none unpaced)', typed.map((x) => x.t).join('') === `${TEXT}\n` && unpaced === 0, JSON.stringify(typed.map((x) => x.t).join('')));
+    check('each key given only once the one before was read (its paced job done), and each was read', typed.every((x) => x.prevDone) && typed.every((x) => x.job.status === 'done' && x.job.consumed === 1));
     // a line's first key comes only once the Enter before it was taken (the typist idle) and the keyboard read again
     const firsts = typed.filter((x, i) => i > 0 && typed[i - 1].t === '\n');
     const enters = typed.filter((x) => x.t === '\n');
-    check('each line after the first starts with the typist idle and the keyboard read again since its Enter', firsts.length === 2
-      && firsts.every((x, i) => x.idle && x.scans > enters[i].scans && x.f > enters[i].f), JSON.stringify(firsts.map((x) => [x.f, x.scans])));
+    check('each line after the first starts only once its Enter was read (held for PACE.holdScans reads) and the keyboard read again (PACE.resumeScans)', firsts.length === 2
+      && firsts.every((x, i) => x.prevDone && x.scans - enters[i].scans >= PACE.holdScans + PACE.resumeScans && x.f > enters[i].f), JSON.stringify(firsts.map((x, i) => [x.f, x.scans - enters[i].scans])));
     check('the card said each line, then all are in', states.join(' ') === 'ready:0 typing:1 typing:2 typing:3 done:3', states.join(' '));
     check('the card is pending no more: a key now goes to BASIC (RUN), and ends the card', !s.typeIns.pending && s.arrivedFromLink.typeIn.state === 'done');
     s.typeText('RUN\n');
     check('... typing RUN ends the arrival', s.arrivedFromLink === null);
+
+    // a BASIC that never reads the keyboard (the stand-in without its scan): the first key is held, never read, and
+    // given again; nothing after it is ever given, however long it waits (no timing assumption)
+    const deaf = standinSession(['dragon64'], { scan: false });
+    deaf.openSharedProgram({ machine: 'dragon64', config: {}, text: TEXT, typeIn: true }, { kind: 'long' });
+    const dm = deaf.shownMachine, given = [];
+    const dtp = dm.typist.typePaced.bind(dm.typist);
+    dm.typist.typePaced = (t) => { given.push(t); return dtp(t); };
+    deaf.typeIns.skip();
+    deaf.runFrames(1000);
+    check('a machine that reads no key: only the first key is ever given (again when not read), the card still on line 1',
+      given.length >= 2 && given.every((t) => t === '1') && deaf.arrivedFromLink.typeIn.state === 'typing' && deaf.arrivedFromLink.typeIn.line === 1, JSON.stringify(given));
 
     // Skip to the end from the start, and a key while typing
     const k = standinSession();

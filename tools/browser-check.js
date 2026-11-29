@@ -26016,9 +26016,11 @@ async function typeInChecks(browser, base, site, check) {
   p2.on('pageerror', (e) => errors.push(e.message));
   await p2.goto(`${base}?machine=mc10`); await linkIn(p2);
   await p2.evaluate(async (roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); await s.index.settled(); }, romsOf('dragon64'));
-  // what the type-in types, and on which of the machine's frames (Session.queueText is how it types)
-  const spy = () => p2.evaluate(() => { const s = window.emu.session; window.__typed = []; const q = s.queueText.bind(s);
-    s.queueText = (t, mm) => { window.__typed.push({ t, f: s.personMachine.frameCount, fps: s.personMachine.fps }); return q(t, mm); }; });
+  // what the type-in types, and on which of the machine's frames: through BASIC's keyboard each key is a paced key
+  // (Typist.typePaced, held until read), so the spy sits on the machine's typist; the ones read are what went in
+  const spy = () => p2.evaluate(() => { const m = window.emu.session.personMachine; window.__typed = []; const tp = m.typist.typePaced.bind(m.typist);
+    m.typist.typePaced = (t) => { const job = tp(t); window.__typed.push({ t: t.replace('\r', '\n'), f: m.frameCount, fps: m.fps, job }); return job; };
+    window.__read = () => window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''); });
   const card = () => p2.evaluate(() => { const vis = (id) => document.getElementById(id).checkVisibility();
     return { shown: vis('arrival'), text: document.getElementById('arrivalText').textContent, kids: document.getElementById('arrivalText').children.length,
       buttons: ['btnTypeInPlay', 'btnTypeInSkip', 'btnArrivalStart', 'btnArrivalBack', 'btnPostcardReplay'].filter(vis).map((id) => document.getElementById(id).textContent) }; });
@@ -26036,7 +26038,7 @@ async function typeInChecks(browser, base, site, check) {
   check('typeIn: Type it in: "Typing line 1 of 3… A key on the machine types the rest at once." [Skip to the end]',
     c2.text === 'Typing line 1 of 3… A key on the machine types the rest at once.' && c2.buttons.join() === 'Skip to the end', JSON.stringify(c2));
   const line2 = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'Typing line 2 of 3… A key on the machine types the rest at once.', null, 20000);
-  const pace = await p2.evaluate(() => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: t.map((x) => x.t).join('') }; });
+  const pace = await p2.evaluate(() => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: window.__read() }; });
   check('typeIn: line 1 typed, then "Typing line 2 of 3…"; never faster than 25 characters a second of the machine\'s time',
     line2 && pace.text.startsWith('10 PRINT "HELLO"\n') && (pace.n - 1) <= 25 * pace.span + 1, JSON.stringify(pace));
   // a key on the machine: the rest at once; the key itself is not typed
@@ -26044,8 +26046,8 @@ async function typeInChecks(browser, base, site, check) {
   await p2.keyboard.press('q');
   const done = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, 20000);
   const c3 = await card();
-  const all = await p2.evaluate(() => window.__typed.map((x) => x.t).join(''));
-  check('typeIn: a key on the machine types the rest (not the key itself): "All 3 lines are in. Type RUN to start it.", with no buttons',
+  const all = await p2.evaluate(() => window.__read());
+  check('typeIn: a key on the machine types the rest (not the key itself), every key read: "All 3 lines are in. Type RUN to start it.", with no buttons',
     done && all === `${TEXT}\n` && c3.buttons.length === 0, JSON.stringify([c3, all]));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-done.png') });
   await p2.keyboard.type('RUN');
