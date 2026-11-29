@@ -65,34 +65,3 @@ PRO2    LDB     #24             ; a wait of 122 cycles a byte, so that the print
 PRO3    DECB                    ; original's [BB bb14 time-printer: 300 bytes through PRINT #-2 take 6 fields
         BNE     PRO3            ; there, 4 here without it]
         PULS    B,X,PC
-
-* PEEK(address) (misc.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md section 3)
-PEEK    JSR     GETADR
-        TFR     D,X
-        LDB     ,X
-        JMP     GIVB
-
-* POKE address, value
-POKE    JSR     EVADR
-        PSHS    D
-        JSR     COMBYT
-        PULS    X
-        STB     ,X
-        RTS
-
-* POS placed here to leave room for the fixed screen and keyboard entries.
-POS     LDB     <CURPOS+1
-        ANDB    #31
-        JMP     GIVB
-
-* Keyboard bit masks. Placed past the fixed entries to make room for cold USR initialization.
-BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
-
-* Cold clear, first span. CGCOPY overwrites every byte of the fetch template.
-* Skipping its redundant clear pays for initializing the ten USR slots.
-CLRTOP  LDX     #0
-CLRT1   CLR     ,X+
-        CMPX    #ZCHRGET
-        BNE     CLRT1
-        LEAX    CGEND-ZCHRGET,X
-        RTS

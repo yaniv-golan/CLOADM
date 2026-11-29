@@ -42,7 +42,7 @@ for (const [c, what, file, from, to] of [
   ['print-using-odd', 'a carry out renormalises even with a sign\'s place', 'using.inc',
     '        DEC     ,S              ;', '        BRA     UME5            ;'],
   ['print-using-odd', 'a carry out takes the sign\'s place but the exponent still moves', 'using.inc',
-    '        INC     <USNB           ; below)', '        NOP                     ; below)'],
+    '        INC     <USNB           ; the field', '        NOP                     ; the field'],
 ]) check(`${c} mutant "${what}": no longer identical`, same(mutant(file, from, to), c).same === 0);
 
 console.log(`\n${n - fail}/${n} passed`);

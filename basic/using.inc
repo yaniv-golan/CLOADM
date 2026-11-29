@@ -219,11 +219,17 @@ UNSIGN  CMPA    #'-'
         BNE     UNDONE
         LDA     #32
         BRA     UNTRAIL
-UNMINUS LDA     #64
+UNMINUS LDA     <USFLG          ; +...- has two signs but only one sign column
+        BITA    #16
+        BEQ     UNMIN1
+        INC     <USPOS
+UNMIN1  LDA     #64
 UNTRAIL BSR     UNFLAG
         INCB
-UNDONE  STB     <USPOS
-        BRA     USFMT
+UNDONE  TFR     B,A             ; the consumed field already includes its point, signs and exponent
+        SUBA    <USPOS
+        STA     <USW
+        STB     <USPOS
 * USFMT: the number into FBUFFR, then printed in the field
 USFMT   CLR     <USNEG
         TST     <FACSGN
@@ -318,17 +324,15 @@ UME3    DECB                    ; round up: carry along
         LDA     #'0'
         STA     B,X
         BRA     UME3
-UME4    LDA     #'1'            ; it carried out: 1000... and the 1 in a place more before the point, the
-        STA     ,X              ; exponent kept. With a sign's place the 1 takes it: ".##^^^^" prints 999999999
-        JSR     E10INC          ; as ".10E+10", "#.##^^^^" as "1.00E+09" [BB bb9 print-using-odd]; with a sign
-        DEC     ,S              ; of the field's own the place is one the field does not have (-1 given back
-        INC     <USNB           ; below), so it prints after a %: "+.##^^^^" gives "%+1.00E+09" [BB bb10
-*                                 using-exp-edge]
+UME4    LDA     #'1'            ; the carry moves the leading digit one place left
+        STA     ,X
+        JSR     E10INC
+        DEC     ,S              ; the carried digit occupies the reserved sign place
+        INC     <USNB           ; the field keeps its parsed width even when a sign owns this place
         LDB     <USK
         LDA     #'0'
         STA     B,X
-UME5    LDD     <FPE10          ; the exponent shown: E - (digits before the point - 1)
-        TST     <FACEXP
+UME5    TST     <FACEXP
         BNE     UME6
         CLRA
         CLRB
@@ -338,8 +342,6 @@ UME5    LDD     <FPE10          ; the exponent shown: E - (digits before the poi
 UME5A   STA     ,X+
         DECB
         BNE     UME5A
-        CLRA
-        CLRB
 UME6    LDB     <USNB
         DECB
         NEGB
@@ -379,15 +381,7 @@ UME11B  LEAX    -1,X
 UME11A  TFR     X,U
         LDD     <USEXP
         JSR     EXPOUT
-        TFR     U,D
-        SUBD    #FBUFFR+20
-        LDX     #FBUFFR+20
-        LDA     <USFLG
-        ANDA    #$FD            ; (no commas in E notation)
-        STA     <USFLG
-        PULS    A               ; the sign's place back in the field
-        ADDA    <USNB
-        STA     <USNB
+        LEAS    1,S             ; original width was kept when the field was parsed
         BRA     UMOUT2
 UME9    LDD     #$2E30          ; .0 and the other places
         STD     ,X++
@@ -438,86 +432,64 @@ UMB4A   TSTB
         BEQ     UMB5
         JSR     CPYXU
 UMB5    LEAS    1,S
-        TFR     U,D
+UMOUT2  TFR     U,D
         SUBD    #FBUFFR+20
         LDX     #FBUFFR+20
-* UMOUT2: the body (X, B characters) printed in the field with its sign, $ and fill
-UMOUT2  STB     <USK
-        LDA     <USNB           ; the field's width
-        ADDA    <USNA
+* The number's body starts at FBUFFR+20. Form its leading characters in
+* the spare bytes immediately before it and keep any trailing sign on S.
+        STB     <USK
         LDB     <USFLG
-        BITB    #1
-        BEQ     UMO1
-        INCA
-UMO1    BITB    #16+32+64
-        BEQ     UMO2
-        INCA
-UMO2    BITB    #128
-        BEQ     UMO3
-        ADDA    #4
-UMO3    STA     <USW
-        LDA     <USK            ; the body's width: and the sign, the $
         BITB    #8
-        BEQ     UMO4
-        INCA
-UMO4    BITB    #16+32+64
-        BNE     UMO5
-        TST     <USNEG          ; no + or -: a - takes a digit's place
-        BEQ     UMO5
-        INCA
-UMO5    BITB    #64             ; - last for a positive number is a space
-        BEQ     UMO5A
-        INCA
-UMO5A   BITB    #16+32          ; (+ is counted once)
-        BEQ     UMO6
-        INCA
-UMO6    CMPA    <USW
-        BLS     UMO7
-        PSHS    A
-        LDA     #'%'            ; too wide
-        JSR     <ZCHROUT
-        PULS    A
-        STA     <USW
-UMO7    NEGA
-        ADDA    <USW            ; the fill
-        BEQ     UMO9
-        PSHS    A
-UMO8    LDA     #' '
-        BITB    #4
-        BEQ     UMO8A
-        LDA     #'*'
-UMO8A   JSR     <ZCHROUT
-        DEC     ,S
-        BNE     UMO8
-        LEAS    1,S
-UMO9    BITB    #16             ; + first
-        BEQ     UMO10
-        BSR     USSIGN
-UMO10   BITB    #16+32+64
-        BNE     UMO11
-        TST     <USNEG
-        BEQ     UMO11
-        LDA     #'-'
-        JSR     <ZCHROUT
-UMO11   BITB    #8
-        BEQ     UMO12
+        BEQ     UMOP
         LDA     #'$'
-        JSR     <ZCHROUT
-UMO12   PSHS    B
-        LDB     <USK
-        JSR     PRTN
-        PULS    B
-        BITB    #32             ; + last
-        BEQ     UMO13
-        BSR     USSIGN
-UMO13   BITB    #64             ; - last: a space for a positive value
-        BEQ     UMO14
+        STA     ,-X
+        INC     <USK
+UMOP    BITB    #16
+        BNE     UMOPL
+        BITB    #32+64
+        BNE     UMOT
+        TST     <USNEG
+        BEQ     UMOT
+UMOPL   LDA     #'+'
+        BSR     USGSIGN
+        STA     ,-X
+        INC     <USK
+UMOT    CLRA
+        BITB    #32+64
+        BEQ     UMOWID
+        LDA     #'+'
+        BITB    #64
+        BEQ     UMOTS
         LDA     #' '
-        BRA     USGSIGN
-UMO14   RTS
-USSIGN  LDA     #'+'
+UMOTS   BSR     USGSIGN
+UMOWID  PSHS    A
+        LDA     <USK
+        TST     ,S
+        BEQ     UMOCMP
+        INCA
+UMOCMP  SUBA    <USW
+        BEQ     UMOBODY
+        BLO     UMOFILL
+        LDA     #'%'
+        JSR     <ZCHROUT
+        BRA     UMOBODY
+UMOFILL NEGA
+        PSHS    A
+        LDA     #' '
+        BITB    #4
+        BEQ     UMOLOOP
+        LDA     #'*'
+UMOLOOP JSR     <ZCHROUT
+        DEC     ,S
+        BNE     UMOLOOP
+        LEAS    1,S
+UMOBODY LDB     <USK
+        JSR     PRTN
+        PULS    A
+        TSTA
+        BEQ     UMORET
+        JMP     <ZCHROUT
 USGSIGN TST     <USNEG
-        BEQ     USG1
+        BEQ     UMORET
         LDA     #'-'
-USG1    JMP     <ZCHROUT
-
+UMORET  RTS

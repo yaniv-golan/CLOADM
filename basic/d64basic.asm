@@ -408,6 +408,38 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
+* These 51 bytes occupy the space released by the PRINT USING formatter.
+* PEEK(address)
+PEEK    JSR     GETADR
+        TFR     D,X
+        LDB     ,X
+        JMP     GIVB
+
+* POKE address, value
+POKE    JSR     EVADR
+        PSHS    D
+        JSR     COMBYT
+        PULS    X
+        STB     ,X
+        RTS
+
+* POS returns the column of the text cursor.
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB
+
+* Keyboard bit masks.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
+
+* Cold clear, first span. CGCOPY overwrites every byte of the fetch template.
+* Skipping its redundant clear pays for initializing the ten USR slots.
+CLRTOP  LDX     #0
+CLRT1   CLR     ,X+
+        CMPX    #ZCHRGET
+        BNE     CLRT1
+        LEAX    CGEND-ZCHRGET,X
+        RTS
+
         INCLUDE "cassette.inc"
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
