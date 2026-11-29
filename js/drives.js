@@ -323,6 +323,7 @@ export class DiskDrives {
     const { writeProtected = false } = opts, held = opts[this.#held] === true;
     this.checkDrive(drive);
     if (!held) this.session.library.checkNotMoving();
+    this.session.endTypeIn(this.targetMachine);   // (a type-in still typing there ends: js/typein-share.js)
     this.session.touch(this.targetMachine);   // a disk going in makes a bundled program a moment (untouchedBundledProgram)
     const full = this.storedName(name), base = full.slice(DISK_PREFIX.length);
     const holder = this.holder(full, { machine: this.targetMachine, drive });

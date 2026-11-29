@@ -125,8 +125,8 @@ export function setupShare(page, { linkStore }) {
   const view = $('share');
   let started = false;   // the visit has started (ready()): until then there is no machine to capture
   let captured = null;   // { file: { name, bytes } | null, card: the share card's PNG bytes, cardName, link | null, base: file name without extension, ... }
-  let programMode = false;
-  let programRelinks = 0;    // (each change to the program's source or type-in makes its link again: the last one wins)   // sharing the BASIC program's text instead of the moment (the program card's switch)
+  let programMode = false;   // sharing the BASIC program's text instead of the moment (the program card's switch)
+  let programRelinks = 0;    // (each change to the program's source or type-in makes its link again: the last one wins)
   let postcardMode = false;  // sending the chat with LIZA as a postcard instead of the moment (the postcard card's switch)
   let sourceMode = false;    // sharing the Assembler's source (its Share…) instead of the moment
 

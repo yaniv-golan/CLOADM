@@ -184,14 +184,21 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     check('nothing is typed until Type it in', typed.length === 0 && s.typeIns.pending);
     s.typeIns.play();
     check('Type it in: "Typing line 1 of 3"', s.arrivedFromLink.typeIn.state === 'typing' && s.arrivedFromLink.typeIn.line === 1);
-    for (; f < 3000 && s.arrivedFromLink && s.arrivedFromLink.typeIn.state !== 'done'; f++) s.runFrames(1);
+    // (after each frame: the keys whose paced job has just ended, with the frame and the keyboard reads by then. The
+    // type-in looks at its keys after the frame too, so a line started without waiting for BASIC's next reads would
+    // start in the very frame its Enter was seen read)
+    for (; f < 3000 && s.arrivedFromLink && s.arrivedFromLink.typeIn.state !== 'done'; f++) {
+      s.runFrames(1);
+      for (const x of typed) if (x.doneF === undefined && x.job.status !== 'typing') { x.doneF = f; x.doneScans = m.keyScans; }
+    }
     check('every line typed, each with its Enter, in order, each key a paced key (none unpaced)', typed.map((x) => x.t).join('') === `${TEXT}\n` && unpaced === 0, JSON.stringify(typed.map((x) => x.t).join('')));
     check('each key given only once the one before was read (its paced job done), and each was read', typed.every((x) => x.prevDone) && typed.every((x) => x.job.status === 'done' && x.job.consumed === 1));
     // a line's first key comes only once the Enter before it was taken (the typist idle) and the keyboard read again
     const firsts = typed.filter((x, i) => i > 0 && typed[i - 1].t === '\n');
     const enters = typed.filter((x) => x.t === '\n');
-    check('each line after the first starts only once its Enter was read (held for PACE.holdScans reads) and the keyboard read again (PACE.resumeScans)', firsts.length === 2
-      && firsts.every((x, i) => x.prevDone && x.scans - enters[i].scans >= PACE.holdScans + PACE.resumeScans && x.f > enters[i].f), JSON.stringify(firsts.map((x, i) => [x.f, x.scans - enters[i].scans])));
+    check('each line after the first starts only once its Enter was read, and in a later frame, after PACE.resumeScans more reads of the keyboard', firsts.length === 2
+      && firsts.every((x, i) => x.prevDone && enters[i].doneF !== undefined && x.f > enters[i].doneF && x.scans - enters[i].doneScans >= PACE.resumeScans),
+      JSON.stringify(firsts.map((x, i) => [x.f, enters[i].doneF, x.scans - enters[i].doneScans])));
     check('the card said each line, then all are in', states.join(' ') === 'ready:0 typing:1 typing:2 typing:3 done:3', states.join(' '));
     check('the card is pending no more: a key now goes to BASIC (RUN), and ends the card', !s.typeIns.pending && s.arrivedFromLink.typeIn.state === 'done');
     s.typeText('RUN\n');
@@ -204,10 +211,54 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     const dm = deaf.shownMachine, given = [];
     const dtp = dm.typist.typePaced.bind(dm.typist);
     dm.typist.typePaced = (t) => { given.push(t); return dtp(t); };
-    deaf.typeIns.skip();
+    deaf.typeIns.play();
     deaf.runFrames(1000);
     check('a machine that reads no key: only the first key is ever given (again when not read), the card still on line 1',
       given.length >= 2 && given.every((t) => t === '1') && deaf.arrivedFromLink.typeIn.state === 'typing' && deaf.arrivedFromLink.typeIn.line === 1, JSON.stringify(given));
+    // ... and Skip always ends it: the key not read once more, the type-in ends and its card goes
+    deaf.typeIns.skip();
+    deaf.runFrames(PACE.timeoutFrames + 20);
+    const after = given.length;
+    deaf.runFrames(200);
+    check('... Skip ends it there: the card goes, the type-in stops, nothing more is given', deaf.arrivedFromLink === null && deaf.typeIns.run === null && given.length === after
+      && !dm.typist.busy, JSON.stringify(given));
+
+    // the person's own input during the type-in (an on-screen key, a gamepad, the embed API, a pasted line): Skip to
+    // the end, not the end of the arrival; the key itself is not typed
+    const pi = standinSession();
+    pi.openSharedProgram({ machine: 'dragon64', config: {}, text: TEXT, typeIn: true }, { kind: 'long' });
+    const pm = pi.shownMachine, pgiven = [];
+    const ptp = pm.typist.typePaced.bind(pm.typist);
+    pm.typist.typePaced = (t) => { pgiven.push(t); return ptp(t); };
+    pi.typeIns.play();
+    pi.runFrames(30);
+    pi.personInput(pm);
+    check('personInput while typing (a gamepad, an on-screen key): the type-in skips to the end, its card stays',
+      !!pi.arrivedFromLink && pi.arrivedFromLink.typeIn.state === 'typing' && pi.typeIns.run && pi.typeIns.run.fast === true && pi.typeIns.pending);
+    check('... and a key the person types meanwhile is taken as the skip, not typed', pi.typeText('X') === 0 && pi.typeInTakesKey(pm) === true);
+    for (let i = 0; i < 3000 && pi.arrivedFromLink && pi.arrivedFromLink.typeIn.state !== 'done'; i++) pi.runFrames(1);
+    check('... every line still goes in, and nothing else', pi.arrivedFromLink && pi.arrivedFromLink.typeIn.state === 'done' && pgiven.join('').replace(/\r/g, '\n') === `${TEXT}\n`, JSON.stringify(pgiven.join('')));
+    check('... and once done, the person\'s key is theirs again (it ends the card)', pi.typeInTakesKey(pm) === false && (pi.personInput(pm), pi.arrivedFromLink === null));
+    const ready = standinSession();
+    ready.openSharedProgram({ machine: 'dragon64', config: {}, text: TEXT, typeIn: true }, { kind: 'long' });
+    ready.personInput(ready.shownMachine);
+    check('personInput while the card still waits (ready): it starts the skip, the card stays', !!ready.arrivedFromLink && ready.arrivedFromLink.typeIn.state === 'typing' && ready.typeIns.run.fast);
+
+    // a tape or a program loaded meanwhile ends it: nothing more typed, its card gone
+    for (const [what, act] of [['a tape inserted', (x) => x.insertTape('T.CAS', Emu.buildCas([{ name: 'T', type: 'binary', load: 0x3000, exec: 0x3000, data: Uint8Array.of(0x39) }], { family: 'dragon' }))],
+      ['a program loaded', (x) => x.load('P.BIN', Uint8Array.of(0, 0, 1, 0x30, 0, 0x39, 0xFF, 0, 0, 0x30, 0), { run: false })]]) {
+      const ld = standinSession();
+      ld.openSharedProgram({ machine: 'dragon64', config: {}, text: TEXT, typeIn: true }, { kind: 'long' });
+      const lm = ld.shownMachine, lgiven = [];
+      const ltp = lm.typist.typePaced.bind(lm.typist);
+      lm.typist.typePaced = (t) => { lgiven.push(t); return ltp(t); };
+      ld.typeIns.play();
+      ld.runFrames(30);
+      try { act(ld); } catch (e) { console.log(`(${what}: ${e.message})`); }
+      const n = lgiven.length;
+      ld.runFrames(300);
+      check(`${what} mid-type-in ends it: its card goes, nothing more is typed`, ld.arrivedFromLink === null && ld.typeIns.run === null && lgiven.length === n, `${n} -> ${lgiven.length}`);
+    }
 
     // Skip to the end from the start, and a key while typing
     const k = standinSession();

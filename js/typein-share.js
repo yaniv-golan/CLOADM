@@ -14,7 +14,10 @@
  * after an Enter): BASIC busy storing a line reads no keys, and a key pressed then would be lost. The built-in
  * firmware takes key codes from a queue of its own that loses nothing (its keys are queued, one when the last was
  * taken). Skip to the end (or a key on the machine, js/ui/arrival.js) drops the pace: the rest goes in as fast
- * as the machine takes it, still a line at a time. Nothing is typed until the person asks: the card waits.
+ * as the machine takes it, still a line at a time; if the machine reads no key for PACE.timeoutFrames frames then, the
+ * type-in ends (its card goes): Skip always ends it. The person's own input to the machine meanwhile (an on-screen key,
+ * a gamepad, the embed API's typing: Session.personInput) is a skip too, not the end of the arrival; a tape, disk or
+ * program loaded meanwhile ends it (Session.endTypeIn). Nothing is typed until the person asks: the card waits.
  * Nothing of this is machine state (no snapshot holds it): a snapshot, a switch or a Reset ends the arrival and it.
  * The source is shown as text, never as markup (arrival.js sets textContent).
  * Browser-free.
@@ -80,6 +83,15 @@ export class TypeIns {
   // Skip to the end (or a key during it): the rest as fast as the machine takes it, a line at a time
   skip() { if (!this.pending) return; this.run.paced = false; this.run.fast = true; this.setState('typing', Math.min(this.run.line + 1, this.run.lines.length)); }
   // (a paced key still held goes with it: its job ends, and nothing of it is typed later)
+  // The type-in ends without its lines all in: nothing more is typed and its card goes (Skip on a machine that
+  // reads no key; a tape, disk or program loaded meanwhile: Session.endTypeIn). The machine keeps what was typed.
+  end() {
+    this.stop();
+    const a = this.s.arrivedFromLink;
+    if (a && a.typeIn) { this.s.arrivedFromLink = null; this.s.emit('arrival'); }
+  }
+  // is the type-in still to finish on machine m (the person's input there goes to it: Session.personInput)?
+  pendingOn(m) { return this.pending && this.run.m === m; }
   stop() { if (this.run && this.run.job && this.run.job.status === 'typing') { this.run.job.end('stopped'); this.run.m.typist.dropJob(this.run.job); } this.run = null; }
   // Give machine m the next key. Through the keyboard (BASIC) it is a paced key (Typist.typePaced): held until the
   // machine has read it, so a key BASIC was too busy to read (storing a long line, scrolling) is never lost, and the
@@ -111,7 +123,9 @@ export class TypeIns {
         if (r.job.status === 'typing') break;
         const ok = r.job.consumed === r.job.requested;
         r.job = null;
-        if (ok) this.taken(); else r.given = null;               // (not read: the same key is given again)
+        if (ok) this.taken();
+        else if (r.fast) { this.end(); return; }                 // skipping, and the machine reads no key: Skip ends it
+        else r.given = null;                                     // (not read: the same key is given again)
       }
       if (r.phase === 'resume') {                                // after an Enter: BASIC reads the keyboard again
         if (r.waitStub && m.stubKeys.length) break;              // (the stub: once it has taken the Enter)

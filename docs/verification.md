@@ -2268,13 +2268,15 @@ version 2 with neither are damaged; version 3 is a newer CLOADM's), that the rel
 (`basic-standin.js` with `{ scan: true }`: its idle loop reads the PIA's rows, as BASIC at its prompt does): nothing
 loaded or typed until Type it in, every line typed with its Enter, every key a paced key (`Typist.typePaced`: held
 until the machine has read it, given again if not; a BASIC that reads no key gets nothing past the first, however long
-it waits), each line after the first only once the Enter before was read and the keyboard read again, the card's states in order, Skip, the wait for ROMs, a plain link with a
+it waits), each line after the first only once the Enter before was read and, in a later frame, the keyboard read again, Skip
+ending the type-in on a BASIC that reads no key, the person's input (`personInput`, a typed key) skipping rather than
+ending the arrival and never typed itself, a tape inserted or a program loaded ending it, the card's states in order, Skip, the wait for ROMs, a plain link with a
 source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
 built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
 own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`
 checks) drives the sender's field and switch (the error, the version 1 and 2 links, the short link through the Worker)
 and the arrival: the card's words at each step, a pace never above 25 a second, a key typing the rest (and not itself),
-RUN ending the card, a source of markup shown as its characters with no element made and nothing run, no source, and a
+RUN ending the card, on a phone an on-screen key skipping to the end without being typed or ending the card, a source of markup shown as its characters with no element made and nothing run, no source, and a
 plain link with a source. Not verified automatically: that BASIC stores the typed lines and RUN runs them, which needs a
 ROM-free BASIC (CLOADM's clean-room BASIC, not yet in the tree); the stand-in stores nothing typed.
 

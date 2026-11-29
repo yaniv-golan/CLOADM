@@ -1600,6 +1600,7 @@ export class Session {
     if (!this.arrivedFromLink || m !== this.personMachine) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
     if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
+    if (this.typeIns.pendingOn(m)) return;   // (a type-in still typing: the person's input skips it, js/typein-share.js)
     this.arrivedFromLink = null;
     this.emit('arrival');
   }
@@ -2783,6 +2784,7 @@ export class Session {
     const m = this.loadTarget().m;
     if (noRoms && !m.useStub && !this.nitros9On(m)) this.runWithoutRoms({ menu: false });
     this.lastLoaded = { name, bytes };   // (js/bugreport.js: its name and SHA-256; set first, so a file that fails to load is named too)
+    this.endTypeIn(m);
     this.touch(this.shownMachine);   // a load makes a bundled program a moment (untouchedBundledProgram)
     const msg = this.loadMedia(name, bytes, askAddresses, { run });
     // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
@@ -3057,6 +3059,7 @@ export class Session {
   // while the chat is open names it: typeText(text, session.personMachine).)
   typeText(text, m = this.shownMachine) {
     if (this.refuseTyping(m)) return 0;   // (nothing is queued behind a Debugger stop)
+    if (this.typeInTakesKey(m)) return 0;   // (a type-in still typing: the person's text is its skip, not more lines)
     this.personInput(m);
     return this.queueText(text, m);
   }
@@ -3066,11 +3069,24 @@ export class Session {
   // here, so the ticket (machineTicket) only ever counts Claude's own typing. true when it paused Claude now.
   // (also while an acting call waits at its gate - a card, an INCLUDE read - before it acts: runTool's re-check then
   // holds the call until Resume)
+  // A type-in still to finish on m (js/typein-share.js) hears the person's input as Skip to the end, and the arrival
+  // stays (settleArrival waits for it), as a key on the page's keyboard does (js/ui/arrival.js).
   personInput(m = this.shownMachine) {
+    if (this.typeIns.pendingOn(m)) this.typeIns.skip();
     this.touch(m);
     if (!this.chat || !(this.claudeBusyActing || this.claudeCall) || this.consent.paused || m !== this.chatTarget().machine) return false;
     return this.pauseClaude();
   }
+  // A key the person presses on machine m (an on-screen key, typed text) while a type-in there is still to finish: it is
+  // the type-in's Skip to the end, and is not itself typed (it would land in the middle of a line). -> true when taken.
+  typeInTakesKey(m = this.personMachine) {
+    if (!this.typeIns.pendingOn(m)) return false;
+    this.typeIns.skip();
+    return true;
+  }
+  // A tape, disk or program going into m while a type-in there is unfinished ends it: nothing more is typed (it would
+  // type into whatever the load runs), and its card goes.
+  endTypeIn(m) { if (this.typeIns.run && this.typeIns.run.m === m) this.typeIns.end(); }
   // text into the machine with nothing else: through the keyboard with ROMs, as key codes for the stub (the person's
   // text goes through typeText, which pauses Claude first)
   queueText(text, m = this.shownMachine) {
@@ -3304,7 +3320,7 @@ export class Session {
   // automation and the embed API, so no card and no restore point. The same implementation as Claude's load_basic
   // (js/claude/basicload.js); failures are ToolErrors with the same codes. -> { lines, bytes, start, end }
   // (the person's input: Claude acting on that machine pauses first, personInput)
-  loadBasic(program) { const t = this.chatTarget(); this.personInput(t.machine); return loadBasicInto(t, program); }
+  loadBasic(program) { const t = this.chatTarget(); this.endTypeIn(t.machine); this.personInput(t.machine); return loadBasicInto(t, program); }
   // A key the person presses on the machine pauses Claude: what Claude still had to type is held
   // back, and its next action waits; resumeClaude types the rest and lets it go on, stopClaude drops it.
   // Only during a turn: a pause outside one would have no turn to resume and would carry into the next.
@@ -3808,6 +3824,7 @@ export class Session {
   insertTape(name, bytes) {
     const m = this.personMachine, d = formats.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
+    this.endTypeIn(m);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
     this.emit('tape');

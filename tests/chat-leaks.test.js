@@ -653,6 +653,8 @@ const REQUIRED = require.main !== module;
     // an arrival from a link (the person's, never the chat's: step stops when it is no longer personMachine); pending
     // only reads the arrival
     'typeIns',
+    // typeInTakesKey: an on-screen key while the PERSON's machine has a type-in still typing is its Skip (no machine read)
+    'typeInTakesKey',
     // the BASIC program as a tape (Share's program mode, the command box): basicProgramBytes and programTape read the
     // SHOWN machine's program (readByte) and its ROMs for the guard; programTapeDefault reads the last loaded name. None
     // changes a machine

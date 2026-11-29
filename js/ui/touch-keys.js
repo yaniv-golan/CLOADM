@@ -76,6 +76,7 @@ export function setupTouchKeys(page, { input }) {
       // (stopped in the Debugger, an on-screen key is refused as a keyboard key is; the release still goes)
       if (session.refuseTyping()) return;
       // (the person's key: Claude acting on this machine pauses first, as for a key on the keyboard)
+      if (session.typeInTakesKey()) return;   // (a type-in still typing: the key is its Skip to the end, js/typein-share.js)
       session.personInput();
       input.touch(id, names, code, true);
       // ABC's one keypress is this one: the stick comes back after it (queued, so the key is in first)
@@ -208,6 +209,7 @@ export function setupTouchKeys(page, { input }) {
     if (!names.length) { input.touch('thumb', null, 0, false); return; }
     // (stopped in the Debugger, a key is refused as a keyboard key is; letting go above always goes)
     if (session.refuseTyping()) return;
+    if (session.typeInTakesKey()) return;   // (a type-in still typing: the key is its Skip to the end, js/typein-share.js)
     session.personInput();
     input.touch('thumb', names, 0, true);
   }
@@ -255,6 +257,7 @@ export function setupTouchKeys(page, { input }) {
     if (dpadFor === 'joystick') { input.touchDpad(...dirAxes(names)); return; }
     if (!names.length) { input.touch('dpad', null, 0, false); return; }
     if (session.refuseTyping()) return;
+    if (session.typeInTakesKey()) return;   // (a type-in still typing: the key is its Skip to the end, js/typein-share.js)
     session.personInput();
     input.touch('dpad', names, 0, true);
   }
@@ -391,6 +394,7 @@ export function setupTouchKeys(page, { input }) {
     buzz();
     page.audio.start();
     if (fireAs === 'fire') { input.touchFire(true); return; }
+    if (session.typeInTakesKey()) return;   // (a type-in still typing: the key is its Skip to the end, js/typein-share.js)
     session.personInput();
     input.touch('fire', ['SPACE'], 32, true);
   }

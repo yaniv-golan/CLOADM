@@ -26654,7 +26654,33 @@ async function typeInChecks(browser, base, site, check) {
     const c = await card(), r2 = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
     check(`typeIn: a plain link with a source (${what}): "${want}", as text`, ok && c.kids === 0 && r2.els === 0 && r2.ran === null, JSON.stringify([c, r2]));
   }
+  // on a phone: an on-screen key while it types is its Skip to the end (Session.personInput, typeInTakesKey), never the
+  // end of the arrival, and the key itself is not typed
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  await serve(ctx3);
+  const p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => errors.push(e.message));
+  await p3.goto(`${base}?machine=mc10`); await linkIn(p3);
+  await p3.evaluate(async (roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); await s.index.settled(); }, romsOf('dragon64'));
+  await p3.goto('about:blank');
+  await p3.goto(`${base}#z=${await z({ typeIn: true })}`);
+  await linkIn(p3);
+  const phoneCard = await waitFor(p3, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines' && !document.getElementById('touchKeys').hidden, null, 15000);
+  // (the program has no Q: a Q pressed on the machine's keyboard would be the person's key typed into a line)
+  await p3.evaluate((n) => { const m = window.emu.session.personMachine; window.__typed = []; window.__lost = false; window.__q = 0; const tp = m.typist.typePaced.bind(m.typist);
+    m.typist.typePaced = (t) => { const job = tp(t); window.__typed.push({ t: t.replace('\r', '\n'), job }); return job; };
+    const sk = m.setKey.bind(m); m.setKey = (k, down) => { if (k === 'Q' && down) window.__q++; return sk(k, down); };
+    // (the card must never go before every key of every line is in)
+    const at = window.emu.session; at.on((ev) => { if (ev === 'arrival' && !at.arrivedFromLink && window.__typed.filter((x) => x.job.status === 'done').length < n) window.__lost = true; }); }, TEXT.length + 1);
+  await p3.locator('#btnTypeInPlay').tap();
+  await waitFor(p3, () => /^Typing line 1 of 3/.test(document.getElementById('arrivalText').textContent), null, 10000);
+  await p3.locator('#touchKeys [data-key="Q"]:visible').first().tap();
+  const phoneDone = await waitFor(p3, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, 20000);
+  const phone = await p3.evaluate(() => ({ text: window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''), lost: window.__lost, q: window.__q }));
+  check('typeIn: on a phone, an on-screen key while it types skips to the end (the card stays to "All 3 lines are in."), and is not itself typed',
+    phoneCard && phoneDone && !phone.lost && phone.q === 0 && phone.text === `${TEXT}\n`, JSON.stringify(phone));
   check('typeIn: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx3);
   await closeCtx(ctx2);
   await closeCtx(ctx);
 }

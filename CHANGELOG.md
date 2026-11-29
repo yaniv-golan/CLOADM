@@ -29,7 +29,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   in types the program a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a second ("Typing
   line i of N… A key on the machine types the rest at once."), until "All N lines are in. Type RUN to start it." ("The line is in." for one). A
   program shared with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC
-  program from <source> (N lines). It's listed below; type RUN to start it." The
+  program from <source> (N lines). It's listed below; type RUN to start it." A key on the machine, an on-screen key or
+  a gamepad while it types skips to the end (the key itself is not typed); if BASIC stops taking keys, Skip gives up
+  and the card goes; loading a tape, disk or program ends it. The
   source is only ever shown as text. The program link's JSON gains version 2 (`source`, `typeIn`), written only when
   either is set: a plain program's link is still version 1, and pages before 0.4.3 say a version 2 was made by a newer
   CLOADM. Short links carry it sealed, their format unchanged. Golden links `tests/fixtures/links/z2-program-v2.json`
