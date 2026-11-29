@@ -511,6 +511,72 @@ for (const [id, caseNo] of [['coco', 16], ['dragon64', 17]]) {
     Emu.state.toJSON(a.screenCard.saveState())===Emu.state.toJSON(b.screenCard.saveState()));
 }
 
+// A long VDP command and an asserted line interrupt, snapshotted mid-way (the card's own state, not the signature
+// firmware's): both continue exactly, and each one's saved state is what carries it.
+{
+  // ---- a VDP command mid-transfer: HMMV over a whole 512 x 212 bitmap screen, with the engine partway through ----
+  const setup = (m) => {
+    const card = new Emu.SuperSpriteFM();
+    m.insertCartridge(card); m.reset(true);
+    const v = card.vdp, base = 0xff70;
+    const reg = (i, x) => { m.write(base + 9, x); m.write(base + 9, 0x80 | i); };
+    const word = (n, val) => { reg(n, val & 255); reg(n + 1, (val >> 8) & 255); };
+    reg(0, 10); reg(1, 64); reg(8, 2);                       // G6, display on, sprites off (v9958.test.js's modes table)
+    word(32, 0); word(34, 0); word(36, 0); word(38, 0); word(40, 511); word(42, 211);
+    reg(44, 0x11); reg(45, 0);                               // colour $11 (a byte pattern), X and Y step +1
+    m.write(base + 9, 0xc0); m.write(base + 9, 0x80 | 46);   // HMMV
+    return card.vdp;
+  };
+  const vramPic = (m) => { const v = m.screenCard.vdp; let h = 0x811C9DC5; for (let i = 0; i < 0x20000; i++) h = fnv(h, v.vram[i]); return h >>> 0; };
+  {
+    const a = Emu.createMachine('dragon64', { mameCompat: true });
+    const va = setup(a);
+    a.runFrame(); a.runFrame();                              // partway: the engine has covered some rows, not all
+    const left = va.command && va.command.ny, before = vramPic(a);
+    const mid = va.command && left > 0 && left < 211 && va.command.remaining > 0;
+    const text = Emu.state.toJSON(a.snapshot());
+    const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    const vb = b.screenCard.vdp;
+    const resumed = vb.command && vb.command.ny === left && vb.command.remaining === va.command.remaining;
+    for (let f = 0; f < 6; f++) { a.runFrame(); b.runFrame(); }
+    // it finished (the engine is idle) on both, and the rest of the rectangle was drawn: the VRAM differs from the moment
+    // the file was taken, so "nothing carried" would show as "no change"
+    check('a VDP command (HMMV, 512 x 212) stopped partway, restored into a fresh machine: same bytes, same VRAM, and it finishes',
+      mid && resumed && Emu.state.toJSON(va.saveState()) === Emu.state.toJSON(vb.saveState()) && vramPic(a) === vramPic(b) && vramPic(a) !== before && !vb.command,
+      JSON.stringify({ mid: !!mid, resumed: !!resumed, left, bLeft: vb.command && vb.command.ny, drew: vramPic(a) !== before }));
+    // the remaining count is what carries the rest of the transfer: dropped from the file, the restored engine would
+    // run the whole rectangle again from where the file stopped -- a different picture, so the state is load-bearing
+    const c = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    c.screenCard.vdp.command.ny = 0; c.screenCard.vdp.command.remaining = 0;
+    for (let f = 0; f < 6; f++) c.runFrame();
+    check('a VDP command partway: the count it has left is load-bearing (reset, the restored machine finishes a different screen)',
+      vramPic(c) !== vramPic(a));
+  }
+  // ---- the line interrupt asserted: R#19 line counting on, the raster at the chosen line, S#1's FH bit latched ----
+  {
+    const a = Emu.createMachine('dragon64', { mameCompat: true });
+    const card = new Emu.SuperSpriteFM();
+    a.insertCartridge(card); a.reset(true);
+    const v = card.vdp, base = 0xff70;
+    const reg = (i, x) => { a.write(base + 9, x); a.write(base + 9, 0x80 | i); };
+    reg(0, 10 | 16); reg(1, 64); reg(8, 2); reg(19, 100); reg(23, 0);   // line 100, no vertical offset; IE0 on
+    let asserted = false;
+    for (let i = 0; i < 200 && !asserted; i++) { v.step(1368); asserted = !!v.irq; }
+    const text = Emu.state.toJSON(a.snapshot());
+    const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    const vb = b.screenCard.vdp;
+    check('the VDP\'s line interrupt asserted at a snapshot: restored, the line is still flagged and the level still up',
+      asserted && !!vb.irq && (vb.s[1] & 1) === 1 && vb.r[19] === 100 && a.cartLevel === b.cartLevel,
+      JSON.stringify({ asserted, irq: vb.irq, s1: vb.s[1] & 1, line: vb.r[19] }));
+    // and it goes the way the hardware takes it away: reading S#1 (R#15 = 1) clears the flag and the level, on both
+    const ack = (m) => { m.write(0xff79, 1); m.write(0xff79, 0x80 | 15); return m.read(0xff79); };
+    const sa = ack(a), sb = ack(b);
+    check('...and the S#1 read that acknowledges it on the uninterrupted machine clears it on the restored one the same way',
+      (sa & 1) === 1 && sa === sb && !a.screenCard.vdp.irq && !b.screenCard.vdp.irq && (b.screenCard.vdp.s[1] & 1) === 0,
+      JSON.stringify({ sa, sb }));
+  }
+}
+
 // THE SPLIT IS FAITHFUL: this suite's check names must be exactly its slice of the names the unsplit suite ran.
 // Counting alone would let a dropped check and a duplicated one cancel out; the names cannot.
 {

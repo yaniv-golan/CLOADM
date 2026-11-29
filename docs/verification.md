@@ -34,17 +34,20 @@ add `--video` for the two screens or `--audio` for PCM. Add `--multi` for slot 4
 * `dragon32 --ssfm`: 1,583,915 instructions compared, HALT at 1,583,914;
 * `dragon200e --ssfm`: 1,583,915, HALT at 1,583,914; `--ssfm --multi`: 1,583,918, HALT at 1,583,917.
 
-The Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B are offered the card on the strength of those runs. The CoCo 3 is
-not: its trace diverges at the field sync (open, below), so its profile has no jumper options and offers no card.
+The Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B are offered the card on the strength of those runs.
 
-**Video.** 56 captures over the comparisons already run, every one with 0 different pixels: the twelve settled PAL
-V9958 pictures at 544 × 568, the switch to the motherboard and its 256 × 192 active area, and the return, on the
-setups above. Each compares MAME’s selected render-target view index and every RGB pixel.
+**Video, MAME 0.264.** 84 captures (14 a setup) over the six setups above — `dragon64`, `coco2b`, `dragon32` and
+`dragon200e` native, `dragon64` and `coco2b` with the card in slot 4 — every one with 0 different pixels: the twelve
+settled V9958 pictures at 544 × 568 in each of the twelve modes, the switch to the motherboard and its 256 × 192
+active area, and the return to the V9958. Each compares MAME's selected render-target view index and every RGB pixel
+(`node tools/mame-diff/run.js <model> --ssfm --video`, `[--multi]`).
 
-**Audio.** FAILS — open, tracked under 538: MAME’s recording and ours differ sample by sample on the card’s mixed
-output, so audio is not claimed.
+**Audio: fails, open.** MAME's recording and ours differ on the card's mixed output, so audio is not claimed:
+`node tools/mame-diff/run.js dragon64 --ssfm --audio` reports 167,146 of 384,000 stereo samples outside 2 PCM LSB,
+peak error 20,479. Tracked as its own task (the machine model, 538).
 
-**CoCo 3.** Its trace diverges at the field sync; open. The card is not offered there until that is understood.
+**CoCo 3: not offered.** Its trace diverges at the field sync, so its profile has no jumper options and it refuses
+the card like any model without it; the comparison stays in the tree for when that is understood.
 
 The diagnostic, its capture timing, and the reference-version requirements are in `tools/mame-diff/ssfm/README.md`.
 
