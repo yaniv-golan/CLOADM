@@ -137,6 +137,22 @@
       "description": "Read the CPU registers"
     },
     {
+      "name": "set_watchpoints",
+      "description": "Set watchpoints"
+    },
+    {
+      "name": "set_stop_conditions",
+      "description": "Set stop conditions"
+    },
+    {
+      "name": "trace",
+      "description": "Read the instruction trace"
+    },
+    {
+      "name": "memory_diff",
+      "description": "Compare memory"
+    },
+    {
       "name": "screenshot",
       "description": "Take a screenshot"
     },

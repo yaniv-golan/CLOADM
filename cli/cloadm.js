@@ -50,6 +50,9 @@ const REG_BYTES = ['a', 'b', 'e', 'f', 'dp', 'cc', 'md'];
 const DEFAULT_TIMEOUT = 10;   // emulated seconds a wait-for (or the keys a type step queues) may take
 const STEP_LIMIT = 100000;    // most instructions one `step` runs
 const HOLD_LIMIT = 100000;    // most frames one `hold` runs
+const TRACE_RING_LIMIT = 1024; // most instructions trace-ring keeps
+const RAM_DIFF_RANGES = 64;    // ranges a diff-ram lists (the rest are counted)
+const RAM_DIFF_BYTES = 16;     // bytes of a range a diff-ram shows; a longer one shows its first and last 8
 // --wav: 16-bit mono PCM at WAV_RATE. A sample is the machine's sound level averaged over the sample's time window
 // (the page's own output stage, js/host/audio.js AudioOutput, without its DC-blocking filter), times WAV_SCALE: the
 // 6-bit DAC's step is 320 (DAC value d is 320 x d, at most 20160) and the single-bit output adds 10240 (32 DAC steps).
@@ -73,7 +76,18 @@ const usage = (msg, code = 'bad-argument') => new CliError(code, msg);
 const media = (msg, code = 'bad-media') => new CliError(code, msg);
 
 // ---------------- argument values ----------------
-// An address or byte: $hex, 0xhex or decimal (a number is taken as it is).
+// Hex digits with a letter and no prefix (no decimal number, and no $ or 0x hex). On the command line that is what a
+// shell leaves of $hex unquoted: "$4D24" is the variable $4 (one digit) and then D24, so the digit it took cannot be
+// shown. In a script nothing shell-parses the line, so there it is plain bare hex. -> the message for one or the
+// other; makeStep and resolved pick by where the step came from (a --name or a script's file:line).
+const bareHex = (t) => /^[0-9a-f]+$/i.test(t) && /[a-f]/i.test(t);
+function bareHexMessage(t, what, script) {
+  if (script) return `"${t}" is bare hex: write $${t} or 0x${t}.`;
+  return `"${t}" looks like ${what === 'address' ? 'an address' : `a ${what}`} whose $ the shell removed (with its first digit): quote it ('$' plus the full ${what}) or write 0x plus the full ${what}.`;
+}
+// the error number() throws for bare hex: the command line's message, and what makeStep needs to give a script's
+function bareHexError(t, what) { return Object.assign(usage(bareHexMessage(t, what, false)), { bareHex: { text: t, what } }); }
+// An address or byte: 0xhex, $hex or decimal (a number is taken as it is).
 function number(text, what, max) {
   if (typeof text === 'number') {
     if (!Number.isInteger(text) || text < 0 || text > max) throw usage(`${what} ${text} is not a whole number from 0 to ${max}`);
@@ -82,7 +96,8 @@ function number(text, what, max) {
   const t = String(text).trim();
   const m = /^(?:\$|0x)([0-9a-f]+)$/i.exec(t) || /^(\d+)$/.exec(t);
   const v = m ? parseInt(m[1], m[0] === m[1] ? 10 : 16) : NaN;
-  if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} ($hex, 0xhex or decimal)`);
+  if (!m && bareHex(t)) throw bareHexError(t, what);
+  if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} (0xhex, '$hex' or decimal)`);
   return v;
 }
 const address = (t) => number(t, 'address', 0xFFFF);
@@ -201,7 +216,7 @@ const STEPS = {
     parse: condition,
   },
   'expect-screen': { arg: 'REGEX', help: 'the screen text must match now, or exit 1', example: '--expect-screen \'OK\'', parse: regex },
-  'expect-mem': { arg: 'ADDR=VALUE', help: 'the byte must hold the value now, or exit 1', example: '--expect-mem \'$3100=5\'', parse: memTest },
+  'expect-mem': { arg: 'ADDR=VALUE', help: 'the byte must hold the value now, or exit 1', example: '--expect-mem \'0x3100=5\'', parse: memTest },
   'expect-screenshot': {
     arg: 'FILE', help: 'the frame must match a reference PNG pixel for pixel (up to the tolerance), or exit 1; the result counts the differing pixels and gives the first', example: '--expect-screenshot ref.png',
     parse: (t) => ({ file: t }),
@@ -215,7 +230,7 @@ const STEPS = {
     parse: (t) => t,
   },
   hold: {
-    arg: 'KEYS[:N]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +`, example: '--hold RIGHT:10',
+    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +. With until=COND (wait-for's text:, mem: or pc:) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
     parse: holdKeys,
   },
   wav: {
@@ -255,16 +270,16 @@ const STEPS = {
     parse: (t) => ({ file: t }),
   },
   peek: {
-    arg: 'ADDR[:LEN]', help: 'LEN bytes (default 1) of memory as the CPU sees it, without side effects', example: '--peek \'$0400:32\'',
+    arg: 'ADDR[:LEN]', help: 'LEN bytes (default 1) of memory as the CPU sees it, without side effects', example: '--peek \'0x0400:32\'',
     parse: (t) => { const m = /^([^:]+)(?::(.+))?$/.exec(t); if (!m) throw usage(`peek is ADDRESS[:LENGTH], not "${t}"`); return peekRange(address(m[1]), m[2] ? number(m[2], 'length', 0x10000) : 1, t); },
   },
   poke: {
-    arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'$3100=1,2,3\'',
+    arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'0x3100=1,2,3\'',
     parse: (t) => { const m = /^([^=]+)=(.+)$/.exec(t); if (!m) throw usage(`poke is ADDRESS=VALUE[,VALUE...], not "${t}"`); return pokeRange(address(m[1]), m[2].split(',').map(byte)); },
   },
   registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
   'set-register': {
-    arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=$3000 (lower-case names as registers gives them)', example: '--set-register \'pc=$3000\'',
+    arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=0x3000 (lower-case names as registers gives them)', example: '--set-register \'pc=0x3000\'',
     parse: (t) => {
       const m = /^([a-z]+)=(.+)$/i.exec(t);
       if (!m) throw usage(`set-register is NAME=VALUE, not "${t}"`);
@@ -275,7 +290,7 @@ const STEPS = {
     },
   },
   disasm: {
-    arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'$3000:16\'',
+    arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'0x3000:16\'',
     parse: (t) => {
       const m = /^([^:]*)(?::(.+))?$/.exec(t);
       if (!m) throw usage(`disasm is [ADDRESS][:COUNT], not "${t}"`);
@@ -294,6 +309,23 @@ const STEPS = {
     arg: 'main|plus', help: 'which of the Dragon 64 Plus\'s two screens is shown, and so read by screen and screenshot: main (the VDG) or plus (the 80-column HD6845S); the page\'s Display tab setting', example: '--view plus',
     parse: (t) => { if (t !== 'main' && t !== 'plus') throw usage(`view is main or plus, not "${t}"`); return t; },
   },
+  watch: {
+    arg: 'read|write|rw:LO[-HI]', help: 'from here on, stop the machine at an access to LO-HI (both included): the step running then ends there, its result giving the accessing instruction\'s address, the address and the value (repeatable; a later running step continues from the stop)', example: '--watch write:0x4000-0x40FF',
+    parse: watchSpec,
+  },
+  'stop-on': {
+    arg: 'pc-outside:LO-HI|s-below:ADDR|illegal-opcode', help: 'from here on, stop the machine before the first instruction outside LO-HI after one inside it (the jump out), after the instruction that takes S below ADDR, or before an opcode the CPU does not define runs; the step running then ends there, as with watch (repeatable)', example: '--stop-on pc-outside:0x3000-0x3FFF',
+    parse: stopSpec,
+  },
+  'trace-ring': {
+    arg: 'N', help: `from here on, keep the last N instructions (at most ${TRACE_RING_LIMIT}; PC, bytes, disassembly, cycles and the registers before each) and give them with every stop (watch, stop-on) and with a failed run's error`, example: '--trace-ring 16',
+    parse: (t) => { const n = positive(t, 'instructions', { integer: true }); if (n > TRACE_RING_LIMIT) throw usage(`trace-ring keeps at most ${TRACE_RING_LIMIT} instructions`); return n; },
+  },
+  'save-ram': { arg: 'NAME', help: 'keep a copy of the 64K the CPU sees now, under NAME, for a later diff-ram', example: '--save-ram before', parse: ramName },
+  'diff-ram': {
+    arg: 'NAME', help: `the bytes that changed since save-ram NAME, as ranges with their old and new bytes (at most ${RAM_DIFF_RANGES} ranges listed, a range over ${RAM_DIFF_BYTES} bytes shown by its first and last ${RAM_DIFF_BYTES / 2})`, example: '--diff-ram before',
+    parse: ramName,
+  },
   'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
@@ -302,14 +334,48 @@ STEPS.disasm.optionalArg = true;
 // what the script and the command line also accept for these names
 const ALIASES = { m: 'machine', o: 'option' };
 
-// KEY[+KEY...][:FRAMES]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME} too
+// KEY[+KEY...][:FRAMES][:until=COND]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME}
+// too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's)
 function holdKeys(t) {
-  const m = /^(.+?)(?::(\d+))?$/.exec(t);
+  const m = /^(.+?)(?::(\d+))?(?::until=([\s\S]+))?$/.exec(t);
   const keys = m ? m[1].split(/\+(?=.)/).map((k) => k.replace(/^\{(.+)\}$/, '$1')) : [];
-  if (!keys.length || keys.some((k) => !k)) throw usage(`hold is KEY[+KEY...][:FRAMES], not "${t}"`);
-  const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : 1;
+  if (!keys.length || keys.some((k) => !k)) throw usage(`hold is KEY[+KEY...][:FRAMES][:until=COND], not "${t}"`);
+  const until = m[3] != null ? condition(m[3]) : null;
+  const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : until ? null : 1;
   if (frames > HOLD_LIMIT) throw usage(`hold runs at most ${HOLD_LIMIT} frames`);
-  return { keys: keys.map((k) => k.toUpperCase()), frames };
+  return { keys: keys.map((k) => k.toUpperCase()), frames, until };
+}
+// LO[-HI] -> { start, end } (both included)
+function range(t, what) {
+  const m = /^([^-]+)(?:-(.+))?$/.exec(t.trim());
+  if (!m) throw usage(`${what} is LO-HI or one address, not "${t}"`);
+  const start = address(m[1]), end = m[2] != null ? address(m[2]) : start;
+  if (end < start) throw usage(`${what} ${t} ends before it starts`);
+  return { start, end };
+}
+// read|write|rw:LO[-HI]
+function watchSpec(t) {
+  const m = /^(read|write|rw):(.+)$/.exec(t);
+  if (!m) throw usage(`watch is read:LO-HI, write:LO-HI or rw:LO-HI, not "${t}"`);
+  return Object.assign({ access: m[1] }, range(m[2], 'watch\'s range'));
+}
+// pc-outside:LO-HI | s-below:ADDR | illegal-opcode
+function stopSpec(t) {
+  if (t === 'illegal-opcode') return { illegalOpcode: true };
+  const m = /^(pc-outside|s-below):(.+)$/.exec(t);
+  if (!m) throw usage(`stop-on is pc-outside:LO-HI, s-below:ADDRESS or illegal-opcode, not "${t}"`);
+  if (m[1] === 's-below') return { sBelow: address(m[2]) };
+  const r = range(m[2], 'pc-outside\'s range');
+  if (!m[2].includes('-')) throw usage(`pc-outside is a range LO-HI, not one address ("${t}")`);
+  return { pcOutside: r };
+}
+function ramName(t) { if (!/^[A-Za-z0-9_.-]{1,32}$/.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
+// what a type step that timed out suggests: a program that reads the keyboard matrix itself (a game) never takes typed
+// keys, which go through the firmware's or BASIC's keyboard routine; --hold presses the first key in the matrix
+function holdHint(items) {
+  const first = items[0];
+  const key = first == null ? null : typeof first === 'object' ? first.key : first === '\n' ? 'ENTER' : first === ' ' ? 'SPACE' : first.toUpperCase();
+  return key ? `; the program may read the keyboard directly, as games do: hold the key instead, e.g. --hold ${key}:10` : '';
 }
 function peekRange(a, n, t) { if (!n || a + n > 0x10000) throw usage(`peek ${t} runs past $FFFF or is empty`); return { address: a, length: n }; }
 function pokeRange(a, bytes) { if (a + bytes.length > 0x10000) throw usage('the bytes run past $FFFF'); return { address: a, bytes }; }
@@ -320,7 +386,13 @@ function makeStep(name, text, where) {
   if (!def) throw usage(`${where}: unknown step "${name}" (--help lists them)`, 'unknown-step');
   if (def.arg && !def.optionalArg && (text == null || text === '')) throw usage(`${where}: ${real} needs ${def.arg}`);
   if (!def.arg && text != null && text !== '') throw usage(`${where}: ${real} takes nothing, got "${text}"`);
-  try { return { name: real, value: def.arg ? def.parse(text == null ? '' : text) : null, where }; } catch (e) { if (e instanceof CliError) e.message = `${where}: ${e.message}`; throw e; }
+  try { return { name: real, value: def.arg ? def.parse(text == null ? '' : text) : null, where }; } catch (e) {
+    if (e instanceof CliError) {
+      if (e.bareHex && !where.startsWith('--')) e.message = bareHexMessage(e.bareHex.text, e.bareHex.what, true);   // a script: no shell
+      e.message = `${where}: ${e.message}`;
+    }
+    throw e;
+  }
 }
 // A script: one step per line, `name argument` (the rest of the line), # comments and blank lines skipped. A step
 // whose argument starts and ends with a double quote has the quotes taken off (to keep leading or trailing spaces).
@@ -512,6 +584,9 @@ class Runner {
     this.diskTrace = null;       // the disk trace under way: { file, trace, result }
     this.prof = null;            // the profile under way: { file, p (Profiler), result }
     this.json = false;           // --json: a profile's file is JSON, else a text table
+    this.traceRing = 0;          // trace-ring: the instructions given with a stop or a failure (0: none)
+    this.rams = new Map();       // save-ram: name -> the 64K as it was
+    this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
     this.romReport = null;
   }
@@ -609,8 +684,18 @@ class Runner {
     if (step.name === 'tolerance') { this.tolerance = v; return this.record(step, { pixels: v }); }
     if (step.name === 'diff') { this.diffFile = v; return this.record(step, { file: v }); }
     this.start();
+    // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on
+    if (RUNNING.has(step.name) && this.s.paused) this.s.resume();
+    const d0 = this.s.debugger, before = d0 && d0.stopped ? d0.stopReason : null;
     try {
-      return await this[STEP_METHODS[step.name]](step, v, this.s);
+      const r = await this[STEP_METHODS[step.name]](step, v, this.s);
+      // a stop this step ran into: where and why, with the instructions before it (trace-ring)
+      const d = this.s.debugger;
+      if (r && d && d.stopped && d.stopReason !== before) {
+        r.stop = Object.assign({}, d.stopReason, { pc: d.pc });
+        if (this.traceRing) r.trace = this.traceTail();
+      }
+      return r;
     } catch (e) {
       if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, 'rejected');
       throw e;
@@ -705,16 +790,21 @@ class Runner {
     const secs = this.timeout, limit = this.framesFor(secs);
     let n = 0;
     while (m.typist.busy || m.stubKeys.length) {
+      if (s.paused) {   // a stop (watch, stop-on) ends the step there: what was not typed is dropped
+        const left = m.stubKeys.length + m.typist.queue.length;
+        m.typist.clear(); m.stubKeys.length = 0;
+        return this.record(step, { text, frames: n, untyped: left });
+      }
       if (n >= limit) {
         const left = m.stubKeys.length + m.typist.queue.length;
         m.typist.clear(); m.stubKeys.length = 0;   // what was not taken is dropped, so a later step starts clean
-        throw this.stalled('keys-not-taken', `${step.where}: the machine did not take the typed keys within ${secs} s (${left} left)`);
+        throw this.stalled('keys-not-taken', `${step.where}: the machine did not take the typed keys within ${secs} s (${left} left)${holdHint(items)}`);
       }
       await this.frame(); n++;
     }
     // a paced job that ended without every key read (the machine stopped reading the keyboard, or was reset) is a step that failed
     const short = jobs.find((j) => j.status !== 'done');
-    if (short) throw this.stalled('keys-not-taken', `${step.where}: the machine took ${short.consumed} of the ${short.requested} typed keys (${short.status})`);
+    if (short) throw this.stalled('keys-not-taken', `${step.where}: the machine took ${short.consumed} of the ${short.requested} typed keys (${short.status})${holdHint(items)}`);
     return this.record(step, { text, frames: n });
   }
   async frames(step, n) { return this.record(step, { frames: await this.runFrames(n) }); }
@@ -724,37 +814,52 @@ class Runner {
     if (c.kind === 'mem') return this.s.readByte(c.address) === c.value;
     return this.m.cpu.pc === c.address;
   }
-  async waitFor(step, c, s) {
-    const secs = this.timeout, limit = this.framesFor(secs);
-    const what = step.where.startsWith('--') ? `wait-for ${condText(c)}` : `${step.where}: wait-for ${condText(c)}`;
-    let n = 0;
-    if (c.kind === 'pc' && c.label) {
-      const at = Emu.lookupSymbol(s.labels, c.label);
-      if (at === undefined) throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
-      c = Object.assign({}, c, { address: at });
+  // a pc:LABEL condition with its address (an unknown label is a usage error)
+  resolved(c, s, what, where) {
+    if (c.kind !== 'pc' || !c.label) return c;
+    const at = Emu.lookupSymbol(s.labels, c.label);
+    if (at === undefined) {
+      // pc:D24 is a label to the parser, but no label and hex digits: most likely $4D24 with its $ taken by the shell
+      if (bareHex(c.label)) throw usage(`${what}: ${bareHexMessage(c.label, 'address', !where.startsWith('--'))}`);
+      throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
     }
+    return Object.assign({}, c, { address: at });
+  }
+  // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
+  // the run's own (watch, stop-on) ended it: the machine stays stopped there.
+  async runUntil(c, limit, s) {
+    let n = 0;
     if (c.kind === 'pc') {
       // a breakpoint stops the machine at the instruction, not at the end of a frame
       const d = s.debug, had = d.breakpoints().includes(c.address);
+      const own = () => d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && this.m.cpu.pc === c.address;
       if (!had) d.addBreakpoint(c.address);
       try {
         while (this.m.cpu.pc !== c.address) {
-          if (n >= limit) throw this.stalled('timeout', `${what} timed out after ${secs} s (the PC is ${Emu.hex(this.m.cpu.pc)})`);
+          if (n >= limit) return { frames: n, met: false };
           if (await this.frame()) { n++; continue; }
-          if (d.stopReason && d.stopReason.kind === 'breakpoint' && this.m.cpu.pc === c.address) break;
-          d.resume();
+          if (own()) break;
+          if (s.paused) return { frames: n, met: false };
         }
       } finally {
         if (!had) d.removeBreakpoint(c.address);
-        d.resume();
+        if (own()) d.resume();
       }
-    } else {
-      while (!this.holds(c)) {
-        if (n >= limit) throw this.stalled('timeout', `${what} timed out after ${secs} s`);
-        await this.frame(); n++;
-      }
+      return { frames: n, met: true };
     }
-    return this.record(step, Object.assign({ condition: condText(c), frames: n, met: true }, c.label ? { address: c.address } : {}));
+    while (!this.holds(c)) {
+      if (n >= limit || s.paused) return { frames: n, met: false };
+      await this.frame(); n++;
+    }
+    return { frames: n, met: true };
+  }
+  async waitFor(step, c, s) {
+    const secs = this.timeout, limit = this.framesFor(secs);
+    const what = step.where.startsWith('--') ? `wait-for ${condText(c)}` : `${step.where}: wait-for ${condText(c)}`;
+    c = this.resolved(c, s, what, step.where);
+    const r = await this.runUntil(c, limit, s);
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
+    return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, met: r.met }, c.label ? { address: c.address } : {}));
   }
   async expectScreen(step, re) {
     const t = this.screen();
@@ -798,13 +903,19 @@ class Runner {
     return this.record(step, Object.assign(r, { met: true }));
   }
   // keys held down in the matrix (as a finger would) for some frames, then let go
-  async hold(step, { keys, frames }) {
+  // (with until: held until the condition holds, at most `frames` frames, else exit 1 as a wait-for that timed out)
+  async hold(step, { keys, frames, until }, s) {
     const m = this.m, missing = keys.filter((k) => !m.keyPos[k]);
     if (missing.length) throw usage(`${step.where}: the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (names: ${Object.keys(m.keyPos).join(' ')})`, 'untypable');
+    const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
+    const c = until && this.resolved(until, s, what, step.where);
+    const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
     for (const k of keys) m.setKey(k, true);
-    let ran;
-    try { ran = await this.runFrames(frames); } finally { for (const k of keys) m.setKey(k, false); }
-    return this.record(step, { keys, frames: ran });
+    let r;
+    try { r = c ? await this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }; } finally { for (const k of keys) m.setKey(k, false); }
+    if (!c) return this.record(step, { keys, frames: r.frames });
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames`);
+    return this.record(step, Object.assign({ keys, frames: r.frames, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes
   // each frame's samples. Its frames' sample counts come from a sampleClock at the machine's exact frame rate.
@@ -959,11 +1070,19 @@ class Runner {
     writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}\n`);
     Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length });
   }
-  async screenStep(step) { return this.record(step, this.screen()); }
+  async screenStep(step) { return this.record(step, Object.assign(this.screen(), this.sameAsLast(this.m.render()))); }
   async screenshot(step, { file }) {
     const frame = this.m.render();
     writeFile(file, framePng(frame));
-    return this.record(step, { file, width: frame.width, height: frame.height });
+    return this.record(step, Object.assign({ file, width: frame.width, height: frame.height }, this.sameAsLast(frame)));
+  }
+  // A screen or screenshot step whose picture is the one the last of them saw, frames later: { unchanged: { frames,
+  // since } } (since: the machine frame of that one), else nothing. A frozen program shows the same picture again
+  // and again; so does one waiting for input, so this is a note, not a failure.
+  sameAsLast(frame) {
+    const m = this.m, hash = Emu.frameHash(frame), last = this.lastPicture;
+    this.lastPicture = { machine: m, hash, frame: m.frameCount };
+    return last && last.machine === m && last.hash === hash && m.frameCount > last.frame ? { unchanged: { frames: m.frameCount - last.frame, since: last.frame } } : {};
   }
   async peek(step, { address: a, length }, s) {
     return this.record(step, { address: a, length, bytes: Array.from({ length }, (_, i) => s.readByte(a + i)) });
@@ -991,12 +1110,34 @@ class Runner {
     const d = s.debug;
     let ran = 0, cycles = 0, stop = null;
     for (; ran < n; ran++) {
-      const c = d.step();
+      const c = d.step({ before: ran > 0 });
       if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { stop = 'halted'; break; }
       cycles += c;
+      if (d.stopped) { if (d.ranLast) ran++; break; }   // a watch or stop-on stop: it stays stopped there (the result's stop)
     }
-    d.resume();
+    if (!d.stopped || stop) d.resume();
     return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, stop ? { stopped: stop } : {}));
+  }
+  async watch(step, { access, start, end }, s) {
+    s.debug.addWatchpoint(start, end - start + 1, { read: access !== 'write', write: access !== 'read' });
+    return this.record(step, { access, start, end });
+  }
+  async stopOn(step, cond, s) { return this.record(step, s.debug.setConditions(cond)); }
+  async traceRingStep(step, n, s) {
+    const d = s.debug;
+    this.traceRing = n;
+    d.traceSize = Math.max(d.traceSize, n);
+    d.tracing = true;
+    return this.record(step, { instructions: n });
+  }
+  // the last trace-ring instructions (none when the debugger was never made)
+  traceTail() { const d = this.s && this.s.debugger; return d ? d.traceTail(this.traceRing) : []; }
+  ram(s) { return Uint8Array.from({ length: 0x10000 }, (_, a) => s.readByte(a)); }
+  async saveRam(step, name, s) { this.rams.set(name, this.ram(s)); return this.record(step, { name, bytes: 0x10000 }); }
+  async diffRam(step, name, s) {
+    const was = this.rams.get(name);
+    if (!was) throw usage(`${step.where}: no save-ram ${name} (${this.rams.size ? `saved: ${[...this.rams.keys()].join(', ')}` : 'none saved yet'})`);
+    return this.record(step, Object.assign({ name }, Emu.memoryDiff(was, this.ram(s), { ranges: RAM_DIFF_RANGES, bytes: RAM_DIFF_BYTES })));
   }
   async view(step, screen, s) {
     if (!s.hasTwoScreens) throw media(`${step.where}: the ${this.m.profile.name} has one screen; only the Dragon 64 Plus has a second (plus)`, 'rejected');
@@ -1028,7 +1169,10 @@ const STEP_METHODS = {
   record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', screenshot: 'screenshot', peek: 'peek', poke: 'poke',
   registers: 'registers', 'set-register': 'setRegister', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
+  watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',
 };
+// the steps that run the machine: each continues it from a stop an earlier step ended on
+const RUNNING = new Set(['type', 'frames', 'seconds', 'wait-for', 'hold', 'step']);
 // record-dir's files: frame k's PNG, and the ffconcat list that plays them at the exact frame rate. Frame k starts at
 // k x den / num seconds; each duration is the difference of those starts rounded to the microsecond, so the list
 // adds up to the run's length without drifting. The last file is listed twice (ffmpeg's concat demuxer ignores the
@@ -1060,10 +1204,23 @@ function humanText(r) {
     case 'info': return `${r.name} (${r.machine}) ${Object.entries(r.config).map(([k, v]) => `${k}=${v}`).join(' ')} · ${r.roms ? 'your ROMs' : 'built-in firmware'} · frame ${r.frame} · PC ${Emu.hex(r.pc)}`;
     case 'registers': return regsText(r.registers);
     case 'step': return regsText(r.registers);
+    case 'diff-ram': return [`${r.changed} byte(s) changed since save-ram ${r.name}, in ${r.count} range(s)${r.more ? ` (${r.more} not listed)` : ''}`,
+      ...r.ranges.map((g) => `${Emu.hex(g.start)}-${Emu.hex(g.end)} (${g.length}): ${g.old} -> ${g.new}`)].join('\n');
     case 'disasm': return r.instructions.map((i) => `${i.label ? `${i.label}:\n` : ''}${Emu.hex(i.address)}  ${i.bytes.padEnd(15)} ${i.text}${i.targetLabel ? `  ; ${i.targetLabel}` : ''}`).join('\n');
     default: return null;
   }
 }
+// a stop a step ran into (r.stop), and the trace before it (r.trace), as lines
+function stopText(st) {
+  const at = st.instruction != null ? ` by the instruction at ${Emu.hex(st.instruction)}` : '';
+  const why = st.kind === 'watchpoint' ? `${st.access} of ${Emu.hex(st.address)} (value ${Emu.hex(st.value, 2)})${at}`
+    : st.kind === 'pc-outside' ? `the PC left ${Emu.hex(st.start)}-${Emu.hex(st.end)}: the instruction at ${Emu.hex(st.from)} went to ${Emu.hex(st.pc)}`
+      : st.kind === 's-below' ? `S went below ${Emu.hex(st.limit)} (to ${Emu.hex(st.s)})${at}`
+        : st.kind === 'illegal-opcode' ? `an undefined opcode (${st.bytes.map(hex2).join(' ')}) is next`
+          : st.kind;
+  return `stopped: ${why}; PC ${Emu.hex(st.pc)}`;
+}
+const traceText = (trace) => trace.map((e) => `  ${Emu.hex(e.pc)}  ${e.bytes.padEnd(15)} ${e.text.padEnd(20)} ${Object.entries(e).filter(([k]) => !['pc', 'bytes', 'text', 'cycles'].includes(k)).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : 4)}`).join(' ')}`).join('\n');
 const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : k === 'q' ? 8 : 4)}`).join(' ');
 
 // ---------------- the interface, described ----------------
@@ -1114,7 +1271,8 @@ ${rows.join('\n')}
   --list-machines               list the models and their options (with --json: as JSON)
   --help                        this text
 
-Addresses and values are $hex, 0xhex or decimal. Time is emulated time; nothing depends on the wall clock.
+Addresses and values are 0xhex, $hex or decimal: write 0x4D24, or quote '$4D24' (a shell reads $4 as a variable).
+Time is emulated time; nothing depends on the wall clock.
 Exit codes: 0 success, 1 a condition failed, 2 usage error, 3 media or ROM error, 4 internal error.
 Guide: docs/automation.md`;
 }
@@ -1125,7 +1283,7 @@ function machineList() {
     roms: p.roms.map((r) => ({ id: r.id, label: r.label, required: r.required, files: r.files })),
   }));
 }
-const errorJson = (e) => Object.assign({ kind: e.kind, code: e.code, message: e.message }, e.errors ? { errors: e.errors } : {}, e.screenshot ? { screenshot: e.screenshot } : {}, e.machine ? { machine: e.machine, serial: e.serial, disk: e.disk } : {}, e.screen ? { screen: e.screen } : {});
+const errorJson = (e) => Object.assign({ kind: e.kind, code: e.code, message: e.message }, e.errors ? { errors: e.errors } : {}, e.screenshot ? { screenshot: e.screenshot } : {}, e.machine ? { machine: e.machine, serial: e.serial, disk: e.disk } : {}, e.screen ? { screen: e.screen } : {}, e.trace ? { trace: e.trace } : {});
 // anything thrown -> a CliError (a bug becomes 'internal' with its stack)
 const asCliError = (e) => (e instanceof CliError ? e : new CliError('internal', `internal error: ${e && e.stack || e}`));
 
@@ -1330,6 +1488,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     } else if (error) {
       err(`cloadm: ${error.message}`);
       if (error.screen && error.screen.text) err(['screen:', ...error.screen.lines.map((l) => `  |${l}`)].join('\n'));
+      if (error.trace && error.trace.length) err(`the last ${error.trace.length} instruction(s):\n${traceText(error.trace)}`);
     }
     return code;
   };
@@ -1348,7 +1507,9 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
       const r = await runner.run(step);
       const text = r && !opts.json ? humanText(r) : null;
       if (text != null) out(text);
+      if (r && r.stop && !opts.json) out(stopText(r.stop) + (r.trace && r.trace.length ? `\nthe last ${r.trace.length} instruction(s):\n${traceText(r.trace)}` : ''));
       if (r && r.note && !opts.json) err(`cloadm: ${r.note}`);
+      if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since}): the program may be stuck, or waiting for input`);
     }
     runner.start();   // a command line of setup steps only still builds the machine (and checks the ROMs)
     runner.endWav();
@@ -1364,6 +1525,8 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     try { runner.endDiskTrace(); } catch (e2) { /* likewise */ }
     try { runner.endProfile(); } catch (e2) { /* likewise */ }
     const error = asCliError(e);
+    // the instructions before the failure (trace-ring), as a stop gives them
+    if (runner.traceRing && !error.trace) { try { error.trace = runner.traceTail(); } catch (e2) { /* the failure is the one reported */ } }
     return finish(EXIT[error.kind], error);
   }
 }

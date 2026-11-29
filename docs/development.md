@@ -39,14 +39,14 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,ym2149,ym2413,audio` | `cartridge,sscBoard,audio` |
 | Serial, printer, DriveWire | `serial,serial-api,acia,drivewire,web-serial,printout` | `driveWire,webSerial,printer,printerPanel` |
 | The assembler (`js/asm/`) | `asm,includes,disasm,source-share` | `debugger,sourceShare` |
-| Debugger | `debugger,debug-session,halt,probes,writewatch` | `debugger,debuggerScreen` |
+| Debugger | `debugger,debug-session,debug-tools,halt,probes,writewatch` | `debugger,debuggerScreen` |
 | Keyboard and input | `input,keyqueue,keyboard-symbols,keyboard-rollover,touch-joystick,touch-thumb,press-break` | `input,inputScreen,touchJoystick,gameControls,keyboardSymbols,keyboardRollover,typing` |
 | `js/session.js`, snapshots | `session,snapshot,state,restore-points,writewatch` | `snapshot,state` |
 | The "needs BASIC" detector (`js/needs-basic.js`, `js/ui/needs-basic.js`, the firmware's `implemented`) | `needs-basic,stub,debugger,regress` | `needsBasic,romUi` |
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
 | The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,game-guide,starter-game` | none |
+| `cli/` (the command line and the MCP server) | `cli,mcp,debug-tools,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
@@ -170,6 +170,7 @@ node tests/asm.test.js       # assembler encodings + scripted LIZA conversation
 node tests/disasm.test.js    # disassembler: every 6809/6803 opcode against the data sheet, round-trip, data lengths
 node tests/debugger.test.js  # debugger core: breakpoints, watchpoints, stepping, trace, against a free run
 node tests/debug-session.test.js  # the debugger through the Session: lifetime, symbols, errors, snapshots
+node tests/debug-tools.test.js  # watchpoints, pc-outside, s-below, illegal-opcode, the trace ring, memoryDiff and --hold until, against a free run; and the CLI steps
 node tests/probes.test.js    # probes and bus taps: order, removal in any order, the debugger as a client, the CoCo 3 held instruction once, Session hooks across snapshots and switches
 node tests/writewatch.test.js # the memory-write observer (watchWrites): events against the trace, delivery points, input, 'stop', the CoCo 3 held instruction
 node tests/profiler.test.js  # hot-spot profiler: cycles per routine against hand counts (6809, 6803), total = cpu.totalCycles delta, spin vs compute, FDC HALT, samples, buckets, snapshots, the CLI; node tools/profile-cost.js measures its slowdown
@@ -228,6 +229,7 @@ node tests/cli.test.js       # cli/cloadm.js as a child process: exit codes, --j
 node tests/cli-type.test.js  # --type with ROMs: lines typed back to back into firmware that is busy after each ENTER all arrive (a listing, repeated keys), a machine that stops reading fails keys-not-taken
 node tests/typed-listing.test.js  # a BASIC listing typed in (--load .bas, Session.load, typeText, queueText, the MCP load tool, --type) into firmware busy longer after every ENTER (over 6 s): every key, in order; the first key typed after power-on, and a --type starting with the key the one before ended with; RUN after CLOAD only once the tape reaches its end-of-file block
 node tests/skill.test.js     # the agent skill: the .agents copy identical, frontmatter, its tool table equal to the server's, its claims and PMODE 4 recipe run on the server
+node tests/skill-evals-media.test.js  # the skill evals' media folders: no program source an agent could read the answer from (only a prompt's input files)
 node tests/skill-evals/run.js # the skill's evals with and without it: real, billed Claude runs (needs the claude CLI), not in tests/all.js; a case with `server: panel` runs on the side panel's stand-in, tests/skill-evals/panel-server.mjs (`panel_state: stopped` starts its machine stopped in the Debugger)
 node tests/plugin.test.js    # the plugin, marketplace and Claude Desktop extension manifests: one version, paths, placeholders, the tool list, the server starting as each starts it
 node tests/mcp.test.js       # the MCP server over stdio: both protocol eras, every tool's results and errors against the in-page tools, handles, --read-only, the media root, cancellation, --serve
@@ -275,6 +277,7 @@ node tests/tape.test.js      # cassette: WAV files, decoding impaired recordings
 node tests/tape-gapped.test.js  # a DATA file written and read block by block, the motor stopped between (gapwrite.asm, gapread.asm): the recording decodes exactly, short leaders made up, the Session
 node tests/tape-sound.test.js  # Tape sound: the tape's signal per frame tick for tick, silence when it stops, the low-pass, not machine state; the mux's cassette bias
 node tools/mame-diff/run.js dragon64 --cass-sound   # the sound mux on the cassette input while a tape plays, against MAME's -wavwrite (dragon32, coco too)
+node tools/mame-diff/run.js dragon64 --snden-hold   # the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux, against MAME's -wavwrite
 node tests/tape-load.test.js # a tape dropped on the page: restarted, CLOADM, EXEC only when BASIC is back, a self-starting tape left alone (BASIC stand-in)
 node tests/input.test.js     # input: both keyboard modes on every family, the keyboard joystick, gamepads, the CoCo Max module
 node tools/mame-diff/tape/run-tape.js [profile ...]   # MAME records our writer firmware; MAME reads our .CAS and WAVs with our reader firmware (and the gapped DATA-file pair on the 6809 models)

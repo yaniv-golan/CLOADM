@@ -10,6 +10,32 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
+  found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
+  and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first
+  instruction outside a range (the jump out, and where it came from), `--stop-on s-below:ADDR` after the instruction
+  that takes the stack below an address, and `--stop-on illegal-opcode` before an undefined opcode runs. A stop ends
+  the step that was running, and the next one continues from it. `--trace-ring N` gives the last N instructions, with
+  their registers, at every stop and in a failed run's error. `--hold KEYS:until=COND` holds keys until a `--wait-for`
+  condition holds (the frame count its cap), and `--save-ram NAME` / `--diff-ram NAME` list the ranges memory changed
+  in, old bytes and new. The MCP server has the same as `set_watchpoints`, `set_stop_conditions`, `trace` and
+  `memory_diff`, and `run_frames` and `step` end with status `stopped` on them (the side panel leaves them out: it has
+  the page's Debugger). The stop conditions live in the debugger core beside its breakpoints (`setConditions`,
+  `traceTail`, `memoryDiff`); no emulation changed, and each stop is checked against a free run's instruction trace
+  (`tests/debug-tools.test.js`).
+
+- **A frozen screen is flagged.** A `--screen` or `--screenshot` (and the MCP `screenshot`) whose picture is exactly
+  the last one's, frames later, says `unchanged` with how many frames, so a run of screenshots of a game that stopped
+  no longer looks like a run of successes. A `--type` the program never takes (a game reading the keyboard matrix
+  itself) now suggests `--hold KEY:10` in its `keys-not-taken` error.
+
+- **Addresses a shell ate are named.** Unquoted on a command line, `$4D24` is the shell variable `$4` and then `D24`,
+  so `--watch write:$4D24` used to reach the emulator as `write:D24` and fail as an unreadable number (or, as
+  `pc:D24`, an unknown label). Every address option now says `"D24" looks like an address whose $ the shell removed
+  (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.` (in a script, where
+  no shell is involved: `"D24" is bare hex: write $D24 or 0xD24.`), and the examples in `--help`, `--describe`, the automation and game guides,
+  the skill and its evals write `0x4D24`. `$4D24` is still accepted, quoted, and in scripts.
+
 - **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
   Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
   the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,
@@ -188,6 +214,16 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   while BASIC stores the lines, got `RUN` typed in the middle of the load: lost on some listings, not on others. `RUN` is
   now typed once the tape has played to the program's end-of-file block and has stopped, as BASIC reads the keyboard
   again, and not at all if the tape stops before the end. (`js/session.js`; `tests/typed-listing.test.js`)
+
+- **A DAC write made while sound is switched off no longer sounds wrong, and the sound level follows the mux.** The
+  Color Computer's programs sometimes turn the sound off (PIA1 CB2 low) to use the DAC for reading the joysticks, and
+  the last level is meant to stay where it was, as a capacitor holds it on the real machine. The machine fell to
+  silence instead, so the write a program made during that window was lost, and programs that switch the sound back on
+  later played the wrong level. The level is now held while sound is off, as MAME 0.264's `update_sound()` holds it,
+  and applies at the next moment sound is on. And while sound is on, the level is recomputed for every mux (the DAC,
+  the cassette's bias, the cartridge's bias, or zero), as MAME's guard (SNDEN alone) does, rather than holding outside
+  the DAC's mux. Checked against MAME's own recording, window by window (`run.js <machine> --snden-hold`: 20 windows,
+  every level exact, spread 0.0000).
 
 - **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
   previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and

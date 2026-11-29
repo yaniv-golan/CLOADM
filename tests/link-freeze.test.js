@@ -55,6 +55,9 @@ const GOLDEN = {
   // 0.4.3: a BASIC program in the program format's version 2 (its source, and a type-in; byte 0 = 2, sealed kind 2)
   'z2-program-v2.json': '28a128856f99fda1def564ede4cd2d85c4dd041d7fa628250d18c0f95bc8833b',
   'sealed1-program-v2.json': '9e9b7e9ffcbfba3f836e41bef4eb48363671cfaabd40e3bd1e0b1b0f1b49afa1',
+  // 0.4.3: a moment in snapshot version 6, the first layout with the DAC's held level (`dacLevel`): version 6 must keep
+  // opening, as versions 1 to 5 do, and the moments above (version 4, no key) still open on the converter's default
+  'z1-v6-moment.json': '70204af264120b0f9d85761c1e5c43abe7dfbc6fc6c318842f29602215288b15',
 };
 const TYPE_IN_SOURCE = 'Dragon User, June 1983, p. 34';
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
@@ -174,6 +177,19 @@ function sourceChecks(label, s, card) {
     const snap = await s.readSnapshotLink(`#z=${f.z}`);
     s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
     momentChecks('z1-moment', s);
+  }
+  {
+    // 0.4.3: a moment in snapshot version 6 (the DAC's held level, dacLevel): the same fill, opened and run on, and its
+    // state keeps the held level it was taken with
+    const f = fixture('z1-v6-moment.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z1-v6-moment: a long link whose byte 0 is 1 (a moment)', bytes[0] === 1 && f.format.linkByte0 === 1);
+    check('z1-v6-moment: its snapshot is version 6', f.format.snapshotVersion === 6, String(f.format.snapshotVersion));
+    const s = fresh();
+    const snap = await s.readSnapshotLink(`#z=${f.z}`);
+    check('z1-v6-moment: the opened moment is version 6 with a dacLevel', snap.version === 6 && 'dacLevel' in snap.state, String(snap.version));
+    s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
+    momentChecks('z1-v6-moment', s);
   }
   {
     const f = fixture('sealed1-moment.json');

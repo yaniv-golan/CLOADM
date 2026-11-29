@@ -127,6 +127,10 @@ for (const file of ['fieldsync.asm', 'linesync.asm']) for (const cpu of ['6809',
 // the sound mux on the cassette input while a tape plays (BASIC's AUDIO ON): sam/cass-sound.asm with a tape we build
 // (run.js <profile> --cass-sound, against MAME's -wavwrite)
 for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} cass-sound`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/cass-sound.js').setup(id).m, frames: 240 })]);
+// the sound level while SNDEN is on and off, mux by mux: the level holds while off and recomputes in every mux while
+// on (snden-hold.asm; run.js <profile> --snden-hold, against MAME's -wavwrite, every window exact). 450 frames covers
+// all twenty windows and HALT.
+for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} snden-hold`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/snden-hold.js').setup(id).m, frames: 450 })]);
 cases.push(['trace dgnalpha pia1b.asm', () => traceHash(spec('alpha').pia1b('dgnalpha'))]);
 // The Reset button: what the CPU and the PIAs keep over a reset, RAM kept, BASIC's warm-start vector taken and
 // refused (reset.asm; MAME agrees instruction for instruction: run.js <profile> --reset [--cpu 6309] on 0.264)

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: lives-corrupted
+expected_outcome: |
+  After a 25-field title the game starts, and the first writes to $3105 are all legitimate: CLR ,X+ at $301D (0), STA $3105 at $3024 (3), STA ,Y+ at $3030 in the defaults copy (3), and the level save's STA $3105 at $304F (3, every 16 fields). The agent puts a write watchpoint on $3105 and continues past those (they leave the lives right) until run_frames stops at INC B,X at $305C writing 4. The answer gives $305C, INC B,X, the value 4, and explains that B is (TICK / 4) AND 7, so from tick 20 it reaches 5 and X + 5 = $3105.
+context:
+  scaffold_script: place-files.sh

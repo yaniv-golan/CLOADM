@@ -516,6 +516,25 @@ manual itself was not available to this check), and MAME's level matches (it was
 1.50% off and fails; `tests/cli-wav.test.js` pins it at 10240 alone and 30400 with DAC 63). A mutation
 that moves the DAC's upper half up one step fails the mean check alone (0.71% to 1.04%).
 
+**The sound level while sound is on and off, mux by mux** (`run.js <machine> --snden-hold`, `tools/mame-diff/sam/snden-hold.js`):
+our firmware (`sam/snden-hold.asm`, in place of BASIC) leaves twenty windows separated by long silences, and each
+one's level is a PREDICTION of MAME 0.264's source, not a fit to the recording: `coco.cpp` `update_sound()` recomputes
+`m_analog_audio_level` only while `(status & SOUNDMUX_ENABLE) != 0`, and SOUNDMUX_ENABLE is SNDEN (PIA1 CB2) ALONE --
+so while SNDEN is high the level is recomputed for EVERY mux (mux 0 the DAC, mux 1 the cassette's 0x20 bias, mux 2 the
+cartridge's 0x20 bias, mux 3 zero), and while it is low the level holds whatever it was (`dac.cpp` gives one DAC step
+1/63 of the machine's scale; `pia1_pb_changed` adds the 1-bit sound whatever SNDEN says).
+The windows cover the hold across two DAC writes made while off and the same value applying when sound returns; the
+1-bit sound changing while off; and, with SNDEN high, each mux recomputing -- mux 3 and mux 2 (each with a DAC write
+there) to their own value rather than holding, a hold kept across a mux change after SNDEN drops, and the cassette (mux
+1) and cartridge (mux 2) biases. MAME records it with `-wavwrite` and every window's level matches on both sides to
+within 0.0001 (spread 0.0000 in every window) on the Dragon 64 and the CoCo. A machine that recomputed on every write
+fails windows 2, 3, 4, 6, 8, 10, 11 and 16; a machine that recomputes only in the DAC mux (holding in mux 2 and 3 with
+SNDEN high) fails windows 13 and 18.
+`tests/sound-hold.test.js` pins the same levels on our machine through the firmware, and `tests/regress.test.js` keeps
+the emulation's hashes: the hold changes no verified trace or sound hash, because every existing firmware leaves sound
+on. Programs that turn sound off to read the joysticks (the case `update_sound()`'s comment names: Tandy's Popcorn,
+Sock Master's Donkey Kong) are the ones the hold is for.
+
 **The sound mux on the cassette input** (`run.js <dragon64|dragon32|coco> --cass-sound`, `tools/mame-diff/sam/cass-sound.js`):
 our firmware (`sam/cass-sound.asm`, in place of BASIC) selects the mux's sources while a tape we build (a $55 leader)
 plays: a DAC square wave (the scale), the cassette selected with sound enabled and the motor on (BASIC's `AUDIO ON`
@@ -2814,6 +2833,22 @@ Not hardware behaviour, so MAME is not its oracle (AGENTS.md section 4.6). The e
 
 What only claude.ai can show (its side panel, its approval prompts, what it grants a custom connector) is a manual
 test: [deploy-connector.md](deploy-connector.md), "Verify".
+
+## The debugging tools: watchpoints, stop conditions, the trace ring, memory diffs
+
+`--watch`, `--stop-on`, `--trace-ring`, `--hold KEYS:until=`, `--save-ram`/`--diff-ram` and the MCP tools
+`set_watchpoints`, `set_stop_conditions`, `trace` and `memory_diff` add no emulation: the stop conditions are checks the
+debugger core makes between instructions (`js/debugger.js` `setConditions`), beside its breakpoints and watchpoints,
+and the regression hashes are unchanged. Their oracle is the machine's own free run (`tests/debug-tools.test.js`, AGENTS.md
+section 5, the Debugger row): firmware written for the test fills a range, jumps out of its code, recurses until its
+stack runs low and reaches an undefined opcode, and a second machine runs it with no debugger, logging every
+instruction through the CPU's trace hook. Each stop must come at exactly the instruction the free run says (its index
+in the run, its address, the value written, S after it); both ends of a pc-outside range are tested as inside; the
+trace ring must be the free run's last instructions, in order, registers and all; a run with conditions set that
+never fire, and single steps with every condition set, must match the free run instruction for instruction and cycle
+for cycle. `memoryDiff` is checked on hand-built images whose ranges are worked out by hand, including a change in
+the last byte of memory. The same stops through the command line and the MCP server are checked in
+`tests/debug-tools.test.js` and `tests/mcp.test.js`.
 
 ## The HD6309 running the 6809 builds
 
