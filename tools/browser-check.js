@@ -28627,6 +28627,8 @@ async function fileLinkChecks(browser, base, check) {
     // (Session.fileShares.open, called once inside addRoms) and waits for IT to settle, then reads the card: it does not
     // race a clock against the import (a 20 s wait for the text failed once in 40 CI runs, the reopen still importing).
     // A reopen that never starts, fails, or ends on the wrong text fails here at once.
+    // (the card before and after, kept on every run, so a failing run has the picture of the state it failed in)
+    if (shotDir) await dp.screenshot({ path: path.join(shotDir, 'file-link-disk-needs-both.png') });
     const added = await dp.evaluate(async () => {
       const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
       const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
@@ -28643,6 +28645,7 @@ async function fileLinkChecks(browser, base, check) {
       try { await reopen; } catch (e) { return { started: true, error: String(e && e.message) }; }
       return { started: true, text: document.getElementById('arrivalText').textContent, state: s.arrivedFromLink && s.arrivedFromLink.file && s.arrivedFromLink.file.state };
     });
+    if (shotDir) await dp.screenshot({ path: path.join(shotDir, 'file-link-disk-roms-added.png') });
     check(`${L}: ... adding the BASIC ROMs opens the disk again, at once, and that reopen completes`, added.started && !added.error, JSON.stringify(added));
     check(`${L}: ... with the BASIC ROMs added: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."`,
       added.text === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.' && added.state === 'needs-dos', JSON.stringify(added));
