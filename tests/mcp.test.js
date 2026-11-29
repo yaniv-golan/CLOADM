@@ -1266,6 +1266,12 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     own.debug.addWatchpoint(0x4005, 1, { read: false, write: true });   // the person's, in the page's Debugger
     const theirs = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
     own.debug.clearWatchpoints(); own.debug.resume();
+    // the agent watches a range for writes; the person reads-watches an address in it: the read stop is still theirs
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x3000', end: '0x30FF', access: 'write' }] }, P));
+    own.debug.addWatchpoint(0x3005, 1, { read: true, write: false });
+    const theirRead = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    own.debug.clearWatchpoints(); own.debug.resume();
+    check('a person\'s read watchpoint inside a range the agent watches for writes: still machine-stopped', !theirRead.ok && theirRead.error.code === 'machine-stopped', J(theirRead));
     await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x4105', access: 'write' }] }, P));
     const mine = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
     check('a person\'s watchpoint hit fails run_frames machine-stopped; the agent\'s own is status "stopped"', !theirs.ok && theirs.error.code === 'machine-stopped'

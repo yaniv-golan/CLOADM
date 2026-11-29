@@ -52,8 +52,9 @@ push with no matching pull on one path. Where it crashes is only the symptom. Ch
 `registers` at two moments some frames apart, at the same point in the program (stop at the same `pc` each time). If S
 is lower the second time, it leaks. Then find the instruction: `set_stop_conditions` with `s_below` set *below the
 deepest level S normally reaches* (S during the program's deepest call, a few bytes under the first reading, or it
-fires on every frame's ordinary pushes), and `run_frames`. The stop's `instruction` and the `trace` show the push
-whose pull a branch skips.
+fires on every frame's ordinary pushes), and `run_frames`. The stop's `instruction` and the `trace` show the push.
+Then `disassemble` on from the push to find the branch that skips its pull: it comes after the stop, so it is not in
+the trace.
 
 ## Read code
 

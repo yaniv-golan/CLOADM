@@ -303,7 +303,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     // conditions have no other setter (the page has no control for them, and the side panel offers neither tool:
     // connector/view/tools.js DEBUG_LEFT_OUT)
     const r = d.stopReason;
-    if (r.kind === 'watchpoint' && !(m.watches || []).some((w) => r.address >= w.start && r.address < w.start + w.size && (r.access === 'read' ? w.read : w.write))) return false;
+    if (r.kind === 'watchpoint' && !(m.watches || []).some((w) => d.wps.includes(w) && r.address >= w.start && r.address < w.start + w.size && (r.access === 'read' ? w.read : w.write))) return false;
     m.ownStop = d.stopReason;
     return true;
   };

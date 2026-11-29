@@ -4,5 +4,5 @@
 const fs = require('fs'), path = require('path');
 const Emu = require('../../load')();
 const dir = process.argv[2] || '.';
-const src = fs.readFileSync(path.join(__dirname, 'files', 'score.asm'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, 'src', 'score.asm'), 'utf8');
 fs.writeFileSync(path.join(dir, 'score.bin'), Emu.toBinary(Emu.assemble(src, '6809'), { format: 'dragondos' }));
