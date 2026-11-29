@@ -262,6 +262,11 @@ screen
 node cli/cloadm.js --script test.cloadm --json
 ```
 
+A script that loads nothing (no `load`, `program`, `asm`, `cart`, `tape`, `disk` or `load-snapshot` step, in it or on the
+command line) tests only the machine's own firmware, which is rarely what a test means: a bug "does not reproduce"
+because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadm loads no
+program ...`) and, with `--json`, in `warnings`.
+
 ### Assemble to a file
 
 `--asm` assembles **and runs** a program on a machine. `--assemble` only **writes a file** and builds no machine, so it needs no

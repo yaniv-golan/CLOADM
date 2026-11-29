@@ -611,6 +611,7 @@ class Runner {
     this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
     this.romReport = null;
+    this.warnings = [];          // said once each: on stderr, and as `warnings` in --json
   }
   get m() { return this.s.shownMachine; }
   // the machine, built from the setup steps at the first step that needs it
@@ -1255,6 +1256,16 @@ function stopText(st) {
 const traceText = (trace) => trace.map((e) => `  ${Emu.hex(e.pc)}  ${e.bytes.padEnd(15)} ${e.text.padEnd(20)} ${Object.entries(e).filter(([k]) => !['pc', 'bytes', 'text', 'cycles'].includes(k)).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : 4)}`).join(' ')}`).join('\n');
 const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : k === 'q' ? 8 : 4)}`).join(' ');
 
+// A script whose steps (with the command line's) load nothing: no program, file, cartridge, tape, disk or snapshot. It then
+// tests only the machine's own firmware, which is rarely what a script means (a run that should have failed passes, a
+// bug "does not reproduce"): the warning, said once, or null. Steps from the command line alone are not warned about.
+const LOADS = new Set(['program', 'load', 'asm', 'cart', 'tape', 'disk', 'load-snapshot']);
+function loadsNothing(steps) {
+  const scripts = [...new Set(steps.filter((st) => !st.where.startsWith('--')).map((st) => st.where.replace(/:\d+$/, '')))];
+  if (!scripts.length || steps.some((st) => LOADS.has(st.name))) return null;
+  return `${scripts.join(', ')} loads no program (no load, program, asm, cart, tape, disk or load-snapshot step, here or on the command line): it runs the machine's own firmware only${steps.some((st) => st.name === 'type') ? ', with what it types' : ''}`;
+}
+
 // ---------------- the interface, described ----------------
 function describe() {
   return {
@@ -1515,6 +1526,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     if (opts.json) {
       const o = { ok: code === 0, exit: code, machine: runner.machineInfo(), steps: runner.results };
       if (runner.romReport) o.roms = runner.romReport;
+      if (runner.warnings.length) o.warnings = runner.warnings;
       if (error) o.error = errorJson(error);
       out(JSON.stringify(o, null, 2));
     } else if (error) {
@@ -1535,6 +1547,8 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     }
     if (!opts.steps.length) throw usage('nothing to do: give steps (--help lists them)', 'no-steps');
     runner.json = opts.json;
+    const unloaded = loadsNothing(opts.steps);
+    if (unloaded) { runner.warnings.push(unloaded); if (!opts.json) err(`cloadm: warning: ${unloaded}`); }
     for (const step of opts.steps) {
       const r = await runner.run(step);
       const text = r && !opts.json ? humanText(r) : null;

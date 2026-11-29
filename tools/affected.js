@@ -60,7 +60,7 @@ const AREAS = [
   { row: 'The Claude chat and Ask Claude',
     paths: ['js/claude/', 'js/host/claude-brief.md', 'js/host/key-store.js', 'js/ui/claude.js', 'js/ui/claude-lines.js', 'js/ui/ask.js', 'js/ui/markdown-view.js', 'js/ui/ask-popout.js', 'js/ui/command-box.js'],
     suites: ['claude', 'chat-firmware'], groups: ['claude', 'ask', 'askDeclutter', 'commands', 'chatScreen'] },
-  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/', 'js/screen-pixels.js'], suites: ['cli', 'mcp', 'debug-tools', 'screen-pixels', 'cli-wait-budget', 'poke-word', 'game-guide', 'starter-game'], groups: [] },
+  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/', 'js/screen-pixels.js'], suites: ['cli', 'mcp', 'debug-tools', 'screen-pixels', 'cli-wait-budget', 'poke-word', 'script-loads-nothing', 'game-guide', 'starter-game'], groups: [] },
   { row: '`connector/` (the side-panel connector)', paths: ['connector/'], suites: ['connector', 'mcp', 'skill'], groups: ['connector'] },
   { row: '`examples/` (a program or game)', paths: ['examples/', 'tools/build-examples.js', 'tools/build-demo.js'],
     suites: ['pwa', 'starter-game', 'game-guide', 'welcome'], groups: ['pwa'] },

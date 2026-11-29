@@ -117,6 +117,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
   ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
 
+- **A script that loads nothing says so.** A `.cloadm` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
+  or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
+  stderr and in `--json`'s `warnings`.
+
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
   cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
