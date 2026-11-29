@@ -88,6 +88,7 @@ e.g. --hold ENTER:10`.
 | `--profile-stop` | end the profile and write its file |
 | `--peek ADDR[:LEN]` | memory as the CPU sees it, with no side effects |
 | `--poke ADDR=V[,V…]` | write through the memory map (ROM and I/O take nothing) |
+| `--poke-word ADDR=W[,W…]` | write 16-bit values (0-65535) high byte first, as the 6809 and 6803 store them: `0x3100=0x1234` writes `$12` at `$3100` and `$34` at `$3101`; the result gives `words`, `bytes` and how many `landed` |
 | `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too |
 | `--info` | the machine, its options, ROMs or firmware, frame count and PC |
 | `--registers` | the CPU's registers (the 6309's extra ones too) |

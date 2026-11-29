@@ -506,6 +506,23 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   for (const spec of readOnlyTools()) pageTool(spec, { readOnly: true, untrustedOut: spec.name !== 'machine_info' });
   for (const spec of actingTools()) pageTool(spec, { readOnly: false, destructive: true });
 
+  // ---- 16-bit values, through the page's poke ----
+  add('poke_words', {
+    title: 'Write 16-bit values to memory',
+    description: 'Write 16-bit values (0-65535) through the machine\'s map, high byte first: big-endian, as the 6809 and 6803 store a word, so words [4660] (0x1234) at 0x3100 writes 0x12 at 0x3100 and 0x34 at 0x3101. The bytes go through poke, with its checks and its result {address, length, written, skipped, not_taken}, plus words and bytes.',
+    inputSchema: withMachine(objectSchema({
+      address: ADDR('the address of the first word\'s high byte'),
+      words: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 65535 }, minItems: 1, maxItems: 128, description: 'the values, 0-65535, each written high byte first' },
+    }, ['address', 'words'])),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    handler: async (args, { signal }) => {
+      const m = get(args), address = addressOf(args.address, 'address');
+      if (!Array.isArray(args.words) || !args.words.length || args.words.length > 128) throw fail('bad-argument', 'words is a list of 1 to 128 values, 0-65535');
+      const words = args.words.map((w, i) => intIn(w, 0, 0xFFFF, `words[${i}]`)), bytes = words.flatMap((w) => [w >> 8, w & 0xFF]);
+      return Object.assign(await T.poke.handler({ machine_id: m.id, address, bytes }, { signal }), { words, bytes });
+    },
+  });
+
   // ---- memory search ----
   add('find_bytes', {
     title: 'Find bytes in memory',

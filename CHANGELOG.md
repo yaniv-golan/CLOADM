@@ -19,6 +19,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   stays, and `X,Y,W,H` (`region`) shows a part a pixel a character. The side panel leaves the tool out (its listing has
   no room; Claude there sees the screenshot).
 
+- **16-bit pokes.** `--poke-word ADDR=W[,W...]` and the MCP tool `poke_words` write values high byte first, as the
+  6809 and 6803 store a word (`0x3100=0x1234` puts `$12` at `$3100` and `$34` at `$3101`).
+
 - **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
   found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
   and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first

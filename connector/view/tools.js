@@ -29,13 +29,13 @@ export const MACHINE_GROUPS = Object.freeze([['Dragon', (p) => p.lineage === 'dr
 export const TEXT_MAX = 100000;
 // the local server's debugging tools: the panel's listing has no room for their schemas (the host's 8 KB), and the
 // person there has the page's Debugger; screen_pixels (the picture as text) neither: the panel's Claude sees screenshot's image
-export const DEBUG_LEFT_OUT = Object.freeze(['set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screen_pixels']);
+export const DEBUG_LEFT_OUT = Object.freeze(['set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screen_pixels', 'poke_words']);
 export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);
 export const NO_FILES = 'Claude\'s side panel has no media folder and reads no files: load a bundled program by name (program), or write code with assemble_and_load';
-export const NO_DEBUG = 'Claude\'s side panel has no watchpoints, stop conditions, trace, memory diff or screen_pixels tools (the local server has them): use run_frames with until pc or a memory byte, step and registers, or ask the person to use the page\'s Debugger; screenshot shows the picture';
+export const NO_DEBUG = 'Claude\'s side panel has no watchpoints, stop conditions, trace, memory diff, screen_pixels or poke_words tools (the local server has them): use run_frames with until pc or a memory byte, step and registers, or ask the person to use the page\'s Debugger; screenshot shows the picture';
 
 // ---------------- the panel's tool list, compacted ----------------
 // claude.ai drops a tool list whose input schemas together pass 8 KB, so the panel lists its tools with ONE compaction

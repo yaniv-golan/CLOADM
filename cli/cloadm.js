@@ -281,6 +281,15 @@ const STEPS = {
     arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'0x3100=1,2,3\'',
     parse: (t) => { const m = /^([^=]+)=(.+)$/.exec(t); if (!m) throw usage(`poke is ADDRESS=VALUE[,VALUE...], not "${t}"`); return pokeRange(address(m[1]), m[2].split(',').map(byte)); },
   },
+  'poke-word': {
+    arg: 'ADDR=W[,W...]', help: 'write 16-bit values through the memory map, high byte first (big-endian, as the 6809 and 6803 store them): 0x3100=0x1234 writes 0x12 at 0x3100 and 0x34 at 0x3101 (ROM and I/O take nothing; the result says how many bytes landed)', example: '--poke-word \'0x3100=0x1234\'',
+    parse: (t) => {
+      const m = /^([^=]+)=(.+)$/.exec(t);
+      if (!m) throw usage(`poke-word is ADDRESS=WORD[,WORD...], not "${t}"`);
+      const words = m[2].split(',').map((w) => number(w, 'word', 0xFFFF));
+      return Object.assign(pokeRange(address(m[1]), words.flatMap((w) => [w >> 8, w & 0xFF])), { words });
+    },
+  },
   registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
   'set-register': {
     arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=0x3000 (lower-case names as registers gives them)', example: '--set-register \'pc=0x3000\'',
@@ -1108,6 +1117,8 @@ class Runner {
     return this.record(step, { address: a, length, bytes: Array.from({ length }, (_, i) => s.readByte(a + i)) });
   }
   async poke(step, { address: a, bytes }, s) { return this.record(step, { address: a, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
+  // 16-bit values, high byte first: the bytes poke would write for them
+  async pokeWord(step, { address: a, words, bytes }, s) { return this.record(step, { address: a, words, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
   async registers(step, v, s) { return this.record(step, { cpu: this.m.config.cpu, registers: s.debug.registers() }); }
   async setRegister(step, { name, value }, s) {
     s.debug.setRegister(name, value);
@@ -1186,7 +1197,7 @@ const STEP_METHODS = {
   'load-snapshot': 'loadSnapshot', program: 'program', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
-  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke',
+  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke', 'poke-word': 'pokeWord',
   registers: 'registers', 'set-register': 'setRegister', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
   watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',

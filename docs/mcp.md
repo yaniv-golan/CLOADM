@@ -325,6 +325,7 @@ are open at once.
 | `peek` | the page's tool: memory as the CPU sees it, up to 256 bytes a call, as hex rows of 16 (`"$0400: 4C 49 …"`) | yes |
 | `disassemble` | the page's tool: instructions in the machine's own instruction set, up to 64 a call | yes |
 | `poke` | the page's tool: write bytes through the memory map; says what did not land | |
+| `poke_words` | write 16-bit values (0-65535), high byte first as the 6809 and 6803 store them (`[4660]` at `0x3100`: `$12` at `$3100`, `$34` at `$3101`), through `poke`: its checks and result, plus `words` and `bytes` | |
 | `type_text` | the page's tool: type at the keyboard (`\n` is Enter), each key held until the machine has read it | |
 | `load_basic` | the page's tool: a BASIC listing straight into program memory (needs your ROMs, BASIC at its prompt) | |
 | `press_break` | the page's tool: press BREAK until the machine reads it | |
@@ -584,7 +585,7 @@ account or organization has yet.
   machine stops after about 25 s of real time, `run_frames` after 3000 frames (call it again to wait longer, as
   everywhere), and a result that would be longer is refused with `too-long`.
 * Claude's listing of a panel's tools must stay under 8 KB, so the local server's debugging tools are not offered there:
-  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff` and `screen_pixels` (the person has the
+  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff`, `screen_pixels` and `poke_words` (the person has the
   page's Debugger, and Claude sees `screenshot`'s image).
 
 Errors the panel adds to the [ones above](#results-and-errors):
