@@ -9,6 +9,7 @@
 //  * guardrails: a moment under NitrOS-9 or with the person's own WAD gets no short link, with its reason, and no
 //    request is made (a moment on ROMs or with a cartridge may have one: tests/short-link-roms.test.js); one too large is refused before any upload; a picture with too many colours goes without one
 const Emu = require('./load')();
+const L = require('../js/media/link.js');
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -239,6 +240,68 @@ function server({ fail: failWith = null } = {}) {
     // what is uploaded: body version 2, and a sealed object of version 1 and kind 1 (a moment)
     const ob = off.requests[0].body, so = 6 + ob[1];
     check('a moment\'s upload: body version 2, its sealed object version 1, kind 1 (a moment)', ob[0] === 2 && Emu.NEW_LINK_VERSION === 2 && ob[so] === 1 && ob[so + 1] === 1, `${ob[0]} ${ob[so]} ${ob[so + 1]}`);
+  }
+
+  // ---------------- 0.4.3: the sealed object of the one link format (sealed version 2, labels 1-5) ----------------
+  // (js/media/link-crypto.js sealLink/openLink, js/media/link.js sealedLink/openSealedLink; being introduced: the page
+  // moves to it in the next branch)
+  {
+    const enc = (t) => new TextEncoder().encode(t);
+    const cas = Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: Uint8Array.of(0x20, 0xFE) }], { family: 'dragon' });
+    const tape = { v: 1, machine: 'dragon64', config: {}, firmware: 'builtin', open: L.startOpening({ files: [{ name: 'FILL.CAS', type: 'cas', data: cas, put: 'deck' }], steps: ['CLOADM', 'EXEC'] }) };
+    const program = { v: 1, machine: 'dragon64', config: {}, firmware: 'roms', open: L.startOpening({ files: [{ name: 'P.BAS', type: 'bas', data: enc('10 PRINT"HI"'), put: 'program' }], steps: ['RUN'] }) };
+    const a = await L.sealedLink(tape), b = await L.sealedLink(tape);
+    check('0.4.3 sealed: version 2, label 5 (program files), the clear header as written', a.sealed[0] === 2 && a.sealed[1] === 5 && a.label === 5 && Emu.isLinkKey(a.key));
+    check('0.4.3 sealed: a fresh key and IV each time', a.key !== b.key && !Buffer.from(a.sealed.subarray(2, 14)).equals(Buffer.from(b.sealed.subarray(2, 14))));
+    const bytes = await L.encodeLink(tape);
+    check('0.4.3 sealed: its size is the link\'s bytes + 30 (version, label, IV, tag): it seals exactly the long link\'s bytes', a.sealed.length === bytes.length + 30, `${a.sealed.length} ${bytes.length}`);
+    const got = await L.openSealedLink(a.sealed, a.key);
+    check('0.4.3 sealed: it opens to the same bytes and link, label 5', Buffer.from(got.bytes).equals(Buffer.from(bytes)) && got.label === 5 && got.link.open.start.steps.join() === 'CLOADM,EXEC'
+      && Buffer.from(got.link.open.start.files[0].data).equals(Buffer.from(cas)));
+    const p = await L.sealedLink(program);
+    check('0.4.3 sealed: a BASIC program gets label 2, and opens', p.sealed[1] === 2 && (await L.openSealedLink(p.sealed, p.key)).label === 2);
+    // the label must agree with what the link opens: sealed by hand with another label, the key opens it but the page refuses it
+    for (const wrong of [1, 2, 3, 4]) {
+      const forged = await Emu.sealLink(bytes, wrong);
+      const e = await rejects(L.openSealedLink(forged.sealed, forged.key));
+      check(`0.4.3 sealed: program files sealed under label ${wrong}: damaged (the label doesn't agree with the content)`, e instanceof L.LinkError && e.reason === 'damaged' && /label/.test(e.detail), e && e.detail);
+    }
+    // the clear header is additional data: changing it (even to another valid label) fails the key
+    const relabel = Uint8Array.from(a.sealed); relabel[1] = 2;
+    const e1 = await rejects(L.openSealedLink(relabel, a.key));
+    check('0.4.3 sealed: its label changed in the clear: refused (the header is authenticated)', e1 instanceof L.LinkError && e1.reason === 'damaged', e1 && e1.message);
+    const flip = Uint8Array.from(a.sealed); flip[40] ^= 1;
+    check('0.4.3 sealed: a changed byte, a cut, another key: refused', (await rejects(L.openSealedLink(flip, a.key))) instanceof L.LinkError
+      && (await rejects(L.openSealedLink(a.sealed.subarray(0, a.sealed.length - 1), a.key))) instanceof L.LinkError && (await rejects(L.openSealedLink(a.sealed, b.key))) instanceof L.LinkError);
+    // the versions and labels in the clear
+    const head = (v, l) => { const x = Uint8Array.from(a.sealed); x[0] = v; x[1] = l; return x; };
+    for (const [what, x, reason, says] of [['sealed version 1 (before 0.4.3)', head(1, 1), 'old', /older CLOADM, before 0\.4\.3/], ['sealed version 3', head(3, 1), 'newer', /newer CLOADM/],
+      ['sealed version 31', head(31, 1), 'newer', /newer CLOADM/], ['sealed version 0', head(0, 1), 'damaged', /damaged/], ['sealed version 32', head(32, 1), 'damaged', /damaged/],
+      ['label 6', head(2, 6), 'newer', /newer CLOADM/], ['label 31', head(2, 31), 'newer', /newer CLOADM/], ['label 0', head(2, 0), 'damaged', /damaged/], ['label 32', head(2, 32), 'damaged', /damaged/]]) {
+      const e = await rejects(L.openSealedLink(x, a.key));
+      check(`0.4.3 sealed: ${what}: ${reason}`, e instanceof L.LinkError && e.reason === reason && says.test(e.message), e && e.message);
+    }
+    // the committed short links of before 0.4.3: recognised, nothing decrypted
+    const old = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/links/sealed1-moment.json'), 'utf8'));
+    const eo = await rejects(L.openSealedLink(new Uint8Array(Buffer.from(old.sealed, 'base64url')), old.key));
+    check('0.4.3 sealed: a real short link of 0.4.2 (sealed1-moment): made before 0.4.3, ask for a new one', eo && eo.reason === 'old' && /Ask the sender for a new one/.test(eo.message), eo && eo.message);
+    // what may be sealed
+    check('0.4.3 sealLink: only a link\'s bytes (byte 0 = 6), under labels 1-5', (await rejects(Emu.sealLink(Uint8Array.of(1, 2, 3), 1))) instanceof Emu.LinkCryptoError
+      && (await rejects(Emu.sealLink(bytes, 6))) instanceof Emu.LinkCryptoError && (await rejects(Emu.sealLink(bytes, 0))) instanceof Emu.LinkCryptoError);
+    // the size: a sealed object is at most 64 KB, so a link's packed bytes at most 64 KB - 31
+    check('0.4.3: the short link\'s cap is the server\'s (64 KB sealed)', L.LINK_SEALED_MAX === Emu.Session.SHORT_SEALED_MAX && L.LINK_SHORT_MAX === 65536 - 30 - 1);
+    const noise = (n) => new Uint8Array(require('crypto').randomBytes(n));
+    const big = Object.assign({}, tape, { open: L.startOpening({ files: [{ name: 'N.CAS', type: 'cas', data: noise(70000), put: 'deck' }] }) });
+    const eb = await rejects(L.sealedLink(big));
+    check('0.4.3: a link over the short link\'s cap: refused as too long, the long link still works', eb && eb.reason === 'big' && eb.detail === 'short' && /long link still works/.test(eb.message), eb && eb.message);
+    // the edge, found by size: the largest that fits seals to exactly 64 KB or less, one more byte of noise does not
+    let n = 65600, fits = null;
+    for (; n > 65000; n -= 1) {
+      const l = Object.assign({}, tape, { open: L.startOpening({ files: [{ name: 'N.CAS', type: 'cas', data: noise(n), put: 'deck' }] }) });
+      const r = await rejects(L.sealedLink(l)).then((e) => e || null);
+      if (!r) { fits = await L.sealedLink(l); break; }
+    }
+    check('0.4.3: the largest link a short link takes seals to 64 KB or less', !!fits && fits.sealed.length <= 65536 && fits.sealed.length > 65536 - 64, fits && String(fits.sealed.length));
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');

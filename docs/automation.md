@@ -1171,6 +1171,57 @@ reads the same WAVs with the same firmware (`node tools/mame-diff/tape/run-tape.
 used: how a given player and a given cable behave is for the person with the hardware. A tape holds one contiguous range per file,
 as `CLOADM` loads it: a program in pieces more than 256 bytes apart is `bad-media`.
 
+### Link format (0.4.3)
+
+**Being introduced:** this is the one share-link format of 0.4.3. It is built (`js/media/link.js`, Node-only so far)
+beside the formats described in the next section; **the page switches to it in the next change**, which removes
+those, and links made before 0.4.3 then stop opening (a page says "made by an older CLOADM, before 0.4.3 … ask the
+sender for a new one"). From 0.4.3 the format is frozen: its numbers only ever gain values.
+
+A link carries one header and one *opening*: a `moment` (a machine's state, resumed) or a `start` (a fresh machine,
+its files placed, steps typed on Run). The long link is `#z=` + base64url of these bytes:
+
+| Bytes | What |
+|---|---|
+| 0 | `LINK_FORMAT`, 6. 1-5 were the formats before 0.4.3 (recognised only to say so); 7-31 kept for later containers ("newer"); anything else damaged |
+| 1… | deflate-raw of the container, at most `LINK_MAX` (512 KB) packed and 8 MB unpacked (counted while it inflates) |
+| container | u32 LE header length (at most 16 KB), the header (UTF-8 JSON), then the blobs end to end, their lengths in `header.blobs` (adding up to exactly the rest) |
+
+The header (version `v` 1) is checked strictly: an unknown or missing key, a wrong type or a value outside its list
+makes the link damaged, and a `v` above the page's is "made by a newer CLOADM". Its keys: `v`, `machine`, `config`
+(the model's own options; never `mameCompat`), `firmware` (`roms` | `builtin`; `cloadm` reserved), `about`
+(`title` ≤ 60, `credit` ≤ 80, `notes` ≤ 280 printable ASCII), `hints` (`display.view`, `display.phase`,
+`input.stick`, `input.fire`, `input.keys`, `fastLoad`), `open` and `blobs`. Byte strings are blobs, referenced as
+`{"$b": i}` (a moment's typed arrays as `{"$b": i, "as": "Uint16Array"}`, its non-finite numbers `{"$num": "Infinity"}`).
+
+* `open.start`: `program` (`null` | `liza`), `files` (0-6 of `{ name, type, data, put, drive? }`: `cas` in the deck,
+  `vdk`/`dsk` in drive 0-3, `ccc`/`rom` in the cartridge port, `bin` in memory, `bas` as the program, `asm` in the
+  Assembler), `dos` (`null` | `dragondos` | `deltados` | `rsdos`, on the model's own ROMs), `cart` (`{ board }` exactly
+  when a cartridge is there), `steps` (0-6 commands of the step grammar), `type` (`{ lines, into: basic | liza }`, a
+  type-in of numbered lines or a LIZA postcard) and `build` (`{ crc }` for the one `asm` file). `steps` and `type` are
+  not both given.
+* `open.moment`: `snapshot` (`{ format, version, machine, config, roms, state, share? }`, its picture left out) and
+  `program` (the bundled program it is a moment of, or `null`).
+
+**The step grammar** (`checkLinkStep`), each exactly as written, at most 64 characters: `CLOAD`, `CLOAD"NAME"`,
+`CLOADM`, `CLOADM"NAME"`, `EXEC`, `EXEC addr`, `RUN`, `RUN"NAME"`, `LOADM"NAME"` and `LOADM"NAME":EXEC` (RS-DOS),
+`LOAD"NAME"` (DragonDOS, Delta DOS), `DIR`, `DRIVE n`, `DOS` (RS-DOS), `BOOT` (DragonDOS, Delta DOS), `PCLEAR n`,
+`CLEAR n`, `CLEAR n,addr`, `WIDTH 32|40|80` (CoCo 3). NAME is 1-12 of `A-Z 0-9 . / _ -`; numbers are decimal or `&H`
+hex. Anything else (CSAVE, KILL, POKE, a program line, lower case) is refused.
+
+**The short link** seals exactly the long link's bytes: byte 0 `2` (sealed version; 1 was before 0.4.3), byte 1 the
+label (1 a moment, 2 a BASIC program, 3 a LIZA postcard, 4 a source, 5 program files; the page checks it agrees with
+the content), bytes 2-13 the IV, then AES-GCM of the link's bytes with bytes 0-1 as additional data. It is uploaded as
+`[3][n][machine id][u32 LE sealed length][sealed][png?]` (upload body 3) to a sealed object of at most 64 KB.
+
+**The link card** is the readable form: `card.json` (the header without `blobs`, each file's data replaced by its
+name, a moment's snapshot by `moment.cloadm`) beside those files. `cardFromLink` and `linkFromCard` convert, and
+packing, unpacking and packing again gives the same bytes.
+
+Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`
+or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
+`openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `uploadBody(machine, sealed, png)`.
+
 ### Share links: a moment, or a BASIC program
 
 The Share screen's links carry one of two payloads after `#z=` (base64url, in the fragment, which browsers never send to

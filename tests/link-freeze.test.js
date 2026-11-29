@@ -4,7 +4,8 @@
 // every link and sealed object ever written must keep opening. This suite holds that, with golden links made once by
 // tools/gen-link-fixtures.js and committed (tests/fixtures/links/), and the snapshot config rule.
 //  * the fixtures' bytes: each file's SHA-256 is written below; a fixture that changes fails here (a new format gets a
-//    NEW fixture beside the old ones, never a regenerated one);
+//    NEW fixture beside the old ones, never a regenerated one); the 0.4.3 format's fixtures beside them are
+//    tests/link-freeze-043.test.js's;
 //  * each fixture opens, in a fresh Session, to what it was made from, checked against values worked out by hand from
 //    the program that made it (no ROMs: the moments ran on the built-in firmware; the program is opened on our
 //    stand-in BASIC, tests/fixtures/basic-standin.js):
@@ -129,44 +130,16 @@ function sourceChecks(label, s, card) {
 
 (async () => {
   // ---- 1. the fixtures' bytes ----
-  const names = fs.readdirSync(DIR).sort();
+  // (the 0.4.3 format's fixtures, l6v1-* and sealed2-*, sit beside these: tests/link-freeze-043.test.js holds them)
+  const names = fs.readdirSync(DIR).filter((n) => !/^(l6v\d+|sealed2)-/.test(n)).sort();
   check('the fixtures are the ones committed, no more and no fewer', JSON.stringify(names) === JSON.stringify(Object.keys(GOLDEN).sort()), names.join(' '));
   for (const [name, hash] of Object.entries(GOLDEN)) {
     const got = crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, name))).digest('hex');
     check(`${name}: its bytes are the committed ones`, got === hash, got);
   }
 
-  // the generator never overwrites a fixture: run now, it keeps all four and their bytes stay the committed ones.
-  // It runs on a TEMPORARY COPY of the fixtures (a copy of the committed files): a test run must never be able to
-  // rewrite the tracked fixtures, whatever state the generator's overwrite guard is in.
-  {
-    const os = require('os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-links-'));
-    try {
-      for (const n of Object.keys(GOLDEN)) fs.copyFileSync(path.join(DIR, n), path.join(tmp, n));
-      const out = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/gen-link-fixtures.js'), tmp], { encoding: 'utf8' });
-      const kept = Object.keys(GOLDEN).filter((n) => new RegExp(`^${n.replace('.', '\\.')}: exists, kept`, 'm').test(out));
-      const same = Object.entries(GOLDEN).every(([n, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(tmp, n))).digest('hex') === h);
-      const untouched = Object.entries(GOLDEN).every(([n, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, n))).digest('hex') === h);
-      check('tools/gen-link-fixtures.js refuses to overwrite: it keeps every existing fixture, and their bytes are unchanged', kept.length === Object.keys(GOLDEN).length && same && !/written/.test(out), out.trim().replace(/\n/g, ' | '));
-      check('... and the committed fixtures were not touched by the run (they are opened from a temporary copy)', untouched);
-
-      // ...and it really writes into the directory it is given: take one fixture out of the copy and it is written
-      // back there, not into the tracked folder (which the check above would not catch on its own, as every tracked
-      // file is present and so every one is kept)
-      const missing = 'z2-program.json';
-      fs.rmSync(path.join(tmp, missing));
-      const out2 = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/gen-link-fixtures.js'), tmp], { encoding: 'utf8' });
-      check('tools/gen-link-fixtures.js writes into the directory it is given: a file missing from the copy is written there',
-        new RegExp(`^${missing.replace('.', '\\.')}: written`, 'm').test(out2) && fs.existsSync(path.join(tmp, missing))
-        && Object.keys(GOLDEN).filter((n) => n !== missing).every((n) => new RegExp(`^${n.replace('.', '\\.')}: exists, kept`, 'm').test(out2)),
-        out2.trim().replace(/\n/g, ' | '));
-      check('... and the tracked folder still has all of them, with the committed bytes', fs.readdirSync(DIR).sort().join() === Object.keys(GOLDEN).sort().join()
-        && Object.entries(GOLDEN).every(([n, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, n))).digest('hex') === h));
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  }
+  // (tools/gen-link-fixtures.js now makes the 0.4.3 format's fixtures: its never-overwrite guard is held by
+  // tests/link-freeze-043.test.js. These fixtures were made by its earlier version and stay as committed.)
 
   // ---- 2. each opens to what it was made from ----
   {

@@ -91,11 +91,14 @@ const AREAS = [
   // a program file shared as the file (a long link only), the disks its downloads make, the recipient's card
   { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze'], groups: ['fileLink'] },
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)
-  { paths: ['tests/fixtures/links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze'], groups: [] },
+  { paths: ['tests/fixtures/links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'short-link'], groups: [] },
+  // the one link format of 0.4.3 (being introduced: nothing on the page uses it yet), its fixtures and the Worker it uploads to
+  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'short-link', 'shortlink-worker'], groups: [] },
+  { paths: ['shortlink/'], suites: ['shortlink-worker'], groups: [] },
   // the share card: Save picture and a short link's preview picture (one renderer)
   { paths: ['js/video/bezel.js'], suites: ['bezel', 'share-card', 'short-link'], groups: ['share', 'shortLink'] },
   // short links: the sealing, the store, the QR code (the Worker itself is shortlink/, tests/shortlink-worker.test.js)
-  { paths: ['js/media/link-crypto.js', 'js/host/link-store.js', 'js/media/qr.js'], suites: ['short-link', 'qr', 'shortlink-worker', 'link-freeze', 'liza-postcard', 'source-share', 'file-link'], groups: ['shortLink', 'share', 'basicShare', 'postcard', 'sourceShare', 'fileLink'] },
+  { paths: ['js/media/link-crypto.js', 'js/host/link-store.js', 'js/media/qr.js'], suites: ['short-link', 'qr', 'shortlink-worker', 'link-freeze', 'link-format', 'liza-postcard', 'source-share', 'file-link'], groups: ['shortLink', 'share', 'basicShare', 'postcard', 'sourceShare', 'fileLink'] },
   { paths: ['js/roms.js', 'js/ui/rom-panel.js', 'js/ui/rom-sockets.js'], suites: ['roms', 'rom-store', 'stored-roms', 'romnames'], groups: ['romUi', 'romInput'] },
   { paths: ['js/selftest.js', 'js/ui/selftest-panel.js'], suites: ['session'], groups: ['models'] },
   { paths: ['js/embed-api.js', 'js/ui/embed.js', 'embed/'], suites: ['embed'], groups: ['embed'] },

@@ -1,0 +1,576 @@
+/*
+ * The share link (0.4.3): ONE format for everything a CLOADM link carries, a moment or a program from the start, long
+ * (in the page's fragment, #z=) or short (sealed, js/media/link-crypto.js sealLink). Browser-free.
+ *
+ * BEING INTRODUCED: in 0.4.3's first branch this module exists beside the older link code (js/media/snapshot.js,
+ * byte 0 = 1-5) and nothing on the page uses it yet; the page switches to it in the next branch, which removes the
+ * older code. docs/automation.md, "Link format (0.4.3)".
+ *
+ * The link's bytes:
+ *   byte 0     LINK_FORMAT (6): this container. 1-5 were the links before 0.4.3 (recognised only to say so: LINK_OLD_TEXT);
+ *              7-31 are kept for later containers (a page says "made by a newer CLOADM"); anything else is damaged
+ *   bytes 1…   deflate-raw (RFC 1951) of the container, at most LINK_MAX bytes, unpacking to at most UNPACK_MAX
+ *              (counted while it inflates, so a small link can't make the page allocate gigabytes):
+ *     u32 LE   H, the header's length (at most HEADER_MAX)
+ *     H bytes  the header: UTF-8 JSON (below)
+ *     blobs    byte strings, end to end; header.blobs gives their lengths, which add up to exactly the rest
+ *
+ * The header, version v = LINK_V (1). STRICT: an unknown key, a missing one, a wrong type or a value outside its list
+ * is a damaged link, so a page never half-applies one; a v above the page's is "made by a newer CLOADM". Any addition
+ * therefore raises v (with its reader beside the old ones).
+ *   { v, machine,                        a profile id (js/machines/profiles.js)
+ *     config,                            the model's own options, each with one of its values (never mameCompat);
+ *                                        an option left out is the model's default
+ *     firmware,                          'roms' (the model's own, the recipient's) | 'builtin' (CLOADM's own firmware);
+ *                                        'cloadm' is reserved for CLOADM's own BASIC and read as "newer"
+ *     about?: { title?, credit?, notes? }          printable ASCII ($20-$7E), at most 60 / 80 / 280 characters
+ *     hints?: { display?: { view?, phase? }, input?: { stick?, fire?, keys? }, fastLoad? }
+ *                                        view 'crt' | 'sharp', phase 1 | 2, stick 'right' | 'left', fire boolean,
+ *                                        keys 'positional' | 'translated', fastLoad boolean; for the visit only
+ *     open: { start: … } | { moment: … },
+ *     blobs: [ length, … ] }
+ *   start: { program, files, dos, cart, steps, type, build }   (every key, null or [] when unused)
+ *     program  null | 'liza' (a program the page bundles: never a URL)
+ *     files    0 to LINK_FILES_MAX of { name, type, data: {"$b": i}, put, drive? }
+ *              type cas | bin | vdk | dsk | ccc | rom | bas | asm, and where it goes (LINK_PUT_FOR): a tape in the deck, a
+ *              disk in drive 0-3 (drive given only then), a cartridge in the port, a binary in memory, a BASIC
+ *              listing as the program, a source in the Assembler
+ *     dos      null | 'dragondos' | 'deltados' | 'rsdos'
+ *     cart     null | { board: 'auto' | 'pak' | 'banked' | 'gmc' | 'orch90' }: exactly when a cartridge file is there
+ *     steps    0 to LINK_STEPS_MAX commands from the step grammar (checkLinkStep), typed on Run
+ *     type     null | { lines, into: 'basic' | 'liza' }: a type-in (numbered program lines) or a LIZA postcard
+ *     build    null | { crc }: the asm file builds to this sourceCrc, or is not run
+ *   moment: { snapshot, program }
+ *     snapshot { format, version, machine, config, roms, state, share? } (js/machines/machine.js snapshot()), its byte
+ *              arrays as {"$b": i, "as": "Uint16Array"} ("as" left out for a Uint8Array) and non-finite numbers as
+ *              {"$num": "Infinity"}, the only two markers, allowed only inside it; its picture (state.frame) null
+ *     program  null | the bundled program it is a moment of: LINK_MOMENT_PROGRAMS
+ * The combination rules are in checkStart. Every blob is used exactly once.
+ *
+ * In memory (encodeLink's argument, decodeLink's result) a link is the header without `blobs`, with each {"$b"} in
+ * place as the bytes themselves (a Uint8Array, or the snapshot's typed array).
+ *
+ * The link card (cardFromLink / linkFromCard) is the readable form: card.json is the header without `blobs`, each
+ * file's data replaced by its file name and the moment's snapshot by "moment.cloadm" (a snapshot file,
+ * js/media/snapshot.js), next to those files.
+ */
+import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/machine.js';
+import { profiles } from '../machines/profiles.js';
+import { encodeSnapshot, decodeSnapshot, isPostcardLine } from './snapshot.js';
+import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
+
+export const LINK_FORMAT = 6;
+export const LINK_V = 1;
+export const LINK_MAX = 512 * 1024;              // packed bytes after byte 0: about 700,000 characters of link
+export const UNPACK_MAX = 8 * 1024 * 1024;       // what a container may unpack to
+export const HEADER_MAX = 16 * 1024;
+export const LINK_SEALED_MAX = 64 * 1024;             // a short link's sealed object (shortlink/worker.js MAX_SEALED)
+export const LINK_SHORT_MAX = LINK_SEALED_MAX - SEAL_OVERHEAD - 1;   // packed bytes after byte 0, so that the sealed object fits
+export const LINK_FILES_MAX = 6, LINK_STEPS_MAX = 6, LINK_STEP_MAX = 64;
+export const LINK_TITLE_MAX = 60, LINK_CREDIT_MAX = 80, LINK_NOTES_MAX = 280;
+export const LINK_LISTING_MAX = 65536, LINK_SOURCE_MAX = 65536;      // a BASIC listing's characters, a source's bytes of UTF-8
+export const LINK_POSTCARD_MAX = 20;                  // a postcard's lines (each isPostcardLine)
+export const LINK_FILE_NAME_MAX = 64;
+export const LINK_FILE_TYPES = Object.freeze(['cas', 'bin', 'vdk', 'dsk', 'ccc', 'rom', 'bas', 'asm']);
+export const LINK_PUT_FOR = Object.freeze({ cas: 'deck', bin: 'memory', vdk: 'drive', dsk: 'drive', ccc: 'cart', rom: 'cart', bas: 'program', asm: 'assembler' });
+// the largest file of each type: a disk is at most 80 tracks, two sides (737,280 bytes) and its image's header
+export const LINK_FILE_MAX = Object.freeze({ cas: 1024 * 1024, bin: 0x20000, vdk: 737280 + 256, dsk: 737280 + 256, ccc: 0x20000, rom: 0x20000, bas: LINK_LISTING_MAX, asm: LINK_SOURCE_MAX });
+export const LINK_DOSES = Object.freeze({ dragondos: 'dragon', deltados: 'dragon', rsdos: 'coco' });
+export const LINK_CART_BOARDS = Object.freeze(['auto', 'pak', 'banked', 'gmc', 'orch90']);
+export const LINK_START_PROGRAMS = Object.freeze(['liza']);
+// the bundled programs a moment may be of (Session.momentProgramId: LIZA and the games in GAMES.list;
+// tests/link-format.test.js checks the two agree)
+export const LINK_MOMENT_PROGRAMS = Object.freeze(['liza', '2048', 'minesweeper']);
+// the short link's label (js/media/link-crypto.js): what the server's preview names, and what the page checks
+// against the content (labelOf)
+export const LINK_LABEL = Object.freeze({ moment: 1, basic: 2, postcard: 3, source: 4, files: 5 });
+const TYPED_NAMES = new Set(['Uint8Array', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array', 'Float32Array', 'Float64Array']);
+
+export const LINK_OLD_TEXT = 'This link was made by an older CLOADM, before 0.4.3, and doesn\'t open any more. Ask the sender for a new one.';
+export const LINK_DAMAGED_TEXT = 'This link is damaged: it was cut short or changed on the way.';
+const newerText = (what) => `This link was made by a newer CLOADM (${what}). Reload the page to update it.`;
+
+// reason: 'damaged' | 'newer' | 'old' (made before 0.4.3) | 'big' (too long to make) | 'invalid' (not a link to make);
+// detail: which rule refused it (for tests and the CLI; the message is for people)
+export class LinkError extends Error {
+  constructor(message, reason, detail = '') { super(message); this.reason = reason; this.detail = detail; }
+}
+// a rule a header breaks, raised while checking and turned into a LinkError by the caller
+class Bad extends Error {}
+class Newer extends Error {}
+const bad = (detail) => { throw new Bad(detail); };
+
+// ---------------- the step grammar ----------------
+// The commands a link may type on Run (docs/automation.md, "Link format (0.4.3)"). Each is one of these, exactly as
+// written (upper case, no spaces but the one shown, nothing after):
+//   CLOAD  CLOAD"NAME"  CLOADM  CLOADM"NAME"  EXEC  EXEC addr  RUN  RUN"NAME"
+//   LOADM"NAME"  LOADM"NAME":EXEC  (RS-DOS)    LOAD"NAME"  (DragonDOS or Delta DOS)
+//   DIR  DRIVE n (0-3)  DOS (RS-DOS)  BOOT (DragonDOS or Delta DOS)
+//   PCLEAR n (1-8)  CLEAR n  CLEAR n,addr  WIDTH 32|40|80 (CoCo 3)
+// NAME is 1 to 12 of A-Z 0-9 . / _ -; a number is decimal or &H hex, at most 65535. Everything else is refused
+// (CSAVE, KILL, POKE, a program line, lower case, control codes, …): a link can't type them.
+const NAME = '([A-Z0-9./_-]{1,12})';
+const NUM = '(\\d{1,5}|&H[0-9A-F]{1,4})';
+const num = (t) => (t.startsWith('&H') ? parseInt(t.slice(2), 16) : Number(t));
+const STEP_FORMS = [
+  [/^CLOAD$/, null], [new RegExp(`^CLOAD"${NAME}"$`), null], [/^CLOADM$/, null], [new RegExp(`^CLOADM"${NAME}"$`), null],
+  [/^EXEC$/, null], [new RegExp(`^EXEC ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
+  [/^RUN$/, null], [new RegExp(`^RUN"${NAME}"$`), null],
+  [new RegExp(`^LOADM"${NAME}"$`), 'rsdos'], [new RegExp(`^LOADM"${NAME}":EXEC$`), 'rsdos'], [new RegExp(`^LOAD"${NAME}"$`), 'dragondos'],
+  [/^DIR$/, 'dos'], [/^DRIVE ([0-3])$/, 'dos'], [/^DOS$/, 'rsdos'], [/^BOOT$/, 'dragondos'],
+  [/^PCLEAR ([1-8])$/, null], [new RegExp(`^CLEAR ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
+  [new RegExp(`^CLEAR ${NUM},${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF && num(m[2]) <= 0xFFFF], [/^WIDTH (32|40|80)$/, 'coco3'],
+];
+// step -> { needs: null | 'dos' (any DOS) | 'rsdos' | 'dragondos' (DragonDOS or Delta DOS) | 'coco3' }, or a LinkError
+// ('invalid') saying why it is refused
+export function checkLinkStep(step) {
+  const no = (why) => { throw new LinkError(`A link can't type ${JSON.stringify(step)}: ${why}.`, 'invalid', why); };
+  if (typeof step !== 'string' || !step.length) no('a step is a command');
+  if (step.length > LINK_STEP_MAX) no(`a step is at most ${LINK_STEP_MAX} characters`);
+  if (/[^\x20-\x7E]/.test(step)) no('it holds a control code or a character outside printable ASCII');
+  if (/[a-z]/.test(step)) no('a step is in upper case');
+  if (/^\s*\d/.test(step)) no('a step is never a program line');
+  for (const [re, needs, ok] of STEP_FORMS) {
+    const m = re.exec(step);
+    if (m && (!ok || ok(m))) return { needs };
+  }
+  no('it is not one of the commands a link may type');
+}
+
+// a type-in's line: a BASIC program line, "NUMBER TEXT" (0-63999), printable ASCII: it can't be a command
+const PROGRAM_LINE = /^(\d{1,5}) [\x20-\x7E]*$/;
+export const isTypeInLine = (line) => typeof line === 'string' && line.length <= 255 && PROGRAM_LINE.test(line) && Number(PROGRAM_LINE.exec(line)[1]) <= 63999;
+
+// ---------------- checking a header ----------------
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !ArrayBuffer.isView(v);
+function keys(o, what, required, optional = []) {
+  if (!isObj(o)) bad(`${what} is not an object`);
+  for (const k of Object.keys(o)) if (!required.includes(k) && !optional.includes(k)) bad(`${what} has a key it doesn't take: ${k}`);
+  for (const k of required) if (!Object.hasOwn(o, k)) bad(`${what} lacks ${k}`);
+}
+const oneOf = (v, list, what) => { if (!list.includes(v)) bad(`${what} is not one of ${list.join(', ')}`); };
+const text = (v, max, what) => { if (typeof v !== 'string' || !v.length || v.length > max || /[^\x20-\x7E]/.test(v)) bad(`${what} is 1 to ${max} printable characters`); };
+const fileName = (n) => typeof n === 'string' && n.length >= 1 && n.length <= LINK_FILE_NAME_MAX && !/[/\\\x00-\x1F\x7F]/.test(n) && n !== '.' && n !== '..';
+
+// a blob reference {"$b": i} (as: allowed "as" key) -> i, after checking it is one and that i is used once
+function blobRef(v, ctx, what, typed = false) {
+  if (!isObj(v) || !Object.hasOwn(v, '$b')) bad(`${what} is not a blob`);
+  keys(v, what, ['$b'], typed ? ['as'] : []);
+  const i = v.$b;
+  if (!Number.isInteger(i) || i < 0 || i >= ctx.blobs.length) bad(`${what} names no blob`);
+  if (ctx.used[i]) bad(`blob ${i} is used twice`);
+  ctx.used[i] = true;
+  if (Object.hasOwn(v, 'as')) {
+    if (!TYPED_NAMES.has(v.as) || v.as === 'Uint8Array') bad(`${what} has a typed-array kind it doesn't take`);
+    if (ctx.blobs[i] % globalThis[v.as].BYTES_PER_ELEMENT) bad(`${what} is not a whole number of ${v.as} elements`);
+  }
+  return i;
+}
+
+// the header -> nothing, or Bad / Newer. ctx: { blobs, used, bytes?: (i) -> the blob, when they are there to check }
+function checkHeader(h, ctx) {
+  if (!isObj(h)) bad('the header is not an object');
+  if (typeof h.v === 'number' && Number.isInteger(h.v) && h.v > LINK_V) throw new Newer(`header version ${h.v}; this page reads ${LINK_V}`);
+  keys(h, 'the header', ['v', 'machine', 'config', 'firmware', 'open', 'blobs'], ['about', 'hints']);
+  if (h.v !== LINK_V) bad('the header version is not one CLOADM wrote');
+  const p = typeof h.machine === 'string' && Object.hasOwn(profiles, h.machine) ? profiles[h.machine] : null;
+  if (!p) bad('the machine is not one CLOADM has');
+  if (!isObj(h.config)) bad('the config is not an object');
+  for (const [k, v] of Object.entries(h.config)) {
+    if (!Object.hasOwn(p.options, k)) bad(`the config has an option the ${p.name} doesn't: ${k}`);
+    if (!p.options[k].values.includes(v)) bad(`the config's ${k} is not one of its values`);
+  }
+  if (h.firmware === 'cloadm') throw new Newer('it runs on CLOADM\'s own BASIC, which this page doesn\'t have yet');
+  oneOf(h.firmware, ['roms', 'builtin'], 'the firmware');
+  if (!Array.isArray(h.blobs) || h.blobs.some((n) => !Number.isInteger(n) || n < 0 || n > UNPACK_MAX)) bad('the blobs are not a list of lengths');
+  if (Object.hasOwn(h, 'about')) {
+    keys(h.about, 'about', [], ['title', 'credit', 'notes']);
+    if (!Object.keys(h.about).length) bad('about is empty');
+    if (Object.hasOwn(h.about, 'title')) text(h.about.title, LINK_TITLE_MAX, 'the title');
+    if (Object.hasOwn(h.about, 'credit')) text(h.about.credit, LINK_CREDIT_MAX, 'the credit');
+    if (Object.hasOwn(h.about, 'notes')) text(h.about.notes, LINK_NOTES_MAX, 'the notes');
+  }
+  if (Object.hasOwn(h, 'hints')) checkHints(h.hints, p);
+  keys(h.open, 'open', [], ['start', 'moment']);
+  const which = Object.keys(h.open);
+  if (which.length !== 1) bad('open is not exactly one of start and moment');
+  if (which[0] === 'start') checkStart(h, p, ctx);
+  else checkMoment(h, p, ctx);
+  const unused = ctx.used.findIndex((u) => !u);
+  if (unused >= 0) bad(`blob ${unused} is not used`);
+}
+
+function checkHints(hints, p) {
+  keys(hints, 'hints', [], ['display', 'input', 'fastLoad']);
+  if (!Object.keys(hints).length) bad('hints is empty');
+  if (Object.hasOwn(hints, 'display')) {
+    keys(hints.display, 'the display hint', [], ['view', 'phase']);
+    if (!Object.keys(hints.display).length) bad('the display hint is empty');
+    if (Object.hasOwn(hints.display, 'view')) oneOf(hints.display.view, ['crt', 'sharp'], 'the view');
+    if (Object.hasOwn(hints.display, 'phase')) oneOf(hints.display.phase, [1, 2], 'the phase');
+  }
+  if (Object.hasOwn(hints, 'input')) {
+    keys(hints.input, 'the input hint', [], ['stick', 'fire', 'keys']);
+    if (!Object.keys(hints.input).length) bad('the input hint is empty');
+    if ((Object.hasOwn(hints.input, 'stick') || Object.hasOwn(hints.input, 'fire')) && p.joystick === false) bad(`the ${p.name} has no joystick port`);
+    if (Object.hasOwn(hints.input, 'stick')) oneOf(hints.input.stick, ['right', 'left'], 'the stick');
+    if (Object.hasOwn(hints.input, 'fire') && typeof hints.input.fire !== 'boolean') bad('fire is not true or false');
+    if (Object.hasOwn(hints.input, 'keys')) oneOf(hints.input.keys, ['positional', 'translated'], 'the keys');
+  }
+  if (Object.hasOwn(hints, 'fastLoad') && typeof hints.fastLoad !== 'boolean') bad('fastLoad is not true or false');
+}
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+// a file's bytes, where they are there to check (decoding, and encoding: both pass ctx.bytes)
+function checkFileBytes(f, b) {
+  if (!b.length) bad(`${f.name} is empty`);
+  if (b.length > LINK_FILE_MAX[f.type]) bad(`${f.name} is larger than a ${f.type} file can be`);
+  if (f.type === 'bas') {
+    const t = String.fromCharCode(...b.subarray(0, Math.min(b.length, LINK_LISTING_MAX)));
+    if (/[^\x20-\x7E\n]/.test(t) || !t.split('\n').every(isTypeInLine)) bad(`${f.name} is not a BASIC listing (numbered lines of printable ASCII)`);
+  }
+  if (f.type === 'asm') { try { utf8.decode(b); } catch (e) { bad(`${f.name} is not UTF-8 text`); } }
+}
+
+function checkStart(h, p, ctx) {
+  const s = h.open.start;
+  keys(s, 'start', ['program', 'files', 'dos', 'cart', 'steps', 'type', 'build']);
+  if (s.program !== null) oneOf(s.program, LINK_START_PROGRAMS, 'the program');
+  if (!Array.isArray(s.files) || s.files.length > LINK_FILES_MAX) bad(`files is a list of at most ${LINK_FILES_MAX}`);
+  const names = new Set(), places = new Set();
+  for (const f of s.files) {
+    keys(f, 'a file', ['name', 'type', 'data', 'put'], ['drive']);
+    if (!fileName(f.name)) bad('a file\'s name is 1 to 64 characters, no / \\ or control codes');
+    if (names.has(f.name.toUpperCase())) bad(`two files are named ${f.name}`);
+    names.add(f.name.toUpperCase());
+    oneOf(f.type, LINK_FILE_TYPES, `${f.name}'s type`);
+    if (f.put !== LINK_PUT_FOR[f.type]) bad(`a ${f.type} file goes in the ${LINK_PUT_FOR[f.type]}, not the ${f.put}`);
+    if (f.put === 'drive' ? !Number.isInteger(f.drive) || f.drive < 0 || f.drive > 3 : Object.hasOwn(f, 'drive')) bad(`${f.name}'s drive is 0 to 3, given only for a disk`);
+    const place = f.put === 'drive' ? `drive ${f.drive}` : f.put;
+    if (places.has(place)) bad(`two files go in the ${place}`);
+    places.add(place);
+    const i = blobRef(f.data, ctx, `${f.name}'s data`);
+    if (ctx.bytes) checkFileBytes(f, ctx.bytes(i));
+  }
+  if (s.files.length && !['dragon', 'coco'].includes(p.lineage)) bad(`the ${p.name} doesn't take Dragon or CoCo files`);
+  if (s.dos !== null) {
+    oneOf(s.dos, Object.keys(LINK_DOSES), 'the DOS');
+    if (LINK_DOSES[s.dos] !== p.lineage) bad(`${s.dos} is not a DOS for the ${p.name}`);
+    if (h.firmware !== 'roms') bad('a DOS runs on the model\'s own ROMs');
+  }
+  const cartFile = s.files.some((f) => f.put === 'cart');
+  if (s.cart !== null) {
+    keys(s.cart, 'cart', ['board']);
+    oneOf(s.cart.board, LINK_CART_BOARDS, 'the cartridge board');
+  }
+  if ((s.cart !== null) !== cartFile) bad('cart is given exactly when a cartridge file is');
+  if (!Array.isArray(s.steps) || s.steps.length > LINK_STEPS_MAX) bad(`steps is a list of at most ${LINK_STEPS_MAX}`);
+  for (const step of s.steps) {
+    let r;
+    try { r = checkLinkStep(step); } catch (e) { bad(e.detail || 'a step is refused'); }
+    if (r.needs === 'dos' && s.dos === null) bad(`${step} needs a DOS`);
+    if (r.needs === 'rsdos' && s.dos !== 'rsdos') bad(`${step} is RS-DOS's`);
+    if (r.needs === 'dragondos' && !['dragondos', 'deltados'].includes(s.dos)) bad(`${step} is DragonDOS's`);
+    if (r.needs === 'coco3' && p.family !== 'coco3') bad(`${step} is the CoCo 3's`);
+  }
+  if (s.type !== null) {
+    keys(s.type, 'type', ['lines', 'into']);
+    oneOf(s.type.into, ['basic', 'liza'], 'what the lines are typed into');
+    const lines = s.type.lines;
+    if (!Array.isArray(lines) || !lines.length) bad('type has no lines');
+    if (s.type.into === 'basic') {
+      if (!lines.every(isTypeInLine)) bad('a type-in\'s lines are numbered program lines');
+      if (lines.join('\n').length > LINK_LISTING_MAX) bad('the type-in is longer than a listing can be');
+      if (h.firmware !== 'roms') bad('a type-in is typed into the model\'s own BASIC');
+    } else {
+      if (lines.length > LINK_POSTCARD_MAX || !lines.every(isPostcardLine)) bad(`a postcard is 1 to ${LINK_POSTCARD_MAX} of LIZA's lines`);
+      if (s.program !== 'liza') bad('lines typed into LIZA need program: liza');
+    }
+    if (s.steps.length) bad('steps and type are not both given');
+  }
+  if (s.build !== null) {
+    keys(s.build, 'build', ['crc']);
+    if (!Number.isInteger(s.build.crc) || s.build.crc < 0 || s.build.crc > 0xFFFFFFFF) bad('the crc is an unsigned 32-bit number');
+  }
+  const asm = s.files.filter((f) => f.type === 'asm').length;
+  if ((s.build !== null) !== (asm === 1) || asm > 1) bad('build is given exactly when there is one asm file');
+  if (s.files.some((f) => f.put === 'program') && h.firmware !== 'roms') bad('a BASIC program runs on the model\'s own ROMs');
+  if (s.program === 'liza' && (s.files.length || s.steps.length || h.firmware !== 'builtin')) bad('LIZA runs alone, on the built-in firmware');
+  if (s.program === null && !s.files.length && s.type === null) bad('start opens nothing');
+}
+
+const sameConfig = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => Object.hasOwn(b, k) && b[k] === v);
+// a moment's header config: its snapshot's, without mameCompat
+const momentConfig = (config) => Object.fromEntries(Object.entries(config).filter(([k]) => k !== 'mameCompat'));
+
+function checkMoment(h, p, ctx) {
+  const m = h.open.moment;
+  keys(m, 'moment', ['snapshot', 'program']);
+  if (m.program !== null) oneOf(m.program, LINK_MOMENT_PROGRAMS, 'the moment\'s program');
+  const s = m.snapshot;
+  keys(s, 'the snapshot', ['format', 'version', 'machine', 'config', 'roms', 'state'], ['share']);
+  if (s.format !== SNAPSHOT_FORMAT) bad('the snapshot is not a CLOADM snapshot');
+  if (!Number.isInteger(s.version)) bad('the snapshot has no version');
+  if (s.version > SNAPSHOT_VERSION) throw new Newer(`snapshot version ${s.version}; this page reads ${SNAPSHOT_VERSION}`);
+  if (s.version < SNAPSHOT_OLDEST) bad('the snapshot\'s version is not one CLOADM wrote');
+  if (s.machine !== h.machine) bad('the snapshot is of another machine');
+  if (!isObj(s.config) || s.config.mameCompat) bad('the snapshot\'s config is not one a link carries');
+  for (const [k, v] of Object.entries(s.config)) {
+    if (k === 'mameCompat') continue;
+    if (!Object.hasOwn(p.options, k) || !p.options[k].values.includes(v)) bad(`the snapshot's config has ${k} as the ${p.name} doesn't`);
+  }
+  if (!sameConfig(h.config, momentConfig(s.config))) bad('the config is not the snapshot\'s');
+  if (!isObj(s.roms) || Object.values(s.roms).some((v) => typeof v !== 'string')) bad('the snapshot\'s ROMs are not CRCs');
+  if (!isObj(s.state)) bad('the snapshot has no state');
+  if (Object.hasOwn(s, 'share') && !isObj(s.share)) bad('the snapshot\'s share is not an object');
+  // the markers, wherever they are inside it
+  const walk = (v, where) => {
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${where}[${i}]`)); return; }
+    if (!isObj(v)) return;
+    if (Object.hasOwn(v, '$b')) { blobRef(v, ctx, where, true); return; }
+    if (Object.hasOwn(v, '$num')) {
+      keys(v, where, ['$num']);
+      oneOf(v.$num, ['Infinity', '-Infinity', 'NaN'], `${where}'s number`);
+      return;
+    }
+    for (const [k, x] of Object.entries(v)) walk(x, `${where}.${k}`);
+  };
+  walk(s.state, 'state');
+  if (s.share) walk(s.share, 'share');
+  walk(s.roms, 'roms');
+}
+
+// ---------------- the bytes ----------------
+async function pipe(bytes, stream) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+}
+// inflate, stopping as soon as more than max bytes come out -> bytes, or null when there are more
+async function inflateAtMost(bytes, max) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { await reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const v of parts) { out.set(v, o); o += v.length; }
+  return out;
+}
+
+// link (in memory) -> { header, blobs }: each byte array taken out as a blob, in the order met
+function toHeader(link) {
+  const blobs = [];
+  const take = (v, typed) => {
+    const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
+    blobs.push(bytes);
+    const name = v.constructor.name;
+    return typed && name !== 'Uint8Array' ? { $b: blobs.length - 1, as: name } : { $b: blobs.length - 1 };
+  };
+  // the snapshot's insides: typed arrays and non-finite numbers become markers
+  const deep = (v) => {
+    if (ArrayBuffer.isView(v)) return take(v, true);
+    if (typeof v === 'number' && !Number.isFinite(v)) return { $num: String(v) };
+    if (Array.isArray(v)) return v.map(deep);
+    if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)]));
+    return v;
+  };
+  if (!isObj(link)) throw new LinkError('Not a link to make.', 'invalid', 'the link is not an object');
+  const h = Object.assign({}, link);
+  if (Object.hasOwn(h, 'blobs')) throw new LinkError('Not a link to make.', 'invalid', 'a link in memory has no blobs key');
+  if (isObj(h.open) && isObj(h.open.start)) {
+    const s = h.open.start;
+    h.open = { start: Object.assign({}, s, { files: Array.isArray(s.files) ? s.files.map((f) => (isObj(f) && ArrayBuffer.isView(f.data) ? Object.assign({}, f, { data: take(f.data, false) }) : f)) : s.files }) };
+  } else if (isObj(h.open) && isObj(h.open.moment) && isObj(h.open.moment.snapshot)) {
+    const s = h.open.moment.snapshot, snap = {};
+    for (const [k, v] of Object.entries(s)) snap[k] = ['state', 'share', 'roms'].includes(k) ? deep(v) : v;
+    h.open = { moment: Object.assign({}, h.open.moment, { snapshot: snap }) };
+  }
+  h.blobs = blobs.map((b) => b.length);
+  return { header: h, blobs };
+}
+
+// header (checked) + the blobs -> the link in memory
+function fromHeader(header, blobAt) {
+  const typed = (v) => {
+    const b = blobAt(v.$b);
+    if (!v.as) return b;
+    const T = globalThis[v.as];
+    return new T(b.buffer, b.byteOffset, b.length / T.BYTES_PER_ELEMENT);
+  };
+  const deep = (v) => {
+    if (Array.isArray(v)) return v.map(deep);
+    if (!isObj(v)) return v;
+    if (Object.hasOwn(v, '$b')) return typed(v);
+    if (Object.hasOwn(v, '$num')) return Number(v.$num);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)]));
+  };
+  const link = Object.assign({}, header);
+  delete link.blobs;
+  if (header.open.start) {
+    link.open = { start: Object.assign({}, header.open.start, { files: header.open.start.files.map((f) => Object.assign({}, f, { data: blobAt(f.data.$b) })) }) };
+  } else {
+    const s = header.open.moment.snapshot, snap = {};
+    for (const [k, v] of Object.entries(s)) snap[k] = ['state', 'share', 'roms'].includes(k) ? deep(v) : v;
+    link.open = { moment: Object.assign({}, header.open.moment, { snapshot: snap }) };
+  }
+  return link;
+}
+
+// the header checked as a decoder checks it -> nothing; Bad / Newer as LinkErrors in `making` or reading terms
+function checked(header, blobs, making) {
+  try { checkHeader(header, { blobs: header.blobs, used: header.blobs.map(() => false), bytes: (i) => blobs[i] }); }
+  catch (e) {
+    if (e instanceof Bad) throw new LinkError(making ? `Can't make this link: ${e.message}.` : LINK_DAMAGED_TEXT, making ? 'invalid' : 'damaged', e.message);
+    if (e instanceof Newer) throw new LinkError(making ? `Can't make this link: ${e.message}.` : newerText(e.message), making ? 'invalid' : 'newer', e.message);
+    throw e;
+  }
+}
+
+// link (in memory) -> the link's bytes; LinkError 'invalid' when it is not one a page would open, 'big' when its
+// packed bytes are over LINK_MAX
+export async function encodeLink(link) {
+  const { header, blobs } = toHeader(link);
+  if (!Array.isArray(header.blobs)) throw new LinkError('Not a link to make.', 'invalid');
+  checked(header, blobs, true);
+  const json = new TextEncoder().encode(JSON.stringify(header));
+  if (json.length > HEADER_MAX) throw new LinkError(`Can't make this link: its header is over ${HEADER_MAX / 1024} KB.`, 'big', 'header');
+  const total = 4 + json.length + blobs.reduce((n, b) => n + b.length, 0);
+  if (total > UNPACK_MAX) throw new LinkError(`Can't make this link: it holds over ${UNPACK_MAX >> 20} MB.`, 'big', 'unpacked');
+  const box = new Uint8Array(total);
+  new DataView(box.buffer).setUint32(0, json.length, true);
+  box.set(json, 4);
+  let o = 4 + json.length;
+  for (const b of blobs) { box.set(b, o); o += b.length; }
+  const packed = await pipe(box, new CompressionStream('deflate-raw'));
+  if (packed.length > LINK_MAX) throw new LinkError(`This link would be over ${LINK_MAX / 1024} KB packed: too long to share.`, 'big', 'packed');
+  const out = new Uint8Array(1 + packed.length);
+  out[0] = LINK_FORMAT;
+  out.set(packed, 1);
+  return out;
+}
+
+// what byte 0 says -> nothing for this container; LinkError for the rest (a page recognises 1-5 only to say so)
+export function linkFormatOf(bytes) {
+  if (!bytes || bytes.length < 2) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'too short');
+  const b = bytes[0];
+  if (b >= 1 && b <= 5) throw new LinkError(LINK_OLD_TEXT, 'old', `byte 0 = ${b}`);
+  if (b > LINK_FORMAT && b < 32) throw new LinkError(newerText(`link format ${b}; this page reads ${LINK_FORMAT}`), 'newer', `byte 0 = ${b}`);
+  if (b !== LINK_FORMAT) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', `byte 0 = ${b}`);
+}
+
+// the link's bytes -> the link in memory; LinkError: 'old', 'newer' or 'damaged'
+export async function decodeLink(bytes) {
+  linkFormatOf(bytes);
+  const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
+  if (bytes.length - 1 > LINK_MAX) throw damaged('longer than a link can be');
+  let box;
+  try { box = await inflateAtMost(bytes.subarray(1), UNPACK_MAX); } catch (e) { throw damaged('not deflate-raw'); }
+  if (!box) throw damaged(`unpacks to over ${UNPACK_MAX >> 20} MB`);
+  if (box.length < 4) throw damaged('no header');
+  const H = new DataView(box.buffer, box.byteOffset, box.byteLength).getUint32(0, true);
+  if (H > HEADER_MAX) throw damaged('the header is over its limit');
+  if (4 + H > box.length) throw damaged('the header is cut short');
+  let header;
+  try { header = JSON.parse(utf8.decode(box.subarray(4, 4 + H))); } catch (e) { throw damaged('the header is not UTF-8 JSON'); }
+  if (!isObj(header)) throw damaged('the header is not an object');
+  if (typeof header.v === 'number' && Number.isInteger(header.v) && header.v > LINK_V) throw new LinkError(newerText(`header version ${header.v}; this page reads ${LINK_V}`), 'newer', 'v');
+  if (!Array.isArray(header.blobs) || header.blobs.some((n) => !Number.isInteger(n) || n < 0)) throw damaged('the blobs are not a list of lengths');
+  const sum = header.blobs.reduce((n, b) => n + b, 0);
+  if (sum !== box.length - 4 - H) throw damaged('the blobs don\'t add up to the rest');
+  const at = [];
+  let o = 4 + H;
+  for (const n of header.blobs) { at.push(box.slice(o, o + n)); o += n; }
+  checked(header, at, false);
+  return fromHeader(header, (i) => at[i]);
+}
+
+// ---------------- the openings ----------------
+// a moment opening from a machine's snapshot (Machine.snapshot(), or a shared one: Session.shareFile) and the bundled
+// program it is of -> { machine, config, open: { moment } } to which a link adds firmware, about and hints. The
+// picture (state.frame) is left out: the machine draws it again on its next frame (Machine.loadState clears it).
+export function momentOpening(snap, program = null) {
+  const { format, version, machine, config, roms, state, share } = snap;
+  const snapshot = Object.assign({ format, version, machine, config, roms, state: Object.assign({}, state, { frame: null }) }, share ? { share } : {});
+  return { machine, config: momentConfig(config), open: { moment: { snapshot, program } } };
+}
+// a start opening with every key, from the ones given
+export const startOpening = (s = {}) => ({ start: Object.assign({ program: null, files: [], dos: null, cart: null, steps: [], type: null, build: null }, s) });
+
+// the short link's label for a link (in memory): what it opens, as the server's preview names it
+export function labelOf(link) {
+  if (link.open.moment) return LINK_LABEL.moment;
+  const s = link.open.start;
+  if (s.program === 'liza') return LINK_LABEL.postcard;
+  if (s.build) return LINK_LABEL.source;
+  if (s.files.some((f) => f.put === 'program') || (s.type && s.type.into === 'basic')) return LINK_LABEL.basic;
+  return LINK_LABEL.files;
+}
+
+// ---------------- short links ----------------
+// link (in memory) -> { key, sealed, label }: its bytes sealed (js/media/link-crypto.js sealLink); LinkError 'big' when
+// the sealed object would be over LINK_SEALED_MAX
+export async function sealedLink(link) {
+  const bytes = await encodeLink(link);
+  if (bytes.length - 1 > LINK_SHORT_MAX) throw new LinkError(`This link is over ${Math.floor(LINK_SHORT_MAX / 1024)} KB packed: too long for a short link. The long link still works.`, 'big', 'short');
+  const label = labelOf(link);
+  return Object.assign(await sealLink(bytes, label), { label });
+}
+// (sealed object, key) -> { link, label, bytes }; LinkError 'old' (sealed version 1), 'newer', or 'damaged' (also when
+// the label doesn't agree with what the link opens)
+export async function openSealedLink(sealed, key) {
+  let got;
+  try { got = await openLink(sealed, key); } catch (e) { throw new LinkError(e.message, e.reason || 'damaged', e.message); }
+  const link = await decodeLink(got.bytes);
+  if (labelOf(link) !== got.label) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', `the label (${got.label}) is not what the link opens (${labelOf(link)})`);
+  return { link, label: got.label, bytes: got.bytes };
+}
+
+// ---------------- the link card ----------------
+export const LINK_CARD_JSON = 'card.json';
+export const LINK_CARD_MOMENT = 'moment.cloadm';
+const cardError = (detail) => new LinkError(`This is not a link card: ${detail}.`, 'invalid', detail);
+
+// link (in memory) -> { card, files: Map(name -> bytes) }: card.json's object and the files beside it
+export async function cardFromLink(link) {
+  const card = Object.assign({}, link), files = new Map();
+  if (link.open.start) {
+    card.open = { start: Object.assign({}, link.open.start, {
+      files: link.open.start.files.map((f) => { files.set(f.name, f.data); return Object.assign({}, f, { data: f.name }); }),
+    }) };
+  } else {
+    const snap = link.open.moment.snapshot;
+    files.set(LINK_CARD_MOMENT, await encodeSnapshot(snap, { name: profiles[snap.machine].name, taken: null }));
+    card.open = { moment: Object.assign({}, link.open.moment, { snapshot: LINK_CARD_MOMENT }) };
+  }
+  return { card, files };
+}
+
+// { card, files: Map(name -> bytes) } -> the link in memory; LinkError 'invalid' when a file is missing or left over,
+// or the card is not a link (encodeLink checks the rest)
+export async function linkFromCard({ card, files }) {
+  if (!isObj(card) || !isObj(card.open)) throw cardError('card.json has no open');
+  const left = new Set(files.keys()), link = Object.assign({}, card);
+  const file = (name) => {
+    if (typeof name !== 'string' || !files.has(name)) throw cardError(`it names ${JSON.stringify(name)}, which is not beside it`);
+    left.delete(name);
+    return files.get(name);
+  };
+  if (isObj(card.open.start)) {
+    const s = card.open.start;
+    if (!Array.isArray(s.files)) throw cardError('its files are not a list');
+    link.open = { start: Object.assign({}, s, { files: s.files.map((f) => (isObj(f) ? Object.assign({}, f, { data: file(f.data) }) : f)) }) };
+  } else if (isObj(card.open.moment)) {
+    if (card.open.moment.snapshot !== LINK_CARD_MOMENT) throw cardError(`a moment's snapshot is ${LINK_CARD_MOMENT}`);
+    let snap;
+    try { snap = await decodeSnapshot(file(LINK_CARD_MOMENT)); } catch (e) { throw cardError(`${LINK_CARD_MOMENT}: ${e.message}`); }
+    const { format, version, machine, config, roms, state, share } = snap;
+    link.open = { moment: Object.assign({}, card.open.moment, { snapshot: Object.assign({ format, version, machine, config, roms, state }, share ? { share } : {}) }) };
+  } else throw cardError('open is neither start nor moment');
+  if (left.size) throw cardError(`${[...left].join(', ')} ${left.size > 1 ? 'are' : 'is'} beside it but not named in it`);
+  return link;
+}
