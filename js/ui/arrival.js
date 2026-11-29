@@ -276,14 +276,30 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   let fileCard = null;       // the program file that arrived (Start from the beginning opens it again from its bytes)
   let fileOpening = false;   // (the open switches machines and ROMs, which emit 'roms' and 'machine': not a second arrival)
   let fileWaiting = null;    // { card, dos }: a program file waiting for its model's ROMs or its disk ROM (Add ROMs… power cycles, which ends the arrival)
+  let fileRomsMeanwhile = false;   // ROMs added while a file was opening (after the open's own switch of machine and ROMs)
+  // the ROMs the waiting file lacks are stored now (both missing: either one added opens it again, and the card then
+  // names what is still missing)
+  function fileReady() {
+    const w = fileWaiting.card;
+    const dosReady = () => session.fileShares.diskRomReady(), basicReady = () => session.machineRoms(w.machine).bootable;
+    return fileWaiting.state === 'needs-dos' ? dosReady() : fileWaiting.state === 'needs-both' ? dosReady() || basicReady() : basicReady();
+  }
   // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
   async function doFile(card, link) {
     fileCard = card; fileOpening = true; fileWaiting = null;
     let info;
-    try { info = await session.fileShares.open(card, link); }
+    try {
+      const opening = session.fileShares.open(card, link);
+      fileRomsMeanwhile = false;   // (from here: the open's own switch, before its first await, emits 'roms' too)
+      info = await opening;
+    }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return; }
     finally { fileOpening = false; }
     if (/^needs-/.test(info.state)) fileWaiting = { card, state: info.state };
+    // ROMs added while it was opening (a disk's import into the library takes seconds): the open may have decided what
+    // is missing before they came - a disk ROM added after the mount put the bare controller in - and the listener
+    // below let them pass while it ran. If they are what it waits for, it opens again now, with them.
+    if (fileWaiting && fileRomsMeanwhile && fileReady()) { doFile(card, link); return; }
     show();
     page.focus();
   }
@@ -307,12 +323,10 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   $('btnFileRoms').onclick = () => { const a = session.arrivedFromLink, st = a && a.file ? a.file.state : null; openRoms(st === 'needs-dos' ? { to: 'disk' } : undefined); };
   // ROMs added while a program file waits for them: it opens now
   session.on((ev) => {
-    if (fileOpening || !fileWaiting) return;
+    if (fileOpening) { if (ev === 'roms') fileRomsMeanwhile = true; return; }   // (doFile looks at them once it settles)
+    if (!fileWaiting) return;
     const w = fileWaiting.card;
-    // (both missing: either one added opens it again, and the card then names what is still missing)
-    const dosReady = () => session.fileShares.diskRomReady(), basicReady = () => session.machineRoms(w.machine).bootable;
-    const ready = () => (fileWaiting.state === 'needs-dos' ? dosReady() : fileWaiting.state === 'needs-both' ? dosReady() || basicReady() : basicReady());
-    if (ev === 'roms' && ready()) doFile(w, { kind: 'long' });
+    if (ev === 'roms' && fileReady()) doFile(w, { kind: 'long' });
     // another model (the person switched away): it no longer waits there
     else if (ev === 'machine' && session.shownMachine.id !== w.machine) fileWaiting = null;
   });
