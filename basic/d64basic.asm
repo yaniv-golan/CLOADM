@@ -398,9 +398,9 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
         BLO     FORDEC
         JMP     FO3
 
-* The PAINT scan releases 37 bytes, of which its new neighbours use 36.
-* Keep the public $8000 jump table's absolute cassette operands bit-for-bit.
-        RMB     1
+* Contiguous space from PAINT (one byte) and DRAW (19). A routine can
+* replace this reservation without moving the published cassette jump operands.
+GFXROOM RMB     20
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"
