@@ -904,6 +904,24 @@ ENTER and CLEAR roll as well: "RUN" with ENTER pressed while the N is still down
 (Dragon 32 and CoCo) and loses it with the window off; the arrows and BREAK never roll. That
 the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
 
+A listing typed in (`tests/typed-listing.test.js`: `--load` of a `.bas`, `Session.load`, `typeText`, `queueText` one key at a
+time as a postcard's replay does, the MCP `load` tool, `--type`) has no MAME oracle: the failure was a real Dragon 64 BASIC
+storing each line of a growing program, which takes longer the longer the program, and the ROM cannot be used. The stand-in
+is our scanning firmware (`tests/typing-firmware.js`, mode `grow`) as the BASIC ROM on the Dragon 64, CoCo 3 and MC-10: it
+logs every new key press as its matrix position and after the n-th ENTER reads no key for n times about 170 ms (over 6 s by
+the end, past paced typing's timeout). The expected log is each character's key position from the machine's matrix. With
+the typist's old fixed timing the log misses keys from the first lines on (65 of 215 on the Dragon 64), as the Dragon lost
+"17" of "1710 RETURN"; that the real ROM now keeps every line is a manual check with the user's ROMs. The first key after
+power-on is checked on the same firmware with a start-up modelled on what maintainers measured with the real Dragon 64 ROMs (a
+key typed in the first ~60 frames was lost, from 80 kept): about 40 frames reading nothing, then one read of every column taken
+as the keys already down; `--type` as the first step and at frames 1, 30 and 60 keep their first key. That BASIC's start-up
+works this way is inferred from those measurements, not read from the ROM. How long a key
+is held is checked on firmware that debounces (a key counts only when two reads of its column in a row agree). RUN after a BASIC
+tape's CLOAD is checked with the firmware running the tape as a CLOAD of a gapped tape does (on, resting 30, 150 or 400 frames
+mid-file, on to the end) on the Dragon 64, the CoCo (its two ROM sockets) and the MC-10 (no motor relay: the tape runs while the
+cassette input is polled, and plays unpadded): RUN is typed once, after the end-of-file block, and not at all when the tape stops
+short.
+
 | What | Source | Checked by |
 |---|---|---|
 | Dragon keyboard matrix | MAME 0.264 `src/mame/trs/dragon.cpp`, `INPUT_PORTS_START( dragon_keyboard )` (ports `row0`-`row6`, bits PB0-PB7) | `tests/input.test.js` positional map: every one of the 55 physical keys reaches the matrix position whose legend it names |
