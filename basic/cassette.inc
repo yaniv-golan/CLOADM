@@ -345,18 +345,20 @@ CLA1    LDX     #BLKBUF
 CLA2    TST     <CLDBAS
         LBEQ    CLDS
         LDA     ,X+
-        CMPA    #13
-        BNE     CLA3
+        CMPA    #13             ; only a carriage return ends a line
+        BHI     CLA3            ; (most bytes: stored, in the cycles they took before)
+        BNE     CLA2B
         BSR     CLLINE
         BRA     CLA3A
+CLA2B   CMPA    #10             ; a line feed: dropped as read, wherever it is [BB 532, BB 558]
+        BEQ     CLA3A
 CLA3    CMPU    #LINBUF+LINMAX
         BHS     CLA3A
         STA     ,U+
 CLA3A   DECB
         BNE     CLA2
         BRA     CLA1
-CLA4    BSR     CLLINE          ; a last line with no carriage return
-        TST     <CLDBAS
+CLA4    TST     <CLDBAS         ; (a last line with no carriage return is not stored [BB 558])
         LBEQ    CLDS
         BRA     CLDONE
 CLLINE  CLR     ,U
