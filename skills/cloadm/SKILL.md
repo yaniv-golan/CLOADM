@@ -70,6 +70,13 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | switch a machine off | `close_machine` |
 | put a tape or disk in without starting it | `insert_tape`, `insert_disk` |
 | checkpoints | `save_snapshot`, `restore_snapshot` |
+| stop at a read or write of a memory range | `set_watchpoints` |
+| stop when the PC leaves a range, the stack runs low, or an undefined opcode is next | `set_stop_conditions` |
+| the last instructions the CPU ran, with registers | `trace` |
+| what a program changed in memory between two moments | `memory_diff` |
+
+When a program crashes, hangs or corrupts memory, use these rather than stepping through it blind: see
+`references/debugging.md`, "Finding where it goes wrong".
 
 **Boot, then wait until boot is complete.** `boot` with a `model` (default `dragon64`) returns the `machine_id` every
 other tool takes; its result says whether it has ROMs, and without them carries a `basic` field that says BASIC is
@@ -198,7 +205,7 @@ answered by then, so a `screen: "changed"` wait after it can wait for nothing; r
 expect, or for the screen to change) only if the answer is not there yet.
 
 **Write and run machine code.** Assemble with `assemble_and_load` (give `ORG` in the source, or `org`), then `run`
-with the start address (`"$3000"`), then `run_frames` until the effect, then check it. For graphics, first read
+with the start address (`"0x3000"`), then `run_frames` until the effect, then check it. For graphics, first read
 `references/hardware.md`: the VDG mode bits and the SAM's V and F bits must agree, and a picture above `$0FFF` needs the
 SAM's memory size right for the RAM (power-on sets it; set it yourself to be safe). Take values from that table, not from
 memory: one wrong bit gives another mode with plausible-looking colours.
@@ -209,7 +216,8 @@ text. Games read the keyboard matrix directly, so use `press_keys` (key names as
 `UP`, `DOWN`, `SPACE`, `ENTER`, letters; `frames` to hold them; a `joystick` with x/y 0-63 and `fire`). Take a
 screenshot to see what happened. To find which keys a program reads, see `references/debugging.md`.
 
-**Debugging.** Read `references/debugging.md`: stopping at an address, stepping, disassembling, searching memory.
+**Debugging.** Read `references/debugging.md`: stopping at an address, stepping, disassembling, searching memory,
+and on this computer watchpoints, stop conditions, the instruction trace and memory diffs.
 
 ## Gotchas
 
@@ -243,7 +251,7 @@ screenshot to see what happened. To find which keys a program reads, see `refere
   printing through CHROUT sits at, the machine's cursor variable) is NOT one of them and is left out of the count,
   and a screen whose only block is the cursor has no `note` at all; a graphics mode is declined (`text: false`) -
   take a screenshot then.
-- **Addresses** may be given as decimal integers or hex text (`"$3000"`); `peek`, `disassemble` and `find_bytes`
+- **Addresses** may be given as decimal integers or hex text (`"0x3000"`, or `"$3000"`); `peek`, `disassemble` and `find_bytes`
   answer in hex, but `registers` and the machine summaries (`pc`) give decimal numbers. Convert with care before you
   report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
 - **Limits.** `run_frames` runs at most 3000 frames and about 25 s of real time per call (`"not-yet"` then: call

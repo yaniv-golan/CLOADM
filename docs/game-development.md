@@ -21,7 +21,7 @@ checked against MAME.
 | ROM calls | **POLCAT** (`JSR [$A000]`: a typed key in A, Z set if none) and **CHROUT** (`JSR [$A002]`: print A at the cursor, `$0088`) only. The other vectors at `$A004-$A00D` return at once (the cassette ones with carry set: an error) | every BASIC routine |
 | Interrupts | IRQ and FIRQ go through the RAM vectors at `$010C` and `$010F` (a `JMP`, as in Color BASIC); the firmware's handlers just acknowledge the PIAs. The field sync interrupt (PIA0 CB1) is on and the CPU's IRQ unmasked when a program starts | BASIC's own handlers (its `TIMER`, sound) |
 | Keys | `--type` feeds POLCAT; `--hold` presses keys in the matrix (what a game reads itself) | `--type` and `--hold` both press keys in the matrix, as BASIC's POLCAT reads it |
-| Loads | machine code: `.bin`, `.cas` machine-code files, cartridges (run at `$C000`), `--asm` source | everything, BASIC programs and listings too |
+| Loads | machine code: `.bin`, `.cas` machine-code files, cartridges (run at `0xC000`), `--asm` source | everything, BASIC programs and listings too |
 | SAM memory size | set for the machine's RAM, as BASIC sets it (M = 01 on 16K, 10 on 32K and 64K; 00 on 4K) | set for the machine's RAM |
 
 A game that drives the hardware itself (the screen through the VDG and SAM, keys through the PIA, sound through the
@@ -308,12 +308,12 @@ The command line ([Automation](automation.md) has every step) runs the game in e
 the same frames, screens and sounds on every run. A test is a script of steps:
 
 * **Start the game:** `--load game.bin` (or `--asm game.asm`).
-* **Wait, don't sleep:** `--wait-for 'text:PRESS SPACE'` (the screen text), `--wait-for 'mem:$3005=1'` (a byte),
-  `--wait-for 'pc:$3100'` (an address reached); `--frames N` or `--seconds S` to let time pass. A graphics screen has no text to
+* **Wait, don't sleep:** `--wait-for 'text:PRESS SPACE'` (the screen text), `--wait-for 'mem:0x3005=1'` (a byte),
+  `--wait-for 'pc:0x3100'` (an address reached); `--frames N` or `--seconds S` to let time pass. A graphics screen has no text to
   wait on: [wait on a frame counter in RAM](automation.md#a-graphics-program-has-no-text-to-wait-on), and [a complete Node example](automation.md#a-complete-example-that-runs-from-outside-the-repository) drives one from outside the repository.
 * **Press keys:** `--hold SPACE:2`, `--hold RIGHT:10`, `--hold LEFT+SPACE` (the matrix, for games); `--type 'RUN\n'`
   (typing, for POLCAT and BASIC).
-* **Check:** `--expect-screen 'SCORE 002'`, `--expect-mem '$3003=2'`, `--expect-screenshot ref.png`; any that fails
+* **Check:** `--expect-screen 'SCORE 002'`, `--expect-mem '0x3003=2'`, `--expect-screenshot ref.png`; any that fails
   ends the run with exit code 1 and the screen it failed on.
 * **Keep the evidence:** `--screenshot out.png`, `--wav out.wav` ... `--wav-stop`, `--save-snapshot`.
 
@@ -361,7 +361,7 @@ and `--expect-mem` read memory and hold as soon as the bytes are written; a scre
 ```sh
 # pattern: settle
 node cli/cloadm.js --load examples/starter-game/catch.bin --wait-for 'text:PRESS SPACE' --hold SPACE:2 \
-  --wait-for 'mem:$3005=1' --frames 1 --expect-screen 'SCORE 000' --screenshot playfield.png
+  --wait-for 'mem:0x3005=1' --frames 1 --expect-screen 'SCORE 000' --screenshot playfield.png
 ```
 
 Without `--frames 1` the picture is the half-drawn frame, and it differs from one taken a frame later.
@@ -375,8 +375,8 @@ Playing again after the game ends:
 ```sh
 # pattern: release
 node cli/cloadm.js --load examples/starter-game/catch.bin --wait-for 'text:PRESS SPACE' --hold SPACE:2 \
-  --wait-for 'mem:$3005=1' --timeout 60 --wait-for 'mem:$3005=2' --hold SPACE:2 --wait-for 'mem:$3005=1' \
-  --frames 1 --expect-mem '$3004=0' --expect-screen 'SCORE 000'
+  --wait-for 'mem:0x3005=1' --timeout 60 --wait-for 'mem:0x3005=2' --hold SPACE:2 --wait-for 'mem:0x3005=1' \
+  --frames 1 --expect-mem '0x3004=0' --expect-screen 'SCORE 000'
 ```
 
 And the other side, the test that the game waits: SPACE held from the title to past the end of the game is one
@@ -385,7 +385,7 @@ press, so the game-over screen stays (a game without the release wait starts aga
 ```sh
 # pattern: held
 node cli/cloadm.js --load examples/starter-game/catch.bin --wait-for 'text:PRESS SPACE' --hold SPACE:2500 \
-  --frames 50 --expect-mem '$3005=2' --expect-screen 'GAME OVER'
+  --frames 50 --expect-mem '0x3005=2' --expect-screen 'GAME OVER'
 ```
 
 ### Visual and audio regression tests
@@ -404,8 +404,8 @@ file, byte for byte, and a plain `cmp` is the comparison:
 
 ```sh
 node cli/cloadm.js --load examples/starter-game/catch.bin --wait-for 'text:PRESS SPACE' --hold SPACE:2 \
-  --wait-for 'mem:$3005=1' --hold LEFT --wait-for 'mem:$3008=14' \
-  --wav catch.wav --frames 12 --wav-stop --expect-mem '$3003=1'
+  --wait-for 'mem:0x3005=1' --hold LEFT --wait-for 'mem:0x3008=14' \
+  --wav catch.wav --frames 12 --wav-stop --expect-mem '0x3003=1'
 cmp catch.wav tests/fixtures/starter-game/catch-sound.wav
 ```
 
@@ -431,7 +431,7 @@ jobs:
       - run: |
           for m in dragon64 coco; do
             node cloadm/cli/cloadm.js --machine $m --asm game/src/game.asm \
-              --wait-for 'text:PRESS SPACE' --hold SPACE:2 --wait-for 'mem:$3005=1' \
+              --wait-for 'text:PRESS SPACE' --hold SPACE:2 --wait-for 'mem:0x3005=1' \
               --frames 1 --diff diff-$m.png --expect-screenshot game/test/play-$m.png \
               --wav sound-$m.wav --frames 25 --wav-stop
             cmp sound-$m.wav game/test/sound-$m.wav
@@ -454,7 +454,7 @@ reads includes from the source's folder).
   every run (otherwise they are seeded by how many times the title page polled for a key). BREAK leaves the game, on
   its title page too: the text screen again, the SAM's memory size put back to `SAMEXIT` (the SAM's registers can't be
   read back, so the loader says what it was: CLOADM's Session sets it, and the default, 2, is BASIC's), then `DONE`,
-  which a test (`--wait-for pc:$3005`) and the page watch for. Without ROMs the page brings the welcome menu back;
+  which a test (`--wait-for pc:0x3005`) and the page watch for. Without ROMs the page brings the welcome menu back;
   with BASIC it clears BASIC's warm-start flag (`$0071`) and presses reset, so BASIC starts cold: the bitmap at
   `$0400-$1BFF` has overwritten BASIC's program and any disk DOS workspace, which a warm start would trust.
 * **32K or more.** The bitmap needs the SAM set for 64K chips (M = 10), as BASIC sets it on 32K and 64K machines; on a
@@ -495,10 +495,10 @@ reads includes from the source's folder).
 Played from the command line, with the seed fixed:
 
 ```sh
-node cli/cloadm.js --program 2048 --frames 30 --poke '$3003=$BE,$EF' --type ' ' --frames 20 \
+node cli/cloadm.js --program 2048 --frames 30 --poke '0x3003=0xBE,0xEF' --type ' ' --frames 20 \
   --type '{LEFT}{UP}{LEFT}{UP}{RIGHT}{DOWN}' --frames 30 --expect-screenshot tests/fixtures/games/2048-board.png
-node cli/cloadm.js --program minesweeper --frames 30 --poke '$3003=$5E,$ED' --type ' ' --frames 20 \
-  --type ' ' --frames 20 --type '{BREAK}' --wait-for 'pc:$3005'
+node cli/cloadm.js --program minesweeper --frames 30 --poke '0x3003=0x5E,0xED' --type ' ' --frames 20 \
+  --type ' ' --frames 20 --type '{BREAK}' --wait-for 'pc:0x3005'
 ```
 
 [`tests/games.test.js`](../tests/games.test.js) goes further: models of both games' rules and of their random numbers,
