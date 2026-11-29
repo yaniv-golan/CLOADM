@@ -471,7 +471,7 @@ The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Ma
 |---|---|---|
 | `$8006` (and `JSR [$A000]`) | polls the keyboard: A = the key's code, or 0 if no new key | `KEYIN` |
 | `$8009` | blinks the cursor when its count reaches 0 | `$FF`: inside `KEYWT` here |
-| `$800C` | writes A to the text screen, scrolling if needed; the cursor moves on | `CHROUT` (the screen while `DEVNUM` is not 255; like anything printed, it shows the text screen again, a picture shown before giving way to it) |
+| `$800C` | writes A to the text screen, scrolling if needed; the cursor moves on | `CHRSCN`, `CHROUT`'s screen path: the screen whatever `DEVNUM` says (with 254, nothing to the printer), as on the original [BB 561], every register kept; like anything printed, it shows the text screen again, a picture shown before giving way to it |
 | `$800F` | writes A to the printer | `PRTOUT` (it waits while the printer is busy, PIA 1 PB0, as LLIST does) |
 | `$8012` | updates the joystick readings in `$015A-$015D` | `$FF`: `JOYSTK` keeps them in `JOYV` |
 | `$8015`, `$8018` | the cassette relay on, off | `RLYON`, `RLYOFF` (the motor alone, the interrupt mask left as it was; `CASON` and `CASOFF` also mask and unmask interrupts). Each writes the whole of PIA 1's control register A (`$3C` or `$34`: CA1's interrupt off, the data register selected) and uses A |

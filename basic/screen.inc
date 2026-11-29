@@ -12,7 +12,7 @@ CHROUT  PSHS    D,X
         LBEQ    CHRTAP
         INCB
         BEQ     CHRPRT
-        JSR     TXTSCR
+CHRS1   JSR     TXTSCR
         LDA     ,S
         LDX     <CURPOS
         CMPA    #13

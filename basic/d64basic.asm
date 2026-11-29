@@ -312,7 +312,7 @@ ZMOVMF   RMB     3
         ORG     $8006
         JMP     KEYIN           ; $8006 the keyboard polled: A = a new key's code, or 0 [DOC p.5]
         RMB     3               ; $8009 the cursor blinked when its count reaches 0 [DOC p.5]: inside KEYWT here
-        JMP     CHROUT          ; $800C A written to the screen, scrolling as needed [DOC p.5]
+        JMP     CHRSCN          ; $800C A written to the screen, scrolling as needed [DOC p.5], whatever DEVNUM says [BB 561]
         JMP     PRTOUT          ; $800F A to the printer [DOC p.5]
         RMB     3               ; $8012 the joysticks read into $15A-$15D [DOC p.5]: JOYSTK keeps them in JOYV
         JMP     RLYON           ; $8015 the cassette relay on [DOC p.4]

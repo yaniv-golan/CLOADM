@@ -12,6 +12,11 @@ PRTOFF  LDX     #CHROUT
         STX     <ZCHROUT+1
         RTS
 
+* CHRSCN: $800C's routine: A written to the text screen whatever $6F (DEVNUM) says, as on the original [BB 561];
+* CHROUT's screen path, keeping every register as it does.
+CHRSCN  PSHS    D,X
+        JMP     CHRS1
+
 * PRTDEV: from PRINT #: the device, an expression as for any device (DEVAR0). -1 as before (A = $FF, the file
 * checked, FILCHK); -2 [UM]: A = $FE with the output on the printer until PRINT's own end, which then returns through
 * PRTOFF; PRINT #-2 alone prints a carriage return [BB bb11 stmt-printer2]; any other device ?DN ERROR.

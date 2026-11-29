@@ -21,7 +21,7 @@ const word = (a) => at(a) * 256 + at(a + 1);
 
 // ---- the layout ----
 // [address, our routine or null] from the manual's pages 4-5
-const JUMPS = [[0x8006, 'KEYIN'], [0x8009, null], [0x800C, 'CHROUT'], [0x800F, 'PRTOUT'], [0x8012, null], [0x8015, 'RLYON'],
+const JUMPS = [[0x8006, 'KEYIN'], [0x8009, null], [0x800C, 'CHRSCN'], [0x800F, 'PRTOUT'], [0x8012, null], [0x8015, 'RLYON'],
   [0x8018, 'RLYOFF'], [0x801B, null], [0x801E, 'CWBYTE'], [0x8021, null], [0x8024, 'CRBYTE'], [0x8027, 'CRBIT']];
 for (const [a, r] of JUMPS) {
   if (r) check(`${hex(a)}: JMP ${r}`, at(a) === 0x7E && word(a + 1) === symbols.get(r), `${at(a).toString(16)} ${hex(word(a + 1))}`);
@@ -143,7 +143,7 @@ for (const [name, pass, detail] of stubs(rom)) check(name, pass, detail);
 for (const [what, file, from, to] of [
   ['$8015 to CASON (interrupts masked)', 'd64basic.asm', 'JMP     RLYON', 'JMP     CASON'],
   ['$8018 to CASOFF (interrupts unmasked)', 'd64basic.asm', 'JMP     RLYOFF', 'JMP     CASOFF'],
-  ['$800C to SCROLL', 'd64basic.asm', 'JMP     CHROUT ', 'JMP     SCROLL '],
+  ['$800C to SCROLL', 'd64basic.asm', 'JMP     CHRSCN ', 'JMP     SCROLL '],
   ['$801E to CWDLY', 'd64basic.asm', 'JMP     CWBYTE', 'JMP     CWDLY '],
   ['$8006 to CHROUT', 'd64basic.asm', 'JMP     KEYIN ', 'JMP     CHROUT'],
   ['$A000 to CHROUT', 'vectbl.inc', 'FDB     KEYIN', 'FDB     CHROUT'],
