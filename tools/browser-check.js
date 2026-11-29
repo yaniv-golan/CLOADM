@@ -28620,17 +28620,32 @@ async function fileLinkChecks(browser, base, check) {
       await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id !== 'romDiskCard'), await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
     await dp.evaluate(() => { history.back(); });
     await waitFor(dp, () => location.hash !== '#add-roms');
-    // the machine's (stand-in) ROMs added: the card names what is left, and Add ROMs… lands on the disk ROM's card
-    await dp.evaluate(async () => {
+    // the machine's (stand-in) ROMs added: the card names what is left, and Add ROMs… lands on the disk ROM's card.
+    // Adding them opens the file again (js/ui/arrival.js, the 'roms' listener's doFile): that reopen starts inside
+    // addRoms, synchronously, and then imports the disk into the library and the drive, which is storage work (the
+    // store's write and its case probe) that takes seconds on a loaded runner. The check takes the reopen's own promise
+    // (Session.fileShares.open, called once inside addRoms) and waits for IT to settle, then reads the card: it does not
+    // race a clock against the import (a 20 s wait for the text failed once in 40 CI runs, the reopen still importing).
+    // A reopen that never starts, fails, or ends on the wrong text fails here at once.
+    const added = await dp.evaluate(async () => {
       const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
       const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
       const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
       const img = new Uint8Array(hi - lo).fill(0x12);
       for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
-      s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+      const shares = s.fileShares, open = shares.open;
+      let reopen = null;
+      shares.open = function (...a) { reopen = open.apply(this, a); return reopen; };
+      try { s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) }))); }
+      finally { shares.open = open; }
+      if (!reopen) return { started: false };
+      // (the card's own continuation, doFile's show(), was queued on this promise first, so it has run when this one does)
+      try { await reopen; } catch (e) { return { started: true, error: String(e && e.message) }; }
+      return { started: true, text: document.getElementById('arrivalText').textContent, state: s.arrivedFromLink && s.arrivedFromLink.file && s.arrivedFromLink.file.state };
     });
+    check(`${L}: ... adding the BASIC ROMs opens the disk again, at once, and that reopen completes`, added.started && !added.error, JSON.stringify(added));
     check(`${L}: ... with the BASIC ROMs added: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."`,
-      await waitFor(dp, () => document.getElementById('arrivalText').textContent === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', null, 20000), await dp.textContent('#arrivalText'));
+      added.text === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.' && added.state === 'needs-dos', JSON.stringify(added));
     await dp.click('#btnFileRoms');
     check(`${L}: ... Add ROMs… now lands on the disk ROM's card`, await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id === 'romDiskCard'),
       await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
