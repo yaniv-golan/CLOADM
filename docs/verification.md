@@ -689,7 +689,8 @@ snapshots); `tests/state-carts.test.js` saves mid-field, scrolled and between a 
 The same whole-hertz drift bounds the polled GIME events. `run.js coco3 --fieldsync` (`coco3/fieldsync.asm`) sets PIA0
 port B as BASIC's ENDVDG leaves it (DDRB `$FF`, CRB `$34`) and waits for FS 160 times, each wait a read of `$FF02`
 and an 8-cycle poll of `$FF03` bit 7, so the trace shows the cycle FS is first seen in every field, the poll landing
-on each phase of the edge. `run.js coco3 --fieldsync linesync.asm` (`coco3/linesync.asm`) does the same for HS on
+on each phase of the edge. It cannot catch an FS shift of less than a cycle: a field is a whole number of
+cycles (14,934), so the edge falls at the same point within its cycle in every field. `run.js coco3 --fieldsync linesync.asm` (`coco3/linesync.asm`) does the same for HS on
 PIA0 CA1 (CRA `$34`, 1000 lines), then the GIME timer on its 3.58 MHz clock (1000 counts, 1002 clocks: 600
 expiries walking across the CPU's cycle grid) and on HS (3 lines: 300 expiries), each seen by a poll of `$FF92`.
 Both halt short of the first drift crossing by design: fieldsync at instruction 597,080 (about 2.4 million cycles),
@@ -700,13 +701,16 @@ with 520 FS waits, MAME sees the flag 8 cycles earlier than ours in every 8th fi
 cycle of drift every 2,603,183 cycles (14,934 MAME cycles are 16,688,159,162,163,426 as, a field of 477,888 GIME
 clocks 16,688,152,751,490,048 as), while our FS event fires on its scheduled tick in every field. The real CoCo 3
 derives its CPU clock from the GIME's crystal, so it has no such drift.
-linesync starts its HS waits after a 100-cycle delay, past the first line after power-on: that line's HS fall sets our
-PIA0 CA1 flag but not MAME's. With our CA1 input starting low at power-on, as the CoCo 1/2 profiles' `ca1Low` already
-sets it, the whole firmware is identical to MAME's with no delay, that first edge included (measured; not changed
-here). `tests/regress.test.js` holds both traces on both CPUs (`trace coco3 fieldsync.asm`, `trace coco3
+linesync polls HS from reset, its first wait for a rise (CRA `$36`): the power-on line's HS fall reaches neither MAME's
+PIA0 CA1 nor ours, since MAME's 6847 base starts HS low and writes it only when it changes (`mc6847.cpp`
+`change_horizontal_sync`, `m_horizontal_sync` false from `device_start`), and its 6821 starts CA1 high (`6821pia.cpp`,
+`m_in_ca1` true); so the next rise is no edge either, and the first flag is the rise after it. Before 0.4.3 our CoCo 3
+delivered that first fall as an edge (`js/machines/coco3.js` `hsFallEvent`, its `powerOn` event). A CA1 that started
+low instead would flag the first rise, which this wait would show. `tests/regress.test.js` holds both traces on both CPUs (`trace coco3 fieldsync.asm`, `trace coco3
 linesync.asm`, and their ` 6309` keys). Mutants that turn them red: FS reaching PIA0 CB1 one cycle late (the
-fieldsync hash), HS never setting the CA1 flag, and the timer reloading with the value plus three instead of two
-(linesync never reaches HALT).
+fieldsync hash), HS never setting the CA1 flag, the timer reloading with the value plus three instead of two
+(linesync never reaches HALT), and the power-on line's fall delivered to CA1 again, or CA1 starting low (the linesync
+hash). `tests/state.test.js` snapshots a CoCo 3 before that fall and runs linesync on from it.
 
 The Dragon 200-E's character generator is a character ROM, and like the BASIC ROMs it is the user's to supply:
 CLOADM never ships or fetches one. Its video comparison installs, in both emulators, a 4K pattern built by

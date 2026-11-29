@@ -5,6 +5,7 @@
 "coco: restored machine runs identically",
 "coco3: restored machine runs identically",
 "coco3 128K: restored machine runs identically",
+"coco3 power-on line: restored machine runs identically",
 "mc10: restored machine runs identically",
 "dragon64 rate 00: restored machine runs identically",
 "dragon64 rate 00 hardware: restored machine runs identically",

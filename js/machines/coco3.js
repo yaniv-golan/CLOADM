@@ -85,7 +85,7 @@ class Coco3Machine extends Machine {
       this.processEvents = this.processEventsMame;
     } else this.syncIo = (fn) => fn();
     this.on('rise', (arg, at) => this.hsRiseEvent(at));
-    this.on('fall', () => this.hsFallEvent());
+    this.on('fall', (arg) => this.hsFallEvent(arg));
     this.on('timer', () => { this.timerEvent = null; this.gime.timerExpired(); });
     this.timerEvent = null;
   }
@@ -384,8 +384,9 @@ class Coco3Machine extends Machine {
   // Video timing: HS rises at the start of each line and falls HS_FALL clocks later; each rise
   // schedules the line's fall and the next rise.
   startTimeline(hard) {
-    // power-on: the field begins with scanline 0 at the timing origin, whose rise is not delivered
-    if (hard) { this.schedule(this.frameBase + HS_FALL, 'fall', null, 0); this.schedule(this.frameBase + LINE, 'rise', null, 0); }
+    // power-on: the field begins with scanline 0 at the timing origin, whose rise is not delivered, and HS is low
+    // until the first rise, so the line's fall is no edge either ('powerOn': PIA0 CA1 is left high, hsFallEvent)
+    if (hard) { this.schedule(this.frameBase + HS_FALL, 'fall', 'powerOn', 0); this.schedule(this.frameBase + LINE, 'rise', null, 0); }
     else this.schedule(this.frameBase, 'rise', null, 0);
   }
   hsRiseEvent(at) {
@@ -399,9 +400,13 @@ class Coco3Machine extends Machine {
     this.schedule(at + HS_FALL, 'fall', null, 0);
     this.schedule(at + LINE, 'rise', null, 0);
   }
-  hsFallEvent() {
+  // The fall of the power-on line (arg 'powerOn') reaches the GIME but not PIA0 CA1: HS starts low, so it is no
+  // change, and MAME's 6847 base (mc6847.cpp change_horizontal_sync, m_horizontal_sync false from device_start)
+  // writes HS only when it changes; CA1 stays high (6821pia.cpp, m_in_ca1 true) until the next line's fall
+  // (tools/mame-diff/coco3/linesync.asm polls HS from reset).
+  hsFallEvent(arg) {
     const fs = this.gime.fsNext;
-    if (this.gime.hsFall()) this.pia0.setC1('a', false);
+    if (this.gime.hsFall() && arg !== 'powerOn') this.pia0.setC1('a', false);
     if (fs !== null) this.pia0.setC1('b', fs);
   }
   runCycles(end, steps = Infinity) {
@@ -544,6 +549,8 @@ class Coco3Machine extends Machine {
     if (hard) { this.mem.fill(0xFF); this.gime.powerOn(); } else this.gime.reset();
     this.div = 4;
     this.pia0.reset(); this.pia1.reset();
+    // power-on: PIA0 CA1 (HS) starts high, as MAME's 6821 (m_in_ca1 true); the power-on line's fall leaves it there
+    if (hard) this.pia0.a.c1 = true;
     // PIA1 CA1 is the serial port's carrier detect, driven by the device from reset (low from the printer or a
     // terminal), as on the CoCo 1/2
     this.pia1.a.c1 = true; this.pia1.setC1('a', !!this.bitBanger.dcd);
