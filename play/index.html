@@ -325,6 +325,7 @@
   #arrival.basic { top: 4%; bottom: auto; }
   /* a LIZA postcard: at the top too, clear of the chat, which grows from the foot */
   #arrival.postcard { top: 4%; bottom: auto; }
+  #arrival.file { top: 4%; bottom: auto; }
   #arrival.needs { max-height: 92%; }
   #arrival [hidden] { display: none; }
   #arrival pre { margin: 8px 0; padding: 8px; max-height: 40vh; overflow: auto; background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-8);
@@ -375,10 +376,35 @@
   #selCartBoard { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
   .deck { flex: none; width: 110px; height: 70px; display: flex; align-items: center; justify-content: center; gap: 22px; background: #1E1E1E;
     border: 1px solid var(--line-strong); border-radius: var(--r-10); padding: 0; }
-  /* the slot's deck is a still picture: the one deck that moves is the cassette panel's (#tapePanel) */
-  #btnTapeName { font-weight: 700; text-align: left; }
-  @media (pointer: coarse) { #btnTapeName { min-height: 44px; } }
+  /* the cassette card: its deck is a picture (aria-hidden) whose reels turn only while the tape really moves
+     (data-moving: js/ui/tape-panel.js), never at the end of the tape or with the motor on and nothing under the head */
   .reel { width: 30px; height: 30px; border-radius: 50%; border: 5px dotted #D8D8D8; }
+  @keyframes reel-spin { to { transform: rotate(360deg); } }
+  #tapeCard[data-moving] .reel { animation: reel-spin 1.2s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { #tapeCard .reel { animation: none !important; } }
+  #tapeCard h2.title { margin: 0; font-weight: 400; }
+  /* a label never wraps inside its button: where the card is too narrow for the picture beside the controls, the
+     controls go under it; the buttons wrap as whole buttons, the primary one (Load a tape…, Load again) first */
+  #tapeCard { flex-wrap: wrap; }
+  #tapeCard .inner { flex: 1 1 240px; }
+  #tapeCard button { white-space: nowrap; }
+  /* no tap highlight box on the touch panel (it stayed drawn over the Tape chip that opened the sheet) */
+  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow { -webkit-tap-highlight-color: transparent; }
+  #tapeCard button:active { filter: brightness(.85); }
+  #tapeCard button:focus-visible { box-shadow: none; outline: 2px solid var(--phosphor); outline-offset: -2px; }
+  .tapestate { font-size: 15px; color: var(--text-2); }
+  .tapefile { font-size: 14px; color: var(--muted); }
+  .tapefile[hidden] { display: none; }
+  #tapeCard[data-state="error"] .tapestate { color: #FF6B5E; }
+  .tapeempty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .tapeempty[hidden], .tapeerror[hidden] { display: none; }
+  .tapeempty p, #deckDetails p { margin: 0; font-size: 14px; line-height: 1.5; }
+  .tapeerror { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #FF6B5E; }
+  #deckDetails summary { cursor: pointer; color: var(--text-2); display: list-item; }
+  #deckDetails[open] { display: flex; flex-direction: column; gap: 8px; }
+  #deckDetails .counter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font: 14px var(--font-mono); color: var(--muted); margin-top: 6px; }
+  #panel-media .hint-under { margin: -4px 0 0 26px; font-size: 13px; }
+  @media (pointer: coarse) { #tapeCard button { min-height: 44px; } #deckDetails summary { line-height: 44px; } }
   button.rec { color: var(--orange); }
   button.rec[aria-pressed="true"] { background: var(--orange); border-color: var(--orange); color: var(--on-orange); }
   .cart { flex: 1; border: 1px dashed var(--line-strong); background: transparent; color: var(--muted); }
@@ -657,7 +683,6 @@
   #claudeBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
   #claudeBar h1 { font-size: 18px; letter-spacing: .06em; margin: 0; }
   #claudeBar .pill { border: 1px solid var(--line); border-radius: var(--pill); padding: 2px 10px; font-size: 14px; color: var(--muted); }
-  #claudeSpec { font: 14px var(--font-mono); color: var(--muted); }
   #claudeBar[hidden], #claude[hidden] { display: none; }
   body.claude-open .drawer, body.claude-open .slots, body.claude-open .hint, body.claude-open #welcomeBackBar { display: none !important; }
   #claude { flex: 1 1 320px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
@@ -797,7 +822,8 @@
   #share .seg { display: inline-flex; gap: 10px; align-items: center; font: 14px var(--font-mono); }
   #share .seg label { display: flex; gap: 4px; align-items: center; }
   #share.program-mode #btnShareShot, #share.program-mode #btnShareClip, #share.program-mode #btnShareDownload,
-  #share.program-mode #btnShareProgramPage, #share.program-mode #previewSwitch, #share.program-mode #btnShareGif { display: none; }
+  #share.program-mode #btnShareProgramPage, #share.program-mode #previewSwitch, #share.program-mode #btnShareGif,
+  #share.program-mode #clipLength, #share.program-mode #shareGifNote { display: none; }
   #share.program-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
   /* "Send it as a postcard" (a chat with LIZA): only the lines travel, so the moment's extras give way, all but Save
      picture (the postcard replayed: liza-postcard.png) */
@@ -807,12 +833,12 @@
   /* "Share your program and its source": only the source travels; the moment's extras give way */
   #share.source-mode #btnShareClip, #share.source-mode #btnShareDownload, #share.source-mode #btnShareProgramPage, #share.source-mode #btnShareShot,
   #share.source-mode #previewSwitch, #share.source-mode #btnShareGif, #share.source-mode #shareForum, #share.source-mode #shareShotWhy,
-  #share.source-mode #shareClipWhy, #share.source-mode #shareGifWhy, #share.source-mode #shareDownloadWhy, #share.source-mode #programCard { display: none; }
+  #share.source-mode #shareClipWhy, #share.source-mode #clipLength, #share.source-mode #shareGifNote, #share.source-mode #shareGifWhy, #share.source-mode #shareDownloadWhy, #share.source-mode #programCard { display: none; }
   #share #postcardCard[hidden], #share #postcardTrim[hidden] { display: none; }
   #share #postcardCard p { margin: 0; font-size: 15px; color: var(--text); }
   #share.postcard-mode #btnShareClip, #share.postcard-mode #btnShareDownload, #share.postcard-mode #btnShareProgramPage,
   #share.postcard-mode #previewSwitch, #share.postcard-mode #btnShareGif, #share.postcard-mode #shareForum,
-  #share.postcard-mode #shareClipWhy, #share.postcard-mode #shareGifWhy, #share.postcard-mode #shareDownloadWhy, #share.postcard-mode #programCard { display: none; }
+  #share.postcard-mode #shareClipWhy, #share.postcard-mode #clipLength, #share.postcard-mode #shareGifNote, #share.postcard-mode #shareGifWhy, #share.postcard-mode #shareDownloadWhy, #share.postcard-mode #programCard { display: none; }
   #share.postcard-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
   #share .disc [hidden] { display: none; }
   #share .disc { border: 1px solid var(--line); border-radius: var(--r-14); padding: 4px 16px; }
@@ -970,22 +996,86 @@
   /* A grid of ten columns, so each mode puts its pieces in named places and nothing lies over anything else:
      keys             the 10-column keyboard, then BREAK, CLEAR, the mode switch and Menu
      keys, sideways   the split keyboard either side of the screen, the switch and those buttons under it
-     stick            the mode switch, the key strip, then the stick (left) and FIRE (right)
-     stick, sideways  the stick's zone left, the strip, FIRE, the switch and the buttons right, the screen between */
+     arrows, joystick the mode switch, then the pad: the D-pad, the keys and the round button (one layout for both)
+     sideways         the D-pad left, the keys and the round button right, the switch and the buttons under the screen */
   #touchKeys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px;
     user-select: none; -webkit-user-select: none; touch-action: manipulation; }
   #touchKeys > #touchFull { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 5px; }
-  /* Pad mode (js/ui/touch-keys.js): the D-pad left, SPACE (two keys wide), ENTER, the program's own keys and ABC right, in the
-     full keyboard's place; keys 48 px and more. A drag there never scrolls the page: a held arrow is a game's
-     whole input */
+  /* Arrows and Joystick (js/ui/touch-keys.js), one layout in the full keyboard's place: the D-pad (or Joystick's
+     analogue zone) left, SPACE, ENTER, the program's own keys and ABC down the middle, the round button right (FIRE in
+     Joystick, SPACE in Arrows); FIRE on the left mirrors the row; in Joystick the settings button under it all. A drag
+     there never scrolls the page: a held direction is a game's whole input */
   #touchKeys > #touchPad { grid-column: 1 / -1; grid-row: 2; display: none; gap: 8px; touch-action: none; }
   #touchKeys.pad > #touchFull { display: none; }
-  #touchKeys.pad > #touchPad { display: flex; }
+  #touchKeys.pad > #touchPad { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "dpad keys fire" "opts keys fire"; gap: 4px 6px; align-items: center; }
+  #touchKeys.pad > #touchPad.fireleft { grid-template-areas: "fire keys dpad" "fire keys opts"; }
+  #touchKeys #touchPad .paddpad, #touchKeys #touchPad #touchStick { grid-area: dpad; }
+  #touchKeys #touchPad:not(.thumb) .padkeys { grid-area: keys; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); grid-auto-rows: 44px; }
+  #touchKeys #touchPad:not(.thumb) .padkeys .tk { min-height: 44px; }
+  #touchKeys #touchPad:not(.thumb) .padkeys .tk[data-key="SPACE"] { grid-column: auto; }
+  #touchKeys #touchPad #touchFire { grid-area: fire; justify-self: center; }
+  #touchKeys #touchPad .tkjoyopts { grid-area: opts; }
+  #touchKeys #touchPad:not(.thumb) .padkeys { align-self: center; }
+  /* The D-pad: one surface, its four arms a cross of 52 px squares (a third of its side each), the hub between them. An
+     arm held is lighter and sinks (its shadow shorter), so the state never rests on colour alone */
+  #touchKeys #touchPad .paddpad { position: relative; width: 156px; height: 156px; touch-action: none; }
+  #touchKeys #touchPad .paddpad[hidden] { display: none; }
+  #touchKeys #touchPad .padhub, #touchKeys #touchPad .padarm { position: absolute; width: calc(100% / 3); height: calc(100% / 3); box-sizing: border-box; }
+  #touchKeys #touchPad .padhub { left: calc(100% / 3); top: calc(100% / 3); background: #262B28; }
+  #touchKeys #touchPad .padarm { border: 0; padding: 0; border-radius: var(--r-8); background: #262B28; color: #E8EDE6; font-size: 18px; box-shadow: 0 3px 0 #000; }
+  #touchKeys #touchPad .padarm.arm-up { left: calc(100% / 3); top: 0; }
+  #touchKeys #touchPad .padarm.arm-down { left: calc(100% / 3); bottom: 0; }
+  #touchKeys #touchPad .padarm.arm-left { left: 0; top: calc(100% / 3); }
+  #touchKeys #touchPad .padarm.arm-right { right: 0; top: calc(100% / 3); }
+  #touchKeys #touchPad .padarm.down { background: #3DF55A; color: #062A06; transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+  /* The round button: 112 px; FIRE is orange with black letters (9.9:1), SPACE the keys' grey. Held: it sinks (FIRE
+     darker, SPACE lighter) */
+  #touchKeys #touchPad #touchFire { width: 112px; height: 112px; border: 0; border-radius: 50%; padding: 0; background: #2A2F2B; color: #F2F2F2;
+    font-size: 18px; font-weight: 800; box-shadow: 0 4px 0 #000; }
+  #touchKeys #touchPad #touchFire[hidden] { display: none; }
+  #touchKeys #touchPad #touchFire.fire { background: #FF9A2E; color: #000; }
+  #touchKeys #touchPad #touchFire.down { background: #59625B; transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+  #touchKeys #touchPad #touchFire.fire.down { background: #C46A10; }
+  /* Joystick's analogue stick: a zone the D-pad's size, saying "Drag from anywhere here" at rest (no knob: there is no centre
+     to aim for); a finger down puts the base ring there and the knob follows it */
+  #touchKeys #touchPad #touchStick { position: relative; box-sizing: border-box; width: 156px; height: 156px; padding: 8px; border-radius: var(--r-10);
+    border: 2px dashed #3A403C; background: #131513; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center;
+    text-align: center; color: var(--muted); font-size: 13px; }
+  #touchKeys #touchPad #touchStick[hidden] { display: none; }
+  #touchKeys #touchPad #touchStick.live .stickidle { visibility: hidden; }
+  #touchKeys #touchPad #touchKnob, #touchKeys #touchPad #touchBase { position: absolute; display: none; border-radius: 50%; pointer-events: none; }
+  #touchKeys #touchPad #touchStick.live #touchBase { display: block; width: 112px; height: 112px; margin: -56px 0 0 -56px; border: 2px solid #4A5148; box-sizing: border-box; }
+  #touchKeys #touchPad #touchStick.live #touchKnob { display: block; width: 56px; height: 56px; margin: -28px 0 0 -28px; background: #59625B; border: 2px solid var(--phosphor); box-sizing: border-box; }
+  /* "Right joystick · D-pad ▾": the joystick's settings, under the D-pad, its words on two lines there if they must
+     be. Where Joystick is offered its 44 px row is kept in Arrows too (.joyrow), so Joystick is exactly as tall as Arrows */
+  #touchKeys.pad > #touchPad.joyrow { grid-template-rows: minmax(0, 1fr) 44px; }
+  #touchKeys #touchPad .tkjoyopts { min-height: 44px; width: 0; min-width: 100%; border: 0; border-radius: var(--r-8); background: transparent; color: var(--text);
+    font-size: 13px; line-height: 16px; padding: 0 2px; text-align: center; }
+  #touchKeys #touchPad .tkjoyopts .nowrap { white-space: nowrap; }
+  /* a narrow phone (under 360 px): the arms 44 px and the button 96, so the keys keep a 44 px column between them */
+  @media (max-width: 359px) {
+    #touchKeys #touchPad .paddpad, #touchKeys #touchPad #touchStick { width: 132px; height: 132px; }
+    #touchKeys #touchPad #touchFire { width: 96px; height: 96px; }
+  }
+  /* upright where the height is short (.tight: js/ui/touch-keys.js, so the screen keeps the page's width): the D-pad (an
+     8-way surface: each direction is a whole sector of it, wider than its drawn arm) 104 px, the round button 96, the
+     keys two to a row, and in Joystick the settings under the keys */
+  #touchKeys #touchPad.tight:not(.thumb) { column-gap: 6px; }
+  #touchKeys #touchPad.tight :is(.paddpad, #touchStick) { width: 104px; height: 104px; }
+  #touchKeys #touchPad.tight #touchFire { width: 96px; height: 96px; }
+  /* the joystick's settings (#tkJoySheet): over the panel, its bottom above the button that opens it (js/ui/touch-keys.js) */
+  #tkJoySheet { position: fixed; z-index: 9; left: calc(16px + var(--safe-l)); bottom: 64px; width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box;
+    padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-10); background: #1C201D; box-shadow: 0 8px 24px #000A; }
+  #tkJoySheet[hidden] { display: none; }
+  #tkJoySheet fieldset { margin: 0 0 4px; padding: 0; border: 0; }
+  #tkJoySheet legend { padding: 4px 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  #tkJoySheet label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--text); }
+  #tkJoySheet #tkJoyDone { display: block; margin: 4px 0 0 auto; min-height: 44px; padding: 0 16px; }
   #touchKeys.keysonce.pad > #touchFull { display: flex; }
   #touchKeys.keysonce.pad > #touchPad { display: none; }
   /* two rows of 48 px, so an upright phone keeps the room for a full-width screen: the D-pad's, and SPACE, ENTER, the
      program's keys and ABC three to a row, SPACE two wide (BREAK is the strip's) */
-  #touchKeys #touchPad .padarrows { flex: none; display: grid; grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; gap: 4px; }
   #touchKeys #touchPad .padkeys { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 48px; gap: 4px; }
   #touchKeys #touchPad .padkeys .tk { font-size: 13px; }
   #touchKeys #touchPad .padkeys .tk[data-key="SPACE"] { grid-column: span 2; }
@@ -995,7 +1085,6 @@
   #touchKeys #touchPad .padbig[hidden] { display: none; }
   #touchKeys #touchPad .padbig .tk.big { min-height: 96px; font-size: 16px; font-weight: 700; border-radius: 32px; }
   #touchKeys #touchPad .tk { height: auto; min-height: 48px; font-size: 15px; }
-  #touchKeys #touchPad .tk[aria-label] { font-size: 24px; }
   /* WYRMFIRE's pad (a program with the thumb stick: js/ui/touch-keys.js): upright, the stick left, ENTER and ABC, then
      FIRE and USE right, and under all three the labelled row, STRAFE ◀ ▶ and WEAPON 1 2 3 */
   #touchKeys #touchPad.thumb { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "stick keys big" "groups groups groups";
@@ -1007,7 +1096,7 @@
   #touchKeys #touchPad.thumb .padgroups { grid-area: groups; }
   #touchKeys #touchPad .padthumb { flex: none; position: relative; width: 120px; height: 120px; border-radius: 50%; background: #1E1E1E;
     box-shadow: inset 0 0 0 2px #3A3A3A; touch-action: none; }
-  #touchKeys #touchPad .padthumb[hidden], #touchKeys #touchPad .padarrows[hidden], #touchKeys #touchPad .padgroups[hidden] { display: none; }
+  #touchKeys #touchPad .padthumb[hidden], #touchKeys #touchPad .padgroups[hidden] { display: none; }
   #touchKeys #touchPad .thumbknob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
     background: #3A3A3A; box-shadow: 0 3px 0 #000; pointer-events: none; }
   #touchKeys #touchPad .padthumb.live .thumbknob { background: var(--orange); }
@@ -1035,18 +1124,7 @@
   body.touch-thumb #touchKeys #touchPad.tight .padcap { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; line-height: 11px;
     letter-spacing: 0; max-height: 44px; overflow: hidden; }
   #touchKeys > .tkhalf { display: none; }
-  #touchKeys > #touchStrip, #touchKeys > .tkcenter { grid-column: 1 / -1; }
-  #touchKeys > #touchStick { grid-column: 1 / span 6; }
-  #touchKeys > #touchFire { grid-column: 7 / -1; }
-  /* each mode shows only its own pieces */
-  #touchKeys:not(.joystick) > #touchStrip, #touchKeys:not(.joystick) > #touchStick, #touchKeys:not(.joystick) > #touchFire { display: none; }
-  #touchKeys.joystick > #touchFull, #touchKeys.joystick > .tkhalf { display: none; }
-  /* ABC in joystick mode: the full keyboard for one press, in the strip's and the stick's own rows -- and those
-     pieces are hidden while it is up, or the strip (same row) would lie over the keyboard and take its taps */
-  #touchKeys.keysonce.joystick > #touchFull { display: flex; }
-  #touchKeys.keysonce.joystick > #touchStrip,
-  #touchKeys.keysonce.joystick > #touchStick,
-  #touchKeys.keysonce.joystick > #touchFire { display: none; }
+  #touchKeys > .tkcenter { grid-column: 1 / -1; }
   #touchKeys .tkrow { display: flex; gap: 4px; }
   #touchKeys .tk { flex: 1; min-width: 0; height: 44px; border: 0; border-radius: var(--r-8); background: #1E1E1E; color: #F2F2F2; font-weight: 600;
     font-size: 17px; box-shadow: 0 3px 0 #000; padding: 0; }
@@ -1059,8 +1137,7 @@
   #touchKeys .tkcenter { display: contents; }
   #touchKeys .tkmode, #touchKeys .tkbtns { grid-column: 1 / -1; }
   #touchKeys > .tkcenter > .tkmode { grid-row: 1; }
-  #touchKeys > #touchFull, #touchKeys > #touchStrip { grid-row: 2; }
-  #touchKeys > #touchStick, #touchKeys > #touchFire { grid-row: 3; }
+  #touchKeys > #touchFull { grid-row: 2; }
   #touchKeys > .tkcenter > .tkbtns { grid-row: 4; }
   #touchKeys .tkbtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #touchKeys .tkbtns button { height: 44px; min-height: 44px; border-radius: var(--r-10); font-size: 15px; white-space: nowrap; padding: 0 4px; }
@@ -1068,25 +1145,14 @@
   #touchKeys .tkbtns .tk { font-size: 15px; }
   #touchKeys #tkBreak { background: #B3261E; color: #fff; border: 0; font-weight: 700; box-shadow: none; }
   #touchKeys #tkClear { background: #263029; color: var(--text); border: 0; font-weight: 700; box-shadow: none; }
-  /* the Keys | Joystick switch: a segmented control over the panel */
+  /* the Keys · Arrows · Joystick switch: a segmented control over the panel */
   #touchKeys .tkmode { display: flex; gap: 2px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--ground); }
   #touchKeys .tkmode[hidden] { display: none; }
   #touchKeys .tkmode button { flex: 1; height: 100%; min-height: 42px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; }
   #touchKeys .tkmode button[aria-pressed="true"] { background: var(--line); color: var(--text); }
-  /* joystick mode: the key strip across the top, then the stick and FIRE side by side */
-  #touchKeys #touchStrip { display: flex; flex-wrap: wrap; gap: 4px; }
-  #touchKeys #touchStrip .tk { flex: 0 0 46px; height: 44px; font-size: 13px; }
-  #touchKeys #touchStrip .tk.space { flex: 1 1 60px; }
-  #touchKeys #touchStrip .tk .short { display: none; }
   /* ← (backspace): the arrow with a small DEL under it */
   #touchKeys .tk[data-key="←"] { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 1px; }
   #touchKeys .tk[data-key="←"] .del { font-size: 9px; font-weight: 700; letter-spacing: .04em; opacity: .7; }
-  #touchKeys #touchStick { position: relative; height: 168px; border-radius: var(--r-10); border: 2px dashed #2C322D; background: #131513; touch-action: none; overflow: hidden; }
-  #touchKeys #touchKnob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin-left: -28px; margin-top: -28px; border-radius: 50%;
-    background: #30352F; border: 2px solid #4A5148; pointer-events: none; }
-  #touchKeys #touchKnob.live { background: #3A403C; border-color: var(--phosphor); }
-  #touchKeys #touchFire { height: 168px; border: 0; border-radius: var(--r-10); background: #B3261E; color: #fff; font-size: 24px; font-weight: 800; box-shadow: 0 3px 0 #000; }
-  #touchKeys #touchFire.down { background: #7A1B14; transform: translateY(2px); box-shadow: 0 1px 0 #000; }
   /* the panel's Menu held sideways (js/ui/menu.js, the same rows as the upright Menu): 260 px wide, above its Menu
      button, at the window's right, over the screen's edge (it is outside the panel for that). Never past the top of the
      window: js/ui/touch-keys.js places it (its bottom 8 px above the control row) and fits its height to the window less that row less 16 px, stopping its
@@ -1130,26 +1196,25 @@
       background: var(--ground); pointer-events: none; }
     body.touch-keys #touchKeys > * { pointer-events: auto; }
     body.touch-keys #touchKeys > #touchFull, body.touch-keys #touchKeys > #touchPad { display: none; }
-    /* ABC from joystick mode: sideways the screen keeps the whole height, so there is no room under it for a
-       keyboard; the split keyboard's halves come back instead, down the two side columns where the stick and
-       FIRE were, clear of the screen between them. One tap on either half types its key and the stick returns. */
-    body.touch-keys #touchKeys.keysonce.joystick > #touchFull { display: none; }
-    body.touch-keys #touchKeys.keysonce.joystick > .tkhalf { display: flex; }
-    body.touch-keys #touchKeys.keysonce.joystick > #touchStick,
-    body.touch-keys #touchKeys.keysonce.joystick > #touchFire,
-    body.touch-keys #touchKeys.keysonce.joystick > #touchStrip { display: none; }
     /* the split keyboard's two halves down the page's sides, between the top and the buttons under the screen;
        joystick mode has no keyboard halves at all */
     body.touch-keys #touchKeys > .tkhalf { display: flex; flex-direction: column; gap: 5px; justify-content: flex-end; grid-row: 1 / span 3; align-self: stretch; }
     /* on the shortest windows (653x280) the keys' rows close up a little, so five of them still get 40 px each
        without running into the panel's top padding */
     @media (max-height: 300px) { body.touch-keys #touchKeys > .tkhalf { gap: 3px; } }
-    body.touch-stick #touchKeys > .tkhalf, body.touch-pad #touchKeys > .tkhalf { display: none; }
-    /* Pad sideways: the D-pad left of the screen, its keys right, as the stick and FIRE */
+    body.touch-pad #touchKeys > .tkhalf { display: none; }
+    /* Arrows and Joystick sideways: the D-pad (or the analogue zone) left of the screen, up to 198 px; the keys top
+       right and the round button (up to 150 px) under them; in Joystick the settings button under the D-pad. FIRE on
+       the left mirrors the two sides. ABC's one keypress brings the split keyboard's halves back in their places. */
     body.touch-pad #touchKeys > #touchPad { display: contents; }
-    body.touch-pad #touchKeys #touchPad .padarrows { grid-column: 1; grid-row: 1 / span 3; align-self: center; justify-self: center;
-      grid-template-columns: repeat(3, minmax(48px, 64px)); grid-auto-rows: minmax(48px, 64px); }
-    body.touch-pad #touchKeys #touchPad .padkeys { grid-column: 3; grid-row: 1 / span 3; align-self: center; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 48px; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad :is(.paddpad, #touchStick) { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-self: center;
+      width: min(198px, 100%, calc(100dvh - 140px)); height: auto; aspect-ratio: 1; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad .padkeys { grid-column: 3; grid-row: 1; align-self: start; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); grid-auto-rows: 44px; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad #touchFire { grid-column: 3; grid-row: 2 / span 2; align-self: center; justify-self: center;
+      width: min(150px, 100%, calc(100dvh - 160px)); height: auto; aspect-ratio: 1; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad .tkjoyopts { grid-column: 1; grid-row: 3; align-self: end; justify-self: center; width: auto; min-width: 0; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad.fireleft :is(.paddpad, #touchStick, .tkjoyopts) { grid-column: 3; }
+    body.touch-pad:not(.touch-thumb) #touchKeys #touchPad.fireleft :is(.padkeys, #touchFire) { grid-column: 1; }
     /* WYRMFIRE's pad sideways: left of the screen the stick, STRAFE ◀ ▶ under it; right of it FIRE and USE, then ENTER and
        ABC, then WEAPON 1 2 3; each group's caption above its keys */
     body.touch-thumb #touchKeys #touchPad .padthumb { grid-column: 1; grid-row: 1 / span 2; align-self: center; justify-self: center;
@@ -1166,13 +1231,14 @@
     body.touch-thumb #touchKeys #touchPad .padcap { flex: 1 0 100%; font-size: 10px; line-height: 12px; }
     body.touch-thumb #touchKeys #touchPad .padgroup .tk { min-height: 36px; height: 36px; }
     body.touch-pad #touchKeys.keysonce > .tkhalf { display: flex; }
+    body.touch-keys #touchKeys.keysonce.pad > #touchFull { display: none; }
     body.touch-pad #touchKeys.keysonce > #touchPad { display: none; }
     body.touch-keys #touchKeys > #touchLeft { grid-column: 1; }
     body.touch-keys #touchKeys > #touchRight { grid-column: 3; }
     /* the halves' rows share the height above the control row: 56 px each where there is room, never under 40 */
     body.touch-keys #touchKeys > .tkhalf .tkrow { flex: 0 1 56px; min-height: 40px; }
     body.touch-keys #touchKeys > .tkhalf .tk { height: auto; }
-    /* the control strip in one row under the screen, in this order: BREAK, CLEAR, Keys|Joystick, Menu
+    /* the control strip in one row under the screen, in this order: BREAK, CLEAR, Keys · Arrows · Joystick, Menu
        (hide keys is in Menu). The buttons box is unpacked so the four can order themselves. The row is centred
        under the screen and at least as wide as it, and wider where the labels need it: the halves stop above
        this row, so it may run under them, and no label is ever cut short. */
@@ -1183,7 +1249,7 @@
     body.touch-keys #touchKeys > .tkcenter #tkClear, body.touch-keys #touchKeys > .tkcenter #tkMenu { height: 44px; }
     body.touch-keys #touchKeys > .tkcenter > .tkbtns { display: contents; }
     body.touch-keys #touchKeys > .tkcenter > .tkmode { order: 3; flex: 2 0 auto; }
-    body.touch-keys #touchKeys > .tkcenter > .tkmode button { padding: 0 12px; }
+    body.touch-keys #touchKeys > .tkcenter > .tkmode button { padding: 0 8px; }
     body.touch-keys #touchKeys > .tkcenter #tkBreak { order: 1; flex: 1 0 auto; padding: 0 12px; }
     body.touch-keys #touchKeys > .tkcenter #tkClear { order: 2; flex: 1 0 auto; padding: 0 12px; }
     body.touch-keys #touchKeys > .tkcenter #tkMenu { order: 4; flex: 1 0 auto; padding: 0 12px; }
@@ -1191,20 +1257,11 @@
        Menu, 8 px clear of them (the row's 4 px gap and a margin); after that they are Menu's and the app bar's, as before */
     body.touch-keys #touchKeys > .tkcenter > #tkOpen:not([hidden]) { display: block; order: 0; flex: none; padding: 0 12px; margin-right: 4px; }
     body.touch-keys #touchKeys > .tkcenter > #tkRoms:not([hidden]) { display: block; order: 5; flex: none; padding: 0 12px; margin-left: 4px; }
-    /* joystick mode, sideways: the screen keeps the column the tube is given; the stick's zone is the left of it
-       and the strip and FIRE the right, each as wide as the other (the left half the stick, the right
-       half FIRE and the key strip); the control row is the keys mode's, under all three */
-    body.touch-stick #touchKeys, body.touch-pad #touchKeys { grid-template-columns: minmax(0, 1fr) minmax(0, min(360px, 44vw)) minmax(0, 1fr); }
-    body.touch-stick #touchKeys > #touchStick { grid-column: 1; grid-row: 1 / span 3; height: auto; align-self: stretch; }
-    body.touch-stick #touchKeys > #touchStrip { grid-column: 3; grid-row: 1; align-self: start; }
-    /* the strip's eight keys in two rows of four; SPACE, ENTER and BREAK show their short labels (SPC, ENT, BRK:
-       js/ui/touch-keys.js keeps the whole word as the button's name), so no label is cut short */
-    body.touch-stick #touchKeys > #touchStrip .tk { flex: 1 1 calc(25% - 3px); min-width: 0; font-size: 13px; }
-    body.touch-stick #touchKeys > #touchStrip .tk .long { display: none; }
-    body.touch-stick #touchKeys > #touchStrip .tk .short { display: inline; }
-    body.touch-stick #touchKeys > #touchFire { grid-column: 3; grid-row: 2 / span 2; height: auto; align-self: stretch; }
-    body.touch-stick .layout > main > .monitor, body.touch-pad .layout > main > .monitor { width: min(360px, 44vw); }
-    body.touch-stick .tube, body.touch-pad .tube { width: min(360px, 44vw); }
+    /* Arrows and Joystick sideways: the screen keeps the column the tube is given, the pad's two sides either side of it;
+       the control row is the keys mode's, under all three */
+    body.touch-pad #touchKeys { grid-template-columns: minmax(0, 1fr) minmax(0, min(360px, 44vw)) minmax(0, 1fr); }
+    body.touch-pad .layout > main > .monitor { width: min(360px, 44vw); }
+    body.touch-pad .tube { width: min(360px, 44vw); }
     /* Machine… (the panel's Menu): the machine picker lives in the app bar, which comes back over the panel while it is
        open (js/ui/touch-keys.js) */
     body.touch-keys.machine-pick .appbar { display: flex !important; position: fixed; z-index: 9; top: 0; left: 0; right: 0; background: var(--ground); }
@@ -1215,7 +1272,7 @@
      "← Emulator" leads back), the chat bar on one row, no bezel, and the picture without its border (page.cropBorder,
      fitActive: scaled, never reflowed). Without a key the key card comes first, and the machine keyboard stands
      aside while the phone's own keyboard types the key. ---- */
-  body.chat-phone .appbar, body.chat-phone #claudeSpec, body.chat-phone #claudeSame, body.chat-phone .plate { display: none !important; }
+  body.chat-phone .appbar, body.chat-phone .plate { display: none !important; }
   /* the screen's keyboard and sound hints are about a computer's keyboard and BASIC; on a phone's chat they would only
      cover the text */
   body.chat-phone #focusHint, body.chat-phone #keyHint, body.chat-phone #soundHint { display: none !important; }
@@ -1478,47 +1535,13 @@
     .mag .title { font-size: 17px; } }
 
 
-  /* ---- the cassette panel ---- */
-  #tapePanel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-18); padding: 16px;
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; align-items: center; }
-  #tapePanel[hidden] { display: none; }
-  #tapePanel .cassette { aspect-ratio: 1.6; border-radius: 18px; background: linear-gradient(180deg, #2B2B2B, #161616);
-    box-shadow: 0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.08); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-  #tapePanel .label { background: #EDE6C8; color: #222; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
-    font: 800 18px var(--font-ui); font-stretch: 75%; }
-  #tapePanel .label span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #tapeLength { font: 14px var(--font-mono); flex: none; }
-  #tapePanel .window { flex: 1; background: #0E0E0E; border-radius: 40px; display: flex; align-items: center; justify-content: space-around; padding: 0 6%; }
-  #tapePanel .gate { width: 30%; height: 26%; background: #1A1A1A; border-radius: 4px; border: 1px solid #333; }
-  .bigreel { --wound: 1; width: 26%; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(circle, #EEE 0 18%, #3B2A1C 19% calc(19% + 51% * var(--wound)), #1A1A1A calc(20% + 51% * var(--wound))); }
-  /* the one thing that moves while a tape plays: the window's turn, one animation for both reels (a registered
-     property they inherit), and only while the tape really moves (data-moving: js/ui/tape-panel.js), never at the end
-     of the tape or with the motor on and nothing under the head */
-  @property --reel-turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-  @keyframes reel-turn { to { --reel-turn: 360deg; } }
-  .bigreel i { width: 26%; aspect-ratio: 1; border-radius: 50%; border: 4px dashed #333; transform: rotate(var(--reel-turn)); }
-  #tapePanel[data-moving] .window { animation: reel-turn 1.2s linear infinite; }
-  @media (prefers-reduced-motion: reduce) { #tapePanel .window { animation: none !important; } }
-  #tapePanel .cassette { position: relative; }
-  #tapeEnd { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%) rotate(-6deg); padding: 6px 14px; border: 3px solid var(--orange);
-    border-radius: 6px; color: var(--orange); background: rgba(14, 14, 14, .88); font: 800 22px var(--font-ui); letter-spacing: .08em; white-space: nowrap; }
-  #tapeEnd[hidden] { display: none; }
-  #tapePanel .deckhead { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: -8px; }
-  #tapePanel .deckhead h2 { margin: 0; font-size: 16px; }
-  #tapePanel.folded .deckart, #tapePanel.folded #tapeWave, #tapePanel.folded .stripe-bar, #tapePanel.folded p { display: none; }
-  #tapePanel .deckinfo { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  #tapePanel .mono { font-family: var(--font-mono); }
-  .eyebrow-tape { font-size: 14px; color: var(--orange); letter-spacing: .06em; }
-  .eyebrow-tape.error { color: #FF6B5E; }
-  #tapeWave { width: 100%; height: 64px; border-radius: 10px; background: var(--panel-deep); }
+  /* ---- the cassette card's progress stripe, in the VDG colours ---- */
   .stripe-bar { height: 8px; border-radius: 4px; overflow: hidden; background: #1D2420; }
-  #tapeBar { height: 100%; width: 0; background: linear-gradient(90deg, #30D82B 0 12.5%, #F2EA4A 0 25%, #2A35E8 0 37.5%, #D8202A 0 50%, #EDE6C8 0 62.5%, #2BD8D8 0 75%, #D02BD8 0 87.5%, #F08A1F 0);
-    background-size: var(--stripe-w, 100%) 100%; }
-  #tapePanel .counter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
-  #tapePanel button.pill { border-radius: var(--pill); min-height: 44px; padding: 10px 18px; }
-  #tapePanel button[aria-pressed="true"] { background: var(--phosphor); border-color: var(--phosphor); color: var(--on-phosphor); font-weight: 700; }
-  #tapePanel p { margin: 0; font-size: 14px; line-height: 1.5; }
+  .stripe-bar[hidden] { display: none; }
+  /* --p is the progress, 0 to 1, the one value js/ui/tape-panel.js writes: the bar is that wide, and its stripe keeps its
+     full-width colours (the bar only uncovers more of it) */
+  #tapeBar { height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, #30D82B 0 12.5%, #F2EA4A 0 25%, #2A35E8 0 37.5%, #D8202A 0 50%, #EDE6C8 0 62.5%, #2BD8D8 0 75%, #D02BD8 0 87.5%, #F08A1F 0);
+    background-size: calc(100% / max(var(--p, 1), 0.001)) 100%; }
 
   /* ---- the tape HUD: on the screen's border under its text (or over it), in view wherever the screen is, while a
      tape plays and for a moment after; never over the picture's text area (js/ui/tape-panel.js places it) ---- */
@@ -1578,7 +1601,7 @@
     width: min(600px, calc(100vw - 24px - var(--safe-l) - var(--safe-r))); background: var(--panel);
     border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 30px 70px rgba(0,0,0,.7); overflow: hidden; }
   #cmdBox[hidden] { display: none; }
-  .appbar nav kbd, #askEmptyCmd kbd { font: 13px var(--font-mono); opacity: .8; background: none; border: 0; padding: 0; color: inherit; box-shadow: none; }
+  .appbar nav kbd { font: 13px var(--font-mono); opacity: .8; background: none; border: 0; padding: 0; color: inherit; box-shadow: none; }
   .cmdhead { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
   #cmdInput { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; font-size: 17px; padding: 4px 0; outline: none; box-shadow: none; }
   .cmdhead kbd { font: 13px var(--font-mono); color: var(--muted); }
@@ -1607,34 +1630,65 @@
   #askGrip { position: absolute; left: 0; top: 50%; width: 12px; height: 56px; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; cursor: col-resize; z-index: 2; }
   #askGrip span { width: 4px; height: 40px; border-radius: 2px; background: var(--line-strong); }
   #askHandle, .askpeek { display: none; }
-  .askhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #1D2420; }
+  .askhead { display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 14px; border-bottom: 1px solid #1D2420; }
   .askhead strong { font-size: 17px; white-space: nowrap; }
   .viewswitch button { white-space: nowrap; }
-  .askhead .viewswitch { margin-left: 6px; }
   .askhead .grow { flex: 1; }
   #ask button.icon { width: 36px; height: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent;
-    border: 1px solid var(--line); border-radius: 8px; color: var(--text-2); }
-  #ask #btnAskMore { display: none; }
-  #askSee { padding: 8px 14px; border-bottom: 1px solid #1D2420; font-size: 13px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  #askSee .chip { border: 1px solid var(--line); border-radius: var(--pill); padding: 2px 8px; color: var(--text-2); font: inherit; letter-spacing: normal; }
-  #askBody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    border: 0; border-radius: 8px; color: var(--text-2); }
+  #ask button.icon:hover, #ask button.icon[aria-expanded="true"] { background: var(--line); color: var(--text); }
+  @media (pointer: coarse) { #ask button.icon { width: 44px; height: 44px; min-height: 44px; } }
+  /* the settings fold under the gear: it pushes the conversation down */
+  #askSettings { flex: none; max-height: 60%; overflow-y: auto; padding: 12px 14px; border-bottom: 1px solid #1D2420; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+  #askSettings[hidden], #askAbout[hidden], #askFoot[hidden] { display: none; }
+  #askSettings p { margin: 0; font-size: 13px; line-height: 1.5; }
+  .setrow { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+  .setrow .grow { flex: 1; }
+  #askSwitchLabel { flex: 1; font-weight: 600; }
+  #askKeyLine > span:first-child { font-weight: 600; }
+  #askKeyState { font-size: 13px; }
+  #askShared { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; font-size: 14px; outline: none; }
+  #askShared:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+  .sharedtext p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+  .sharedtext p:last-child { margin-bottom: 0; }
+  #askSettings .sharedtext p + p { margin-top: 6px; }
+  button.switch { flex: none; width: 44px; height: 26px; min-height: 26px; padding: 0; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--ground); position: relative; cursor: pointer; }
+  button.switch > span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-3); transition: left .15s; }
+  button.switch[aria-checked="true"] { background: var(--phosphor); border-color: var(--phosphor); }
+  button.switch[aria-checked="true"] > span { left: 21px; background: var(--on-phosphor); }
+  @media (prefers-reduced-motion: reduce) { button.switch > span { transition: none; } }
+  #askAbout { flex: none; margin: 0; padding: 6px 14px; border-bottom: 1px solid #1D2420; font-size: 13px; }
+  #askBody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px; }
   #askEmpty { display: flex; flex-direction: column; gap: 10px; }
-  #askEmpty[hidden] { display: none; }
-  #askEmpty p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  #askEmpty[hidden], #askSees[hidden] { display: none; }
+  #askEmpty > p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+  #askSees { gap: 6px; }
   #askSuggest { display: flex; flex-direction: column; gap: 8px; }
   #askSuggest button, #askOpeners button { text-align: left; background: var(--ground); border: 1px solid var(--line); border-radius: var(--r-10); padding: 11px 13px; font-size: 15px; }
   #askSuggest button { min-height: 44px; }
   #askSuggest button[aria-pressed="true"] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
   #askChoose { display: flex; flex-wrap: wrap; gap: 8px; }
-  #askChoose[hidden], #askSuggestLabel[hidden] { display: none; }
+  #askChoose[hidden], #askSuggestLabel[hidden], #askSuggestBy[hidden] { display: none; }
   #askChoose button { min-height: 44px; padding: 0 14px; }
   #askOpeners[hidden], #askOpeners button[hidden] { display: none; }
   #askOpeners button { border-radius: var(--pill); padding: 9px 16px; display: inline-flex; align-items: center; }
-  #askMessages { display: flex; flex-direction: column; gap: 12px; }
-  #askMessages .msg { max-width: 92%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-  #askMessages .msg[data-role="user"] { align-self: flex-end; background: var(--line); }
-  #askMessages .msg[data-role="claude"] { align-self: flex-start; background: var(--panel); }
-  #askMessages .msg.note { font: 13px var(--font-mono); color: var(--text-3); background: none; border: 0; padding: 0; }
+  /* the conversation: yours a bubble on the right, Claude's a labelled, boxless reply; 18 px between turns */
+  #askMessages { display: flex; flex-direction: column; gap: 18px; }
+  #askMessages .msg { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+  #askMessages .msg[data-role="user"] { align-self: flex-end; max-width: 82%; background: var(--line); border-radius: 16px 16px 4px 16px; padding: 9px 13px; white-space: pre-wrap; }
+  #askMessages .msg[data-role="claude"] { align-self: stretch; background: none; }
+  #askMessages .msg.note { font: 13px var(--font-mono); color: var(--text-3); background: none; border: 0; padding: 0; white-space: pre-wrap; }
+  .who { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--phosphor); line-height: 18px; margin-bottom: 4px; }
+  .who svg { flex: none; }
+  .md { padding-left: 24px; font-size: 15px; line-height: 1.6; color: var(--text); min-width: 0; }
+  .md > * + *, .md li > * + * { margin-top: 10px; }
+  .md p { margin: 0; white-space: pre-wrap; }
+  .md .md-h { font-weight: 700; }
+  .md ol, .md ul { margin-block: 0; padding-left: 22px; }
+  .md li + li { margin-top: 4px; }
+  .md code { font: 13px/1.5 var(--font-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .md pre { margin: 0; font: 13px/1.5 var(--font-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; max-width: 100%; box-sizing: border-box; }
+  .md pre code { font: inherit; background: none; border: 0; padding: 0; }
   #askConsent[hidden], #askLoad[hidden], #claudeLoad[hidden], #askKeyMsg[hidden], #askKeyForm[hidden], #askComposer[hidden] { display: none; }
   .askcard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
   #askConsent, #askLoad { border-color: var(--phosphor); padding: 14px; }
@@ -1674,14 +1728,11 @@
   #askKeyForm.refused #askKeyInput, #claudeKeyCard.refused #claudeKeyInput, #claudeKeyCard.refused { border-color: #FF7A70; }
   #askKeyForm p { margin: 0; font-size: 13px; line-height: 1.5; }
   #askKeyForm p strong { color: var(--text-2); }
-  #askComposer { border-top: 1px solid #1D2420; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  #askComposer { flex: none; border-top: 1px solid #1D2420; padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
   #askComposer .bar { flex-wrap: nowrap; }
   #askInput { flex: 1; min-width: 0; background: var(--ground); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-10); padding: 11px 12px; font: inherit; font-size: 15px; }
-  .askfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
-  .askfoot label { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
-  #askKeyLine { font-size: 13px; }
-  #askSendNote { margin: 6px 0 0; font-size: 12px; }
-  #askSendsLine { margin: 0 0 6px; font-size: 12px; line-height: 1.35; }
+  #askFoot { margin: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #askFoot .link, #askKeyLine .link { font-size: 13px; }
   #askRail { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; position: sticky; top: 12px; }
   #askRail button { width: 52px; height: 52px; min-height: 52px; padding: 0; background: transparent; border: 1px solid var(--line); border-radius: var(--r-10); color: var(--text-2); font-size: 11px; }
   #askRail button[aria-pressed="true"] { border-color: var(--phosphor); color: var(--text); }
@@ -1763,6 +1814,9 @@
   #claudeKeyCard { display: flex; flex-direction: column; gap: 8px; }
   #claudeKeyCard label { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
   #claudeSession.asking { border-color: var(--phosphor); }
+  #claudeSession .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+  #claudeToolsHelp, #claudeSent { margin: 0; font-size: 13px; line-height: 1.5; }
+  #claudeConsentText[hidden], #claudeShared[hidden], #claudeKeySaved[hidden] { display: none; }
   #claude #claudeSession h2 { font-size: 17px; font-stretch: 100%; }
   #claudeRestore { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin-top: 10px; }
   #claudeRestore .actions, #claudeRestore .restoreline { margin: 0; }
@@ -1783,7 +1837,7 @@
     body.ask-open .layout > .drawer { display: flex; }
   }
   @media (max-width: 700px) {
-    #btnAsk kbd, #navCmdKbd, #askEmptyCmd { display: none; }
+    #btnAsk kbd, #navCmdKbd { display: none; }
     #btnAsk { order: 1; padding: 0 12px; min-height: 44px; }
     #btnAsk svg, #btnAskPop svg { display: none; }
     /* the bottom sheet: peek, half and full heights */
@@ -1795,26 +1849,20 @@
        it) instead of the form spilling over the intro */
     #ask:has(#askKeyForm:not([hidden])) { overflow-y: auto; }
     #ask:has(#askKeyForm:not([hidden])) #askBody { flex: none; overflow: visible; }
-    #askGrip, .askhead .viewswitch button#btnAskSide, #ask #btnAskMin { display: none; }
-    .askhead .viewswitch { border: 0; padding: 0; margin: 0; }
-    #btnAskFull { border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
-    #ask #btnAskMore { display: inline-flex; }
+    #askGrip, #ask #btnAskMin { display: none; }
     #askHandle { display: flex; justify-content: center; padding: 6px; min-height: 0; background: none; border: 0; width: 100%; }
     #askHandle span { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
-    .askhead { padding: 0 12px 8px; border: 0; }
-    #askSee, .askfoot label { display: none; }
-    #ask.more .askfoot label { display: flex; }
+    .askhead { padding: 0 8px 4px 12px; border: 0; }
     #askBody { padding: 0 12px 8px; gap: 8px; }
     #askComposer { padding: 8px 12px; }
     #askInput, #btnAskSend { height: 44px; }
-    #ask[data-height="peek"] .askhead, #ask[data-height="peek"] #askSee, #ask[data-height="peek"] #askBody, #ask[data-height="peek"] #askStatus, #ask[data-height="peek"] #askComposer, #ask[data-height="peek"] #askKeyForm { display: none; }
+    #ask[data-height="peek"] .askhead, #ask[data-height="peek"] #askSettings, #ask[data-height="peek"] #askAbout, #ask[data-height="peek"] #askBody, #ask[data-height="peek"] #askStatus, #ask[data-height="peek"] #askComposer, #ask[data-height="peek"] #askKeyForm { display: none; }
     #ask[data-height="peek"] .askpeek { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
     .askpeek span { flex: 1; font-size: 14px; color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .askpeek button { min-height: 40px; background: var(--warn-panel); border: 1px solid var(--orange); border-radius: var(--pill); padding: 0 12px; font-size: 14px; }
     body.ask-open .layout > .drawer { display: none; }
     body.ask-open .layout { padding-bottom: 50vh; }
     #askActing { width: auto; justify-content: space-between; }
-    #claudeSame { display: none; }
   }
   /* held SIDEWAYS (a phone or any short landscape window), the Ask panel is a right-side sheet, not the upright
      bottom sheet -- the keys' Menu's "Ask Claude…" opens it down the right, and so does the header's button there. It
@@ -1826,6 +1874,8 @@
       width: min(420px, calc(100vw - 24px)); height: auto; max-height: none; border-radius: var(--r-14); border: 1px solid var(--line-strong); }
     #ask[data-height] { top: calc(8px + var(--safe-t)); height: auto; }
     #askHandle { display: none; }
+    /* (a low window: the header gives its padding to the conversation) */
+    .askhead { padding-block: 2px; }
     body.ask-open .layout { padding-bottom: 20px; }
     /* no key yet: the key form is taller than this window, so the whole panel scrolls and the example questions above
        it stay reachable */
@@ -1895,7 +1945,7 @@
      Capture & share and the links go behind Menu, as on a phone held upright */
   @media (orientation: landscape) and (max-height: 500px) {
     .appbar { padding: 8px 16px; }
-    #status, .appbar nav, #btnShare, #askKbd, #navCmdKbd, #askEmptyCmd { display: none; }
+    #status, .appbar nav, #btnShare, #askKbd, #navCmdKbd { display: none; }
     #btnMenu { display: inline-flex; }
     .appbar nav { order: 2; }
     /* (its Menu is the phone's: Share…, Settings… and the snapshots are rows there, as upright, also 701 px and wider; the
@@ -1966,8 +2016,9 @@
        screen; well over WCAG 2.5.8's 24 px minimum target. The pad's keys are 48 and more, the strip's controls 44.) */
     body.touch-keys:not(.chat-phone) #touchKeys .tk { height: 40px; min-height: 40px; }
     body.touch-keys:not(.chat-phone) #touchKeys #touchPad .tk { height: auto; min-height: 48px; }
+    body.touch-keys:not(.chat-phone) #touchKeys #touchPad:not(.thumb) .padkeys .tk { min-height: 44px; }
     body.touch-keys:not(.chat-phone) #touchKeys > #touchFull { gap: 4px; }
-    /* the strip above the keys: [Keys|Pad|Stick] [BREAK] [CLEAR], 44 px high; the switch at its own width (short
+    /* the strip above the keys: [Keys · Arrows · Joystick] [BREAK] [CLEAR], 44 px high; the switch at its own width (short
        labels, each segment 44 px or more), BREAK and CLEAR sharing the rest (Hide keys is in the Power sheet) */
     body.touch-keys:not(.chat-phone) #touchKeys > .tkcenter { display: flex; grid-column: 1 / -1; grid-row: 1; gap: 4px; min-width: 0; }
     body.touch-keys:not(.chat-phone) #touchKeys > .tkcenter > .tkbtns { display: contents; }
@@ -1977,12 +2028,6 @@
     body.touch-keys:not(.chat-phone) #touchKeys .tkbtns #tkMenu { flex: none; width: 44px; font-size: 20px; padding: 0; }
     /* a drag on the panel is the keys' own (js/ui/touch-keys.js cancels a key the finger moves off before it commits) */
     body.touch-keys:not(.chat-phone) #touchKeys { touch-action: none; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStick, body.touch-keys:not(.chat-phone) #touchKeys #touchFire { height: 150px; }
-    /* joystick mode's strip on one row, with the short labels (SPC, ENT, BRK; each name holds both) */
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip { flex-wrap: nowrap; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip .tk { flex: 1 1 0; min-width: 0; font-size: 13px; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip .tk .long { display: none; }
-    body.touch-keys:not(.chat-phone) #touchKeys #touchStrip .tk .short { display: inline; }
   }
   /* Show keys (⌨): after Hide keys, a 44 px button at the bottom right, clear of a phone's home indicator, always on
      screen (toasts keep clear of it: js/ui/feedback.js) */
@@ -2016,6 +2061,18 @@
     border-radius: var(--r-14, 14px); color: var(--text); background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
   #bugReport:not([open]) { display: none; }
   #bugReport::backdrop { background: rgba(0, 0, 0, .55); }
+  #fileShare { box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 16px 20px 20px; border: 1px solid var(--line-strong);
+    border-radius: var(--r-14, 14px); color: var(--text); background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+  #fileShare:not([open]) { display: none; }
+  #fileShare::backdrop { background: rgba(0, 0, 0, .55); }
+  #fileShare .filehead { display: flex; align-items: center; gap: 8px; }
+  #fileShare h2 { flex: 1; margin: 0; font-size: 20px; }
+  #fileShare p { margin: 0; }
+  #fileShareRights { color: var(--text); font-weight: 600; }   /* the rights line: full contrast, never muted */
+  #fileShareTooBig { color: var(--orange); }
+  #fileShareTooBig[hidden] { display: none; }
+  #fileShare .check { display: flex; gap: 8px; align-items: center; }
+  #fileShare .check[hidden] { display: none; }
   #bugReport h2 { margin: 0; font-size: 20px; }
   #bugReport p { margin: 0; }
   #bugText { margin: 0; overflow: auto; min-height: 120px; background: var(--panel-deep); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
@@ -2029,10 +2086,10 @@
   .sheetbody > .slot { margin: 0; padding: 0; border: 0; background: none; }
   /* (the sheet's own heading, or the ports sheet's tab, says it; and the sheet is the way to show or hide the deck) */
   :is(#sheetCart, #sheetPorts) #cartSlot > .inner > .title { display: none; }
-  :is(#sheetTape, #sheetPorts) #tapePanel .deckhead { display: none; }
-  :is(#sheetTape, #sheetPorts) #tapePanel { margin: 0; }
-  /* the sheet has the big cassette: the slot's small deck picture would repeat it (the line below it inserts a tape) */
-  :is(#sheetTape, #sheetPorts) .slot.tape > .deck { display: none; }
+  /* the sheet's heading says "Cassette": the card's own title would repeat it, and its picture takes room a phone has not */
+  :is(#sheetTape, #sheetPorts) #tapeCard > .deck, :is(#sheetTape, #sheetPorts) #tapeTitle { display: none; }
+  /* the sheet's main button: 48 px, the width of the sheet */
+  :is(#sheetTape, #sheetPorts) #btnTape { min-height: 48px; align-self: stretch; }
   #sheetPower .sheetbody { flex-direction: row; flex-wrap: wrap; }
   /* Settings: from the screen's foot to the window's (js/ui/phone-sheets.js sets --sheet-h, at least half the window),
      so the screen shows what a Display setting does; Expand takes the whole height */
@@ -2145,8 +2202,6 @@ npx serve -l 8000 .</pre>
   <h1 id="claudeBarHeading">CHAT WITH CLAUDE</h1>
   <span id="claudeStatus" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="claudeStatusText">Thinking…</span><button id="btnClaudeResume" hidden>Resume</button><button id="btnClaudeStop">Stop</button></span>
   <div class="viewswitch" role="group" aria-label="View"><button id="btnFullSide" aria-pressed="false">Side panel</button><button id="btnFullFull" aria-pressed="true">Full screen</button></div>
-  <span class="muted" id="claudeSame">Same conversation in both views</span>
-  <span id="claudeSpec"></span>
 </div>
 
 <!-- Share: a view of /play/ at #share. Each view (Share, the Debugger, Add ROMs, the Library) is the page's main landmark
@@ -2211,16 +2266,19 @@ npx serve -l 8000 .</pre>
   <details class="disc" id="shareMore">
     <summary><h2 id="moreHeading">More ways to share</h2></summary>
     <div class="col" hidden>
+      <!-- "Share your program file" (js/ui/share.js, js/file-share.js): only when the machine's last load was the person's
+           own tape, disk, binary or cartridge image, still in its drive or port or known; it opens #fileShare -->
+      <button id="btnShareFile" type="button" hidden>Share your program file…</button>
       <div class="linkset" id="longSet">
         <h3 class="sub" id="longHeading">Long link (works offline; nothing is uploaded)</h3>
         <p class="small" id="longNote">Holds the whole moment in the address; nothing is uploaded.</p>
         <div class="linkrow"><label for="shareLink" class="sr-only">Long link</label><input id="shareLink" readonly><button id="btnShareCopyLong">Copy</button></div>
         <label class="switch"><input type="checkbox" id="shareAlwaysLong"> Always use long links (nothing leaves this device)</label>
       </div>
-      <!-- program mode only: the program's text for a forum post (a ``` or [code] block, then the link) and as a .bas file -->
+      <!-- program mode only: the program's text with its link (plain, a [code] block or a ``` block, then the link) and as a .bas file -->
       <div class="linkset" id="programMore" hidden>
-        <div class="bar"><button id="btnProgramForum">Copy as text for a forum</button>
-          <span class="seg" role="radiogroup" aria-label="Forum text style"><label><input type="radio" name="forumStyle" value="md" checked> ```</label><label><input type="radio" name="forumStyle" value="bb"> [code]</label></span></div>
+        <div class="bar"><button id="btnProgramForum">Copy as text</button>
+          <span class="seg" role="radiogroup" aria-label="Text format"><label><input type="radio" name="programTextFormat" value="plain" checked> Plain text</label><label><input type="radio" name="programTextFormat" value="bbcode"> BBCode</label><label><input type="radio" name="programTextFormat" value="markdown"> Markdown</label></span></div>
         <div class="bar"><button id="btnProgramBas">Download .bas</button><button id="btnProgramCas">Download .CAS</button><button id="btnProgramWav">Download .WAV</button></div>
         <!-- the program as a tape (Session.programTape): its name on the tape, and what the files are for -->
         <div class="linkrow tapename"><label for="programTapeName">Name on tape</label><input id="programTapeName" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
@@ -2230,20 +2288,22 @@ npx serve -l 8000 .</pre>
         <!-- the buttons are direct children: js/ui/share.js's place() moves btnShareShot/btnShareClip to sit beside
              Copy, using btnShareDownload as the insert point, so all three must share one parent. The reasons are
              siblings, not wrappers, for the same reason. -->
-        <button id="btnShareGif" title="Save 6-second GIF">Save GIF</button><span class="why muted small" id="shareGifWhy" hidden></span>
+        <button id="btnShareGif" title="Save 6-second GIF">Save GIF</button><span class="why muted small" id="shareGifWhy" hidden></span><span class="muted small" id="shareGifNote" hidden>The GIF stays 6 s: a 30 s GIF is too big to post.</span>
         <button id="btnShareShot">Save picture</button><span class="why muted small" id="shareShotWhy" hidden></span>
-        <button id="btnShareClip">Save clip</button><span class="why muted small" id="shareClipWhy" hidden></span>
+        <button id="btnShareClip">Save clip</button><span class="seg" role="radiogroup" aria-label="Clip length" id="clipLength"><label><input type="radio" name="clipLength" value="6" checked> 6 s</label><label><input type="radio" name="clipLength" value="30"> 30 s</label></span><span class="why muted small" id="shareClipWhy" hidden></span>
         <button id="btnShareDownload">Download snapshot</button><span class="why muted small" id="shareDownloadWhy" hidden></span>
       </div>
     </div>
   </details>
   <details class="disc" id="shareForum">
-    <summary><h2 id="forumHeading">Copy as text for a forum</h2></summary>
+    <summary><h2 id="forumHeading">Copy as text</h2></summary>
     <div class="col" hidden>
-      <p>The link with one line saying what it opens, for a forum post or a README: the short link once Copy link has made one, otherwise the long link (or the program's page). Copying it here sends nothing anywhere.</p>
+      <p>The link with one line saying what it opens. Plain text for Facebook, WhatsApp and email; BBCode for forums; Markdown for GitHub and Discord. It's the short link once Copy link has made one, otherwise the long link (or the program's page). Copying it here sends nothing anywhere.</p>
       <p class="muted" id="forumGifHint">Attach the GIF from Save GIF to show it in your post.</p>
-      <div class="snippet"><h3 class="eyebrow">BBCode</h3><pre id="forumBbcode"></pre><div class="bar"><button id="btnForumBbcodeCopy">Copy</button></div></div>
-      <div class="snippet"><h3 class="eyebrow">Markdown</h3><pre id="forumMarkdown"></pre><div class="bar"><button id="btnForumMarkdownCopy">Copy</button></div></div>
+      <!-- the format (js/ui/share.js): Plain text by default, the choice remembered in this browser (program mode's own
+           control below shares it) -->
+      <span class="seg" role="radiogroup" aria-label="Text format"><label><input type="radio" name="textFormat" value="plain" checked> Plain text</label><label><input type="radio" name="textFormat" value="bbcode"> BBCode</label><label><input type="radio" name="textFormat" value="markdown"> Markdown</label></span>
+      <div class="snippet"><pre id="forumText"></pre><div class="bar"><button id="btnForumCopy">Copy</button></div></div>
     </div>
   </details>
   <details class="disc" id="shareEmbed">
@@ -2288,7 +2348,7 @@ npx serve -l 8000 .</pre>
           <div id="tapeHud" role="group" aria-label="Tape" hidden data-state="ready"><span class="hudplay" aria-hidden="true"></span>
             <span id="hudName"></span><span id="hudState"></span><span class="hudbar" aria-hidden="true"><i id="hudBar"></i></span>
             <button id="btnHudSound" type="button" aria-pressed="true" aria-label="Tape sound" title="Tape sound: hear the tape as it plays"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/><path class="on" d="M11 5.5c1.2 1.4 1.2 3.6 0 5M12.8 3.8c2.1 2.4 2.1 6 0 8.4" stroke="currentColor" stroke-width="1.4" fill="none"/><path class="off" d="M11 6l4 4M15 6l-4 4" stroke="currentColor" stroke-width="1.4"/></svg></button>
-            <button id="btnHudDeck" type="button" aria-controls="tapePanel">Deck</button></div>
+            <button id="btnHudDeck" type="button" aria-controls="tapeCard">Deck</button></div>
           <div id="fsClaude" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="fsClaudeText"></span><button id="btnFsResume" hidden>Resume</button><button id="btnFsStop">Stop</button></div>
           <!-- an embed whose snippet asks for it (askclaude=1): the "Ask Claude ↗" chip, js/ui/ask-popout.js -->
           <a id="embedAsk">Ask Claude ↗</a></div>
@@ -2310,6 +2370,10 @@ npx serve -l 8000 .</pre>
             <div class="bar"><button id="btnArrivalRoms" type="button" class="primary">Add ROMs</button><button id="btnArrivalCopy" type="button">Copy the listing</button></div></div>
           <div class="bar" id="arrivalSource" hidden><button id="btnSourceRun" type="button" class="primary">Run</button><button id="btnSourceShow" type="button">Show source</button></div>
           <div class="bar" id="arrivalPostcard" hidden><button id="btnPostcardReplay" type="button" class="primary">Replay</button><button id="btnPostcardSkip" type="button">Skip to the end</button></div>
+          <!-- a program file (js/file-share.js): Add ROMs… while it waits for them; Start from the beginning; the files for a real machine -->
+          <div class="bar" id="arrivalFileRoms" hidden><button id="btnFileRoms" type="button" class="primary">Add ROMs…</button></div>
+          <div class="bar" id="arrivalFile" hidden><button id="btnFileStart" type="button">Start from the beginning</button></div>
+          <div class="bar" id="arrivalFileReal" hidden><span id="arrivalFileRealText"></span></div>
           <div class="bar" id="arrivalMoment"><button id="btnArrivalStart" type="button">Start from the beginning</button><button id="btnArrivalBack" type="button" class="primary">Send it back</button></div>
           <a id="arrivalReport" target="_blank" rel="noopener noreferrer" hidden>Report this link</a></div>
       </div>
@@ -2363,19 +2427,30 @@ npx serve -l 8000 .</pre>
       <div id="touchPad" aria-label="Pad"></div>
       <div class="tkhalf" id="touchLeft"></div>
       <div class="tkhalf" id="touchRight"></div>
-      <div id="touchStrip" aria-label="Joystick keys"></div>
-      <div id="touchStick" role="group" aria-label="Joystick"><span id="touchKnob" aria-hidden="true"></span></div>
-      <button id="touchFire" type="button" aria-label="Fire">FIRE</button>
+      <!-- (the analogue stick's zone, FIRE and the joystick's settings: js/ui/touch-keys.js moves them into #touchPad) -->
+      <div id="touchStick" role="group" aria-label="Joystick"><span class="stickidle">Drag from anywhere here</span><span id="touchBase" aria-hidden="true"></span><span id="touchKnob" aria-hidden="true"></span></div>
+      <button id="touchFire" type="button" aria-label="FIRE (joystick button)">FIRE</button>
       <div class="tkcenter">
-        <div class="tkmode" id="tkModeSwitch" role="group" aria-label="Panel mode" hidden>
+        <div class="tkmode" id="tkModeSwitch" role="group" aria-label="Controls" hidden>
           <button type="button" data-touchmode="keys" aria-pressed="true">Keys</button>
-          <button type="button" data-touchmode="pad" aria-pressed="false">Pad</button>
-          <button type="button" data-touchmode="joystick" aria-pressed="false">Stick</button></div>
+          <button type="button" data-touchmode="pad" aria-pressed="false">Arrows</button>
+          <button type="button" data-touchmode="joystick" aria-pressed="false">Joystick</button></div>
         <div class="tkbtns"><button id="tkBreak"></button><button id="tkClear"></button><button id="tkMenu" type="button" aria-expanded="false" aria-controls="tkMenuSheet">Menu</button></div>
         <button id="tkOpen" type="button" hidden>Open…</button><button id="tkRoms" type="button" hidden>Add ROMs…</button></div>
     </div>
     <!-- the panel's Menu held sideways (js/ui/touch-keys.js): outside the panel, so it stands over the screen too -->
     <div id="tkMenuSheet" role="group" aria-label="Keys menu" hidden></div>
+    <!-- the on-screen joystick's settings, opened by "Right joystick · D-pad ▾" under the pad (js/ui/touch-keys.js) -->
+    <div id="tkJoySheet" role="group" aria-label="On-screen joystick" hidden>
+      <fieldset><legend>Port</legend>
+        <label><input type="radio" name="tkJoyPort" value="0"> Right joystick (most games)</label>
+        <label><input type="radio" name="tkJoyPort" value="1"> Left joystick</label></fieldset>
+      <fieldset><legend>Shape</legend>
+        <label><input type="radio" name="tkJoyShape" value="dpad"> D-pad (full push in 8 directions)</label>
+        <label><input type="radio" name="tkJoyShape" value="analogue"> Analogue stick (drag as far as you push)</label></fieldset>
+      <label><input type="checkbox" id="tkJoyFireLeft"> FIRE on the left</label>
+      <button type="button" id="tkJoyDone">Done</button>
+    </div>
     <!-- a phone (the on-screen panel on, upright): the machine's ports and power as one row of chips under the panel,
          each opening its sheet (js/ui/phone-sheets.js); the order is fixed -->
     <div id="chipRow" role="group" aria-label="Tape, disks, cartridge and power" hidden>
@@ -2409,14 +2484,31 @@ npx serve -l 8000 .</pre>
     <!-- the machine's ports under the screen, a complementary landmark of the emulator: their labels are controls' text,
          not the main content a reading mode should show (it leaves an aside out) -->
     <aside class="slots" aria-label="Tape, disks and cartridges">
-      <div class="slot tape">
-        <button class="deck" id="btnTape" aria-label="Cassette deck: insert a tape"><span class="reel"></span><span class="reel"></span></button>
+      <!-- the cassette card (js/ui/tape-panel.js and drawer.js): one card for the deck, empty or with a tape in -->
+      <div class="slot tape" id="tapeCard" role="group" aria-labelledby="tapeTitle">
+        <div class="deck" id="tapeDeckArt" aria-hidden="true"><span class="reel"></span><span class="reel"></span></div>
         <div class="inner">
-          <div class="title">Cassette · <span id="tapeState">click the deck to insert</span></div>
-          <div class="name" id="tapeName"><button type="button" id="btnTapeName" class="link">No tape · Insert tape…</button></div>
-          <div class="bar"><button id="btnRewind">Rewind</button><button id="btnEjectTape">Eject</button>
-            <button id="btnRecord" class="rec" aria-pressed="false" title="Record what the machine writes to tape (CSAVE, CSAVEM) as a .CAS file">Record</button>
-            <button id="btnTapeWav" title="Save the tape in the deck, or the last recording, as a WAV file">Save .WAV</button></div>
+          <h2 class="title" id="tapeTitle">Cassette</h2>
+          <div class="name" id="tapeName" hidden></div>
+          <div class="tapefile" id="tapeFile" hidden></div>
+          <div class="tapestate" id="tapeState">Empty</div>
+          <div class="stripe-bar" id="tapeBarBox" aria-hidden="true" hidden><div id="tapeBar"></div></div>
+          <div class="tapeerror" id="tapeErrorRow" role="alert" hidden><span id="tapeErrorText"></span>
+            <button id="btnTapeRetry" class="warn">Rewind and try again</button></div>
+          <div class="tapeempty" id="tapeEmpty">
+            <button id="btnTape" class="primary" aria-label="Load a tape">Load a tape…</button>
+            <p class="muted" id="tapeLoadHelp">Loads and starts the first program on it, as Open… does.</p>
+            <button id="btnTapeInsert">Insert only (I'll type CLOAD)…</button>
+          </div>
+          <div class="bar"><button id="btnTapeLoad" hidden>Load</button><button id="btnRewind" hidden>Rewind</button><button id="btnEjectTape" hidden>Eject</button>
+            <button id="btnRecord" class="rec" aria-pressed="false" title="Record what the machine writes to tape as a .CAS">Record</button>
+            <button id="btnTapeWav" title="Save the tape in the deck, or the last recording, as a WAV file" hidden>Save .WAV</button></div>
+          <details id="deckDetails"><summary>Deck details</summary>
+            <div class="mono counter"><span id="tapeCounter"></span><span id="tapeSpeed"></span></div>
+            <label><input type="checkbox" id="chkDeckFastTape" checked> Fast tape loading</label>
+            <label><input type="checkbox" id="chkDeckTapeSound" checked> Tape sound</label>
+            <p class="muted">While BASIC loads, it shows S as it searches and F when it finds the file. A read error marks the block and offers Rewind and try again.</p>
+          </details>
         </div>
       </div>
       <div class="slot" id="driveSlot" hidden>
@@ -2470,29 +2562,6 @@ npx serve -l 8000 .</pre>
     </aside>
     <!-- the tape HUD's announcements (js/ui/tape-panel.js): off the screen, so nothing lies over its picture -->
     <span id="hudSay" class="sr-only" role="status" aria-live="polite"></span>
-    <!-- the cassette panel: while a tape is in the deck or it records -->
-    <section id="tapePanel" aria-label="Cassette deck" hidden>
-      <div class="deckhead"><h2>Cassette deck</h2><button id="btnDeckFold" class="pill" aria-expanded="true">Hide the deck</button></div>
-      <div class="deckart">
-        <div class="cassette">
-          <div id="tapeEnd" hidden>END OF TAPE</div>
-          <div class="label"><span id="tapeLabel"></span><span id="tapeLength"></span></div>
-          <div class="window" aria-hidden="true"><span class="bigreel" id="reelL"><i></i></span><span class="gate"></span><span class="bigreel" id="reelR"><i></i></span></div>
-        </div>
-      </div>
-      <div class="deckinfo">
-        <div class="mono eyebrow-tape" id="tapeEyebrow" role="status"></div>
-        <canvas id="tapeWave" aria-hidden="true"></canvas>
-        <div class="stripe-bar" aria-hidden="true"><div id="tapeBar"></div></div>
-        <div class="mono counter"><span id="tapeCounter"></span><span id="tapeSpeed"></span></div>
-        <div class="bar"><button id="btnRealSpeed" class="pill" aria-pressed="false">Real speed: off</button>
-          <button id="btnSkipTape" class="pill">Skip the tape (load instantly)</button>
-          <button id="btnTapeRetry" class="pill warn" hidden>Rewind and try again</button></div>
-        <p class="muted"><span id="tapeBasicNote">The screen shows BASIC's own S and F in its top-left corner while it searches and finds, and the line on
-          the screen's border says where the tape is.</span> Tape sound (its switch there, or the Media tab) plays the tape as a recorder's
-          speaker would. Turn on real speed to load at the original pace. A read error marks the block and offers a rewind, as it once taught us to adjust the volume.</p>
-      </div>
-    </section>
     <div class="hint">Or drop any file on the screen. <kbd>Esc</kbd> is BREAK, <kbd>Home</kbd> is CLEAR, <kbd>Backspace</kbd> is ←.</div>
   </main>
 
@@ -2502,23 +2571,30 @@ npx serve -l 8000 .</pre>
     <button id="askHandle" aria-label="Change the height of Ask Claude"><span></span></button>
     <div class="askhead">
       <strong>Ask Claude</strong>
-      <div class="viewswitch" role="group" aria-label="View"><button id="btnAskSide" aria-pressed="true">Side panel</button><button id="btnAskFull" aria-pressed="false">Full screen</button></div>
       <span class="grow"></span>
-      <button id="btnAskMore" class="icon" aria-label="More: the emulator switch" aria-expanded="false">⋯</button>
+      <button id="btnAskGear" class="icon" aria-label="Chat settings" aria-expanded="false" aria-controls="askSettings"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path stroke-linejoin="round" d="M6.8 1.5h2.4l.4 1.8 1.3.6 1.6-1 1.7 1.7-1 1.6.6 1.3 1.8.4v2.4l-1.8.4-.6 1.3 1 1.6-1.7 1.7-1.6-1-1.3.6-.4 1.8H6.8l-.4-1.8-1.3-.6-1.6 1-1.7-1.7 1-1.6-.6-1.3-1.8-.4V6.8l1.8-.4.6-1.3-1-1.6 1.7-1.7 1.6 1 1.3-.6z"/></svg></button>
+      <button id="btnAskFull" class="icon" aria-label="Full screen"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 5.5V2h3.5M12 5.5V2H8.5M2 8.5V12h3.5M12 8.5V12H8.5"/></svg></button>
       <button id="btnAskMin" class="icon" aria-label="Minimise"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10h8"/></svg></button>
       <button id="btnAskClose" class="icon" aria-label="Close"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3.5 3.5 7 7m0-7-7 7"/></svg></button>
     </div>
     <div class="askpeek"><strong>Ask Claude</strong><span id="askPeekText">Ask about this machine</span><button id="btnAskPeekStop" hidden>Stop</button><button id="btnAskPeekOpen">Open</button></div>
-    <div id="askSee"></div>
+    <!-- the settings fold (the gear): pushes the conversation down -->
+    <div id="askSettings" hidden>
+      <div class="setrow"><span id="askSwitchLabel">Let Claude use the emulator</span><button id="swAskMachine" class="switch" role="switch" aria-checked="false" aria-labelledby="askSwitchLabel" aria-describedby="askSwitchHelp"><span aria-hidden="true"></span></button></div>
+      <p class="muted" id="askSwitchHelp">Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK, after a restore point. Stop works at any time.</p>
+      <div class="setrow" id="askKeyLine"><span>API key</span><span class="muted" id="askKeyState">Saved in this browser.</span><span class="grow"></span><button class="link" id="btnAskKeyChange">Change</button><button class="link" id="btnAskKeyForget">Forget</button></div>
+      <section id="askShared" tabindex="-1" aria-labelledby="askSharedHead"><strong id="askSharedHead">What's shared</strong><div class="sharedtext"></div></section>
+    </div>
+    <p id="askAbout" class="muted" hidden></p>
     <div id="askBody">
       <div id="askEmpty">
-        <p id="askEmptyText">Claude reads only this emulated <span id="askEmptyModel"></span> (its screen text and memory), never your computer. It types or changes things only if you allow it.</p>
-        <div class="muted" id="askSuggestLabel" hidden>You could ask, once Claude is connected:</div>
+        <section id="askSees" class="askcard" aria-labelledby="askSeesHead"><strong id="askSeesHead">What Claude sees</strong><div class="sharedtext"></div></section>
+        <p id="askEmptyLead">Ask anything about this <span id="askEmptyModel"></span>: an error, a program, a POKE.</p>
+        <div class="muted" id="askSuggestLabel">You could ask:</div>
         <div class="muted" id="askSuggestBy" hidden>Suggested by Claude</div>
         <div id="askSuggest" role="group" aria-label="Example questions"></div>
         <div id="askChoose" hidden><button id="btnAskHaveKey">I have an API key</button><button id="btnAskUseClaude">I use Claude →</button></div>
         <p id="askSuggestNote" class="sr-only" aria-live="polite"></p>
-        <p id="askEmptyCmd" class="muted"><kbd id="askEmptyKbd">Ctrl K</kbd>: find a command or ask</p>
       </div>
       <div id="askMessages" aria-live="polite"></div>
       <div id="askConsent" class="askcard" hidden>
@@ -2526,7 +2602,7 @@ npx serve -l 8000 .</pre>
         <p id="askConsentText"></p>
         <p id="askConsentPaused" class="paused" hidden></p>
         <div class="bar"><button id="btnAskAllow" class="primary">Allow</button><button id="btnAskTell">Just tell me the fix</button></div>
-        <div class="muted">You can change this any time with the switch below.</div>
+        <div class="muted">You can change this any time in Chat settings (the gear).</div>
       </div>
       <div id="askLoad" class="askcard" hidden>
         <strong>Load this BASIC program?</strong>
@@ -2546,11 +2622,8 @@ npx serve -l 8000 .</pre>
       <p class="muted"><strong>Your key stays yours.</strong> Stored only in this browser. The emulated machine never sees it, and it's left out of snapshots, share links and exported settings.</p>
     </div>
     <div id="askComposer" hidden>
-      <p class="muted" id="askSendsLine">Nothing is sent until you ask (or open an empty chat with Suggest questions on). Then your question, the machine's facts and the chat so far go to Anthropic with your key (or your Claude account in the plugin), and Claude can read the screen and any memory (ROM areas included) without asking. Only changes to the machine ask you first.</p>
       <div class="bar"><input id="askInput" aria-label="Message to Claude" autocomplete="off" placeholder="Ask about this machine…"><button id="btnAskSend" class="primary">Send</button></div>
-      <div class="askfoot"><label><input type="checkbox" id="chkAskMachine"> Let Claude use the emulator</label>
-        <span class="muted" id="askKeyLine"><span id="askKeyState">API key · Saved in this browser.</span> <button class="link" id="btnAskKeyChange">Change</button> <button class="link" id="btnAskKeyForget">Forget</button></span></div>
-      <p class="muted" id="askSendNote">Your messages and what Claude reads from the machine's memory (ROM areas included) go to Anthropic with your key.</p>
+      <p class="muted" id="askFoot" hidden><span>Sent to Anthropic with your key.</span> <button class="link" id="btnAskShared" aria-expanded="false" aria-controls="askSettings">What's shared</button></p>
     </div>
   </aside>
   <nav id="askRail" aria-label="Machine settings" hidden></nav>
@@ -2569,14 +2642,10 @@ npx serve -l 8000 .</pre>
       <p><strong>Your key stays yours.</strong> Stored only in this browser. The emulated machine never sees it, and it's left out of snapshots, share links and exported settings.</p>
       <div id="claudeKeyMsg" role="status"></div>
     </section>
-    <section class="card row" id="claudeKeySaved" hidden>
-      <span><strong>Key saved ✓</strong><br><span class="muted" id="claudeKeyTag">Saved in this browser.</span></span>
-      <span><button class="link" id="btnClaudeKeyChange">Change</button> <button class="link" id="btnClaudeKeyForget">Forget</button></span>
-    </section>
     <div id="claudeHelp" role="status" hidden></div>
     <section class="card" id="claudeSession">
       <h2>Your BASIC session</h2>
-      <p id="claudeConsentText"></p>
+      <p id="claudeConsentText" hidden></p>
       <p id="claudeConsentPaused" class="paused" hidden></p>
       <div class="bar" id="claudeConsentAsk" hidden><button id="btnClaudeAllow" class="primary">Allow</button><button id="btnClaudeTell">Just tell me the fix</button></div>
       <div id="claudeLoad" hidden>
@@ -2584,7 +2653,14 @@ npx serve -l 8000 .</pre>
         <label class="loadnoask"><input type="checkbox" id="chkClaudeLoadNoAsk"> Don't ask again this session</label>
         <div class="bar"><button id="btnClaudeLoad" class="primary">Load it</button><button id="btnClaudeLoadNo">Don't load</button></div>
       </div>
-      <label class="switch"><input type="checkbox" id="chkClaudeTools"> Let Claude use the emulator</label>
+      <label class="switch"><input type="checkbox" id="chkClaudeTools" aria-describedby="claudeToolsHelp"> Let Claude use the emulator</label>
+      <p class="muted" id="claudeToolsHelp">Off: Claude only reads and tells you what to do. On: it can type, POKE, run and press BREAK in your BASIC session, after a restore point. Stop works at any time. Loading a program always asks.</p>
+      <div class="row" id="claudeKeySaved" hidden>
+        <span><strong>Key saved ✓</strong><br><span class="muted" id="claudeKeyTag">Saved in this browser.</span></span>
+        <span><button class="link" id="btnClaudeKeyChange">Change</button> <button class="link" id="btnClaudeKeyForget">Forget</button></span>
+      </div>
+      <p class="muted" id="claudeSent">Sent to Anthropic with your key. <button class="link" id="btnClaudeShared" aria-expanded="false" aria-controls="claudeShared">What's shared</button></p>
+      <div id="claudeShared" class="sharedtext" tabindex="-1" hidden></div>
       <div id="claudeBasicNote"></div>
       <div id="claudeRestore" hidden><div id="claudeActions" class="actions" hidden></div></div>
     </section>
@@ -2615,7 +2691,8 @@ npx serve -l 8000 .</pre>
       <a href="play/#library" id="linkLibrary">Open your library →</a>
       <label><input type="checkbox" id="chkFastTape" checked> Fast tape loading</label>
       <label><input type="checkbox" id="chkTapeSound" checked> Tape sound (hear the tape as it plays)</label>
-      <label><input type="checkbox" id="chkFastCas"> Load .CAS straight into memory (skip the tape)</label>
+      <label><input type="checkbox" id="chkFastCas" aria-describedby="fastCasHint"> Load tapes into memory directly (skip BASIC's CLOAD)</label>
+      <p class="muted hint-under" id="fastCasHint">For Open…, drops and the Library when BASIC is running. A BASIC program still needs RUN.</p>
     </div>
     <div role="tabpanel" id="panel-display" aria-labelledby="tab-display" hidden>
       <div class="views"><button id="btnCrt" aria-pressed="true">CRT · composite</button><button id="btnSharp" aria-pressed="false">Sharp · RGB</button></div>
@@ -2653,6 +2730,8 @@ npx serve -l 8000 .</pre>
       <div class="field"><span>On-screen keyboard</span>
         <select id="selTouchKeys" aria-label="On-screen keyboard"><option value="auto">Automatic (touch screens)</option><option value="on">Always</option><option value="off">Never</option></select></div>
       <p class="muted" style="margin:0">Tap the welcome menu's lines to choose. On a phone held sideways the keyboard splits for your thumbs.</p>
+      <label><input type="checkbox" id="chkTouchVibrate" checked aria-describedby="touchVibrateNote"> Vibrate when you press the game controls</label>
+      <p class="muted" id="touchVibrateNote" style="margin:0">Android only: iPhone browsers don't let a page vibrate.</p>
       <div class="eyebrow">Sound</div>
       <label><input type="checkbox" id="chkSound" checked> Sound</label>
     </div>
@@ -3025,6 +3104,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/claude/readtools.js">
 <link rel="modulepreload" href="js/media/basic.js">
 <link rel="modulepreload" href="js/claude/basicload.js">
+<link rel="modulepreload" href="js/claude/markdown.js">
 <link rel="modulepreload" href="js/claude/history.js">
 <link rel="modulepreload" href="js/claude/actions.js">
 <link rel="modulepreload" href="js/claude/chat.js">
@@ -3044,11 +3124,14 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/postcard.js">
 <link rel="modulepreload" href="js/media/romrefs.js">
 <link rel="modulepreload" href="js/source-share.js">
+<link rel="modulepreload" href="js/media/dos.js">
+<link rel="modulepreload" href="js/file-share.js">
 <link rel="modulepreload" href="js/media/png.js">
 <link rel="modulepreload" href="js/video/chat-font.js">
 <link rel="modulepreload" href="js/video/card.js">
 <link rel="modulepreload" href="js/video/bezel.js">
 <link rel="modulepreload" href="js/wyrmfire/pin.js">
+<link rel="modulepreload" href="js/share-text.js">
 <link rel="modulepreload" href="js/session.js">
 <link rel="modulepreload" href="js/media/avi.js">
 <link rel="modulepreload" href="js/host/input.js">
@@ -3056,6 +3139,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/host/tape-sound.js">
 <link rel="modulepreload" href="js/host/audio.js">
 <link rel="modulepreload" href="js/embed-api.js">
+<link rel="modulepreload" href="js/chips/ym2413.js">
 <link rel="modulepreload" href="js/asm/symbols.js">
 <link rel="modulepreload" href="js/claude/brief.js">
 <link rel="modulepreload" href="js/claude/prompts.js">
@@ -3116,9 +3200,9 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/settings-file.js">
 <link rel="modulepreload" href="js/ui/claude-lines.js">
 <link rel="modulepreload" href="js/ui/claude.js">
+<link rel="modulepreload" href="js/ui/markdown-view.js">
 <link rel="modulepreload" href="js/ui/ask.js">
 <link rel="modulepreload" href="js/ui/command-box.js">
-<link rel="modulepreload" href="js/share-text.js">
 <link rel="modulepreload" href="js/media/gif.js">
 <link rel="modulepreload" href="js/ui/share.js">
 <link rel="modulepreload" href="js/version.js">
@@ -3135,6 +3219,17 @@ npx serve -l 8000 .</pre>
 <!-- a phone's sheets (js/ui/phone-sheets.js): the page's own controls move into them while the on-screen panel is on,
      and back when it is off; each is a modal dialog -->
 <!-- "Copy bug report" (js/ui/bug-report.js): the report, shown before it is copied -->
+<!-- "Share your program file" (js/ui/share.js): the rights line first, in full-contrast text; the file; whether it starts;
+     Copy program link, and the note that it is a long link that uploads nothing (or, over the cap, why there is none) -->
+<dialog id="fileShare" hidden aria-labelledby="fileShareTitle" aria-describedby="fileShareRights">
+  <div class="filehead"><h2 id="fileShareTitle">Share your program file</h2><button type="button" id="btnFileShareDone">Done</button></div>
+  <p id="fileShareRights"></p>
+  <p id="fileShareLine" class="small"></p>
+  <label class="check"><input type="checkbox" id="fileShareAutorun" checked> Start it when the link opens</label>
+  <div class="bar"><button type="button" id="btnFileShareCopy" class="primary">Copy program link</button></div>
+  <p id="fileShareNote" class="small"></p>
+  <p id="fileShareTooBig" hidden></p>
+</dialog>
 <dialog id="bugReport" hidden aria-labelledby="bugReportTitle" aria-describedby="bugReportNote">
   <h2 id="bugReportTitle">Copy bug report</h2>
   <p id="bugReportNote" class="muted">This is everything that will be copied. Nothing is sent: paste it into an issue yourself. It never holds your Claude key, your ROMs or their file names (only their CRCs).</p>
@@ -3142,7 +3237,7 @@ npx serve -l 8000 .</pre>
   <label class="check"><input type="checkbox" id="bugSnap"> Include a snapshot of this moment (holds no part of your ROMs)</label>
   <div class="bar"><button id="btnBugCopy" class="primary">Copy</button><button id="btnBugClose">Close</button></div>
 </dialog>
-<dialog id="sheetTape" class="sheet" hidden aria-labelledby="sheetTapeTitle"><div class="sheethead"><h2 id="sheetTapeTitle">Cassette deck</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetTape"></div></dialog>
+<dialog id="sheetTape" class="sheet" hidden aria-labelledby="sheetTapeTitle"><div class="sheethead"><h2 id="sheetTapeTitle">Cassette</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetTape"></div></dialog>
 <dialog id="sheetDisks" class="sheet" hidden aria-labelledby="sheetDisksTitle"><div class="sheethead"><h2 id="sheetDisksTitle">Disk drives</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetDisks"><p class="muted sheetnote" hidden></p></div></dialog>
 <dialog id="sheetCart" class="sheet" hidden aria-labelledby="sheetCartTitle"><div class="sheethead"><h2 id="sheetCartTitle">Cartridge port</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody" data-body="sheetCart"><p class="muted sheetnote" hidden></p></div></dialog>
 <dialog id="sheetPower" class="sheet" hidden aria-labelledby="sheetPowerTitle"><div class="sheethead"><h2 id="sheetPowerTitle">Power</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody"><button type="button" id="btnHideKeys">Hide keys</button></div></dialog>

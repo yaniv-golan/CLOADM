@@ -60,9 +60,116 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
   check('SHIFT released right after a press made with it stays down `hold` frames after that press', log.join() === '1:SHIFT+,6:2+,9:SHIFT-', log.join());
 
   const q5 = new Emu.KeyQueue();
-  q5.set(['A']); q5.step({ setKey() {} }); q5.set([]); q5.set(['B']);
+  q5.set(['A'], new Set(['A'])); q5.step({ setKey() {} }); q5.set([]); q5.set(['B']);   // A pressed as a typed character
+  const rolledBefore = q5.rollDown.size;
   q5.clear();
-  check('clear forgets pending changes and keys held', q5.pending === 0 && q5.want.size === 0 && q5.down.size === 0);
+  check('clear forgets pending changes and keys held, typed characters included', rolledBefore === 1 && q5.pending === 0 && q5.want.size === 0 && q5.down.size === 0 && q5.rollDown.size === 0, `rollDown ${rolledBefore} -> ${q5.rollDown.size}`);
+}
+
+// ---- a rolled typed character is pressed alone (KeyQueue `roll`, HostInput marks typed characters) ----
+// A user's report: CLOAD typed fast on a Dragon 32 with its BASIC ROM, Shift held, lost the D, which went down
+// one frame before A came up (tests/fixtures/keyboard/cload-roll.json, their key log). Through HostInput and the
+// KeyQueue, frame by frame, against a recording machine: the matrix must have A up a frame before D goes down.
+const ROLL = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/keyboard/cload-roll.json'), 'utf8')).events;
+// a host key event for a KeyboardEvent.code, with the host's Shift as given (the key a US layout gives)
+const codeEvent = (code, shift) => {
+  const key = code === 'ShiftLeft' ? 'Shift' : code === 'Space' ? ' ' : code === 'Enter' ? 'Enter' : code.startsWith('Arrow') ? code : code.startsWith('Key') ? (shift ? code[3] : code[3].toLowerCase()) : code;
+  return { code, key, shiftKey: shift, repeat: false, ctrlKey: false, metaKey: false, altKey: false };
+};
+// play [frame, code, 'down'|'up'] events (frame numbers relative) into a HostInput on a recording machine; returns
+// the matrix changes as { k, d, f } (f: the frame they went in, relative to the first event) and the host frame of each press
+function rollPlay(events, { mode = 'translated', touch = false, queue = {}, joyKeys = false, onFrame = null } = {}) {
+  const q = new Emu.KeyQueue(queue), log = [];
+  const m = { profile: { keyboard: 'dragon' }, useStub: false, joy: [[32, 32], [32, 32]], fire: [false, false], setKey: (k, d) => log.push({ k, d, f: q.frame - 1 }) };
+  const kb = new HostInput(m, q);
+  kb.mode = mode;
+  kb.joyKeys = joyKeys;
+  let shift = false;
+  const last = Math.max(...events.map((e) => e[0]));
+  for (let f = 0; f <= last + 20; f++) {
+    for (const [at, code, t] of events) if (at === f) {
+      if (touch) { kb.touch(code, [code.replace(/^Key/, '')], 0, t === 'down'); continue; }
+      if (code === 'ShiftLeft') shift = t === 'down';
+      const e = codeEvent(code, shift);
+      if (t === 'down') kb.keydown(e); else kb.keyup(e);
+    }
+    q.step(m);
+    if (onFrame) onFrame(f, m);
+  }
+  return log;
+}
+const at = (log, k, d) => (log.find((e) => e.k === k && e.d === d) || { f: NaN }).f;
+const bothDown = (log, a, b) => {   // a frame when keys a and b were both down in the matrix
+  const down = new Set();
+  for (let f = 0; f <= Math.max(...log.map((e) => e.f)); f++) {
+    for (const e of log.filter((x) => x.f === f)) if (e.d) down.add(e.k); else down.delete(e.k);
+    if (down.has(a) && down.has(b)) return true;
+  }
+  return false;
+};
+{
+  const log = rollPlay(ROLL);
+  const show = log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' ');
+  check('rolled CLOAD (the user\'s log): A is up before D goes down, D a frame after A', at(log, 'A', false) === 49 && at(log, 'D', true) === 50, show);
+  check('rolled CLOAD: A and D are never down together', !bothDown(log, 'A', 'D'), show);
+  check('rolled CLOAD: every letter in order, once, and SHIFT down from the first to the last',
+    log.filter((e) => e.d && e.k !== 'SHIFT').map((e) => e.k).join('') === 'CLOAD'
+      && log.filter((e) => e.k === 'SHIFT').map((e) => `${e.k}${e.d ? '+' : '-'}`).join() === 'SHIFT+,SHIFT-'
+      && at(log, 'SHIFT', false) > at(log, 'D', false), show);
+  check('rolled CLOAD: a letter typed with nothing else held goes down the frame after its press (SHIFT never makes it wait)',
+    at(log, 'C', true) === 10 && at(log, 'L', true) === 21 && at(log, 'O', true) === 31 && at(log, 'A', true) === 43, show);
+  const old = rollPlay(ROLL, { queue: { roll: 0 } });
+  check('without the roll window (roll: 0) the same events overlap A and D, as the user\'s matrix did: the fixture shows the bug',
+    bothDown(old, 'A', 'D') && at(old, 'D', true) === 48, old.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // a held key is a chord after the window: A held 30 frames, D pressed 5 frames in
+  const log = rollPlay([[0, 'KeyA', 'down'], [5, 'KeyD', 'down'], [30, 'KeyA', 'up'], [35, 'KeyD', 'up']]);
+  check('a letter held past the window chords: D waits 12 frames, then goes down with A still held',
+    at(log, 'D', true) === 17 && bothDown(log, 'A', 'D'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // let go just before the next key goes down, both inside A's hold: A goes up, a frame passes, D goes down
+  const log = rollPlay([[0, 'KeyA', 'down'], [1, 'KeyA', 'up'], [1, 'KeyD', 'down'], [2, 'KeyD', 'up']]);
+  check('a letter let go just before the next is up a full frame before the next goes down',
+    at(log, 'A', false) === 3 && at(log, 'D', true) === 4, log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // the named keys never roll: an arrow held and SPACE pressed (a game moving and firing) go together at once
+  const log = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Space', 'down'], [20, 'Space', 'up'], [22, 'ArrowLeft', 'up']]);
+  check('an arrow held and SPACE pressed: SPACE goes down the next frame, with the arrow held', at(log, 'SPACE', true) === 3 && bothDown(log, 'LEFT', 'SPACE'), log.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // SPACE is a typed character: with a letter held past the window it chords after waiting the window's 12 frames
+  const log2 = rollPlay([[0, 'KeyA', 'down'], [3, 'Space', 'down'], [30, 'Space', 'up'], [32, 'KeyA', 'up']]);
+  check('a letter held and SPACE pressed: SPACE waits 12 frames, then goes down with the letter held', at(log2, 'SPACE', true) === 15 && bothDown(log2, 'A', 'SPACE'), log2.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // ENTER rolls like a typed character: RUN typed fast, ENTER pressed with the N still down, goes in a frame after
+  // the N is up; an arrow held with ENTER (a named key that does not roll) still goes down at once
+  const log5 = rollPlay([[0, 'KeyR', 'down'], [3, 'KeyR', 'up'], [5, 'KeyU', 'down'], [8, 'KeyU', 'up'], [10, 'KeyN', 'down'], [14, 'Enter', 'down'], [17, 'KeyN', 'up'], [20, 'Enter', 'up']]);
+  check('RUN with a rolled ENTER: ENTER goes down alone, a frame after the N is up',
+    !bothDown(log5, 'N', 'ENTER') && at(log5, 'ENTER', true) === at(log5, 'N', false) + 1, log5.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // CLEAR (Home) rolls too: a letter held, CLEAR pressed before it is let go, goes in a frame after the letter is up
+  const log7 = rollPlay([[0, 'KeyA', 'down'], [4, 'Home', 'down'], [7, 'KeyA', 'up'], [10, 'Home', 'up']]);
+  check('a letter held and CLEAR rolled in: CLEAR goes down alone, a frame after the letter is up',
+    !bothDown(log7, 'A', 'CLEAR') && at(log7, 'CLEAR', true) === at(log7, 'A', false) + 1, log7.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  const log6 = rollPlay([[0, 'ArrowLeft', 'down'], [3, 'Enter', 'down'], [8, 'Enter', 'up'], [10, 'ArrowLeft', 'up']]);
+  check('an arrow held and ENTER pressed: ENTER goes down the next frame with the arrow held (arrows do not roll)', at(log6, 'ENTER', true) === 3 && bothDown(log6, 'LEFT', 'ENTER'), log6.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  // the keyboard joystick owns Space (the left joystick's fire button): with it on, Space pressed while a letter is
+  // held fires on the frame it goes down and never reaches the matrix, rolled or not
+  const fires = [];
+  const log4 = rollPlay([[0, 'KeyL', 'down'], [3, 'Space', 'down'], [5, 'KeyL', 'up'], [8, 'Space', 'up']], { joyKeys: true, onFrame: (f, m) => { if (m.fire[1]) fires.push(f); } });
+  check('keyboard joystick on: Space held over a typed L is fire at once (frames 3-7) and never a matrix key; L still types',
+    fires.join() === '3,4,5,6,7' && !log4.some((e) => e.k === 'SPACE') && at(log4, 'L', true) === 0, `fire ${fires.join()}; ${log4.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' ')}`);
+  // "A B" typed fast, SPACE rolled in from A and B rolled in from SPACE: each goes down alone, a frame after the one before is up
+  const log3 = rollPlay([[0, 'KeyA', 'down'], [4, 'Space', 'down'], [5, 'KeyA', 'up'], [9, 'KeyB', 'down'], [10, 'Space', 'up'], [14, 'KeyB', 'up']]);
+  check('"A B" with a rolled SPACE: A, SPACE and B each go down alone, a frame after the key before is up',
+    !bothDown(log3, 'A', 'SPACE') && !bothDown(log3, 'SPACE', 'B') && at(log3, 'SPACE', true) === at(log3, 'A', false) + 1 && at(log3, 'B', true) === at(log3, 'SPACE', false) + 1
+      && log3.filter((e) => e.d).map((e) => e.k).join() === 'A,SPACE,B', log3.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+}
+{
+  // positional mode and the on-screen keys keep the host's overlap: only translated typing rolls
+  const pos = rollPlay(ROLL, { mode: 'positional' });
+  check('positional mode: the same events keep A and D overlapping (no roll)', at(pos, 'D', true) === 48 && bothDown(pos, 'A', 'D'), pos.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
+  const touch = rollPlay(ROLL.filter((e) => e[1] !== 'ShiftLeft'), { touch: true });
+  check('on-screen keys: the same presses keep A and D overlapping (no roll)', at(touch, 'D', true) === 48 && bothDown(touch, 'A', 'D'), touch.map((e) => `${e.f}:${e.k}${e.d ? '+' : '-'}`).join(' '));
 }
 
 // ---- the matrix as programs read it, on every family ----

@@ -348,7 +348,7 @@
     "halted": true
   },
   "sound dgnalpha": {
-    "hash": "38966dfb",
+    "hash": "0fc04fed",
     "frames": 240,
     "events": 3716
   },
@@ -935,6 +935,41 @@
   "trace coco3p ssc masked": {
     "hash": "679e025e",
     "instructions": 214081,
+    "halted": true
+  },
+  "trace dragon32 ssc int3": {
+    "hash": "de1f455b",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace dragon200 ssc int3": {
+    "hash": "de1f455b",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace tanodr64 ssc int3": {
+    "hash": "7c52d8db",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace mx1600 ssc int3": {
+    "hash": "7c52d8db",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace lzcolor64 ssc int3": {
+    "hash": "7c52d8db",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace cd6809 ssc int3": {
+    "hash": "7c52d8db",
+    "instructions": 7506,
+    "halted": true
+  },
+  "trace cp400 ssc int3": {
+    "hash": "7c52d8db",
+    "instructions": 7506,
     "halted": true
   }
 }

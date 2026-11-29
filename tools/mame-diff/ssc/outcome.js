@@ -62,4 +62,33 @@ if (require.main === module) {
   process.exitCode = ok ? 0 : 1;
 }
 
-module.exports = { runInt3 };
+// WHICH MODELS THE INTERRUPT CASE HAS BEEN RUN ON, and why the rest have not. This is the source of truth for
+// that comparison: tools/mame-diff/ssc/compare.js runs one model per invocation, so nothing in the code records
+// which ones were actually done, and a model can be offered the Pak on its masked lockstep alone. tests/regress.test.js
+// builds a `trace <id> ssc int3` case per model listed here, and tests/ssc-board.test.js checks that every model
+// offering the Pak is either here or in INT3_NOT_RUN with a reason, and that no such key exists for a model in
+// neither. A model moves out of INT3_NOT_RUN only by its compare.js run passing (AGENTS 4.4); never by recording
+// a key without it.
+// `key` is the regress key's name; it differs from the model id only for the CoCo 3, whose outcome comparison
+// does not match MAME at $0405 (the stubbed sound-activity circuit) and whose key says so.
+const INT3_RUN = [
+  { id: 'coco', key: 'trace coco ssc int3' },
+  { id: 'coco2b', key: 'trace coco2b ssc int3' },
+  { id: 'coco3', key: 'trace coco3 ssc int3 (our side; MAME differs at $0405)' },
+  { id: 'dragon64', key: 'trace dragon64 ssc int3' },
+  { id: 'dragon200e', key: 'trace dragon200e ssc int3' },
+  { id: 'd64plus', key: 'trace d64plus ssc int3' },
+  { id: 'dragon32', key: 'trace dragon32 ssc int3' },
+  { id: 'dragon200', key: 'trace dragon200 ssc int3' },
+  { id: 'tanodr64', key: 'trace tanodr64 ssc int3' },
+  { id: 'mx1600', key: 'trace mx1600 ssc int3' },
+  { id: 'lzcolor64', key: 'trace lzcolor64 ssc int3' },
+  { id: 'cd6809', key: 'trace cd6809 ssc int3' },
+  { id: 'cp400', key: 'trace cp400 ssc int3' },
+];
+// Models offered the Pak whose interrupt case (compare.js) has NOT been run, each with the reason. They are not in
+// the gate: their masked key is what their offer rests on.
+const INT3_NOT_RUN = [
+  { id: 'coco3p', why: 'Run, differs at $0405 (MAME DF, ours FF), as coco3; not claimed' },
+];
+module.exports = { runInt3, INT3_RUN, INT3_NOT_RUN };

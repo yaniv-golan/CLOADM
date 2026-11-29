@@ -2,8 +2,7 @@
 // The mode numbers are the combined R#0/R#1 bits (1803–1880). One row has 544 RGB samples.
 import { rgb } from '../video/frame.js';
 
-const [G1, MULTI, TEXT1, G2, G3, TEXT2, G4, G5, G6, G7] = [0,1,2,4,8,10,12,16,20,28];
-export { G1, MULTI, TEXT1, G2, G3, TEXT2, G4, G5, G6, G7 };
+export const [G1, MULTI, TEXT1, G2, G3, TEXT2, G4, G5, G6, G7] = [0,1,2,4,8,10,12,16,20,28];
 export const bankAddress = a => ((a & 1) << 16) | (a >>> 1);
 export const adjust = n => n & 8 ? 16 - n : -n;
 const expand3 = n => (n << 5) | (n << 2) | (n >> 1);

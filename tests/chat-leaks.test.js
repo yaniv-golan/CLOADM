@@ -124,7 +124,7 @@ const ROWS = [
   ['insert a tape', () => {}, (s) => s.insertTape('x.cas', casTape())],
   ['rewind the tape', withTape, (s) => s.rewindTape()],
   ['eject the tape', withTape, (s) => s.ejectTape()],
-  ['skip the tape (load it instantly)', withTape, (s) => s.skipTape()],
+  ['load the deck\'s tape (the card\'s Load)', withTape, (s) => { const f = s.deckTapeFile(); return s.load(f.name, f.bytes); }],
   ['tape to WAV', withTape, (s) => s.tapeWav()],
   ['start recording', () => {}, (s) => s.startTapeRecording()],
   ['stop recording', () => { }, (s) => { s.startTapeRecording(); return s.stopTapeRecording(); }],
@@ -606,6 +606,11 @@ const REQUIRED = require.main !== module;
     'isLastRun',
     // greetingFor answers which greeting the menu takes from whether the visit began as the first (a flag, no machine)
     'indexWriteError', 'tapeRunning', 'screenAlternative', 'welcomeGenNow', 'greetingFor',
+    // tapeOffer reads the PERSON's deck tape (its first file), basicRunning and the stored ROMs: the deck's toast and the
+    // cassette card offer Load or Add ROMs… from it; tapeLoadLoses reads the load target's BASIC program pointers (a
+    // file the person is about to load, nothing changed): the page asks before a clean load loses the program
+    // deckFirstFile reads the PERSON's deck tape's first file (a parse of its bytes, kept per tape): the toast's wording
+    'tapeOffer', 'tapeLoadLoses', 'deckFirstFile',
     'pickNitros9Image', 'openMedia', 'downloadMedia', 'drives.download', 'drives.writesDone', 'printoutFile',
     // programControls reads the menu watch of the SHOWN machine: the touch panel it answers drives what is on screen
     'programControls',
@@ -632,8 +637,10 @@ const REQUIRED = require.main !== module;
     'bundledProgram', 'untouchedBundledProgram', 'touches',
     // longLinkRefusal and shortLinkRefusal read the SHOWN machine (what the Share screen shares) and change nothing;
     // shortLink reads it the same way (shareFile) and sends sealed bytes to the store it is given, changing no machine;
-    // readShortLink fetches and decodes a snapshot, which openSnapshot (classified on its own) then opens
-    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'readShortLink',
+    // readShortLink fetches and decodes a snapshot, which openSnapshot (classified on its own) then opens;
+    // shortLinkFile strips the moment shareFile captured again, against every stored image (shareImages reads the
+    // ROM store and the Library), and changes no machine; romOnScreen and shareNeedsNames only read
+    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'romOnScreen', 'shareNeedsNames', 'readShortLink',
     // cartridgeName reads the file name the SHOWN machine's cartridge came from (the Share screen's ROM line names it)
     'cartridgeName',
     // "Share your program": sharedProgram reads the SHOWN machine's BASIC program (readByte); programLink and
@@ -652,6 +659,10 @@ const REQUIRED = require.main !== module;
     // id, options and ROMs for the guard) or a fragment; open switches to a fresh machine of the link's model and run
     // builds and starts it there, as openSharedProgram does a program, for an arrival from a link
     'sources',
+    // a program file shared as the file (js/file-share.js): shareable, card, link, read and downloads read the SHOWN
+    // machine (its last load, id and options; never while the chat is open: shareable refuses it) or the link's bytes;
+    // open switches to a fresh machine of the link's model and loads the file there, as sources.open does, for an arrival
+    'fileShares',
     // sharePicture renders the SHOWN machine's frame into the share card ("Save picture") and shareCardName reads its
     // program watch or profile for the card's name; both change nothing
     'sharePicture', 'shareCardName',
@@ -710,7 +721,11 @@ const REQUIRED = require.main !== module;
     'romsReadyButOff', 'machinesVerified',
     // sharedMoment: the person arrived on a shared moment and has not left it (a flag, no machine); arrivedFromLink: they
     // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine)
-    'sharedMoment', 'arrivedFromLink']) SESSION.add(n);
+    'sharedMoment', 'arrivedFromLink',
+    // lastRunOn, welcome: the machine a program last started on and the welcome menu's machine, which the touch panel
+    // only compares with shownMachine (js/ui/touch-keys.js: is what runs a program of the person's, and which); nothing
+    // of either machine is read through them
+    'lastRunOn', 'welcome']) SESSION.add(n);
   // Puppets whose reachability is decided where they live (see the note above): debug (the Debugger view closes the
   // chat, claude.js:283-286), chat (the ChatSession, not a machine), store/roms/index/media/keys/machine (the
   // Session's own services).

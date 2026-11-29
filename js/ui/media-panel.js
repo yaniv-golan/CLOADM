@@ -18,16 +18,35 @@ const askAddresses = (name, size) => {
 // snapshots: the snapshot panel (snapshot files open there); disks: the disk panel (disk images go into a drive);
 // keep(name, bytes): a file the user loaded, to keep in the Library
 // "name loaded and started. DragonDOS binary $3000-$3FE6, exec $3000" -> the sentence for the toast, the rest for Details
-const loadedParts = (msg) => { const m = /^(.+? loaded(?: and started)?\.) (.+)$/.exec(msg); return m && [m[1], m[2]]; };
+// ("HELLO loaded. Type RUN to start it." is one message: only addresses go under Details)
+const loadedParts = (msg) => { const m = /^(.+? loaded(?: and started)?\.) (.*\$.*)$/.exec(msg); return m && [m[1], m[2]]; };
 
 export function setupMediaPanel(page, { snapshots, disks, nitros9, keep, roms }) {
   const { session, audio } = page;
   session.fastCas = $('chkFastCas').checked;
   $('chkFastCas').onchange = (e) => { session.fastCas = e.target.checked; };
 
-  const doLoad = (name, bytes) => { audio.start(); if (page.attempt(() => session.load(name, bytes, { askAddresses }), { split: loadedParts })) keep(name, bytes); };
-  // media for another machine: offer to open it there or load it anyway; disk images go into a drive
   const offer = $('mediaOffer');
+  const load = (name, bytes) => { audio.start(); if (page.attempt(() => session.load(name, bytes, { askAddresses }), { split: loadedParts })) keep(name, bytes); };
+  // A tape load that would lose the BASIC program in memory (Session.tapeLoadLoses) is asked first, on the offer card
+  // ([Load anyway] [Cancel], the keyboard on Cancel; Esc cancels too): one through BASIC switches the machine off and on
+  // first (Session.loadMedia's clean load), and a BASIC tape loaded into memory directly takes the program's place
+  const doLoad = (name, bytes) => {
+    const loses = session.tapeLoadLoses(name, bytes);
+    if (!loses) { load(name, bytes); return; }
+    if ($('btnMediaAnyway').dataset.label) $('btnMediaAnyway').textContent = $('btnMediaAnyway').dataset.label;
+    $('mediaOfferText').textContent = loses.restart
+      ? `Loading ${loses.name || loses.file} switches the machine off and on, and the BASIC program in memory is lost.`
+      : `Loading ${loses.name || 'this tape'} replaces the BASIC program in memory (${loses.lines} line${loses.lines === 1 ? '' : 's'}).`;
+    $('btnMediaSwitch').textContent = 'Load anyway';
+    $('btnMediaSwitch').onclick = () => { offer.hidden = true; load(name, bytes); page.focus(); };
+    $('btnMediaAnyway').dataset.label = $('btnMediaAnyway').dataset.label || $('btnMediaAnyway').textContent;
+    $('btnMediaAnyway').textContent = 'Cancel';
+    $('btnMediaAnyway').onclick = () => { offer.hidden = true; page.focus(); };
+    offer.hidden = false;
+    $('btnMediaAnyway').focus();
+  };
+  // media for another machine: offer to open it there or load it anyway; disk images go into a drive
   async function loadProgram(name, bytes) {
     if (await snapshots.take(name, bytes)) return;
     const media = session.inspect(name, bytes), mm = media.mismatch;
@@ -48,7 +67,7 @@ export function setupMediaPanel(page, { snapshots, disks, nitros9, keep, roms })
       $('btnMediaSwitch').textContent = 'Boot NitrOS-9';
       $('btnMediaSwitch').onclick = () => { offer.hidden = true; nitros9.bootFile(name, bytes); };
       $('btnMediaAnyway').onclick = () => { offer.hidden = true; disks.insert(name, bytes); page.focus(); };
-      $('btnMediaAnyway').dataset.label = $('btnMediaAnyway').textContent;
+      $('btnMediaAnyway').dataset.label = $('btnMediaAnyway').dataset.label || $('btnMediaAnyway').textContent;
       $('btnMediaAnyway').textContent = 'Put it in a floppy drive';
       offer.hidden = false;
       $('btnMediaSwitch').focus();
@@ -77,6 +96,10 @@ export function setupMediaPanel(page, { snapshots, disks, nitros9, keep, roms })
     if (offer.hidden) page.focus();
   }
 
+  // the deck's Load (the cassette card's, and page.insertTape's toast) opens its tape through this same loader
+  page.loadProgram = loadProgram;
+  page.loadDeckTape = () => { const f = session.deckTapeFile(); if (!f) return; page.sheets.closeTape(); loadProgram(f.name, f.bytes); };
+
   $('btnLoad').onclick = () => $('fileProgram').click();
   // Open… sorts what it is given as a drop on the screen does (js/ui/screen.js): a ROM image goes to Your ROMs, the
   // rest to the program loader. On a phone Open… is the only way in, and a ROM taken as a program was a cartridge
@@ -85,21 +108,30 @@ export function setupMediaPanel(page, { snapshots, disks, nitros9, keep, roms })
     const list = pickedFiles(e.target); e.target.value = '';
     await roms.take(list, { onPrograms: loadPrograms });
   };
-  $('btnTape').onclick = $('btnTapeName').onclick = () => $('fileTape').click();
+  // the cassette card's two ways in, one tape picker: Load a tape… loads and starts it as Open… does (its loader);
+  // Insert only… puts it in the deck, for typing CLOAD or CLOADM yourself (page.insertTape)
+  // (the picker's mode is set by the button that opened it and spent by the file it gives: a file set on the input any
+  // other way goes into the deck)
+  let tapeLoads = false;
+  page.pickTape = (loads) => { tapeLoads = loads; $('fileTape').click(); };
+  $('btnTape').onclick = () => page.pickTape(true);
+  $('btnTapeInsert').onclick = () => page.pickTape(false);
   $('fileTape').onchange = async (e) => {
-    const f = e.target.files[0]; e.target.value = '';
+    const f = e.target.files[0], loads = tapeLoads; e.target.value = ''; tapeLoads = false;
     if (!f) return;
     const bytes = await page.readFile(f);
+    if (loads) { page.sheets.closeTape(); await loadProgram(f.name, bytes); if (offer.hidden) page.focus(); return; }
     if (page.insertTape(f.name, bytes)) keep(f.name, bytes);
     page.focus();
   };
-  // the deck shows the position: no message (and Rewind is disabled while the deck is empty)
+  // the card shows the position: no message (and Rewind is hidden while the deck is empty)
   $('btnRewind').onclick = () => { session.rewindTape(); page.focus(); };
-  // Eject: the deck under the screen hides with the tape, so the focus goes to the slot's deck button (insert a tape);
-  // on a phone with its Tape sheet closed (Eject from the palette), to the Tape chip that opens it
+  // Eject: the card's tape controls hide with the tape, so the focus goes to its Load a tape…; on a phone with its Tape
+  // sheet closed (Eject from the palette), to the Tape chip that opens it
   $('btnEjectTape').onclick = () => {
     if (!session.ejectTape()) return;
-    const to = [$('btnTape'), $('btnTapeName'), $('chipTape')].find((e) => e.checkVisibility());
+    if (page.tapeCard) page.tapeCard.update();
+    const to = [$('btnTape'), $('chipTape')].find((e) => e.checkVisibility());
     if (to) to.focus(); else page.focus();
     page.status('Tape ejected.');
   };

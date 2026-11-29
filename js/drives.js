@@ -262,14 +262,19 @@ export class DiskDrives {
   // and mounted -> message
   // The whole check-and-mount is one creation, so an import of a name a new disk is making waits for that disk and
   // then meets it in its drive instead of replacing its bytes.
-  async importImage(name, bytes, drive = 0, { writeProtected = false } = {}) {
+  // note: false for a disk that is not the person's own file (a program file link's: js/file-share.js), which "Share
+  // your program file" then does not offer as theirs
+  async importImage(name, bytes, drive = 0, { writeProtected = false, note = true } = {}) {
     this.checkDrive(drive);
     this.session.library.checkNotMoving();
     const full = this.storeName(name), base = full.slice(DISK_PREFIX.length);
     const format = detectDiskFormat(bytes, base);
     if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
-    return this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt)));
+    const m = this.targetMachine;
+    const msg = await this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt)));
+    if (note) this.session.fileShares.noteLoad(m, name, bytes, { stored: full });
+    return msg;
   }
   // the stored part of importImage, run as one creation. askedAt: the landing count when this creation was asked
   // for (see createExclusive), which tells a second creation of one name from a deliberate replace.

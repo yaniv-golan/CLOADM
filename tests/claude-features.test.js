@@ -1,9 +1,9 @@
 // Run: node tests/claude-features.test.js
 //
 // Settings -> "Claude features: On / Off" (Session.claudeFeatures, js/ui/claude-features.js): On by default, kept in
-// the store, in a settings export and taken back by an import, a bad value refused. And the Ask panel's line,
-// "Nothing is sent until you ask (or open an empty chat with Suggest questions on). Then your question, and the screen text and memory Claude reads to answer it, go
-// to Anthropic with your key ...", checked against what the code does: with a key saved and the panel's
+// the store, in a settings export and taken back by an import, a bad value refused. And the Ask panel's disclosure,
+// "Nothing is sent until you send a message. Then your message, the machine's facts and the chat so far go to
+// Anthropic with your API key ...", checked against what the code does: with a key saved and the panel's
 // conversation started, nothing is fetched; asking sends one request with the question in it; the reads Claude makes
 // to answer (screen_text, peek) come back in the next request, to the same API. (The browser check's `settings` and
 // `commands` groups check what Off hides on the page.)
@@ -43,11 +43,11 @@ const toolReply = (uses) => sse([start, ...uses.flatMap((u, i) => [
   s.setClaudeFeatures(true);
   check('On again', s.claudeFeatures === true && s.exportSettings().settings.claudeFeatures === '1' && heard.join() === 'false,true');
 
-  // ---- the line above Ask's input, against the code ----
-  const html = fs.readFileSync(path.join(ROOT, 'play/index.html'), 'utf8');
-  const LINE = "Nothing is sent until you ask (or open an empty chat with Suggest questions on). Then your question, the machine's facts and the chat so far go to Anthropic with your key (or your Claude account in the plugin), and Claude can read the screen and any memory (ROM areas included) without asking. Only changes to the machine ask you first.";
-  check('Ask Claude has the line, above its input', html.includes(`<p class="muted" id="askSendsLine">${LINE}</p>`) && html.indexOf('id="askSendsLine"') < html.indexOf('id="askInput"')
-    && html.indexOf('id="askSendsLine"') > html.indexOf('id="askComposer"'));
+  // ---- Ask's one disclosure (What Claude sees / What's shared, js/ui/claude.js sharedText), against the code ----
+  const ui = fs.readFileSync(path.join(ROOT, 'js/ui/claude.js'), 'utf8').replace(/\\'/g, "'");
+  const LINE = "Then your message, the machine's facts and the chat so far go to Anthropic with your API key, and Claude can read the screen and any memory, ROM areas included, without asking. Anything that changes the machine asks you first.";
+  check('Ask Claude says what is sent: one text, in What Claude sees and What\'s shared', ui.includes(`'${LINE}'`)
+    && ui.includes("Nothing is sent until you send a message.") && ui.includes("Nothing is sent until you send a message, except the screen's text when you open an empty chat, for suggested questions."));
   const KEY = 'sk-ant-FEATURES-TEST-KEY-0123456789';
   const a = new Emu.Session({ store: Emu.memoryStore() });
   a.switchMachine('dragon64');

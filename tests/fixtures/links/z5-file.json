@@ -1,0 +1,9 @@
+{
+ "what": "a long link (#z=) holding a program file (a tape)",
+ "format": {
+  "linkByte0": 5,
+  "fileFormat": 1
+ },
+ "machine": "dragon64",
+ "z": "BcXOv0oDQRgE8E8RS32FZQqrVRTCkSzXBEEQ0sm1wmazlyzcfnvsH0FCwMoqpPYN8oxpErmnuOlmiuF3JKIt2hC9zlAwXdAr_9i6zkLiy8bkAkO9SHhtNo4tFFZRrwNXE0iYwK1bQ21h-gKFavo8g0TUHqqaSKRkoMCBLXYSS53c0JfFddkxJFj74fHtfbF4ep1_QCJ_98NidIKELjnEwlA5FrtrRk5N9wNUCCGuiXrq6W9sUlNf3R1u6Hd-_Nnf0sNJnD_HFjX1hS7NPw"
+}

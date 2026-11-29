@@ -50,6 +50,7 @@ import { inspectOs9Disk, NITROS9_IMAGES_URL } from './media/os9.js';
 import { END_OF_REPLY } from './claude/chat.js';
 import { BASIC_PROGRAM_TEXT_MAX, loadBasic as loadBasicInto, planBasic } from './claude/basicload.js';
 import { transcript } from './claude/history.js';
+import { plainText } from './claude/markdown.js';
 import { Consent, STOPPED } from './claude/consent.js';
 import { screenRows, screenTextTool } from './claude/readtools.js';
 import { printoutText, printoutLines, printoutTxt } from './printout.js';
@@ -76,6 +77,21 @@ export const SSC_TEXT = Object.freeze({
 // take. Tapes: identify (js/media/formats.js) and detectMedia (.c10/.k7); disks: detectMedia's extensions; programs:
 // DragonDOS/DECB binaries and BASIC (tokenised in a binary, or a listing as text); cartridges: identify's .rom/.ccc/.dgn;
 // snapshots: js/ui/snapshot-panel.js; ROM images: js/roms.js; ZIPs: js/ui/files.js opens them.
+// A tape's first file (a parseCas entry, or none) -> 'code' (machine code, CLOADM), 'basic' (tokenised or ASCII, CLOAD),
+// 'data' (any other type: a program reads it) or null when there is no file to read
+export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fileType === 0 ? 'basic' : 'data');
+// What the deck is doing, in the one vocabulary the tape bar, the cassette card and the phone's Tape chip share: a
+// tapeStatus() (null: no tape) -> "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end ·
+// block 3 of 3", "Read error at block 2" (and "In the deck · block 2 of 3" for a tape stopped part way). No percentages
+// and no addresses: the load's toast has those under Details.
+export function tapeSays(st) {
+  if (!st) return 'Empty';
+  if (st.error) return `Read error at block ${st.error}`;
+  if (st.started != null) return 'Loaded and started';
+  if (st.progress >= 1) return `At the end · block ${st.blocks} of ${st.blocks}`;
+  if (st.motor) return `Loading · block ${Math.max(1, st.block)} of ${st.blocks}`;
+  return st.block ? `In the deck · block ${st.block} of ${st.blocks}` : 'In the deck';
+}
 export const OPENS_TEXT = 'It opens tapes (.cas, .wav, .c10, .k7), disks (.vdk, .dsk, .jvc, .dmk, .os9), programs (.bin, .bas, .txt), cartridges (.rom, .ccc, .dgn), snapshots (.cloadm), ROM images and ZIPs of these.';
 // the extensions OPENS_TEXT names: a file with one of them that isn't what it says (a damaged tape) is not called a
 // file CLOADM doesn't open
@@ -92,16 +108,18 @@ import { programPage } from './program-pages.js';
 import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
 import { LizaPostcards } from './postcard.js';
 import { SourceShares } from './source-share.js';
+import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
 import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
-import { missingImages, restoreRoms, stripRoms, romWindowIn } from './media/romrefs.js';
+import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
 // an error meant for the user (bad file, missing ROM, ...); shared with the parts the Session drives
 import { SessionError } from './errors.js';
+import { SHORT_ROM_TEXT } from './share-text.js';
 export { SessionError };
 
 // store: { get(key) -> string | null, set(key, value), remove(key), keys() -> [key] } — small settings only
@@ -277,6 +295,7 @@ const SETTINGS = {
   claudeFeatures: (v) => v === '1' || v === '0',   // Settings -> Claude features: On ('1', the default) / Off ('0')
   oldTvWarmup: (v) => v === '1' || v === '0',      // Display -> Old TV warm-up: on ('1') / off ('0', the default)
   claudeSuggest: (v) => v === '1' || v === '0',    // Settings -> Suggest questions with Claude: on ('1') / off ('0', the default)
+  touchVibrate: (v) => v === '1' || v === '0',     // Input -> Vibrate when you press the game controls: on ('1', the default) / off ('0')
   'display.settings': (v) => { const o = parseObject(v); return !!o && Object.entries(o).every(([k, x]) => Object.hasOwn(DISPLAY_VALID, k) && DISPLAY_VALID[k](x)); },
 };
 function validSetting(k, v) {
@@ -682,6 +701,7 @@ export class Session {
     this.postcards = new LizaPostcards(this);
     // a program shared as its source (js/source-share.js)
     this.sources = new SourceShares(this);
+    this.fileShares = new FileShares(this);   // "Share your program file" (js/file-share.js): the last file loaded, per machine
     // The stored-ROM CRCs that did not start BASIC, per machine (Map<Machine, Set<crcs>>): a fresh try is a power-on
     // or a switch, which forgets them (poweredOn clears every machine's; adopt forgets the machine left behind), and
     // another set of ROMs is another key (storedRomsWaiting).
@@ -1602,6 +1622,7 @@ export class Session {
   settleArrival(m) {
     if (!this.arrivedFromLink || m !== this.personMachine) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
+    if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
     this.arrivedFromLink = null;
     this.emit('arrival');
   }
@@ -1962,15 +1983,13 @@ export class Session {
   longLinkRefusal(m = this.shownMachine) {
     return this.nitros9On(m) ? 'Not for a NitrOS-9 moment: its memory holds your own NitrOS-9. The link below boots NitrOS-9 from their image instead.' : null;
   }
-  // Why the moment on screen can't have a short link, or null when it can. A short link is stored on a server, so it is
-  // only for moments with no code from anyone's ROM or cartridge in them at all (romCodeIn null): a long link of such a
-  // moment carries references, not the code, but a short link is offered only where there is nothing to refer to.
+  // Why the moment on screen can't have a short link, or null when it can. A moment on the person's own ROMs or a
+  // cartridge may have one: the link carries references, never their code (shareFile), and the tap checks it against
+  // every image this browser holds first (shortLinkFile); a moment that check can't clear gets the long link.
   shortLinkRefusal(m = this.shownMachine) {
     const n9 = this.longLinkRefusal(m);
     if (n9) return n9;
     const why = this.romCodeIn(m);
-    if (why === 'roms') return 'Not for a moment on your own ROMs: short links are only for machines running without ROMs. The long link works (whoever opens it adds their own ROMs).';
-    if (why === 'cartridge') return 'Not with a cartridge plugged in: short links are only for machines running without ROMs or cartridges. The long link works.';
     // A level converted from the person's own WAD is id Software's game data: a short link would put it on a server,
     // and the preview picture is public. Refused on 'userdata' itself -- not on whether this moment happens to have a
     // snapshot file, which is a separate rule that could change -- so the own-WAD case cannot be reopened by accident.
@@ -2005,15 +2024,18 @@ export class Session {
   async shortLink(store, { preview = true, now = new Date(), file = null, name = null } = {}) {
     const m = this.shownMachine, why = this.shortLinkRefusal(m);
     if (why) throw new SessionError(why);
-    const f = file || await this.shareFile(now);
+    const f = await this.shortLinkFile(file || await this.shareFile(now), m);
     const { key, sealed } = await sealMoment(f.bytes, SEALED_KIND.moment);
     if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This moment is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
-    const png = preview ? await this.previewPicture(m, name) : null;
+    // the preview is public and drawn from the live screen, not the stripped moment: none when ROM code is on screen
+    // (romOnScreen), said with the plain "no picture" note (pictureNote null)
+    const onScreen = preview ? await this.romOnScreen(f, m) : false;
+    const png = preview && !onScreen ? await this.previewPicture(m, name) : null;
     let r;
     try { r = await store.create({ machine: m.id, sealed, png }); }
     catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png,
-      pictureNote: preview && !png ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
+    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
+      pictureNote: preview && !png && !onScreen ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
   }
   // a URL's fragment ('#l=<id>.<key>', where a short link's arrival page sends it) -> { snap, id } (or { program, id }
   // for a program's short link: programShortLink; { postcard, id } for a LIZA postcard's, { source, id } for a source's), null when it has
@@ -2191,14 +2213,108 @@ export class Session {
     // NitrOS-9's memory is the user's own NitrOS-9 image: a moment of it is never put in a link. shareUrl's link
     // (nitros9=1) boots NitrOS-9 from the recipient's own image instead.
     if (this.nitros9On(m)) throw new SessionError('A NitrOS-9 moment isn\'t shared as a snapshot: its memory holds your NitrOS-9. The link boots NitrOS-9 from their own DriveWire image instead.');
-    const own = m.profile.roms.filter((r) => m.roms[r.id]).map((r) => ({ crc: crc32(m.roms[r.id]), bytes: m.roms[r.id], kind: 'rom', label: r.label }));
+    const raw = m.snapshot();
     let snap;
-    try { snap = stripRoms(m.snapshot(), own); }
+    try { snap = stripRoms(raw, this.#ownImages(m)); }
     catch (e) { throw new SessionError(`This snapshot can't be shared: ${e.message}. Share the picture or a clip instead.`); }
     const meta = { name: m.profile.name, taken: now.toISOString(), program: this.momentProgram(m) };
+    const f = await this.#momentFile(m, snap, meta);
+    this.#rawMoment.set(f, { raw, machine: m });
+    return f;
+  }
+  // the machine's own ROM images, as stripRoms takes them
+  #ownImages(m) { return m.profile.roms.filter((r) => m.roms[r.id]).map((r) => ({ crc: crc32(m.roms[r.id]), bytes: m.roms[r.id], kind: 'rom', label: r.label })); }
+  // a stripped moment as the file shareFile gives
+  async #momentFile(m, snap, meta) {
     const bytes = await encodeSnapshot(snap, meta);
     // moment: what the file holds, for snapshotLink to write the same moment in the link's form
-    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(now)}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped, moment: { snap, meta } };
+    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(new Date(meta.taken))}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped, moment: { snap, meta } };
+  }
+  // shareFile's moment before its ROM code was taken out (never handed out: shortLinkFile strips it again, wider)
+  #rawMoment = new WeakMap();
+  // the short link's check also refuses ROM code spread out one byte in every 2, 3 or 4 (an interleaved copy: no
+  // reference can take it out, and the long link, never uploaded, is what such a moment gets)
+  static SHORT_ROM_STRIDES = Object.freeze([2, 3, 4]);
+  // the files shortLinkFile has checked against every image this browser holds
+  #checked = new WeakSet();
+  // Every ROM and cartridge image this browser holds, for the short link's check (shortLinkFile): the ROMs stored for
+  // every machine's and cartridge's sockets, and the cartridges in the Library and in the recent list (.rom, .dgn, .ccc
+  // up to 128K, as js/media/formats.js takes a cartridge) -> [{ crc, bytes, kind, label }], each image once
+  // Whose images a short link's needs are, in the words its note uses (js/share-text.js shortRomNote) -> { machine:
+  // the machines whose ROMs it needs ("Dragon 64", or "Dragon 64 and CoCo 1/2" when a copy of another machine's ROM
+  // is referred to too; the machine on screen when none is known), cartridge: the cartridge's name (the one plugged
+  // in, else the Library's or recent list's file the copy came from), or null }
+  shareNeedsNames(needs, m = this.shownMachine) {
+    const name = (p) => p.name.replace(/^Tandy /, ''), owners = romOwners();
+    const own = new Set(m.profile.roms.filter((r) => m.roms[r.id]).map((r) => crc32(m.roms[r.id])));
+    const machines = [];
+    for (const x of needs || []) {
+      if (x.kind === 'cartridge') continue;
+      const id = own.has(x.crc) ? m.id : this.roms.usedBy(x.crc)[0];
+      const n = id && owners[id] ? name(owners[id]) : name(m.profile);
+      if (!machines.includes(n)) machines.push(n);
+    }
+    const cartNeed = (needs || []).find((x) => x.kind === 'cartridge');
+    const cartridge = this.cartridgeName(m) || (cartNeed && cartNeed.label !== 'the cartridge' ? cartNeed.label : null);
+    return { machine: machines.length ? machines.join(' and ') : name(m.profile), cartridge };
+  }
+  async shareImages() {
+    const out = new Map(), owners = romOwners();
+    for (const sk of this.roms.sockets()) {
+      if (out.has(sk.crc)) continue;
+      const p = owners[sk.owner], slot = p && p.roms.find((r) => r.id === sk.socket);
+      out.set(sk.crc, { crc: sk.crc, bytes: this.roms.image(sk.crc), kind: 'rom', label: `${p ? p.name : sk.owner} ${slot ? slot.label : sk.socket}` });
+    }
+    const cart = (name) => /\.(rom|dgn|ccc)$/i.test(name);
+    const add = (bytes, name) => {
+      if (!bytes || !bytes.length || bytes.length > 0x20000) return;
+      const crc = crc32(bytes);
+      if (!out.has(crc)) out.set(crc, { crc, bytes, kind: 'cartridge', label: name.split('/').pop() });
+    };
+    for (const r of this.index.recentMedia()) if (cart(r.name)) add(this.index.recentData(r.crc), r.name);
+    let listed = [];
+    try { listed = await this.media.list(LIBRARY_PREFIX); } catch (e) { /* no library to read: the stored ROMs and the recent list still count */ }
+    for (const f of listed) {
+      if (!cart(f.name) || f.size > 0x20000) continue;
+      try { add(await this.media.read(f.name.startsWith(LIBRARY_PREFIX) ? f.name : LIBRARY_PREFIX + f.name), f.name); } catch (e) { /* gone since the listing */ }
+    }
+    return [...out.values()];
+  }
+  // Is ROM code on screen, where the public preview picture would show it? Yes when the moment's references into
+  // memory (file's, from shortLinkFile) overlap what the screen is drawn from (Machine.screenMemory), or when that
+  // memory as it is now (after the capture, too: the live screen is what the picture shows) holds a run of any image
+  // this browser holds, or one spread out one byte in every 2 to 4. A screen drawn from memory a machine doesn't say
+  // (screenMemory null: the Dragon 64 Plus's 80-column view) counts as holding it, whenever there is any image to hold.
+  async romOnScreen(file, m = this.shownMachine) {
+    const mem = m.memoryArray(), ranges = m.screenMemory();
+    const refs = file.moment && file.moment.snap.share ? file.moment.snap.share.refs.filter((x) => x.path === 'memory') : [];
+    const cart = m.cartPort && typeof m.cartPort.rom === 'function' ? m.cartPort.rom() : null;
+    const images = [...this.#ownImages(m), ...(cart && cart.length ? [{ bytes: cart }] : []), ...await this.shareImages()];
+    if (!ranges) return images.length > 0 || refs.length > 0;
+    if (refs.some((x) => ranges.some(([s, e]) => x.at < e && x.at + x.len > s))) return true;
+    if (!images.length) return false;
+    const index = windowIndex(images);
+    return ranges.some(([s, e]) => { const a = mem.subarray(s, e); return !!romWindowIn(a, images, index) || !!romStrideIn(a, images, Session.SHORT_ROM_STRIDES, index); });
+  }
+  // A short link's moment: the moment shareFile captured (`file`, one of its own), its code taken out again against
+  // every image this browser holds (shareImages), not only the machine's own, whatever the machine runs. -> the file to
+  // seal (the same form as shareFile's, its needs the images it refers to); SessionError with romMixed set when code is
+  // left that can't be taken out: then it gets the long link, and nothing is uploaded.
+  // Its limits (docs/using.md): only images this browser holds are looked for, and only as 16-byte runs or spread one
+  // byte in every 2 to 4; a copy changed every few bytes, XORed, compressed or otherwise encoded is not found.
+  async shortLinkFile(file, m = this.shownMachine) {
+    if (this.#checked.has(file)) return file;
+    // every moment, on ROMs or not: a program can load a copy of any image this browser holds into RAM (a .bin, say)
+    const held = this.#rawMoment.get(file);
+    if (!held) throw new Error('shortLinkFile: not a moment shareFile captured');
+    const raw = held.raw, on = held.machine;
+    const extra = await this.shareImages();
+    let snap;
+    try { snap = stripRoms(raw, this.#ownImages(on), extra, { strides: Session.SHORT_ROM_STRIDES }); }
+    catch (e) { throw Object.assign(new SessionError(SHORT_ROM_TEXT.mixed), { romMixed: true }); }
+    const f = await this.#momentFile(on, snap, file.moment.meta);
+    this.#checked.add(f);
+    return f;
   }
   // Can ROM code be in the machine's memory? 'roms' (the user's own ROMs are loaded), 'cartridge' (a cartridge is
   // plugged in), 'nitros9' (NitrOS-9 from the user's own image runs: bootNitros9) or null (the built-in stub, no
@@ -2676,6 +2792,9 @@ export class Session {
     this.lastLoaded = { name, bytes };   // (js/bugreport.js: its name and SHA-256; set first, so a file that fails to load is named too)
     this.touch(this.shownMachine);   // a load makes a bundled program a moment (untouchedBundledProgram)
     const msg = this.loadMedia(name, bytes, askAddresses, { run });
+    // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
+    // project's own programs, or a load kept off the recent list (a program file link opening), is not
+    this.fileShares.noteLoad(m, name, bytes, { ours: ours || !remember });
     // a program that started: what the last one found is over, and this one is watched afresh (data only, a tape
     // in the deck: what runs is still the program that was running)
     if (this.loadStarted) this.needsBasic.loaded(m, name, bytes, ours);
@@ -2775,7 +2894,8 @@ export class Session {
 
       case 'cas': {
         const first = d.files[0];
-        const list = d.files.map((f) => `${f.name} (${f.typeName})`).join(', ');
+        // the load says the name on the tape (as the machine shows it), else the file's
+        const said = first.name || name;
         const tape = new Tape(d.bytes, m.tickHz, name, m.profile.tape);
         // Only a machine-code file (type 2) or a BASIC program (type 0) is loaded. A DATA file (type 1, or any
         // other type) is read by a program (OPEN "I",#-1 and INPUT #-1): it goes in the deck, nothing is typed
@@ -2813,7 +2933,7 @@ export class Session {
               const exec = execWhenReady(m, first);
               m.typist.typeWhen(exec.decide, 'EXEC\r', exec.cancel);
             } else { m.typist.type('CLOAD\r'); m.typist.waitTape(); m.typist.type('RUN\r'); }
-            return where(`${again ? `Using your ROMs again to load ${name} through BASIC. ` : ''}Restarted for a clean load. ${name}: tape inserted [${list}] – loading via BASIC`);
+            return where(`${again ? 'Using your ROMs again. ' : ''}Loading ${said} through BASIC (${first.fileType === 2 ? 'CLOADM' : 'CLOAD'}). The machine was switched off and on first.`);
           }
         }
         let msg;
@@ -2822,14 +2942,15 @@ export class Session {
           go();
           takeOver();
           m.loadBasicProgram(first.data);
-          msg = `${name}: ${first.name} (BASIC) fast-loaded – RUN`;
+          msg = `${said} loaded. Type RUN to start it.`;
         } else {
           const seg = { addr: first.load, data: first.data };
           go();
           this.inject([seg], first.exec, m);
           if (first.exec == null) this.loadStarted = false;
           const range = `${hex(first.load)}–${hex((first.load + first.data.length - 1) & 0xFFFF)}`;
-          msg = first.exec != null ? `${name} loaded (${range}) and started at ${hex(first.exec)}.` : `${name} loaded (${range}).`;
+          // the sentence first, the addresses after it (the page shows them under Details)
+          msg = first.exec != null ? `${said} loaded and started. ${range}, started at ${hex(first.exec)}` : `${said} loaded. ${range}`;
         }
         tape.seekByte(first.end);       // the rest stays in the deck for multi-part loaders
         m.deck.insert(tape);
@@ -3449,7 +3570,8 @@ export class Session {
       kept.brief = brief;              // its replies are now read on the chat screen
       channel.onReceive = (bytes) => { if (bytes) kept.receive(bytes); };
       // what was said so far, as the firmware would have shown it; a reply still streaming goes on after it
-      const said = transcript(kept.messages).map((m) => (m.role === 'user' ? `> ${m.content}\r\n` : `${m.content}\r\n`)).join('');
+      // (Claude's replies as plain text: the chat screen would print Markdown's markers as they are)
+      const said = transcript(kept.messages).map((m) => (m.role === 'user' ? `> ${m.content}\r\n` : `${plainText(m.content)}\r\n`)).join('');
       if (said) channel.send(new TextEncoder().encode(said.replace(/\r?\n/g, '\r\n').replace(/\r\r\n/g, '\r\n')));
       if (!kept.busy) channel.send(Uint8Array.of(END_OF_REPLY));
     } else {
@@ -3689,18 +3811,83 @@ export class Session {
     this.switchMachine(m.id, Object.assign({}, this.savedConfig(m.id), { ram: need }));
     return need;
   }
-  // insert a tape for a manual CLOAD / CLOADM: .CAS bytes, or a WAV recording (decoded to .CAS)
+  // insert a tape for a manual CLOAD / CLOADM: .CAS bytes, or a WAV recording (decoded to .CAS) -> what the deck says.
+  // The command is named from the tape's first namefile (its name as the machine shows it, trimmed; "This tape" without
+  // one). With BASIC at its prompt: CLOADM for machine code, CLOAD for BASIC. Without BASIC running (the stub, or BASIC
+  // has not printed OK yet) there is nothing to type it into, and the page's Load (tapeOffer) loads it; a BASIC tape
+  // that no load could run says which ROMs it needs. A data file is in the deck for the program that reads it. A tape
+  // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
+  // the MCP tool have no such button.)
   insertTape(name, bytes) {
     const m = this.personMachine, d = formats.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
     this.emit('tape');
-    // with no BASIC running (the stub, or BASIC has not printed OK yet) there is nothing to type CLOAD into: the tape
-    // says so, and Skip the tape (skipTape) is the way to load it
     const decoded = d.wav ? ` (decoded from the recording: ${d.wav.blocks} blocks)` : '';
-    if (!this.basicRunning) return `${name} is in the deck${decoded}. There's no BASIC to type CLOAD into.`;
-    return `Tape ${name} inserted${decoded}. Type CLOAD or CLOADM.`;
+    const first = d.kind === 'cas' ? d.files[0] : null, kind = tapeFileKind(first);
+    const basic = this.basicRunning;
+    if (!kind) return basic ? `Tape ${name} inserted${decoded}. Type CLOAD or CLOADM.` : `${name} is in the deck${decoded}. There's no BASIC to type CLOAD into.`;
+    const it = first.name ? `${first.name} is` : 'This tape';
+    if (kind === 'data') return `${first.name ? `${first.name} is a data file` : 'This tape holds a data file'}${decoded}. It's in the deck for the program that reads it.`;
+    const cmd = kind === 'code' ? 'CLOADM' : 'CLOAD';
+    if (basic) return `${first.name ? `${first.name} is ${kind === 'code' ? 'a machine-code tape' : 'a BASIC tape'}` : `This tape holds ${kind === 'code' ? 'machine code' : 'a BASIC program'}`}${decoded}: type ${cmd}.`;
+    if (kind === 'basic' && !this.tapeLoadable(first)) {
+      return `${first.name ? `${first.name} is a BASIC tape` : 'This tape holds a BASIC program'}${decoded}, and BASIC needs the ${m.profile.name} ROMs.`;
+    }
+    // a BASIC tape a load can run (ROMs stored, or BASIC not at OK yet): its load goes through BASIC (the page adds
+    // ": press Load to run it through BASIC."); machine code has no CLOADM to type
+    if (kind === 'basic') return `${first.name ? `${first.name} is a BASIC tape` : 'This tape holds a BASIC program'}${decoded}.`;
+    return `${first.name ? `${it} in the deck` : 'This tape is in the deck'}${decoded}. Without BASIC there's no ${cmd} to type.`;
+  }
+  // Can a load (Open…'s, the deck's Load) run this tape's first file on the person's machine: machine code always
+  // (straight into memory without ROMs); BASIC only with BASIC's ROMs, in use or stored and taken up again for a load
+  // through BASIC (loadMedia's own rule)
+  tapeLoadable(first) {
+    const kind = tapeFileKind(first), m = this.personMachine;
+    if (kind === 'code') return true;
+    if (kind !== 'basic') return false;
+    return m.hasRom || ((!this.fastCas || !!first.ascii) && this.storedRomsWaiting(m));
+  }
+  // the first file on the tape in the deck (a parseCas entry), or null; read once per tape
+  deckFirstFile() {
+    const t = this.personMachine.deck.tape;
+    if (!t) return null;
+    if (!this._deckFirst || this._deckFirst.tape !== t) this._deckFirst = { tape: t, first: formats.parseCas(t.bytes)[0] || null };
+    return this._deckFirst.first;
+  }
+  // What the page offers for the tape in the deck (the insert toast's button, the cassette card's Load): 'load' when a
+  // load can run its first file (tapeLoadable: the Load button opens the tape as Open… does), 'roms' for a BASIC tape
+  // that needs ROMs the machine has not got (Add ROMs…), null otherwise (no tape, a data file, an unreadable tape)
+  get tapeOffer() {
+    const first = this.deckFirstFile(), kind = tapeFileKind(first);
+    if (kind !== 'code' && kind !== 'basic') return null;
+    return this.tapeLoadable(first) ? 'load' : 'roms';
+  }
+  // The tape in the deck as a file to load (the cassette card's Load, the insert toast's Load) -> { name, bytes }, or null
+  // without a tape. Its bytes are always .CAS blocks (a WAV recording is decoded when it goes in), so it is named as a
+  // .CAS (.C10 / .K7 kept: the same block format).
+  deckTapeFile() {
+    const t = this.personMachine.deck.tape;
+    if (!t) return null;
+    const ext = (t.name.split('.').pop() || '').toLowerCase();
+    return { name: /^(cas|c10|k7)$/.test(ext) ? t.name : `${t.name.replace(/\.[^.]*$/, '')}.cas`, bytes: t.bytes };
+  }
+  // Would loading this tape lose the BASIC program in memory: through BASIC (loadMedia's clean load switches the machine
+  // off and on), or a tokenised BASIC tape loaded into memory directly (it takes the program's place) -> null when it
+  // would not (no program in memory, a machine-code tape loaded directly, a data tape, not a tape), else { name: the
+  // name on the tape or null, file: the file's name, restart: whether the machine is switched off and on, lines: the
+  // program's lines, as sharedProgram counts them (the Programs list's question counts the same) }
+  tapeLoadLoses(name, bytes) {
+    const m = this.loadTarget().m, d = formats.identify(name, bytes);
+    if (d.kind !== 'cas' || !d.files.length) return null;
+    const first = d.files[0];
+    if (first.fileType !== 0 && first.fileType !== 2) return null;
+    if (!m.hasRom) return null;
+    const restart = !this.fastCas || !!first.ascii;
+    if (!restart && first.fileType !== 0) return null;
+    const prog = this.sharedProgram(m);
+    return prog ? { name: first.name || null, file: name, restart, lines: prog.lines } : null;
   }
   // Is BASIC running on the person's machine: ROMs in use and its OK seen since the last power-on (bootStatus 'ok'), or
   // a moment opened from a snapshot (Machine.restored, cleared by every reset): not a power-on, so no OK to wait for,
@@ -3723,7 +3910,8 @@ export class Session {
   get tapeRecording() { return !!this.personMachine.deck.recording; }
   startTapeRecording() {
     this.personMachine.deck.startRecording();
-    return 'Recording the cassette output: CSAVE or CSAVEM now.';
+    return this.basicRunning ? 'Recording: type CSAVE or CSAVEM, then press Stop and save.'
+      : 'Recording. Without BASIC there\'s no CSAVE here: only a program that writes to tape fills it.';
   }
   // -> { cas, wav, blocks, badBlocks, seconds }: .CAS bytes decoded from what was written, and the signal itself
   stopTapeRecording(sampleRate = 44100) {
@@ -3801,28 +3989,6 @@ export class Session {
       started: this.tapeStarted ? this.tapeStarted.exec : null,
     };
   }
-  // Skip the tape: load what is on it instantly instead (the machine is power cycled first, so whatever BASIC
-  // was doing with the tape stops; the cartridge comes out with it, as on any power cycle) -> message
-  // A tape's bytes are always .CAS blocks (a WAV recording is decoded when it goes in), so they are loaded under a
-  // .CAS name (.C10 / .K7 kept: the same block format); what would make the load fail is checked before the power
-  // cycle, which takes the tape out, so a refused skip leaves the tape where it was.
-  skipTape() {
-    const m = this.personMachine, t = m.deck.tape;
-    if (!t) throw new SessionError('There is no tape in the deck.');
-    const ext = (t.name.split('.').pop() || '').toLowerCase();
-    const name = /^(cas|c10|k7)$/.test(ext) ? t.name : `${t.name.replace(/\.[^.]*$/, '')}.cas`;
-    const d = formats.identify(name, t.bytes);
-    if (d.kind !== 'cas' || !d.files.length) throw new SessionError(`${t.name}: no complete file on this tape to load instantly.`);
-    if (d.files[0].fileType === 0 && !m.hasRom) throw this.needsRom('A BASIC tape');
-    const { bytes } = t, fast = this.fastCas;
-    this.powerCycle({ on: m });      // the person's machine (it was this.shownMachine: with the chat on screen, the chat's)
-    this.fastCas = true;
-    // remembered: this is the person's own tape, loaded at their click (Load it now / Skip the tape), so it belongs in
-    // "Recent on this machine" like any file they opened. It was remember: false -- the flag LIZA and the games use,
-    // which is for the programs that are OURS, not theirs -- so a tape the person supplied never reached the list.
-    try { return this.load(name, bytes); } finally { this.fastCas = fast; }
-  }
-
   // ---------------- the welcome program ----------------
   // Run the welcome program on the built-in stub of the machine in use (also when it has ROMs: "Use the
   // ROMs again" brings BASIC back). `bytes` is that machine's build: the 6809 build for the 6809 models,

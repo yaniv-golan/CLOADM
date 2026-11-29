@@ -44,7 +44,7 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
     !!sp.find((r) => r.c[0] === 'Save program as .CAS/.WAV' && r.off && r.off.why === 'There is no BASIC program in memory.') && spOn[0].c[0] === 'Save program as .CAS/.WAV' && !spOn[0].off,
     JSON.stringify(sp.map((r) => [r.c[0], r.off])));
   const rw = rowsFor('rewind');
-  check('Rewind the tape with no tape: "No tape in. Insert one with "Insert a tape…"."', rw[0].c[0] === 'Rewind the tape' && rw[0].off.why === 'No tape in. Insert one with "Insert a tape…".');
+  check('Rewind the tape with no tape: "No tape in. Insert one with "Insert a tape without loading…"."', rw[0].c[0] === 'Rewind the tape' && rw[0].off.why === 'No tape in. Insert one with "Insert a tape without loading…".');
   check('"xyzzy" matches no command', top('xyzzy').length === 0);
   check('"switch" names no model: the one "Switch machine…" row, no "Switch to" rows',
     top('switch').includes('Switch machine…') && !top('switch').some((l) => l.startsWith('Switch to')), JSON.stringify(top('switch')));

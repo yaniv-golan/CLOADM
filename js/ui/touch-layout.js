@@ -21,8 +21,9 @@ export const SPLIT = Object.freeze({
 });
 // (→ after ←; with it the bottom row overflowed at 320 px, so @ ends the third row)
 export const FULL = Object.freeze(['1 2 3 4 5 6 7 8 9 0', 'Q W E R T Y U I O P', 'A S D F G H J K L ; @', 'Z X C V B N M , . /', 'SHIFT ↑ ↓ ← → _ : - ENTER']);
-// joystick mode's key strip: the keys a game that asks "PRESS Y OR N" wants, and the space bar most use to
-// start; ABC opens the full keyboard for one key, then back to the stick
+// the side-panel connector's joystick strip (connector/view/touch.js): the keys a game that asks "PRESS Y OR N"
+// wants, and the space bar most use to start; ABC opens the full keyboard for one key, then back to the stick. (The
+// page's Joystick has the Arrows layout's keys instead: SPACE, ENTER and ABC, PAD_KEYS.)
 export const STRIP = Object.freeze(['SPACE', 'ENTER', 'BREAK', '1', '2', 'Y', 'N', 'ABC']);
 export const SHORT = Object.freeze({ SPACE: 'SPC', ENTER: 'ENT', BREAK: 'BRK' });
 // Pad mode: a D-pad (two rows; '' is a corner), and SPACE, ENTER, the running program's own extra keys
@@ -40,10 +41,32 @@ export function thumbKeys(dx, dy, radius, dead = THUMB_DEAD) {
   const sector = ((Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
   return [...THUMB_DIRS[sector]];
 }
-// the panel's modes, in the switch's order; 'joystick' is the switch's Stick (the stored value and ?touch= keep its first name)
+// what each thumbKeys direction is on a joystick's two axes: -1, 0 or 1 each (up is -1: the machines' 0 is up)
+export function dirAxes(names) {
+  const has = (k) => names.includes(k);
+  return [has('LEFT') ? -1 : has('RIGHT') ? 1 : 0, has('UP') ? -1 : has('DOWN') ? 1 : 0];
+}
+// the panel's modes, in the switch's order: 'pad' is the switch's Arrows and 'joystick' its Joystick
+// (the stored values and ?touch= keep their first names)
 export const MODES = Object.freeze(['keys', 'pad', 'joystick']);
-// The mode a program opens in, from what it is played with (Session.programControls, or null): the arrows -> Pad, a
-// joystick -> Stick, the keyboard (LIZA, BASIC, anything else) -> Keys
+// The on-screen joystick's own settings, remembered per program and machine (touchJoy.<machine>[.<program>]): which
+// port it is (0 the right joystick, most games'; 1 the left), its shape ('dpad': a full push in eight directions;
+// 'analogue': as far as the finger drags) and whether FIRE stands on the left (the D-pad then on the right).
+export const JOY_DEFAULTS = Object.freeze({ port: 0, shape: 'dpad', fireLeft: false });
+// a stored value (JSON text, or anything) -> the settings, every field checked and the defaults for the rest
+export function joySettings(v) {
+  let o = null;
+  try { o = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { o = null; }
+  if (!o || typeof o !== 'object') o = {};
+  return { port: o.port === 1 ? 1 : 0, shape: o.shape === 'analogue' ? 'analogue' : 'dpad', fireLeft: o.fireLeft === true };
+}
+// How many joystick comparator reads (the machine's joyProbe: js/machines/cocopia.js) since a program started say it
+// reads the joystick: a joystick routine makes several for each axis (a DAC step, then PA7), a stray read one.
+export const JOY_READS = 8;
+// the words under the pad for the settings in force: "Right joystick · D-pad"
+export const joySummary = (j) => `${j.port === 1 ? 'Left' : 'Right'} joystick · ${j.shape === 'analogue' ? 'Analogue stick' : 'D-pad'}`;
+// The mode a program opens in, from what it is played with (Session.programControls, or null): the arrows -> Arrows, a
+// joystick -> Joystick, the keyboard (LIZA, BASIC, anything else) -> Keys
 export const programMode = (controls) => (!controls ? 'keys' : controls.input === 'arrows' ? 'pad' : controls.input === 'joystick' ? 'joystick' : 'keys');
 // a key is committed when the finger lifts, or after HOLD_MS still; moving MOVE_PX first cancels it
 export const HOLD_MS = 100, MOVE_PX = 10;

@@ -316,7 +316,16 @@ function sscInt3Hash(profileId = 'coco') {
   // instruction starts, so it never sees the HALT instruction, which is why it is not the flag used here.
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted: r.halted };
 }
-cases.push(['trace coco ssc int3', () => sscInt3Hash()]);
+// One case per model whose interrupt comparison (compare.js) has been run, from the list in
+// tools/mame-diff/ssc/outcome.js (INT3_RUN) - the one place that records which models have had it. A model offered
+// the Pak without that run is in that file's INT3_NOT_RUN with its reason, and tests/ssc-board.test.js checks the
+// two lists against the profiles and the recorded keys. Keeping the cases a literal here is what let a branch
+// record a masked key only, with nothing to notice the int3 one was missing.
+function INT3_CASES() {
+  const { INT3_RUN } = require('../tools/mame-diff/ssc/outcome.js');
+  for (const { id, key } of INT3_RUN) cases.push([key, () => sscInt3Hash(id)]);
+}
+INT3_CASES();
 // The Pak on the other two models the page offers it on. Each is its own entry, so a change that moves one model's
 // trace and not another's is visible instead of averaged away: coco2b differs from coco in the VDG and the keyboard
 // matrix, and coco3 goes through the GIME, so its cartridge and sound paths are not the CoCo 1/2's.
@@ -324,8 +333,7 @@ cases.push(['trace coco ssc int3', () => sscInt3Hash()]);
 // in its name rather than leaving a reader to assume it: compare.js differs there at $0405 by bit 5, the
 // sound-activity circuit, which this emulator stubs (see the block above). The key stays because it still pins our
 // own card's behaviour on that model; it just does not claim MAME agrees with it.
-cases.push(['trace coco2b ssc int3', () => sscInt3Hash('coco2b')]);
-cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscInt3Hash('coco3')]);
+
 // The Pak on the Dragon 64. Its masked case is MAME-backed like the CoCos' (`run.js dragon64 --ssc`: 1,156,994
 // instructions identical, HALT reached); its interrupt case is too (`compare.js dragon64`: 107 of 107 write rows
 // identical, work RAM identical, HALT on both sides).
@@ -362,7 +370,7 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // option off a model leaves the run out of regress, where nothing fails. The gate for the offer is tests/ssc-board.test.js:
 // its per-model `offers it` checks fail when a model's option goes, and its derived checks hold the two directions
 // between the option and the recorded keys.
-cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
+
 // Two more Dragons whose Pak lockstep matched to HALT after the 64: the 200-E and the 64 Plus. (The Professional
 // is NOT offered: its lockstep matched, but its interrupt run shows MAME resetting itself, see below.) Each has its own
 // `run.js <profile> --ssc` identical to HALT on MAME 0.264 (dragon200e: 1,156,994 instructions compared, HALT at
@@ -379,8 +387,7 @@ cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
 // which is fine by itself; the reason it is not here is the offer: profiles.js offers the Pak where the MASKED
 // lockstep matched to HALT, and the Alpha is held back because its interrupt run shows MAME resetting itself (the
 // CoCo 3, offered, has an interrupt comparison that differs too, so the interrupt case is not what decides the offer).
-cases.push(['trace dragon200e ssc int3', () => sscInt3Hash('dragon200e')]);
-cases.push(['trace d64plus ssc int3', () => sscInt3Hash('d64plus')]);
+
 // The MASKED case (the source as it ships: IOCNT0 = $0C, so INT3 stays masked and every command times out). Its
 // 37 time-outs are pinned in tests/ssc.test.js, but the gate needs this run's full trace too: AGENTS 4.4.7 asks
 // for every diagnostic firmware run to be in the fast gate, and a core that started taking a masked interrupt

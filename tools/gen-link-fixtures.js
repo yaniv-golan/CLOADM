@@ -23,6 +23,10 @@ const POSTCARD = { machine: 'dragon64', lines: ['I MISS MY DRAGON', 'BECAUSE IT 
 // a program's source (0.4): the same fill as the moment's, as assembly, and the crc of what it builds to
 const SOURCE = '        ORG     $7000\nSTART   LDX     #$0400\n        LDA     #$41\nLOOP    STA     ,X+\n        CMPX    #$0600\n        BNE     LOOP\nDONE    BRA     DONE\n        END     START\n';
 
+// a program file (0.4.3): the moment's fill as a tape of our own (one machine-code file, FILL, at $7000), for the
+// Dragon 64's built-in firmware, started when the link opens
+const FILE_CAS = () => Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL[0].data }], { family: 'dragon' });
+
 async function main() {
   const s = new Emu.Session({ store: Emu.memoryStore() });
   s.switchMachine('dragon64', undefined, { menu: false });
@@ -38,6 +42,7 @@ async function main() {
   const built = Emu.assemble(SOURCE, '6809');
   const source = await Emu.encodeSourceLink({ machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, name: 'fill.asm', source: SOURCE, crc: Emu.sourceCrc(built.segments, built.exec) });
   const sealedSource = await Emu.sealMoment(source, Emu.SEALED_KIND.source);
+  const programFile = await Emu.encodeFileLink({ machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, basic: 'builtin', name: 'FILL.CAS', type: 'cas', autorun: true, bytes: FILE_CAS() });
   const b64 = (u8) => Buffer.from(u8).toString('base64url');
   // the Dragon 32 moment as 0.4.2 took it, before that model offered the ssc option: the config left OUT of the
   // snapshot (as an older build wrote it), so the file has no ssc key and opening it reads the power-on default.
@@ -77,6 +82,8 @@ async function main() {
     'z1-mx1600-v042-before-ssc.json': { what: 'a long link (#z=) holding a Dynacom MX-1600 moment taken on 0.4.2, before the model offered ssc', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: mxSnap.version }, machine: 'mx1600', z: b64(mxLink) },
     'sealed1-source.json': { what: 'a short link\'s sealed object holding a program\'s source', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.source, sourceFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedSource.sealed), key: sealedSource.key },
+    // (never sealed: a program file is a long link only)
+    'z5-file.json': { what: 'a long link (#z=) holding a program file (a tape)', format: { linkByte0: Emu.FILE_LINK_VERSION, fileFormat: 1 }, machine: 'dragon64', z: b64(programFile) },
   };
   fs.mkdirSync(DIR, { recursive: true });
   for (const [name, value] of Object.entries(fixtures)) {

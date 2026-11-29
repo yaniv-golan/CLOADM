@@ -10,7 +10,7 @@
  *               CLOADM; anything else is not a sealed object
  *   byte 1      the kind, in the clear so the server can say what a link opens: SEALED_KIND.moment (1, a .cloadm file),
  *               SEALED_KIND.program (2, the BASIC program link's bytes), SEALED_KIND.postcard (3, the LIZA postcard
- *               link's bytes) or SEALED_KIND.source (4, a program's source link's bytes) — the same numbers as a long link's byte 0. Kinds past the last of these, to 31, are kept for
+ *               link's bytes) or SEALED_KIND.source (4, a program's source link's bytes) — the same numbers as a long link's byte 0 (5, a program file, is never sealed: NEVER_SEALED). Kinds past the last of these, to 31, are kept for
  *               later kinds (under this version), which a page says are from a newer CLOADM;
  *               0 and 32 up are not kinds
  *   bytes 2-13  the IV
@@ -47,7 +47,11 @@ export class LinkCryptoError extends Error {}
 const importKey = (raw, use) => crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, [use]);
 
 // (bytes, kind: SEALED_KIND.*) -> { key: base64url of a fresh random key, sealed: the sealed object }
+// A program file (a long link's byte 0 = 5, js/media/snapshot.js FILE_LINK_VERSION) is never sealed: it is a long link
+// only, and the file never leaves the browser. There is no SEALED_KIND for it, and sealing kind 5 is refused here.
+export const NEVER_SEALED = Object.freeze([5]);
 export async function sealMoment(bytes, kind = SEALED_KIND.moment) {
+  if (NEVER_SEALED.includes(kind)) throw new LinkCryptoError('A program file is never put in a short link: it goes only in a long link, and is never uploaded.');
   if (!Object.values(SEALED_KIND).includes(kind)) throw new LinkCryptoError(`Not a kind of short link: ${kind}`);
   const raw = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const head = Uint8Array.of(SEALED_VERSION, kind);

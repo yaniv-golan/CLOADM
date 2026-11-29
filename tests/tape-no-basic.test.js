@@ -2,8 +2,8 @@
 //
 // A tape put in the deck with no BASIC running says so, instead of telling the person to type CLOAD into nothing.
 // "No BASIC" is the stub machine (no ROMs in use) or BASIC that has not printed OK yet; "BASIC running" is bootStatus's
-// 'ok' (Session.basicRunning). The tape goes in either way; only the message differs, and the way to load it is
-// Session.skipTape (the page's [Load it now] on the toast).
+// 'ok' (Session.basicRunning). The tape goes in either way; only the message differs, and the way to load it is the
+// page's [Load] on the toast (Session.tapeOffer 'load'), which loads the deck's tape (Session.deckTapeFile) as Open… does.
 const Emu = require('./load')();
 const { build } = require('./fixtures/reset-firmware');
 const { basic, basic64 } = build(Emu);
@@ -16,8 +16,8 @@ const frames = (s, n) => { for (let i = 0; i < n; i++) s.shownMachine.runFrame()
 const block = (type, data) => { let s = (type + data.length) & 255; for (const d of data) s = (s + d) & 255; return [0x3C, type, data.length, ...data, s, 0x55]; };
 const nf = [...Buffer.from('HI      '), 2, 0, 0, 0x03, 0x00, 0x03, 0x00];
 const TAPE = Uint8Array.from([...new Array(128).fill(0x55), ...block(0, nf), ...new Array(128).fill(0x55), ...block(1, [0x20, 0xFE]), ...block(0xFF, [])]);
-const NO_BASIC = "T.cas is in the deck. There's no BASIC to type CLOAD into.";
-const WITH_BASIC = 'Tape T.cas inserted. Type CLOAD or CLOADM.';
+const NO_BASIC = "HI is in the deck. Without BASIC there's no CLOADM to type.";
+const WITH_BASIC = 'HI is a machine-code tape: type CLOADM.';   // (tests/tape-deck-message.test.js: the message per first file)
 
 const session = (roms) => {
   const s = new Emu.Session({ store: Emu.memoryStore() });
@@ -29,11 +29,12 @@ const session = (roms) => {
 {
   const s = session(false); frames(s, 10);
   check('the stub machine: no BASIC is running', s.basicRunning === false && s.bootStatus().state === 'stub');
-  check('... and the tape says there is no BASIC to type CLOAD into', s.insertTape('T.cas', TAPE) === NO_BASIC, s.insertTape('T.cas', TAPE));
+  check('... and the tape says there is no CLOADM to type, with Load offered', s.insertTape('T.cas', TAPE) === NO_BASIC && s.tapeOffer === 'load', s.insertTape('T.cas', TAPE));
   check('... the tape is in the deck all the same', !!s.shownMachine.deck.tape && s.shownMachine.deck.tape.name === 'T.cas');
-  const msg = s.skipTape();
+  const f = s.deckTapeFile();
+  const msg = s.load(f.name, f.bytes);
   frames(s, 3);
-  check('... and skipTape loads it and starts it: "started at $0300", the program in memory and running there', /^T\.cas loaded \(\$0300.\$0301\) and started at \$0300\.$/.test(msg) && s.shownMachine.read(0x300) === 0x20 && s.shownMachine.cpu.pc === 0x300, `${msg} pc=${s.shownMachine.cpu.pc.toString(16)}`);
+  check('... and Load (the deck\'s tape, loaded as Open… loads it) starts it: "started at $0300", the program in memory and running there', /^HI loaded and started\. \$0300.\$0301, started at \$0300$/.test(msg) && s.shownMachine.read(0x300) === 0x20 && s.shownMachine.cpu.pc === 0x300, `${msg} pc=${s.shownMachine.cpu.pc.toString(16)}`);
 }
 {
   const s = session(true);   // (the stand-in prints OK in its first frame: none has run yet)
@@ -41,7 +42,7 @@ const session = (roms) => {
   check('... and the tape says so', s.insertTape('T.cas', TAPE) === NO_BASIC);
   frames(s, 2);
   check('BASIC prints OK: it is running', s.basicRunning === true && s.bootStatus().state === 'ok');
-  check('... and the tape says what it always said: type CLOAD or CLOADM', s.insertTape('T.cas', TAPE) === WITH_BASIC, s.insertTape('T.cas', TAPE));
+  check('... and the tape names its command: type CLOADM', s.insertTape('T.cas', TAPE) === WITH_BASIC, s.insertTape('T.cas', TAPE));
   frames(s, 10);
   check('... also when OK has scrolled away (the latch keeps it)', s.basicRunning === true);
 }
@@ -56,7 +57,7 @@ const session = (roms) => {
   frames(s, 2);
   check('(set-up) the chat is on screen, a different machine from the BASIC one', s.chatMachines && s.shownMachine === s.chatMachines.chat && s.personMachine === s.chatMachines.basic && s.shownMachine !== s.personMachine);
   const msg = s.insertTape('T.cas', TAPE);
-  check('chat on screen, BASIC at OK: the message is the Type CLOAD one (the chat machine\'s boot state does not count)', msg === WITH_BASIC && s.basicRunning === true, msg);
+  check('chat on screen, BASIC at OK: the message is the type-CLOADM one (the chat machine\'s boot state does not count)', msg === WITH_BASIC && s.basicRunning === true, msg);
   check('... and the tape is in the BASIC machine\'s deck, not the chat\'s', !!s.chatMachines.basic.deck.tape && s.chatMachines.basic.deck.tape.name === 'T.cas' && !s.chatMachines.chat.deck.tape);
 }
 
@@ -67,7 +68,7 @@ const session = (roms) => {
   s.powerCycle({ menu: false });
   check('right after a power cycle BASIC is not running yet, and the tape says so', s.basicRunning === false && s.insertTape('T.cas', TAPE) === NO_BASIC, s.bootStatus().state);
   frames(s, 2);
-  check('once OK shows again it is running, and the tape says Type CLOAD', s.basicRunning === true && s.insertTape('T.cas', TAPE) === WITH_BASIC, s.bootStatus().state);
+  check('once OK shows again it is running, and the tape names CLOADM', s.basicRunning === true && s.insertTape('T.cas', TAPE) === WITH_BASIC, s.bootStatus().state);
 }
 
 // ---- a snapshot opened: not a power-on, so no OK is waited for; with BASIC's ROMs it is BASIC running ----
@@ -80,7 +81,7 @@ const session = (roms) => {
   const open = async () => { const b = session(true); b.openSnapshot(await b.readSnapshot(bytes)); return b; };
   const b = await open();
   check('a restored moment right after opening: no OK on screen, yet BASIC counts as running (it is not a power-on)', !b.screenText().some((l) => l.trim() === 'OK') && b.basicRunning === true, b.bootStatus().state);
-  check('... and the tape says Type CLOAD, not that there is no BASIC', b.insertTape('T.cas', TAPE) === WITH_BASIC);
+  check('... and the tape names CLOADM, not that there is no BASIC', b.insertTape('T.cas', TAPE) === WITH_BASIC);
   frames(b, Math.ceil(b.shownMachine.fps * 6));
   check('... and after the boot window: bootStatus is \'restored\' and BASIC counts as running', b.bootStatus().state === 'restored' && b.basicRunning === true, b.bootStatus().state);
   b.powerCycle({ menu: false });
