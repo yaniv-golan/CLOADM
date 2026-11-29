@@ -124,6 +124,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
   stderr and in `--json`'s `warnings`.
 
+- **A profile without symbols says its rows are pages.** `--profile` with no `--asm` or `--symbols` ends its table with
+  a line saying the names need `--symbols` (its totals are right either way), and says so on stderr.
+
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
   cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in

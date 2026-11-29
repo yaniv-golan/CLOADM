@@ -1090,16 +1090,19 @@ class Runner {
     const pr = this.prof;
     if (!pr) throw usage(`${step.where}: no profile to stop (profile starts one)`);
     this.endProfile();
-    const { total, halted, unattributed, rows } = pr.result;
-    return this.record(step, { file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows });
+    const { total, halted, unattributed, rows, note } = pr.result;
+    return this.record(step, Object.assign({ file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows }, note ? { note } : {}));
   }
   endProfile() {
     const pr = this.prof;
-    if (!pr) return;
+    if (!pr) return null;
     this.prof = null;
     const r = pr.p.stop();
-    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}\n`);
-    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length });
+    // no labels (from --asm or --symbols): every row is a 256-byte page; the counts are right, the names missing
+    if (!this.s.labels || !this.s.labels.size) r.symbols = NO_SYMBOLS;
+    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}${r.symbols ? `\n${r.symbols}` : ''}\n`);
+    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length }, r.symbols ? { note: r.symbols } : {});
+    return pr.result;
   }
   async screenStep(step) { return this.record(step, Object.assign(this.screen(), this.sameAsLast(this.m.render()))); }
   // the picture as text (js/screen-pixels.js), from the frame screenshot saves
@@ -1226,6 +1229,7 @@ function ffconcat(frames, { num, den }) {
   if (frames) lines.push(`file ${recordPng(frames - 1)}`);
   return Buffer.from(lines.join('\n') + '\n');
 }
+const NO_SYMBOLS = 'no symbols: the rows are 256-byte pages, not routines; give --symbols FILE (or --asm) for names. The totals are right either way.';
 const condText = (c) => (c.kind === 'text' ? `text:${c.source}` : c.kind === 'mem' ? `mem:${Emu.hex(c.address)}=${Emu.hex(c.value, 2)}` : c.label ? `pc:${c.label}` : `pc:${Emu.hex(c.address)}`);
 const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, '0');
 
@@ -1571,7 +1575,8 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     runner.endRecord();
     runner.endSerialTrace();
     runner.endDiskTrace();
-    runner.endProfile();
+    const prof = runner.endProfile();
+    if (prof && prof.note && !opts.json) err(`cloadm: profile ${prof.file}: ${prof.note}`);
     return finish(0);
   } catch (e) {
     try { runner.endWav(); } catch (e2) { /* the run already failed: its own error is the one reported */ }
