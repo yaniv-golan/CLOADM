@@ -251,6 +251,7 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   is('RS-DOS, one BASIC program', r, 'builtinStart', null, 'sure');
   const b = run('RS-DOS, one binary', [casFile('bin.dsk', rsDisk([decbFile('GAME')]))]);
   is('RS-DOS, one binary', b, 'steps', ['LOADM"GAME":EXEC'], 'sure');
+  whyHas('RS-DOS, one binary', b, 'steps', /Disk System.*p\.87.*Extended Color BASIC.*p\.261/);
   is('RS-DOS, one binary', b, 'builtinStart', { file: 'bin.dsk', part: 'GAME.BIN' }, 'sure');
   // AUTOEXEC, BOOT or MENU ranks first, whatever the directory order
   const m = run('RS-DOS, a MENU', [casFile('menu.dsk', rsDisk([decbFile('ALPHA'), rsBasic('MENU'), decbFile('BETA')]))]);

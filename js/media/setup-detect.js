@@ -59,9 +59,11 @@ export const DISK_RULES = Object.freeze({
   // "RUN filename, R - Loads filename from disk and runs it" [TANDY_DISK p.89, Appendix H]; BAS is the default
   // extension [p.87, LOAD]
   rsdosBasic: { level: 'sure', source: `${TANDY_DISK}, p.89 (RUN)` },
-  // "LOADM filename ... Loads a machine-language program file from disk", BIN the default extension [p.87]; the
-  // program begins at the address SAVEM gave it [p.61], which EXEC (no address) starts
-  rsdosBinary: { level: 'sure', source: `${TANDY_DISK}, p.87 (LOADM) and p.61` },
+  // "LOADM filename ... Loads a machine-language program file from disk", BIN the default extension [p.87]; after
+  // LOADM "The Computer would begin executing it at" the address SAVEM gave it [p.61]. EXEC with no address: "If you
+  // omit address, control is transferred to address set in last CLOADM" (Getting Started with Extended Color BASIC,
+  // Tandy 1984, p.261). That page names the tape's CLOADM, not LOADM: the rule rests on the two pages together.
+  rsdosBinary: { level: 'sure', source: `${TANDY_DISK}, p.87 (LOADM) and p.61; Getting Started with Extended Color BASIC (Tandy, 1984), p.261 (EXEC)` },
   // "DOS - With the OS-9 system diskette in Drive 0, the DOS command boots the OS-9 operating system" (Color Computer
   // Disk BASIC Quick Reference Guide, Tandy/InterTAN 1987, cat. 26-3133, p.3; Getting Started With OS-9, Tandy 1986,
   // p.2-2). That the boot track is track 34 and starts "OS" is the design's rule, which no manual states: 'likely'.
@@ -71,7 +73,8 @@ export const DISK_RULES = Object.freeze({
   // (p.351), which could not be read here.
   dragondosBasic: { level: 'sure', source: 'Inside the Dragon (Smeed and Sommerville), p.353 (RUN relates to the DOS)' },
   // TO BE DETERMINED, NOT SETTLED: whether RUN"NAME.BIN" runs a binary, or LOAD"NAME.BIN" then EXEC. Dragon Data's "An
-  // Introduction to DragonDOS" is the primary source and could not be read; Inside the Dragon (p.352) lists LOAD and
+  // Introduction to DragonDOS" is the primary source and could not be read (its site, dragondata.co.uk, serves only plain
+  // HTTP or a self-signed certificate, neither of which this project's tools fetch); Inside the Dragon (p.352) lists LOAD and
   // no LOADM, which says only that LOAD is the DOS's load. So it is asked, LOAD then EXEC the default.
   dragondosBinary: { level: 'ask', source: null, steps: (n) => [`LOAD"${n}"`, 'EXEC'] },
   // TO BE DETERMINED, NOT SETTLED: whether DragonDOS runs AUTOEXEC.BAS by itself (no primary source read says either

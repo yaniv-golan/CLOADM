@@ -1239,14 +1239,16 @@ or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf
 
 **Being introduced** with the link format; the page's setup sheet uses it in a later change. `detectSetup(files)`
 (`js/media/setup-detect.js`, Node and browser alike, no machine or ROM) reads a set of files (`[{ name, bytes }]`) and
-says what a link's header should hold for them: `{ field: { value, level, why } }`, `level` being `sure` (the file
-says so), `likely` (a good guess, pre-filled) or `ask` (the sheet asks; `value` is only the default), `why` the reasons,
-one a rule. When two rules give a field different values it drops to `ask`, with every reason and the values in
-`options` (the first the default). The fields: `lineage`, `machine` (only `coco3`, for Super Extended BASIC),
-`firmware`, `dos`, `cart` (`{ board }`), `files` (`{ name, type, put, drive? }` each), `steps` (assuming `firmware:
-roms`), `builtinStart` (the file Run starts on the built-in firmware: the first binary with a start address),
-`hints.fastLoad`, `hints.input.keys`, `controls`, `ram` (the least RAM in K the files need, a bound for `config.ram`),
-`monitor` (`cmp` | `rgb`), `loader`, `skipped` (files of no kind a link carries) and `refused` (a reason).
+says what a link's header should hold for them: `{ field: { value, level, why } }`, `level` being `sure` (the file says
+so), `likely` (a good guess, pre-filled) or `ask` (the sheet asks; `value` is only the default), `why` the reasons, one
+a rule. When two rules give a field different values it drops to `ask`, with every reason and the values in `options`
+(the first the default). The fields: `lineage`, `machine` (only `coco3`, for Super Extended BASIC), `firmware`, `dos`,
+`cart` (`{ board }`), `files` (`{ name, type, put, drive? }` each), `steps` (assuming `firmware: roms`), `builtinStart`
+(the file Run starts on the built-in firmware: the first binary with a start address), `hints.fastLoad`,
+`hints.input.keys`, `controls`, `ram` (the least RAM in K the files need, a bound for `config.ram`), `monitor` (`cmp` |
+`rgb`: the CoCo 3 monitor the program sets with `PALETTE CMP` or `RGB`; named `monitor`, not `view`, because
+`hints.display.view` is the page's `crt` | `sharp`), `loader`, `skipped` (files of no kind a link carries) and `refused`
+(a reason).
 
 * **Tapes:** the first file's type gives the steps (`CLOAD`, `RUN` for BASIC; `CLOADM`, `EXEC` for machine code; none
   for a data file, which a program reads); BASIC needs the ROMs; load and exec addresses bound the RAM (above `$7FFF`:
@@ -1254,11 +1256,12 @@ roms`), `builtinStart` (the file Run starts on the built-in firmware: the first 
   a custom loader, real speed); a BASIC program holding `CLOADM` is a loader.
 * **Binaries:** a DragonDOS header is a Dragon's, DECB segments a CoCo's (both sure); in memory, `EXEC`.
 * **Disks:** the directory track gives the lineage and DOS (sure); an OS-9 disk is refused. One program, or one named
-  AUTOEXEC, BOOT or MENU (in that order): `RUN"NAME"` or `LOADM"NAME":EXEC` on RS-DOS (the Tandy Disk System manual,
-  pp. 87, 89); a boot track (track 34 starting "OS"): `DOS`. On DragonDOS a BASIC program is `RUN"NAME.BAS"`; a binary
-  (`LOAD"NAME.BIN"`, `EXEC` by default), AUTOEXEC.BAS (whether the DOS runs it by itself) and a boot disk (`BOOT`) are
-  asked: no primary source read settles them (`DISK_RULES`). Two programs or more: asked, the first the default. Two
-  disks or more: which drive is asked, in order from drive 0 by default; the steps are the first disk's.
+  AUTOEXEC, BOOT or MENU (in that order): `RUN"NAME"` or `LOADM"NAME":EXEC` on RS-DOS (the Tandy Disk System manual, pp.
+  61, 87, 89; EXEC with no address, Getting Started with Extended Color BASIC p.261, which names CLOADM); a boot track
+  (track 34 starting "OS"): `DOS`. On DragonDOS a BASIC program is `RUN"NAME.BAS"`; a binary (`LOAD"NAME.BIN"`, `EXEC`
+  by default), AUTOEXEC.BAS (whether the DOS runs it by itself) and a boot disk (`BOOT`) are asked: no primary source
+  read settles them (`DISK_RULES`). Two programs or more: asked, the first the default. Two disks or more: which drive
+  is asked, in order from drive 0 by default; the steps are the first disk's.
 * **Cartridges:** the board from the CRC (the Orchestra-90, sure) and the size (likely); `.dgn` / `.ccc` the lineage
   (likely), else asked. An image whose CRC is a system ROM's (any listed in `js/machines/profiles.js`) is refused.
 * **BASIC** (a tape's program, a `.bas` listing): a tokenised program is read in each dialect and taken as the one it
