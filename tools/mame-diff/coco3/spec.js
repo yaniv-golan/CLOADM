@@ -93,6 +93,26 @@ end)`,
       instructions: 400,
     };
   },
+  // the GIME's events as the CPU first sees them, polled (run.js coco3 --fieldsync [linesync.asm] [--cpu 6309]):
+  // fieldsync.asm, FS on PIA0 CB1 in 160 fields; linesync.asm, HS on PIA0 CA1 and the GIME timer on both its clocks.
+  // Both halt short of the first whole-hertz drift crossing (fieldsync.asm, docs/verification.md). cpu '6309' runs
+  // the same firmware on the HD6309 sibling (coco3h), ours with the 6309 option.
+  fieldsync(profileId, { config = {}, file = 'fieldsync.asm', cpu = '6809', work } = {}) {
+    const Emu = loadEmu(), profile = Emu.profiles[profileId];
+    if (cpu === '6309') config = Object.assign({}, config, { cpu: '6309' });
+    const resolved = Emu.resolveConfig(profileId, Object.assign({ mameCompat: true }, config));
+    const system = cpu === '6309' ? profile.mame6309 : profile.mame;
+    work = work || workDir(`${system}-${file.replace(/\.asm$/, '')}`);
+    const asm = assembleFile(path.join(__dirname, file), '6809');
+    const rom = romImage(asm, 0x8000, 0x8000, 0x12);
+    return {
+      label: `${system} ${resolved.ram}K ${file}`, system, work, seconds: 4, args: ['-ext', '', ...mameConfigArgs(resolved)],
+      regs: REGS, waitOps: ['CWAI', 'SYNC'], haltPc: asm.symbols.get('HALT'), stopAtHalt: true,
+      install: () => writeRoms(work, system, { [profile.roms[0].files[0]]: rom }),
+      machine: () => machine(profileId, rom, config),
+      instructions: file === 'fieldsync.asm' ? 597100 : 84460,
+    };
+  },
   // video register writes swept across the beam (raster.asm, from gen-raster.js; lib/raster.js)
   raster(profileId, { regenerate = true, config = {}, work = workDir(`${profileId}-raster`) } = {}) {
     const Emu = loadEmu(), profile = Emu.profiles[profileId];
