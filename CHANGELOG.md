@@ -223,6 +223,18 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **The ROM self-test is tested, and says what it is.** It had no test of its own, and the page check accepted any
+  count, even nothing passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven
+  checks must fail: 1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check), and
+  the page check requires 1/8 with each check's verdict. docs/using.md no longer calls it a Dragon self-test (it runs
+  on every model), says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the
+  ROMs first" now names **Add ROMs…**, not a "ROMs…" button the page no longer has. (`tests/selftest.test.js`,
+  `tools/selftest/ok-rom.js`)
+
+- **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
+  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with `trace: true`,
+  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work.
+
 - **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
   link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
   put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and

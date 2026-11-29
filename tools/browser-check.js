@@ -12836,7 +12836,9 @@ async function filesHost(ctx) {
     'demo.bin': fs.readFileSync(path.join(ROOT, 'examples/demo.bin')),
     'game.cas': Buffer.from(csaveStream()),
     'pak.ccc': (() => { const b = Buffer.alloc(0x2000, 0x12); b[0] = 0x20; b[1] = 0xFE; return b; })(),   // BRA * at $C000
-    'bas12.rom': fake(8192, 71),                                                                          // synthetic, never a real ROM
+    // our own ROM with an OK prompt and nothing behind it (tools/selftest/ok-rom.js), never a real ROM: the self-test
+    // below must find the prompt and fail every check after it
+    'bas12.rom': Buffer.from(require('./selftest/ok-rom.js').okRom(require('../tests/load')())),
     'reader.bin': bareProgram().bin,                                                                      // reads its disk at its start
     'level.vdk': Buffer.from(require('./mame-diff/fdc/images').vdk(40, 1)),
   };
@@ -12971,8 +12973,17 @@ async function urlChecks(browser, base, check) {
   await open('?machine=coco&rom=https://files.example/bas12.rom&selftest=1');
   check('link: rom= loads a ROM from an allowed address into the machine\'s socket', await waitFor(page, () => window.emu.session.machineRoms('coco').sockets.some((s) => s.crc)
     && window.emu.machine.hasRom), await page.evaluate(() => window.emu.session.machineRoms('coco').sockets.map((s) => s.status).join()));
-  check('link: selftest=1 runs the ROM self-test on it', await waitFor(page, () => !document.getElementById('selftestCard').hidden
-    && /ROM self-test: \d+\/\d+ passed/.test(document.getElementById('toast').textContent), null, 60000), await page.textContent('#toast'));
+  // The ROM has an OK prompt and answers nothing: the boot check passes and the 7 after it fail (tests/selftest.test.js
+  // holds the same ROM to the same result in Node), so the page must say 1/8, and its report must list them so. A
+  // count of 0/1 (no boot) or 8/8 (a check passing what it should fail) is a failure here.
+  const selftestDone = await waitFor(page, () => !document.getElementById('selftestCard').hidden
+    && /ROM self-test: \d+\/\d+ passed/.test(document.getElementById('toast').textContent), null, 90000);
+  const selftest = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, report: document.getElementById('selftestOut').textContent }));
+  const verdicts = [...selftest.report.matchAll(/^(PASS|FAIL|INFO) {2}([^\u2014\n]*?)(?: \u2014|$)/gm)].map((m) => `${m[1]} ${m[2].trim()}`);
+  check('link: selftest=1 runs the ROM self-test on it: 1/8 passed, the boot check the one, every other check failed', selftestDone
+    && /ROM self-test: 1\/8 passed/.test(selftest.toast) && /^result: 1\/8 passed$/m.test(selftest.report)
+    && JSON.stringify(verdicts) === JSON.stringify(['PASS Boot to OK prompt', 'FAIL Arithmetic', 'FAIL Keyboard symbols', 'FAIL CLOADM + EXEC from tape',
+      'INFO CLOAD ASCII BASIC from tape', 'FAIL Joystick (JOYSTK)', 'FAIL Sound (SOUND)', 'INFO PRINT MEM']), JSON.stringify({ toast: selftest.toast, verdicts }));
   await open('?machine=dragon64&start=liza');
   check('link: start=liza runs LIZA', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
   for (const [game, name] of [['2048', '2048'], ['minesweeper', 'Minesweeper']]) {
