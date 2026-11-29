@@ -106,6 +106,7 @@ import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
 import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
 import { LizaPostcards } from './postcard.js';
+import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
@@ -721,6 +722,8 @@ export class Session {
     this.arrivedFromLink = null;
     // LIZA postcards (js/postcard.js): the chat LIZA is hearing, and a postcard's replay on arrival
     this.postcards = new LizaPostcards(this);
+    // type-ins (js/typein-share.js): a shared program typed into BASIC line by line on arrival
+    this.typeIns = new TypeIns(this);
     // a program shared as its source (js/source-share.js)
     this.sources = new SourceShares(this);
     this.fileShares = new FileShares(this);   // "Share your program file" (js/file-share.js): the last file loaded, per machine
@@ -1620,6 +1623,7 @@ export class Session {
     if (!this.arrivedFromLink || m !== this.personMachine) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
     if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
+    if (this.typeIns.pendingOn(m)) return;   // (a type-in still typing: the person's input skips it, js/typein-share.js)
     this.arrivedFromLink = null;
     this.emit('arrival');
   }
@@ -2131,26 +2135,32 @@ export class Session {
 
   // The program as a long link (Share's program mode): this machine's link with the program in the fragment (#z=,
   // js/media/snapshot.js encodeProgramLink: byte 0 is 2, the program link) -> the URL. prog: sharedProgram()'s.
-  async programLink(base, prog = this.sharedProgram()) {
+  // opts: { source: "Where it's from" as typed (js/typein-share.js sourceFromField: SessionError with the field's message
+  // when it can't travel), typeIn: open it as a type-in }. With neither, the link is the plain version 1 it always was.
+  async programLink(base, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const bytes = await encodeProgramLink({ machine: m.id, config: this.shareConfig(m), text: prog.text });
+    const bytes = await encodeProgramLink(this.#programPayload(m, prog, opts));
     return `${buildUrl(base, { machine: m.id, config: this.shareConfig(m) }).split('#')[0]}#z=${toBase64Url(bytes)}`;
   }
   // The program as a short link: the same bytes as the long link's, sealed here (js/media/link-crypto.js) and stored by
   // `store`, with no preview picture: the link holds the program's text and nothing else. A program holds no ROM code,
   // so a machine on the person's own ROMs may have one (shortLinkRefusal is about moments). -> { url, id, deleteToken }
-  async programShortLink(store, prog = this.sharedProgram()) {
+  async programShortLink(store, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const { key, sealed } = await sealMoment(await encodeProgramLink({ machine: m.id, config: this.shareConfig(m), text: prog.text }), SEALED_KIND.program);
+    const { key, sealed } = await sealMoment(await encodeProgramLink(this.#programPayload(m, prog, opts)), SEALED_KIND.program);
     if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This program is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
     let r;
     try { r = await store.create({ machine: m.id, sealed, png: null }); }
     catch (e) { throw new SessionError(e.message); }
     return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken };
   }
-  // a URL's fragment -> the program a program link (#z= whose byte 0 is 2) carries, { machine, config, text }; null
+  // what a program link holds: the machine, its config, the text, and the source and type-in when given
+  #programPayload(m, prog, { source = null, typeIn = false } = {}) {
+    return { machine: m.id, config: this.shareConfig(m), text: prog.text, source: sourceFromField(source), typeIn: !!typeIn };
+  }
+  // a URL's fragment -> the program a program link (#z= whose byte 0 is 2) carries, { machine, config, text, source, typeIn }; null
   // when it holds no program (no #z=, or a moment's); SessionError when it is damaged or from a newer CLOADM
   async readProgramLink(hash) {
     const m = /^#?z=(.*)$/.exec(hash || '');
@@ -2169,7 +2179,11 @@ export class Session {
   // the listing as text and loads it once the ROMs are added: call this again). SessionError when it can't load.
   // link: { kind: 'long' | 'short', id } when it came from a link: arrivedFromLink then holds the arrival, as a shared
   // moment's does, with `basic`: { lines, listed, text (the listing, while it waits for ROMs), name }, for the page's
-  // arrival card (js/ui/arrival.js)
+  // arrival card (js/ui/arrival.js), and `source` (where it is from, or null).
+  // A type-in (prog.typeIn, from a link) is not loaded: BASIC waits at its prompt with nothing typed, and
+  // arrivedFromLink holds `typeIn`: { lines, source, state: 'ready' | 'typing' | 'done', line } for its card, while
+  // this.typeIns (js/typein-share.js) types it on Type it in or Skip -> { state: 'type-in', lines }. Without the BASIC ROM it
+  // waits as any program does (needs-roms), and is a type-in once the ROMs are added.
   openSharedProgram(prog, link = null) {
     this.checkedProgram(prog);   // (also here: a caller may hand one in that no reader checked)
     const dialect = DIALECTS[profiles[prog.machine].lineage];
@@ -2180,12 +2194,23 @@ export class Session {
     const arrived = (listed) => {
       if (!link) return;
       this.arrivedFromLink = { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null, machine: m.profile.name, program: null,
-        basic: { lines: lines.length, listed, text: listed ? null : prog.text, name } };
+        basic: { lines: lines.length, listed, text: listed ? null : prog.text, name, source: prog.source || null } };
       this.emit('arrival');
     };
     if (!m.hasRom) { arrived(false); return { state: 'needs-roms', name, lines: lines.length }; }
     m.ensureBooted();
     for (let i = 0; i < 5 * m.fps && this._bootStatusOf(m).state !== 'ok' && m.runFrame(); i++);
+    if (prog.typeIn) {
+      // typed in, not loaded: the lines as LIST would show them, one "NUMBER TEXT" each, waiting for Type it in
+      const typed = prog.text.split('\n').filter((l) => l.trim());
+      this.typeIns.begin(m, typed);
+      if (link) {
+        this.arrivedFromLink = { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null, machine: m.profile.name, program: null,
+          basic: null, typeIn: { lines: typed.length, source: prog.source || null, state: 'ready', line: 0 } };
+        this.emit('arrival');
+      }
+      return { state: 'type-in', lines: typed.length };
+    }
     try { this.loadBasic(prog.text); }
     catch (e) { throw new SessionError(`The program couldn't be loaded on the ${name}: ${e.message}`); }
     this.queueText('LIST\n', m);
@@ -2784,6 +2809,7 @@ export class Session {
     this.lastLoaded = { name, bytes };   // (js/bugreport.js: its name and SHA-256; set first, so a file that fails to load is named too)
     this.touch(this.shownMachine);   // a load makes a bundled program a moment (untouchedBundledProgram)
     const msg = this.loadMedia(name, bytes, askAddresses, { run });
+    this.endTypeIn(m);   // (once it is in: a file refused leaves a type-in typing)
     // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
     // project's own programs, or a load kept off the recent list (a program file link opening), is not
     this.fileShares.noteLoad(m, name, bytes, { ours: ours || !remember });
@@ -3059,6 +3085,7 @@ export class Session {
   // while the chat is open names it: typeText(text, session.personMachine).)
   typeText(text, m = this.shownMachine) {
     if (this.refuseTyping(m)) return 0;   // (nothing is queued behind a Debugger stop)
+    if (this.typeInTakesKey(m)) return 0;   // (a type-in still typing: the person's text is its skip, not more lines)
     this.personInput(m);
     return this.queueText(text, m);
   }
@@ -3068,11 +3095,25 @@ export class Session {
   // here, so the ticket (machineTicket) only ever counts Claude's own typing. true when it paused Claude now.
   // (also while an acting call waits at its gate - a card, an INCLUDE read - before it acts: runTool's re-check then
   // holds the call until Resume)
+  // A type-in still to finish on m (js/typein-share.js) hears the person's input as Skip to the end, and the arrival
+  // stays (settleArrival waits for it), as a key on the page's keyboard does (js/ui/arrival.js).
   personInput(m = this.shownMachine) {
+    if (this.typeIns.pendingOn(m)) this.typeIns.skip();
     this.touch(m);
     if (!this.chat || !(this.claudeBusyActing || this.claudeCall) || this.consent.paused || m !== this.chatTarget().machine) return false;
     return this.pauseClaude();
   }
+  // A key the person presses on machine m (an on-screen key, typed text) while a type-in there is still to finish: it is
+  // the type-in's Skip to the end, and is not itself typed (it would land in the middle of a line). -> true when taken.
+  typeInTakesKey(m = this.personMachine) {
+    if (!this.typeIns.pendingOn(m)) return false;
+    this.typeIns.skip();
+    return true;
+  }
+  // A tape, disk or program going into m while a type-in there is unfinished ends it: nothing more is typed (it would
+  // type into whatever the load runs), and its card goes. Called once the media is in: a file that is refused ends
+  // nothing.
+  endTypeIn(m) { if (this.typeIns.run && this.typeIns.run.m === m) this.typeIns.end(); }
   // text into the machine with nothing else: through the keyboard with ROMs, as key codes for the stub (the person's
   // text goes through typeText, which pauses Claude first)
   queueText(text, m = this.shownMachine) {
@@ -3306,7 +3347,13 @@ export class Session {
   // automation and the embed API, so no card and no restore point. The same implementation as Claude's load_basic
   // (js/claude/basicload.js); failures are ToolErrors with the same codes. -> { lines, bytes, start, end }
   // (the person's input: Claude acting on that machine pauses first, personInput)
-  loadBasic(program) { const t = this.chatTarget(); this.personInput(t.machine); return loadBasicInto(t, program); }
+  loadBasic(program) {
+    const t = this.chatTarget();
+    this.personInput(t.machine);
+    const r = loadBasicInto(t, program);
+    this.endTypeIn(t.machine);   // (once it is in: a program refused leaves a type-in, skipping as for any input)
+    return r;
+  }
   // A key the person presses on the machine pauses Claude: what Claude still had to type is held
   // back, and its next action waits; resumeClaude types the rest and lets it go on, stopClaude drops it.
   // Only during a turn: a pause outside one would have no turn to resume and would carry into the next.
@@ -3812,6 +3859,7 @@ export class Session {
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
+    this.endTypeIn(m);   // (once it is in: a tape refused leaves a type-in typing)
     this.emit('tape');
     const decoded = d.wav ? ` (decoded from the recording: ${d.wav.blocks} blocks)` : '';
     const first = d.kind === 'cas' ? d.files[0] : null, kind = tapeFileKind(first);
@@ -4357,6 +4405,7 @@ export class Session {
     }
     this.pumpChat(m);
     this.postcards.step(m);   // a postcard's replay types its next characters (js/postcard.js)
+    this.typeIns.step(m);     // a type-in types its next characters (js/typein-share.js)
     this.runBeside(m);
     this.serial.deliver();   // the frame's serial bytes from the person's machine (shown, or beside a full-screen chat)
     return true;
