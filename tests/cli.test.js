@@ -249,7 +249,7 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
   check('wait-for pc: the machine stops exactly at the address', w[1] && w[1].met && r.json.machine.pc === 0x3017 && w[1].condition === 'pc:$3017', JSON.stringify(r.json.machine));
   check('expect-mem: holds, exit 0', stepOf(r.json, 'expect-mem').met === true);
   const t = cli(['-m', 'dragon32', '--asm', tmp('count.asm'), '--timeout', '0.02', '--wait-for', 'pc:$3017']);
-  check('wait-for pc timeout: exit 1, names the PC', t.code === 1 && /wait-for pc:\$3017 timed out after 0\.02 s \(the PC is \$30/.test(t.err), t.err);
+  check('wait-for pc timeout: exit 1, names the PC', t.code === 1 && /wait-for pc:\$3017 timed out after 0\.02 s: 1 frames from the wait's start at machine frame \d+ \(the PC is \$30/.test(t.err), t.err);
   const m = cli(['-m', 'dragon32', '--asm', tmp('count.asm'), '--wait-for', 'pc:$3017', '--expect-mem', '$3100=$06']);
   check('expect-mem mismatch: exit 1, both values named', m.code === 1 && /\$3100 holds \$05, not \$06/.test(m.err), m.err);
   // the breakpoint is gone after the wait, and the run goes on exactly as a free run: the frames after it match

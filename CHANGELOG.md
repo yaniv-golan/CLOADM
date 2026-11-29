@@ -109,6 +109,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
+  did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
+  Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
+  ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
+
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
   cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in

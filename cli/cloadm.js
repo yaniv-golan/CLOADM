@@ -841,7 +841,7 @@ class Runner {
   // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
   // the run's own (watch, stop-on) ended it: the machine stays stopped there.
   async runUntil(c, limit, s) {
-    let n = 0;
+    let n = 0;   // the frames THIS wait has run: the limit is counted from its start, never from power-on
     if (c.kind === 'pc') {
       // a breakpoint stops the machine at the instruction, not at the end of a frame
       const d = s.debug, had = d.breakpoints().includes(c.address);
@@ -870,9 +870,9 @@ class Runner {
     const secs = this.timeout, limit = this.framesFor(secs);
     const what = step.where.startsWith('--') ? `wait-for ${condText(c)}` : `${step.where}: wait-for ${condText(c)}`;
     c = this.resolved(c, s, what, step.where);
-    const r = await this.runUntil(c, limit, s);
-    if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
-    return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, met: r.met }, c.label ? { address: c.address } : {}));
+    const from = this.m.frameCount, r = await this.runUntil(c, limit, s);
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s: ${r.frames} frames from the wait's start at machine frame ${from}${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
+    return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, from, met: r.met }, c.label ? { address: c.address } : {}));
   }
   async expectScreen(step, re) {
     const t = this.screen();

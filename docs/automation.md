@@ -61,7 +61,7 @@ Then, in any order:
 | `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`) |
 | `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:0x4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
 | `--frames N`, `--seconds S` | run N frames, or S seconds of emulated time |
-| `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout |
+| `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout. The timeout counts from the start of that wait, never from power-on: after `--frames 1000`, a `--timeout 2` wait still has 100 frames on a 50 Hz machine. Its result gives `frames` (this wait's) and `from` (the machine frame it started at), and a time-out says both |
 | `--timeout S` | emulated seconds each later `--wait-for` and `--type` may take (default 10) |
 | `--expect-screen REGEX`, `--expect-mem ADDR=VALUE` | must hold now, or exit 1 |
 | `--expect-screenshot FILE` | the frame must match a reference PNG pixel for pixel, or exit 1 (see [Pictures and sound](#pictures-and-sound)) |
@@ -379,14 +379,14 @@ node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' 
 The first command's `--json` steps (trimmed) are:
 
 ```json
-{ "step": "wait-for", "condition": "mem:$3100=$03", "frames": 5, "met": true }
+{ "step": "wait-for", "condition": "mem:$3100=$03", "frames": 5, "from": 2, "met": true }
 { "step": "hold", "keys": ["SPACE"], "frames": 2 }
-{ "step": "wait-for", "condition": "mem:$3100=$07", "frames": 2, "met": true }
+{ "step": "wait-for", "condition": "mem:$3100=$07", "frames": 2, "from": 9, "met": true }
 { "step": "expect-mem", "address": 12545, "value": 5, "met": true }
 { "step": "step", "instructions": 200, "cycles": 800 }
 ```
 
-`frames` is what each run step ran (the counter took 5 frames to reach 3: the guest first clears its 6 KiB picture, which takes
+`frames` is what each run step ran, and `from` the machine frame a wait started at (the counter took 5 frames to reach 3: the guest first clears its 6 KiB picture, which takes
 about two and a half frames); `--info` gives the machine's frame count so far (`frame`), and `--step N` gives the `cycles`
 those N instructions took. Everything is emulated time, so the same command gives the same numbers on every run. The same
 recipe in Node: wait on the byte, hold the key, wait for the next counter value, capture a PNG, and read the elapsed frames and
