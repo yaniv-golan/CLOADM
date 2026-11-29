@@ -223,6 +223,24 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **One name for a snapshot file: `.cloadm`.** The MCP tools `save_snapshot` and `restore_snapshot` took names ending
+  `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only (another name is `bad-argument`), and
+  the command line's examples, docs/mcp.md, the agent skill and its evals use it. The file's contents are unchanged.
+
+- **"Take snapshot" means the same everywhere.** Ctrl+K's **Take snapshot** saved a file while the phone's Menu
+  **Take snapshot** fills a quick-save slot. Ctrl+K now has both, in the page's own words: **Take snapshot** (a slot,
+  as Menu's) and **Download snapshot** (the file, as the Share screen's). (`js/ui/command-box.js`)
+
+- **`?touch=pad` works.** The on-screen panel's third mode, Arrows, could not be chosen by a link (`?touch=` took only
+  `joystick` and `keys`, though the code's own description promised `pad`). (`js/config.js`)
+
+- **`?demo=1` no longer brings up "This link has a setting CLOADM can't use".** The page reads it (no warm-up
+  picture), so the link check now knows it.
+
+- **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
+  (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
+  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge). (`tests/consistency.test.js`)
+
 - **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
   link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
   put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and

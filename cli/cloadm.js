@@ -180,7 +180,7 @@ const STEPS = {
     parse: (t) => positive(t, 'timeout'),
   },
   'load-snapshot': {
-    arg: 'FILE', help: 'open a snapshot (.cloadm-state), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm-state',
+    arg: 'FILE', help: 'open a snapshot (.cloadm), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm',
     parse: (t) => t,
   },
   program: {
@@ -339,7 +339,7 @@ const STEPS = {
     arg: 'NAME', help: `the bytes that changed since save-ram NAME, as ranges with their old and new bytes (at most ${RAM_DIFF_RANGES} ranges listed, a range over ${RAM_DIFF_BYTES} bytes shown by its first and last ${RAM_DIFF_BYTES / 2})`, example: '--diff-ram before',
     parse: ramName,
   },
-  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
+  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
 // --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture

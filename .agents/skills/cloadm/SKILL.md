@@ -1,6 +1,6 @@
 ---
 name: cloadm
-description: Use whenever the user wants to run, test or debug something on a Dragon 32/64/200, Tandy Color Computer (CoCo 1/2/3), TRS-80 MC-10 or a clone, mentions CLOADM, 6809 or 6803 code, Color BASIC or Dragon BASIC, or .cas/.bin/.vdk/.dsk/.cloadm-state files, or asks to "run this on a Dragon/CoCo", even without saying "emulator". It drives the CLOADM emulator's MCP tools - boot, load, type, wait for the screen, read the screen, memory and registers, hold keys for games, step, disassemble, screenshots and snapshots. Needs the cloadm MCP tools.
+description: Use whenever the user wants to run, test or debug something on a Dragon 32/64/200, Tandy Color Computer (CoCo 1/2/3), TRS-80 MC-10 or a clone, mentions CLOADM, 6809 or 6803 code, Color BASIC or Dragon BASIC, or .cas/.bin/.vdk/.dsk/.cloadm files, or asks to "run this on a Dragon/CoCo", even without saying "emulator". It drives the CLOADM emulator's MCP tools - boot, load, type, wait for the screen, read the screen, memory and registers, hold keys for games, step, disassemble, screenshots and snapshots. Needs the cloadm MCP tools.
 compatibility: Needs CLOADM's MCP tools connected to this agent - the CLOADM plugin (its side panel, CLOADM side panel, or its local server, CLOADM on this computer), the connector https://mcp.cloadm.dev/mcp, the Claude Desktop extension, or node cli/cloadm.js --mcp.
 license: MIT
 ---
@@ -125,7 +125,7 @@ the tape's state.
 
 **Snapshots as checkpoints.** `save_snapshot` before anything you may want to undo (a long load, a risky poke, a
 game level), `restore_snapshot` to go back. Restoring continues exactly as the saved machine would have. Snapshot
-files live in the server's media folder and their names end in `.cloadm-state` (`before-level-2.cloadm-state`); the
+files live in the server's media folder and their names end in `.cloadm` (`before-level-2.cloadm`); the
 server will not overwrite a file there that is not a snapshot. **Never open a snapshot file to look inside it**: to see
 what one holds, restore it into a machine and use `peek`, `find_bytes`, `screen_text` or `registers`; do not read,
 unzip or parse the file yourself.
