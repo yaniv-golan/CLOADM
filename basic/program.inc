@@ -133,14 +133,6 @@ CLRVAR  PSHS    D
         JSR     PLINIT          ; PLAY's defaults, then the temporary strings freed (play.inc)
         PULS    D,PC
 
-* RESTORE: READ starts again from the program's first DATA [UM]. It takes no line number: RESTORE 20 is
-* ?SN ERROR (what follows it is left for the statement runner) [BB bb1 io-data]
-* (here, beside CLRVAR, its other caller, so that a routine starts at $A000: section 3)
-RESTOR  LDD     <TXTTAB
-        SUBD    #1
-        STD     <DATPTR
-        RTS
-
 * PLAY's note table and defaults (play.inc's; here, beside CLRVAR, PLINIT's caller, so that a routine starts at
 * $A000: section 3)
 * NTPER: octave 1's twelve notes, C first, as 4 x the period in cycles, NOTEP x 2^((9-k)/12) / 4 [OWN: equal
@@ -311,8 +303,8 @@ PKNONE  LDA     #'!'            ; a token with no keyword (cannot be typed)
 * (10), and every reference to them after GO TO, GO SUB, THEN and ELSE (and in ON's lists) follows [UM]; a number
 * after RUN or RESTORE is left as it is [BB bb2 renum]. ?FC ERROR when the new numbers would run into the lines
 * before old or past 63999 (or 65535: bb15 renum-errors), or the step is 0; ?SN ERROR for a reference of 64000 or
-* more (bb15 renum-wrap; one found after earlier references were rewritten leaves them so: open, section 10).
-* A reference to a line that does not exist is left as it is [OWN].
+* more (bb15 renum-wrap). A pass that changes nothing comes first, so neither error, nor ?OM ERROR as the references
+* grow, leaves the program half renumbered [OWN]. A reference to a line that does not exist is left as it is [OWN].
 RENUM   LDD     #10
         STD     <RNNEW
         STD     <RNINC
@@ -368,9 +360,10 @@ RNW3    LDX     ,X
         BRA     RNW1
 RNCOUNT LEAY    1,Y
 RNRET   RTS
-RNB0
+RNB0    LDD     <VARTAB         ; first a pass that changes nothing: every reference parsed (?SN ERROR) and the
+        STD     <RNTOP          ;   room for each growth checked (?OM ERROR) where the rewrite will check it
 * the references, by the old numbers (the lines keep them until the end)
-        LDX     <TXTTAB
+RNSCAN  LDX     <TXTTAB
 RNB1    LDD     ,X
         BEQ     RNB9
         LEAX    4,X
@@ -404,8 +397,12 @@ RNB7    CMPA    #T_THEN
         BNE     RNB2
 RNB8    BSR     RNREF
         BRA     RNB2
+RNB9    TST     <RNTOP          ; after the checking pass (RNTOP's high byte nonzero), the rewriting one
+        BEQ     RNB10
+        CLR     <RNTOP
+        BRA     RNSCAN
 * the new numbers
-RNB9    LDU     #RNPUT
+RNB10   LDU     #RNPUT
         LDY     <RNNEW
         BSR     RNWALK
 RNEND   JSR     CLRVAR
@@ -469,16 +466,18 @@ RNR5    TFR     Y,D
         STX     <TMPPT2         ; keep LINSTR's pointer across either move
         PSHS    B
         LDU     1,S
+        CLRA                    ; (the old digits can be more than 127: unsigned)
         LDB     <RNLEN
-        LEAU    B,U             ; source: the text after the old digits
+        LEAU    D,U             ; source: the text after the old digits
         LDB     ,S
-        SUBB    <RNLEN          ; signed change in length (as before)
+        SUBB    <RNLEN          ; the change in length, -254 to 4
         BEQ     RNR8
-        SEX
+        SBCA    #0
         LEAX    D,U             ; destination: the text after the new digits
         PSHS    U
-        ADDD    <VARTAB
-        JSR     ROOMCK
+        TST     <RNTOP
+        BNE     RNCK
+        ADDD    <VARTAB         ; (the checking pass made the same check at this depth: no ROOMCK here)
         LDU     <VARTAB
         STD     <VARTAB
         TFR     U,D
@@ -487,8 +486,15 @@ RNR5    TFR     Y,D
         PULS    U
         JSR     MOVBLK          ; overlapping spans: up from the end, down from the start
 RNR8    PULS    B
+        TST     <RNTOP
+        BNE     RNRNO           ; checking: nothing changes
         LDU     ,S++            ; the digits' start: the new digits go there
         LDX     <TMPPT2
         JSR     CPYXU
         TFR     U,X
         JMP     RELINK          ; (the links again: the text moved)
+RNCK    ADDD    <RNTOP          ; checking: the end the program would have, at the rewrite's stack depth
+        JSR     ROOMCK
+        STD     <RNTOP
+        PULS    U
+        BRA     RNR8

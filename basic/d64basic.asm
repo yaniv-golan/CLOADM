@@ -253,6 +253,7 @@ RNNEW   EQU     USDSC           ; RENUM: the first new number, the first old one
 RNOLD   EQU     USPOS
 RNINC   EQU     USKIND
 RNLEN   EQU     USNA            ; RENUM: a reference's digits
+RNTOP   EQU     USEXP           ; RENUM's checking pass: where the program would end (2 bytes)
 * and so does the work of DRAW and its command string (mini.inc, draw.inc) and of GET and PUT (getput.inc): each
 * inside its one statement; the expressions they evaluate (=var; in a command string, the corners) run no PRINT
 MSPTR   EQU     USDSC           ; the command string: the next character, the characters left, the X substrings

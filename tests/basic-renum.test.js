@@ -5,7 +5,10 @@
 // (one line, and two from 63990 in steps of 5), a reference to 64000 is ?SN ERROR and one to 63999 is not, new
 // numbers running into a line before old are ?FC ERROR, as is a
 // last number past 63999 (60000 in steps of 10000: past 65535, the addition's carry), and references that grow past
-// the memory left are ?OM ERROR (which leaves the program half renumbered: open, docs/clean-room-basic.md section 10).
+// the memory left are ?OM ERROR. None of RENUM's errors leaves the program half renumbered: a pass that changes
+// nothing checks every reference first [OWN]. The ?OM ERROR and a ?SN ERROR after other references leave the program
+// as it was, as does a growth that only the peak, not the end, fails (references growing, then one shrinking); a
+// reference of more than 127 digits (leading zeros) is rewritten as any other. Each with a mutant.
 // And the records renum (bb2), renum-errors and renum-wrap (bb15), replayed whole: ours identical to the original's
 // (a reference of 64000 and more ?SN ERROR, the program unchanged), with a mutant without the reference's check.
 const assert = require('node:assert/strict');
@@ -52,7 +55,21 @@ const CHECKS = [
   ['RENUM 60000,0,10000 on two lines: 70000, ?FC ERROR', ['1 REM A', '2 REM B'], 'RENUM 60000,0,10000', ['?FC ERROR', 'OK', 'LIST', '1 REM A', '2 REM B', 'OK']],
 ];
 const OM = ['1 ON A GOTO ' + refs, '2 REM', 'CLEAR 24850'];
-const omOk = (rom2) => { const r = runCase(rom2, [...OM, 'RENUM 10000,0,1'].join('\n') + '\n'); return r.status === 'ok' && r.transcript.slice(r.transcript.lastIndexOf('RENUM 10000,0,1') + 1)[0] === '?OM ERROR'; };
+// an error that leaves the program as it was: the transcript after the command is the error and then what LIST gave
+// with a command that changes nothing in its place (a long line's listing takes several screen lines)
+const unchanged = (rom2, lines, command, error) =>
+  JSON.stringify(after(rom2, lines, command)) === JSON.stringify([error, ...after(rom2, lines, 'A=0')]);
+const omOk = (rom2) => unchanged(rom2, OM, 'RENUM 10000,0,1', '?OM ERROR');
+// the 30 references grow by 4 each, then line 2's 197 digits shrink to 5: the end fits, the peak does not (CLEAR
+// 24610 to 24675 on this layout; 24640 is the middle)
+const PEAK = ['1 ON A GOTO ' + refs, '2 GOTO ' + '0'.repeat(196) + '2', 'CLEAR 24640'];
+const peakOk = (rom2) => unchanged(rom2, PEAK, 'RENUM 10000,0,1', '?OM ERROR');
+// a reference of 64000 after one already renumbered, the first the same length (RENUM 20) or longer (RENUM 100)
+const LATE = ['5 GOTO 10', '10 GOTO 64000'];
+const lateOk = (rom2) => ['RENUM 20', 'RENUM 100'].every((c) => unchanged(rom2, LATE, c, '?SN ERROR'));
+// 200 digits: more than 127, and a change in length of -198, below -128
+const LONG = ['5 GOTO ' + '0'.repeat(198) + '10', '10 REM'];
+const longOk = (rom2) => JSON.stringify(after(rom2, LONG, 'RENUM')) === JSON.stringify(['OK', 'LIST', '10 GOTO 20', '20 REM', 'OK']);
 const mutant = (from, to) => buildBasic({ edit: (f, t) => {
   if (f !== 'program.inc') return t;
   if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`);
@@ -62,7 +79,10 @@ let n = 0;
 for (const [what, lines, command, want] of CHECKS) {
   assert.deepEqual(after(rom, lines, command), want, what); n++;
 }
-assert.ok(omOk(rom), 'references growing past the memory left: ?OM ERROR'); n++;
+assert.ok(omOk(rom), 'references growing past the memory left: ?OM ERROR, the program as it was'); n++;
+assert.ok(peakOk(rom), 'references growing past the memory left, then shrinking below it: ?OM ERROR, the program as it was'); n++;
+assert.ok(lateOk(rom), 'a reference of 64000 after one renumbered (RENUM 20 and 100): ?SN ERROR, the program as it was'); n++;
+assert.ok(longOk(rom), 'a reference of 200 digits: renumbered'); n++;
 for (const [what, from, to, fails] of [
   ['RNCOUNT counts by 2', 'RNCOUNT LEAY    1,Y', 'RNCOUNT LEAY    2,Y', (r) => JSON.stringify(after(r, CHECKS[1][1], CHECKS[1][2])) !== JSON.stringify(CHECKS[1][3])],
   ['63999 itself refused (BLO)', '        BLS     RNB0', '        BLO     RNB0', (r) => JSON.stringify(after(r, CHECKS[0][1], CHECKS[0][2])) !== JSON.stringify(CHECKS[0][3])],
@@ -71,6 +91,11 @@ for (const [what, from, to, fails] of [
   ['64000 taken as a reference (6400)', '        CMPD    #6399           ; renum-wrap', '        CMPD    #6400           ; renum-wrap', (r) => JSON.stringify(after(r, CHECKS[3][1], CHECKS[3][2])) !== JSON.stringify(CHECKS[3][3])],
   ['63999 refused as a reference (6398)', '        CMPD    #6399           ; renum-wrap', '        CMPD    #6398           ; renum-wrap', (r) => JSON.stringify(after(r, CHECKS[4][1], CHECKS[4][2])) !== JSON.stringify(CHECKS[4][3])],
   ['no room check as references grow', '        JSR     ROOMCK', '        NOP\n        NOP\n        NOP', (r) => !omOk(r)],
+  ['no checking pass (RNTOP cleared)', '        STD     <RNTOP          ;', '        CLR     <RNTOP          ;', (r) => !omOk(r) && !lateOk(r)],
+  ['each growth checked alone, not added up (RNTOP kept)', '        STD     <RNTOP\n        PULS    U', '        NOP\n        NOP\n        PULS    U', (r) => !peakOk(r)],
+  ['the checking pass copies same-length digits', '        TST     <RNTOP\n        BNE     RNRNO', '        NOP\n        NOP\n        NOP\n        NOP', (r) => !lateOk(r)],
+  ['the old digits\' count signed', '        LEAU    D,U             ; source', '        LEAU    B,U             ; source', (r) => !longOk(r)],
+  ['the change in length from B alone', '        SBCA    #0', '        SEX\n        NOP', (r) => !longOk(r)],
 ]) {
   assert.ok(fails(mutant(from, to)), `mutant "${what}" must fail its check`); n++;
 }

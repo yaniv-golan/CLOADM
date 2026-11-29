@@ -43,6 +43,13 @@ GI6     STX     <TXTPTR
 GIOK    ANDCC   #$FE
         RTS
 
+* RESTORE: READ starts again from the program's first DATA [UM]. It takes no line number: RESTORE 20 is
+* ?SN ERROR (what follows it is left for the statement runner) [BB bb1 io-data]
+* (here, beside READ, above the published call table, so that a routine starts at $A000: section 3)
+RESTOR  LDD     <TXTTAB
+        SUBD    #1
+        STD     <DATPTR
+        RTS
 * READ variable, ...: each takes the next DATA item (?OD ERROR when there are no more)
 READ    LDA     #1
         STA     <ITMCOL

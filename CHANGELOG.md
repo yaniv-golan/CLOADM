@@ -13,7 +13,7 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 - **A clean-room BASIC for the Dragon 64, phase 1: the design** ([docs/clean-room-basic.md](docs/clean-room-basic.md)): our own
   BASIC ROM, written from scratch, so a Dragon 64 without a ROM dump still runs BASIC. The document sets the clean-room
   rules, the memory map, the modules, the floating-point approach, the tests and the black-box comparison with the real
-  ROM, and the milestones. The second size pass shares EDIT's command paths and RENUM's line traversal, leaving 92 bytes free. The cassette search display and SKIPF timing now match their records, as do two later motor starts during ASCII loads. The change uses 16 bytes. SOUND now reproduces the bb2 pitch split, and PLAY rounds fractional field counts up against the bb12 note lengths and counts at most 8 dots after a length; the sound changes use 31 bytes, and 8 bytes of the ROM remain free (16,350 used). The source is in `basic/` (`node tools/build-basic.js`); the black-box tools are
+  ROM, and the milestones. The second size pass shares EDIT's command paths and RENUM's line traversal, leaving 92 bytes free. The cassette search display and SKIPF timing now match their records, as do two later motor starts during ASCII loads. The change uses 16 bytes. SOUND now reproduces the bb2 pitch split, and PLAY rounds fractional field counts up against the bb12 note lengths and counts at most 8 dots after a length; the sound changes use 31 bytes. A third size pass frees 60 bytes (`HEX$`, the string space's packing and `PRINT USING`'s string fields); `RENUM`'s checking pass uses 30 of them, leaving 38 bytes of the ROM free (16,320 used). The source is in `basic/` (`node tools/build-basic.js`); the black-box tools are
   `tools/basic-bb/` (run the same cases on any Dragon 64 BASIC ROM and compare what the screen shows), with the token
   and keyword probes, a lint and a run-time guard so no case can read the ROM, typing sheets for running the
   cases by hand on a real Dragon, and a corpus mode that CLOADs, LISTs and RUNs real `.cas` programs and records
@@ -266,9 +266,12 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
   fields, and bb13a's `TIMER` after a `PRINT #-2` its 1. 5 bytes (16,282; 76 bytes free). `LLIST` takes as long
   as on the original too, a little longer at the end of each line (bb14 time-printer is identical): 11 bytes
   (16,293; 65 bytes free).
-  `RENUM` refuses a line reference of 64000 or more with `?SN ERROR` (references before it in the program are already
-  renumbered then, an open fault), and a step that
+  `RENUM` refuses a line reference of 64000 or more with `?SN ERROR`, and a step that
   takes the last line past 65535 with `?FC ERROR`, both as on the original (bb15). 3 bytes (16,301; 57 bytes free).
+  `RENUM` checks every reference before it changes any: a `?SN ERROR` for one of 64000 or more after others, or an
+  `?OM ERROR` as the references grow (at their largest, not only at the end), leaves the program as it was, where
+  ours left it half renumbered; and a reference of more than 127 digits (leading zeros) is renumbered as any other,
+  where ours wrote it into a program of junk lines or hung. 30 bytes.
   `PRINT USING` with a format of 128 characters or more prints its field where the original's does (bb14): ours read
   such a format before its start from the 128th character on, putting the digit in the wrong place and then giving
   `?FC ERROR`. No bytes added.

@@ -415,6 +415,17 @@ These are hard rules for everyone who works on this ROM.
   ERROR`); ours now works it out by additions, each checked for a carry, in place of the product. 3 bytes, and `ABS`
   goes above `$A000` (to `fp.inc`) so that the code below the published call table still ends there: 16,301, 57
   free. `renum`, `renum-errors` and `renum-wrap` are identical on ours.
+* **`RENUM` checks before it changes** [OWN] (section 10 item 15): the reference scanner runs twice. The first pass
+  changes nothing: it reads every reference (`?SN ERROR` for 64000 and more), makes each matched one's new digits as
+  the rewrite will, and carries the end the program would have (`RNTOP`, two of `PRINT USING`'s bytes), checked by
+  `ROOMCK` at each growth at the rewrite's own stack depth, so an `?OM ERROR` comes where the rewrite would have
+  raised it, at the largest the program gets and not only at its end; the second pass rewrites, with no check of
+  its own. `RNTOP`'s high byte, nonzero while it holds an address, tells the passes apart. A reference's old digits
+  are counted unsigned and the change in length is 16-bit (-254 to 4): with more than 127 digits (leading zeros)
+  ours moved the text by a wrong signed amount (130 zeros made a program of junk lines, 196 hung it). 30 bytes
+  below `$A000`, and `RESTOR` goes to `io.inc` beside `READ`, above it, so that the code below the published call
+  table still ends there: 16,320, 38 free (after a third size pass of 60 bytes). `renum`, `renum-errors` and
+  `renum-wrap` stay identical; `RENUM` takes about twice as long, which no record times.
 * **Running it:** `m.setRoms({ basic: rom, basic64: null })` on a `dragon64` machine (Node), or
   `node tools/build-basic.js --out /tmp/d64_1.rom` then `node cli/cloadm.js --roms /tmp/d64_1.rom --type 'PRINT 2+2\n' --screen`.
 
@@ -1091,15 +1102,18 @@ All answered by the project owner and kept here with the decision, except where 
    `EXP(0)` 5,231, `EXP(2)` 24,191; `LOG(.625)` is the original's to the field over the empty loop (155 against 155),
    so if the original's `LOG` costs the same at every argument, ours' `LOG(2)` is about 4 fields faster in 120
    passes. A probe of `LOG(2)`, `LOG(1.5)`, `EXP(0)` and `EXP(-50)` as time-math does would settle it.
-15. **RENUM's two faults. Open** (ours, on 1bb1676 and since; the original's behaviour from bb15 `renum-errors` and
+15. **RENUM's two faults. Closed** (section 2, "`RENUM` checks before it changes": every reference is read and the
+   room for each growth checked before any is rewritten, and a reference's length is counted unsigned). As it was
+   (ours, on 1bb1676 and since; the original's behaviour from bb15 `renum-errors` and
    `renum-wrap` where it shows it): (a) an `?OM ERROR` while the references grow leaves the program half
    renumbered: the references already rewritten point at the new numbers, the lines keep their old ones (a line of
    30 references to line 2 after `CLEAR 24850`, `RENUM 10000,0,1`: `tests/basic-renum.test.js` checks only that the
    error comes); the room for the growth is to be checked before any reference is rewritten. (b) `RNLEN`, the old
-   reference's length, is used as a signed byte, so a reference of more than 127 digits hangs `RENUM`. (c) A
+   reference's length, is used as a signed byte, so a reference of more than 127 digits made junk lines of the
+   program (130 digits) or hung `RENUM` (196). (c) A
    reference of 64000 or more is `?SN ERROR` as it is reached (bb15 `renum-wrap`, the program unchanged there, its
    one reference the first); one found after others were rewritten leaves those rewritten, as (a). A check of every
-   reference before any change, as the room check in (a) wants, would close both: about 25 bytes.
+   reference before any change, as the room check in (a) wants, would close both: about 25 bytes (30, with (b)).
 
 ## 11. Provenance log
 
@@ -1139,7 +1153,7 @@ Every behaviour fact the ROM relies on, with its source. A fact without a source
 | 30 | `VAL` puts a 0 after its string while it reads the number and an error leaves it there: after `40 X=VAL("1E99")` overflows, `LIST 40` shows `40 X=VAL("1E99` | [BB] bb1, `review-fixes` |
 | 31 | `PRINT @n, USING ...` | [UM] (both forms documented); found by the corpus programs |
 | 32 | `ELSE` and `'` are stored with a `:` before them (`END:ELSE` is `8A 3A 3A 84`, `PRINT'A` is `87 3A 83 41`, `THEN 10 ELSE 20` ends `30 20 3A 84 20 32 30`); ours does not show that `:` in `LIST` [OWN, case `crunch-else`] | [BB] bb1, `probe-tokens` |
-| 33 | `RENUM` follows the line numbers after `GO TO`, `GO SUB`, `THEN`, `ELSE` and in `ON`'s lists; a number after `RUN` or `RESTORE` is left as it is. A reference of 64000 or more (`GOTO 65541`, 65536, 65535, 99999) is `?SN ERROR`, the program unchanged when it is the first reference (ours: references rewritten before it stay so, section 10 item 15; the bound 64000 itself is `LINGET`'s, not recorded); a last new number past 65535 (`RENUM 10,0,33000` on three lines) or past 63999 (`RENUM 63999,0,1`), or a step of 0, is `?FC ERROR`; `RENUM 0,0,10` is accepted | [BB] bb2, `renum`; bb15, `renum-wrap`, `renum-errors` |
+| 33 | `RENUM` follows the line numbers after `GO TO`, `GO SUB`, `THEN`, `ELSE` and in `ON`'s lists; a number after `RUN` or `RESTORE` is left as it is. A reference of 64000 or more (`GOTO 65541`, 65536, 65535, 99999) is `?SN ERROR`, the program unchanged when it is the first reference (ours: wherever it is, and after an `?OM ERROR` too [OWN], section 10 item 15; the bound 64000 itself is `LINGET`'s, not recorded); a last new number past 65535 (`RENUM 10,0,33000` on three lines) or past 63999 (`RENUM 63999,0,1`), or a step of 0, is `?FC ERROR`; `RENUM 0,0,10` is accepted | [BB] bb2, `renum`; bb15, `renum-wrap`, `renum-errors` |
 | 34 | A number's exponent is read into one byte that wraps: `VAL("1E997")` is no error (997 is 229 in a byte, -27 as a signed one: ours reads 1E-27), where `VAL("1E99")` is `?OV ERROR` | [BB] bb2, `str-val-cut` (no error; the value is our inference, not yet observed) |
 | 35 | The cursor's state is in RAM: `$0088-$0089` the address of the cell it is at (big-endian; poking it moves the blinking cell), `$008F` the blink countdown; `$0097-$0098` a delay (big-endian), 1,118 (`$04 $5E`) at the first prompt: the cursor's delay, ours (the specification calls it the keyboard's debounce delay; row 67) | [BB] black-box observation (2026-11-25) for `$0088-$0089` and `$008F`; [OWNER-SPEC] for `$0097-$0098`; its value [BB] bb10 `scr-prompt-idle` (2026-11-27) |
 | 36 | While BASIC waits for a key the countdown is decremented (unsigned: 0 goes to 255 with no blink); the decrement that reaches 0 transforms the cell and the countdown is reloaded with 50, so a countdown of 2 blinks on its second decrement and a transition takes 51 writes of `$008F` (the reload and 50 decrements). About 9,177 cycles per decrement and 456,471 per transition (513 ms) in 32K mode | [BB] black-box observation (2026-11-25) |
