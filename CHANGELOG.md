@@ -14,9 +14,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   reads tapes, binaries, disks, cartridges and BASIC listings and says what a link's header should hold for them (the
   lineage, the firmware, the DOS, the cartridge board, each file's place, the steps typed on Run, fast load, the RAM
   needed, the controls and the CoCo 3 monitor), each answer `sure`, `likely` or `ask` with its reasons; two rules that
-  disagree make the answer `ask`, with both reasons. OS-9 disks and images of system ROMs are refused. The rules the
-  DragonDOS manual would settle (running a binary, AUTOEXEC.BAS, a boot disk) are asked, as no primary source for them
-  could be read. docs/automation.md, "Setup detection".
+  disagree make the answer `ask`, with both reasons. OS-9 disks and images of system ROMs are refused. The disk rules cite
+  Tandy's manuals and Dragon Data's "An Introduction to DragonDOS" by page; telling a DragonDOS boot disk, which no
+  source describes, is asked. docs/automation.md, "Setup detection".
 
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
   text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192

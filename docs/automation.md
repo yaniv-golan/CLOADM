@@ -1258,10 +1258,12 @@ a rule. When two rules give a field different values it drops to `ask`, with eve
 * **Disks:** the directory track gives the lineage and DOS (sure); an OS-9 disk is refused. One program, or one named
   AUTOEXEC, BOOT or MENU (in that order): `RUN"NAME"` or `LOADM"NAME":EXEC` on RS-DOS (the Tandy Disk System manual, pp.
   61, 87, 89; EXEC with no address, Getting Started with Extended Color BASIC p.261, which names CLOADM); a boot track
-  (track 34 starting "OS"): `DOS`. On DragonDOS a BASIC program is `RUN"NAME.BAS"`; a binary (`LOAD"NAME.BIN"`, `EXEC`
-  by default), AUTOEXEC.BAS (whether the DOS runs it by itself) and a boot disk (`BOOT`) are asked: no primary source
-  read settles them (`DISK_RULES`). Two programs or more: asked, the first the default. Two disks or more: which drive
-  is asked, in order from drive 0 by default; the steps are the first disk's.
+  (track 34 starting "OS"): `DOS`. On DragonDOS a BASIC program is `RUN"NAME.BAS"` and a binary `LOAD"NAME.BIN"`, `EXEC`
+  (Dragon Data's "An Introduction to DragonDOS" p.46: LOAD sets the EXEC address and does not run it); DragonDOS runs
+  nothing at power-up (p.4), AUTOEXEC.BAS included, so the link types its RUN. A disk with "OS" at track 0 sector 3 is
+  asked as a boot disk, `BOOT`, `EXEC 9730` (p.27; no source says what marks one). A file named AUTOEXEC, BOOT or MENU
+  among several programs is taken first as a likely guess; several others: asked, the first the default. Two disks or
+  more: which drive is asked, in order from drive 0 by default; the steps are the first disk's.
 * **Cartridges:** the board from the CRC (the Orchestra-90, sure) and the size (likely); `.dgn` / `.ccc` the lineage
   (likely), else asked. An image whose CRC is a system ROM's (any listed in `js/machines/profiles.js`) is refused.
 * **BASIC** (a tape's program, a `.bas` listing): a tokenised program is read in each dialect and taken as the one it

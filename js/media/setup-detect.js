@@ -68,21 +68,22 @@ export const DISK_RULES = Object.freeze({
   // Disk BASIC Quick Reference Guide, Tandy/InterTAN 1987, cat. 26-3133, p.3; Getting Started With OS-9, Tandy 1986,
   // p.2-2). That the boot track is track 34 and starts "OS" is the design's rule, which no manual states: 'likely'.
   rsdosBoot: { level: 'likely', source: 'Disk BASIC Quick Reference Guide (Tandy, 1987), p.3 (DOS)' },
-  // RUN under DragonDOS loads and runs a BASIC program: the design's rule (5.3). Inside the Dragon (Smeed and
-  // Sommerville) p.353 says only that "RUN now relate[s] to the DOS", and defers the commands to Dragon Data's booklet
-  // (p.351), which could not be read here.
+  // The DragonDOS rules below cite Dragon Data, "An Introduction to DragonDOS" by printed page. RUN"NAME" for a BASIC
+  // program is the design's rule;
+  // Inside the Dragon (Smeed and Sommerville) p.353 says RUN "now relate[s] to the DOS".
   dragondosBasic: { level: 'sure', source: 'Inside the Dragon (Smeed and Sommerville), p.353 (RUN relates to the DOS)' },
-  // TO BE DETERMINED, NOT SETTLED: whether RUN"NAME.BIN" runs a binary, or LOAD"NAME.BIN" then EXEC. Dragon Data's "An
-  // Introduction to DragonDOS" is the primary source and could not be read (its site, dragondata.co.uk, serves only plain
-  // HTTP or a self-signed certificate, neither of which this project's tools fetch); Inside the Dragon (p.352) lists LOAD and
-  // no LOADM, which says only that LOAD is the DOS's load. So it is asked, LOAD then EXEC the default.
-  dragondosBinary: { level: 'ask', source: null, steps: (n) => [`LOAD"${n}"`, 'EXEC'] },
-  // TO BE DETERMINED, NOT SETTLED: whether DragonDOS runs AUTOEXEC.BAS by itself (no primary source read says either
-  // way; DragonDOS's AUTO is line numbering, Inside the Dragon p.351). Asked: RUN"AUTOEXEC.BAS" the default.
-  dragondosAutoexec: { level: 'ask', source: null },
-  // TO BE DETERMINED, NOT SETTLED: what marks a DragonDOS boot disk for BOOT (only secondary sources describe it: track 0
-  // from sector 3, starting "OS"). Asked when a disk looks like one.
-  dragondosBoot: { level: 'ask', source: null },
+  // p.46, LOAD: 'LOAD"CODE.BIN" will load the binary code ... into the same area of memory from which it was originally
+  // saved, and will set the default EXEC address to the entry point specified when the file was saved' (pp.8-9: SAVE
+  // start,end,entry, the entry being that default). So LOAD does not run it: EXEC does.
+  dragondosBinary: { level: 'sure', source: 'Dragon Data, An Introduction to DragonDOS, p.46 (LOAD) and pp.8-9', steps: (n) => [`LOAD"${n}"`, 'EXEC'] },
+  // p.4, power-up: the copyright messages and one that the disk drive is attached, "followed by OK and the usual cursor";
+  // the booklet never names AUTOEXEC. DragonDOS runs nothing by itself, so the link types the RUN. Taking a file named
+  // AUTOEXEC, BOOT or MENU first is this project's heuristic (RANKED), so a pick among several is 'likely'.
+  dragondosNoAutorun: { level: 'sure', source: 'Dragon Data, An Introduction to DragonDOS, p.4 (power-up)' },
+  // p.27, BOOT: it "loads an operating system from a disk into memory, starting at 9728 ... The system is executed
+  // using EXEC9730" (also p.22). So the steps are BOOT then EXEC 9730 ($2602). The booklet names no track, sector or
+  // signature, so telling a boot disk by "OS" at track 0 sector 3 has no source: asked.
+  dragondosBoot: { level: 'ask', source: 'Dragon Data, An Introduction to DragonDOS, p.27 (BOOT, EXEC9730)', steps: ['BOOT', 'EXEC 9730'] },
 });
 
 // ---------------- proposals and how they settle ----------------
@@ -417,7 +418,7 @@ function diskRules(P, name, bytes, media, index, out) {
     return;
   }
   if (layout === 'dragondos' && os(2 * 256)) {
-    P.add('steps', ['BOOT'], DISK_RULES.dragondosBoot.level, `${name}'s track 0 sector 3 starts "OS": it may be a boot disk, which BOOT starts${cite(DISK_RULES.dragondosBoot)}`);
+    P.add('steps', DISK_RULES.dragondosBoot.steps, DISK_RULES.dragondosBoot.level, `${name}'s track 0 sector 3 starts "OS": it may be a boot disk, which BOOT loads and EXEC 9730 starts${cite(DISK_RULES.dragondosBoot)}; no source says what marks one, so it is asked`);
     return;
   }
   // the programs on it: BASIC and machine code (RS-DOS by file type; DragonDOS by the header of each file)
@@ -438,15 +439,16 @@ function diskRules(P, name, bytes, media, index, out) {
   };
   const ranked = RANKED.map((n) => progs.find((p) => p.f.name === n)).find(Boolean);
   const pick = ranked || progs[0];
-  let { steps, rule } = stepsFor(pick);
-  // DragonDOS's AUTOEXEC.BAS: whether the DOS runs it by itself is not settled, so its RUN is asked
-  if (layout === 'dragondos' && pick.f.name === 'AUTOEXEC' && pick.kind === 'basic') rule = { level: DISK_RULES.dragondosAutoexec.level, source: null, note: 'whether DragonDOS runs AUTOEXEC.BAS by itself' };
+  const { steps, rule } = stepsFor(pick);
   for (const s of steps) checkLinkStep(s);   // never propose a step a link can't type
-  const level = RANK[rule.level] > RANK.likely ? rule.level : ranked || progs.length === 1 ? rule.level : 'ask';
+  // one program: the rule's level; a ranked pick among several: our heuristic, at most likely; several unranked: asked
+  const level = progs.length === 1 ? rule.level : RANK[rule.level] > RANK.likely ? rule.level : ranked ? 'likely' : 'ask';
   const why = ranked ? `${name}'s ${pick.full} ranks first (a file named ${pick.f.name})`
     : progs.length === 1 ? `${name} holds one ${pick.kind === 'basic' ? 'BASIC program' : 'machine-code file'}, ${pick.full}`
       : `${name} holds ${progs.length} programs (${progs.slice(0, 4).map((p) => p.full).join(', ')}); the first is the default`;
-  P.add('steps', steps, level, `${why}: ${steps.join(', ')}${rule.note ? ` (${rule.note}: no primary source settles it, so it is asked)` : cite(rule)}`);
+  // DragonDOS runs nothing at power-up, AUTOEXEC.BAS included: the link types its RUN
+  const noAuto = layout === 'dragondos' && pick.f.name === 'AUTOEXEC' ? `; DragonDOS runs nothing by itself at power-up (${DISK_RULES.dragondosNoAutorun.source})` : '';
+  P.add('steps', steps, level, `${why}: ${steps.join(', ')}${cite(rule)}${noAuto}`);
 }
 
 // ---------------- cartridges (5.4) ----------------

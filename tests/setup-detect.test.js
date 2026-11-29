@@ -255,10 +255,13 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   is('RS-DOS, one binary', b, 'builtinStart', { file: 'bin.dsk', part: 'GAME.BIN' }, 'sure');
   // AUTOEXEC, BOOT or MENU ranks first, whatever the directory order
   const m = run('RS-DOS, a MENU', [casFile('menu.dsk', rsDisk([decbFile('ALPHA'), rsBasic('MENU'), decbFile('BETA')]))]);
-  is('RS-DOS, a MENU', m, 'steps', ['RUN"MENU"'], 'sure');
+  // a ranked pick among several programs is this project's heuristic: likely
+  is('RS-DOS, a MENU', m, 'steps', ['RUN"MENU"'], 'likely');
   whyHas('RS-DOS, a MENU', m, 'steps', /ranks first/);
   const a = run('RS-DOS, AUTOEXEC before MENU', [casFile('a.dsk', rsDisk([rsBasic('MENU'), decbFile('AUTOEXEC')]))]);
-  is('RS-DOS, AUTOEXEC before MENU', a, 'steps', ['LOADM"AUTOEXEC":EXEC'], 'sure');
+  is('RS-DOS, AUTOEXEC before MENU', a, 'steps', ['LOADM"AUTOEXEC":EXEC'], 'likely');
+  // one program named MENU: the rule's own level
+  is('RS-DOS, only a MENU', run('RS-DOS, only a MENU', [casFile('m1.dsk', rsDisk([rsBasic('MENU')]))]), 'steps', ['RUN"MENU"'], 'sure');
   // two programs, none ranked: asked, the first the default
   const two = run('RS-DOS, two programs', [casFile('two.dsk', rsDisk([decbFile('ALPHA'), decbFile('BETA')]))]);
   is('RS-DOS, two programs', two, 'steps', ['LOADM"ALPHA":EXEC'], 'ask');
@@ -278,21 +281,22 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   is('DragonDOS, one binary', r, 'lineage', 'dragon', 'sure');
   is('DragonDOS, one binary', r, 'dos', 'dragondos', 'sure');
   is('DragonDOS, one binary', r, 'files', [{ name: 'g.vdk', type: 'vdk', put: 'drive', drive: 0 }], 'sure');
-  // no primary source read settles RUN"NAME.BIN" against LOAD then EXEC: asked, LOAD then EXEC the default
-  is('DragonDOS, one binary', r, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'ask');
-  whyHas('DragonDOS, one binary', r, 'steps', /no primary source/);
+  // LOAD sets the default EXEC address and does not run it (An Introduction to DragonDOS, p.46): LOAD, then EXEC
+  is('DragonDOS, one binary', r, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'sure');
+  whyHas('DragonDOS, one binary', r, 'steps', /Introduction to DragonDOS, p\.46/);
   is('DragonDOS, one binary', r, 'builtinStart', { file: 'g.vdk', part: 'GAME.BIN' }, 'sure');
   const b = run('DragonDOS, one BASIC program', [casFile('b.vdk', ddDisk([ddBas('HELLO')]))]);
   is('DragonDOS, one BASIC program', b, 'steps', ['RUN"HELLO.BAS"'], 'sure');
   const auto = run('DragonDOS, AUTOEXEC', [casFile('a.vdk', ddDisk([ddBin('GAME'), ddBas('AUTOEXEC')]))]);
-  // ranked first; whether DragonDOS runs it by itself is not settled by a primary source, so it is asked
-  is('DragonDOS, AUTOEXEC', auto, 'steps', ['RUN"AUTOEXEC.BAS"'], 'ask');
-  whyHas('DragonDOS, AUTOEXEC', auto, 'steps', /AUTOEXEC\.BAS by itself: no primary source/);
-  // a boot disk: track 0 sector 3 starting "OS": BOOT, asked (no primary source says what marks one)
+  // ranked first among two (likely); DragonDOS runs nothing at power-up (p.4), so the link types the RUN
+  is('DragonDOS, AUTOEXEC', auto, 'steps', ['RUN"AUTOEXEC.BAS"'], 'likely');
+  whyHas('DragonDOS, AUTOEXEC', auto, 'steps', /runs nothing by itself at power-up.*p\.4/);
+  // a boot disk: track 0 sector 3 starting "OS": BOOT then EXEC 9730 (p.27), asked (no source says what marks one)
   const raw = dragonDosDisk([ddBin('GAME')]);
   raw.set([0x4F, 0x53], 2 * 256);
   const boot = run('DragonDOS boot track', [casFile('boot.vdk', toVdk(raw, 40, 1))]);
-  is('DragonDOS boot track', boot, 'steps', ['BOOT'], 'ask');
+  is('DragonDOS boot track', boot, 'steps', ['BOOT', 'EXEC 9730'], 'ask');
+  whyHas('DragonDOS boot track', boot, 'steps', /p\.27/);
 }
 {
   // more than one disk: which drive is asked, the first in drive 0 by default; the steps are the first disk's
