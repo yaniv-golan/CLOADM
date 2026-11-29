@@ -261,7 +261,7 @@ These are hard rules for everyone who works on this ROM.
     sound starts from it: bb10 `snd-play-dac` shows 46, 62, 31 and 0 after four notes; ours writes the volume's high
     level at the end [OWN, from bb2], so a note's length to the cycle and the level left after it are wanted:
     `T255L255A` to `L1A` and `PRINT PEEK(65312)` straight after, with the sound off); and the smallest numbers
-    printed: the original prints the bytes 1,89,199,220,238 as `5.00000001E-39` where our steps give `5E-39`, and
+    printed: the original prints the bytes 1,89,199,220,238 as `5.00000001E-39` where the steps used at the time gave `5E-39`, and
     no scaling of steps of 10^s from below 10^-t then by 10 gives that with `.333333333` and `rnd-seq`'s
     `.903043481` too, so a product at the smallest exponent may round as ours does not: `R=X*1E9` and `X*10`
     stored and their five bytes read, for X of exponent byte 1, 2 and 3. bb12 (2026-11-27) recorded these
@@ -599,14 +599,13 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
   is matched through black-box results: printed values of chosen expressions (`1/3`, `2/3`, `10/3*3`, `.1+.2`,
   `1E38*10`, `SQR(2)`, the boundaries of nine-digit printing and of E notation, rounding ties, `-0`, very small numbers).
   Where the model and the original differ in an arithmetic result, the model is changed first, then the ROM.
-* **Scaling by powers of ten:** printing scales the number into `[1E8, 1E9)`: below 1 by steps of `1E9` up, then
-  steps of 10, each rounded; from 1E9 up by single quotients by 10 only, each rounded [BB bb10 `num-print-big`: the
-  original prints 8E37's bytes (254,112,189,194,30) as `8E+37` and 9.99999999E17's (188,94,11,107,58) as
-  `9.99999999E+17`, as 29 and 9 such quotients give; our old steps of 1E9 from 1E17 down printed
-  `8.00000001E+37` and `1E+18`; all 27 of its values and the 497 printed values of every record whose bytes are
-  shown fit the rule but one, below]. One printed value is open: 5E-39's bytes (1,89,199,220,238, exponent byte 1)
-  print as `5.00000001E-39` on the original, `5E-39` on ours; up to two steps of 1E9 and then steps of 10 give the
-  original's, four give ours, but every other record below 1 needs the steps of 1E9 (open question 12). Reading a number scales its digits by one rounded product or quotient by 10 for
+* **Scaling by powers of ten:** to print a nonzero magnitude below 1, multiply by `1E9` once. Then multiply by 10
+  until the magnitude reaches `1E8`, or divide by 10 while it is at least `1E9`. Round each operation to the
+  nearest 32-bit MBF significand, a half up. Add 0.5 at that precision and truncate to get the digits. A carry
+  into the tenth digit advances the decimal exponent. [BB bb15 `num-tiny-print`, bb12 `num-small-mul`, bb8
+  `rnd-seq`, bb10 `num-print-big`.] All 151 bb15 values fit. Repeating the large step misses 47, and taking only
+  single steps misses the recorded `7.00000002E-37`. The exact-rational simulator is `tests/basic/fout-decimal.js`.
+  Reading a number scales its digits by one rounded product or quotient by 10 for
   each place of its decimal exponent, as the original does [BB bb9 `rnd-args`, `rnd-neg`: its readings of 1E38, 1E30,
   1E-30, 1.00000001 and .999999999]; `finTen` in `tests/basic/fpmodel.js` states that rule with exact fractions.
   Every other literal of bb10 `num-literal-bytes` (30 from `DATA`, 10 typed) is stored as that rule gives.
@@ -1100,15 +1099,11 @@ All answered by the project owner and kept here with the decision, except where 
    bytes read, and the text printed again, against `finTen` (`tests/basic/fpmodel.js`), a model written from the rule
    with exact fractions, and keeps the five readings as fixed entries with their bytes.
 12. **bb10's numbers. Open** (section 5): what is left of `num-print-big`, `num-literal-bytes` and `fn-last-bit`.
-   (a) `FOUT` of 5E-39's bytes (exponent byte 1): the original's `5.00000001E-39` fits at most two steps of 1E9 before
-   the steps of 10, the other records below 1 need all of them. Probe: the printed value of chosen bytes with
-   exponent bytes 1 to 40 (a mantissa each, POKEd into a variable), and of 1E-30 to 1E-38 times 1, 3, 7. Recorded
-   by bb15 `num-tiny-print` (identical bytes on both): the original prints the ninth digit one unit high on many
-   small numbers that ours prints exact, `5.00000001E-39`, `3.00000001E-39`, every `7E-n` from 7E-30 to 7E-38
-   (`7.00000001E-30`; ours `7E-30`), and the powers of 2 from 2^-127 (`4.00000001E-38`, `4.09600001E-35`,
-   `3.27680001E-34`, `5.36870913E-30` against ours' `4E-38`, `4.096E-35`, `3.2768E-34`, `5.36870912E-30`); from about
-   1E-29 up the two agree. So its scaling of a number below 1 rounds up where ours rounds to nearest, or takes other
-   steps: to be found from the sweep before any change (a model of its steps first, then the bytes: not a few). (b) `LOG`'s
+   (a) Decimal conversion now agrees with the recorded tiny values. The first bb15 exponent sweep doubles the
+   value with mantissa bytes 89,199,220,238. The third sweeps exact powers of two from 2^-128. Taking at most one
+   large step gives the printed texts in both sweeps, including `5.00000001E-39` for 1,89,199,220,238 and
+   `7.00000002E-37` for 8,110,50,153,165 in the multiplication series. See section 5 for the rule.
+   (b) `LOG`'s
    reduction: found (section 5, 2026-11-28) and recorded by bb13c `fn-log-pow`: `LOG(1)` and 1 to a power are the
    original's. All 29 distinct LOG arguments and all 33 powers now match the BB bytes. (c) `COS(0)`, `SIN(pi/2)`,
    `SIN` at 1/8, 1/4 and 3/8 of a turn, and `TAN` where its cosine is 0 (ours
@@ -1227,6 +1222,7 @@ Every behaviour fact the ROM relies on, with its source. A fact without a source
 | 70 | `EDIT n` prints the line as `LIST` does (a line of 32 characters with an empty line under it), then the line's number and a space again, and takes keys, each command after an optional count n (1 when none is typed): ENTER shows the rest of the line and stores it as a typed line is stored (no `OK` after it, in direct mode or in a program, which ends there); E stores it without showing the rest; Q leaves it as it was (`OK`); A starts again from the line as stored (an insertion dropped); X shows the rest and inserts what is typed; I inserts at the cursor; L shows the rest and starts the line again (a third copy); space moves n characters on, showing them; H deletes the rest and inserts; nD deletes n characters, showing nothing for them (`2D` on `PRINT 7` leaves `INT 7`); nC changes n characters, each key typed shown in place of one (`2CZY` on `PRINT` leaves `ZYINT`); nS c moves on to the n-th c after the cursor; nK c deletes up to it (`2K"` on `PRINT "ABC"` leaves `"`), and with no such c deletes the rest; in insertion LEFT takes the last character out and SHIFT with the up arrow goes back to the commands; BREAK does nothing. `EDIT 99` with no line 99, and `EDIT` with no number, are `?UL ERROR`; `EDIT 10X` is `?SN ERROR` (`EDIT 10:PRINT 5` edits line 10). Ours [OWN]: where S leaves the cursor (the records show only that S then ENTER leaves the line as it was), C at the line's end and LEFT at the text's start do nothing, control keys in C and insertion do nothing, a count is taken modulo 256, after a `POKE 111,254` both copies go to the screen (`DEVNUM` 0), A, L and E end the copy on the screen with a carriage return even at column 0, and a line of 250 characters with its number takes no more (a stored line that lists longer is cut there) | [BB] bb10 `stmt-edit`; bb11 `stmt-edit2`, `stmt-edit3`; bb12 `stmt-edit4` to `stmt-edit4e`; bb6 `edit-digit-split`; bb13c `stmt-edit5`; bb15 `stmt-edit6` to `stmt-edit6f` (after `PRINT "XY";` the first copy follows XY on its row) |
 | 71 | LLIST sends each line as LIST shows it and a carriage return (no line feed), `LLIST 20` the one line; `PRINT #-2` formats as on the screen (its comma and `TAB(` by the printer's own column [OWN]) (a space after a number, `;` at the end no carriage return) and `PRINT #-2` alone is a carriage return; ours waits while the printer is busy (PIA 1 PB0 high); the bytes go out on PIA 0 port B, each taken at a rise of PIA 1 PA1 that leaves the DAC's bits as they are. bb10 `stmt-printer` and bb6 `famous-pokes`, where the original waited with no printer, were recorded on an emulator that read PB0 as the 6551's receive data, idle high (busy); on a Dragon, PB0 is the printer's BUSY on every model, so those two are to be recorded again on an emulator with that fixed (CLOADM 0.4.1) and the wait is not taken from them | [BB] bb11 `stmt-printer2` (2026-11-27, with the printer ready: 49 bytes); [DOC] Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!", the `$FF22` entry (PB0 the printer's busy input) |
 | 72 | A bare `EXEC` at a fresh prompt calls the address a cold start leaves at `$9D-$9E` and returns, with no error; ours seeds there an RTS of its own (`EXRTS`), not the original's address. A 0 POKEd there is refused (`?FC`) rather than run | [BB 532] (`tests/basic-exec-default.test.js`); [OWN] the address and the refusal |
+| 73 | For decimal output below 1, one rounded product by 1E9 followed by single-place products reproduces the 31 literal or computed values and three 40-value packed sweeps. The 7 × VAL("1E-37") input prints as `7.00000002E-37`. | [BB] bb15 `num-tiny-print`, bb12 `num-small-mul`, bb8 `rnd-seq` |
 
 The log grows with every milestone; black-box facts are added with the date of the run they came from.
 

@@ -285,6 +285,9 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- Dragon 64 clean-room BASIC now prints all 151 recorded tiny values with the original's digits, including
+  `5.00000001E-39` and `7.00000002E-37`.
+
 - The Dragon 64 clean-room BASIC keyboard map uses 49 fewer ROM bytes and keeps the scan and debounce timing.
   Sharing five instruction tails saves another 11 bytes, leaving 72 bytes free.
 

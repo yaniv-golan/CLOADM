@@ -63,7 +63,8 @@ FO1     STA     -1,U            ; (FBUFFR: the cycles of an extended store, a by
 FO2     CLRA
         CLRB
         STD     <FPE10
-* scale FAC into [1E8, 1E9): from below 1 up by steps of 1E9, then single steps of 10, each one rounded: the
+* Scale FAC into [1E8, 1E9): below 1 take one step of 1E9, then single steps of 10, each rounded. More steps
+* of 1E9 print 5E-39 as 5E-39 where the recorded value is 5.00000001E-39 [BB bb15 num-tiny-print]. The
 * original prints 1E5 - 6 x 2^-15 (its SQR(1E10)) as 99999.9999, as four such steps do and one product by 1E4 does
 * not [BB bb1 fn-math, bb2 fn-sqr-bits]. From 1E9 up only steps of 10: it prints 8E37's bytes (254,112,189,194,30)
 * as 8E+37 and 9.99999999E17's (188,94,11,107,58) as 9.99999999E+17, as 29 and 9 single quotients by 10 give and
@@ -107,14 +108,13 @@ FOI4
 FOU0A   LDB     #8
         JSR     FCMPP
         BLE     FOFIX           ; already in range
-FOU1    CLRB                    ; below 1: x 1E9
+        CLRB                    ; below 1: x 1E9 once
         JSR     FCMPP
         BLE     FOFIX
         LDB     #9
         JSR     FMULP
         LDB     #-9
         JSR     E10ADJ
-        BRA     FOU1
 FOFIX
 FO3     LDX     #FP1E8          ; while FAC < 1E8: x 10
         JSR     FCMPM
