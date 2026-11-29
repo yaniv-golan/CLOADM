@@ -172,7 +172,8 @@ export class FileShares {
   // A program file arrives (or starts again: Start from the beginning): a fresh machine of the sender's model and options,
   // on the sender's BASIC (the built-in firmware, or this browser's ROMs for 'microsoft'), the file loaded from the
   // link's bytes and started as the link says. -> arrivedFromLink's `file`: { name, type, kind, family, machineName,
-  // state: 'running' | 'waiting' (in the deck, the first drive or memory, typed for) | 'needs-roms', at (a waiting binary's
+  // state: 'left' (the person switched machine while a disk's open waited on the store: no arrival, nothing shown) |
+  // 'running' | 'waiting' (in the deck, the first drive or memory, typed for) | 'needs-roms', at (a waiting binary's
   // load address) | 'needs-dos' (a disk to DIR, on a machine with no disk ROM here: dos and dosRom name it) | 'needs-both'
   // (that, and the machine's BASIC ROMs missing too). Without the ROMs it
   // waits, running without them, until they are added (call it again). A link for the built-in firmware always starts
@@ -202,9 +203,14 @@ export class FileShares {
       for (let i = 0; i < 5 * m.fps && s._bootStatusOf(m).state !== 'ok' && m.runFrame(); i++);
     }
     const bytes = card.bytes.slice();
+    // A disk's open waits on the store (its import into the library). A switch meanwhile leaves this link's arrival,
+    // as any switch does (Session.leaveSharedMoment): the open ends there, quietly, as 'left' - no card, no error,
+    // and nothing of the link's put into the machine switched to (the import stops: js/drives.js SwitchedAway).
+    const target = s.personMachine, left = () => s.personMachine !== target;
     try {
       if (kind === 'disk') {
-        await this.openDisk(card, bytes, info, m);
+        await this.openDisk(card, bytes, info, m, target);
+        if (left()) { info.state = 'left'; return info; }
         // waiting for DIR on Microsoft BASIC with no disk ROM here (the bare controller went in): it says which ROM
         const st = s.drives.status();
         if (info.state === 'waiting' && card.basic === 'microsoft' && st.dos && st.dos.bare) Object.assign(info, { state: 'needs-dos' }, this.dosNames());
@@ -222,7 +228,10 @@ export class FileShares {
           if (m.hasRom && d.exec != null) { m.poke(0x9D, d.exec >> 8); m.poke(0x9E, d.exec & 0xFF); }
         }
       }
-    } catch (e) { throw e instanceof SessionError ? new SessionError(`${card.name} couldn't be opened here: ${e.message}`) : e; }
+    } catch (e) {
+      if (left()) { info.state = 'left'; return info; }
+      throw e instanceof SessionError ? new SessionError(`${card.name} couldn't be opened here: ${e.message}`) : e;
+    }
     return arrived();
   }
   // the file loaded as a dropped one is (Session.load), on the link's BASIC: on the built-in firmware a tape goes
@@ -243,8 +252,8 @@ export class FileShares {
   }
   // a disk: into the first drive (drive 1 to DragonDOS, drive 0 to RS-DOS), and, when it is to start, its program
   // (diskProgram) loaded and run
-  async openDisk(card, bytes, info, m) {
-    await this.s.drives.importImage(card.name, bytes, 0, { note: false });
+  async openDisk(card, bytes, info, m, onto) {
+    await this.s.drives.importImage(card.name, bytes, 0, { note: false, onto });
     if (!card.autorun) return;
     const prog = diskProgram(bytes, card.name, info.family);
     if (!prog) return;
