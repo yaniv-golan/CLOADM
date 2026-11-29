@@ -32,6 +32,11 @@ COLD2   LDA     #$7E            ; a JMP to each address of the list
         STD     ,U++
         CMPX    #ZINITE
         BNE     COLD2
+        LDU     #ZCHRGET        ; X now points at the character-fetch template
+CGCOPY  LDD     ,X++
+        STD     ,U++
+        CMPX    #CGIMEND
+        BNE     CGCOPY
         LDD     #EXRTS          ; EXEC's default: an RTS of ours, so a bare EXEC returns [OWN; the original's is its own, BB 532]
         STD     <EXECAD
         LDD     #STRTOP
@@ -69,10 +74,20 @@ RDYJ    JMP     READY
 * the two-byte calls' targets (d64basic.asm, ZTRAMP, in its order), then the RAM vectors' handlers: an address
 * each, and COLD2 writes the JMP in front of it
 ZINIT   FDB     COMMA,LPAREN,ERROR
-        FDB     CHRGET,CHRGOT,CHROUT,FNARGN,FPRUN,PRTSTR,LINGET,CHKCOM,USCHR,EVNUM
+        FDB     CHROUT,FNARGN,FPRUN,PRTSTR,LINGET,CHKCOM,USCHR,EVNUM
         FDB     GETBYT,SNERR,RPAREN,FCERR,CHKNUM,MOVMF
         FDB     IRQSRV,FIRQSV,NMISRV,NMISRV,NMISRV,NMISRV       ; the RAM vectors: IRQ, FIRQ, NMI, SWI, SWI2, SWI3
 ZINITE  RMB     0
+
+* Cold-start image for the RAM character-fetch interface [OWNER-SPEC]. The
+* relative branch keeps its displacement when copied; the JMP target relocates
+* with our interpreter. TXTPTR is replaced as soon as a line is read.
+CGIMAGE INC     <TXTPTR+1
+        BNE     CGLOAD
+        INC     <TXTPTR
+CGLOAD  LDA     >0
+        JMP     CGREST
+CGIMEND RMB     0
 
 * PIA 0: port A in (keyboard rows), port B out (keyboard columns); CB1 (field sync) interrupts
 PIATAB  FCB     $01,$00         ; control register A: the DDR

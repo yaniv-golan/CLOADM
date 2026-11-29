@@ -93,7 +93,7 @@ PLVOL   RMB     1
 PLDOT   RMB     1               ; the length's dots
         RMB     1               ; formerly the cassette blink mask; preserve the RAM layout
 INPPTR  RMB     2               ; INPUT: the pointer in the typed line
-INPST   RMB     2
+INPST   RMB     2               ; start of the variable list, for ?REDO
 SYSR3E  RMB     0               ; (at or below SCREEN: tools/build-basic.js checks it)
 
 * ---------------- direct page ----------------
@@ -118,7 +118,11 @@ WARMFL  EQU     $0071           ; $55 after a cold start: the reset button keeps
 CURPOS  EQU     $0088           ; the cursor's screen address (16 bits)
 BLINK   EQU     $008F           ; the cursor's blink countdown
 KEYDLY  EQU     $0097           ; the cursor's delay, in passes (16 bits): 1,118 at a cold start
-TXTPTR  EQU     $00A6           ; text pointer: the last character taken
+ZCHRGET EQU     $009F           ; RAM entry: advance, then fetch [OWNER-SPEC]
+ZCHRGOT EQU     ZCHRGET+6       ; RAM entry: fetch again
+TXTPTR  EQU     ZCHRGOT+1       ; address operand of the extended load
+CGHOOK  EQU     TXTPTR+2        ; a program may replace this JMP
+CGEND   EQU     CGHOOK+3
 TRCFLG  EQU     $00AF           ; TRON: 79 on, 0 off
         ORG     $0000
 OLDLIN  RMB     2               ; CONT: the line and text pointer to go on from; OLDTXT 0 = cannot continue
@@ -215,21 +219,15 @@ DPR6    RMB     0               ; (at or below BLINK)
         ORG     BLINK+1
 INPKND  RMB     1               ; INPUT 1, LINE INPUT 0
 CNLEN   RMB     1               ; the cassette (cassette.inc): the name's length, 0 for any file
-INPVAR  RMB     2               ; INPUT: the text pointer in the variable list, its start
+INPVAR  RMB     2               ; INPUT: the text pointer in the variable list
 BASESP  RMB     2               ; the stack the OK prompt and CONT use: frames above it survive a STOP
 ITMCOL  RMB     1               ; GETITM: ':' ends an item (DATA)
 DPR7    RMB     0               ; (at or below KEYDLY)
         ORG     KEYDLY+2
 GXY     RMB     4               ; a point read (x, y; 16-bit each; graphics)
 EXECAD  RMB     2               ; EXEC's address: $9D, where the original keeps CLOADM's [BB bb8 cas-cloadm2]
-CBTYP   RMB     1               ; a block's type and length (CBLEN must follow CBTYP)
-CBLEN   RMB     1
-CBCNT   RMB     1               ; the bytes still to read
-CSUM    RMB     1               ; the checksum
-CBYTE   RMB     1               ; the byte being read
-CCNT    RMB     1               ; its bits still to read
-DPR8    RMB     0               ; (at or below TXTPTR)
-        ORG     TXTPTR+5        ; space for the character-fetch hook
+DPR8    RMB     0               ; (at or below ZCHRGET)
+        ORG     CGEND
 CBIDX   RMB     1               ; the bytes in the text block
 CEND    RMB     2               ; the end of the data to write; CLOADM's offset
 CLDBAS  RMB     1               ; a program is being loaded (2: a text line had no number); $FF: a file left open
@@ -273,19 +271,23 @@ FRMSP   RMB     2               ; the stack and the text at the start of the sta
 STMTXT  RMB     2
 GMENT   RMB     2               ; graphics (gfx.inc): the current mode's GMTAB entry and its start page's
 GBEG    RMB     2               ; address (GCOLB, the colour byte the plot routine writes, is with FONINE)
+CBTYP   RMB     1               ; a block's type and length (CBLEN must follow CBTYP)
+CBLEN   RMB     1
+CBCNT   RMB     1               ; the bytes still to read
+CSUM    RMB     1               ; the checksum
+CBYTE   RMB     1               ; the byte being read
+CCNT    RMB     1               ; its bits still to read
 DPEND   RMB     0
 
 * Two-byte calls: a JMP to each of the ROM's busiest routines at the top of the direct page, just below the RAM
-* vectors and written with them at a cold start (boot.inc, ZINIT: the same order), so "JSR <ZCHRGET" does for
-* "JSR CHRGET" and "JMP <ZSNERR" for "JMP SNERR"
+* vectors and written with them at a cold start (boot.inc, ZINIT: the same order), so "JSR <ZCHROUT" does for
+* "JSR CHROUT" and "JMP <ZSNERR" for "JMP SNERR"
 * (tools/build-basic.js checks the direct-page variables end below them)
-        ORG     $0100-3*19
+        ORG     $0100-3*17
 ZTRAMP  RMB     0
 ZCOMMA   RMB     3
 ZLPAREN  RMB     3
 ZERROR   RMB     3
-ZCHRGET  RMB     3
-ZCHRGOT  RMB     3
 ZCHROUT  RMB     3
 ZFNARGN  RMB     3
 ZFPRUN   RMB     3

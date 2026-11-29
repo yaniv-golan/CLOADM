@@ -10,7 +10,7 @@ IFST    JSR     <ZEVNUM         ; (leaves the character after the expression in 
         JSR     SYNCHR
 IF1     TST     <FACEXP
         BEQ     IFNO
-IFYES   JSR     <ZCHRGOT
+IFYES   JSR     CGREST          ; A already holds the fetched byte; restore Z and C after testing FAC
         LBCC    EXECST
 IFLINE  JMP     GOTO1
 * false: look for this IF's ELSE
@@ -93,7 +93,7 @@ FOR5    LDA     ,-X
 NXDLY   EQU     9
 NEXT    PULS    U
         STU     <NXRET
-NXA     JSR     CHRGOT          ; (called straight, as MOVMF below: NEXT's own time counts in every loop)
+NXA     JSR     <ZCHRGOT
         BEQ     NX1             ; no variable: the innermost loop
         CLR     <VARCRE         ; (a variable that does not exist is not any loop's)
         JSR     PTRGET

@@ -410,11 +410,7 @@ FZERO   CLR     <FACEXP
         CLR     <FACSGN
         CLR     <FACEXT
         RTS
-POS     LDB     <CURPOS+1
-        ANDB    #31
-        JMP     GIVB
-
-* SGN(x), from mathfn.inc. The published call table goes at $A000, between POS's end and SGN.
+* SGN(x), from mathfn.inc. The published call table goes at $A000, between FZERO's end and SGN.
 SGN     CLRA
         CLRB
         TST     <FACEXP

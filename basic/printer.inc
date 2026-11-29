@@ -79,3 +79,8 @@ POKE    JSR     EVADR
         PULS    X
         STB     ,X
         RTS
+
+* POS placed here to leave room for the fixed screen and keyboard entries.
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB

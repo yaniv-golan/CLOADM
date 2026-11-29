@@ -52,11 +52,10 @@ SOUND   JSR     <ZGETBYT
         PULS    B
         NEGB
         PSHS    B,X
-* 289 cycles before the gate: LDB + BSR + 55 five-cycle passes + RTS. bb2 snd-sound (the interrupted opening of
-* t200) passes with 41 to 70 passes (219-364 cycles) and with 120 to 134 (614-684); 55 is the middle of the wider
-* window, and no other recorded sound case changes its verdict between the two. The keyboard and the global field
-* handler keep their timing.
-        LDB     #55
+* 224 cycles before the gate: 42 five-cycle passes plus call overhead.
+* With the RAM character fetch, bb2 snd-sound matches at 35, 40, 45 and
+* 50 passes; 30 loses t200's opening and 55 splits t255.
+        LDB     #42
         BSR     SD1
         LDY     TIMER
         LDU     #PIA1A

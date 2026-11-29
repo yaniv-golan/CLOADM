@@ -57,7 +57,7 @@ NEWST2  LDX     #TMPDSC         ; RSTTMP
         STS     <FRMSP          ; the stack and the text where this statement starts (BREAK in INPUT)
         LDX     <TXTPTR
         STX     <STMTXT
-        BSR     CHRGET
+        JSR     <ZCHRGET
         BSR     EXECST
         TST     <JMPFLG
         BEQ     NEWSTT
@@ -88,29 +88,22 @@ EXECST  BEQ     EXRTS           ; an empty statement
         ASLA                    ; (the token's bit 7 goes: twice its place in the table)
         LDX     #STMTDS
         LDX     A,X
-        BSR     CHRGET          ; past the token
+        JSR     <ZCHRGET        ; past the token
         JMP     ,X
 EXLET   JMP     LET
-EXFUNC  BSR     CHRGET          ; a function name as a statement: TIMER = n
+EXFUNC  JSR     <ZCHRGET        ; a function name as a statement: TIMER = n
         CMPA    #T_TIMERF
         BNE     EXSN
-        BSR     CHRGET
+        JSR     <ZCHRGET
         JMP     TIMERS
 EXSN    JMP     <ZSNERR
 EXRTS   RTS
 
 
-* CHRGET: the next character after spaces. A = it; Z set at the end of a statement (0 or ':');
-* C set for a digit. Keeps every other register.
-CHRGET  INC     <TXTPTR+1
-        BNE     CG1
-        INC     <TXTPTR
-CG1     LDA     [TXTPTR]
-        CMPA    #' '
-        BEQ     CHRGET
-        BRA     CGFLAG
-* CHRGOT: the character at the text pointer again, with the same flags
-CHRGOT  LDA     [TXTPTR]
+* Both RAM entries fetch through TXTPTR and the patchable jump before reaching here.
+CGREST  CMPA    #' '
+        BEQ     CGSPACE
+        NOP                     ; two cycles per non-space fetch [BB timing loops]
 CGFLAG  CMPA    #T_ELSE         ; ELSE ends a statement too
         BEQ     CG2
         CMPA    #':'
@@ -118,13 +111,14 @@ CGFLAG  CMPA    #T_ELSE         ; ELSE ends a statement too
         SUBA    #'0'
         SUBA    #-'0'           ; C set for '0'-'9', Z set for 0; A unchanged
 CG2     RTS
+CGSPACE JMP     <ZCHRGET
 
 * CHKCOM: CHRGOT, and Z set for a ','
-CHKCOM  BSR     CHRGOT
+CHKCOM  JSR     <ZCHRGOT
         CMPA    #','
         RTS
 * ENDCHK: the statement must end here (?SN ERROR)
-ENDCHK  BSR     CHRGOT
+ENDCHK  JSR     <ZCHRGOT
         BNE     SYNERR
         RTS
 * SYNCHR: the character at the text pointer must be B; take it and the next one. SYNEQ: it must be =
@@ -137,7 +131,7 @@ COMMA   LDB     #','
 SYNEQ   LDB     #T_EQ
 SYNCHR  CMPB    [TXTPTR]
         BNE     SYNERR
-        BRA     CHRGET
+        JMP     <ZCHRGET
 SYNERR  JMP     <ZSNERR
 * DIRCHK: D = the line running; Z set in direct mode
 DIRCHK  LDD     <CURLIN
@@ -148,7 +142,7 @@ DIRCHK  LDD     <CURLIN
 * Leaves the text pointer on the first character after it, with CHRGOT's flags.
 LINGET  CLR     <BINVAL
         CLR     <BINVAL+1
-        BSR     CHRGOT
+        JSR     <ZCHRGOT
 LG1     BCC     LG2
         SUBA    #'0'
         PSHS    A
@@ -165,7 +159,7 @@ LG1     BCC     LG2
         ADDB    ,S+
         ADCA    #0
         STD     <BINVAL
-        BSR     CHRGET
+        JSR     <ZCHRGET
         BRA     LG1
 LG2     LDD     <BINVAL
         RTS
