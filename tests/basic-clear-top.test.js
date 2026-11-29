@@ -5,7 +5,10 @@
 // the top itself. The string space, n bytes, sits below it ($21-$22 its bottom), whether the top is written in decimal
 // or with &H (ours lost n when the top was hexadecimal: the digits of a &H number are counted in the same temporary,
 // and the string space came out 1,039 bytes). A CLEAR with no top leaves the top where it was.
-// Mutants: the top stored as given; CLEAR's size and top in each other's temporaries again (the size lost to &H).
+// The top may be 1 to $8000 (the RAM BASIC uses in 32K mode); 0 and anything above $8000 are refused with ?FC ERROR and
+// change nothing [OWN: not measured on the original] (0 must not wrap to $FFFF, which put the stack in the I/O).
+// Mutants: the top stored as given; CLEAR's size and top in each other's temporaries again (the size lost to &H); the
+// range check gone (CLEAR 200,0 then sets the top at $FFFF).
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
 
@@ -26,6 +29,17 @@ const CASES = [
 ];
 const { rom } = buildBasic();
 for (const [cmd, want, what] of CASES) check(what, after(rom, cmd) === want, JSON.stringify(after(rom, cmd)));
+// the edges: a refusal shows ?FC ERROR, and the top and the string space stay as they were
+const refused = (r, cmd) => {
+  const x = runCase(r, `${cmd}\nPRINT PEEK(39)*256+PEEK(40);PEEK(33)*256+PEEK(34)\n`, { guard: false });
+  if (x.status !== 'ok') return x.status;
+  const t = x.transcript, k = t.lastIndexOf(cmd);
+  return `${t[k + 1]} / ${t[t.length - 2]}`;
+};
+check('CLEAR 200,&H8000: the top $7FFF (32767), the highest', after(rom, 'CLEAR 200,&H8000') === ' 32767  32567', JSON.stringify(after(rom, 'CLEAR 200,&H8000')));
+for (const cmd of ['CLEAR 200,0', 'CLEAR 0,0', 'CLEAR 200,&H8001']) {
+  check(`${cmd}: ?FC ERROR, the top and the string space as they were`, refused(rom, cmd) === '?FC ERROR /  32766  32566', JSON.stringify(refused(rom, cmd)));
+}
 
 const mutant = (edit) => buildBasic({ edit: (f, s) => (f === 'strfunc.inc' ? edit(s) : s) }).rom;
 const asGiven = mutant((s) => {
@@ -41,6 +55,13 @@ const swapped = mutant((s) => {
 });
 check('mutant "the size in the &H digits\' temporary": CLEAR 200,&H6FFF\'s string space no longer 200 bytes', after(swapped, 'CLEAR 200,&H6FFF') !== CASES[1][1], JSON.stringify(after(swapped, 'CLEAR 200,&H6FFF')));
 check('mutant "the size in the &H digits\' temporary": a decimal top still right (the mutant is that bug alone)', after(swapped, 'CLEAR 200,28000') === CASES[3][1], JSON.stringify(after(swapped, 'CLEAR 200,28000')));
+
+const unchecked = mutant((s) => {
+  const from = /^        CMPD    #RAMTOP-1 .*\n        LBHI    FCERR\n/m;
+  if (!from.test(s)) throw new Error('mutant source not found');
+  return s.replace(from, '');
+});
+check('mutant "no range check": CLEAR 200,0 no longer refused', refused(unchecked, 'CLEAR 200,0') !== '?FC ERROR /  32766  32566', JSON.stringify(refused(unchecked, 'CLEAR 200,0')));
 
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;

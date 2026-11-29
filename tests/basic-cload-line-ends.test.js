@@ -8,7 +8,7 @@
 // Ours stored the LF: after CR LF it began the next line, which had no number (?DS ERROR, the line lost); in a line it
 // stayed inside it; and ours stored a last line with no CR. Each tape is a fixture written here (our own text, nothing
 // from a ROM). Mutants: a line feed kept in the line (case 4 tokenised differently), and the unterminated last line
-// stored (case 5).
+// stored (case 5), and every control byte below 13 dropped (a tab no longer stored).
 const fs = require('fs'), os = require('os'), path = require('path');
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
@@ -35,6 +35,8 @@ const CASES = [
 ];
 for (const [name, text] of CASES) tape(name, text);
 tape('lfref', '10 PRINT 120 PRINT 2\r');   // case 1's text with no LF at all
+tape('tab', '10 REM A\tB\r');               // another control byte (9, a tab) inside a line: still stored
+tape('tabref', '10 REM AB\r');
 const load = (rom, name, after) => runCase(rom, `#tape ${name}\nCLOAD\n${after}\n`, { tapes: dir });
 const listed = (rom, name) => {
   const r = load(rom, name, 'LIST');
@@ -64,6 +66,7 @@ for (const [name, , want, what] of CASES) {
   check(`CLOAD, ${what}: the load ends at OK, no error`, loadedOK(rom, name));
 }
 check('1: the one line as long as the same text without the line feed', programEnd(rom, 'lf') === programEnd(rom, 'lfref'), `${programEnd(rom, 'lf')} ${programEnd(rom, 'lfref')}`);
+check('a control byte other than LF or CR (a tab) still stored: the program a byte longer than without it', +programEnd(rom, 'tab') === +programEnd(rom, 'tabref') + 1, `${programEnd(rom, 'tab')} ${programEnd(rom, 'tabref')}`);
 check('4: the line stored as PRINT\'s token, a space, 2 ($87 $20 $32) and its end', midBytes(rom) === ' 135  32  50  0', JSON.stringify(midBytes(rom)));
 
 const mutant = (from, to) => buildBasic({ edit: (f, s) => {
@@ -74,6 +77,8 @@ const mutant = (from, to) => buildBasic({ edit: (f, s) => {
 const keptLF = mutant('CLA2B   CMPA    #10 ', 'CLA2B   CMPA    #$FF ');
 check('mutant "a line feed kept": case 4 no longer stored as PRINT 2', midBytes(keptLF) !== ' 135  32  50  0', JSON.stringify(midBytes(keptLF)));
 const storesLast = mutant('CLA4    TST     <CLDBAS', 'CLA4    LBSR    CLLINE\n        TST     <CLDBAS');
+const dropsLow = mutant('        BNE     CLA2B', '        BNE     CLA3A');
+check('mutant "every byte below 13 dropped": the tab no longer stored', +programEnd(dropsLow, 'tab') !== +programEnd(dropsLow, 'tabref') + 1, `${programEnd(dropsLow, 'tab')} ${programEnd(dropsLow, 'tabref')}`);
 check('mutant "the last line stored without its CR": case 5 lists a line', JSON.stringify(listed(storesLast, 'nocr')) !== '[]', JSON.stringify(listed(storesLast, 'nocr')));
 fs.rmSync(dir, { recursive: true, force: true });
 

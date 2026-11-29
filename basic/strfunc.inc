@@ -271,9 +271,9 @@ CLEAR   BEQ     CL3
         BNE     CL1
         JSR     <ZCHRGET
         JSR     EVADR
-        CMPD    #RAMTOP
-        LBHI    FCERR
         SUBD    #1              ; the top given is the last byte used: stored as top - 1 [BB 532]
+        CMPD    #RAMTOP-1       ; a top above $8000, or of 0 ($FFFF here), refused [OWN]
+        LBHI    FCERR
         STD     <TMPCNT
 CL1     JSR     ENDCHK
         LDD     <TMPCNT         ; the new bottom of the string space: top - size, above the variables

@@ -508,7 +508,7 @@ corrupting the image.
 | `$1E00` | 0 (the byte before the program; after `PCLEAR n`, `$0600 + n x $600`) |
 | `$1E01-...` | the program (`TXTTAB`; `$0601 + n x $600` after `PCLEAR n`), then simple variables, then arrays, then free memory |
 | `...` | the stack (S), growing down from below the string space |
-| string space | `CLEAR` sets its size (default 200 bytes), at the top of RAM up to `$7FFF`; `CLEAR n,top` puts the top of BASIC's memory (`$27-$28`, one past the string space) at top - 1 [BB 532: `CLEAR 200,&H6FFF` leaves `$6FFE`] |
+| string space | `CLEAR` sets its size (default 200 bytes), at the top of RAM up to `$7FFF`; `CLEAR n,top` puts the top of BASIC's memory (`$27-$28`, one past the string space) at top - 1 [BB 532: `CLEAR 200,&H6FFF` leaves `$6FFE`]; a top of 0 or above `$8000` is `?FC ERROR` [OWN] |
 
 That the program starts at `$1E01` and the default string space is 200 bytes is to be confirmed by black-box
 results (`MEM` at cold start, open question 3); both are single constants.
