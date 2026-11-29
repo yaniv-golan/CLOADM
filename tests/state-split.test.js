@@ -23,7 +23,9 @@ const PARTS = ['state', 'state-fdc', 'state-carts', 'state-tape'];
 // DAC-hold snapshot checks (state.test.js, snapshot version 6: the mid-hold save and its continuation, the consent
 // fixture as a v4 file, the v4 SNDEN-off default, and five deriveDacLevel cases) and the four tape layout 2 checks
 // (state-tape.test.js)
-const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 9 + 4; // + the standalone V9958 mid-transfer snapshot
+const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4; // + the standalone V9958 mid-transfer snapshot (the 10 is the
+// DAC-hold checks: the mid-hold save and its continuation, the v4 and v5 consent fixtures, the v4 SNDEN-off default,
+// and five deriveDacLevel cases)
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'state-check-names.json'), 'utf8'));
 

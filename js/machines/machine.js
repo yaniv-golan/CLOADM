@@ -555,7 +555,7 @@ class Machine {
     // the cartridge in the port goes first, while its events are still the ones queued: the snapshot's queue then
     // holds the restored device's (which has the same event names)
     if (this.cartPort) { this.cartPort.detach(); this.cartPort = null; }
-    // a file before version 5 has no `dacLevel` (the level sound holds while it is disabled): a version 1 to 4 build
+    // a file before version 6 has no `dacLevel` (the level sound holds while it is disabled): a version 1 to 5 build
     // recomputed it on every write while SNDEN was high and held 0 while it was low, so the level it held is DERIVED
     // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
     // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
@@ -730,9 +730,12 @@ class Machine {
 //   6: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
 //      (js/machines/cocopia.js updateSound). A version 1 to 5 file has none, and its level is DERIVED from the
 //      restored PIA state (deriveDacLevel, js/machines/cocopia.js): a build before this one recomputed the level on
-//      every write while SNDEN was high and held 0 while it was low, so that file's machine held the recomputed
-//      level while SNDEN is high (mux 0 the DAC, mux 1 and 2 the 32-step bias, mux 3 0) and 0 while it is low. That
-//      is the level the restored machine already had at the moment of restore, so it is identical to the old output.
+//      every write while SNDEN was high and held 0 while it was low, so those builds' level was: while SNDEN is low,
+//      0 whatever the mux; while it is high, mux 0 the DAC, mux 1 the cassette's 32-step bias, and mux 2 AND 3 both 0
+//      (only mux 1 carried the bias; the cart's mux 2 fell to 0 with mux 3). The derivation gives that same level -
+//      except that in mux 2 with SNDEN high it now gives the 32-step cart bias, which is what MAME does and what this
+//      build's output is; the old build's 0 there was the bug this version fixes, so a file saved in that state
+//      restores at the corrected level rather than at the old (wrong) one.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
 export const SNAPSHOT_VERSION = 6;
 export const SNAPSHOT_OLDEST = 1;

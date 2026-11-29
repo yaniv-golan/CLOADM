@@ -160,7 +160,7 @@ function sourceChecks(label, s, card) {
     momentChecks('z1-moment', s);
   }
   {
-    // 0.4.3: a moment in snapshot version 5 (the DAC's held level, dacLevel): the same fill, opened and run on, and its
+    // 0.4.3: a moment in snapshot version 6 (the DAC's held level, dacLevel): the same fill, opened and run on, and its
     // state keeps the held level it was taken with
     const f = fixture('z1-v6-moment.json');
     const bytes = Buffer.from(f.z, 'base64url');

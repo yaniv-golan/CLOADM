@@ -65,6 +65,7 @@
 "dragon64: a snapshot taken mid-hold keeps the DAC level",
 "dragon64: the machine restored mid-hold runs identically (the held level applies when sound returns)",
 "dragon64: the consent fixture as a v4 file (SNDEN on, DAC 32) derives dacLevel 32/63",
+"dragon64: the consent fixture as a v5 file (SNDEN on, DAC 32) derives dacLevel 32/63",
 "dragon64: a v4 file with SNDEN off derives dacLevel 0",
 "deriveDacLevel: SNDEN on, mux 0 -> the DAC",
 "deriveDacLevel: SNDEN on, mux 1 -> the cassette bias",

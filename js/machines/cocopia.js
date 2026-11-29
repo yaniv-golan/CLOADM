@@ -135,7 +135,7 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
 // the level MAME's update_sound() recomputes while SNDEN is high, for the mux as it stands: mux 0 (neither SEL) the
 // DAC, mux 1 (SEL1) the cassette's AC-coupled bias at 32 DAC steps, mux 2 (SEL2) the cartridge's bias, the same 32
 // steps, mux 3 (both SELs) 0. (MAME: dac_sound = status == SOUNDMUX_ENABLE ? the DAC : 0; cassette_sound = 0x20 only
-// at ENABLE|SEL1; cart_sound = 0x20 only at ENABLE|SEL2; 0 otherwise. In this machine's units 0x20 of 0x7E is 32/63.)
+// at ENABLE|SEL1; cart_sound = 0x20 only at ENABLE|SEL2; 0 otherwise. In this machine's units 0x20 of 0x3F is 32/63.)
 function dacLevelFor(m) {
   const p0 = m.pia0;
   const mux = (p0.b.c2() ? 2 : 0) | (p0.a.c2() ? 1 : 0);
@@ -143,9 +143,9 @@ function dacLevelFor(m) {
   if (mux === 1 || mux === 2) return 32 / 63;   // the cassette's bias, the cartridge's bias
   return 0;                                     // both SELs: the DAC, the cassette and the cart are all off
 }
-// the level a version 4 file's machine held, for its restore (machine.js's version note, "5:"): a version 1 to 4 build
-// recomputed the level on every write while SNDEN was high and held 0 while it was low, so a v4 file's level is what
-// that build's last update left: the recomputed level while SNDEN is high, else 0.
+// the level a version 1 to 5 file's machine held, for its restore (machine.js's version note, "6:"): a build before
+// this one recomputed the level on every write while SNDEN was high and held 0 while it was low, so such a file's
+// level is what that build's last update left: the recomputed level while SNDEN is high, else 0.
 function deriveDacLevel(m) { return m.pia1.b.c2() ? dacLevelFor(m) : 0; }
 function updateSound(m) {
   const p1 = m.pia1;

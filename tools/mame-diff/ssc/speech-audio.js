@@ -69,14 +69,19 @@ function ours(profileId = 'coco', { seconds = SECONDS, pic = voicePic(), image =
   for (let k = 0; k < n; k++) {
     const stamp = Number(origin + pak.spStart(BigInt(k) + 2n, g) / m.unitAttos);
     while (e < events.length && events[e][0] <= stamp) level = events[e++][1];
-    // MAME's sample from our level: a least-squares fit over the whole compared waveform (every mux state the test
-    // plays: 0, 1, 2 and 3, SNDEN on and off) gives MAME = 32767.5 x ours_centred - 16644.5, worst 1 LSB, 0 samples
-    // over, on coco and dragon64 (node fit over the fixture, 18,380 samples from 190: A 32767.505421 / 32767.511537,
-    // B -16644.468 / -16644.473). Both constants are structural: 32767 is MAME's Int16 full scale, and -16644.5 is
-    // the 6-bit DAC's midpoint in it (32/63 x 32767 = 16643.6), so a level AT the midpoint (DAC 32, the mux-2/mux-3
-    // bias) is silence, as MAME's speaker is. The parent model used level x 32767 with no midpoint removed and was
-    // 16644 LSB off at every sample once mux 2 held the 0x20 bias (the 547 fix); mux 2 -> 0 (the old behaviour) or a
-    // 2% scale are mutants this fit turns red.
+    // MAME's sample from our level: a least-squares fit over the whole compared waveform. The recording spans ONE
+    // mux state, not several: ssc.asm's MUXON leaves PIA0 CA2 low, PIA0 CB2 high and PIA1 CB2 high before any sound
+    // plays and never changes them, so SNDEN is on and the mux stays 2 (the cartridge) for the whole run. What the
+    // fit does cover is the SPEECH itself: the declared and undeclared allophones, the pause, and the silent stretches
+    // between them, so it pins the level at the midpoint as well as during speech.
+    // The fit landed on MAME = 32767.5 x ours_centred - 16644.5, worst 1 LSB, 0 samples over, on coco and dragon64.
+    // Both numbers are STRUCTURAL, which is why no decimal is load-bearing: 32767 is MAME's Int16 full scale, and
+    // the offset is the 6-bit DAC's midpoint in it (32/63 x 32767 = 16643.6), so a level AT the midpoint (DAC 32,
+    // the mux-2 bias) is silence, as MAME's speaker is. A least-squares fit on a waveform that sits at one level for
+    // most of its length recovers those two within a fraction of a sample, not to six figures; the code below uses
+    // the structural pair directly rather than a fitted constant.
+    // The parent model used level x 32767 with no midpoint removed and was 16644 LSB off at every sample once mux 2
+    // held the 0x20 bias (the 547 fix); mux 2 -> 0 (the old behaviour) or a 2% scale are mutants this fit turns red.
     out[k] = Math.trunc(Math.max(-1, Math.min(1, Math.fround(level - 32 / 63))) * 32767);
   }
   return { samples: out, loads };
