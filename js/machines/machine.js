@@ -90,6 +90,8 @@ class Machine {
 
     this.audioEvents = [];
     this.soundLevel = 0;
+    // the held 6-bit DAC level (js/machines/cocopia.js updateSound): it stays put while sound is disabled
+    this.dacLevel = 0;
     // a cartridge's own sound output (cartSound), mixed into audioEvents when the frame ends
     this.cartAudio = [];
     this.cartLevel = 0;
@@ -552,6 +554,9 @@ class Machine {
     // the cartridge in the port goes first, while its events are still the ones queued: the snapshot's queue then
     // holds the restored device's (which has the same event names)
     if (this.cartPort) { this.cartPort.detach(); this.cartPort = null; }
+    // a file before version 5 has no `dacLevel` (the level sound holds while it is disabled): none held one, so
+    // it restores with 0, its power-on value (machine.js's version note, "5:")
+    if (this.restoringVersion < 5 && !('dacLevel' in s)) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
     if (!s.memory || s.memory.length !== mem.length) throw new Error('snapshot: memory size does not match this configuration');
@@ -713,12 +718,16 @@ class Machine {
 //   4: the CoCo 3's GIME adds `vsc`, the vertical fine scroll ($FF9C) latched at the start of the field
 //      (js/chips/gime.js vscLine). A version 1 to 3 file has none and restores with 0, as no field scrolled before
 //      this build; the next field latches $FF9C.
+//   5: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
+//      (js/machines/cocopia.js updateSound). A version 1 to 4 file has none and restores with 0: no older build
+//      held a level, and every one recomputed it from the DAC on every write, so the value a version 1 to 4 file
+//      held at any moment is the one its state's DAC inputs give (the next enabled write recomputes it anyway).
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 5;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB
-Machine.STATE = ['cycle', 'frameBase', 'frameCount', 'framesSinceReset', 'queue', 'seq', 'timelineStarted', 'soundLevel', 'printed', 'cartLevel'];
+Machine.STATE = ['cycle', 'frameBase', 'frameCount', 'framesSinceReset', 'queue', 'seq', 'timelineStarted', 'soundLevel', 'dacLevel', 'printed', 'cartLevel'];
 const LINE_DELAYS = Object.freeze({ cart: 0, nmi: 12, halt: 6 });
 
 export { Machine };

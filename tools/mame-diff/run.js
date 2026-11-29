@@ -54,6 +54,8 @@
 // (sam/dac-sound.js).
 // --cass-sound (dragon64, dragon32, coco, ...): the sound mux with the cassette input selected while a tape plays
 // (BASIC's AUDIO ON), against MAME's -wavwrite (sam/cass-sound.js).
+// --snden-hold (dragon64, dragon32, coco, ...): the sound level while SNDEN (PIA1 CB2) is off, window by window
+// against MAME's -wavwrite (sam/snden-hold.js: the level holds, as coco.cpp update_sound() holds it).
 // --env-levels (dgnalpha): the AY envelope's 16 levels against MAME's -wavwrite of alpha/env-levels.asm, pasted
 // beside tests/fixtures/ay8910/dgnalpha-envelope-levels.json (alpha/env-levels.js).
 // --board (dgnalpha): the Alpha's own hardware (alpha/board.asm: ROM paging, PIA2, AY-3-8912, modem).
@@ -274,6 +276,12 @@ async function main() {
   if (args.includes('--cass-sound')) {
     if (profile.family === 'sam') return require('./sam/cass-sound.js').compare(profileId, { keep: args.includes('--keep') });
     console.error('--cass-sound: the cassette sound comparison is for the SAM machines (sam/cass-sound.js)');
+    process.exitCode = 2;
+    return undefined;
+  }
+  if (args.includes('--snden-hold')) {
+    if (profile.family === 'sam') return require('./sam/snden-hold.js').compare(profileId, { keep: args.includes('--keep'), oursOnly: args.includes('--ours-only') });
+    console.error('--snden-hold: the sound-hold comparison is for the SAM machines (sam/snden-hold.js)');
     process.exitCode = 2;
     return undefined;
   }

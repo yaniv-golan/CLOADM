@@ -337,6 +337,28 @@ async function linkMoments() {
     }
   }
 
+  // The 6-bit DAC's level while sound is disabled (dacLevel, js/machines/cocopia.js updateSound): it is state
+  // (Machine.STATE, snapshot version 5), so a snapshot taken while sound is OFF - after a write that landed there -
+  // must carry the held level and the machine restored from it must go on identically. snden-hold.asm's 4th window
+  // is that middle: OFF, after the off-window writes have landed, before the fifth turns sound back on (its DAC 16
+  // then applies). A machine that restored dacLevel as 0 (or dropped it) emits the wrong level from the fifth on.
+  {
+    const { setup } = require('../tools/mame-diff/sam/snden-hold.js');
+    const regs = ['pc', 'a', 'b', 'x', 'y', 'u', 's', 'cc'];
+    const a = setup('dragon64').m, PHASE = 4;
+    for (let f = 0; f < 400 && a.ram[0x0F00] < PHASE; f++) a.runFrame();
+    const text = Emu.state.toJSON(a.snapshot());
+    const held = a.dacLevel;
+    const continued = run(a, regs, 40);
+    const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    check('dragon64: a snapshot taken mid-hold keeps the DAC level', held === 63 / 63 && b.dacLevel === 63 / 63, `${held.toFixed(4)} / ${b.dacLevel.toFixed(4)}`);
+    check('dragon64: the machine restored mid-hold runs identically (the held level applies when sound returns)', run(b, regs, 40) === continued);
+    // a version 4 file (before dacLevel) has none and restores with 0, its power-on value
+    const old = JSON.parse(text); old.version = 4; delete old.state.dacLevel;
+    const c = Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(old)), a.roms);
+    check('dragon64: a snapshot before dacLevel (version 4) restores with it 0', c.dacLevel === 0, String(c.dacLevel));
+  }
+
   // THE SPLIT IS FAITHFUL: this suite's check names must be exactly its slice of the names the unsplit suite ran.
 // Counting alone would let a dropped check and a duplicated one cancel out; the names cannot.
 {

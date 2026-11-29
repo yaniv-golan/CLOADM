@@ -121,18 +121,28 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
 // single-bit output (PIA1 PB1 as an output) at 32 DAC steps, the weight of the DAC's top bit: the Tandy service
 // manual's parts list gives the DAC's resistors R10-R15 as 10K to 324K and the single-bit R22 as 10K (as cited in
 // MAME 0.264's coco12.cpp), and MAME's -wavwrite agrees (tools/mame-diff/sam/dac-sound.js; docs/verification.md)
+//
+// The DAC's level is HELD while sound is disabled (SNDEN, PIA1 CB2, low): a low-pass filter holds it, and MAME
+// 0.264 stores and holds the last value on purpose (coco.cpp update_sound(): "we will store and hold the last used
+// analog audio output value while the audio is disabled, to avoid introducing artifacts in software such as
+// Tandy's Popcorn and Sock Master's Donkey Kong"). MAME's guard is `status == SOUNDMUX_ENABLE`, i.e. SNDEN high
+// AND the DAC on the mux, so a write that lands while either is off changes nothing, and the value written then
+// applies at the next enabled recompute. The 1-bit output is added on top whatever SNDEN says, because it cannot
+// be disabled (coco.cpp pia1_pb_changed()). tools/mame-diff/sam/snden-hold.asm checks all of it against MAME's
+// -wavwrite (run.js <profile> --snden-hold).
 function updateSound(m) {
   const p0 = m.pia0, p1 = m.pia1;
-  let lvl = 0;
+  const mux = (p0.b.c2() ? 2 : 0) | (p0.a.c2() ? 1 : 0);
   if (p1.b.c2()) {
-    const mux = (p0.b.c2() ? 2 : 0) | (p0.a.c2() ? 1 : 0);
-    if (mux === 0) lvl = (p1.a.outValue() >> 2) / 63;
+    if (mux === 0) m.dacLevel = (p1.a.outValue() >> 2) / 63;
     // the cassette input selected (BASIC's AUDIO ON): the sound chip biases that AC-coupled input at the middle of
     // its range, 32 DAC steps, as MAME 0.264's coco.cpp update_sound() does (0x40 on its 0..0x7E DAC scale). MAME
     // mixes in no tape signal there, so neither does the machine: the page's "Tape sound" plays the tape on the host
     // side instead (js/host/audio.js). tools/mame-diff/sam/cass-sound.js compares the level with MAME's -wavwrite.
-    else if (mux === 1) lvl = 32 / 63;
+    else if (mux === 1) m.dacLevel = 32 / 63;
+    // mux 2 and 3: the DAC is not on the mux, so MAME holds the last value there too
   }
+  let lvl = m.dacLevel;
   if ((p1.b.ddr & 0x02) && (p1.b.or & 0x02)) lvl += 32 / 63;
   m.setSoundLevel(lvl);
 }

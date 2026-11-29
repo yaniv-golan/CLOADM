@@ -516,6 +516,20 @@ manual itself was not available to this check), and MAME's level matches (it was
 1.50% off and fails; `tests/cli-wav.test.js` pins it at 10240 alone and 30400 with DAC 63). A mutation
 that moves the DAC's upper half up one step fails the mean check alone (0.71% to 1.04%).
 
+**The sound level while sound is disabled** (`run.js <machine> --snden-hold`, `tools/mame-diff/sam/snden-hold.js`):
+our firmware (`sam/snden-hold.asm`, in place of BASIC) leaves eleven windows separated by long silences, and each
+one's level is a PREDICTION of MAME 0.264's source, not a fit to the recording: `coco.cpp` `update_sound()` recomputes
+`m_analog_audio_level` only while SNDEN (PIA1 CB2) is high and the mux selects the DAC, and holds it otherwise
+(`dac.cpp` gives one DAC step 1/63 of the machine's scale; `pia1_pb_changed` adds the 1-bit sound whatever SNDEN says).
+The windows cover the hold across two DAC writes made while off, the same value applying when sound returns, the
+1-bit sound changing while off, and the cassette input on the mux (which recomputes, then holds when SNDEN drops).
+MAME records it with `-wavwrite` and every window's level matches on both sides to within 0.0001 (spread 0.0000 in
+every window) on the Dragon 64. A machine that recomputed on every write fails windows 2, 3, 4, 6, 8, 10 and 11.
+`tests/sound-hold.test.js` pins the same levels on our machine through the firmware, and `tests/regress.test.js` keeps
+the emulation's hashes: the hold changes no verified trace or sound hash, because every existing firmware leaves sound
+on. Programs that turn sound off to read the joysticks (the case `update_sound()`'s comment names: Tandy's Popcorn,
+Sock Master's Donkey Kong) are the ones the hold is for.
+
 **The sound mux on the cassette input** (`run.js <dragon64|dragon32|coco> --cass-sound`, `tools/mame-diff/sam/cass-sound.js`):
 our firmware (`sam/cass-sound.asm`, in place of BASIC) selects the mux's sources while a tape we build (a $55 leader)
 plays: a DAC square wave (the scale), the cassette selected with sound enabled and the motor on (BASIC's `AUDIO ON`

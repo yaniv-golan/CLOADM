@@ -74,7 +74,7 @@
     "n": 2,
     "empty": false,
     "machine": "dragon64",
-    "size": 1355120
+    "size": 1355133
    },
    {
     "n": 3,
@@ -108,8 +108,8 @@
    },
    {
     "name": "library/snapshots/slot-2.cloadm",
-    "size": 1355120,
-    "sha": "0f7d057af0e78a9628e6fa2d0cfe226017c666a0897401e79823a5fc7d3cdd39"
+    "size": 1355133,
+    "sha": "6a4d1f01250a559691192bf4d2b3971ff8908248b40512c95bd067cbd700bb98"
    },
    {
     "name": "recent/28F5B87C.bin",
@@ -170,8 +170,8 @@
    },
    {
     "name": "library/snapshots/slot-2.cloadm",
-    "size": 1355120,
-    "sha": "0f7d057af0e78a9628e6fa2d0cfe226017c666a0897401e79823a5fc7d3cdd39"
+    "size": 1355133,
+    "sha": "6a4d1f01250a559691192bf4d2b3971ff8908248b40512c95bd067cbd700bb98"
    },
    {
     "name": "recent/28F5B87C.bin",
@@ -223,12 +223,12 @@
    },
    {
     "name": "library/snapshots/slot-2.cloadm",
-    "size": 1355120
+    "size": 1355133
    }
   ],
   "remount": "work.vdk in drive 0",
   "movedDisk": "3a37e8bd1e71f5dc4d9469f5062f8aa60f27d7e6cd26757218cafbbe1ff342d0"
  },
- "machine": "8dc19543fe71890f6237e8370394dda422953f4ba0c29466f5791685bce2d204",
- "snapshotFile": "0b00b1bebd7559d7f911fb46b098bf1ce708c3114ed178857212c1110594fe57"
+ "machine": "657da5da7512f4204761ed5b005220a8f37923134c7dcf11d9bb40306e472457",
+ "snapshotFile": "1875c6ab588967e0a9dc056d64cc799a570f3ce04ca644a9d6a7313f8f6fa7be"
 }

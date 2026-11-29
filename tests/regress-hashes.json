@@ -971,5 +971,15 @@
     "hash": "7c52d8db",
     "instructions": 7506,
     "halted": true
+  },
+  "sound dragon64 snden-hold": {
+    "hash": "ef57f5cf",
+    "frames": 400,
+    "events": 405
+  },
+  "sound coco snden-hold": {
+    "hash": "f918d0df",
+    "frames": 400,
+    "events": 405
   }
 }

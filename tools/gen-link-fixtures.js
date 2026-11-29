@@ -80,6 +80,9 @@ async function main() {
     'z1-dragon32-v042-before-ssc.json': { what: 'a long link (#z=) holding a Dragon 32 moment taken on 0.4.2, before the model offered ssc', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: d32snap.version }, machine: 'dragon32', z: b64(d32link) },
     // 0.4.2: the same for the Dynacom MX-1600, a clone that gained ssc on the stage
     'z1-mx1600-v042-before-ssc.json': { what: 'a long link (#z=) holding a Dynacom MX-1600 moment taken on 0.4.2, before the model offered ssc', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: mxSnap.version }, machine: 'mx1600', z: b64(mxLink) },
+    // 0.4.3: a moment in snapshot version 5, the first layout with the DAC's held level (`dacLevel`): a version 5 file
+    // must keep opening, as versions 1 to 4 do (the earlier moment fixtures carry version 4 and a file without the key)
+    'z1-v5-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 5', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: file.moment.snap.version }, machine: 'dragon64', z: b64(long) },
     'sealed1-source.json': { what: 'a short link\'s sealed object holding a program\'s source', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.source, sourceFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedSource.sealed), key: sealedSource.key },
     // (never sealed: a program file is a long link only)
