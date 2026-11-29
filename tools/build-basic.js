@@ -68,17 +68,28 @@ function tokensInc(json) {
 }
 
 const SAME = (file, text) => text;
+// Entry points pinned at fixed addresses other programs call (docs/clean-room-basic.md, section 3): the label, the file
+// that holds it (included by the build at its place), the address, and the most $FF bytes allowed before it
+const PINS = [
+  { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, slack: 8 },
+];
+
 function buildBasic({ defines = {}, edit = SAME } = {}) {
   const Emu = require('../tests/load.js')();
   const json = JSON.parse(fs.readFileSync(path.join(DIR, 'tokens.json'), 'utf8'));
   const gen = { 'tokens.inc': tokensInc(json), 'mathconst.inc': require('./basic-consts.js').mathConstsInc(), 'sine.inc': require('./basic-consts.js').sineInc() };
   const include = (name) => gen[name] || (fs.existsSync(path.join(DIR, name)) ? edit(name, fs.readFileSync(path.join(DIR, name), 'utf8')) : null);
-  // at: where the table of published calls (vectbl.inc) goes in, { file, line } (before that line), or none
-  const assemble = (at) => {
+  // ins: what goes in where, [{ file, line, text }] (each before its line; line 0: at the file's end): the table of
+  // published calls (vectbl.inc) and the pinned entries (PINS)
+  const assemble = (ins) => {
     const put = (name, text) => {
-      if (text == null || !at || name !== at.file) return text;
+      const here = ins.filter((x) => x.file === name).sort((p, q) => q.line - p.line);
+      if (text == null || !here.length) return text;
       const lines = text.split('\n');
-      lines.splice(at.line - 1, 0, '        INCLUDE "vectbl.inc"');
+      for (const x of here) {
+        if (x.line === 0) lines.push(x.text);
+        else lines.splice(x.line - 1, 0, x.text);
+      }
       return lines.join('\n');
     };
     return Emu.assemble(put('d64basic.asm', edit('d64basic.asm', fs.readFileSync(path.join(DIR, 'd64basic.asm'), 'utf8'))), '6809', { include: (name) => put(name, include(name)), defines });
@@ -104,36 +115,80 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
   // has one starting at $A000, so the table costs no byte; the build fails if it no longer does (then a module or a
   // routine moves). A mutant's build (edit given: tests only) takes the last such place below $A000 that a short
   // branch still reaches over and the code still fits after, the bytes up to $A000 left $FF, or else no table.
-  const first = assemble(null);
+  const tail = (pin) => ({ file: 'printer.inc', line: 0, text: `        INCLUDE "${pin.file}"` });   // (the last module before the generated tables and the vectors)
+  const tails = PINS.map(tail);
+  const first = assemble(tails);
   if (!first.ok) throw failed(first);
   const ends = /^\S*\s+(RTS|RTI|BRA|LBRA|JMP|PULS\s+\S*PC)\b/i;
-  const places = [];
-  const prev = new Map();
-  for (const l of first.listing) {
-    if (!l.bytes || !l.bytes.length || l.addr < ROM_AT || l.addr >= ROM_AT + ROM_SIZE) continue;
-    const file = l.file || 'd64basic.asm', p = prev.get(file);
-    if (l.addr <= 0xA000 && p && ends.test(p.src) && /^[A-Z_][A-Z0-9_]*\s/i.test(l.src)) places.push({ file, line: l.line, addr: l.addr });
-    prev.set(file, l);
-  }
-  places.sort((x, y) => y.addr - x.addr);
+  // the routines nothing runs on into, by address: { file, line, addr }, the highest first
+  // (ins: what the listing's assembly put in, so that a line number is given back in the original text, which assemble()
+  // splices into: each insertion before original line x.line moves the lines after it down by its own line count)
+  const routines = (listing, ins = []) => {
+    const out = [], prev = new Map();
+    const original = (file, line) => {
+      let shift = 0;
+      for (const x of ins.filter((y) => y.file === file && y.line > 0).sort((p, q) => p.line - q.line)) {
+        const n = x.text.split('\n').length;
+        if (line >= x.line + shift + n) shift += n;
+      }
+      return line - shift;
+    };
+    for (const l of listing) {
+      if (!l.bytes || !l.bytes.length || l.addr < ROM_AT || l.addr >= ROM_AT + ROM_SIZE) continue;
+      const file = l.file || 'd64basic.asm', p = prev.get(file);
+      if (p && ends.test(p.src) && /^[A-Z_][A-Z0-9_]*\s/i.test(l.src)) out.push({ file, line: original(file, l.line), addr: l.addr });
+      prev.set(file, l);
+    }
+    return out.sort((x, y) => y.addr - x.addr);
+  };
+  const places = routines(first.listing).filter((p) => p.addr <= 0xA000);
+  const table = (at) => ({ file: at.file, line: at.line, text: '        INCLUDE "vectbl.inc"' });
   const mutant = edit !== SAME;
+  let tableIns = [];
   let res = null, img = null, gap = 0;
   if (!mutant) {
     const at = places[0];
     if (!at || at.addr !== 0xA000) throw new Error(`basic: no routine starts at $A000 for the table of published calls (vectbl.inc): the last before it starts at $${at ? at.addr.toString(16) : '?'} (move a module or a routine so one starts there)`);
-    res = assemble(at);
+    tableIns = [table(at)];
+    res = assemble([...tableIns, ...tails]);
     if (!res.ok) throw failed(res);
     img = image(res);
   } else {
     const room = 0xBFF0 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
     for (const at of places.filter((x) => 0xA000 - x.addr <= room)) {
-      const r = assemble(at);
+      const r = assemble([table(at), ...tails]);
       if (!r.ok) continue;
       try { img = image(r); } catch (e) { continue; }
-      res = r; gap = 0xA000 - at.addr;
+      res = r; gap = 0xA000 - at.addr; tableIns = [table(at)];
       break;
     }
     if (!res) { res = first; img = image(first); gap = null; }
+  }
+  // Pinned entries: a routine other programs call at a fixed address outside the published table (docs/clean-room-basic.md,
+  // section 3). Each goes in before the last routine nothing runs on into that starts at or below its address, at most
+  // `slack` bytes below it, the bytes between left $FF (RMB). The ROM as built fails without such a place; a mutant's
+  // build puts it there if one is left, or else after the code (its label kept, its address not).
+  const pinIns = [];
+  PINS.forEach((pin, k) => {
+    const rest = PINS.slice(k + 1).map(tail);
+    const at = routines(res.listing, [...tableIns, ...pinIns]).find((p) => p.addr <= pin.addr && pin.addr - p.addr <= pin.slack && p.file !== 'vectbl.inc');
+    const here = at ? { file: at.file, line: at.line, text: `        RMB     ${pin.addr - at.addr}\n        INCLUDE "${pin.file}"` } : null;
+    if (here) {
+      const r = assemble([...tableIns, ...pinIns, here, ...rest]);
+      let placed = null;
+      if (r.ok) { try { placed = image(r); } catch (e) { placed = null; } }
+      if (placed && r.symbols.get(pin.label) === pin.addr) { res = r; img = placed; pinIns.push(here); return; }
+    }
+    if (!mutant) throw new Error(`basic: no routine starts within ${pin.slack} bytes below $${pin.addr.toString(16).toUpperCase()} for ${pin.label} (${pin.file}): move a routine so one does`);
+    pinIns.push(tail(pin));
+    const r = assemble([...tableIns, ...pinIns, ...rest]);
+    if (!r.ok) throw failed(r);
+    res = r; img = image(r);
+  });
+  if (!mutant) {
+    for (const pin of PINS) {
+      if (res.symbols.get(pin.label) !== pin.addr) throw new Error(`basic: ${pin.label} is at $${res.symbols.get(pin.label).toString(16).toUpperCase()}, not $${pin.addr.toString(16).toUpperCase()} (PINS: placing a later one moved it)`);
+    }
   }
   const { rom, owner } = img;
   // GET and PUT keep a row's bit count less one in a byte: no mode's row (GMTAB: 128 pixels when its third byte's bit

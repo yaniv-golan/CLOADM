@@ -60,7 +60,8 @@ const rec = (c, status, t) => [c, { case: c, status, transcript: t }];
 const built = buildBasic();
 check('build: a 16K image', built.rom.length === 0x4000);
 check('build: the reset vector points at RESET', built.rom[0x3FFE] * 256 + built.rom[0x3FFF] === built.symbols.get('RESET'));
-check('build: $8000-$8005, where nothing is published, holds PRTOFF (tests/basic-entry.test.js checks the rest)', built.symbols.get('PRTOFF') === 0x8000);
+check('build: $8000, where nothing is published, holds a JMP to the keyboard poll at $BBE5 (tests/basic-fixed-entries.test.js and basic-entry.test.js check the rest)',
+  built.rom[0] === 0x7E && built.rom[1] * 256 + built.rom[2] === built.symbols.get('KBPOLL') && built.symbols.get('KBPOLL') === 0xBBE5);
 {
   const inc = tokensInc({ statements: [{ word: 'FOR', handler: 'FORST' }, { word: 'TAB(', handler: null }, { word: '+', token: '0x90' }],
     functions: [{ word: 'STR$', handler: 'STRS' }] });

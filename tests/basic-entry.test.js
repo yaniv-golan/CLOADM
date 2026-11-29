@@ -27,12 +27,13 @@ for (const [a, r] of JUMPS) {
   if (r) check(`${hex(a)}: JMP ${r}`, at(a) === 0x7E && word(a + 1) === symbols.get(r), `${at(a).toString(16)} ${hex(word(a + 1))}`);
   else check(`${hex(a)}: $FF (no routine of ours does its job)`, at(a) === 0xFF && at(a + 1) === 0xFF && at(a + 2) === 0xFF);
 }
-// $8000-$8005, where nothing is published: PRTOFF (d64basic.asm), LDX #CHROUT / STX <ZCHROUT+1 / RTS, its 6 bytes
-// worked out here from the symbols, so it neither runs short nor into the jump at $8006
+// $8000-$8005, where nothing is published: a JMP to the keyboard poll pinned at $BBE5 (KBPOLL), so $8000-$8001 read
+// $7E $BB (tests/basic-fixed-entries.test.js), then $FF up to the jump at $8006; its bytes worked out here from the
+// symbols
 {
-  const c = symbols.get('CHROUT'), z = (symbols.get('ZCHROUT') + 1) & 0xFF;
-  const want = [0x8E, c >> 8, c & 0xFF, 0x9F, z, 0x39];
-  check('$8000-$8005: nothing published; PRTOFF fills it, LDX #CHROUT / STX <ZCHROUT+1 / RTS', symbols.get('PRTOFF') === 0x8000 && want.every((b, i) => rom[i] === b),
+  const k = symbols.get('KBPOLL');
+  const want = [0x7E, k >> 8, k & 0xFF, 0xFF, 0xFF, 0xFF];
+  check('$8000-$8005: nothing published; JMP KBPOLL, then $FF', want.every((b, i) => rom[i] === b),
     [...rom.subarray(0, 6)].map((b) => b.toString(16)).join(' '));
 }
 const first = buildBasic().listing.find((l) => l.file === 'boot.inc' && l.bytes && l.bytes.length);

@@ -1,10 +1,16 @@
 * ---------------- the printer: LLIST, PRINT #-2 ----------------
 * Output goes to the printer through the two-byte call: ZCHROUT points at PRTOUT while LLIST or PRINT #-2 runs, and
-* back at CHROUT after (PRTOFF, at $8000), so output to the screen and the tape takes the cycles it did. $6F (DEVNUM)
+* back at CHROUT after (PRTOFF), so output to the screen and the tape takes the cycles it did. $6F (DEVNUM)
 * is 254 meanwhile, as on the original [BB bb6 famous-pokes]. NEWLIN puts the output back, and DEVNUM to 0, before
 * READY's and ERROR's text (PRTEND), so an error or BREAK leaves nothing more on the printer and the screen as it was
 * [OWN]. PRINT's comma and TAB( and LIST's line end take the printer's own column there (PCOL, COLMN) [OWN]. This
 * module is after $A000 so that the routine starting at $A000 stays there (section 3).
+
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS
 
 * PRTDEV: from PRINT #: the device, an expression as for any device (DEVAR0). -1 as before (A = $FF, the file
 * checked, FILCHK); -2 [UM]: A = $FE with the output on the printer until PRINT's own end, which then returns through

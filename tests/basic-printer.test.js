@@ -46,7 +46,12 @@ const busyRun = (rom) => {
   check('PB0 busy: nothing sent while busy, then "AB" and a CR once ready [DOC]', g.whileBusy === 0 && g.after === 'AB\r', JSON.stringify(g));
 }
 check('$800F: JMP PRTOUT, the published printer entry', built.rom[0x0F] === 0x7E && built.rom[0x10] * 256 + built.rom[0x11] === built.symbols.get('PRTOUT'));
-check('$8000: PRTOFF, the output back to the screen', built.symbols.get('PRTOFF') === 0x8000);
+{
+  // PRTOFF, the output back to the screen: LDX #CHROUT / STX <ZCHROUT+1 / RTS, its bytes worked out from the symbols
+  const at = built.symbols.get('PRTOFF') - 0x8000, c = built.symbols.get('CHROUT'), z = (built.symbols.get('ZCHROUT') + 1) & 0xFF;
+  const want = [0x8E, c >> 8, c & 0xFF, 0x9F, z, 0x39];
+  check('PRTOFF: LDX #CHROUT / STX <ZCHROUT+1 / RTS, the output back to the screen', want.every((b, i) => built.rom[at + i] === b));
+}
 
 // mutants: each must no longer match the record (or, for the busy wait, no longer wait)
 const mutant = (file, from, to) => buildBasic({ edit: (f, t) => {

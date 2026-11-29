@@ -298,12 +298,11 @@ ZFCERR   RMB     3
 ZCHKNUM  RMB     3
 ZMOVMF   RMB     3
 
-* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
-* any message (NEWLIN, at READY and ERROR). Uses X only. It fills $8000-$8005, where nothing is published [OWN].
+* $8000: a jump to the keyboard poll at $BBE5 (kbpoll.inc, KBPOLL), so that its first two bytes read $7E $BB: CROSS-LIB's
+* games tell a Dragon from a CoCo by them and otherwise scan a CoCo's keyboard [third-party interface: CROSS-LIB's
+* Dragon detection]. Nothing is published for $8000-$8005 [DOC]; $8003-$8005 stay $FF.
         ORG     $8000
-PRTOFF  LDX     #CHROUT
-        STX     <ZCHROUT+1
-        RTS
+        JMP     KBPOLL
 
 * ---------------- the published entry points, $8006-$8029 ----------------
 * Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!" (March 1983), printed pages 4-5 [DOC]: a jump at

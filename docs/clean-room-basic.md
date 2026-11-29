@@ -456,10 +456,11 @@ These are hard rules for everyone who works on this ROM.
 
 | Range | Use |
 |---|---|
-| `$8000-$8005` | `PRTOFF` (6 bytes: the output back to the screen after the printer, `printer.inc`): nothing is published there [DOC] |
+| `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `printer.inc`) |
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: `$A000` our keyboard poll, the rest `$FFFF` (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
+| `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; one now, before `PYT`): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
 | `...-$BFEF` | free space: only this gap counts as free (`node tools/basic-size.js`) |
 | `$BFF0-$BFFF` | the hardware vectors (the SAM maps `$FFF0-$FFFF` here [HW]) |
 
@@ -793,7 +794,7 @@ All of them run with no ROM, on our ROM assembled at test time.
   power of 2^31+1 odd, 2^33 and 2^33+4 even.
 * **`tests/basic-printer.test.js`:** LLIST and `PRINT #-2`: bb11 `stmt-printer2` replayed, the screen and the 49 printer
   bytes identical; nothing sent while the printer's busy line (PIA 1 PB0) is held high, then the bytes in order;
-  `$800F` and `$8000`;
+  `$800F` and `PRTOFF`'s bytes wherever it is;
   the output back on the screen before the next statement [OWN]; the printer's column for the comma and `TAB(`,
   `POKE 111,254` on the printer as bb13a `famous-pokes` records it; BREAK and an error in LLIST; the device as an expression (`PRINT #D`), `#-1` as
   before, `#-23` `?DN ERROR`; and a mutant of each rule (the byte after the strobe, no busy wait, `PRINT #-2` alone
