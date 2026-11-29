@@ -86,7 +86,8 @@ KI6     LDX     #BITTAB
 KI7     LDA     <KEYTMP
         EORA    B,U
         BMI     KINONE          ; the unassigned contacts decode with bit 7 set
-        CMPA    #0              ; SHIFT-0 toggles case
+        CMPA    #0              ; SHIFT-0 toggles case (CMPA #0, not TSTA: the same 2 cycles and flags, and the byte
+*                                 more keeps a routine starting at $A000, section 3)
         BNE     KI8
         COM     CASEFL
         BRA     KINONE

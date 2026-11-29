@@ -10,8 +10,14 @@
 // the same with one more poll first, which finds no new key while '1' is still held (KEYIN's other exit, the one a
 // program waiting on a held key goes through), its A stored at $7101.
 // Mutants: each of KEYIN's two exits leaving $FF again.
+// KEYIN's cycles, measured directly: machine code with interrupts masked marks the cycle before and after each JSR
+// $8006 by a write to $7200-$7202, and every PIA 0 access in between is timed from the first mark: a new key ('1'
+// pressed at the mark), the same key still held on the next call, and a bounce (the key let go after the scan's eight
+// reads, before the debounce reads it again). The figures are the clean-room ROM's own, identical before and after
+// the key-matrix size pass (a661f35c and its successor); they hold the debounce's 300 passes and every PIA access to
+// the cycle. Mutant: the debounce one pass short (LDX #299), which only the sound and cassette suites caught before.
 const { buildBasic } = require('../tools/build-basic.js');
-const { runCase } = require('./basic/harness.js');
+const { runCase, Basic } = require('./basic/harness.js');
 
 let n = 0, fail = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };
@@ -73,6 +79,62 @@ const keptNone = buildBasic({ edit: (f, s) => {
   return s.replace(from, 'KINONE  LDB     #$FF\n');
 } }).rom;
 check('mutant "the columns left high when no key is new": $FF00 no longer reads the held key', row0(keptNone, 0x8006, true) !== ' 0  0', JSON.stringify(row0(keptNone, 0x8006, true)));
+
+// ---- KEYIN's cycles ----
+// ORCC #$50; LDX #0; LEAX -1,X; BNE (about 35 fields, for the typed line's ENTER to be let go); JSR $8006 (the matrix
+// as it is); STA $7200; JSR $8006; STA $7201; JSR $8006; STA $7202; ANDCC #$AF; RTS
+const TIMED = [0x1A, 0x50, 0x8E, 0, 0, 0x30, 0x1F, 0x26, 0xFC, 0xBD, 0x80, 0x06, 0xB7, 0x72, 0x00, 0xBD, 0x80, 0x06,
+  0xB7, 0x72, 0x01, 0xBD, 0x80, 0x06, 0xB7, 0x72, 0x02, 0x1C, 0xAF, 0x39];
+// { first, second: the cycles from one mark to the next (a JSR $8006 and a STA extended each), pia: the PIA 0
+// accesses of the first call, 'w' and the byte written to $FF02 or 'r' a read of $FF00, at their cycle from the mark }
+function keyinCycles(rom, scenario) {
+  const b = new Basic(rom);
+  b.waitOk({ limit: 600, stable: 3 });
+  const m = b.m, marks = [], pia = [];
+  TIMED.forEach((v, i) => { m.ram[0x7000 + i] = v; });
+  let t0 = null, reads = 0;
+  m.busTaps.addWriteTap({ start: 0x7200, end: 0x7202 }, (a) => {
+    marks.push(m.ioTime());
+    if (a === 0x7200) { t0 = m.ioTime(); if (scenario !== 'none') m.setKey('1', true); }
+  });
+  m.busTaps.addReadTap({ start: 0xFF00, end: 0xFF00 }, () => {
+    if (t0 === null || marks.length > 1) return;
+    pia.push(`r${m.ioTime() - t0}`);
+    if (scenario === 'bounce' && ++reads === 8) m.setKey('1', false);
+  });
+  m.busTaps.addWriteTap({ start: 0xFF02, end: 0xFF02 }, (a, v) => {
+    if (t0 !== null && marks.length === 1) pia.push(`w${v.toString(16)}@${m.ioTime() - t0}`);
+  });
+  b.type('EXEC &H7000\n');
+  for (let i = 0; i < 300 && marks.length < 3; i++) b.frame();
+  m.setKey('1', false);
+  return marks.length < 3 ? null : { first: marks[1] - marks[0], second: marks[2] - marks[1], pia: pia.join(' ') };
+}
+// the scan: each column strobed and read, 64 cycles apart (106 after the column with the key, which is counted)
+const SCAN_KEY = 'wfe@44 r49 wfd@108 r113 wfb@214 r219 wf7@278 r283 wef@342 r347 wdf@406 r411 wbf@470 r475 w7f@534 r539';
+const SCAN_NONE = 'wfe@44 r49 wfd@108 r113 wfb@172 r177 wf7@236 r241 wef@300 r305 wdf@364 r369 wbf@428 r433 w7f@492 r497';
+const KEYIN_WANT = {
+  // the debounce reads the key's column again at 3038 (300 passes later), then SHIFT's, then all columns low
+  new: { first: 3130, second: 586, pia: `${SCAN_KEY} wfd@3038 r3043 w7f@3072 r3077 w0@3111` },
+  // the key gone at the debounce's read: forgotten, all columns low, as quickly as a new key's decoding
+  bounce: { first: 3130, second: 586, pia: `${SCAN_KEY} wfd@3038 r3043 w0@3111` },
+  none: { first: 586, second: 586, pia: `${SCAN_NONE} w0@567` },
+};
+for (const [scenario, want] of Object.entries(KEYIN_WANT)) {
+  const got = keyinCycles(rom, scenario);
+  check(`KEYIN, ${scenario}: ${want.first} cycles, then ${want.second} for the next call (the key held, or none)`, got && got.first === want.first && got.second === want.second, JSON.stringify(got));
+  check(`KEYIN, ${scenario}: every PIA 0 access at its cycle`, got && got.pia === want.pia, JSON.stringify(got && got.pia));
+}
+const shortDebounce = buildBasic({ edit: (f, s) => {
+  if (f !== 'keyboard.inc') return s;
+  const from = '        LDX     #300\n';
+  if (!s.includes(from)) throw new Error('mutant source not found');
+  return s.replace(from, '        LDX     #299\n');
+} }).rom;
+{
+  const got = keyinCycles(shortDebounce, 'new');
+  check('mutant "the debounce a pass short" (LDX #299): a new key no longer takes 3130 cycles', !got || got.first !== KEYIN_WANT.new.first, JSON.stringify(got));
+}
 
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;

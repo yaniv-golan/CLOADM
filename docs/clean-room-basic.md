@@ -453,7 +453,8 @@ These are hard rules for everyone who works on this ROM.
 * **Keyboard matrix size pass** [OWN]. For the selected contact (row times eight plus column), a range gives
   two XOR masks. The SHIFT input indexes them directly because the two planes are $40 bytes apart. The range
   search replaces pairs of 5- and 3-cycle instructions in the debounce countdown, preserving interrupt sampling
-  boundaries and the cycle of each PIA access. The ROM occupies 16,293 bytes, with 61 free at $BFB3-$BFEF.
+  boundaries and the cycle of each PIA access (`tests/basic-key-strobe.test.js` holds KEYIN's cycles and each PIA access to
+  them). After this pass alone the ROM occupied 16,293 bytes, with 61 free at $BFB3-$BFEF (72 after the next).
   U32DEC (62 bytes) and POKE (13) exchanged sides of the published table to leave its boundary exact.
 * **Shared instruction tails** [OWN]. REM and DATA share a text-pointer store and return. NEXT shares its indirect
   return, the expression parser shares its syntax-error jump, and LIST and RENUM each share an RTS. The same

@@ -146,6 +146,19 @@ RESTOR  LDD     <TXTTAB
 * PLAY's 49 bytes fit between the planes. KEYIN takes either mask in one read.
 * Ranges: 0, 1-11, punctuation, @, A-O, P-Z, arrows, space, ENTER, CLEAR,
 * BREAK and the unused contacts. A negative decoded byte means no character.
+* The encoding, to edit a key:
+*  * a key's contact is its row x 8 + its column (KEYIN's B); its character is the contact XOR the mask of the first
+*    range whose end (KENDKEY, exclusive) is above the contact, from KSHIFT with SHIFT down, KPLAIN without;
+*  * a range is a run of contiguous contacts that share one XOR mask, in each plane;
+*  * a decoded 0 is SHIFT-0's case toggle (no key gives NUL); a decoded byte with bit 7 set is silent (no character);
+*  * changing one key usually splits a range: a byte more in KENDKEY and in each plane, which breaks the $40 between
+*    KSHIFT and KPLAIN (tools/build-basic.js refuses the build), so PLAY's bytes between the planes must shrink to
+*    match;
+*  * the last end must stay above 54, the highest contact KEYIN can give;
+*  * KENDKEY must sit right before KSHIFT: KEYIN reaches it at an 8-bit offset from KSHIFT (KIRUN), and the debounce's
+*    cycle count relies on that instruction's length.
+* The whole map, contact by contact, is written out in tests/basic-key-strobe.test.js (its plain and shifted arrays),
+* which checks these tables against it.
 KENDKEY FCB     1,12,16,17,32,43
         FCB     44,45,46,47,48,49,50,51,56
 KSHIFT  FCB     $00,$20,$30,$03,$50,$70
