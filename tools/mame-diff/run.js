@@ -54,8 +54,9 @@
 // (sam/dac-sound.js).
 // --cass-sound (dragon64, dragon32, coco, ...): the sound mux with the cassette input selected while a tape plays
 // (BASIC's AUDIO ON), against MAME's -wavwrite (sam/cass-sound.js).
-// --snden-hold (dragon64, dragon32, coco, ...): the sound level while SNDEN (PIA1 CB2) is off, window by window
-// against MAME's -wavwrite (sam/snden-hold.js: the level holds, as coco.cpp update_sound() holds it).
+// --snden-hold (dragon64, dragon32, coco, ...): the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux,
+// against MAME's -wavwrite (sam/snden-hold.js: the level recomputes in every mux while SNDEN is high and holds while
+// it is low, as coco.cpp update_sound() guards it).
 // --env-levels (dgnalpha): the AY envelope's 16 levels against MAME's -wavwrite of alpha/env-levels.asm, pasted
 // beside tests/fixtures/ay8910/dgnalpha-envelope-levels.json (alpha/env-levels.js).
 // --board (dgnalpha): the Alpha's own hardware (alpha/board.asm: ROM paging, PIA2, AY-3-8912, modem).

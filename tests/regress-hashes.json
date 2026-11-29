@@ -973,13 +973,13 @@
     "halted": true
   },
   "sound dragon64 snden-hold": {
-    "hash": "ef57f5cf",
-    "frames": 400,
-    "events": 405
+    "hash": "16bfd151",
+    "frames": 450,
+    "events": 468
   },
   "sound coco snden-hold": {
-    "hash": "f918d0df",
-    "frames": 400,
-    "events": 405
+    "hash": "f364e4b0",
+    "frames": 450,
+    "events": 465
   }
 }

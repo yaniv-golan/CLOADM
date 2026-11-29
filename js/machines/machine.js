@@ -554,9 +554,12 @@ class Machine {
     // the cartridge in the port goes first, while its events are still the ones queued: the snapshot's queue then
     // holds the restored device's (which has the same event names)
     if (this.cartPort) { this.cartPort.detach(); this.cartPort = null; }
-    // a file before version 5 has no `dacLevel` (the level sound holds while it is disabled): none held one, so
-    // it restores with 0, its power-on value (machine.js's version note, "5:")
-    if (this.restoringVersion < 5 && !('dacLevel' in s)) s = Object.assign({ dacLevel: 0 }, s);
+    // a file before version 5 has no `dacLevel` (the level sound holds while it is disabled): a version 1 to 4 build
+    // recomputed it on every write while SNDEN was high and held 0 while it was low, so the level it held is DERIVED
+    // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
+    // note, "5:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
+    this._deriveDacLevel = this.restoringVersion < 5 && !('dacLevel' in s);
+    if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
     if (!s.memory || s.memory.length !== mem.length) throw new Error('snapshot: memory size does not match this configuration');
@@ -719,9 +722,11 @@ class Machine {
 //      (js/chips/gime.js vscLine). A version 1 to 3 file has none and restores with 0, as no field scrolled before
 //      this build; the next field latches $FF9C.
 //   5: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
-//      (js/machines/cocopia.js updateSound). A version 1 to 4 file has none and restores with 0: no older build
-//      held a level, and every one recomputed it from the DAC on every write, so the value a version 1 to 4 file
-//      held at any moment is the one its state's DAC inputs give (the next enabled write recomputes it anyway).
+//      (js/machines/cocopia.js updateSound). A version 1 to 4 file has none, and its level is DERIVED from the
+//      restored PIA state (deriveDacLevel, js/machines/cocopia.js): a version 1 to 4 build recomputed the level on
+//      every write while SNDEN was high and held 0 while it was low, so that file's machine held the recomputed
+//      level while SNDEN is high (mux 0 the DAC, mux 1 and 2 the 32-step bias, mux 3 0) and 0 while it is low. That
+//      is the level the restored machine already had at the moment of restore, so it is identical to the old output.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
 export const SNAPSHOT_VERSION = 5;
 export const SNAPSHOT_OLDEST = 1;

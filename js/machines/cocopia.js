@@ -125,26 +125,38 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
 // The DAC's level is HELD while sound is disabled (SNDEN, PIA1 CB2, low): a low-pass filter holds it, and MAME
 // 0.264 stores and holds the last value on purpose (coco.cpp update_sound(): "we will store and hold the last used
 // analog audio output value while the audio is disabled, to avoid introducing artifacts in software such as
-// Tandy's Popcorn and Sock Master's Donkey Kong"). MAME's guard is `status == SOUNDMUX_ENABLE`, i.e. SNDEN high
-// AND the DAC on the mux, so a write that lands while either is off changes nothing, and the value written then
-// applies at the next enabled recompute. The 1-bit output is added on top whatever SNDEN says, because it cannot
-// be disabled (coco.cpp pia1_pb_changed()). tools/mame-diff/sam/snden-hold.asm checks all of it against MAME's
-// -wavwrite (run.js <profile> --snden-hold).
-function updateSound(m) {
-  const p0 = m.pia0, p1 = m.pia1;
+// Tandy's Popcorn and Sock Master's Donkey Kong"). MAME's guard is `(status & SOUNDMUX_ENABLE) != 0`, and
+// SOUNDMUX_ENABLE is SNDEN ALONE -- so while SNDEN is high the level is recomputed for EVERY mux, not only the DAC's:
+// mux 0 the DAC, mux 1 (SEL1) the cassette's AC-coupled bias at 32 DAC steps, mux 2 (SEL2) the cartridge's bias at
+// 32 steps, mux 3 (both) 0. While SNDEN is low it holds whatever it last was, whatever the mux. So a write that
+// lands while sound is disabled changes nothing, and the value written then applies at the next enabled recompute.
+// The 1-bit output is added on top whatever SNDEN says, because it cannot be disabled (coco.cpp pia1_pb_changed()).
+// tools/mame-diff/sam/snden-hold.asm checks all of it against MAME's -wavwrite (run.js <profile> --snden-hold).
+// the level MAME's update_sound() recomputes while SNDEN is high, for the mux as it stands: mux 0 (neither SEL) the
+// DAC, mux 1 (SEL1) the cassette's AC-coupled bias at 32 DAC steps, mux 2 (SEL2) the cartridge's bias, the same 32
+// steps, mux 3 (both SELs) 0. (MAME: dac_sound = status == SOUNDMUX_ENABLE ? the DAC : 0; cassette_sound = 0x20 only
+// at ENABLE|SEL1; cart_sound = 0x20 only at ENABLE|SEL2; 0 otherwise. In this machine's units 0x20 of 0x7E is 32/63.)
+function dacLevelFor(m) {
+  const p0 = m.pia0;
   const mux = (p0.b.c2() ? 2 : 0) | (p0.a.c2() ? 1 : 0);
-  if (p1.b.c2()) {
-    if (mux === 0) m.dacLevel = (p1.a.outValue() >> 2) / 63;
-    // the cassette input selected (BASIC's AUDIO ON): the sound chip biases that AC-coupled input at the middle of
-    // its range, 32 DAC steps, as MAME 0.264's coco.cpp update_sound() does (0x40 on its 0..0x7E DAC scale). MAME
-    // mixes in no tape signal there, so neither does the machine: the page's "Tape sound" plays the tape on the host
-    // side instead (js/host/audio.js). tools/mame-diff/sam/cass-sound.js compares the level with MAME's -wavwrite.
-    else if (mux === 1) m.dacLevel = 32 / 63;
-    // mux 2 and 3: the DAC is not on the mux, so MAME holds the last value there too
-  }
+  if (mux === 0) return (m.pia1.a.outValue() >> 2) / 63;
+  if (mux === 1 || mux === 2) return 32 / 63;   // the cassette's bias, the cartridge's bias
+  return 0;                                     // both SELs: the DAC, the cassette and the cart are all off
+}
+// the level a version 4 file's machine held, for its restore (machine.js's version note, "5:"): a version 1 to 4 build
+// recomputed the level on every write while SNDEN was high and held 0 while it was low, so a v4 file's level is what
+// that build's last update left: the recomputed level while SNDEN is high, else 0.
+function deriveDacLevel(m) { return m.pia1.b.c2() ? dacLevelFor(m) : 0; }
+function updateSound(m) {
+  const p1 = m.pia1;
+  // the guard is SNDEN ALONE, so while it is high the level is recomputed for EVERY mux (dacLevelFor); while it is low
+  // it holds whatever it last was, whatever the mux (MAME: "we will store and hold the last used analog audio output
+  // value while the audio is disabled"). So a write that lands while sound is off changes nothing, and the value
+  // written then applies at the next enabled recompute.
+  if (p1.b.c2()) m.dacLevel = dacLevelFor(m);
   let lvl = m.dacLevel;
   if ((p1.b.ddr & 0x02) && (p1.b.or & 0x02)) lvl += 32 / 63;
   m.setSoundLevel(lvl);
 }
 
-export { wireCocoPias };
+export { wireCocoPias, dacLevelFor, deriveDacLevel };

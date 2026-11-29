@@ -151,13 +151,15 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
-- **A DAC write made while sound is switched off no longer sounds wrong.** The Color Computer's programs sometimes
-  turn the sound off (PIA1 CB2 low) to use the DAC for reading the joysticks, and the last level is meant to stay
-  where it was, as a capacitor holds it on the real machine. The machine fell to silence instead, so the write a
-  program made during that window was lost, and programs that switch the sound back on later played the wrong
-  level. The level is now held, as MAME 0.264's `update_sound()` holds it, and applies at the next moment sound is
-  on. Checked against MAME's own recording, window by window (`run.js <machine> --snden-hold`: 11 windows, every
-  level exact, spread 0.0000).
+- **A DAC write made while sound is switched off no longer sounds wrong, and the sound level follows the mux.** The
+  Color Computer's programs sometimes turn the sound off (PIA1 CB2 low) to use the DAC for reading the joysticks, and
+  the last level is meant to stay where it was, as a capacitor holds it on the real machine. The machine fell to
+  silence instead, so the write a program made during that window was lost, and programs that switch the sound back on
+  later played the wrong level. The level is now held while sound is off, as MAME 0.264's `update_sound()` holds it,
+  and applies at the next moment sound is on. And while sound is on, the level is recomputed for every mux (the DAC,
+  the cassette's bias, the cartridge's bias, or zero), as MAME's guard (SNDEN alone) does, rather than holding outside
+  the DAC's mux. Checked against MAME's own recording, window by window (`run.js <machine> --snden-hold`: 20 windows,
+  every level exact, spread 0.0000).
 
 - **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
   previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and

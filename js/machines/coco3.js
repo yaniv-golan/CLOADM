@@ -23,7 +23,7 @@ import { GIME } from '../chips/gime.js';
 import { MC6821 } from '../chips/mc6821.js';
 import { cpus } from '../cpu/cpus.js';
 import { InterruptHub } from './bus.js';
-import { wireCocoPias } from './cocopia.js';
+import { wireCocoPias, deriveDacLevel } from './cocopia.js';
 import { Machine } from './machine.js';
 import { SerialPort } from './rs232.js';
 import { TextConsole, banner, stubRom, basicCursor } from './stub.js';
@@ -583,6 +583,8 @@ class Coco3Machine extends Machine {
     state.load(this, s, Coco3Machine.STATE);
     state.load(this.halt, s, HaltReplay.STATE);
     this.gime.loadState(s.gime, this.restoringVersion); this.pia0.loadState(s.pia0); this.pia1.loadState(s.pia1);
+    // a version 1 to 4 file has no dacLevel: derive the held level from the PIAs just loaded (machine.js's note, "5:")
+    if (this._deriveDacLevel) { this.dacLevel = deriveDacLevel(this); this._deriveDacLevel = false; }
     if (!s.hires) throw new Error('snapshot: missing "hires"');
     Object.assign(this.hires.jet, s.hires);
     if (!s.stepNoStop) throw new Error('snapshot: missing "stepNoStop"');

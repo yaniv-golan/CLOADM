@@ -34,6 +34,7 @@ export * from './machines/bus.js';
 export * from './machines/fdc.js';
 export * from './machines/carts.js';
 export { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
+export { deriveDacLevel, dacLevelFor } from './machines/cocopia.js';
 export { WD17xx } from './chips/wd17xx.js';
 export { FloppyDrive } from './chips/floppy.js';
 export { SN76489 } from './chips/sn76489.js';

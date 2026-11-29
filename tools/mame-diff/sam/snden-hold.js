@@ -1,15 +1,22 @@
-// --snden-hold: the sound level while SNDEN (PIA1 CB2) is off, against MAME's -wavwrite.
+// --snden-hold: the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux, against MAME's -wavwrite.
 //
-// snden-hold.asm drives eleven windows, each separated by a long gap from the firmware's own delay loop. The level
-// in each is a PREDICTION of MAME 0.264's source (coco.cpp update_sound(), dac.cpp), not a fit to this run: the
-// value is recomputed only while SNDEN is high and the mux selects the DAC, and holds otherwise. Every window's
-// level, on both sides, must equal its prediction within TOL.
+// snden-hold.asm drives twenty windows, each separated by a long gap from the firmware's own delay loop. The level in
+// each is a PREDICTION of MAME 0.264's source (coco.cpp update_sound(), dac.cpp), not a fit to this run: the level is
+// recomputed while SNDEN is high -- for EVERY mux (0 the DAC, 1 the cassette bias, 2 the cartridge bias, 3 zero) --
+// because the guard is `(status & SOUNDMUX_ENABLE) != 0` and SOUNDMUX_ENABLE is SNDEN alone; while SNDEN is low the
+// level holds whatever it was. Every window's level, on both sides, must equal its prediction within TOL.
 //
 // What the windows test:
-//   w1..w4   ON, OFF, and two DAC writes that land inside the off window: the level must hold through both
+//   w1..w4   mux0 ON, OFF, and two DAC writes that land inside the off window: the level must hold through both
 //   w5       ON again: the value written while off applies now (it was never lost)
 //   w6..w8   OFF, then the 1-bit sound (PB1) high and low: it cannot be disabled, it adds a fixed step
 //   w9..w11  an enabled control, then a hold across a DAC write in a second off window
+//   w12..w13 mux0 ON at 0.2422, then mux3 ON with a DAC write: mux3 recomputes to 0 (the guard is SNDEN alone); a
+//            model that held outside the DAC mux would keep 0.2422 here
+//   w14..w16 mux0 ON at 0.2422, then mux3 with SNDEN off (a hold after dropping from mux3 keeps 0.2422), then mux0
+//            off with a DAC write (still a hold, across the mux change)
+//   w17..w18 mux0 ON at 0.2422, then mux2 ON with a DAC write: the cartridge bias recomputes to 0
+//   w19..w20 mux0 ON at 0.2422, then mux1 ON: the cassette bias recomputes to 0
 //
 // Our machine's level is in its own scale (DAC 63 is 1.0, the 1-bit adds 32/63); MAME's is the source's
 // (-1 + dac/16)*0.125 for the 6-bit DAC plus +-0.125 for the 1-bit (dac.cpp: the mapper scales to 0..2, dac_gain_bw
@@ -36,23 +43,36 @@ const B = -0.25;              // MAME's floor: DAC 0 (-0.125) plus PB1 low (-0.1
 // MAME's predictions from the source
 const pred6 = (dac) => (-1 + dac / 16) * 0.125;   // dac.cpp: mapper d/64*2, gain dac_gain_bw 2.0, range -1..1, route 0.125
 const ONEBIT = 0.125;
+const BIAS = pred6(32) - ONEBIT;   // the cassette / cartridge 0x20 bias (32 on the DAC), PB1 low -> 0.0000
 const PRED = [
-  pred6(63) - ONEBIT,   // 1  ON, DAC 63                                         0.2422
-  pred6(63) - ONEBIT,   // 2  OFF: hold                                          0.2422
-  pred6(63) - ONEBIT,   // 3  OFF, write DAC 0: hold                             0.2422
-  pred6(63) - ONEBIT,   // 4  OFF, write DAC 16: hold                            0.2422
-  pred6(16) - ONEBIT,   // 5  ON: the value written while off applies           -0.1250
-  pred6(16) - ONEBIT,   // 6  OFF: hold                                         -0.1250
-  pred6(16) + ONEBIT,   // 7  OFF, PB1 high                                     +0.1250
-  pred6(16) - ONEBIT,   // 8  OFF, PB1 low                                      -0.1250
-  pred6(63) - ONEBIT,   // 9  ON, DAC 63 (enabled control)                       0.2422
-  pred6(63) - ONEBIT,   // 10 OFF: hold                                          0.2422
-  pred6(63) - ONEBIT,   // 11 OFF, write DAC 0: hold                             0.2422
+  pred6(63) - ONEBIT,   // 1  mux0 ON, DAC 63                                    0.2422
+  pred6(63) - ONEBIT,   // 2  mux0 OFF: hold                                     0.2422
+  pred6(63) - ONEBIT,   // 3  mux0 OFF, write DAC 0: hold                        0.2422
+  pred6(63) - ONEBIT,   // 4  mux0 OFF, write DAC 16: hold                       0.2422
+  pred6(16) - ONEBIT,   // 5  mux0 ON: the value written while off applies      -0.1250
+  pred6(16) - ONEBIT,   // 6  mux0 OFF: hold                                    -0.1250
+  pred6(16) + ONEBIT,   // 7  mux0 OFF, PB1 high                                +0.1250
+  pred6(16) - ONEBIT,   // 8  mux0 OFF, PB1 low                                 -0.1250
+  pred6(63) - ONEBIT,   // 9  mux0 ON, DAC 63 (enabled control)                  0.2422
+  pred6(63) - ONEBIT,   // 10 mux0 OFF: hold                                     0.2422
+  pred6(63) - ONEBIT,   // 11 mux0 OFF, write DAC 0: hold                        0.2422
+  pred6(63) - ONEBIT,   // 12 mux0 ON, DAC 63 (nonzero base)                     0.2422
+  pred6(0) - ONEBIT,    // 13 mux3 ON, write DAC 16: recompute (mux3's DAC 0)   -0.2500
+  pred6(63) - ONEBIT,   // 14 mux0 ON, DAC 63 (nonzero again)                    0.2422
+  pred6(63) - ONEBIT,   // 15 SNDEN OFF then mux3: hold after sound drops        0.2422
+  pred6(63) - ONEBIT,   // 16 mux0 OFF, write DAC 16: hold (across the mux)      0.2422
+  pred6(63) - ONEBIT,   // 17 mux0 ON, DAC 63 (nonzero)                          0.2422
+  BIAS,                 // 18 mux2 ON, write DAC 16: recompute (cart bias)       0.0000
+  pred6(63) - ONEBIT,   // 19 mux0 ON, DAC 63 (nonzero)                          0.2422
+  BIAS,                 // 20 mux1 ON: recompute (cassette bias)                 0.0000
 ];
 const NAMES = [
-  'ON DAC 63', 'OFF hold', 'OFF write DAC 0 hold', 'OFF write DAC 16 hold', 'ON the write applies',
-  'OFF hold', 'OFF PB1 high (1-bit)', 'OFF PB1 low', 'ON DAC 63 control', 'OFF hold',
-  'OFF write DAC 0 hold',
+  'mux0 ON DAC 63', 'mux0 OFF hold', 'mux0 OFF write DAC 0 hold', 'mux0 OFF write DAC 16 hold', 'mux0 ON the write applies',
+  'mux0 OFF hold', 'mux0 OFF PB1 high (1-bit)', 'mux0 OFF PB1 low', 'mux0 ON DAC 63 control', 'mux0 OFF hold',
+  'mux0 OFF write DAC 0 hold',
+  'mux0 ON DAC 63 base', 'mux3 ON write DAC 16 (recompute 0)', 'mux0 ON DAC 63 base', 'mux3 OFF hold after mux3',
+  'mux0 OFF write DAC 16 hold', 'mux0 ON DAC 63 base', 'mux2 ON write DAC 16 (cart bias)', 'mux0 ON DAC 63 base',
+  'mux1 ON (cassette bias)',
 ];
 
 // run the firmware on our machine: the level held through each window, the tick each phase starts, the machine

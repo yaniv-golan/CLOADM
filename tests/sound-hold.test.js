@@ -2,9 +2,10 @@
 //
 // The oracle is MAME 0.264's own source and its -wavwrite recording of the same firmware
 // (tools/mame-diff/sam/snden-hold.asm, run.js <profile> --snden-hold): coco.cpp update_sound() recomputes
-// m_analog_audio_level only while SNDEN is high AND the mux selects the DAC, and otherwise holds it; dac.cpp's
-// mapping plus coco12.cpp's routes give one DAC step = 1/63 of the machine's scale; and 6821pia.cpp keeps C2's
-// OUTPUT latch across control writes that make it an input, with port_b_w's strobe branch driving it high.
+// m_analog_audio_level while `(status & SOUNDMUX_ENABLE) != 0`, i.e. while SNDEN is high, for EVERY mux, and holds it
+// while SNDEN is low; dac.cpp's mapping plus coco12.cpp's routes give one DAC step = 1/63 of the machine's scale; and
+// 6821pia.cpp keeps C2's OUTPUT latch across control writes that make it an input, with port_b_w's strobe branch
+// driving it high.
 //
 // Every expected value below is a level MAME's recording showed (snden-hold.js PRED), expressed in this machine's
 // units (DAC 63 = 1.0, the 1-bit sound adds 32/63) and with the 1-bit sound off unless the case says otherwise.
@@ -78,6 +79,11 @@ const cases = [
   // a non-DAC mux is a RECOMPUTE, not a hold
   ['the cassette input on the mux recomputes to its bias', ON + `        LDA #$3C\n        STA $FF01\n` + step(1), 1, 32 / 63],
   ['...and with SNDEN off it holds that bias', ON + `        LDA #$3C\n        STA $FF01\n` + step(1) + OFF + step(2), 2, 32 / 63],
+  // the guard is SNDEN ALONE, so while sound is ON every mux recomputes, not only the DAC's: the cart mux (SEL2) to
+  // its bias, both SELs to 0 -- each entered from a DAC 63 level, so a model that HELD outside the DAC mux shows 63
+  ['the cart mux (SEL2) recomputes to its 32-step bias while sound is on', ON + DAC(63) + `        LDA #$3C\n        STA $FF03\n` + step(1), 1, 32 / 63],
+  ['both SELs (mux 3) recompute to 0 while sound is on', ON + DAC(63) + `        LDA #$3C\n        STA $FF01\n        STA $FF03\n` + step(1), 1, 0],
+  ['...and mux 3 with sound off holds the 0 it last had', ON + DAC(63) + `        LDA #$3C\n        STA $FF01\n        STA $FF03\n` + step(1) + OFF + step(2), 2, 0],
 ];
 // run until PHASE holds `phase` (or to the end when undefined), then report the level
 function levelAt(m, phase, frames = 40) {
