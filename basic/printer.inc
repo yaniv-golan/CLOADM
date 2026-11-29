@@ -77,3 +77,38 @@ PEEK    JSR     GETADR
         TFR     D,X
         LDB     ,X
         JMP     GIVB
+
+* U32DEC (using.inc's; here, after SOUND, so that CLSDEF can start at $BA77: section 3): FACM (32 bits) in decimal: X = the digits (no leading zeros, at least one; the last at FBUFFR+18),
+* B = how many. Each digit is the remainder of FACM / 10, a byte of FACM at a time. Uses U and FPND (the count).
+* U32DU: the same with the digits ending just below U (FOUT's nine, into FPDIG).
+U32DEC  LDU     #FBUFFR+19      ; the digits, from the last backwards
+U32DU   CLR     <FPND
+UD1     LDX     #FACM-1
+UD0     LEAX    1,X             ; the leading bytes that are 0 are skipped (the last is always divided)
+        CMPX    #FACM+3
+        BEQ     UD1A
+        TST     ,X
+        BEQ     UD0
+UD1A    CLRA                    ; the remainder
+UD2     LDB     #8
+UD3     ASL     ,X
+        ROLA
+        CMPA    #10
+        BLO     UD4
+        SUBA    #10
+        INC     ,X
+UD4     DECB
+        BNE     UD3
+        LEAX    1,X
+        CMPX    #FACM+4
+        BNE     UD2
+        ADDA    #'0'
+        STA     ,-U
+        INC     <FPND
+        LDD     <FACM
+        BNE     UD1
+        LDD     <FACM+2
+        BNE     UD1
+        LDB     <FPND
+        TFR     U,X
+        RTS

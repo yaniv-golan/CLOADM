@@ -71,6 +71,7 @@ const SAME = (file, text) => text;
 // Entry points pinned at fixed addresses other programs call (docs/clean-room-basic.md, section 3): the label, the file
 // that holds it (included by the build at its place), the address, and the most $FF bytes allowed before it
 const PINS = [
+  { label: 'CLSDEF', file: 'clsfill.inc', addr: 0xBA77, slack: 8 },
   { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, slack: 8 },
 ];
 

@@ -61,9 +61,10 @@ for (const [name, edit] of [
 }
 
 {
-  // 5 bytes more before it than the ROM has free: the code still fits without the table (14 bytes), but no place
-  // below $A000 leaves room for the table and the code after it
-  const grow = 0xBFF0 - symbols.get('ROMEND') + 5;
+  // 5 bytes more before it than the ROM has free, and 8 more for the $FF before the pinned entries that a mutant's
+  // build can do without (tools/build-basic.js, PINS; 7 bytes before KBPOLL as built, up to 8 a pin): the code still
+  // fits without the table (14 bytes), but no place below $A000 leaves room for the table and the code after it
+  const grow = 0xBFF0 - symbols.get('ROMEND') + 5 + 8;
   const m = buildBasic({ edit: (f, t) => (f === 'd64basic.asm' ? t.replace('        INCLUDE "screen.inc"', `        RMB     ${grow}\n        INCLUDE "screen.inc"`) : t) });
   check('a mutant\'s build with no room for it has no table', m.gap === null && !m.symbols.has('VECTBL'), `gap ${m.gap}`);
 }
