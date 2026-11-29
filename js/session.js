@@ -2807,9 +2807,9 @@ export class Session {
     const m = this.loadTarget().m;
     if (noRoms && !m.useStub && !this.nitros9On(m)) this.runWithoutRoms({ menu: false });
     this.lastLoaded = { name, bytes };   // (js/bugreport.js: its name and SHA-256; set first, so a file that fails to load is named too)
-    this.endTypeIn(m);
     this.touch(this.shownMachine);   // a load makes a bundled program a moment (untouchedBundledProgram)
     const msg = this.loadMedia(name, bytes, askAddresses, { run });
+    this.endTypeIn(m);   // (once it is in: a file refused leaves a type-in typing)
     // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
     // project's own programs, or a load kept off the recent list (a program file link opening), is not
     this.fileShares.noteLoad(m, name, bytes, { ours: ours || !remember });
@@ -3111,7 +3111,8 @@ export class Session {
     return true;
   }
   // A tape, disk or program going into m while a type-in there is unfinished ends it: nothing more is typed (it would
-  // type into whatever the load runs), and its card goes.
+  // type into whatever the load runs), and its card goes. Called once the media is in: a file that is refused ends
+  // nothing.
   endTypeIn(m) { if (this.typeIns.run && this.typeIns.run.m === m) this.typeIns.end(); }
   // text into the machine with nothing else: through the keyboard with ROMs, as key codes for the stub (the person's
   // text goes through typeText, which pauses Claude first)
@@ -3346,7 +3347,13 @@ export class Session {
   // automation and the embed API, so no card and no restore point. The same implementation as Claude's load_basic
   // (js/claude/basicload.js); failures are ToolErrors with the same codes. -> { lines, bytes, start, end }
   // (the person's input: Claude acting on that machine pauses first, personInput)
-  loadBasic(program) { const t = this.chatTarget(); this.endTypeIn(t.machine); this.personInput(t.machine); return loadBasicInto(t, program); }
+  loadBasic(program) {
+    const t = this.chatTarget();
+    this.personInput(t.machine);
+    const r = loadBasicInto(t, program);
+    this.endTypeIn(t.machine);   // (once it is in: a program refused leaves a type-in, skipping as for any input)
+    return r;
+  }
   // A key the person presses on the machine pauses Claude: what Claude still had to type is held
   // back, and its next action waits; resumeClaude types the rest and lets it go on, stopClaude drops it.
   // Only during a turn: a pause outside one would have no turn to resume and would carry into the next.
@@ -3850,9 +3857,9 @@ export class Session {
   insertTape(name, bytes) {
     const m = this.personMachine, d = formats.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
-    this.endTypeIn(m);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
+    this.endTypeIn(m);   // (once it is in: a tape refused leaves a type-in typing)
     this.emit('tape');
     const decoded = d.wav ? ` (decoded from the recording: ${d.wav.blocks} blocks)` : '';
     const first = d.kind === 'cas' ? d.files[0] : null, kind = tapeFileKind(first);

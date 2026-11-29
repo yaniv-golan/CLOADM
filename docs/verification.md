@@ -2310,8 +2310,10 @@ version 2 with neither are damaged; version 3 is a newer CLOADM's), that the rel
 loaded or typed until Type it in, every line typed with its Enter, every key a paced key (`Typist.typePaced`: held
 until the machine has read it, given again if not; a BASIC that reads no key gets nothing past the first, however long
 it waits), each line after the first only once the Enter before was read and, in a later frame, the keyboard read again, Skip
-ending the type-in on a BASIC that reads no key, the person's input (`personInput`, a typed key) skipping rather than
-ending the arrival and never typed itself, a tape inserted or a program loaded ending it, the card's states in order, Skip, the wait for ROMs, a plain link with a
+ending the type-in on a BASIC that reads no key, and a BASIC that never reads the keyboard again after an Enter ending it
+after `PACE.timeoutFrames` frames (typing, skipped, or after the person's key), with no key given after, the person's input (`personInput`, a typed key) skipping rather than
+ending the arrival and never typed itself, a tape inserted, a program loaded, a disk mounted or load_basic ending it (and a refused WAV, disk, file or
+load_basic not), the card's states in order, Skip, the wait for ROMs, a plain link with a
 source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
 built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
 own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`

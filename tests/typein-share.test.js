@@ -245,19 +245,59 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     check('personInput while the card still waits (ready): it starts the skip, the card stays', !!ready.arrivedFromLink && ready.arrivedFromLink.typeIn.state === 'typing' && ready.typeIns.run.fast);
 
     // a tape or a program loaded meanwhile ends it: nothing more typed, its card gone
-    for (const [what, act] of [['a tape inserted', (x) => x.insertTape('T.CAS', Emu.buildCas([{ name: 'T', type: 'binary', load: 0x3000, exec: 0x3000, data: Uint8Array.of(0x39) }], { family: 'dragon' }))],
-      ['a program loaded', (x) => x.load('P.BIN', Uint8Array.of(0, 0, 1, 0x30, 0, 0x39, 0xFF, 0, 0, 0x30, 0), { run: false })]]) {
+    // a tape, a program, a disk or a BASIC program (load_basic) put in meanwhile ends it: nothing more typed, its card
+    // gone. One that is refused ends nothing: the type-in goes on.
+    const midway = ({ typing = true } = {}) => {
       const ld = standinSession();
       ld.openSharedProgram({ machine: 'dragon64', config: {}, text: TEXT, typeIn: true }, { kind: 'long' });
       const lm = ld.shownMachine, lgiven = [];
       const ltp = lm.typist.typePaced.bind(lm.typist);
       lm.typist.typePaced = (t) => { lgiven.push(t); return ltp(t); };
-      ld.typeIns.play();
-      ld.runFrames(30);
-      try { act(ld); } catch (e) { console.log(`(${what}: ${e.message})`); }
+      if (typing) { ld.typeIns.play(); ld.runFrames(30); }
+      return { ld, lgiven };
+    };
+    const disk = async (x) => { await x.media.write('disks/m.vdk', Emu.blankDisk('vdk', 40, 1)); return x.drives.mount(0, 'disks/m.vdk'); };
+    for (const [what, act, opts] of [['a tape inserted', (x) => x.insertTape('T.CAS', Emu.buildCas([{ name: 'T', type: 'binary', load: 0x3000, exec: 0x3000, data: Uint8Array.of(0x39) }], { family: 'dragon' }))],
+      ['a program loaded', (x) => x.load('P.BIN', Uint8Array.of(0, 0, 1, 0x30, 0, 0x39, 0xFF, 0, 0, 0x30, 0), { run: false })],
+      ['a disk mounted', disk],
+      // (load_basic needs BASIC at its prompt with nothing going in: the card still waiting)
+      ['a BASIC program loaded (load_basic) while the card waits', (x) => x.loadBasic('10 PRINT "LOADED"'), { typing: false }]]) {
+      const { ld, lgiven } = midway(opts);
+      let err = null;
+      try { await act(ld); } catch (e) { err = e.message; }
       const n = lgiven.length;
       ld.runFrames(300);
-      check(`${what} mid-type-in ends it: its card goes, nothing more is typed`, ld.arrivedFromLink === null && ld.typeIns.run === null && lgiven.length === n, `${n} -> ${lgiven.length}`);
+      check(`${what} mid-type-in ends it: its card goes, nothing more is typed`, !err && ld.arrivedFromLink === null && ld.typeIns.run === null && lgiven.length === n, `${err || ''} ${n} -> ${lgiven.length}`);
+    }
+    for (const [what, act] of [['a recording with no tape blocks', (x) => x.insertTape('N.WAV', new Uint8Array(64))],
+      ['a disk that is not in the Library', (x) => x.drives.mount(0, 'disks/none.vdk')],
+      ['a file of an unknown format loaded', (x) => x.load('E.BIN', new Uint8Array(0), { run: false })],
+      // (load_basic refuses while keys are going in: the person's request is the type-in's skip, as any input is)
+      ['load_basic while it types', (x) => x.loadBasic('10 PRINT "LOADED"')]]) {
+      const { ld } = midway();
+      let err = null;
+      try { await act(ld); } catch (e) { err = e.message; }
+      for (let i = 0; i < 3000 && ld.arrivedFromLink && ld.arrivedFromLink.typeIn.state !== 'done'; i++) ld.runFrames(1);
+      check(`${what}, refused: the type-in goes on to the end`, !!err && !!ld.arrivedFromLink && ld.arrivedFromLink.typeIn.state === 'done', err);
+    }
+
+    // after an Enter, a machine that never reads the keyboard again: the type-in ends after PACE.timeoutFrames frames,
+    // typing or skipping (with a key on the machine), and gives no more keys
+    for (const how of ['typing', 'skipped', 'a key on the machine']) {
+      const { ld, lgiven } = midway();
+      const lm = ld.shownMachine;
+      let f = 0;
+      for (; f < 2000 && !(ld.typeIns.run && ld.typeIns.run.phase === 'resume'); f++) ld.runFrames(1);
+      const frozen = lm.keyScans;
+      Object.defineProperty(lm, 'keyScans', { configurable: true, get: () => frozen, set: () => {} });
+      if (how === 'skipped') ld.typeIns.skip();
+      if (how === 'a key on the machine') ld.personInput(lm);
+      const n = lgiven.length;
+      ld.runFrames(PACE.timeoutFrames - 10);
+      const still = !!ld.arrivedFromLink && ld.typeIns.run && ld.typeIns.run.phase === 'resume';
+      ld.runFrames(20);
+      check(`after an Enter, the keyboard never read again (${how}): it waits, then ends after PACE.timeoutFrames frames, giving no more keys`,
+        f < 2000 && still && ld.arrivedFromLink === null && ld.typeIns.run === null && lgiven.length === n && !ld.typeInTakesKey(lm), `${f} ${still} ${n} -> ${lgiven.length}`);
     }
 
     // Skip to the end from the start, and a key while typing

@@ -323,7 +323,6 @@ export class DiskDrives {
     const { writeProtected = false } = opts, held = opts[this.#held] === true;
     this.checkDrive(drive);
     if (!held) this.session.library.checkNotMoving();
-    this.session.endTypeIn(this.targetMachine);   // (a type-in still typing there ends: js/typein-share.js)
     this.session.touch(this.targetMachine);   // a disk going in makes a bundled program a moment (untouchedBundledProgram)
     const full = this.storedName(name), base = full.slice(DISK_PREFIX.length);
     const holder = this.holder(full, { machine: this.targetMachine, drive });
@@ -382,6 +381,7 @@ export class DiskDrives {
       fdc.mount(drive, { bytes, format, name: full, writeProtected, onWrite: this.link(full) });
     } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
     this.checkLater(fdc.drives[drive]);
+    this.session.endTypeIn(this.targetMachine);   // (once it is in: a type-in still typing there ends, js/typein-share.js)
     this.session.emit('disks');
     // A disk the person puts in - from a drop, Open, the Library, a drive's menu - is a launch, once it is in
     // (a mount that is refused leaves a Debugger stop and the page's Pause as they were). A held mount is the

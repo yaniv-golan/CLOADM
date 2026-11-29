@@ -670,7 +670,9 @@ second (through the keyboard, as you would; a BASIC on its keyboard takes about 
 N… A key on the machine types the rest at once."; a key on the machine (on a phone, an on-screen key; a gamepad too),
 or Skip to the end, types the rest as fast as BASIC takes it, and that key is not typed itself. If BASIC stops reading
 the keyboard meanwhile (about six seconds without taking a key), Skip to the end gives up and the card goes: nothing
-more is typed. Loading a tape, a disk or a program while it types ends the type-in the same way. Then "All N lines are in. Type RUN to start it." ("The line is in. Type RUN to start it." for one), and the card goes at your first key. A program shared
+more is typed. After a line's Enter, BASIC that does not read the keyboard again within those six seconds ends it too,
+typing or skipping. Loading a tape, a disk or a program while it types ends the type-in the same way (one that is
+refused, a file CLOADM can't open, changes nothing). Then "All N lines are in. Type RUN to start it." ("The line is in. Type RUN to start it." for one), and the card goes at your first key. A program shared
 with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC program from
 &lt;source&gt; (N lines). It's listed below; type RUN to start it.". The source is
 only ever shown as text. A link with neither is the same link as before, which every CLOADM opens; one with either opens

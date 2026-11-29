@@ -15,7 +15,8 @@
  * firmware takes key codes from a queue of its own that loses nothing (its keys are queued, one when the last was
  * taken). Skip to the end (or a key on the machine, js/ui/arrival.js) drops the pace: the rest goes in as fast
  * as the machine takes it, still a line at a time; if the machine reads no key for PACE.timeoutFrames frames then, the
- * type-in ends (its card goes): Skip always ends it. The person's own input to the machine meanwhile (an on-screen key,
+ * type-in ends (its card goes): Skip always ends it. After an Enter, a machine that has not read the keyboard again
+ * within PACE.timeoutFrames frames ends it too, typing or skipping: nothing waits forever. The person's own input to the machine meanwhile (an on-screen key,
  * a gamepad, the embed API's typing: Session.personInput) is a skip too, not the end of the arrival; a tape, disk or
  * program loaded meanwhile ends it (Session.endTypeIn). Nothing is typed until the person asks: the card waits.
  * Nothing of this is machine state (no snapshot holds it): a snapshot, a switch or a Reset ends the arrival and it.
@@ -106,7 +107,7 @@ export class TypeIns {
   // the key given was taken: the next character, or after an Enter, the wait for BASIC to read the keyboard again
   taken() {
     const r = this.run;
-    if (r.given === '\n') { r.phase = 'resume'; r.base = r.m.keyScans; r.waitStub = r.m.useStub; } else r.char++;
+    if (r.given === '\n') { r.phase = 'resume'; r.base = r.m.keyScans; r.waitStub = r.m.useStub; r.waited = 0; } else r.char++;
     r.given = null;
   }
   // every frame of machine m (Session.oneFrame)
@@ -128,6 +129,8 @@ export class TypeIns {
         else r.given = null;                                     // (not read: the same key is given again)
       }
       if (r.phase === 'resume') {                                // after an Enter: BASIC reads the keyboard again
+        // (a machine that does not, for PACE.timeoutFrames frames, will not: the type-in ends, paced or skipping)
+        if (n === 0 && ++r.waited > PACE.timeoutFrames) { this.end(); return; }
         if (r.waitStub && m.stubKeys.length) break;              // (the stub: once it has taken the Enter)
         if (r.waitStub) { r.waitStub = false; r.base = m.keyScans; }
         if (m.keyScans - r.base < PACE.resumeScans) break;
