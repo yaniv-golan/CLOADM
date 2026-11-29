@@ -597,7 +597,16 @@ class Machine {
   }
   snapshotPicture() { return this.render(); }
   snapshot() {
-    return { format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, machine: this.id, config: Object.assign({}, this.config), roms: this.romCrcs(), state: this.saveState() };
+    const config = { ...this.config };
+    // A key marked omitDefault is left out when it sits at its default, so the file keeps the bytes it had before
+    // the option existed (an older page must open it, and a page that predates the option refuses a key it does not
+    // know). This is only what the file WRITES: which configs it is accepted for is the one rule in
+    // js/machines/config.js configMismatch, used by checkSnapshot and Session.snapshotSwitch alike, so a file that
+    // leaves the key out still opens on the model's power-on default, and a machine set to another value is refused.
+    for (const [key, option] of Object.entries(this.profile.options)) {
+      if (option.omitDefault && config[key] === option.default) delete config[key];
+    }
+    return { format: SNAPSHOT_FORMAT, version: SNAPSHOT_VERSION, machine: this.id, config, roms: this.romCrcs(), state: this.saveState() };
   }
   // Restores a snapshot of this very machine: same model, config and ROM set (the same sockets filled, with
   // the same CRCs). Anything else throws: state taken with other firmware would run differently.
@@ -693,7 +702,10 @@ class Machine {
 //     default for it (js/machines/config.js configMismatch, used by Machine.checkSnapshot and Session.snapshotSwitch),
 //     which is what the restored machine would keep; a machine set to another value is still refused, since a file
 //     that says nothing about the key cannot have meant anything but the default. A NEW option's default must
-//     reproduce the behaviour before the option existed; otherwise it needs a converter.
+//     reproduce the behaviour before the option existed; otherwise it needs a converter. An option marked omitDefault
+//     is also left out of a file while it sits at its default (Machine.snapshot), so a moment taken at the defaults
+//     keeps the bytes, and stays openable on, a page from before the option existed; that is a write-side policy
+//     only, and a file that lacks the key is accepted by the same configMismatch rule above.
 // Files from pre-release builds carry a different `format` identifier; js/media/snapshot.js refuses them by it.
 //   1: the first layout.
 //   2: the CoCo 3 adds `haltDefer`, an instruction HALT suspended (js/machines/halt-replay.js haltSuspend, with its bus

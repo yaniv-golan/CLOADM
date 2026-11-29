@@ -1901,7 +1901,8 @@ export class Session {
   // port rather than the machine (a link opens the model, not the contents of its cartridge slot). An option marked
   // omitDefault is left out when it sits at that default, which keeps a link the length it was before the option
   // existed; the reader takes a missing key as the model's power-on default (js/machines/config.js configMismatch), so
-  // the moment it opens is the same. This is LINK PRESENTATION only: a snapshot file always holds every key.
+  // the moment it opens is the same. Machine.snapshot omits the same key from a snapshot by the same rule; both are
+  // write-side, and a file or link that lacks the key is accepted by that one configMismatch rule.
   shareConfig(m = this.shownMachine) {
     const config = {};
     for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]

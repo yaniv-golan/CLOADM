@@ -89,10 +89,15 @@ for (const multi of [false,true]) {
   assert.equal(m.render().width,544);
 }
 {
-  // One mechanism: a snapshot holds every config key, the jumpers included, exactly as every other option's is held.
+  // One rule for ACCEPTANCE, in js/machines/config.js configMismatch, used by Machine.checkSnapshot and
+  // Session.snapshotSwitch alike. The jumpers are written like every other option (a machine set away from the
+  // default writes the value it holds); at their defaults they are omitted, which is a write-side policy that keeps a
+  // moment's bytes, and so its openability on a page from before the card existed, exactly as it was.
   const m=E.createMachine('dragon64'), snap=m.snapshot();
-  for(const key of ['ssfmPort','ssfmFirstScreen','ssfmVideoLock']) assert.equal(Object.hasOwn(snap.config,key),true);
+  for(const key of ['ssfmPort','ssfmFirstScreen','ssfmVideoLock']) assert.equal(Object.hasOwn(snap.config,key),false);
   assert.equal(E.restoreSnapshot(snap,m.roms).config.ssfmPort,'native');
+  // A machine set AWAY from a default writes the value it holds, so a file saved there names it.
+  assert.equal(E.createMachine('dragon64',{ssfmPort:'mpi'}).snapshot().config.ssfmPort,'mpi');
   // Rule 7, the other direction: a file taken before the card existed has no jumper keys at all, and opens on the
   // model's power-on defaults (js/machines/config.js configMismatch), which is what the restored machine keeps.
   const older=Object.assign({},snap,{config:Object.assign({},snap.config)});
@@ -103,12 +108,13 @@ for (const multi of [false,true]) {
   // would still pass (nothing refuses it at all) but this one would not -- so this is what pins the rule.
   assert.throws(()=>E.createMachine('dragon64',{ssfmPort:'mpi'}).restore(older),
     /^Error: snapshot predates the ssfmPort option \(taken as native\); this machine has ssfmPort = mpi$/);
-  // A machine set to a DIFFERENT jumper is still refused: the file now holds the key, so the "file holds it" branch
-  // says why (configMismatch's first loop), not the missing-key one.
+  // A file saved on a machine away from the default NAMES the jumper; opened on a machine at the default it is
+  // refused by the "file holds it" branch (configMismatch's first loop), not the missing-key one.
   const changed=E.createMachine('dragon64',{ssfmPort:'mpi'});
-  assert.throws(()=>changed.restore(snap),/^Error: snapshot needs ssfmPort = native \(this machine has mpi\)$/);
-  // And a link leaves a default-valued jumper out (Session.shareConfig), so a link stays the length it was; it is
-  // presentation only, and the reader takes the missing key as this same default (the check above).
+  assert.throws(()=>E.createMachine('dragon64').restore(changed.snapshot()),
+    /^Error: snapshot needs ssfmPort = mpi \(this machine has native\)$/);
+  // And the same omission in a link (Session.shareConfig), so a link stays the length it was; the reader takes the
+  // missing key as this same default (the check above).
   assert.equal(changed.snapshot().config.ssfmPort,'mpi');
   assert.equal(Object.hasOwn(new E.Session({store:E.memoryStore()}).shareConfig(changed),'ssfmPort'),true);
   const plain=E.createMachine('dragon64');
