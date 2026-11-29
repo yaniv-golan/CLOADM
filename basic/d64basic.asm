@@ -376,20 +376,7 @@ LOGADD  JSR     <ZFPRUN
         INCLUDE "line.inc"
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
-        INCLUDE "mini.inc"
-        INCLUDE "draw.inc"
-        INCLUDE "getput.inc"
-        INCLUDE "io.inc"
-* EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
-        INCLUDE "edit.inc"
-        INCLUDE "using.inc"
-        INCLUDE "cassette.inc"
-        INCLUDE "fp.inc"
-        INCLUDE "fpconv.inc"
-        INCLUDE "sound.inc"
-        INCLUDE "play.inc"
-        INCLUDE "printer.inc"
-        INCLUDE "tokens.inc"
+* These two formatter helpers occupy the space released by the paint scan.
 * E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
 E10INC  LDB     #1
         FCB     $8C             ; (CMPX #: skips the LDB)
@@ -410,6 +397,24 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
         CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
         BLO     FORDEC
         JMP     FO3
+
+* The PAINT scan releases 37 bytes, of which its new neighbours use 36.
+* Keep the public $8000 jump table's absolute cassette operands bit-for-bit.
+        RMB     1
+        INCLUDE "mini.inc"
+        INCLUDE "draw.inc"
+        INCLUDE "getput.inc"
+        INCLUDE "io.inc"
+* EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
+        INCLUDE "edit.inc"
+        INCLUDE "using.inc"
+        INCLUDE "cassette.inc"
+        INCLUDE "fp.inc"
+        INCLUDE "fpconv.inc"
+        INCLUDE "sound.inc"
+        INCLUDE "play.inc"
+        INCLUDE "printer.inc"
+        INCLUDE "tokens.inc"
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]
