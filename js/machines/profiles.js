@@ -59,6 +59,12 @@ const becker = { becker: { values: [false, true], default: false } };
 // defaults keeps the bytes (a snapshot stays openable on a page from before the card existed, and a link stays its
 // length). A file or link that lacks the key is accepted on the model's power-on default for it
 // (js/machines/config.js configMismatch), which is what the restored machine keeps.
+// CHANGING one of these defaults needs a converter, like adding or removing a value: a file written under the old
+// default omits the key, and the new default would silently change what that file means on restore (the card would
+// answer at another base). A new option's default must reproduce the behaviour before the option existed.
+// The card is offered on the models its lockstep reached HALT on: dragon32, dragon64, dragon200e and coco2b. The
+// CoCo 3 is held back: its trace diverges at the field sync (docs/verification.md), so it has no jumper options and
+// refuses `-o ssfmPort=…` the way any model without the option does.
 const ssfm = {
   ssfmPort: { omitDefault: true, values: ['native','mpi'], default: 'native' },
   ssfmFirstScreen: { omitDefault: true, values: ['main','v9958'], default: 'main' },
@@ -174,7 +180,7 @@ const P = registry({
 
   // ---- GIME family ----
   coco3: {
-    options: opts(cpu('6809', '6309'), ram([128, 512]), hires(), becker, ssc, ssfm),
+    options: opts(cpu('6809', '6309'), ram([128, 512]), hires(), becker, ssc),
     name: 'CoCo 3', family: 'coco3', lineage: 'coco', keyboard: 'coco', video: 'ntsc', multiPak: true, mame: 'coco3', mame6309: 'coco3h',
     roms: [slot('basic', 'Super Extended Color BASIC', 0x8000, 0x8000, ['coco3.rom'], ['B4C88D6C'], { required: true })],
   },

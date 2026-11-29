@@ -1,14 +1,13 @@
 // Bus-level checks against dragon_msx2.cpp, MAME 0.264, lines 89–102, 115–125 and 133–188.
 const assert = require('node:assert/strict');
 const E = require('./load')();
-for (const model of ['dragon32','dragon64','dragon200e','coco2b','coco3']) {
+for (const model of ['dragon32','dragon64','dragon200e','coco2b']) {
   for (const port of ['native','mpi']) {
     const m = E.createMachine(model, { ssfmPort: port });
     const card = new E.SuperSpriteFM();
     const multi = port === 'mpi';
     m.insertCartridge(multi ? new E.MultiPak([null,null,null,card]) : card);
     m.reset(true);
-    if (model === 'coco3') m.write(0xff90, 4); // GIME INIT0 enables SCS
     const base = multi ? 0xff50 : 0xff70;
     assert.equal(card.rom(), null);
     assert.equal(card.view, 'main');
@@ -41,6 +40,17 @@ locked.write(0xff7e,1);
 assert.equal(locked.cartPort.view,'v9958');
 assert.throws(() => E.createMachine('mc10',{ssfmPort:'native'}));
 assert.throws(() => E.createMachine('dragon64',{ssfmPort:'typo'}));
+// The CoCo 3 is not offered the card (its trace diverges at the field sync), so its config has no jumper and a
+// command line asking for one is refused the way any model without the option is: not silently dropped.
+assert.throws(() => E.createMachine('coco3',{ssfmPort:'native'}), /^Error: CoCo 3: unknown option "ssfmPort"$/);
+assert.throws(() => E.createMachine('coco3',{ssfmFirstScreen:'v9958'}), /^Error: CoCo 3: unknown option "ssfmFirstScreen"$/);
+{
+  const s = new E.Session({ store: E.memoryStore() });
+  s.switchMachine('coco3', {}, { menu: false });
+  assert.equal(s.offersSsfm, false);
+  assert.throws(() => s.insertSsfm(), /^Error: SuperSprite FM\+ is unavailable on this model\.$/);
+  assert.throws(() => s.insertMultiPak([null, null, null, { board: 'ssfm' }]), /^Error: Multi-Pak: SuperSprite FM\+ is unavailable on this model\.$/);
+}
 // 0.264 v9938.cpp:174–214,707 and cococart.cpp line timer: the first
 // line at one line period, NMI twelve slot clocks after the VDP's rising edge.
 for (const multi of [false,true]) {

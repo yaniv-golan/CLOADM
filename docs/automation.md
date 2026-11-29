@@ -127,7 +127,7 @@ fails when it and the code differ:
 | `coco` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `coco2b` | `cpu`, `ram`, `hires`, `becker`, `ssc`, `ssfmPort`, `ssfmFirstScreen`, `ssfmVideoLock` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `mx1600`, `lzcolor64`, `cd6809`, `cp400` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
-| `coco3` | `cpu`, `ram`, `hires`, `becker`, `ssc`, `ssfmPort`, `ssfmFirstScreen`, `ssfmVideoLock` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
+| `coco3` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `coco3p` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `mc10`, `alice` | `cpu`, `ram` | cassette | none (no cartridge port) | no | yes | no |
 
