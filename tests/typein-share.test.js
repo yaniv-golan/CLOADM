@@ -64,8 +64,9 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     const e80 = await Emu.decodeProgramLink(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: edge }));
     check('80 characters of $20-$7E round-trip as they are', e80.source === edge);
     const tooLong = await rejects(Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: 'x'.repeat(81) }));
-    check('the encoder refuses a source of 81 characters', tooLong instanceof Emu.SnapshotError, tooLong && tooLong.message);
-    check('... and one with a control character', (await rejects(Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: 'a\tb' }))) instanceof Emu.SnapshotError);
+    check('the encoder refuses a source of 81 characters: "The source is too long: at most 80 characters (this one has 81)."', tooLong instanceof Emu.SnapshotError && tooLong.message === 'The source is too long: at most 80 characters (this one has 81).', tooLong && tooLong.message);
+    const ctl = await rejects(Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: 'a\tb' }));
+    check('... and one with a control character: "The source can only use plain letters, digits and punctuation."', ctl instanceof Emu.SnapshotError && ctl.message === 'The source can only use plain letters, digits and punctuation.', ctl && ctl.message);
     const s = new Emu.Session({ store: Emu.memoryStore() });
     const read = (bytes) => rejects(s.readProgramLink(`#z=${Buffer.from(bytes).toString('base64url')}`));
     const damaged = (e) => e instanceof Emu.SessionError && /program is damaged/.test(e.message);
@@ -123,7 +124,8 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
       const e = field(bad);
       check(`"${JSON.stringify(bad)}": "Use plain letters, digits and punctuation."`, e instanceof Emu.SessionError && e.message === 'Use plain letters, digits and punctuation.', e && e.message);
     }
-    check('81 characters (an API caller; the field\'s maxlength is 80): refused', field('x'.repeat(81)) instanceof Emu.SessionError);
+    const long = field('y'.repeat(95));
+    check('95 characters (an API caller; the field\'s maxlength is 80): "The source is too long: at most 80 characters (this one has 95)."', long instanceof Emu.SessionError && long.message === 'The source is too long: at most 80 characters (this one has 95).', long && long.message);
     // the sender's Session: a program in memory on the stand-in, shared with the field and the switch
     const s = standinSession(['dragon64'], { scan: false });
     s.switchMachine('dragon64', undefined, { menu: false });
@@ -154,6 +156,8 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     check('the card\'s words, exactly', TI.TYPEIN_TEXT.arrival(SOURCE, 3) === 'A type-in from Dragon User, June 1983, p. 34 · 3 lines' && TI.TYPEIN_TEXT.arrival(null, 3) === 'A type-in · 3 lines'
       && TI.TYPEIN_TEXT.typing(2, 3) === 'Typing line 2 of 3… A key on the machine types the rest at once.' && TI.TYPEIN_TEXT.done(3) === 'All 3 lines are in. Type RUN to start it.'
       && TI.TYPEIN_TEXT.arrival(SOURCE, 1) === 'A type-in from Dragon User, June 1983, p. 34 · 1 line', TI.TYPEIN_TEXT.arrival(SOURCE, 3));
+    check('the one-line forms, exactly', TI.TYPEIN_TEXT.arrival(null, 1) === 'A type-in · 1 line' && TI.TYPEIN_TEXT.typing(1, 1) === 'Typing line 1 of 1… A key on the machine types the rest at once.'
+      && TI.TYPEIN_TEXT.done(1) === 'The line is in. Type RUN to start it.', TI.TYPEIN_TEXT.done(1));
     check('a plain program\'s card with a source, exactly (and one line: "(1 line)"); without one, as before',
       TI.programArrivalText(3, true, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (3 lines). It\'s listed below; type RUN to start it.'
       && TI.programArrivalText(1, true, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (1 line). It\'s listed below; type RUN to start it.'
@@ -214,6 +218,18 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     let n = 0;
     for (; n < 3000 && k.arrivedFromLink.typeIn.state !== 'done'; n++) k.runFrames(1);
     check('... and every line goes in', k.arrivedFromLink.typeIn.state === 'done' && k.arrivedFromLink.typeIn.line === 3, n);
+
+    // one line: its card counts one line, and ends "The line is in."
+    const one = standinSession();
+    one.openSharedProgram({ machine: 'dragon64', config: {}, text: '10 END', typeIn: true }, { kind: 'long' });
+    const oneCard = () => { const t = one.arrivedFromLink.typeIn; return t.state === 'done' ? TI.TYPEIN_TEXT.done(t.lines) : t.state === 'typing' ? TI.TYPEIN_TEXT.typing(t.line, t.lines) : TI.TYPEIN_TEXT.arrival(t.source, t.lines); };
+    const seen = [oneCard()];
+    one.typeIns.play();
+    seen.push(oneCard());
+    for (let i = 0; i < 2000 && one.arrivedFromLink.typeIn.state !== 'done'; i++) one.runFrames(1);
+    seen.push(oneCard());
+    check('a one-line type-in: "A type-in · 1 line", "Typing line 1 of 1…", "The line is in. Type RUN to start it."',
+      JSON.stringify(seen) === JSON.stringify(['A type-in · 1 line', 'Typing line 1 of 1… A key on the machine types the rest at once.', 'The line is in. Type RUN to start it.']), JSON.stringify(seen));
 
     // without the BASIC ROM: it waits as any program does, then is a type-in once the ROMs are there
     const nr = new Emu.Session({ store: Emu.memoryStore() });

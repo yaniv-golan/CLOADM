@@ -27,7 +27,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   at most 80 plain characters) and **Open it as a type-in (typed in line by line)**. Whoever opens a type-in sees "A
   type-in from <source> · N lines" with **Type it in** and **Skip to the end**: BASIC waits at its prompt, and Type it
   in types the program a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a second ("Typing
-  line i of N… A key on the machine types the rest at once."), until "All N lines are in. Type RUN to start it." A
+  line i of N… A key on the machine types the rest at once."), until "All N lines are in. Type RUN to start it." ("The line is in." for one). A
   program shared with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC
   program from <source> (N lines). It's listed below; type RUN to start it." The
   source is only ever shown as text. The program link's JSON gains version 2 (`source`, `typeIn`), written only when

@@ -643,7 +643,7 @@ from &lt;source&gt; · N lines" ("A type-in · N lines" with no source) with **T
 it in types the program into BASIC a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a
 second (through the keyboard, as you would; a BASIC on its keyboard takes about 10 a second), saying "Typing line i of
 N… A key on the machine types the rest at once."; a key on the machine, or Skip to the end, types the rest as fast as
-BASIC takes it. Then "All N lines are in. Type RUN to start it.", and the card goes at your first key. A program shared
+BASIC takes it. Then "All N lines are in. Type RUN to start it." ("The line is in. Type RUN to start it." for one), and the card goes at your first key. A program shared
 with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC program from
 &lt;source&gt; (N lines). It's listed below; type RUN to start it.". The source is
 only ever shown as text. A link with neither is the same link as before, which every CLOADM opens; one with either opens

@@ -216,12 +216,15 @@ export const PROGRAM_FORMAT_VERSION = 2;
 export const PROGRAM_TEXT_MAX = 65536;   // characters (js/claude/basicload.js BASIC_PROGRAM_TEXT_MAX: load_basic's limit)
 export const PROGRAM_SOURCE_MAX = 80;    // characters of a program's source ("Where it's from")
 // where a program is from, as a link may carry it: 1 to PROGRAM_SOURCE_MAX characters, each $20-$7E
+// what an API caller is told about a source over the limit (the Share screen's field never lets one through: maxlength)
+export const sourceTooLong = (n) => `The source is too long: at most ${PROGRAM_SOURCE_MAX} characters (this one has ${n}).`;
 export const isProgramSource = (v) => typeof v === 'string' && v.length >= 1 && v.length <= PROGRAM_SOURCE_MAX && /^[\x20-\x7E]+$/.test(v);
 
 // { machine, config, text, source?, typeIn? } -> the link's bytes: version 1 when it has neither source nor typeIn,
 // version 2 (with them) otherwise
 export async function encodeProgramLink({ machine, config = {}, text, source = null, typeIn = false }) {
-  if (source != null && !isProgramSource(source)) throw new SnapshotError(`A program's source is 1 to ${PROGRAM_SOURCE_MAX} plain characters.`);
+  if (source != null && typeof source === 'string' && source.length > PROGRAM_SOURCE_MAX) throw new SnapshotError(sourceTooLong(source.length));
+  if (source != null && !isProgramSource(source)) throw new SnapshotError('The source can only use plain letters, digits and punctuation.');
   const extra = Object.assign({}, source != null ? { source } : {}, typeIn ? { typeIn: true } : {});
   const json = JSON.stringify(Object.assign({ format: PROGRAM_FORMAT, version: Object.keys(extra).length ? 2 : 1, machine, config, text }, extra));
   const packed = await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw'));

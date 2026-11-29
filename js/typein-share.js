@@ -22,7 +22,7 @@
 import { SessionError } from './errors.js';
 import { PACE } from './machines/typist.js';
 import { POSTCARD_CPS } from './postcard.js';
-import { PROGRAM_SOURCE_MAX, isProgramSource } from './media/snapshot.js';
+import { PROGRAM_SOURCE_MAX, isProgramSource, sourceTooLong } from './media/snapshot.js';
 
 // what the page says (fixed wordings, UX-approved)
 export const TYPEIN_TEXT = Object.freeze({
@@ -32,7 +32,7 @@ export const TYPEIN_TEXT = Object.freeze({
   checkbox: 'Open it as a type-in (typed in line by line)',
   arrival: (source, n) => `A type-in${source ? ` from ${source}` : ''} · ${n} line${n === 1 ? '' : 's'}`,
   typing: (i, n) => `Typing line ${i} of ${n}… A key on the machine types the rest at once.`,
-  done: (n) => `All ${n} line${n === 1 ? '' : 's'} are in. Type RUN to start it.`,
+  done: (n) => (n === 1 ? 'The line is in. Type RUN to start it.' : `All ${n} lines are in. Type RUN to start it.`),
 });
 
 // A shared BASIC program's arrival card (js/ui/arrival.js), loaded (listed: true) or waiting for the BASIC ROM, with
@@ -46,7 +46,7 @@ export function sourceFromField(value) {
   const v = String(value == null ? '' : value).trim();
   if (!v) return null;
   // (the field's maxlength keeps a person under the limit: the longer case is only an API caller's)
-  if (v.length > PROGRAM_SOURCE_MAX) throw new SessionError(`A program's source is at most ${PROGRAM_SOURCE_MAX} characters.`);
+  if (v.length > PROGRAM_SOURCE_MAX) throw new SessionError(sourceTooLong(v.length));
   if (!isProgramSource(v)) throw new SessionError(TYPEIN_TEXT.badSource);
   return v;
 }
