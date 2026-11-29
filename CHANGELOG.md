@@ -10,6 +10,8 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 clean-room BASIC now honors programs that redirect character fetching at `$009F-$00AA` or relocate the USR table through `$00B0-$00B1`.
+
 - **A clean-room BASIC for the Dragon 64, phase 1: the design** ([docs/clean-room-basic.md](docs/clean-room-basic.md)): our own
   BASIC ROM, written from scratch, so a Dragon 64 without a ROM dump still runs BASIC. The document sets the clean-room
   rules, the memory map, the modules, the floating-point approach, the tests and the black-box comparison with the real
