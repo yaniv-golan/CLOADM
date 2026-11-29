@@ -1001,5 +1001,25 @@
     "hash": "d18a7031",
     "instructions": 2401720,
     "halted": true
+  },
+  "trace coco3 fieldsync.asm": {
+    "hash": "58d92c38",
+    "instructions": 597399,
+    "halted": true
+  },
+  "trace coco3 fieldsync.asm 6309": {
+    "hash": "58d92c38",
+    "instructions": 597399,
+    "halted": true
+  },
+  "trace coco3 linesync.asm": {
+    "hash": "9b240489",
+    "instructions": 86334,
+    "halted": true
+  },
+  "trace coco3 linesync.asm 6309": {
+    "hash": "9b240489",
+    "instructions": 86334,
+    "halted": true
   }
 }

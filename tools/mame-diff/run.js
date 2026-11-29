@@ -59,6 +59,9 @@
 // --board (dgnalpha): the Alpha's own hardware (alpha/board.asm: ROM paging, PIA2, AY-3-8912, modem).
 // --cart: a cartridge (cart/spec.js setups: banked ROM, Games Master, Orchestra-90, Multi-Pak)
 // with our firmware as its ROM, in lockstep; --audio then also compares MAME's -wavwrite recording with ours.
+// --fieldsync [linesync.asm] [--cpu 6309] (coco3): the GIME's events as the CPU first sees them, polled: FS on PIA0 CB1
+// (coco3/fieldsync.asm), or HS on PIA0 CA1 and the GIME timer (coco3/linesync.asm); both halt short of MAME 0.264's
+// whole-hertz drift (docs/verification.md). --cpu 6309 runs them on coco3h.
 // --pia1b: PIA1 port B's input pins (sam/pia1b.asm, coco3/pia1b.asm, alpha/pia1b.asm; the CoCo wiring of MAME's coco.cpp).
 // --floating: the floating bus, $FF60-$FFBF with no cartridge fitted (sam/floating.asm; MAME coco.cpp
 // floating_bus_read), on every SAM machine.
@@ -206,6 +209,14 @@ async function main() {
   if (args.includes('--pia1b')) {
     if (!need('PIA1 port B', spec.pia1b)) return undefined;
     const t = spec.pia1b(profileId, { config });
+    t.install();
+    return await lockstep(Object.assign({}, t, { machine: t.machine() }));
+  }
+  if (args.includes('--fieldsync')) {
+    const syncSpec = require(path.join(__dirname, profile.family, 'spec.js'));
+    if (!syncSpec.fieldsync) { console.error(`${profile.family}: no field-sync firmware for this family`); process.exitCode = 2; return undefined; }
+    const file = opt('--fieldsync') && !opt('--fieldsync').startsWith('--') ? opt('--fieldsync') : undefined;
+    const t = syncSpec.fieldsync(profileId, { config, file, cpu: cpuOpt || '6809' });
     t.install();
     return await lockstep(Object.assign({}, t, { machine: t.machine() }));
   }

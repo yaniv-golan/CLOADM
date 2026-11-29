@@ -118,6 +118,12 @@ for (const id of ['coco', 'coco2b', 'cp400', 'dragon32', 'dragon64']) cases.push
 // the RAM-size input (PB2) follows the fitted RAM: 16K reads it high, 32K and 64K from PIA0 PB6
 for (const ram of [4, 16, 32]) cases.push([`trace coco ${ram}K pia1b.asm`, () => traceHash(spec('sam').pia1b('coco', { config: { ram } }))]);
 cases.push(['trace coco3 pia1b.asm', () => traceHash(spec('coco3').pia1b('coco3'))]);
+// the GIME's events as the CPU first sees them, polled (run.js coco3 --fieldsync [linesync.asm] [--cpu 6309]): FS on
+// PIA0 CB1 in 160 fields, HS on PIA0 CA1, and the GIME timer on its 3.58 MHz clock and on HS; each halts short of
+// MAME 0.264's whole-hertz drift (coco3/fieldsync.asm)
+for (const file of ['fieldsync.asm', 'linesync.asm']) for (const cpu of ['6809', '6309']) {
+  cases.push([`trace coco3 ${file}${cpu === '6309' ? ' 6309' : ''}`, () => traceHash(spec('coco3').fieldsync('coco3', { file, cpu }))]);
+}
 // the sound mux on the cassette input while a tape plays (BASIC's AUDIO ON): sam/cass-sound.asm with a tape we build
 // (run.js <profile> --cass-sound, against MAME's -wavwrite)
 for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} cass-sound`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/cass-sound.js').setup(id).m, frames: 240 })]);
