@@ -2,7 +2,7 @@
  * Symbol maps: a program's names and addresses as text, and back.
  *   formatSymbols(symbols) -> "NAME $ADDR" lines, one per symbol, sorted by address (then name)
  *   parseSymbols(text)     -> Map name -> address, from that format or from a linker's map
- * (A name is looked up in such a map by lookupSymbol, in js/conditions.js: where a wait's pc:LABEL finds its address.)
+ * (A name is looked up in such a map by lookupSymbol, in js/address.js: the reader every address goes through.)
  *
  * What parseSymbols reads, one symbol a line (blank lines and lines starting with *, ; or # are skipped):
  *   NAME $ADDR   NAME 0xADDR   NAME ADDR   NAME = ADDR   NAME: ADDR     this project's own format (written with $), and the

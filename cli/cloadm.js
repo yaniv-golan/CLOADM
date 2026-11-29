@@ -74,16 +74,17 @@ const usage = (msg, code = 'bad-argument') => new CliError(code, msg);
 const media = (msg, code = 'bad-media') => new CliError(code, msg);
 
 // ---------------- argument values ----------------
-// Hex digits with a letter and no prefix (no decimal number, and no $ or 0x hex). On the command line that is what a
-// shell leaves of $hex unquoted: "$4D24" is the variable $4 (one digit) and then D24, so the digit it took cannot be
-// shown. In a script nothing shell-parses the line, so there it is plain bare hex. -> the message for one or the
-// other; makeStep and resolved pick by where the step came from (a --name or a script's file:line).
+// Hex digits with a letter and no prefix (no decimal number, and no $ or 0x hex): refused, naming both prefixes (bare
+// digits are decimal: js/address.js). On the command line it is also what a shell leaves of $hex unquoted: "$4D24" is
+// the variable $4 (one digit) and then D24, so the message there says to quote the $ and to check the whole value is
+// there. In a script nothing shell-parses the line. -> the message for one or the other; parseArg and resolved pick
+// by where the step came from (a --name or a script's file:line).
 const bareHex = (t) => /^[0-9a-f]+$/i.test(t) && /[a-f]/i.test(t);
 function bareHexMessage(t, what, script) {
-  if (script) return `"${t}" is bare hex: write $${t} or 0x${t}.`;
-  return `"${t}" looks like ${what === 'address' ? 'an address' : `a ${what}`} whose $ the shell removed (with its first digit): quote it ('$' plus the full ${what}) or write 0x plus the full ${what}.`;
+  const T = t.toUpperCase(), said = `"${t}" is hex with no prefix: write $${T} or 0x${T} (bare digits are decimal).`;
+  return script ? said : `${said} In a shell, quote the $ ('$${T}'): unquoted, the shell takes it and the digit after it, so check the ${what} is whole.`;
 }
-// the error number() throws for bare hex: the command line's message, and what makeStep needs to give a script's
+// the error number() throws for bare hex: the command line's message, and what parseArg needs to give a script's
 function bareHexError(t, what) { return Object.assign(usage(bareHexMessage(t, what, false)), { bareHex: { text: t, what } }); }
 // An address or byte: 0xhex, $hex or decimal (a number is taken as it is).
 function number(text, what, max) {
@@ -98,7 +99,20 @@ function number(text, what, max) {
   if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} (0xhex, '$hex' or decimal)`);
   return v;
 }
-const address = (t) => number(t, 'address', 0xFFFF);
+// an address: js/address.js's reader, the MCP server's too ($hex, 0xhex, decimal digits, a label; hex with no prefix
+// refused). The labels come from --asm and --symbols as the run goes, so a step whose address may be a label (a name, or
+// hex digits with no prefix, which a label of that name would win over) is read again when it runs (Runner.run), with
+// the labels it has then: until then LABELS is null and such an address is LATER
+let LABELS = null;
+const LATER = Symbol('read when the step runs');
+function address(t) {
+  try { return Emu.readAddress(typeof t === 'string' ? t.trim() : t, { labels: LABELS }); } catch (e) {
+    if (!(e instanceof Emu.AddressError)) throw e;
+    if (LABELS === null && (e.label || e.bareHex)) throw LATER;
+    if (e.bareHex) throw bareHexError(e.bareHex, 'address');
+    throw usage(`address: ${e.message.replace(/: an assembly or a symbol map gives them\)$/, '; --asm and --symbols give them)')}`);
+  }
+}
 const byte = (t) => number(t, 'value', 0xFF);
 function positive(text, what, { integer = false } = {}) {
   const v = Number(text);
@@ -441,7 +455,14 @@ function makeStep(name, text, where) {
   if (!def) throw usage(`${where}: unknown step "${name}" (--help lists them)`, 'unknown-step');
   if (def.arg && !def.optionalArg && (text == null || text === '')) throw usage(`${where}: ${real} needs ${def.arg}`);
   if (!def.arg && text != null && text !== '') throw usage(`${where}: ${real} takes nothing, got "${text}"`);
-  try { return { name: real, value: def.arg ? def.parse(text == null ? '' : text) : null, where }; } catch (e) {
+  try { return { name: real, value: def.arg ? parseArg(def, text == null ? '' : text, where) : null, where }; } catch (e) {
+    if (e === LATER) return { name: real, value: null, later: text, where };   // an address that may be a label
+    throw e;
+  }
+}
+// a step's argument -> its value; an error says where the step came from
+function parseArg(def, text, where) {
+  try { return def.parse(text); } catch (e) {
     if (e instanceof CliError) {
       if (e.bareHex && !where.startsWith('--')) e.message = bareHexMessage(e.bareHex.text, e.bareHex.what, true);   // a script: no shell
       e.message = `${where}: ${e.message}`;
@@ -726,7 +747,8 @@ class Runner {
 
   // run one step -> its result (also recorded in this.results), or null for a setup step
   async run(step) {
-    const v = step.value, def = STEPS[step.name];
+    const def = STEPS[step.name];
+    let v = step.value;
     if (def.setup) {
       if (this.s) throw usage(`${step.where}: ${step.name} sets up the machine, so it must come before every other step`, 'setup-order');
       if (step.name === 'machine') this.setup.machine = v;
@@ -740,6 +762,12 @@ class Runner {
     if (step.name === 'tolerance') { this.tolerance = v; return this.record(step, { pixels: v }); }
     if (step.name === 'diff') { this.diffFile = v; return this.record(step, { file: v }); }
     this.start();
+    // an address that may be a label, read now with the labels --asm and --symbols have given so far
+    if (step.later !== undefined) {
+      LABELS = this.s.labels || new Map();
+      try { step = Object.assign({}, step, { value: parseArg(def, step.later, step.where) }); } finally { LABELS = null; }
+      v = step.value;
+    }
     // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on
     if (RUNNING.has(step.name) && this.s.paused) this.s.resume();
     const d0 = this.s.debugger, before = d0 && d0.stopped ? d0.stopReason : null;
@@ -865,17 +893,17 @@ class Runner {
   }
   async frames(step, n) { return this.record(step, { frames: await this.runFrames(n) }); }
   async seconds(step, sec) { return this.record(step, { seconds: sec, frames: await this.runFrames(this.framesFor(sec)) }); }
-  // a condition as it runs now: a pc condition with its address (a label from --asm or --symbols; an unknown one is a
-  // usage error) and its test (js/conditions.js; a tape condition with no tape in the deck is refused)
+  // a condition as it runs now: a pc or mem condition with its address (js/address.js; a label from --asm or --symbols;
+  // an unknown one is a usage error) and its test (js/conditions.js; a tape condition with no tape in the deck is refused)
   resolved(c, s, what, where) {
     try {
-      const r = Emu.resolvePc(c, s.labels, address);
+      const r = Emu.resolveCondition(c, s.labels);
       return Object.assign({}, r, { holds: Emu.conditionTest(s, r) });
     } catch (e) {
       if (!(e instanceof Emu.ConditionError)) throw e;
       // pc:D24 is a label to the parser, but no label and hex digits: most likely $4D24 with its $ taken by the shell
-      if (e.addressError && e.addressError.bareHex) throw usage(`${what}: ${bareHexMessage(c.ref, 'address', !where.startsWith('--'))}`);
-      if (c.kind === 'pc') throw usage(`${what}: ${e.message.replace(/: an assembly or a symbol map gives them\)$/, '; --asm and --symbols give them)')}`);
+      if (e.addressError && e.addressError.bareHex) throw usage(`${what}: ${bareHexMessage(e.addressError.bareHex, 'address', !where.startsWith('--'))}`);
+      if (e.addressError) throw usage(`${what}: ${e.message.replace(/: an assembly or a symbol map gives them\)$/, '; --asm and --symbols give them)')}`);
       throw media(`${what}: ${e.message}`, 'rejected');
     }
   }

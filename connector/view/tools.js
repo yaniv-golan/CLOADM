@@ -47,7 +47,8 @@ export const NO_DEBUG = 'Claude\'s side panel has no set_registers, watchpoints,
 //  * the root and nested `additionalProperties: false`, and empty `required` lists, are left out (the toolbox's call()
 //    refuses an argument a tool does not take, by name);
 //  * an address, {anyOf: [{integer, minimum, maximum}, {string, pattern}]}, is {type: [integer, string]} whose
-//    description states the range and the hex form: "...: 0-65535 or hex ("$3000")";
+//    description states the range, the hex form and labels: "...: 0-65535, "$3000" or a label" (decimal digits are
+//    read as decimal, and hex needs its prefix, as everywhere: js/address.js);
 //  * switch_machine's model, options and roms say "as boot" and carry no model list (boot has it);
 //  * SHORTER: the descriptions below, each a substitution into the toolbox's own wording (so its numbers are the
 //    constants'), and a rule that no longer finds its text is an error, not a silent no-op.
@@ -57,7 +58,7 @@ const WORDS = [
   ['run_frames.until.text', 'text that must appear on the screen, as it is: a plain substring of the rows as screen_text reads them (joined by "\\n", each row\'s trailing spaces trimmed), e.g. "OK" or "PRESS ANY KEY"', 'text that must appear on the screen: a substring of screen_text\'s rows (joined by "\\n", trailing spaces trimmed), e.g. "OK"'],
   ['run_frames.until.ignore_case', 'match whatever the case (screens are mostly upper case)', 'ignore the case'],
   ['run_frames.until.address', 'a memory address to watch', 'an address to watch'],
-  ['run_frames.until.pc', 'stop when the program counter reaches this address (0-65535, or "$3000" / "0x3000"), or a label from assemble_and_load\'s source', 'the PC reaches it: 0-65535, "$3000", or an assemble_and_load label'],
+  ['run_frames.until.pc', 'stop when the program counter reaches this address', 'the PC reaches it'],
   ['hold.frames', 'frames to hold them', 'frames'],
   ['run_frames.until.value', 'the byte value address must hold', 'the byte address must hold'],
   ['run_frames.until.screen', 'the screen: "changed" stops when it differs from the start of the call (text modes: a character or a semigraphics block shape,', '"changed": stops when the screen differs from the start of the call (text modes: a character or block shape,'],
@@ -75,7 +76,7 @@ const WORDS = [
   ['assemble_and_load.source', 'Assembler source text', 'Assembler source'],
   ['assemble_and_load.source', 'A comment starts with ; (a line with * or ;); after an instruction that takes no operand,', 'A comment starts with ; (or * at line start); after an instruction with no operand,'],
   ['assemble_and_load.org', 'if the source has its own ORG', 'if the source has ORG'],
-  ['run.target', 'decimal integer ', 'decimal '],
+  ['run.target', ' as a number or decimal digits, "$3000" hex, or a label', ', "$3000" or a label'],
   ['load_basic.program', 'The program listing: numbered', 'Numbered'],
   ['poke.address', 'Decimal integer ', 'Decimal '],
 ];
@@ -94,7 +95,7 @@ function compactNode(node, path, root) {
   if (Object.hasOwn(SAME_AS, path)) { used.add(`${path}#same`); return { type: node.type, description: `as ${SAME_AS[path].replace('.', '\'s ')}` }; }
   if (isAddress(node)) {
     const { minimum, maximum } = node.anyOf[0];
-    node = { type: ['integer', 'string'], description: String(node.description).replace(/: a decimal integer .*$/, `: ${minimum}-${maximum} or hex ("$3000")`) };
+    node = { type: ['integer', 'string'], description: String(node.description).replace(/: 0-65535, as a number .*$/, `: ${minimum}-${maximum}, "$3000" or a label`) };
   }
   const out = {};
   for (const [k, v] of Object.entries(node)) {

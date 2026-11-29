@@ -30,6 +30,7 @@ export { AudioOutput } from './host/audio.js';
 export { CocoMax } from './machines/cocomax.js';
 export * from './machines/keyqueue.js';
 export * from './config.js';
+export * from './address.js';
 export * from './conditions.js';
 export * from './condition-text.js';
 export * from './program-pages.js';

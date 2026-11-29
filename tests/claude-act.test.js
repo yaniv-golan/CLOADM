@@ -13,7 +13,7 @@
 //  * the write is read back and the bytes that did not take are named: ROM (also when the byte written is the
 //    byte the ROM already holds), the vector page, a cartridge window, I/O, MC-10 on-chip RAM (takes) and the
 //    $BFFF latch (does not);
-//  * run takes a number, "$3000", "0x3000", "3000" or "RUN"; it validates before taking a restore point; "RUN"
+//  * run takes a number, "$3000", "0x3000", decimal digits ("12288") or "RUN" (hex with no prefix, "C000", is refused); it validates before taking a restore point; "RUN"
 //    with no BASIC ROM is refused; with a ROM, "RUN" delivers R, U, N, ENTER to firmware scanning the keyboard
 //    matrix (firmware written here, in the BASIC socket);
 //  * INCLUDE resolves only through the injected reader (none: an assembler error, nothing fetched); the page's
@@ -373,7 +373,7 @@ process.exitCode = 1;
     s.consent.setAllowed(true);
     const chat = ask(s);
     const m = s.shownMachine;
-    for (const [input, want] of [[0x3000, 0x3000], ['$3000', 0x3000], ['0x3000', 0x3000], ['3000', 0x3000], [0x4000, 0x4000]]) {
+    for (const [input, want] of [[0x3000, 0x3000], ['$3000', 0x3000], ['0x3000', 0x3000], ['12288', 0x3000], ['3000', 3000], [0x4000, 0x4000]]) {
       m.cpu.jump(0x2000);
       const r = await call(chat, 'run', { target: input });
       check(`run accepts ${JSON.stringify(input)}`, r.ok && m.cpu.pc === want, r.ok ? `PC $${m.cpu.pc.toString(16)}` : r.err.message);
@@ -382,7 +382,7 @@ process.exitCode = 1;
     for (let i = 0; i < 12; i++) { turn(chat); await call(chat, 'run', { target: 0x3000 }); }
     check('the restore point stack is capped at 10', chat.undo.length === 10);
     const oldest = chat.undo[0];
-    for (const bad of [0x1FFFF, -1, 'banana', '$zz', 1.5, {}]) {
+    for (const bad of [0x1FFFF, -1, 'banana', '$zz', 'C000', 1.5, {}]) {
       turn(chat);
       const r = await call(chat, 'run', { target: bad });
       check(`run refuses ${JSON.stringify(bad)} and takes no restore point`, !r.ok && r.err.code === C.BAD_TARGET && chat.undo.length === 10 && chat.undo[0] === oldest, r.ok ? '' : r.err.message);
@@ -700,7 +700,7 @@ STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
     const c3 = s3.startAsk({ backend: new Emu.ClaudeBackend({ fetch, apiKey: KEY }) });
     await c3.sendLine('go');
     const res1 = sent[1].messages.slice(-1)[0].content[0];
-    check('a coded failure reaches the model as {error:{code,remedy,detail}} with is_error', res1.is_error === true && JSON.parse(res1.content).error.code === C.BAD_TARGET && JSON.parse(res1.content).error.remedy === Emu.TOOL_ERRORS[C.BAD_TARGET] && JSON.parse(res1.content).error.detail === 'banana', res1.content);
+    check('a coded failure reaches the model as {error:{code,remedy,detail}} with is_error', res1.is_error === true && JSON.parse(res1.content).error.code === C.BAD_TARGET && JSON.parse(res1.content).error.remedy === Emu.TOOL_ERRORS[C.BAD_TARGET] && /^no label banana \(/.test(JSON.parse(res1.content).error.detail), res1.content);
     await c3.sendLine('again');
     const res2 = sent[3].messages.slice(-1)[0].content[0];
     check('a result reaches the model as JSON, not [object Object]', !res2.is_error && JSON.parse(res2.content).bytes === 1 && JSON.parse(res2.content).start === 0x3200, res2.content);

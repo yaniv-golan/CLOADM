@@ -361,15 +361,15 @@ HELD    FCB     0
 }
 {
   // An address a shell stripped: "$4D24" unquoted is the variable $4 then D24. Every address option says so, exactly; bare
-  // hex digits with a letter get the same; anything else keeps the plain message.
-  const SAID = (t) => `"${t}" looks like an address whose $ the shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`;
-  // in a script nothing shell-parses the line: there it is plain bare hex, with the forms to use
+  // hex digits with a letter get the same; a name is a label ("no label" when none is loaded); decimal digits are decimal.
+  const SAID = (t) => `"${t}" is hex with no prefix: write $${t} or 0x${t} (bare digits are decimal). In a shell, quote the $ ('$${t}'): unquoted, the shell takes it and the digit after it, so check the address is whole.`;
+  // in a script nothing shell-parses the line: there it is plain hex with no prefix, with the forms to use
   fs.writeFileSync(tmp('bare.cloadm'), `asm ${tmp('fw.asm')}\npeek D24\n`);
   fs.writeFileSync(tmp('barepc.cloadm'), `asm ${tmp('fw.asm')}\nwait-for pc:D24\n`);
   const sc = cli(['--script', tmp('bare.cloadm'), '--json']), scp = cli(['--script', tmp('barepc.cloadm'), '--json']);
-  check('in a script, bare hex says so, with no shell in it: "D24" is bare hex: write $D24 or 0xD24. (peek and wait-for pc:)',
-    sc.code === 2 && sc.json.error.message === `${tmp('bare.cloadm')}:2: "D24" is bare hex: write $D24 or 0xD24.`
-    && scp.code === 2 && scp.json.error.message === `${tmp('barepc.cloadm')}:2: wait-for pc:D24: "D24" is bare hex: write $D24 or 0xD24.`, JSON.stringify([sc.json.error, scp.json.error]));
+  check('in a script, bare hex says so, with no shell in it: "D24" is hex with no prefix: write $D24 or 0xD24 (bare digits are decimal). (peek and wait-for pc:)',
+    sc.code === 2 && sc.json.error.message === `${tmp('bare.cloadm')}:2: "D24" is hex with no prefix: write $D24 or 0xD24 (bare digits are decimal).`
+    && scp.code === 2 && scp.json.error.message === `${tmp('barepc.cloadm')}:2: wait-for pc:D24: "D24" is hex with no prefix: write $D24 or 0xD24 (bare digits are decimal).`, JSON.stringify([sc.json.error, scp.json.error]));
   const refusals = [['--watch', 'write:D24'], ['--peek', 'D24'], ['--poke', 'D24=1'], ['--wait-for', 'mem:D24=1'], ['--stop-on', 's-below:D24'],
     ['--stop-on', 'pc-outside:3000-D24'], ['--expect-mem', 'D24=1'], ['--disasm', 'D24:2']].map((a) => cli(['--asm', tmp('fw.asm'), ...a, '--json']));
   check('a stripped address (D24) in watch, peek, poke, wait-for mem:, stop-on, expect-mem and disasm: exit 2, the shell message exactly',
@@ -380,7 +380,7 @@ HELD    FCB     0
   check('...while a label that is not hex keeps "no label"', lbl.code === 2 && /no label NOPE/.test(lbl.json.error.message), lbl.json.error && lbl.json.error.message);
   const bare = cli(['--asm', tmp('fw.asm'), '--peek', '4D19', '--json']), other = cli(['--asm', tmp('fw.asm'), '--peek', 'zz', '--json']), dec = cli(['--asm', tmp('fw.asm'), '--peek', '1234', '--json']);
   check('bare hex 4D19 stays refused (with the same advice); other bad input keeps the plain message; decimal still reads as decimal',
-    bare.code === 2 && bare.json.error.message.endsWith(SAID('4D19')) && other.code === 2 && other.json.error.message.endsWith('address "zz" is not a number from 0 to 65535 (0xhex, \'$hex\' or decimal)')
+    bare.code === 2 && bare.json.error.message.endsWith(SAID('4D19')) && other.code === 2 && /address: no label zz \(10 are loaded; --asm and --symbols give them\)$/.test(other.json.error.message)
     && dec.code === 0 && stepsOf(dec.json, 'peek')[0].address === 1234, JSON.stringify([bare.json.error, other.json.error]));
   // the real thing: a shell given $4D24 unquoted, and the two forms the message offers
   const sh = spawnSync('sh', ['-c', `"${process.execPath}" "${CLI}" --asm "${tmp('fw.asm')}" --peek $4D24 --json`], { cwd: ROOT, encoding: 'utf8' });

@@ -31,7 +31,8 @@
  */
 import { Session, GAMES, romOwners } from '../session.js';
 import { SessionError } from '../errors.js';
-import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolvePc } from '../conditions.js';
+import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolveCondition } from '../conditions.js';
+import { AddressError, readAddress } from '../address.js';
 import { profiles } from '../machines/profiles.js';
 import { ChatSession, actingTools } from '../claude/chat.js';
 import { readOnlyTools, runReadOnlyTool, ADDRESS_MIN, ADDRESS_MAX } from '../claude/readtools.js';
@@ -115,7 +116,7 @@ const MACHINE_ID = { type: 'string', description: 'the machine\'s handle, as boo
 const objectSchema = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const withMachine = (schema) => objectSchema(Object.assign({ machine_id: MACHINE_ID }, schema.properties || {}), ['machine_id', ...(schema.required || [])]);
 const PATH = (what) => ({ type: 'string', minLength: 1, description: `path of the ${what}, relative to the server's media root` });
-const ADDR = (what) => ({ anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', pattern: '^(\\$|0x)?[0-9A-Fa-f]{1,4}$' }], description: `${what}: a decimal integer 0-65535, or hex text "$3000" / "0x3000"` });
+const ADDR = (what) => ({ anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', minLength: 1 }], description: `${what}: 0-65535, as a number or decimal digits, "$3000" / "0x3000" hex (hex needs the prefix), or a label` });
 const UNTIL = {
   type: 'object', additionalProperties: false,
   description: 'stop as soon as this holds (checked after every frame; pc stops at the instruction). Give one of: text (with ignore_case if you like), address with value, pc, tape, or screen.',
@@ -124,7 +125,7 @@ const UNTIL = {
     ignore_case: { type: 'boolean', description: 'with text: match whatever the case (screens are mostly upper case)' },
     address: ADDR('a memory address to watch (with value)'),
     value: { type: 'integer', minimum: 0, maximum: 255, description: 'the byte value address must hold' },
-    pc: { anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', minLength: 1 }], description: 'stop when the program counter reaches this address (0-65535, or "$3000" / "0x3000"), or a label from assemble_and_load\'s source' },
+    pc: ADDR('stop when the program counter reaches this address'),
     screen: { type: 'string', enum: ['changed'], description: 'the screen: "changed" stops when it differs from the start of the call (text modes: a character or a semigraphics block shape, not a block\'s colour alone, as BASIC\'s blinking cursor; graphics modes: any pixel)' },
     tape: { type: 'string', enum: ['stopped', 'end'], description: 'the tape in the deck: "stopped" (the motor is off; at once if it already is) or "end" (its last byte has played)' },
   },
@@ -136,11 +137,10 @@ const pageOnly = [/ Needs "Let Claude use the emulator"[\s\S]*?(?= Any other fai
 const forMcp = (d) => pageOnly.reduce((s, re) => s.replace(re, ''), d);
 
 // ---------------- numbers from either form ----------------
-function addressOf(v, name) {
-  if (typeof v === 'number' && Number.isInteger(v) && v >= ADDRESS_MIN && v <= ADDRESS_MAX) return v;
-  const m = typeof v === 'string' ? /^(?:\$|0x)?([0-9a-f]{1,4})$/i.exec(v.trim()) : null;
-  if (m) return parseInt(m[1], 16);
-  throw fail('bad-argument', `${name}: ${JSON.stringify(v)} is not an address (0-65535, or "$hex")`);
+// an address (js/address.js, the command line's reader too): a number, "$hex", "0xhex", decimal digits, or a label of
+// the machine's (labels: its Session's)
+function addressOf(v, name, labels = null) {
+  try { return readAddress(v, { labels }); } catch (e) { if (e instanceof AddressError) throw fail('bad-argument', `${name}: ${e.message}`); throw e; }
 }
 const intIn = (v, min, max, name) => {
   if (!Number.isInteger(v) || v < min || v > max) throw fail('bad-argument', `${name}: ${JSON.stringify(v)} is not a whole number from ${min} to ${max}`);
@@ -248,7 +248,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     if (u == null) return null;
     const s = m.session;
     try {
-      const c = resolvePc(conditionFromObject(u, { address: addressOf }), s.labels, (t) => addressOf(t, 'until.pc'));
+      const c = resolveCondition(conditionFromObject(u), s.labels);
       if (c.kind === 'mem' || c.kind === 'pc') userDataGuard(m);
       return Object.assign(c, { holds: conditionTest(s, c, { picture: () => (midFrame(m) ? m.whole.frame : s.shownMachine.render()) }) });
     } catch (e) {
@@ -536,7 +536,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     }, ['address', 'words'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args, { signal }) => {
-      const m = get(args), address = addressOf(args.address, 'address');
+      const m = get(args), address = addressOf(args.address, 'address', m.session.labels);
       if (!Array.isArray(args.words) || !args.words.length || args.words.length > 128) throw fail('bad-argument', 'words is a list of 1 to 128 values, 0-65535');
       const words = args.words.map((w, i) => intIn(w, 0, 0xFFFF, `words[${i}]`)), bytes = words.flatMap((w) => [w >> 8, w & 0xFF]);
       return Object.assign(await T.poke.handler({ machine_id: m.id, address, bytes }, { signal }), { words, bytes });
@@ -558,7 +558,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       userDataGuard(m);
       let pat;
       try { pat = bytePattern(args.pattern); } catch (e) { throw fail('bad-argument', `pattern: ${e.message}`); }
-      const from = args.from == null ? 0 : addressOf(args.from, 'from'), to = args.to == null ? ADDRESS_MAX : addressOf(args.to, 'to');
+      const L = m.session.labels, from = args.from == null ? 0 : addressOf(args.from, 'from', L), to = args.to == null ? ADDRESS_MAX : addressOf(args.to, 'to', L);
       if (to < from) throw fail('bad-argument', `to (${to}) is below from (${from})`);
       const { matches, truncated } = findBytes((a) => m.session.readByte(a), pat, { from, to });
       return { pattern: patternText(pat), from, to, matches: matches.map((a) => hexAddr(a)), truncated };
@@ -693,11 +693,11 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     type: 'object', additionalProperties: false, required: ['start'], description: what,
     properties: { start: ADDR('the first address'), end: ADDR('the last address, included (default: start)') },
   });
-  const rangeOf = (r, name) => {
+  const rangeOf = (r, name, labels = null) => {
     if (!r || typeof r !== 'object' || Array.isArray(r)) throw fail('bad-argument', `${name} must be { start, end }`);
     const extra = Object.keys(r).filter((k) => k !== 'start' && k !== 'end');
     if (extra.length) throw fail('bad-argument', `${name} has no ${extra.map((k) => `"${k}"`).join(', ')} (it takes start and end)`);
-    const start = addressOf(r.start, `${name}.start`), end = r.end == null ? start : addressOf(r.end, `${name}.end`);
+    const start = addressOf(r.start, `${name}.start`, labels), end = r.end == null ? start : addressOf(r.end, `${name}.end`, labels);
     if (end < start) throw fail('bad-argument', `${name}: end ${hexAddr(end)} is before start ${hexAddr(start)}`);
     return { start, end };
   };
@@ -725,7 +725,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         if (!w || typeof w !== 'object' || Array.isArray(w)) throw fail('bad-argument', `watchpoints[${i}] must be { start, end, access }`);
         if (!['read', 'write', 'rw'].includes(w.access)) throw fail('bad-argument', `watchpoints[${i}].access is "read", "write" or "rw", not ${JSON.stringify(w.access)}`);
         const { access, ...r } = w;
-        return Object.assign(rangeOf(r, `watchpoints[${i}]`), { access });
+        return Object.assign(rangeOf(r, `watchpoints[${i}]`, m.session.labels), { access });
       });
       const d = m.session.debug;
       for (const w of m.watches || []) d.removeWatchpoint(w);
@@ -748,8 +748,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const m = get(args);
       userDataGuard(m);
       const c = {};
-      if ('pc_outside' in args) c.pcOutside = args.pc_outside == null ? null : rangeOf(args.pc_outside, 'pc_outside');
-      if ('s_below' in args) c.sBelow = args.s_below == null ? null : addressOf(args.s_below, 's_below');
+      if ('pc_outside' in args) c.pcOutside = args.pc_outside == null ? null : rangeOf(args.pc_outside, 'pc_outside', m.session.labels);
+      if ('s_below' in args) c.sBelow = args.s_below == null ? null : addressOf(args.s_below, 's_below', m.session.labels);
       if ('illegal_opcode' in args && typeof args.illegal_opcode !== 'boolean') throw fail('bad-argument', 'illegal_opcode is true or false');
       const ring = 'trace' in args ? intIn(args.trace, 0, TRACE_MAX, 'trace') : null;
       if ('illegal_opcode' in args) c.illegalOpcode = args.illegal_opcode;

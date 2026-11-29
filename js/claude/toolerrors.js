@@ -74,7 +74,7 @@ export const TOOL_ERRORS = Object.freeze({
   'assembly-failed': 'fix the errors named in detail (line numbers are those of your source) and call again; nothing was written',
   'org-conflict': 'drop the org argument, or remove the ORG line from the source',
   'no-basic': 'this needs the BASIC ROMs, which this machine does not have: for run, pass an address to jump to instead; for a program, write it in assembler with assemble_and_load',
-  'bad-target': 'pass an address 0-65535 (a decimal integer, or hex text like "$3000") or "RUN"',
+  'bad-target': 'pass an address 0-65535 (a number or decimal digits, hex text with its prefix like "$3000", or a label) or "RUN"',
   'not-consumed': 'the machine did not read the keyboard while the keys were held (detail says how far it got; the rest was not typed or pressed): read the screen with screen_text and machine_info to see what is running; if a program is running that reads the keyboard, press_break may stop it; a program that never reads it ignores keys, so say so. Then type only what is missing, or offer load_basic for a long program',
   'bad-line-number': 'start every line with a line number from 0 to 63999 (detail names the line); nothing was loaded',
   'line-too-long': 'split the line named in detail: it is longer than this BASIC accepts (the limit is in detail); nothing was loaded',
