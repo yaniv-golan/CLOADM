@@ -28955,7 +28955,7 @@ async function fileLinkChecks(browser, base, check) {
           await new Promise((r2) => setTimeout(r2, 0));
         }
         const f = s.arrivedFromLink && s.arrivedFromLink.file;
-        return { opens: opens.map((o) => o.name), atMountB: window.__atMountB ? window.__atMountB() : null, errors, machine: s.shownMachine.id, inDrive: s.drives.status().drives.some((d) => /fill\.vdk/i.test(d.name || '')), shown: !document.getElementById('arrival').hidden,
+        return { opens: opens.map((o) => o.name), atMountB: window.__atMountB ? window.__atMountB() : null, errors, machine: s.shownMachine.id, inDrive: s.drives.status().drives.some((d) => /fill\.vdk/i.test(d.name || '')), controller: !!s.drives.controller, cart: !!s.shownMachine.cartPort, shown: !document.getElementById('arrival').hidden,
           text: document.getElementById('arrivalText').textContent, file: f && f.name, state: f && f.state };
       } finally { shares.open = open; }
     }, { hashB, during });
@@ -28976,8 +28976,8 @@ async function fileLinkChecks(browser, base, check) {
           && r.text === 'Someone sent you other.vdk (a disk). It\'s in drive 1: type DIR.' && !r.consoleErrors.length, JSON.stringify(r));
       } else {
         const [, call, to] = during.split(':');
-        check(`${L}: a switch to the ${to} while a link's disk opens (during the store's ${call === 'write' ? 'write of the disk' : 'read for the mount'}) ends that arrival cleanly: no error, no card, the disk in no drive of the new machine`,
-          !r.pending && !r.why && r.errors.length === 0 && r.machine === to && !r.shown && r.file === null && !r.inDrive && !r.consoleErrors.length, JSON.stringify(r));
+        check(`${L}: a switch to the ${to} while a link's disk opens (during the store's ${call === 'write' ? 'write of the disk' : 'read for the mount'}) ends that arrival cleanly: no error, no card, the disk in no drive of the new machine and no disk cartridge plugged into it`,
+          !r.pending && !r.why && r.errors.length === 0 && r.machine === to && !r.shown && r.file === null && !r.inDrive && !r.controller && !r.cart && !r.consoleErrors.length, JSON.stringify(r));
       }
       await closeCtx(xctx);
     }
