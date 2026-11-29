@@ -277,6 +277,11 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   let fileOpening = false;   // (the open switches machines and ROMs, which emit 'roms' and 'machine': not a second arrival)
   let fileWaiting = null;    // { card, dos }: a program file waiting for its model's ROMs or its disk ROM (Add ROMs… power cycles, which ends the arrival)
   let fileRomsMeanwhile = false;   // ROMs added while a file was opening (after the open's own switch of machine and ROMs)
+  // Each open of a file (a link, Start from the beginning, a reopen with ROMs) takes the next number; only the latest
+  // may decide the card. A link opened while an earlier one is still opening (its disk's import takes seconds) takes
+  // it over: the earlier open, when it settles, shows nothing, clears nothing and opens nothing again, and ROMs added
+  // meanwhile count for the latest one.
+  let fileGen = 0;
   // the ROMs the waiting file lacks are stored now (both missing: either one added opens it again, and the card then
   // names what is still missing)
   function fileReady() {
@@ -286,6 +291,7 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   }
   // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
   async function doFile(card, link) {
+    const gen = ++fileGen;
     fileCard = card; fileOpening = true; fileWaiting = null;
     let info;
     try {
@@ -293,8 +299,10 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
       fileRomsMeanwhile = false;   // (from here: the open's own switch, before its first await, emits 'roms' too)
       info = await opening;
     }
-    catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return; }
-    finally { fileOpening = false; }
+    catch (e) { if (gen === fileGen) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } return; }
+    finally { if (gen === fileGen) fileOpening = false; }
+    if (gen !== fileGen) return;        // a later open has the card now
+    if (info.state === 'left') return;  // the person switched machine while it opened: that arrival is over
     if (/^needs-/.test(info.state)) fileWaiting = { card, state: info.state };
     // ROMs added while it was opening (a disk's import into the library takes seconds): the open may have decided what
     // is missing before they came - a disk ROM added after the mount put the bare controller in - and the listener

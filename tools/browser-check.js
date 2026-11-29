@@ -28898,6 +28898,91 @@ async function fileLinkChecks(browser, base, check) {
     await closeCtx(rctx);
   }
 
+  // ---------------- two file links opening at once, and a machine switch while one opens ----------------
+  // A link's file opens over seconds (a disk's import into the library). Only the open of the link that came LAST may
+  // decide the card: an earlier open that settles meanwhile must neither show its card nor open again on ROMs added
+  // while the later one opens. And a machine switch while a link's file opens ends that arrival (a switch leaves a
+  // link's arrival: Session.leaveSharedMoment), cleanly: no error, no card.
+  {
+    const diskOf = async (name) => {
+      const bin = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
+      const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: bin }]), 40, 1);
+      return `#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name, type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    };
+    const hashA = await diskOf('fill.vdk'), hashB = await diskOf('other.vdk');
+    // in the page: the (stand-in) BASIC ROMs added, which opens the waiting link A again; then `during` runs at the
+    // first await of that reopen; every open of a file is collected and each awaited (bounded: pending fails)
+    const race = async (p, during) => p.evaluate(async ({ hashB, during }) => {
+      const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+      const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+      const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+      const img = new Uint8Array(hi - lo).fill(0x12);
+      for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+      const shares = s.fileShares, open = shares.open, opens = [];
+      shares.open = function (card, ...a) { const p = open.call(this, card, ...a); opens.push({ name: card.name, p }); return p; };
+      const PENDING = {}, bounded = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(PENDING), 120000))]);
+      const errors = [];
+      try {
+        s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+        if (opens.length !== 1) return { opens: opens.map((o) => o.name), why: 'adding the BASIC ROMs did not open A again' };
+        if (during !== 'link') {
+          // the switch lands while the reopen awaits the store: its write of the disk, or the mount's read of it (as a
+          // click would: the open resumes after that await, on the machine switched to)
+          const [, call, to] = during.split(':'), media = s.media, orig = media[call];
+          media[call] = function (...a) { media[call] = orig; const r = orig.apply(this, a); s.switchMachine(to, undefined, { menu: false }); return r; };
+        } else {
+          // link B opens while A's reopen is importing (B's switch to a fresh machine ends A's open: it settles first,
+          // its import waiting for nothing more); then the DragonDOS ROM is added at B's own mount, after A has
+          // settled and while B is still opening, so it is B's, and B's card must come out of it
+          window.emu.arrival.openFile(await shares.read(hashB), { kind: 'long' });
+          if (opens.length !== 2) return { opens: opens.map((o) => o.name), why: 'link B did not open at once' };
+          const settledA = await bounded(opens[0].p.then(() => 'ok', (e) => `error ${e && e.message}`));
+          if (settledA === PENDING) return { pending: true };
+          let bPending = true; opens[1].p.then(() => { bPending = false; }, () => { bPending = false; });
+          if (!bPending) return { opens: opens.map((o) => o.name), why: 'B settled before A (no window)' };
+          let atMountB = false;
+          const off = s.on((ev) => {
+            if (ev !== 'disks' || atMountB) return;
+            atMountB = true; off();
+            s.addRoms([{ name: 'ddos10.rom', bytes: new Uint8Array(0x2000).fill(0x39) }]);
+          });
+          window.__atMountB = () => atMountB;
+        }
+        for (let i = 0; i < opens.length; i++) {
+          const r = await bounded(opens[i].p.then(() => 'ok', (e) => `error ${e && e.message}`));
+          if (r === PENDING) return { pending: true, opens: opens.map((o) => o.name) };
+          if (r !== 'ok') errors.push(`${opens[i].name}: ${r}`);
+          await new Promise((r2) => setTimeout(r2, 0));
+        }
+        const f = s.arrivedFromLink && s.arrivedFromLink.file;
+        return { opens: opens.map((o) => o.name), atMountB: window.__atMountB ? window.__atMountB() : null, errors, machine: s.shownMachine.id, inDrive: s.drives.status().drives.some((d) => /fill\.vdk/i.test(d.name || '')), controller: !!s.drives.controller, cart: !!s.shownMachine.cartPort, shown: !document.getElementById('arrival').hidden,
+          text: document.getElementById('arrivalText').textContent, file: f && f.name, state: f && f.state };
+      } finally { shares.open = open; }
+    }, { hashB, during });
+    for (const during of ['link', 'switch:write:coco', 'switch:readRange:coco', 'switch:readRange:mc10']) {
+      const xctx = await browser.newContext(opts);
+      const xp = await newPage(xctx);
+      const consoleErrors = [];
+      xp.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+      await xp.goto(`${base}?machine=dragon64${hashA}`);
+      await linkIn(xp);
+      await waitFor(xp, () => !document.getElementById('arrival').hidden && /needs the Dragon 64 ROMs and the DragonDOS ROM/.test(document.getElementById('arrivalText').textContent));
+      const r = await race(xp, during);
+      r.consoleErrors = consoleErrors.slice();
+      if (shotDir) await xp.screenshot({ path: path.join(shotDir, `file-link-race-${during.replace(/:/g, '-')}.png`) });
+      if (during === 'link') {
+        check(`${L}: a second link opened while the first's reopen imports its disk: the card is the second link's, the first does not open again over it, and the disk ROM added at the second's mount (the first settled) is the second's`,
+          !r.pending && !r.why && r.atMountB && r.errors.length === 0 && r.opens[0] === 'fill.vdk' && r.opens[1] === 'other.vdk' && !r.opens.slice(2).includes('fill.vdk') && r.file === 'other.vdk' && r.state === 'waiting'
+          && r.text === 'Someone sent you other.vdk (a disk). It\'s in drive 1: type DIR.' && !r.consoleErrors.length, JSON.stringify(r));
+      } else {
+        const [, call, to] = during.split(':');
+        check(`${L}: a switch to the ${to} while a link's disk opens (during the store's ${call === 'write' ? 'write of the disk' : 'read for the mount'}) ends that arrival cleanly: no error, no card, the disk in no drive of the new machine and no disk cartridge plugged into it`,
+          !r.pending && !r.why && r.errors.length === 0 && r.machine === to && !r.shown && r.file === null && !r.inDrive && !r.controller && !r.cart && !r.consoleErrors.length, JSON.stringify(r));
+      }
+      await closeCtx(xctx);
+    }
+  }
+
   // ---------------- a cartridge (synthetic bytes) ----------------
   const cart = Buffer.alloc(0x2000, 0x12);
   Buffer.from([0x8E, 0x04, 0x00, 0x86, 0x43, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]).copy(cart);

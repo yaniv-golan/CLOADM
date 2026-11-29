@@ -194,6 +194,16 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
+  link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
+  put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and
+  showed the link's card there, or ended in an error ("…the MC-10 has no cartridge port"); now the switch ends that
+  link's arrival, as a switch always does: no card, no error, and nothing of the link's put into your machine (a
+  disk already stored stays in your library). And a second link opened while the first one was still opening could find the first
+  one opening again over it when ROMs were added; now only the latest link's open decides the card, and ROMs added
+  while it opens count for it. (`js/ui/arrival.js`, `js/file-share.js`, `js/drives.js`; the browser check's `fileLink`
+  group)
+
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can
   take a few seconds. A disk ROM added in that time (the DragonDOS or Disk BASIC ROM) was passed over: the card still
