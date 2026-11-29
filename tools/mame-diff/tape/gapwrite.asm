@@ -9,11 +9,11 @@
 * stopped (Color BASIC Unravelled II, CASON; the namefile's ASCII and gap flags). Blocks: the namefile (name "D",
 * type 1 data, ASCII $FF, gaps $FF), a full data block of 255 bytes, one of 237 and the end-of-file block.
 *
-* Each block is written as BASIC's block writer does: the checksum is summed over the block before any of it goes
-* out, with the cassette output held at its last level meanwhile (about 11 cycles a byte: some 3 ms for a full
-* block, longer than three 1200 Hz cycles), and only then $55, $3C, type, length, data, checksum and $55; the
-* leader before that pause is 127 $55 bytes, so every block has 128 $55 bytes in front of its $3C. A decoder that
-* takes that pause for the end of a recording loses the leader before it.
+* What each block looks like on the tape is what the maintainers measured in a recording of BASIC writing such a
+* file: the motor on, about half a second with nothing written (the wait), then a SHORT leader, a few $55 bytes
+* (4 to 12 measured; 8 here), then the block ($3C, type, length, data, checksum, $55). A reader that waits as long
+* after starting the motor finds that leader on a real tape, the two waits lining up; a .CAS file keeps the bytes
+* and not the silence, so a player must put a leader back in front of each block (js/media/cassette.js tapeGaps).
 * tests/tape-gapped.test.js builds the same stream independently (spec.js gappedStream) and requires the capture
 * to decode to it; gapread.asm reads it back as INPUT#-1 does. Bits as csave.asm writes them (one sine cycle of
 * 8 steps on the 6-bit DAC, PIA1 PA2-7). Ends in HALT.
@@ -23,6 +23,7 @@ NUM     EQU     $0102           ; the number being printed, 1..100
 PLACE   EQU     $0103           ; DIGIT's place value
 LEAD    EQU     $0104           ; a digit has been printed (no leading zeros)
 BUF     EQU     $0200           ; the 255-byte output buffer
+LEADN   EQU     8               ; $55 bytes in front of each block's $3C
         ORG     $8000
 RESET   ORCC    #$50
         LDS     #$7F00
@@ -106,43 +107,36 @@ PUTC    STA     ,Y+
         PULS    A,B,X
 PCRET   RTS
 
-* one block on its own: A = type, B = length, X = data. Motor on, the wait, 127 leader bytes, the checksum summed
-* (the output held), $55 $3C type length data checksum $55, motor off. Y preserved.
+* one block on its own: A = type, B = length, X = data. Motor on, the wait (the tape runs silent), a short leader of
+* LEADN $55 bytes, $3C type length data checksum $55, motor off. Y preserved.
 GBLOCK  PSHS    A,B,X,Y
         LDA     #$3C            ; motor on
         STA     $FF21
         LDX     #0              ; 65536 x 8 cycles for the motor to get up to speed
 WAIT    LEAX    -1,X
         BNE     WAIT
-        LDB     #127
+        LDB     #LEADN
 LDLP    LDA     #$55
         JSR     WRBYTE
         DECB
         BNE     LDLP
-        LDA     ,S              ; the checksum: type + length + data, before anything of the block goes out
-        ADDA    1,S
-        LDB     1,S
-        LDX     2,S
-        TSTB
-        BEQ     SUMD
-SUMLP   ADDA    ,X+
-        DECB
-        BNE     SUMLP
-SUMD    STA     SUM
-        LDA     #$55
-        JSR     WRBYTE
         LDA     #$3C
         JSR     WRBYTE
-        LDA     ,S
+        LDA     ,S              ; type
+        STA     SUM
         JSR     WRBYTE
-        LDA     1,S
+        LDA     1,S             ; length
         JSR     WRBYTE
+        ADDA    SUM
+        STA     SUM
         LDB     1,S
         LDX     2,S
         TSTB
         BEQ     BKEND
 BKLP    LDA     ,X+
         JSR     WRBYTE
+        ADDA    SUM
+        STA     SUM
         DECB
         BNE     BKLP
 BKEND   LDA     SUM

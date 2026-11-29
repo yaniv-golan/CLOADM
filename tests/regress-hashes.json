@@ -973,33 +973,33 @@
     "halted": true
   },
   "trace dragon64 gapwrite.asm": {
-    "hash": "6316b386",
-    "instructions": 2404354,
+    "hash": "590b2f14",
+    "instructions": 2403301,
     "halted": true
   },
   "trace dragon64 gapread.asm": {
-    "hash": "f6bdeb66",
-    "instructions": 2405296,
+    "hash": "be2d4d32",
+    "instructions": 2403356,
     "halted": true
   },
   "trace coco gapwrite.asm": {
-    "hash": "b11131a6",
-    "instructions": 2401162,
+    "hash": "d0132f9f",
+    "instructions": 2404631,
     "halted": true
   },
   "trace coco gapread.asm": {
-    "hash": "58343cc1",
-    "instructions": 2402182,
+    "hash": "c4084220",
+    "instructions": 2401203,
     "halted": true
   },
   "trace coco3 gapwrite.asm": {
-    "hash": "df23a3f1",
-    "instructions": 2401737,
+    "hash": "911d99fc",
+    "instructions": 2400228,
     "halted": true
   },
   "trace coco3 gapread.asm": {
-    "hash": "dc801488",
-    "instructions": 2402698,
+    "hash": "d18a7031",
+    "instructions": 2401720,
     "halted": true
   }
 }

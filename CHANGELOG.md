@@ -179,18 +179,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
 
 - **A data file saved to tape in several blocks reads back again.** A file written with `OPEN "O",#-1` and
-  `PRINT#-1` while recording (more than about 250 bytes: `FOR I=1 TO 100: PRINT#-1,I`) failed with ?IO at the first
-  block boundary (or ?IE) when read back with `INPUT#-1`, whether from the saved .CAS or the .WAV. BASIC stops the motor between
-  such a file's blocks and needs the leader of `$55` bytes it wrote in front of each one to find it again. BASIC
-  works out a block's checksum before it writes the block, so the signal pauses for a few milliseconds between the
-  leader and the block, and the recording's decoder took that pause for the end of the leader and dropped it: each
-  data block came out with one or two leader bytes instead of 128. The decoder now keeps a leader that a pause cuts off
-  from its block. A .CAS file that has lost those leaders (a recording made before this fix, or a file from elsewhere)
-  plays with a full leader in front of every block of a file saved this way, as it already did for the first ones.
-  Snapshots move to format version 5: a snapshot taken with such a tape in the deck by an earlier version opens at
-  the same place on the tape. (`js/media/cassette.js` `runToBytes` and `tapeGaps`, `js/media/tape.js`; our own firmware
-  `tools/mame-diff/tape/gapwrite.asm` and `gapread.asm`, run against MAME 0.264 by `run-tape.js`;
-  `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
+  `PRINT#-1` while recording (more than about 250 bytes: `FOR I=1 TO 100: PRINT#-1,I`) failed with ?IO (or ?IE) at the
+  first block boundary when read back with `INPUT#-1`, whether from the saved .CAS or the .WAV. BASIC writes such a
+  file one block at a time: it starts the motor, waits half a second, and writes only a short leader of `$55` bytes
+  before the block; reading, it waits the same half second after starting the motor, so on a tape the two line up. A
+  .CAS file keeps the bytes but not that silence (and a recording put in the deck is turned into one), and the deck
+  played the blocks of such a file straight after each other, so the reader's wait ran into the block. The deck, and a
+  .WAV made from a .CAS, now put a full leader in front of every block of a file saved this way (its header says it is
+  written with gaps), as they already did in front of its first blocks. Snapshots move to format version 5: a snapshot
+  taken with such a tape in the deck by an earlier version opens at the same place on the tape.
+  (`js/media/cassette.js` `tapeGaps`, `js/media/tape.js`; our own firmware `tools/mame-diff/tape/gapwrite.asm` and
+  `gapread.asm`, run against MAME 0.264 by `run-tape.js`; `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
 
 - **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
   volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to

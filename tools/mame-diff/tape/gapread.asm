@@ -2,7 +2,7 @@
 * installed in place of the BASIC ROM.
 *
 * Reads a file block by block the way BASIC reads a gapped DATA file (OPEN "I",#-1 then INPUT#-1): for every
-* block, the namefile included, it switches the motor on and waits about half a second (65536 x 8 cycles) before
+* block, the namefile included, it switches the motor on and waits about half a second (60000 x 8 cycles) before
 * it looks for a block, as BASIC's CASON does, reads the block, switches the motor off and spends a while with it
 * (BASIC handing the buffer to INPUT#-1) before the next one (Color BASIC Unravelled II, CASON/CSRDON). The tape
 * moves only while the motor runs, so each block needs a leader longer than the wait in front of it: on a real
@@ -45,10 +45,11 @@ END     LDA     #$34            ; (also from RDBIT: no edge for about 4 s)
         STA     $FF21
 HALT    BRA     HALT
 
-* motor on, then 65536 x 8 cycles before anything is read
+* motor on, then 60000 x 8 cycles (about 0.54 s) before anything is read: a little less than the writer's wait
+* (gapwrite.asm, 65536 x 8), as a reader's must be for it to land in the silence before a short leader rather than past it
 CASON   LDA     #$3C
         STA     $FF21
-        LDX     #0
+        LDX     #60000
 CDLY    LEAX    -1,X
         BNE     CDLY
         RTS

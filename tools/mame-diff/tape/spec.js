@@ -6,7 +6,8 @@
 //   csave6803.asm, cload6803.asm
 // and a pair for a file written block by block with the motor stopped between blocks (a DATA file: the namefile's
 // gap flag $FF), as BASIC's OPEN "O" / PRINT#-1 / CLOSE#-1 and OPEN "I" / INPUT#-1 go about it:
-//   gapwrite.asm  writes the numbers 1 to 100 as PRINT#-1 does, every block after its own motor start
+//   gapwrite.asm  writes the numbers 1 to 100 as PRINT#-1 does, every block after its own motor start and wait, with a
+//                 short leader (8 $55 bytes), as a recording of BASIC writing such a file shows
 //   gapread.asm   reads a file block by block, the motor stopped and restarted (with BASIC's wait) for each
 // tests/tape.test.js and tests/tape-gapped.test.js run them on our machines; run-tape.js runs them in MAME.
 const path = require('path');
@@ -48,12 +49,13 @@ function csaveStream() {
 // the text gapwrite.asm writes: PRINT#-1,I for I = 1 to 100 (a space for the sign, the digits, a space, a carriage return)
 const gappedText = () => Uint8Array.from(Buffer.from(Array.from({ length: 100 }, (_, i) => ` ${i + 1} \r`).join(''), 'latin1'));
 // the byte stream gapwrite.asm writes, built here from the format, independently of the firmware: a namefile for the DATA file
-// "D" (type 1, ASCII $FF, gaps $FF), the text in blocks of 255 bytes and an end-of-file block, each with 128 $55 bytes in front
-function gappedStream() {
+// "D" (type 1, ASCII $FF, gaps $FF), the text in blocks of 255 bytes and an end-of-file block, each with `leader` $55 bytes in
+// front (8, as gapwrite.asm writes; buildCas writes 128)
+function gappedStream(leader = 8) {
   const block = (type, data) => {
     let sum = (type + data.length) & 0xFF;
     for (const d of data) sum = (sum + d) & 0xFF;
-    return [...new Array(128).fill(0x55), 0x3C, type, data.length, ...data, sum, 0x55];
+    return [...new Array(leader).fill(0x55), 0x3C, type, data.length, ...data, sum, 0x55];
   };
   const text = Array.from(gappedText()), out = [...block(0x00, [...'D       '].map((c) => c.charCodeAt(0)).concat([0x01, 0xFF, 0xFF, 0, 0, 0, 0]))];
   for (let i = 0; i < text.length; i += 255) out.push(...block(0x01, text.slice(i, i + 255)));

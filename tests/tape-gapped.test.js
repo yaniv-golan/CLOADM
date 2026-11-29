@@ -1,13 +1,13 @@
 // A file written to tape block by block, the motor stopped between blocks (a DATA file: OPEN "O",#-1 / PRINT#-1 /
-// CLOSE#-1, its namefile's gap flag $FF), recorded and read back. Two layers had to hold for it:
-//  - the recording: our writer (tools/mame-diff/tape/gapwrite.asm) sums each block's checksum before it writes the block, with
-//    the output held, as BASIC's writer does, so the signal pauses for a few ms between the leader and the block. The decoder
-//    must keep the leader in front of that pause, or each data block of the recording has 1-2 $55 bytes in front of it and a
-//    reader that stops the motor between blocks misses them;
-//  - playing a .CAS file (js/media/cassette.js tapeGaps, js/media/tape.js): every block of a gapped file gets a leader of at
-//    least 128 bytes, as BASIC's half-second wait after restarting the motor needs, even where the file shortened them.
-// The expected bytes are built from the format in tools/mame-diff/tape/spec.js (gappedStream), independently of the firmware
-// and the decoder; gapread.asm reads the tape the way INPUT#-1 does. tools/mame-diff/tape/run-tape.js runs the pair in MAME.
+// CLOSE#-1, its namefile's gap flag $FF), recorded and read back. As the maintainers measured in a recording of BASIC writing
+// such a file, every block goes out after the motor starts and BASIC's half-second wait (silence on the tape), with a SHORT
+// leader: a few $55 bytes. On a tape that works, as the reader waits as long after starting the motor. A .CAS file keeps the
+// bytes and not the silence, and a recording put in the deck is decoded to one (Session.insertTape), so a player has to put a
+// leader back in front of every block of such a file (js/media/cassette.js tapeGaps), or the reader, after its wait, finds
+// itself inside the block and misses it (BASIC: ?IE / ?IO at the first block boundary).
+// tools/mame-diff/tape/gapwrite.asm writes such a file (8-byte leaders) and gapread.asm reads it the way INPUT#-1 does. The
+// expected bytes are built from the format in tools/mame-diff/tape/spec.js (gappedStream), independently of the firmware and
+// the decoder; tools/mame-diff/tape/run-tape.js runs the pair in MAME (its recording of the writer has the same 8-byte leaders).
 const Emu = require('./load')();
 const spec = require('../tools/mame-diff/tape/spec.js');
 
@@ -20,10 +20,10 @@ const leaders = (bytes) => [...Emu.casBlocks(bytes)].map((b) => { let n = 0; whi
 
 // ---------------- the expected stream ----------------
 check('the text is PRINT#-1,I for I = 1 to 100: 492 bytes, two data blocks', text.length === 492 && String.fromCharCode(...text.slice(0, 8)) === ' 1 \r 2 \r');
-check('gappedStream: namefile (gap flag $FF), 255 + 237 data bytes, end of file, 128 $55 bytes before each',
+check('gappedStream: namefile (gap flag $FF), 255 + 237 data bytes, end of file, 8 $55 bytes before each',
   JSON.stringify([...Emu.casBlocks(stream)].map((b) => [b.type, b.data.length, b.ok])) === JSON.stringify([[0, 15, true], [1, 255, true], [1, 237, true], [255, 0, true]])
-  && leaders(stream).join(' ') === '128 129 129 129' && stream[[...Emu.casBlocks(stream)][0].start + 3 + 10] === 0xFF);
-check('buildCas writes exactly that stream for the DATA file D', same(Emu.buildCas([{ name: 'D', type: 'data', data: text }]), stream));
+  && leaders(stream).join(' ') === '8 9 9 9' && stream[[...Emu.casBlocks(stream)][0].start + 3 + 10] === 0xFF);
+check('buildCas writes exactly that stream with 128-byte leaders for the DATA file D', same(Emu.buildCas([{ name: 'D', type: 'data', data: text }]), spec.gappedStream(128)));
 
 // ---------------- what the reader reads ----------------
 const sumText = text.reduce((s, v) => (s + v) & 0xFFFF, 0);
@@ -42,7 +42,7 @@ const shown = (r) => (r ? `${spec.showGapTable(r.table)} sum ${r.sum}` : '(did n
 
 {
   const r = read('dragon64', stream);
-  check('gapread.asm reads the expected .CAS: 4 blocks, every checksum good, the text\'s sum', readsAll(r), shown(r));
+  check('gapread.asm reads the expected .CAS (8-byte leaders): 4 blocks, every checksum good, the text\'s sum', readsAll(r), shown(r));
 }
 
 // ---------------- the recording ----------------
@@ -55,7 +55,7 @@ function capture(id) {
 for (const id of ['dragon32', 'dragon64', 'coco', 'coco2b', 'coco3']) {
   const { reached, samples } = capture(id);
   const r = Emu.samplesToCas(samples, 44100);
-  check(`${id}: gapwrite.asm's recording decodes to exactly the bytes written, 128 $55 bytes before every block`, reached && same(r.bytes, stream),
+  check(`${id}: gapwrite.asm's recording decodes to exactly the bytes written, its 8-byte leaders kept`, reached && same(r.bytes, stream),
     `(${r.bytes.length} of ${stream.length} bytes, leaders ${leaders(r.bytes).join(' ')})`);
   if (id !== 'dragon64' && id !== 'coco') continue;
   const wav = Emu.writeWav(samples, 44100);
@@ -65,42 +65,11 @@ for (const id of ['dragon32', 'dragon64', 'coco', 'coco2b', 'coco3']) {
   }
 }
 
-// ---------------- the decoder: a pause with the output held, between a leader and its block ----------------
+// ---------------- playing a gapped file whose leaders are shorter still ----------------
+// 2 $55 bytes in front of each data block (the block's own and the trailing one of the block before), and 1 in front of every
+// block
 {
-  const rate = 44100, bits = (v) => Array.from({ length: 8 }, (_, k) => (v >> k) & 1);
-  // a signal of [bit...] runs with held levels between them: { bits } or { hold: seconds, level }
-  const signal = (parts) => {
-    const out = [];
-    let t = 0;
-    for (const p of parts) {
-      if (p.hold) { const n = Math.round(p.hold * rate); for (let i = 0; i < n; i++) out.push(p.level); t += n; continue; }
-      for (const b of p.bits) {
-        const len = rate / (b ? 2400 : 1200), end = t + len;
-        for (let i = Math.ceil(t); i < end; i++) out.push(0.7 * Math.sin(2 * Math.PI * (i - t) / len));
-        t = end;
-      }
-    }
-    return Float32Array.from(out);
-  };
-  const blk = [0x55, 0x3C, 0x01, 0x03, 0x10, 0x20, 0x30, 0x64, 0x55];
-  for (const [what, hold, level] of [['a held level', 0.004, -0.6], ['silence', 0.004, 0], ['a long silence', 0.5, 0]]) {
-    const x = signal([{ hold: 0.2, level: 0 }, { bits: new Array(127).fill(0x55).flatMap(bits) }, { hold, level }, { bits: blk.flatMap(bits) }, { hold: 0.2, level: 0 }]);
-    const r = Emu.samplesToCas(x, rate);
-    check(`decoder: a leader, then ${what} (${hold * 1000} ms), then $55 $3C and the block: the whole leader is kept`, r.blocks === 1 && leaders(r.bytes)[0] === 128, `(leader ${leaders(r.bytes)[0]})`);
-  }
-  // a run that is not a leader (fewer than 16 $55 bytes at its end, or none) adds nothing in front of the next block
-  for (const [what, run] of [['15 $55 bytes', new Array(15).fill(0x55)], ['data bytes', [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA]]]) {
-    const x = signal([{ hold: 0.2, level: 0 }, { bits: run.flatMap(bits) }, { hold: 0.01, level: 0 }, { bits: blk.flatMap(bits) }, { hold: 0.2, level: 0 }]);
-    const r = Emu.samplesToCas(x, rate);
-    check(`decoder: ${what} before a pause are not taken for a leader`, r.blocks === 1 && same(r.bytes, blk), `(${r.bytes.length} bytes)`);
-  }
-}
-
-// ---------------- playing a gapped file whose leaders were shortened ----------------
-// the stream as the decoder made it before the fix: 2 $55 bytes in front of each data block (the block's own and the trailing
-// one of the block before), the namefile's and end-of-file's leaders as they were
-{
-  const blocks = [...Emu.casBlocks(stream)];
+  const full = spec.gappedStream(128), blocks = [...Emu.casBlocks(full)];
   const cut = (bytes, keep) => {   // shorten the leader in front of each block i to keep[i] bytes
     const out = [];
     let from = 0;
@@ -112,9 +81,9 @@ for (const id of ['dragon32', 'dragon64', 'coco', 'coco2b', 'coco3']) {
     return Uint8Array.from([...out, ...bytes.slice(from)]);
   };
   // (the trailing $55 of each block is part of the run in front of the next: keep counts it)
-  const short = cut(stream, [128, 2, 2, 2]), oneByte = cut(stream, [1, 1, 1, 1]);
+  const short = cut(full, [128, 2, 2, 2]), oneByte = cut(full, [1, 1, 1, 1]);
   check('the shortened images: leaders 128 2 2 2 and 1 1 1 1', leaders(short).join(' ') === '128 2 2 2' && leaders(oneByte).join(' ') === '1 1 1 1');
-  for (const [what, bytes] of [['2-byte leaders before its data blocks (what the decoder used to make of the recording)', short], ['1-byte leaders before every block', oneByte]]) {
+  for (const [what, bytes] of [['2-byte leaders before its data blocks', short], ['1-byte leaders before every block', oneByte]]) {
     const r = read('dragon64', bytes);
     check(`a gapped .CAS with ${what} reads back: every block`, readsAll(r), shown(r));
     // and as a WAV with a player's gaps (casToWav: the same layout)

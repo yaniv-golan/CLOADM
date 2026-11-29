@@ -9,11 +9,14 @@
 // Two firmware pairs: the Dragon/CoCo 6809 pair (csave.asm/cload.asm) and the MC-10 6803 pair
 // (csave6803.asm/cload6803.asm), which reports its counts in memory (the 6803 has one 16-bit register).
 //  3. (the 6809 profiles) a gapped DATA file, every block written and read with the motor stopped between blocks:
-//     MAME records gapwrite.asm, and that WAV must decode to exactly the stream it writes (spec.js gappedStream, 128 $55
-//     bytes before every block); then gapread.asm, which restarts the motor with BASIC's half-second wait before each
-//     block, must read every block, with good checksums and the text's sum, from our capture (.CAS and WAV), the WAV we
-//     export from it and the WAV of buildCas's DATA file, in MAME as on our machine.
-//   node tools/mame-diff/tape/run-tape.js [profile ...]     (default: dragon64 coco mc10)
+//     MAME records gapwrite.asm (each block after the motor-start wait, with an 8-byte leader, as BASIC writes one), and
+//     that WAV must decode to exactly the stream it writes (spec.js gappedStream); then gapread.asm, which restarts the
+//     motor with BASIC's half-second wait before each block, must read every block, with good checksums and the text's
+//     sum, from our capture's WAV (its silences kept), the WAV we export from the captured .CAS (a player's gaps:
+//     tapeGaps) and the WAV of buildCas's DATA file, in MAME as on our machine. The captured .CAS itself reads in full
+//     on our machine (tapeGaps makes up the leaders); MAME's .CAS player makes up none in front of a gapped file's later
+//     blocks, and loses the second data block: that is checked as MAME's behaviour (docs/verification.md, "Deviations
+//     from MAME").
 const fs = require('fs'), path = require('path');
 const { firmware, csaveStream, gappedStream, gappedText, gapTable, showGapTable } = require('./spec');
 const { loadEmu, writeRoms, mameConfigArgs } = require('../lib/firmware');
@@ -135,12 +138,14 @@ for (const id of process.argv.slice(2).length ? process.argv.slice(2) : ['dragon
       runMame({ work: dir, system: gr.system, seconds: 40, args: ['-ext', '', ...mameConfigArgs(config), '-cass', file], lua: haltLua(gr.haltPc, out, false, { table: true }) });
       const got = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '(did not reach HALT)';
       const show = (line) => { const m = /T=([0-9a-f]*)/.exec(line); return m ? `${line.split(' ')[0]} ${showGapTable(gapTable(Buffer.from(m[1], 'hex')))}` : line; };
-      check(`${id}: MAME reads our ${name} with gapread.asm`, got === wantGap, show(got));
+      // MAME plays the .CAS's own 8-byte leaders, which the reader's wait runs past: the second data block is lost
+      const wantMame = name.endsWith('.cas') ? `Y=${text.slice(0, 255).reduce((t, v) => (t + v) & 0xFFFF, 0)} T=${Buffer.from([table[0], table[1], table[3]].flat()).toString('hex')}` : wantGap;
+      check(`${id}: MAME reads our ${name} with gapread.asm${name.endsWith('.cas') ? ' (its player makes up no leaders: the second data block is lost)' : ''}`, got === wantMame, show(got));
       const om = gr.machine(config), d = Emu.formats.identify(name, bytes);
       om.deck.insert(new Emu.Tape(d.bytes, om.tickHz, name, om.profile.tape));
       for (let fr = 0; fr < 50 * 60 && om.cpu.pc !== gr.haltPc; fr++) om.runFrame();
       const mine = om.cpu.pc === gr.haltPc ? `Y=${om.cpu.y} T=${Buffer.from(om.ram.slice(0x1000, om.cpu.u)).toString('hex')}` : '(did not reach HALT)';
-      check(`${id}: our machine reads our ${name} with gapread.asm, as MAME does`, mine === wantGap, show(mine));
+      check(`${id}: our machine reads our ${name} with gapread.asm${name.endsWith('.cas') ? ', every block' : ', as MAME does'}`, mine === wantGap, show(mine));
     }
   }
   fs.rmSync(work, { recursive: true, force: true });
