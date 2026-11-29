@@ -168,7 +168,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'run', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'screenshot', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
+    'press_break', 'assemble_and_load', 'run', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));
   const page = new Set([...Emu.readOnlyTools(), ...Emu.actingTools()].map((t) => t.name));
   const badSchema = list.filter((t) => {
@@ -196,7 +196,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   });
   check('the page\'s tools take the page\'s parameters, exactly, plus machine_id', pageSchemaSame && page.size === 10);
   const ro = list.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
-  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'screenshot']), J(ro));
+  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot']), J(ro));
   check('destructiveHint on what types, writes, loads or replaces', ['poke', 'type_text', 'load', 'reset', 'power_cycle', 'restore_snapshot', 'switch_machine', 'save_snapshot'].every((nm) => list.find((t) => t.name === nm).annotations.destructiveHint === true)
     && list.find((t) => t.name === 'run_frames').annotations.destructiveHint === false);
   check('boot and load (the local server) say to prefer the CLOADM side-panel connector for playing or watching, and keep these tools for files, scripting and tests',
@@ -757,7 +757,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     !hiddenNamed.length && /Read-only mode: input, memory writes, media and snapshots are disabled/.test(rInit.result.instructions) && !/Read-only mode/.test(init.result.instructions)
     && fullNamed.includes('type_text') && fullNamed.includes('press_keys'), J([hiddenNamed, fullNamed]));
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
-  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'screenshot', 'set_display']), J(rl));
+  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'set_display']), J(rl));
   await r.call('boot', { model: 'coco' });
   const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm-state' });
   check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm-state')), J([refused.error, refusedFile.error]));
@@ -1162,6 +1162,120 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     fs.rmdirSync(cfg);
     const bare = await start(['--roms']);
     check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs a path/.test(bare.err), J(bare));
+  }
+
+  // ---------------- debugging: set_watchpoints, set_stop_conditions, trace, memory_diff ----------------
+  // The firmware of tests/debug-tools.test.js (which checks each stop against a free run): FILL writes $2A to
+  // $4000-$400F, OUTJ jumps out of the code to OUTSIDE and back, REC recurses until S is near $7D70, ILL is an undefined
+  // opcode. Here: the tools stop where the core does, report it, continue from it, and refuse what they should.
+  {
+    const FW = ` ORG $3000\nSTART ORCC #$50\n LDS #$7F00\n LDX #$4000\n LDA #$2A\nFILL STA ,X+\n CMPX #$4010\n BNE FILL\nOUTJ JSR OUTSIDE\nBACK LDB #200\n BSR REC\nILL FCB $01,$80\nHALT BRA HALT\nREC DECB\n BEQ RECX\nRECB BSR REC\nRECX RTS\n ORG $5000\nOUTSIDE RTS\n`;
+    const d = server(['--media-root', tmp('media')]);
+    await d.init();
+    const D = { machine_id: (await d.call('boot', { model: 'dragon64' })).data.machine.machine_id };
+    const load = async () => { const a = await d.call('assemble_and_load', Object.assign({ source: FW }, D)); await d.call('run', Object.assign({ target: '$3000' }, D)); return a.data.symbols; };
+    const sy = await load();
+    // the stop and the trace give addresses and registers as hex text, $3029 (find_bytes' and memory_diff's form)
+    const X = (v) => '$' + v.toString(16).toUpperCase().padStart(4, '0');
+    const w = await d.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$4008', end: '$400F', access: 'write' }] }, D));
+    check('set_watchpoints: the range as set', J(w.data && w.data.watchpoints) === J([{ start: '$4008', end: '$400F', access: 'write' }]), J(w));
+    const r1 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('run_frames with a watchpoint: status "stopped" at the write to $4008 by FILL, with the instructions before it', r1.data.status === 'stopped' && r1.data.stop.kind === 'watchpoint'
+      && r1.data.stop.address === X(0x4008) && r1.data.stop.value === "$2A" && r1.data.stop.instruction === X(sy.FILL) && r1.data.trace.length === 8 && r1.data.trace[7].pc === X(sy.FILL)
+      && r1.data.trace[7].x === X(0x4008) && r1.data.trace[7].a === "$2A" && Number.isInteger(r1.data.trace[7].cycles), J(r1.data));
+    const r2 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('the next run_frames continues from the agent\'s stop, to the next write ($4009)', r2.data.status === 'stopped' && r2.data.stop.address === X(0x4009), J(r2.data));
+    const st = await d.call('step', Object.assign({ count: 50 }, D));
+    check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === X(0x400A) && st.data.registers.x === 0x400B, J(st.data));
+    const clear = await d.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
+    const c1 = await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '$3000', end: sy.RECX } }, D));
+    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
+    const r3 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === X(sy.OUTSIDE) && r3.data.stop.from === X(sy.OUTJ)
+      && r3.data.machine.pc === sy.OUTSIDE, J(r3.data));
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: null, s_below: '$7E00' }, D));
+    const r4 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('s_below: stopped after the recursive BSR that took S to $7DFE', r4.data.status === 'stopped' && r4.data.stop.kind === 's-below' && r4.data.stop.s === X(0x7DFE) && r4.data.stop.instruction === X(sy.RECB), J(r4.data));
+    await d.call('set_stop_conditions', Object.assign({ s_below: null, illegal_opcode: true }, D));
+    const r5 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    const tr = await d.call('trace', Object.assign({ count: 3 }, D));
+    check('illegal_opcode: stopped at ILL before it runs; trace gives the last 3 instructions, the RTS back to ILL last', r5.data.status === 'stopped' && r5.data.stop.kind === 'illegal-opcode' && r5.data.stop.pc === X(sy.ILL) && r5.data.stop.bytes === '01 80'
+      && tr.data.instructions.length === 3 && tr.data.instructions[2].pc === X(sy.RECX) && tr.data.instructions[2].text === 'RTS' && tr.data.recording === true, J([r5.data.stop, tr.data]));
+    // memory_diff: two saved copies around the run, and one against memory now
+    await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
+    // (run_frames continues from the agent's stop at ILL: run, the page's tool, is refused while the machine is stopped,
+    // as on the page; then the fill is undone, saved, and the program run again from START)
+    const cont = await d.call('run_frames', Object.assign({ frames: 2 }, D));
+    check('with the conditions off, run_frames continues from the stop and runs its frames', cont.data.status === 'done' && cont.data.frames_run === 2, J(cont.data));
+    await d.call('poke', Object.assign({ address: 0x4000, bytes: Array(16).fill(0) }, D));
+    const sv = await d.call('memory_diff', Object.assign({ save: 'before' }, D));
+    await d.call('run', Object.assign({ target: '$3000' }, D));
+    await d.call('run_frames', Object.assign({ frames: 5 }, D));
+    await d.call('memory_diff', Object.assign({ save: 'after' }, D));
+    const df = await d.call('memory_diff', Object.assign({ against: 'before', with: 'after' }, D));
+    const fill = df.data && df.data.ranges.find((g) => g.start === '$4000');
+    check('memory_diff: save, then against/with: the fill is one range $4000-$400F, 00s to 2As', sv.data.saved === 'before' && !!fill && fill.end === '$400F' && fill.length === 16
+      && fill.old === Array(16).fill('00').join(' ') && fill.new === Array(16).fill('2A').join(' ') && df.data.more === 0, J(df));
+    const same = await d.call('memory_diff', Object.assign({ against: 'after' }, D));
+    check('memory_diff against a copy and memory now, with the program at HALT: no stack or fill change', same.data.with === 'now' && !same.data.ranges.some((g) => g.start === '$4000'), J(same.data));
+    // step honours the stop conditions before each instruction after the first (the review's F1): from START, the
+    // JSR out of the code is instruction 53 (4 to set up, 16 x 3 for the fill, the JSR), and ILL comes later
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '0x3000', end: X(sy.RECX) } }, D));
+    await load();
+    const sp = await d.call('step', Object.assign({ count: 200 }, D));
+    check('step with pc_outside: stops before OUTSIDE runs, after the 53 instructions before it', sp.data.instructions === 53 && sp.data.stop && sp.data.stop.kind === 'pc-outside'
+      && sp.data.stop.from === X(sy.OUTJ) && sp.data.registers.pc === sy.OUTSIDE, J(sp.data));
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: null, illegal_opcode: true }, D));
+    const si = await d.call('step', Object.assign({ count: 5000 }, D));
+    check('step with illegal_opcode: stops at ILL before it runs', si.data.stop && si.data.stop.kind === 'illegal-opcode' && si.data.registers.pc === sy.ILL && si.data.stop.bytes === '01 80', J(si.data.stop));
+    await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
+    await d.call('run_frames', Object.assign({ frames: 2 }, D));
+    const errs = [];
+    for (const a of [{ watchpoints: [{ start: '$4000', access: 'poke' }] }, { watchpoints: [{ start: '$4010', end: '$4000', access: 'write' }] }, { watchpoints: Array(17).fill({ start: 0, access: 'read' }) }]) errs.push(['set_watchpoints', (await d.call('set_watchpoints', Object.assign(a, D))).error]);
+    for (const a of [{ pc_outside: { start: '$3100', end: '$3000' } }, { s_below: 70000 }, { illegal_opcode: 'yes' }]) errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign(a, D))).error]);
+    for (const a of [{}, { save: 'a', against: 'b' }, { against: 'nope' }, { with: 'before' }, { save: 'a b' }]) errs.push(['memory_diff', (await d.call('memory_diff', Object.assign(a, D))).error]);
+    errs.push(['trace', (await d.call('trace', Object.assign({ count: 65 }, D))).error]);
+    check('the debugging tools refuse bad arguments with bad-argument', errs.every(([, e]) => e && e.code === 'bad-argument'), J(errs.filter(([, e]) => !e || e.code !== 'bad-argument')));
+    // screenshot: the same picture as the last one, frames later, says unchanged (the program here is at HALT)
+    const sh1 = await d.call('screenshot', D);
+    await d.call('run_frames', Object.assign({ frames: 12 }, D));
+    const sh2 = await d.call('screenshot', D);
+    // (the firmware left the VDG in a graphics mode: the welcome program puts text on the screen, a new picture)
+    await d.call('load', Object.assign({ program: 'welcome' }, D));
+    await d.call('run_frames', Object.assign({ frames: 30 }, D));
+    const sh3 = await d.call('screenshot', D);
+    check('screenshot: unchanged after 12 frames of a halted program; not once another program has drawn its screen', !!sh2.data.unchanged && sh2.data.unchanged.frames === 12
+      && /stuck/.test(sh2.data.unchanged.note) && !sh3.data.unchanged && sh1.data.width === sh2.data.width, J([sh1.data.unchanged, sh2.data.unchanged, sh3.data.unchanged]));
+    await d.close();
+  }
+
+  // A person's own Debugger watchpoint hit is theirs, even while the agent has set conditions: run_frames fails
+  // machine-stopped (it does not return "stopped" and continue past it); the agent's own watchpoint in the same place is
+  // its stop
+  {
+    const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/tools.js')).href);
+    const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
+      readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
+    const own = new Emu.Session({ welcomeMenu: false });
+    own.switchMachine('dragon64', {}, { menu: false });
+    const tb = T.createToolbox(host, { session: own });
+    const P = { machine_id: 'm1' };
+    await tb.call('assemble_and_load', Object.assign({ source: ' ORG $3000\nS ORCC #$50\n LDX #$4000\nF STA ,X+\n BRA F\n' }, P));
+    await tb.call('run', Object.assign({ target: '0x3000' }, P));
+    await tb.call('set_stop_conditions', Object.assign({ s_below: '0x0100' }, P));
+    own.debug.addWatchpoint(0x4005, 1, { read: false, write: true });   // the person's, in the page's Debugger
+    const theirs = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    own.debug.clearWatchpoints(); own.debug.resume();
+    // the agent watches a range for writes; the person reads-watches an address in it: the read stop is still theirs
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x3000', end: '0x30FF', access: 'write' }] }, P));
+    own.debug.addWatchpoint(0x3005, 1, { read: true, write: false });
+    const theirRead = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    own.debug.clearWatchpoints(); own.debug.resume();
+    check('a person\'s read watchpoint inside a range the agent watches for writes: still machine-stopped', !theirRead.ok && theirRead.error.code === 'machine-stopped', J(theirRead));
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x4105', access: 'write' }] }, P));
+    const mine = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    check('a person\'s watchpoint hit fails run_frames machine-stopped; the agent\'s own is status "stopped"', !theirs.ok && theirs.error.code === 'machine-stopped'
+      && mine.ok && mine.data.status === 'stopped' && mine.data.stop.address === '$4105', J([theirs.error, mine.data && mine.data.stop]));
   }
 
   // ---------------- starting the server wrongly ----------------

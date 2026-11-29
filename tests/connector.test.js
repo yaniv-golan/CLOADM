@@ -255,8 +255,13 @@ const J = JSON.stringify;
   const offered = build.panelTools();
   check('panel tools: no ROM store in the panel, so add_roms and remove_roms are not offered (the toolbox would only refuse them)',
     !offered.some((t) => t.name === 'add_roms' || t.name === 'remove_roms') && !!local.add_roms && !!local.remove_roms, offered.map((t) => t.name).join(','));
-  check('panel tools: the local server\'s names, schemas and annotations; the file tools and close_machine left out',
-    offered.every((t) => t.name === 'boot' || J(t) === J(panel.compactTool(t.name === 'load' ? { ...local.load, description: local.load.description.replace(/ For playing or watching a machine with the person, prefer the CLOADM side-panel connector.*$/, '') } : local[t.name]))) && J(offered.map((t) => t.name)) === J(Object.keys(local).filter((k) => !panel.LEFT_OUT.includes(k)))
+  // (the local server's run_frames and step also speak of its debugging tools, which the panel leaves out)
+  const panelSide = (t) => (t.name === 'load' ? { ...t, description: t.description.replace(/ For playing or watching a machine with the person, prefer the CLOADM side-panel connector.*$/, '') }
+    : t.name === 'run_frames' ? { ...t, description: t.description.replace(/, or "stopped" \(a watchpoint or stop condition you set[^)]*\)/, '') }
+      : t.name === 'step' ? { ...t, description: t.description.replace(/ A watchpoint or stop condition you set ends the steps early.*$/, '') } : t);
+  check('panel tools: the local server\'s names, schemas and annotations; the file tools, close_machine and the debugging tools left out',
+    offered.every((t) => t.name === 'boot' || J(t) === J(panel.compactTool(panelSide(local[t.name]))))
+    && ['run_frames', 'step'].every((nm) => local[nm].description !== panelSide(local[nm]).description) && panel.DEBUG_LEFT_OUT.every((k) => panel.LEFT_OUT.includes(k) && !offered.some((t) => t.name === k)) && J(offered.map((t) => t.name)) === J(Object.keys(local).filter((k) => !panel.LEFT_OUT.includes(k)))
     && !/side-panel connector/.test(offered.find((t) => t.name === 'load').description) && /side-panel connector/.test(local.load.description)
     && panel.LEFT_OUT.every((k) => local[k]) && J(offered.find((t) => t.name === 'boot').inputSchema) === J(panel.compactTool(local.boot).inputSchema), offered.map((t) => t.name).join(','));
   const want = ['boot', 'switch_machine', 'type_text', 'press_keys', 'screen_text', 'screenshot', 'peek', 'find_bytes', 'disassemble', 'registers', 'step', 'run', 'run_frames', 'load', 'reset', 'power_cycle'];
@@ -339,6 +344,9 @@ const J = JSON.stringify;
   const tape = await ptb.call('insert_tape', { machine_id: 'm1', path: 'x.cas' }, { base64: b64 });
   check('panel tools: a file is refused with no-media-root, naming what works; a left-out tool says why', path1.isError && path1.structuredContent.error.code === 'no-media-root'
     && /side panel has no media folder/.test(path1.structuredContent.error.detail) && tape.isError && /no tool "insert_tape" in the side panel/.test(tape.structuredContent.error.detail), J([path1, tape]).slice(0, 400));
+  const watch = await ptb.call('set_watchpoints', { machine_id: 'm1', watchpoints: [] }, { base64: b64 });
+  check('panel tools: a debugging tool of the local server\'s is refused, saying what to use instead', watch.isError && watch.structuredContent.error.code === 'bad-argument'
+    && watch.structuredContent.error.detail.includes(panel.NO_DEBUG), J(watch).slice(0, 400));
   const fake = (k) => Uint8Array.from({ length: 16384 }, (_, i) => (i * 13 + k) & 255);
   const before = await ptb.call('peek', { machine_id: 'm1', address: 0x3000, length: 2 }, { base64: b64 });
   s.addRoms([{ name: 'd64_1.rom', bytes: fake(1) }, { name: 'd64_2.rom', bytes: fake(2) }]);

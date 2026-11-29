@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: runaway-jump
+expected_outcome: |
+  The agent loads crash.bin and sets a stop condition (set_stop_conditions pc_outside $3000-$30FF) rather than stepping thousands of instructions or polling frame by frame; run_frames returns status "stopped" with stop.from $3010 (JSR [B,X]) and a trace whose registers show B = 8: the program indexes a four-entry handler table at X = $301B by PASS x 2, and PASS has reached 4, so it calls through the two bytes after the table. The answer gives $3010, JSR [B,X], B = 8 and X = $301B, and says the index ran past the table.
+context:
+  scaffold_script: place-files.sh

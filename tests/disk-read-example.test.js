@@ -126,7 +126,7 @@ const node = (args, opts = {}) => spawnSync(process.execPath, args, Object.assig
   check('the Dragon 64 row of the machine notes and the game guide link to it', read('docs/machines.md').includes(`automation.md${anchor}`) && read('docs/game-development.md').includes(`automation.md${anchor}`));
   check('the section names the example, the guest and this test, and they exist', ['docs/examples/disk-read.mjs', 'docs/examples/diskread.asm', 'tests/disk-read-example.test.js'].every((f) => doc.includes(f) && fs.existsSync(path.join(ROOT, f))));
   const section = doc.slice(doc.indexOf(heading)).split('\n### ')[0];
-  check('the section gives the command line that runs the guest with no ROMs, and no longer says it fails', section.includes("node cli/cloadm.js --disk t.vdk --asm docs/examples/diskread.asm --wait-for 'mem:$3100=$A5'") && !/does not work today|Disks need a disk ROM/.test(section));
+  check('the section gives the command line that runs the guest with no ROMs, and no longer says it fails', section.includes("node cli/cloadm.js --disk t.vdk --asm docs/examples/diskread.asm --wait-for 'mem:0x3100=0xA5'") && !/does not work today|Disks need a disk ROM/.test(section));
 
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fail ? `${fail} FAILED` : `${n}/${n} disk-read checks passed`);

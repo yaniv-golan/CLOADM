@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: score-goes-wrong
+expected_outcome: |
+  Nothing says where the score lives. The agent finds its byte, $3A47 (memory_diff between two moments, or find_bytes, peek or disassembly around the screen writes), puts a write watchpoint on it, and continues past the legitimate writes (CLR ,X+ at start-up if the watch is set before it, then INC $3A47 at $3042 every 16 fields) until run_frames stops at STA B,X at $3050. The answer gives $3050, STA B,X, and explains that B is (TICK / 8) AND 7 indexing a table at $3A40, so index 7 is the byte after a seven-byte table: the score, which then gets the tick count.
+context:
+  scaffold_script: place-files.sh
