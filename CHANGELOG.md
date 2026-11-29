@@ -168,6 +168,27 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
+  dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
+  was typed with each key held for a fixed time, and the line after a long one was typed while BASIC was still storing
+  the one before, so its first keys were never read: on a Dragon 64, "1710 RETURN" became "10 RETURN" and replaced line 10.
+  Each key is now held until the machine has read it, and the next one waits until the machine has seen it go up,
+  however long BASIC takes. Claude's typing and `--type` already waited this way. (`js/machines/typist.js`;
+  `tests/typed-listing.test.js`, with our own firmware that stays busy longer after every Enter)
+
+- **The first key typed just after the machine is switched on is no longer lost.** Typing that started in the first second
+  or so after power-on or a reset (`--type` as the first step, or within ~60 frames) pressed its first key while BASIC was
+  still starting, and BASIC took it as a key already held: `CLOAD "SPACEDEF"` went in as `LOAD "SPACEDEF"`, `XYZ` as `YZ`.
+  Typing now waits until the machine reads the keyboard. A `--type` that starts with the key the one before ended with
+  (Enter after Enter, a `{BREAK}` after a `{BREAK}`) now types it as a press of its own, and `{BREAK}` is held until the
+  machine reads it. (`js/machines/typist.js`; `tests/typed-listing.test.js`)
+
+- **A BASIC tape loaded through `CLOAD` now gets its `RUN` every time, and only once the load is over.** `RUN` followed
+  the cassette motor staying off for a second, so a listing saved as text, whose load stops the motor between blocks
+  while BASIC stores the lines, got `RUN` typed in the middle of the load: lost on some listings, not on others. `RUN` is
+  now typed once the tape has played to the program's end-of-file block and has stopped, as BASIC reads the keyboard
+  again, and not at all if the tape stops before the end. (`js/session.js`; `tests/typed-listing.test.js`)
+
 - **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
   previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and
   BASIC ignored it), and a space typed that way was sometimes lost too. In translated mode a typed character (a
@@ -194,6 +215,19 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   this machine has ssc = music") rather than only the machine's own.
   (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
   in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
+
+- **A data file saved to tape in several blocks reads back again.** A file written with `OPEN "O",#-1` and
+  `PRINT#-1` while recording (more than about 250 bytes: `FOR I=1 TO 100: PRINT#-1,I`) failed with ?IO (or ?IE) at the
+  first block boundary when read back with `INPUT#-1`, whether from the saved .CAS or the .WAV. BASIC writes such a
+  file one block at a time: it starts the motor, waits half a second, and writes only a short leader of `$55` bytes
+  before the block; reading, it waits the same half second after starting the motor, so on a tape the two line up. A
+  .CAS file keeps the bytes but not that silence (and a recording put in the deck is turned into one), and the deck
+  played the blocks of such a file straight after each other, so the reader's wait ran into the block. The deck, and a
+  .WAV made from a .CAS, now put a full leader in front of every block of a file saved this way (its header says it is
+  written with gaps), as they already did in front of its first blocks. Snapshots move to format version 5: a snapshot
+  taken with such a tape in the deck by an earlier version opens at the same place on the tape.
+  (`js/media/cassette.js` `tapeGaps`, `js/media/tape.js`; our own firmware `tools/mame-diff/tape/gapwrite.asm` and
+  `gapread.asm`, run against MAME 0.264 by `run-tape.js`; `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
 
 - **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
   volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to

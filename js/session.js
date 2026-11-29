@@ -336,6 +336,29 @@ function execWhenReady(m, file) {
   return { decide, cancel };
 }
 
+// After CLOAD, whether to type RUN (Typist.typeWhen), decided once a frame from where the tape is, never from how long
+// the motor has been off: a tape with gaps (an ASCII listing) stops the motor between blocks while BASIC stores what it
+// read, for longer the longer the listing, so "off for a second" was taken for the end of the load and RUN went in
+// mid-load, where a BASIC busy storing lines lost it on some listings and not others. RUN is typed once the tape has
+// played into the file's end-of-file block (its sync byte: Tape.bytePosition) and the motor has then stayed off for
+// EXEC_IDLE frames, a settling delay (the keys themselves wait until BASIC reads the keyboard: js/machines/typist.js);
+// never if the tape does not start within EXEC_START_FRAMES, or stops short of the end-of-file block for
+// RUN_STALL_FRAMES (BASIC stopped with an error).
+const RUN_STALL_FRAMES = 3000;
+function runWhenLoaded(m, file) {
+  let frames = 0, ran = false, stalled = 0, idle = 0;
+  const decide = () => {
+    frames++;
+    if (m.deck.motor) { ran = true; stalled = 0; idle = 0; return 'wait'; }
+    if (!ran) return frames > EXEC_START_FRAMES ? 'drop' : 'wait';
+    const tape = m.deck.tape;
+    // (the EOF block is 4 bytes, sync to checksum, ending at file.end)
+    if (tape && !tape.atEnd() && tape.bytePosition() < file.end - 4) return ++stalled > RUN_STALL_FRAMES ? 'drop' : 'wait';
+    return ++idle >= EXEC_IDLE ? 'type' : 'wait';
+  };
+  return { decide, cancel: null };
+}
+
 // The serial port of the person's machine (session.serial): the device plugged in, the bytes both ways, and a
 // trace of what the port did. Subscriptions and traces belong to the Session: its hooks registry (session.hooks)
 // puts the port listener and each trace on the person's machine (switchMachine, openSnapshot, a power cycle; the
@@ -2927,7 +2950,10 @@ export class Session {
               m.typist.type('CLOADM\r');
               const exec = execWhenReady(m, first);
               m.typist.typeWhen(exec.decide, 'EXEC\r', exec.cancel);
-            } else { m.typist.type('CLOAD\r'); m.typist.waitTape(); m.typist.type('RUN\r'); }
+            } else {
+              m.typist.type('CLOAD\r');
+              m.typist.typeWhen(runWhenLoaded(m, first).decide, 'RUN\r');
+            }
             return where(`${again ? 'Using your ROMs again. ' : ''}Loading ${said} through BASIC (${first.fileType === 2 ? 'CLOADM' : 'CLOAD'}). The machine was switched off and on first.`);
           }
         }

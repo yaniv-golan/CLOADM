@@ -8019,7 +8019,17 @@ async function libraryChecks(browser, base, check) {
   const cas = Buffer.from([...Array(128).fill(0x55), ...block(0, nameBlock), ...Array(64).fill(0x55), ...block(1, [0x39, 1, 2, 3]), ...block(0xFF, [])]);
   const bin = Buffer.from([0x55, 2, 0x30, 0x00, 0x00, 0x04, 0x30, 0x00, 0xAA, 0x12, 0x34, 0x56, 0x78]);
   const dsk = fs.readFileSync(path.join(ROOT, 'tests/fixtures/disks/rsdos.dsk'));
-  const ccc = fake(8192, 5), d32 = fake(16384, 77);
+  // the Dragon 32's ROM is our scanning firmware (tests/typing-firmware.js): the type-in's keys are typed as the machine reads
+  // them, so the ROM must read the keyboard (a ROM of random bytes reads none, and the typing would wait for it)
+  const d32 = (() => {
+    const Emu = require('../tests/load')(), m0 = Emu.createMachine('dragon32'), enter = m0.keyPos.ENTER[1] * 8 + m0.keyPos.ENTER[0];
+    const asm = Emu.assemble(require('../tests/typing-firmware')('6809', enter, 'busy') + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+    if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+    const rom = Buffer.alloc(16384, 0xFF);
+    for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+    return rom;
+  })();
+  const ccc = fake(8192, 5);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-lib-'));
   const files = { 'HELLO.CAS': cas, 'HELLO.BIN': bin, 'UTILS.DSK': dsk, 'GAME.CCC': ccc, 'd32.rom': d32 };
   for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(tmp, n), b);
@@ -8150,7 +8160,7 @@ async function libraryChecks(browser, base, check) {
     check('library: ejected, the disk can be deleted (done when the Library is left, which ends its Undo)',
       await waitFor(page, async () => !(await window.emu.session.library.listMedia()).some((x) => x.name === 'disks/UTILS.DSK'), null, 3000));
 
-    // type-in: on the stub it asks for ROMs; with BASIC (the Dragon 32's synthetic ROM) the listing is typed key by key
+    // type-in: on the stub it asks for ROMs; with a ROM (the Dragon 32's: our scanning firmware) the listing is typed key by key
     await page.evaluate(() => { location.hash = '#library'; });
     await libShown(true);
     const listing = '10 CLS\n20 PRINT "HI"\n30 GOTO 20\n';
@@ -11265,6 +11275,43 @@ async function keyboardSymbolsChecks(browser, base, check) {
 // and firing) goes down together at once, "typing" with the I let go 150 ms after the N is pressed keeps its N (the
 // 12-frame window), and a held letter stays a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with
 // both down (the plain key-echo shows AD).
+// A BASIC listing dropped on the page is typed in without losing a key, however long BASIC takes to store each line
+// (js/machines/typist.js; tests/typed-listing.test.js has the Node side). The Dragon 64's ROM files are our scanning
+// firmware (tests/typing-firmware.js, 'grow'): it logs every new key press as its matrix position and after the n-th ENTER
+// reads no key for n times about 170 ms. The log must be every key of NEW, the lines and RUN, in order; with the typist's
+// old fixed timing it lost the keys after the first ENTERs.
+async function typedListingChecks(browser, base, check) {
+  const Emu = require('../tests/load')();
+  const firmware = require('../tests/typing-firmware');
+  const m0 = Emu.createMachine('dragon64'), code = (k) => m0.keyPos[k][1] * 8 + m0.keyPos[k][0];
+  const asm = Emu.assemble(firmware('6809', code('ENTER'), 'grow') + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+  if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+  const rom = new Uint8Array(0x4000).fill(0xFF);
+  for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+  const lines = Array.from({ length: 12 }, (_, i) => `${(i + 1) * 10} ${String.fromCharCode(65 + i)}`);
+  const want = [...`NEW\r${lines.join('\r')}\rRUN\r`].map((c) => code(Emu.charToKeys(c).key));
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?machine=dragon64`);
+  await started(page);
+  await dropFiles(page, [['d64_1.rom', Buffer.from(rom)], ['d64_2.rom', Buffer.from(rom)]]);
+  const runs = await waitFor(page, () => { const m = window.emu.machine; return m.id === 'dragon64' && m.hasRom && m.ram[0x301] === 0x5A; });
+  check('typed listing: our scanning firmware runs as the Dragon 64\'s BASIC', runs);
+  await page.evaluate(() => { window.emu.session.turbo = true; });
+  await dropFiles(page, [['listing.bas', Buffer.from(lines.join('\n') + '\n')]]);
+  const done = await waitFor(page, (n) => window.emu.machine.ram[0x300] === n && !window.emu.machine.typist.busy, want.length, 120000);
+  await page.waitForTimeout(500);
+  const got = await page.evaluate(() => { const m = window.emu.machine; return [...m.ram.slice(0x340, 0x340 + m.ram[0x300])]; });
+  check(`typed listing: a dropped .bas reaches firmware that is busy longer after every ENTER, every key of NEW, ${lines.length} lines and RUN in order`,
+    done && JSON.stringify(got) === JSON.stringify(want), `${got.length} of ${want.length} keys: ${got.join()}`);
+  await page.evaluate(() => { window.emu.session.turbo = false; });
+  if (shotDir) await page.screenshot({ path: path.join(shotDir, 'typed-listing.png') });
+  check('typed listing: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx);
+}
+
 async function keyboardRolloverChecks(browser, base, check) {
   const Emu = require('../tests/load')();
   const { keyechoBinary, expectedCodes } = require('./keyecho/gen-keyecho.js');
@@ -28864,6 +28911,7 @@ const GROUPS = (base, site) => [
   ['gameControls', (b) => gameControlsChecks(b, base, check)],
   ['keyboardSymbols', (b) => keyboardSymbolsChecks(b, base, check)],
   ['keyboardRollover', (b) => keyboardRolloverChecks(b, base, check)],
+  ['typedListing', (b) => typedListingChecks(b, base, check)],
   ['focus', (b) => focusChecks(b, base, check)],
   ['menuFocus', (b) => menuFocusChecks(b, base, check)],
   ['uiQa', (b) => uiQaChecks(b, base, check)],
