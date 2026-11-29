@@ -178,6 +178,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
   in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
 
+- **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
+  volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to
+  half a hundredth of the range at the intermediate levels). The envelope now follows MAME 0.264's `m_env_table`,
+  measured against MAME's own recording of a Dragon Alpha playing an envelope. (`js/chips/ay8910.js`)
+
 ### 0.4.2
 
 #### Added
