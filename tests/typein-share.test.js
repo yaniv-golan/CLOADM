@@ -281,6 +281,25 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
       check(`${what}, refused: the type-in goes on to the end`, !!err && !!ld.arrivedFromLink && ld.arrivedFromLink.typeIn.state === 'done', err);
     }
 
+    // the bound is per Enter: BASIC slow after every Enter (its keyboard reads held for 200 frames each time, under
+    // PACE.timeoutFrames) adds up to well over it across the lines, and the type-in still finishes
+    {
+      const { ld, lgiven } = midway();
+      const lm = ld.shownMachine;
+      let real = lm.keyScans, hold = 0;
+      Object.defineProperty(lm, 'keyScans', { configurable: true, get: () => (hold > 0 ? hold : real), set: (v) => { real = v; } });
+      const HOLD = 200, enters = [];
+      let last = null, total = 0;
+      for (let i = 0; i < 20000 && ld.arrivedFromLink && ld.arrivedFromLink.typeIn.state !== 'done'; i++) {
+        const r = ld.typeIns.run, inResume = !!r && r.phase === 'resume';
+        if (inResume && last !== r.line) { last = r.line; enters.push(i); hold = real; for (let k = 0; k < HOLD; k++) { ld.runFrames(1); total++; } hold = 0; }
+        ld.runFrames(1);
+      }
+      check(`BASIC slow after every Enter (${HOLD} frames each, ${enters.length} Enters, ${total} frames in all, over PACE.timeoutFrames): the type-in still finishes, every key in`,
+        HOLD < PACE.timeoutFrames && total > PACE.timeoutFrames && enters.length === 3 && !!ld.arrivedFromLink && ld.arrivedFromLink.typeIn.state === 'done'
+        && lgiven.join('').replace(/\r/g, '\n') === `${TEXT}\n`, JSON.stringify([enters, ld.arrivedFromLink && ld.arrivedFromLink.typeIn]));
+    }
+
     // after an Enter, a machine that never reads the keyboard again: the type-in ends after PACE.timeoutFrames frames,
     // typing or skipping (with a key on the machine), and gives no more keys
     for (const how of ['typing', 'skipped', 'a key on the machine']) {

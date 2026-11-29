@@ -67,7 +67,7 @@ export class TypeIns {
   // echoes what is typed: tests/typein-share.test.js times the pace there).
   begin(m, lines) {
     this.stop();
-    this.run = { m, lines: lines.slice(), line: 0, char: 0, paced: false, due: 0, phase: 'chars', base: 0, job: null, given: null, waitStub: false };
+    this.run = { m, lines: lines.slice(), line: 0, char: 0, paced: false, due: 0, phase: 'chars', base: 0, job: null, given: null, waitStub: false, waited: 0 };
   }
   // the arrival's type-in record (arrivedFromLink.typeIn), or null
   get card() { const a = this.s.arrivedFromLink; return a && a.typeIn ? a.typeIn : null; }
