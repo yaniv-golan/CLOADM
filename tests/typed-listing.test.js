@@ -22,11 +22,17 @@
 //  * Session.typeText (the Type-in panel, pasted text) and Session.queueText (a postcard's lines, skipped to the end at once
 //    or replayed one character at a time);
 //  * the MCP load tool with a .bas from its media root (child process, cloadm --mcp);
-//  * cloadm --type (paced typing, as Claude's type_text, unchanged) on the same firmware, with a shorter listing (its
-//    keys are paced with a timeout, which it reports): every key arrives.
+//  * cloadm --type (paced typing, as Claude's type_text) on the same firmware, with a shorter listing (its keys are paced
+//    with a timeout, which it reports): every key arrives;
+//  * the start of a --type: right after boot, after another --type, after a --load's typing, after {BREAK}, on firmware
+//    whose scan ignores a key pressed in the same pass as another comes up: the first key is not lost (it waits until the
+//    machine has seen the key before it go up, whichever typing pressed that one);
+//  * RUN after a BASIC tape's CLOAD (Session.loadMedia): typed once the tape reaches its end-of-file block, never while the
+//    motor rests mid-file (BASIC storing lines), whatever the pause; not typed when the tape stops short.
 // Mutants (each turns this red): Typist.type()'s keys back on the fixed timing; the key let go as soon as it was held
 // PACE.holdFrames, read or not; the next key pressed without waiting for the machine to see the one before go up; that
-// wait forgotten when the next key is queued after the one before is over.
+// wait forgotten when the next key is queued after the one before is over; a paced job's first key not waiting for it;
+// RUN after CLOAD back on "the motor off for a second".
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync, spawn } = require('child_process');
 const Emu = require('./load')();
@@ -167,6 +173,92 @@ const parse = (out) => { try { return JSON.parse(out); } catch (e) { return { un
     '--frames', '30', '--peek', '0x300:1', '--peek', `0x340:${want.length}`], { encoding: 'utf8' });
   const j = parse(r.stdout), p = peekLog(j, want.length);
   check('cloadm --type a 12-line listing (paced as type_text): every key, in order', r.status === 0 && same(p.log.slice(0, p.count), want), `exit ${r.status} ${j.error ? j.error.message : ''} ${firstDiff(p.log.slice(0, p.count || 0), want)}`);
+}
+
+// ---- the start of a --type: the key typed before it (the last of an earlier --type, often ENTER) must have been seen to go up ----
+// The firmware's strict scan ignores a key that goes down in the same pass as another comes up, so a first key pressed before the
+// machine has seen the ENTER before it go up is lost ("CLOAD" went in as "LOAD"). Right after boot nothing was typed before.
+function strictRoms() {
+  const asm = Emu.assemble(firmware('6809', D.keysFor('\r')[0], 'busy', { strict: true }) + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+  if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+  const rom = new Uint8Array(0x4000).fill(0xFF);
+  for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+  const dir = tmpdir();
+  fs.writeFileSync(path.join(dir, 'd64_1.rom'), rom); fs.writeFileSync(path.join(dir, 'd64_2.rom'), rom);
+  return dir;
+}
+{
+  const strict = strictRoms();
+  const cli = (steps) => {
+    const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--roms', strict, ...steps, '--frames', '60', '--peek', '0x300:1', '--peek', '0x340:64'], { encoding: 'utf8' });
+    const j = parse(r.stdout), p = peekLog(j, 64);
+    return { code: r.status, j, log: p.log.slice(0, p.count || 0) };
+  };
+  {
+    const r = cli(['--type', 'CLOAD\n']), want = D.keysFor('CLOAD\r');
+    check('--type right after boot (the first step): its first key is not lost', r.code === 0 && same(r.log, want), `exit ${r.code} ${firstDiff(r.log, want)}`);
+  }
+  for (const [what, steps, text] of [
+    ['after another --type that ended with ENTER', ['--type', 'PRINT\n', '--type', 'CLOAD\n'], 'PRINT\rCLOAD\r'],
+    ['after a --load of a listing (its last key ENTER)', ['--frames', '10', '--load', 'LISTING', '--type', 'CLOAD\n'], 'NEW\r10 A\rRUN\rCLOAD\r'],
+    ['after a BREAK pressed with {BREAK}', ['--frames', '10', '--type', 'PRINT{BREAK}CLOAD\n'], null],
+  ]) {
+    const dir = tmpdir(), file = path.join(dir, 'listing.bas');
+    fs.writeFileSync(file, '10 A\n');
+    const r = cli(steps.map((x) => (x === 'LISTING' ? file : x)));
+    // ({BREAK} is a key of its own between the two runs of text)
+    const want = text ? D.keysFor(text) : [...D.keysFor('PRINT'), (() => { const m = Emu.createMachine('dragon64'); return m.keyPos.BREAK[1] * 8 + m.keyPos.BREAK[0]; })(), ...D.keysFor('CLOAD\r')];
+    check(`the start of a --type ${what}: its first key is not lost`, r.code === 0 && same(r.log, want), `exit ${r.code} ${r.j.error ? r.j.error.message : ''} ${firstDiff(r.log, want)} ${r.log.join()}`);
+  }
+}
+
+// ---- RUN after a BASIC tape's CLOAD: typed once the tape has played to its end-of-file block, never in a pause mid-load ----
+// The firmware ('tape') reads CLOAD's keys, then runs the motor as BASIC loading a tape with gaps does: on, off for `off` frames
+// (storing lines), on again to the end. RUN used to follow "motor off for a second", so a pause longer than that got RUN typed
+// mid-load (and lost while BASIC was busy) on some listings and not others.
+{
+  const listingText = '10 PRINT "HELLO"\r20 GOTO 10\r';
+  const cas = Emu.buildCas([{ name: 'PROG', type: 'basic', ascii: true, data: new TextEncoder().encode(listingText) }], { family: 'dragon' });
+  const tapeSession = (tape) => {
+    const s = new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: false });
+    s.switchMachine('dragon64', undefined, { menu: false });
+    const m = s.shownMachine;
+    const asm = Emu.assemble(firmware('6809', D.keysFor('\r')[0], 'tape', { tape }) + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+    if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+    const rom = new Uint8Array(0x4000).fill(0xFF);
+    for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+    m.setRoms({ basic: rom }); m.reset(true);
+    s.runFrames(10);
+    const msg = s.load('prog.cas', cas, { remember: false });
+    const log = () => Array.from({ length: m.ram[0x300] }, (_, i) => m.ram[0x340 + i]);
+    return { s, m, msg, log };
+  };
+  const R = D.keysFor('R')[0], rPos = Emu.createMachine('dragon64').keyPos.R;
+  for (const off of [30, 150, 400]) {
+    const t = tapeSession({ on1: 150, off, on2: 400 });
+    let early = false, motorRan = false, paused = false;
+    for (let i = 0; i < 3000 && (t.m.typist.busy || i < 100); i++) {
+      t.m.runFrame();
+      if (t.m.deck.motor) motorRan = true;
+      // while the motor rests mid-file, RUN is neither pressed nor queued as keys
+      if (motorRan && !t.m.deck.motor && !t.m.deck.tape.atEnd()) {
+        paused = true;
+        if ((t.m.keyCols[rPos[1]] & (1 << rPos[0])) || t.m.typist.queue.some((x) => typeof x === 'string')) early = true;
+      }
+    }
+    t.s.runFrames(60);
+    const want = D.keysFor('CLOAD\rRUN\r');
+    check(`CLOAD of a tape whose motor rests ${off} frames mid-file: RUN typed once, after the end-of-file block, never in the pause`,
+      /through BASIC \(CLOAD\)/.test(t.msg) && paused && !early && same(t.log(), want) && t.log().filter((c) => c === R).length === 1, `${t.msg} paused ${paused} early ${early} ${firstDiff(t.log(), want)}`);
+  }
+  {
+    // the tape stops short of its end (BASIC stopped with an error): no RUN, and the decision is dropped in time
+    const t = tapeSession({ on1: 150, off: 40, on2: 20 });
+    let n = 0;
+    while (t.m.typist.busy && n < 6000) { t.m.runFrame(); n++; }
+    t.s.runFrames(60);
+    check('CLOAD of a tape that stops before its end-of-file block: no RUN is typed, and the typing ends', !t.m.typist.busy && same(t.log(), D.keysFor('CLOAD\r')), `busy ${t.m.typist.busy} ${t.log().join()}`);
+  }
 }
 
 // ---- the MCP load tool, with a .bas from its media root ----

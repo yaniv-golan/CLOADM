@@ -3,14 +3,48 @@
 // $4300), and is busy where a line editor or a scroll is busy, reading no keys: after each ENTER, and every fourth pass over the keyboard.
 // busy: 'busy' = ten frames without reading the keyboard after ENTER; 'hang' = never read it again after ENTER; 'grow' = busy
 // longer after every ENTER, ten frames more each time (the n-th ENTER: about n*170 ms on a Dragon), as BASIC is storing each line of a
-// listing typed into a program that keeps growing (the count of ENTERs is at $0337, the MC-10's at $4337).
-module.exports = function firmware(six, enterCode, busy) {
+// listing typed into a program that keeps growing (the count of ENTERs is at $0337, the MC-10's at $4337); 'tape' (6809, a Dragon or
+// CoCo's PIA1) = after the first ENTER, the cassette motor runs as BASIC's CLOAD of a tape with gaps runs it: on for opts.tape.on1
+// frames, off for opts.tape.off (BASIC storing what it read), on again for opts.tape.on2, then off; after later ENTERs, 'busy'.
+// opts.strict (6809): a scan that sees a key come up ignores a key that went down in the same pass over the keyboard (a key
+// pressed before the machine has seen the one before it go up is lost), as a routine that takes one change at a time.
+module.exports = function firmware(six, enterCode, busy, opts = {}) {
   const wait = six === '6809'
     ? `        LDX     #18750\nBUSY    LEAX    -1,X\n        BNE     BUSY`
     : `        LDX     #25000\nBUSY    DEX\n        BNE     BUSY`;
   const base = six === '6809' ? '$03' : '$43';
   const after = busy === 'hang' ? 'HANG    BRA     HANG'
-    : busy === 'grow' ? '        JMP     GROWS' : wait;
+    : busy === 'grow' ? '        JMP     GROWS' : busy === 'tape' ? '        JMP     TAPES' : wait;
+  // about n frames without reading the keyboard (6809 on a Dragon: each pass of the inner loop is about 8.4 frames)
+  const frames = (label, n) => `        LDB     #${Math.max(1, Math.round(n / 8.43))}\n${label}O   LDX     #18750\n${label}I   LEAX    -1,X\n        BNE     ${label}I\n        DECB\n        BNE     ${label}O`;
+  const tapes = busy !== 'tape' ? '' : `TAPES   INC     $0337
+        LDA     $0337
+        CMPA    #1
+        BEQ     MOTOR
+${frames('TW', 10)}
+        JMP     NOBUSY
+MOTOR   LDA     #$3C
+        STA     $FF21
+${frames('T1', opts.tape.on1)}
+        LDA     #$34
+        STA     $FF21
+${frames('T2', opts.tape.off)}
+        LDA     #$3C
+        STA     $FF21
+${frames('T3', opts.tape.on2)}
+        LDA     #$34
+        STA     $FF21
+        JMP     NOBUSY`;
+  const strict = !opts.strict ? '' : `STRCHK  LDA     $0334
+        COMA
+        ANDA    $0330
+        ANDA    #$7F
+        BEQ     STR1
+        STA     $0338
+STR1    TST     $0338
+        BEQ     STR2
+        CLR     $0333
+STR2    JMP     STRBK`;
   // (out of line, jumped to and back: inline, it would put the loop's branches out of reach; not a subroutine, as the MC-10's stack
   // at $01FF is not RAM)
   const grows = busy !== 'grow' ? '' : `GROWS   INC     ${base}37\n        LDB     ${base}37\nGROW    EQU     *\n${wait}\n        DECB\n        BNE     GROW\n        JMP     NOBUSY`;
@@ -47,6 +81,7 @@ INIT    LDA     #$FF
         BNE     INIT
 LOOP    EQU     *
 ${every}
+${opts.strict ? '        CLR     $0338' : ''}
         CLRB
 COL     STB     $0331
         LDX     #STB
@@ -65,6 +100,7 @@ COL     STB     $0331
         STA     $0333
         LDA     $0330
         STA     B,X
+${opts.strict ? '        JMP     STRCHK\nSTRBK   EQU     *' : ''}
         LDA     $0333
         BEQ     NEXT
         CLR     $0332
@@ -92,6 +128,8 @@ NEXT    LDB     $0331
         BRA     LOOP
 STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
 ${grows}
+${tapes}
+${strict}
 `;
   return `
         ORG     $E000

@@ -162,8 +162,12 @@ const pending = (m) => m.typist.queue.some((it) => it && it.decide) || m.pcWatch
   for (let i = 0; i < 200 * m.fps && !m.deck.tape.atEnd(); i++) m.runFrame();
   for (let i = 0; i < 10 * m.fps; i++) m.runFrame();
   const typed = keys.join(' ');
-  check('a listing dropped while a tape loads: the listing is typed, and no EXEC after it or before it',
-    !pending(m) && /^N E W ENTER 1 0 SPACE P R I N T SPACE 1 ENTER R U N ENTER$/.test(typed), typed);
+  // (the stand-in reads only ENTER's column, and once its EXEC line is entered - here the listing's first ENTER - it runs the
+  // program, which reads no keys: the listing's keys go in as far as the machine reads them, and the rest waits, never typed
+  // into nothing; js/machines/typist.js)
+  const all = 'N E W ENTER 1 0 SPACE P R I N T SPACE 1 ENTER R U N ENTER';
+  check('a listing dropped while a tape loads: the listing is typed as far as the machine reads keys, and no EXEC after it or before it',
+    !pending(m) && /^N E W ENTER/.test(typed) && all.startsWith(typed) && m.typist.busy, typed);
 }
 {
   // a reset while the EXEC waits

@@ -78,7 +78,8 @@ const PROGRAM = '10 PRINT "HELLO"\n20 GOTO 10\n30 REM AAAAAAAA\n';
       const { s, keys, want, started } = machineWith(id, 'busy');
       check(`${id}: the scanning firmware is the BASIC ROM and it runs`, started);
       s.typeText(PROGRAM);
-      frames(s, 600);
+      for (let i = 0; i < 3000 && s.shownMachine.typist.busy; i++) frames(s, 1);
+      frames(s, 60);
       const got = keys(), exp = want(PROGRAM.replace(/\n/g, '\r'));
       check(`${id}: pasting (typeText) delivers every key typed while the machine is busy after ENTER, in order`, got.join() === exp.join(), `${got.length} of ${exp.length} keys seen`);
     }
