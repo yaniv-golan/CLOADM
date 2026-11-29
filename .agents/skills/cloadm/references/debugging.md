@@ -31,7 +31,7 @@ stepping thousands of instructions or polling memory frame by frame.
   this? `set_stop_conditions` with `pc_outside: {start: "0x3000", end: "0x3FFF"}` (the program's own code: it stops
   before the first instruction outside, `stop.from` is the jump that left), `s_below: "0x3E00"` (the stack running
   into what is under it) or `illegal_opcode: true`.
-- Then `run_frames` as usual. When one fires it returns `status: "stopped"` with `stop` (`kind`, and `instruction`:
+- Then `run_frames` as usual. When one fires it returns `status: "stopped"` with `stop` (`kind`, and `instruction`, an address as hex text like the rest of `stop`:
   the address of the instruction that did it, or `from` for pc_outside) and `trace`: the 8 instructions before,
   oldest first, each with the registers before it ran. That trace usually shows the bug: a register out of range
   just before the jump, the loop that wrote one byte too far.

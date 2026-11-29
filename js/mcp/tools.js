@@ -207,6 +207,12 @@ function pageTitle(name) {
 // host no matter what the tool is allowed to read otherwise (Session.romCodeIn answers 'userdata' while such a level
 // is loaded, or while its disk is still in a drive). This is NOT the ROM rule: reading ROM areas is allowed on every
 // host, deliberately (see 6bc5e6fd), so the test here is 'userdata' alone and never "any code in memory".
+// A stop and the trace as hex text ("$3029", a byte "$2A"), as find_bytes and memory_diff give addresses: read as
+// decimal numbers, agents converted them by hand and named the wrong instruction (the skill evals showed it)
+const BYTE_FIELDS = new Set(['value', 'a', 'b', 'e', 'f', 'dp', 'cc', 'md']);
+const hexField = (k, v) => (Number.isInteger(v) ? hexAddr(v, BYTE_FIELDS.has(k) ? 2 : k === 'q' ? 8 : 4) : v);
+const hexStop = (st) => Object.fromEntries(Object.entries(st).map(([k, v]) => [k, k === 'size' ? v : k === 'bytes' ? v.map((b) => hexAddr(b, 2)).join(' ') : hexField(k, v)]));
+const hexTrace = (list) => list.map((e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, k === 'cycles' ? v : hexField(k, v)])));
 const userDataGuard = (m) => {
   if (m.session.romCodeIn() === 'userdata') throw fail('rejected', TOOL_ERRORS['user-data']);
 };
@@ -297,7 +303,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     return true;
   };
   // a stop as a result gives it: why and where, with the instructions before it
-  const stopInfo = (d) => ({ stop: Object.assign({}, d.stopReason, { pc: d.pc }), trace: d.traceTail(STOP_TRACE) });
+  const stopInfo = (d) => ({ stop: hexStop(Object.assign({}, d.stopReason, { pc: d.pc })), trace: hexTrace(d.traceTail(STOP_TRACE)) });
   // the screen, as the page's screen_text reads it (one reader)
   const screen = (t) => runReadOnlyTool(t, 'screen_text', {});
   // the page's tool path for one machine: the chat's callTool on the page's target. The consent gate is the MCP
@@ -769,7 +775,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       userDataGuard(m);
       const count = args.count == null ? TRACE_MAX : intIn(args.count, 1, TRACE_MAX, 'count');
       const d = m.session.debug;
-      return { instructions: d.traceTail(count), recording: d.armed };
+      return { instructions: hexTrace(d.traceTail(count)), recording: d.armed };
     },
   });
   add('memory_diff', {

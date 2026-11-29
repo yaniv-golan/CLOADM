@@ -397,7 +397,10 @@ For finding where a program goes wrong without writing scripts on the CPU's trac
 `set_stop_conditions` arm the machine's Debugger; from then on `run_frames` (and `step`) ends as soon as one fires, with
 `"status": "stopped"`, `stop` (why and where) and `trace` (the 8 instructions before the stop, oldest first). The next
 `run_frames` continues from there; these stops are the agent's own, so unlike a stop the person makes in the Debugger
-they do not make `run_frames` refuse. `step` works from them as from any stop.
+they do not make `run_frames` refuse. `step` works from them as from any stop. In `stop` and in each `trace` entry,
+addresses and registers are hex text, as `find_bytes` and `memory_diff` give them (`"$3029"`, a byte `"$2A"`; the
+cycle count and `size` stay numbers): read as decimal numbers, they had agents converting by hand and naming the wrong
+instruction.
 
 | `stop.kind` | When | Fields |
 |---|---|---|

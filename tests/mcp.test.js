@@ -1175,30 +1175,32 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     const D = { machine_id: (await d.call('boot', { model: 'dragon64' })).data.machine.machine_id };
     const load = async () => { const a = await d.call('assemble_and_load', Object.assign({ source: FW }, D)); await d.call('run', Object.assign({ target: '$3000' }, D)); return a.data.symbols; };
     const sy = await load();
+    // the stop and the trace give addresses and registers as hex text, $3029 (find_bytes' and memory_diff's form)
+    const X = (v) => '$' + v.toString(16).toUpperCase().padStart(4, '0');
     const w = await d.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$4008', end: '$400F', access: 'write' }] }, D));
     check('set_watchpoints: the range as set', J(w.data && w.data.watchpoints) === J([{ start: 0x4008, end: 0x400F, access: 'write' }]), J(w));
     const r1 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     check('run_frames with a watchpoint: status "stopped" at the write to $4008 by FILL, with the instructions before it', r1.data.status === 'stopped' && r1.data.stop.kind === 'watchpoint'
-      && r1.data.stop.address === 0x4008 && r1.data.stop.value === 0x2A && r1.data.stop.instruction === sy.FILL && r1.data.trace.length === 8 && r1.data.trace[7].pc === sy.FILL
-      && r1.data.trace[7].x === 0x4008, J(r1.data));
+      && r1.data.stop.address === X(0x4008) && r1.data.stop.value === "$2A" && r1.data.stop.instruction === X(sy.FILL) && r1.data.trace.length === 8 && r1.data.trace[7].pc === X(sy.FILL)
+      && r1.data.trace[7].x === X(0x4008) && r1.data.trace[7].a === "$2A" && Number.isInteger(r1.data.trace[7].cycles), J(r1.data));
     const r2 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
-    check('the next run_frames continues from the agent\'s stop, to the next write ($4009)', r2.data.status === 'stopped' && r2.data.stop.address === 0x4009, J(r2.data));
+    check('the next run_frames continues from the agent\'s stop, to the next write ($4009)', r2.data.status === 'stopped' && r2.data.stop.address === X(0x4009), J(r2.data));
     const st = await d.call('step', Object.assign({ count: 50 }, D));
-    check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === 0x400A && st.data.registers.x === 0x400B, J(st.data));
+    check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === X(0x400A) && st.data.registers.x === 0x400B, J(st.data));
     const clear = await d.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
     const c1 = await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '$3000', end: sy.RECX } }, D));
     check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: 0x3000, end: sy.RECX }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
     const r3 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
-    check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === sy.OUTSIDE && r3.data.stop.from === sy.OUTJ
+    check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === X(sy.OUTSIDE) && r3.data.stop.from === X(sy.OUTJ)
       && r3.data.machine.pc === sy.OUTSIDE, J(r3.data));
     await d.call('set_stop_conditions', Object.assign({ pc_outside: null, s_below: '$7E00' }, D));
     const r4 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
-    check('s_below: stopped after the recursive BSR that took S to $7DFE', r4.data.status === 'stopped' && r4.data.stop.kind === 's-below' && r4.data.stop.s === 0x7DFE && r4.data.stop.instruction === sy.RECB, J(r4.data));
+    check('s_below: stopped after the recursive BSR that took S to $7DFE', r4.data.status === 'stopped' && r4.data.stop.kind === 's-below' && r4.data.stop.s === X(0x7DFE) && r4.data.stop.instruction === X(sy.RECB), J(r4.data));
     await d.call('set_stop_conditions', Object.assign({ s_below: null, illegal_opcode: true }, D));
     const r5 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     const tr = await d.call('trace', Object.assign({ count: 3 }, D));
-    check('illegal_opcode: stopped at ILL before it runs; trace gives the last 3 instructions, the RTS back to ILL last', r5.data.status === 'stopped' && r5.data.stop.kind === 'illegal-opcode' && r5.data.stop.pc === sy.ILL
-      && tr.data.instructions.length === 3 && tr.data.instructions[2].pc === sy.RECX && tr.data.instructions[2].text === 'RTS' && tr.data.recording === true, J([r5.data.stop, tr.data]));
+    check('illegal_opcode: stopped at ILL before it runs; trace gives the last 3 instructions, the RTS back to ILL last', r5.data.status === 'stopped' && r5.data.stop.kind === 'illegal-opcode' && r5.data.stop.pc === X(sy.ILL)
+      && tr.data.instructions.length === 3 && tr.data.instructions[2].pc === X(sy.RECX) && tr.data.instructions[2].text === 'RTS' && tr.data.recording === true, J([r5.data.stop, tr.data]));
     // memory_diff: two saved copies around the run, and one against memory now
     await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
     // (run_frames continues from the agent's stop at ILL: run, the page's tool, is refused while the machine is stopped,
