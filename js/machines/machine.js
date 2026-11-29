@@ -522,11 +522,6 @@ class Machine {
   // A debugger attached to this machine is saved with it (its breakpoints and watchpoints), so a restored
   // snapshot keeps the debugging setup; its trace and whether it was stopped are not machine state.
   memoryArray() { return this.ram; }
-  // The part of memoryArray() the picture on screen is drawn from, in the current video mode: [[start, end), ...]
-  // (indices into it, a range that wraps given as two), or null when the picture is drawn from memory outside it, or a
-  // family doesn't say (a reader can't look at that screen: Session.romOnScreen then sends no preview picture). A share link's public preview picture asks it (Session.shortLink): ROM code there would be in
-  // the picture. Mid-frame changes are not followed: the mode and start as they stand now.
-  screenMemory() { return null; }
   // [start, start + length) of an array of n bytes, wrapping, as screenMemory gives it
   static screenSpan(start, length, n) {
     const s = ((start % n) + n) % n, e = s + Math.min(length, n);
@@ -606,6 +601,13 @@ class Machine {
     return card?.view === 'v9958' ? card.getFrame() : main;
   }
   snapshotPicture() { return this.render(); }
+  // While the card's V9958 is the screen (the SuperSprite FM+), the picture is drawn from the card's own VRAM, which is
+  // not in memoryArray(): null, "a screen it can't look at", so Session.romOnScreen sends no preview picture (a V9958
+  // picture of a game's graphics is that game's, and a public preview would show it). The families' own ranges are used
+  // again as soon as the motherboard's video is shown.
+  screenMemory() { return this.screenCard?.view === 'v9958' ? null : this.screenMemoryMain(); }
+  // the family's screen, when the card is not the one showing (js/machines/sam.js, coco3.js, mc10.js override this)
+  screenMemoryMain() { return null; }
   snapshot() {
     const config = { ...this.config };
     // A key marked omitDefault is left out when it sits at its default, so the file keeps the bytes it had before

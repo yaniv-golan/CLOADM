@@ -565,7 +565,7 @@ class Coco3Machine extends Machine {
   // ---------------- state ----------------
   memoryArray() { return this.mem; }
   // the screen (Gime.screenMemory: the video start and what the current mode draws from it)
-  screenMemory() { return this.gime.screenMemory(); }
+  screenMemoryMain() { return this.gime.screenMemory(); }
   saveState() {
     this.halt.cpuCheck();   // (as the next run would: not saved stale)
     return Object.assign(super.saveState(), state.save(this, Coco3Machine.STATE), state.save(this.halt, HaltReplay.STATE), {

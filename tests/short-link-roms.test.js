@@ -273,6 +273,40 @@ async function opened(store, url) {
         mp.screenMemory() === null && plus.sent[0].png === null && rp.picture === false && vdg.sent[0].png instanceof Uint8Array && rv.picture === true,
         JSON.stringify({ plusPng: !!plus.sent[0].png, vdgPng: !!vdg.sent[0].png }));
     }
+    // the SuperSprite FM+'s V9958 is drawn from the CARD's VRAM, outside memoryArray(): while it shows, no preview either
+    // (a V9958 picture of a game's graphics is that game's), and the motherboard's own screen is back once it is shown
+    {
+      const sf = new Emu.Session({ store: Emu.memoryStore() });
+      for (const [k, v] of Object.entries(roms)) sf.roms.put('dragon64', k, v, `${k}.rom`);   // (an image to hold: the rule below counts a screen it cannot read)
+      sf.switchMachine('dragon64', {}, { menu: false });
+      sf.insertSsfm();
+      const ms = sf.shownMachine;
+      const card = ms.screenCard;
+      const vram = card.vdp.vram;
+      vram.set(roms.basic.subarray(0x200, 0x400), 0);   // four pages of a stored ROM, in the V9958's VRAM
+      const main = keeping();
+      card.select('main');
+      const rm = await sf.shortLink(main, { preview: true });
+      const vdp = keeping();
+      card.select('v9958');
+      const rv = await sf.shortLink(vdp, { preview: true });
+      check('preview: the SuperSprite FM+ showing its V9958 screen (drawn from the card\'s VRAM) sends no PNG; showing the motherboard it does',
+        card.view === 'v9958' && ms.screenMemory() === null && vdp.sent[0].png === null && rv.picture === false
+        && main.sent[0].png instanceof Uint8Array && rm.picture === true,
+        JSON.stringify({ vdpPng: !!vdp.sent[0].png, mainPng: !!main.sent[0].png }));
+      // and the ROM code has to be IN the V9958's picture for it to matter: the control is the same moment with the
+      // ROM removed from VRAM, which gets its preview (so the check above is the VRAM picture's doing, not a null
+      // everywhere on this card)
+      vram.fill(0);
+      const clean = keeping();
+      const rc = await sf.shortLink(clean, { preview: true });
+      check('preview: (the control) the same card moment with the ROM out of VRAM: no PNG either -- the screen is still one the reader cannot look at',
+        clean.sent[0].png === null && rc.picture === false, JSON.stringify({ png: !!clean.sent[0].png }));
+      card.select('main');
+      const back = keeping();
+      const rb = await sf.shortLink(back, { preview: true });
+      check('preview: ...and with the motherboard shown again the VDG screen is read as before', back.sent[0].png instanceof Uint8Array && rb.picture === true);
+    }
     // the CoCo 3's GIME: what each mode draws from, so ROM code far into a big screen counts, and beyond it does not
     {
       const g = new Emu.Session({ store: Emu.memoryStore() });

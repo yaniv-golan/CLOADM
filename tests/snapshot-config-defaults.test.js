@@ -103,7 +103,7 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     const snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
     let e = null;
     try { s.shownMachine.checkSnapshot(snap); } catch (x) { e = x; }
-    const want = 'snapshot predates the ssc option (taken as none); this machine has ssc = music';
+    const want = 'snapshot predates the ssc option (assumed none); this machine has ssc = music';
     check('checkSnapshot: a machine away from the default is refused, naming the assumed default', !!e && e.message === want, e && e.message);
     // the same sentence through the restore points, which put it inside their own
     const s2 = fresh('dragon32', { ssc: 'music' });
@@ -131,12 +131,12 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     let e = null;
     try { s.shownMachine.checkSnapshot(older); } catch (x) { e = x; }
     check('a missing mameCompat is refused on a machine with it on, naming false as the assumed default',
-      !!e && e.message === 'snapshot predates the mameCompat option (taken as false); this machine has mameCompat = true', e && e.message);
-    // and on a machine at its default it is taken as false: the machine is what a restored one keeps
+      !!e && e.message === 'snapshot predates the mameCompat option (assumed false); this machine has mameCompat = true', e && e.message);
+    // and on a machine at its default it is assumed false: the machine is what a restored one keeps
     const a = fresh();
     const restored = Emu.restoreSnapshot(older, {});
     a.openSnapshot(older);
-    check('... and on a machine at its default the missing mameCompat is taken as false, and it opens', a.shownMachine.config.mameCompat === false && restored.config.mameCompat === false, String(a.shownMachine.config.mameCompat));
+    check('... and on a machine at its default the missing mameCompat is assumed false, and it opens', a.shownMachine.config.mameCompat === false && restored.config.mameCompat === false, String(a.shownMachine.config.mameCompat));
   }
 
   // ---- and a key the snapshot HAS that the model does not know is still refused, as before ----

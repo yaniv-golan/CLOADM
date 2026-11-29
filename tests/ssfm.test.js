@@ -117,7 +117,7 @@ for (const multi of [false,true]) {
   // machine set away from that default. If the rule that reads a missing key as the default were gone, the line above
   // would still pass (nothing refuses it at all) but this one would not -- so this is what pins the rule.
   assert.throws(()=>E.createMachine('dragon64',{ssfmPort:'mpi'}).restore(older),
-    /^Error: snapshot predates the ssfmPort option \(taken as native\); this machine has ssfmPort = mpi$/);
+    /^Error: snapshot predates the ssfmPort option \(assumed native\); this machine has ssfmPort = mpi$/);
   // A file saved on a machine away from the default NAMES the jumper; opened on a machine at the default it is
   // refused by the "file holds it" branch (configMismatch's first loop), not the missing-key one.
   const changed=E.createMachine('dragon64',{ssfmPort:'mpi'});
