@@ -8,9 +8,14 @@
 //     for the same program (a sine and a square wave, with a player's gaps).
 // Two firmware pairs: the Dragon/CoCo 6809 pair (csave.asm/cload.asm) and the MC-10 6803 pair
 // (csave6803.asm/cload6803.asm), which reports its counts in memory (the 6803 has one 16-bit register).
+//  3. (the 6809 profiles) a gapped DATA file, every block written and read with the motor stopped between blocks:
+//     MAME records gapwrite.asm, and that WAV must decode to exactly the stream it writes (spec.js gappedStream, 128 $55
+//     bytes before every block); then gapread.asm, which restarts the motor with BASIC's half-second wait before each
+//     block, must read every block, with good checksums and the text's sum, from our capture (.CAS and WAV), the WAV we
+//     export from it and the WAV of buildCas's DATA file, in MAME as on our machine.
 //   node tools/mame-diff/tape/run-tape.js [profile ...]     (default: dragon64 coco mc10)
 const fs = require('fs'), path = require('path');
-const { firmware, csaveStream } = require('./spec');
+const { firmware, csaveStream, gappedStream, gappedText, gapTable, showGapTable } = require('./spec');
 const { loadEmu, writeRoms, mameConfigArgs } = require('../lib/firmware');
 const { runMame } = require('../lib/mame');
 const { workDir } = require('../lib/workdir');
@@ -95,6 +100,48 @@ for (const id of process.argv.slice(2).length ? process.argv.slice(2) : ['dragon
       ? `X=${c.x} A:B=${c.a | (c.b << 8)} NBLK=${(c.iram[8] << 8) | c.iram[9]} NBAD=${(c.iram[10] << 8) | c.iram[11]}`
       : `X=${c.x} Y=${c.y} U=${c.u} B=${c.b}`) : '(did not reach HALT)';
     check(`${id}: our machine reads our ${name} with ${f.load}, as MAME does`, mine === wantLine, mine);
+  }
+  // 3. a gapped DATA file (6809 profiles)
+  if (!mc10) {
+    const gstream = gappedStream(), text = gappedText();
+    const gw = firmware(id, 'gapwrite.asm'), grec = path.join(work, 'mame-gapwrite.wav');
+    writeRoms(path.join(work, 'gapwrite'), gw.system, gw.files);
+    runMame({ work: path.join(work, 'gapwrite'), system: gw.system, seconds: 16, args: ['-ext', '', ...mameConfigArgs(config), '-cass', grec],
+      lua: 'for tag, c in pairs(manager.machine.cassettes) do c:record() end' });
+    const gMame = fs.existsSync(grec) && fs.statSync(grec).size > 44 ? Emu.wavToCas(fs.readFileSync(grec)) : null;
+    check(`${id}: MAME's recording of gapwrite.asm decodes to the bytes written`, !!gMame && Buffer.from(gMame.bytes).equals(Buffer.from(gstream)),
+      gMame ? `(${gMame.bytes.length} of ${gstream.length} bytes, ${gMame.blocks} blocks)` : '(no recording)');
+    const gm = gw.machine(config);
+    gm.deck.startRecording();
+    for (let fr = 0; fr < 50 * 30 && gm.cpu.pc !== gw.haltPc; fr++) gm.runFrame();
+    const gSamples = Emu.recordingToSamples(gm.deck.stopRecording(), gm.tickHz, 44100), gOurs = Emu.samplesToCas(gSamples, 44100);
+    check(`${id}: our capture of gapwrite.asm decodes to the bytes written`, Buffer.from(gOurs.bytes).equals(Buffer.from(gstream)));
+    // gapread.asm's report: the data bytes' sum and the table of the 4 blocks
+    const sum = text.reduce((t, v) => (t + v) & 0xFFFF, 0);
+    const table = [[0x00, 15, 1, 0x44], [0x01, 255, 1, text[0]], [0x01, 237, 1, text[255]], [0xFF, 0, 1, 0]];
+    const wantGap = `Y=${sum} T=${Buffer.from(table.flat()).toString('hex')}`;
+    const gExports = {
+      'gapped-captured.cas': gOurs.bytes,
+      'gapped-captured.wav': Emu.writeWav(gSamples, 44100),
+      'gapped-exported.wav': Emu.casToWav(gOurs.bytes),
+      'gapped-built.wav': Emu.casToWav(Emu.buildCas([{ name: 'D', type: 'data', data: text }])),
+    };
+    const gr = firmware(id, 'gapread.asm');
+    for (const [name, bytes] of Object.entries(gExports)) {
+      const dir = path.join(work, name.replace('.', '-'));
+      writeRoms(dir, gr.system, gr.files);
+      const file = path.join(dir, name), out = path.join(dir, 'report.txt');
+      fs.writeFileSync(file, bytes);
+      runMame({ work: dir, system: gr.system, seconds: 40, args: ['-ext', '', ...mameConfigArgs(config), '-cass', file], lua: haltLua(gr.haltPc, out, false, { table: true }) });
+      const got = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '(did not reach HALT)';
+      const show = (line) => { const m = /T=([0-9a-f]*)/.exec(line); return m ? `${line.split(' ')[0]} ${showGapTable(gapTable(Buffer.from(m[1], 'hex')))}` : line; };
+      check(`${id}: MAME reads our ${name} with gapread.asm`, got === wantGap, show(got));
+      const om = gr.machine(config), d = Emu.formats.identify(name, bytes);
+      om.deck.insert(new Emu.Tape(d.bytes, om.tickHz, name, om.profile.tape));
+      for (let fr = 0; fr < 50 * 60 && om.cpu.pc !== gr.haltPc; fr++) om.runFrame();
+      const mine = om.cpu.pc === gr.haltPc ? `Y=${om.cpu.y} T=${Buffer.from(om.ram.slice(0x1000, om.cpu.u)).toString('hex')}` : '(did not reach HALT)';
+      check(`${id}: our machine reads our ${name} with gapread.asm, as MAME does`, mine === wantGap, show(mine));
+    }
   }
   fs.rmSync(work, { recursive: true, force: true });
 }

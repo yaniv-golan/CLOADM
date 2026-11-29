@@ -295,9 +295,9 @@ async function cliChecks(root, check) {
     // the decoder (the library checks only: the command line is not in these)
     ['an absolute squelch at 0.05', '|| rms < 1e-3) { close(); continue; }', '|| rms < 0.05) { close(); continue; }', 'js/media/cassette.js', 'library'],
     ['an absolute squelch at 0.21', '|| rms < 1e-3) { close(); continue; }', '|| rms < 0.21) { close(); continue; }', 'js/media/cassette.js', 'library'],
-    ['the leader repair reaching six bytes', 'q <= 24 && p - q >= 8 * 16', 'q <= 48 && p - q >= 8 * 16', 'js/media/cassette.js', 'library'],
+    ['the leader repair reaching six bytes', 'if (q <= 0 || q > 24) return 0;', 'if (q <= 0 || q > 48) return 0;', 'js/media/cassette.js', 'library'],
     ['the leader repair taking bytes four bits off $55', 'return c <= 2;', 'return c <= 4;', 'js/media/cassette.js', 'library'],
-    ['the leader repair with no long leader required', ' && p - q >= 8 * 16', '', 'js/media/cassette.js', 'library'],
+    ['the leader repair with no long leader required', 'if (p - q >= 8 * 16) for', 'for', 'js/media/cassette.js', 'library'],
   ];
   const guarded = async (fn, root, check) => { try { await fn(root, check); } catch (e) { check(`a check threw: ${e.message}`, false); } };
   const results = [];

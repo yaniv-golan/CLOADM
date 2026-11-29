@@ -11,7 +11,8 @@
  *   - SILENCE * 2 of silence at the start of the tape, SILENCE before every later namefile block and SILENCE
  *     after every namefile block (before the block that follows it);
  *   - a leader of at least LEADER $55 bytes in front of the first block, every namefile block and the block
- *     after each namefile: the file's own leader, made up to LEADER bytes when it has fewer.
+ *     after each namefile, and every block of a gapped file (its namefile's gap flag set: BASIC stops the motor
+ *     between its blocks): the file's own leader, made up to LEADER bytes when it has fewer.
  * The amounts are MAME 0.264's, measured from what its cassette input delivers to our own firmware
  * (tools/mame-diff/tape/gaps.asm, run-gaps.js): 1 s of silence (2 s at the start), and leaders of 128 bytes. MAME also
  * shortens longer leaders to 128 bytes, adds a $55 to every block and lengthens runs of $55 between blocks;
@@ -23,11 +24,12 @@ import { tapeGaps, TAPE_LEADER as LEADER, TAPE_SILENCE as SILENCE } from './cass
 
 // The signal as entries (a duration in ticks and a level) and, for each byte of the image, the entry it starts
 // at: silence and leader made up for a byte come just before it (byteStart points at them).
-function build(bytes, tickHz, opts) {
+// gaps: the options for tapeGaps beyond pad (a layout 2 snapshot's tape is rebuilt with { gappedBlocks: false } to place it)
+function build(bytes, tickHz, opts, gaps = {}) {
   const half0 = Math.round(tickHz / (opts.zeroHz || 1200) / 2), half1 = Math.round(tickHz / (opts.oneHz || 2400) / 2);
   const silence = Math.round(SILENCE * tickHz);
   // what goes in front of a byte: { units of silence, leader bytes }: the layout a player adds (js/media/cassette.js tapeGaps)
-  const before = tapeGaps(bytes, { pad: opts.pad });
+  const before = tapeGaps(bytes, Object.assign({ pad: opts.pad }, gaps));
   let count = bytes.length * 16;
   for (const b of before.values()) count += (b.units ? 1 : 0) + Math.max(0, b.lead) * 16;
   const halves = new Uint32Array(count), levels = new Uint8Array(count), byteStart = new Uint32Array(bytes.length + 1);
@@ -89,12 +91,26 @@ class Tape {
   }
   // the whole tape at real speed, in seconds
   seconds() { let t = 0; for (const h of this.halves) t += h; return t / this.tickHz; }
-  // layout 2: idx counts the entries of build(); a snapshot from before it (no layout) counted 128 leader bytes
-  // and then the image's bytes, 16 entries each, and is placed at the same byte of the image. Its opts predate
-  // `pad`, so the machine's own tape options (profileTape: the MC-10 family's pad: false) say whether it is padded.
-  saveState() { return { name: this.name, bytes: this.bytes, tickHz: this.tickHz, opts: this.opts, idx: this.idx, left: this.left, layout: 2 }; }
+  // layout 3: idx counts the entries of build(). Layout 2 counted them without the leaders made up for the blocks of a
+  // gapped file after the first data block (tapeGaps' gappedBlocks), and is placed at the same entry of the same byte of the
+  // image. A snapshot from before layouts (no layout) counted 128 leader bytes and then the image's bytes, 16 entries each, and
+  // is placed at the same byte of the image; its opts predate `pad`, so the machine's own tape options (profileTape: the MC-10
+  // family's pad: false) say whether it is padded.
+  saveState() { return { name: this.name, bytes: this.bytes, tickHz: this.tickHz, opts: this.opts, idx: this.idx, left: this.left, layout: 3 }; }
   static fromState(s, version, profileTape = {}) {
-    if (s.layout === 2) { const t = new Tape(s.bytes, s.tickHz, s.name, s.opts); t.idx = s.idx; t.left = s.left; return t; }
+    if (s.layout === 3) { const t = new Tape(s.bytes, s.tickHz, s.name, s.opts); t.idx = s.idx; t.left = s.left; return t; }
+    if (s.layout === 2) {
+      if (version >= 5) throw new Error('snapshot: tape layout 2 in a version 5 file (version 5 writes layout 3)');
+      const t = new Tape(s.bytes, s.tickHz, s.name, s.opts), old = build(s.bytes, s.tickHz, s.opts, { gappedBlocks: false });
+      // the byte of the image old.idx is in, and how far before the end of its range: what was made up in front of a byte
+      // only ever grew, so the same distance before the same byte is the same place
+      const n = s.bytes.length;
+      let lo = 0, hi = n;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (old.byteStart[mid] <= s.idx) lo = mid; else hi = mid - 1; }
+      if (lo >= n) t.seekByte(n);
+      else { t.idx = t.byteStart[lo + 1] - (old.byteStart[lo + 1] - s.idx); t.left = s.left; }
+      return t;
+    }
     if (version >= 3) throw new Error('snapshot: tape has no "layout"');
     const opts = Object.assign({}, s.opts, profileTape && profileTape.pad === false ? { pad: false } : {});
     const t = new Tape(s.bytes, s.tickHz, s.name, opts);

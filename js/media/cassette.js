@@ -19,7 +19,7 @@
  * long), noise (a short low-pass, then crossings found with hysteresis), inverted phase (both polarities are decoded and the one with
  * more good blocks wins), writers off the nominal frequencies (each run's two cycle lengths are learnt first)
  * and speed drift (each cycle is judged against the local cycle length, tracked over neighbouring cycles), and silence between blocks (a gap starts a new run; bytes are re-aligned on the next
- * $55... $3C sync).
+ * $55... $3C sync), also a pause between a leader and its block (the leader the run before it ends with is kept: runToBytes).
  */
 
 const RIFF = 0x46464952, WAVE = 0x45564157, FMT = 0x20746D66, DATA = 0x61746164;
@@ -133,11 +133,18 @@ export function buildCas(files, { family = 'dragon' } = {}) {
 // What a tape player does to a .CAS image, as MAME's does (measured from what its cassette input delivers to our own firmware,
 // tools/mame-diff/tape/gaps.asm; docs/verification.md): SILENCE * 2 of silence at the start, SILENCE before every later namefile
 // block and after every namefile block, and a leader of at least TAPE_LEADER $55 bytes in front of the first block, every
-// namefile block and the block after each: the file's own leader, made up to that length when it has fewer. With pad false (the
-// MC-10 family) the bytes play as they are after a leader of TAPE_LEADER.
+// namefile block and the block after each: the file's own leader, made up to that length when it has fewer. (MAME 0.264,
+// src/lib/formats/coco_cas.cpp, cas_load: silence and 128 $55 bytes before a namefile block, the block after one and the block
+// after an end-of-file block; elsewhere it plays the $55 bytes the file has.)
+// Also every block of a gapped file (its namefile's gap flag set, as BASIC writes a DATA file or an ASCII listing): BASIC
+// stops the motor after each such block and starts it again with its half-second wait before the next, so each block needs
+// a leader as long as the first. The writer put one there (it, too, waited after starting the motor), and MAME plays the
+// file's own; a .CAS file that shortened them is made up to TAPE_LEADER here, with no silence (docs/verification.md,
+// "Deviations from MAME"). gappedBlocks: false leaves those out: the layout before 0.4.3 (a snapshot's tape layout 2, which
+// js/media/tape.js converts). With pad false (the MC-10 family) the bytes play as they are after a leader of TAPE_LEADER.
 // -> Map: the index of a byte of the image -> { units: silences (of TAPE_SILENCE) just before it, lead: $55 bytes to add before it }.
 // The deck (js/media/tape.js Tape) plays this layout, and casToSamples writes it into a WAV.
-export function tapeGaps(bytes, { pad = true } = {}) {
+export function tapeGaps(bytes, { pad = true, gappedBlocks = true } = {}) {
   const before = new Map();
   const add = (at, units, lead) => {
     const b = before.get(at) || { units: 0, lead: 0 };
@@ -153,9 +160,12 @@ export function tapeGaps(bytes, { pad = true } = {}) {
     return { at: r, n: start - r };
   };
   const want = new Set();
+  let gapped = false;   // inside a file whose namefile has the gap flag (byte 10) set, up to its end-of-file block
   blocks.forEach((b, i) => {
     if (i === 0) want.add(i);
-    if (b.type === 0x00) { want.add(i); if (i + 1 < blocks.length) want.add(i + 1); }
+    if (b.type === 0x00) { gapped = b.data.length > 10 && b.data[10] !== 0; want.add(i); if (i + 1 < blocks.length) want.add(i + 1); }
+    else if (gapped && gappedBlocks) want.add(i);
+    if (b.type === 0xFF) gapped = false;
   });
   add(0, 2, 0);
   for (const i of want) {
@@ -301,24 +311,40 @@ function bitRuns(cyc, rate, zeroHz, oneHz) {
 
 const byteAt = (bits, p) => { let v = 0; for (let k = 0; k < 8; k++) v |= bits[p + k] << k; return v; };
 
+// how many bytes at the very start of a run, before the $55 bytes from bit q on, are read as $55: the first cycle of a run is the
+// least certain of the recording, so up to three bytes (q bits, q <= 24) that are each a bit or two off $55 count as leader
+function leaderHead(bits, q) {
+  if (q <= 0 || q > 24) return 0;
+  const lead = Math.floor(q / 8), off = q % 8, near = (v) => { let d = v ^ 0x55, c = 0; for (; d; d &= d - 1) c++; return c <= 2; };
+  return lead > 0 && Array.from({ length: lead }, (_, k) => byteAt(bits, off + 8 * k)).every(near) ? lead : 0;
+}
+
 // a run of bits -> bytes: aligned on the first $55 $3C sync; from the start of the $55 leader before it. A run starts after a silence
 // (or where the signal starts) with its leader, and the first cycle of a run is the least certain of the recording: up to three bytes
 // at the very start of the run that are a bit or two off $55 are read as $55, when a leader of at least 16 bytes follows them (a
 // run that starts like $57 $55 $55 $55 $3C is data, and is read as it is).
+// A run with no sync in it that ends in a leader of at least 16 bytes (at whichever bit it is aligned) is that leader: a writer that
+// pauses with the output held between the leader and the block (BASIC's block writer sums the checksum first) ends the run there,
+// and the $55 $3C that starts the next run is that leader's block, so its $55 bytes are kept to go in front of it.
 function runToBytes(bits) {
   for (let p = 8; p + 8 <= bits.length; p++) {
     if (byteAt(bits, p) !== 0x3C || byteAt(bits, p - 8) !== 0x55) continue;
     let q = p - 8;
     while (q - 8 >= 0 && byteAt(bits, q - 8) === 0x55) q -= 8;
     const out = [];
-    if (q > 0 && q <= 24 && p - q >= 8 * 16) {
-      const lead = Math.floor(q / 8), off = q % 8, near = (v) => { let d = v ^ 0x55, c = 0; for (; d; d &= d - 1) c++; return c <= 2; };
-      if (lead > 0 && Array.from({ length: lead }, (_, k) => byteAt(bits, off + 8 * k)).every(near)) for (let k = 0; k < lead; k++) out.push(0x55);
-    }
+    if (p - q >= 8 * 16) for (let k = leaderHead(bits, q); k > 0; k--) out.push(0x55);
     for (let r = q; r + 8 <= bits.length; r += 8) out.push(byteAt(bits, r));
     return out;
   }
-  return [];
+  let lead = 0;
+  for (let off = 0; off < 8; off++) {
+    const end = off + 8 * Math.floor((bits.length - off) / 8);
+    let q = end;
+    while (q - 8 >= 0 && byteAt(bits, q - 8) === 0x55) q -= 8;
+    const n = (end - q) / 8;
+    if (n >= 16) lead = Math.max(lead, n + leaderHead(bits, q));
+  }
+  return new Array(lead).fill(0x55);
 }
 
 // The blocks in .CAS bytes, in order: a $3C sync byte after a $55 leader byte, then type, length, the data and a

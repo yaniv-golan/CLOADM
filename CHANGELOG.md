@@ -178,6 +178,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
   in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
 
+- **A data file saved to tape in several blocks reads back again.** A file written with `OPEN "O",#-1` and
+  `PRINT#-1` while recording (more than about 250 bytes: `FOR I=1 TO 100: PRINT#-1,I`) failed with ?IO at the first
+  block boundary (or ?IE) when read back with `INPUT#-1`, whether from the saved .CAS or the .WAV. BASIC stops the motor between
+  such a file's blocks and needs the leader of `$55` bytes it wrote in front of each one to find it again. BASIC
+  works out a block's checksum before it writes the block, so the signal pauses for a few milliseconds between the
+  leader and the block, and the recording's decoder took that pause for the end of the leader and dropped it: each
+  data block came out with one or two leader bytes instead of 128. The decoder now keeps a leader that a pause cuts off
+  from its block. A .CAS file that has lost those leaders (a recording made before this fix, or a file from elsewhere)
+  plays with a full leader in front of every block of a file saved this way, as it already did for the first ones.
+  Snapshots move to format version 5: a snapshot taken with such a tape in the deck by an earlier version opens at
+  the same place on the tape. (`js/media/cassette.js` `runToBytes` and `tapeGaps`, `js/media/tape.js`; our own firmware
+  `tools/mame-diff/tape/gapwrite.asm` and `gapread.asm`, run against MAME 0.264 by `run-tape.js`;
+  `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
+
 - **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
   volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to
   half a hundredth of the range at the intermediate levels). The envelope now follows MAME 0.264's `m_env_table`,
