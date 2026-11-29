@@ -28641,12 +28641,16 @@ async function fileLinkChecks(browser, base, check) {
       try { s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) }))); }
       finally { shares.open = open; }
       if (!reopen) return { started: false };
-      // (the card's own continuation, doFile's show(), was queued on this promise first, so it has run when this one does)
-      try { await reopen; } catch (e) { return { started: true, error: String(e && e.message) }; }
+      // (the card's own continuation, doFile's show(), was queued on this promise first, so it has run when this one does.
+      // A reopen that never settles is a failure, not a hang: after 120 s, far past any reopen measured, it reports
+      // pending and the check below FAILs, rather than holding the shard until its job limit cancels it unnamed.)
+      const PENDING = {};
+      try { if (await Promise.race([reopen, new Promise((r) => setTimeout(() => r(PENDING), 120000))]) === PENDING) return { started: true, pending: true }; }
+      catch (e) { return { started: true, error: String(e && e.message) }; }
       return { started: true, text: document.getElementById('arrivalText').textContent, state: s.arrivedFromLink && s.arrivedFromLink.file && s.arrivedFromLink.file.state };
     });
     if (shotDir) await dp.screenshot({ path: path.join(shotDir, 'file-link-disk-roms-added.png') });
-    check(`${L}: ... adding the BASIC ROMs opens the disk again, at once, and that reopen completes`, added.started && !added.error, JSON.stringify(added));
+    check(`${L}: ... adding the BASIC ROMs opens the disk again, at once, and that reopen completes`, added.started && !added.pending && !added.error, JSON.stringify(added));
     check(`${L}: ... with the BASIC ROMs added: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."`,
       added.text === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.' && added.state === 'needs-dos', JSON.stringify(added));
     await dp.click('#btnFileRoms');
