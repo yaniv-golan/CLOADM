@@ -154,6 +154,16 @@ function untilStop(d, frames = 50) { for (let f = 0; f < frames; f++) { if (d.ru
   check('...the last entry is the RTS that came back to ILL, with its bytes and text', tail[5].pc === sym('RECX') && tail[5].text === 'RTS' && tail[5].bytes === '39' && tail[5].cycles === 5,
     JSON.stringify(tail[5]));
   check('traceTail(n) with n past what is kept gives what is kept', d.traceTail(1000).length === 64);
+  // step({ before: true }) checks the conditions before running: at ILL it stops, running nothing; a plain step runs it
+  {
+    const mm = running(), dd = new Emu.Debugger(mm);
+    dd.setConditions({ illegalOpcode: true });
+    let i = 0;
+    while (mm.cpu.pc !== sym('ILL') && i++ < 2000) dd.step();
+    const c0 = dd.step({ before: true });
+    check('step({ before: true }) at an undefined opcode: stops before it, nothing run (0 cycles, ranLast false)', c0 === 0 && dd.stopped && dd.stopReason.kind === 'illegal-opcode'
+      && mm.cpu.pc === sym('ILL') && dd.ranLast === false, `${c0} ${JSON.stringify(dd.stopReason)}`);
+  }
   // stepping on from the stop runs the undefined opcode as one instruction, as the free run did
   const c = d.step();
   check('a step from the stop runs it: the PC where the free run went next', m.cpu.pc === FREE[k + 1].pc && c === FREE[k + 1].cycles - FREE[k].cycles, `${h(m.cpu.pc)} ${c}`);
@@ -261,6 +271,15 @@ fs.writeFileSync(tmp('fw.asm'), FIRMWARE);
   const ws = wf.json && stepsOf(wf.json, 'wait-for')[0];
   check('a stop ends a --wait-for there, at once (no frames counted to the timeout): met false, the stop in its result, exit 0, and the next step reads the machine at the stop', wf.code === 0 && ws && ws.met === false && ws.frames <= 1
     && ws.stop.address === 0x4002 && stepsOf(wf.json, 'registers')[0].registers.x === 0x4003, JSON.stringify(wf.json && (wf.json.error || ws)));
+  // --step honours the stop conditions before each instruction after the first: the JSR out of the code, an undefined opcode
+  const sp = cli(['--asm', tmp('fw.asm'), '--stop-on', 'pc-outside:0x3000-0x30FF', '--step', '200', '--json']);
+  const spr = sp.json && stepsOf(sp.json, 'step')[0];
+  check('--step with pc-outside: stops before OUTSIDE, having run exactly the instructions before it (the JSR last)', sp.code === 0 && spr.stop && spr.stop.kind === 'pc-outside'
+    && spr.stop.from === sym('OUTJ') && spr.registers.pc === sym('OUTSIDE') && spr.instructions === FREE.findIndex((e) => e.pc === sym('OUTSIDE')), JSON.stringify(spr));
+  const si = cli(['--asm', tmp('fw.asm'), '--stop-on', 'illegal-opcode', '--step', '2000', '--json']);
+  const sir = si.json && stepsOf(si.json, 'step')[0];
+  check('--step with illegal-opcode: stops at ILL before it runs', si.code === 0 && sir.stop && sir.stop.kind === 'illegal-opcode' && sir.registers.pc === sym('ILL')
+    && sir.instructions === FREE.findIndex((e) => e.pc === sym('ILL')), JSON.stringify(sir));
   const st = cli(['--asm', tmp('fw.asm'), '--watch', 'write:$4003', '--step', '100', '--json']);
   const sr = stepsOf(st.json, 'step')[0];
   check('--step N stops at a watch hit, after the instruction, counting it', st.code === 0 && sr.stop && sr.stop.address === 0x4003
@@ -343,7 +362,14 @@ HELD    FCB     0
 {
   // An address a shell stripped: "$4D24" unquoted is the variable $4 then D24. Every address option says so, exactly; bare
   // hex digits with a letter get the same; anything else keeps the plain message.
-  const SAID = (t) => `"${t}" looks like an address whose $ the shell removed: quote it ('$…${t}') or write 0x…${t}.`;
+  const SAID = (t) => `"${t}" looks like an address whose $ the shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`;
+  // in a script nothing shell-parses the line: there it is plain bare hex, with the forms to use
+  fs.writeFileSync(tmp('bare.cloadm'), `asm ${tmp('fw.asm')}\npeek D24\n`);
+  fs.writeFileSync(tmp('barepc.cloadm'), `asm ${tmp('fw.asm')}\nwait-for pc:D24\n`);
+  const sc = cli(['--script', tmp('bare.cloadm'), '--json']), scp = cli(['--script', tmp('barepc.cloadm'), '--json']);
+  check('in a script, bare hex says so, with no shell in it: "D24" is bare hex: write $D24 or 0xD24. (peek and wait-for pc:)',
+    sc.code === 2 && sc.json.error.message === `${tmp('bare.cloadm')}:2: "D24" is bare hex: write $D24 or 0xD24.`
+    && scp.code === 2 && scp.json.error.message === `${tmp('barepc.cloadm')}:2: wait-for pc:D24: "D24" is bare hex: write $D24 or 0xD24.`, JSON.stringify([sc.json.error, scp.json.error]));
   const refusals = [['--watch', 'write:D24'], ['--peek', 'D24'], ['--poke', 'D24=1'], ['--wait-for', 'mem:D24=1'], ['--stop-on', 's-below:D24'],
     ['--stop-on', 'pc-outside:3000-D24'], ['--expect-mem', 'D24=1'], ['--disasm', 'D24:2']].map((a) => cli(['--asm', tmp('fw.asm'), ...a, '--json']));
   check('a stripped address (D24) in watch, peek, poke, wait-for mem:, stop-on, expect-mem and disasm: exit 2, the shell message exactly',

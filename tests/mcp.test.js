@@ -1178,7 +1178,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     // the stop and the trace give addresses and registers as hex text, $3029 (find_bytes' and memory_diff's form)
     const X = (v) => '$' + v.toString(16).toUpperCase().padStart(4, '0');
     const w = await d.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$4008', end: '$400F', access: 'write' }] }, D));
-    check('set_watchpoints: the range as set', J(w.data && w.data.watchpoints) === J([{ start: 0x4008, end: 0x400F, access: 'write' }]), J(w));
+    check('set_watchpoints: the range as set', J(w.data && w.data.watchpoints) === J([{ start: '$4008', end: '$400F', access: 'write' }]), J(w));
     const r1 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     check('run_frames with a watchpoint: status "stopped" at the write to $4008 by FILL, with the instructions before it', r1.data.status === 'stopped' && r1.data.stop.kind === 'watchpoint'
       && r1.data.stop.address === X(0x4008) && r1.data.stop.value === "$2A" && r1.data.stop.instruction === X(sy.FILL) && r1.data.trace.length === 8 && r1.data.trace[7].pc === X(sy.FILL)
@@ -1189,7 +1189,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === X(0x400A) && st.data.registers.x === 0x400B, J(st.data));
     const clear = await d.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
     const c1 = await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '$3000', end: sy.RECX } }, D));
-    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: 0x3000, end: sy.RECX }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
+    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
     const r3 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === X(sy.OUTSIDE) && r3.data.stop.from === X(sy.OUTJ)
       && r3.data.machine.pc === sy.OUTSIDE, J(r3.data));
@@ -1199,7 +1199,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     await d.call('set_stop_conditions', Object.assign({ s_below: null, illegal_opcode: true }, D));
     const r5 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     const tr = await d.call('trace', Object.assign({ count: 3 }, D));
-    check('illegal_opcode: stopped at ILL before it runs; trace gives the last 3 instructions, the RTS back to ILL last', r5.data.status === 'stopped' && r5.data.stop.kind === 'illegal-opcode' && r5.data.stop.pc === X(sy.ILL)
+    check('illegal_opcode: stopped at ILL before it runs; trace gives the last 3 instructions, the RTS back to ILL last', r5.data.status === 'stopped' && r5.data.stop.kind === 'illegal-opcode' && r5.data.stop.pc === X(sy.ILL) && r5.data.stop.bytes === '01 80'
       && tr.data.instructions.length === 3 && tr.data.instructions[2].pc === X(sy.RECX) && tr.data.instructions[2].text === 'RTS' && tr.data.recording === true, J([r5.data.stop, tr.data]));
     // memory_diff: two saved copies around the run, and one against memory now
     await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
@@ -1218,6 +1218,18 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       && fill.old === Array(16).fill('00').join(' ') && fill.new === Array(16).fill('2A').join(' ') && df.data.more === 0, J(df));
     const same = await d.call('memory_diff', Object.assign({ against: 'after' }, D));
     check('memory_diff against a copy and memory now, with the program at HALT: no stack or fill change', same.data.with === 'now' && !same.data.ranges.some((g) => g.start === '$4000'), J(same.data));
+    // step honours the stop conditions before each instruction after the first (the review's F1): from START, the
+    // JSR out of the code is instruction 53 (4 to set up, 16 x 3 for the fill, the JSR), and ILL comes later
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '0x3000', end: X(sy.RECX) } }, D));
+    await load();
+    const sp = await d.call('step', Object.assign({ count: 200 }, D));
+    check('step with pc_outside: stops before OUTSIDE runs, after the 53 instructions before it', sp.data.instructions === 53 && sp.data.stop && sp.data.stop.kind === 'pc-outside'
+      && sp.data.stop.from === X(sy.OUTJ) && sp.data.registers.pc === sy.OUTSIDE, J(sp.data));
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: null, illegal_opcode: true }, D));
+    const si = await d.call('step', Object.assign({ count: 5000 }, D));
+    check('step with illegal_opcode: stops at ILL before it runs', si.data.stop && si.data.stop.kind === 'illegal-opcode' && si.data.registers.pc === sy.ILL && si.data.stop.bytes === '01 80', J(si.data.stop));
+    await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
+    await d.call('run_frames', Object.assign({ frames: 2 }, D));
     const errs = [];
     for (const a of [{ watchpoints: [{ start: '$4000', access: 'poke' }] }, { watchpoints: [{ start: '$4010', end: '$4000', access: 'write' }] }, { watchpoints: Array(17).fill({ start: 0, access: 'read' }) }]) errs.push(['set_watchpoints', (await d.call('set_watchpoints', Object.assign(a, D))).error]);
     for (const a of [{ pc_outside: { start: '$3100', end: '$3000' } }, { s_below: 70000 }, { illegal_opcode: 'yes' }]) errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign(a, D))).error]);
@@ -1235,6 +1247,29 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('screenshot: unchanged after 12 frames of a halted program; not once another program has drawn its screen', !!sh2.data.unchanged && sh2.data.unchanged.frames === 12
       && /stuck/.test(sh2.data.unchanged.note) && !sh3.data.unchanged && sh1.data.width === sh2.data.width, J([sh1.data.unchanged, sh2.data.unchanged, sh3.data.unchanged]));
     await d.close();
+  }
+
+  // A person's own Debugger watchpoint hit is theirs, even while the agent has set conditions: run_frames fails
+  // machine-stopped (it does not return "stopped" and continue past it); the agent's own watchpoint in the same place is
+  // its stop
+  {
+    const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/tools.js')).href);
+    const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
+      readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
+    const own = new Emu.Session({ welcomeMenu: false });
+    own.switchMachine('dragon64', {}, { menu: false });
+    const tb = T.createToolbox(host, { session: own });
+    const P = { machine_id: 'm1' };
+    await tb.call('assemble_and_load', Object.assign({ source: ' ORG $3000\nS ORCC #$50\n LDX #$4000\nF STA ,X+\n BRA F\n' }, P));
+    await tb.call('run', Object.assign({ target: '0x3000' }, P));
+    await tb.call('set_stop_conditions', Object.assign({ s_below: '0x0100' }, P));
+    own.debug.addWatchpoint(0x4005, 1, { read: false, write: true });   // the person's, in the page's Debugger
+    const theirs = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    own.debug.clearWatchpoints(); own.debug.resume();
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x4105', access: 'write' }] }, P));
+    const mine = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    check('a person\'s watchpoint hit fails run_frames machine-stopped; the agent\'s own is status "stopped"', !theirs.ok && theirs.error.code === 'machine-stopped'
+      && mine.ok && mine.data.status === 'stopped' && mine.data.stop.address === '$4105', J([theirs.error, mine.data && mine.data.stop]));
   }
 
   // ---------------- starting the server wrongly ----------------

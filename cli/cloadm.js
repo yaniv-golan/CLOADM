@@ -76,14 +76,17 @@ const usage = (msg, code = 'bad-argument') => new CliError(code, msg);
 const media = (msg, code = 'bad-media') => new CliError(code, msg);
 
 // ---------------- argument values ----------------
-// What a shell leaves of $hex unquoted: "$4D24" is the variable $4 (one digit) and then D24, so the text is hex digits
-// with a letter in them, which is no decimal number. -> the error that says so, with the address's tail as given (the
-// digit the shell took cannot be known), or null. Bare hex such as 4D19 gets it too: it is refused either way (it reads
-// as neither decimal nor a prefixed hex), and the quoted or 0x form is the fix for both.
-function shellStripped(t, what) {
-  if (!/^[0-9a-f]+$/i.test(t) || !/[a-f]/i.test(t)) return null;
-  return usage(`"${t}" looks like ${what === 'address' ? 'an address' : `a ${what}`} whose $ the shell removed: quote it ('$…${t}') or write 0x…${t}.`);
+// Hex digits with a letter and no prefix (no decimal number, and no $ or 0x hex). On the command line that is what a
+// shell leaves of $hex unquoted: "$4D24" is the variable $4 (one digit) and then D24, so the digit it took cannot be
+// shown. In a script nothing shell-parses the line, so there it is plain bare hex. -> the message for one or the
+// other; makeStep and resolved pick by where the step came from (a --name or a script's file:line).
+const bareHex = (t) => /^[0-9a-f]+$/i.test(t) && /[a-f]/i.test(t);
+function bareHexMessage(t, what, script) {
+  if (script) return `"${t}" is bare hex: write $${t} or 0x${t}.`;
+  return `"${t}" looks like ${what === 'address' ? 'an address' : `a ${what}`} whose $ the shell removed (with its first digit): quote it ('$' plus the full ${what}) or write 0x plus the full ${what}.`;
 }
+// the error number() throws for bare hex: the command line's message, and what makeStep needs to give a script's
+function bareHexError(t, what) { return Object.assign(usage(bareHexMessage(t, what, false)), { bareHex: { text: t, what } }); }
 // An address or byte: 0xhex, $hex or decimal (a number is taken as it is).
 function number(text, what, max) {
   if (typeof text === 'number') {
@@ -93,7 +96,7 @@ function number(text, what, max) {
   const t = String(text).trim();
   const m = /^(?:\$|0x)([0-9a-f]+)$/i.exec(t) || /^(\d+)$/.exec(t);
   const v = m ? parseInt(m[1], m[0] === m[1] ? 10 : 16) : NaN;
-  if (!m) { const e = shellStripped(t, what); if (e) throw e; }
+  if (!m && bareHex(t)) throw bareHexError(t, what);
   if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} (0xhex, '$hex' or decimal)`);
   return v;
 }
@@ -383,7 +386,13 @@ function makeStep(name, text, where) {
   if (!def) throw usage(`${where}: unknown step "${name}" (--help lists them)`, 'unknown-step');
   if (def.arg && !def.optionalArg && (text == null || text === '')) throw usage(`${where}: ${real} needs ${def.arg}`);
   if (!def.arg && text != null && text !== '') throw usage(`${where}: ${real} takes nothing, got "${text}"`);
-  try { return { name: real, value: def.arg ? def.parse(text == null ? '' : text) : null, where }; } catch (e) { if (e instanceof CliError) e.message = `${where}: ${e.message}`; throw e; }
+  try { return { name: real, value: def.arg ? def.parse(text == null ? '' : text) : null, where }; } catch (e) {
+    if (e instanceof CliError) {
+      if (e.bareHex && !where.startsWith('--')) e.message = bareHexMessage(e.bareHex.text, e.bareHex.what, true);   // a script: no shell
+      e.message = `${where}: ${e.message}`;
+    }
+    throw e;
+  }
 }
 // A script: one step per line, `name argument` (the rest of the line), # comments and blank lines skipped. A step
 // whose argument starts and ends with a double quote has the quotes taken off (to keep leading or trailing spaces).
@@ -806,13 +815,12 @@ class Runner {
     return this.m.cpu.pc === c.address;
   }
   // a pc:LABEL condition with its address (an unknown label is a usage error)
-  resolved(c, s, what) {
+  resolved(c, s, what, where) {
     if (c.kind !== 'pc' || !c.label) return c;
     const at = Emu.lookupSymbol(s.labels, c.label);
     if (at === undefined) {
       // pc:D24 is a label to the parser, but no label and hex digits: most likely $4D24 with its $ taken by the shell
-      const e = shellStripped(c.label, 'address');
-      if (e) { e.message = `${what}: ${e.message}`; throw e; }
+      if (bareHex(c.label)) throw usage(`${what}: ${bareHexMessage(c.label, 'address', !where.startsWith('--'))}`);
       throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
     }
     return Object.assign({}, c, { address: at });
@@ -848,7 +856,7 @@ class Runner {
   async waitFor(step, c, s) {
     const secs = this.timeout, limit = this.framesFor(secs);
     const what = step.where.startsWith('--') ? `wait-for ${condText(c)}` : `${step.where}: wait-for ${condText(c)}`;
-    c = this.resolved(c, s, what);
+    c = this.resolved(c, s, what, step.where);
     const r = await this.runUntil(c, limit, s);
     if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
     return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, met: r.met }, c.label ? { address: c.address } : {}));
@@ -900,7 +908,7 @@ class Runner {
     const m = this.m, missing = keys.filter((k) => !m.keyPos[k]);
     if (missing.length) throw usage(`${step.where}: the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (names: ${Object.keys(m.keyPos).join(' ')})`, 'untypable');
     const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
-    const c = until && this.resolved(until, s, what);
+    const c = until && this.resolved(until, s, what, step.where);
     const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
     for (const k of keys) m.setKey(k, true);
     let r;
@@ -1102,10 +1110,10 @@ class Runner {
     const d = s.debug;
     let ran = 0, cycles = 0, stop = null;
     for (; ran < n; ran++) {
-      const c = d.step();
+      const c = d.step({ before: ran > 0 });
       if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { stop = 'halted'; break; }
       cycles += c;
-      if (d.stopped) { ran++; break; }   // a watch or stop-on stop: it stays stopped there (the result's stop)
+      if (d.stopped) { if (d.ranLast) ran++; break; }   // a watch or stop-on stop: it stays stopped there (the result's stop)
     }
     if (!d.stopped || stop) d.resume();
     return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, stop ? { stopped: stop } : {}));

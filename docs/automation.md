@@ -109,7 +109,8 @@ Addresses and values are `0xhex`, `$hex` or decimal. The examples here write `0x
 unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike). Quoted
 (`'$4D24'`) it arrives whole, and in a script (`--script`) `$` is safe, as nothing shell-parses the file. A step given
 hex digits with no prefix, which is what the shell leaves, is refused with `"D24" looks like an address whose $ the
-shell removed: quote it ('$…D24') or write 0x…D24.` A regular expression is `/source/flags` or just the source; the
+shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`; in a
+script, where no shell is involved, with `"D24" is bare hex: write $D24 or 0xD24.` A regular expression is `/source/flags` or just the source; the
 screen text it is matched against is the rows joined with newlines.
 
 **Screen text** comes from the same readers as Claude's `screen_text` tool (`js/claude/readtools.js`): the MC6847's

@@ -176,6 +176,7 @@ export class Debugger {
     this.conditions = { pcOutside: null, sBelow: null, illegalOpcode: false };
     this.tracing = false;          // keep the trace with nothing else set (the frame loop then runs under the debugger)
     this.last = null;              // the last instruction run here: { pc, s, at: the machine's redirect count then }
+    this.ranLast = false;          // whether the last step() ran an instruction (a stop before one runs none)
     // the family's read, for the debugger's own view (never through the bus taps)
     this._peekMap = this._peekMapFor(machine, machine.read.bind(machine));
     // a machine has one debugger: a new one takes the place of the one it has (detach unhooks that one's taps)
@@ -488,12 +489,20 @@ export class Debugger {
   // execute exactly one instruction (a step ignores breakpoints and arrival addresses) -> its cycles. With the CPU
   // halted, it waits a frame of machine time (HELD_FRAMES.step) for an instruction to run, then stops with kind
   // 'halted' and returns 0, the PC unchanged (an instruction HALT suspended is still to run from its start).
-  step() {
+  // opts.before: check the stop conditions that come before an instruction (pc-outside, illegal-opcode) first, as a
+  // run does; one that holds stops there with no instruction run (returns 0, ranLast false). A command stepping N
+  // instructions passes it for each after the first, so the first always runs (it may be the one a stop is at). The
+  // conditions after an instruction (a watchpoint hit, s-below) are always checked. ranLast: whether an instruction ran.
+  step({ before = false } = {}) {
     this.commanding++;
-    try { return this._step(); } finally { this.commanding--; }
+    try { return this._step(before); } finally { this.commanding--; }
   }
-  _step() {
-    this.stopped = false; this.stopReason = null; this.hit = null;
+  _step(before = false) {
+    this.stopped = false; this.stopReason = null; this.hit = null; this.ranLast = false;
+    if (before && !this.machine.cpuHeld) {
+      const c = this._conditionBefore(this.machine.cpu.pc);
+      if (c) { this._stop(c.kind, c); return 0; }
+    }
     let since = -1;
     for (;;) {
       this._syncFrames();
@@ -506,6 +515,7 @@ export class Debugger {
         if (this._heldTooLong(since, HELD_FRAMES.step)) return 0;
         continue;
       }
+      this.ranLast = true;
       const after = this._afterStop();
       if (after) this._stop(after[0], after[1]);
       this._syncFrames();

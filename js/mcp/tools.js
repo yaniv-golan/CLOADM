@@ -211,7 +211,7 @@ function pageTitle(name) {
 // decimal numbers, agents converted them by hand and named the wrong instruction (the skill evals showed it)
 const BYTE_FIELDS = new Set(['value', 'a', 'b', 'e', 'f', 'dp', 'cc', 'md']);
 const hexField = (k, v) => (Number.isInteger(v) ? hexAddr(v, BYTE_FIELDS.has(k) ? 2 : k === 'q' ? 8 : 4) : v);
-const hexStop = (st) => Object.fromEntries(Object.entries(st).map(([k, v]) => [k, k === 'size' ? v : k === 'bytes' ? v.map((b) => hexAddr(b, 2)).join(' ') : hexField(k, v)]));
+const hexStop = (st) => Object.fromEntries(Object.entries(st).map(([k, v]) => [k, k === 'size' ? v : k === 'bytes' ? v.map((b) => hexAddr(b, 2).slice(1)).join(' ') : hexField(k, v)]));
 const hexTrace = (list) => list.map((e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, k === 'cycles' ? v : hexField(k, v)])));
 const userDataGuard = (m) => {
   if (m.session.romCodeIn() === 'userdata') throw fail('rejected', TOOL_ERRORS['user-data']);
@@ -227,7 +227,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // them: the side panel does not (connector/view/tools.js DEBUG_LEFT_OUT), and its listing has no bytes to spare
   const DEBUG_NOTE = route === 'panel' ? { run: '', step: '' } : {
     run: ', or "stopped" (a watchpoint or stop condition you set stopped it: stop says why and where, trace the instructions before it; the next run_frames continues from there)',
-    step: ' A watchpoint or stop condition you set ends the steps early, after the instruction that hit it (stop and trace say which).',
+    step: ' A watchpoint or stop condition you set ends the steps early, where run_frames would stop (stop and trace say which).',
   };
   const get = (args) => {
     const id = args && args.machine_id;
@@ -299,6 +299,11 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const agentStop = (m) => {
     const d = m.session.debugger;
     if (!m.watching || !d || !d.stopped || !d.stopReason || !AGENT_STOPS.includes(d.stopReason.kind)) return false;
+    // a watchpoint hit is the agent's only in a range it set (the person's own Debugger watchpoints are theirs); the stop
+    // conditions have no other setter (the page has no control for them, and the side panel offers neither tool:
+    // connector/view/tools.js DEBUG_LEFT_OUT)
+    const r = d.stopReason;
+    if (r.kind === 'watchpoint' && !(m.watches || []).some((w) => r.address >= w.start && r.address < w.start + w.size && (r.access === 'read' ? w.read : w.write))) return false;
     m.ownStop = d.stopReason;
     return true;
   };
@@ -673,14 +678,15 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const mm = m.session.shownMachine;
       for (; ran < n; ran++) {
         const fc = mm.frameCount;
-        const c = d.step();
+        // every instruction after the first is checked for the agent's stop conditions before it runs, as run_frames does
+        const c = d.step({ before: ran > 0 && !!m.watching });
         // a frame ended in this step (the debugger closes it right after the instruction that reaches its end, before
         // the next frame draws a line): that frame is now the last complete one
         if (mm.frameCount !== fc) { m.whole = null; keepWhole(m); }
         if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { halted = true; break; }
         cycles += c;
         // a watchpoint or stop condition the agent set: the steps end after that instruction, stopped there
-        if (agentStop(m)) { ran++; return Object.assign({ instructions: ran, cycles, registers: d.registers() }, stopInfo(d)); }
+        if (agentStop(m)) { if (d.ranLast) ran++; return Object.assign({ instructions: ran, cycles, registers: d.registers() }, stopInfo(d)); }
       }
       // (stopped before: it stays stopped, with the reason the steps gave - a watchpoint hit, the CPU held - or as a
       // halt when they gave none; step() itself leaves the debugger running between instructions)
@@ -708,7 +714,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     return { start, end };
   };
   // the agent's watchpoints (m.watches: the Debugger's own objects, so the person's stay as they are)
-  const watchList = (m) => (m.watches || []).filter((w) => m.session.debug.wps.includes(w)).map((w) => ({ start: w.start, end: w.start + w.size - 1, access: w.read && w.write ? 'rw' : w.read ? 'read' : 'write' }));
+  const watchList = (m) => (m.watches || []).filter((w) => m.session.debug.wps.includes(w)).map((w) => ({ start: hexAddr(w.start), end: hexAddr(w.start + w.size - 1), access: w.read && w.write ? 'rw' : w.read ? 'read' : 'write' }));
   add('set_watchpoints', {
     title: 'Set watchpoints',
     description: `Stop the machine when the program reads or writes memory in a range: run_frames (and step) then end with status "stopped" right after the instruction that made the access, giving the instruction's address (stop.instruction), the address and the value, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. Replaces the watchpoints this tool set before (at most ${WATCHPOINTS_MAX}); an empty list clears them. The person's own Debugger watchpoints are left alone. Instruction fetches are reads too.`,
@@ -762,7 +768,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       if ('trace' in args) d.tracing = args.trace;
       const now = d.setConditions(c);
       m.watching = true;
-      return { pc_outside: now.pcOutside, s_below: now.sBelow, illegal_opcode: now.illegalOpcode, trace: d.tracing };
+      // addresses as hex text, as the stops give them
+      return { pc_outside: now.pcOutside && { start: hexAddr(now.pcOutside.start), end: hexAddr(now.pcOutside.end) }, s_below: now.sBelow === null ? null : hexAddr(now.sBelow), illegal_opcode: now.illegalOpcode, trace: d.tracing };
     },
   });
   add('trace', {
