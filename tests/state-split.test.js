@@ -21,8 +21,8 @@ const PARTS = ['state', 'state-fdc', 'state-carts', 'state-tape'];
 // slice since, each also named in the manifest: the 6803's two port-2 checks, the Speech/Sound Pak's three
 // mid-speech checks, the five printout checks and the six share-link moment checks (state.test.js), the V9958's one,
 // the ten DAC-hold snapshot checks (state.test.js, snapshot version 6), the four tape layout 2 checks (state-tape.test.js)
-// and the CoCo 3 power-on line's one (state.test.js)
-const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4 + 1; // + the standalone V9958 mid-transfer snapshot; the 10 DAC-hold checks
+// and the CoCo 3 power-on line's one (state.test.js), and the four C2-latch checks (state.test.js, snapshot version 7)
+const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4 + 1 + 4; // + the standalone V9958 mid-transfer snapshot; the 10 DAC-hold checks
 // (the mid-hold save and its continuation, the v4 and v5 consent fixtures, the v4 SNDEN-off default, and five deriveDacLevel
 // cases); a version 4 snapshot's gapped tape (layout 2), its read-on, its refusal as version 5 and the first leader byte
 // (state-tape); a CoCo 3 snapshot before the power-on line's HS fall (state)

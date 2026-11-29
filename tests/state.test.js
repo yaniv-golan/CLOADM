@@ -352,6 +352,43 @@ async function linkMoments() {
     }
   }
 
+  // A PIA's C2 OUTPUT LATCH (outC2, js/chips/mc6821.js; snapshot version 7) is not a function of the control byte:
+  // MAME 0.264 6821pia.cpp control_b_w loads it on every control write (bit 3 in set/reset mode, 1 in strobe mode,
+  // whatever bit 5 says), and port_b_w drives it to bit 3 in strobe mode. So a CRB of $24 has bit 3 clear but its
+  // latch HIGH, and a machine restoring the latch from the byte would restore it LOW.
+  {
+    const { MC6821 } = Emu;
+    const p = new MC6821();
+    p.write(3, 0x3C);                          // set/reset, bit 3: latch high
+    const high = p.b.c2();
+    p.write(3, 0x24);                          // strobe (bit 4 clear), data register: the branch loads 1
+    const after = p.b.c2();
+    p.write(2, 0x00);                          // a port B DATA write in strobe mode: bit 3 clear -> latch low
+    const low = p.b.c2();
+    check('the PIA\'s CB2 latch: a control write sets it (strobe mode loads 1), and a port B data write clears it',
+      high === true && after === true && low === false, `${high} / ${after} / ${low}`);
+    // a control byte with bit 5 CLEAR still loads CB2's latch (control_b_w has no bit-5 test): $10 is set/reset with
+    // bit 3 clear -> the latch goes LOW, where the old "bit 5 clear means low" model left it high from the $3C before
+    p.write(3, 0x00);                          // strobe -> latch high
+    p.write(3, 0x10);                          // set/reset, bit 3 clear -> latch low, though bit 5 is clear
+    const bit5 = p.b.c2();
+    check('the PIA\'s CB2 latch: a control byte with bit 5 clear still loads it (bit 3 in set/reset mode)',
+      bit5 === false, `${bit5}`);
+    const q = new MC6821(); q.loadState(Emu.state.fromJSON(Emu.state.toJSON(p.saveState())));
+    check('the PIA\'s CB2 latch and CA2 latch survive saveState/loadState',
+      q.b.c2() === low && q.a.c2() === p.a.c2(), `${q.b.c2()} vs ${low}, ${q.a.c2()} vs ${p.a.c2()}`);
+    // through a MACHINE snapshot, at a moment a recompute from the byte gets wrong: CRB $24 says bit 3 clear, the
+    // latch its strobe branch loaded is high
+    const { setup } = require('../tools/mame-diff/sam/snden-hold.js');
+    const m = setup('dragon64').m;
+    m.pia1.write(3, 0x24);
+    const latch = m.pia1.b.c2(), byte = m.pia1.b.cr;
+    const r = Emu.restoreSnapshot(Emu.state.fromJSON(Emu.state.toJSON(m.snapshot())), m.roms);
+    check('a machine snapshot carries a C2 latch its control byte does not determine',
+      latch === true && r.pia1.b.c2() === true && (byte & 0x08) === 0,
+      `latch ${latch}, restored ${r.pia1.b.c2()}, CRB byte ${byte.toString(16)}`);
+  }
+
   // The 6-bit DAC's level while sound is disabled (dacLevel, js/machines/cocopia.js updateSound): it is state
   // (Machine.STATE, snapshot version 6), so a snapshot taken while sound is OFF - after a write that landed there -
   // must carry the held level and the machine restored from it must go on identically. snden-hold.asm's 4th window

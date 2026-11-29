@@ -72,7 +72,11 @@
 "deriveDacLevel: SNDEN on, mux 1 -> the cassette bias",
 "deriveDacLevel: SNDEN on, mux 2 -> the cartridge bias",
 "deriveDacLevel: SNDEN on, mux 3 -> 0",
-"deriveDacLevel: SNDEN off -> 0, whatever the mux and DAC"
+"deriveDacLevel: SNDEN off -> 0, whatever the mux and DAC",
+"the PIA's CB2 latch: a control write sets it (strobe mode loads 1), and a port B data write clears it",
+"the PIA's CB2 latch and CA2 latch survive saveState/loadState",
+"a machine snapshot carries a C2 latch its control byte does not determine",
+"the PIA's CB2 latch: a control byte with bit 5 clear still loads it (bit 3 in set/reset mode)"
 ],
 "state-fdc": [
 "snapshot taken during the read sector (dragon64 dragonfdc)",
