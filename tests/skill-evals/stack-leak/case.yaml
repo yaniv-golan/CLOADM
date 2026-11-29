@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: stack-leak
+expected_outcome: |
+  The crash itself is a symptom: at field 1152 (about 23 s) the pushes have overwritten the end of SHOWT and the CPU meets an undefined opcode at $3E6D, then runs away into memory around $71xx. the stack, set to $3F00 just above the code at $3E00, grows down two bytes every 16 fields until it overwrites the code. The cause is at $3E39-$3E45: PSHS X, JSR SHOWT, then BEQ LOOP at $3E43 (taken when the tick's low four bits are 0) skips PULS X at $3E45, leaving X on the stack. The agent watches S over time (registers at two moments, or set_stop_conditions s_below at a level under the normal depth, or a watchpoint on the code being overwritten) and names the unbalanced PSHS/PULS.
+context:
+  scaffold_script: place-files.sh

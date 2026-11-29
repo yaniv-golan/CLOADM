@@ -43,7 +43,7 @@ const AREAS = [
     suites: ['serial', 'serial-api', 'acia', 'drivewire', 'web-serial', 'printout'], groups: ['driveWire', 'webSerial', 'printer', 'printerPanel'] },
   { row: 'The assembler (`js/asm/`)', paths: ['js/asm/', 'js/ui/assembler-panel.js'], suites: ['asm', 'includes', 'disasm', 'source-share'], groups: ['debugger', 'sourceShare'] },
   { row: 'Debugger', paths: ['js/debugger.js', 'js/profiler.js', 'js/writewatch.js', 'js/ui/debugger-panel.js'],
-    suites: ['debugger', 'debug-session', 'halt', 'probes', 'writewatch'], groups: ['debugger', 'debuggerScreen'] },
+    suites: ['debugger', 'debug-session', 'debug-tools', 'halt', 'probes', 'writewatch'], groups: ['debugger', 'debuggerScreen'] },
   { row: 'Keyboard and input',
     paths: ['js/host/input.js', 'js/host/gamepad.js', 'js/machines/keyboards.js', 'js/machines/keyqueue.js', 'js/machines/typist.js',
       'js/ui/touch-keys.js', 'js/ui/touch-layout.js', 'js/ui/typein.js', 'js/ui/key-hint.js'],
@@ -60,7 +60,7 @@ const AREAS = [
   { row: 'The Claude chat and Ask Claude',
     paths: ['js/claude/', 'js/host/claude-brief.md', 'js/host/key-store.js', 'js/ui/claude.js', 'js/ui/claude-lines.js', 'js/ui/ask.js', 'js/ui/markdown-view.js', 'js/ui/ask-popout.js', 'js/ui/command-box.js'],
     suites: ['claude', 'chat-firmware'], groups: ['claude', 'ask', 'askDeclutter', 'commands', 'chatScreen'] },
-  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/'], suites: ['cli', 'mcp', 'game-guide', 'starter-game'], groups: [] },
+  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/'], suites: ['cli', 'mcp', 'debug-tools', 'game-guide', 'starter-game'], groups: [] },
   { row: '`connector/` (the side-panel connector)', paths: ['connector/'], suites: ['connector', 'mcp', 'skill'], groups: ['connector'] },
   { row: '`examples/` (a program or game)', paths: ['examples/', 'tools/build-examples.js', 'tools/build-demo.js'],
     suites: ['pwa', 'starter-game', 'game-guide', 'welcome'], groups: ['pwa'] },
@@ -81,11 +81,13 @@ const AREAS = [
   { paths: ['js/config.js'], suites: ['config'], groups: ['url'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
-  { paths: ['js/media/snapshot.js'], suites: ['long-link', 'share-roms', 'basic-share', 'link-freeze', 'liza-postcard', 'source-share', 'file-link'], groups: ['share', 'askPopout', 'basicShare', 'postcard', 'sourceShare', 'fileLink'] },
+  { paths: ['js/media/snapshot.js'], suites: ['long-link', 'share-roms', 'basic-share', 'typein-share', 'link-freeze', 'liza-postcard', 'source-share', 'file-link'], groups: ['share', 'askPopout', 'basicShare', 'postcard', 'sourceShare', 'fileLink'] },
   // LIZA postcards: the chat heard, the replay, the recipient (the Share screen's postcard mode and the card: share.js, arrival.js)
   { paths: ['js/postcard.js', 'examples/liza.asm', 'examples/liza6803.asm'], suites: ['liza-postcard', 'link-freeze'], groups: ['postcard'] },
   // a program shared with its source: the link, the build check, the recipient (the Share screen's source mode, the card)
   { paths: ['js/source-share.js'], suites: ['source-share', 'link-freeze'], groups: ['sourceShare'] },
+  // type-ins: a shared program typed into BASIC on arrival (the sender's field and switch: share.js; the card: arrival.js)
+  { paths: ['js/typein-share.js'], suites: ['typein-share', 'basic-share', 'link-freeze'], groups: ['basicShare'] },
   // a program file shared as the file (a long link only), the disks its downloads make, the recipient's card
   { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze'], groups: ['fileLink'] },
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)

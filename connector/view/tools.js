@@ -27,11 +27,15 @@ export const PANEL_API = 3;
 // the Machine menu's groups, by each profile's lineage (js/machines/profiles.js): every model is in exactly one
 export const MACHINE_GROUPS = Object.freeze([['Dragon', (p) => p.lineage === 'dragon'], ['Color Computer', (p) => p.lineage === 'coco'], ['MC-10', (p) => p.lineage === 'mc10']]);
 export const TEXT_MAX = 100000;
-export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms']);
+// the local server's debugging tools: the panel's listing has no room for their schemas (the host's 8 KB), and the
+// person there has the page's Debugger
+export const DEBUG_LEFT_OUT = Object.freeze(['set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff']);
+export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);
 export const NO_FILES = 'Claude\'s side panel has no media folder and reads no files: load a bundled program by name (program), or write code with assemble_and_load';
+export const NO_DEBUG = 'Claude\'s side panel has no watchpoints, stop conditions, trace or memory diff tools (the local server has them): use run_frames with until pc or a memory byte, step and registers, or ask the person to use the page\'s Debugger';
 
 // ---------------- the panel's tool list, compacted ----------------
 // claude.ai drops a tool list whose input schemas together pass 8 KB, so the panel lists its tools with ONE compaction
@@ -115,7 +119,7 @@ export function panelToolbox(session, host) {
     has: offered,
     // -> the MCP tools/call result; base64(bytes) -> text. The picture may be a promise (the browser encodes it).
     async call(name, args, { signal = null, base64 } = {}) {
-      const r = offered(name) ? await tb.call(name, args, { signal }) : { ok: false, error: new McpToolError('bad-argument', `no tool "${name}" in the side panel${LEFT_OUT.includes(name) ? ` (${NO_FILES})` : ''}`).tool };
+      const r = offered(name) ? await tb.call(name, args, { signal }) : { ok: false, error: new McpToolError('bad-argument', `no tool "${name}" in the side panel${LEFT_OUT.includes(name) ? ` (${DEBUG_LEFT_OUT.includes(name) ? NO_DEBUG : NO_FILES})` : ''}`).tool };
       if (r.ok && r.image) r.image = await r.image;
       return capped(mcpResult(r, base64));
     },

@@ -59,6 +59,7 @@ Then, in any order:
 | `--load-snapshot FILE` | open a snapshot, switching to its machine |
 | `--type TEXT` | type at the keyboard, then run until the machine has taken the keys (with ROMs, paced by what the machine reads: a key is held until it has been read and nothing is pressed after an ENTER until the machine reads the keyboard again, so a busy BASIC drops no key; a machine that stops reading fails the step `keys-not-taken`). `\n` or `{ENTER}` is ENTER; also `{BREAK}`, `{CLEAR}`, `{UP}`, `{DOWN}`, `{LEFT}`, `{RIGHT}`, `{SPACE}`; `\\` is a backslash |
 | `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`) |
+| `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:0x4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
 | `--frames N`, `--seconds S` | run N frames, or S seconds of emulated time |
 | `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout |
 | `--timeout S` | emulated seconds each later `--wait-for` and `--type` may take (default 10) |
@@ -68,6 +69,13 @@ Then, in any order:
 | `--diff FILE` | each later `--expect-screenshot` writes a picture of the differences to FILE |
 | `--screen` | the text on the screen |
 | `--screenshot FILE` | the frame as a PNG |
+
+A `--screen` or `--screenshot` whose picture is exactly the one the last of them saw, frames later, says so: `unchanged:
+{ frames, since }` in its result, and a note on stderr ("the picture is the same as at the last screen or screenshot,
+300 frame(s) ago (frame 12): the program may be stuck, or waiting for input"). It is a note, not a failure: a title
+screen waiting for a key does the same. And a `--type` the machine never takes (a game that reads the keyboard matrix
+itself, not through the firmware or BASIC) fails `keys-not-taken` with the step to use instead: `hold the key instead,
+e.g. --hold ENTER:10`.
 | `--wav FILE` | record the machine's sound from here until `--wav-stop` or the end of the run, as a 16-bit mono WAV (see [Pictures and sound](#pictures-and-sound)) |
 | `--wav-stop` | end the recording and write its file |
 | `--record FILE` | record the picture and sound from here until `--record-stop` or the end of the run, as one AVI file (see [Recording a clip](#recording-a-clip)) |
@@ -82,9 +90,13 @@ Then, in any order:
 | `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too |
 | `--info` | the machine, its options, ROMs or firmware, frame count and PC |
 | `--registers` | the CPU's registers (the 6309's extra ones too) |
-| `--set-register NAME=VALUE` | set one, e.g. `pc=$3000` |
+| `--set-register NAME=VALUE` | set one, e.g. `pc=0x3000` |
 | `--disasm [ADDR][:COUNT]` | disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine's own instruction set |
 | `--step N` | run exactly N instructions (at most 100000), then the registers |
+| `--watch read\|write\|rw:LO[-HI]` | from here on, stop at an access to LO-HI (see [Finding where a program goes wrong](#finding-where-a-program-goes-wrong)) |
+| `--stop-on COND` | from here on, stop when the PC leaves a range (`pc-outside:LO-HI`), S goes below an address (`s-below:ADDR`) or an undefined opcode is next (`illegal-opcode`) |
+| `--trace-ring N` | from here on, keep the last N instructions (at most 1024) and give them with every stop and with a failed run's error |
+| `--save-ram NAME`, `--diff-ram NAME` | keep a copy of the 64K the CPU sees; later, the ranges that changed since, with their old and new bytes |
 | `--reset` | the reset button: with ROMs a warm reset (RAM kept); on the built-in firmware the program it ran starts again, as on the page |
 | `--power-cycle` | off and on: RAM back to its power-on contents, what is inserted stays |
 | `--view main\|plus` | which of the Dragon 64 Plus's two screens is shown, and so read by `--screen` and `--screenshot`: `main` (the VDG) or `plus` (the 80-column HD6845S), as the page's Display tab sets it |
@@ -93,7 +105,12 @@ And outside the steps: `--describe` prints the whole interface as JSON (every st
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
 `--help` prints the summary.
 
-Addresses and values are `$hex`, `0xhex` or decimal. A regular expression is `/source/flags` or just the source; the
+Addresses and values are `0xhex`, `$hex` or decimal. The examples here write `0x4D24`: on a command line `$4D24`
+unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike). Quoted
+(`'$4D24'`) it arrives whole, and in a script (`--script`) `$` is safe, as nothing shell-parses the file. A step given
+hex digits with no prefix, which is what the shell leaves, is refused with `"D24" looks like an address whose $ the
+shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`; in a
+script, where no shell is involved, with `"D24" is bare hex: write $D24 or 0xD24.` A regular expression is `/source/flags` or just the source; the
 screen text it is matched against is the rows joined with newlines.
 
 **Screen text** comes from the same readers as Claude's `screen_text` tool (`js/claude/readtools.js`): the MC6847's
@@ -161,7 +178,7 @@ an image editor's copy, small palettes included, compares too; anything else (16
 `bad-media`.
 
 ```sh
-node cli/cloadm.js --load game.bin --wait-for 'mem:$3005=1' --frames 1 --diff diff.png --expect-screenshot ref.png
+node cli/cloadm.js --load game.bin --wait-for 'mem:0x3005=1' --frames 1 --diff diff.png --expect-screenshot ref.png
 ```
 
 `--wav out.wav` records the sound of every frame that runs after it until `--wav-stop` or the end of the run (also
@@ -175,7 +192,7 @@ stretch gives the average. Everything is emulated time, so the same run gives th
 `wav` step's result gives `file`, `rate`, `bits`, `dacStep`, and, once written, `samples` and `seconds`.
 
 ```sh
-node cli/cloadm.js --load game.bin --wait-for 'mem:$3008=14' --wav catch.wav --frames 12 --wav-stop
+node cli/cloadm.js --load game.bin --wait-for 'mem:0x3008=14' --wav catch.wav --frames 12 --wav-stop
 cmp catch.wav tests/sound/catch.wav     # a sound effect, as a regression reference
 ```
 
@@ -251,7 +268,7 @@ ROMs, takes no steps and runs in a fraction of a second, for a build script that
 ```sh
 node cli/cloadm.js --assemble game.asm --cpu 6809 --format dragondos --out game.bin --map game.map
 node cli/cloadm.js --assemble game.asm --machine coco --out game.bin     # --format decb, and the CPU, come from the model
-node cli/cloadm.js --load game.bin --symbols game.map --wait-for pc:LOOP --expect-mem '$3100=65'   # a second process runs it
+node cli/cloadm.js --load game.bin --symbols game.map --wait-for pc:LOOP --expect-mem '0x3100=65'   # a second process runs it
 ```
 
 | Option | |
@@ -354,8 +371,8 @@ records that tick's counter in `$3101` and inverts one byte of the picture on ro
 and the key is visible in the picture and in `$3101`:
 
 ```sh
-node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:$3100=3' --hold SPACE:2 --wait-for 'mem:$3100=7' --expect-mem '$3101=5' --step 200 --json
-node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:$3100=3' --hold SPACE:2 --frames 1 --screenshot key.png
+node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:2 --wait-for 'mem:0x3100=7' --expect-mem '0x3101=5' --step 200 --json
+node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:2 --frames 1 --screenshot key.png
 ```
 
 The first command's `--json` steps (trimmed) are:
@@ -597,6 +614,67 @@ if (top.spin.share < 0.95 || !top.spin.polls.includes('$FF03')) fail('the field-
 console.log('example passed');
 ```
 
+### Finding where a program goes wrong
+
+When a program crashes, hangs or corrupts something, these steps stop it at the moment it happens and say what led
+there, without a script on the CPU's trace hook. `docs/examples/crash.asm` has a bug: it calls handlers through a
+table of four, indexed by a counter nothing checks, so its fifth pass calls through the bytes after the table.
+
+```sh
+node cli/cloadm.js --asm docs/examples/crash.asm --trace-ring 6 --stop-on 'pc-outside:0x3000-0x30FF' --frames 50
+```
+
+```text
+stopped: the PC left $3000-$30FF: the instruction at $3010 went to $0480; PC $0480
+the last 6 instruction(s):
+  $3012  7C 30 23        INC >PASS            A=$00 B=$06 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $3015  20 F2           BRA LOOP             A=$00 B=$06 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $3009  F6 30 23        LDB >PASS            A=$00 B=$06 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $300C  58              ASLB                 A=$00 B=$04 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $300D  8E 30 1B        LDX #$301B           A=$00 B=$08 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+  $3010  AD 95           JSR [B,X]            A=$00 B=$08 X=$301B Y=$0000 U=$0000 S=$3F00 DP=$00 CC=$D0
+```
+
+The `JSR [B,X]` with B = 8, past the table's last entry (6), is the bug. Each trace line is an instruction with the
+registers as they were before it ran. What the runaway code then did:
+
+```sh
+node cli/cloadm.js --asm docs/examples/crash.asm --watch 'write:0x301B-0x3022' --frames 50 --disasm '0x0480:2'
+node cli/cloadm.js --asm docs/examples/crash.asm --save-ram start --frames 50 --diff-ram start
+```
+
+The first stops at the write that overwrites the table (`stopped: write of $301B (value $D0) by the instruction at
+$FF05`: it ran on through memory into the I/O page); the second lists every range the run changed, old bytes and
+new.
+
+* **`--watch read|write|rw:LO[-HI]`** (repeatable): stop right after the instruction whose access touched the range,
+  both ends included. The stop gives the instruction's address (`instruction`), the address, the value and the PC.
+  Instruction fetches are reads, so a read watch on code also sees the CPU fetch it.
+* **`--stop-on pc-outside:LO-HI`**: stop before the first instruction outside the range that follows one inside it
+  (`from` is the jump, call, return or interrupt that left: a program that calls ROM routines or takes interrupts
+  outside the range stops there too). It fires on leaving, so a program that starts outside is not stopped until it
+  has been inside. **`s-below:ADDR`**: stop after the instruction that takes S from ADDR or above to below it, a stack
+  running into the data under it. **`illegal-opcode`**: stop before an opcode the machine's CPU does not define runs
+  (what `--disasm` shows as `FCB`).
+* **A stop ends the step that was running** (`--frames`, `--seconds`, `--wait-for`, `--hold`, `--type`, `--step`)
+  there, with `stop` in its result; the run goes on with the next step, so `--registers`, `--peek` or `--disasm` after
+  it read the machine at the stop, and the next step that runs the machine continues from it. A stop is not a
+  failure: the exit code is 0 (a `--wait-for` a stop ended says `"met": false`).
+* **`--trace-ring N`** keeps the last N instructions (the Debugger's trace) and gives them as `trace` with every stop
+  and in the `error` of a failed run (a `--wait-for` that timed out, an `--expect-*` that did not hold), oldest first.
+  While it is on, or while a watch or stop condition is set, the machine runs under the debugger, an instruction at a
+  time: slower, with the same instructions and cycles as a free run.
+* **`--save-ram NAME` / `--diff-ram NAME`**: the ranges of consecutive changed bytes, the lowest first, at most 64 (the
+  rest are counted), each with its old and new bytes; a range over 16 bytes shows its first and last 8 with `…`
+  between. With `--json`: `{ name, changed, count, ranges: [{ start, end, length, old, new }], more }`.
+
+With `--json` a stop is the step's `stop` (`kind`: `watchpoint`, `pc-outside`, `s-below` or `illegal-opcode`, with
+the fields above) and `trace`, a list of `{ pc, bytes, text, cycles, a, b, x, y, u, s, dp, cc }`. The MCP server has
+the same as tools: `set_watchpoints`, `set_stop_conditions`, `trace` and `memory_diff` ([mcp.md](mcp.md#debugging-watchpoints-stop-conditions-the-trace-and-memory-diffs)).
+From Node, they are the Debugger's: `session.debug.addWatchpoint(start, size, { read, write })`,
+`setConditions({ pcOutside: { start, end }, sBelow, illegalOpcode })`, `stopReason`, `traceTail(n)` and
+`memoryDiff(before, after)` (exported by `js/emu.js`).
+
 ## For coding agents
 
 Writing a game? [Game development](game-development.md) is the guide: the hardware a game uses, a starter game, and
@@ -626,7 +704,7 @@ jobs:
       # Machine code needs no ROMs: assemble the program, run it, wait for its title, keep a screenshot
       - run: >
           node cloadm/cli/cloadm.js --machine coco --asm game/src/game.asm
-          --wait-for 'text:PRESS FIRE' --type ' ' --wait-for 'mem:$0100=1'
+          --wait-for 'text:PRESS FIRE' --type ' ' --wait-for 'mem:0x0100=1'
           --screenshot game.png --json > result.json
       # BASIC needs your ROMs: a base64 ROM pack in a repository secret, written outside the workspace
       - run: |
@@ -981,7 +1059,7 @@ or a timer.
 disk there (it says so on stderr, and as `note` in `--json`), so the same guest runs without Node:
 
 ```sh
-node cli/cloadm.js --disk t.vdk --asm docs/examples/diskread.asm --wait-for 'mem:$3100=$A5' --peek '$3200:4' --peek '$3300:4'
+node cli/cloadm.js --disk t.vdk --asm docs/examples/diskread.asm --wait-for 'mem:0x3100=0xA5' --peek '0x3200:4' --peek '0x3300:4'
 ```
 
 `--wait-for` runs until the guest sets its done byte, and `--peek` shows the first bytes of the two sectors it read; `--disk` may come
@@ -1047,7 +1125,7 @@ a server). Byte 0 says which, and is the format's version:
 | Byte 0 | Payload | Made by | Read by |
 |---|---|---|---|
 | `1` | a moment: deflate-raw of the snapshot's skeleton and its byte arrays (`js/media/snapshot.js` `encodeLongLink`) | `snapshotLink(base)` | `readSnapshotLink(hash)`, then `openSnapshot(snap)` |
-| `2` | a BASIC program ("Share your program"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-basic', version: 1, machine, config, text }`, `text` the program as LIST shows it (one `NUMBER TEXT` line per program line, `\n` between them, characters `$20`-`$7E` only) | `programLink(base)` | `readProgramLink(hash)`, then `openSharedProgram(prog)` |
+| `2` | a BASIC program ("Share your program"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-basic', version: 1, machine, config, text }`, `text` the program as LIST shows it (one `NUMBER TEXT` line per program line, `\n` between them, characters `$20`-`$7E` only). Version 2 (0.4.3) is version 1 plus two optional keys, at least one present: `source`, where the program is from (1 to 80 characters, `$20`-`$7E` only), and `typeIn` (a boolean: `true` opens it as a type-in, typed into BASIC line by line, `js/typein-share.js`). A link with neither is written as version 1, so pages before 0.4.3 open it; they refuse a version 2 as made by a newer CLOADM. A version 1 with either key, a version 2 with neither, a source out of range or a `typeIn` that is not a boolean is damaged. `encodeProgramLink` refuses a source over 80 characters ("The source is too long: at most 80 characters (this one has N).") or with any other character ("The source can only use plain letters, digits and punctuation."); `programLink` and `programShortLink` take the source as typed (spaces at the ends dropped, empty for none) and say "Use plain letters, digits and punctuation." (the Share screen field's words) or the too-long message | `programLink(base, prog, { source, typeIn })` | `readProgramLink(hash)` (`{ machine, config, text, source, typeIn }`, `source` null when none), then `openSharedProgram(prog)` (a type-in: `{ state: 'type-in', lines }`, typed on `typeIns.play()` or `typeIns.skip()`) |
 | `3` (0.4) | a LIZA postcard ("Send it as a postcard"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-liza', version: 1, machine, lines }`, `lines` 1 to 20 strings as LIZA's READLN keeps a line (characters `$20`-`$60` and `$7B`-`$7E`: upper case, at most 60) | `postcards.link(base)` | `postcards.read(hash)`, then `postcards.open(card, link, lizaBytes)` |
 | `4` (0.4) | a program's source ("Share your program and its source", the Assembler's Share…): deflate-raw of UTF-8 JSON `{ format: 'cloadm-asm', version: 1, machine, config, name, source, crc }`, `source` at most 64 KB of UTF-8, `name` its file name (1 to 64 characters, no `/` or `\`), `crc` the CRC-32 of what it builds to (`sourceCrc(segments, exec)`: each segment's address and length, 16 bits big-endian, and its bytes, then the start address and `1`, or `FF FF 0`); no built bytes | `sources.link(base, card)` | `sources.read(hash)`, then `sources.open(card, link, include)` and `sources.run(card, include)` |
 | `5` (0.4.3) | a program file ("Share your program file"; a long link only, never sealed or uploaded): deflate-raw of a container, at most 64 KB packed (`FILE_LINK_MAX`; a larger one is never made): a u32 little-endian header length, the header as UTF-8 JSON `{ format: 'cloadm-file', version: 1, machine, config, basic, name, type, autorun }`, then the file's bytes exactly as they were loaded. `basic` is what it runs on: `'builtin'` (CLOADM's built-in firmware), `'microsoft'` (the model's own BASIC, from the recipient's ROMs), or `'cloadm'`, RESERVED for CLOADM's own clean-room BASIC, which a later version adds: this version writes only the first two, and a link naming `'cloadm'` is refused as needing a newer CLOADM. `name` 1 to 64 characters (no `/`, `\` or control characters); `type` one of `cas`, `bin`, `vdk`, `dsk`, `ccc`, `rom`; `autorun` whether it starts when opened (a link for `'builtin'` always starts, whatever it says: the built-in firmware has no BASIC to type CLOADM, EXEC or DIR into). The file is at least 1 byte. Version 1 readers ignore header keys they don't know. A change that older pages must not silently ignore raises `version`. The container unpacks to at most 2 MB (`FILE_UNPACK_MAX`); a link's length in characters is its length as a JavaScript string (UTF-16 code units) | `fileShares.link(base, card)` | `fileShares.read(hash)`, then `fileShares.open(card, link)` |
@@ -1057,7 +1135,7 @@ what a page that reads only moments says of a program link (and what pages befor
 (refused the same way).
 
 A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same payload sealed in the browser (`js/media/link-crypto.js`):
-a moment's short link the `.cloadm` file, a program's short link the program link's bytes above (`programShortLink(store)`,
+a moment's short link the `.cloadm` file, a program's short link the program link's bytes above, either version (`programShortLink(store, prog, { source, typeIn })`,
 with no preview picture), a postcard's the postcard link's bytes (`postcards.shortLink(store)`, no picture either), a source's the source link's bytes
 (`sources.shortLink(store, card)`, no picture). A moment on the person's own ROMs or a cartridge has one too: its
 `.cloadm` is the moment stripped again against every image the browser holds (`shortLinkFile(file)`, over

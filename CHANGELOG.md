@@ -10,6 +10,32 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
+  found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
+  and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first
+  instruction outside a range (the jump out, and where it came from), `--stop-on s-below:ADDR` after the instruction
+  that takes the stack below an address, and `--stop-on illegal-opcode` before an undefined opcode runs. A stop ends
+  the step that was running, and the next one continues from it. `--trace-ring N` gives the last N instructions, with
+  their registers, at every stop and in a failed run's error. `--hold KEYS:until=COND` holds keys until a `--wait-for`
+  condition holds (the frame count its cap), and `--save-ram NAME` / `--diff-ram NAME` list the ranges memory changed
+  in, old bytes and new. The MCP server has the same as `set_watchpoints`, `set_stop_conditions`, `trace` and
+  `memory_diff`, and `run_frames` and `step` end with status `stopped` on them (the side panel leaves them out: it has
+  the page's Debugger). The stop conditions live in the debugger core beside its breakpoints (`setConditions`,
+  `traceTail`, `memoryDiff`); no emulation changed, and each stop is checked against a free run's instruction trace
+  (`tests/debug-tools.test.js`).
+
+- **A frozen screen is flagged.** A `--screen` or `--screenshot` (and the MCP `screenshot`) whose picture is exactly
+  the last one's, frames later, says `unchanged` with how many frames, so a run of screenshots of a game that stopped
+  no longer looks like a run of successes. A `--type` the program never takes (a game reading the keyboard matrix
+  itself) now suggests `--hold KEY:10` in its `keys-not-taken` error.
+
+- **Addresses a shell ate are named.** Unquoted on a command line, `$4D24` is the shell variable `$4` and then `D24`,
+  so `--watch write:$4D24` used to reach the emulator as `write:D24` and fail as an unreadable number (or, as
+  `pc:D24`, an unknown label). Every address option now says `"D24" looks like an address whose $ the shell removed
+  (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.` (in a script, where
+  no shell is involved: `"D24" is bare hex: write $D24 or 0xD24.`), and the examples in `--help`, `--describe`, the automation and game guides,
+  the skill and its evals write `0x4D24`. `$4D24` is still accepted, quoted, and in scripts.
+
 - **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
   Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
   the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,
@@ -22,6 +48,23 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   needing a newer CLOADM until then); older pages say it was made by a newer CLOADM, and its golden link is
   `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
   `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
+
+- **Type-ins.** Sharing a BASIC program now offers **Where it's from (optional)** (say "Dragon User, June 1983, p. 34";
+  at most 80 plain characters) and **Open it as a type-in (typed in line by line)**. Whoever opens a type-in sees "A
+  type-in from <source> · N lines" with **Type it in** and **Skip to the end**: BASIC waits at its prompt, and Type it
+  in types the program a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a second ("Typing
+  line i of N… A key on the machine types the rest at once."), until "All N lines are in. Type RUN to start it." ("The line is in." for one). A
+  program shared with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC
+  program from <source> (N lines). It's listed below; type RUN to start it." A key on the machine, an on-screen key or
+  a gamepad while it types skips to the end (the key itself is not typed); if BASIC stops taking keys, Skip gives up
+  and the card goes; loading a tape, disk or program ends it. The
+  source is only ever shown as text. The program link's JSON gains version 2 (`source`, `typeIn`), written only when
+  either is set: a plain program's link is still version 1, and pages before 0.4.3 say a version 2 was made by a newer
+  CLOADM. Short links carry it sealed, their format unchanged. Golden links `tests/fixtures/links/z2-program-v2.json`
+  and `sealed1-program-v2.json`. Needs the machine's BASIC ROM, as any shared program does; that RUN runs the typed
+  program is not checked automatically yet (it needs a ROM-free BASIC). (`js/typein-share.js`, `js/media/snapshot.js`,
+  `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
+  group)
 
 - **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, for the SuperSprite FM+ cartridge
   in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
@@ -168,6 +211,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
   level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are
   re-recorded.
+
+- **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
+  here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can
+  take a few seconds. A disk ROM added in that time (the DragonDOS or Disk BASIC ROM) was passed over: the card still
+  said "This disk runs on DragonDOS, so it needs the DragonDOS ROM." with the ROM already stored. ROMs added while a
+  link's file is opening now count once it has opened: the file opens again with them, and the card says what is next.
+  (`js/ui/arrival.js`; the browser check's `fileLink` group adds the ROM at the reopen's own disk mount)
 
 - **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
   dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
