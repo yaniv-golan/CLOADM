@@ -1,11 +1,19 @@
 // The scanning firmware tests/claude-typing.test.js and tests/cli-type.test.js type into (written for CLOADM; no ROM code): it reads the
 // keyboard matrix column by column, logs every NEW press as column*8+row (at $0340 on, count at $0300; the MC-10's at $4350 on, count at
 // $4300), and is busy where a line editor or a scroll is busy, reading no keys: after each ENTER, and every fourth pass over the keyboard.
-// busy: 'busy' = ten frames without reading the keyboard after ENTER; 'hang' = never read it again after ENTER.
+// busy: 'busy' = ten frames without reading the keyboard after ENTER; 'hang' = never read it again after ENTER; 'grow' = busy
+// longer after every ENTER, ten frames more each time (the n-th ENTER: about n*170 ms on a Dragon), as BASIC is storing each line of a
+// listing typed into a program that keeps growing (the count of ENTERs is at $0337, the MC-10's at $4337).
 module.exports = function firmware(six, enterCode, busy) {
-  const after = busy === 'hang' ? 'HANG    BRA     HANG' : six === '6809'
+  const wait = six === '6809'
     ? `        LDX     #18750\nBUSY    LEAX    -1,X\n        BNE     BUSY`
     : `        LDX     #25000\nBUSY    DEX\n        BNE     BUSY`;
+  const base = six === '6809' ? '$03' : '$43';
+  const after = busy === 'hang' ? 'HANG    BRA     HANG'
+    : busy === 'grow' ? '        JMP     GROWS' : wait;
+  // (out of line, jumped to and back: inline, it would put the loop's branches out of reach; not a subroutine, as the MC-10's stack
+  // at $01FF is not RAM)
+  const grows = busy !== 'grow' ? '' : `GROWS   INC     ${base}37\n        LDB     ${base}37\nGROW    EQU     *\n${wait}\n        DECB\n        BNE     GROW\n        JMP     NOBUSY`;
   // also busy every 4 passes over the keyboard, whatever is pressed (as BASIC is while it scrolls or prints): a
   // key held for a fixed time can come and go inside such a stretch, and two presses of one key can merge into one
   const every = busy === 'hang' ? '' : six === '6809'
@@ -29,6 +37,7 @@ START   LDS     #$3F00
         STA     $FF02
         CLR     $0300
         CLR     $0335
+        CLR     $0337
         LDU     #$0340
         LDX     #$0320
         LDB     #8
@@ -82,6 +91,7 @@ NEXT    LDB     $0331
         BNE     COL
         BRA     LOOP
 STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
+${grows}
 `;
   return `
         ORG     $E000
@@ -91,6 +101,7 @@ START   LDS     #$01FF
         LDA     #$FF
         STA     $00
         CLR     $4300
+        CLR     $4337
         LDX     #$4350
         STX     $4340
         LDX     #$4320
@@ -151,5 +162,6 @@ NEXT    LDB     $4331
         BNE     COL
         BRA     LOOP
 STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
+${grows}
 `;
 };

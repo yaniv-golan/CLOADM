@@ -1,0 +1,217 @@
+// Run: node tests/typed-listing.test.js
+//
+// A BASIC listing typed in at the keyboard loses no key, however long the machine is busy after each ENTER.
+//
+// The bug this guards against: `cloadm --load prog.bas` (and dropping a .bas on the page, the MCP load tool, the
+// Type-in panel, pasted text, a postcard skipped to its end) typed with the typist's fixed timing: each key held 3
+// frames, let go 2, the next pressed straight after an ENTER. BASIC storing a line in a long program reads no keys for
+// longer the longer the program grows, so the first characters of a line typed then were never seen: on a Dragon 64
+// with its BASIC ROM, line 1710 RETURN lost its "17" and became line 10, replacing it. The typist now types those keys
+// by what the machine reads (js/machines/typist.js), with no timeout on the wait after an ENTER.
+//
+// The oracle is our own firmware (tests/typing-firmware.js, 'grow'), installed as the BASIC ROM: it scans the keyboard
+// matrix as BASIC does, logs every new key press as column*8+row, and after the n-th ENTER is busy for n times ten
+// frames (about n*170 ms on a Dragon) without reading the keyboard, as BASIC is storing each line of a growing program.
+// The last ENTERs here keep it busy for more than six seconds, longer than paced typing's timeout. Expected key codes
+// come from the machine's own matrix layout (Machine.keyPos), not from the code under test. No ROM is used.
+//
+// Paths covered (each one types through Typist.type):
+//  * cloadm --load listing.bas (child process; the ROM files are the firmware): every key, in order, and nothing more;
+//  * Session.load of a .bas (what the page's drop and open and the MCP load tool call), on the Dragon 64, the CoCo 3
+//    and the MC-10;
+//  * Session.typeText (the Type-in panel, pasted text) and Session.queueText (a postcard's lines, skipped to the end at once
+//    or replayed one character at a time);
+//  * the MCP load tool with a .bas from its media root (child process, cloadm --mcp);
+//  * cloadm --type (paced typing, as Claude's type_text, unchanged) on the same firmware, with a shorter listing (its
+//    keys are paced with a timeout, which it reports): every key arrives.
+// Mutants (each turns this red): Typist.type()'s keys back on the fixed timing; the key let go as soon as it was held
+// PACE.holdFrames, read or not; the next key pressed without waiting for the machine to see the one before go up; that
+// wait forgotten when the next key is queued after the one before is over.
+const fs = require('fs'), os = require('os'), path = require('path');
+const { spawnSync, spawn } = require('child_process');
+const Emu = require('./load')();
+const firmware = require('./typing-firmware');
+
+let fail = 0;
+const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };
+const CLI = path.join(__dirname, '..', 'cli', 'cloadm.js');
+const made = [];
+const tmpdir = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-typed-listing-')); made.push(d); return d; };
+
+// a listing of n lines, "10 A" to "<n*10> <letter>": numbers that run to three digits, so a lost first digit shows
+const listing = (n) => Array.from({ length: n }, (_, i) => `${(i + 1) * 10} ${String.fromCharCode(65 + (i % 26))}`).join('\n') + '\n';
+// what loading it types: NEW, its lines, and RUN unless run is false (Session.loadMedia's basictext)
+const typedFor = (text, run = true) => `NEW\n${text}${run ? 'RUN\n' : ''}`;
+const LONG = listing(36);    // NEW + 36 lines + RUN: 38 ENTERs, the last ones keep the firmware busy for over 6 s
+
+const SLOT = { dragon64: 0x4000, coco3: 0x8000, mc10: 0x2000 };
+const info = (id) => {
+  const m = Emu.createMachine(id), six = id === 'mc10' ? '6803' : '6809';
+  const code = (k) => m.keyPos[k][1] * 8 + m.keyPos[k][0];
+  const base = id === 'mc10' ? 0x4300 : 0x0300;
+  // the keys a person presses for text: one per character
+  const keysFor = (text) => [...text].map((c) => code(Emu.charToKeys(c).key));
+  return { six, enter: code('ENTER'), base, logAt: base + (id === 'mc10' ? 0x50 : 0x40), keysFor };
+};
+const fwFor = (id, extra = '') => {
+  const { six, enter } = info(id);
+  const asm = Emu.assemble(firmware(six, enter, 'grow') + extra, six);
+  if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+  return asm;
+};
+
+// ---- a Session whose machine runs the firmware as its BASIC ROM ----
+function session(id) {
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  s.switchMachine(id);
+  const m = s.shownMachine, asm = fwFor(id), rom = new Uint8Array(SLOT[id]).fill(0xFF);
+  rom.set(asm.segments[0].data, 0);
+  m.setRoms({ basic: rom });
+  m.reset(true);
+  m.cpu.jump(asm.exec);
+  s.runFrames(6);
+  const { base, logAt, keysFor } = info(id);
+  const log = () => Array.from({ length: m.ram[base] }, (_, i) => m.ram[logAt + i]);
+  return { s, m, log, keysFor, started: m.hasRom && m.ram[base + 1] === 0x5A };
+}
+// run until the typist is done (at most `max` frames), then a little more: what the firmware logged
+function typed(t, max = 20000) {
+  let n = 0;
+  while (t.m.typist.busy && n < max) { t.s.runFrames(10); n += 10; }
+  t.s.runFrames(60);
+  return { got: t.log(), frames: n, busy: t.m.typist.busy };
+}
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const firstDiff = (a, b) => { const i = a.findIndex((x, k) => x !== b[k]); return `${a.length} of ${b.length} keys seen, first difference at ${i < 0 ? a.length : i}`; };
+
+for (const id of ['dragon64', 'coco3', 'mc10']) {
+  {
+    const t = session(id);
+    check(`${id}: the firmware is the BASIC ROM and it runs`, t.started);
+    const msg = t.s.load('listing.bas', new TextEncoder().encode(LONG), { remember: false });
+    const r = typed(t), want = t.keysFor(typedFor(LONG).replace(/\n/g, '\r'));
+    check(`${id}: a .bas loaded (the page's drop and open, the MCP load tool): every key of NEW, 36 lines and RUN, in order, through busy times up to ${Math.round(38 * 18750 * 8 / 0.89e6)} s after an ENTER`,
+      /typing BASIC listing/.test(msg) && !r.busy && same(r.got, want), `${msg}: ${firstDiff(r.got, want)}`);
+    check(`${id}: nothing is left held down`, t.m.keyCols.every((c) => c === 0));
+  }
+  {
+    const t = session(id), text = listing(24);
+    t.s.typeText(`NEW\n${text}`);
+    const r = typed(t), want = t.keysFor(`NEW\n${text}`.replace(/\n/g, '\r'));
+    check(`${id}: Session.typeText (the Type-in panel, pasting): every key of a 24-line listing, in order`, !r.busy && same(r.got, want), firstDiff(r.got, want));
+  }
+}
+{
+  // a postcard's lines, skipped to the end, go in at once through Session.queueText
+  const t = session('dragon64'), text = listing(20);
+  t.s.queueText(text, t.m);
+  const r = typed(t), want = t.keysFor(text.replace(/\n/g, '\r'));
+  check('dragon64: Session.queueText (a postcard\'s lines): every key, in order', !r.busy && same(r.got, want), firstDiff(r.got, want));
+}
+{
+  // a postcard's replay queues one character at a time, each once the typist is idle (js/postcard.js step): a key queued after
+  // the one before was let go still waits until the machine has seen that one go up (after an ENTER, until it stored the line)
+  const t = session('dragon64'), text = '10 AA\n20 BB\n100 CC\n200 DD\n1000 EE\n';
+  let i = 0, n = 0;
+  while ((i < text.length || t.m.typist.busy) && n < 20000) { if (!t.m.typist.busy && i < text.length) t.s.queueText(text[i++], t.m); t.s.runFrames(1); n++; }
+  t.s.runFrames(60);
+  const got = t.log(), want = t.keysFor(text.replace(/\n/g, '\r'));
+  check('dragon64: one character queued at a time, each once the typing before it is over (a postcard\'s replay): every key, repeated letters and the digits after each ENTER too',
+    same(got, want), firstDiff(got, want));
+}
+{
+  // a machine that stops reading the keyboard after an ENTER: the rest waits (nothing is pressed that nothing reads),
+  // and dropping the typing (another load) lets go of every key
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  s.switchMachine('dragon64');
+  const m = s.shownMachine, { six, enter, base, logAt, keysFor } = info('dragon64');
+  const asm = Emu.assemble(firmware(six, enter, 'hang'), six), rom = new Uint8Array(0x4000).fill(0xFF);
+  rom.set(asm.segments[0].data, 0);
+  m.setRoms({ basic: rom }); m.reset(true); m.cpu.jump(asm.exec);
+  s.runFrames(6);
+  s.typeText('AB\nCD\n');
+  s.runFrames(1500);
+  const got = Array.from({ length: m.ram[base] }, (_, i) => m.ram[logAt + i]);
+  check('firmware that stops reading after an ENTER (read once): ENTER is let go, the keys after it wait (still queued after 30 s), none pressed', same(got, keysFor('AB\r')) && m.typist.busy && m.keyCols.every((c) => c === 0), `${got.join()} busy ${m.typist.busy}`);
+  m.typist.dropTyped();
+  check('...and dropping the typing (a new load) ends the wait', !m.typist.busy && m.keyCols.every((c) => c === 0));
+}
+
+// ---- the command line: ROM files that are the firmware ----
+function romDir() {
+  const asm = fwFor('dragon64', '\n        ORG     $BFFE\n        FDB     START\n'), rom = new Uint8Array(0x4000).fill(0xFF);
+  for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+  const dir = tmpdir();
+  fs.writeFileSync(path.join(dir, 'd64_1.rom'), rom); fs.writeFileSync(path.join(dir, 'd64_2.rom'), rom);
+  return dir;
+}
+const roms = romDir(), D = info('dragon64');
+const peekLog = (json, n) => {
+  const p = (json.steps || []).filter((x) => x.step === 'peek');
+  return { count: p[0] && p[0].bytes[0], log: p[1] ? p[1].bytes.slice(0, n) : [] };
+};
+const parse = (out) => { try { return JSON.parse(out); } catch (e) { return { unparsable: String(out).slice(0, 300) }; } };
+{
+  const dir = tmpdir(), file = path.join(dir, 'listing.bas');
+  fs.writeFileSync(file, LONG);
+  const want = D.keysFor(typedFor(LONG).replace(/\n/g, '\r'));
+  const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--roms', roms, '--frames', '10', '--load', file,
+    '--timeout', '600', '--wait-for', `mem:0x300=${want.length}`, '--frames', '100', '--peek', '0x300:1', '--peek', `0x340:${want.length + 8}`], { encoding: 'utf8' });
+  const j = parse(r.stdout), p = peekLog(j, want.length + 8);
+  check(`cloadm --load listing.bas: every key of NEW, 36 lines and RUN reaches the busy machine, in order, and nothing more (${want.length} keys)`,
+    r.status === 0 && p.count === want.length && same(p.log.slice(0, p.count), want), `exit ${r.status} ${j.error ? j.error.message : ''} count ${p.count} ${firstDiff(p.log.slice(0, p.count || 0), want)}`);
+}
+{
+  const text = listing(12), want = D.keysFor(text.replace(/\n/g, '\r'));
+  const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--roms', roms, '--frames', '10', '--timeout', '120', '--type', text,
+    '--frames', '30', '--peek', '0x300:1', '--peek', `0x340:${want.length}`], { encoding: 'utf8' });
+  const j = parse(r.stdout), p = peekLog(j, want.length);
+  check('cloadm --type a 12-line listing (paced as type_text): every key, in order', r.status === 0 && same(p.log.slice(0, p.count), want), `exit ${r.status} ${j.error ? j.error.message : ''} ${firstDiff(p.log.slice(0, p.count || 0), want)}`);
+}
+
+// ---- the MCP load tool, with a .bas from its media root ----
+async function mcp() {
+  const media = tmpdir(), text = listing(20);
+  fs.writeFileSync(path.join(media, 'listing.bas'), text);
+  const p = spawn(process.execPath, [CLI, '--mcp', '--media-root', media, '--roms', roms], { cwd: path.join(__dirname, '..') });
+  let buf = '', id = 0;
+  const waiting = new Map();
+  p.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      let msg; try { msg = JSON.parse(line); } catch (e) { continue; }
+      if (msg.id != null && waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); }
+    }
+  });
+  const request = (method, params) => new Promise((resolve) => { const rid = ++id; waiting.set(rid, resolve); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: rid, method, params }) + '\n'); });
+  const call = async (name, args) => { const r = await request('tools/call', { name, arguments: args }); return r.result ? JSON.parse(r.result.content[0].text) : { rpcError: r.error }; };
+  try {
+    await request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'typed-listing.test', version: '1' } });
+    p.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    const boot = await call('boot', { model: 'dragon64', roms: true });
+    const mid = boot.machine && boot.machine.machine_id;
+    await call('run_frames', { machine_id: mid, frames: 10 });
+    const load = await call('load', { machine_id: mid, path: 'listing.bas', run: false });
+    const want = D.keysFor(typedFor(text, false).replace(/\n/g, '\r'));
+    // peek's hex is lines of "$ADDR: XX XX ..."
+    const hex = (o) => [...Buffer.from(o.machine_output.hex.map((l) => l.replace(/^\$[0-9A-F]+:/i, '')).join('').replace(/\s/g, ''), 'hex')];
+    let count = 0;
+    for (let i = 0; i < 40 && count < want.length; i++) {
+      await call('run_frames', { machine_id: mid, frames: 1000 });
+      count = hex(await call('peek', { machine_id: mid, address: 0x300, length: 1 }))[0];
+    }
+    await call('run_frames', { machine_id: mid, frames: 100 });
+    const pk = await call('peek', { machine_id: mid, address: 0x300, length: 1 });
+    const lg = await call('peek', { machine_id: mid, address: 0x340, length: want.length });
+    const n = hex(pk)[0], got = hex(lg).slice(0, n);
+    check(`MCP load of a .bas (run false): every key of NEW and 20 lines, in order (${want.length} keys)`, !load.error && same(got, want), `${JSON.stringify(load).slice(0, 200)} ${firstDiff(got, want)}`);
+  } finally { p.stdin.end(); p.kill(); }
+}
+
+mcp().catch((e) => { fail++; console.log(`FAIL MCP load: ${e.stack}`); }).finally(() => {
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+  console.log(fail ? `${fail} FAILED` : 'all passed');
+  process.exitCode = fail ? 1 : 0;
+});

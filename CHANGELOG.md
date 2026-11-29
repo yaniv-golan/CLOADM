@@ -151,6 +151,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
+  dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
+  was typed with each key held for a fixed time, and the line after a long one was typed while BASIC was still storing
+  the one before, so its first keys were never read: on a Dragon 64, "1710 RETURN" became "10 RETURN" and replaced line 10.
+  Each key is now held until the machine has read it, and the next one waits until the machine has seen it go up,
+  however long BASIC takes. Claude's typing and `--type` already waited this way. (`js/machines/typist.js`;
+  `tests/typed-listing.test.js`, with our own firmware that stays busy longer after every Enter)
+
 - **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
   previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and
   BASIC ignored it), and a space typed that way was sometimes lost too. In translated mode a typed character (a

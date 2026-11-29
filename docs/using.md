@@ -281,7 +281,8 @@ whatever image is in DriveWire drive 0 then.
   card then uses. A cartridge-sized `.rom` inside a ZIP or folder is reported under "Not ROMs", not loaded — a `.rom`
   is a ROM dump's extension too, and a drop cannot tell a cartridge image from such a dump; open the `.rom` on its
   own to use it as a cartridge.
-* **`.BAS` / `.TXT`**: BASIC listings, which are typed in.
+* **`.BAS` / `.TXT`**: BASIC listings, which are typed in (each key waits until BASIC has read the one before, however
+  long it takes to store a line in a long program, so no line loses its start).
 * **A program that needs BASIC, without its ROM.** Most programs call BASIC's ROM for something (clearing the screen,
   printing a number). Without the ROMs, CLOADM's built-in firmware has only the routines that read the keyboard and
   print (POLCAT and CHROUT), so such a call returns at once with nothing done and the screen fills with junk. The first

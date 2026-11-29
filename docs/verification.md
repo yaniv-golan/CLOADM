@@ -890,6 +890,15 @@ ENTER and CLEAR roll as well: "RUN" with ENTER pressed while the N is still down
 (Dragon 32 and CoCo) and loses it with the window off; the arrows and BREAK never roll. That
 the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
 
+A listing typed in (`tests/typed-listing.test.js`: `--load` of a `.bas`, `Session.load`, `typeText`, `queueText` one key at a
+time as a postcard's replay does, the MCP `load` tool, `--type`) has no MAME oracle: the failure was a real Dragon 64 BASIC
+storing each line of a growing program, which takes longer the longer the program, and the ROM cannot be used. The stand-in
+is our scanning firmware (`tests/typing-firmware.js`, mode `grow`) as the BASIC ROM on the Dragon 64, CoCo 3 and MC-10: it
+logs every new key press as its matrix position and after the n-th ENTER reads no key for n times about 170 ms (over 6 s by
+the end, past paced typing's timeout). The expected log is each character's key position from the machine's matrix. With
+the typist's old fixed timing the log misses keys from the first lines on (65 of 215 on the Dragon 64), as the Dragon lost
+"17" of "1710 RETURN"; that the real ROM now keeps every line is a manual check with the user's ROMs.
+
 | What | Source | Checked by |
 |---|---|---|
 | Dragon keyboard matrix | MAME 0.264 `src/mame/trs/dragon.cpp`, `INPUT_PORTS_START( dragon_keyboard )` (ports `row0`-`row6`, bits PB0-PB7) | `tests/input.test.js` positional map: every one of the 55 physical keys reaches the matrix position whose legend it names |

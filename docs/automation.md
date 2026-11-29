@@ -418,7 +418,10 @@ the field-sync flag) sees a hold of one frame; a guest that works for three fiel
 three, or a hold that waits on the guest's own counter (`--wait-for` on the byte that says it has read the keys).
 `--type` and `typeText` are different: they go through a key queue that applies changes at frame starts, one new press a
 frame, each held at least 3 frames (`js/machines/keyqueue.js`), which suits a keyboard routine that reads a character, not a
-sample on a chosen tick. (`--type` with ROMs waits for the machine to read each key, as Claude's typing does; `typeText` does not.)
+sample on a chosen tick. (With ROMs, `--type`, `typeText` and a BASIC listing loaded with `--load` or `load` wait for the machine to read each key
+and to see it go up before pressing the next, so a BASIC busy storing a line misses none; `--type` gives up and fails
+`keys-not-taken` when the machine stops reading the keyboard, as Claude's typing does, while the others wait for as long as it
+takes.)
 
 **A video field is the frame.** The VDG's field sync comes once per frame and is the guest's tick when it waits for it, so the
 rate is the video standard's, not the family's. **PAL** machines (`dragon32`, `dragon64`, `dragon200`, `dragon200e`, `dgnalpha`,

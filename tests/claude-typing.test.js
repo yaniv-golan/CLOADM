@@ -15,8 +15,8 @@
 // from the machine's own matrix layout (Machine.keyPos), not from the code under test.
 //
 // What is proved, on the Dragon 64, the CoCo 3 and the MC-10:
-//  * the old fixed-timing typist (still used for pasting) loses keys typed after an ENTER on this firmware: the
-//    test can see the bug;
+//  * pasting (Session.typeText, Typist.type) delivers every key on this firmware too: it waits for the machine as
+//    type_text does (with the old fixed timing it lost the keys typed after an ENTER; tests/typed-listing.test.js);
 //  * type_text delivers every key of a three-line program, in order, and reports requested = consumed and the
 //    lines delivered;
 //  * firmware that stops reading the keyboard after the first ENTER: type_text fails not-consumed, says how far it
@@ -73,14 +73,14 @@ const PROGRAM = '10 PRINT "HELLO"\n20 GOTO 10\n30 REM AAAAAAAA\n';
 
 (async () => {
   for (const id of ['dragon64', 'coco3', 'mc10']) {
-    // ---- the bug, seen: the fixed-timing typist loses keys after an ENTER on a busy machine ----
+    // ---- pasting waits for the busy machine too (the fixed timing it once had lost the keys after an ENTER) ----
     {
       const { s, keys, want, started } = machineWith(id, 'busy');
       check(`${id}: the scanning firmware is the BASIC ROM and it runs`, started);
       s.typeText(PROGRAM);
       frames(s, 600);
       const got = keys(), exp = want(PROGRAM.replace(/\n/g, '\r'));
-      check(`${id}: the old fixed-timing typist drops keys typed while the machine is busy after ENTER (the bug)`, got.length < exp.length, `${got.length} of ${exp.length} keys seen`);
+      check(`${id}: pasting (typeText) delivers every key typed while the machine is busy after ENTER, in order`, got.join() === exp.join(), `${got.length} of ${exp.length} keys seen`);
     }
     // ---- paced: every key arrives, in order, and the result says what was consumed ----
     {

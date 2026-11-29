@@ -1,7 +1,20 @@
 /*
- * Typist: types text into a machine through its keyboard matrix, one key per few frames, as a
- * person would (works with any ROM). A queued tape wait pauses typing until a cassette load has
- * finished (the motor ran and has stayed off for a second).
+ * Typist: types text into a machine through its keyboard matrix, one key at a time, as a person would (works with
+ * any ROM). A queued tape wait pauses typing until a cassette load has finished (the motor ran and has stayed off for
+ * a second).
+ *
+ * Text typed with type() (a BASIC listing loaded as text, the Type-in panel, pasted text, a postcard's lines, the RUN
+ * after a load) goes by what the machine reads too, with the counts paced typing uses below: a key is held until its
+ * column has been read PACE.holdScans times (and PACE.holdFrames frames; a key read fewer times is let go
+ * READ_HOLD_FRAMES after it went down), and the next key is pressed only once the machine has read that column
+ * PACE.releaseScans times with the key up (and PACE.gapFrames frames have passed), even when the next key is queued
+ * later. After an Enter that is once the machine has stored the line and reads the keyboard again. There is no
+ * timeout: however long the machine is busy (BASIC storing a line takes longer the longer the program grows), the next
+ * key waits for it, so no key is pressed while nothing reads the keyboard. (Held for a fixed 3 frames and let go for 2,
+ * a long listing lost the start of lines typed while BASIC stored the one before: "1710 RETURN" became "10 RETURN" and
+ * replaced line 10.) Waiting ends only when the typing is dropped: a reset, another load (dropTyped), clear(). The
+ * built-in firmware (Machine.useStub) takes key codes from its own queue, never the matrix, so there each key is held
+ * for a fixed time as before.
  *
  * Paced typing (typePaced, for Claude's type_text and the RUN its run tool types; holdPaced for its BREAK) goes by what the machine CONSUMES rather than by the clock.
  * A key is held until the CPU has read its keyboard column, with the key down, PACE.holdScans times (and at
@@ -17,6 +30,8 @@
  */
 import { charToKeys } from './keyboards.js';
 
+// a type() key the machine has read, but not PACE.holdScans times, is let go after this many frames (half a second at 50 Hz)
+const READ_HOLD_FRAMES = 25;
 export const PACE = Object.freeze({ holdScans: 4, holdFrames: 3, releaseScans: 2, gapFrames: 2, resumeScans: 2, timeoutFrames: 300 });
 
 // One paced typing job: what was asked, what the machine took, and a promise that settles when it ends.
@@ -48,6 +63,7 @@ class Typist {
     this.m = machine;
     this.queue = [];
     this.state = null;      // key held down / released, with frames left in that phase
+    this.unseenUp = null;    // a type() key let go that the machine has not yet seen go up: { col, base } (stepPlain)
   }
   type(text) { for (const ch of text) this.queue.push(ch); }
   // Type text paced by consumption (see the header). '\n' or '\r' is Enter. Returns the job; job.promise
@@ -88,7 +104,7 @@ class Typist {
     if (this.state && this.state.job) jobs.add(this.state.job);
     if (this.state && this.state.keys) for (const k of this.state.keys) this.m.setKey(k, false);
     const dropped = this.queue;
-    this.queue = []; this.state = null;
+    this.queue = []; this.state = null; this.unseenUp = null;
     cancelDecisions(dropped);
     for (const j of jobs) j.end(j.consumed === j.requested ? 'done' : why);
   }
@@ -100,6 +116,7 @@ class Typist {
     this.queue = this.queue.filter((it) => it && typeof it === 'object' && it.paced !== undefined);
     cancelDecisions(dropped);
     if (this.state && !this.state.job) { for (const k of this.state.keys) this.m.setKey(k, false); this.state = null; }
+    this.unseenUp = null;
   }
   // drop a job's keys still waiting (it has ended: nothing of it is typed later)
   dropJob(job) { this.queue = this.queue.filter((it) => !(it && it.job === job)); }
@@ -107,6 +124,7 @@ class Typist {
   step() {
     const m = this.m, st = this.state;
     if (st && st.job) { this.stepPaced(st); return; }
+    if (st && st.plain) { this.stepPlain(st); return; }
     if (st) {
       if (--st.frames > 0) return;
       if (st.down) {
@@ -145,8 +163,47 @@ class Typist {
     const map = charToKeys(item);
     if (!map) return;
     const keys = map.shift ? ['SHIFT', map.key] : [map.key];
+    if (m.useStub) {      // nothing reads the matrix: held for a fixed time
+      for (const k of keys) m.setKey(k, true);
+      this.state = { down: true, frames: 3, keys };
+      return;
+    }
+    const col = m.keyPos[map.key] ? m.keyPos[map.key][1] : null;
+    // the key before is up, but the machine has not seen it go yet (it was the last one queued then): wait for that first
+    if (this.unseenUp) { this.state = { plain: true, phase: 'up', frames: PACE.gapFrames, col: this.unseenUp.col, base: this.unseenUp.base, keys: [], next: { keys, col } }; this.unseenUp = null; return; }
+    this.pressPlain(keys, col);
+  }
+  // ---------------- type()'s keys, by what the machine reads ----------------
+  pressPlain(keys, col) {
+    const m = this.m;
     for (const k of keys) m.setKey(k, true);
-    this.state = { down: true, frames: 3, keys };
+    this.state = { plain: true, phase: 'down', frames: 0, col, keys, base: this.reads(col) };
+  }
+  reads(col) { return col == null ? this.m.keyScans : this.m.colScans[col]; }
+  // one frame of a type() key: held down, or let go
+  stepPlain(st) {
+    const m = this.m, seen = this.reads(st.col) - st.base;
+    st.frames++;
+    if (st.phase === 'down') {
+      // read enough times; or read, and then held READ_HOLD_FRAMES without being read enough (the machine went busy
+      // with it, or reads its column no more): it has the key, which is let go so nothing sees it held after
+      if ((seen >= PACE.holdScans && st.frames >= PACE.holdFrames) || (seen >= 1 && st.frames >= READ_HOLD_FRAMES)) {
+        for (const k of st.keys) m.setKey(k, false);
+        this.state = { plain: true, phase: 'up', frames: 0, col: st.col, keys: [], base: this.reads(st.col) };
+      }
+      return;
+    }
+    // up: the next key waits until the machine has read this one's column with it up (after an ENTER, that is once it
+    // has stored the line and reads the keyboard again). With nothing more queued, the typing is over after the gap,
+    // and a key queued later waits for those reads then (unseenUp).
+    if (st.frames < PACE.gapFrames) return;
+    if (seen >= PACE.releaseScans) {
+      this.state = null;
+      if (st.next) this.pressPlain(st.next.keys, st.next.col);
+    } else if (!st.next && !this.queue.length) {
+      this.state = null;
+      this.unseenUp = { col: st.col, base: st.base };
+    }
   }
 
   // ---------------- paced keys ----------------
