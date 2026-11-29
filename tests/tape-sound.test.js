@@ -223,9 +223,12 @@ const frames = (fn, n) => { const out = []; for (let f = 0; f < n; f++) out.push
   for (let f = 0; f < 5; f++) { m.runFrame(); for (let i = 1; i < m.audioEvents.length; i += 2) levels.add(m.audioEvents[i]); }
   check('machine: the cassette selected, sound on: the bias (32/63) and no tape signal, as MAME 0.264',
     levels.size === 1 && levels.has(32 / 63) && m.deck.tape.idx > 0, `levels ${[...levels].map((x) => (x * 63).toFixed(2)).join(',')} DAC steps; tape at entry ${m.deck.tape.idx}`);
-  w(0xFF23, 0x34);   // sound disabled
+  w(0xFF23, 0x34);   // sound disabled: CB2 an output, low
   m.runFrame();
-  check('machine: sound disabled: 0', m.audioEvents[m.audioEvents.length - 1] === 0);
+  // MAME 0.264's update_sound() recomputes m_analog_audio_level only while SNDEN is high; with it low the level
+  // HOLDS, so the cassette bias stays and no event is emitted (a machine that fell to 0 would emit one).
+  check('machine: sound disabled: the bias is held (MAME holds the level while SNDEN is low)',
+    m.audioEvents[m.audioEvents.length - 1] === 32 / 63);
 }
 
 console.log(fail ? `${fail} FAILED` : 'all tape sound checks passed');

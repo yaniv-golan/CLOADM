@@ -972,6 +972,16 @@
     "instructions": 7506,
     "halted": true
   },
+  "sound dragon64 snden-hold": {
+    "hash": "16bfd151",
+    "frames": 450,
+    "events": 468
+  },
+  "sound coco snden-hold": {
+    "hash": "f364e4b0",
+    "frames": 450,
+    "events": 465
+  },
   "trace dragon64 gapwrite.asm": {
     "hash": "590b2f14",
     "instructions": 2403301,

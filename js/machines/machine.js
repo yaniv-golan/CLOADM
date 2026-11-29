@@ -90,6 +90,8 @@ class Machine {
 
     this.audioEvents = [];
     this.soundLevel = 0;
+    // the held 6-bit DAC level (js/machines/cocopia.js updateSound): it stays put while sound is disabled
+    this.dacLevel = 0;
     // a cartridge's own sound output (cartSound), mixed into audioEvents when the frame ends
     this.cartAudio = [];
     this.cartLevel = 0;
@@ -553,6 +555,12 @@ class Machine {
     // the cartridge in the port goes first, while its events are still the ones queued: the snapshot's queue then
     // holds the restored device's (which has the same event names)
     if (this.cartPort) { this.cartPort.detach(); this.cartPort = null; }
+    // a file before version 6 has no `dacLevel` (the level sound holds while it is disabled): a version 1 to 5 build
+    // recomputed it on every write while SNDEN was high and held 0 while it was low, so the level it held is DERIVED
+    // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
+    // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
+    this._deriveDacLevel = this.restoringVersion < 6 && !('dacLevel' in s);
+    if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
     if (!s.memory || s.memory.length !== mem.length) throw new Error('snapshot: memory size does not match this configuration');
@@ -719,12 +727,21 @@ class Machine {
 //      3 and 4) is converted: the same entry of the same byte of the image, counted back from the byte's own bits
 //      (Tape.fromState); the tape then plays the new layout, so the later blocks of a gapped file in a version 4
 //      snapshot's tape get their made-up leaders from there on. A layout 2 tape in a file of version 5 or later is refused.
+//   6: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
+//      (js/machines/cocopia.js updateSound). A version 1 to 5 file has none, and its level is DERIVED from the
+//      restored PIA state (deriveDacLevel, js/machines/cocopia.js): a build before this one recomputed the level on
+//      every write while SNDEN was high and held 0 while it was low, so those builds' level was: while SNDEN is low,
+//      0 whatever the mux; while it is high, mux 0 the DAC, mux 1 the cassette's 32-step bias, and mux 2 AND 3 both 0
+//      (only mux 1 carried the bias; the cart's mux 2 fell to 0 with mux 3). The derivation gives that same level -
+//      except that in mux 2 with SNDEN high it now gives the 32-step cart bias, which is what MAME does and what this
+//      build's output is; the old build's 0 there was the bug this version fixes, so a file saved in that state
+//      restores at the corrected level rather than at the old (wrong) one.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 5;
+export const SNAPSHOT_VERSION = 6;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB
-Machine.STATE = ['cycle', 'frameBase', 'frameCount', 'framesSinceReset', 'queue', 'seq', 'timelineStarted', 'soundLevel', 'printed', 'cartLevel'];
+Machine.STATE = ['cycle', 'frameBase', 'frameCount', 'framesSinceReset', 'queue', 'seq', 'timelineStarted', 'soundLevel', 'dacLevel', 'printed', 'cartLevel'];
 const LINE_DELAYS = Object.freeze({ cart: 0, nmi: 12, halt: 6 });
 
 export { Machine };

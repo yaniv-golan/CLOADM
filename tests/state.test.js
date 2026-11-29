@@ -352,6 +352,69 @@ async function linkMoments() {
     }
   }
 
+  // The 6-bit DAC's level while sound is disabled (dacLevel, js/machines/cocopia.js updateSound): it is state
+  // (Machine.STATE, snapshot version 6), so a snapshot taken while sound is OFF - after a write that landed there -
+  // must carry the held level and the machine restored from it must go on identically. snden-hold.asm's 4th window
+  // is that middle: OFF, after the off-window writes have landed, before the fifth turns sound back on (its DAC 16
+  // then applies). A machine that restored dacLevel as 0 (or dropped it) emits the wrong level from the fifth on.
+  {
+    const { setup } = require('../tools/mame-diff/sam/snden-hold.js');
+    const regs = ['pc', 'a', 'b', 'x', 'y', 'u', 's', 'cc'];
+    const a = setup('dragon64').m, PHASE = 4;
+    for (let f = 0; f < 400 && a.ram[0x0F00] < PHASE; f++) a.runFrame();
+    const text = Emu.state.toJSON(a.snapshot());
+    const held = a.dacLevel;
+    const continued = run(a, regs, 40);
+    const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    check('dragon64: a snapshot taken mid-hold keeps the DAC level', held === 63 / 63 && b.dacLevel === 63 / 63, `${held.toFixed(4)} / ${b.dacLevel.toFixed(4)}`);
+    check('dragon64: the machine restored mid-hold runs identically (the held level applies when sound returns)', run(b, regs, 40) === continued);
+    // A version 1 to 5 file has no dacLevel; its level is DERIVED from the restored PIA state (deriveDacLevel). The
+    // consent fixture is that case: SNDEN on, the DAC at 32 on the DAC mux, so a v4 file of it must restore 32/63
+    // (the level it already held) -- not 0.
+    {
+      const fix = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/consent/mid-chat.snapshot.json'), 'utf8'));
+      const v4 = JSON.parse(JSON.stringify(fix)); v4.version = 4; delete v4.state.dacLevel;
+      const s = new Emu.Session({ store: Emu.memoryStore() }); s.switchMachine('dragon64');
+      const r = Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(v4)), s.shownMachine.roms);
+      check('dragon64: the consent fixture as a v4 file (SNDEN on, DAC 32) derives dacLevel 32/63', Math.abs(r.dacLevel - 32 / 63) < 1e-9, r.dacLevel.toFixed(4));
+      // The converter's boundary is the FIRST version that carries dacLevel, which is 6. A version 5 file (the
+      // tape-layout-3 build, which did not yet write dacLevel) must take the same path, or it fails to open at all
+      // ("missing dacLevel"). This is the check that keeps the boundary from drifting down to 5. The restore is
+      // caught so a file that will not open is a FAILED CHECK rather than an exception that ends the suite early.
+      const v5 = JSON.parse(JSON.stringify(fix)); v5.version = 5; delete v5.state.dacLevel;
+      let r5 = null, v5error = '';
+      try { r5 = Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(v5)), s.shownMachine.roms); } catch (err) { v5error = err.message; }
+      check('dragon64: the consent fixture as a v5 file (SNDEN on, DAC 32) derives dacLevel 32/63',
+        r5 !== null && Math.abs(r5.dacLevel - 32 / 63) < 1e-9, v5error || r5.dacLevel.toFixed(4));
+    }
+    // ...and with SNDEN off a v4 file derives 0 (a v1-5 build held 0 while sound was disabled): the snden-hold window
+    // 4 file is SNDEN off, so its derived level is 0.
+    const old = JSON.parse(text); old.version = 4; delete old.state.dacLevel;
+    const c = Emu.restoreSnapshot(Emu.state.fromJSON(JSON.stringify(old)), a.roms);
+    check('dragon64: a v4 file with SNDEN off derives dacLevel 0', c.dacLevel === 0, String(c.dacLevel));
+    // the derivation itself, mux by mux (deriveDacLevel): SNDEN on -> the recomputed level for the mux, SNDEN off -> 0.
+    // (a v1-5 build recomputed on every write while SNDEN was high and held 0 while low, so this is the level it held.)
+    {
+      const { deriveDacLevel } = Emu;
+      const mk = (snden, sel1, sel2, dac) => {
+        const m = setup('dragon64').m;
+        // SEL1 = PIA0 CA2 (CR bit 5 set, set/reset, bit 3 = sel1), SEL2 = PIA0 CB2, SNDEN = PIA1 CB2
+        m.pia0.a.cr = 0x20 | 0x10 | (sel1 ? 0x08 : 0); m.pia0.a.outC2 = !!sel1;
+        m.pia0.b.cr = 0x20 | 0x10 | (sel2 ? 0x08 : 0); m.pia0.b.outC2 = !!sel2;
+        m.pia1.b.cr = 0x20 | 0x10 | (snden ? 0x08 : 0); m.pia1.b.outC2 = !!snden;
+        m.pia1.a.ddr = 0xFC; m.pia1.a.or = dac << 2;
+        return deriveDacLevel(m);
+      };
+      const d63 = 63, d16 = 16;
+      const e = (v, w) => Math.abs(v - w) < 1e-9;
+      check('deriveDacLevel: SNDEN on, mux 0 -> the DAC', e(mk(true, false, false, d63), 63 / 63), mk(true, false, false, d63).toFixed(4));
+      check('deriveDacLevel: SNDEN on, mux 1 -> the cassette bias', e(mk(true, true, false, d63), 32 / 63));
+      check('deriveDacLevel: SNDEN on, mux 2 -> the cartridge bias', e(mk(true, false, true, d63), 32 / 63));
+      check('deriveDacLevel: SNDEN on, mux 3 -> 0', e(mk(true, true, true, d63), 0));
+      check('deriveDacLevel: SNDEN off -> 0, whatever the mux and DAC', e(mk(false, false, false, d63), 0) && e(mk(false, true, true, d16), 0));
+    }
+  }
+
   // THE SPLIT IS FAITHFUL: this suite's check names must be exactly its slice of the names the unsplit suite ran.
 // Counting alone would let a dropped check and a duplicated one cancel out; the names cannot.
 {

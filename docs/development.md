@@ -275,6 +275,7 @@ node tests/tape.test.js      # cassette: WAV files, decoding impaired recordings
 node tests/tape-gapped.test.js  # a DATA file written and read block by block, the motor stopped between (gapwrite.asm, gapread.asm): the recording decodes exactly, short leaders made up, the Session
 node tests/tape-sound.test.js  # Tape sound: the tape's signal per frame tick for tick, silence when it stops, the low-pass, not machine state; the mux's cassette bias
 node tools/mame-diff/run.js dragon64 --cass-sound   # the sound mux on the cassette input while a tape plays, against MAME's -wavwrite (dragon32, coco too)
+node tools/mame-diff/run.js dragon64 --snden-hold   # the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux, against MAME's -wavwrite
 node tests/tape-load.test.js # a tape dropped on the page: restarted, CLOADM, EXEC only when BASIC is back, a self-starting tape left alone (BASIC stand-in)
 node tests/input.test.js     # input: both keyboard modes on every family, the keyboard joystick, gamepads, the CoCo Max module
 node tools/mame-diff/tape/run-tape.js [profile ...]   # MAME records our writer firmware; MAME reads our .CAS and WAVs with our reader firmware (and the gapped DATA-file pair on the 6809 models)
