@@ -160,6 +160,12 @@ end)
   let worst = 0, over = 0, firstBad = -1, sound = 0, early = 0;
   for (let c = 0; c < 2; c++) {
     for (let i = 10; i < n; i++) {
+      // + -0.25 is the machine's own DAC level in MAME's units, NOT compensation for a bug: with sound enabled and no
+      // cartridge sound, MAME 0.264's -wavwrite of a machine holding DAC 32 is a flat -0.2500 (measured 2026-11-29,
+      // a machine with the mux on the DAC, sound on, no cartridge: mean -0.2500 normalised, / 32768). The machine's
+      // DAC and single-bit outputs route to the speaker at gain 0.125 over -1..1 (coco12.cpp), so both at rest are
+      // -0.125 each; this machine is centred on its own 0..1 scale in js/machines/cocopia.js, and -0.25 is where
+      // that scale's silence sits in MAME's. The comparison passes with it (dragon64 gmc: 0 samples over 2 LSB).
       const x = Math.max(-1, Math.min(1, f32(f32(-0.25) + cart[c][i - 1])));
       const v = Math.trunc(f32(x * 32767.0));
       const d = Math.abs(v - mame.channels[c][i]);
