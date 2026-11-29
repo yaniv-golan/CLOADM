@@ -19,7 +19,7 @@ and disassemble at the PC to see what is next. After stepping, the video frame i
 the last whole frame (`mid_frame: true`); run 2 frames to see a whole frame drawn after it.
 
 The side panel has no Debugger. If a tool fails with `machine-stopped` the machine is stopped anyway (the detail says
-where): `step` still steps and leaves it stopped where it ended, but `run_frames`, `type_text`, `press_keys`,
+where): `step` still steps and leaves it stopped where it ended, but `run_frames`, `type_text`, `hold`,
 `press_break` and `run` fail until something releases the stop (`load`, `reset`, `power_cycle`, `boot`). Read the
 registers and memory meanwhile, and ask the person before releasing it.
 
@@ -105,7 +105,7 @@ selects the column (the zero bit), and the `ANDA`/`BITA` mask after the read sel
 keyboard matrix in `references/hardware.md` (the Dragon and the CoCo wire rows differently). A program that uses
 POLCAT gets ASCII codes instead: look for `CMPA #<code>` after the `JSR [$A000]`.
 
-Confirm by experiment: save a snapshot (on this computer), `press_keys` the key you think it reads for a few frames, check the effect
+Confirm by experiment: save a snapshot (on this computer), `hold` the key you think it reads for a few frames, check the effect
 (screen, memory, PC), restore, and try the next.
 
 ## Registers

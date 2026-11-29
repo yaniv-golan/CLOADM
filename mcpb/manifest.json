@@ -125,7 +125,7 @@
       "description": "Find bytes in memory"
     },
     {
-      "name": "press_keys",
+      "name": "hold",
       "description": "Hold keys or the joystick"
     },
     {

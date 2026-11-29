@@ -139,10 +139,10 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
       await call('load', { machine_id: id, program: 'liza' });
       const p = await call('run_frames', { machine_id: id, until: { text: '>' } });
       check('LIZA: the skill\'s prompt wait (until text ">") is met, at the prompt', p.status === 'met' && p.machine_output.screen.lines[p.machine_output.screen.lines.length - 1] === '>');
-      await call('press_keys', { machine_id: id, keys: ['H'], frames: 5 });
+      await call('hold', { machine_id: id, keys: ['H'], frames: 5 });
       await call('run_frames', { machine_id: id, frames: 10 });
       const s1 = (await call('screen_text', { machine_id: id })).machine_output.lines;
-      check('on the built-in firmware POLCAT does not see press_keys (as the skill says)', s1[s1.length - 1] === '>', s1[s1.length - 1]);
+      check('on the built-in firmware POLCAT does not see hold (as the skill says)', s1[s1.length - 1] === '>', s1[s1.length - 1]);
       await call('type_text', { machine_id: id, text: 'I FEEL SAD\n' });
       const s2 = (await call('screen_text', { machine_id: id })).machine_output.lines;
       check('LIZA has answered by the time type_text returns (the skill: read before waiting)', s2.includes('> I FEEL SAD') && s2.length > s1.length + 1, s2.join('|'));

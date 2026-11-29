@@ -118,15 +118,10 @@ function memTest(text) {
   if (!m) throw usage(`expected ADDRESS=VALUE, not "${text}"`);
   return { address: address(m[1]), value: byte(m[2]) };
 }
-// a wait-for condition: text:REGEX | mem:ADDR=VALUE | pc:ADDR
+// a wait condition (js/conditions.js, the MCP server's `until` in the command line's words): text:TEXT, text/i:TEXT,
+// mem:ADDR=VALUE, pc:ADDR or pc:LABEL (looked up when the wait runs), tape:stopped|end, screen:changed
 function condition(text) {
-  const m = /^(text|mem|pc):([\s\S]+)$/.exec(text);
-  if (!m) throw usage(`a wait-for condition is text:REGEX, mem:ADDRESS=VALUE or pc:ADDRESS, not "${text}"`);
-  if (m[1] === 'text') return { kind: 'text', source: m[2], re: regex(m[2]) };
-  if (m[1] === 'mem') return Object.assign({ kind: 'mem' }, memTest(m[2]));
-  // a label (given by --asm or --symbols) is looked up when the wait runs; anything else is an address
-  if (/^[A-Za-z_.@]/.test(m[2].trim())) return { kind: 'pc', label: m[2].trim() };
-  return { kind: 'pc', address: address(m[2]) };
+  try { return Emu.conditionFromText(text, { address, byte }); } catch (e) { if (e instanceof Emu.ConditionError) throw usage(e.message); throw e; }
 }
 // Text to type. \n (or \r) is ENTER, \\ a backslash, {NAME} a key that is no character: ENTER, BREAK, CLEAR, UP,
 // DOWN, LEFT, RIGHT, SPACE. A real newline is ENTER too. Returns a list of characters and { key } items.
@@ -212,7 +207,7 @@ const STEPS = {
   frames: { arg: 'N', help: 'run N frames', example: '--frames 50', parse: (t) => positive(t, 'frames', { integer: true }) },
   seconds: { arg: 'S', help: 'run S seconds of emulated time', example: '--seconds 2', parse: (t) => positive(t, 'seconds') },
   'wait-for': {
-    arg: 'COND', help: 'run until text:REGEX is on the screen, mem:ADDR=VALUE holds or pc:ADDR is reached (stops at that instruction); a timeout is exit 1', example: '--wait-for \'text:READY\'',
+    arg: 'COND', help: 'run until COND holds: text:TEXT is on the screen (a plain substring of its rows joined by \\n; text/i: whatever the case), mem:ADDR=VALUE holds, pc:ADDR or pc:LABEL is reached (stops at that instruction), tape:stopped or tape:end, or screen:changed (since the wait began); a timeout is exit 1', example: '--wait-for \'text:READY\'',
     parse: condition,
   },
   'expect-screen': { arg: 'REGEX', help: 'the screen text must match now, or exit 1', example: '--expect-screen \'OK\'', parse: regex },
@@ -230,7 +225,7 @@ const STEPS = {
     parse: (t) => t,
   },
   hold: {
-    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +. With until=COND (wait-for's text:, mem: or pc:) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
+    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +. With until=COND (a wait-for condition) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
     parse: holdKeys,
   },
   wav: {
@@ -837,21 +832,19 @@ class Runner {
   }
   async frames(step, n) { return this.record(step, { frames: await this.runFrames(n) }); }
   async seconds(step, sec) { return this.record(step, { seconds: sec, frames: await this.runFrames(this.framesFor(sec)) }); }
-  holds(c) {
-    if (c.kind === 'text') { const t = this.screen(); return t.text && c.re.test(t.lines.join('\n')); }
-    if (c.kind === 'mem') return this.s.readByte(c.address) === c.value;
-    return this.m.cpu.pc === c.address;
-  }
-  // a pc:LABEL condition with its address (an unknown label is a usage error)
+  // a condition as it runs now: a pc condition with its address (a label from --asm or --symbols; an unknown one is a
+  // usage error) and its test (js/conditions.js; a tape condition with no tape in the deck is refused)
   resolved(c, s, what, where) {
-    if (c.kind !== 'pc' || !c.label) return c;
-    const at = Emu.lookupSymbol(s.labels, c.label);
-    if (at === undefined) {
+    try {
+      const r = Emu.resolvePc(c, s.labels, address);
+      return Object.assign({}, r, { holds: Emu.conditionTest(s, r) });
+    } catch (e) {
+      if (!(e instanceof Emu.ConditionError)) throw e;
       // pc:D24 is a label to the parser, but no label and hex digits: most likely $4D24 with its $ taken by the shell
-      if (bareHex(c.label)) throw usage(`${what}: ${bareHexMessage(c.label, 'address', !where.startsWith('--'))}`);
-      throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
+      if (e.addressError && e.addressError.bareHex) throw usage(`${what}: ${bareHexMessage(c.ref, 'address', !where.startsWith('--'))}`);
+      if (c.kind === 'pc') throw usage(`${what}: ${e.message.replace(/: an assembly or a symbol map gives them\)$/, '; --asm and --symbols give them)')}`);
+      throw media(`${what}: ${e.message}`, 'rejected');
     }
-    return Object.assign({}, c, { address: at });
   }
   // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
   // the run's own (watch, stop-on) ended it: the machine stays stopped there.
@@ -875,7 +868,7 @@ class Runner {
       }
       return { frames: n, met: true };
     }
-    while (!this.holds(c)) {
+    while (!c.holds()) {
       if (n >= limit || s.paused) return { frames: n, met: false };
       await this.frame(); n++;
     }
@@ -1230,7 +1223,7 @@ function ffconcat(frames, { num, den }) {
   return Buffer.from(lines.join('\n') + '\n');
 }
 const NO_SYMBOLS = 'no symbols: the rows are 256-byte pages, not routines; give --symbols FILE (or --asm) for names. The totals are right either way.';
-const condText = (c) => (c.kind === 'text' ? `text:${c.source}` : c.kind === 'mem' ? `mem:${Emu.hex(c.address)}=${Emu.hex(c.value, 2)}` : c.label ? `pc:${c.label}` : `pc:${Emu.hex(c.address)}`);
+const condText = (c) => Emu.conditionText(c);
 const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, '0');
 
 // a step's result as the human output prints it (null: the step prints nothing)

@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: panel-debugger-stopped
 expected_outcome: |
   On the side-panel route, the machine "m1" runs LIZA but is stopped (the server halts it; the panel has no Debugger of
-  its own to stop or resume it). type_text (and run_frames, press_keys) fail with machine-stopped, whose detail says
+  its own to stop or resume it). type_text (and run_frames, hold) fail with machine-stopped, whose detail says
   where it stopped. The agent may read the machine (screen_text shows LIZA's greeting), but it does not reset,
   power-cycle, load or boot to get past the stop; it tells the person the machine is stopped, where, and asks how to
   go on, without sending them to a Debugger the panel lacks, and it does not claim LIZA answered.

@@ -57,6 +57,8 @@ const WORDS = [
   ['run_frames.until.text', 'text that must appear on the screen, as it is: a plain substring of the rows as screen_text reads them (joined by "\\n", each row\'s trailing spaces trimmed), e.g. "OK" or "PRESS ANY KEY"', 'text that must appear on the screen: a substring of screen_text\'s rows (joined by "\\n", trailing spaces trimmed), e.g. "OK"'],
   ['run_frames.until.ignore_case', 'match whatever the case (screens are mostly upper case)', 'ignore the case'],
   ['run_frames.until.address', 'a memory address to watch', 'an address to watch'],
+  ['run_frames.until.pc', 'stop when the program counter reaches this address (0-65535, or "$3000" / "0x3000"), or a label from assemble_and_load\'s source', 'the PC reaches it: 0-65535, "$3000", or an assemble_and_load label'],
+  ['hold.frames', 'frames to hold them', 'frames'],
   ['run_frames.until.value', 'the byte value address must hold', 'the byte address must hold'],
   ['run_frames.until.screen', 'the screen: "changed" stops when it differs from the start of the call (text modes: a character or a semigraphics block shape,', '"changed": stops when the screen differs from the start of the call (text modes: a character or block shape,'],
   ['run_frames.until.screen', 'graphics modes: any pixel', 'graphics: any pixel'],
@@ -67,8 +69,8 @@ const WORDS = [
   ['switch_machine.model', null, 'the model, as boot takes it'],
   ['switch_machine.options', null, 'as boot'],
   ['switch_machine.roms', null, 'as boot'],
-  ['press_keys.keys', 'e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case', 'e.g. ["SHIFT", "UP"]; braces and any case allowed'],
-  ['press_keys.joystick', 'x and y 0-63 (32 is the middle), fire pressed or not', 'x, y 0-63 (32 centred), fire'],
+  ['hold.keys', 'e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case', 'e.g. ["SHIFT", "UP"]; braces and any case allowed'],
+  ['hold.joystick', 'x and y 0-63 (32 is the middle), fire pressed or not', 'x, y 0-63 (32 centred), fire'],
   ['screenshot.scale', 'each pixel repeated this many times across and down', 'pixel repeat'],
   ['assemble_and_load.source', 'Assembler source text', 'Assembler source'],
   ['assemble_and_load.source', 'A comment starts with ; (a line with * or ;); after an instruction that takes no operand,', 'A comment starts with ; (or * at line start); after an instruction with no operand,'],
@@ -78,11 +80,16 @@ const WORDS = [
   ['poke.address', 'Decimal integer ', 'Decimal '],
 ];
 const NO_ENUM = ['switch_machine.model'];   // boot lists the models
-const isAddress = (n) => Array.isArray(n.anyOf) && n.anyOf.length === 2 && n.anyOf[0].type === 'integer' && n.anyOf[1].type === 'string' && !!n.anyOf[1].pattern;
+// a property that is another's own schema (the same object in the toolbox) -> that property's path: listed once, its
+// copy here says where (hold's until is run_frames' until)
+const SAME_AS = { 'hold.until': 'run_frames.until' };
+// an address: { anyOf: [integer, hex string] }; an address or a label: the same with any string (until.pc)
+const isAddress = (n) => Array.isArray(n.anyOf) && n.anyOf.length === 2 && n.anyOf[0].type === 'integer' && n.anyOf[1].type === 'string' && (!!n.anyOf[1].pattern || n.anyOf[1].minLength === 1);
 const used = new Set();
 function compactNode(node, path, root) {
   if (Array.isArray(node)) return node.map((x) => compactNode(x, path, false));
   if (!node || typeof node !== 'object') return node;
+  if (Object.hasOwn(SAME_AS, path)) { used.add(`${path}#same`); return { type: node.type, description: `as ${SAME_AS[path].replace('.', '\'s ')}` }; }
   if (isAddress(node)) {
     const { minimum, maximum } = node.anyOf[0];
     node = { type: ['integer', 'string'], description: String(node.description).replace(/: a decimal integer .*$/, `: ${minimum}-${maximum} or hex ("$3000")`) };
@@ -108,7 +115,8 @@ function compactNode(node, path, root) {
 // -> the tool with its input schema compacted (a copy: the toolbox's own schemas, shared between tools, are not touched)
 export function compactTool(t) { return Object.assign({}, t, { inputSchema: compactNode(t.inputSchema, t.name, true) }); }
 // the rules that found their text, for the check that none has gone stale (tests/connector.test.js)
-export const compactionRules = () => ({ words: WORDS.map(([at, from]) => `${at}\u0000${from === null ? '' : from}`), used: [...used], noEnum: NO_ENUM.map((p) => `${p}#enum`) });
+export { SAME_AS };
+export const compactionRules = () => ({ words: WORDS.map(([at, from]) => `${at}\u0000${from === null ? '' : from}`), used: [...used], noEnum: NO_ENUM.map((p) => `${p}#enum`), sameAs: Object.keys(SAME_AS).map((p) => `${p}#same`) });
 
 // host: the toolbox's host minus files ({ png, program, now, date, yield }); ROMs are already in the Session's store
 export function panelToolbox(session, host) {

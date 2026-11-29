@@ -114,12 +114,25 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **One set of wait conditions, the same on the command line and the MCP server.** `--wait-for`, `--hold
+  KEYS:until=` (and a script's `wait-for`) and the MCP server's `run_frames` and `hold` `until` take the same conditions,
+  read by the same code (`js/conditions.js`): text on the screen, a byte in memory, the PC at an address or a label, the
+  tape stopped or at its end, the screen changed. On the command line they are `text:TEXT`, `text/i:TEXT`,
+  `mem:ADDR=VALUE`, `pc:ADDR` or `pc:LABEL`, `tape:stopped`, `tape:end` and `screen:changed` (the last three are new
+  there); `until.pc` takes a label from `assemble_and_load`'s source (new on the MCP server), and a loaded label wins over
+  bare hex on both. `--wait-for text:` is now a plain substring, as `until.text` was, not a regular expression: a pattern
+  tested on every frame can backtrack for seconds. `\n` in it is a newline (`text:\n>` is a row starting with `>`, where
+  `text:/^> ?$/m` was written before); `--expect-screen`, tested once, still takes a regular expression.
+- **`press_keys` is `hold`.** The MCP tool that holds keys or the joystick has the command line's name, and takes an
+  `until` as `--hold` does: the keys are held until it holds (`frames` is then the most, default 60), and the result's
+  `status` says `met` or `not-yet`. The keys are let go before the frame that shows what the condition saw.
+
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
   ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
 
-- **Did the keys land?** `--hold` and the MCP `press_keys` report `seen`, the keyboard scans that saw each held key,
+- **Did the keys land?** `--hold` and the MCP `hold` report `seen`, the keyboard scans that saw each held key,
   and `read`, whether every key was seen; a key no scan saw is said on stderr, as the press did not land.
 
 - **A script that loads nothing says so.** A `.cloadm` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`

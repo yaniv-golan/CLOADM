@@ -32,7 +32,7 @@ publish their output from a run with your ROMs.
 ```sh
 node cli/cloadm.js --help
 node cli/cloadm.js --list-machines
-node cli/cloadm.js --machine coco --program liza --wait-for 'text:/^> ?$/m' --type 'I need a holiday\n' --wait-for 'text:WHY DO YOU NEED' --screen
+node cli/cloadm.js --machine coco --program liza --wait-for 'text:\n>' --type 'I need a holiday\n' --wait-for 'text:WHY DO YOU NEED' --screen
 ```
 
 Every option is a **step**, run in the order given. The machine setup comes first:
@@ -59,11 +59,11 @@ Then, in any order:
 | `--load-snapshot FILE` | open a snapshot, switching to its machine |
 | `--type TEXT` | type at the keyboard, then run until the machine has taken the keys (with ROMs, paced by what the machine reads: a key is held until it has been read and nothing is pressed after an ENTER until the machine reads the keyboard again, so a busy BASIC drops no key; a machine that stops reading fails the step `keys-not-taken`). `\n` or `{ENTER}` is ENTER; also `{BREAK}`, `{CLEAR}`, `{UP}`, `{DOWN}`, `{LEFT}`, `{RIGHT}`, `{SPACE}`; `\\` is a backslash |
 | `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`). Its result says whether the program read them: `seen` counts, for each key, the keyboard scans that saw it (the CPU's reads of the rows with that key's column driven low), and `read` is true when every key was seen; a key no scan saw is also said on stderr ("no keyboard scan saw A while it was held: the program did not read that key"), as the press did not land |
-| `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:0x4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
+| `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (any `--wait-for` condition), then let go: `RIGHT:until=mem:0x4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
 | `--frames N`, `--seconds S` | run N frames, or S seconds of emulated time |
-| `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout. The timeout counts from the start of that wait, never from power-on: after `--frames 1000`, a `--timeout 2` wait still has 100 frames on a 50 Hz machine. Its result gives `frames` (this wait's) and `from` (the machine frame it started at), and a time-out says both |
+| `--wait-for COND` | run until COND holds: `text:TEXT` is on the screen (a plain substring of the rows as `--screen` reads them, joined by newlines, each row's trailing spaces trimmed; `\n` in it is a newline, so `text:\n>` is a row starting with `>`; `text/i:TEXT` whatever the case), `mem:ADDR=VALUE` holds, the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case, and a loaded label wins over bare hex), `tape:stopped` (the motor is off) or `tape:end` (its last byte has played), or `screen:changed` (since the wait began: a character or a block's shape on a text screen, not a colour alone such as BASIC's cursor; any pixel on a graphics screen); exit 1 at the timeout. These are the MCP server's `until` conditions, read by the same code (`js/conditions.js`). There are no patterns: a regular expression tested on every frame can backtrack for seconds. The timeout counts from the start of that wait, never from power-on: after `--frames 1000`, a `--timeout 2` wait still has 100 frames on a 50 Hz machine. Its result gives `frames` (this wait's) and `from` (the machine frame it started at), and a time-out says both |
 | `--timeout S` | emulated seconds each later `--wait-for` and `--type` may take (default 10) |
-| `--expect-screen REGEX`, `--expect-mem ADDR=VALUE` | must hold now, or exit 1 |
+| `--expect-screen REGEX`, `--expect-mem ADDR=VALUE` | must hold now, or exit 1 (`--expect-screen` is the one step that takes a regular expression: it is tested once, not every frame) |
 | `--expect-screenshot FILE` | the frame must match a reference PNG pixel for pixel, or exit 1 (see [Pictures and sound](#pictures-and-sound)) |
 | `--tolerance N` | how many pixels each later `--expect-screenshot` may find different (default 0) |
 | `--diff FILE` | each later `--expect-screenshot` writes a picture of the differences to FILE |
@@ -112,7 +112,7 @@ unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (z
 (`'$4D24'`) it arrives whole, and in a script (`--script`) `$` is safe, as nothing shell-parses the file. A step given
 hex digits with no prefix, which is what the shell leaves, is refused with `"D24" looks like an address whose $ the
 shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`; in a
-script, where no shell is involved, with `"D24" is bare hex: write $D24 or 0xD24.` A regular expression is `/source/flags` or just the source; the
+script, where no shell is involved, with `"D24" is bare hex: write $D24 or 0xD24.` `--expect-screen`'s regular expression is `/source/flags` or just the source; the
 screen text it is matched against is the rows joined with newlines.
 
 **Screen text** comes from the same readers as Claude's `screen_text` tool (`js/claude/readtools.js`): the MC6847's
@@ -249,7 +249,7 @@ as they do on the command line (`-m`, `-o`); no other step has an alias.
 # example: liza-script
 machine coco
 program liza
-wait-for text:/^> ?$/m
+wait-for text:\n>
 type "I need a holiday\n"
 wait-for text:WHY DO YOU NEED A HOLIDAY
 expect-screen HOLIDAY

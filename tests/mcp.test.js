@@ -168,7 +168,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'run', 'poke_words', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
+    'press_break', 'assemble_and_load', 'run', 'poke_words', 'find_bytes', 'hold', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));
   const page = new Set([...Emu.readOnlyTools(), ...Emu.actingTools()].map((t) => t.name));
   const badSchema = list.filter((t) => {
@@ -460,7 +460,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     noFiles.error.code === 'cannot-read' && noFiles.error.detail.includes(path.join(TMP, 'home', 'CLOADM')) && !fs.existsSync(path.join(TMP, 'home', 'CLOADM')), J(noFiles.error));
   await st.close();
 
-  // ---------------- press_keys: keys and the joystick held for frames, as a game reads them ----------------
+  // ---------------- hold: keys and the joystick held for frames, as a game reads them ----------------
   // Our program waits for each field sync, then counts the frames LEFT is down ($3100), LEFT with SHIFT ($3101), the
   // right fire button ($3102) and the right joystick's x at or above 48 ($3103, through the DAC comparator).
   {
@@ -482,28 +482,28 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     await g.call('run', Object.assign({ target: '$3800' }, G));
     await g.call('run_frames', Object.assign({ frames: 2 }, G));
     const counts = async () => (await g.call('peek', Object.assign({ address: 0x3100, length: 4 }, G))).data.machine_output.hex[0];
-    const k1 = await g.call('press_keys', Object.assign({ keys: ['LEFT'], frames: 10 }, G));
+    const k1 = await g.call('hold', Object.assign({ keys: ['LEFT'], frames: 10 }, G));
     const c1 = await counts();
-    const k2 = await g.call('press_keys', Object.assign({ keys: ['{left}', 'shift'], frames: 5 }, G));
+    const k2 = await g.call('hold', Object.assign({ keys: ['{left}', 'shift'], frames: 5 }, G));
     const c2 = await counts();
     await g.call('run_frames', Object.assign({ frames: 5 }, G));
     const c3 = await counts();
-    check('press_keys: LEFT held 10 frames is read on 10 frames; LEFT+SHIFT 5 more; released after (names in any case, {NAME} too)',
+    check('hold: LEFT held 10 frames is read on 10 frames; LEFT+SHIFT 5 more; released after (names in any case, {NAME} too)',
       asm.data && k1.data && k1.data.frames_run === 10 && J(k1.data.keys) === J(['LEFT']) && c1 === '$3100: 0A 00 00 00' && J(k2.data.keys) === J(['LEFT', 'SHIFT']) && c2 === '$3100: 0F 05 00 00' && c3 === c2,
       J([asm.error, k1, c1, c2, c3]));
-    const j1 = await g.call('press_keys', Object.assign({ joystick: { fire: true, x: 63 }, frames: 4 }, G));
+    const j1 = await g.call('hold', Object.assign({ joystick: { fire: true, x: 63 }, frames: 4 }, G));
     await g.call('run_frames', Object.assign({ frames: 3 }, G));
     const c4 = await counts();
-    check('press_keys joystick: fire and x held 4 frames, then the stick back in the middle and fire up', j1.data && j1.data.frames_run === 4 && c4 === '$3100: 0F 05 04 04', J([j1, c4]));
+    check('hold joystick: fire and x held 4 frames, then the stick back in the middle and fire up', j1.data && j1.data.frames_run === 4 && c4 === '$3100: 0F 05 04 04', J([j1, c4]));
     const errs = [];
-    for (const a of [{ keys: ['ESC'] }, { keys: ['LEFT'], frames: 0 }, {}, { keys: [] }, { joystick: { x: 64 } }, { joystick: { port: 'middle' } }, { keys: 'LEFT' }]) errs.push((await g.call('press_keys', Object.assign(a, G))).error);
-    check('press_keys refuses a key the keyboard lacks (naming those it has), 0 frames, nothing to press, a stick value out of 0-63, an unknown port, keys not a list',
+    for (const a of [{ keys: ['ESC'] }, { keys: ['LEFT'], frames: 0 }, {}, { keys: [] }, { joystick: { x: 64 } }, { joystick: { port: 'middle' } }, { keys: 'LEFT' }]) errs.push((await g.call('hold', Object.assign(a, G))).error);
+    check('hold refuses a key the keyboard lacks (naming those it has), 0 frames, nothing to press, a stick value out of 0-63, an unknown port, keys not a list',
       errs.every((e) => e && e.code === 'bad-argument') && /ESC/.test(errs[0].detail) && /LEFT/.test(errs[0].detail), J(errs));
     await g.call('boot', { model: 'mc10' });
-    const noStick = await g.call('press_keys', { machine_id: 'm2', joystick: { fire: true } }), noLeft = await g.call('press_keys', { machine_id: 'm2', keys: ['LEFT'] });
-    check('press_keys on the MC-10: no joystick port (rejected), and no LEFT key (bad-argument)', noStick.error && noStick.error.code === 'rejected' && noLeft.error && noLeft.error.code === 'bad-argument', J([noStick.error, noLeft.error]));
+    const noStick = await g.call('hold', { machine_id: 'm2', joystick: { fire: true } }), noLeft = await g.call('hold', { machine_id: 'm2', keys: ['LEFT'] });
+    check('hold on the MC-10: no joystick port (rejected), and no LEFT key (bad-argument)', noStick.error && noStick.error.code === 'rejected' && noLeft.error && noLeft.error.code === 'bad-argument', J([noStick.error, noLeft.error]));
     const arrow = await g.call('type_text', Object.assign({ text: '\u2190' }, G));
-    check('type_text of an arrow: not-typable, and the remedy points at press_keys', arrow.error && arrow.error.code === 'not-typable' && /press_keys/.test(arrow.error.remedy), J(arrow.error));
+    check('type_text of an arrow: not-typable, and the remedy points at hold', arrow.error && arrow.error.code === 'not-typable' && /hold/.test(arrow.error.remedy), J(arrow.error));
     await g.close();
   }
 
@@ -755,7 +755,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const fullNamed = want.filter((t) => new RegExp(`\\b${t}\\b`).test(init.result.instructions));
   check('--read-only: the instructions name no hidden tool and say read-only mode is on; the full server\'s name only tools it has',
     !hiddenNamed.length && /Read-only mode: input, memory writes, media and snapshots are disabled/.test(rInit.result.instructions) && !/Read-only mode/.test(init.result.instructions)
-    && fullNamed.includes('type_text') && fullNamed.includes('press_keys'), J([hiddenNamed, fullNamed]));
+    && fullNamed.includes('type_text') && fullNamed.includes('hold'), J([hiddenNamed, fullNamed]));
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
   check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display']), J(rl));
   await r.call('boot', { model: 'coco' });
@@ -871,7 +871,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       const m0 = st.shownMachine, f0 = m0.frameCount, keys0 = m0.stubKeys.length, pc0 = st.debug.pc;
       const remedy = Emu.TOOL_ERRORS['machine-stopped'];
       for (const [tool, args] of [['type_text', { text: '1' }], ['press_break', {}], ['run', { target: 0x3000 }], ['run', { target: 'RUN' }],
-        ['press_keys', { keys: ['1'] }], ['run_frames', { frames: 5 }], ['run_frames', { frames: 5, until: { pc: 0x3000 } }]]) {
+        ['hold', { keys: ['1'] }], ['run_frames', { frames: 5 }], ['run_frames', { frames: 5, until: { pc: 0x3000 } }]]) {
         const r = await tbs.call(tool, Object.assign({}, id, args));
         check(`stopped: ${tool} ${J(args)} refuses with machine-stopped, where it stopped and the remedy; nothing ran or was queued`,
           !r.ok && r.error.code === 'machine-stopped' && r.error.remedy === remedy && r.error.detail === `stopped in the Debugger at ${Emu.hex(pc0)} (halt)`
@@ -903,8 +903,8 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       st.resume();
       const typed = await tbs.call('type_text', Object.assign({}, id, { text: '1' }));
       const ranOn = await tbs.call('run_frames', Object.assign({}, id, { frames: 5 }));
-      const pressed = await tbs.call('press_keys', Object.assign({}, id, { keys: ['SPACE'] }));
-      check('stopped: after Resume, type_text, run_frames and press_keys work again', typed.ok && ranOn.ok && ranOn.data.frames_run === 5 && pressed.ok,
+      const pressed = await tbs.call('hold', Object.assign({}, id, { keys: ['SPACE'] }));
+      check('stopped: after Resume, type_text, run_frames and hold work again', typed.ok && ranOn.ok && ranOn.data.frames_run === 5 && pressed.ok,
         J([typed, ranOn, pressed]).slice(0, 300));
       const runningStep = await tbs.call('step', Object.assign({}, id, { count: 1 }));
       check('stopped: step on a running machine leaves it running, as before', runningStep.ok && !st.paused, J(runningStep).slice(0, 200));
@@ -945,9 +945,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       {
         const held = new Map(), set = m.setKey.bind(m);
         m.setKey = (k, down) => { held.set(k, down); return set(k, down); };
-        const r = await midCall('press_keys', { keys: ['A'], frames: 200 });
+        const r = await midCall('hold', { keys: ['A'], frames: 200 });
         m.setKey = set;
-        check('mid-call stop: press_keys fails machine-stopped and lets go of the keys', where(r) && st.paused && held.get('A') === false, J(r).slice(0, 240));
+        check('mid-call stop: hold fails machine-stopped and lets go of the keys', where(r) && st.paused && held.get('A') === false, J(r).slice(0, 240));
       }
       {
         const text = 'I FEEL QUITE WELL TODAY THANK YOU VERY MUCH\n';

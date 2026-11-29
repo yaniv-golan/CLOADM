@@ -1,4 +1,4 @@
-// Whether held keys landed: the CLI's --hold and the MCP tool press_keys report `seen`, the keyboard scans that saw
+// Whether held keys landed: the CLI's --hold and the MCP tool hold report `seen`, the keyboard scans that saw
 // each key while it was held (the CPU's reads of the keyboard rows with the key's column driven low: Machine.scanKeys
 // counts them per column), and `read`, true when every key was seen. The guest, docs/examples/framecount.asm, reads
 // the matrix once a video field with only SPACE's column (7) driven low, so by construction SPACE held for N fields
@@ -40,7 +40,7 @@ check('--hold: seen counts the scans of each key\'s column while held (SPACE 5 o
   check('mutant (every keyboard read counted, whatever its column) is in the CLI', !!mutant);
   if (mutant) check('mutant: the CLI counting every keyboard read fails these checks', cliChecks(mutant).length > 0);
 }
-// ---------------- MCP press_keys ----------------
+// ---------------- MCP hold ----------------
 async function mcpChecks(modFile) {
   const T = await import(url.pathToFileURL(modFile).href), bad = [];
   const own = new Emu.Session({ welcomeMenu: false });
@@ -48,9 +48,9 @@ async function mcpChecks(modFile) {
   own.runAssembled(Emu.assemble(fs.readFileSync(GUEST, 'utf8'), '6809'));
   own.runFrames(8);
   const tb = T.createToolbox({ roms: () => [], png: () => new Uint8Array(0), program: () => null, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) }, { session: own });
-  const a = await tb.call('press_keys', { machine_id: 'm1', keys: ['SPACE'], frames: 5 });
-  const b = await tb.call('press_keys', { machine_id: 'm1', keys: ['A', 'SPACE'], frames: 3 });
-  const c = await tb.call('press_keys', { machine_id: 'm1', joystick: { x: 10 }, frames: 1 });
+  const a = await tb.call('hold', { machine_id: 'm1', keys: ['SPACE'], frames: 5 });
+  const b = await tb.call('hold', { machine_id: 'm1', keys: ['A', 'SPACE'], frames: 3 });
+  const c = await tb.call('hold', { machine_id: 'm1', joystick: { x: 10 }, frames: 1 });
   if (!(a.ok && JSON.stringify(a.data.seen) === '{"SPACE":5}' && a.data.read === true)) bad.push(`SPACE: ${JSON.stringify(a.data || a.error)}`);
   if (!(b.ok && JSON.stringify(b.data.seen) === '{"A":0,"SPACE":3}' && b.data.read === false)) bad.push(`A+SPACE: ${JSON.stringify(b.data || b.error)}`);
   if (!(c.ok && !('seen' in c.data) && !('read' in c.data))) bad.push(`joystick only: ${JSON.stringify(c.data || c.error)}`);
@@ -58,10 +58,10 @@ async function mcpChecks(modFile) {
 }
 (async () => {
   const bad = await mcpChecks(path.join(ROOT, 'js', 'mcp', 'tools.js'));
-  check('MCP press_keys: seen per key (SPACE 5, A 0) and read; a joystick-only press has neither', !bad.length, bad.join('\n'));
+  check('MCP hold: seen per key (SPACE 5, A 0) and read; a joystick-only press has neither', !bad.length, bad.join('\n'));
   const mutant = mutantModule(TMP, 'js/mcp/tools.js', 'const scans = () => keys.map((k) => mm.colScans[mm.keyPos[k][1]]), was = scans();', 'const scans = () => keys.map(() => mm.keyScans), was = scans();');
   check('mutant (every keyboard read counted) is in tools.js', !!mutant);
-  if (mutant) check('mutant: press_keys counting every keyboard read fails', (await mcpChecks(mutant)).length > 0);
+  if (mutant) check('mutant: hold counting every keyboard read fails', (await mcpChecks(mutant)).length > 0);
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fail ? `${fail} FAILED` : `${n}/${n} hold-read checks passed`);
   process.exitCode = fail ? 1 : 0;

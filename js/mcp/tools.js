@@ -31,6 +31,7 @@
  */
 import { Session, GAMES, romOwners } from '../session.js';
 import { SessionError } from '../errors.js';
+import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolvePc } from '../conditions.js';
 import { profiles } from '../machines/profiles.js';
 import { ChatSession, actingTools } from '../claude/chat.js';
 import { readOnlyTools, runReadOnlyTool, ADDRESS_MIN, ADDRESS_MAX } from '../claude/readtools.js';
@@ -48,9 +49,6 @@ export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
 export const RUN_FRAMES_MAX = 3000;      // frames one run_frames may run (a minute at 50 Hz)
 export const RUN_FRAMES_DEFAULT = 60;
-// until.text is a plain substring of the screen (no patterns: a pattern tested on every frame can backtrack for
-// seconds, and three rounds of limiting one did not close that)
-export const UNTIL_TEXT_MAX = 100;
 export const SCREENSHOT_SCALE_MAX = 3;
 export const PRESS_FRAMES_DEFAULT = 2;
 export const FIND_MATCHES_MAX = 64;
@@ -129,7 +127,7 @@ const UNTIL = {
     ignore_case: { type: 'boolean', description: 'with text: match whatever the case (screens are mostly upper case)' },
     address: ADDR('a memory address to watch (with value)'),
     value: { type: 'integer', minimum: 0, maximum: 255, description: 'the byte value address must hold' },
-    pc: ADDR('stop when the program counter reaches this address'),
+    pc: { anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', minLength: 1 }], description: 'stop when the program counter reaches this address (0-65535, or "$3000" / "0x3000"), or a label from assemble_and_load\'s source' },
     screen: { type: 'string', enum: ['changed'], description: 'the screen: "changed" stops when it differs from the start of the call (text modes: a character or a semigraphics block shape, not a block\'s colour alone, as BASIC\'s blinking cursor; graphics modes: any pixel)' },
     tape: { type: 'string', enum: ['stopped', 'end'], description: 'the tape in the deck: "stopped" (the motor is off; at once if it already is) or "end" (its last byte has played)' },
   },
@@ -152,15 +150,15 @@ const intIn = (v, min, max, name) => {
   return v;
 };
 
-// The page's two typing refusals, with what only this server has: press_keys holds keys without waiting for the
+// The page's two typing refusals, with what only this server has: hold holds keys without waiting for the
 // program to read them, and has the arrows and the other named keys type_text cannot type
-const PRESS_KEYS_HINT = {
-  'not-consumed': ' A game that reads the keys its own way, or not yet: hold them with press_keys instead.',
-  'not-typable': ' An arrow or another named key (LEFT, RIGHT, UP, DOWN, CLEAR, BREAK, SHIFT): press it with press_keys.',
+const HOLD_HINT = {
+  'not-consumed': ' A game that reads the keys its own way, or not yet: hold them down with the hold tool instead.',
+  'not-typable': ' An arrow or another named key (LEFT, RIGHT, UP, DOWN, CLEAR, BREAK, SHIFT): press it with the hold tool.',
 };
 function withPressKeys(e) {
-  if (!(e instanceof ToolError) || !PRESS_KEYS_HINT[e.code]) return e;
-  e.tool = Object.assign({}, e.tool, { remedy: e.tool.remedy + PRESS_KEYS_HINT[e.code] });
+  if (!(e instanceof ToolError) || !HOLD_HINT[e.code]) return e;
+  e.tool = Object.assign({}, e.tool, { remedy: e.tool.remedy + HOLD_HINT[e.code] });
   return e;
 }
 
@@ -243,23 +241,44 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     const t = tape(m);
     return { machine_id: m.id, model: mm.id, name: mm.profile.name, config, roms: mm.hasRom, frame: mm.frameCount, pc: mm.cpu.pc, ...(t ? { tape: t } : {}) };
   };
-  // What run_frames until screen "changed" compares. A text screen: its characters, and on the VDG's text screen the
-  // cells themselves with each semigraphics block reduced to its shape (bit 7 and the 4 pattern bits: the colour bits
-  // are left out, so BASIC's cursor, a block cycling its colour, is no change). A graphics screen: the last complete
-  // frame's pixels and palette.
-  const screenSignature = (m) => {
-    const r = screen(m.chat.target);
-    if (r.text) {
-      if (!/6847/.test(r.mode) || r.base == null) return JSON.stringify([r.mode, r.lines, r.attributes || null]);
-      let cells = r.mode;
-      for (let i = 0; i < r.cols * 16; i++) { const b = m.session.readByte((r.base + i) & 0xFFFF); cells += String.fromCharCode(b & 0x80 ? b & 0x8F : b); }
-      return cells;
+  // A call's `until` (js/conditions.js: the conditions the command line's --wait-for takes, as an object) -> the
+  // condition with its pc resolved (an address, or a label from assemble_and_load's source) and its test, holds(); null
+  // for none. A memory byte or the program counter reads the machine: refused while the person's own WAD is loaded
+  // (text and the screen are not refused here -- screen_text is, through the page tools -- but a byte in memory is the
+  // level's data however it is asked for). The screen's picture is the one screenshot sends (the last whole frame).
+  const untilOf = (m, u) => {
+    if (u == null) return null;
+    const s = m.session;
+    try {
+      const c = resolvePc(conditionFromObject(u, { address: addressOf }), s.labels, (t) => addressOf(t, 'until.pc'));
+      if (c.kind === 'mem' || c.kind === 'pc') userDataGuard(m);
+      return Object.assign(c, { holds: conditionTest(s, c, { picture: () => (midFrame(m) ? m.whole.frame : s.shownMachine.render()) }) });
+    } catch (e) {
+      if (!(e instanceof ConditionError)) throw e;
+      if (/^there is no tape/.test(e.message)) throw fail('rejected', `${e.message} (insert_tape or load puts one there)`);
+      throw fail('bad-argument', e.message);
     }
-    const f = midFrame(m) ? m.whole.frame : m.session.shownMachine.render();
-    return { data: f.data.slice(), table: f.table.slice() };
   };
-  const sameArray = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-  const sameSignature = (a, b) => (typeof a === 'string' || typeof b === 'string' ? a === b : sameArray(a.data, b.data) && sameArray(a.table, b.table));
+  // Run up to `frames` frames, stopping as soon as cond holds (null: never) -> runWhile's { frames, why }. A pc stops at
+  // the instruction, through a breakpoint of the call's own: the stop this call may resume is its own breakpoint at
+  // cond's address, hit there; a stop the person makes meanwhile (Pause, another breakpoint) is theirs, and the call
+  // fails machine-stopped, leaving it stopped. A condition on the screen is read from video memory, which the picture
+  // follows a frame behind (the beam drew the lines it had passed before the program wrote them): one more frame draws
+  // what it saw, so a screenshot now shows it whole (drawn: a hold runs it after letting go, so the program sees the keys
+  // only while the condition did not hold). A pc or memory condition gets no extra frame: the point is the machine as
+  // it is at the instruction.
+  const runUntil = async (m, cond, { frames, signal, progress }) => {
+    const s = m.session;
+    let r;
+    if (cond && cond.kind === 'pc') {
+      const d = s.debug, had = d.breakpoints().includes(cond.address);
+      const own = () => d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && d.pc === cond.address;
+      if (!had) d.addBreakpoint(cond.address);
+      try { r = await runWhile(m, { frames, done: cond.holds, signal, progress, keep: true, ownStop: own }); } finally { if (!had) d.removeBreakpoint(cond.address); if (own()) d.resume(); }
+    } else r = await runWhile(m, { frames, done: cond ? cond.holds : () => false, signal, progress });
+    return r;
+  };
+  const drawn = async (m, cond, r, signal) => { if (r.why !== 'stopped' && cond && onScreen(cond) && cond.holds()) r.frames += (await runWhile(m, { frames: 1, signal })).frames; };
   // without the user's ROMs: what BASIC would need, so an agent need not read it off the firmware's screen
   const basicNote = (m) => {
     const mm = m.session.shownMachine;
@@ -289,7 +308,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     const mm = m.session.shownMachine, f = mm.render();
     m.whole = { machine: mm, frameCount: mm.frameCount, cycle: mm.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), table: f.table.slice() } };
   };
-  // The tools that must run the machine or press its keys (press_keys, run_frames; and the page's type_text,
+  // The tools that must run the machine or press its keys (hold, run_frames; and the page's type_text,
   // press_break and run, which ChatSession.callTool refuses itself) refuse while the Debugger has it
   // stopped: machine-stopped, the code the page's tools give, with where it stopped. Reads work; launches (load, reset,
   // power_cycle, insert_disk, boot) release the stop.
@@ -557,24 +576,26 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
 
   // ---- keys and joystick held, for games ----
-  // Keys held down in the keyboard matrix (as a finger would) and the joystick set, for `frames` frames, then let go:
-  // the CLI's --hold. Unlike type_text nothing checks that the program read them; a game reads them when it likes.
-  add('press_keys', {
+  // Keys held down in the keyboard matrix (as a finger would) and the joystick set, for `frames` frames or until a
+  // condition holds, then let go: the CLI's --hold. Unlike type_text nothing checks that the program read them; a game
+  // reads them when it likes.
+  add('hold', {
     title: 'Hold keys or the joystick',
-    description: `Hold keys down (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, then let go and centre the stick: for games and anything that reads the keyboard or joystick directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). seen: the keyboard scans that saw each key; read: every key seen (a 0 means the program never looked at it: the press did not land). BASIC and games scan the matrix; on the built-in firmware LIZA and the welcome screen take keys through the firmware: use type_text. Refused with machine-stopped while the Debugger has the machine stopped. Returns {keys, seen, read, joystick, frames_run, machine}.`,
+    description: `Hold keys (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, or until \`until\` holds (as run_frames'; \`frames\` then the most, default ${RUN_FRAMES_DEFAULT}), then let go and centre the stick: for games and programs that read them directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). seen: the keyboard scans that saw each key; read: every key seen (0: the program never looked). LIZA and the welcome screen take keys through the built-in firmware instead: use type_text. Refused with machine-stopped while the Debugger has it stopped. Returns {status (with until: "met" or "not-yet"), keys, seen, read, joystick, frames_run, machine}.`,
     inputSchema: withMachine(objectSchema({
       keys: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: 8, description: 'key names held together, e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case' },
       joystick: {
         type: 'object', additionalProperties: false, description: 'the joystick while the keys are held: x and y 0-63 (32 is the middle), fire pressed or not',
         properties: { port: { type: 'string', enum: ['right', 'left'], description: 'which joystick (default right)' }, x: { type: 'integer', minimum: 0, maximum: 63 }, y: { type: 'integer', minimum: 0, maximum: 63 }, fire: { type: 'boolean' } },
       },
-      frames: { type: 'integer', minimum: 1, maximum: RUN_FRAMES_MAX, description: `frames to hold them (default ${PRESS_FRAMES_DEFAULT})` },
+      frames: { type: 'integer', minimum: 1, maximum: RUN_FRAMES_MAX, description: `frames to hold them (default ${PRESS_FRAMES_DEFAULT}); with until, the most (default ${RUN_FRAMES_DEFAULT})` },
+      until: UNTIL,
     })),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args, { signal, progress }) => {
       const m = get(args), mm = m.session.shownMachine;
       notStopped(m);
-      const frames = args.frames == null ? PRESS_FRAMES_DEFAULT : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
+      const frames = args.frames == null ? (args.until == null ? PRESS_FRAMES_DEFAULT : RUN_FRAMES_DEFAULT) : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
       if (args.keys != null && !Array.isArray(args.keys)) throw fail('bad-argument', 'keys is a list of key names, e.g. ["LEFT"]');
       const keys = (args.keys || []).map((k) => String(k).replace(/^\{(.+)\}$/, '$1').toUpperCase());
       const missing = keys.filter((k) => !mm.keyPos[k]);
@@ -591,6 +612,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         if (!mm.hasJoystick) throw fail('rejected', `the ${mm.profile.name} has no joystick port`);
       }
       if (!keys.length && j == null) throw fail('bad-argument', 'nothing to press: give keys, joystick or both');
+      const cond = untilOf(m, args.until);   // (read before anything is pressed: a bad condition presses nothing)
       // port 0 is the right joystick, 1 the left (Machine.joy / Machine.fire)
       const port = j && j.port === 'left' ? 1 : 0;
       const before = { joy: mm.joy[port].slice(), fire: mm.fire[port] };
@@ -603,12 +625,14 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         if (j.fire != null) mm.fire[port] = j.fire;
       }
       let r;
-      try { r = await runWhile(m, { frames, signal, progress }); } finally {
+      try { r = await runUntil(m, cond, { frames, signal, progress }); } finally {
         for (const k of keys) mm.setKey(k, false);
         if (j) { mm.joy[port][0] = before.joy[0]; mm.joy[port][1] = before.joy[1]; mm.fire[port] = before.fire; }
       }
-      const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));
-      return { keys, ...(keys.length ? { seen, read: keys.every((k) => seen[k] > 0) } : {}), ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));   // (the scans while held)
+      await drawn(m, cond, r, signal);
+      if (r.why === 'stopped') return Object.assign({ status: 'stopped', keys, frames_run: r.frames }, stopInfo(m.session.debugger), { machine: info(m) });
+      return { ...(cond ? { status: cond.holds() ? 'met' : 'not-yet' } : {}), keys, ...(keys.length ? { seen, read: keys.every((k) => seen[k] > 0) } : {}), ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
     },
   });
 
@@ -625,58 +649,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       m.ownStop = null;
       notStopped(m);
       const frames = args.frames == null ? RUN_FRAMES_DEFAULT : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
-      const u = args.until;
-      let cond = null;
-      if (u != null) {
-        if (typeof u !== 'object' || Array.isArray(u)) throw fail('bad-argument', 'until must be an object');
-        const extra = Object.keys(u).filter((k) => !Object.hasOwn(UNTIL.properties, k));
-        if (extra.length) throw fail('bad-argument', `until has no ${extra.map((k) => `"${k}"`).join(', ')} (it takes ${Object.keys(UNTIL.properties).join(', ')})`);
-        const kinds = [u.text != null, u.address != null || u.value != null, u.pc != null, u.tape != null, u.screen != null].filter(Boolean).length;
-        if (kinds !== 1) throw fail('bad-argument', 'until takes one condition: text, address with value, pc, tape, or screen');
-        // a memory byte or the program counter reads the machine: refused while the person's own WAD is loaded.
-        // Text and the screen are not refused here -- screen_text is, through the page tools -- but a byte in memory is
-        // the level's data however it is asked for.
-        if (u.address != null || u.value != null || u.pc != null) userDataGuard(m);
-        if (u.ignore_case != null && (u.text == null || typeof u.ignore_case !== 'boolean')) throw fail('bad-argument', 'until.ignore_case is true or false, and goes with until.text');
-        // the screen as one string: rows joined by "\n", never more than the screen holds
-        const shown = () => { const r = screen(m.chat.target); return r.text ? r.lines.join('\n') : null; };
-        if (u.text != null) {
-          if (typeof u.text !== 'string' || !u.text || u.text.length > UNTIL_TEXT_MAX) throw fail('bad-argument', `until.text: 1 to ${UNTIL_TEXT_MAX} characters of text`);
-          const fold = u.ignore_case ? (t) => t.toUpperCase() : (t) => t, want = fold(u.text);
-          cond = { kind: 'text', holds: () => { const t = shown(); return t != null && fold(t).includes(want); } };
-        }
-        else if (u.screen != null) {
-          if (u.screen !== 'changed') throw fail('bad-argument', `until.screen is "changed", not ${JSON.stringify(u.screen)}`);
-          const was = screenSignature(m);
-          cond = { kind: 'screen', holds: () => !sameSignature(was, screenSignature(m)) };
-        }
-        else if (u.tape != null) {
-          if (u.tape !== 'stopped' && u.tape !== 'end') throw fail('bad-argument', `until.tape is "stopped" or "end", not ${JSON.stringify(u.tape)}`);
-          if (!s.shownMachine.deck.tape) throw fail('rejected', 'there is no tape in the deck (insert_tape or load puts one there)');
-          const end = u.tape === 'end';
-          cond = { kind: 'tape', holds: () => { const st = s.tapeStatus(); return !!st && (end ? st.atEnd : !st.motor); } };
-        }
-        else if (u.pc != null) { const pc = addressOf(u.pc, 'until.pc'); cond = { kind: 'pc', pc, holds: () => s.shownMachine.cpu.pc === pc }; }
-        else {
-          if (u.address == null || u.value == null) throw fail('bad-argument', 'a memory condition needs address and value');
-          const a = addressOf(u.address, 'until.address'), v = intIn(u.value, 0, 255, 'until.value');
-          cond = { kind: 'mem', holds: () => s.readByte(a) === v };
-        }
-      }
-      let r;
-      if (cond && cond.kind === 'pc') {
-        const d = s.debug, had = d.breakpoints().includes(cond.pc);
-        // the stop this call may resume is its own: its breakpoint at cond.pc, hit there. A stop the person makes
-        // meanwhile (Pause, another breakpoint) is theirs: the call fails machine-stopped and leaves it stopped
-        const own = () => d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && d.pc === cond.pc;
-        if (!had) d.addBreakpoint(cond.pc);
-        try { r = await runWhile(m, { frames, done: cond.holds, signal, progress, keep: true, ownStop: own }); } finally { if (!had) d.removeBreakpoint(cond.pc); if (own()) d.resume(); }
-      } else r = await runWhile(m, { frames, done: cond ? cond.holds : () => false, signal, progress });
-      // A condition on the screen is read from video memory, which the picture follows a frame behind: the beam drew
-      // the lines it had passed before the program wrote them. One more frame draws what the condition saw, so a
-      // screenshot now shows it whole; the status and the screen returned are then read after that frame. A pc or
-      // memory condition gets no extra frame: it stops at the instruction, and the point is the machine as it is there.
-      if (cond && ['text', 'screen'].includes(cond.kind) && cond.holds()) r.frames += (await runWhile(m, { frames: 1, signal })).frames;
+      const cond = untilOf(m, args.until);
+      const r = await runUntil(m, cond, { frames, signal, progress });
+      await drawn(m, cond, r, signal);
       if (r.why === 'stopped') return Object.assign({ status: 'stopped', frames_run: r.frames }, stopInfo(s.debugger), { machine: info(m) });
       const status = !cond ? (r.frames >= frames ? 'done' : 'not-yet') : cond.holds() ? 'met' : 'not-yet';
       const out = { status, frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };

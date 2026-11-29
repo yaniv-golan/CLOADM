@@ -330,10 +330,10 @@ are open at once.
 | `load_basic` | the page's tool: a BASIC listing straight into program memory (needs your ROMs, BASIC at its prompt) | |
 | `press_break` | the page's tool: press BREAK until the machine reads it | |
 | `find_bytes` | search memory as the CPU sees it for hex bytes with `??` wildcards (`"86 ?? 39"`), optionally `from`-`to`: up to 64 addresses | yes |
-| `press_keys` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, then let go: for games. Nothing waits for the program to read them, but `seen` gives the keyboard scans that saw each key (the CPU's reads of the rows with that key's column driven low) and `read` is true when every key was seen: a 0 means the program never looked at it while it was held, so the press did not land. Only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
+| `hold` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, or until `until` holds (the conditions `run_frames` takes; `status` then says `met` or `not-yet`), then let go: for games. The command line's `--hold` is the same step. Nothing waits for the program to read them, but `seen` gives the keyboard scans that saw each key (the CPU's reads of the rows with that key's column driven low) and `read` is true when every key was seen: a 0 means the program never looked at it while it was held, so the press did not land. Only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
 | `assemble_and_load` | the page's tool: assemble 6809/6803/6309 source and write it into memory (`INCLUDE` from the media root) | |
 | `run` | the page's tool: jump to an address, or type RUN | |
-| `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
+| `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`, an address or a label from `assemble_and_load`'s source; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
 | `step` | exactly `count` CPU instructions, then the registers; a watchpoint or stop condition of the agent's ends the steps early | |
 | `registers` | the CPU's registers | yes |
 | `set_watchpoints` | stop at a `read`, `write` or `rw` access to a range (`start`, `end` included; at most 16, replacing the ones it set before; `[]` clears them). The person's own Debugger watchpoints are left alone | allowed |
@@ -375,14 +375,16 @@ clock.
 `screen_text` reads them, each with its trailing spaces trimmed, joined by `\n`, so `"\n>"` is a `>` at the start of a
 row), and `"ignore_case": true` matches whatever the case. There are no pattern waits: a regular expression tested on
 every frame can backtrack for seconds on one screen, and limiting the patterns did not close that. A later version may
-offer them again, run in a worker with a timeout.
+offer them again, run in a worker with a timeout. The command line's `--wait-for` and `--hold ...:until=` take the same
+conditions written as text (`text:OK`, `text/i:ok`, `mem:ADDR=VALUE`, `pc:ADDR` or `pc:LABEL`, `tape:stopped`,
+`tape:end`, `screen:changed`): one model, `js/conditions.js`, so a condition holds the same way on both.
 
 **A stop the page's Debugger made.** While the Debugger has the machine stopped, nothing runs and no key is read, so
 the tools that must run it or press its keys refuse rather than queue behind the stop or seem to work: `type_text`,
-`press_break`, `run` (a jump too), `press_keys` and `run_frames` fail with `machine-stopped`, whose detail says where
+`press_break`, `run` (a jump too), `hold` and `run_frames` fail with `machine-stopped`, whose detail says where
 it stopped (`stopped in the Debugger at $C0F3 (breakpoint)`) and whose remedy says how it goes on: the person presses
 Resume, or Run in the Debugger. The person's own typing is refused the same way then. A stop made while one of those
-calls runs ends it the same way: `run_frames` and `press_keys` fail `machine-stopped` (the keys are let go, and
+calls runs ends it the same way: `run_frames` and `hold` fail `machine-stopped` (the keys are let go, and
 `run_frames` with `until.pc` resumes only a stop its own breakpoint made, never the person's), and `type_text`,
 `press_break` and `run "RUN"` drop the keys not typed yet and fail `machine-stopped`, whose detail says how many went
 in (`12 of 45 keys typed, the rest dropped`); nothing more goes in after Resume. Reading works as usual and leaves the
@@ -433,7 +435,7 @@ agent. `machine_info`'s answer is the emulator's own and is not wrapped. Only `s
 A tool that fails returns `isError: true` with `{ "error": { "code", "remedy", "detail" } }`: a stable code, an
 instruction saying what to do instead, and the value that failed. The page's tools use the page's codes
 (`bad-address`, `past-end`, `not-ram`, `not-typable`, `not-consumed`, `assembly-failed`, `no-basic`, …, in
-`js/claude/toolerrors.js`), with one addition: the remedies of `not-typable` and `not-consumed` point at `press_keys`,
+`js/claude/toolerrors.js`), with one addition: the remedies of `not-typable` and `not-consumed` point at `hold`,
 which only the server has. The others use these:
 
 | Code | Meaning |
