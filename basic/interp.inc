@@ -351,7 +351,7 @@ FORSIZ  EQU     17
 * RUN [n]: a cassette file open is closed first, as CLOSE does [BB bb8 cas-data-errors: an output file's last block
 * and end of file written before the program's own OPEN]
 RUN     BEQ     RUN1
-        BCC     RUNSN
+        BCC     GOSN
         JSR     <ZLINGET          ; RUN n
         JSR     CLO1
         JSR     CLRVAR
@@ -366,9 +366,8 @@ RUN1    JSR     CLO1
         CLRB
         STD     <CURLIN
         JMP     CL3
-RUNSN   JMP     <ZSNERR
 
-NEW     BNE     RUNSN
+NEW     BNE     GOSN            ; (GOTO's ?SN, shared)
         JSR     NEWPRG
         JMP     READY
 

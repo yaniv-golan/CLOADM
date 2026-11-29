@@ -374,9 +374,8 @@ PW6     JSR     FLOG
         FCB     F_MUL+5,0
         JSR     FEXP
         TST     <PWSGN
-        BEQ     PW9
+        BEQ     RN9             ; (RND's RTS, shared)
         JMP     FNEG
-PW9     RTS
 
 * RND(x): the next number of the generator, seed = seed x $40E64DAB + $05B0658B (mod 2^32), the original's sequence
 * [BB bb8 rnd-seq: inferred from its values, docs/clean-room-basic.md section 5]. RND(0) gives the new seed as a

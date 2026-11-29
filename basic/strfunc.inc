@@ -264,19 +264,20 @@ IKMK    JMP     MKTMP
 * CLEAR [string space [, top of memory]]: no variables, the string space set, the stack emptied [UM]
 CLEAR   BEQ     CL3
         JSR     EVADR
-        STD     <TMPCNT
+        STD     <TMPPT2         ; the size (TMPPT2: a &H top's digits are counted in TMPCNT, expr.inc's HX2)
         LDD     <MEMTOP
-        STD     <TMPPT2
+        STD     <TMPCNT         ; the top: as it was, or as given
         JSR     <ZCHKCOM
         BNE     CL1
         JSR     <ZCHRGET
         JSR     EVADR
         CMPD    #RAMTOP
         LBHI    FCERR
-        STD     <TMPPT2
+        SUBD    #1              ; the top given is the last byte used: stored as top - 1 [BB 532]
+        STD     <TMPCNT
 CL1     JSR     ENDCHK
-        LDD     <TMPPT2         ; the new bottom of the string space: top - size, above the variables
-        SUBD    <TMPCNT
+        LDD     <TMPCNT         ; the new bottom of the string space: top - size, above the variables
+        SUBD    <TMPPT2
         LBLO    OMERR
         PSHS    D
         LDD     <VARTAB
@@ -285,7 +286,7 @@ CL1     JSR     ENDCHK
         PULS    D
         LBHI    OMERR
         STD     <STRBOT
-        LDD     <TMPPT2
+        LDD     <TMPCNT
         STD     <MEMTOP
 CL3     JSR     CLRVAR
         LDS     <STRBOT
