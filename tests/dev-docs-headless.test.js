@@ -130,7 +130,7 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
 
   // ---------------- the recipe: the command lines and what they print ----------------
   check('the guide has the Node blocks of the recipe and the serial peer (tests/cli.test.js runs them from the repository root)', /```js\n\/\/ example: frame-counter\n/.test(doc) && /```js\n\/\/ example: serial-peer\n/.test(doc));
-  const recipe = [...doc.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1].split('\n')).filter((l) => /--asm docs\/examples\/framecount\.asm/.test(l) && !/--profile/.test(l));   // ("Finding hot spots"' line: tests/profiler.test.js runs it and compares its file with the guide)
+  const recipe = [...doc.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1].split('\n')).filter((l) => /--asm docs\/examples\/framecount\.asm/.test(l) && !/--profile|--screen-gfx/.test(l));   // ("Finding hot spots"' line: tests/profiler.test.js runs it and compares its file with the guide)
   check('the guide has the two command lines of the recipe', recipe.length === 2, recipe.join(' | '));
   const argv = (line) => [...line.slice('node cli/cloadm.js '.length).matchAll(/'([^']*)'|(\S+)/g)].map((m) => (m[1] != null ? m[1] : m[2]));
   const run1 = cli(argv(recipe[0]), { cwd: ROOT }), steps = run1.status === 0 ? JSON.parse(run1.stdout).steps.slice(1) : [];
@@ -138,6 +138,13 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
   check('the first command line gives the steps the guide prints (5, 2 and 2 frames; the key seen at tick 5; 800 cycles for 200 instructions)',
     run1.status === 0 && want.every(([step, field, value], i) => steps[i] && steps[i].step === step && steps[i][field] === value), run1.stderr + JSON.stringify(steps).slice(0, 300));
   check('the guide\'s JSON lines are those steps', want.every(([step], i) => doc.includes(`"step": "${step}"`)) && doc.includes('"frames": 5, "met": true') && doc.includes('"cycles": 800'));
+  // "The picture as text": its command line prints exactly the text block after it
+  {
+    const at = doc.indexOf('### The picture as text'), part = doc.slice(at, doc.indexOf('\n### ', at + 10));
+    const line = (/```sh\n(node cli\/cloadm\.js [^\n]*--screen-gfx[^\n]*)\n```/.exec(part) || [])[1], shown = (/```text\n([\s\S]*?)\n```/.exec(part) || [])[1];
+    const r = line ? cli(argv(line), { cwd: ROOT }) : null;
+    check('"The picture as text": its command line prints the guide\'s picture, character for character', !!r && r.status === 0 && r.stdout.trimEnd() === shown, r ? r.stderr + r.stdout.slice(0, 400) : 'no command line');
+  }
   const keyPng = path.join(TMP, 'key.png');
   const run2 = cli(argv(recipe[1]).map((a) => (a === 'key.png' ? keyPng : a)), { cwd: ROOT });   // (from the repository root, as the guide says; the picture goes to TMP)
   check('the second command line writes the picture (a 320x240 PNG)', run2.status === 0 && fs.existsSync(keyPng) && fs.readFileSync(keyPng).readUInt32BE(16) === 320, run2.stderr);

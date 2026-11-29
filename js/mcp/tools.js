@@ -42,6 +42,7 @@ import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js'
 import { isZip, readZip } from '../media/zip.js';
 import { crc32, hex as hexAddr } from '../util.js';
 import { memoryDiff, frameHash } from '../debugger.js';
+import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -225,7 +226,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   if (own) maxMachines = 1;
   // what run_frames and step say of the debugging tools (set_watchpoints, set_stop_conditions), on a route that offers
   // them: the side panel does not (connector/view/tools.js DEBUG_LEFT_OUT), and its listing has no bytes to spare
-  const DEBUG_NOTE = route === 'panel' ? { run: '', step: '' } : {
+  // (and screenshot of screen_pixels, which the panel does not offer either)
+  const DEBUG_NOTE = route === 'panel' ? { run: '', step: '', pixels: '' } : {
+    pixels: '; screen_pixels gives the picture as text, pixel by pixel, with exact positions',
     run: ', or "stopped" (a watchpoint or stop condition you set stopped it: stop says why and where, trace the instructions before it; the next run_frames continues from there)',
     step: ' A watchpoint or stop condition you set ends the steps early, where run_frames would stop (stop and trace say which).',
   };
@@ -816,7 +819,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
   add('screenshot', {
     title: 'Take a screenshot',
-    description: 'The picture on the machine\'s screen as a PNG image (the frame\'s own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact. unchanged: the same picture as the last screenshot, frames later (a stuck program?).',
+    description: `The picture on the machine's screen as a PNG image (the frame's own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact${DEBUG_NOTE.pixels}. unchanged: the same picture as the last screenshot, frames later (a stuck program?).`,
     inputSchema: withMachine(objectSchema({ scale: { type: 'integer', minimum: 1, maximum: SCREENSHOT_SCALE_MAX, description: `each pixel repeated this many times across and down, 1 to ${SCREENSHOT_SCALE_MAX} (default 1: 320x240 on most models)` } })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true, image: true,
     handler: (args) => {
@@ -830,6 +833,30 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const same = last && last.machine === mm && last.hash === hash && mm.frameCount > last.frame
         ? { unchanged: { frames: mm.frameCount - last.frame, since_frame: last.frame, note: 'the same picture as the last screenshot: the program may be stuck, or waiting for input' } } : {};
       return { width: frame.width * scale, height: frame.height * scale, mid_frame: mid, ...(mid ? { note: 'the machine stopped inside a frame: this is the last complete one; run_frames 2 to see a frame drawn entirely after this point' } : {}), ...same, image: host.png(frame, scale) };
+    },
+  });
+  // the picture as text (js/screen-pixels.js), from the frame screenshot sends: for an agent that cannot look at the
+  // PNG, or needs exact pixel positions; the CLI's --screen-gfx
+  add('screen_pixels', {
+    title: 'Read the screen\'s pixels',
+    description: `The picture on the screen as text, read from the same frame screenshot sends (mid_frame as there): for a graphics screen, which screen_text cannot read, or when you need exact pixel positions and colours. text holds a header (the mode, e.g. "RG6 256x192 2-colour (PMODE 4)", the picture's size in its own pixels, and a one-character legend of each colour as #RRGGBB with a name and its pixel count; the most common colour is "."), a ruler of x every 8 columns, and every row with its y; colours, rows and the sizes come as fields too. One character a pixel of the screen's mode; a picture wider than ${PIXELS_COLS_MAX} is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. region {x, y, width, height} (in the picture's pixels) shows that part a pixel a character; scale sets the block (${PIXELS_SCALES.join(', ')}).`,
+    inputSchema: withMachine(objectSchema({
+      region: {
+        type: 'object', additionalProperties: false, required: ['x', 'y', 'width', 'height'], description: 'the part to show, in the picture\'s own pixels (default: all of it)',
+        properties: { x: { type: 'integer', minimum: 0 }, y: { type: 'integer', minimum: 0 }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 } },
+      },
+      scale: { type: 'integer', enum: [...PIXELS_SCALES], description: 'pixels a character across and down (default: 1 for a region, else the least that fits)' },
+    })),
+    annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
+    handler: (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const r = args.region;
+      if (r != null && (typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !['x', 'y', 'width', 'height'].includes(k)))) throw fail('bad-argument', 'region is { x, y, width, height }');
+      const mid = midFrame(m), frame = mid ? m.whole.frame : m.session.shownMachine.render();
+      let out;
+      try { out = screenPixels(m.session.shownMachine, frame, { region: r, scale: args.scale }); } catch (e) { if (e instanceof PixelsError) throw fail('bad-argument', e.message); throw e; }
+      return Object.assign({ mid_frame: mid }, out);
     },
   });
   add('reset', {

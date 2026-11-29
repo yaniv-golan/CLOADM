@@ -168,7 +168,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'run', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
+    'press_break', 'assemble_and_load', 'run', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));
   const page = new Set([...Emu.readOnlyTools(), ...Emu.actingTools()].map((t) => t.name));
   const badSchema = list.filter((t) => {
@@ -196,7 +196,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   });
   check('the page\'s tools take the page\'s parameters, exactly, plus machine_id', pageSchemaSame && page.size === 10);
   const ro = list.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
-  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot']), J(ro));
+  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot', 'screen_pixels']), J(ro));
   check('destructiveHint on what types, writes, loads or replaces', ['poke', 'type_text', 'load', 'reset', 'power_cycle', 'restore_snapshot', 'switch_machine', 'save_snapshot'].every((nm) => list.find((t) => t.name === nm).annotations.destructiveHint === true)
     && list.find((t) => t.name === 'run_frames').annotations.destructiveHint === false);
   check('boot and load (the local server) say to prefer the CLOADM side-panel connector for playing or watching, and keep these tools for files, scripting and tests',
@@ -757,7 +757,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     !hiddenNamed.length && /Read-only mode: input, memory writes, media and snapshots are disabled/.test(rInit.result.instructions) && !/Read-only mode/.test(init.result.instructions)
     && fullNamed.includes('type_text') && fullNamed.includes('press_keys'), J([hiddenNamed, fullNamed]));
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
-  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'set_display']), J(rl));
+  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display']), J(rl));
   await r.call('boot', { model: 'coco' });
   const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm-state' });
   check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm-state')), J([refused.error, refusedFile.error]));

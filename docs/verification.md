@@ -2850,6 +2850,19 @@ for cycle. `memoryDiff` is checked on hand-built images whose ranges are worked 
 the last byte of memory. The same stops through the command line and the MCP server are checked in
 `tests/debug-tools.test.js` and `tests/mcp.test.js`.
 
+## The picture as text (`--screen-gfx`, `screen_pixels`)
+
+No emulation: `js/screen-pixels.js` reads the frame the screenshot's PNG is made from. Its oracle is pictures drawn by
+firmware written for the test (`tests/screen-pixels.test.js`): a line, a box, single pixels and every colour of the mode
+in PMODE 4, PMODE 3 and CG1 on the Dragon 64, the VDG's text screen with semigraphics-4 blocks on the Dragon 64 and
+the MC-10, GIME graphics at 320x192 (4 colours) and 640x192 (2) and 40-column text with attributes on the CoCo 3, and
+its compatibility-mode PMODE 4. The expected text is built in the test from the shapes' coordinates, the MC6847 data
+sheet's colour sets and the GIME's 6-bit RGB coding, never by running the renderer; the downsampled views from the same
+pictures by the stated rule (each block its rarest colour). A frame whose mode pixels are split (built by hand) must be
+shown at the frame's resolution with a note. Mutants of the renderer (an off-by-one column, swapped colour channels or
+legend letters, the wrong mode width for the VDG and for the GIME, a block showing its commonest colour, a region off
+by a row, a ruler counting columns) each turn a case red.
+
 ## The HD6309 running the 6809 builds
 
 Not hardware behaviour: the 6309 core is compared with MAME per instruction already ([cpu6309.md](cpu6309.md)); this

@@ -215,6 +215,7 @@ const FILES = [
   'js/profiler.js',
   'js/program-pages.js',
   'js/roms.js',
+  'js/screen-pixels.js',
   'js/selftest.js',
   'js/session.js',
   'js/share-text.js',

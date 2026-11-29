@@ -264,7 +264,11 @@ const STEPS = {
     },
   },
   'profile-stop': { arg: null, help: 'end the profile here and write its file', example: '--profile-stop' },
-  screen: { arg: null, help: 'the text on the screen (the readers Claude\'s screen_text uses); a graphics screen has no text, and says so', example: '--screen' },
+  screen: { arg: null, help: 'the text on the screen (the readers Claude\'s screen_text uses); a graphics screen has no text, and says so (screen-gfx shows its picture)', example: '--screen' },
+  'screen-gfx': {
+    arg: '[X,Y,W,H][/N]', help: `the picture on the screen as text, from the frame a screenshot saves: a header naming the mode, its size in its own pixels and a one-character legend of the colours, then a character a pixel with rulers (x every 8 columns, y on every row); a picture wider than ${Emu.PIXELS_COLS_MAX} pixels is shown in 2x2 (or larger) blocks, said in the header. X,Y,W,H shows that region of the picture's pixels, a pixel a character; /N sets the block (1, 2, 4 or 8)`, example: '--screen-gfx 0,0,64,48',
+    parse: pixelsSpec,
+  },
   screenshot: {
     arg: 'FILE', help: 'save the frame as a PNG (the frame\'s own pixels, unscaled)', example: '--screenshot out.png',
     parse: (t) => ({ file: t }),
@@ -329,8 +333,9 @@ const STEPS = {
   'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
-// --disasm with nothing after it: the PC
+// --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture
 STEPS.disasm.optionalArg = true;
+STEPS['screen-gfx'].optionalArg = true;
 // what the script and the command line also accept for these names
 const ALIASES = { m: 'machine', o: 'option' };
 
@@ -368,6 +373,14 @@ function stopSpec(t) {
   const r = range(m[2], 'pc-outside\'s range');
   if (!m[2].includes('-')) throw usage(`pc-outside is a range LO-HI, not one address ("${t}")`);
   return { pcOutside: r };
+}
+// [X,Y,W,H][/N] -> { region: { x, y, width, height } | null, scale: N | null }
+function pixelsSpec(t) {
+  const m = /^(?:(\d+),(\d+),(\d+),(\d+))?(?:\/(\d+))?$/.exec(t.trim());
+  if (!m) throw usage(`screen-gfx is [X,Y,WIDTH,HEIGHT][/N] (a region of the picture's pixels, and the block size 1, 2, 4 or 8), not "${t}"`);
+  const scale = m[5] != null ? Number(m[5]) : null;
+  if (scale != null && !Emu.PIXELS_SCALES.includes(scale)) throw usage(`screen-gfx's block size /N is ${Emu.PIXELS_SCALES.join(', ')}, not ${m[5]}`);
+  return { region: m[1] != null ? { x: +m[1], y: +m[2], width: +m[3], height: +m[4] } : null, scale };
 }
 function ramName(t) { if (!/^[A-Za-z0-9_.-]{1,32}$/.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
 // what a type step that timed out suggests: a program that reads the keyboard matrix itself (a game) never takes typed
@@ -1071,6 +1084,13 @@ class Runner {
     Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length });
   }
   async screenStep(step) { return this.record(step, Object.assign(this.screen(), this.sameAsLast(this.m.render()))); }
+  // the picture as text (js/screen-pixels.js), from the frame screenshot saves
+  async screenGfx(step, { region, scale }) {
+    const frame = this.m.render();
+    let r;
+    try { r = Emu.screenPixels(this.m, frame, { region, scale }); } catch (e) { if (e instanceof Emu.PixelsError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    return this.record(step, r);
+  }
   async screenshot(step, { file }) {
     const frame = this.m.render();
     writeFile(file, framePng(frame));
@@ -1166,7 +1186,7 @@ const STEP_METHODS = {
   'load-snapshot': 'loadSnapshot', program: 'program', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
-  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', screenshot: 'screenshot', peek: 'peek', poke: 'poke',
+  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke',
   registers: 'registers', 'set-register': 'setRegister', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
   watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',
@@ -1196,6 +1216,7 @@ const diskNote = (message) => (typeof message === 'string' && message.endsWith(E
 function humanText(r) {
   switch (r.step) {
     case 'screen': return r.text ? r.lines.join('\n') : `(no text on the screen: ${r.mode}: ${r.reason})`;
+    case 'screen-gfx': return r.text;
     case 'peek': {
       const lines = [];
       for (let i = 0; i < r.length; i += 16) lines.push(`${Emu.hex(r.address + i)}: ${r.bytes.slice(i, i + 16).map(hex2).join(' ')}`);

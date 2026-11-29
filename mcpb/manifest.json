@@ -157,6 +157,10 @@
       "description": "Take a screenshot"
     },
     {
+      "name": "screen_pixels",
+      "description": "Read the screen's pixels"
+    },
+    {
       "name": "reset",
       "description": "Press reset"
     },

@@ -10,6 +10,15 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
+  text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
+  2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own
+  pixels and a one-character legend of its colours (`#RRGGBB`, a name, a count), then a character a pixel with x every
+  8 columns and y on every row. It is read from the frame the screenshot comes from, so it shows what a person sees.
+  A picture wider than 160 pixels comes in 2x2 (or larger) blocks, each showing its rarest colour so a thin line
+  stays, and `X,Y,W,H` (`region`) shows a part a pixel a character. The side panel leaves the tool out (its listing has
+  no room; Claude there sees the screenshot).
+
 - **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
   found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
   and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first

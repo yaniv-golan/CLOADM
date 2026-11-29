@@ -68,6 +68,7 @@ Then, in any order:
 | `--tolerance N` | how many pixels each later `--expect-screenshot` may find different (default 0) |
 | `--diff FILE` | each later `--expect-screenshot` writes a picture of the differences to FILE |
 | `--screen` | the text on the screen |
+| `--screen-gfx [X,Y,W,H][/N]` | the picture on the screen as text, for a graphics screen or exact pixel positions (see [The picture as text](#the-picture-as-text)) |
 | `--screenshot FILE` | the frame as a PNG |
 
 A `--screen` or `--screenshot` whose picture is exactly the one the last of them saw, frames later, says so: `unchanged:
@@ -454,6 +455,49 @@ than the frames run: its counter then advances less than once a frame.
 **What "cycles" counts.** `--step N` reports CPU cycles. `machine.now()` is the machine's own clock, which is the CPU cycle on
 the Dragons, the CoCo 1/2 and the MC-10 but the GIME's clock (four times the 0.89 MHz CPU cycle: 59,736 a frame NTSC, 71,136 PAL)
 on the CoCo 3, where the CPU runs at two speeds; `machine.cpu.totalCycles` counts CPU cycles on every model.
+
+### The picture as text
+
+`--screen` reads text; a graphics screen has none. `--screen-gfx` gives the picture itself as text, for an agent that
+cannot look at a PNG or needs exact positions. It is read from the frame `--screenshot` saves (so artifact colours, a
+border, a mode or palette change part way down are what a person sees), with one character for each pixel of the
+screen's mode: PMODE 4 is 256x192, PMODE 3 128x192 (each pixel two frame pixels wide), CG1 64x64, a VDG text or
+semigraphics screen 256x192 dots, a CoCo 3 GIME graphics mode its own width and height (320x192 at 16 colours, 640x192 at
+4...), a GIME text mode its dots. The grid is checked against the frame: if a pixel of the mode is not one colour there (a
+mode or colour change part way through it), the picture is shown at the frame's own resolution and a
+`note` says why.
+
+```sh
+node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:4 --frames 1 --screen-gfx 0,92,48,8
+```
+
+```text
+screen: MC6847 graphics, RG6 256x192 2-colour (PMODE 4), CSS 0
+picture: 256x192 pixels, each 1x1 frame pixels, at (32,24) in the 320x240 frame
+shown: x 0-47, y 92-99, one character a pixel
+position: the character in column c of row y is pixel (c, y); the ruler gives x every 8 columns
+colours: . #0A0A0A black (368), G #30D200 green (16)
+    0       8       16      24      32      40
+    |.......|.......|.......|.......|.......|.......
+ 92 ................................................
+ 93 ................................................
+ 94 ................................................
+ 95 ................................................
+ 96 ................................GGGGGGGGGGGGGGGG
+ 97 ................................................
+ 98 ................................................
+ 99 ................................................
+```
+
+The header names the mode, the picture's size in its own pixels and where it sits in the frame, and the legend: the most
+common colour is `.`, the others a letter from their name where it is free (`G` green, `Y` yellow, `B` blue, `R` red, `F`
+buff, `C` cyan, `M` magenta, `O` orange, `K` black, `W` white; a GIME colour is named after the nearest, "like cyan"),
+each with its `#RRGGBB` and how many pixels have it. The ruler gives x every 8 columns and every row starts with its y.
+Without a region, a picture wider than 160 pixels is shown in blocks (2x2 for 256 or 320, 4x4 for 640), said in the
+header; each block shows its rarest colour, so a line one pixel wide is not lost. `X,Y,W,H` shows that region a pixel a
+character; `/N` sets the block yourself (`--screen-gfx /1`: all of it, every pixel). With `--json` the result has the
+fields too: `mode`, `picture` (`width`, `height`, `pixelWidth`, `pixelHeight`, `x`, `y`), `region`, `scale`, `colours`
+(`char`, `rgb`, `name`, `pixels`), `rows`, and `text`. The MCP tool `screen_pixels` gives the same.
 
 ### Applying input on a guest write
 

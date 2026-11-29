@@ -340,6 +340,7 @@ are open at once.
 | `trace` | the last instructions run (at most 64, oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
 | `memory_diff` | `save` the 64K the CPU sees under a name (8 per machine); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
 | `screenshot` | the screen as a PNG image, always a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it; `unchanged` (`frames`, `since_frame`) when the picture is exactly the last screenshot's, frames later: a program that may be stuck | yes |
+| `screen_pixels` | the picture as text, from the frame `screenshot` sends: a header with the mode (`RG6 256x192 2-colour (PMODE 4)`, `GIME graphics, 320x192, 16 colours`, a text screen dot by dot), the picture's size in its own pixels and a one-character legend of each colour (`#RRGGBB`, a name, its pixel count; the most common is `.`), then a ruler of x every 8 columns and each row with its y. One character a pixel; a picture wider than 160 is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. `region` (`x`, `y`, `width`, `height` in the picture's pixels) shows a part a pixel a character; `scale` (1, 2, 4, 8) sets the block. See [The picture as text](automation.md#the-picture-as-text) | yes |
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
 | `set_display` | which of the Dragon 64 Plus's screens is shown (`main` or `plus`) | allowed |
 | `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0) or a bundled program (`welcome`, `liza`, `demo`, or the games `2048` and `minesweeper`). A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
@@ -582,6 +583,9 @@ account or organization has yet.
 * Claude's limits for app tools: a call may run 45 s, and a result may hold 100,000 characters. A tool that runs the
   machine stops after about 25 s of real time, `run_frames` after 3000 frames (call it again to wait longer, as
   everywhere), and a result that would be longer is refused with `too-long`.
+* Claude's listing of a panel's tools must stay under 8 KB, so the local server's debugging tools are not offered there:
+  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff` and `screen_pixels` (the person has the
+  page's Debugger, and Claude sees `screenshot`'s image).
 
 Errors the panel adds to the [ones above](#results-and-errors):
 

@@ -74,6 +74,7 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | stop when the PC leaves a range, the stack runs low, or an undefined opcode is next | `set_stop_conditions` |
 | the last instructions the CPU ran, with registers | `trace` |
 | what a program changed in memory between two moments | `memory_diff` |
+| see a graphics screen as text: each pixel a character, a colour legend, x and y rulers | `screen_pixels` |
 
 When a program crashes, hangs or corrupts memory, use these rather than stepping through it blind: see
 `references/debugging.md`, "Finding where it goes wrong".

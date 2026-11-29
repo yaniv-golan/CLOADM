@@ -56,6 +56,17 @@ fires on every frame's ordinary pushes), and `run_frames`. The stop's `instructi
 Then `disassemble` on from the push to find the branch that skips its pull: it comes after the stop, so it is not in
 the trace.
 
+## See a graphics screen
+
+`screen_text` reads only text; a PMODE, CG or GIME graphics screen has none. On this computer `screen_pixels` gives
+the picture as text, from the same frame `screenshot` sends: a header naming the mode (`RG6 256x192 2-colour (PMODE
+4)`) and a legend (`. #0A0A0A black (49084), G #30D200 green (68)`: the most common colour is `.`), then a ruler of x
+every 8 columns and each row with its y. Use it instead of decoding video memory yourself. The whole screen comes in
+2x2 (or larger) blocks when it is wider than 160 pixels; each block shows its rarest colour, so a one-pixel line
+survives, but exact positions need a `region` (`{x, y, width, height}` in the mode's pixels), which is shown a pixel
+a character. Look at the whole screen first, then a region around what matters. Positions are the mode's pixels, not
+bytes: in PMODE 4 a byte is 8 pixels across, in PMODE 3 4. The command line has the same as `--screen-gfx [X,Y,W,H]`.
+
 ## Read code
 
 `disassemble` from an address (up to 64 instructions) in the machine's own instruction set (6809, 6309 or 6803).
