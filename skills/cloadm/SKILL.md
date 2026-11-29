@@ -76,6 +76,10 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | what a program changed in memory between two moments | `memory_diff` |
 | see a graphics screen as text: each pixel a character, a colour legend, x and y rulers | `screen_pixels` |
 | write 16-bit values, high byte first (the 6809's and 6803's order) | `poke_words` |
+| set CPU registers | `set_registers` |
+| where the CPU spends its time | `profile` |
+| what the machine printed | `printout` |
+| labels from a symbol map file | `load_symbols` |
 
 When a program crashes, hangs or corrupts memory, use these rather than stepping through it blind: see
 `references/debugging.md`, "Finding where it goes wrong".

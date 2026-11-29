@@ -203,6 +203,22 @@
     {
       "name": "remove_roms",
       "description": "Forget stored ROMs"
+    },
+    {
+      "name": "set_registers",
+      "description": "Set CPU registers"
+    },
+    {
+      "name": "profile",
+      "description": "Profile where the CPU spends its time"
+    },
+    {
+      "name": "printout",
+      "description": "Read what was printed"
+    },
+    {
+      "name": "load_symbols",
+      "description": "Load a symbol map"
     }
   ],
   "tools_generated": false,

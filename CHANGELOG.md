@@ -10,6 +10,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **The MCP server catches up with the command line.** `set_registers` (several at once, as `--set-registers`),
+  `printout` (what the machine printed, as `--printout`), `profile` (`start`, then `stop` for the busiest rows by label,
+  as `--profile`), `load_symbols` (a symbol map's labels for `until.pc` and `profile`, as `--symbols`), `boot`'s
+  `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`), and a trace of up to 1024 instructions
+  (`set_stop_conditions` `trace: N`, `trace` `count` up to 1024), as `--trace-ring`. The tools only the local server
+  offers live in `js/mcp/local-tools.js`, which Claude's side panel does not carry (its view has a size limit); the
+  panel lists none of them, nor `fast_cas`.
+
 - **The command line catches up with the MCP server.** `--hold` sets the joystick as `hold` does (`joy=X,Y` and
   `fire` for the right stick, `ljoy=` and `lfire` for the left, joined to the keys with `+`; centred and let go after);
   `--find PATTERN[:LO-HI]` searches memory as `find_bytes` does (hex bytes, `??` for any); `--printout [FILE]` gives what
@@ -120,6 +128,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 #### Changed
+
+- **`set_stop_conditions` `trace` is a number**: the instructions to keep recording (0 to 1024; 0 stops), where it
+  was `true` or `false`.
 
 - **`--set-register` is `--set-registers`**, and sets several at once (`pc=0x3000,s=0x7F00`), as the MCP server's
   `set_registers` will.

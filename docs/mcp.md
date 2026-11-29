@@ -317,7 +317,7 @@ are open at once.
 |---|---|---|
 | `list_models` | the models, their options and values, the ROM files each needs for BASIC, whether the server has them (`basic`), and which file fills each ROM and from where (`loaded`: `source` `cli`, `config` or `stored`) | yes |
 | `list_machines` | the machines open now | yes |
-| `boot` | a new machine: `model`, `options`, `roms` (true: your ROMs, false: the built-in firmware) → its `machine_id` | allowed |
+| `boot` | a new machine: `model`, `options`, `roms` (true: your ROMs, false: the built-in firmware), `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`; not listed in the side panel, which has no files) → its `machine_id` | allowed |
 | `switch_machine` | another model or options behind the same `machine_id` | |
 | `close_machine` | switch it off and forget the handle | allowed |
 | `machine_info` | the page's tool: model, RAM, CPU, video mode, whether BASIC is at its prompt, PC; `route`, `"local"` here (`"panel"` in the side panel); plus, while a tape is in the deck, `tape`: its motor, position (byte of the image and percent), block, whether it is at the end (also in every tool's `machine` summary) | yes |
@@ -336,9 +336,10 @@ are open at once.
 | `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`, an address or a label from `assemble_and_load`'s source; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
 | `step` | exactly `count` CPU instructions, then the registers; a watchpoint or stop condition of the agent's ends the steps early | |
 | `registers` | the CPU's registers | yes |
+| `set_registers` | set registers (`{ "pc": "$3000", "a": 5 }`; a value wider than its register is refused); the command line's `--set-registers` | |
 | `set_watchpoints` | stop at a `read`, `write` or `rw` access to a range (`start`, `end` included; at most 16, replacing the ones it set before; `[]` clears them). The person's own Debugger watchpoints are left alone | allowed |
-| `set_stop_conditions` | stop when the PC leaves a range (`pc_outside`), S goes below an address (`s_below`) or an undefined opcode is next (`illegal_opcode`); `trace` keeps the instruction trace recording with nothing else set | allowed |
-| `trace` | the last instructions run (at most 64, oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
+| `set_stop_conditions` | stop when the PC leaves a range (`pc_outside`), S goes below an address (`s_below`) or an undefined opcode is next (`illegal_opcode`); `trace: N` keeps the last N instructions (at most 1024; 0 stops) recording with nothing else set | allowed |
+| `trace` | the last instructions run (`count`, default 64, at most 1024, as many as the trace keeps: 64 unless `set_stop_conditions` `trace` asks for up to 1024; oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
 | `memory_diff` | `save` the 64K the CPU sees under a name (8 per machine); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
 | `screenshot` | the screen as a PNG image, always a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it; `unchanged` (`frames`, `since_frame`) when the picture is exactly the last screenshot's, frames later: a program that may be stuck | yes |
 | `screen_pixels` | the picture as text, from the frame `screenshot` sends: a header with the mode (`RG6 256x192 2-colour (PMODE 4)`, `GIME graphics, 320x192, 16 colours`, a text screen dot by dot), the picture's size in its own pixels and a one-character legend of each colour (`#RRGGBB`, a name, its pixel count; the most common is `.`), then a ruler of x every 8 columns and each row with its y. One character a pixel; a picture wider than 160 is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. A hole in a line (a pixel of the common colour missing) does not show in blocks: check lines with a `region` (`x`, `y`, `width`, `height` in the picture's pixels), shown a pixel a character; `scale` (1, 2, 4, 8) sets the block. `.` is the most common colour of each view. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite monitor) a `note` says so: the colours are what a TV shows, not the pixels' values; `peek` video memory for the bits. See [The picture as text](automation.md#the-picture-as-text) | yes |
@@ -349,6 +350,9 @@ are open at once.
 | `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. `save_snapshot` writes only names ending `.cloadm-state`, replaces an existing file only if it is a snapshot, and never writes the server's config file | |
 | `add_roms` | store your own ROMs from the media root, an https URL or an upload (`source` `media`, `url` or `data`), with the checks in [Adding your ROMs](#adding-your-roms); only with a source you gave the agent | |
 | `remove_roms` | forget stored ROMs by name, or all of them | |
+| `profile` | `start` (`cycles` or `samples`) counts where the CPU spends its time as the machine runs; `stop` returns the 30 busiest rows by label (or 256-byte page), each with its share, its spin share and what it polls; the command line's `--profile` | allowed |
+| `printout` | what the machine has printed through its printer port, as text (the page's Printer box; the command line's `--printout`) | allowed |
+| `load_symbols` | read a symbol map from the media root (`NAME $ADDR` lines, LWLINK or CMOC) into the labels `until.pc` reaches and `profile` reports (the command line's `--symbols`) | |
 
 "Read-only" says which tools `--read-only` keeps: "yes" for the tools that change nothing (`readOnlyHint`), "allowed"
 for the ones it keeps because they only make, run or show a machine of the server's own. Every tool states all four
@@ -419,8 +423,8 @@ instruction.
 | `illegal-opcode` | before an opcode the machine's CPU does not define runs (what `disassemble` shows as `FCB`) | `pc`, `bytes` |
 
 `trace` reads the Debugger's instruction trace: it records only while the machine runs under the Debugger (a
-watchpoint, a stop condition or a breakpoint set, `step`, or `set_stop_conditions` with `trace: true`), and `recording`
-says whether it does. `memory_diff` lists the ranges of consecutive changed bytes, the lowest first (at most 64; `more`
+watchpoint, a stop condition or a breakpoint set, `step`, or `set_stop_conditions` with `trace: N`, which also keeps up
+to 1024 instructions instead of 64), and `recording` says whether it does, `kept` how many it keeps. `memory_diff` lists the ranges of consecutive changed bytes, the lowest first (at most 64; `more`
 counts the rest), each with `old` and `new` as hex, a range over 16 bytes as its first and last 8 with `…` between.
 The stop conditions and saved copies belong to the server's run, not to the machine: a snapshot carries the
 watchpoints (as the page's Debugger does) but not the conditions.

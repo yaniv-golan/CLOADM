@@ -30,13 +30,13 @@ export const TEXT_MAX = 100000;
 // the local server's debugging tools, screen_pixels and poke_words: the panel's listing has no room for their schemas
 // (the host's 8 KB). The panel has no Debugger either: run_frames until a pc or a byte, step and registers do there,
 // and Claude there sees screenshot's image
-export const DEBUG_LEFT_OUT = Object.freeze(['set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screen_pixels', 'poke_words']);
-export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
+export const DEBUG_LEFT_OUT = Object.freeze(['set_registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'profile', 'screen_pixels', 'poke_words']);
+export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'load_symbols', 'printout', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);
 export const NO_FILES = 'Claude\'s side panel has no media folder and reads no files: load a bundled program by name (program), or write code with assemble_and_load';
-export const NO_DEBUG = 'Claude\'s side panel has no watchpoints, stop conditions, trace, memory diff, screen_pixels or poke_words tools (the local server has them): use run_frames with until pc or a memory byte, step and registers (the panel has no Debugger); screenshot shows the picture';
+export const NO_DEBUG = 'Claude\'s side panel has no set_registers, watchpoints, stop conditions, trace, memory diff, profile, screen_pixels or poke_words tools (the local server has them): use run_frames with until pc or a memory byte, step and registers (the panel has no Debugger); screenshot shows the picture';
 
 // ---------------- the panel's tool list, compacted ----------------
 // claude.ai drops a tool list whose input schemas together pass 8 KB, so the panel lists its tools with ONE compaction
@@ -80,6 +80,8 @@ const WORDS = [
   ['poke.address', 'Decimal integer ', 'Decimal '],
 ];
 const NO_ENUM = ['switch_machine.model'];   // boot lists the models
+// properties the panel does not list: it has no files, so no tapes for fast_cas to load (the toolbox still takes them)
+export const NOT_IN_PANEL = Object.freeze(['boot.fast_cas', 'switch_machine.fast_cas']);
 // a property that is another's own schema (the same object in the toolbox) -> that property's path: listed once, its
 // copy here says where (hold's until is run_frames' until)
 const SAME_AS = { 'hold.until': 'run_frames.until' };
@@ -99,7 +101,11 @@ function compactNode(node, path, root) {
     if (k === 'additionalProperties' && v === false) continue;
     if (k === 'required' && Array.isArray(v) && !v.length) continue;
     if (k === 'enum' && NO_ENUM.includes(path)) { used.add(`${path}#enum`); continue; }
-    if (k === 'properties') { out[k] = Object.fromEntries(Object.entries(v).map(([pn, pv]) => [pn, compactNode(pv, `${path}.${pn}`, false)])); continue; }
+    if (k === 'properties') {
+      const listed = Object.entries(v).filter(([pn]) => { const out = NOT_IN_PANEL.includes(`${path}.${pn}`); if (out) used.add(`${path}.${pn}#out`); return !out; });
+      out[k] = Object.fromEntries(listed.map(([pn, pv]) => [pn, compactNode(pv, `${path}.${pn}`, false)]));
+      continue;
+    }
     out[k] = k === 'items' || k === 'anyOf' ? compactNode(v, path, false) : v;
   }
   if (path.endsWith('.machine_id')) delete out.description;
@@ -116,7 +122,7 @@ function compactNode(node, path, root) {
 export function compactTool(t) { return Object.assign({}, t, { inputSchema: compactNode(t.inputSchema, t.name, true) }); }
 // the rules that found their text, for the check that none has gone stale (tests/connector.test.js)
 export { SAME_AS };
-export const compactionRules = () => ({ words: WORDS.map(([at, from]) => `${at}\u0000${from === null ? '' : from}`), used: [...used], noEnum: NO_ENUM.map((p) => `${p}#enum`), sameAs: Object.keys(SAME_AS).map((p) => `${p}#same`) });
+export const compactionRules = () => ({ words: WORDS.map(([at, from]) => `${at}\u0000${from === null ? '' : from}`), used: [...used], noEnum: NO_ENUM.map((p) => `${p}#enum`), sameAs: Object.keys(SAME_AS).map((p) => `${p}#same`), notInPanel: NOT_IN_PANEL.map((p) => `${p}#out`) });
 
 // host: the toolbox's host minus files ({ png, program, now, date, yield }); ROMs are already in the Session's store
 export function panelToolbox(session, host) {

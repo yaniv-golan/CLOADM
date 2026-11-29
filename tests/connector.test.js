@@ -31,7 +31,7 @@ const J = JSON.stringify;
   const build = await imp('connector/build.js');
   const { createServer, ORIGIN, MIME, ALLOWED_ORIGINS } = await imp('connector/worker/src/server.js');
   const panel = await imp('connector/view/tools.js');
-  const T = await imp('js/mcp/tools.js');
+  const T = await imp('js/mcp/tools.js'), LT = await imp('js/mcp/local-tools.js');
   const { Session } = await imp('js/session.js');
   const { profiles } = await imp('js/machines/profiles.js');
   const { GAMES } = await imp('js/session.js');
@@ -141,7 +141,7 @@ const J = JSON.stringify;
     /blocked, open the offline copy \(open_emulator_inline\) without asking/.test(calls[0].body.result.content[0].text) && !/open_emulator_inline/.test(calls[1].body.result.content[0].text), calls[0].body.result.content[0].text.slice(-200));
   {
     // every tool of both servers (the stdio server's toolbox, the panel's) has a title, a plain verb with no prefix
-    const all = [...T.createToolbox({ roms: () => [] }, {}).tools(), ...build.panelTools(), ...tools];
+    const all = [...LT.createLocalToolbox({ roms: () => [] }, {}).tools(), ...build.panelTools(), ...tools];
     const bad = all.filter((t) => !(typeof t.title === 'string' && /^[A-Z][a-z]/.test(t.title) && !/CLOADM:|^Claude|^cloadm|_/.test(t.title)));
     check('names: every tool of both servers has a title that starts with a verb, with no server prefix or tool name', all.length > 40 && !bad.length, J(bad.map((t) => [t.name, t.title])));
     check('names: the page tools read as people say them ("Type text", "Read the screen", "Read memory")',
@@ -251,7 +251,7 @@ const J = JSON.stringify;
   // ---------------- the panel's tools ----------------
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
     readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
-  const local = Object.fromEntries(T.createToolbox(host).tools().map((t) => [t.name, t]));
+  const local = Object.fromEntries(LT.createLocalToolbox(host).tools().map((t) => [t.name, t]));
   const offered = build.panelTools();
   check('panel tools: no ROM store in the panel, so add_roms and remove_roms are not offered (the toolbox would only refuse them)',
     !offered.some((t) => t.name === 'add_roms' || t.name === 'remove_roms') && !!local.add_roms && !!local.remove_roms, offered.map((t) => t.name).join(','));
@@ -304,6 +304,8 @@ const J = JSON.stringify;
     // compact copy is { type, description: "as ..." }, and its full schema must BE the other one (the same object)
     const sameAs = (sch, name, compact) => {
       const out = JSON.parse(J(sch));
+      // (panel.NOT_IN_PANEL: a property the panel does not list, as it has no files; the full schema has it)
+      for (const at of panel.NOT_IN_PANEL) { const [tool, prop] = at.split('.'); if (tool === name && !compact) { if (!out.properties[prop]) differ.push(`${at} (missing)`); delete out.properties[prop]; } else if (tool === name && out.properties[prop]) differ.push(`${at} (listed)`); }
       for (const [at, other] of Object.entries(panel.SAME_AS)) {
         const [tool, prop] = at.split('.'), [otool, oprop] = other.split('.');
         if (tool !== name) continue;
@@ -337,10 +339,10 @@ const J = JSON.stringify;
     for (const t of offered) unitWalk(t.inputSchema, local[t.name].inputSchema, t.name);
     check('compaction: a quantity keeps its unit word (frames, keys, bytes, characters, instructions, pixels) wherever the full description had one, quoted examples aside', !lostUnit.length, lostUnit.join('; '));
     const rules = panel.compactionRules();
-    check('compaction: every rewording rule found its text in the toolbox\'s schemas (none is stale)', rules.words.every((w) => rules.used.includes(w)) && rules.noEnum.every((w) => rules.used.includes(w)) && rules.sameAs.every((w) => rules.used.includes(w)),
+    check('compaction: every rewording rule found its text in the toolbox\'s schemas (none is stale)', rules.words.every((w) => rules.used.includes(w)) && rules.noEnum.every((w) => rules.used.includes(w)) && rules.sameAs.every((w) => rules.used.includes(w)) && rules.notInPanel.every((w) => rules.used.includes(w)),
       `${rules.words.filter((w) => !rules.used.includes(w)).map((w) => w.replace('\u0000', ' <- ').slice(0, 60)).join(' | ')}`);
     check('compaction: it is deterministic and leaves the toolbox\'s own schemas as they were', J(offered) === J(build.panelTools()) && J(panel.compactTool(panel.compactTool(local.boot))) === J(panel.compactTool(local.boot)));
-    const fresh = T.createToolbox(host).tools(), before = J(fresh);
+    const fresh = LT.createLocalToolbox(host).tools(), before = J(fresh);
     fresh.forEach((t) => panel.compactTool(t));
     check('compaction: it works on a copy: the toolbox\'s own schemas (shared between tools) are as they were after it', J(fresh) === before && fresh.some((t) => t.inputSchema.additionalProperties === false));
   }

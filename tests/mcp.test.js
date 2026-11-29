@@ -14,6 +14,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { spawn, execFileSync } = require('child_process');
 const Emu = require('./load')();
+const LT = require('../js/mcp/local-tools.js');
 
 let fail = 0, n = 0;
 // failed unless the suite reaches its end: a server that stops answering must not let the process exit cleanly
@@ -168,7 +169,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'run', 'poke_words', 'find_bytes', 'hold', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
+    'press_break', 'assemble_and_load', 'run', 'poke_words', 'find_bytes', 'hold', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms',
+    // the local server's own (js/mcp/local-tools.js), listed after
+    'set_registers', 'profile', 'printout', 'load_symbols'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));
   const page = new Set([...Emu.readOnlyTools(), ...Emu.actingTools()].map((t) => t.name));
   const badSchema = list.filter((t) => {
@@ -196,7 +199,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   });
   check('the page\'s tools take the page\'s parameters, exactly, plus machine_id', pageSchemaSame && page.size === 10);
   const ro = list.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
-  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot', 'screen_pixels']), J(ro));
+  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot', 'screen_pixels', 'printout']), J(ro));
   check('destructiveHint on what types, writes, loads or replaces', ['poke', 'type_text', 'load', 'reset', 'power_cycle', 'restore_snapshot', 'switch_machine', 'save_snapshot'].every((nm) => list.find((t) => t.name === nm).annotations.destructiveHint === true)
     && list.find((t) => t.name === 'run_frames').annotations.destructiveHint === false);
   check('boot and load (the local server) say to prefer the CLOADM side-panel connector for playing or watching, and keep these tools for files, scripting and tests',
@@ -215,7 +218,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const needRoms = await s.call('boot', { model: 'coco', roms: true });
   check('boot asking for ROMs the server lacks: missing-roms', needRoms.error.code === 'missing-roms' && /Color BASIC/.test(needRoms.error.detail), J(needRoms.error));
   const extra = await s.call('boot', { model: 'coco', colour: 'red' });
-  check('an unknown parameter: bad-argument naming it and the ones the tool takes', extra.error.code === 'bad-argument' && /no parameter "colour" \(it takes model, options, roms\)/.test(extra.error.detail), J(extra.error));
+  check('an unknown parameter: bad-argument naming it and the ones the tool takes', extra.error.code === 'bad-argument' && /no parameter "colour" \(it takes model, options, roms, fast_cas\)/.test(extra.error.detail), J(extra.error));
   const d64 = await s.call('boot', { model: 'dragon64' });
   check('boot a model the server has ROMs for: it runs them, and says nothing about BASIC', d64.data.machine.roms === true && d64.data.machine.machine_id === 'm2' && !('basic' in d64.data), J(d64.data));
   check('boot without ROMs: basic says BASIC is unavailable and which file it needs', boot.data.basic === 'unavailable: needs one of bas12.rom, bas11.rom, bas10.rom, bas13.rom (Color BASIC); see list_models. The built-in firmware runs machine code', J(boot.data));
@@ -757,7 +760,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     !hiddenNamed.length && /Read-only mode: input, memory writes, media and snapshots are disabled/.test(rInit.result.instructions) && !/Read-only mode/.test(init.result.instructions)
     && fullNamed.includes('type_text') && fullNamed.includes('hold'), J([hiddenNamed, fullNamed]));
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
-  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display']), J(rl));
+  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display', 'profile', 'printout']), J(rl));
   await r.call('boot', { model: 'coco' });
   const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm-state' });
   check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm-state')), J([refused.error, refusedFile.error]));
@@ -1015,7 +1018,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('ROM reads: peek returns the byte the machine holds in the ROM area, find_bytes finds a pattern from the ROM image, disassemble reads it',
       peeked.includes(`$A000: ${hex2(romByte)}`) && J(reads[1].data).includes('matches') && reads[1].data.matches.length > 0 && reads[2].data.machine_output.count === 4, `${peeked.slice(0, 200)} ${J(reads[1].data).slice(0, 120)}`);
     check('ROM reads: run_frames until a ROM byte holds a value answers too', (await tb.call('run_frames', { machine_id: 'm1', frames: 1, until: { address: 0xA000, value: romByte } })).data.status === 'met');
-    const stdio = T.createToolbox(host);
+    const stdio = LT.createLocalToolbox(host);
     const boot2 = await stdio.call('boot', { model: 'dragon32' });
     stdio.call('poke', { machine_id: boot2.data.machine.machine_id, address: 0x3000, bytes: [1] });
     check('the stdio server reads memory of a machine it booted', (await stdio.call('find_bytes', { machine_id: boot2.data.machine.machine_id, pattern: '01', from: 0x3000, to: 0x3000 })).ok);
@@ -1034,7 +1037,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('docs/mcp.md names every tool and every error code', !missing.length, missing.join(' '));
     check('docs/mcp.md: batches are refused (-32600), until.text is a substring with no pattern waits, the residual risks named', /batch[^.]*-32600/i.test(doc) && /no pattern waits/.test(doc) && /worker with a timeout/.test(doc)
       && /`until\.text` is a plain substring/.test(doc) && /hard link/.test(doc) && /race/.test(doc));
-    const tb2 = T.createToolbox({ roms: () => [] });
+    const tb2 = LT.createLocalToolbox({ roms: () => [] });
     const descs = tb2.tools().filter((t) => ['assemble_and_load', 'load_basic', 'poke'].includes(t.name)).map((t) => t.description);
     check('the page tools\' descriptions keep "Any other failure inside the emulator is tool-failed." and drop the page\'s consent text', descs.length === 3 && descs.every((d) => /Any other failure inside the emulator is tool-failed\.$/.test(d) && !/Let Claude use/.test(d) && !/asked on every call/.test(d)), J(descs.map((d) => d.slice(-80))));
     const configs = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => { try { return JSON.parse(m[1]); } catch (e) { return null; } });
@@ -1189,7 +1192,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === X(0x400A) && st.data.registers.x === 0x400B, J(st.data));
     const clear = await d.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
     const c1 = await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '$3000', end: sy.RECX } }, D));
-    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
+    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: 0 }), J([clear.data, c1.data]));
     const r3 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === X(sy.OUTSIDE) && r3.data.stop.from === X(sy.OUTJ)
       && r3.data.machine.pc === sy.OUTSIDE, J(r3.data));
@@ -1234,7 +1237,8 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     for (const a of [{ watchpoints: [{ start: '$4000', access: 'poke' }] }, { watchpoints: [{ start: '$4010', end: '$4000', access: 'write' }] }, { watchpoints: Array(17).fill({ start: 0, access: 'read' }) }]) errs.push(['set_watchpoints', (await d.call('set_watchpoints', Object.assign(a, D))).error]);
     for (const a of [{ pc_outside: { start: '$3100', end: '$3000' } }, { s_below: 70000 }, { illegal_opcode: 'yes' }]) errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign(a, D))).error]);
     for (const a of [{}, { save: 'a', against: 'b' }, { against: 'nope' }, { with: 'before' }, { save: 'a b' }]) errs.push(['memory_diff', (await d.call('memory_diff', Object.assign(a, D))).error]);
-    errs.push(['trace', (await d.call('trace', Object.assign({ count: 65 }, D))).error]);
+    errs.push(['trace', (await d.call('trace', Object.assign({ count: 1025 }, D))).error]);
+    errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign({ trace: true }, D))).error]);
     check('the debugging tools refuse bad arguments with bad-argument', errs.every(([, e]) => e && e.code === 'bad-argument'), J(errs.filter(([, e]) => !e || e.code !== 'bad-argument')));
     // screenshot: the same picture as the last one, frames later, says unchanged (the program here is at HALT)
     const sh1 = await d.call('screenshot', D);

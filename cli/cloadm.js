@@ -1466,8 +1466,9 @@ async function server(argv, { input, out, err }) {
   }
   const M = require('./mcp.js');
   const T = require('../js/mcp/tools.js');
+  const LT = require('../js/mcp/local-tools.js');
   const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, configPath: file, romStore: store });
-  const toolbox = T.createToolbox(host, { readOnly: o.readOnly });
+  const toolbox = LT.createLocalToolbox(host, { readOnly: o.readOnly });
   const kept = host.roms().length - roms.length;
   err(`cloadm ${o.mode}: ${toolbox.tools().length} tools${o.readOnly ? ' (read-only)' : ''}, ${roms.length} ROM file(s)${from.roms ? ` (${from.roms})` : ''}${kept ? `, ${kept} stored (${store.dir})` : ''}, media root ${createRoot ? o.mediaRoot : fs.realpathSync(o.mediaRoot)} (${from.mediaRoot}); config file ${file}`);
   if (o.mode !== 'mcp') return M.serve({ toolbox, input, out });

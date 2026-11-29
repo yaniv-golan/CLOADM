@@ -17,7 +17,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), https = require('https'), zlib = require('zlib');
 const { spawn, execFileSync } = require('child_process');
 const Emu = require('./load')();
-const M = require('../cli/mcp.js'), T = require('../js/mcp/tools.js'), { romStore } = require('../cli/rom-store.js'), { refusedAddress } = require('../cli/rom-fetch.js');
+const M = require('../cli/mcp.js'), T = require('../js/mcp/tools.js'), LT = require('../js/mcp/local-tools.js'), { romStore } = require('../cli/rom-store.js'), { refusedAddress } = require('../cli/rom-fetch.js');
 
 let fail = 0, n = 0;
 process.exitCode = 1;
@@ -127,7 +127,7 @@ const FETCH = { ca: CA, lookup: async (h) => { if (!NAMES[h]) throw Object.assig
 // an in-process toolbox over the Node host, with its own store and media root
 function toolbox({ store = tmp('store'), roms = [], readOnly = false, fetch = FETCH, mediaRoot = tmp('media') } = {}) {
   const host = M.nodeHost({ mediaRoot, roms, png: () => new Uint8Array(0), romStore: romStore(store), fetch });
-  const tb = T.createToolbox(host, { readOnly });
+  const tb = LT.createLocalToolbox(host, { readOnly });
   return {
     tb, host,
     async call(name, args, ctx = {}) { const r = await tb.call(name, args, ctx); results.push(J(r)); return r; },
@@ -359,7 +359,7 @@ fs.writeFileSync(tmp('media', 'pack.zip'), zipOf(Emu.makeRomPack({ sockets: () =
     const linked = await tl.call('add_roms', { source: 'data', data: Buffer.from(coco).toString('base64'), name: 'bas13.rom' });
     check('store: a link at the image\'s name is replaced, never written through', linked.ok && fs.readFileSync(victim, 'utf8') === 'keep me' && !fs.lstatSync(tmp('store-link', crcName)).isSymbolicLink()
       && fs.readdirSync(tmp('store-link')).every((f) => !f.endsWith('.tmp')), J(linked));
-    const noStore = T.createToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: () => null }), {});
+    const noStore = LT.createLocalToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: () => null }), {});
     const ns = await noStore.call('add_roms', { source: 'data', data: 'AAAA', name: 'x.rom' });
     check('a host without a ROM store: no-rom-store', ns.error && ns.error.code === 'no-rom-store', J(ns));
   }

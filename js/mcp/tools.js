@@ -54,7 +54,8 @@ export const PRESS_FRAMES_DEFAULT = 2;
 // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
 const { findMatches: FIND_MATCHES_MAX, findPattern: FIND_PATTERN_MAX, watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES } = DEBUG_LIMITS;
 export const STEP_MAX = 100000;          // instructions one step may run
-export const TRACE_MAX = 64;             // instructions trace returns (the Debugger's ring)
+export const TRACE_DEFAULT = 64;         // instructions trace returns unless asked for more (DEBUG_LIMITS.trace at most)
+const TRACE_MAX = DEBUG_LIMITS.trace;
 export const STOP_TRACE = 8;             // instructions a stop's result carries
 // the stops set_watchpoints and set_stop_conditions make: run_frames ends with status "stopped" on them, and the next
 // run_frames continues from there
@@ -213,7 +214,8 @@ const userDataGuard = (m) => {
   if (m.session.romCodeIn() === 'userdata') throw fail('rejected', TOOL_ERRORS['user-data']);
 };
 
-export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHINES, wallMs = WALL_MS, session: own = null, route = 'local' } = {}) {
+// extend(ctx): adds more tools (js/mcp/local-tools.js: the local server's own, which Claude's side panel never carries)
+export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHINES, wallMs = WALL_MS, session: own = null, route = 'local', extend = null } = {}) {
   if (!ROUTES.includes(route)) throw new Error(`createToolbox: route must be ${ROUTES.join(' or ')}`);
   if (own && !(own instanceof Session && own.shownMachine)) throw new Error('createToolbox: session must be a Session with a machine');
   const machines = new Map();   // machine_id -> { id, session, chat }
@@ -439,6 +441,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     model: { type: 'string', enum: Object.keys(profiles), description: 'the model id (list_models); default dragon64' },
     options: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean'] }, description: 'model options, e.g. {"ram": 16, "cpu": "6309"}; list_models gives each model\'s' },
     roms: { type: 'boolean', description: 'run the user\'s BASIC ROMs given to the server (default: true when the server has them for this model); false runs the built-in firmware, which runs machine code only' },
+    fast_cas: { type: 'boolean', description: 'load .cas programs into memory directly, not through BASIC\'s CLOAD (as --fast-cas)' },
   };
   // configure a Session as args say: a new one (the stdio server), or the host's own, in place
   function build(args, into = null) {
@@ -456,8 +459,10 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       config[k] = val;
     }
     if (args.roms != null && typeof args.roms !== 'boolean') throw fail('bad-argument', 'roms must be true or false');
+    if (args.fast_cas != null && typeof args.fast_cas !== 'boolean') throw fail('bad-argument', 'fast_cas must be true or false');
     const s = into || new Session({ welcomeMenu: false });
     if (!into) s.fastTape = false;   // tape time is emulated time
+    s.fastCas = args.fast_cas === true;
     s.switchMachine(model, config, { menu: false });
     const files = host.roms();
     if (files.length) s.addRoms(files);
@@ -732,12 +737,12 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
   add('set_stop_conditions', {
     title: 'Set stop conditions',
-    description: `Stop the machine where a program goes wrong, with no address to put a breakpoint on: run_frames (and step) then end with status "stopped", giving why and where, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. pc_outside {start, end} (both included): before the first instruction outside the range that follows one inside it (stop.from is the jump, call, return or interrupt that left); it fires on leaving, so a program that starts outside is not stopped until it has been inside. s_below: after the instruction that takes S from that address or above to below it (a stack overflowing; stop.instruction is that instruction). illegal_opcode: before an opcode the CPU does not define runs. trace: keep the instruction trace (the trace tool) recording with nothing else set. Each argument given changes that condition (null or false turns it off); the others stay. Returns the conditions now.`,
+    description: `Stop the machine where a program goes wrong, with no address to put a breakpoint on: run_frames (and step) then end with status "stopped", giving why and where, with the last ${STOP_TRACE} instructions; the next run_frames continues from there. pc_outside {start, end} (both included): before the first instruction outside the range that follows one inside it (stop.from is the jump, call, return or interrupt that left); it fires on leaving, so a program that starts outside is not stopped until it has been inside. s_below: after the instruction that takes S from that address or above to below it (a stack overflowing; stop.instruction is that instruction). illegal_opcode: before an opcode the CPU does not define runs. trace: keep the last N instructions (the trace tool; at most ${TRACE_MAX}, 0 stops it), recording with nothing else set. Each argument given changes that condition (null or false turns it off); the others stay. Returns the conditions now.`,
     inputSchema: withMachine(objectSchema({
       pc_outside: { anyOf: [RANGE('the range the PC must stay in'), { type: 'null' }], description: 'stop when the PC leaves this range ({ start, end }), or null to turn it off' },
       s_below: { anyOf: [ADDR('the lowest S may go'), { type: 'null' }], description: 'stop when S goes below this address, or null to turn it off' },
       illegal_opcode: { type: 'boolean', description: 'stop before an undefined opcode runs' },
-      trace: { type: 'boolean', description: 'keep the instruction trace recording (it records whenever a watchpoint or condition is set)' },
+      trace: { type: 'integer', minimum: 0, maximum: TRACE_MAX, description: `keep the last N instructions recording (0 stops; ${TRACE_DEFAULT} are kept whenever a watchpoint or condition is set)` },
     })),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
@@ -746,27 +751,28 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const c = {};
       if ('pc_outside' in args) c.pcOutside = args.pc_outside == null ? null : rangeOf(args.pc_outside, 'pc_outside');
       if ('s_below' in args) c.sBelow = args.s_below == null ? null : addressOf(args.s_below, 's_below');
-      for (const k of ['illegal_opcode', 'trace']) if (k in args && typeof args[k] !== 'boolean') throw fail('bad-argument', `${k} is true or false`);
+      if ('illegal_opcode' in args && typeof args.illegal_opcode !== 'boolean') throw fail('bad-argument', 'illegal_opcode is true or false');
+      const ring = 'trace' in args ? intIn(args.trace, 0, TRACE_MAX, 'trace') : null;
       if ('illegal_opcode' in args) c.illegalOpcode = args.illegal_opcode;
       const d = m.session.debug;
-      if ('trace' in args) d.tracing = args.trace;
+      if (ring !== null) { d.tracing = ring > 0; d.traceSize = Math.max(ring, TRACE_DEFAULT); }
       const now = d.setConditions(c);
       m.watching = true;
       // addresses as hex text, as the stops give them
-      return { pc_outside: now.pcOutside && { start: hexAddr(now.pcOutside.start), end: hexAddr(now.pcOutside.end) }, s_below: now.sBelow === null ? null : hexAddr(now.sBelow), illegal_opcode: now.illegalOpcode, trace: d.tracing };
+      return { pc_outside: now.pcOutside && { start: hexAddr(now.pcOutside.start), end: hexAddr(now.pcOutside.end) }, s_below: now.sBelow === null ? null : hexAddr(now.sBelow), illegal_opcode: now.illegalOpcode, trace: d.tracing ? d.traceSize : 0 };
     },
   });
   add('trace', {
     title: 'Read the instruction trace',
-    description: `The last instructions the CPU ran (at most ${TRACE_MAX}), oldest first: each one's address, bytes, disassembly, cycles and the registers before it ran. The trace records only while the machine runs under the Debugger: while a watchpoint, stop condition or breakpoint is set, during step, or with set_stop_conditions trace: true. recording says whether it does now.`,
-    inputSchema: withMachine(objectSchema({ count: { type: 'integer', minimum: 1, maximum: TRACE_MAX, description: `instructions (default ${TRACE_MAX})` } })),
+    description: `The last instructions the CPU ran (count, default ${TRACE_DEFAULT}, at most ${TRACE_MAX}: the trace keeps ${TRACE_DEFAULT} unless set_stop_conditions trace asks for more), oldest first: each one's address, bytes, disassembly, cycles and the registers before it ran. The trace records only while the machine runs under the Debugger: while a watchpoint, stop condition or breakpoint is set, during step, or with set_stop_conditions trace: N. recording says whether it does now, and kept how many it keeps.`,
+    inputSchema: withMachine(objectSchema({ count: { type: 'integer', minimum: 1, maximum: TRACE_MAX, description: `instructions (default ${TRACE_DEFAULT})` } })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
-      const count = args.count == null ? TRACE_MAX : intIn(args.count, 1, TRACE_MAX, 'count');
+      const count = args.count == null ? TRACE_DEFAULT : intIn(args.count, 1, TRACE_MAX, 'count');
       const d = m.session.debug;
-      return { instructions: hexTrace(d.traceTail(count)), recording: d.armed };
+      return { instructions: hexTrace(d.traceTail(count)), recording: d.armed, kept: d.traceSize };
     },
   });
   add('memory_diff', {
@@ -1109,6 +1115,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     },
   });
 
+  // more tools from the caller: the local server's own (js/mcp/local-tools.js), with what a tool is built from
+  if (extend) extend({ add, get, fail, host, intIn, addressOf, hexAddr, str, PATH, withMachine, objectSchema, userDataGuard, untrusted });
   const list = Object.values(T).filter((t) => !readOnly || t.readOnlyOk);
   // Every hint stated on every tool, none left to a client's default: a tool that changes nothing is idempotent and
   // not destructive; nothing reaches beyond the server and its media root (openWorldHint false) but add_roms, which

@@ -39,8 +39,8 @@ stepping thousands of instructions or polling memory frame by frame.
 - Read around the stop with `registers`, `peek` and `disassemble`; the machine stays stopped. The next `run_frames`
   continues from the stop, so call it again to see the next hit. `set_watchpoints` with `[]` and `set_stop_conditions`
   with `null`/`false` turn them off.
-- `trace` gives up to 64 of the last instructions at any time while one of these is set (or with
-  `set_stop_conditions` `trace: true`).
+- `trace` gives the last instructions (64 by default) at any time while one of these is set; `set_stop_conditions`
+  `trace: N` keeps up to 1024 recording (then `trace` `count: N` reads them), with nothing else set too.
 - `memory_diff`: `save: "before"`, act (press a key, run frames), then `against: "before"` lists the ranges that
   changed with their old and new bytes. Use it to find where a game keeps its score, lives or position, then watch
   that address.

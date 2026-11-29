@@ -1,0 +1,136 @@
+// Run: node tests/mcp-parity.test.js
+//
+// What the command line could do and the MCP server could not, now on both (js/mcp/local-tools.js: the local server's
+// own tools, which Claude's side panel never carries), checked against the CLI on the same program:
+//  - set_registers sets several registers at once, as --set-registers; a value wider than its register is refused;
+//  - printout gives what a program printed, as --printout;
+//  - profile start/stop gives the busiest rows by label, as --profile's report, the same counts;
+//  - load_symbols reads a symbol map: until.pc reaches its labels and profile reports by them, as --symbols;
+//  - the trace keeps up to 1024 instructions (set_stop_conditions trace: N; trace count up to 1024), as --trace-ring;
+//  - boot fast_cas loads a .cas program into memory directly instead of through CLOAD, as --fast-cas;
+//  - the side panel lists none of them, nor boot's fast_cas.
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+const Emu = require('./load')();
+const LT = require('../js/mcp/local-tools.js');
+
+const ROOT = path.join(__dirname, '..');
+let fail = 0;
+const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
+const J = JSON.stringify;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-mcp-parity-'));
+const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }); let json = null; try { json = JSON.parse(r.stdout); } catch (e) { /* none */ } return { code: r.status, json, out: r.stdout }; };
+const step = (r, name, i = 0) => (r.json ? r.json.steps.filter((x) => x.step === name)[i] : undefined);
+const host = (roms = []) => ({ roms: () => roms, png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
+  readMedia: (p) => ({ name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(path.join(TMP, p))) }) });
+const FRAMECOUNT = path.join(ROOT, 'docs/examples/framecount.asm'), SOURCE = fs.readFileSync(FRAMECOUNT, 'utf8');
+const booted = async (opts = {}, roms = []) => {
+  const tb = LT.createLocalToolbox(host(roms));
+  await tb.call('boot', Object.assign({ model: 'coco', roms: false }, opts));
+  return tb;
+};
+const D = { machine_id: 'm1' };
+
+(async () => {
+  // ---------------- set_registers ----------------
+  {
+    const c = cli(['-m', 'coco', '--set-registers', 'pc=0x3000,a=5,x=$1234', '--registers']);
+    const tb = await booted();
+    const r = await tb.call('set_registers', Object.assign({ registers: { pc: '$3000', a: 5, x: '0x1234' } }, D));
+    check('set_registers sets several at once, the same registers as --set-registers', r.ok && J(r.data.registers) === J(step(c, 'registers').registers), J([r.data && r.data.registers, step(c, 'registers')]));
+    const wide = await tb.call('set_registers', Object.assign({ registers: { a: 256 } }, D)), none = await tb.call('set_registers', Object.assign({ registers: { zz: 1 } }, D));
+    check('a value wider than its register, or a register the CPU has not: bad-argument, nothing cut down', !wide.ok && wide.error.code === 'bad-argument' && /a: 256 is not a value from 0 to 255/.test(wide.error.detail)
+      && !none.ok && /has no register "zz"/.test(none.error.detail), J([wide.error, none.error]));
+  }
+
+  // ---------------- printout ----------------
+  {
+    const src = fs.readFileSync(path.join(__dirname, 'stub-printer.test.js'), 'utf8').match(/const PRINT_OK = `([\s\S]*?)`;/)[1];
+    fs.writeFileSync(path.join(TMP, 'print.asm'), src);
+    fs.writeFileSync(path.join(TMP, 'print.bin'), Emu.toBinary(Emu.assemble(src, '6809'), { format: 'decb' }));
+    const c = cli(['-m', 'coco', '--load', path.join(TMP, 'print.bin'), '--wait-for', 'mem:0x3100=255', '--printout']);
+    const tb = await booted();
+    await tb.call('load', Object.assign({ path: 'print.bin' }, D));
+    await tb.call('run_frames', Object.assign({ until: { address: '$3100', value: 255 }, frames: 600 }, D));
+    const p = await tb.call('printout', D);
+    check('printout: what the program printed, as --printout gives it', p.ok && p.data.machine_output.text === 'OK' && p.data.lines === 1 && step(c, 'printout').text === p.data.machine_output.text, J([p.data, step(c, 'printout')]));
+  }
+
+  // ---------------- profile ----------------
+  {
+    // (both start the program the same way: a load of the same file, with the same symbol map)
+    const asm = Emu.assemble(SOURCE, '6809');
+    fs.writeFileSync(path.join(TMP, 'fc.bin'), Emu.toBinary(asm, { format: 'decb' }));
+    fs.writeFileSync(path.join(TMP, 'fc.map'), Emu.formatSymbols(asm.symbols));
+    const c = cli(['-m', 'coco', '--load', path.join(TMP, 'fc.bin'), '--symbols', path.join(TMP, 'fc.map'), '--profile', path.join(TMP, 'p.json'), '--frames', '20', '--profile-stop']);
+    const rep = JSON.parse(fs.readFileSync(path.join(TMP, 'p.json'), 'utf8'));
+    const tb = await booted();
+    await tb.call('load', Object.assign({ path: 'fc.bin' }, D));
+    await tb.call('load_symbols', Object.assign({ path: 'fc.map' }, D));
+    await tb.call('profile', Object.assign({ start: 'cycles' }, D));
+    await tb.call('run_frames', Object.assign({ frames: 20 }, D));
+    const p = await tb.call('profile', Object.assign({ stop: true }, D));
+    const top = (rows) => rows.slice(0, 4).map((r) => `${r.symbol}:${r.count}`).join();
+    check('profile start/stop: the busiest rows by label, the same counts as --profile', c.code === 0 && p.ok && p.data.total === rep.total && top(p.data.rows) === top(rep.rows) && p.data.rows[0].symbol === 'WAITFS',
+      J({ mcp: p.data && top(p.data.rows), cli: top(rep.rows) }));
+    const again = await tb.call('profile', Object.assign({ stop: true }, D)), both = await tb.call('profile', Object.assign({ start: 'cycles', stop: true }, D));
+    check('profile stop with none under way, or start and stop together: bad-argument', !again.ok && /no profile under way/.test(again.error.detail) && !both.ok && both.error.code === 'bad-argument', J([again.error, both.error]));
+  }
+
+  // ---------------- load_symbols ----------------
+  {
+    fs.writeFileSync(path.join(TMP, 'f.map'), 'START $3000\nTICK $3043\nNOKEY $3069\n');
+    const asm = Emu.assemble(SOURCE, '6809');
+    fs.writeFileSync(path.join(TMP, 'f.bin'), Emu.toBinary(asm, { format: 'decb' }));
+    const tb = await booted();
+    await tb.call('load', Object.assign({ path: 'f.bin' }, D));
+    const ls = await tb.call('load_symbols', Object.assign({ path: 'f.map' }, D));
+    const until = await tb.call('run_frames', Object.assign({ until: { pc: 'nokey' }, frames: 60 }, D));
+    const c = cli(['-m', 'coco', '--load', path.join(TMP, 'f.bin'), '--symbols', path.join(TMP, 'f.map'), '--wait-for', 'pc:nokey', '--registers']);
+    check('load_symbols: the labels a map gives, reached by until.pc (any case), as --symbols', ls.ok && ls.data.count === 3 && until.ok && until.data.status === 'met' && until.data.machine.pc === 0x3069
+      && step(c, 'registers').registers.pc === 0x3069, J([ls.data, until.data && until.data.status]));
+    fs.writeFileSync(path.join(TMP, 'bad.map'), 'this is not a map\n');
+    const bad = await tb.call('load_symbols', Object.assign({ path: 'bad.map' }, D));
+    check('load_symbols with a file that is not a map: bad-media, naming the line', !bad.ok && bad.error.code === 'bad-media' && /bad\.map: /.test(bad.error.detail), J(bad.error));
+  }
+
+  // ---------------- the trace: up to 1024 ----------------
+  {
+    const tb = await booted();
+    await tb.call('assemble_and_load', Object.assign({ source: SOURCE }, D));
+    await tb.call('run', Object.assign({ target: '$3000' }, D));
+    const set = await tb.call('set_stop_conditions', Object.assign({ trace: 1024 }, D));
+    await tb.call('run_frames', Object.assign({ frames: 3 }, D));
+    const t = await tb.call('trace', Object.assign({ count: 1024 }, D)), t64 = await tb.call('trace', D);
+    const c = cli(['-m', 'coco', '--asm', FRAMECOUNT, '--trace-ring', '1024', '--stop-on', 's-below:0', '--frames', '3']);
+    check('set_stop_conditions trace: 1024 keeps 1024 instructions; trace gives them (64 by default), as --trace-ring 1024 keeps', set.ok && set.data.trace === 1024 && t.ok && t.data.instructions.length === 1024 && t.data.kept === 1024
+      && t64.data.instructions.length === 64 && J(t64.data.instructions) === J(t.data.instructions.slice(-64)) && c.code === 0, J([set.data, t.data && t.data.instructions.length, t64.data && t64.data.instructions.length]));
+    const off = await tb.call('set_stop_conditions', Object.assign({ trace: 0 }, D)), over = await tb.call('trace', Object.assign({ count: 1025 }, D));
+    check('trace 0 stops it; a count over 1024 is bad-argument', off.ok && off.data.trace === 0 && !over.ok && over.error.code === 'bad-argument', J([off.data, over.error]));
+  }
+
+  // ---------------- boot fast_cas, with stand-in ROMs ----------------
+  {
+    const OURS = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/liza.bin')));
+    const standIn = (size, seed) => Uint8Array.from({ length: size }, (_, i) => OURS[(i * 5 + seed) % OURS.length] ^ (i >> 8) & 0xFF);
+    const roms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => ({ name: r.files[0], bytes: standIn(r.size || 0x2000, 7 + k * 13) }));
+    const asm = Emu.assemble(SOURCE, '6809');
+    fs.writeFileSync(path.join(TMP, 'f.cas'), Emu.buildCas([{ name: 'FRAMES', type: 'binary', data: asm.segments[0].data, load: 0x3000, exec: 0x3000 }]));
+    const slow = await booted({ roms: true }, roms), fast = await booted({ roms: true, fast_cas: true }, roms);
+    const ls = await slow.call('load', Object.assign({ path: 'f.cas' }, D)), lf = await fast.call('load', Object.assign({ path: 'f.cas' }, D));
+    check('boot fast_cas: a .cas program goes into memory directly (as --fast-cas); without it, through BASIC\'s CLOAD', ls.ok && lf.ok && /CLOAD/.test(ls.data.message) && !/CLOAD/.test(lf.data.message) && /loaded and started/.test(lf.data.message),
+      J([ls.data && ls.data.message, lf.data && lf.data.message, ls.error, lf.error]));
+  }
+
+  // ---------------- not in the side panel ----------------
+  {
+    const panel = await import(path.join(ROOT, 'connector/view/tools.js'));
+    const build = await import(path.join(ROOT, 'connector/build.js'));
+    const offered = build.panelTools();
+    check('the side panel lists none of them, nor boot\'s fast_cas', ['set_registers', 'profile', 'printout', 'load_symbols'].every((n) => !offered.some((t) => t.name === n) && panel.LEFT_OUT.includes(n))
+      && !('fast_cas' in offered.find((t) => t.name === 'boot').inputSchema.properties));
+  }
+
+  fs.rmSync(TMP, { recursive: true, force: true });
+  process.exitCode = fail ? 1 : 0;
+  console.log(fail ? `\n${fail} FAILED` : '\nall mcp-parity checks passed');
+})().catch((e) => { console.error(e); process.exitCode = 1; });
