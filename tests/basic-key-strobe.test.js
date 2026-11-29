@@ -30,7 +30,30 @@ const row0 = (rom, entry, none = false) => {
   return r.status === 'ok' ? r.transcript[r.transcript.length - 2] : r.status;
 };
 
-const { rom } = buildBasic();
+const { rom, symbols } = buildBasic();
+// The contact-to-character map, including the electrically unused contacts. Zero
+// here means silent; $FE is the action that toggles case, as in the matrix map.
+{
+  const at = (name) => symbols.get(name) - 0x8000;
+  const plain = [...Buffer.from('0123456789:;,-./@ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 94, 10, 8, 9, 32, 13, 12, 3, 0, 0, 0, 0, 0];
+  const shifted = [254, ...Buffer.from("!\"#$%&'()*+<=>?"), 19, ...Buffer.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
+    95, 91, 21, 93, 32, 13, 92, 3, 0, 0, 0, 0, 0];
+  for (const [plane, expected] of [['KPLAIN', plain], ['KSHIFT', shifted]]) {
+    const actual = [];
+    let group = 0;
+    for (let key = 0; key < 56; key++) {
+      if (key === rom[at('KENDKEY') + group]) group++;
+      const value = key ^ rom[at(plane) + group];
+      actual.push(value >= 128 ? 0 : value === 0 ? 254 : value);
+    }
+    check(plane + ' decodes all 56 matrix contacts', actual.join() === expected.join());
+  }
+  let message = '';
+  try {
+    buildBasic({ edit: (f, t) => f === 'program.inc' ? t.replace('KPLAIN  FCB', '        FCB     0\nKPLAIN  FCB') : t });
+  } catch (e) { message = e.message; }
+  check('an extra byte between the keyboard planes is refused', message.includes('keyboard mask planes'));
+}
 for (const entry of [0x8006, 0xBBE5]) {
   check(`after JSR $${entry.toString(16).toUpperCase()} returns a key, $FF00 reads the held '1' (row 0) low`, row0(rom, entry) === ' 0', JSON.stringify(row0(rom, entry)));
 }

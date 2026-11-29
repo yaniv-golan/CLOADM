@@ -44,9 +44,9 @@ KI4     PULS    A
         BNE     KI1
         LDB     <KEYTMP
         BMI     KINONE
-* debounce: after a wait of 300 passes (2,400 cycles [OWN]) the key must still be down
+* KIDELAY selects the character masks within the original 300-pass debounce.
         LDX     #300
-        BSR     DELAYX
+        BSR     KIDELAY
         LDA     <KEYTMP
         ANDA    #7
         LDX     #BITTAB
@@ -74,18 +74,19 @@ KI4     PULS    A
         ANDA    ,U
         STA     ,U
         BRA     KINONE
-* translate: the shifted table while SHIFT is down
-KI6     LDX     #KEYTB
+* B selects a mask plane directly with the active-low SHIFT bit. X marks
+* the shift state for the letter-case check below.
+KI6     LDX     #BITTAB
         LDA     #$7F
         STA     PIA0B
-        LDA     PIA0A
-        BITA    #$40
+        LDB     PIA0A
+        ANDB    #$40
         BNE     KI7
-        LDX     #KEYTBS
-KI7     LDB     <KEYTMP
-        LDA     B,X
-        BEQ     KINONE
-        CMPA    #$FE            ; SHIFT-0: lower case on or off [UM]
+        LDX     #BITTAB+1
+KI7     LDA     <KEYTMP
+        EORA    B,U
+        BMI     KINONE          ; the unassigned contacts decode with bit 7 set
+        CMPA    #0              ; SHIFT-0 toggles case
         BNE     KI8
         COM     CASEFL
         BRA     KINONE
@@ -93,7 +94,7 @@ KI8     CMPA    #'A'
         BLO     KIOK
         CMPA    #'Z'
         BHI     KIOK
-        CMPX    #KEYTB          ; a letter: lower case in lower-case mode unless shifted
+        CMPX    #BITTAB         ; a letter: lower case in lower-case mode unless shifted
         BNE     KIOK
         TST     CASEFL          ; (0: lower case; 255, or anything else, upper case [BB bb6; OWN])
         BNE     KIOK
@@ -106,6 +107,19 @@ KINONE  LDB     #0
         STB     PIA0B
         CLRA
         PULS    B,X,U,PC
+
+* B is row * 8 + column. U selects the first range ending above B.
+* Each skipped range spends exactly three pairs of 5 and 3 cycles, the same
+* instruction boundaries as three DELAYX passes. Setup and the matching
+* comparison spend two pairs, paid for by reducing X from 300 to 298.
+KIDELAY LEAX    -2,X
+        LDU     #KSHIFT
+KIRUN   CMPB    <KENDKEY-KSHIFT,U
+        BLO     DELAYX
+        LEAU    1,U
+        BRN     *
+        LEAX    -3,X
+        BRA     KIRUN
 
 * DELAYX: X passes of a countdown (8 cycles each; X = 0 is 65,536). X ends 0.
 DELAYX  LEAX    -1,X
@@ -136,28 +150,6 @@ KW2     LDX     <KEYDLY         ; 1,118 at a cold start [OWNER-SPEC: the delay; 
         LDX     <CURPOS
         STB     ,X
         PULS    B,X,PC
-
-* the characters of the keys, row by row; 0 = no character [HW, UM]
-KEYTB   FCC     "01234567"
-        FCC     "89:;,-./"
-        FCC     "@ABCDEFG"
-        FCC     "HIJKLMNO"
-        FCC     "PQRSTUVW"
-        FCC     "XYZ"
-        FCB     $5E,$0A,$08,$09,$20      ; up, down, left, right, space
-        FCB     $0D,$0C,$03,0,0,0,0,0    ; ENTER, CLEAR, BREAK
-KEYTBS  FCB     $FE
-        FCC     "!"
-        FCB     $22
-        FCC     "#$%&'"
-        FCC     "()*+<=>?"
-        FCB     $13                      ; SHIFT-@
-        FCC     "ABCDEFG"
-        FCC     "HIJKLMNO"
-        FCC     "PQRSTUVW"
-        FCC     "XYZ"
-        FCB     $5F,$5B,$15,$5D,$20      ; shifted arrows: _ [ (erase line) ] and space
-        FCB     $0D,$5C,$03,0,0,0,0,0    ; ENTER, \ , BREAK
 
 * BRKCHK: between statements: BREAK stops the program
 BRKCHK  BSR     BRKTST

@@ -192,6 +192,10 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
     }
   }
   const { rom, owner } = img;
+  // KEYIN indexes these mask planes with the active-low SHIFT input from PIA 0.
+  if (res.symbols.get('KPLAIN') - res.symbols.get('KSHIFT') !== 0x40) {
+    throw new Error('basic: the keyboard mask planes must be $40 bytes apart (program.inc)');
+  }
   // GET and PUT keep a row's bit count less one in a byte: no mode's row (GMTAB: 128 pixels when its third byte's bit
   // 0 says x is halved, else 256; 2 bits a pixel when its fourth byte's bit 6 says four colours) may be over 256 bits
   const modes = res.symbols.get('GMTAB'), modesEnd = res.symbols.get('GMTEND');

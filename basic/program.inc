@@ -141,6 +141,16 @@ RESTOR  LDD     <TXTTAB
         STD     <DATPTR
         RTS
 
+* Keyboard matrix ranges (exclusive ends) and XOR masks. The normal masks
+* follow the shifted ones by $40, the value of the unpressed SHIFT input.
+* PLAY's 49 bytes fit between the planes. KEYIN takes either mask in one read.
+* Ranges: 0, 1-11, punctuation, @, A-O, P-Z, arrows, space, ENTER, CLEAR,
+* BREAK and the unused contacts. A negative decoded byte means no character.
+KENDKEY FCB     1,12,16,17,32,43
+        FCB     44,45,46,47,48,49,50,51,56
+KSHIFT  FCB     $00,$20,$30,$03,$50,$70
+        FCB     $74,$77,$38,$73,$0F,$3D,$6D,$31,$80
+
 * PLAY's note table and defaults (play.inc's; here, beside CLRVAR, PLINIT's caller, so that a routine starts at
 * $A000: section 3)
 * NTPER: octave 1's twelve notes, C first, as 4 x the period in cycles, NOTEP x 2^((9-k)/12) / 4 [OWN: equal
@@ -169,6 +179,9 @@ PLINIT  LDD     #3*256+4
         STD     PLTMP           ; T2, the default volume
         CLR     PLDOT
         JMP     RSTTMP
+
+KPLAIN  FCB     $30,$30,$20,$50,$50,$70
+        FCB     $75,$26,$25,$27,$0F,$3D,$3D,$31,$80
 
 * ---------------- LIST ----------------
 * LIST, LIST n, LIST n-, LIST -n, LIST n-m [UM]

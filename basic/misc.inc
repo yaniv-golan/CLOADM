@@ -1,12 +1,40 @@
 * ---------------- memory, machine code, user functions ----------------
 
-* POKE address, value
-POKE    JSR     EVADR
-        PSHS    D
-        JSR     COMBYT
-        PULS    X
-        STB     ,X
+* U32DEC (PRINT USING): FACM in decimal, X at the first digit, B the count.
+* The last digit is at FBUFFR+18. U32DU ends its digits just below U instead.
+* This 62-byte block can move above $A000 when the low interpreter grows.
+U32DEC  LDU     #FBUFFR+19      ; the digits, from the last backwards
+U32DU   CLR     <FPND
+UD1     LDX     #FACM-1
+UD0     LEAX    1,X             ; the leading bytes that are 0 are skipped (the last is always divided)
+        CMPX    #FACM+3
+        BEQ     UD1A
+        TST     ,X
+        BEQ     UD0
+UD1A    CLRA                    ; the remainder
+UD2     LDB     #8
+UD3     ASL     ,X
+        ROLA
+        CMPA    #10
+        BLO     UD4
+        SUBA    #10
+        INC     ,X
+UD4     DECB
+        BNE     UD3
+        LEAX    1,X
+        CMPX    #FACM+4
+        BNE     UD2
+        ADDA    #'0'
+        STA     ,-U
+        INC     <FPND
+        LDD     <FACM
+        BNE     UD1
+        LDD     <FACM+2
+        BNE     UD1
+        LDB     <FPND
+        TFR     U,X
         RTS
+
 * USRn(x): call the machine code DEF USRn gave, with x in FAC; it returns its result in FAC [UM]
 USR     BSR     USRNUM
         PSHS    X

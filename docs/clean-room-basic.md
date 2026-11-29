@@ -450,6 +450,12 @@ These are hard rules for everyone who works on this ROM.
 * **Running it:** `m.setRoms({ basic: rom, basic64: null })` on a `dragon64` machine (Node), or
   `node tools/build-basic.js --out /tmp/d64_1.rom` then `node cli/cloadm.js --roms /tmp/d64_1.rom --type 'PRINT 2+2\n' --screen`.
 
+* **Keyboard matrix size pass** [OWN]. For the selected contact (row times eight plus column), a range gives
+  two XOR masks. The SHIFT input indexes them directly because the two planes are $40 bytes apart. The range
+  search replaces pairs of 5- and 3-cycle instructions in the debounce countdown, preserving interrupt sampling
+  boundaries and the cycle of each PIA access. The ROM occupies 16,293 bytes, with 61 free at $BFB3-$BFEF.
+  U32DEC (62 bytes) and POKE (13) exchanged sides of the published table to leave its boundary exact.
+
 ## 3. Memory map
 
 ### ROM (`$8000-$BFFF`)
