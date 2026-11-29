@@ -184,8 +184,9 @@ LNI1    JSR     PTRNEW
         JSR     CHKSTR
         PSHS    X
         LDX     #LINBUF
+        CLRA                    ; (a line can be longer than 127 characters: D, not B, indexes it)
         CLRB
-LNI2    TST     B,X
+LNI2    TST     D,X
         BEQ     LNI3
         INCB
         BRA     LNI2

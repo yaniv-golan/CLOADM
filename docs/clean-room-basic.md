@@ -414,6 +414,11 @@ These are hard rules for everyone who works on this ROM.
   3 bytes fewer: 12 fewer below `$A000` in `PRINT`, so `RESTOR` goes back beside `CLRVAR` and `EXEC` and `UNIMPL` go
   to `io.inc` above it, so that a routine still starts there: 16,317, 41 free. Every record keeps its verdict;
   cas-cloadm2's loop B is 2416 fields (2419 before).
+* **`LINE INPUT`'s long lines** [OWN]: it measured the line it takes with a signed byte index (`TST B,X` in
+  `LNI2`), so a reply typed at the keyboard of 129 characters and more came back 128 long, and a longer record from
+  the cassette came back wrong (200 characters as 198) or, with a nonzero byte 128 below the line, not at all. It
+  now indexes with D, A cleared (`TST D,X`): keyboard replies of 127 to 249 characters and cassette records of 200
+  and 240 come back whole (`tests/basic-line-input.test.js`). 1 byte, above `$A000`: 16,318, 40 free.
 * **The printer's speed** [BB bb14 time-printer]: 300 bytes through `PRINT #-2` (ten lines of 29 letters and a
   carriage return) take 6 fields on the original, 4 on ours, the empty loop 1 on both: a byte about 120 cycles
   slower there. `PRTOUT` now waits 122 cycles after each byte (`LDB #24`, `DECB`, `BNE`): 6 fields, and bb13a
