@@ -27,15 +27,16 @@ export const PANEL_API = 3;
 // the Machine menu's groups, by each profile's lineage (js/machines/profiles.js): every model is in exactly one
 export const MACHINE_GROUPS = Object.freeze([['Dragon', (p) => p.lineage === 'dragon'], ['Color Computer', (p) => p.lineage === 'coco'], ['MC-10', (p) => p.lineage === 'mc10']]);
 export const TEXT_MAX = 100000;
-// the local server's debugging tools: the panel's listing has no room for their schemas (the host's 8 KB), and the
-// person there has the page's Debugger
-export const DEBUG_LEFT_OUT = Object.freeze(['set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff']);
+// the local server's debugging tools, screen_pixels and poke_words: the panel's listing has no room for their schemas
+// (the host's 8 KB). The panel has no Debugger either: run_frames until a pc or a byte, step and registers do there,
+// and Claude there sees screenshot's image
+export const DEBUG_LEFT_OUT = Object.freeze(['set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screen_pixels', 'poke_words']);
 export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);
 export const NO_FILES = 'Claude\'s side panel has no media folder and reads no files: load a bundled program by name (program), or write code with assemble_and_load';
-export const NO_DEBUG = 'Claude\'s side panel has no watchpoints, stop conditions, trace or memory diff tools (the local server has them): use run_frames with until pc or a memory byte, step and registers, or ask the person to use the page\'s Debugger';
+export const NO_DEBUG = 'Claude\'s side panel has no watchpoints, stop conditions, trace, memory diff, screen_pixels or poke_words tools (the local server has them): use run_frames with until pc or a memory byte, step and registers (the panel has no Debugger); screenshot shows the picture';
 
 // ---------------- the panel's tool list, compacted ----------------
 // claude.ai drops a tool list whose input schemas together pass 8 KB, so the panel lists its tools with ONE compaction

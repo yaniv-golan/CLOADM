@@ -46,7 +46,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
 | The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,debug-tools,game-guide,starter-game` | none |
+| `cli/` (the command line and the MCP server) | `cli,mcp,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
@@ -171,6 +171,12 @@ node tests/disasm.test.js    # disassembler: every 6809/6803 opcode against the 
 node tests/debugger.test.js  # debugger core: breakpoints, watchpoints, stepping, trace, against a free run
 node tests/debug-session.test.js  # the debugger through the Session: lifetime, symbols, errors, snapshots
 node tests/debug-tools.test.js  # watchpoints, pc-outside, s-below, illegal-opcode, the trace ring, memoryDiff and --hold until, against a free run; and the CLI steps
+node tests/screen-pixels.test.js # the picture as text (--screen-gfx, screen_pixels): shapes drawn by firmware in each VDG, GIME and MC-10 mode against pictures built from their coordinates; regions, blocks, renderer mutants
+node tests/cli-wait-budget.test.js # a --wait-for's timeout counts from its own start, not power-on; its result's from and frames
+node tests/poke-word.test.js     # --poke-word and poke_words write high byte first (peek and the CPU's LDD agree); little-endian mutants
+node tests/hold-read.test.js     # --hold and press_keys report the keyboard scans that saw each key (seen, read)
+node tests/script-loads-nothing.test.js # a script that loads no program warns once
+node tests/profile-symbols-note.test.js # --profile without symbols says its rows are pages
 node tests/probes.test.js    # probes and bus taps: order, removal in any order, the debugger as a client, the CoCo 3 held instruction once, Session hooks across snapshots and switches
 node tests/writewatch.test.js # the memory-write observer (watchWrites): events against the trace, delivery points, input, 'stop', the CoCo 3 held instruction
 node tests/profiler.test.js  # hot-spot profiler: cycles per routine against hand counts (6809, 6803), total = cpu.totalCycles delta, spin vs compute, FDC HALT, samples, buckets, snapshots, the CLI; node tools/profile-cost.js measures its slowdown

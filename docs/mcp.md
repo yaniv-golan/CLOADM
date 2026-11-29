@@ -325,11 +325,12 @@ are open at once.
 | `peek` | the page's tool: memory as the CPU sees it, up to 256 bytes a call, as hex rows of 16 (`"$0400: 4C 49 …"`) | yes |
 | `disassemble` | the page's tool: instructions in the machine's own instruction set, up to 64 a call | yes |
 | `poke` | the page's tool: write bytes through the memory map; says what did not land | |
+| `poke_words` | write 16-bit values (0-65535), high byte first as the 6809 and 6803 store them (`[4660]` at `0x3100`: `$12` at `$3100`, `$34` at `$3101`), through `poke`: its checks and result, plus `words` and `bytes` | |
 | `type_text` | the page's tool: type at the keyboard (`\n` is Enter), each key held until the machine has read it | |
 | `load_basic` | the page's tool: a BASIC listing straight into program memory (needs your ROMs, BASIC at its prompt) | |
 | `press_break` | the page's tool: press BREAK until the machine reads it | |
 | `find_bytes` | search memory as the CPU sees it for hex bytes with `??` wildcards (`"86 ?? 39"`), optionally `from`-`to`: up to 64 addresses | yes |
-| `press_keys` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, then let go: for games. Nothing waits for the program to read them; only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
+| `press_keys` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, then let go: for games. Nothing waits for the program to read them, but `seen` gives the keyboard scans that saw each key (the CPU's reads of the rows with that key's column driven low) and `read` is true when every key was seen: a 0 means the program never looked at it while it was held, so the press did not land. Only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
 | `assemble_and_load` | the page's tool: assemble 6809/6803/6309 source and write it into memory (`INCLUDE` from the media root) | |
 | `run` | the page's tool: jump to an address, or type RUN | |
 | `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
@@ -340,6 +341,7 @@ are open at once.
 | `trace` | the last instructions run (at most 64, oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
 | `memory_diff` | `save` the 64K the CPU sees under a name (8 per machine); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
 | `screenshot` | the screen as a PNG image, always a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it; `unchanged` (`frames`, `since_frame`) when the picture is exactly the last screenshot's, frames later: a program that may be stuck | yes |
+| `screen_pixels` | the picture as text, from the frame `screenshot` sends: a header with the mode (`RG6 256x192 2-colour (PMODE 4)`, `GIME graphics, 320x192, 16 colours`, a text screen dot by dot), the picture's size in its own pixels and a one-character legend of each colour (`#RRGGBB`, a name, its pixel count; the most common is `.`), then a ruler of x every 8 columns and each row with its y. One character a pixel; a picture wider than 160 is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. A hole in a line (a pixel of the common colour missing) does not show in blocks: check lines with a `region` (`x`, `y`, `width`, `height` in the picture's pixels), shown a pixel a character; `scale` (1, 2, 4, 8) sets the block. `.` is the most common colour of each view. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite monitor) a `note` says so: the colours are what a TV shows, not the pixels' values; `peek` video memory for the bits. See [The picture as text](automation.md#the-picture-as-text) | yes |
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
 | `set_display` | which of the Dragon 64 Plus's screens is shown (`main` or `plus`) | allowed |
 | `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0) or a bundled program (`welcome`, `liza`, `demo`, or the games `2048` and `minesweeper`). A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
@@ -389,7 +391,10 @@ machine stopped: `machine_info`, `screen_text`, `peek`, `disassemble`, `find_byt
 steps as the Debugger's Step does and leaves the machine stopped where it ended (with the reason its steps gave, a
 watchpoint hit say, or as a pause). What a tool starts runs: `load`,
 `insert_disk`, `reset`, `power_cycle`, `boot` and a machine switch release the stop (the breakpoints stay set), as the
-page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays.
+page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays. (This is the
+toolbox's behaviour for a host that shows a Debugger beside it. Neither host CLOADM ships does: the side panel has no
+Debugger, and the local server's machines have no page; the agent's own watchpoints and stop conditions are not such a
+stop, and `run_frames` continues from them.)
 
 ### Debugging: watchpoints, stop conditions, the trace and memory diffs
 
@@ -582,6 +587,10 @@ account or organization has yet.
 * Claude's limits for app tools: a call may run 45 s, and a result may hold 100,000 characters. A tool that runs the
   machine stops after about 25 s of real time, `run_frames` after 3000 frames (call it again to wait longer, as
   everywhere), and a result that would be longer is refused with `too-long`.
+* Claude's listing of a panel's tools must stay under 8 KB, so the local server's debugging tools are not offered there:
+  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff`, `screen_pixels` and `poke_words`. The panel has no
+  Debugger either: `run_frames` until a `pc` or a memory byte, `step` and `registers` work there, and Claude sees
+  `screenshot`'s image.
 
 Errors the panel adds to the [ones above](#results-and-errors):
 

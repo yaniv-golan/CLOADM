@@ -10,6 +10,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
+  text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
+  2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own
+  pixels and a one-character legend of its colours (`#RRGGBB`, a name, a count), then a character a pixel with x every
+  8 columns and y on every row. It is read from the frame the screenshot comes from, so it shows what a person sees.
+  A picture wider than 160 pixels comes in 2x2 (or larger) blocks, each showing its rarest colour so a thin line
+  stays (a hole in a line does not, so the header says to check lines with a region), and `X,Y,W,H` (`region`) shows a
+  part a pixel a character. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite
+  monitor) a note says the colours are what a TV shows, not the pixels' values. The side panel leaves the tool out (its listing has
+  no room; Claude there sees the screenshot).
+
+- **16-bit pokes.** `--poke-word ADDR=W[,W...]` and the MCP tool `poke_words` write values high byte first, as the
+  6809 and 6803 store a word (`0x3100=0x1234` puts `$12` at `$3100` and `$34` at `$3101`).
+
 - **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
   found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
   and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first
@@ -99,6 +113,21 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 #### Changed
+
+- **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
+  did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
+  Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
+  ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
+
+- **Did the keys land?** `--hold` and the MCP `press_keys` report `seen`, the keyboard scans that saw each held key,
+  and `read`, whether every key was seen; a key no scan saw is said on stderr, as the press did not land.
+
+- **A script that loads nothing says so.** A `.cloadm` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
+  or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
+  stderr and in `--json`'s `warnings`.
+
+- **A profile without symbols says its rows are pages.** `--profile` with no `--asm` or `--symbols` ends its table with
+  a line saying the names need `--symbols` (its totals are right either way), and says so on stderr.
 
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
@@ -203,6 +232,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   one opening again over it when ROMs were added; now only the latest link's open decides the card, and ROMs added
   while it opens count for it. (`js/ui/arrival.js`, `js/file-share.js`, `js/drives.js`; the browser check's `fileLink`
   group)
+
+- **The side panel has no Debugger, and now says so.** The skill (and the connector instructions taken from it) told
+  the agent to ask the person to press Resume in the panel's Debugger, and the panel's refusal of a debugging tool sent
+  them to "the page's Debugger"; the panel has none. They now say where the machine stopped and ask how to go on, and
+  docs/mcp.md lists the tools the panel leaves out for its 8 KB tool list. The automation guide's step table renders
+  whole again (a paragraph had split it, so the rows from `--wav` on showed as plain text), and a test keeps it whole.
 
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can

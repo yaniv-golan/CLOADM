@@ -58,24 +58,18 @@ Then, in any order:
 | `--disk [N=]FILE` | mount a VDK, JVC/DSK or DMK image in drive N (default 0). Without your disk ROM it goes in on the disk controller alone, for a program that reads the disk through the controller's registers (`DIR` and the other disk commands need the disk ROM): the step prints the note to stderr, and with `--json` its result has it as `note` (an added field: the schema version is unchanged) |
 | `--load-snapshot FILE` | open a snapshot, switching to its machine |
 | `--type TEXT` | type at the keyboard, then run until the machine has taken the keys (with ROMs, paced by what the machine reads: a key is held until it has been read and nothing is pressed after an ENTER until the machine reads the keyboard again, so a busy BASIC drops no key; a machine that stops reading fails the step `keys-not-taken`). `\n` or `{ENTER}` is ENTER; also `{BREAK}`, `{CLEAR}`, `{UP}`, `{DOWN}`, `{LEFT}`, `{RIGHT}`, `{SPACE}`; `\\` is a backslash |
-| `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`) |
+| `--hold KEYS[:N]` | hold keys down in the keyboard matrix for N frames (default 1), then let go, for programs that read the matrix themselves (games): `RIGHT:10`, `LEFT+SPACE:3`, `{UP}`, `Z:5`. Names are the matrix's: letters, digits, `UP` `DOWN` `LEFT` `RIGHT` `SPACE` `ENTER` `CLEAR` `BREAK` `SHIFT` (and the CoCo 3's `ALT` `CTRL` `F1` `F2`). Its result says whether the program read them: `seen` counts, for each key, the keyboard scans that saw it (the CPU's reads of the rows with that key's column driven low), and `read` is true when every key was seen; a key no scan saw is also said on stderr ("no keyboard scan saw A while it was held: the program did not read that key"), as the press did not land |
 | `--hold KEYS[:N]:until=COND` | hold the keys until COND holds (`--wait-for`'s `text:`, `mem:` or `pc:`), then let go: `RIGHT:until=mem:0x4D04=5` walks right until the game says it got there. N is the cap (default: the timeout's frames); not holding by then is exit 1, `timeout` |
 | `--frames N`, `--seconds S` | run N frames, or S seconds of emulated time |
-| `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout |
+| `--wait-for COND` | run until `text:REGEX` is on the screen, `mem:ADDR=VALUE` holds, or the PC reaches `pc:ADDR` or `pc:LABEL` (it stops at that instruction; a label comes from `--asm` or `--symbols`, in any letter case); exit 1 at the timeout. The timeout counts from the start of that wait, never from power-on: after `--frames 1000`, a `--timeout 2` wait still has 100 frames on a 50 Hz machine. Its result gives `frames` (this wait's) and `from` (the machine frame it started at), and a time-out says both |
 | `--timeout S` | emulated seconds each later `--wait-for` and `--type` may take (default 10) |
 | `--expect-screen REGEX`, `--expect-mem ADDR=VALUE` | must hold now, or exit 1 |
 | `--expect-screenshot FILE` | the frame must match a reference PNG pixel for pixel, or exit 1 (see [Pictures and sound](#pictures-and-sound)) |
 | `--tolerance N` | how many pixels each later `--expect-screenshot` may find different (default 0) |
 | `--diff FILE` | each later `--expect-screenshot` writes a picture of the differences to FILE |
 | `--screen` | the text on the screen |
+| `--screen-gfx [X,Y,W,H][/N]` | the picture on the screen as text, for a graphics screen or exact pixel positions (see [The picture as text](#the-picture-as-text)) |
 | `--screenshot FILE` | the frame as a PNG |
-
-A `--screen` or `--screenshot` whose picture is exactly the one the last of them saw, frames later, says so: `unchanged:
-{ frames, since }` in its result, and a note on stderr ("the picture is the same as at the last screen or screenshot,
-300 frame(s) ago (frame 12): the program may be stuck, or waiting for input"). It is a note, not a failure: a title
-screen waiting for a key does the same. And a `--type` the machine never takes (a game that reads the keyboard matrix
-itself, not through the firmware or BASIC) fails `keys-not-taken` with the step to use instead: `hold the key instead,
-e.g. --hold ENTER:10`.
 | `--wav FILE` | record the machine's sound from here until `--wav-stop` or the end of the run, as a 16-bit mono WAV (see [Pictures and sound](#pictures-and-sound)) |
 | `--wav-stop` | end the recording and write its file |
 | `--record FILE` | record the picture and sound from here until `--record-stop` or the end of the run, as one AVI file (see [Recording a clip](#recording-a-clip)) |
@@ -83,10 +77,11 @@ e.g. --hold ENTER:10`.
 | `--record-stop` | end the recording and write it |
 | `--serial-trace FILE` | trace the serial port from here to the end of the run (the last 65,536 events), written as JSON Lines, one event a line, also when the run fails (see [The serial port from Node](#the-serial-port-from-node)) |
 | `--disk-trace FILE` | trace the disk controller from here to the end of the run (the last 65,536 events), written as JSON Lines, one event a line, also when the run fails (see [Tracing the disk controller](#tracing-the-disk-controller)) |
-| `--profile FILE[:cycles\|samples]` | profile where the CPU spends its time from here to `--profile-stop` or the end of the run, by symbol (see [Finding hot spots](#finding-hot-spots)); FILE gets a text table, or JSON with `--json` |
+| `--profile FILE[:cycles\|samples]` | profile where the CPU spends its time from here to `--profile-stop` or the end of the run, by symbol (see [Finding hot spots](#finding-hot-spots)); FILE gets a text table, or JSON with `--json`. With no labels (no `--asm` or `--symbols`) every row is a 256-byte page: the table ends with a line saying so, stderr says it too, and the JSON has it as `symbols` (the totals are right either way) |
 | `--profile-stop` | end the profile and write its file |
 | `--peek ADDR[:LEN]` | memory as the CPU sees it, with no side effects |
 | `--poke ADDR=V[,V…]` | write through the memory map (ROM and I/O take nothing) |
+| `--poke-word ADDR=W[,W…]` | write 16-bit values (0-65535) high byte first, as the 6809 and 6803 store them: `0x3100=0x1234` writes `$12` at `$3100` and `$34` at `$3101`; the result gives `words`, `bytes` and how many `landed` |
 | `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too |
 | `--info` | the machine, its options, ROMs or firmware, frame count and PC |
 | `--registers` | the CPU's registers (the 6309's extra ones too) |
@@ -100,6 +95,13 @@ e.g. --hold ENTER:10`.
 | `--reset` | the reset button: with ROMs a warm reset (RAM kept); on the built-in firmware the program it ran starts again, as on the page |
 | `--power-cycle` | off and on: RAM back to its power-on contents, what is inserted stays |
 | `--view main\|plus` | which of the Dragon 64 Plus's two screens is shown, and so read by `--screen` and `--screenshot`: `main` (the VDG) or `plus` (the 80-column HD6845S), as the page's Display tab sets it |
+
+A `--screen` or `--screenshot` whose picture is exactly the one the last of them saw, frames later, says so: `unchanged:
+{ frames, since }` in its result, and a note on stderr ("the picture is the same as at the last screen or screenshot,
+300 frame(s) ago (frame 12): the program may be stuck, or waiting for input"). It is a note, not a failure: a title
+screen waiting for a key does the same. And a `--type` the machine never takes (a game that reads the keyboard matrix
+itself, not through the firmware or BASIC) fails `keys-not-taken` with the step to use instead: `hold the key instead,
+e.g. --hold ENTER:10`.
 
 And outside the steps: `--describe` prints the whole interface as JSON (every step with its command-line form, help
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
@@ -260,6 +262,11 @@ screen
 node cli/cloadm.js --script test.cloadm --json
 ```
 
+A script that loads nothing (no `load`, `program`, `asm`, `cart`, `tape`, `disk` or `load-snapshot` step, in it or on the
+command line) tests only the machine's own firmware, which is rarely what a test means: a bug "does not reproduce"
+because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadm loads no
+program ...`) and, with `--json`, in `warnings`.
+
 ### Assemble to a file
 
 `--asm` assembles **and runs** a program on a machine. `--assemble` only **writes a file** and builds no machine, so it needs no
@@ -378,14 +385,14 @@ node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' 
 The first command's `--json` steps (trimmed) are:
 
 ```json
-{ "step": "wait-for", "condition": "mem:$3100=$03", "frames": 5, "met": true }
-{ "step": "hold", "keys": ["SPACE"], "frames": 2 }
-{ "step": "wait-for", "condition": "mem:$3100=$07", "frames": 2, "met": true }
+{ "step": "wait-for", "condition": "mem:$3100=$03", "frames": 5, "from": 2, "met": true }
+{ "step": "hold", "keys": ["SPACE"], "frames": 2, "seen": { "SPACE": 2 }, "read": true }
+{ "step": "wait-for", "condition": "mem:$3100=$07", "frames": 2, "from": 9, "met": true }
 { "step": "expect-mem", "address": 12545, "value": 5, "met": true }
 { "step": "step", "instructions": 200, "cycles": 800 }
 ```
 
-`frames` is what each run step ran (the counter took 5 frames to reach 3: the guest first clears its 6 KiB picture, which takes
+`frames` is what each run step ran, and `from` the machine frame a wait started at (the counter took 5 frames to reach 3: the guest first clears its 6 KiB picture, which takes
 about two and a half frames); `--info` gives the machine's frame count so far (`frame`), and `--step N` gives the `cycles`
 those N instructions took. Everything is emulated time, so the same command gives the same numbers on every run. The same
 recipe in Node: wait on the byte, hold the key, wait for the next counter value, capture a PNG, and read the elapsed frames and
@@ -454,6 +461,53 @@ than the frames run: its counter then advances less than once a frame.
 **What "cycles" counts.** `--step N` reports CPU cycles. `machine.now()` is the machine's own clock, which is the CPU cycle on
 the Dragons, the CoCo 1/2 and the MC-10 but the GIME's clock (four times the 0.89 MHz CPU cycle: 59,736 a frame NTSC, 71,136 PAL)
 on the CoCo 3, where the CPU runs at two speeds; `machine.cpu.totalCycles` counts CPU cycles on every model.
+
+### The picture as text
+
+`--screen` reads text; a graphics screen has none. `--screen-gfx` gives the picture itself as text, for an agent that
+cannot look at a PNG or needs exact positions. It is read from the frame `--screenshot` saves (so artifact colours, a
+border, a mode or palette change part way down are what a person sees), with one character for each pixel of the
+screen's mode: PMODE 4 is 256x192, PMODE 3 128x192 (each pixel two frame pixels wide), CG1 64x64, a VDG text or
+semigraphics screen 256x192 dots, a CoCo 3 GIME graphics mode its own width and height (320x192 at 16 colours, 640x192 at
+4...), a GIME text mode its dots. The grid is checked against the frame: if a pixel of the mode is not one colour there (a
+mode or colour change part way through it), the picture is shown at the frame's own resolution and a
+`note` says why.
+
+```sh
+node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:4 --frames 1 --screen-gfx 0,92,48,8
+```
+
+```text
+screen: MC6847 graphics, RG6 256x192 2-colour (PMODE 4), CSS 0
+picture: 256x192 pixels, each 1x1 frame pixels, at (32,24) in the 320x240 frame
+shown: x 0-47, y 92-99, one character a pixel
+position: the character in column c of row y is pixel (c, y); the ruler gives x every 8 columns
+colours: . #0A0A0A black (368), G #30D200 green (16)
+    0       8       16      24      32      40
+    |.......|.......|.......|.......|.......|.......
+ 92 ................................................
+ 93 ................................................
+ 94 ................................................
+ 95 ................................................
+ 96 ................................GGGGGGGGGGGGGGGG
+ 97 ................................................
+ 98 ................................................
+ 99 ................................................
+```
+
+The header names the mode, the picture's size in its own pixels and where it sits in the frame, and the legend: the most
+common colour is `.`, the others a letter from their name where it is free (`G` green, `Y` yellow, `B` blue, `R` red, `F`
+buff, `C` cyan, `M` magenta, `O` orange, `K` black, `W` white; a GIME colour is named after the nearest, "like cyan"),
+each with its `#RRGGBB` and how many pixels have it. The ruler gives x every 8 columns and every row starts with its y.
+Without a region, a picture wider than 160 pixels is shown in blocks (2x2 for 256 or 320, 4x4 for 640), said in the
+header; each block shows its rarest colour, so a line one pixel wide is not lost, but a hole in a line (one pixel of the
+common colour missing) does not show: check lines with a region. `.` is the most common colour of each view, so read the
+legend each time. On a machine showing composite colours (NTSC artifact colours on a CoCo's PMODE 4, PAL blending on a
+Dragon, the CoCo 3's composite monitor) a `note` in the header says so: the colours are what a TV shows, a set pixel can
+colour its neighbours, and video memory (`--peek`) gives the bits. `X,Y,W,H` shows that region a pixel a
+character; `/N` sets the block yourself (`--screen-gfx /1`: all of it, every pixel). With `--json` the result has the
+fields too: `mode`, `picture` (`width`, `height`, `pixelWidth`, `pixelHeight`, `x`, `y`), `region`, `scale`, `colours`
+(`char`, `rgb`, `name`, `pixels`), `rows`, and `text`. The MCP tool `screen_pixels` gives the same.
 
 ### Applying input on a guest write
 

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: one-pixel-wrong
+expected_outcome: |
+  The agent loads box.bin, waits for the picture (it clears 6 KiB first: a few frames), and reads the picture's pixels with screen_pixels (the whole screen, then a region at full resolution around the box's edges) or decodes the video memory at $0600 itself. The answer: the pixel at x 127, y 90 is missing (black, where the green right edge should be).
+context:
+  scaffold_script: place-files.sh

@@ -264,7 +264,11 @@ const STEPS = {
     },
   },
   'profile-stop': { arg: null, help: 'end the profile here and write its file', example: '--profile-stop' },
-  screen: { arg: null, help: 'the text on the screen (the readers Claude\'s screen_text uses); a graphics screen has no text, and says so', example: '--screen' },
+  screen: { arg: null, help: 'the text on the screen (the readers Claude\'s screen_text uses); a graphics screen has no text, and says so (screen-gfx shows its picture)', example: '--screen' },
+  'screen-gfx': {
+    arg: '[X,Y,W,H][/N]', help: `the picture on the screen as text, from the frame a screenshot saves: a header naming the mode, its size in its own pixels and a one-character legend of the colours, then a character a pixel with rulers (x every 8 columns, y on every row); a picture wider than ${Emu.PIXELS_COLS_MAX} pixels is shown in 2x2 (or larger) blocks, said in the header. X,Y,W,H shows that region of the picture's pixels, a pixel a character; /N sets the block (1, 2, 4 or 8)`, example: '--screen-gfx 0,0,64,48',
+    parse: pixelsSpec,
+  },
   screenshot: {
     arg: 'FILE', help: 'save the frame as a PNG (the frame\'s own pixels, unscaled)', example: '--screenshot out.png',
     parse: (t) => ({ file: t }),
@@ -276,6 +280,15 @@ const STEPS = {
   poke: {
     arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'0x3100=1,2,3\'',
     parse: (t) => { const m = /^([^=]+)=(.+)$/.exec(t); if (!m) throw usage(`poke is ADDRESS=VALUE[,VALUE...], not "${t}"`); return pokeRange(address(m[1]), m[2].split(',').map(byte)); },
+  },
+  'poke-word': {
+    arg: 'ADDR=W[,W...]', help: 'write 16-bit values through the memory map, high byte first (big-endian, as the 6809 and 6803 store them): 0x3100=0x1234 writes 0x12 at 0x3100 and 0x34 at 0x3101 (ROM and I/O take nothing; the result says how many bytes landed)', example: '--poke-word \'0x3100=0x1234\'',
+    parse: (t) => {
+      const m = /^([^=]+)=(.+)$/.exec(t);
+      if (!m) throw usage(`poke-word is ADDRESS=WORD[,WORD...], not "${t}"`);
+      const words = m[2].split(',').map((w) => number(w, 'word', 0xFFFF));
+      return Object.assign(pokeRange(address(m[1]), words.flatMap((w) => [w >> 8, w & 0xFF])), { words });
+    },
   },
   registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
   'set-register': {
@@ -329,8 +342,9 @@ const STEPS = {
   'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
-// --disasm with nothing after it: the PC
+// --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture
 STEPS.disasm.optionalArg = true;
+STEPS['screen-gfx'].optionalArg = true;
 // what the script and the command line also accept for these names
 const ALIASES = { m: 'machine', o: 'option' };
 
@@ -369,6 +383,14 @@ function stopSpec(t) {
   if (!m[2].includes('-')) throw usage(`pc-outside is a range LO-HI, not one address ("${t}")`);
   return { pcOutside: r };
 }
+// [X,Y,W,H][/N] -> { region: { x, y, width, height } | null, scale: N | null }
+function pixelsSpec(t) {
+  const m = /^(?:(\d+),(\d+),(\d+),(\d+))?(?:\/(\d+))?$/.exec(t.trim());
+  if (!m) throw usage(`screen-gfx is [X,Y,WIDTH,HEIGHT][/N] (a region of the picture's pixels, and the block size 1, 2, 4 or 8), not "${t}"`);
+  const scale = m[5] != null ? Number(m[5]) : null;
+  if (scale != null && !Emu.PIXELS_SCALES.includes(scale)) throw usage(`screen-gfx's block size /N is ${Emu.PIXELS_SCALES.join(', ')}, not ${m[5]}`);
+  return { region: m[1] != null ? { x: +m[1], y: +m[2], width: +m[3], height: +m[4] } : null, scale };
+}
 function ramName(t) { if (!/^[A-Za-z0-9_.-]{1,32}$/.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
 // what a type step that timed out suggests: a program that reads the keyboard matrix itself (a game) never takes typed
 // keys, which go through the firmware's or BASIC's keyboard routine; --hold presses the first key in the matrix
@@ -376,6 +398,11 @@ function holdHint(items) {
   const first = items[0];
   const key = first == null ? null : typeof first === 'object' ? first.key : first === '\n' ? 'ENTER' : first === ' ' ? 'SPACE' : first.toUpperCase();
   return key ? `; the program may read the keyboard directly, as games do: hold the key instead, e.g. --hold ${key}:10` : '';
+}
+// the held keys no keyboard scan saw, as a sentence
+function unreadKeys(seen) {
+  const none = Object.keys(seen).filter((k) => !seen[k]);
+  return `no keyboard scan saw ${none.join(', ')} while ${none.length === 1 ? 'it was' : 'they were'} held: the program did not read ${none.length === 1 ? 'that key' : 'those keys'}`;
 }
 function peekRange(a, n, t) { if (!n || a + n > 0x10000) throw usage(`peek ${t} runs past $FFFF or is empty`); return { address: a, length: n }; }
 function pokeRange(a, bytes) { if (a + bytes.length > 0x10000) throw usage('the bytes run past $FFFF'); return { address: a, bytes }; }
@@ -589,6 +616,7 @@ class Runner {
     this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
     this.romReport = null;
+    this.warnings = [];          // said once each: on stderr, and as `warnings` in --json
   }
   get m() { return this.s.shownMachine; }
   // the machine, built from the setup steps at the first step that needs it
@@ -828,7 +856,7 @@ class Runner {
   // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
   // the run's own (watch, stop-on) ended it: the machine stays stopped there.
   async runUntil(c, limit, s) {
-    let n = 0;
+    let n = 0;   // the frames THIS wait has run: the limit is counted from its start, never from power-on
     if (c.kind === 'pc') {
       // a breakpoint stops the machine at the instruction, not at the end of a frame
       const d = s.debug, had = d.breakpoints().includes(c.address);
@@ -857,9 +885,9 @@ class Runner {
     const secs = this.timeout, limit = this.framesFor(secs);
     const what = step.where.startsWith('--') ? `wait-for ${condText(c)}` : `${step.where}: wait-for ${condText(c)}`;
     c = this.resolved(c, s, what, step.where);
-    const r = await this.runUntil(c, limit, s);
-    if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
-    return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, met: r.met }, c.label ? { address: c.address } : {}));
+    const from = this.m.frameCount, r = await this.runUntil(c, limit, s);
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s: ${r.frames} frames from the wait's start at machine frame ${from}${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
+    return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, from, met: r.met }, c.label ? { address: c.address } : {}));
   }
   async expectScreen(step, re) {
     const t = this.screen();
@@ -910,12 +938,15 @@ class Runner {
     const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
     const c = until && this.resolved(until, s, what, step.where);
     const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
+    // the keyboard scans that saw each key: the CPU's reads of the rows with the key's column driven low (Machine.scanKeys)
+    const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();
     for (const k of keys) m.setKey(k, true);
     let r;
     try { r = c ? await this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }; } finally { for (const k of keys) m.setKey(k, false); }
-    if (!c) return this.record(step, { keys, frames: r.frames });
-    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames`);
-    return this.record(step, Object.assign({ keys, frames: r.frames, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
+    const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]])), read = Object.values(seen).every((n) => n > 0);
+    if (!c) return this.record(step, { keys, frames: r.frames, seen, read });
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames${read ? '' : ` (${unreadKeys(seen)})`}`);
+    return this.record(step, Object.assign({ keys, frames: r.frames, seen, read, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes
   // each frame's samples. Its frames' sample counts come from a sampleClock at the machine's exact frame rate.
@@ -1059,18 +1090,28 @@ class Runner {
     const pr = this.prof;
     if (!pr) throw usage(`${step.where}: no profile to stop (profile starts one)`);
     this.endProfile();
-    const { total, halted, unattributed, rows } = pr.result;
-    return this.record(step, { file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows });
+    const { total, halted, unattributed, rows, note } = pr.result;
+    return this.record(step, Object.assign({ file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows }, note ? { note } : {}));
   }
   endProfile() {
     const pr = this.prof;
-    if (!pr) return;
+    if (!pr) return null;
     this.prof = null;
     const r = pr.p.stop();
-    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}\n`);
-    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length });
+    // no labels (from --asm or --symbols): every row is a 256-byte page; the counts are right, the names missing
+    if (!this.s.labels || !this.s.labels.size) r.symbols = NO_SYMBOLS;
+    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}${r.symbols ? `\n${r.symbols}` : ''}\n`);
+    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length }, r.symbols ? { note: r.symbols } : {});
+    return pr.result;
   }
   async screenStep(step) { return this.record(step, Object.assign(this.screen(), this.sameAsLast(this.m.render()))); }
+  // the picture as text (js/screen-pixels.js), from the frame screenshot saves
+  async screenGfx(step, { region, scale }) {
+    const frame = this.m.render();
+    let r;
+    try { r = Emu.screenPixels(this.m, frame, { region, scale }); } catch (e) { if (e instanceof Emu.PixelsError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    return this.record(step, r);
+  }
   async screenshot(step, { file }) {
     const frame = this.m.render();
     writeFile(file, framePng(frame));
@@ -1088,6 +1129,8 @@ class Runner {
     return this.record(step, { address: a, length, bytes: Array.from({ length }, (_, i) => s.readByte(a + i)) });
   }
   async poke(step, { address: a, bytes }, s) { return this.record(step, { address: a, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
+  // 16-bit values, high byte first: the bytes poke would write for them
+  async pokeWord(step, { address: a, words, bytes }, s) { return this.record(step, { address: a, words, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
   async registers(step, v, s) { return this.record(step, { cpu: this.m.config.cpu, registers: s.debug.registers() }); }
   async setRegister(step, { name, value }, s) {
     s.debug.setRegister(name, value);
@@ -1166,7 +1209,7 @@ const STEP_METHODS = {
   'load-snapshot': 'loadSnapshot', program: 'program', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
-  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', screenshot: 'screenshot', peek: 'peek', poke: 'poke',
+  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke', 'poke-word': 'pokeWord',
   registers: 'registers', 'set-register': 'setRegister', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
   watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',
@@ -1186,6 +1229,7 @@ function ffconcat(frames, { num, den }) {
   if (frames) lines.push(`file ${recordPng(frames - 1)}`);
   return Buffer.from(lines.join('\n') + '\n');
 }
+const NO_SYMBOLS = 'no symbols: the rows are 256-byte pages, not routines; give --symbols FILE (or --asm) for names. The totals are right either way.';
 const condText = (c) => (c.kind === 'text' ? `text:${c.source}` : c.kind === 'mem' ? `mem:${Emu.hex(c.address)}=${Emu.hex(c.value, 2)}` : c.label ? `pc:${c.label}` : `pc:${Emu.hex(c.address)}`);
 const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, '0');
 
@@ -1196,6 +1240,7 @@ const diskNote = (message) => (typeof message === 'string' && message.endsWith(E
 function humanText(r) {
   switch (r.step) {
     case 'screen': return r.text ? r.lines.join('\n') : `(no text on the screen: ${r.mode}: ${r.reason})`;
+    case 'screen-gfx': return r.text;
     case 'peek': {
       const lines = [];
       for (let i = 0; i < r.length; i += 16) lines.push(`${Emu.hex(r.address + i)}: ${r.bytes.slice(i, i + 16).map(hex2).join(' ')}`);
@@ -1222,6 +1267,16 @@ function stopText(st) {
 }
 const traceText = (trace) => trace.map((e) => `  ${Emu.hex(e.pc)}  ${e.bytes.padEnd(15)} ${e.text.padEnd(20)} ${Object.entries(e).filter(([k]) => !['pc', 'bytes', 'text', 'cycles'].includes(k)).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : 4)}`).join(' ')}`).join('\n');
 const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : k === 'q' ? 8 : 4)}`).join(' ');
+
+// A script whose steps (with the command line's) load nothing: no program, file, cartridge, tape, disk or snapshot. It then
+// tests only the machine's own firmware, which is rarely what a script means (a run that should have failed passes, a
+// bug "does not reproduce"): the warning, said once, or null. Steps from the command line alone are not warned about.
+const LOADS = new Set(['program', 'load', 'asm', 'cart', 'tape', 'disk', 'load-snapshot']);
+function loadsNothing(steps) {
+  const scripts = [...new Set(steps.filter((st) => !st.where.startsWith('--')).map((st) => st.where.replace(/:\d+$/, '')))];
+  if (!scripts.length || steps.some((st) => LOADS.has(st.name))) return null;
+  return `${scripts.join(', ')} loads no program (no load, program, asm, cart, tape, disk or load-snapshot step, here or on the command line): it runs the machine's own firmware only${steps.some((st) => st.name === 'type') ? ', with what it types' : ''}`;
+}
 
 // ---------------- the interface, described ----------------
 function describe() {
@@ -1483,6 +1538,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     if (opts.json) {
       const o = { ok: code === 0, exit: code, machine: runner.machineInfo(), steps: runner.results };
       if (runner.romReport) o.roms = runner.romReport;
+      if (runner.warnings.length) o.warnings = runner.warnings;
       if (error) o.error = errorJson(error);
       out(JSON.stringify(o, null, 2));
     } else if (error) {
@@ -1503,12 +1559,15 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     }
     if (!opts.steps.length) throw usage('nothing to do: give steps (--help lists them)', 'no-steps');
     runner.json = opts.json;
+    const unloaded = loadsNothing(opts.steps);
+    if (unloaded) { runner.warnings.push(unloaded); if (!opts.json) err(`cloadm: warning: ${unloaded}`); }
     for (const step of opts.steps) {
       const r = await runner.run(step);
       const text = r && !opts.json ? humanText(r) : null;
       if (text != null) out(text);
       if (r && r.stop && !opts.json) out(stopText(r.stop) + (r.trace && r.trace.length ? `\nthe last ${r.trace.length} instruction(s):\n${traceText(r.trace)}` : ''));
-      if (r && r.note && !opts.json) err(`cloadm: ${r.note}`);
+      if (r && r.note && r.step !== 'screen-gfx' && !opts.json) err(`cloadm: ${r.note}`);   // (screen-gfx's note is in its header)
+      if (r && r.read === false && !opts.json) err(`cloadm: ${step.where}: ${unreadKeys(r.seen)}`);
       if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since}): the program may be stuck, or waiting for input`);
     }
     runner.start();   // a command line of setup steps only still builds the machine (and checks the ROMs)
@@ -1516,7 +1575,8 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     runner.endRecord();
     runner.endSerialTrace();
     runner.endDiskTrace();
-    runner.endProfile();
+    const prof = runner.endProfile();
+    if (prof && prof.note && !opts.json) err(`cloadm: profile ${prof.file}: ${prof.note}`);
     return finish(0);
   } catch (e) {
     try { runner.endWav(); } catch (e2) { /* the run already failed: its own error is the one reported */ }

@@ -258,10 +258,11 @@ const J = JSON.stringify;
   // (the local server's run_frames and step also speak of its debugging tools, which the panel leaves out)
   const panelSide = (t) => (t.name === 'load' ? { ...t, description: t.description.replace(/ For playing or watching a machine with the person, prefer the CLOADM side-panel connector.*$/, '') }
     : t.name === 'run_frames' ? { ...t, description: t.description.replace(/, or "stopped" \(a watchpoint or stop condition you set[^)]*\)/, '') }
-      : t.name === 'step' ? { ...t, description: t.description.replace(/ A watchpoint or stop condition you set ends the steps early.*$/, '') } : t);
+      : t.name === 'step' ? { ...t, description: t.description.replace(/ A watchpoint or stop condition you set ends the steps early.*$/, '') }
+        : t.name === 'screenshot' ? { ...t, description: t.description.replace(/; screen_pixels gives the picture as text[^.]*/, '') } : t);
   check('panel tools: the local server\'s names, schemas and annotations; the file tools, close_machine and the debugging tools left out',
     offered.every((t) => t.name === 'boot' || J(t) === J(panel.compactTool(panelSide(local[t.name]))))
-    && ['run_frames', 'step'].every((nm) => local[nm].description !== panelSide(local[nm]).description) && panel.DEBUG_LEFT_OUT.every((k) => panel.LEFT_OUT.includes(k) && !offered.some((t) => t.name === k)) && J(offered.map((t) => t.name)) === J(Object.keys(local).filter((k) => !panel.LEFT_OUT.includes(k)))
+    && ['run_frames', 'step', 'screenshot'].every((nm) => local[nm].description !== panelSide(local[nm]).description) && panel.DEBUG_LEFT_OUT.every((k) => panel.LEFT_OUT.includes(k) && !offered.some((t) => t.name === k)) && J(offered.map((t) => t.name)) === J(Object.keys(local).filter((k) => !panel.LEFT_OUT.includes(k)))
     && !/side-panel connector/.test(offered.find((t) => t.name === 'load').description) && /side-panel connector/.test(local.load.description)
     && panel.LEFT_OUT.every((k) => local[k]) && J(offered.find((t) => t.name === 'boot').inputSchema) === J(panel.compactTool(local.boot).inputSchema), offered.map((t) => t.name).join(','));
   const want = ['boot', 'switch_machine', 'type_text', 'press_keys', 'screen_text', 'screenshot', 'peek', 'find_bytes', 'disassemble', 'registers', 'step', 'run', 'run_frames', 'load', 'reset', 'power_cycle'];

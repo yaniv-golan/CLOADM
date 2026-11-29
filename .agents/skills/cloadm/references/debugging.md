@@ -18,9 +18,10 @@ A watchpoint on data: `until: {address: "0x0400", value: 72}` stops as soon as t
 and disassemble at the PC to see what is next. After stepping, the video frame is unfinished: a screenshot then is
 the last whole frame (`mid_frame: true`); run 2 frames to see a whole frame drawn after it.
 
-In the side panel the person can stop the machine in the page's Debugger. Then `step` still steps (as the Debugger's
-Step does) and leaves the machine stopped where it ended, but `run_frames`, `type_text`, `press_keys`, `press_break`
-and `run` fail with `machine-stopped` until the person presses Resume: read the registers and memory meanwhile.
+The side panel has no Debugger. If a tool fails with `machine-stopped` the machine is stopped anyway (the detail says
+where): `step` still steps and leaves it stopped where it ended, but `run_frames`, `type_text`, `press_keys`,
+`press_break` and `run` fail until something releases the stop (`load`, `reset`, `power_cycle`, `boot`). Read the
+registers and memory meanwhile, and ask the person before releasing it.
 
 ## Finding where it goes wrong (on this computer)
 
@@ -55,6 +56,22 @@ deepest level S normally reaches* (S during the program's deepest call, a few by
 fires on every frame's ordinary pushes), and `run_frames`. The stop's `instruction` and the `trace` show the push.
 Then `disassemble` on from the push to find the branch that skips its pull: it comes after the stop, so it is not in
 the trace.
+
+## See a graphics screen
+
+`screen_text` reads only text; a PMODE, CG or GIME graphics screen has none. On this computer `screen_pixels` gives
+the picture as text, from the same frame `screenshot` sends: a header naming the mode (`RG6 256x192 2-colour (PMODE
+4)`) and a legend (`. #0A0A0A black (49084), G #30D200 green (68)`: the most common colour is `.`), then a ruler of x
+every 8 columns and each row with its y. Use it instead of decoding video memory yourself. The whole screen comes in
+2x2 (or larger) blocks when it is wider than 160 pixels; each block shows its rarest colour, so a one-pixel line
+survives, but exact positions need a `region` (`{x, y, width, height}` in the mode's pixels), which is shown a pixel
+a character. Look at the whole screen first, then a region around what matters: a hole in a line (one pixel of the
+common colour missing) does not show in blocks, so check lines with a region. `.` is the most common colour of each
+view, so it can be a different colour in a region than in the whole screen: read the legend each time. Positions are
+the mode's pixels, not bytes: in PMODE 4 a byte is 8 pixels across, in PMODE 3 4. A `note` saying composite colours
+(NTSC artifact colours on a CoCo, PAL blending on a Dragon, the CoCo 3's composite monitor) means the colours are what
+a TV shows, not the pixels' values: a set pixel can colour its neighbours; `peek` video memory for the bits. The
+command line has the same as `--screen-gfx [X,Y,W,H]`.
 
 ## Read code
 

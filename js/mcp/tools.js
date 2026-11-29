@@ -42,6 +42,7 @@ import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js'
 import { isZip, readZip } from '../media/zip.js';
 import { crc32, hex as hexAddr } from '../util.js';
 import { memoryDiff, frameHash } from '../debugger.js';
+import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -225,7 +226,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   if (own) maxMachines = 1;
   // what run_frames and step say of the debugging tools (set_watchpoints, set_stop_conditions), on a route that offers
   // them: the side panel does not (connector/view/tools.js DEBUG_LEFT_OUT), and its listing has no bytes to spare
-  const DEBUG_NOTE = route === 'panel' ? { run: '', step: '' } : {
+  // (and screenshot of screen_pixels, which the panel does not offer either)
+  const DEBUG_NOTE = route === 'panel' ? { run: '', step: '', pixels: '' } : {
+    pixels: '; screen_pixels gives the picture as text, pixel by pixel, with exact positions',
     run: ', or "stopped" (a watchpoint or stop condition you set stopped it: stop says why and where, trace the instructions before it; the next run_frames continues from there)',
     step: ' A watchpoint or stop condition you set ends the steps early, where run_frames would stop (stop and trace say which).',
   };
@@ -503,6 +506,23 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   for (const spec of readOnlyTools()) pageTool(spec, { readOnly: true, untrustedOut: spec.name !== 'machine_info' });
   for (const spec of actingTools()) pageTool(spec, { readOnly: false, destructive: true });
 
+  // ---- 16-bit values, through the page's poke ----
+  add('poke_words', {
+    title: 'Write 16-bit values to memory',
+    description: 'Write 16-bit values (0-65535) through the machine\'s map, high byte first: big-endian, as the 6809 and 6803 store a word, so words [4660] (0x1234) at 0x3100 writes 0x12 at 0x3100 and 0x34 at 0x3101. The bytes go through poke, with its checks and its result {address, length, written, skipped, not_taken}, plus words and bytes.',
+    inputSchema: withMachine(objectSchema({
+      address: ADDR('the address of the first word\'s high byte'),
+      words: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 65535 }, minItems: 1, maxItems: 128, description: 'the values, 0-65535, each written high byte first' },
+    }, ['address', 'words'])),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    handler: async (args, { signal }) => {
+      const m = get(args), address = addressOf(args.address, 'address');
+      if (!Array.isArray(args.words) || !args.words.length || args.words.length > 128) throw fail('bad-argument', 'words is a list of 1 to 128 values, 0-65535');
+      const words = args.words.map((w, i) => intIn(w, 0, 0xFFFF, `words[${i}]`)), bytes = words.flatMap((w) => [w >> 8, w & 0xFF]);
+      return Object.assign(await T.poke.handler({ machine_id: m.id, address, bytes }, { signal }), { words, bytes });
+    },
+  });
+
   // ---- memory search ----
   add('find_bytes', {
     title: 'Find bytes in memory',
@@ -541,7 +561,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // the CLI's --hold. Unlike type_text nothing checks that the program read them; a game reads them when it likes.
   add('press_keys', {
     title: 'Hold keys or the joystick',
-    description: `Hold keys down (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, then let go and centre the stick: for games and anything that reads the keyboard or joystick directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). Nothing checks that the program read them (type_text does, for typing text). Only a program that scans the keyboard matrix or reads the joystick itself sees them: BASIC and games do, but on the built-in firmware LIZA and the welcome screen take keys through the firmware, so type into them with type_text. Refused with machine-stopped while the Debugger has the machine stopped (nothing is held). Returns {keys, joystick, frames_run, machine}.`,
+    description: `Hold keys down (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, then let go and centre the stick: for games and anything that reads the keyboard or joystick directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). seen: the keyboard scans that saw each key; read: every key seen (a 0 means the program never looked at it: the press did not land). BASIC and games scan the matrix; on the built-in firmware LIZA and the welcome screen take keys through the firmware: use type_text. Refused with machine-stopped while the Debugger has the machine stopped. Returns {keys, seen, read, joystick, frames_run, machine}.`,
     inputSchema: withMachine(objectSchema({
       keys: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: 8, description: 'key names held together, e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case' },
       joystick: {
@@ -574,6 +594,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       // port 0 is the right joystick, 1 the left (Machine.joy / Machine.fire)
       const port = j && j.port === 'left' ? 1 : 0;
       const before = { joy: mm.joy[port].slice(), fire: mm.fire[port] };
+      // the keyboard scans that see each key while it is held (Machine.scanKeys counts the reads per column)
+      const scans = () => keys.map((k) => mm.colScans[mm.keyPos[k][1]]), was = scans();
       for (const k of keys) mm.setKey(k, true);
       if (j) {
         if (j.x != null) mm.joy[port][0] = j.x;
@@ -585,7 +607,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         for (const k of keys) mm.setKey(k, false);
         if (j) { mm.joy[port][0] = before.joy[0]; mm.joy[port][1] = before.joy[1]; mm.fire[port] = before.fire; }
       }
-      return { keys, ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));
+      return { keys, ...(keys.length ? { seen, read: keys.every((k) => seen[k] > 0) } : {}), ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
     },
   });
 
@@ -816,7 +839,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   });
   add('screenshot', {
     title: 'Take a screenshot',
-    description: 'The picture on the machine\'s screen as a PNG image (the frame\'s own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact. unchanged: the same picture as the last screenshot, frames later (a stuck program?).',
+    description: `The picture on the machine's screen as a PNG image (the frame's own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact${DEBUG_NOTE.pixels}. unchanged: the same picture as the last screenshot, frames later (a stuck program?).`,
     inputSchema: withMachine(objectSchema({ scale: { type: 'integer', minimum: 1, maximum: SCREENSHOT_SCALE_MAX, description: `each pixel repeated this many times across and down, 1 to ${SCREENSHOT_SCALE_MAX} (default 1: 320x240 on most models)` } })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true, image: true,
     handler: (args) => {
@@ -830,6 +853,30 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const same = last && last.machine === mm && last.hash === hash && mm.frameCount > last.frame
         ? { unchanged: { frames: mm.frameCount - last.frame, since_frame: last.frame, note: 'the same picture as the last screenshot: the program may be stuck, or waiting for input' } } : {};
       return { width: frame.width * scale, height: frame.height * scale, mid_frame: mid, ...(mid ? { note: 'the machine stopped inside a frame: this is the last complete one; run_frames 2 to see a frame drawn entirely after this point' } : {}), ...same, image: host.png(frame, scale) };
+    },
+  });
+  // the picture as text (js/screen-pixels.js), from the frame screenshot sends: for an agent that cannot look at the
+  // PNG, or needs exact pixel positions; the CLI's --screen-gfx
+  add('screen_pixels', {
+    title: 'Read the screen\'s pixels',
+    description: `The picture on the screen as text, read from the same frame screenshot sends (mid_frame as there): for a graphics screen, which screen_text cannot read, or when you need exact pixel positions and colours. text holds a header (the mode, e.g. "RG6 256x192 2-colour (PMODE 4)", the picture's size in its own pixels, and a one-character legend of each colour as #RRGGBB with a name and its pixel count; the most common colour is "."), a ruler of x every 8 columns, and every row with its y; colours, rows and the sizes come as fields too. One character a pixel of the screen's mode; a picture wider than ${PIXELS_COLS_MAX} is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. region {x, y, width, height} (in the picture's pixels) shows that part a pixel a character; scale sets the block (${PIXELS_SCALES.join(', ')}).`,
+    inputSchema: withMachine(objectSchema({
+      region: {
+        type: 'object', additionalProperties: false, required: ['x', 'y', 'width', 'height'], description: 'the part to show, in the picture\'s own pixels (default: all of it)',
+        properties: { x: { type: 'integer', minimum: 0 }, y: { type: 'integer', minimum: 0 }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 } },
+      },
+      scale: { type: 'integer', enum: [...PIXELS_SCALES], description: 'pixels a character across and down (default: 1 for a region, else the least that fits)' },
+    })),
+    annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
+    handler: (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const r = args.region;
+      if (r != null && (typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !['x', 'y', 'width', 'height'].includes(k)))) throw fail('bad-argument', 'region is { x, y, width, height }');
+      const mid = midFrame(m), frame = mid ? m.whole.frame : m.session.shownMachine.render();
+      let out;
+      try { out = screenPixels(m.session.shownMachine, frame, { region: r, scale: args.scale }); } catch (e) { if (e instanceof PixelsError) throw fail('bad-argument', e.message); throw e; }
+      return Object.assign({ mid_frame: mid }, out);
     },
   });
   add('reset', {
