@@ -483,8 +483,8 @@
     "halted": true
   },
   "trace dragon64 cload.asm": {
-    "hash": "90472226",
-    "instructions": 1700747,
+    "hash": "4e28a4ca",
+    "instructions": 1700749,
     "halted": true
   },
   "trace coco csave.asm": {
@@ -493,8 +493,8 @@
     "halted": true
   },
   "trace coco cload.asm": {
-    "hash": "bb1159bd",
-    "instructions": 1704292,
+    "hash": "0d5fe82a",
+    "instructions": 1704294,
     "halted": true
   },
   "trace coco3 csave.asm": {
@@ -503,8 +503,8 @@
     "halted": true
   },
   "trace coco3 cload.asm": {
-    "hash": "363061ee",
-    "instructions": 1704782,
+    "hash": "e2241f63",
+    "instructions": 1703558,
     "halted": true
   },
   "trace mc10 csave6803.asm": {
@@ -735,13 +735,13 @@
     "halted": true
   },
   "trace dragon64 cloadm.asm": {
-    "hash": "4876b936",
-    "instructions": 3205592,
+    "hash": "893cbd35",
+    "instructions": 3205594,
     "halted": true
   },
   "trace coco cloadm.asm": {
-    "hash": "3ffb3e52",
-    "instructions": 3203397,
+    "hash": "aa10c71d",
+    "instructions": 3203399,
     "halted": true
   },
   "trace d64plus plustext.asm": {
@@ -988,8 +988,8 @@
     "halted": true
   },
   "trace dragon64 gapread.asm": {
-    "hash": "be2d4d32",
-    "instructions": 2403356,
+    "hash": "c8aae7cf",
+    "instructions": 2403358,
     "halted": true
   },
   "trace coco gapwrite.asm": {
@@ -998,8 +998,8 @@
     "halted": true
   },
   "trace coco gapread.asm": {
-    "hash": "c4084220",
-    "instructions": 2401203,
+    "hash": "31511674",
+    "instructions": 2401205,
     "halted": true
   },
   "trace coco3 gapwrite.asm": {
@@ -1008,8 +1008,8 @@
     "halted": true
   },
   "trace coco3 gapread.asm": {
-    "hash": "d18a7031",
-    "instructions": 2401720,
+    "hash": "3f379088",
+    "instructions": 2404848,
     "halted": true
   },
   "trace coco3 fieldsync.asm": {

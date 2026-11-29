@@ -425,6 +425,128 @@ async function linkMoments() {
       `latch ${latch}, restored ${r.pia1.b.c2()}, CRB byte ${byte.toString(16)}`);
   }
 
+  // Three rules from MAME 0.264 6821pia.cpp that a mutant can break with every other check still green. Each is
+  // written out from the source, and each was proved to fail under the mutant 592 named:
+  //   reset()        :135-172  `m_out_ca2 = 0` (:144) and `m_out_cb2 = 0` (:151) -- BOTH latches cleared
+  //   port_a_r()     :391-418  a port A data read in strobe mode (bit 4 clear) with the CA2-restore bit (bit 3)
+  //                            clear brings the latch to 0 (`if (m_out_ca2) set_out_ca2(false);`) and leaves it there
+  //   port_b_r()     :439-462  a port B data read that clears an active CB1 flag, in strobe mode with the CB1-restore
+  //                            bit clear, sets the latch to 1 (`if (m_irq_b1 && ...) set_out_cb2(true);`)
+  {
+    const { MC6821 } = Emu;
+    // (1) reset clears BOTH latches. A mutant that clears only the B side (or only the A side) leaves one at 1.
+    const p = new MC6821();
+    p.write(1, 0x3C);                     // CA2 output, latch 1
+    p.write(3, 0x3C);                     // CB2 output, latch 1
+    const before = [p.a.c2(), p.b.c2()];
+    p.reset();
+    check('the PIA reset clears BOTH C2 latches (MAME device_reset :144 and :151)',
+      before[0] === true && before[1] === true && p.a.c2() === false && p.b.c2() === false,
+      `before ${before}, after [${p.a.c2()}, ${p.b.c2()}]`);
+    // (2) a port A read in CRA strobe mode, bit 3 clear, takes the latch to 0. A mutant that drops the port A
+    // read branch (leaving only port B's) leaves the latch at the 1 the control write loaded.
+    const q = new MC6821();
+    q.write(1, 0x24);                     // bit 5 output, bit 4 clear (strobe), bit 3 clear, data register
+    q.a.outC2 = true;                     // the latch is 1 before the read
+    q.read(0);                            // a port A data read
+    check('a port A read in CRA strobe mode with bit 3 clear gives 0 (MAME port_a_r :402-407)',
+      q.a.c2() === false, `latch ${q.a.c2()}`);
+    // ... and with bit 3 SET the strobe re-sets it to 1 at once (strobe_e_reset, :409-411)
+    const q2 = new MC6821();
+    q2.write(1, 0x2C);                    // bit 5 output, bit 4 clear, bit 3 SET, data register
+    q2.a.outC2 = true;
+    q2.read(0);
+    check('a port A read with bit 3 set resets CA2 at once (MAME port_a_r :409-411)',
+      q2.a.c2() === true, `latch ${q2.a.c2()}`);
+    // (3) a port B read clearing an active CB1 flag, in CRB strobe mode with CB1-restore (bit 3) clear, gives 1.
+    // A mutant that drops the port B restore branch leaves the latch at 0.
+    const r2 = new MC6821();
+    r2.write(3, 0x04);                    // data register selected, bit 5 clear, bit 4 clear (strobe), bit 3 clear
+    r2.b.outC2 = false;                   // the latch is 0, as a port B data write in strobe mode leaves it
+    r2.b.irq1 = true;                     // a CB1 edge raised the flag -- what the read will clear
+    r2.read(2);                           // a port B data read
+    check('a port B read clearing an active CB1 flag, strobe mode, bit 3 clear, gives 1 (MAME port_b_r :450-451)',
+      r2.b.c2() === true, `latch ${r2.b.c2()}`);
+    // ... and with no CB1 flag pending nothing moves (the condition at :450 has m_irq_b1)
+    const r3 = new MC6821();
+    r3.write(3, 0x04); r3.b.outC2 = false; r3.b.irq1 = false;
+    r3.read(2);
+    check('a port B read with no CB1 flag pending leaves CB2 where it was (MAME port_b_r :450)',
+      r3.b.c2() === false, `latch ${r3.b.c2()}`);
+  }
+
+  // A read that moves a C2 latch must tell the machine (MAME port_a_r/port_b_r move it through set_out_ca2 /
+  // set_out_cb2, each calling its handler, which coco.cpp routes to update_sound / the motor). A PIA whose onChange
+  // is not called leaves the sound, mux, SNDEN and the motor stale until the next write.
+  {
+    const { MC6821 } = Emu;
+    const p = new MC6821();
+    let calls = 0; p.onChange = () => calls++;
+    p.write(3, 0x38);                 // CB2 output, set/reset, bit 3: latch 1 (this write calls onChange)
+    p.write(3, 0x04);                 // data register, strobe, bit 3 clear (a write: onChange)
+    calls = 0;
+    p.b.irq1 = true; p.b.outC2 = false;
+    p.read(2);                        // a port B read that moves the latch from 0 to 1
+    check('a PIA read that moves a C2 latch calls onChange', calls === 1 && p.b.c2() === true, `calls ${calls}, latch ${p.b.c2()}`);
+    calls = 0;
+    p.read(2);                        // no flag pending now, so nothing moves -- and no call
+    check('a PIA read that moves no latch does not call onChange', calls === 0, `calls ${calls}`);
+  }
+
+  // MAME 0.264 6821pia.cpp ca1_w :900-923: a CA1 EDGE, with CA2 an output in strobe mode (bit 5 set, bit 4 clear),
+  // the CA1-restore bit (bit 3) clear and the latch at 0, sets the latch to 1 (:916-917). cb1_w :1025-1049 has no
+  // such branch, so the B side must not. PIA0 CA1 is HSYNC, so without this SEL1 stays low where MAME restores it
+  // every line. The full table of what may and may not restore:
+  {
+    const { MC6821 } = Emu;
+    const edge = (cr, latchBefore) => { const p = new MC6821(); p.write(1, cr); p.a.outC2 = latchBefore; p.setC1('a', true); p.setC1('a', false); return p.a.c2(); };
+    const t = [
+      [0x24, false, true,  'strobe output, bit 3 clear, latch 0: the edge sets it'],
+      [0x24, true,  true,  '... latch already 1: it stays 1'],
+      [0x2C, false, false, 'bit 3 SET (restore off): no edge restore'],
+      [0x34, false, false, 'set/reset mode (bit 4): no edge restore'],
+      [0x04, false, false, 'an input (bit 5 clear): no edge restore'],
+    ];
+    const bad = t.filter(([cr, l, w]) => edge(cr, l) !== w).map(([cr, l, w, why]) => `$${cr.toString(16)}/${l}: got ${edge(cr, l)}, want ${w} (${why})`);
+    check('a CA1 edge restores CA2 only as MAME ca1_w :916-917 says (strobe out, bit 3 clear, latch 0)',
+      bad.length === 0, bad.join('; ') || `${t.length}/${t.length}`);
+    // the B side has no such branch (cb1_w :1040-1043 says so), so a CB1 edge must leave the latch at 0
+    const q = new MC6821(); q.write(3, 0x24); q.b.outC2 = false;
+    q.setC1('b', true); q.setC1('b', false);
+    check('a CB1 edge does NOT restore CB2 (MAME cb1_w :1040-1043 has no such branch)',
+      q.b.c2() === false, `latch ${q.b.c2()}`);
+    // and the restore tells the machine, as the sound mux reads SEL1
+    let calls = 0;
+    const r = new MC6821(); r.onChange = () => calls++;
+    r.write(1, 0x24); r.a.outC2 = false; calls = 0;
+    r.setC1('a', true); r.setC1('a', false);
+    check('the CA1 edge restore calls onChange (SEL1 moved)', calls >= 1 && r.a.c2() === true, `calls ${calls}, latch ${r.a.c2()}`);
+  }
+
+  // The cassette motor follows CA2's PIN, not its latch: MAME coco.cpp pia1_ca2_w is called from set_out_ca2 (a latch
+  // change) AND from device_reset :167 with 1, and the pin is high while CA2 is an input (ca2_output_z
+  // `m_out_ca2 | c2_input`). So after reset, and after a control write that makes CA2 an input, the motor is ON -- the
+  // latch stays 0. (The sound mux and SNDEN keep reading the LATCH: coco.h:198-200.)
+  {
+    const { MC6821 } = Emu;
+    const p = new MC6821();
+    p.reset();
+    check('PIA1 CA2 pin after reset is 1 (an input is pulled up), where the latch is 0',
+      p.a.c2() === false && p.a.pin() === true, `latch ${p.a.c2()}, pin ${p.a.pin()}`);
+    p.write(1, 0x34);                 // output, set/reset, bit 3 clear -> latch 0, pin 0
+    const out = p.a.pin();
+    p.write(1, 0x00);                 // an input -> pin 1, latch stays 0
+    check('CA2\'s pin follows MAME\'s ca2_output_z: latch while an output, 1 while an input',
+      out === false && p.a.c2() === false && p.a.pin() === true, `out ${out}, then latch ${p.a.c2()} pin ${p.a.pin()}`);
+    // through the machine: the deck's motor is on at reset and off once the stub drives CRA $34
+    const { setup } = require('../tools/mame-diff/sam/snden-hold.js');
+    const m = setup('dragon64').m;
+    const atReset = m.deck.motor;
+    m.pia1.write(1, 0x34);
+    check('the cassette motor follows the CA2 pin: ON after reset, OFF once an output drives it low',
+      atReset === true && m.deck.motor === false, `reset ${atReset}, after CRA $34 ${m.deck.motor}`);
+  }
+
   // The 6-bit DAC's level while sound is disabled (dacLevel, js/machines/cocopia.js updateSound): it is state
   // (Machine.STATE, snapshot version 6), so a snapshot taken while sound is OFF - after a write that landed there -
   // must carry the held level and the machine restored from it must go on identically. snden-hold.asm's 4th window

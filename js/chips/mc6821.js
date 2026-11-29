@@ -11,6 +11,10 @@ import { state } from '../util.js';
 //   port_a_r    :395-419  a port A read in strobe mode drives CA2 low, then back high if bit 3
 //   port_b_r    :425-460  a port B read that clears an active CB1 flag, in strobe mode with the CB1 restore bit,
 //                         drives CB2 high
+//   ca1_w       :900-923  a CA1 edge, with CA2 an output in strobe mode, the CA1-restore bit clear and the latch at
+//                         0, sets the latch to 1 (`if (c2_output(m_ctl_a) && c2_strobe_mode(m_ctl_a) &&
+//                         strobe_c1_reset(m_ctl_a) && !m_out_ca2) set_out_ca2(true);`, :916-917). cb1_w :1025-1049 has
+//                         NO such branch -- it says so (:1040-1043) and CB2's restore happens in port_b_r instead
 //   cb2_output() :1084-1089 / ca2_output() :954-963 return the LATCH; cb2_output_z() :1096-1099 and
 //                         ca2_output_z() :965-977 return what the PIN would be (the latch, or high while an input)
 //   device_reset :135-172 `m_out_ca2 = 0` (:144), `m_out_cb2 = 0` (:151), then `m_ca2_handler(1)` (:167) and NOT the
@@ -32,10 +36,15 @@ class Port {
   value() { return (this.or & this.ddr) | (this.input() & ~this.ddr & 0xFF); }
   // value seen by the peripheral on output pins (inputs float high)
   outValue() { return (this.or & this.ddr) | (~this.ddr & 0xFF); }
-  // C2's latch, as MAME's cb2_output()/ca2_output() return it. (MAME's *_output_z() is the other reading -- the pin,
-  // high while an input -- and the CoCo machines do not use it: the sound mux, the cassette motor and SNDEN all read
-  // the latch.)
+  // C2's latch, as MAME's cb2_output()/ca2_output() return it, and the PIN, as *_output_z() do.
   c2() { return this.outC2; }
+  // The level on C2's PIN: the latch while it is an output, pulled up (1) while it is an input (MAME's ca2_output_z:
+  // `m_out_ca2 | c2_input(m_ctl_a)`; cb2_output_z is `!c2_output`, the same test). The CoCo machines read the LATCH
+  // for the sound mux and SNDEN (coco.h:198-200), but the cassette motor follows the PIN: coco.cpp pia1_ca2_w is
+  // called from set_out_ca2 (a latch change) AND, on device_reset (:167), with 1, and the motor's handler only sees
+  // the pin's level. A CA2 with CRA5 clear is an input and reads high, so the motor is ON after reset and after a
+  // control write takes CA2 from output to input -- where the latch stays wherever it last was.
+  pin() { return this.outC2 || !(this.cr & 0x20); }
   irq() { return (this.irq1 && (this.cr & 0x01) !== 0) || (this.irq2 && (this.cr & 0x28) === 0x08); }
 }
 
@@ -68,25 +77,20 @@ class MC6821 {
     // port A's pins are all inputs now, pulled high, which its output callback sees (MAME 6821pia.cpp
     // device_reset: out_a(0xff))
     if (this.a.onOutput) this.a.onOutput(this.a.outValue());
-    // MAME 0.264 6821pia.cpp device_reset gives the two C2 lines DIFFERENT reset treatment, and this reset keeps
-    // the difference that matters:
+    // MAME 0.264 6821pia.cpp device_reset gives the two C2 lines DIFFERENT reset treatment:
     //   :144  m_out_ca2 = 0;            -- CA2's latch cleared
     //   :151  m_out_cb2 = 0;            -- CB2's latch cleared
     //   :167  if (!m_ca2_handler.isunset()) m_ca2_handler(1);  -- CA2's handler told 1
-    // (and no m_cb2_handler call anywhere in the function). So after reset MAME's CA2 PIN reads as pulled up (an
-    // input) and CB2's reads 0. Both latches are cleared above, which is MAME's :144 and :151.
+    // (and no m_cb2_handler call anywhere in the function). Both latches are cleared above, which is :144 and :151.
     //
-    // The handler call at :167 needs no model here. The CoCo wiring (js/machines/cocopia.js changed()) is the only
-    // consumer of the state, and it DERIVES the sound from the latches on every change (p0.a.c2(), p0.b.c2(),
-    // p1.b.c2()); it does not act on the handler's argument, which is why MAME's own pia0_ca2_w / pia1_cb2_w
-    // ignore theirs and just call update_sound(). With both latches 0 that derivation is MAME's: the mux on mux 0
-    // (both selects low) and SNDEN low. And the pin-vs-latch distinction (:167 makes the PIN high while the latches
-    // are 0) has no consumer, because coco.h:198-200 reads ca2_output()/cb2_output() -- the LATCH -- and not
-    // ca2_output_z(). The first window of sam/cb2-crb.js confirms it: after reset and the firmware's prime, MAME
-    // and ours both sit at 0.2422.
-    //
-    // If a machine ever reads the PIN (a *_output_z() consumer) or acts on a C2 handler's argument, this is the
-    // place to add MAME's :167 asymmetry.
+    // :167 is MODELLED, through the pin every consumer that is not the sound mux reads: with the control bytes at 0
+    // both CA2s are inputs and their pins read high (ca2_output_z), so the CoCo board's motor -- whose handler
+    // coco.cpp pia1_ca2_w calls with the pin's level -- is ON after reset, and OFF once a control write makes CA2 an
+    // output driving it low. See Port.pin() and cocopia.js changed(). The remaining handler asymmetry does not need a
+    // model: pia0_ca2_w, pia0_cb2_w and pia1_cb2_w (the sound) ignore their argument and just call update_sound(),
+    // which cocopia.js derives from the LATCHES on every change (p0.a.c2(), p0.b.c2(), p1.b.c2()); and nothing reads
+    // cb2_output_z()'s pin. The first window of sam/cb2-crb.js confirms the sound side: after reset and the
+    // firmware's prime, MAME and ours both sit at 0.2422.
   }
   notifyIrq() { if (this.onIrq) this.onIrq(); }
   irqA() { return this.a.irq(); }
@@ -99,8 +103,13 @@ class MC6821 {
       const v = s.value();
       // a read in strobe mode can reset C2 high: port A always (then low again unless bit 3), port B only when it
       // clears an active CB1 flag and the CRB's CB1-restore bit is clear
+      const was = s.outC2;
       if ((reg & 2) && s.irq1 && !(s.cr & 0x10) && !(s.cr & 0x08)) s.outC2 = true;
       else if (!(reg & 2) && (s.cr & 0x20) && !(s.cr & 0x10)) s.outC2 = !!(s.cr & 0x08);
+      // MAME's port_a_r/port_b_r move the latch through set_out_ca2/set_out_cb2, and each calls its handler
+      // (coco.cpp pia0_ca2_w/pia0_cb2_w/pia1_cb2_w -> update_sound). So a read that moves the latch must tell the
+      // machine: without this the sound, mux, SNDEN and the motor stay stale until the next write.
+      if (s.outC2 !== was && this.onChange) this.onChange();
       if (s.irq1 || s.irq2) { s.irq1 = s.irq2 = false; this.notifyIrq(); }
       return v;
     }
@@ -135,7 +144,16 @@ class MC6821 {
     if (s.c1 === level) return;
     s.c1 = level;
     const rising = !!(s.cr & 0x02);
-    if (level === rising) { s.irq1 = true; this.notifyIrq(); }
+    if (level === rising) {
+      s.irq1 = true; this.notifyIrq();
+      // ca1_w :915-917: CA2 an output in strobe mode, the CA1-restore bit clear (CRA3, `strobe_c1_reset`) and the
+      // latch at 0 -> the edge sets it to 1. CB1 has no such branch (cb1_w :1040-1043), so this is the A side only.
+      // PIA0 CA1 is HSYNC, so this runs once a line and, without it, SEL1 stays low where MAME restores it.
+      if (side === 'a' && (s.cr & 0x20) && !(s.cr & 0x10) && !(s.cr & 0x08) && !s.outC2) {
+        s.outC2 = true;
+        if (this.onChange) this.onChange();
+      }
+    }
   }
 }
 

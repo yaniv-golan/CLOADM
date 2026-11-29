@@ -207,6 +207,19 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `js/machines/cocopia.js`; the comparison `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js
   <dragon64|coco|coco3> --cb2-crb` against MAME 0.264: all 35 windows on all three models)
 
+- **The PIA's CA1 edges restore its C2 latch, a read that moves the latch tells the machine, and the cassette motor
+  follows the pin.** Three of MAME 0.264's `6821pia.cpp` rules the latch work above left out. A CA1 edge, with CA2 an
+  output in strobe mode, the CRA3 restore bit clear and the latch at 0, sets the latch to 1 (`ca1_w` :915-917; CB1 has
+  no such branch) - PIA0's CA1 is HSYNC, so this runs once a line. A port A/B read that moves a C2 latch now calls the
+  machine's change hook, as MAME's `port_a_r`/`port_b_r` reach their handler (the sound, mux and motor were stale until
+  the next write otherwise). The cassette motor follows CA2's PIN, not its latch (`coco.cpp` `pia1_ca2_w`; a CA2 that
+  is an input reads high, so the motor is ON after reset and off once a control write drives CA2 low), and the
+  fast-tape accelerator runs only while that output is driven, so a reset-default motor no longer flat-runs the
+  emulator. The gate covers each: three source-rule tests and a `--cb2-crb` window for the CA1 restore that fails
+  without it (MAME agrees, 0.0000 on all three models), and a read-moves-`onChange` test. Machine snapshots taken with
+  the reset-default motor on move by the one `deck.motor` boolean, and those goldens are re-recorded. (The MC-10 has no
+  PIA1 or motor relay, so nothing changes there.)
+
 - **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
   file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
   level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are

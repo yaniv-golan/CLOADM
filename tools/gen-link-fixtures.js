@@ -38,6 +38,14 @@ async function main() {
   const v6File = path.join(__dirname, '../tests/fixtures/links/z1-v6-moment.json');
   if (!fs.existsSync(v6File)) throw new Error(`z1-v6-moment.json must exist in ${path.dirname(v6File)}: its bytes are the version 6 fixture's, and this build cannot write a version 6 file`);
   const V6_Z = JSON.parse(fs.readFileSync(v6File, 'utf8')).z;
+  // The version 7 moment's bytes are pinned the same way, for the same reason: once a later build's saveState moves to
+  // version 8, it can no longer write a version 7 file, so the fixture must not come from the CURRENT build's
+  // `file.moment` (which would then be version 8 and would stop being a version 7 file at all). It is read from
+  // tests/fixtures/links and carried through unchanged; link-freeze pins those bytes by hash. (As with v6, this is
+  // only ever read when the folder is new -- an existing fixture is never regenerated.)
+  const v7File = path.join(__dirname, '../tests/fixtures/links/z1-v7-moment.json');
+  if (!fs.existsSync(v7File)) throw new Error(`z1-v7-moment.json must exist in ${path.dirname(v7File)}: its bytes are the version 7 fixture's, and a later build cannot write a version 7 file`);
+  const V7_Z = JSON.parse(fs.readFileSync(v7File, 'utf8')).z;
   const s = new Emu.Session({ store: Emu.memoryStore() });
   s.switchMachine('dragon64', undefined, { menu: false });
   s.inject(FILL, 0x7000);
@@ -99,8 +107,10 @@ async function main() {
     // would stop being a version 6 file at all.
     'z1-v6-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 6', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: 6 }, machine: 'dragon64', z: V6_Z },
     // 0.4.3: a moment in snapshot version 7, the first layout with each PIA's C2 output latch (`outC2`): a version 7
-    // file opens with its latches, and a version 1 to 6 file derives them from its control bytes (tests/state.test.js)
-    'z1-v7-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 7', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: 7 }, machine: 'dragon64', z: b64(long) },
+    // file opens with its latches, and a version 1 to 6 file derives them from its control bytes (tests/state.test.js).
+    // The version and the bytes are FIXED here, as v6's are, not taken from `file.moment` (the current build's, which
+    // moves to the next version after this one).
+    'z1-v7-moment.json': { what: 'a long link (#z=) holding a moment in snapshot version 7', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: 7 }, machine: 'dragon64', z: V7_Z },
     'sealed1-source.json': { what: 'a short link\'s sealed object holding a program\'s source', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.source, sourceFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedSource.sealed), key: sealedSource.key },
     'z2-program-v2.json': { what: 'a long link (#z=) holding a BASIC program with its source, as a type-in (program format 2)', format: { linkByte0: Emu.PROGRAM_LINK_VERSION, programFormat: 2 }, machine: 'dragon64', z: b64(programV2) },

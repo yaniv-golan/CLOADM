@@ -218,6 +218,27 @@ RUN     LBSR    PRIME
         LDA     #$FC
         STA     $FF20           ; DAC 63: mux 2 ignores it (mine would show 0.2422)
         LBSR    WAIT
+; w36..w37: MAME's ca1_w :915-917 -- a CA1 edge with CA2 an output in strobe mode, the CRA3 restore bit clear
+; and the latch at 0 sets the latch to 1. The latch must be at 0 FIRST: a CRA write with bit 5 set loads it to 1 in
+; strobe mode (control_a_w :758-759), so a control write alone cannot make the 0 this needs. A PORT A READ in strobe
+; mode drives CA2 to 0 (port_a_r :403-407) -- that is the only way to 0 here. PIA0 CA1 is HSYNC, so an edge arrives
+; every line on its own. Sequence: prime (mux 0, DAC 63 -> 0.2422); write P0 CRA $24 (CA2 out, strobe, CRA3 clear,
+; the write loads 1); LDA $FF00 reads port A, driving CA2 to 0 (SEL1 low -> mux 0 -> 0.2422); the next HSYNC edge
+; restores SEL1 to 1 (mux 1 -> the bias 0.0000). WITHOUT the restore SEL1 stays 0 -> the window shows 0.2422.
+        LBSR    PRIME           ; mux 0, SNDEN on, DAC 63
+        INC     PHASE
+        LDA     #$24
+        STA     $FF01           ; CA2 output, strobe, CRA3 clear (the write loads the latch 1)
+        LDA     #$34
+        STA     $FF03           ; SEL2 low -> mux 0
+        LDA     #$FC
+        STA     $FF20           ; DAC 63
+        LDA     $FF00           ; a port A READ in strobe mode drives CA2 to 0 -> SEL1 low -> mux 0
+        LBSR    WAIT
+        INC     PHASE
+        LDA     #$FC
+        STA     $FF20           ; DAC 63 again; a HSYNC edge has restored SEL1 -> mux 1 -> the bias, whatever the DAC
+        LBSR    WAIT
 HALT    BRA     HALT
 WAIT    LDY     #SEG*12000
 W1      LEAY    -1,Y

@@ -556,6 +556,24 @@ SNDEN and the two mux selects on all three machines.
 `tests/regress.test.js` hashes the emulation: nine `sound <machine> cart <pak>` hashes moved (the cartridges' audio
 gate reads the mux selects, and each run has two more level events), and no trace, video, FDC or DriveWire hash moved.
 
+Two more of the chip's C2 rules are compared the same way, each a discriminating window (it fails when the rule is
+removed). **A CA1 edge restores the latch** (`6821pia.cpp` `ca1_w` :915-917: with CA2 an output in strobe mode, the
+CRA3 restore bit clear and the latch at 0, the edge sets the latch to 1; `cb1_w` has no such branch). PIA0 CA1 is HSYNC,
+so an edge arrives every line on its own; the only way to the latch-at-0 this needs is a port A READ under CRA `$24`
+(CA2 output, strobe) -- a control write with bit 5 set loads 1. The window drives it to 0 (`LDA $FF00`), then a HSYNC
+edge restores SEL1: without the restore the window reads DAC 63's 0.2422, with it the cassette bias 0.0000, and MAME's
+`-wavwrite` gives 0.0000 on all three machines. **A read that moves a latch tells the machine** (MAME's `port_a_r` /
+`port_b_r` reach their handler via `set_out_ca2` / `set_out_cb2`, which `coco.cpp` routes to `update_sound` and the
+motor); a PIA read that moves a C2 latch now calls `onChange`, and one that moves nothing does not.
+
+**The cassette motor follows CA2's PIN, not its latch** (`coco.cpp` :472-477 `pia1_ca2_w` is called from
+`set_out_ca2`, and `device_reset` :167 tells the CA2 handler 1). While CA2 is an INPUT its pin reads high
+(`ca2_output_z`: `m_out_ca2 | c2_input`), so after reset -- both control bytes 0 -- the motor is ON, and it goes off
+once a control write makes CA2 an output driving it low (`CRA $34`). The deck's motor now reads `Port.pin()`. This
+is a state change, so the snapshots move with it: the recorded fixtures that hash a machine left with the reset-default
+motor (the session and halt-replay goldens) each differ by the one `deck.motor` boolean, regenerated here (the
+decompressed snapshots differ in no other field). The MC-10 has no PIA1 and no motor relay, so nothing there changes.
+
 **The sound mux on the cassette input** (`run.js <dragon64|dragon32|coco> --cass-sound`, `tools/mame-diff/sam/cass-sound.js`):
 our firmware (`sam/cass-sound.asm`, in place of BASIC) selects the mux's sources while a tape we build (a $55 leader)
 plays: a DAC square wave (the scale), the cassette selected with sound enabled and the motor on (BASIC's `AUDIO ON`

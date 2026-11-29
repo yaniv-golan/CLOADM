@@ -22,8 +22,10 @@ const PARTS = ['state', 'state-fdc', 'state-carts', 'state-tape'];
 // mid-speech checks, the five printout checks and the six share-link moment checks (state.test.js), the V9958's one,
 // the ten DAC-hold snapshot checks (state.test.js, snapshot version 6), the four tape layout 2 checks (state-tape.test.js)
 // and the CoCo 3 power-on line's one (state.test.js), the four C2-latch checks, the three C2 source-rule checks and
-// the v6-file derivation's two (state.test.js, snapshot version 7)
-const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4 + 1 + 4 + 3 + 2;
+// the v6-file derivation's two (state.test.js, snapshot version 7), and the review's thirteen: three surviving
+// mutants' five (reset clears both latches, a port A read's strobe, a port B read's CB1 restore), the read-moves-
+// onChange pair, the ca1_w restore's three (its table, the B side, onChange) and the motor pin's three (state.test.js)
+const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4 + 1 + 4 + 3 + 2 + 13;
 // (the mid-hold save and its continuation, the v4 and v5 consent fixtures, the v4 SNDEN-off default, and five deriveDacLevel
 // cases); a version 4 snapshot's gapped tape (layout 2), its read-on, its refusal as version 5 and the first leader byte
 // (state-tape); a CoCo 3 snapshot before the power-on line's HS fall (state)

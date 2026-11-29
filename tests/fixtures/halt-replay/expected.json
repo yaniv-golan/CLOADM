@@ -1,7 +1,7 @@
 {
  "empty": {
   "held": true,
-  "snapshot": "f17c70a18ed76b31",
+  "snapshot": "5bc7d011fcb82aac",
   "log": 6,
   "after": {
    "trace": "811c9dc5",
@@ -20,7 +20,7 @@
  },
  "queued": {
   "owed": 1,
-  "snapshot": "32ca4e45852fa770",
+  "snapshot": "e3dfc5e2de9164b9",
   "after": {
    "trace": "811c9dc5",
    "frames": "f81815b6",
@@ -63,61 +63,61 @@
     "frame": 7,
     "held": true,
     "tail": 0,
-    "snapshot": "f1bcec40ac9fef7c"
+    "snapshot": "b92c1352219c2479"
    },
    {
     "frame": 14,
     "held": true,
     "tail": 0,
-    "snapshot": "efe8c09d1c17eda5"
+    "snapshot": "00e7519c4519e81f"
    },
    {
     "frame": 21,
     "held": false,
     "tail": 0,
-    "snapshot": "e79657a37f3876eb"
+    "snapshot": "d4f3b935805f726e"
    },
    {
     "frame": 28,
     "held": false,
     "tail": 0,
-    "snapshot": "5392d72929b4f302"
+    "snapshot": "206b0d193fab9f2d"
    },
    {
     "frame": 35,
     "held": false,
     "tail": 0,
-    "snapshot": "801bedabec9208a6"
+    "snapshot": "ae22ba9943345a44"
    },
    {
     "frame": 42,
     "held": false,
     "tail": 0,
-    "snapshot": "c7279ac4228c7739"
+    "snapshot": "c57926ecb3870b8a"
    },
    {
     "frame": 49,
     "held": false,
     "tail": 0,
-    "snapshot": "1c6a20fbe3ad625f"
+    "snapshot": "b4627840abaefeae"
    },
    {
     "frame": 56,
     "held": true,
     "tail": 0,
-    "snapshot": "3abe947005d67360"
+    "snapshot": "86c17957d945d482"
    },
    {
     "frame": 63,
     "held": true,
     "tail": 0,
-    "snapshot": "c7fa4f346fd7987d"
+    "snapshot": "619ce9ef5c188c60"
    },
    {
     "frame": 70,
     "held": false,
     "tail": 0,
-    "snapshot": "38a23297af0708f2"
+    "snapshot": "2b9536c5fe33c0b1"
    }
   ],
   "trace": "fb1398b2",

@@ -48,6 +48,7 @@ const NAMES = [
   'prime ON DAC 63', 'both SELs low -> mux 0, DAC 63',
   'mux 1 (SEL1), DAC 0', 'P0 CRA $00 (input): SEL1 latch HOLDs -> mux 1, DAC 63 ignored',
   'prime ON DAC 63', 'SEL2 high (mux 2), DAC 0', 'P0 CRB $00 (input): SEL2 latch HOLDs -> mux 2',
+  'prime ON DAC 63', 'P0 CRA $24 (CA2 out, strobe, bit3 clear): a CA1 (HSYNC) edge restores SEL1 -> mux 1',
 ];
 // the running level each window should hold, from the source (see the header's rules)
 const PRED = [];
@@ -174,4 +175,9 @@ PRED.push(
   D63, D63,            // w29..w30 mux 0 at DAC 63
   BIAS, BIAS,          // w31..w32 mux 1: the DAC 63 is NOT taken -> SEL1's latch held high
   D63, BIAS, BIAS,     // w33..w35 prime, then mux 2, then CRB $00: SEL2's latch holds -> mux 2
+  D63, BIAS,           // w36..w37: w36 is the prime itself (mux 0, DAC 63 -> D63), before the CRA $24 write. w37 is
+                       //          after P0 CRA $24 (CA2 output, strobe, bit 3 clear: latch 0) AND a HSYNC edge on
+                       //          CA1: MAME's ca1_w :916-917 restores the latch to 1 -> SEL1 high -> mux 1 (the
+                       //          bias, DAC ignored). WITHOUT the restore SEL1 stays 0 -> w37 would read D63 (0.2422).
+                       //          MAME 0.264 and ours both give 0.0000 here (run.js dragon64 --cb2-crb, 0.264 container).
 );

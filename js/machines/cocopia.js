@@ -108,7 +108,7 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
   p1.a.input = () => ((noTapeHigh && !m.deck.tape) || m.deck.level() ? 0x01 : 0x00) | 0xFE;   // PA0: cassette in
   p1.b.input = pb1Input;
   const changed = () => {
-    m.deck.setMotor(p1.a.c2());
+    m.deck.setMotor(p1.a.pin());   // the motor follows CA2's PIN, not its latch (MAME coco.cpp pia1_ca2_w)
     m.deck.output((p1.a.outValue() >> 2) / 63);   // the DAC drives the cassette output too
     updateSound(m);
     if (hiresPort >= 0 && hiresKind !== 'rat') hiresUpdate();
