@@ -104,6 +104,7 @@ export const CLAUDE_PAUSED_SHORT = 'Paused: you pressed a key · Esc stops Claud
 import { RomLibrary, identifyRoms, isBootable, isRomPack, looksLikeRom, makeRomPack, restoreRomPack, socketStatus } from './roms.js';
 import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
+import { AddressError, readAddress } from './address.js';
 import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
 import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
@@ -3196,16 +3197,17 @@ export class Session {
     return landed;
   }
   // What `run` would start: null for the machine's own RUN, else the address. Throws what runAt throws, so a caller
-  // can validate before it takes a restore point. An address may be a number or text ("$3000", "0x3000", "3000").
+  // can validate before it takes a restore point. An address is read by js/address.js: a number, "$3000" or "0x3000",
+  // decimal digits, or a label of the program in use; hex with no prefix ("C000") is refused.
   checkRunTarget(target, m = this.shownMachine) {
     if (target == null || (typeof target === 'string' && target.trim().toUpperCase() === 'RUN')) {
       if (!m.hasRom) throw new ToolError(TOOL_CODES.NO_BASIC);
       return null;
     }
-    const addr = typeof target === 'string' ? /^(?:\$|0x)?([0-9A-F]+)$/i.exec(target.trim()) : null;
-    const value = typeof target === 'string' ? (addr ? parseInt(addr[1], 16) : NaN) : target;
-    if (!Number.isInteger(value) || value < 0 || value > 0xFFFF) throw new ToolError(TOOL_CODES.BAD_TARGET, typeof target === 'string' ? target : JSON.stringify(target));
-    return value;
+    try { return readAddress(target, { labels: this.labels }); } catch (e) {
+      if (e instanceof AddressError) throw new ToolError(TOOL_CODES.BAD_TARGET, e.message);
+      throw e;
+    }
   }
   // start what is in m's memory for Claude's run tool: an address jumps there (-> null); "RUN" (or nothing) is typed
   // at the keyboard the paced way, as type_text types (-> the job, which says whether the machine read the keys)

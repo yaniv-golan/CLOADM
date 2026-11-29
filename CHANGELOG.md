@@ -129,6 +129,15 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **One way to write an address, on the command line and the MCP server alike** (`js/address.js`): a number, `$hex`
+  or `0xhex`, decimal digits, or a label of the program assembled (`--asm`, `assemble_and_load`) or of a symbol map
+  (`--symbols`, `load_symbols`), in any letter case. Bare digits are now **decimal** everywhere: the MCP server and
+  the `run` tool read `"3000"` as hex before, and it is 3000 now, as on the command line. Hex digits with no prefix
+  (`"C000"`) are refused on both, naming `$C000` and `0xC000`, where `run` took them as hex. A label wins over every
+  other reading (`BEEF` is the label when one is loaded). Every address flag of the command line (`--peek`, `--poke`,
+  `--poke-word`, `--find`, `--disasm`, `--watch`, `--stop-on`, `--expect-mem`, `--wait-for mem:`) now takes a label,
+  read when its step runs; MCP's `poke_words`, `find_bytes`, `set_watchpoints`, `set_stop_conditions` and `until`
+  take one too (`peek`, `poke` and `disassemble` still take a number).
 - **`set_stop_conditions` `trace` is a number**: the instructions to keep recording (0 to 1024; 0 stops), where it
   was `true` or `false`.
 

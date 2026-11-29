@@ -4,12 +4,14 @@
  *   text:TEXT, text/i:TEXT   { text, ignore_case }  a plain substring of the screen's rows joined by "\n" (no patterns: a
  *                                                   regular expression tested every frame can backtrack for seconds)
  *   mem:ADDR=VALUE           { address, value }     a byte holds a value
- *   pc:ADDR, pc:LABEL        { pc }                 the PC reaches it; a label loaded now wins over bare hex
+ *   pc:ADDR, pc:LABEL        { pc }                 the PC reaches it
  *   tape:stopped, tape:end   { tape }               the motor is off, or the last byte has played
  *   screen:changed           { screen: "changed" }  the screen differs from when the wait began
- * Addresses are read by the surface's own reader, passed in. The text form is js/condition-text.js's.
+ * An address (mem's and pc's) is read by js/address.js when the wait starts (resolveCondition), so a label loaded
+ * since counts. The text form is js/condition-text.js's.
  */
 import { screenTextTool } from './claude/readtools.js';
+import { lookupSymbol, readAddress } from './address.js';
 
 export const UNTIL_TEXT_MAX = 100;   // characters of text a text condition takes
 export const TAPE_STATES = Object.freeze(['stopped', 'end']);
@@ -26,8 +28,8 @@ export const checkUntilText = (t, what) => {
   if (typeof t !== 'string' || !t || t.length > UNTIL_TEXT_MAX) fail(`${what}: 1 to ${UNTIL_TEXT_MAX} characters of text`);
   return t;
 };
-// the MCP server's object -> a condition (address(v, name): its address reader)
-export function conditionFromObject(u, { address }) {
+// the MCP server's object -> a condition
+export function conditionFromObject(u) {
   if (typeof u !== 'object' || u === null || Array.isArray(u)) fail('until must be an object');
   const extra = Object.keys(u).filter((k) => !UNTIL_KEYS.includes(k));
   if (extra.length) fail(`until has no ${extra.map((k) => `"${k}"`).join(', ')} (it takes ${UNTIL_KEYS.join(', ')})`);
@@ -37,35 +39,25 @@ export function conditionFromObject(u, { address }) {
   if (u.text != null) return { kind: 'text', text: checkUntilText(u.text, 'until.text'), ignoreCase: u.ignore_case === true };
   if (u.screen != null) { if (!SCREEN_STATES.includes(u.screen)) fail(`until.screen is "changed", not ${JSON.stringify(u.screen)}`); return { kind: 'screen', screen: u.screen }; }
   if (u.tape != null) { if (!TAPE_STATES.includes(u.tape)) fail(`until.tape is "stopped" or "end", not ${JSON.stringify(u.tape)}`); return { kind: 'tape', tape: u.tape }; }
-  if (u.pc != null) {
-    if (typeof u.pc !== 'number' && (typeof u.pc !== 'string' || !u.pc.trim())) fail(`until.pc: ${JSON.stringify(u.pc)} is not an address or a label`);
-    return { kind: 'pc', ref: typeof u.pc === 'number' ? address(u.pc, 'until.pc') : u.pc.trim() };
-  }
+  if (u.pc != null) return { kind: 'pc', ref: u.pc, name: 'until.pc' };
   if (u.address == null || u.value == null) fail('a memory condition needs address and value');
   if (!Number.isInteger(u.value) || u.value < 0 || u.value > 255) fail(`until.value: ${JSON.stringify(u.value)} is not a whole number from 0 to 255`);
-  return { kind: 'mem', address: address(u.address, 'until.address'), value: u.value };
+  return { kind: 'mem', ref: u.address, name: 'until.address', value: u.value };
 }
 
-// a pc condition with its address, when the wait starts (a label loaded now, in any case, else address()); others as they are
-export function resolvePc(c, labels, address) {
-  if (c.kind !== 'pc' || c.address !== undefined) return c;
-  if (typeof c.ref === 'number') return { kind: 'pc', address: c.ref };
-  const prefixed = /^(\$|0x)/i.test(c.ref), at = prefixed ? undefined : lookupSymbol(labels, c.ref);
-  if (at !== undefined) return { kind: 'pc', address: at, label: c.ref };
-  try { return { kind: 'pc', address: address(c.ref) }; } catch (e) {
-    if (prefixed || !/^[A-Za-z_.@][\w.@$]*$/.test(c.ref)) throw e;
-    throw Object.assign(new ConditionError(`no label ${c.ref} (${labels && labels.size ? `${labels.size} are loaded` : 'none are loaded'}: an assembly or a symbol map gives them)`), { addressError: e });
-  }
+// a condition with its address, when the wait starts (js/address.js: a label loaded now wins); others as they are.
+// An address that cannot be read is a ConditionError naming the condition's part, with the reader's own error
+export function resolveCondition(c, labels) {
+  if ((c.kind !== 'pc' && c.kind !== 'mem') || c.address !== undefined) return c;
+  let address;
+  try { address = readAddress(c.ref, { labels }); } catch (e) { throw Object.assign(new ConditionError(`${c.name}: ${e.message}`), { addressError: e }); }
+  const label = typeof c.ref === 'string' && !/^(\$|0x)/i.test(c.ref.trim()) && lookupSymbol(labels, c.ref.trim()) !== undefined ? c.ref.trim() : null;
+  const out = { kind: c.kind, address };
+  if (c.kind === 'mem') out.value = c.value;
+  if (label) out.label = label;
+  return out;
 }
 
-// a label in a symbol map (an assembly's, or one --symbols read): its exact name, else the one name that matches whatever
-// the case (the assembler upper-cases its labels); undefined when none does, or more than one
-export function lookupSymbol(symbols, name) {
-  if (!symbols) return undefined;
-  if (symbols.has(name)) return symbols.get(name);
-  const up = name.toUpperCase(), hits = [...symbols].filter(([k]) => k.toUpperCase() === up);
-  return hits.length === 1 ? hits[0][1] : undefined;
-}
 // what screen:changed compares: a text screen's characters (a VDG semigraphics block by its shape, not its colour, so
 // BASIC's blinking cursor is no change), or a graphics screen's pixels and palette
 function screenSignature(s, picture) {

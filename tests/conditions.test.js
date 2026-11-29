@@ -5,7 +5,9 @@
 //  - the two forms read into the same condition: text:/text/i:, mem:, pc: (an address or a label), tape:, screen:
 //    against { text, ignore_case }, { address, value }, { pc }, { tape }, { screen }; and back to the text form;
 //  - text is a plain substring, never a pattern; \n in the command line's text is a newline;
-//  - a pc: a loaded label wins over bare hex, a prefixed address is never a label, an unknown name says "no label";
+//  - a pc: or mem: address is read by js/address.js, as every address on both surfaces: a loaded label wins, $ and 0x
+//    are hex and never a label, bare digits are decimal, hex digits with no prefix are refused, an unknown name says
+//    "no label";
 //  - the same program waited on through the CLI and through MCP stops at the same frame and the same instruction:
 //    a byte in memory, a label, the screen changing under a held key (hold until), the tape stopped;
 //  - MCP `hold` (formerly press_keys) holds until a condition and says met or not-yet; the CLI gains tape: and screen:,
@@ -22,7 +24,9 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-conditions-'));
 const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }); let json = null; try { json = JSON.parse(r.stdout); } catch (e) { /* none */ } return { code: r.status, json, err: r.stderr }; };
 const FRAMECOUNT = path.join(ROOT, 'docs/examples/framecount.asm');
 const num = (t) => { const m = /^(?:\$|0x)([0-9a-f]+)$/i.exec(t) || /^(\d+)$/.exec(t); if (!m) throw new Error(`not a number: ${t}`); return parseInt(m[1], m[0] === m[1] ? 10 : 16); };
-const readers = { address: num, byte: num };
+const readers = { byte: num };
+// a condition as it runs (its address read, labels looked up), without the name its messages give
+const run = (c, labels = null) => { const r = Object.assign({}, Emu.resolveCondition(c, labels)); delete r.name; return r; };
 const attempt = (fn) => { try { fn(); return null; } catch (e) { return e; } };
 
 (async () => {
@@ -32,39 +36,45 @@ const attempt = (fn) => { try { fn(); return null; } catch (e) { return e; } };
     ['text/i:why do you', { text: 'why do you', ignore_case: true }, { kind: 'text', text: 'why do you', ignoreCase: true }],
     ['text:\\n>', { text: '\n>' }, { kind: 'text', text: '\n>', ignoreCase: false }],
     ['mem:0x3100=3', { address: 0x3100, value: 3 }, { kind: 'mem', address: 0x3100, value: 3 }],
-    ['pc:LOOP', { pc: 'LOOP' }, { kind: 'pc', ref: 'LOOP' }],
+    ['pc:LOOP', { pc: 'LOOP' }, { kind: 'pc', address: 0x3020, label: 'LOOP' }],
+    ['pc:12288', { pc: 12288 }, { kind: 'pc', address: 0x3000 }],
+    ['mem:$3100=3', { address: '12544', value: 3 }, { kind: 'mem', address: 0x3100, value: 3 }],
     ['tape:end', { tape: 'end' }, { kind: 'tape', tape: 'end' }],
     ['tape:stopped', { tape: 'stopped' }, { kind: 'tape', tape: 'stopped' }],
     ['screen:changed', { screen: 'changed' }, { kind: 'screen', screen: 'changed' }],
   ];
+  const LOOPS = new Map([['LOOP', 0x3020]]);
   for (const [text, obj, want] of pairs) {
-    const a = Emu.conditionFromText(text, readers), b = Emu.conditionFromObject(obj, { address: num });
+    const a = run(Emu.conditionFromText(text, readers), LOOPS), b = run(Emu.conditionFromObject(obj), LOOPS);
     check(`${text} and ${J(obj)} are the same condition`, J(a) === J(want) && J(b) === J(want), `${J(a)} ${J(b)}`);
   }
   check('the text form, back: what a step\'s result and a message name', ['text:OK', 'text/i:why do you', 'text:\\n>', 'tape:end', 'screen:changed', 'pc:LOOP']
-    .every((t) => Emu.conditionText(Emu.conditionFromText(t, readers)) === t) && Emu.conditionText(Emu.conditionFromText('mem:12544=3', readers)) === 'mem:$3100=$03');
+    .every((t) => Emu.conditionText(Emu.conditionFromText(t, readers)) === t) && Emu.conditionText(run(Emu.conditionFromText('mem:12544=3', readers))) === 'mem:$3100=$03'
+    && Emu.conditionText(run(Emu.conditionFromText('pc:loop', readers), LOOPS)) === 'pc:loop');
   check('text is a plain substring: a pattern\'s characters are themselves', Emu.conditionFromText('text:WHY.*NEED', readers).text === 'WHY.*NEED');
   const refusals = [
     [() => Emu.conditionFromText('when:OK', readers), /a condition is text:TEXT, text\/i:TEXT, mem:ADDRESS=VALUE/],
     [() => Emu.conditionFromText('tape:rewound', readers), /tape: is stopped or end, not "rewound"/],
     [() => Emu.conditionFromText('screen:blank', readers), /screen: is changed, not "blank"/],
     [() => Emu.conditionFromText(`text:${'x'.repeat(101)}`, readers), /1 to 100 characters/],
-    [() => Emu.conditionFromObject({ text: 'OK', pc: 3 }, { address: num }), /until takes one condition/],
-    [() => Emu.conditionFromObject({ ignore_case: true, pc: 3 }, { address: num }), /ignore_case is true or false, and goes with until.text/],
-    [() => Emu.conditionFromObject({ tape: 'rewound' }, { address: num }), /until.tape is "stopped" or "end"/],
-    [() => Emu.conditionFromObject({ regex: 'x' }, { address: num }), /until has no "regex"/],
+    [() => Emu.conditionFromObject({ text: 'OK', pc: 3 }), /until takes one condition/],
+    [() => Emu.conditionFromObject({ ignore_case: true, pc: 3 }), /ignore_case is true or false, and goes with until.text/],
+    [() => Emu.conditionFromObject({ tape: 'rewound' }), /until.tape is "stopped" or "end"/],
+    [() => Emu.conditionFromObject({ regex: 'x' }), /until has no "regex"/],
   ];
   check('a condition that cannot be read says why, on both forms', refusals.every(([f, re]) => { const e = attempt(f); return e instanceof Emu.ConditionError && re.test(e.message); }),
     refusals.map(([f]) => (attempt(f) || {}).message).join(' | '));
 
   // ---------------- a pc: a label, or an address ----------------
   const labels = new Map([['BEEF', 0x3010], ['LOOP', 0x3020]]);
-  const pc = (ref, l = labels) => { try { return Emu.resolvePc({ kind: 'pc', ref }, l, num); } catch (e) { return { error: e.message }; } };
-  check('pc: a loaded label (any case) wins over bare hex; $ and 0x are always addresses; a number is the address',
+  const pc = (ref, l = labels) => { try { return Emu.resolveCondition({ kind: 'pc', ref, name: 'pc' }, l); } catch (e) { return { error: e.message }; } };
+  check('pc: a loaded label (any case) wins over bare hex; $ and 0x are always addresses; bare digits and a number are decimal',
     pc('beef').address === 0x3010 && pc('BEEF').label === 'BEEF' && pc('$BEEF').address === 0xBEEF && pc('0x3000').address === 0x3000 && pc('12288').address === 12288
-    && Emu.resolvePc({ kind: 'pc', ref: 0x3000 }, labels, num).address === 0x3000);
-  const nolabel = attempt(() => Emu.resolvePc({ kind: 'pc', ref: 'NOPE' }, null, num));
-  check('pc: a name that is neither a label nor an address is "no label"', nolabel instanceof Emu.ConditionError && /^no label NOPE \(none are loaded/.test(nolabel.message), nolabel && nolabel.message);
+    && pc('3000').address === 3000 && pc(0x3000).address === 0x3000 && !('label' in pc('$BEEF')));
+  const nolabel = attempt(() => Emu.resolveCondition({ kind: 'pc', ref: 'NOPE', name: 'pc' }, null));
+  check('pc: a name that is neither a label nor an address is "no label"', nolabel instanceof Emu.ConditionError && /^pc: no label NOPE \(none are loaded/.test(nolabel.message) && nolabel.addressError.label === 'NOPE', nolabel && nolabel.message);
+  const bare = attempt(() => Emu.resolveCondition({ kind: 'mem', ref: 'C000', name: 'until.address', value: 1 }, labels));
+  check('mem: hex digits with no prefix (and no such label) are refused, naming $C000 and 0xC000', bare instanceof Emu.ConditionError && bare.addressError.bareHex === 'C000' && /until\.address: .*\$C000 or 0xC000/.test(bare.message), bare && bare.message);
 
   // ---------------- the CLI and MCP, on the same program ----------------
   const source = fs.readFileSync(FRAMECOUNT, 'utf8');

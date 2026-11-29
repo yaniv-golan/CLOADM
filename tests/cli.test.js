@@ -105,7 +105,7 @@ const target = (s) => ({ machine: s.shownMachine, screenText: () => s.screenText
     [['-m', 'coco', '--option', 'ram=48', '--frames', '1'], /ram on the CoCo 1\/2 is 4 or 16 or 32 or 64, not 48/],
     [['-m', 'mc10', '--option', 'cpu=6309', '--frames', '1'], /cpu on the MC-10 is 6803, not 6309/],
     [['-m', 'mc10', '--option', 'hires=none', '--frames', '1'], /the MC-10 has no option "hires"/],
-    [['--peek', '$10000'], /address "\$10000" is not a number from 0 to 65535/],
+    [['--peek', '$10000'], /address: "\$10000" is not an address from 0 to 65535/],
     [['--peek', '$FFFF:2'], /runs past \$FFFF/],
     [['--wait-for', 'screen:OK'], /screen: is changed, not "OK"/],
     [['--wait-for', 'text:'], /a condition is text:TEXT, text\/i:TEXT, mem:ADDRESS=VALUE, pc:ADDRESS \(or a label\), tape:stopped, tape:end or screen:changed, not "text:"/],

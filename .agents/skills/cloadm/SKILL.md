@@ -260,7 +260,9 @@ and on this computer watchpoints, stop conditions, the instruction trace and mem
   printing through CHROUT sits at, the machine's cursor variable) is NOT one of them and is left out of the count,
   and a screen whose only block is the cursor has no `note` at all; a graphics mode is declined (`text: false`) -
   take a screenshot then.
-- **Addresses** may be given as decimal integers or hex text (`"0x3000"`, or `"$3000"`); `peek`, `disassemble` and `find_bytes`
+- **Addresses** may be given as numbers or as text: `"$3000"` / `"0x3000"` hex, decimal digits (`"3000"` is
+  decimal 3000; hex needs its prefix, and `"C000"` is refused), or a label of the program you assembled (it wins over
+  the other readings); `peek`, `poke` and `disassemble` take numbers. `peek`, `disassemble` and `find_bytes`
   answer in hex, but `registers` and the machine summaries (`pc`) give decimal numbers. Convert with care before you
   report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
 - **Limits.** `run_frames` runs at most 3000 frames and about 25 s of real time per call (`"not-yet"` then: call

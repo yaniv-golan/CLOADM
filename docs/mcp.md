@@ -402,6 +402,17 @@ toolbox's behaviour for a host that shows a Debugger beside it. Neither host CLO
 Debugger, and the local server's machines have no page; the agent's own watchpoints and stop conditions are not such a
 stop, and `run_frames` continues from them.)
 
+### Addresses
+
+Every tool argument that is an address as text (`run`'s `target`, `until`'s `pc` and `address`, `poke_words`,
+`find_bytes`'s `from` and `to`, the ranges of `set_watchpoints` and `set_stop_conditions`, `s_below`) is read one
+way, the command line's too (`js/address.js`): a number 0-65535 as it is; `"$3000"` or `"0x3000"` in hex; decimal
+digits (`"12288"`; bare digits are **decimal**, so `"3000"` is 3000); or a label of the program `assemble_and_load`
+assembled, or of a map `load_symbols` read, in any letter case. A label wins over every other reading: `"BEEF"` is the
+label BEEF when one is loaded. Hex digits with no prefix (`"C000"`) are refused (`bad-argument`, or `bad-target` for
+`run`), naming `$C000` and `0xC000`, never guessed; so is a name that is no loaded label (`no label X`). `peek`,
+`poke` and `disassemble` take a number.
+
 ### Debugging: watchpoints, stop conditions, the trace and memory diffs
 
 For finding where a program goes wrong without writing scripts on the CPU's trace hook. `set_watchpoints` and

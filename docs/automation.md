@@ -109,12 +109,16 @@ And outside the steps: `--describe` prints the whole interface as JSON (every st
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
 `--help` prints the summary.
 
-Addresses and values are `0xhex`, `$hex` or decimal. The examples here write `0x4D24`: on a command line `$4D24`
-unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike). Quoted
-(`'$4D24'`) it arrives whole, and in a script (`--script`) `$` is safe, as nothing shell-parses the file. A step given
-hex digits with no prefix, which is what the shell leaves, is refused with `"D24" looks like an address whose $ the
-shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`; in a
-script, where no shell is involved, with `"D24" is bare hex: write $D24 or 0xD24.` `--expect-screen`'s regular expression is `/source/flags` or just the source; the
+Addresses and values are `0xhex`, `$hex` or decimal digits (bare digits are **decimal**: `3000` is 3000). An address
+may also be a label, of the program `--asm` assembled or of a map `--symbols` read, in any letter case; it is read when
+its step runs, with the labels given by then, and a label wins over every other reading (`BEEF` is the label BEEF when
+one is loaded). The MCP server reads addresses the same way (`js/address.js`). The examples here write `0x4D24`: on a
+command line `$4D24` unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike).
+Quoted (`'$4D24'`) it arrives whole, and in a script (`--script`) `$` is safe, as nothing shell-parses the file. Hex
+digits with no prefix (and no such label) are refused, never guessed: `"D24" is hex with no prefix: write $D24 or
+0xD24 (bare digits are decimal).`, and on a command line also `In a shell, quote the $ ('$D24'): unquoted, the shell
+takes it and the digit after it, so check the address is whole.` A name that is no loaded label is refused with
+`no label NAME`. `--expect-screen`'s regular expression is `/source/flags` or just the source; the
 screen text it is matched against is the rows joined with newlines.
 
 **Screen text** comes from the same readers as Claude's `screen_text` tool (`js/claude/readtools.js`): the MC6847's
