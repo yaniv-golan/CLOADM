@@ -225,7 +225,7 @@ areas included) is sent to Anthropic as part of your conversation. More in [docs
 * **Why do I need ROMs?** BASIC and the DOS are copyrighted; CLOADM can't ship them. Without them it still runs
   machine-code programs, LIZA, the welcome program and its two games.
 * **Does it work on a phone?** Yes: an on-screen keyboard appears, split for the thumbs when held sideways,
-  and a switch turns it into a touch joystick (stick and FIRE) for games.
+  and a switch turns it into arrow keys or a touch joystick (a D-pad or an analogue stick, and FIRE) for games.
 * **Does it work offline?** Yes, after one visit. Browsers offer to install it, and **Install CLOADM…** in the app bar's
   **More ▾** (behind **Menu** on a phone) makes it an app of its own (its own window, offline);
   the page offers it once a program has run for a minute.

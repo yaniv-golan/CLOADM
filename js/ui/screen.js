@@ -70,11 +70,14 @@ export function setupScreen(page, { loadPrograms, roms }) {
   // the left one), so a pad plugged in mid-session just starts working
   // a gamepad, or the mouse as joystick, moved out of its dead zone or fire pressed: the person's input
   input.onPlayer = () => session.personInput();
-  // said once a visit: the first pad is the right joystick (a second one, the left, needs no second toast)
+  // said once a visit: the first pad is the right joystick (a second one, the left, needs no second toast). With the
+  // on-screen joystick on the right port (js/ui/touch-keys.js), the pad takes it over, and the toast says so and how
+  // to have the on-screen one back -- every time, as each time the on-screen one goes away.
   let padToldOnce = false;
   window.addEventListener('gamepadconnected', () => {
     havePads = true;
-    if (!padToldOnce) { padToldOnce = true; page.status('Gamepad connected: it drives the right joystick.'); }
+    if (page.touchKeys && page.touchKeys.joystickOnRight()) page.status('Your gamepad is the right joystick now. Disconnect it to use the on-screen one.');
+    else if (!padToldOnce) { padToldOnce = true; page.status('Gamepad connected: it drives the right joystick.'); }
   });
   const readPads = () => {
     if (!havePads && !(navigator.getGamepads && [...navigator.getGamepads()].some(Boolean))) return;

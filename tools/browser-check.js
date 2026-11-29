@@ -6243,18 +6243,17 @@ async function phoneChecks(browser, base, check) {
   check('phone: a tape mounted from the Tape sheet: its chip says HI.CAS, is outlined, and is named "Tape: HI.CAS. Open the cassette."',
     named && tapeChip.media && tapeChip.label === 'Tape: HI.CAS. Open the cassette.', JSON.stringify(tapeChip));
   await page.evaluate(() => { if (document.querySelector('dialog[open]')) document.querySelector('dialog[open] .sheetdone').click(); window.emu.feedback.clear(); });
-  // a stick held when a sheet opens is let go of (the Stick mode, a finger on the stick, a sheet opened)
+  // a D-pad held when a sheet opens is let go of (Joystick, a finger on the D-pad pushing right, a sheet opened)
   await page.evaluate(() => document.querySelector('[data-touchmode="joystick"]').click());
-  await waitFor(page, () => document.getElementById('touchStick').checkVisibility());
+  await waitFor(page, () => document.getElementById('touchDpad').checkVisibility());
   const held = await page.evaluate(() => {
-    const z = document.getElementById('touchStick'), r = z.getBoundingClientRect();
-    z.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, isPrimary: true }));
-    z.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, pointerType: 'touch', clientX: r.left + r.width - 4, clientY: r.top + r.height / 2, bubbles: true, isPrimary: true }));
-    const live = document.getElementById('touchKnob').classList.contains('live');
+    const z = document.getElementById('touchDpad'), r = z.getBoundingClientRect();
+    z.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, pointerType: 'touch', clientX: r.left + r.width - 4, clientY: r.top + r.height / 2, bubbles: true, isPrimary: true }));
+    const live = { pad: z.classList.contains('live'), joy: window.emu.machine.joy[0][0] };
     document.getElementById('chipPower').click();
-    return { live, after: document.getElementById('touchKnob').classList.contains('live'), open: document.getElementById('sheetPower').open };
+    return { live, after: { pad: z.classList.contains('live'), joy: window.emu.machine.joy[0][0] }, open: document.getElementById('sheetPower').open };
   });
-  check('phone: opening a sheet with the stick held lets go of it', held.live && held.open && !held.after, JSON.stringify(held));
+  check('phone: opening a sheet with the D-pad held lets go of it (the joystick centred)', held.live.pad && held.live.joy === 63 && held.open && !held.after.pad && held.after.joy === 32, JSON.stringify(held));
   await page.evaluate(() => { document.querySelector('#sheetPower .sheetdone').click(); document.querySelector('[data-touchmode="keys"]').click(); });
   // Hide keys (Power), then ⌨: the keys come back; the chips stay up throughout
   await page.tap('#chipPower');
@@ -6313,13 +6312,13 @@ async function phoneChecks(browser, base, check) {
       return { up: !document.getElementById('touchKeys').hidden, mode: document.getElementById('touchKeys').dataset.mode, gotUp, wantUp: want(), shUp: doc.scrollHeight, h: innerHeight };
     })()`);
     const t = { ...down, settled, ...up };
-    check(`phone: ${mode === 'keys' ? 'Keys' : 'Stick'} mode: the panel's height is measured again in the task that changes it, so the screen never keeps the height of the layout before (Hide keys, two frames, then Show keys, each read with no frame after its click)`,
+    check(`phone: ${mode === 'keys' ? 'Keys' : 'Joystick'} mode: the panel's height is measured again in the task that changes it, so the screen never keeps the height of the layout before (Hide keys, two frames, then Show keys, each read with no frame after its click)`,
       t.up && t.mode === mode && t.settled && t.gotUp0 === t.wantUp0 && t.gotDown === t.wantDown && t.gotUp === t.wantUp
         && t.shDown <= t.h && t.shUp <= t.h, JSON.stringify(t));
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.body.classList.contains('touch-keys'));
     // the page does not scroll: the header, the screen, the panel and the chips fit the window
     const fits = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, h: innerHeight }));
-    check(`phone: upright${mode === 'keys' ? '' : ', Stick mode'}, the page does not scroll (scrollHeight within the window)`, fits.sh <= fits.h, JSON.stringify(fits));
+    check(`phone: upright${mode === 'keys' ? '' : ', Joystick mode'}, the page does not scroll (scrollHeight within the window)`, fits.sh <= fits.h, JSON.stringify(fits));
   }
   await page.evaluate(() => document.querySelector('[data-touchmode="keys"]').click());
   // Menu → Settings…: the Settings sheet with its tabs, each at least 44 px tall; Display one tap further; its top
@@ -6922,7 +6921,7 @@ async function phoneWyrmUpright(p, L, check) {
       enter: [...document.querySelectorAll('#touchPad .padkeys .tk[data-key="ENTER"]')].map((b) => `${b.textContent}|${b.getAttribute('aria-label') || ''}`).join() };
   });
   check(`${L}: the screen has the page's width (canvas ${Math.round(g.tube)} >= ${g.vw} - 2 x 8)`, g.tube >= g.vw - 16 - 0.5, JSON.stringify(g.tube));
-  check(`${L}: one line under the screen, above the Keys | Pad strip: "WYRMFIRE · Freedoom level (BSD) · Details", (BSD) the licence link`,
+  check(`${L}: one line under the screen, above the Keys · Arrows strip: "WYRMFIRE · Freedoom level (BSD) · Details", (BSD) the licence link`,
     g.shortVisible && g.short === 'WYRMFIRE · Freedoom level (BSD)Details' && !/·\s*Details$/.test(g.short) && g.shortH <= 48 && g.shortTop >= g.tubeBottom && g.shortTop < g.modeTop && /freedoom/i.test(g.bsd) && /COPYING/i.test(g.bsd), JSON.stringify(g));
   check(`${L}: the whole card is out of the page's flow until Details`, !g.card);
   check(`${L}: no page scroll`, g.scrollH <= g.vh, `${g.scrollH} > ${g.vh}`);
@@ -6955,7 +6954,7 @@ async function phoneWyrmUpright(p, L, check) {
 }
 
 // WYRMFIRE's pad on a phone (js/ui/touch-keys.js, the program's `thumb` controls): an 8-way thumb stick pressing the arrow
-// keys with a 20% dead zone, FIRE (SPACE) and USE (E), STRAFE ◀ ▶ (Z, X) and WEAPON 1 2 3; Keys | Pad with no Stick, the
+// keys with a 20% dead zone, FIRE (SPACE) and USE (E), STRAFE ◀ ▶ (Z, X) and WEAPON 1 2 3; Keys · Arrows with no Joystick, the
 // choice kept as touchMode.dragon64.wyrmfire; separate pointers for the stick and the buttons; nothing overlapping at
 // 393x659 upright and 659x393 and 653x280 sideways.
 async function phoneWyrmPadChecks(browser, base, check) {
@@ -6983,7 +6982,7 @@ async function phoneWyrmPadChecks(browser, base, check) {
       const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
       const items = [box(document.querySelector('.tube'), 'screen'), box(document.querySelector('#touchPad .padthumb'), 'stick')];
       for (const b of document.querySelectorAll('#touchKeys button')) if (shown(b)) items.push(box(b, b.getAttribute('aria-label') || b.textContent.trim() || b.id));
-      return { items, arrows: shown(document.querySelector('#touchPad .padarrows')), scrollW: document.documentElement.scrollWidth,
+      return { items, arrows: shown(document.getElementById('touchDpad')), scrollW: document.documentElement.scrollWidth,
         modes: [...document.querySelectorAll('#tkModeSwitch [data-touchmode]')].filter(shown).map((b) => b.textContent), vw: innerWidth, vh: innerHeight };
     });
     const over = [];
@@ -6996,7 +6995,7 @@ async function phoneWyrmPadChecks(browser, base, check) {
     const side = w > h;
     const out = lay.items.filter((a) => a.l < -0.5 || a.r > lay.vw + 0.5 || (side && (a.t < -0.5 || a.b > lay.vh + 0.5))).map((a) => a.name);
     const screenBox = lay.items[0], under = lay.items.slice(1).every((a) => a.t >= screenBox.b - 0.5);
-    check(`${L}: Pad shows the thumb stick (not the D-pad), and the switch is Keys | Pad (no Stick)`, up && !lay.arrows && lay.modes.join() === 'Keys,Pad', JSON.stringify(lay.modes));
+    check(`${L}: Arrows shows the thumb stick (not the D-pad), and the switch is Keys · Arrows (no Joystick)`, up && !lay.arrows && lay.modes.join() === 'Keys,Arrows', JSON.stringify(lay.modes));
     check(`${L}: the screen, the stick and every button: none overlaps another`, up && !over.length, over.join('; '));
     check(side ? `${L}: all inside the window` : `${L}: the pad and its buttons are under the screen, inside the window's width`, up && !out.length && (side || under), out.join('; '));
     check(`${L}: no sideways scroll`, up && lay.scrollW <= lay.vw, String(lay.scrollW));
@@ -11256,15 +11255,148 @@ async function keyboardSymbolsChecks(browser, base, check) {
   }
 }
 
+// Typing fast rolls one key into the next (js/machines/keyqueue.js `roll`): the user's Dragon 32, with its BASIC
+// ROM, lost the D of CLOAD typed with Shift held when D went down before A came up. No ROM here: the STRICT key-echo
+// firmware (tools/keyecho/gen-keyecho.js), our own model of a routine that ignores a key pressed while another is
+// down, stands in for it. Real key events (Playwright's keyboard), Shift held for the capitals, on the Dragon 32
+// and 64: CLOAD with each next key 20, 40, 60 and 80 ms after the last and the last let go 15 ms after it, and the
+// user's own timing (tests/fixtures/keyboard/cload-roll.json, 20 ms a frame), must put CLOAD (SHIFTed: inverse) on
+// the screen, and so must "A B" with SPACE rolled in from A and B from SPACE. An arrow held with SPACE (a game moving
+// and firing) goes down together at once, "typing" with the I let go 150 ms after the N is pressed keeps its N (the
+// 12-frame window), and a held letter stays a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with
+// both down (the plain key-echo shows AD).
+async function keyboardRolloverChecks(browser, base, check) {
+  const Emu = require('../tests/load')();
+  const { keyechoBinary, expectedCodes } = require('./keyecho/gen-keyecho.js');
+  const ROLL = JSON.parse(fs.readFileSync(path.join(__dirname, '../tests/fixtures/keyboard/cload-roll.json'), 'utf8')).events;
+  const show = (codes) => codes.map((v) => { const c = v & 0x3F, t = String.fromCharCode(c < 32 ? c + 64 : c); return v === 0x60 ? '.' : v & 0x40 ? t : `[${t}]`; }).join('');
+  for (const id of ['dragon32', 'dragon64']) {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=${id}`);
+    await ready(page);
+    await waitFor(page, () => window.emu && window.emu.started);
+    await page.evaluate(() => window.emu.session.endWelcome(window.emu.session.shownMachine));
+    const load = async (strict) => {
+      await page.evaluate((bin) => window.emu.session.load('keyecho.bin', new Uint8Array(bin), { remember: false }), [...keyechoBinary(Emu, id, { strict })]);
+      await waitFor(page, () => { const m = window.emu.machine, a = m.profile.textScreen || 0x400; return m.ram[a] === 0x60 && m.ram[a + 1] === 0x60; });
+      await page.focus('#screen');
+    };
+    const screen = (n) => page.evaluate((n) => { const m = window.emu.machine, a = m.profile.textScreen || 0x400; return [...m.ram.slice(a, a + n)]; }, n);
+    const settle = async (n) => { await waitFor(page, () => window.emu.session.keys.pending === 0); await waitFor(page, (n) => { const m = window.emu.machine; return m.ram[(m.profile.textScreen || 0x400) + n - 1] !== 0x60; }, n).catch(() => {}); await page.waitForTimeout(150); };
+    const want = expectedCodes('CLOAD');
+    // CLOAD with Shift held: each next key `gap` ms after the last goes down, the last let go 15 ms after it
+    for (const gap of [20, 40, 60, 80]) {
+      await load(true);
+      await page.keyboard.down('Shift');
+      const keys = ['KeyC', 'KeyL', 'KeyO', 'KeyA', 'KeyD'];
+      await page.keyboard.down(keys[0]);
+      for (let i = 1; i < keys.length; i++) { await page.waitForTimeout(gap); await page.keyboard.down(keys[i]); await page.waitForTimeout(15); await page.keyboard.up(keys[i - 1]); }
+      await page.waitForTimeout(60);
+      await page.keyboard.up(keys[keys.length - 1]);
+      await page.keyboard.up('Shift');
+      await settle(want.length);
+      const got = await screen(want.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): CLOAD typed with Shift held, each key rolled into the next ${gap} ms apart, shows every letter`,
+        got.join() === [...want, 0x60].join(), show(got));
+    }
+    // the user's timing, a frame at a time (20 ms)
+    {
+      await load(true);
+      let t = 0;
+      for (const [f, code, what] of ROLL) {
+        const due = f * 20;
+        if (due > t) { await page.waitForTimeout(due - t); t = due; }
+        const key = code === 'ShiftLeft' ? 'Shift' : code;
+        if (what === 'down') await page.keyboard.down(key); else await page.keyboard.up(key);
+      }
+      await settle(want.length);
+      const got = await screen(want.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): the user's rolled CLOAD (their key log's timing) shows every letter`, got.join() === [...want, 0x60].join(), show(got));
+      if (shotDir && id === 'dragon32') await page.screenshot({ path: path.join(shotDir, 'keyboard-rollover-dragon32.png') });
+    }
+    // "A B" typed fast: SPACE pressed 15 ms before A is let go, B 15 ms before SPACE is; strict key-echo shows all three
+    {
+      await load(true);
+      await page.keyboard.down('KeyA'); await page.waitForTimeout(60);
+      await page.keyboard.down('Space'); await page.waitForTimeout(15); await page.keyboard.up('KeyA'); await page.waitForTimeout(60);
+      await page.keyboard.down('KeyB'); await page.waitForTimeout(15); await page.keyboard.up('Space'); await page.waitForTimeout(60);
+      await page.keyboard.up('KeyB');
+      const ab = expectedCodes('a b');
+      await settle(ab.length);
+      const got = await screen(ab.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): "A B" typed with SPACE rolled in from A and B from SPACE shows all three`, got.join() === [...ab, 0x60].join(), show(got));
+    }
+    // an arrow held and SPACE pressed (a game moving and firing): SPACE goes down while the arrow is held, without waiting
+    {
+      await load(false);
+      await page.evaluate(() => {
+        const m = window.emu.machine, o = m.setKey.bind(m);
+        window.__fire = { both: 0, frames: null, down: new Set(), at: {} };
+        m.setKey = (k, d) => { const f = window.__fire; if (d) { f.down.add(k); f.at[k] = m.frameCount; } else f.down.delete(k); if (f.down.has('UP') && f.down.has('SPACE')) f.both++; o(k, d); };
+      });
+      await page.keyboard.down('ArrowUp'); await page.waitForTimeout(100);
+      const pressed = await page.evaluate(() => window.emu.machine.frameCount);
+      await page.keyboard.down('Space'); await page.waitForTimeout(200);
+      await page.keyboard.up('Space'); await page.keyboard.up('ArrowUp');
+      await waitFor(page, () => window.emu.session.keys.pending === 0);
+      const f = await page.evaluate(() => ({ both: window.__fire.both, space: window.__fire.at.SPACE }));
+      check(`keyboard rollover (${id}): an arrow held and SPACE pressed go down together, SPACE within 2 frames of its press (not held back)`,
+        f.both > 0 && f.space - pressed <= 2, `both down: ${f.both}; SPACE in ${f.space - pressed} frames`);
+    }
+    // long dwell: "typing" with the I let go 150 ms after the N goes down (the 4-frame window lost that N on a user's
+    // Dragon 32); strict key-echo shows every letter
+    {
+      await load(true);
+      const word = ['KeyT', 'KeyY', 'KeyP', 'KeyI', 'KeyN', 'KeyG'];
+      await page.keyboard.down(word[0]);
+      for (let i = 1; i < word.length; i++) {
+        await page.waitForTimeout(90); await page.keyboard.down(word[i]);
+        await page.waitForTimeout(word[i] === 'KeyN' ? 150 : 20); await page.keyboard.up(word[i - 1]);
+      }
+      await page.waitForTimeout(90); await page.keyboard.up(word[word.length - 1]);
+      const t = expectedCodes('typing');
+      await settle(t.length);
+      const got = await screen(t.length + 1);
+      check(`keyboard rollover (${id}, strict key-echo): "typing" with the I let go 150 ms after the N is pressed shows every letter`, got.join() === [...t, 0x60].join(), show(got));
+    }
+    // a held letter is a chord: A held 600 ms, D pressed 100 ms in; after the 12-frame window both are down together
+    {
+      await load(false);
+      await page.evaluate(() => {
+        const m = window.emu.machine, o = m.setKey.bind(m);
+        window.__rollBoth = 0; window.__rollDown = new Set();
+        m.setKey = (k, d) => { if (d) window.__rollDown.add(k); else window.__rollDown.delete(k); if (window.__rollDown.has('A') && window.__rollDown.has('D')) window.__rollBoth++; o(k, d); };
+      });
+      await page.keyboard.down('KeyA');
+      await page.waitForTimeout(100);
+      await page.keyboard.down('KeyD');
+      await page.waitForTimeout(500);
+      await page.keyboard.up('KeyA');
+      await page.waitForTimeout(100);
+      await page.keyboard.up('KeyD');
+      const ad = expectedCodes('ad');
+      await settle(ad.length);
+      const got = await screen(ad.length + 1), both = await page.evaluate(() => window.__rollBoth);
+      check(`keyboard rollover (${id}, plain key-echo): a letter held 600 ms with another pressed is a chord (both down together) and shows AD`,
+        both > 0 && got.join() === [...ad, 0x60].join(), `${show(got)}; both down: ${both}`);
+    }
+    check(`keyboard rollover (${id}): no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+}
+
 async function touchJoystickChecks(browser, base, check) {
   // the panel's geometry and mode, as the page sees it
   const state = (page) => page.evaluate(() => {
     const r = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
     const box = document.getElementById('touchKeys'), screen = r('screen');
     const overlaps = (b) => b.w > 0 && b.h > 0 && !(b.b <= screen.y || b.y >= screen.b || b.r <= screen.x || b.x >= screen.r);
-    const parts = ['touchStick', 'touchFire', 'touchStrip', 'tkModeSwitch', 'tkBreak', 'tkClear', 'tkMenu', 'touchFull', 'touchLeft', 'touchRight'].map((id) => [id, r(id), overlaps(r(id))]);
+    const parts = ['touchDpad', 'touchStick', 'touchFire', 'tkJoyOpts', 'tkModeSwitch', 'tkBreak', 'tkClear', 'tkMenu', 'touchFull', 'touchLeft', 'touchRight'].map((id) => [id, r(id), overlaps(r(id))]);
     return {
-      // "stick up": joystick mode with the stick's pieces showing (not its ABC press, when the keyboard is)
+      // "stick up": joystick mode with its pieces showing (not its ABC press, when the keyboard is)
       shown: !box.hidden, mode: box.dataset.mode,
       stick: box.classList.contains('joystick') && !box.classList.contains('keysonce'), body: document.body.classList.contains('touch-stick'),
       keysOnce: box.classList.contains('keysonce'),
@@ -11296,6 +11428,15 @@ async function touchJoystickChecks(browser, base, check) {
   const lift = (cdp, page) => endTouch(cdp, page);
   const tapSel = async (cdp, page, sel) => { await down(cdp, page, 2, sel); await endTouch(cdp, page); };
   const setJoy = async (cdp, page) => { await tapSel(cdp, page, '#tkModeSwitch [data-touchmode="joystick"]'); };
+  // the joystick's shape, chosen as a person does: "Right joystick · D-pad ▾", then the shape's radio, then Esc
+  const setShape = async (cdp, page, shape) => {
+    await tapSel(cdp, page, '#tkJoyOpts');
+    await page.locator(`#tkJoySheet [name="tkJoyShape"][value="${shape}"]`).check();
+    await page.keyboard.press('Escape');
+    await waitFor(page, () => document.getElementById('tkJoySheet').hidden);
+  };
+  // a drag on the D-pad from its centre: what the machine's joystick 0 holds
+  const dpadDrag = async (cdp, page, dx, dy) => { await down(cdp, page, 1, '#touchDpad', dx, dy); return page.evaluate(() => window.emu.machine.joy[0].slice()); };
 
   // ---- phone held sideways: the split keyboard in Keys, the stick left / FIRE and strip right in Joystick ----
   {
@@ -11308,17 +11449,30 @@ async function touchJoystickChecks(browser, base, check) {
     await waitFor(page, () => window.emu.machine && !document.getElementById('touchKeys').hidden && document.body.classList.contains('touch-keys'));
     const cdp = await page.context().newCDPSession(page);
     const keys = await state(page);
-    check('touch joystick (sideways): Keys mode shows the split keyboard and the Keys | Joystick switch',
-      keys.shown && !keys.stick && keys.switchShown && ['touchStick', 'touchFire', 'touchStrip'].every((id) => !keys.at[id][2]),
+    check('touch joystick (sideways): Keys mode shows the split keyboard and the Keys · Arrows · Joystick switch',
+      keys.shown && !keys.stick && keys.switchShown && ['touchDpad', 'touchStick', 'touchFire', 'tkJoyOpts'].every((id) => !keys.at[id][2]),
       JSON.stringify({ mode: keys.mode, switchShown: keys.switchShown, at: keys.at }));
     await setJoy(cdp, page);
     const joy = await state(page);
-    check('touch joystick (sideways): Joystick mode puts the stick in the left half and FIRE with the strip on the right',
-      joy.stick && joy.body && joy.mode === 'joystick' && joy.at.touchStick[2] > 0 && joy.at.touchStick[0] < joy.screen[0]
-      && joy.at.touchFire[2] > 0 && joy.at.touchFire[0] > joy.screen[0] + joy.screen[2] && joy.at.touchStrip[2] > 0,
+    check('touch joystick (sideways): Joystick mode puts the D-pad left of the screen (198 px) and FIRE right of it (150 px), the settings under the D-pad',
+      joy.stick && joy.body && joy.mode === 'joystick' && joy.at.touchDpad[2] === 198 && joy.at.touchDpad[0] + joy.at.touchDpad[2] <= joy.screen[0]
+      && joy.at.touchFire[2] === 150 && joy.at.touchFire[0] >= joy.screen[0] + joy.screen[2] && joy.at.touchStick[2] === 0
+      && joy.at.tkJoyOpts[2] > 0 && joy.at.tkJoyOpts[1] >= joy.at.touchDpad[1] + joy.at.touchDpad[3],
       JSON.stringify({ at: joy.at, screen: joy.screen }));
     check('touch joystick (sideways): nothing of the panel lies over #screen', joy.clipped.length === 0 && joy.docFits, JSON.stringify({ clipped: joy.clipped, screen: joy.screen }));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'touch-joystick-landscape.png') });
+    // the D-pad (the default shape): a full push, 0 or 63, never in between; a diagonal pushes both axes
+    const dRight = await dpadDrag(cdp, page, 50, 0);
+    check('touch joystick: the D-pad pushed right is the axis\'s end, 63', dRight[0] === 63 && dRight[1] === 32, `${dRight}`);
+    await lift(cdp, page);
+    const dUpLeft = await dpadDrag(cdp, page, -40, -40);
+    check('touch joystick: the D-pad up-left is 0 on both axes', dUpLeft[0] === 0 && dUpLeft[1] === 0, `${dUpLeft}`);
+    await lift(cdp, page);
+    // the analogue stick: chosen in the settings, it takes the D-pad's place
+    await setShape(cdp, page, 'analogue');
+    const ana = await state(page);
+    check('touch joystick (sideways): the analogue stick takes the D-pad\'s place', ana.at.touchStick[2] > 0 && ana.at.touchDpad[2] === 0 && ana.at.touchStick[0] + ana.at.touchStick[2] <= ana.screen[0],
+      JSON.stringify(ana.at));
     // a drag of the full travel radius, and one of half it: the pad formula's values, hand-worked
     const right = await drag(cdp, page, 56, 0);
     check('touch joystick: a drag of the travel radius drives the right end', right[0] === 63 && right[1] === 32, `${right}`);
@@ -11349,17 +11503,17 @@ async function touchJoystickChecks(browser, base, check) {
     check('touch joystick: letting go of the stick leaves FIRE pressed', await page.evaluate(() => window.emu.machine.fire[0]) === true);
     await endTouch(cdp, page);
     check('touch joystick: lifting both centres and drops FIRE', await page.evaluate(() => window.emu.machine.joy[0][0] === 32 && !window.emu.machine.fire[0]));
-    // the key strip: Y reaches the matrix, pressed and released
+    // the keys between: ENTER reaches the matrix, pressed and released
     await page.evaluate(() => { const m = window.emu.machine, set = m.setKey.bind(m); window.pressed = []; m.setKey = (k, d) => { window.pressed.push(`${k}${d ? '+' : '-'}`); return set(k, d); }; });
-    await tapSel(cdp, page, '#touchStrip [data-key="Y"]');
-    check('touch joystick: the strip\'s Y reaches the machine\'s matrix', await waitFor(page, () => window.pressed.includes('Y+') && window.pressed.includes('Y-')),
+    await tapSel(cdp, page, '#touchPad .padkeys [data-key="ENTER"]');
+    check('touch joystick: the pad\'s ENTER reaches the machine\'s matrix', await waitFor(page, () => window.pressed.includes('ENTER+') && window.pressed.includes('ENTER-')),
       await page.evaluate(() => window.pressed.join()));
     // ABC, ONE FINGER (H1): tap ABC, then tap one key, then the stick comes back -- a touch is implicitly captured
     // by the button it lands on, so the ABC finger's own lift must not end the keyboard before the key is pressed.
     // Sideways the screen has the whole height, so ABC brings back the SPLIT keyboard's halves, down the side
     // columns where the stick and FIRE were -- never a keyboard over the screen.
     await page.evaluate(() => { window.pressed = []; });   // (setKey is already recorded above)
-    await tapSel(cdp, page, '#tkAbc');
+    await tapSel(cdp, page, '#tkPadAbc');
     const atAbc = await state(page);
     check('touch joystick: ABC brings the split keyboard back, the stick away',
       atAbc.mode === 'joystick' && atAbc.at.touchLeft[2] > 0 && atAbc.at.touchRight[2] > 0
@@ -11445,10 +11599,10 @@ async function touchJoystickChecks(browser, base, check) {
     await page.waitForTimeout(250);
     const g = await state(page);
     check('touch joystick: a gamepad arriving shows the keys (the stick stands down)', !g.stick && g.mode === 'keys', JSON.stringify({ mode: g.mode, stick: g.stick }));
-    // one toast, not two: screen.js's "Gamepad connected" is the page's word on it, and the panel adds none of
-    // its own (a second, different wording here would be the panel's own toast, and is what this fails on)
-    check('touch joystick: one gamepad toast, not two',
-      await page.evaluate(() => /^Gamepad connected: it drives the right joystick\.$/.test(document.getElementById('toastText').textContent.trim())),
+    // the on-screen joystick was on the right port, the gamepad's: the toast says the pad has it now and how to have the
+    // on-screen one back (one toast: screen.js's, never a second of the panel's own)
+    check('touch joystick: the gamepad toast says it is the right joystick now, and how to get the on-screen one back',
+      await page.evaluate(() => document.getElementById('toastText').textContent.trim() === 'Your gamepad is the right joystick now. Disconnect it to use the on-screen one.'),
       await page.evaluate(() => document.getElementById('toastText').textContent));
     // TWO PADS: one leaving must not bring the stick back while the other is still connected -- that pad
     // overwrites joy[0]/fire[0] every frame, so the stick would be lying about who has the joystick
@@ -11506,37 +11660,38 @@ async function touchJoystickChecks(browser, base, check) {
     // to this machine starts on the keys
     check('touch joystick: ?touch= is not written to the remembered mode', await page.evaluate(() => window.emu.session.store.get('touchMode.dragon64')) === null,
       await page.evaluate(() => String(window.emu.session.store.get('touchMode.dragon64'))));
-    check('touch joystick (upright): the stick and FIRE are under the screen, side by side, the strip above them',
-      s.at.touchStick[2] > 0 && s.at.touchStick[1] >= s.screen[1] + s.screen[3] && s.at.touchFire[2] > 0 && s.at.touchFire[0] >= s.at.touchStick[0] + s.at.touchStick[2] - 1
-      && s.at.touchStrip[1] <= s.at.touchStick[1], JSON.stringify({ at: s.at, screen: s.screen }));
+    check('touch joystick (upright): the D-pad (156 px) and FIRE (112 px) under the screen, side by side, the keys between, the settings under FIRE',
+      s.at.touchDpad[2] === 156 && s.at.touchDpad[1] >= s.screen[1] + s.screen[3] && s.at.touchFire[2] === 112 && s.at.touchFire[0] >= s.at.touchDpad[0] + s.at.touchDpad[2] + 44
+      && s.at.tkJoyOpts[1] >= s.at.touchFire[1] + s.at.touchFire[3] && s.at.touchStick[2] === 0, JSON.stringify({ at: s.at, screen: s.screen }));
+    check('touch joystick (upright): the screen keeps the page\'s whole width', s.screen[2] >= 390 - 2 * 8 - 1, JSON.stringify({ screen: s.screen }));
     check('touch joystick (upright): nothing lies over #screen', s.clipped.length === 0, JSON.stringify({ clipped: s.clipped, screen: s.screen }));
     check('touch joystick (upright): the panel fits the width without sideways scrolling', s.noSideScroll, JSON.stringify({ noSideScroll: s.noSideScroll }));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'touch-joystick-portrait.png'), fullPage: true });
     const cdp = await page.context().newCDPSession(page);
-    const d = await drag(cdp, page, 0, 56);
-    check('touch joystick (upright): a drag down the screen drives 63 on Y', d[1] === 63, `${d}`);
+    const d = await dpadDrag(cdp, page, 0, 50);
+    check('touch joystick (upright): the D-pad pushed down drives 63 on Y', d[1] === 63 && d[0] === 32, `${d}`);
     await lift(cdp, page);
-    // ABC upright (H2): the strip shares the keyboard's grid row in this mode, so while ABC is up the strip, the
-    // stick and FIRE are hidden; every key must be the element at its own centre, and a tap must type it. One
-    // finger throughout: tap ABC, then tap keys.
+    // ABC upright (H2): the pad shares the keyboard's grid row in this mode, so while ABC is up the D-pad and FIRE
+    // are hidden; every key must be the element at its own centre, and a tap must type it. One finger throughout: tap
+    // ABC, then tap keys.
     await page.evaluate(() => { const m = window.emu.machine, f = m.setKey.bind(m); window.pressed = []; m.setKey = (k, d) => { window.pressed.push(`${k}${d ? '+' : '-'}`); return f(k, d); }; });
-    await tapSel(cdp, page, '#tkAbc');
+    await tapSel(cdp, page, '#tkPadAbc');
     // the switch ends ABC: tapping Joystick while the keyboard is up must leave the panel showing what the
     // switch says (a panel in ABC's keyboard with its switch hidden is the mismatch this guards)
     await tapSel(cdp, page, '#tkModeSwitch [data-touchmode="joystick"]');
     const afterSwitch = await state(page);
     check('touch joystick (upright): the switch tapped during ABC ends it and shows the stick',
       afterSwitch.stick && !afterSwitch.keysOnce, JSON.stringify({ stick: afterSwitch.stick, keysOnce: afterSwitch.keysOnce }));
-    await tapSel(cdp, page, '#tkAbc');
+    await tapSel(cdp, page, '#tkPadAbc');
     const upAbc = await page.evaluate(() => {
       const keys = [...document.querySelectorAll('#touchFull .tk')];
       const hidden = (id) => { const e = document.getElementById(id); return e.getBoundingClientRect().width === 0; };
       const covered = keys.filter((k) => { const r = k.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(at === k || k.contains(at)); })
         .map((k) => k.dataset.key);
-      return { keys: keys.length, covered, strip: hidden('touchStrip'), stick: hidden('touchStick'), fire: hidden('touchFire'), keyboard: keys.filter((k) => k.getBoundingClientRect().width > 0).length };
+      return { keys: keys.length, covered, dpad: hidden('touchDpad'), stick: hidden('touchStick'), fire: hidden('touchFire'), keyboard: keys.filter((k) => k.getBoundingClientRect().width > 0).length };
     });
-    check('touch joystick (upright): with ABC up the strip, the stick and FIRE are hidden and no key is covered',
-      upAbc.keyboard === 50 && upAbc.covered.length === 0 && upAbc.strip && upAbc.stick && upAbc.fire, JSON.stringify(upAbc));
+    check('touch joystick (upright): with ABC up the D-pad, the stick and FIRE are hidden and no key is covered',
+      upAbc.keyboard === 50 && upAbc.covered.length === 0 && upAbc.dpad && upAbc.stick && upAbc.fire, JSON.stringify(upAbc));
     await tapSel(cdp, page, '#touchFull [data-key="Q"]');
     check('touch joystick (upright): one finger: a key tapped after ABC reaches the machine, and the stick returns',
       await waitFor(page, () => window.pressed.includes('Q+') && window.pressed.includes('Q-')) && (await state(page)).stick,
@@ -11553,7 +11708,7 @@ async function touchJoystickChecks(browser, base, check) {
     await started(page);
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'joystick');
     const s = await state(page);
-    check('touch joystick (tablet): the switch is offered and the stick shows', s.switchShown && s.stick && s.at.touchStick[2] > 0, JSON.stringify({ switchShown: s.switchShown, stick: s.stick }));
+    check('touch joystick (tablet): the switch is offered and the D-pad shows', s.switchShown && s.stick && s.at.touchDpad[2] > 0, JSON.stringify({ switchShown: s.switchShown, stick: s.stick }));
     // LOW: while the stick is not up the joystick is the mouse's (or the keyboard joystick's): an apply() that
     // changes nothing about the stick must leave both joy[0] and fire[0] as they are, not recentre them
     // (the panel is the page's own object, not on window.emu: the Input tab's setting calls its apply(), so a
@@ -11613,7 +11768,7 @@ async function touchJoystickChecks(browser, base, check) {
     await page.locator('#tkModeSwitch [data-touchmode="joystick"]').click();
     await waitFor(page, () => document.getElementById('touchKeys').classList.contains('joystick'));
     await page.evaluate(() => { const m = window.emu.machine, f = m.setKey.bind(m); window.pressed = []; m.setKey = (k, d) => { window.pressed.push(`${k}${d ? '+' : '-'}`); return f(k, d); }; });
-    await page.click('#tkAbc');
+    await page.click('#tkPadAbc');
     const abcUp = await page.evaluate(() => document.getElementById('touchKeys').classList.contains('keysonce'));
     await page.click('#touchFull [data-key="Q"]');
     // the key goes through the KeyQueue, which applies it at a frame start: wait for it, don't read at once
@@ -11694,7 +11849,7 @@ async function touchJoystickChecks(browser, base, check) {
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.body.classList.contains('touch-keys'));
     const s = await state(page);
     const stickTab = await page.evaluate(() => document.querySelector('#tkModeSwitch [data-touchmode="joystick"]').checkVisibility());
-    check('touch joystick: the MC-10\'s switch is Keys | Pad, no Stick, and no stick (no joystick port)', s.switchShown && !stickTab && !s.stick && s.at.touchStick[2] === 0,
+    check('touch joystick: the MC-10\'s switch is Keys · Arrows, no Joystick, and no joystick (no joystick port)', s.switchShown && !stickTab && !s.stick && s.at.touchDpad[2] === 0 && s.at.touchStick[2] === 0,
       JSON.stringify({ switchShown: s.switchShown, stickTab, stick: s.stick }));
     await closeCtx(ctx);
   }
@@ -11709,6 +11864,354 @@ async function touchJoystickChecks(browser, base, check) {
     const msg = await page.evaluate(() => window.emu.feedback.pending.map((m) => m.text).join('\n') + '\n' + document.getElementById('toastText').textContent);
     said.push(msg);
     check('touch joystick: an embed is told touch= does not apply', /touch=joystick: an embedded page has no on-screen panel/.test(said.join('\n')), said.join('|').slice(0, 300));
+    await closeCtx(ctx);
+  }
+}
+
+// The phone's game controls (js/ui/touch-keys.js): the switch Keys · Arrows · Joystick in a
+// group named Controls; Arrows and Joystick one layout (a D-pad, the keys between, a round button), the upright panel as
+// tall in both; the D-pad one captured 8-way surface (slide to change direction) holding the arrow keys in Arrows and
+// pushing the joystick all the way in Joystick; FIRE orange, named "FIRE (joystick button)", 112 px upright and 150
+// sideways, SPACE in Arrows; the joystick's settings (port, shape, FIRE on the left) remembered per program and machine;
+// the left port with a Hi-Res interface in the right one, and its toast; no Joystick for 2048 and LIZA; "This program
+// reads the joystick." for a program of our own (no ROM) that reads it, once, never switching by itself; the vibration
+// (10 ms on FIRE and on each change of direction), its Input tab setting and its settings export; the arms' names, the
+// targets, FIRE's contrast and a pressed state shown by lightness and sink. Real touches through CDP.
+async function gameControlsChecks(browser, base, check) {
+  const ctxFor = (viewport) => browser.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  // one CDP session per page: CDP tracks a touch per session
+  const touches = (page, cdp) => ({
+    at: (sel) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }, sel),
+    start: async (id, x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id, radiusX: 8, radiusY: 8, force: 1 }] }); await page.waitForTimeout(60); },
+    move: async (pts) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts.map(([id, x, y]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) }); await page.waitForTimeout(60); },
+    end: async (pts = []) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: pts.map(([id, x, y]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) }); await page.waitForTimeout(80); },
+  });
+  const tapOn = async (t, sel) => { const [x, y] = await t.at(sel); await t.start(9, x, y); await t.end(); };
+  const held = (page) => page.evaluate(() => [...window.emu.input.heldKeys.values()].flatMap((e) => e.keys).sort().join('+'));
+  const rect = (page, sel) => page.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right), b: Math.round(r.bottom) }; }, sel);
+  const toastText = (page) => page.evaluate(() => (document.getElementById('toast').hidden ? '' : document.getElementById('toastText').textContent.trim()));
+  // WCAG relative luminance and contrast, from computed rgb() colours
+  const contrast = (a, b) => {
+    const lum = (c) => { const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const lightness = (c) => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map(Number); return (Math.max(r, g, b) + Math.min(r, g, b)) / 2; };
+
+  // ---- upright, Minesweeper (it reads the arrows and either joystick) ----
+  {
+    const L = 'game controls (390x844, Minesweeper)';
+    const ctx = await ctxFor({ width: 390, height: 844 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => { window.__buzz = []; navigator.vibrate = (ms) => { window.__buzz.push(ms); return true; }; });
+    await page.goto(`${base}?machine=dragon64&start=minesweeper`);
+    await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
+    const cdp = await ctx.newCDPSession(page), t = touches(page, cdp);
+    // the switch's words and its group's name
+    const sw = await page.evaluate(() => ({ name: document.getElementById('tkModeSwitch').getAttribute('aria-label'), role: document.getElementById('tkModeSwitch').getAttribute('role'),
+      words: [...document.querySelectorAll('#tkModeSwitch button')].filter((b) => b.checkVisibility()).map((b) => b.textContent) }));
+    check(`${L}: the switch is "Keys · Arrows · Joystick", a group named Controls`, sw.role === 'group' && sw.name === 'Controls' && sw.words.join() === 'Keys,Arrows,Joystick', JSON.stringify(sw));
+    // Arrows' pieces, names and sizes
+    const arrows = await page.evaluate(() => {
+      const d = document.getElementById('touchDpad'), f = document.getElementById('touchFire');
+      return { group: [d.getAttribute('role'), d.getAttribute('aria-label')], arms: [...d.querySelectorAll('.padarm')].map((a) => [a.getAttribute('aria-label'), Math.round(a.getBoundingClientRect().width), Math.round(a.getBoundingClientRect().height)]),
+        fire: [f.textContent, f.getAttribute('aria-label'), Math.round(f.getBoundingClientRect().width), getComputedStyle(f).borderRadius],
+        keys: [...document.querySelectorAll('#touchPad .padkeys .tk')].filter((k) => k.checkVisibility()).map((k) => [k.textContent, Math.round(k.getBoundingClientRect().height)]) };
+    });
+    check(`${L}: Arrows: the D-pad is a group named "Arrow keys" of four arms named Up, Left, Right and Down, each 52 px and more`,
+      arrows.group.join() === 'group,Arrow keys' && arrows.arms.map((a) => a[0]).join() === 'Up,Left,Right,Down' && arrows.arms.every((a) => a[1] >= 52 && a[2] >= 52), JSON.stringify(arrows));
+    check(`${L}: Arrows: the round button is SPACE (its name its word), 112 px; SPACE, ENTER, F and ABC between, each 44 px and more`,
+      arrows.fire[0] === 'SPACE' && arrows.fire[1] === null && arrows.fire[2] === 112 && arrows.fire[3] === '50%' && arrows.keys.map((k) => k[0]).join() === 'SPACE,ENTER,F,ABC' && arrows.keys.every((k) => k[1] >= 44), JSON.stringify(arrows));
+    const upA = await rect(page, '#touchKeys'), scrA = await rect(page, '#screen');
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-arrows-upright.png') });
+    // one captured surface; the arrows of the direction under the finger; sliding changes it without lifting
+    let [dx, dy, dw] = await t.at('#touchDpad');
+    const buzz0 = await page.evaluate(() => window.__buzz.length);
+    await t.start(1, dx + dw * 0.4, dy);
+    const right = await held(page);
+    const armsR = await page.evaluate(() => [...document.querySelectorAll('#touchDpad .padarm.down')].map((a) => a.getAttribute('aria-label')).join());
+    await t.move([[1, dx + dw * 0.4, dy - dw * 0.4]]);
+    const upRight = await held(page);
+    await t.move([[1, dx, dy - dw * 0.45]]);
+    const up = await held(page);
+    await t.move([[1, dx + 3, dy - 3]]);
+    const dead = await held(page);
+    // (the finger leaves the surface, still captured: a direction past its edge is still that direction)
+    await t.move([[1, dx - dw, dy]]);
+    const leftOut = await held(page);
+    await t.end();
+    const after = await held(page);
+    const buzzes = await page.evaluate((n) => window.__buzz.slice(n), buzz0);
+    check(`${L}: Arrows: the D-pad holds RIGHT, then sliding up-right UP and RIGHT, then UP, nothing in its middle, LEFT past its edge; lifting lets go`,
+      right === 'RIGHT' && armsR === 'Right' && upRight === 'RIGHT+UP' && up === 'UP' && dead === '' && leftOut === 'LEFT' && after === '', JSON.stringify({ right, armsR, upRight, up, dead, leftOut, after }));
+    check(`${L}: vibrate(10) on each change of direction (four), none for the dead middle or the lift`, buzzes.length === 4 && buzzes.every((ms) => ms === 10), JSON.stringify(buzzes));
+    // the round button in Arrows is the SPACE key, at once
+    const [fx, fy] = await t.at('#touchFire');
+    await t.start(2, fx, fy);
+    const space = await held(page), fireBuzz = await page.evaluate(() => window.__buzz.length);
+    await t.end();
+    check(`${L}: Arrows: the round button holds SPACE while it is down, and buzzes`, space === 'SPACE' && fireBuzz === buzz0 + 5 && await held(page) === '', JSON.stringify({ space, fireBuzz }));
+    // the pressed state: lighter and sunk (not colour alone)
+    const pressed = await page.evaluate(() => {
+      const a = document.querySelector('#touchDpad .arm-up'), was = getComputedStyle(a).backgroundColor;
+      a.classList.add('down'); const cs = getComputedStyle(a); const r = { up: was, down: cs.backgroundColor, transform: cs.transform }; a.classList.remove('down'); return r;
+    });
+    check(`${L}: a pressed arm is lighter (#3DF55A on #262B28) and sinks`, pressed.up === 'rgb(38, 43, 40)' && pressed.down === 'rgb(61, 245, 90)' && lightness(pressed.down) > lightness(pressed.up) + 20
+      && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(pressed.transform), JSON.stringify(pressed));
+
+    // ---- Joystick ----
+    await tapOn(t, '#tkModeSwitch [data-touchmode="joystick"]');
+    await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'joystick');
+    const joy = await page.evaluate(() => {
+      const d = document.getElementById('touchDpad'), f = document.getElementById('touchFire'), cs = getComputedStyle(f);
+      return { group: d.getAttribute('aria-label'), arms: [...d.querySelectorAll('.padarm')].map((a) => a.getAttribute('aria-label')).join(),
+        fire: [f.textContent, f.getAttribute('aria-label'), Math.round(f.getBoundingClientRect().width), Math.round(f.getBoundingClientRect().height), cs.backgroundColor, cs.color],
+        keys: [...document.querySelectorAll('#touchPad .padkeys .tk')].filter((k) => k.checkVisibility()).map((k) => k.textContent),
+        opts: [document.getElementById('tkJoyOpts').textContent, document.getElementById('tkJoyOpts').getAttribute('aria-expanded')] };
+    });
+    check(`${L}: Joystick: the D-pad is the group "Joystick" (arms Up, Left, Right, Down); FIRE is round, 112 px, orange #FF9A2E, named "FIRE (joystick button)"`,
+      joy.group === 'Joystick' && joy.arms === 'Up,Left,Right,Down' && joy.fire[0] === 'FIRE' && joy.fire[1] === 'FIRE (joystick button)' && joy.fire[2] === 112 && joy.fire[3] === 112
+      && joy.fire[4] === 'rgb(255, 154, 46)', JSON.stringify(joy));
+    const fc = contrast(joy.fire[4], joy.fire[5]);
+    check(`${L}: FIRE's word on its orange: contrast 9.9:1 (${fc.toFixed(2)})`, fc >= 9.9, joy.fire.slice(4).join(' on '));
+    check(`${L}: Joystick: SPACE, ENTER, F and ABC between (no 1, 2, Y, N or BREAK: ABC covers them); "Right joystick · D-pad ▾" shown`,
+      joy.keys.join() === 'SPACE,ENTER,F,ABC' && joy.opts[0] === 'Right joystick · D-pad ▾' && joy.opts[1] === 'false', JSON.stringify(joy));
+    const upJ = await rect(page, '#touchKeys'), scrJ = await rect(page, '#screen'), optsR = await rect(page, '#tkJoyOpts'), padR = await rect(page, '#touchDpad');
+    check(`${L}: Joystick upright is as tall as Arrows, the screen keeps the page's width in both, "Right joystick · D-pad ▾" under the D-pad`,
+      upJ.h === upA.h && scrJ.w === scrA.w && scrA.w >= 390 - 16 - 1 && optsR.t >= padR.b && optsR.l < padR.r && optsR.r > padR.l, JSON.stringify({ arrows: upA, joystick: upJ, scrA, scrJ, optsR, padR }));
+    // FIRE is never BREAK's red: the two differ in lightness
+    const reds = await page.evaluate(() => [getComputedStyle(document.getElementById('touchFire')).backgroundColor, getComputedStyle(document.getElementById('tkBreak')).backgroundColor]);
+    check(`${L}: FIRE's orange differs from BREAK's red in lightness`, Math.abs(lightness(reds[0]) - lightness(reds[1])) >= 40, reds.join(' / '));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-joystick-upright.png') });
+    // a full push, 0 / 32 / 63; the D-pad and FIRE held at once
+    [dx, dy, dw] = await t.at('#touchDpad');
+    await t.start(1, dx + dw * 0.4, dy - dw * 0.4);
+    const ur = await page.evaluate(() => window.emu.machine.joy[0].slice());
+    await t.move([[1, dx, dy + dw * 0.45]]);
+    const dn = await page.evaluate(() => window.emu.machine.joy[0].slice());
+    const [jfx, jfy] = await t.at('#touchFire');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: dx, y: dy + dw * 0.45, id: 1, radiusX: 8, radiusY: 8, force: 1 }, { x: jfx, y: jfy, id: 2, radiusX: 8, radiusY: 8, force: 1 }] });
+    await page.waitForTimeout(60);
+    const both = await page.evaluate(() => ({ joy: window.emu.machine.joy[0].slice(), fire: window.emu.machine.fire[0], down: document.getElementById('touchFire').classList.contains('down'),
+      bg: getComputedStyle(document.getElementById('touchFire')).backgroundColor, tf: getComputedStyle(document.getElementById('touchFire')).transform }));
+    // FIRE lifted alone: its button goes up, the D-pad still holds the push
+    await t.end([[2, jfx, jfy]]);
+    const fireOnly = await page.evaluate(() => ({ joy: window.emu.machine.joy[0].slice(), fire: window.emu.machine.fire[0] }));
+    await t.end();
+    const rest = await page.evaluate(() => ({ joy: window.emu.machine.joy[0].slice(), fire: window.emu.machine.fire[0] }));
+    check(`${L}: lifting FIRE alone lets its button go and leaves the D-pad's push`, !fireOnly.fire && fireOnly.joy.join() === '32,63', JSON.stringify(fireOnly));
+    check(`${L}: Joystick: the D-pad up-right is 63, 0, down is 32, 63 (a full push), held with FIRE at once; lifting centres it and lets FIRE go`,
+      ur.join() === '63,0' && dn.join() === '32,63' && both.fire && both.joy.join() === '32,63' && rest.joy.join() === '32,32' && !rest.fire, JSON.stringify({ ur, dn, both, rest }));
+    check(`${L}: FIRE held is #C46A10 and sinks`, both.down && both.bg === 'rgb(196, 106, 16)' && /matrix\(1, 0, 0, 1, 0, [1-9]/.test(both.tf), JSON.stringify(both));
+
+    // ---- the joystick's settings ----
+    await tapOn(t, '#tkJoyOpts');
+    const sheet = await page.evaluate(() => {
+      const s = document.getElementById('tkJoySheet'), r = s.getBoundingClientRect();
+      return { open: !s.hidden && s.checkVisibility(), expanded: document.getElementById('tkJoyOpts').getAttribute('aria-expanded'), legends: [...s.querySelectorAll('legend')].map((l) => l.textContent),
+        labels: [...s.querySelectorAll('label')].map((l) => l.textContent.trim()), checked: [...s.querySelectorAll('input:checked')].map((i) => i.value),
+        inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, focus: s.contains(document.activeElement) };
+    });
+    check(`${L}: "Right joystick · D-pad ▾" opens the settings: Port (Right joystick (most games), Left joystick), Shape (D-pad (full push in 8 directions), Analogue stick (drag as far as you push)), FIRE on the left`,
+      sheet.open && sheet.expanded === 'true' && sheet.inView && sheet.focus && sheet.legends.join() === 'Port,Shape'
+      && sheet.labels.join('|') === 'Right joystick (most games)|Left joystick|D-pad (full push in 8 directions)|Analogue stick (drag as far as you push)|FIRE on the left'
+      && sheet.checked.join() === '0,dpad', JSON.stringify(sheet));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-settings.png') });
+    // the left port: the D-pad and FIRE drive joystick 1, the right one left alone
+    await page.locator('#tkJoySheet [name="tkJoyPort"][value="1"]').check();
+    await page.keyboard.press('Escape');
+    await waitFor(page, () => document.getElementById('tkJoySheet').hidden);
+    await t.start(1, dx - dw * 0.4, dy);
+    await t.start(2, jfx, jfy);
+    const left = await page.evaluate(() => ({ j0: window.emu.machine.joy[0].slice(), j1: window.emu.machine.joy[1].slice(), f: window.emu.machine.fire.slice(),
+      opts: document.getElementById('tkJoyOpts').textContent, focus: document.activeElement.id }));
+    await t.end();
+    check(`${L}: the left port: the D-pad pushes joystick 1 (0, 32), FIRE is its button, joystick 0 stays centred; the button says "Left joystick · D-pad ▾"; Esc closed the sheet onto it`,
+      left.j1.join() === '0,32' && left.j0.join() === '32,32' && left.f.join() === 'false,true' && left.opts === 'Left joystick · D-pad ▾' && left.focus === 'tkJoyOpts', JSON.stringify(left));
+    // the analogue stick: "Drag from anywhere here", no knob at rest; FIRE on the left mirrors the row
+    await tapOn(t, '#tkJoyOpts');
+    await page.locator('#tkJoySheet [name="tkJoyShape"][value="analogue"]').check();
+    await page.locator('#tkJoyFireLeft').check();
+    await page.locator('#tkJoyDone').click();
+    const done = await waitFor(page, () => document.getElementById('tkJoySheet').hidden && document.activeElement.id === 'tkJoyOpts');
+    check(`${L}: Done closes the settings, the focus back on the button`, done);
+    await tapOn(t, '#tkJoyOpts');
+    await tapOn(t, '#screen');   // (a tap outside closes it too)
+    await waitFor(page, () => document.getElementById('tkJoySheet').hidden);
+    const ana = await page.evaluate(() => {
+      const z = document.getElementById('touchStick'), k = document.getElementById('touchKnob'), r = (e) => e.getBoundingClientRect();
+      return { zone: z.checkVisibility(), dpad: document.getElementById('touchDpad').checkVisibility(), idle: z.querySelector('.stickidle').textContent, knob: k.checkVisibility(),
+        fireLeft: r(document.getElementById('touchFire')).right <= r(z).left, opts: document.getElementById('tkJoyOpts').textContent };
+    });
+    check(`${L}: the analogue stick takes the D-pad's place, saying "Drag from anywhere here" with no knob at rest; FIRE on the left puts FIRE left of it`,
+      ana.zone && !ana.dpad && ana.idle === 'Drag from anywhere here' && !ana.knob && ana.fireLeft && ana.opts === 'Left joystick · Analogue stick ▾', JSON.stringify(ana));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-analogue-fire-left.png') });
+    // a drag: the base where the finger lands, the knob shows, the joystick (the left one now) follows
+    const [zx, zy] = await t.at('#touchStick');
+    await t.start(1, zx - 20, zy + 10);
+    await t.move([[1, zx - 20 + 56, zy + 10]]);
+    const drag = await page.evaluate(() => ({ j1: window.emu.machine.joy[1].slice(), knob: document.getElementById('touchKnob').checkVisibility() }));
+    await t.end();
+    check(`${L}: the analogue stick: a drag of 56 px from where the finger lands is the left joystick's right end, the knob shown while held`,
+      drag.j1.join() === '63,32' && drag.knob, JSON.stringify(drag));
+    // remembered per program and machine: kept across a reload; BASIC on the same machine has its own (the defaults)
+    const stored = await page.evaluate(() => window.emu.session.store.get('touchJoy.dragon64.minesweeper'));
+    await page.reload(); await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'joystick');
+    const kept = await page.evaluate(() => document.getElementById('tkJoyOpts').textContent);
+    await page.goto(`${base}?machine=dragon64&touch=joystick`); await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'joystick');
+    const basic = await page.evaluate(() => document.getElementById('tkJoyOpts').textContent);
+    check(`${L}: the settings are kept for Minesweeper on the Dragon 64 (touchJoy.dragon64.minesweeper), across a reload; BASIC's are its own`,
+      JSON.stringify(JSON.parse(stored || 'null')) === '{"port":1,"shape":"analogue","fireLeft":true}' && kept === 'Left joystick · Analogue stick ▾' && basic === 'Right joystick · D-pad ▾',
+      JSON.stringify({ stored, kept, basic }));
+    // the setting, its note, and the settings export
+    await openTab(page, 'Input');
+    const vib = await page.evaluate(() => { const c = document.getElementById('chkTouchVibrate'); return { checked: c.checked, label: c.parentElement.textContent.trim(), note: document.getElementById(c.getAttribute('aria-describedby')).textContent }; });
+    await page.locator('#chkTouchVibrate').uncheck();
+    await closeSheet(page);
+    const exported = await page.evaluate(() => window.emu.session.exportSettings().settings.touchVibrate);
+    check(`${L}: Input tab: "Vibrate when you press the game controls", on by default, with the note "Android only: iPhone browsers don't let a page vibrate."; off is kept and exported`,
+      vib.checked && vib.label === 'Vibrate when you press the game controls' && vib.note === 'Android only: iPhone browsers don\'t let a page vibrate.' && exported === '0', JSON.stringify({ vib, exported }));
+    await page.evaluate(() => { window.__buzz = []; });
+    const [bx, by] = await t.at('#touchFire');
+    await t.start(2, bx, by); await t.end();
+    const [qx, qy, qw] = await t.at('#touchDpad');
+    await t.start(1, qx + qw * 0.4, qy); await t.move([[1, qx, qy - qw * 0.4]]); await t.end();
+    check(`${L}: with it off, FIRE and the D-pad do not vibrate`, await page.evaluate(() => window.__buzz.length) === 0, await page.evaluate(() => JSON.stringify(window.__buzz)));
+    check(`${L}: no page errors`, !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+
+  // ---- 393x659 (an iPhone 15's visible area), no navigator.vibrate at all (an iPhone): the screen as wide in Joystick as
+  // in Arrows (377 px), and FIRE and the D-pad work with nothing to vibrate ----
+  {
+    const L = 'game controls (393x659, no vibrate)';
+    const ctx = await ctxFor({ width: 393, height: 659 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() => { delete Navigator.prototype.vibrate; });
+    await page.goto(`${base}?machine=dragon64&start=minesweeper`);
+    await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
+    await emuFrames(page, 5);
+    const a = await rect(page, '#screen');
+    const cdp = await ctx.newCDPSession(page), t = touches(page, cdp);
+    await tapOn(t, '#tkModeSwitch [data-touchmode="joystick"]');
+    await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'joystick');
+    await emuFrames(page, 5);
+    const j = await rect(page, '#screen');
+    const [fx, fy] = await t.at('#touchFire');
+    await t.start(2, fx, fy);
+    const fire = await page.evaluate(() => window.emu.machine.fire[0]);
+    await t.end();
+    const [dx, dy, dw] = await t.at('#touchDpad');
+    await t.start(1, dx, dy - dw * 0.4);
+    const up = await page.evaluate(() => window.emu.machine.joy[0].slice());
+    await t.end();
+    const fits = await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth);
+    check(`${L}: the screen 377 px wide in Arrows and in Joystick, the page not scrolling`, a.w === 377 && j.w === 377 && fits, JSON.stringify({ a, j, fits }));
+    check(`${L}: with no vibrate, FIRE and the D-pad still work and nothing throws`, fire === true && up.join() === '32,0' && !errors.length, JSON.stringify({ fire, up, errors }));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-joystick-393x659.png') });
+    await closeCtx(ctx);
+  }
+
+  // ---- no Joystick for the bundled programs that never read one ----
+  for (const prog of ['2048', 'liza']) {
+    const ctx = await ctxFor({ width: 390, height: 844 });
+    const page = await ctx.newPage();
+    await page.goto(`${base}?machine=dragon64&start=${prog}`);
+    await started(page);
+    await waitFor(page, (p) => !document.getElementById('touchKeys').hidden && window.emu.session.programControls && window.emu.session.programControls.id === p, prog);
+    const words = await page.evaluate(() => [...document.querySelectorAll('#tkModeSwitch button')].filter((b) => b.checkVisibility()).map((b) => b.textContent));
+    check(`game controls (${prog}): the switch is Keys · Arrows, no Joystick (it never reads one)`, words.join() === 'Keys,Arrows', words.join());
+    await closeCtx(ctx);
+  }
+
+  // ---- a Hi-Res interface in the right port: the on-screen joystick is the left one, and a toast says so ----
+  {
+    const L = 'game controls (CoCo 3, Tandy Hi-Res in the right port)';
+    const ctx = await ctxFor({ width: 390, height: 844 });
+    const page = await ctx.newPage();
+    await page.goto(`${base}?machine=coco3&hires=tandy-right&touch=joystick`);
+    await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'joystick');
+    const said = await waitFor(page, () => window.emu.feedback.pending.concat(document.getElementById('toast').hidden ? [] : [{ text: document.getElementById('toastText').textContent }])
+      .some((m) => m.text === 'The right port has the Hi-Res interface: the on-screen joystick is the left one.'));
+    const cdp = await ctx.newCDPSession(page), t = touches(page, cdp);
+    const [dx, dy, dw] = await t.at('#touchDpad');
+    await t.start(1, dx, dy + dw * 0.4);
+    const j = await page.evaluate(() => ({ j0: window.emu.machine.joy[0].slice(), j1: window.emu.machine.joy[1].slice(), opts: document.getElementById('tkJoyOpts').textContent }));
+    await t.end();
+    // (toasts stand over the button here: its click, as the tap's own is checked above)
+    await page.evaluate(() => document.getElementById('tkJoyOpts').click());
+    const radios = await page.evaluate(() => [...document.querySelectorAll('#tkJoySheet [name="tkJoyPort"]')].map((r) => `${r.value}:${r.checked ? 'on' : 'off'}:${r.disabled ? 'disabled' : 'enabled'}`));
+    check(`${L}: the toast says so, the D-pad drives the left joystick (joystick 1) and not the interface's, the button says "Left joystick", and the right port can't be chosen`,
+      said && j.j1.join() === '32,63' && j.j0.join() === '32,32' && j.opts === 'Left joystick · D-pad ▾' && radios.join() === '0:off:disabled,1:on:enabled', JSON.stringify({ said, j, radios }));
+    await closeCtx(ctx);
+  }
+
+  // ---- a program of our own (no ROM) that reads the joystick, on Keys: "This program reads the joystick." once ----
+  {
+    const L = 'game controls (a program that reads the joystick)';
+    // $3000: the DAC's bits outputs (PIA1 A), the sound off (PIA1 CB2 low), then forever: the DAC at step B, PIA0 PA read
+    // (PA7, the comparator), the next step -- a joystick routine's ramp. (DragonDOS binary: $55, type 2, load, length,
+    // exec, $AA; assembled with the project's assembler: CLR $FF21 / LDA #$FC / STA $FF20 / LDA #$34 / STA $FF21 /
+    // STA $FF23 / CLRB / L: TFR B,A / LSLA / LSLA / STA $FF20 / LDA $FF00 / INCB / ANDB #$3F / BRA L)
+    const code = Buffer.from('7fff2186fcb7ff208634b7ff21b7ff235f1f984848b7ff20b6ff005cc43f20f1', 'hex');
+    const reader = Buffer.concat([Buffer.from([0x55, 0x02, 0x30, 0x00, 0x00, code.length, 0x30, 0x00, 0xAA]), code]);
+    // and one that never reads it: INC $0400 / BRA
+    const counter = Buffer.from([0x55, 0x02, 0x30, 0x00, 0x00, 0x05, 0x30, 0x00, 0xAA, 0x7C, 0x04, 0x00, 0x20, 0xFB]);
+    const ctx = await ctxFor({ width: 390, height: 844 });
+    const page = await ctx.newPage();
+    await page.goto(`${base}?machine=dragon64&touch=keys`);
+    await started(page);
+    await waitFor(page, () => window.emu.machine && !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'keys');
+    const HINT = 'This program reads the joystick.';
+    const seen = () => page.evaluate((h) => !document.getElementById('toast').hidden && document.getElementById('toastText').textContent.startsWith(h), HINT);
+    await page.setInputFiles('#fileProgram', { name: 'counter.bin', mimeType: 'application/octet-stream', buffer: counter });
+    await emuFrames(page, 90);
+    const quiet = !(await seen());
+    await page.evaluate(() => window.emu.feedback.clear());
+    await page.setInputFiles('#fileProgram', { name: 'joyread.bin', mimeType: 'application/octet-stream', buffer: reader });
+    const shown = await waitFor(page, (h) => !document.getElementById('toast').hidden && document.getElementById('toastText').textContent.startsWith(h), HINT, 8000);
+    const toast = await page.evaluate(() => ({ text: document.getElementById('toastText').textContent, button: [...document.querySelectorAll('#toast button')].filter((b) => b.checkVisibility()).map((b) => b.textContent) }));
+    await emuFrames(page, 60);
+    const stillKeys = await page.evaluate(() => document.getElementById('touchKeys').dataset.mode);
+    check(`${L}: a program that never reads it gets no hint; one that does gets "This program reads the joystick." with Use the joystick, and the panel stays on Keys (never switches by itself)`,
+      quiet && shown && toast.text.startsWith(HINT) && toast.button.includes('Use the joystick') && stillKeys === 'keys', JSON.stringify({ quiet, shown, toast, stillKeys }));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-reads-joystick.png') });
+    await page.locator('#toast button', { hasText: 'Use the joystick' }).click();
+    const switched = await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'joystick');
+    // once per program: the same program again, on Keys, says nothing
+    await page.evaluate(() => document.querySelector('#tkModeSwitch [data-touchmode="keys"]').click());
+    await page.evaluate(() => window.emu.feedback.clear());
+    await page.setInputFiles('#fileProgram', { name: 'joyread.bin', mimeType: 'application/octet-stream', buffer: reader });
+    await emuFrames(page, 120);
+    await page.waitForTimeout(700);
+    const again = await seen();
+    check(`${L}: Use the joystick switches to Joystick; the same program again says nothing (once per program)`, switched && !again, JSON.stringify({ switched, again }));
+    await closeCtx(ctx);
+  }
+
+  // ---- sideways, FIRE on the left mirrors the row ----
+  {
+    const L = 'game controls (844x390, Minesweeper, FIRE on the left)';
+    const ctx = await ctxFor({ width: 844, height: 390 });
+    const page = await ctx.newPage();
+    await page.goto(`${base}?machine=dragon64&start=minesweeper&touch=joystick`);
+    await started(page);
+    await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'joystick');
+    await page.evaluate(() => { window.emu.session.store.set('touchJoy.dragon64.minesweeper', JSON.stringify({ fireLeft: true })); document.getElementById('selTouchKeys').dispatchEvent(new Event('change')); });
+    await waitFor(page, () => document.getElementById('touchPad').classList.contains('fireleft'));
+    const s = await rect(page, '#screen'), d = await rect(page, '#touchDpad'), f = await rect(page, '#touchFire'), k = await rect(page, '#touchPad .padkeys');
+    check(`${L}: the D-pad (198 px) right of the screen, FIRE (150 px) and the keys left of it`,
+      d.w === 198 && d.l >= s.r && f.w === 150 && f.r <= s.l && k.r <= s.l, JSON.stringify({ s, d, f, k }));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, 'game-controls-sideways-fire-left.png') });
     await closeCtx(ctx);
   }
 }
@@ -11789,11 +12292,12 @@ async function inputScreenChecks(browser, base, check) {
         await page.goto(`${base}?machine=dragon64&touch=${mode}${mode === 'keys' ? '&start=liza' : ''}`);
         await waitFor(page, () => window.emu && window.emu.ready && window.emu.machine);
         if (mode === 'keys') await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
+        else await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'joystick');
         const lay = await page.evaluate((ins) => {
           const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
           const cross = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
           const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
-          const sel = '#tkBreak, #tkClear, #tkMenu, #tkModeSwitch button, #touchStrip .tk, #touchFire';
+          const sel = '#tkBreak, #tkClear, #tkMenu, #tkModeSwitch button, #touchPad .padkeys .tk, #touchFire, #touchDpad, #tkJoyOpts';
           const ctl = [...document.querySelectorAll(sel)].filter(shown).map((e) => ({ name: e.getAttribute('aria-label') || e.textContent.trim(), el: e, ...box(e) }));
           const screen = box(document.querySelector('.layout > main > .monitor'));
           const safe = { l: ins.left, t: ins.top, r: innerWidth - ins.right, b: innerHeight - ins.bottom };
@@ -11823,7 +12327,7 @@ async function inputScreenChecks(browser, base, check) {
         // the stick, FIRE, the menu, BREAK/CLEAR and the switch in every layout the group opens.
         const ln = await page.evaluate(() => {
           const bad = [];
-          for (const e of document.querySelectorAll('#touchKeys button, #touchStick, #touchFire, #tkBreak, #tkClear, #tkMenu, #tkModeSwitch button, #btnShowKeys')) {
+          for (const e of document.querySelectorAll('#touchKeys button, #touchStick, #touchDpad, #touchFire, #tkBreak, #tkClear, #tkMenu, #tkModeSwitch button, #btnShowKeys')) {
             if (!e.checkVisibility() || !e.getBoundingClientRect().width) continue;
             if (!e.hasAttribute('aria-label')) continue;
             // The name must hold the visible text. A WORD is a run of letters or digits, so a one-character key
@@ -11837,9 +12341,10 @@ async function inputScreenChecks(browser, base, check) {
           return bad;
         });
         check(`${L}: every control's accessible name contains its visible text (WCAG label in name)`, !ln.length, ln.join('; '));
-        const want = ['BREAK', 'CLEAR', 'Menu', 'Keys', 'Pad', 'Stick'];
-        check(`${L}: BREAK, CLEAR, the switch and Menu whole, inside the viewport and its safe area, clear of the screen and each other${mode === 'keys' ? '; split keys at least 40 px tall' : '; the strip and FIRE too'}`,
-          want.every((n) => lay.names.includes(n)) && (mode === 'keys' ? lay.keys >= 40 : lay.names.includes('Fire') && lay.names.includes('SPACE (SPC)')) && !lay.bad.length && lay.fits, JSON.stringify(lay));
+        // (LIZA never reads a joystick: its switch is Keys · Arrows; the joystick's row is BASIC's, which offers it)
+        const want = ['BREAK', 'CLEAR', 'Menu', 'Keys', 'Arrows', ...(mode === 'keys' ? [] : ['Joystick'])];
+        check(`${L}: BREAK, CLEAR, the switch and Menu whole, inside the viewport and its safe area, clear of the screen and each other${mode === 'keys' ? '; split keys at least 40 px tall' : '; the D-pad, the keys, FIRE and the settings too'}`,
+          want.every((n) => lay.names.includes(n)) && (mode === 'keys' ? lay.keys >= 40 && !lay.names.includes('Joystick') : ['FIRE (joystick button)', 'SPACE', 'ENTER', 'ABC', 'Joystick'].every((n) => lay.names.includes(n)) && lay.names.some((n) => n.startsWith('Right joystick'))) && !lay.bad.length && lay.fits, JSON.stringify(lay));
         if (shotDir) await page.screenshot({ path: path.join(shotDir, `touch-landscape-${mode}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`) });
         check(`${L}: no page errors`, !errors.length, errors.join('; '));
         await closeCtx(ctx);
@@ -12039,9 +12544,10 @@ async function inputScreenChecks(browser, base, check) {
         const ins = { top: 0, bottom: 0, left: 0, right: 0, ...inset };
         if (ios) ins.bottom = Math.max(ins.bottom, ios.bar);
         if (inset) await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: inset });
-        await page.goto(`${base}?machine=dragon64&start=liza&touch=${mode}`);
-        await waitFor(page, () => window.emu && window.emu.machine && window.emu.session.screenText().join('').includes('I AM LIZA'));
-        await waitFor(page, (m) => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').classList.contains('joystick') === (m === 'joystick'), mode);
+        // (Joystick on BASIC's machine: LIZA never reads a joystick, so it offers none)
+        await page.goto(`${base}?machine=dragon64${mode === 'keys' ? '&start=liza' : ''}&touch=${mode}`);
+        if (mode === 'keys') await waitFor(page, () => window.emu && window.emu.machine && window.emu.session.screenText().join('').includes('I AM LIZA'));
+        await waitFor(page, (m) => window.emu && window.emu.machine && !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').classList.contains('joystick') === (m === 'joystick'), mode);
         await painted(page);
         const lay = await page.evaluate((ins) => {
           const vv = visualViewport, safe = { l: vv.offsetLeft + ins.left, t: vv.offsetTop + ins.top, r: vv.offsetLeft + vv.width - ins.right, b: vv.offsetTop + vv.height - ins.bottom };
@@ -12049,7 +12555,7 @@ async function inputScreenChecks(browser, base, check) {
           const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
           const cross = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
           const screen = box(document.querySelector('.layout > main > .monitor'));
-          const parts = [...document.querySelectorAll('#touchKeys .tk, #tkMenu, #tkModeSwitch button, #touchStick, #touchFire')].filter(shown)
+          const parts = [...document.querySelectorAll('#touchKeys .tk, #tkMenu, #tkModeSwitch button, #touchStick, #touchDpad, #touchFire, #tkJoyOpts')].filter(shown)
             .map((e) => ({ name: e.dataset.key || e.id || e.textContent.trim(), key: e.classList.contains('tk'), ...box(e) }));
           const bad = [];
           for (const p of parts) {
@@ -12058,11 +12564,11 @@ async function inputScreenChecks(browser, base, check) {
             if (cross(p, screen)) bad.push(`${p.name} over the screen`);
           }
           const enter = document.querySelector('#touchFull [data-key="ENTER"]');
-          return { names: parts.length, enter: enter && shown(enter) ? [Math.round(enter.getBoundingClientRect().top), Math.round(enter.getBoundingClientRect().bottom)] : null,
+          return { names: parts.length, ids: parts.map((p) => p.name), enter: enter && shown(enter) ? [Math.round(enter.getBoundingClientRect().top), Math.round(enter.getBoundingClientRect().bottom)] : null,
             safe: [safe.t, safe.b].map(Math.round), screen: [Math.round(screen.r - screen.l), Math.round(screen.b - screen.t)], scrolled: scrollY, sideways: document.documentElement.scrollWidth > innerWidth, bad };
         }, ins);
-        const want = mode === 'keys' ? !!lay.enter && lay.names >= 50 : lay.names >= 12;
-        check(`${L}: ${mode === 'keys' ? 'every key (ENTER\'s row included), the switch, BREAK, CLEAR and ⌄' : 'the strip, the stick, FIRE, the switch, BREAK, CLEAR and ⌄'} inside the visible area less its insets at load, keys at least 40 px, none over the screen`,
+        const want = mode === 'keys' ? !!lay.enter && lay.names >= 50 : ['touchDpad', 'touchFire', 'tkJoyOpts', 'SPACE', 'ENTER', 'tkPadAbc', 'BREAK', 'CLEAR'].every((n) => lay.ids.includes(n));
+        check(`${L}: ${mode === 'keys' ? 'every key (ENTER\'s row included), the switch, BREAK, CLEAR and ⌄' : 'the D-pad, the keys, FIRE, the settings, the switch, BREAK, CLEAR and ⌄'} inside the visible area less its insets at load, keys at least 40 px, none over the screen`,
           want && !lay.bad.length && lay.scrolled === 0 && !lay.sideways, JSON.stringify(lay));
         if (shotDir) await page.screenshot({ path: path.join(shotDir, `touch-portrait-${mode}-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`) });
         check(`${L}: no page errors`, !errors.length, errors.join('; '));
@@ -16355,6 +16861,8 @@ async function askEscChecks(browser, base, check) {
     const cdp = await page.context().newCDPSession(page);
     const touch = async (type, id, x, y) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id, radiusX: 8, radiusY: 8, force: 1 }] }); await page.waitForTimeout(60); };
     const centreOf = (sel) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+    // (the analogue stick: this check drives the dead zone, which the D-pad has none of)
+    await page.evaluate(() => window.emu.session.store.set(`touchJoy.${window.emu.session.shownMachine.id}`, JSON.stringify({ shape: 'analogue' })));
     const [mx, my] = await centreOf('#tkModeSwitch [data-touchmode="joystick"]');
     await touch('touchStart', 2, mx, my); await touch('touchEnd', 2);
     const stickUp = await waitFor(page, () => document.getElementById('touchKeys').classList.contains('joystick') && document.getElementById('touchStick').getBoundingClientRect().width > 0, null, 5000);
@@ -17950,7 +18458,57 @@ async function phoneChatChecks(browser, base, check) {
     check(`phone chat (${label}): "Add key…" opens the key form, its field focused and on screen with Save, not covered; the machine keyboard stands aside`,
       form.input && form.save && form.onTop && form.focus === 'claudeKeyInput' && !form.fold && !form.keys, JSON.stringify(form));
     await page.fill('#claudeKeyInput', 'sk-ant-PHONE-CHECK-0123456789');
-    await page.tap('#btnClaudeKeySave');
+    // Save on a slow phone: the page is still taller than the window when the focus goes to the screen (the key form and
+    // the settings card not yet folded away), scrolled down to the form as "Add key…" left it. A focus alone scrolls only
+    // as far as brings the screen into view: its top then sits under the sticky chat bar, and on a slow phone it stays
+    // there. That moment is made here the same on any machine: a spacer keeps the page tall through the tap, and every
+    // scroll from the tap on is watched -- the screen's top must never be under the bar, not even for one scroll.
+    if (label === 'portrait') {
+      await page.evaluate(() => {
+        const sp = document.createElement('div'); sp.id = 'slowSpacer'; sp.style.height = '1500px'; document.body.append(sp);
+        // scrolled as the form leaves it: Save in view (so the tap moves nothing), the screen above it, out of view
+        const save = document.getElementById('btnClaudeKeySave').getBoundingClientRect(), tube = document.getElementById('screen').closest('.tube').getBoundingClientRect();
+        scrollTo(0, Math.max(tube.bottom + scrollY + 1, save.top + scrollY - 300));
+        window.__underBar = [];
+        window.__before = { scrollY: Math.round(scrollY), saveInView: (() => { const r = document.getElementById('btnClaudeKeySave').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })() };
+        // the screen's focus as the slow phone was traced to make it (an add-key Save under load: scrolled 368 -> 68, the
+        // screen's top put at the window's top, under the bar): a focus that finds the screen not wholly in view scrolls it
+        // to the top of the window. Measured at normal speed the browser happens to scroll to 0 instead; this makes the
+        // slow case the one checked, on any machine.
+        const scr = document.getElementById('screen'), realFocus = scr.focus;
+        scr.focus = function (opts) {
+          const t = scr.closest('.tube').getBoundingClientRect(), whole = t.top >= 0 && t.bottom <= innerHeight;
+          realFocus.call(this, { preventScroll: true });
+          if (!(opts && opts.preventScroll) && !whole) scrollTo(0, scrollY + t.top);
+        };
+        window.__watchBar = () => {
+          const t = document.getElementById('screen').closest('.tube').getBoundingClientRect(), bar = document.getElementById('claudeBar').getBoundingClientRect();
+          if (t.bottom > bar.bottom && t.top < bar.bottom - 1) window.__underBar.push({ scrollY: Math.round(scrollY), tubeTop: Math.round(t.top), barBottom: Math.round(bar.bottom) });
+        };
+        addEventListener('scroll', window.__watchBar, { passive: true });
+      });
+    }
+    if (label === 'portrait') {
+      // a thumb on Save where it is: a raw touch (CDP), so nothing scrolls the page to the button first; after the card's
+      // arm time (js/ui/arm-guard.js ARM_MS, 500 ms), as the scroll above brought it into view anew
+      await page.waitForTimeout(700);
+      const [sx, sy] = await page.evaluate(() => { const r = document.getElementById('btnClaudeKeySave').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy, id: 1, radiusX: 4, radiusY: 4, force: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+    } else await page.tap('#btnClaudeKeySave');
+    if (label === 'portrait') {
+      await emuFrames(page, 5);
+      const placed = await page.evaluate(() => {
+        removeEventListener('scroll', window.__watchBar);
+        delete document.getElementById('screen').focus;   // (the screen's own focus again: the prototype's)
+        document.getElementById('slowSpacer').remove();
+        return { before: window.__before, under: window.__underBar, scrollY, focus: document.activeElement.id };
+      });
+      check(`phone chat (${label}): Save with the page still taller than the window brings the screen back to the top, never under the chat bar, and focuses it`,
+        placed.before.scrollY > 0 && placed.before.saveInView && !placed.under.length && placed.scrollY === 0 && placed.focus === 'screen', JSON.stringify(placed));
+    }
     check(`phone chat (${label}): with the key saved the machine keyboard is back`, await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('claudeKeyCard').hidden));
     check(`phone chat (${label}): the settings card says "No BASIC ROMs added, so BASIC programs won't run here."`,
       await page.evaluate(() => document.getElementById('claudeBasicNote').textContent) === 'No BASIC ROMs added, so BASIC programs won\'t run here.',
@@ -18001,7 +18559,7 @@ async function phoneChatChecks(browser, base, check) {
     page.on('pageerror', (e) => errors.push(e.message));
     const widths = () => page.evaluate(() => {
       const r = (id) => document.getElementById(id).getBoundingClientRect().width;
-      return { chat: document.body.classList.contains('chat-phone'), stick: r('touchStick'), fire: r('touchFire'), sw: r('tkModeSwitch'), mode: document.getElementById('touchKeys').dataset.mode,
+      return { chat: document.body.classList.contains('chat-phone'), stick: r('touchDpad'), fire: r('touchFire'), sw: r('tkModeSwitch'), mode: document.getElementById('touchKeys').dataset.mode,
         stickTab: r('tkModeSwitch') > 0 && document.querySelector('#tkModeSwitch [data-touchmode="joystick"]').checkVisibility() };
     });
     await page.goto(`${base}?machine=dragon64`);
@@ -18016,15 +18574,15 @@ async function phoneChatChecks(browser, base, check) {
     await page.setViewportSize({ width: 390, height: 844 });
     await waitFor(page, () => document.body.classList.contains('chat-phone'));
     const phoneChat = await widths();
-    // (the switch stays there as Keys | Pad: the phone's chat offers no Stick)
-    check('phone chat (joystick mode remembered): narrowing into the phone chat hides the stick, FIRE and the switch\'s Stick',
+    // (the switch stays there as Keys · Arrows: the phone's chat offers no Joystick)
+    check('phone chat (joystick mode remembered): narrowing into the phone chat hides the D-pad, FIRE and the switch\'s Joystick',
       tablet.chat === false && tablet.stick > 0 && phoneChat.chat === true && phoneChat.stick === 0 && phoneChat.fire === 0 && !phoneChat.stickTab && phoneChat.mode === 'keys',
       JSON.stringify({ tablet, phoneChat }));
     // and back out of the phone breakpoint: the tablet layout is not a phone chat, so the machine's stick is back
     await page.setViewportSize({ width: 820, height: 1180 });
     await waitFor(page, () => !document.body.classList.contains('chat-phone'));
     const back = await widths();
-    check('phone chat (joystick mode remembered): leaving the phone breakpoint gives the stick back',
+    check('phone chat (joystick mode remembered): leaving the phone breakpoint gives the joystick back',
       back.stick > 0 && back.fire > 0 && back.sw > 0 && back.mode === 'joystick', JSON.stringify(back));
     check('phone chat (joystick mode remembered): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
@@ -23597,7 +24155,7 @@ async function mobileChecks(browser, base, check) {
       const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64');
       const s = await rect(page, '#screen');
       check(`${L}, Keys: the screen at least as wide as v0.1.8's (${Math.round(s.w)} px, at least ${w === 375 ? 229 : 160})`, await mode(page) === 'keys' && s.w >= (w === 375 ? 229 : 160), JSON.stringify(s));
-      // the strip: [Keys|Pad|Stick] [BREAK] [CLEAR], no two overlapping, all 44 px and more, inside the page (no Menu of
+      // the strip: [Keys · Arrows · Joystick] [BREAK] [CLEAR], no two overlapping, all 44 px and more, inside the page (no Menu of
       // its own upright: Hide keys is in the Power sheet)
       const strip = await page.evaluate(() => {
         const els = [...document.querySelectorAll('#tkModeSwitch button'), ...['tkBreak', 'tkClear', 'tkMenu'].map((id) => document.getElementById(id))].filter((e) => e.checkVisibility());
@@ -23609,8 +24167,8 @@ async function mobileChecks(browser, base, check) {
           switchMeetsBreak: cross({ l: sw.left, t: sw.top, r: sw.right, b: sw.bottom }, { l: brk.left, t: brk.top, r: brk.right, b: brk.bottom }),
           off: bs.filter((b) => b.l < 0 || b.r > innerWidth).map((b) => b.name), oneRow: bs.every((b) => Math.abs(b.t - bs[0].t) < 3) };
       });
-      check(`${L}: the strip is Keys, Pad, Stick, BREAK and CLEAR in one row, none overlapping (the switch clear of BREAK), none under 44x44 px, all on the page`,
-        strip.names.join() === 'Keys,Pad,Stick,BREAK,CLEAR' && !strip.small.length && !strip.overlaps.length && !strip.switchMeetsBreak && !strip.off.length && strip.oneRow, JSON.stringify(strip));
+      check(`${L}: the strip is Keys, Arrows, Joystick, BREAK and CLEAR in one row, none overlapping (the switch clear of BREAK), none under 44x44 px, all on the page`,
+        strip.names.join() === 'Keys,Arrows,Joystick,BREAK,CLEAR' && !strip.small.length && !strip.overlaps.length && !strip.switchMeetsBreak && !strip.off.length && strip.oneRow, JSON.stringify(strip));
       // the app bar: one row of 44 px controls; exactly one visible control named Menu on the page
       const bar = await page.evaluate(() => {
         const vis = [...document.querySelectorAll('#appbar > *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 0);
@@ -23657,19 +24215,32 @@ async function mobileChecks(browser, base, check) {
       await until(page, () => document.getElementById('touchKeys').dataset.mode === 'pad', null, 5000);
       await painted(page);
       const s = await rect(page, '#screen'), k = await rect(page, '#touchKeys');
-      check(`${L}, 2048: opens on Pad, the screen the page's width (${s && Math.round(s.w)} px, at least ${w - 17}), the panel on screen`,
+      check(`${L}, 2048: opens on Arrows, the screen the page's width (${s && Math.round(s.w)} px, at least ${w - 17}), the panel on screen`,
         await mode(page) === 'pad' && !!s && fullWidth(s.w, w) && !!k && k.b <= h, JSON.stringify({ s, k }));
-      // one BREAK: in Pad mode one control is named BREAK, the strip's; every pad key 48 px and more, none over the strip
+      // one BREAK: in Arrows one control is named BREAK, the strip's; every pad key 44 px and more (the approved targets:
+      // keys 44, the round button 96), none over the strip
       const pk = await page.evaluate(() => {
         const name = (e) => (e.getAttribute('aria-label') || e.textContent).replace(/\s+/g, ' ').trim();
         const breaks = [...document.querySelectorAll('button')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 0 && name(e) === 'BREAK').map((e) => e.id || 'pad');
         const strip = [...document.querySelectorAll('#tkModeSwitch button, #tkBreak, #tkClear, #tkMenu')].map((e) => e.getBoundingClientRect());
         const cross = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
         const keys = [...document.querySelectorAll('#touchPad .tk')].filter((e) => e.checkVisibility());
-        return { breaks, small: keys.filter((e) => e.getBoundingClientRect().height < 48 - 0.5).map(name), overStrip: keys.filter((e) => strip.some((r) => cross(e.getBoundingClientRect(), r))).map(name) };
+        const fire = document.getElementById('touchFire').getBoundingClientRect();
+        return { breaks, small: keys.filter((e) => e.getBoundingClientRect().height < 44 - 0.5).map(name), fire: [Math.round(fire.width), Math.round(fire.height)],
+          overStrip: [...keys, document.getElementById('touchFire'), document.getElementById('touchDpad')].filter((e) => strip.some((r) => cross(e.getBoundingClientRect(), r))).map((e) => e.id || name(e)) };
       });
-      check(`${L}, 2048 on Pad: exactly one visible BREAK (the strip's); every pad key 48 px and more, none over the strip`,
-        pk.breaks.join() === 'tkBreak' && !pk.small.length && !pk.overStrip.length, JSON.stringify(pk));
+      check(`${L}, 2048 on Arrows: exactly one visible BREAK (the strip's); every pad key 44 px and more, the round button 96 and more, none over the strip`,
+        pk.breaks.join() === 'tkBreak' && !pk.small.length && pk.fire[0] >= 96 && pk.fire[1] >= 96 && !pk.overStrip.length, JSON.stringify(pk));
+      // the D-pad's four arm buttons (for assistive technology and pointers; touch uses the whole 8-way surface): on the
+      // short screen, where the pad is tight (104 px), at least WCAG 2.5.8's 24x24; where it is not (393x659 with 2048,
+      // which offers no Joystick and so keeps no settings row), at least 2.5.5's 44x44
+      if (w === 320 || w === 393) {
+        const arms = await page.evaluate(() => ({ tight: document.getElementById('touchPad').classList.contains('tight'),
+          sizes: [...document.querySelectorAll('#touchDpad .padarm')].map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; }) }));
+        const min = w === 320 ? 24 : 44;
+        check(`${L}, 2048 on Arrows: the pad ${w === 320 ? 'tight' : 'not tight'}, each D-pad arm button at least ${min}x${min} px`,
+          arms.tight === (w === 320) && arms.sizes.length === 4 && arms.sizes.every(([aw, ah]) => aw >= min && ah >= min), JSON.stringify(arms));
+      }
       if (w === 375) {
         await tap(page, '#tkBreak');
         check(`${L}, 2048: the strip's BREAK goes back to the welcome menu`, await until(page, () => window.emu.session.welcomeRunning, null, 15000));
@@ -23747,15 +24318,16 @@ async function mobileChecks(browser, base, check) {
     const { ctx, page, errors } = await open({ width: 375, height: 548 }, '?machine=dragon64&start=minesweeper');
     await until(page, () => document.getElementById('touchKeys').dataset.mode === 'pad', null, 5000);
     const pad = await page.evaluate(() => ({ mode: document.getElementById('touchKeys').dataset.mode,
-      keys: [...document.querySelectorAll('#touchPad .tk')].filter((e) => e.checkVisibility()).map((e) => e.getAttribute('aria-label') || e.textContent.trim()),
+      group: document.getElementById('touchDpad').getAttribute('aria-label'),
+      keys: [...document.querySelectorAll('#touchPad .padarm, #touchPad .tk, #touchFire')].filter((e) => e.checkVisibility()).map((e) => e.getAttribute('aria-label') || e.textContent.trim()),
       heights: [...document.querySelectorAll('#touchPad .tk')].filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().height)),
       stick: document.querySelector('[data-touchmode="joystick"]').checkVisibility() }));
-    check('mobile (Minesweeper): opens on Pad: the D-pad, SPACE, ENTER, F (its own key) and ABC (no BREAK: the strip\'s), every key 48 px and more; Stick offered',
-      pad.mode === 'pad' && pad.keys.join() === 'Up,Left,Down,Right,SPACE,ENTER,F,ABC' && pad.heights.every((x) => x >= 48) && pad.stick, JSON.stringify(pad));
+    check('mobile (Minesweeper): opens on Arrows: the D-pad (Up, Left, Right, Down, in the group "Arrow keys"), SPACE, ENTER, F (its own key), ABC and the round SPACE (no BREAK: the strip\'s), every key 44 px and more; Joystick offered',
+      pad.mode === 'pad' && pad.group === 'Arrow keys' && pad.keys.join() === 'Up,Left,Right,Down,SPACE,ENTER,F,ABC,SPACE' && pad.heights.every((x) => x >= 44) && pad.stick, JSON.stringify(pad));
     await page.evaluate(() => { const m = window.emu.machine, set = m.setKey.bind(m); window.pressed = []; m.setKey = (k, d) => { window.pressed.push(`${k}${d ? '+' : '-'}`); return set(k, d); }; });
-    await tap(page, '#touchPad [data-key="→"]');
+    await tap(page, '#touchDpad .arm-right');
     await tap(page, '#touchPad [data-key="F"]');
-    check('mobile (Minesweeper): the pad\'s → is the machine\'s RIGHT, its F is F', await until(page, () => ['RIGHT+', 'RIGHT-', 'F+', 'F-'].every((k) => window.pressed.includes(k))), JSON.stringify(await page.evaluate(() => window.pressed)));
+    check('mobile (Minesweeper): the D-pad\'s Right is the machine\'s RIGHT, its F is F', await until(page, () => ['RIGHT+', 'RIGHT-', 'F+', 'F-'].every((k) => window.pressed.includes(k))), JSON.stringify(await page.evaluate(() => window.pressed)));
     // ABC: the keyboard for one key, then the pad
     await tap(page, '#tkPadAbc');
     const once = await page.evaluate(() => document.getElementById('touchFull').checkVisibility() && !!document.getElementById('touchPad') && !document.getElementById('touchPad').checkVisibility());
@@ -23783,7 +24355,7 @@ async function mobileChecks(browser, base, check) {
   {
     const { ctx, page } = await open({ width: 375, height: 548 }, '?machine=mc10');
     const tabs = await page.evaluate(() => [...document.querySelectorAll('#tkModeSwitch button')].filter((e) => e.checkVisibility()).map((e) => e.textContent));
-    check('mobile (MC-10): the switch is Keys | Pad, no Stick (no joystick port)', tabs.join() === 'Keys,Pad', tabs.join());
+    check('mobile (MC-10): the switch is Keys · Arrows, no Joystick (no joystick port)', tabs.join() === 'Keys,Arrows', tabs.join());
     await closeCtx(ctx);
   }
 
@@ -25196,7 +25768,7 @@ async function sidewaysToastChecks(browser, base, check) {
       also: o2.also ? { text: o2.also[0], action: { label: o2.also[1], run() { window.__ran = o2.also[1]; } } } : null }); }, [text, o]);
   const shown = (page) => waitFor(page, () => !document.getElementById('toast').hidden, null, 5000);
   const cut = (x, full) => x.text === full || /… More$/.test(x.text);   // (never ends in a cut word without "… More")
-  for (const [w, h] of SIZES) for (const machine of ['dragon64', 'coco3']) for (const m of ['Keys', 'Pad']) {
+  for (const [w, h] of SIZES) for (const machine of ['dragon64', 'coco3']) for (const m of ['Keys', 'Arrows']) {
     const L = `sideways toast (${machine} ${w}x${h}, ${m})`;
     const { ctx, page } = await open(w, h, `?machine=${machine}`);
     await mode(page, m);
@@ -25256,7 +25828,7 @@ async function sidewaysToastChecks(browser, base, check) {
       const dd = await snap(page);
       check(`${L}: keys over the picture's top (no 200 px span) and over its bottom edge too: the letter keys' dock, off the picture`, dd.shown && dd.pass && !dd.over && !dd.onPic && dd.text === CASES[0][1], JSON.stringify(dd));
     }
-    if (m === 'Pad' && machine === 'dragon64' && w === 653) {
+    if (m === 'Arrows' && machine === 'dragon64' && w === 653) {
       // Pad mode, clamped: a tap on the body opens it in place (full text, time paused), a second tap closes it, a tap outside ends it
       await raise(page, CASES[2][1], CASES[2][2]);
       await shown(page); await emuFrames(page, 3);
@@ -28263,7 +28835,9 @@ const GROUPS = (base, site) => [
   ['design', (b) => designChecks(b, base, check)],
   ['inputScreen', (b) => inputScreenChecks(b, base, check)],
   ['touchJoystick', (b) => touchJoystickChecks(b, base, check)],
+  ['gameControls', (b) => gameControlsChecks(b, base, check)],
   ['keyboardSymbols', (b) => keyboardSymbolsChecks(b, base, check)],
+  ['keyboardRollover', (b) => keyboardRolloverChecks(b, base, check)],
   ['focus', (b) => focusChecks(b, base, check)],
   ['menuFocus', (b) => menuFocusChecks(b, base, check)],
   ['uiQa', (b) => uiQaChecks(b, base, check)],

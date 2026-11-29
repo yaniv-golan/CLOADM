@@ -17,6 +17,7 @@
  * panel offers no stick there, and no Hi-Res interface or The Rat either (js/host/input.js
  * touchJoystickOffered). Every other model has the two the Dragons and CoCos share (js/machines/cocopia.js).
  */
+import { COMMON } from './config.js';
 import { SamMachine } from './sam.js';
 import { D64PlusMachine } from './d64plus.js';
 import { Coco3Machine } from './coco3.js';
@@ -203,7 +204,7 @@ for (const c of Object.values(cartridgeRoms)) c.kind = 'cartridge';
 export const profiles = P;
 export const availableProfiles = () => Object.values(P);
 // options every machine has
-const COMMON = { mameCompat: { values: [false, true], default: false } }; // reproduce MAME artefacts (comparisons only)
+// COMMON (mameCompat) and the config rules are shared with machine.js: js/machines/config.js
 
 // Resolve a config ({ option: value }) against a profile: defaults filled in, values validated.
 export const resolveConfig = (id, config = {}) => {

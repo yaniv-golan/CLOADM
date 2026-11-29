@@ -38,6 +38,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
   group)
 
+- **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, for the SuperSprite FM+ cartridge
+  in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
+  is not wired up yet.
+
+- **A standalone Yamaha V9958 core** with scanline RGB output, both sprite modes, the bitmap command engine and restorable video state.
+
 - **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
   the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
   allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
@@ -95,6 +101,23 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
   says so while 30 s is chosen.
 
+- **Phone game controls: Keys · Arrows · Joystick, one layout for both game modes.** The on-screen panel's switch (its
+  group named Controls) reads `Keys · Arrows · Joystick` (stored values and `?touch=` unchanged). Arrows and Joystick
+  share one layout: a D-pad left, SPACE, ENTER, the program's own keys and ABC between, a round button right, and upright the
+  panel is no taller than Arrows, so the screen keeps the page's width. The D-pad is one 8-way surface (a 20% dead zone;
+  slide to change direction); in Arrows it holds the arrow keys and the round button is SPACE, in Joystick it pushes the
+  joystick all the way (0, 32 or 63) and the round button is an orange **FIRE (joystick button)**, 112 px upright and
+  150 sideways (the old red stick and FIRE, and the strip's 1, 2, Y, N and BREAK, are gone: ABC covers them).
+  **Right joystick · D-pad ▾** under the D-pad sets the port (right, most games', or left), the shape (the D-pad, or an
+  analogue stick: "Drag from anywhere here", no centred knob) and FIRE on the left, remembered per program and machine.
+  With a Hi-Res interface in the right port the on-screen joystick is the left one, and says so. Joystick is no longer
+  offered for 2048 and LIZA, which never read one. A program you load that reads the joystick while the panel is on Keys
+  or Arrows gets "This program reads the joystick." with Use the joystick, once per program (never a switch by itself),
+  and a gamepad taking the right joystick says "Your gamepad is the right joystick now. Disconnect it to use the
+  on-screen one." Input tab → "Vibrate when you press the game controls" (on; in a settings export): a 10 ms buzz on
+  FIRE and on each D-pad direction change, on Android. (`js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
+  `js/host/input.js`, `js/machines/cocopia.js` counts the joystick reads, `play/index.html`)
+
 - **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
   slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
   tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
@@ -140,6 +163,40 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
   conversation in both views" and the firmware line, and the side column is one settings card that also says what is
   sent to Anthropic.
+
+#### Fixed
+
+- **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
+  previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and
+  BASIC ignored it), and a space typed that way was sometimes lost too. In translated mode a typed character (a
+  letter, digit, symbol, Space, Enter or Clear) that rolls in from the one before now reaches the machine alone, a
+  frame after the earlier key comes up, even when you let the earlier key go well after pressing the next (up to 12
+  frames: about 240 ms on a Dragon, 200 ms on a CoCo; "typing" lost its N with a shorter wait, and RUN lost its
+  Enter). A key you keep held for longer than that, as in a game, still goes down together with the next one, so a
+  game that chords two letter keys, or a letter and Space, in the default keyboard mode waits up to those 12 frames
+  before both are down. The arrows (an arrow held with Space fires at once), Break, Shift, the keyboard joystick and
+  positional mode stay instant. (`js/machines/keyqueue.js`, `js/host/input.js`; `tests/keyboard-rollover.test.js`,
+  browser-check group `keyboardRollover`)
+
+- **A phone's full-screen chat no longer leaves its screen under the chat bar after you add an API key.** Saving the key
+  focused the screen, and on a slow phone the page, still scrolled down to the key form, stopped with the screen's top
+  under the sticky bar. The page now goes back to the top first, where the screen belongs. (`js/ui/claude.js`)
+
+- **An older snapshot or share link opens on a model that has gained an option since.** Adding an option to a model
+  that has been released (this version adds the Speech/Sound Pak to ten more models) used to make every snapshot and
+  link taken before it on those models refuse to open: the file has no key for the option, and the config check read
+  that as a mismatch. A key the file lacks is now the model's power-on default for it, which is what opening the file
+  keeps; a machine set to another value is still refused, and a key the file names that the model does not have is
+  still refused, both as before. Opening such a file on the same model no longer asks to restart the machine, either.
+  A refusal names the value it assumed for the key the file lacks ("snapshot predates the ssc option (taken as none);
+  this machine has ssc = music") rather than only the machine's own.
+  (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
+  in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
+
+- **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
+  volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to
+  half a hundredth of the range at the intermediate levels). The envelope now follows MAME 0.264's `m_env_table`,
+  measured against MAME's own recording of a Dragon Alpha playing an envelope. (`js/chips/ay8910.js`)
 
 ### 0.4.2
 

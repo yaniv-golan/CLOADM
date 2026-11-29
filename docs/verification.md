@@ -19,6 +19,11 @@ in lockstep. No copyrighted ROM is used for testing.
 Where MAME and the hardware disagree, the hardware wins and the difference is documented: see
 [Deviations from MAME](#deviations-from-mame) below.
 
+The standalone SuperSprite FM+ V9958 has chip-level port, pixel, IRQ, command and snapshot tests
+in `tests/v9958.test.js`. A cartridge-level MAME 0.264 comparison is pending integration.
+The screen uses R#9 to select its field length. S#2 HR consumes one random bit per read in this MAME
+version. An integrating host may supply a shared random-bit source to synchronize such reads.
+
 ## Which MAME
 
 MAME 0.264 is the reference. These areas are compared on MAME 0.289 instead, and say so where they are described:
@@ -479,9 +484,22 @@ section 11b checks the manual's table, the latch, and the write-1/leave-on-0 rul
 firmware (`alpha/sound.asm`: a tone, two tones at other volumes, noise, a triangle and an attack-hold envelope, and
 the DAC alone) with `-wavwrite` at 48 kHz; we render our machine's sound levels at the same rate and in MAME's scale.
 Per segment: the pitch within 1% (all are equal), the RMS within 3% (5% for noise; the worst is 1.47%), the
-attack-hold envelope's shape within 3% of its range (0.52%). Not sample by sample: MAME resamples the AY's 125 kHz
+attack-hold envelope's shape within 1% of its range (0.41%). The AY's envelope uses MAME's `m_env_table` and its fixed
+volumes its `m_vol_table` (`ay8910.cpp:1237-1238`; the two differ by up to 0.0046 of the range at the intermediate
+levels). This segment does not separate the two tables - MAME's recording drifts more than that, so the old table
+passed here too - so the table itself is held by `tests/ay8910.test.js` against MAME 0.264's own `-wavwrite` of the
+envelope levels (`tests/fixtures/ay8910/dgnalpha-envelope-levels.json`): the measured levels fit `m_env_table`
+(0.0033 of the range) twice as well as `m_vol_table` (0.0072). Not sample by sample: MAME resamples the AY's 125 kHz
 stream through its own filter and starts its sample clock elsewhere. The DC level is not compared: MAME's mix
 carries constant offsets (its DAC and single-bit sound at -1 when silent) and our audio output removes DC.
+
+The envelope-level fixture is reproducible from the repository: `node tools/mame-diff/run.js dgnalpha --env-levels`
+records `alpha/env-levels.asm` in MAME 0.264 (our own firmware as the boot ROM, no `-ext`, no ROMs) with `-wavwrite`
+and `alpha/env-levels.js` prints the 16 plateau medians beside the committed values, agreeing within 0.005 of the
+range normalised over each one's own range (measured 0.0035). The firmware plays the envelope one level at a time,
+a step every 131.07 ms (period `$2000` x the AY's `m_step` 2 at the 125 kHz stream), so each level is a flat plateau;
+the extractor's grid is that period - which the recording must show, or it fails - and the top plateau's start,
+never the fixture.
 
 **Dragon and CoCo sound, and the command line's `--wav`** (`run.js <dragon64|dragon32|coco> --sound`,
 `tools/mame-diff/sam/dac-sound.js`): our firmware (`sam/dac-sound.asm`, in place of BASIC) plays DAC square waves at
@@ -855,6 +873,23 @@ what it decodes to the screen, so the characters typed through US-layout key eve
 holds it), Claude's typing and pasted text are read back from video RAM on the Dragon 64, Dragon 200-E, CoCo,
 CoCo 3 (6809 and 6309), MC-10 and Alice.
 
+Rolled typing (`tests/keyboard-rollover.test.js`, the roll checks in `tests/keyqueue.test.js`, browser-check group
+`keyboardRollover`) has no MAME or ROM oracle: the failure was a Dragon 32's BASIC ignoring a key pressed while another
+was down, and the ROM cannot be used. The fixture is the user's key log (`tests/fixtures/keyboard/cload-roll.json`:
+frames and key codes, CLOAD with Shift held, D down one frame before A came up). The stand-in is the key-echo
+firmware's STRICT scan, our own model of such a routine (it ignores a new key while another key, SHIFT aside, is down);
+with the KeyQueue's roll window off it loses the D exactly as the user's Dragon did, with the window on it shows
+every letter, and a key held past the window still chords. SPACE rolls too (the same user's Dragon later lost a rolled
+SPACE): "A B" with SPACE rolled in from A and B from SPACE shows all three on the strict scan, and none after the A
+with the window off, while an arrow held with SPACE still goes down together at once. The window is 12 frames: with
+4, the user's Dragon lost the N of "typing", whose I was let go long after the N was pressed. Twelve is the smallest
+window that keeps a roll apart when the earlier key is let go up to 200 ms after the next press at 60 Hz (at 50 Hz, 12
+frames are 240 ms); the tests type "typing" and "this is a test of fast typing" with keys let go 100-200 ms after the
+next press, fail with a 4-frame window, and on the CoCo fail with 11 frames (an I let go exactly 200 ms after the N).
+ENTER and CLEAR roll as well: "RUN" with ENTER pressed while the N is still down keeps the ENTER on the strict scan
+(Dragon 32 and CoCo) and loses it with the window off; the arrows and BREAK never roll. That
+the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
+
 | What | Source | Checked by |
 |---|---|---|
 | Dragon keyboard matrix | MAME 0.264 `src/mame/trs/dragon.cpp`, `INPUT_PORTS_START( dragon_keyboard )` (ports `row0`-`row6`, bits PB0-PB7) | `tests/input.test.js` positional map: every one of the 55 physical keys reaches the matrix position whose legend it names |
@@ -888,12 +923,58 @@ MAME-verified, and the host path is checked on its own: `tests/touch-joystick.te
 (`tools/mame-diff/sam/fire-scan.asm`) in the BASIC socket on a Dragon 64 and a CoCo 3, which sets PIA0 up as the
 machine's keyboard scan does and records the row byte with nothing down and again once a button shows, so the
 touch stick's FIRE and a gamepad's button must leave the firmware the same byte; the same test pins the vector
-to axis mapping (centre, ends, the dead zone at its edges, clamping) with values worked out by hand. The browser
-check's `touchJoystick` group drives real touch events through Chromium (CDP) at 390x844, 844x390 and 1024x768:
-drags of the travel radius and of half it read the machine's own axes, FIRE and the button bit, the stick and
-FIRE held at once, ABC's one keypress, the strip's Y on the matrix, `?touch=`, the remembered mode across a
-reload, a mocked gamepad standing the stick down, the mouse-as-right-joystick yielding to the stick, the welcome
-menu ignoring taps under the stick, and no part of the panel over `#screen`.
+to axis mapping (centre, ends, the dead zone at its edges, clamping) with values worked out by hand, the D-pad's full
+push (0, 32 or 63 on each axis), the ports (a Hi-Res interface or The Rat leaves the on-screen joystick the other one;
+changing port lets go of the old one; on the left port FIRE is PA1), and the joystick's settings as stored. The page's
+"This program reads the joystick." hint counts the machine's comparator reads (`joyProbe`, `js/machines/cocopia.js`:
+a PIA0 row-port read with the sound off and the DAC moved since the last read; only counted, nothing the machine does
+depends on it); the same test runs our own ramp firmware (sound off, the mux on a stick, the DAC stepped up from 0 with
+a PA7 read after each step) and checks the step it stops at and the reads counted against the comparator's rule worked
+out by hand (64 reads for a stick at 63, 34 for one at 32, 2 for the left port's D-pad at 0), none with the sound on,
+and at most one for the keyboard scan alone (`fire-scan.asm`). The browser check's `touchJoystick` group drives real
+touch events through Chromium (CDP) at 390x844, 844x390 and 1024x768: the D-pad's push on the machine's own axes, the
+analogue stick chosen in the settings and drags of the travel radius and of half it, FIRE and the button bit, the
+stick and FIRE held at once, ABC's one keypress, the pad's ENTER on the matrix, `?touch=`, the remembered mode across
+a reload, a mocked gamepad standing the joystick down with its toast, the mouse-as-right-joystick yielding to the
+stick, the welcome menu ignoring taps under the joystick, and no part of the panel over `#screen`. The `gameControls` group
+checks the phone's game controls through the page with real touches: the switch's words and
+its group name; the D-pad's arm names and targets (52 px where the pad is not tight; see the note on short screens below), sliding from one direction to the next without lifting
+(the arrow keys held in Arrows, a full push in Joystick, both ports), the round button (SPACE in Arrows; FIRE in
+Joystick, 112 px, its orange measured against its word at 9.9:1 or more), Arrows and Joystick equally tall upright with
+the screen at the page's width (377 px at 393x659), a pressed arm lighter and FIRE darker, both sunk, FIRE's orange
+apart from BREAK's red, lifting FIRE alone leaving the D-pad's push, the sheet's Done, the settings sheet's words and its choices kept per
+program and machine across a reload, the analogue stick's idle words and no knob at rest, FIRE on the left (upright and
+sideways at 198 and 150 px), no Joystick for 2048 and LIZA, the left port and its toast with a Tandy Hi-Res interface
+in the right one, `navigator.vibrate(10)` on each change of direction and on FIRE (a stub records the calls) and none
+with the Input tab's setting off (which a settings export carries), and "This program reads the joystick." for a
+program of our own that ramps the DAC and reads PA7 (and not for one that never does), never switching by itself,
+once per program. Not verified automatically: a real phone's vibration and the feel of the D-pad under a thumb.
+
+On short upright screens (the panel's .tight state: where the screen would otherwise lose the page's width, such as
+460 and 548 px of height, and 659 px when Joystick is offered and its settings row is kept) the D-pad is 104 px: touch
+uses the whole 8-way surface, and its four arm buttons, for assistive technology and pointers, are about 35 px, which
+meets WCAG 2.5.8 (24 px minimum) but not the 44 px 2.5.5 target that the panel meets elsewhere. The `mobile` group
+checks both sides: at 320x460 (tight) each arm is at least 24x24, at 393x659 with 2048 (not tight) at least 44x44.
+
+The mutants that turned these checks red, to replay (each a one-line change, the suite run, the change undone):
+
+| Mutant | Where | Fails |
+|---|---|---|
+| The read counter counts with the sound enabled (drop `!p1.b.c2() &&`) | `js/machines/cocopia.js` | `tests/touch-joystick.test.js` |
+| The read counter counts every read (drop `&& dacNow !== probe.dac`) | `js/machines/cocopia.js` | `tests/touch-joystick.test.js` |
+| FIRE always on joystick 0 (`this.m.fire[0]` in `touchFire`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| A port change keeps the old port held (no release in `setTouchPort`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| A Hi-Res interface does not take its port (`touchJoystickPorts` returns `[0, 1]`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| The D-pad pushes partway (`stickAxis(x / 2)` in `touchDpad`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| No vibration (`navigator.vibrate(0)`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Joystick offered for 2048 and LIZA (`offer` tests `thumb`, not `joystick === false`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| The joystick hint switches by itself (`setMode('joystick')` after its toast) | `js/ui/touch-keys.js` | `--only gameControls` |
+| FIRE in BREAK's red (`#B3261E`) | `play/index.html` | `--only gameControls` |
+| No Hi-Res toast (its `page.toast` removed) | `js/ui/touch-keys.js` | `--only gameControls` |
+| The D-pad cannot slide (its `pointermove` does not call `dpadAt`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Joystick taller than Arrows (`.joyrow`'s row `auto`, not `44px`) | `play/index.html` | `--only gameControls` |
+| The joystick hint every time (its `seen.includes(id)` check removed) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Tight arms at 20 px (the tight D-pad `60px`, not `104px`) | `play/index.html` | `--only mobile` |
 
 Not verified automatically: a real gamepad and a real mouse (the browser check drives a mocked
 `navigator.getGamepads`; the Rat is driven in Node), and the feel of the touch keyboard and the touch stick on a
@@ -1167,20 +1248,20 @@ Menu item is gone).
 The phone and app bar layout, with real touch
 (`hasTouch`, `isMobile`) at the visible sizes it is designed for: 320x460, 375x548 and 393x659 upright, 734x343 sideways. Every
 check failed on v0.1.8 except the guards named here. Upright, at each size: with the full keyboard the screen is at
-least as wide as v0.1.8 made it (229 px at 375x548; guard at 393x659); the strip is Keys, Pad, Stick, BREAK, CLEAR and
+least as wide as v0.1.8 made it (229 px at 375x548; guard at 393x659); the strip is Keys, Arrows, Joystick, BREAK, CLEAR and
 ⌄ (Hide keys) in one row, none overlapping (the switch clear of BREAK), none under 44x44 px, all on the page; the app
 bar is one row of 48 px (the machine, Open…, Ask Claude, Menu; Add ROMs not in it), its controls 44 px and more, and
 exactly one visible control is named Menu; ⌄ hides the keys, the screen then takes the page's width less 16 px (1 px of
 rounding allowed: the picture is whole pixels) and ⌨ (Show keys) is 44x44 inside the window and brings them back;
-scrolled to the page's foot, ⌨ covers nothing of it; 2048 opens on Pad with the screen at the page's width, exactly one visible BREAK (the strip's), every pad key 48 px and more and none over the strip, and the strip's BREAK takes 2048 back to the welcome menu. The app bar is 48 px at its first paint (an init script reads
+scrolled to the page's foot, ⌨ covers nothing of it; 2048 opens on Arrows with the screen at the page's width, exactly one visible BREAK (the strip's), every pad key 44 px and more, the round button 96 and more, and none over the strip, and the strip's BREAK takes 2048 back to the welcome menu. The app bar is 48 px at its first paint (an init script reads
 it at the first animation frame) and 2 s later, with the touch class already on. Menu wears no dot while there is no
 BASIC (its name stays "Menu"), lists Programs… first, then "Add ROMs…" (no dot), then Share,
 Settings…, the links, Commands… and Install CLOADM…, opens moving nothing in the bar with the focus on its first item
 (Tab goes to the next), and its Add ROMs opens Add ROMs; at 390x844 its Settings… brings the settings tabs into view
-with the focus on Display. Minesweeper opens on Pad (Up, Left, Down, Right, SPACE, ENTER, F, ABC, no BREAK: the strip's is the only one; every key 48 px and
-more, Stick offered); the pad's → and F reach the machine as RIGHT and F; ABC shows the keyboard for one key; Keys
-chosen in Minesweeper is remembered for it on that machine while 2048 still opens on Pad and LIZA on Keys; the MC-10's
-switch is Keys | Pad. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
+with the focus on Display. Minesweeper opens on Arrows (the D-pad's Up, Left, Right, Down in the group "Arrow keys", SPACE, ENTER, F, ABC and the
+round SPACE, no BREAK: the strip's is the only one; every key 44 px and more, Joystick offered); the D-pad's Right and F reach
+the machine as RIGHT and F; ABC shows the keyboard for one key; Keys chosen in Minesweeper is remembered for it on that
+machine while 2048 still opens on Arrows and LIZA on Keys; the MC-10's switch is Keys · Arrows. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
 over no key, upright and sideways; Claude's paused status on touch is "Paused: you tapped a key · Stop ends Claude's
 turn". Guards: on a computer the toast keeps "press a key" and "BREAK (Esc)"; sideways the screen is 250x187 at
 242,52 as on v0.1.8, with one control named Menu. Sideways the panel's Menu has Machine…, Commands…, Install CLOADM… and Hide keys, and
@@ -1912,6 +1993,13 @@ vector once in the same runs. Why MAME's Alpha resets there is not established h
 offered on the Alpha (`js/machines/profiles.js`), and it has no Pak rows in the table above.
 
 ## Deviations from MAME
+
+* **The YM2413's preset instruments.** MAME 0.264's device wrapper loads `ym2413_instruments.bin` over ymfm's
+  published table at start-up (`src/devices/sound/ymopl.cpp:206-226`; the SHA-1 of the device region differs
+  from the published table), so a stock MAME run plays the real chip's dumped presets and this core plays ymfm's
+  published table. Our preset and drum digests are therefore compared against ymfm's table on both sides, not
+  against a stock MAME run. For a WAV comparison of the core against a stock MAME device, use instrument zero,
+  which is the same on both.
 
 * Playing a `.CAS` file (`js/media/tape.js`): MAME rewrites the file's leaders, making every leader in front of a
   namefile, and in front of the block after one, exactly 128 bytes (a longer one is shortened), adds one $55 to
@@ -2737,6 +2825,15 @@ picture and keeps it the same in every field. The fast-rate picture has no autom
 * About one in five 1983 Dragons wouldn't run at the fast rates. We emulate a machine that accepts the POKEs.
 * Nothing persists past a reset or a power cycle: there is no "damage".
 
+## Standalone SuperSprite FM+ sound cores
+
+`node tests/ym2149.test.js` checks the two DAC ladders and the pin-26 clock used on the board.
+`node tests/ym2413.test.js` measures envelope times and audio periods, compares two native-rate
+streams to stock ymfm's published default instruments, and hashes the vibraphone stream after the
+first AM wrap, where a one-step error in the LFO count changes the DAC output
+([Deviations from MAME](#deviations-from-mame) above says why ymfm's table and not MAME's).
+
 ---
 
 See also: [The HD6309 core](cpu6309.md) · [MAME 0.289 results](mame-0289-results.md) · [Development](development.md) · [Machines](machines.md)
+

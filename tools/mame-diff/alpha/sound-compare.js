@@ -6,7 +6,11 @@
 // middle 80% of each segment:
 //   fundamental (rising crossings of the AC part, with hysteresis): within 1% (tones, triangle envelope, DAC)
 //   RMS of the AC part:                                             within 3% (5% for noise)
-//   the attack-hold envelope: its 8 block means, relative to the segment's mean, within 3% of its range
+//   the attack-hold envelope: its 8 block means, relative to the segment's mean, within 1% of its range
+//   (measured 0.41% with the AY's m_env_table; 0.52% with the old volume table the AY used for the
+//   envelope). This segment does not separate the two tables - MAME's recording carries more drift than
+//   the 0.0046 between them, so the old table passes here too; the envelope table is held by
+//   tests/ay8910.test.js and the measured fixture, not by this comparison.
 // The mean level (DC) is reported, not compared: MAME's mix carries constant offsets (its DAC and single-bit
 // DAC at -1 when silent, -0.25 together) and a slow DC-blocking drift, and our audio output removes DC.
 // Why not sample by sample: MAME resamples the AY's 125 kHz stream to 48 kHz through its own filter, and its
@@ -19,7 +23,7 @@ const { workDir, keepWorkDir } = require('../lib/workdir');
 const MAME_UNIT = 63 / 16 * 0.125;      // js/machines/alpha.js
 
 const RATE = 48000;
-const TOL = { freq: 0.01, rms: 0.03, rmsNoise: 0.05, profile: 0.03 };
+const TOL = { freq: 0.01, rms: 0.03, rmsNoise: 0.05, profile: 0.01 };
 const NAMES = ['A $100 v15', 'B $080 v10 + C $040 v6', 'noise $0F v12', 'envelope $0E', 'envelope $0D', 'DAC square'];
 
 function readWav(file) {

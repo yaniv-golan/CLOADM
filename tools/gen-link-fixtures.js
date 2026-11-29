@@ -48,6 +48,27 @@ async function main() {
   const sealedSource = await Emu.sealMoment(source, Emu.SEALED_KIND.source);
   const programFile = await Emu.encodeFileLink({ machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, basic: 'builtin', name: 'FILL.CAS', type: 'cas', autorun: true, bytes: FILE_CAS() });
   const b64 = (u8) => Buffer.from(u8).toString('base64url');
+  // the Dragon 32 moment as 0.4.2 took it, before that model offered the ssc option: the config left OUT of the
+  // snapshot (as an older build wrote it), so the file has no ssc key and opening it reads the power-on default.
+  // The bytes are the committed fixture's; a build that regenerated them differently would fail link-freeze.
+  const dragon32 = new Emu.Session({ store: Emu.memoryStore() });
+  dragon32.switchMachine('dragon32', undefined, { menu: false });
+  dragon32.inject(FILL, 0x7000);
+  dragon32.runFrames(5);
+  const d32snap = dragon32.shownMachine.snapshot();
+  const d32config = Object.assign({}, d32snap.config);
+  delete d32config.ssc;   // the key 0.4.2 did not write
+  const d32meta = { name: 'Dragon 32', taken: '2026-11-27T00:00:00Z', program: null };
+  const d32link = await Emu.encodeLongLink(Object.assign({}, d32snap, { config: d32config }), d32meta);
+  // the Dynacom MX-1600, the same fill, its config without ssc (that clone gained the option on the stage)
+  const mx = new Emu.Session({ store: Emu.memoryStore() });
+  mx.switchMachine('mx1600', undefined, { menu: false });
+  mx.inject(FILL, 0x7000);
+  mx.runFrames(5);
+  const mxSnap = mx.shownMachine.snapshot();
+  const mxConfig = Object.assign({}, mxSnap.config);
+  delete mxConfig.ssc;
+  const mxLink = await Emu.encodeLongLink(Object.assign({}, mxSnap, { config: mxConfig }), { name: 'Dynacom MX-1600', taken: '2026-11-27T00:00:00Z', program: null });
   const fixtures = {
     'z1-moment.json': { what: 'a long link (#z=) holding a moment', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: file.moment.snap.version }, machine: 'dragon64', z: b64(long) },
     'z2-program.json': { what: 'a long link (#z=) holding a BASIC program', format: { linkByte0: Emu.PROGRAM_LINK_VERSION, programFormat: 1 }, machine: 'dragon64', z: b64(program) },
@@ -59,6 +80,10 @@ async function main() {
     'sealed1-postcard.json': { what: 'a short link\'s sealed object holding a LIZA postcard', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.postcard, postcardFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedPostcard.sealed), key: sealedPostcard.key },
     'z4-source.json': { what: 'a long link (#z=) holding a program\'s source', format: { linkByte0: Emu.SOURCE_LINK_VERSION, sourceFormat: 1 }, machine: 'dragon64', z: b64(source) },
+    // 0.4.2: a Dragon 32 moment before that model offered ssc (its config carries no ssc key)
+    'z1-dragon32-v042-before-ssc.json': { what: 'a long link (#z=) holding a Dragon 32 moment taken on 0.4.2, before the model offered ssc', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: d32snap.version }, machine: 'dragon32', z: b64(d32link) },
+    // 0.4.2: the same for the Dynacom MX-1600, a clone that gained ssc on the stage
+    'z1-mx1600-v042-before-ssc.json': { what: 'a long link (#z=) holding a Dynacom MX-1600 moment taken on 0.4.2, before the model offered ssc', format: { linkByte0: Emu.LONG_LINK_VERSION, snapshotVersion: mxSnap.version }, machine: 'mx1600', z: b64(mxLink) },
     'sealed1-source.json': { what: 'a short link\'s sealed object holding a program\'s source', format: { sealedVersion: Emu.SEALED_VERSION, kind: Emu.SEALED_KIND.source, sourceFormat: 1 },
       machine: 'dragon64', sealed: b64(sealedSource.sealed), key: sealedSource.key },
     'z2-program-v2.json': { what: 'a long link (#z=) holding a BASIC program with its source, as a type-in (program format 2)', format: { linkByte0: Emu.PROGRAM_LINK_VERSION, programFormat: 2 }, machine: 'dragon64', z: b64(programV2) },

@@ -32,14 +32,15 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 |---|---|---|
 | `js/cpu/` (6809, 6309, 6803) | `cpu,opcodes,disasm,asm,nmi-arm,regress` | `models,cpu6309` |
 | Video: `js/chips/` VDG, SAM, GIME, 6845, `js/video/` | `video,mc6847,mc6845,coco3,gime-vsc,composite,sammem,samrate,regress,state` | `models,display,glLoss` |
+| Standalone V9958 core | `v9958,state` (benchmark with `node tools/bench-v9958.mjs`; mutation check with `node tools/mutate-v9958.mjs`) | None until cartridge integration |
 | Machines and profiles (`js/machines/`) | `machine,models,bus,coco3,mc10,alpha,d64plus,stub-sam,state,snapshot,regress` | `models,powerOn` |
 | Floppy disks, `js/media/` | `fdc,disk,detect,state` (`disk` also selects the `disks*` suites) | `disk,media` |
 | Cassette | `tape` (also `tape-sound`) | `tape,tapePanel,tapeHud` |
-| Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,audio` | `cartridge,sscBoard,audio` |
+| Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,ym2149,ym2413,audio` | `cartridge,sscBoard,audio` |
 | Serial, printer, DriveWire | `serial,serial-api,acia,drivewire,web-serial,printout` | `driveWire,webSerial,printer,printerPanel` |
 | The assembler (`js/asm/`) | `asm,includes,disasm,source-share` | `debugger,sourceShare` |
 | Debugger | `debugger,debug-session,halt,probes,writewatch` | `debugger,debuggerScreen` |
-| Keyboard and input | `input,keyqueue,keyboard-symbols,touch-joystick,touch-thumb,press-break` | `input,inputScreen,touchJoystick,keyboardSymbols,typing` |
+| Keyboard and input | `input,keyqueue,keyboard-symbols,keyboard-rollover,touch-joystick,touch-thumb,press-break` | `input,inputScreen,touchJoystick,gameControls,keyboardSymbols,keyboardRollover,typing` |
 | `js/session.js`, snapshots | `session,snapshot,state,restore-points,writewatch` | `snapshot,state` |
 | The "needs BASIC" detector (`js/needs-basic.js`, `js/ui/needs-basic.js`, the firmware's `implemented`) | `needs-basic,stub,debugger,regress` | `needsBasic,romUi` |
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
