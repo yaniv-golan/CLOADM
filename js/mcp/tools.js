@@ -42,7 +42,7 @@ import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
 import { crc32, hex as hexAddr } from '../util.js';
-import { memoryDiff, frameHash } from '../debugger.js';
+import { DEBUG_LIMITS, bytePattern, findBytes, frameHash, memoryDiff, patternText } from '../debugger.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 
 export const MAX_MACHINES = 8;
@@ -51,14 +51,11 @@ export const RUN_FRAMES_MAX = 3000;      // frames one run_frames may run (a min
 export const RUN_FRAMES_DEFAULT = 60;
 export const SCREENSHOT_SCALE_MAX = 3;
 export const PRESS_FRAMES_DEFAULT = 2;
-export const FIND_MATCHES_MAX = 64;
-export const FIND_PATTERN_MAX = 32;   // bytes   // long enough for a program that reads the keys once a frame
+// the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
+const { findMatches: FIND_MATCHES_MAX, findPattern: FIND_PATTERN_MAX, watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES } = DEBUG_LIMITS;
 export const STEP_MAX = 100000;          // instructions one step may run
-export const WATCHPOINTS_MAX = 16;       // watchpoints one set_watchpoints sets
 export const TRACE_MAX = 64;             // instructions trace returns (the Debugger's ring)
 export const STOP_TRACE = 8;             // instructions a stop's result carries
-export const RAM_SLOTS_MAX = 8;          // memory_diff's saved images per machine
-export const DIFF_RANGES_MAX = 64;       // ranges memory_diff lists (the rest are counted)
 // the stops set_watchpoints and set_stop_conditions make: run_frames ends with status "stopped" on them, and the next
 // run_frames continues from there
 export const AGENT_STOPS = Object.freeze(['watchpoint', 'pc-outside', 's-below', 'illegal-opcode']);
@@ -555,23 +552,12 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
-      const text = typeof args.pattern === 'string' ? args.pattern.replace(/\s+/g, '') : '';
-      if (!/^([0-9A-Fa-f]{2}|\?\?)+$/.test(text)) throw fail('bad-argument', `pattern: whole bytes in hex, ?? for any byte, e.g. "86 ?? 39"; not ${JSON.stringify(args.pattern)}`);
-      const pat = text.match(/../g).map((b) => (b === '??' ? -1 : parseInt(b, 16)));
-      if (pat.length > FIND_PATTERN_MAX) throw fail('bad-argument', `pattern: ${pat.length} bytes, at most ${FIND_PATTERN_MAX}`);
-      if (pat.every((b) => b < 0)) throw fail('bad-argument', 'pattern: at least one byte that is not ??');
+      let pat;
+      try { pat = bytePattern(args.pattern); } catch (e) { throw fail('bad-argument', `pattern: ${e.message}`); }
       const from = args.from == null ? 0 : addressOf(args.from, 'from'), to = args.to == null ? ADDRESS_MAX : addressOf(args.to, 'to');
       if (to < from) throw fail('bad-argument', `to (${to}) is below from (${from})`);
-      const s = m.session, matches = [];
-      let truncated = false;
-      for (let a = from; a + pat.length - 1 <= to; a++) {
-        let hit = true;
-        for (let i = 0; i < pat.length && hit; i++) hit = pat[i] < 0 || s.readByte(a + i) === pat[i];
-        if (!hit) continue;
-        if (matches.length === FIND_MATCHES_MAX) { truncated = true; break; }
-        matches.push('$' + a.toString(16).toUpperCase().padStart(4, '0'));
-      }
-      return { pattern: pat.map((b) => (b < 0 ? '??' : b.toString(16).toUpperCase().padStart(2, '0'))).join(' '), from, to, matches, truncated };
+      const { matches, truncated } = findBytes((a) => m.session.readByte(a), pat, { from, to });
+      return { pattern: patternText(pat), from, to, matches: matches.map((a) => hexAddr(a)), truncated };
     },
   });
 
@@ -808,7 +794,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       }
       const pick = (v, k) => { const n = name(v, k); if (!slots.has(n)) throw fail('bad-argument', `${k}: nothing saved as "${n}" (saved: ${[...slots.keys()].join(', ') || 'none'})`); return slots.get(n); };
       const a = pick(args.against, 'against'), b = args.with != null ? pick(args.with, 'with') : now();
-      const r = memoryDiff(a, b, { ranges: DIFF_RANGES_MAX, bytes: 16 });
+      const r = memoryDiff(a, b, { ranges: DIFF_RANGES_MAX, bytes: DIFF_BYTES });
       return { against: args.against, with: args.with != null ? args.with : 'now', changed: r.changed, count: r.count, ranges: r.ranges.map((g) => ({ start: hexAddr(g.start), end: hexAddr(g.end), length: g.length, old: g.old, new: g.new })), more: r.more };
     },
   });

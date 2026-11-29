@@ -50,9 +50,7 @@ const REG_BYTES = ['a', 'b', 'e', 'f', 'dp', 'cc', 'md'];
 const DEFAULT_TIMEOUT = 10;   // emulated seconds a wait-for (or the keys a type step queues) may take
 const STEP_LIMIT = 100000;    // most instructions one `step` runs
 const HOLD_LIMIT = 100000;    // most frames one `hold` runs
-const TRACE_RING_LIMIT = 1024; // most instructions trace-ring keeps
-const RAM_DIFF_RANGES = 64;    // ranges a diff-ram lists (the rest are counted)
-const RAM_DIFF_BYTES = 16;     // bytes of a range a diff-ram shows; a longer one shows its first and last 8
+const TRACE_RING_LIMIT = Emu.DEBUG_LIMITS.trace; // most instructions trace-ring keeps
 // --wav: 16-bit mono PCM at WAV_RATE. A sample is the machine's sound level averaged over the sample's time window
 // (the page's own output stage, js/host/audio.js AudioOutput, without its DC-blocking filter), times WAV_SCALE: the
 // 6-bit DAC's step is 320 (DAC value d is 320 x d, at most 20160) and the single-bit output adds 10240 (32 DAC steps).
@@ -225,7 +223,7 @@ const STEPS = {
     parse: (t) => t,
   },
   hold: {
-    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +. With until=COND (a wait-for condition) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
+    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +; the joystick too, joy=X,Y (0-63, 32 the middle) and fire for the right one, ljoy= and lfire for the left, centred and let go after. With until=COND (a wait-for condition) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
     parse: holdKeys,
   },
   wav: {
@@ -286,16 +284,35 @@ const STEPS = {
     },
   },
   registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
-  'set-register': {
-    arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=0x3000 (lower-case names as registers gives them)', example: '--set-register \'pc=0x3000\'',
+  'set-registers': {
+    arg: 'NAME=VALUE[,NAME=VALUE...]', help: 'set CPU registers, e.g. pc=0x3000,a=5 (lower-case names as registers gives them; the MCP server\'s set_registers)', example: '--set-registers \'pc=0x3000,s=0x7F00\'',
     parse: (t) => {
-      const m = /^([a-z]+)=(.+)$/i.exec(t);
-      if (!m) throw usage(`set-register is NAME=VALUE, not "${t}"`);
-      const name = m[1].toLowerCase();
-      // the register's own width: a value that does not fit is refused, never cut down
-      const max = REG_BYTES.includes(name) ? 0xFF : name === 'q' ? 0xFFFFFFFF : 0xFFFF;
-      return { name, value: number(m[2], `${name}'s value`, max) };
+      const out = {};
+      for (const part of t.split(',')) {
+        const m = /^([a-z]+)=(.+)$/i.exec(part.trim());
+        if (!m) throw usage(`set-registers is NAME=VALUE[,NAME=VALUE...], not "${t}"`);
+        const name = m[1].toLowerCase();
+        if (Object.hasOwn(out, name)) throw usage(`${name} is given twice`);
+        // the register's own width: a value that does not fit is refused, never cut down
+        const max = REG_BYTES.includes(name) ? 0xFF : name === 'q' ? 0xFFFFFFFF : 0xFFFF;
+        out[name] = number(m[2], `${name}'s value`, max);
+      }
+      return out;
     },
+  },
+  find: {
+    arg: 'PATTERN[:LO-HI]', help: `search memory as the CPU sees it for hex bytes, ?? for any byte ("86 ?? 39"; spaces optional, at most ${Emu.DEBUG_LIMITS.findPattern} bytes), from LO to HI (default all of it; a match must fit inside): the addresses it starts at, at most ${Emu.DEBUG_LIMITS.findMatches} (the MCP server's find_bytes)`, example: '--find \'86 ?? 39:0x3000-0x3FFF\'',
+    parse: (t) => {
+      const m = /^([^:]+)(?::(.+))?$/.exec(t);
+      let pattern;
+      try { pattern = Emu.bytePattern(m ? m[1] : ''); } catch (e) { throw usage(e.message); }
+      const r = m && m[2] != null ? range(m[2], 'find\'s range') : { start: 0, end: 0xFFFF };
+      return { pattern, from: r.start, to: r.end };
+    },
+  },
+  printout: {
+    arg: 'FILE', help: 'what the machine has printed so far (the printer port), as text: on stdout, or written to FILE (the page\'s Printer box; the MCP server\'s printout)', example: '--printout listing.txt',
+    parse: (t) => t,
   },
   disasm: {
     arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'0x3000:16\'',
@@ -318,7 +335,7 @@ const STEPS = {
     parse: (t) => { if (t !== 'main' && t !== 'plus') throw usage(`view is main or plus, not "${t}"`); return t; },
   },
   watch: {
-    arg: 'read|write|rw:LO[-HI]', help: 'from here on, stop the machine at an access to LO-HI (both included): the step running then ends there, its result giving the accessing instruction\'s address, the address and the value (repeatable; a later running step continues from the stop)', example: '--watch write:0x4000-0x40FF',
+    arg: 'read|write|rw:LO[-HI]|none', help: `from here on, stop the machine at an access to LO-HI (both included): the step running then ends there, its result giving the accessing instruction's address, the address and the value (repeatable, at most ${Emu.DEBUG_LIMITS.watchpoints}; a later running step continues from the stop); none removes them`, example: '--watch write:0x4000-0x40FF',
     parse: watchSpec,
   },
   'stop-on': {
@@ -329,30 +346,45 @@ const STEPS = {
     arg: 'N', help: `from here on, keep the last N instructions (at most ${TRACE_RING_LIMIT}; PC, bytes, disassembly, cycles and the registers before each) and give them with every stop (watch, stop-on) and with a failed run's error`, example: '--trace-ring 16',
     parse: (t) => { const n = positive(t, 'instructions', { integer: true }); if (n > TRACE_RING_LIMIT) throw usage(`trace-ring keeps at most ${TRACE_RING_LIMIT} instructions`); return n; },
   },
-  'save-ram': { arg: 'NAME', help: 'keep a copy of the 64K the CPU sees now, under NAME, for a later diff-ram', example: '--save-ram before', parse: ramName },
+  'save-ram': { arg: 'NAME', help: `keep a copy of the 64K the CPU sees now, under NAME, for a later diff-ram (at most ${Emu.DEBUG_LIMITS.ramCopies} names; saving under one again replaces it)`, example: '--save-ram before', parse: ramName },
   'diff-ram': {
-    arg: 'NAME', help: `the bytes that changed since save-ram NAME, as ranges with their old and new bytes (at most ${RAM_DIFF_RANGES} ranges listed, a range over ${RAM_DIFF_BYTES} bytes shown by its first and last ${RAM_DIFF_BYTES / 2})`, example: '--diff-ram before',
-    parse: ramName,
+    arg: 'NAME[:WITH]', help: `the bytes that changed since save-ram NAME (or between it and save-ram WITH), as ranges with their old and new bytes (at most ${Emu.DEBUG_LIMITS.diffRanges} ranges listed, a range over ${Emu.DEBUG_LIMITS.diffBytes} bytes shown by its first and last ${Emu.DEBUG_LIMITS.diffBytes / 2}; the MCP server's memory_diff)`, example: '--diff-ram before',
+    parse: (t) => { const [name, w, extra] = t.split(':'); if (extra != null) throw usage(`diff-ram is NAME or NAME:WITH, not "${t}"`); return { name: ramName(name), with: w == null ? null : ramName(w) }; },
   },
   'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
-// --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture
+// --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
+// FILE: on stdout
 STEPS.disasm.optionalArg = true;
 STEPS['screen-gfx'].optionalArg = true;
+STEPS.printout.optionalArg = true;
 // what the script and the command line also accept for these names
 const ALIASES = { m: 'machine', o: 'option' };
 
 // KEY[+KEY...][:FRAMES][:until=COND]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME}
-// too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's)
+// too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's). The joystick joins the keys as the
+// MCP server's hold takes it: joy=X,Y (the right stick; ljoy= the left, X and Y 0-63, 32 the middle), fire (lfire).
+// -> { keys, joystick: { right?: { x?, y?, fire? }, left?: ... } | null, frames, until }
 function holdKeys(t) {
   const m = /^(.+?)(?::(\d+))?(?::until=([\s\S]+))?$/.exec(t);
-  const keys = m ? m[1].split(/\+(?=.)/).map((k) => k.replace(/^\{(.+)\}$/, '$1')) : [];
-  if (!keys.length || keys.some((k) => !k)) throw usage(`hold is KEY[+KEY...][:FRAMES][:until=COND], not "${t}"`);
+  const terms = m ? m[1].split(/\+(?=.)/).map((k) => k.replace(/^\{(.+)\}$/, '$1')) : [];
+  if (!terms.length || terms.some((k) => !k)) throw usage(`hold is KEY[+KEY...][:FRAMES][:until=COND], not "${t}"`);
+  const keys = [], sticks = {};
+  const stick = (port) => sticks[port] || (sticks[port] = {});
+  for (const term of terms) {
+    const j = /^(l?)joy=(.*)$/i.exec(term), f = /^(l?)fire$/i.exec(term);
+    if (j) {
+      const xy = /^(\d+),(\d+)$/.exec(j[2]);
+      if (!xy || +xy[1] > 63 || +xy[2] > 63) throw usage(`${term}: joy=X,Y takes X and Y from 0 to 63 (32 is the middle)`);
+      Object.assign(stick(j[1] ? 'left' : 'right'), { x: +xy[1], y: +xy[2] });
+    } else if (f) stick(f[1] ? 'left' : 'right').fire = true;
+    else keys.push(term.toUpperCase());
+  }
   const until = m[3] != null ? condition(m[3]) : null;
   const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : until ? null : 1;
   if (frames > HOLD_LIMIT) throw usage(`hold runs at most ${HOLD_LIMIT} frames`);
-  return { keys: keys.map((k) => k.toUpperCase()), frames, until };
+  return { keys, joystick: Object.keys(sticks).length ? sticks : null, frames, until };
 }
 // LO[-HI] -> { start, end } (both included)
 function range(t, what) {
@@ -364,6 +396,7 @@ function range(t, what) {
 }
 // read|write|rw:LO[-HI]
 function watchSpec(t) {
+  if (t === 'none') return { none: true };
   const m = /^(read|write|rw):(.+)$/.exec(t);
   if (!m) throw usage(`watch is read:LO-HI, write:LO-HI or rw:LO-HI, not "${t}"`);
   return Object.assign({ access: m[1] }, range(m[2], 'watch\'s range'));
@@ -608,6 +641,7 @@ class Runner {
     this.json = false;           // --json: a profile's file is JSON, else a text table
     this.traceRing = 0;          // trace-ring: the instructions given with a stop or a failure (0: none)
     this.rams = new Map();       // save-ram: name -> the 64K as it was
+    this.watches = [];           // the watchpoints --watch set (watch none removes them)
     this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
     this.romReport = null;
@@ -925,21 +959,31 @@ class Runner {
   }
   // keys held down in the matrix (as a finger would) for some frames, then let go
   // (with until: held until the condition holds, at most `frames` frames, else exit 1 as a wait-for that timed out)
-  async hold(step, { keys, frames, until }, s) {
+  async hold(step, { keys, joystick, frames, until }, s) {
     const m = this.m, missing = keys.filter((k) => !m.keyPos[k]);
     if (missing.length) throw usage(`${step.where}: the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (names: ${Object.keys(m.keyPos).join(' ')})`, 'untypable');
+    if (joystick && !m.hasJoystick) throw media(`${step.where}: the ${m.profile.name} has no joystick port`, 'rejected');
     const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
     const c = until && this.resolved(until, s, what, step.where);
     const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
     // the keyboard scans that saw each key: the CPU's reads of the rows with the key's column driven low (Machine.scanKeys)
     const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();
+    // the joystick as the MCP server's hold sets it: port 0 the right stick, 1 the left (Machine.joy / Machine.fire); put
+    // back as it was after
+    const ports = joystick ? Object.entries(joystick).map(([side, v]) => ({ port: side === 'left' ? 1 : 0, v })) : [];
+    const before = ports.map(({ port }) => ({ port, joy: m.joy[port].slice(), fire: m.fire[port] }));
     for (const k of keys) m.setKey(k, true);
+    for (const { port, v } of ports) { if (v.x != null) m.joy[port][0] = v.x; if (v.y != null) m.joy[port][1] = v.y; if (v.fire) m.fire[port] = true; }
     let r;
-    try { r = c ? await this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }; } finally { for (const k of keys) m.setKey(k, false); }
+    try { r = c ? await this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }; } finally {
+      for (const k of keys) m.setKey(k, false);
+      for (const b of before) { m.joy[b.port][0] = b.joy[0]; m.joy[b.port][1] = b.joy[1]; m.fire[b.port] = b.fire; }
+    }
     const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]])), read = Object.values(seen).every((n) => n > 0);
-    if (!c) return this.record(step, { keys, frames: r.frames, seen, read });
+    const held = Object.assign({ keys }, keys.length ? { seen, read } : {}, joystick ? { joystick } : {});
+    if (!c) return this.record(step, Object.assign(held, { frames: r.frames }));
     if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames${read ? '' : ` (${unreadKeys(seen)})`}`);
-    return this.record(step, Object.assign({ keys, frames: r.frames, seen, read, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
+    return this.record(step, Object.assign(held, { frames: r.frames, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes
   // each frame's samples. Its frames' sample counts come from a sampleClock at the machine's exact frame rate.
@@ -1125,9 +1169,19 @@ class Runner {
   // 16-bit values, high byte first: the bytes poke would write for them
   async pokeWord(step, { address: a, words, bytes }, s) { return this.record(step, { address: a, words, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
   async registers(step, v, s) { return this.record(step, { cpu: this.m.config.cpu, registers: s.debug.registers() }); }
-  async setRegister(step, { name, value }, s) {
-    s.debug.setRegister(name, value);
-    return this.record(step, { name, value: s.debug.registers()[name] });
+  async setRegisters(step, regs, s) {
+    for (const [name, value] of Object.entries(regs)) s.debug.setRegister(name, value);
+    const now = s.debug.registers();
+    return this.record(step, { set: Object.fromEntries(Object.keys(regs).map((n) => [n, now[n]])), registers: now });
+  }
+  async find(step, { pattern, from, to }, s) {
+    const r = Emu.findBytes((a) => s.readByte(a), pattern, { from, to });
+    return this.record(step, Object.assign({ pattern: Emu.patternText(pattern), from, to }, r));
+  }
+  async printout(step, file, s) {
+    const text = s.printoutText();
+    if (file) writeFile(file, text);
+    return this.record(step, Object.assign(file ? { file } : { text }, { lines: s.printoutLines(), bytes: Buffer.byteLength(text) }));
   }
   async disasm(step, { address: a, count }, s) {
     const r = Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count });
@@ -1154,9 +1208,11 @@ class Runner {
     if (!d.stopped || stop) d.resume();
     return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, stop ? { stopped: stop } : {}));
   }
-  async watch(step, { access, start, end }, s) {
-    s.debug.addWatchpoint(start, end - start + 1, { read: access !== 'write', write: access !== 'read' });
-    return this.record(step, { access, start, end });
+  async watch(step, { none, access, start, end }, s) {
+    if (none) { for (const w of this.watches) s.debug.removeWatchpoint(w); this.watches = []; return this.record(step, { watchpoints: 0 }); }
+    if (this.watches.length >= Emu.DEBUG_LIMITS.watchpoints) throw usage(`${step.where}: at most ${Emu.DEBUG_LIMITS.watchpoints} watchpoints (watch none removes them)`);
+    this.watches.push(s.debug.addWatchpoint(start, end - start + 1, { read: access !== 'write', write: access !== 'read' }));
+    return this.record(step, { access, start, end, watchpoints: this.watches.length });
   }
   async stopOn(step, cond, s) { return this.record(step, s.debug.setConditions(cond)); }
   async traceRingStep(step, n, s) {
@@ -1169,11 +1225,19 @@ class Runner {
   // the last trace-ring instructions (none when the debugger was never made)
   traceTail() { const d = this.s && this.s.debugger; return d ? d.traceTail(this.traceRing) : []; }
   ram(s) { return Uint8Array.from({ length: 0x10000 }, (_, a) => s.readByte(a)); }
-  async saveRam(step, name, s) { this.rams.set(name, this.ram(s)); return this.record(step, { name, bytes: 0x10000 }); }
-  async diffRam(step, name, s) {
-    const was = this.rams.get(name);
-    if (!was) throw usage(`${step.where}: no save-ram ${name} (${this.rams.size ? `saved: ${[...this.rams.keys()].join(', ')}` : 'none saved yet'})`);
-    return this.record(step, Object.assign({ name }, Emu.memoryDiff(was, this.ram(s), { ranges: RAM_DIFF_RANGES, bytes: RAM_DIFF_BYTES })));
+  async saveRam(step, name, s) {
+    if (!this.rams.has(name) && this.rams.size >= Emu.DEBUG_LIMITS.ramCopies) throw usage(`${step.where}: at most ${Emu.DEBUG_LIMITS.ramCopies} save-ram names (saved: ${[...this.rams.keys()].join(', ')}); save over one of them`);
+    this.rams.set(name, this.ram(s));
+    return this.record(step, { name, bytes: 0x10000 });
+  }
+  async diffRam(step, { name, with: other }, s) {
+    const saved = (n) => {
+      const r = this.rams.get(n);
+      if (!r) throw usage(`${step.where}: no save-ram ${n} (${this.rams.size ? `saved: ${[...this.rams.keys()].join(', ')}` : 'none saved yet'})`);
+      return r;
+    };
+    const was = saved(name), now = other == null ? this.ram(s) : saved(other);
+    return this.record(step, Object.assign({ name, with: other == null ? 'now' : other }, Emu.memoryDiff(was, now, { ranges: Emu.DEBUG_LIMITS.diffRanges, bytes: Emu.DEBUG_LIMITS.diffBytes })));
   }
   async view(step, screen, s) {
     if (!s.hasTwoScreens) throw media(`${step.where}: the ${this.m.profile.name} has one screen; only the Dragon 64 Plus has a second (plus)`, 'rejected');
@@ -1203,7 +1267,7 @@ const STEP_METHODS = {
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
   record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke', 'poke-word': 'pokeWord',
-  registers: 'registers', 'set-register': 'setRegister', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
+  registers: 'registers', 'set-registers': 'setRegisters', find: 'find', printout: 'printout', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
   watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',
 };
@@ -1241,8 +1305,10 @@ function humanText(r) {
     }
     case 'info': return `${r.name} (${r.machine}) ${Object.entries(r.config).map(([k, v]) => `${k}=${v}`).join(' ')} · ${r.roms ? 'your ROMs' : 'built-in firmware'} · frame ${r.frame} · PC ${Emu.hex(r.pc)}`;
     case 'registers': return regsText(r.registers);
+    case 'find': return r.matches.length ? `${r.matches.map((a) => Emu.hex(a)).join(' ')}${r.truncated ? ` (more: narrow ${Emu.hex(r.from)}-${Emu.hex(r.to)})` : ''}` : `${r.pattern}: not found in ${Emu.hex(r.from)}-${Emu.hex(r.to)}`;
+    case 'printout': return r.file ? null : r.text;
     case 'step': return regsText(r.registers);
-    case 'diff-ram': return [`${r.changed} byte(s) changed since save-ram ${r.name}, in ${r.count} range(s)${r.more ? ` (${r.more} not listed)` : ''}`,
+    case 'diff-ram': return [`${r.changed} byte(s) changed ${r.with === 'now' ? 'since' : 'from'} save-ram ${r.name}${r.with === 'now' ? '' : ` to save-ram ${r.with}`}, in ${r.count} range(s)${r.more ? ` (${r.more} not listed)` : ''}`,
       ...r.ranges.map((g) => `${Emu.hex(g.start)}-${Emu.hex(g.end)} (${g.length}): ${g.old} -> ${g.new}`)].join('\n');
     case 'disasm': return r.instructions.map((i) => `${i.label ? `${i.label}:\n` : ''}${Emu.hex(i.address)}  ${i.bytes.padEnd(15)} ${i.text}${i.targetLabel ? `  ; ${i.targetLabel}` : ''}`).join('\n');
     default: return null;

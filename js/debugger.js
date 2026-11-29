@@ -109,6 +109,32 @@ export function codeDisassembly(machine) {
 
 const hex2 = (b) => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 
+// The debugging tools' limits, the same on the command line and the MCP server: watchpoints set at once, memory copies
+// kept for a diff, the ranges a diff lists (and the bytes of one shown whole), the instructions a trace keeps, the
+// matches a byte search returns and the bytes its pattern takes
+export const DEBUG_LIMITS = Object.freeze({ watchpoints: 16, ramCopies: 8, diffRanges: 64, diffBytes: 16, trace: 1024, findMatches: 64, findPattern: 32 });
+
+// A byte pattern: hex bytes, ?? for any byte, spaces optional ("86 ?? 39") -> the bytes, -1 for ?? (a SessionError says
+// what is wrong)
+export function bytePattern(text) {
+  const t = String(text).replace(/\s+/g, ''), pat = /^([0-9a-f]{2}|\?\?)+$/i.test(t) ? t.match(/../g).map((b) => (b === '??' ? -1 : parseInt(b, 16))) : [];
+  if (!pat.length || pat.length > DEBUG_LIMITS.findPattern || pat.every((b) => b < 0)) throw new SessionError(`a byte pattern is 1 to ${DEBUG_LIMITS.findPattern} bytes in hex, ?? for any byte but not all of them ("86 ?? 39"), not ${JSON.stringify(text)}`);
+  return pat;
+}
+// Where pattern `pat` starts in memory read by readByte(a), from `from` to `to` (a match must fit inside) -> { matches:
+// the addresses in order, at most DEBUG_LIMITS.findMatches, truncated }
+export function findBytes(readByte, pat, { from = 0, to = 0xFFFF } = {}) {
+  const matches = [];
+  for (let a = from; a + pat.length - 1 <= to; a++) {
+    if (!pat.every((b, i) => b < 0 || readByte(a + i) === b)) continue;
+    if (matches.length === DEBUG_LIMITS.findMatches) return { matches, truncated: true };
+    matches.push(a);
+  }
+  return { matches, truncated: false };
+}
+// a pattern as text: "86 ?? 39"
+export const patternText = (pat) => pat.map((b) => (b < 0 ? '??' : hex2(b))).join(' ');
+
 // The bytes that differ between two memory images (each 65536 bytes, address = index; or any two of the same length
 // starting at `base`) -> { changed: bytes that differ, count: how many ranges, ranges: [{ start, end, length, old,
 // new }], more: ranges not listed }. A range is a run of consecutive differing bytes; old and new are its bytes as

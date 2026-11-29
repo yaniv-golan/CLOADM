@@ -10,6 +10,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **The command line catches up with the MCP server.** `--hold` sets the joystick as `hold` does (`joy=X,Y` and
+  `fire` for the right stick, `ljoy=` and `lfire` for the left, joined to the keys with `+`; centred and let go after);
+  `--find PATTERN[:LO-HI]` searches memory as `find_bytes` does (hex bytes, `??` for any); `--printout [FILE]` gives what
+  the machine printed, as the page's Printer box shows it; `--diff-ram NAME:WITH` compares two saved copies, as
+  `memory_diff`'s `with`; `--watch none` removes the watchpoints. Both surfaces share their limits (`DEBUG_LIMITS` in
+  `js/debugger.js`): 16 watchpoints, 8 saved memory copies, 64 matches of a 32-byte pattern, 64 diff ranges.
+
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
   text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
   2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own
@@ -113,6 +120,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 #### Changed
+
+- **`--set-register` is `--set-registers`**, and sets several at once (`pc=0x3000,s=0x7F00`), as the MCP server's
+  `set_registers` will.
 
 - **One set of wait conditions, the same on the command line and the MCP server.** `--wait-for`, `--hold
   KEYS:until=` (and a script's `wait-for`) and the MCP server's `run_frames` and `hold` `until` take the same conditions,

@@ -25,7 +25,7 @@ function cliChecks(cli) {
   for (const [machine, cpu, at] of [['dragon64', '6809', 0x3100], ['mc10', '6803', 0x5100]]) {
     const src = path.join(TMP, `ldd-${cpu}.asm`);
     fs.writeFileSync(src, LDD[cpu]);
-    const r = run(cli, ['--asm', src, '--frames', '1', '--poke-word', `0x${at.toString(16)}=0x1234,513`, '--peek', `0x${at.toString(16)}:4`, '--set-register', `pc=0x${(at - 0x100).toString(16)}`, '--step', '3', '--peek', `0x${(at + 0x10).toString(16)}:2`], machine);
+    const r = run(cli, ['--asm', src, '--frames', '1', '--poke-word', `0x${at.toString(16)}=0x1234,513`, '--peek', `0x${at.toString(16)}:4`, '--set-registers', `pc=0x${(at - 0x100).toString(16)}`, '--step', '3', '--peek', `0x${(at + 0x10).toString(16)}:2`], machine);
     const st = (r.json.steps || []).filter((s) => s.step === 'peek'), pw = (r.json.steps || []).find((s) => s.step === 'poke-word');
     if (!(r.code === 0 && pw && JSON.stringify(pw.words) === '[4660,513]' && JSON.stringify(pw.bytes) === '[18,52,2,1]' && pw.landed === 4)) bad.push(`${machine}: the step's result ${JSON.stringify(pw || r.json.error)}`);
     if (!(st[0] && JSON.stringify(st[0].bytes) === '[18,52,2,1]')) bad.push(`${machine}: peek after poke-word ${JSON.stringify(st[0])}`);
