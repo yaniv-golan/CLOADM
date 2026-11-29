@@ -689,7 +689,8 @@ snapshots); `tests/state-carts.test.js` saves mid-field, scrolled and between a 
 The same whole-hertz drift bounds the polled GIME events. `run.js coco3 --fieldsync` (`coco3/fieldsync.asm`) sets PIA0
 port B as BASIC's ENDVDG leaves it (DDRB `$FF`, CRB `$34`) and waits for FS 160 times, each wait a read of `$FF02`
 and an 8-cycle poll of `$FF03` bit 7, so the trace shows the cycle FS is first seen in every field, the poll landing
-on each phase of the edge. `run.js coco3 --fieldsync linesync.asm` (`coco3/linesync.asm`) does the same for HS on
+on each phase of the edge. It cannot catch an FS shift of less than a cycle: a field is a whole number of
+cycles (14,934), so the edge falls at the same point within its cycle in every field. `run.js coco3 --fieldsync linesync.asm` (`coco3/linesync.asm`) does the same for HS on
 PIA0 CA1 (CRA `$34`, 1000 lines), then the GIME timer on its 3.58 MHz clock (1000 counts, 1002 clocks: 600
 expiries walking across the CPU's cycle grid) and on HS (3 lines: 300 expiries), each seen by a poll of `$FF92`.
 Both halt short of the first drift crossing by design: fieldsync at instruction 597,080 (about 2.4 million cycles),

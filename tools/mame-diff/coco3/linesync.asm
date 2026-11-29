@@ -6,11 +6,11 @@
 *     two: 1002 clocks, 250.5 cycles, so the expiry walks across the CPU's cycle grid): 600 expiries, each seen
 *     by a poll of $FF92 bit 5 (the read that sees it also clears it; $FF92 enables the timer, the CPU's IRQ is
 *     masked).
-*  3. The GIME timer on HS ($FF91 bit 5 clear), 3 lines (5 lines a count): 300 expiries, polled as in 2.
+*  3. The GIME timer on HS ($FF91 bit 5 clear), 3 lines (5 lines an expiry: the value plus two): 300 expiries, polled as in 2.
 *  0. First, from reset, one wait for an HS rise (CRA $36): HS starts low and PIA0 CA1 high, so neither the power-on
 *     line's fall nor the next rise is an edge on CA1, and the first flag is the rise after that (a CA1 that started
 *     low would see the first rise). Part 1 then begins with the line's fall (js/machines/coco3.js hsFallEvent).
-* It halts after about 0.5 million cycles, short of the whole-hertz drift (fieldsync.asm). Ends in its HALT loop.
+* It halts after about 0.3 million cycles, short of the whole-hertz drift (fieldsync.asm). Ends in its HALT loop.
         ORG     $8000
 RESET   ORCC    #$50
         LDS     #$1F00
