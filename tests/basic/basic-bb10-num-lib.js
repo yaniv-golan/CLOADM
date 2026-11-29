@@ -1,7 +1,6 @@
 // The shared part of tests/basic-bb10-num*.test.js: bb10 records of the real Dragon 64 BASIC
 // (tests/basic/bb/bb10-real.jsonl) and bb9's rnd-args replayed whole on the clean-room BASIC (docs/clean-room-basic.md
-// section 5). Each case is identical to its record, or differs in exactly the lines named below, which are open
-// (section 10, question 12); mutants of each rule must change the replay.
+// section 5). Each case is compared with its recorded transcript, including wrapping. Mutants of each rule must change the replay.
 const fs = require('fs'), path = require('path');
 const { runCase } = require('./harness.js');
 const { buildBasic } = require('../../tools/build-basic.js');
@@ -11,13 +10,8 @@ const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.l
 const load = (f) => new Map(fs.readFileSync(path.join(__dirname, 'bb', f), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).map((r) => [r.case, r]));
 const records = new Map([...load('bb9-real.jsonl'), ...load('bb10-real.jsonl')]);
 const caseText = (c) => fs.readFileSync(path.join(__dirname, 'cases', `${c}.bas`), 'utf8');
-// 5E-39's bytes (1,89,199,220,238) print as 5.00000001E-39 on the original, 5E-39 on ours (open): its two record
-// lines are one of ours, and the rest is ours one line earlier
-const OPENWRAP = { 'num-literal-bytes': { at: 69, real: 2, ours: [' 29  5E-39 1,89,199,220,238,'] } };
 function replay(rom, c) {
-  const want = records.get(c).transcript.slice(), got = runCase(rom, caseText(c)).transcript;
-  const w = OPENWRAP[c];
-  if (w) want.splice(w.at, w.real, ...w.ours);
+  const want = records.get(c).transcript, got = runCase(rom, caseText(c)).transcript;
   let at = -1;
   for (let i = 0; i < Math.max(want.length, got.length); i++) if (want[i] !== got[i]) { at = i; break; }
   return { same: at < 0, detail: at < 0 ? `${got.length} lines` : `line ${at}: ${JSON.stringify(want[at])} vs ${JSON.stringify(got[at])}` };
@@ -38,8 +32,7 @@ function run(CASES, MUTANTS) {
   const { rom } = buildBasic();
   for (const c of CASES) {
     const r = replay(rom, c);
-    const open = OPENWRAP[c] ? 1 : 0;
-    check(`${c}: ours identical to the original's record${open ? ` but for its ${open} open line(s)` : ''} [BB]`, r.same, r.detail);
+    check(`${c}: ours identical to the original's record [BB]`, r.same, r.detail);
   }
   // the control: each case as recorded on the ROM the mutants are built from (EDIT left out, nothing else changed), so
   // a mutant's difference is its own change's
