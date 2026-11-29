@@ -468,6 +468,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     const have = s.machineRoms();
     if (args.roms === true && !have.bootable) throw fail('missing-roms', `the ${p.name} needs ${have.sockets.filter((x) => x.status === 'missing-required').map((x) => x.label).join(' and ')}`);
     if (args.roms === false && s.shownMachine.hasRom) s.runWithoutRoms({ menu: false });
+    // on the built-in firmware, the machine has run its start (Machine.warmUp), as a program --asm or load starts
+    // finds it: the PIAs and the SAM set up, not as reset left them
+    if (s.shownMachine.useStub) s.shownMachine.warmUp();
     return s;
   }
   add('boot', {

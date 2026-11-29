@@ -61,6 +61,7 @@ function decodePng(buf) {
 function welcomeHere(id, frames) {
   const s = new Emu.Session({ welcomeMenu: false });
   s.switchMachine(id, {}, { menu: false });
+  s.shownMachine.warmUp();   // the built-in firmware's start, as the command line's machine has run it
   s.startWelcome(new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', s.welcomeFile))));
   for (let i = 0; i < frames; i++) s.shownMachine.runFrame();
   return s;

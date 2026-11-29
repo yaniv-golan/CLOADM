@@ -317,7 +317,7 @@ are open at once.
 |---|---|---|
 | `list_models` | the models, their options and values, the ROM files each needs for BASIC, whether the server has them (`basic`), and which file fills each ROM and from where (`loaded`: `source` `cli`, `config` or `stored`) | yes |
 | `list_machines` | the machines open now | yes |
-| `boot` | a new machine: `model`, `options`, `roms` (true: your ROMs, false: the built-in firmware), `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`; not listed in the side panel, which has no files) → its `machine_id` | allowed |
+| `boot` | a new machine: `model`, `options`, `roms` (true: your ROMs, false: the built-in firmware, which has run its start: two frames that set up the PIAs and the SAM), `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`; not listed in the side panel, which has no files) → its `machine_id` | allowed |
 | `switch_machine` | another model or options behind the same `machine_id` | |
 | `close_machine` | switch it off and forget the handle | allowed |
 | `machine_info` | the page's tool: model, RAM, CPU, video mode, whether BASIC is at its prompt, PC; `route`, `"local"` here (`"panel"` in the side panel); plus, while a tape is in the deck, `tape`: its motor, position (byte of the image and percent), block, whether it is at the end (also in every tool's `machine` summary) | yes |

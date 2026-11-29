@@ -272,6 +272,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A program written over MCP straight after `boot` on the built-in firmware runs as it does from `--asm`.** `boot`
+  gave a machine that had run no frame, so its PIAs were as reset leaves them, with the direction registers
+  selected: `docs/examples/framecount.asm`, written with `assemble_and_load` and started with `run`, never cleared
+  the field-sync flag and counted its frames wrongly. `boot`, and the command line's machine, now run the built-in
+  firmware's start first (its first two frames, as `--asm` and `load` always did), so the PIAs and the SAM are set
+  up; the command line's frame count includes those two frames.
 - **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
   link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
   put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and

@@ -699,6 +699,9 @@ class Runner {
       }
     }
     if (noRoms && s.shownMachine.hasRom) s.runWithoutRoms({ menu: false });
+    // on the built-in firmware, the machine has run its start (Machine.warmUp: the PIAs and the SAM set up), as the
+    // MCP server's boot gives one
+    if (s.shownMachine.useStub) s.shownMachine.warmUp();
     this.s = s;
   }
   // `count` emulated frames through the Session's own frame path (Session.runFrames: keys, typing, printer, welcome
