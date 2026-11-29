@@ -1019,7 +1019,8 @@ node docs/examples/bin-to-wav.mjs outdir       # writes GAME.cas and GAME.wav th
    significant bit first, starting upwards; `wave: 'square'` gives a hard edge. `gaps: 'player'` adds what a tape player does to a
    `.CAS` file: **2 s of silence at the start, 1 s before each later namefile block and 1 s after each namefile block, and a
    leader of 128 `$55` bytes in front of the first block, each namefile and the block after it, made up to 128 when the file has
-   fewer**. That is MAME's layout, which the emulated deck plays for a `.CAS` (measured in `tools/mame-diff/tape/gaps.asm`); the
+   fewer**; also in front of every block of a gapped file (its namefile's gap flag set, as a DATA file is), which BASIC reads with
+   the motor stopped between blocks. That is MAME's layout (the gapped files' leaders aside: MAME plays the file's own), which the emulated deck plays for a `.CAS` (measured in `tools/mame-diff/tape/gaps.asm`); the
    code is shared: `tapeGaps(cas, { pad })` says where, the deck (`js/media/tape.js`) plays it and `casToSamples` writes it into the
    samples, so a WAV is the tape the emulated machine loads. `gaps: 'none'` plays the bytes as they are. The MC-10 family has no
    motor relay and is not padded: its WAV has no silence, and the 128-byte leader the deck plays in front of its bytes.
