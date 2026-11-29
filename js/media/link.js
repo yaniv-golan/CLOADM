@@ -9,8 +9,14 @@
  * The link's bytes:
  *   byte 0     LINK_FORMAT (6): this container. 1-5 were the links before 0.4.3 (recognised only to say so: LINK_OLD_TEXT);
  *              7-31 are kept for later containers (a page says "made by a newer CLOADM"); anything else is damaged
- *   bytes 1…   deflate-raw (RFC 1951) of the container, at most LINK_MAX bytes, unpacking to at most UNPACK_MAX
- *              (counted while it inflates, so a small link can't make the page allocate gigabytes):
+ *   bytes 1-4  u32 LE, the packed length P (the bytes after byte 8), at most LINK_MAX
+ *   bytes 5-8  u32 LE, the CRC-32 (ISO-HDLC, js/util.js crc32) of those P bytes
+ *              Both are checked BEFORE anything is inflated. A link with fewer bytes than 9 + P was CUT SHORT (an app
+ *              in between truncated it: iOS cuts a URL opened from another app to 2,047 characters, with no error):
+ *              it is refused as LinkError 'truncated', LINK_CUT_TEXT, naming how much arrived and how much was sent.
+ *              More bytes than that, or a CRC that doesn't match, is a corrupted link: 'damaged'
+ *   bytes 9…   deflate-raw (RFC 1951) of the container, unpacking to at most UNPACK_MAX (counted while it inflates, so
+ *              a small link can't make the page allocate gigabytes):
  *     u32 LE   H, the header's length (at most HEADER_MAX)
  *     H bytes  the header: UTF-8 JSON (below)
  *     blobs    byte strings, end to end; header.blobs gives their lengths, which add up to exactly the rest
@@ -63,6 +69,7 @@ import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/
 import { profiles } from '../machines/profiles.js';
 import { encodeSnapshot, decodeSnapshot, isPostcardLine } from './snapshot.js';
 import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
+import { crc32 } from '../util.js';
 
 export const LINK_FORMAT = 6;
 export const LINK_V = 1;
@@ -70,7 +77,8 @@ export const LINK_MAX = 512 * 1024;              // packed bytes after byte 0: a
 export const UNPACK_MAX = 8 * 1024 * 1024;       // what a container may unpack to
 export const HEADER_MAX = 16 * 1024;
 export const LINK_SEALED_MAX = 64 * 1024;             // a short link's sealed object (shortlink/worker.js MAX_SEALED)
-export const LINK_SHORT_MAX = LINK_SEALED_MAX - SEAL_OVERHEAD - 1;   // packed bytes after byte 0, so that the sealed object fits
+export const LINK_HEAD = 9;                      // byte 0, the packed length, the CRC-32
+export const LINK_SHORT_MAX = LINK_SEALED_MAX - SEAL_OVERHEAD - LINK_HEAD;   // packed bytes, so that the sealed object fits
 export const LINK_FILES_MAX = 6, LINK_STEPS_MAX = 6, LINK_STEP_MAX = 64;
 export const LINK_TITLE_MAX = 60, LINK_DESCRIPTION_MAX = 280, LINK_CREDIT_MAX = 80, LINK_NOTES_MAX = 280;
 export const LINK_LISTING_MAX = 65536, LINK_SOURCE_MAX = 65536;      // a BASIC listing's characters, a source's bytes of UTF-8
@@ -92,10 +100,15 @@ export const LINK_LABEL = Object.freeze({ moment: 1, basic: 2, postcard: 3, sour
 const TYPED_NAMES = new Set(['Uint8Array', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array', 'Float32Array', 'Float64Array']);
 
 export const LINK_OLD_TEXT = 'This link was made by an older CLOADM, before 0.4.3, and doesn\'t open any more. Ask the sender for a new one.';
-export const LINK_DAMAGED_TEXT = 'This link is damaged: it was cut short or changed on the way.';
+export const LINK_DAMAGED_TEXT = 'This link is damaged: it was changed on the way.';
+// a long link that arrived shorter than it was sent (in characters of its #z= text: base64url, 4 per 3 bytes)
+export const linkChars = (bytes) => Math.ceil(bytes * 4 / 3);
+export const LINK_CUT_TEXT = (got, of) => `This link was cut short (got ${got}${of ? ` of ${of}` : ''} characters). Links this long can be shortened by the app they were sent through: ask the sender for a short link.`;
+const crcOf = (bytes) => parseInt(crc32(bytes), 16) >>> 0;
 const newerText = (what) => `This link was made by a newer CLOADM (${what}). Reload the page to update it.`;
 
-// reason: 'damaged' | 'newer' | 'old' (made before 0.4.3) | 'big' (too long to make) | 'invalid' (not a link to make);
+// reason: 'damaged' | 'truncated' (cut short on the way) | 'newer' | 'old' (made before 0.4.3) | 'big' (too long to
+// make) | 'invalid' (not a link to make);
 // detail: which rule refused it (for tests and the CLI; the message is for people)
 export class LinkError extends Error {
   constructor(message, reason, detail = '') { super(message); this.reason = reason; this.detail = detail; }
@@ -464,28 +477,47 @@ export async function encodeLink(link) {
   for (const b of blobs) { box.set(b, o); o += b.length; }
   const packed = await pipe(box, new CompressionStream('deflate-raw'));
   if (packed.length > LINK_MAX) throw new LinkError(`This link would be over ${LINK_MAX / 1024} KB packed: too long to share.`, 'big', 'packed');
-  const out = new Uint8Array(1 + packed.length);
+  const out = new Uint8Array(LINK_HEAD + packed.length);
   out[0] = LINK_FORMAT;
-  out.set(packed, 1);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(1, packed.length, true);
+  dv.setUint32(5, crcOf(packed), true);
+  out.set(packed, LINK_HEAD);
   return out;
 }
 
 // what byte 0 says -> nothing for this container; LinkError for the rest (a page recognises 1-5 only to say so)
 export function linkFormatOf(bytes) {
-  if (!bytes || bytes.length < 2) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'too short');
+  if (!bytes || !bytes.length) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'empty');
   const b = bytes[0];
   if (b >= 1 && b <= 5) throw new LinkError(LINK_OLD_TEXT, 'old', `byte 0 = ${b}`);
   if (b > LINK_FORMAT && b < 32) throw new LinkError(newerText(`link format ${b}; this page reads ${LINK_FORMAT}`), 'newer', `byte 0 = ${b}`);
   if (b !== LINK_FORMAT) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', `byte 0 = ${b}`);
 }
 
-// the link's bytes -> the link in memory; LinkError: 'old', 'newer' or 'damaged'
-export async function decodeLink(bytes) {
+// the link's bytes -> the packed container, after its length and CRC-32 are checked; LinkError 'truncated' (it arrived
+// shorter than it was sent: LINK_CUT_TEXT) or 'damaged'
+export function linkPayload(bytes) {
   linkFormatOf(bytes);
   const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
-  if (bytes.length - 1 > LINK_MAX) throw damaged('longer than a link can be');
+  if (bytes.length < LINK_HEAD) throw new LinkError(LINK_CUT_TEXT(linkChars(bytes.length), null), 'truncated', `${bytes.length} bytes, no length yet`);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const P = dv.getUint32(1, true);
+  if (P > LINK_MAX) throw damaged('longer than a link can be');
+  const have = bytes.length - LINK_HEAD;
+  if (have < P) throw new LinkError(LINK_CUT_TEXT(linkChars(bytes.length), linkChars(LINK_HEAD + P)), 'truncated', `${have} of ${P} packed bytes`);
+  if (have > P) throw damaged('longer than its length says');
+  const packed = bytes.subarray(LINK_HEAD);
+  if (crcOf(packed) !== dv.getUint32(5, true)) throw damaged('its CRC-32 doesn\'t match: corrupted');
+  return packed;
+}
+
+// the link's bytes -> the link in memory; LinkError: 'old', 'newer', 'truncated' or 'damaged'
+export async function decodeLink(bytes) {
+  const packed = linkPayload(bytes);
+  const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
   let box;
-  try { box = await inflateAtMost(bytes.subarray(1), UNPACK_MAX); } catch (e) { throw damaged('not deflate-raw'); }
+  try { box = await inflateAtMost(packed, UNPACK_MAX); } catch (e) { throw damaged('not deflate-raw'); }
   if (!box) throw damaged(`unpacks to over ${UNPACK_MAX >> 20} MB`);
   if (box.length < 4) throw damaged('no header');
   const H = new DataView(box.buffer, box.byteOffset, box.byteLength).getUint32(0, true);
@@ -532,7 +564,7 @@ export function labelOf(link) {
 // the sealed object would be over LINK_SEALED_MAX
 export async function sealedLink(link) {
   const bytes = await encodeLink(link);
-  if (bytes.length - 1 > LINK_SHORT_MAX) throw new LinkError(`This link is over ${Math.floor(LINK_SHORT_MAX / 1024)} KB packed: too long for a short link. The long link still works.`, 'big', 'short');
+  if (bytes.length - LINK_HEAD > LINK_SHORT_MAX) throw new LinkError(`This link is over ${Math.floor(LINK_SHORT_MAX / 1024)} KB packed: too long for a short link. The long link still works.`, 'big', 'short');
   const label = labelOf(link);
   return Object.assign(await sealLink(bytes, label), { label });
 }

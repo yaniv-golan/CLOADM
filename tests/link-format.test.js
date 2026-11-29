@@ -24,15 +24,18 @@ const enc = (s) => new TextEncoder().encode(s);
 const eq = (a, b) => Buffer.from(a).equals(Buffer.from(b));
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-// a link's bytes built by hand: byte 0, then deflate-raw of [u32 LE H][header JSON][blobs]
+// a link's bytes built by hand: byte 0, the packed length and its CRC-32 (zlib's, the same ISO-HDLC CRC), then
+// deflate-raw of [u32 LE H][header JSON][blobs]
+const head = (byte0, packed) => { const h = Buffer.alloc(9); h[0] = byte0; h.writeUInt32LE(packed.length, 1); h.writeUInt32LE(zlib.crc32(packed), 5); return h; };
 function raw(header, blobs = [], { byte0 = 6, headerText = null } = {}) {
   const json = Buffer.from(headerText !== null ? headerText : JSON.stringify(header));
   const u32 = Buffer.alloc(4); u32.writeUInt32LE(json.length);
-  return new Uint8Array(Buffer.concat([Buffer.from([byte0]), zlib.deflateRawSync(Buffer.concat([u32, json, ...blobs.map((b) => Buffer.from(b))]))]));
+  const packed = zlib.deflateRawSync(Buffer.concat([u32, json, ...blobs.map((b) => Buffer.from(b))]));
+  return new Uint8Array(Buffer.concat([head(byte0, packed), packed]));
 }
 // the bytes unpacked here: { H, header, rest }
 function unpack(bytes) {
-  const box = zlib.inflateRawSync(Buffer.from(bytes.subarray(1)));
+  const box = zlib.inflateRawSync(Buffer.from(bytes.subarray(9)));
   const H = box.readUInt32LE(0);
   return { H, header: JSON.parse(box.subarray(4, 4 + H).toString('utf8')), rest: box.subarray(4 + H) };
 }
@@ -78,7 +81,10 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     const bytes = await L.encodeLink(link);
     const back = await L.decodeLink(bytes);
     const u = unpack(bytes);
-    check(`${name}: byte 0 is 6, the header's length its u32, the blobs its lengths, adding up to the rest`, bytes[0] === 6 && u.header.v === 1
+    const P = Buffer.from(bytes).readUInt32LE(1);
+    check(`${name}: byte 0 is 6, then the packed length and its CRC-32 (as zlib computes it)`, bytes[0] === 6 && P === bytes.length - 9
+      && Buffer.from(bytes).readUInt32LE(5) === zlib.crc32(Buffer.from(bytes.subarray(9))), `P ${P}`);
+    check(`${name}: the header's length its u32, the blobs its lengths, adding up to the rest`, u.header.v === 1
       && u.header.blobs.reduce((n, b) => n + b, 0) === u.rest.length, `${bytes.length} bytes, H ${u.H}, blobs ${JSON.stringify(u.header.blobs).slice(0, 60)}`);
     check(`${name}: the header holds no byte array, only {"$b"} references`, !/"\$typed"|"b64"/.test(JSON.stringify(u.header)));
     check(`${name}: it opens to the same link (every key and value; byte arrays by type and length here, by content below)`, canon(back) === canon(link), canon(back).slice(0, 100));
@@ -149,7 +155,49 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     const e = await rejects(L.decodeLink(x));
     check(`byte 0 = ${b}: ${reason}`, e instanceof L.LinkError && e.reason === reason && (reason !== 'newer' || /newer CLOADM/.test(e.message)), e && e.message);
   }
-  check('one byte, or none: damaged', (await rejects(L.decodeLink(Uint8Array.of(6)))).reason === 'damaged' && (await rejects(L.decodeLink(new Uint8Array(0)))).reason === 'damaged');
+  check('none: damaged; byte 0 alone: cut short', (await rejects(L.decodeLink(Uint8Array.of(6)))).reason === 'truncated' && (await rejects(L.decodeLink(new Uint8Array(0)))).reason === 'damaged');
+
+  // ---------------- cut short on the way, or corrupted ----------------
+  // A long link opened from another app may arrive cut (iOS cuts a URL opened from outside Safari to 2,047 characters,
+  // silently). Every cut is refused as 'truncated', before anything is inflated, saying how much arrived of how much.
+  {
+    const fs = require('fs'), path = require('path');
+    const fx = (n) => new Uint8Array(Buffer.from(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/links', n), 'utf8')).z, 'base64url'));
+    const cutOK = (e, got, of) => e instanceof L.LinkError && e.reason === 'truncated' && /was cut short/.test(e.message) && /ask the sender for a short link/.test(e.message)
+      && e.message.includes(`got ${got}`) && (of === null ? !/ of \d/.test(e.message) : e.message.includes(`of ${of} characters`));
+    for (const name of ['l6v1-tape.json', 'l6v1-moment.json', 'l6v1-basic.json', 'l6v1-disk.json']) {
+      const bytes = fx(name), u = unpack(bytes), H = u.H, total = L.linkChars(bytes.length);
+      const bad = [];
+      // every length short of the whole: right after byte 0, inside the length and CRC, inside the packed header, in each blob
+      for (let n = 1; n < bytes.length; n++) {
+        const e = await rejects(L.decodeLink(bytes.subarray(0, n)));
+        if (!cutOK(e, L.linkChars(n), n < 9 ? null : total)) bad.push(`${n}: ${e && e.message}`);
+      }
+      check(`${name}: cut at every one of its ${bytes.length - 1} shorter lengths, each refused as cut short, naming got N of ${total}`, !bad.length, bad.slice(0, 2).join(' | '));
+      check(`${name}: (its packed header is ${H} bytes unpacked and its blobs ${u.header.blobs.length}, so the cuts fell inside each)`, H > 0);
+    }
+    // the fragment cut where iOS cuts it: the whole URL at 2,047 characters
+    const BASE = 'https://cloadm.dev/play/#z=';
+    const big = Object.assign(SHAPES.tape(), { open: L.startOpening({ files: [{ name: 'N.CAS', type: 'cas', data: new Uint8Array(require('crypto').randomBytes(3000)), put: 'deck' }] }) });
+    const bigBytes = await L.encodeLink(big), url = BASE + Buffer.from(bigBytes).toString('base64url');
+    const cutUrl = url.slice(0, 2047), z = cutUrl.slice(BASE.length);
+    const ez = await rejects(L.decodeLink(new Uint8Array(Buffer.from(z, 'base64url'))));
+    check(`a ${url.length}-character link cut to 2,047 characters (as iOS cuts one opened from another app): cut short, got about ${z.length} of ${url.length - BASE.length}`,
+      ez && ez.reason === 'truncated' && ez.message.includes(`of ${url.length - BASE.length} characters`) && /got 20\d\d/.test(ez.message), ez && ez.message);
+    // the same characters dropped from the middle are not a cut: the CRC refuses it as corrupted
+    const flip = Uint8Array.from(fx('l6v1-tape.json')); flip[flip.length >> 1] ^= 0x10;
+    const ef = await rejects(L.decodeLink(flip));
+    check('one flipped byte in the packed bytes: refused as damaged (its CRC-32), not as cut short', ef && ef.reason === 'damaged' && /CRC-32/.test(ef.detail) && !/cut short/.test(ef.message), ef && ef.detail);
+    const flipLen = Uint8Array.from(fx('l6v1-tape.json')); flipLen[1] ^= 1;
+    const el = await rejects(L.decodeLink(flipLen));
+    check('the length field changed: refused (cut short or damaged, never decoded)', el && ['truncated', 'damaged'].includes(el.reason), el && el.reason);
+    const longer = new Uint8Array([...fx('l6v1-tape.json'), 0]);
+    const eg = await rejects(L.decodeLink(longer));
+    check('a byte more than its length: damaged', eg && eg.reason === 'damaged' && /longer than its length/.test(eg.detail), eg && eg.detail);
+    const crc = Uint8Array.from(fx('l6v1-tape.json')); crc[6] ^= 0x80;
+    check('the CRC field changed: damaged', (await rejects(L.decodeLink(crc))).reason === 'damaged');
+    check('LINK_CUT_TEXT names the truncation and the remedy', L.LINK_CUT_TEXT(2020, 2700) === 'This link was cut short (got 2020 of 2700 characters). Links this long can be shortened by the app they were sent through: ask the sender for a short link.');
+  }
 
   // ---------------- strictness: a header built by hand, each part wrong ----------------
   const base = unpack(good);
@@ -213,11 +261,11 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     const bad8 = Buffer.concat([Buffer.from('{"v":1,"x":"'), Buffer.from([0xC3, 0x28]), Buffer.from('"}')]);
     const e3 = await opens(null, [], { headerText: bad8 });
     check('damaged: a header that is not JSON, not an object, or not UTF-8', [e1, e2, e3].every((e) => e instanceof L.LinkError && e.reason === 'damaged'), [e1, e2, e3].map((e) => e && e.detail).join(' | '));
-    const cut = good.subarray(0, good.length - 5);
-    check('damaged: a link cut short', (await rejects(L.decodeLink(cut))).reason === 'damaged');
-    const noise = Uint8Array.from([6, 0xFF, 0xFF, 0xFF, 0xFF, 1, 2, 3]);
-    check('damaged: bytes that are not deflate-raw', (await rejects(L.decodeLink(noise))).reason === 'damaged');
-    const tooSmall = new Uint8Array([6, ...zlib.deflateRawSync(Buffer.from([1, 0]))]);
+    const junk = Buffer.from([0xFF, 0x13, 0x77, 1, 2, 3]);
+    const noise = new Uint8Array(Buffer.concat([head(6, junk), junk]));
+    check('damaged: bytes that are not deflate-raw (their length and CRC right)', (await rejects(L.decodeLink(noise))).reason === 'damaged');
+    const small = zlib.deflateRawSync(Buffer.from([1, 0]));
+    const tooSmall = new Uint8Array(Buffer.concat([head(6, small), small]));
     check('damaged: a container too small for its header length', (await rejects(L.decodeLink(tooSmall))).reason === 'damaged');
   }
 
@@ -276,7 +324,7 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     const big = raw(h, [noisy]);
     check(`(the noise link is over ${L.LINK_MAX} packed)`, big.length - 1 > L.LINK_MAX, String(big.length));
     const e1 = await rejects(L.decodeLink(big));
-    check('a link packed over 512 KB: damaged, before it is unpacked', e1 && e1.reason === 'damaged' && /longer than a link can be/.test(e1.detail), e1 && e1.detail);
+    check('a link packed over 512 KB: damaged, before it is unpacked (by its length field)', e1 && e1.reason === 'damaged' && /longer than a link can be/.test(e1.detail), e1 && e1.detail);
     const e2 = await rejects(L.encodeLink(Object.assign(SHAPES.tape(), { open: L.startOpening({ files: [{ name: 'BIG.BIN', type: 'bin', data: rnd(0x20000), put: 'memory' }, { name: 'BIG.CAS', type: 'cas', data: rnd(600000), put: 'deck' }] }) })));
     check('making a link over 512 KB packed: refused as too long ("big")', e2 && e2.reason === 'big' && e2.detail === 'packed', e2 && e2.message);
     // an inflation bomb: 9 MB of zeros packs to a few KB, and is stopped at 8 MB

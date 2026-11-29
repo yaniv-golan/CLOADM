@@ -1184,8 +1184,16 @@ its files placed, steps typed on Run). The long link is `#z=` + base64url of the
 | Bytes | What |
 |---|---|
 | 0 | `LINK_FORMAT`, 6. 1-5 were the formats before 0.4.3 (recognised only to say so); 7-31 kept for later containers ("newer"); anything else damaged |
-| 1… | deflate-raw of the container, at most `LINK_MAX` (512 KB) packed and 8 MB unpacked (counted while it inflates) |
+| 1-4 | u32 LE, the packed length P (at most `LINK_MAX`, 512 KB) |
+| 5-8 | u32 LE, the CRC-32 of the P packed bytes |
+| 9… | deflate-raw of the container, P bytes, unpacking to at most 8 MB (counted while it inflates) |
 | container | u32 LE header length (at most 16 KB), the header (UTF-8 JSON), then the blobs end to end, their lengths in `header.blobs` (adding up to exactly the rest) |
+
+The length and CRC-32 are checked before anything is inflated. A link with fewer bytes than its length says was **cut
+short** on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word): it is refused
+with its own message, "This link was cut short (got N of M characters). Links this long can be shortened by the app
+they were sent through: ask the sender for a short link." (`LinkError` reason `truncated`). A CRC that doesn't match,
+or bytes past the length, is a corrupted link (`damaged`).
 
 The header (version `v` 1) is checked strictly: an unknown or missing key, a wrong type or a value outside its list
 makes the link damaged, and a `v` above the page's is "made by a newer CLOADM". Its keys: `v`, `machine`, `config`
@@ -1230,8 +1238,8 @@ makes is that one variant). It is used as a sidecar (`sidecarPath('demo.bin')` i
 reads one (resolve(name) gives a file's bytes) and returns `{ link, card, catalog, variant }`.
 `tests/fixtures/cards/liza.json` is the golden one.
 
-Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`
-or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
+Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`,
+`truncated` or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
 `openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
 `cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `uploadBody(machine, sealed, png)`.
 

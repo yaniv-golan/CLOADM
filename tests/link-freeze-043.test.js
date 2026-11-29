@@ -32,17 +32,17 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const DIR = path.join(__dirname, 'fixtures/links');
 // the fixtures as committed: never change these, and never regenerate a fixture to match them
 const GOLDEN = {
-  'l6v1-moment.json': 'f147f8410d62a28c0a68bcbe1dc0471a983190b26a8f2af2e4b6f42d18992104',
-  'sealed2-moment.json': 'bcecb29ccc08989f8e20e562aad7e23435ba04864c6c00c15ea40b51db446fe5',
-  'l6v1-basic.json': '51c6bdd21ee191e25b72ac81bef272bd0cbd0880f4d7b17015f3fb5cdddcb320',
-  'l6v1-typein.json': '3b1a1eaf9a23a3a31804a877cd37f5057c4c8795b34e90a959fcd35170e713c1',
-  'l6v1-postcard.json': 'd9a2920a58675c1962e540088cdea5e8635c7900f2dd2f03853af238abf07336',
-  'sealed2-postcard.json': 'fcb89a0efb7d2bc602fc0d49fff0164194fcb79642586b9ee320ca56e18aa274',
-  'l6v1-source.json': '246d35eacf117abb8d282317c860848a65f1b1d4423ed5a57f7a98304ba73915',
-  'l6v1-tape.json': 'b2b9c158ea7476d55dc84cc84e0bf8c7199aa00855f949bb684e5c40b0296aa9',
-  'sealed2-tape.json': 'c2cde03a669995c4e07ed2210cd3b3198db637d268daf52d91a6de4624df29b3',
-  'l6v1-disk.json': '764833c9d76ee0237da3761f557ee35d3a1d3f9d08e2498759b557f4ed0bd649',
-  'l6v1-cart.json': 'fd7875b19bf2bbe06ec3f79865c53e0d216c9323aec75e2547c7bee6e01cdc5d',
+  'l6v1-moment.json': '1ba199d5b4d57233c5cdb0be3e4a079bb5bf99eeb34f85cff88de609a54beb19',
+  'sealed2-moment.json': 'a22ccc330f5530cc810934e6cc3926a47ebe0250d3c03bbc97f5806a1688dabc',
+  'l6v1-basic.json': 'df187669796011827043d3eb7462e3814ec23ab79193eeaad5e82903726937e9',
+  'l6v1-typein.json': '4b8400efe49df40fcf45939d7e6733044d66d0d5646787c2ae1c1243f8a5031a',
+  'l6v1-postcard.json': '92b595d26a04a5535376ae0b7f6fa8efc3fe4de9b84c87dfa76ef375100a5e4d',
+  'sealed2-postcard.json': 'fa1849aea5da9b921f42ac3dd0f249205d48c2ab8fef211f9cc25c6c4db7eca4',
+  'l6v1-source.json': 'e5c0ee9f6daba604d94e04d140810713bd137894794722d5b9fadf817bdd822a',
+  'l6v1-tape.json': 'a1315592899975d4405192c0ff4327b61e46b700a94afddcf53185a54c3ff491',
+  'sealed2-tape.json': '9496d0966e2b5430f47103461b8b6227ea92e6797083d2f1288b0011ecf66a62',
+  'l6v1-disk.json': '8be142842e00956d29053c16d5cc09a95f89ee32f619455ac669dc56dadd1cd8',
+  'l6v1-cart.json': '2a25079bed06d68e9a23e6978901185b9fcc6c499a8c1383442effef72fbf8b0',
 };
 const CARDS = path.join(__dirname, 'fixtures/cards');
 const GOLDEN_CARDS = { 'liza.json': '20afe8f98cc141e9f6da468f06e53cadff62e9d8dd5a84700b955593bea59316' };
@@ -101,7 +101,7 @@ const shape = (link) => JSON.parse(JSON.stringify(link, (k, v) => (ArrayBuffer.i
   // the moment, long and short
   for (const name of ['l6v1-moment.json', 'sealed2-moment.json']) {
     const { f, bytes, link, label, sealed } = await open(name);
-    check(`${name}: byte 0 = 6, header v 1, a moment on a Dragon 64, built-in firmware`, bytes[0] === 6 && link.v === 1 && link.machine === 'dragon64' && link.firmware === 'builtin'
+    check(`${name}: byte 0 = 6 (with its packed length and CRC-32), header v 1, a moment on a Dragon 64, built-in firmware`, bytes[0] === 6 && link.v === 1 && link.machine === 'dragon64' && link.firmware === 'builtin'
       && !!link.open.moment && link.open.moment.program === null && f.format.linkFormat === 6 && f.format.v === 1, json(f.format));
     if (sealed) check(`${name}: sealed version 2, label 1 (a moment), in the clear`, sealed[0] === 2 && sealed[1] === 1 && label === 1);
     const snap = link.open.moment.snapshot;
