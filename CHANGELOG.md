@@ -286,6 +286,7 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 #### Changed
 
 - The Dragon 64 clean-room BASIC keyboard map uses 49 fewer ROM bytes and keeps the scan and debounce timing.
+  Sharing five instruction tails saves another 11 bytes, leaving 72 bytes free.
 
 - Dragon 64 BASIC evaluates the fractional power of two directly in EXP. The recorded
   bytes for EXP(2), SQR(3), SQR(1E30) and all 33 bb13c powers now match, as does

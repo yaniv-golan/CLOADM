@@ -249,11 +249,9 @@ NXT9    RTS
 * REM and ': the rest of the line is a remark
 REM     LDX     <TXTPTR
 REM1    LDA     ,X
-        BEQ     REM2
+        BEQ     DS3
         LEAX    1,X
         BRA     REM1
-REM2    STX     <TXTPTR
-        RTS
 
 * DATA when run: skipped to the end of the statement (READ finds it) [UM]
 DATAST  LDX     <TXTPTR
@@ -270,7 +268,7 @@ DS1Q    LEAX    1,X
         BNE     DS1Q
 DS2     LEAX    1,X
         BRA     DS1
-DS3     STX     <TXTPTR
+DS3     STX     <TXTPTR         ; REM and DATA finish at the delimiter in X
         RTS
 
 TRON    LDA     #79             ; (the original's value at $AF [BB bb6 famous-pokes])

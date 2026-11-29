@@ -6,17 +6,6 @@
 * [OWN]. PRINT's comma and TAB( and LIST's line end take the printer's own column there (PCOL, COLMN) [OWN]. This
 * module is after $A000 so that the routine starting at $A000 stays there (section 3).
 
-* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
-* any message (NEWLIN, at READY and ERROR). Uses X only.
-PRTOFF  LDX     #CHROUT
-        STX     <ZCHROUT+1
-        RTS
-
-* CHRSCN: $800C's routine: A written to the text screen whatever $6F (DEVNUM) says, as on the original [BB 561];
-* CHROUT's screen path, keeping every register as it does.
-CHRSCN  PSHS    D,X
-        JMP     CHRS1
-
 * PRTDEV: from PRINT #: the device, an expression as for any device (DEVAR0). -1 as before (A = $FF, the file
 * checked, FILCHK); -2 [UM]: A = $FE with the output on the printer until PRINT's own end, which then returns through
 * PRTOFF; PRINT #-2 alone prints a carriage return [BB bb11 stmt-printer2]; any other device ?DN ERROR.

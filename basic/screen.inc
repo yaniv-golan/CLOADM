@@ -138,3 +138,14 @@ EDPUT   PSHS    X
         STA     ,X+
         STX     <TMPPTR
 EDP1    PULS    X,PC
+
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS
+
+* CHRSCN: $800C's routine: A written to the text screen whatever $6F (DEVNUM) says, as on the original [BB 561];
+* CHROUT's screen path, keeping every register as it does.
+CHRSCN  PSHS    D,X
+        JMP     CHRS1

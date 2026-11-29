@@ -209,7 +209,6 @@ EVATOM  CLR     <VALTYP
         BNE     EVASN           ; ("1<NOT 0" is 1<(NOT 0), 0; "5+NOT 0" 4; "-NOT 0" 1) [BB bb9 expr-not]
         JSR     CHKSP
         JMP     EVNOT
-EVASN   JMP     <ZSNERR
 EVNUMB  JMP     FIN
 EVPAR   JSR     <ZCHRGET
         JSR     EVAL
@@ -238,6 +237,7 @@ EVFUNC  JSR     <ZCHRGET
         JMP     <ZFNARGN
 EVF1    JSR     <ZCHRGET
         JMP     ,X
+EVASN                           ; EVATOM and EVFUNC share the syntax-error jump
 EVFSN   JMP     <ZSNERR
 
 * EVNUM, EVSTR: an expression that must be a number, or a string (?TM ERROR)

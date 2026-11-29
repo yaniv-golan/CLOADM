@@ -67,7 +67,7 @@ const mutant = (edits) => buildBasic({ edit: (f, s) => {
 }
 {
   const m = mutant({ 'vectbl.inc': ['        FDB     CHROUT          ; $A002', '        FDB     CHRXCL          ; $A002'],
-    'printer.inc': ['PRTOFF  LDX', 'CHRXCL  JSR     CHROUT\n        LDX     #0\n        RTS\nPRTOFF  LDX'] });
+    'screen.inc': ['PRTOFF  LDX', 'CHRXCL  JSR     CHROUT\n        LDX     #0\n        RTS\nPRTOFF  LDX'] });
   const s = run(m, INDIRECT(0xA002), 0);
   check('mutant "X clobbered": the registers no longer come back unchanged', s.regs !== KEPT, JSON.stringify(s));
 }

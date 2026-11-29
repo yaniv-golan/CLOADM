@@ -297,7 +297,6 @@ LSTCH   LDB     <LSTCNT
         INCB
         STB     <LSTCNT
         JMP     <ZCHROUT
-LSTC1   RTS
 
 * PRTKW: print the keyword of token A from the table at U (the words in token order from $80, each one's last
 * letter with bit 7 set). Keeps X.
@@ -315,7 +314,7 @@ PK3     LDA     ,U+
         BSR     LSTCH
         TST     ,S+
         BPL     PK3
-        RTS
+LSTC1   RTS
 PKNONE  LDA     #'!'            ; a token with no keyword (cannot be typed)
         BRA     LSTCH
 
@@ -431,14 +430,13 @@ RNEND   JSR     CLRVAR
 RNPUT   STY     2,X
 RNSTEP  LDD     <RNINC
         LEAY    D,Y
-        RTS
+RNS1    RTS
 * RNSPC: X past spaces
 RNSPC   LDA     ,X
         CMPA    #' '
         BNE     RNS1
         LEAX    1,X
         BRA     RNSPC
-RNS1    RTS
 * RNREF: a line number at X (after spaces), if any, rewritten as its line's new number; X ends after it
 RNREF   BSR     RNSPC
         PSHS    X               ; where the digits start

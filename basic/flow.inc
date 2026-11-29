@@ -140,13 +140,12 @@ NX5     TSTA
         STD     <CURLIN
         LDD     15,S
         STD     <TXTPTR
-        JMP     [NXRET]
+NX6     JMP     [NXRET]
 NXDONE  LEAS    FORSIZ,S
         JSR     <ZCHKCOM
         BNE     NX6
         JSR     <ZCHRGET
         BRA     NXA
-NX6     JMP     [NXRET]
 NFERR   CLRB                    ; ERR_NF
         JMP     <ZERROR
 * NXCMP: FCMPM for NEXT (the limit at X against FAC, just stored, so rounded): A and the flags as FCMP's. Two

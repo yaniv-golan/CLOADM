@@ -455,6 +455,10 @@ These are hard rules for everyone who works on this ROM.
   search replaces pairs of 5- and 3-cycle instructions in the debounce countdown, preserving interrupt sampling
   boundaries and the cycle of each PIA access. The ROM occupies 16,293 bytes, with 61 free at $BFB3-$BFEF.
   U32DEC (62 bytes) and POKE (13) exchanged sides of the published table to leave its boundary exact.
+* **Shared instruction tails** [OWN]. REM and DATA share a text-pointer store and return. NEXT shares its indirect
+  return, the expression parser shares its syntax-error jump, and LIST and RENUM each share an RTS. The same
+  short branch reaches the same instructions on each path. This recovers another 11 bytes below $A000.
+  PRTOFF (6 bytes) and CHRSCN (5) move below the table, leaving 72 bytes free at $BFA8-$BFEF.
 
 ## 3. Memory map
 
@@ -462,7 +466,7 @@ These are hard rules for everyone who works on this ROM.
 
 | Range | Use |
 |---|---|
-| `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `printer.inc`) |
+| `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `screen.inc`) |
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: `$A000` our keyboard poll, the rest `$FFFF` (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
