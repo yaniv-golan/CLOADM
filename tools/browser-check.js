@@ -17761,12 +17761,13 @@ async function askChecks(browser, base, check) {
     check(`${L}: Enter runs the command (Turbo on), closes the box, and nothing is sent to Claude`, await waitFor(page, () => window.emu.session.turbo && document.getElementById('cmdBox').hidden)
       && requests.length === sent && await page.isHidden('#ask'));
     await page.click('#btnTurbo');
-    // the Glossary's "Take snapshot": a snapshot file of everything, never sent to Claude
+    // "Download snapshot" (the Share screen's word): a snapshot file of everything, never sent to Claude ("Take snapshot" is
+    // the quick-save slot, as Menu's: the commands group checks it)
     await page.keyboard.press('Control+k');
     await page.keyboard.type('save my prog');
     const snapList = await ev(() => [...document.querySelectorAll('#cmdBox [role="option"]')].map((o) => o.textContent));
     const [snapFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-    check(`${L}: "save my prog" finds Take snapshot first; Enter saves a snapshot file, nothing sent`, /^Take snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
+    check(`${L}: "save my prog" finds Download snapshot first; Enter saves a snapshot file, nothing sent`, /^Download snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
       && requests.length === sent, `${JSON.stringify(snapList)} ${snapFile.suggestedFilename()}`);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('why is the sky blue');
