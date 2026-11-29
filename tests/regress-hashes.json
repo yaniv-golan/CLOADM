@@ -1013,13 +1013,13 @@
     "halted": true
   },
   "trace coco3 linesync.asm": {
-    "hash": "9b240489",
-    "instructions": 86334,
+    "hash": "ab6ae147",
+    "instructions": 86318,
     "halted": true
   },
   "trace coco3 linesync.asm 6309": {
-    "hash": "9b240489",
-    "instructions": 86334,
+    "hash": "ab6ae147",
+    "instructions": 86318,
     "halted": true
   }
 }
