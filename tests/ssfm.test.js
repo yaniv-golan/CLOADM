@@ -90,6 +90,23 @@ for (const multi of [false,true]) {
   m.ejectCartridge();assert.equal(m.cartLevel,0);
 }
 {
+  // 542: a jumper remembered from an earlier moment does not outlive a moment taken at the defaults. shareConfig
+  // leaves a default-valued jumper out of a link, so the merge that remembers an opened moment's config must reset
+  // every omitted omitDefault key first: otherwise the machine runs native and the next reload runs the old mpi.
+  const store=E.memoryStore(), s=new E.Session({store});
+  const at=(config)=>{ const x=new E.Session({store:E.memoryStore()}); x.switchMachine('dragon64',config,{menu:false}); return x.personMachine.snapshot(); };
+  s.switchMachine('dragon64',{ssfmPort:'mpi'},{menu:false});
+  assert.equal(JSON.parse(store.get('config.dragon64')||'{}').ssfmPort,'mpi','the non-default jumper is remembered');
+  s.openSnapshot(at({ssfmPort:'mpi'}));          // a moment that names mpi: remembered as mpi
+  assert.equal(JSON.parse(store.get('config.dragon64')).ssfmPort,'mpi');
+  s.openSnapshot(at({}));                        // a moment at the defaults: its key is omitted
+  assert.equal(s.personMachine.config.ssfmPort,'native');
+  assert.equal(JSON.parse(store.get('config.dragon64')).ssfmPort,undefined,'the old non-default is not kept');
+  const reloaded=new E.Session({store});         // what the next visit builds
+  reloaded.switchMachine('dragon64',undefined,{menu:false});
+  assert.equal(reloaded.personMachine.config.ssfmPort,'native','the next reload runs the moment the person opened');
+}
+{
   const s=new E.Session({store:E.memoryStore()});
   s.switchMachine('dragon200e',{ssfmPort:'mpi'},{menu:false});
   assert.equal(s.hasMultiPak,true);

@@ -1922,8 +1922,10 @@ export class Session {
   // port rather than the machine (a link opens the model, not the contents of its cartridge slot). An option marked
   // omitDefault is left out when it sits at that default, which keeps a link the length it was before the option
   // existed; the reader takes a missing key as the model's power-on default (js/machines/config.js configMismatch), so
-  // the moment it opens is the same. Machine.snapshot omits the same key from a snapshot by the same rule; both are
-  // write-side, and a file or link that lacks the key is accepted by that one configMismatch rule.
+  // the moment it opens is the same. Machine.snapshot omits the same key from a snapshot by the same rule. Both decide
+  // what is WRITTEN; a file or link that lacks the key is accepted by that one configMismatch rule. What a reader does
+  // with the omission is its own step: openSnapshot deletes the omitted keys from the config it remembers, so a
+  // non-default jumper from an earlier moment cannot outlive a moment that does not carry one (542).
   shareConfig(m = this.shownMachine) {
     const config = {};
     for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]
@@ -2455,8 +2457,15 @@ export class Session {
     if (was || this.arrivedFromLink) this.emit('arrival');
     for (const p of this.profiles) p.clear();      // a profile counts what ran from the moment opened
     // remembered as the model's config: only its own options, as a link carries them (shareConfig: never mameCompat or
-    // hires), over what was remembered before. The moment itself opened with all of its config.
-    if (switching) this.store.set(`config.${m.id}`, JSON.stringify(Object.assign(this.savedConfig(m.id), this.shareConfig(m))));
+    // hires), over what was remembered before, with every omitDefault key the moment leaves out reset to its default
+    // first -- shareConfig leaves a default-valued jumper out, so a plain merge would keep a NON-default value the
+    // person remembers from an earlier moment in which the moment says nothing about it (the restored machine runs
+    // native while the next reload would run mpi).
+    if (switching) {
+      const saved = this.savedConfig(m.id);
+      for (const [k, opt] of Object.entries(m.profile.options)) if (opt.omitDefault) delete saved[k];
+      this.store.set(`config.${m.id}`, JSON.stringify(Object.assign(saved, this.shareConfig(m))));
+    }
     if (Object.keys(roms).length) { if (!this.nitros9On(m)) this.stubChosen.delete(m.id); } else this.stubChosen.add(m.id);
     this.emit('machine');
     this.poweredOn();

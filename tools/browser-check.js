@@ -1121,6 +1121,28 @@ async function ssfmChecks(browser, base, check) {
       return window.emu.session.personMachine.render().width;
     });
     check('SSFM: Display returns to the motherboard',width===320,String(width));
+    // a non-default jumper remembered from an earlier moment, then a moment taken at the defaults: the reload must run
+    // the moment's value (native), not bring the old one back (Session.openSnapshot's remembered config, 542)
+    const stale = await page.evaluate(async () => {
+      const { session } = window.emu;
+      const other = new window.emu.Emu.Session({ store: window.emu.Emu.memoryStore() });
+      other.switchMachine('dragon64', { ssfmPort: 'mpi' }, { menu: false });
+      await session.openSnapshot(other.personMachine.snapshot());        // remembers ssfmPort = mpi on this page
+      other.switchMachine('dragon64', {}, { menu: false });
+      await session.openSnapshot(other.personMachine.snapshot());        // a moment at the defaults: no ssfmPort key
+      return { live: session.personMachine.config.ssfmPort };
+    });
+    await page.goto(base);
+    const after = await (async () => {
+      for (let i = 0; i < 100; i++) {
+        const v = await page.evaluate(() => window.emu && window.emu.machine && window.emu.machine.config.ssfmPort);
+        if (v) return v;
+        await page.waitForTimeout(100);
+      }
+      return null;
+    })();
+    check('SSFM: a non-default jumper remembered from an earlier moment does not outlive a moment at the defaults (reload runs native)',
+      stale.live === 'native' && after === 'native', JSON.stringify({ during: stale.live, reloaded: after }));
   } finally { await ctx.close(); }
 }
 
