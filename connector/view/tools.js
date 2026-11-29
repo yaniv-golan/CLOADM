@@ -31,7 +31,7 @@ export const TEXT_MAX = 100000;
 // (the host's 8 KB). The panel has no Debugger either: run_frames until a pc or a byte, step and registers do there,
 // and Claude there sees screenshot's image
 export const DEBUG_LEFT_OUT = Object.freeze(['set_registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'profile', 'screen_pixels', 'poke_words']);
-export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'load_symbols', 'printout', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
+export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'load_symbols', 'printout', 'record', 'compare_screenshot', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);

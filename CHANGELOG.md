@@ -10,6 +10,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Recording and picture checks on the MCP server.** `record` writes the sound (a `.wav`) or a clip (an `.avi`) of
+  every frame run until `stop`, and `compare_screenshot` checks the frame against a reference PNG (with a picture of the
+  differences), byte for byte what the command line's `--wav`, `--record` and `--expect-screenshot` write: both use
+  `js/media/recording.js` and `js/media/picture-diff.js`. The local server's own tools now include `add_roms` and
+  `remove_roms` (`js/mcp/local-tools.js`), which Claude's side panel never offered.
+
 - **The MCP server catches up with the command line.** `set_registers` (several at once, as `--set-registers`),
   `printout` (what the machine printed, as `--printout`), `profile` (`start`, then `stop` for the busiest rows by label,
   as `--profile`), `load_symbols` (a symbol map's labels for `until.pc` and `profile`, as `--symbols`), `boot`'s

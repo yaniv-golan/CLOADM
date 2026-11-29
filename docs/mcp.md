@@ -352,6 +352,8 @@ are open at once.
 | `remove_roms` | forget stored ROMs by name, or all of them | |
 | `profile` | `start` (`cycles` or `samples`) counts where the CPU spends its time as the machine runs; `stop` returns the 30 busiest rows by label (or 256-byte page), each with its share, its spin share and what it polls; the command line's `--profile` | allowed |
 | `printout` | what the machine has printed through its printer port, as text (the page's Printer box; the command line's `--printout`) | allowed |
+| `record` | `sound` (a `.wav`) or `video` (an `.avi`: picture and sound) records every frame run from then on (`run_frames`, `hold`, typing) into a file under the media root, until `stop: true` writes it; the same bytes as the command line's `--wav` and `--record` | |
+| `compare_screenshot` | the frame against a reference PNG in the media root, pixel for pixel: `differing`, the `first` pixel's place and colours, `matches` within `tolerance`; `diff` writes a picture of the differences (the command line's `--expect-screenshot` and `--diff`) | |
 | `load_symbols` | read a symbol map from the media root (`NAME $ADDR` lines, LWLINK or CMOC) into the labels `until.pc` reaches and `profile` reports (the command line's `--symbols`) | |
 
 "Read-only" says which tools `--read-only` keeps: "yes" for the tools that change nothing (`readOnlyHint`), "allowed"

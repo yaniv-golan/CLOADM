@@ -46,7 +46,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
 | The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,cli-parity,mcp-parity,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
+| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,cli-parity,mcp-parity,mcp-files,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
@@ -175,6 +175,7 @@ node tests/screen-pixels.test.js # the picture as text (--screen-gfx, screen_pix
 node tests/cli-wait-budget.test.js # a --wait-for's timeout counts from its own start, not power-on; its result's from and frames
 node tests/poke-word.test.js     # --poke-word and poke_words write high byte first (peek and the CPU's LDD agree); little-endian mutants
 node tests/hold-read.test.js     # --hold and hold report the keyboard scans that saw each key (seen, read)
+node tests/mcp-files.test.js     # the MCP server's record and compare_screenshot write byte for byte what --wav, --record and --expect-screenshot do
 node tests/mcp-parity.test.js    # the MCP server's set_registers, printout, profile, load_symbols, boot fast_cas and 1024-instruction trace, against the CLI steps they match; none in the side panel
 node tests/cli-parity.test.js    # the CLI's --hold joystick, --find, --printout, --diff-ram NAME:WITH, --watch none and --set-registers, beside the MCP tools they match (the same results on the same program, the same limits)
 node tests/conditions.test.js    # the wait conditions (js/conditions.js): the command line's text form and MCP's until read the same; the CLI and MCP stop at the same frame and instruction on one program

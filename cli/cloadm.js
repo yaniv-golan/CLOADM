@@ -54,10 +54,10 @@ const TRACE_RING_LIMIT = Emu.DEBUG_LIMITS.trace; // most instructions trace-ring
 // --wav: 16-bit mono PCM at WAV_RATE. A sample is the machine's sound level averaged over the sample's time window
 // (the page's own output stage, js/host/audio.js AudioOutput, without its DC-blocking filter), times WAV_SCALE: the
 // 6-bit DAC's step is 320 (DAC value d is 320 x d, at most 20160) and the single-bit output adds 10240 (32 DAC steps).
-const WAV_RATE = 44100;
+const WAV_RATE = Emu.RECORD_RATE;
 const SERIAL_TRACE_LIMIT = 65536;   // --serial-trace: the events kept (the newest)
 const DISK_TRACE_LIMIT = 65536;     // --disk-trace: the events kept (the newest)
-const WAV_SCALE = 20160;
+const WAV_SCALE = Emu.RECORD_SCALE;
 // --record: an AVI 1.0 file (js/media/avi.js) of every frame and its sound (the --wav samples); --record-dir: the
 // same as PNGs, a WAV and an ffconcat list
 const RECORD_LIMIT = Emu.AVI_LIMIT;
@@ -621,7 +621,6 @@ function rgbaPng(w, h, rgba) {
   ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;   // 8 bits, RGBA
   return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
-const colourHex = (b, o) => `#${[b[o], b[o + 1], b[o + 2], b[o + 3]].map(hex2).join('')}`;
 
 // ---------------- running ----------------
 const DEFAULT_SETUP = () => ({ machine: 'dragon64', options: [], roms: [], noRoms: false, fastCas: false });
@@ -693,7 +692,7 @@ class Runner {
     const one = () => this.wav || this.rec;
     while (ran < count) {
       const n = this.s.runFrames(one() ? 1 : count - ran);
-      if (n && this.wav) this.wav.out.render(this.m.audioEvents, this.m.frameCycles, this.wav.clock.next(), null);
+      if (n && this.wav) this.wav.rec.frame();
       if (n && this.rec) this.recordFrame();
       ran += n;
       if (ran >= count) break;
@@ -935,20 +934,8 @@ class Runner {
     if (ref.width !== w || ref.height !== h) {
       throw this.failed('expect-failed', `${step.where}: the frame is ${w}x${h}, ${file} is ${ref.width}x${ref.height}`, { screenshot: Object.assign(r, { referenceWidth: ref.width, referenceHeight: ref.height }) });
     }
-    const diff = this.diffFile ? Buffer.alloc(w * h * 4) : null;
-    let differing = 0, first = null;
-    for (let i = 0, o = 0; i < w * h; i++, o += 4) {
-      const same = got[o] === ref.rgba[o] && got[o + 1] === ref.rgba[o + 1] && got[o + 2] === ref.rgba[o + 2] && got[o + 3] === ref.rgba[o + 3];
-      if (!same) {
-        differing++;
-        if (!first) first = { x: i % w, y: Math.floor(i / w), expected: colourHex(ref.rgba, o), actual: colourHex(got, o) };
-      }
-      if (diff) {
-        if (same) { diff[o] = got[o] / 3; diff[o + 1] = got[o + 1] / 3; diff[o + 2] = got[o + 2] / 3; } else diff[o] = 255;
-        diff[o + 3] = 255;
-      }
-    }
-    if (diff) { writeFile(this.diffFile, rgbaPng(w, h, diff)); r.diff = this.diffFile; }
+    const { differing, first, diff } = Emu.pictureDiff({ width: w, height: h, rgba: got }, ref, { diff: !!this.diffFile });
+    if (diff) { writeFile(this.diffFile, rgbaPng(w, h, Buffer.from(diff))); r.diff = this.diffFile; }
     r.differing = differing;
     if (first) r.first = first;
     if (differing > this.tolerance) {
@@ -987,18 +974,11 @@ class Runner {
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes
   // each frame's samples. Its frames' sample counts come from a sampleClock at the machine's exact frame rate.
-  soundOut(write) {
-    const out = new Emu.AudioOutput(WAV_RATE, { buffered: () => 0, write }, { highPass: false });
-    out.volume = WAV_SCALE / 32767;
-    return { out, clock: Emu.sampleClock(WAV_RATE, Emu.frameRate(this.m.tickHz, this.m.frameCycles)) };
-  }
-  // start recording the sound (ending one under way): written by endWav, when the run ends
+  // start recording the sound (ending one under way): written by endWav, when the run ends (js/media/recording.js)
   async wavStep(step, { file }) {
     this.endWav();
-    const chunks = [];
-    const { out, clock } = this.soundOut((c) => chunks.push(c));
     const result = this.record(step, { file, rate: WAV_RATE, bits: 16, dacStep: WAV_SCALE / 63 });
-    this.wav = { file, out, clock, chunks, result };
+    this.wav = { file, rec: Emu.soundRecording(() => this.m), result };
     return result;
   }
   async wavStop(step) {
@@ -1011,23 +991,20 @@ class Runner {
     const w = this.wav;
     if (!w) return;
     this.wav = null;
-    const n = w.chunks.reduce((a, c) => a + c.length, 0), samples = new Float32Array(n);
-    let at = 0;
-    for (const c of w.chunks) { samples.set(c, at); at += c.length; }
-    writeFile(w.file, Emu.writeWav(samples, WAV_RATE));
-    Object.assign(w.result, { samples: n, seconds: n / WAV_RATE });
+    const r = w.rec.finish();
+    writeFile(w.file, r.bytes);
+    Object.assign(w.result, { samples: r.samples, seconds: r.seconds });
   }
   // start recording the picture and sound (ending a recording under way): an AVI (record) or a directory of PNGs, a
   // WAV and an ffconcat list (record-dir), written by endRecord when the run ends, even when it fails
   async recordStep(step, { file, dir }) {
     this.endRecord();
     const m = this.m, rate = Emu.frameRate(m.tickHz, m.frameCycles);
-    let pending = null;
-    const { out, clock } = this.soundOut((c) => { pending = c; });
-    const rec = { file, dir, out, clock, rate, take: () => { const c = pending; pending = null; return c; }, frames: 0, width: 0, height: 0, startFrame: m.frameCount };
-    if (file) rec.avi = Emu.aviWriter({ rate, sampleRate: WAV_RATE, maxBytes: this.recordLimit });
+    const rec = { file, dir, rate, frames: 0, width: 0, height: 0, startFrame: m.frameCount };
+    if (file) rec.clip = Emu.clipRecording(() => this.m, { maxBytes: this.recordLimit });
     else {
       try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { throw media(`${step.where}: cannot make ${dir}: ${e.code || e.message}`, 'cannot-write'); }
+      rec.stage = Emu.soundStage(() => this.m);
       rec.chunks = [];
     }
     rec.result = this.record(step, Object.assign(file ? { file } : { dir }, { fps: `${rate.num}/${rate.den}`, rate: WAV_RATE, bits: 16 }));
@@ -1043,18 +1020,18 @@ class Runner {
   // the frame just run, and its sound, into the recording
   recordFrame() {
     const r = this.rec, m = this.m;
-    r.out.render(m.audioEvents, m.frameCycles, r.clock.next(), null);
-    const samples = r.take() || new Float32Array(0), frame = m.render();
-    if (!r.frames) { r.width = frame.width; r.height = frame.height; }
-    else if (frame.width !== r.width || frame.height !== r.height) {
-      throw media(`recording ${r.file || r.dir}: frame ${r.frames} of the recording (machine frame ${m.frameCount}) is ${frame.width}x${frame.height}, the frames before it ${r.width}x${r.height} (a mode or monitor change); record each part separately, with record-stop and a new record`, 'record-size-changed');
-    }
-    if (r.avi) {
-      try { r.avi.addFrame(frame, Emu.pcm16(samples)); } catch (e) {
-        if (e.code !== 'too-big') throw e;
+    const sizeChanged = (w, h) => media(`recording ${r.file || r.dir}: frame ${r.frames} of the recording (machine frame ${m.frameCount}) is ${w}x${h}, the frames before it ${r.width}x${r.height} (a mode or monitor change); record each part separately, with record-stop and a new record`, 'record-size-changed');
+    if (r.clip) {
+      try { r.clip.frame(); } catch (e) {
+        if (!(e instanceof Emu.RecordingError)) throw e;
+        if (e.code === 'record-size-changed') { r.width = e.was.width; r.height = e.was.height; throw sizeChanged(e.width, e.height); }
         throw media(`recording ${r.file}: frame ${r.frames} would take it past the AVI 1.0 limit of 1 GiB (${this.recordLimit} bytes); record a long run with --record-dir DIR (PNGs, a WAV and an ffconcat list), or end this one sooner with --record-stop`, 'record-too-big');
       }
+      if (!r.frames) { const f = m.render(); r.width = f.width; r.height = f.height; }
     } else {
+      const samples = r.stage.next(), frame = m.render();
+      if (!r.frames) { r.width = frame.width; r.height = frame.height; }
+      else if (frame.width !== r.width || frame.height !== r.height) throw sizeChanged(frame.width, frame.height);
       writeFile(path.join(r.dir, recordPng(r.frames)), framePng(frame));
       r.chunks.push(samples);
     }
@@ -1066,11 +1043,11 @@ class Runner {
     if (!r) return;
     this.rec = null;
     Object.assign(r.result, { frames: r.frames, width: r.width, height: r.height });
-    if (r.avi) {
+    if (r.clip) {
       if (!r.frames) throw usage(`recording ${r.file}: no frames ran while it recorded`);
-      const bytes = r.avi.finish();
-      writeFile(r.file, bytes);
-      Object.assign(r.result, { size: bytes.length, samples: r.avi.samples });
+      const c = r.clip.finish();
+      writeFile(r.file, c.bytes);
+      Object.assign(r.result, { size: c.bytes.length, samples: c.samples });
       return;
     }
     const n = r.chunks.reduce((a, c) => a + c.length, 0), samples = new Float32Array(n);
@@ -1467,7 +1444,7 @@ async function server(argv, { input, out, err }) {
   const M = require('./mcp.js');
   const T = require('../js/mcp/tools.js');
   const LT = require('../js/mcp/local-tools.js');
-  const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, configPath: file, romStore: store });
+  const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, decodePng: (bytes) => decodePng(bytes, 'the reference PNG'), rgbaPng: (w, h, rgba) => rgbaPng(w, h, Buffer.from(rgba)), configPath: file, romStore: store });
   const toolbox = LT.createLocalToolbox(host, { readOnly: o.readOnly });
   const kept = host.roms().length - roms.length;
   err(`cloadm ${o.mode}: ${toolbox.tools().length} tools${o.readOnly ? ' (read-only)' : ''}, ${roms.length} ROM file(s)${from.roms ? ` (${from.roms})` : ''}${kept ? `, ${kept} stored (${store.dir})` : ''}, media root ${createRoot ? o.mediaRoot : fs.realpathSync(o.mediaRoot)} (${from.mediaRoot}); config file ${file}`);
@@ -1651,5 +1628,5 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
   }
 }
 
-module.exports = { main, parseArgs, framePng, decodePng, describe, EXIT, ERROR_CODES, STEPS };
+module.exports = { main, parseArgs, framePng, decodePng, rgbaPng, describe, EXIT, ERROR_CODES, STEPS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

@@ -67,7 +67,7 @@ function instructions(toolbox) {
 // createRoot: the media root is a default (~/CLOADM) that may not exist yet: it is made on the first write, never
 // before (a server that only starts, or only reads, leaves no folder behind)
 // romStore: add_roms' store (cli/rom-store.js), or null: no add_roms; fetch: options for cli/rom-fetch.js (tests: ca, lookup, timeoutMs)
-function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, now = () => Date.now(), configPath = null, romStore = null, fetch = {} }) {
+function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, decodePng = null, rgbaPng = null, now = () => Date.now(), configPath = null, romStore = null, fetch = {} }) {
   let root = mediaRoot && !createRoot ? fs.realpathSync(mediaRoot) : null;
   let stored = null;   // the store's ROMs, read once until add_roms or remove_roms changes them
   const inside = (p) => p === root || p.startsWith(root + path.sep);
@@ -208,6 +208,10 @@ function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, now = 
       return out;
     },
     png,
+    // a PNG's bytes -> { width, height, rgba } (the command line's reader), for compare_screenshot
+    decodePng,
+    // (width, height, RGBA) -> PNG bytes, for compare_screenshot's picture of the differences
+    rgbaPng,
     program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', path.basename(f)))),
     now,
     // snapshots record when they were taken: SOURCE_DATE_EPOCH (seconds) fixes it, for byte-identical files

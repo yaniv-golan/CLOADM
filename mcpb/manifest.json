@@ -219,6 +219,14 @@
     {
       "name": "load_symbols",
       "description": "Load a symbol map"
+    },
+    {
+      "name": "record",
+      "description": "Record the sound or a clip"
+    },
+    {
+      "name": "compare_screenshot",
+      "description": "Compare the screen with a picture"
     }
   ],
   "tools_generated": false,

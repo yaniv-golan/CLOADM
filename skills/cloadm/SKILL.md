@@ -80,6 +80,8 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | where the CPU spends its time | `profile` |
 | what the machine printed | `printout` |
 | labels from a symbol map file | `load_symbols` |
+| record the sound or a clip into a file | `record` |
+| check the screen against a reference picture | `compare_screenshot` |
 
 When a program crashes, hangs or corrupts memory, use these rather than stepping through it blind: see
 `references/debugging.md`, "Finding where it goes wrong".
