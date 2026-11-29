@@ -399,6 +399,11 @@ function holdHint(items) {
   const key = first == null ? null : typeof first === 'object' ? first.key : first === '\n' ? 'ENTER' : first === ' ' ? 'SPACE' : first.toUpperCase();
   return key ? `; the program may read the keyboard directly, as games do: hold the key instead, e.g. --hold ${key}:10` : '';
 }
+// the held keys no keyboard scan saw, as a sentence
+function unreadKeys(seen) {
+  const none = Object.keys(seen).filter((k) => !seen[k]);
+  return `no keyboard scan saw ${none.join(', ')} while ${none.length === 1 ? 'it was' : 'they were'} held: the program did not read ${none.length === 1 ? 'that key' : 'those keys'}`;
+}
 function peekRange(a, n, t) { if (!n || a + n > 0x10000) throw usage(`peek ${t} runs past $FFFF or is empty`); return { address: a, length: n }; }
 function pokeRange(a, bytes) { if (a + bytes.length > 0x10000) throw usage('the bytes run past $FFFF'); return { address: a, bytes }; }
 
@@ -933,12 +938,15 @@ class Runner {
     const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
     const c = until && this.resolved(until, s, what, step.where);
     const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
+    // the keyboard scans that saw each key: the CPU's reads of the rows with the key's column driven low (Machine.scanKeys)
+    const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();
     for (const k of keys) m.setKey(k, true);
     let r;
     try { r = c ? await this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }; } finally { for (const k of keys) m.setKey(k, false); }
-    if (!c) return this.record(step, { keys, frames: r.frames });
-    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames`);
-    return this.record(step, Object.assign({ keys, frames: r.frames, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
+    const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]])), read = Object.values(seen).every((n) => n > 0);
+    if (!c) return this.record(step, { keys, frames: r.frames, seen, read });
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames${read ? '' : ` (${unreadKeys(seen)})`}`);
+    return this.record(step, Object.assign({ keys, frames: r.frames, seen, read, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes
   // each frame's samples. Its frames' sample counts come from a sampleClock at the machine's exact frame rate.
@@ -1555,6 +1563,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
       if (text != null) out(text);
       if (r && r.stop && !opts.json) out(stopText(r.stop) + (r.trace && r.trace.length ? `\nthe last ${r.trace.length} instruction(s):\n${traceText(r.trace)}` : ''));
       if (r && r.note && !opts.json) err(`cloadm: ${r.note}`);
+      if (r && r.read === false && !opts.json) err(`cloadm: ${step.where}: ${unreadKeys(r.seen)}`);
       if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since}): the program may be stuck, or waiting for input`);
     }
     runner.start();   // a command line of setup steps only still builds the machine (and checks the ROMs)

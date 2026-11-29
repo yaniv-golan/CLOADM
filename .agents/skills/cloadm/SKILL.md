@@ -230,8 +230,9 @@ and on this computer watchpoints, stop conditions, the instruction trace and mem
   condition already runs the extra frame it needs. `scale` 2 or 3 makes the image bigger.
 - **type_text vs press_keys.** `type_text` is for text: each key is held until the machine reads it, lines wait for
   the program to read the keyboard again, and on the built-in firmware it feeds POLCAT. `press_keys` holds keys in
-  the keyboard matrix for a number of frames and checks nothing: right for games and anything that scans the matrix
-  itself, wrong for typing text (keys can be missed or repeated). On the built-in firmware, POLCAT does not see
+  the keyboard matrix for a number of frames and waits for nothing: right for games and anything that scans the matrix
+  itself, wrong for typing text (keys can be missed or repeated). Its `seen` says how many keyboard scans saw each key
+  and `read` whether all were seen: `read: false` means the program never looked, so the press did not land. On the built-in firmware, POLCAT does not see
   `press_keys`, so LIZA and the welcome screen ignore held keys there: use `type_text`.
 - **A program that takes over the reset vector needs a power cycle.** With ROMs, `reset` is a warm reset: BASIC
   jumps to a program's own warm-start vector if it set one, so a game can survive the reset button. On the built-in

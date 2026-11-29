@@ -561,7 +561,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // the CLI's --hold. Unlike type_text nothing checks that the program read them; a game reads them when it likes.
   add('press_keys', {
     title: 'Hold keys or the joystick',
-    description: `Hold keys down (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, then let go and centre the stick: for games and anything that reads the keyboard or joystick directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). Nothing checks that the program read them (type_text does, for typing text). Only a program that scans the keyboard matrix or reads the joystick itself sees them: BASIC and games do, but on the built-in firmware LIZA and the welcome screen take keys through the firmware, so type into them with type_text. Refused with machine-stopped while the Debugger has the machine stopped (nothing is held). Returns {keys, joystick, frames_run, machine}.`,
+    description: `Hold keys down (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, then let go and centre the stick: for games and anything that reads the keyboard or joystick directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). seen: the keyboard scans that saw each key; read: every key seen (a 0 means the program never looked at it: the press did not land). BASIC and games scan the matrix; on the built-in firmware LIZA and the welcome screen take keys through the firmware: use type_text. Refused with machine-stopped while the Debugger has the machine stopped. Returns {keys, seen, read, joystick, frames_run, machine}.`,
     inputSchema: withMachine(objectSchema({
       keys: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: 8, description: 'key names held together, e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case' },
       joystick: {
@@ -594,6 +594,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       // port 0 is the right joystick, 1 the left (Machine.joy / Machine.fire)
       const port = j && j.port === 'left' ? 1 : 0;
       const before = { joy: mm.joy[port].slice(), fire: mm.fire[port] };
+      // the keyboard scans that see each key while it is held (Machine.scanKeys counts the reads per column)
+      const scans = () => keys.map((k) => mm.colScans[mm.keyPos[k][1]]), was = scans();
       for (const k of keys) mm.setKey(k, true);
       if (j) {
         if (j.x != null) mm.joy[port][0] = j.x;
@@ -605,7 +607,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         for (const k of keys) mm.setKey(k, false);
         if (j) { mm.joy[port][0] = before.joy[0]; mm.joy[port][1] = before.joy[1]; mm.fire[port] = before.fire; }
       }
-      return { keys, ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));
+      return { keys, ...(keys.length ? { seen, read: keys.every((k) => seen[k] > 0) } : {}), ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
     },
   });
 

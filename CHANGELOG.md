@@ -117,6 +117,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
   ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
 
+- **Did the keys land?** `--hold` and the MCP `press_keys` report `seen`, the keyboard scans that saw each held key,
+  and `read`, whether every key was seen; a key no scan saw is said on stderr, as the press did not land.
+
 - **A script that loads nothing says so.** A `.cloadm` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
   or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
   stderr and in `--json`'s `warnings`.

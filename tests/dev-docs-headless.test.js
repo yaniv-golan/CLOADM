@@ -137,7 +137,7 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
   const want = [['wait-for', 'frames', 5], ['hold', 'frames', 2], ['wait-for', 'frames', 2], ['expect-mem', 'met', true], ['step', 'cycles', 800]];
   check('the first command line gives the steps the guide prints (5, 2 and 2 frames; the key seen at tick 5; 800 cycles for 200 instructions)',
     run1.status === 0 && want.every(([step, field, value], i) => steps[i] && steps[i].step === step && steps[i][field] === value), run1.stderr + JSON.stringify(steps).slice(0, 300));
-  check('the guide\'s JSON lines are those steps', want.every(([step], i) => doc.includes(`"step": "${step}"`)) && doc.includes('"frames": 5, "from": 2, "met": true') && doc.includes('"cycles": 800'));
+  check('the guide\'s JSON lines are those steps', want.every(([step], i) => doc.includes(`"step": "${step}"`)) && doc.includes('"frames": 5, "from": 2, "met": true') && doc.includes('"seen": { "SPACE": 2 }, "read": true') && doc.includes('"cycles": 800'));
   // "The picture as text": its command line prints exactly the text block after it
   {
     const at = doc.indexOf('### The picture as text'), part = doc.slice(at, doc.indexOf('\n### ', at + 10));
