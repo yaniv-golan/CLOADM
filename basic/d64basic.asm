@@ -56,7 +56,6 @@ TIMER   RMB     2               ; counts fields (50 Hz): $0112, as on the origin
 PCOL    RMB     1               ; the printer's column: characters since its last carriage return (printer.inc) [OWN]
 SYSR0   RMB     0               ; (at or below RNDX)
         ORG     SEED+4
-USRTAB  RMB     20              ; DEF USR0-9 addresses
 FORSTP  RMB     5               ; FOR: the step and the limit, packed, before they go on the stack
 FORLIM  RMB     5               ; (FOR pushes them as one: FORSTP must come just before FORLIM)
 * the cassette (cassette.inc): a namefile block's contents, in its order [FMT]
@@ -64,6 +63,9 @@ CNAME   RMB     8               ; the file name, padded with spaces
 CFTYP   RMB     1               ; the file type: 0 BASIC, 2 machine code
 CFASC   RMB     1               ; $FF: saved as text
 CFGAP   RMB     1               ; $FF: the motor stops between blocks (the addresses: BLKBUF+11, CWHEAD)
+NAMEND  RMB     0               ; below the cold USR table
+        ORG     $0134           ; published cold table address [OWNER-SPEC]
+USRTAB  RMB     20              ; DEF USR0-9 addresses
 SYSR1   RMB     0               ; (at or below CASEFL)
         ORG     CASEFL+1
 FPT1    RMB     5               ; packed temporaries of the numeric functions (mathfn.inc; FPRUN finds FPTn as
@@ -90,6 +92,8 @@ PLTMP   RMB     1               ; the tempo, and the volume x 4 (PLTMP must come
 PLVOL   RMB     1
 PLDOT   RMB     1               ; the length's dots
         RMB     1               ; formerly the cassette blink mask; preserve the RAM layout
+INPPTR  RMB     2               ; INPUT: the pointer in the typed line
+INPST   RMB     2
 SYSR3E  RMB     0               ; (at or below SCREEN: tools/build-basic.js checks it)
 
 * ---------------- direct page ----------------
@@ -205,33 +209,33 @@ DPR5    RMB     0               ; (at or below CURPOS)
 ATINV   RMB     1
 ATADD   RMB     1
 PWSGN   RMB     1               ; ^: the result's sign, a base below 0 to an odd power
+LSTCNT  RMB     1               ; LIST: the characters of the line's text shown so far
+CLEAD   RMB     1               ; alternating windows left before the cassette letter blinks
 DPR6    RMB     0               ; (at or below BLINK)
         ORG     BLINK+1
 INPKND  RMB     1               ; INPUT 1, LINE INPUT 0
 CNLEN   RMB     1               ; the cassette (cassette.inc): the name's length, 0 for any file
 INPVAR  RMB     2               ; INPUT: the text pointer in the variable list, its start
-INPST   RMB     2
+BASESP  RMB     2               ; the stack the OK prompt and CONT use: frames above it survive a STOP
 ITMCOL  RMB     1               ; GETITM: ':' ends an item (DATA)
 DPR7    RMB     0               ; (at or below KEYDLY)
         ORG     KEYDLY+2
 GXY     RMB     4               ; a point read (x, y; 16-bit each; graphics)
 EXECAD  RMB     2               ; EXEC's address: $9D, where the original keeps CLOADM's [BB bb8 cas-cloadm2]
-INPPTR  RMB     2               ; INPUT: the pointer in the typed line
 CBTYP   RMB     1               ; a block's type and length (CBLEN must follow CBTYP)
 CBLEN   RMB     1
 CBCNT   RMB     1               ; the bytes still to read
 CSUM    RMB     1               ; the checksum
 CBYTE   RMB     1               ; the byte being read
-DPR8    RMB     0               ; (at or below TXTPTR)
-        ORG     TXTPTR+2
 CCNT    RMB     1               ; its bits still to read
-CLEAD   RMB     1               ; alternating windows left before the cassette letter blinks
-CLDBAS  RMB     1               ; a program is being loaded (2: a text line had no number); $FF: a file left open
+DPR8    RMB     0               ; (at or below TXTPTR)
+        ORG     TXTPTR+5        ; space for the character-fetch hook
 CBIDX   RMB     1               ; the bytes in the text block
 CEND    RMB     2               ; the end of the data to write; CLOADM's offset
-LSTCNT  RMB     1               ; LIST: the characters of the line's text shown so far
+CLDBAS  RMB     1               ; a program is being loaded (2: a text line had no number); $FF: a file left open
 DPR9    RMB     0               ; (at or below TRCFLG)
         ORG     TRCFLG+1
+USRPTR  RMB     2               ; USR table pointer at $B0 [OWNER-SPEC]
 USDSC   RMB     2               ; PRINT USING: the format's descriptor, the place in it
 USPOS   RMB     1
 USANY   RMB     1               ; a field was met
@@ -265,7 +269,6 @@ GPDIR   EQU     USNB            ; GET ($FF) or PUT (0); the action (a truth tabl
 GPLUT   EQU     USNA
 GPROWS  EQU     USNEG
 GPRB    EQU     USK
-BASESP  RMB     2               ; the stack the OK prompt and CONT use: frames above it survive a STOP
 FRMSP   RMB     2               ; the stack and the text at the start of the statement running
 STMTXT  RMB     2
 GMENT   RMB     2               ; graphics (gfx.inc): the current mode's GMTAB entry and its start page's

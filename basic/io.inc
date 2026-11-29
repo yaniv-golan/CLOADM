@@ -118,14 +118,14 @@ INP0A   CMPA    #'"'
         JSR     PRTN
 INP1    LDD     <TXTPTR         ; where the variables are listed
         STD     <INPVAR
-        STD     <INPST
+        STD     INPST
 INP2    TST     <INPKND
         BLE     INP2A
         JSR     PRMSG
         FCN     "? "
 INP2A   JSR     INLINE
         LDX     #LINBUF-1
-        STX     <INPPTR
+        STX     INPPTR
         LDD     <INPVAR
         STD     <TXTPTR
         TST     <INPKND
@@ -135,7 +135,7 @@ INP3    JSR     PTRNEW
         PSHS    X
         LDD     <TXTPTR
         STD     <INPVAR
-        LDX     <INPPTR
+        LDX     INPPTR
         STX     <TXTPTR
         CMPX    #LINBUF-1       ; the first item
         BEQ     INP3B
@@ -157,11 +157,11 @@ INP3B   JSR     GETITM
         JSR     PRMSG
         FCC     "?REDO"
         FCB     13,0
-        LDD     <INPST
+        LDD     INPST
         STD     <INPVAR
         BRA     INP2
 INP4    LDD     <TXTPTR
-        STD     <INPPTR
+        STD     INPPTR
         LDD     <INPVAR
         STD     <TXTPTR
         PULS    X
@@ -172,7 +172,7 @@ INP4    LDD     <TXTPTR
         BRA     INP3
 INP5    TST     <ITMCOL         ; anything left over? (from the tape: the rest of the record dropped, no message
         BMI     INP6            ; [BB bb8 cas-data2])
-        LDX     <INPPTR
+        LDX     INPPTR
         LDA     ,X
         BEQ     INP6
         JSR     PRMSG
