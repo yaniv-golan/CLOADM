@@ -59,7 +59,10 @@ check('a moment on your own ROMs or a cartridge has a short link (Session.shortL
 check('...so docs/using.md\'s list of when the long link is given does not name it', longWhen !== '' && !(romShort && /a moment on your ROMs, a cartridge|on your (own )?ROMs, a cartridge or/i.test(longWhen)), longWhen.slice(0, 160));
 // a command-line script is a .cloadmscript; .cloadm is a snapshot (--script refuses one): the CHANGELOG's coming
 // release and the docs never call a script a ".cloadm script"
-const unreleased = read('CHANGELOG.md').split(/^## \[/m).find((x) => x.startsWith('Unreleased]')) || '';
+// [Unreleased] runs from its heading to the first released section ("### 0.4.2"); a released section is history
+const changelog = read('CHANGELOG.md'), from = changelog.indexOf('## [Unreleased]'), to = changelog.slice(from).search(/^### \d/m);
+const unreleased = from < 0 || to < 0 ? '' : changelog.slice(from, from + to);
+check('(CHANGELOG.md has an [Unreleased] section, ended by the newest released one)', unreleased.length > 1000 && !/^### \d/m.test(unreleased));
 check('--script refuses a snapshot (cli/cloadm.js), and neither the docs nor [Unreleased] call a script a `.cloadm` script',
   /--load-snapshot/.test(read('cli/cloadm.js')) && !/`\.cloadm` script/.test(unreleased) && said(/`\.cloadm` script/).length === 0, said(/`\.cloadm` script/).join('; '));
 // one story, one entry: what .cloadm means (a snapshot, and .cloadm-state retired) is told in one [Unreleased] entry

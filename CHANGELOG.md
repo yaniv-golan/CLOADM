@@ -283,7 +283,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the packed length and CRC-32, then deflate of a header and blobs), no longer lists a moment on your own ROMs or a
   cartridge among those that get the long link (they get a short link), and no longer says a program link is one
   "every CLOADM opens". `tests/user-doc-claims.test.js` holds each of these to the code that makes it true, and finds
-  a script called a "`.cloadm` script" or `save_snapshot` said to take `.cloadm-state` files.
+  a command-line script given the snapshot's extension, or what `.cloadm` means told in more than one entry here.
 
 - **For contributors: snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.**
   `tests/fixtures/snapshots/v1-moment.cloadm`, `v2-` and `v3-` were each saved once by the last tag that wrote that
@@ -2725,7 +2725,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   frames: for games), `find_bytes` (a hex pattern with `??` anywhere in memory), `step`, `registers`, `screenshot`
   (the only tool that returns an image; always a whole frame, `mid_frame` when the machine stopped inside one; `scale`
   up to 3), `reset`, `power_cycle`, `set_display`, `load` (a listing with or without RUN, saying what the keyboard
-  changed or dropped), `insert_tape`, `insert_disk`, `save_snapshot` (only `.cloadm` files, never over a file
+  changed or dropped), `insert_tape`, `insert_disk`, `save_snapshot` (only `.cloadm-state` files, never over a file
   that is not a snapshot or over the config file), `restore_snapshot`, `switch_machine`, `close_machine`,
   `list_machines` and `list_models`. A tape in the deck shows in every machine summary (motor, position, block, end);
   a machine booted without the user's ROMs says which files BASIC needs. When a condition on the screen is met,
