@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // The golden share links of the 0.4.3 link format (tests/fixtures/links/l6v1-*.json and sealed2-*.json), generated
-// ONCE per format version and committed; tests/link-freeze-043.test.js opens each, checks what comes back, and fails if
+// ONCE per format version and committed; tests/link-freeze.test.js opens each, checks what comes back, and fails if
 // a fixture's bytes change. Never regenerate an existing fixture: a format that changes (a new header v, a new byte 0,
 // a new sealed version) gets NEW fixtures beside the old ones, which must still open (AGENTS.md, "Formats are frozen").
 // No ROMs: the programs are our own, and run on the built-in firmware or our stand-in BASIC (tests/fixtures/basic-standin.js).
 //   node tools/gen-link-fixtures.js [DIR]      writes the fixtures that are not there yet, and says which exist
-// DIR is the committed fixtures' folder by default. tests/link-freeze-043.test.js passes a temporary copy instead: a
+// DIR is the committed fixtures' folder by default. tests/link-freeze.test.js passes a temporary copy instead: a
 // test run must never be able to touch the tracked fixtures, whatever state the overwrite guard is in.
 // Each file is JSON: { what, format, machine, ... } with the link's bytes in base64url (a long link's fragment after
 // #z=) or a short link's sealed object and its key (base64url), as the store would serve it.
-// (The fixtures of the formats before 0.4.3, z1-z5 and sealed1, were made by this tool's earlier version and are
-// committed beside these until the page moves to 0.4.3's format.)
+// (The formats before 0.4.3 were retired before 0.4.3 was released; tests/fixtures/old-links/ keeps one link of each,
+// which a page only recognises, to say so. This tool never wrote them in their place.)
 const fs = require('fs'), path = require('path');
 const Emu = require('../tests/load')();
 const L = require('../js/media/link.js');

@@ -38,6 +38,7 @@
  * [18, 2] for two (js/media/disk.js blankDisk and saveDisk write the same).
  */
 import { diskGeometry, detectDiskFormat } from './disk.js';
+import { formats } from './formats.js';
 
 export class DosError extends Error {}
 
@@ -229,4 +230,29 @@ export function readRsDos(raw) {
     out.push({ name: unpad(e.subarray(0, 8), 0x20), ext: unpad(e.subarray(8, 11), 0x20), type: types[e[11]] || 'data', ascii: e[12] === 0xFF, data });
   }
   return out;
+}
+
+// Does DragonDOS BOOT this disk? BOOT reads track 0 sector 3 (the boot sector) and runs it only when it starts with
+// "OS", exactly those two bytes ($4F $53; DragonDOS 1.2, BOOT: the boot sector's signature). The ONE home of this
+// rule. -> boolean; false for a disk that isn't 18 sectors of 256
+export function dragonBootable(bytes, name) {
+  let raw;
+  try { ({ raw } = diskSectors(bytes, name)); } catch (e) { if (e instanceof DosError) return false; throw e; }
+  return raw.length >= 3 * SECTOR && raw[2 * SECTOR] === 0x4F && raw[2 * SECTOR + 1] === 0x53;
+}
+// The program a disk starts with on the built-in firmware (and when a program file's link starts it): the first
+// machine-code file in its directory (DragonDOS: any binary; RS-DOS: a file of type 2) that has a start address, read
+// off the disk here as its DOS would load it, so no DOS ROM is needed. A heuristic: a disk whose loader is not its first
+// binary starts the wrong one. -> { segments, exec, name, ext } (the file's directory name) or null
+export function diskProgram(bytes, name, family) {
+  let files = [];
+  try {
+    const { raw } = diskSectors(bytes, name);
+    files = family === 'coco' ? readRsDos(raw).filter((f) => f.type === 'binary') : readDragonDos(raw);
+  } catch (e) { if (!(e instanceof DosError)) throw e; }
+  for (const f of files) {
+    const d = formats.identify(`${f.name}.BIN`, f.data);
+    if (d.kind === 'binary' && !d.basic && d.exec != null) return { segments: d.segments, exec: d.exec, name: f.name, ext: f.ext || '' };
+  }
+  return null;
 }

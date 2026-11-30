@@ -1217,8 +1217,8 @@ its snapshot), `firmware` (`roms` | `builtin`; `cloadm` reserved), `about`
   not both given. Steps are typed into BASIC, so they need `firmware: roms`; on `builtin` there are none and Run starts
   the placed program itself (`builtinRunStart`): the cartridge, else the binary in memory, else the tape's file, else
   the disk in the lowest drive, whose first machine-code file with a start address is loaded as its DOS would load it
-  (a disk with none is refused on `builtin`). A cartridge never sits beside a DOS in v1 (that needs a Multi-Pak, a later `v`). A `bin`
-  or `asm` file may go to any model; the other types are Dragon and CoCo media.
+  (a disk with none is refused on `builtin`). A cartridge never sits beside a DOS in v1 (that needs a Multi-Pak, a later `v`). A `bin`,
+  `asm` or `bas` file may go to any model; tapes, disks and cartridges are Dragon and CoCo media.
 * `open.moment`: `snapshot` (`{ format, version, machine, config, roms, state, share? }`, its picture left out) and
   `program` (the bundled program it is a moment of, or `null`).
 
@@ -1253,50 +1253,44 @@ Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encod
 `openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
 `cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `builtinRunStart(link)`, `uploadBody(machine, sealed, png)`.
 
-### Share links: a moment, or a BASIC program
+### Share links: what each one holds
 
-The Share screen's links carry one of two payloads after `#z=` (base64url, in the fragment, which browsers never send to
-a server). Byte 0 says which, and is the format's version:
+Every Share link is a link in the format above, `#z=` + base64url in the fragment (which browsers never send to a
+server), or that link sealed into a short link. Its label (`labelOf`) says what it opens:
 
-| Byte 0 | Payload | Made by | Read by |
-|---|---|---|---|
-| `1` | a moment: deflate-raw of the snapshot's skeleton and its byte arrays (`js/media/snapshot.js` `encodeLongLink`) | `snapshotLink(base)` | `readSnapshotLink(hash)`, then `openSnapshot(snap)` |
-| `2` | a BASIC program ("Share your program"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-basic', version: 1, machine, config, text }`, `text` the program as LIST shows it (one `NUMBER TEXT` line per program line, `\n` between them, characters `$20`-`$7E` only). Version 2 (0.4.3) is version 1 plus two optional keys, at least one present: `source`, where the program is from (1 to 80 characters, `$20`-`$7E` only), and `typeIn` (a boolean: `true` opens it as a type-in, typed into BASIC line by line, `js/typein-share.js`). A link with neither is written as version 1, so pages before 0.4.3 open it; they refuse a version 2 as made by a newer CLOADM. A version 1 with either key, a version 2 with neither, a source out of range or a `typeIn` that is not a boolean is damaged. `encodeProgramLink` refuses a source over 80 characters ("The source is too long: at most 80 characters (this one has N).") or with any other character ("The source can only use plain letters, digits and punctuation."); `programLink` and `programShortLink` take the source as typed (spaces at the ends dropped, empty for none) and say "Use plain letters, digits and punctuation." (the Share screen field's words) or the too-long message | `programLink(base, prog, { source, typeIn })` | `readProgramLink(hash)` (`{ machine, config, text, source, typeIn }`, `source` null when none), then `openSharedProgram(prog)` (a type-in: `{ state: 'type-in', lines }`, typed on `typeIns.play()` or `typeIns.skip()`) |
-| `3` (0.4) | a LIZA postcard ("Send it as a postcard"): deflate-raw of UTF-8 JSON `{ format: 'cloadm-liza', version: 1, machine, lines }`, `lines` 1 to 20 strings as LIZA's READLN keeps a line (characters `$20`-`$60` and `$7B`-`$7E`: upper case, at most 60) | `postcards.link(base)` | `postcards.read(hash)`, then `postcards.open(card, link, lizaBytes)` |
-| `4` (0.4) | a program's source ("Share your program and its source", the Assembler's Share…): deflate-raw of UTF-8 JSON `{ format: 'cloadm-asm', version: 1, machine, config, name, source, crc }`, `source` at most 64 KB of UTF-8, `name` its file name (1 to 64 characters, no `/` or `\`), `crc` the CRC-32 of what it builds to (`sourceCrc(segments, exec)`: each segment's address and length, 16 bits big-endian, and its bytes, then the start address and `1`, or `FF FF 0`); no built bytes | `sources.link(base, card)` | `sources.read(hash)`, then `sources.open(card, link, include)` and `sources.run(card, include)` |
-| `5` (0.4.3) | a program file ("Share your program file"; a long link only, never sealed or uploaded): deflate-raw of a container, at most 64 KB packed (`FILE_LINK_MAX`; a larger one is never made): a u32 little-endian header length, the header as UTF-8 JSON `{ format: 'cloadm-file', version: 1, machine, config, basic, name, type, autorun }`, then the file's bytes exactly as they were loaded. `basic` is what it runs on: `'builtin'` (CLOADM's built-in firmware), `'microsoft'` (the model's own BASIC, from the recipient's ROMs), or `'cloadm'`, RESERVED for CLOADM's own clean-room BASIC, which a later version adds: this version writes only the first two, and a link naming `'cloadm'` is refused as needing a newer CLOADM. `name` 1 to 64 characters (no `/`, `\` or control characters); `type` one of `cas`, `bin`, `vdk`, `dsk`, `ccc`, `rom`; `autorun` whether it starts when opened (a link for `'builtin'` always starts, whatever it says: the built-in firmware has no BASIC to type CLOADM, EXEC or DIR into). The file is at least 1 byte. Version 1 readers ignore header keys they don't know. A change that older pages must not silently ignore raises `version`. The container unpacks to at most 2 MB (`FILE_UNPACK_MAX`); a link's length in characters is its length as a JavaScript string (UTF-16 code units) | `fileShares.link(base, card)` | `fileShares.read(hash)`, then `fileShares.open(card, link)` |
+| Label | What | The link | Made by | Read by |
+|---|---|---|---|---|
+| 1, a moment | a machine's state, resumed | `open.moment`: the snapshot (its picture left out), `firmware` `roms` when the moment needs ROMs | `snapshotLink(base)` | `readLink(hash)` → `{ what: 'moment', value: snap }`, then `openSnapshot(snap)` |
+| 2, a BASIC program | "Share your program" | `firmware: roms`; the listing as a `bas` file put as the program with the step `RUN`, or as a type-in, `type: { lines, into: 'basic' }`; where it is from as `about.credit` | `programLink(base, prog, { source, typeIn })` | `{ what: 'program', value: { machine, config, text, source, typeIn } }`, then `openSharedProgram(prog)` |
+| 3, a LIZA postcard | "Send it as a postcard" | `firmware: builtin`, `program: 'liza'`, `type: { lines, into: 'liza' }` | `postcards.link(base)` | `{ what: 'postcard', value: { machine, lines } }`, then `postcards.open(card, link, lizaBytes)` |
+| 4, a source | "Share your program and its source" | the `asm` file in the Assembler, `build: { crc }` (`sourceCrc(segments, exec)`) | `sources.link(base, card)` | `{ what: 'source', value: { machine, config, firmware, name, source, crc } }`, then `sources.open` and `sources.run` |
+| 5, program files | "Share your program file" (a long link only) | the one file in its place: a tape in the deck, a binary in memory, a disk in drive 0 (with its DOS on `roms`), a cartridge in the port (`cart: { board: 'auto' }`); on `roms`, the BASIC that starts it as steps when it starts (CLOAD and RUN, or CLOADM and EXEC, for a tape; EXEC for a binary; `LOADM"NAME":EXEC` (RS-DOS) or `LOAD"NAME.BIN"` and EXEC (DragonDOS) for a disk, or `BOOT` alone for a DragonDOS disk whose track 0 sector 3 starts "OS"; DragonDOS runs nothing at power-up, so the step is always written) | `fileShares.link(base, card)` (no link over `FILE_POST_MAX`, 64 KB packed: `{ url: '', chars, tooBig }`) | `{ what: 'file', value: card }`, then `fileShares.open(card, link)` |
 
-So byte 0 = `5` is a program file, and `6` to `31` are kept for later versions: a page that doesn't know one says the link was made by a newer CLOADM, which is
-what a page that reads only moments says of a program link (and what pages before 0.4.3 say of a program file). A later change to the program's JSON raises its `version`
-(refused the same way).
+`readLink(hash, store)` is the one reader for `#z=` and `#l=` (a short link needs the store it is fetched from); it
+gives `{ what, value, link: { kind, id } }`, checked as its opener needs, and opens nothing. A link from before 0.4.3
+(byte 0 = 1 to 5, a sealed object of version 1) is refused as made by an older CLOADM (`LINK_OLD_TEXT`).
 
-A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same payload sealed in the browser (`js/media/link-crypto.js`):
-a moment's short link the `.cloadm` file, a program's short link the program link's bytes above, either version (`programShortLink(store, prog, { source, typeIn })`,
-with no preview picture), a postcard's the postcard link's bytes (`postcards.shortLink(store)`, no picture either), a source's the source link's bytes
-(`sources.shortLink(store, card)`, no picture). A moment on the person's own ROMs or a cartridge has one too: its
-`.cloadm` is the moment stripped again against every image the browser holds (`shortLinkFile(file)`, over
-`shareImages()`: the ROMs stored for every machine's and cartridge's sockets and the cartridges in the Library and the
-recent list), so it holds references by CRC and no byte of any of them; where code is left that can't be taken out (a
-copy spread out one byte in every 2, 3 or 4) it throws a `SessionError` with `romMixed` set, and the caller gives the
-long link without calling the store. The stored object (`<id>.bin`) is:
+A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same link sealed in the browser (`sealedLink`): a moment's
+(`shortLink(store)`, with its preview picture), a program's (`programShortLink(store, prog, { source, typeIn })`), a
+postcard's (`postcards.shortLink(store)`) and a source's (`sources.shortLink(store, card)`), the last three with no
+picture. A moment on the person's own ROMs or a cartridge has one too: its snapshot is the moment stripped again
+against every image the browser holds (`shortLinkFile(file)`, over `shareImages()`: the ROMs stored for every
+machine's and cartridge's sockets and the cartridges in the Library and the recent list), so it holds references by
+CRC and no byte of any of them; where code is left that can't be taken out (a copy spread out one byte in every 2, 3
+or 4) it throws a `SessionError` with `romMixed` set, and the caller gives the long link without calling the store.
+The short-link server reads the sealed object's label to name what the link opens on its arrival page ("A moment on a
+Dragon 64", "A moment on an MC-10", "A BASIC program for the Dragon 64", "A postcard from LIZA on a Dragon 64", "A
+program and its source for the Dragon 64"). The key (16 bytes, 22 base64url characters) is only in the link's
+fragment.
 
-| Bytes | |
-|---|---|
-| 0 | the sealed format's version, `1`; `2` to `31` are kept for later layouts (refused as "made by a newer CLOADM") |
-| 1 | the kind, in the clear: `1` a moment, `2` a BASIC program, `3` a LIZA postcard, `4` a program's source (both 0.4) (the same numbers as a long link's byte 0); `5` is never used: a program file (a long link's byte 0 = 5) is never sealed, `sealMoment` refuses it, and a page reads a sealed kind 5 as a newer CLOADM's, so the number is never given to another kind; `6` to `31` are kept for later kinds under this version (refused as "made by a newer CLOADM"), `0` and `32` up are not kinds. The short-link server reads it to name what the link opens on its arrival page ("A moment on a Dragon 64", "A moment on an MC-10", "A BASIC program for the Dragon 64", "A postcard from LIZA on a Dragon 64" or "A program and its source for the Dragon 64") |
-| 2-13 | the AES-GCM IV |
-| the rest | the ciphertext with its 16-byte tag; bytes 0 and 1 are its additional authenticated data, so neither can be changed without the key refusing it |
-
-The key (16 bytes, 22 base64url characters) is only in the link's fragment. The upload to `POST /api/new` is
-`[u8 2][u8 n][machine id][u32 LE length][sealed object][preview PNG, or nothing]` (version `2`: a sealed object with its
-header; a program's, a postcard's and a source's have no picture). `readShortLink(hash, store)` gives `{ snap, id }`,
-`{ program, id }`, `{ postcard, id }` or `{ source, id }`, and refuses an object whose kind and contents disagree.
-
-**These formats are frozen (since 0.3.0).** A long link's byte 0, the sealed object's version and kind, and the upload
-body's version only ever gain new numbers; no decoder for a number that was ever written is dropped, and an unknown one is
-refused as "made by a newer CLOADM". Snapshots likewise: `SNAPSHOT_OLDEST` never rises, and a change to the meaning of
-state ships a converter from every older version. Every version has a committed golden link in `tests/fixtures/links/`
-that `tests/link-freeze.test.js` opens (AGENTS.md, rule 7).
+**These formats are frozen (since 0.4.3).** The link formats before 0.4.3 were retired before 0.4.3 was released, and
+the freeze starts again from it: a long link's byte 0 (6; 7 to 31 reserved), the header's `v` (1), the sealed
+object's version (2) and label (1 to 5; 6 to 31 reserved), and the upload body's version (3) only ever gain new
+numbers; no decoder for a number written since 0.4.3 is dropped, and an unknown one is refused as "made by a newer
+CLOADM". Snapshots likewise: `SNAPSHOT_OLDEST` never rises, and a change to the meaning of state ships a converter from
+every older version. Every version has a committed golden link in `tests/fixtures/links/` that
+`tests/link-freeze.test.js` opens, and the snapshots the retired links held are kept as files in
+`tests/fixtures/snapshots/` (`tests/snapshot-freeze.test.js`) (AGENTS.md, rule 7).
 
 A moment's config is checked before it opens (`checkedSnapshot`, for files, slots and links alike): the keys its model
 takes, each with one of its values, and from a link `mameCompat` off; anything else is a damaged snapshot. So a model's

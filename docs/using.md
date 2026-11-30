@@ -659,7 +659,7 @@ docked at the top of the screen this time, says "Someone sent you a BASIC progra
 to start it." and goes at the first key, as a shared moment's does (a short link's ends with Report this link). Without that
 machine's BASIC ROM, the card shows the listing as text with "To run it, this &lt;machine&gt; needs its BASIC ROM.",
 **Add ROMs** and **Copy the listing**; once the ROMs are added, the program loads and is listed by itself. The link's
-format: [Share links](automation.md#share-links-a-moment-or-a-basic-program).
+format: [Share links](automation.md#share-links-what-each-one-holds).
 
 **Type-ins.** In program mode, under Copy link, **Where it's from (optional)** (for example "Dragon User, June 1983,
 p. 34"; at most 80 characters, plain letters, digits and punctuation: anything else says "Use plain letters, digits and
@@ -716,7 +716,7 @@ its directory, read off the disk (no disk ROM needed). **Start from the beginnin
 file again from the link on a fresh machine. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
 the link: **.CAS** and **.WAV** for a tape, **.VDK** and **.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS)
 or **.DSK** (RS-DOS) for a program, **.ROM** for a cartridge. The link's format: [Share
-links](automation.md#share-links-a-moment-or-a-basic-program).
+links](automation.md#share-links-what-each-one-holds).
 
 **Send a postcard from LIZA.** While LIZA runs and you have typed at least one line to it, a card above Copy link says
 "Your chat with LIZA · N lines · **Send it as a postcard instead**". The postcard holds only the lines you typed (no
