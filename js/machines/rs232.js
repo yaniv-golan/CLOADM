@@ -99,6 +99,7 @@ export class SerialPort {
       rx: this.rx ? this.rx.saveState() : null };
   }
   loadState(s) {
+    if (!(s.baud >= 50 && s.line >= 0 && s.line < 2 && s.queue.every((b) => b >= 0 && b < 256) && Number.isFinite(s.txStart))) throw new Error('snapshot: bad serial port');
     this.attach(s.kind, { baud: s.baud, handshake: s.handshake || 'open' });
     this.line = s.line; this.queue = s.queue.slice(); this.txStart = s.txStart;
     if (this.rx) this.rx.loadState(s.rx);

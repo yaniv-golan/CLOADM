@@ -297,6 +297,13 @@ async function main() {
     process.exitCode = 2;
     return undefined;
   }
+  // the SAM family AND the CoCo 3 use the same two-PIA board (js/machines/cocopia.js wireCocoPias): both are checked
+  if (args.includes('--cb2-crb')) {
+    if (profile.family === 'sam' || profile.family === 'coco3') return require('./sam/cb2-crb.js').compare(profileId, { keep: args.includes('--keep'), oursOnly: args.includes('--ours-only') });
+    console.error('--cb2-crb: the control-line comparison is for the machines with the two-PIA board (sam/cb2-crb.js)');
+    process.exitCode = 2;
+    return undefined;
+  }
   if (args.includes('--env-levels')) {
     if (profile.family === 'alpha') return require('./alpha/env-levels.js').compare(profileId, { keep: args.includes('--keep') });
     console.error('--env-levels: the AY envelope-level comparison is for dgnalpha (alpha/env-levels.js)');

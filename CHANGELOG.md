@@ -65,10 +65,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
   ROMs), the file loaded and running (or, on their ROMs with the switch off, in the deck, the first drive or memory,
   waiting for CLOADM, DIR or EXEC; on the built-in firmware it always starts), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
-  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is a new long-link kind (byte 0 = 5, its
-  header `{ format: 'cloadm-file', version: 1, … }`; `basic: 'cloadm'` is reserved for CLOADM's own BASIC, and read as
-  needing a newer CLOADM until then); older pages say it was made by a newer CLOADM, and its golden link is
-  `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
+  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is one of the new link format's
+  (labelled program files: the file in its place, and on your ROMs the BASIC that starts it); older pages say it was
+  made by a newer CLOADM, and its golden links are `tests/fixtures/links/l6v1-tape.json`, `l6v1-disk.json` and
+  `l6v1-cart.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/link.js`,
   `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
 
 - **Type-ins.** Sharing a BASIC program now offers **Where it's from (optional)** (say "Dragon User, June 1983, p. 34";
@@ -80,11 +80,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   program from <source> (N lines). It's listed below; type RUN to start it." A key on the machine, an on-screen key or
   a gamepad while it types skips to the end (the key itself is not typed); if BASIC stops taking keys, Skip gives up
   and the card goes; loading a tape, disk or program ends it. The
-  source is only ever shown as text. The program link's JSON gains version 2 (`source`, `typeIn`), written only when
-  either is set: a plain program's link is still version 1, and pages before 0.4.3 say a version 2 was made by a newer
-  CLOADM. Short links carry it sealed, their format unchanged. Golden links `tests/fixtures/links/z2-program-v2.json`
-  and `sealed1-program-v2.json`. Needs the machine's BASIC ROM, as any shared program does; that RUN runs the typed
-  program is not checked automatically yet (it needs a ROM-free BASIC). (`js/typein-share.js`, `js/media/snapshot.js`,
+  source is only ever shown as text. The link carries the source as its credit and a type-in as its lines typed into
+  BASIC (golden links `tests/fixtures/links/l6v1-basic.json` and `l6v1-typein.json`). Needs the machine's BASIC ROM, as
+  any shared program does; that RUN runs the typed program is not checked automatically yet (it needs a ROM-free
+  BASIC). (`js/typein-share.js`, `js/media/link.js`,
   `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
   group)
 
@@ -121,6 +120,47 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 #### Changed
+
+- **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
+  postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
+  starts with its length and a CRC-32 of what it holds, so a link that was cut short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
+  "This link was cut short (got N of M characters)… ask the sender for a short link.", instead of opening half or
+  saying it is damaged; a link changed on the way says "This link is damaged: it was changed on the way."; a newer
+  one says to reload the page, or update the command-line tool or plugin. Short links seal the same bytes (sealed
+  version 2, labelled with what they open) and are uploaded in upload body version 3. The format, and every number in
+  it, is frozen from 0.4.3 (AGENTS.md rule 7; docs/automation.md, "Link format (0.4.3)" and "Share links"); its golden
+  links are `tests/fixtures/links/l6v1-*.json` and `sealed2-*.json`. (`js/media/link.js`, `js/media/link-crypto.js`,
+  `js/host/link-store.js`, `js/session.js` `readLink`, `js/ui/arrival.js` `takeLink`, `shortlink/worker.js`;
+  `tests/link-format.test.js`, `tests/link-freeze.test.js`)
+
+- **A command-line script is a `.cloadmscript` file; `.cloadm` is only a snapshot.** Scripts of steps for
+  `cli/cloadm.js --script` (the starter game's `examples/starter-game/catch.cloadmscript`, the examples in
+  docs/automation.md and docs/game-development.md) take the new extension. `--script` refuses a snapshot, by its name
+  (`.cloadm`) or by what it holds (gzip, or a snapshot's JSON, whatever it is called), with exit 3 (`bad-media`) and
+  says to open it with `--load-snapshot`. The page decides that a dropped file is a snapshot by what it holds as well
+  as its name: a gzip of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said
+  to be one in name only. (`cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`)
+
+- **Opening a WAV tape is faster: it is decoded once, not up to five times.** The page asked what the file was
+  several times before loading it, and each time decoded the whole recording; a 2 MB WAV now opens in 266 ms instead
+  of 681 ms. A ROM drop asks each file's kind once.
+
+- **For contributors: code that existed twice is in one place.** The folder and OPFS media stores share
+  `js/host/media-store-directory.js`; the page's on-screen keys and the connector's view share one arm, commit and
+  cancel (`armedKey`, `js/ui/touch-layout.js`); the no-ROM stub's PIA setup and vectors are `stubPias` and
+  `stubVectors`, for the Dragons, the CoCo 1/2 and the CoCo 3; the GIME's row tables are exported from
+  `js/chips/gime.js`; one `el()` serves eight panels and one `schema()` and `int()` both Claude tool sets;
+  `js/media/png.js` gains `pngRows`, PNG rows with their filters undone; literals use their named constants
+  (`WAV_RATE`, `BASIC_LINE_MAX`, `DMK_TRACK`). Behaviour and the regression hashes are unchanged.
+  (`tests/shared-code.test.js`)
+
+- **For contributors: the core reads no browser globals.** The Session takes the WebSocket class and Web Serial from
+  `js/host/`, and the self-test is told the browser's name by the page; `tests/browser-free.test.js` holds every
+  module outside `js/host/`, `js/ui/` and `js/video/canvas.js` to AGENTS.md rule 1.6. A Session can be given a
+  `clock` for DriveWire's TIME (`clock: (session) => emulatedClock(session, epoch)`, which reaches its own DriveWire
+  server too), and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the person's machine's emulated time, in UTC;
+  docs/automation.md names TIME as the one request that answers the host's clock until the command line and the MCP
+  server pass it.
 
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
@@ -229,7 +269,138 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   conversation in both views" and the firmware line, and the side column is one settings card that also says what is
   sent to Anthropic.
 
+#### Removed
+
+- **Links made before 0.4.3.** The link formats of 0.4.2 and the 0.4.3 builds before it (a long link whose first byte
+  is 1 to 5, a sealed object of version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: the page now
+  says "This link was made by an older CLOADM, before 0.4.3, and doesn't open
+  any more. Ask the sender for a new one.", and the short-link server refuses the old upload bodies ("older CLOADM:
+  update CLOADM…"). The moments those links held stay frozen as snapshot files (`tests/fixtures/snapshots/`,
+  `tests/snapshot-freeze.test.js`), and one link of each retired number is kept only to be recognised
+  (`tests/fixtures/old-links/`). (`js/media/snapshot.js`'s link code, `Session.readSnapshotLink`, `readProgramLink`,
+  `readShortLink`, `postcards.read`, `sources.read`, `fileShares.read`, the arrival's four take…Link readers)
+
 #### Fixed
+
+- **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
+  sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
+  ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
+  was a string). Every field is now checked as it is restored: a value of another kind than the field holds at power-on
+  (a string for a number, null for a record, NaN, an infinite number for a finite field) is refused (a point put back
+  onto the running machine, as an undo does, is checked on a fresh copy of the machine first, so a timer started since
+  the point is no reason to refuse it), and the values that
+  drive a loop or an index are checked for their range (the frame and event times, the CPU's cycle count, the 6803
+  timer, the SAM's MAME slice clock, a cartridge slot's lines, the AY's channels, the Alpha's ROM bank). The snapshot
+  then does not open, with the field named ("This snapshot can't be opened: snapshot: "frameBase" is out of range"), and
+  the machine in use is kept. Every snapshot CLOADM writes, and every older one, opens as before
+  (`tests/snapshot-fuzz.test.js` opens single-field mutants of real snapshots of every model, each refused or running
+  inside a time budget).
+
+- **A Speech/Sound Pak snapshot opens at once, however long the machine had run.** The card's timer was armed again
+  as the snapshot was restored, reckoned from before the CPU's cycle count came back, so it fell due the machine's
+  whole age ago and ran tick by tick to catch up: a snapshot of a CoCo that had run for 40 seconds took 22 seconds to
+  open, and one of a long session froze the page for minutes. The restored card now keeps the timer the snapshot holds.
+
+- **Names that are inherited object keys are unknown names.** An option, tool or resource named `constructor`,
+  `__proto__` or `toString` is refused like any unknown one: the CLI's `--option` (a usage error, not an internal
+  error), the MCP server's `boot` options (`bad-option`) and a `--read-only` server's tools (unknown, not "read-only"),
+  the embed API's `switchMachine`, a URL parameter, and the connector's `resources/read` (unknown resource, not an empty
+  one). A model's options are a registry now, as the models, devices and CPUs are.
+
+- **The MCP server keeps going when a request fails inside it.** A request whose handling threw (a bug) left the stdio
+  server answering nothing more; now that request is answered with an internal error (`--serve`: `tool-failed`) and
+  the next is handled as usual. A `tools/call` sent as a notification (no id) is not run (JSON-RPC: nothing answers
+  it), and is logged on stderr. A second `tools/call` under an id that is still queued or running is refused at once
+  (`-32600`; `--serve`: `bad-argument`), so a cancellation always reaches the request it names.
+
+- **Writing a file through the MCP server is whole or not at all.** `save_snapshot` used to truncate the file first, so a
+  write that failed part way (a full disk) left a truncated snapshot; now the bytes go to a new file that replaces the
+  old one when it is complete (the ROM store's write, shared), with the old file's permissions, and a file the server
+  may not write is still refused. And `add_roms`
+  on a folder holding one it cannot read says `cannot-read` with that path, not `tool-failed`.
+
+- **A link's file has a size limit.** `?load=`, `?tape=`, `?disk=` and `?cart=` downloads (and the page's own) stop
+  at 64 MB, the limit every file CLOADM opens has, counted as the file arrives: a larger one is refused with a
+  message instead of filling the browser's memory. The short-link service counts an upload the same way when it
+  comes without a length.
+
+- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
+  `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
+  `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
+  modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
+  `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
+  error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
+  an error code is left out of `--help`, `--describe` or the docs. Every parser takes its flags from the same tables
+  (the modes, the steps, `--assemble`'s and the servers' options), so a flag cannot be accepted without being listed;
+  a test adds and removes table rows to show it, and finds no flag name compared by hand in either parser. `--help`
+  lists the short forms (`-m`, `-o`, `-h`), and a server flag with no value says what it needs (`--media-root needs
+  DIR`). docs/automation.md names the `cas` size in `--assemble --json`'s
+  `tape` object. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+
+- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
+  the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or
+  CoCo format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
+  `assemble(..., { defines })` passes any; `--asm`, `--assemble` and the page pass none).
+  (`tests/user-doc-claims.test.js`)
+
+- **The ROM self-test is tested, and says what it is.** It had no test of its own, and the page check accepted any
+  count, even nothing passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven
+  checks must fail: 1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check, as does
+  a BASIC that prints BREAK but stays in PMODE 4, or returns to text without printing it), and
+  the page check requires 1/8 with each check's verdict. docs/using.md no longer calls it a Dragon self-test (it runs
+  on every model), says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the
+  ROMs first" now names **Add ROMs…**, not a "ROMs…" button the page no longer has. (`tests/selftest.test.js`,
+  `tools/selftest/ok-rom.js`)
+
+- **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
+  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with `trace: true`,
+  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md and the agent skill say to run one
+  frame after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
+  the next frame.
+
+- **One name for a snapshot file: `.cloadm`.** The MCP tools `save_snapshot` and `restore_snapshot` took names ending
+  `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only (another name is `bad-argument`), and
+  the command line's examples, docs/mcp.md, the agent skill and its evals use it. The file's contents are unchanged:
+  rename existing `.cloadm-state` files to `.cloadm`, as the refusal of a `.cloadm-state` name now says.
+
+- **"Take snapshot" means the same everywhere.** Ctrl+K's **Take snapshot** saved a file while the phone's Menu
+  **Take snapshot** fills a quick-save slot. Ctrl+K now has both, in the page's own words: **Take snapshot** (a slot,
+  as Menu's) and **Download snapshot** (the file, as the Share screen's). The help page's command list gains
+  **WYRMFIRE**, which it lacked, and a test holds it to the command box's. (`js/ui/command-box.js`, `help/index.html`)
+
+- **`?touch=pad` works.** The on-screen panel's third mode, Arrows, could not be chosen by a link (`?touch=` took only
+  `joystick` and `keys`, though the code's own description promised `pad`). (`js/config.js`)
+
+- **`?demo=1` no longer brings up "This link has a setting CLOADM can't use".** The page reads it (no warm-up
+  picture), so the link check now knows it.
+
+- **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
+  (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
+  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12). (`tests/consistency.test.js`)
+
+- **The command line and the MCP server no longer speak of the page's Library.** A disk stored but refused by the
+  drive said it "was saved to your Library" there, where there is none to see; it now says it "was not put in drive
+  N" (the page keeps its words). A snapshot from a newer CLOADM says to open it with a newer CLOADM (reload the page, or
+  update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
+  CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
+
+- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Holding
+  the DAC's level while sound is off made the machine report the cartridge's mux-2 bias at the 6-bit DAC's midpoint
+  (32/63) instead of 0, as the hardware holds it. The AY audio comparison (`tools/mame-diff/ssc/audio.js`) still
+  centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once the bias was held and reported `differs`
+  on every model; the SP0256 comparison already carried the midpoint conversion, so it was unaffected. Both now share
+  one helper (`tools/mame-diff/ssc/dac-level.js`), and the three models this comparison covers are identical
+  again (0 LSB).
+
+- **For contributors: the regress-cost check no longer reads load as a regression.** `tools/measure-regress-cost.js`
+  times each case by its process's CPU time (bash's `times`), not the wall clock, which stretches with whatever else
+  runs; the check's delay mutant spends its 2 ms a frame as CPU, not a sleep. Its interleaved legs still caught a
+  burst in both zero-delay legs on a loaded CI runner (clean 1.617 ms vs zero-delay 2.659 ms a frame). Beside a bursty
+  CPU hog on the same two cores, 20 runs each: the wall clock gave 4 false alarms, a nine-leg interleaving still 1;
+  CPU time gave none, and missed none (the smallest margin 1.84 ms a frame over the 1 ms bar, the zero-delay tree
+  within 0.26 ms of clean). The shell runs in the C locale (a de_DE one writes `0m2,129s`), and a time the tool cannot
+  read fails the run (exit 1, naming it) instead of becoming a point. (`tools/measure-regress-cost.js`,
+  `tests/measure-regress-cost.test.js`)
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
@@ -257,6 +428,38 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   them to "the page's Debugger"; the panel has none. They now say where the machine stopped and ask how to go on, and
   docs/mcp.md lists the tools the panel leaves out for its 8 KB tool list. The automation guide's step table renders
   whole again (a paragraph had split it, so the rows from `--wav` on showed as plain text), and a test keeps it whole.
+
+- **A cartridge's sound keeps playing after a program turns it off by clearing the PIA's control register.** The
+  PIA's C2 lines are an output latch, not a value read back out of the control byte (MAME 0.264's 6821pia.cpp:
+  `control_b_w` loads the latch on every write, bit 3 in set/reset mode and 1 in strobe mode, whatever bit 5 says).
+  The emulator recomputed the line from the control byte instead, so a program that wrote a control byte with bit 5
+  clear (`CLR $FF23`, a common "sound off") was read as "the line is low" for as long as the byte stayed clear,
+  while the machine that byte really sets - CB2 high, sound on - kept playing. The latch is now kept for all four
+  lines (both PIAs), a port B write or read moves it as MAME's `port_b_w`/`port_b_r` do, and CA2's control write
+  loads it only while CA2 is an output, as `control_a_w` does. The four lines drive SNDEN and the sound mux's two
+  select lines on every Dragon and CoCo, and the cassette motor on PIA1 CA2. Existing sound/mux regression hashes
+  for the cartridges moved (nine, all `cart ...` sound runs, listed in the commit). (`js/chips/mc6821.js`,
+  `js/machines/cocopia.js`; the comparison `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js
+  <dragon64|coco|coco3> --cb2-crb` against MAME 0.264: all 35 windows on all three models)
+
+- **The PIA's CA1 edges restore its C2 latch, a read that moves the latch tells the machine, and the cassette motor
+  follows the pin.** Three of MAME 0.264's `6821pia.cpp` rules the latch work above left out. A CA1 edge, with CA2 an
+  output in strobe mode, the CRA3 restore bit clear and the latch at 0, sets the latch to 1 (`ca1_w` :915-917; CB1 has
+  no such branch) - PIA0's CA1 is HSYNC, so this runs once a line. A port A/B read that moves a C2 latch now calls the
+  machine's change hook, as MAME's `port_a_r`/`port_b_r` reach their handler (the sound, mux and motor were stale until
+  the next write otherwise). The cassette motor follows CA2's PIN, not its latch (`coco.cpp` `pia1_ca2_w`; a CA2 that
+  is an input reads high, so the motor is ON after reset and off once a control write drives CA2 low), and the
+  fast-tape accelerator runs only while that output is driven, so a reset-default motor no longer flat-runs the
+  emulator. The gate covers each: three source-rule tests and a `--cb2-crb` window for the CA1 restore that fails
+  without it (MAME agrees, 0.0000 on all three models), and a read-moves-`onChange` test. Machine snapshots taken with
+  the reset-default motor on move by the one `deck.motor` boolean, and those goldens are re-recorded. (The MC-10 has no
+  PIA1 or motor relay, so nothing changes there.)
+
+- **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
+  file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
+  level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are
+  re-recorded, and the golden version 7 moment is `tests/fixtures/snapshots/v7-moment.cloadm`
+  (`tests/snapshot-freeze.test.js`).
 
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can

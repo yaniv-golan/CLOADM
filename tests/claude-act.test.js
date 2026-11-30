@@ -727,7 +727,7 @@ STB     FCB     $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
     check('Session.snapshotFile(): the whole file text has no trace of the key', !bad(await decode(snapFile)));
     check('Session.shareFile(): the whole file text has no trace of the key', !bad(await decode(shared)));
     // (the link's moment is compressed: its unpacked container is searched too)
-    const linkBox = require('zlib').inflateRawSync(Buffer.from(Emu.fromBase64Url(new URL(link).hash.slice(3)).subarray(1))).toString('latin1');
+    const linkBox = require('zlib').inflateRawSync(Buffer.from(Emu.fromBase64Url(new URL(link).hash.slice(3)).subarray(Emu.LINK_HEAD))).toString('latin1');
     check('Session.snapshotLink(): the link has no trace of the key (plain, as base64url, or in its unpacked moment)', /^#z=/.test(new URL(link).hash)
       && !bad(link) && !link.includes(Buffer.from(KEY).toString('base64url')) && !bad(linkBox));
     check('Session.exportSettings(): no trace of the key', !bad(exp), exp.slice(0, 120));

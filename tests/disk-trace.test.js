@@ -380,7 +380,7 @@ NMIH    INC     $3200
   // the CLI mounts disks only with a disk ROM, so the run starts from a snapshot of the guest with its board and disk
   // in (taken before the guest has run an instruction)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'disk-trace-'));
-  const traceFile = path.join(dir, 't.jsonl'), snapFile = path.join(dir, 's.cloadm-state');
+  const traceFile = path.join(dir, 't.jsonl'), snapFile = path.join(dir, 's.cloadm');
   const { s } = session('dragonfdc');
   s.runAssembled(asm(guest('dragonfdc', { cmd: 0x88 })));
   const snap = await s.snapshotFile();

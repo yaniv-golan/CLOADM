@@ -54,7 +54,7 @@ const { STEPS, ERROR_CODES } = require(CLI);
 {
   // the CLI's registers, disasm and step, against the Session's debugger and disassembler on the same machine state
   // (restored from the snapshot the CLI saved at that moment)
-  const snap = tmp('dbg.cloadm-state');
+  const snap = tmp('dbg.cloadm');
   const r = json(['-m', 'dragon32', '--asm', tmp('count.asm'), '--wait-for', 'mem:$3100=2', '--save-snapshot', snap, '--registers', '--disasm', '--disasm', '$3000:5', '--step', '7', '--registers']);
   const s = new Emu.Session({ welcomeMenu: false });
   s.switchMachine('dragon64', {}, { menu: false });
@@ -154,8 +154,8 @@ const { STEPS, ERROR_CODES } = require(CLI);
 
   // Script quoting: an argument that starts and ends with a double quote loses that one pair, nothing else; so
   // ""A"" types "A" with its quotes, and " B " keeps its spaces. A flag's argument is taken as it is.
-  fs.writeFileSync(tmp('quotes.cloadm'), ['machine coco', `asm ${tmp('echo.asm')}`, 'type ""A""', 'type " B "', 'type "C', 'peek $3100:9'].join('\n'));
-  const q = json(['--script', tmp('quotes.cloadm')]);
+  fs.writeFileSync(tmp('quotes.cloadmscript'), ['machine coco', `asm ${tmp('echo.asm')}`, 'type ""A""', 'type " B "', 'type "C', 'peek $3100:9'].join('\n'));
+  const q = json(['--script', tmp('quotes.cloadmscript')]);
   check('script quoting: one surrounding pair of quotes is taken off, the rest kept', q.code === 0 && String.fromCharCode(...q.json.steps[4].bytes) === '"A" B "C\0', JSON.stringify(q.json.steps[4]) + q.err);
   const fl = json(['-m', 'coco', '--asm', tmp('echo.asm'), '--type', '"A"', '--peek', '$3100:4']);
   check('a flag\'s argument keeps its quotes', fl.code === 0 && String.fromCharCode(...fl.json.steps[2].bytes) === '"A"\0', JSON.stringify(fl.json.steps[2]));

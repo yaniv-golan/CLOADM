@@ -31,14 +31,14 @@ import { Profiler } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
-import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav } from './media/cassette.js';
+import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav, WAV_RATE } from './media/cassette.js';
 import { FAMILY_NAMES, detectMedia } from './media/detect.js';
 import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library.js';
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
 import { DiskDrives, WYRMFIRE_USER_DISK } from './drives.js';
 import { DriveWireServer, CHANNELS as DW_CHANNELS, WINDOW_BASE as DW_WINDOW_BASE, WINDOW_COUNT as DW_WINDOW_COUNT } from './drivewire/server.js';
-import { DriveWireSocket } from './host/drivewire-ws.js';
-import { SerialDriveWireLink, webSerialAvailable } from './host/web-serial.js';
+import { DriveWireSocket, hostWebSocket } from './host/drivewire-ws.js';
+import { SerialDriveWireLink, hostWebSerial, webSerialAvailable } from './host/web-serial.js';
 import { MemoryMediaStore } from './host/media-store-memory.js';
 import { MemoryKeyStore } from './host/key-store.js';
 import { ChatSession, CHAT_STATE } from './claude/chat.js';
@@ -104,17 +104,17 @@ export const CLAUDE_PAUSED_SHORT = 'Paused: you pressed a key · Esc stops Claud
 import { RomLibrary, identifyRoms, isBootable, isRomPack, looksLikeRom, makeRomPack, restoreRomPack, socketStatus } from './roms.js';
 import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
-import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
+import { encodeLink, decodeLinkText, momentOpening, startOpening, sealedLink, openSealedLink, labelOf, LINK_LABEL, LinkError } from './media/link.js';
 import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
-import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
-import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
+import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
+import { BASIC_LINE_MAX, DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
-import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
+import { crc32, hex, registry, toBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
 // an error meant for the user (bad file, missing ROM, ...); shared with the parts the Session drives
@@ -244,7 +244,7 @@ export function checkListing(text) {
     const m = /^\s*(\d+)/.exec(line);
     if (!m) { out.push(`line ${i + 1} has no line number`); return; }
     const n = Number(m[1]);
-    if (n > 63999) out.push(`${n} is past the last line number BASIC takes (63999)`);
+    if (n > BASIC_LINE_MAX) out.push(`${n} is past the last line number BASIC takes (${BASIC_LINE_MAX})`);
     if (n <= last) out.push(`${n} comes after ${last}`);
     last = n;
   });
@@ -645,6 +645,23 @@ export class DiskTrace {
   events() { return this.ring.slice(this.head).concat(this.ring.slice(0, this.head)).map((e) => Object.assign({}, e)); }
 }
 
+// A clock for a Session that reads no wall clock (the command line, the MCP server): `epoch` seconds since 1970 (the
+// reproducible-builds SOURCE_DATE_EPOCH; 0 when none is given) plus the emulated time of the PERSON's machine
+// (session.personMachine: its frames at its frame rate; a switch of machine starts that count again), answered in UTC
+// whatever the host's time zone, so the same run answers DriveWire's TIME the same on every machine. A Session takes it
+// as its `clock` option: clock: (session) => emulatedClock(session, epoch). An epoch that is not a whole number of
+// seconds of 0 or more is a RangeError, not a NaN date.
+export function emulatedClock(session, epoch = 0) {
+  const e = typeof epoch === 'string' && /^\d+$/.test(epoch) ? Number(epoch) : epoch;
+  if (!Number.isSafeInteger(e) || e < 0) throw new RangeError(`emulatedClock: the epoch is whole seconds since 1970, not ${JSON.stringify(epoch)}`);
+  return () => {
+    const m = session.personMachine, ms = e * 1000 + Math.floor((m ? m.frameCount / m.fps : 0) * 1000);
+    const d = new Date(ms);
+    return { getFullYear: () => d.getUTCFullYear(), getMonth: () => d.getUTCMonth(), getDate: () => d.getUTCDate(),
+      getHours: () => d.getUTCHours(), getMinutes: () => d.getUTCMinutes(), getSeconds: () => d.getUTCSeconds() };
+  };
+}
+
 export class Session {
   // store: small settings (localStorage in the page). media: a MediaStore (js/host/media-store.js) for
   // ROMs, recent programs, the library and the quick-save slots; default an in-memory one, so Node tests and
@@ -653,8 +670,17 @@ export class Session {
   // Session never asks for the welcome menu (power-on, reset, a switch, leaving LIZA); the bare stub stays
   // mediaMoveWaitMs: how long the library's moveMedia waits for the Library operations under way
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
-  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null } = {}) {
+  // library: the words for where an opened file is kept, as the person knows it: the page's "your Library"; null where
+  // there is none they see (the command line, the MCP server), and messages then leave it out
+  // clock: (session) => clock(), what DriveWire's TIME answers (a Date, whose local fields are read), for every server
+  // the Session builds, its own included; it is given the Session it is for, before any server is built. null for the
+  // host's own time (the page). The command line and the MCP server, which read no wall clock, pass
+  // (session) => emulatedClock(session, SOURCE_DATE_EPOCH)
+  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, library = 'your Library', clock = null } = {}) {
     this.welcomeMenu = welcomeMenu;
+    this.libraryWords = library;
+    if (clock !== null && typeof clock !== 'function') throw new TypeError('Session: clock is (session) => clock(), or null');
+    this.clock = clock ? clock(this) : null;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -761,8 +787,8 @@ export class Session {
     // machine's Becker port when it has one. Channels: WebSockets (DriveWireSocket) by channel number.
     this.drivewire = this.newDriveWireServer({ store: media });
     this.dwSockets = new Map();
-    this.WebSocket = globalThis.WebSocket;
-    this.webSerial = globalThis.navigator && globalThis.navigator.serial;   // Web Serial (a mock in tests)
+    this.WebSocket = hostWebSocket();   // (js/host/drivewire-ws.js; a fake in tests)
+    this.webSerial = hostWebSerial();   // Web Serial (js/host/web-serial.js; a mock in tests)
     this.serialLink = null;
     // a machine's DriveWire prints go to ITS printout, whichever machine is on screen (the shown machine is
     // swapped by install and showChat while both machines run); the chat machine's server (startChat) gets its
@@ -800,7 +826,7 @@ export class Session {
   // memory is loaded in the constructor, and this resolves at once.
   async ready() {
     if (!this.index.ready) await this.index.load();
-    // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout) (the localStorage migration, js/media/library.js)
+    // (the localStorage migration, js/media/library.js: a reader of what browsers saved before the first release, kept)
     const migrated = await migrateLocalStorage(this.store, this.media);
     if (migrated.migrated) await this.index.load();   // what the migration wrote, now in memory
     await this.index.flush();
@@ -818,7 +844,7 @@ export class Session {
   // cannot begin mid-copy. A server built without them (serveRealCoco's, before this) let a real CoCo's CREATE write
   // into the store a move was copying, out of the move's sight.
   newDriveWireServer(opts = {}) {
-    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, opts));
+    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, this.clock ? { clock: this.clock } : {}, opts));
     server.mayWrite = () => !this.library.movingMedia;
     server.openLibraryOp = (run) => this.library.libraryOp(run);
     return server;
@@ -1284,7 +1310,7 @@ export class Session {
   // the boot of an image addAndBootNitros9 has just stored: a refusal from here on (a move begun since the save,
   // a drive in use) leaves the image in the Library, and says so, as drives.importImage does for its mount
   async bootSaved(name, store) {
-    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(`${name} was saved to your Library but not booted: ${e.message}`); }
+    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(this.libraryWords ? `${name} was saved to ${this.libraryWords} but not booted: ${e.message}` : `${name} was not booted: ${e.message}`); }
   }
   // Boot NitrOS-9 from the stored image `name` in `store` ('drivewire' or 'disk'; null: whichever has it,
   // DriveWire first) -> message. The machine in use must be a CoCo 3; it is remade with the HD6309 for a 6309
@@ -1395,7 +1421,7 @@ export class Session {
   get display() {
     if (!this.displayCache) {
       // the page before the Display tab kept only 'crt' or 'sharp' under 'display': carried over once, then removed
-      // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout)
+      // (a reader of a setting saved before the first release, kept as the localStorage migration is: js/media/library.js)
       const old = this.store.get('display');
       if (old !== null) {
         if ((old === 'crt' || old === 'sharp') && this.store.get('display.settings') === null) this.store.set('display.settings', JSON.stringify({ view: old }));
@@ -1957,7 +1983,7 @@ export class Session {
       try { file = await this.shareFile(); } catch (e) { if (!(e instanceof SessionError)) throw e; }
     }
     if (!file) return { href: this.shareUrl(base, { app: 'claude', nitros9: null }), carried: false };
-    return { href: `${this.shareUrl(base, { app: 'claude' }).split('#')[0]}#z=${toBase64Url(await encodeLongLink(file.moment.snap, file.moment.meta))}`, carried: true };
+    return { href: await this.linkUrl(this.shareUrl(base, { app: 'claude' }).split('#')[0], this.momentLink(file)), carried: true };
   }
 
   // ---------------- snapshots ----------------
@@ -1965,13 +1991,71 @@ export class Session {
   // Opening one: readSnapshot (the file), snapshotSwitch (does the machine in use have to change? ask first),
   // openSnapshot (switches if needed, sets the same ROMs from this browser's or the stub, restores).
 
-  // the long link (Share): this machine's link with the moment in the fragment (#z=, base64url of
-  // js/media/snapshot.js encodeLongLink, so it never reaches a server). Opening it: readSnapshotLink,
-  // then the usual snapshot flow. The snapshot is the shared one (shareFile): no byte of a ROM or cartridge image, only
-  // references to them. file: a shareFile already made for this moment (the Share screen offers both), or made here
+  // ---------------- share links (js/media/link.js: one format for all of them) ----------------
+  // (head: the page's address up to the fragment, link: a link in memory) -> the long link, head + '#z=' + base64url of
+  // its bytes, which never reach a server. SessionError when the link can't be made (too long, or not one a page opens)
+  async linkUrl(head, link) {
+    try { return `${head}#z=${toBase64Url(await encodeLink(link))}`; }
+    catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+  }
+  // (store: js/host/link-store.js, link) -> { url, id, deleteToken }: the link's bytes sealed in this browser (its
+  // label naming what it opens), stored, the key only in the url. png: the preview picture or null; tooLarge: what to
+  // say when it is over the short link's size
+  async storeLink(store, link, { png = null, tooLarge = 'This is too large for a short link. The long link works.' } = {}) {
+    let s;
+    try { s = await sealedLink(link); }
+    catch (e) { if (e instanceof LinkError) throw new SessionError(e.reason === 'big' ? tooLarge : e.message); throw e; }
+    if (s.sealed.length > this.constructor.SHORT_SEALED_MAX) throw new SessionError(tooLarge);
+    let r;
+    try { r = await store.create({ machine: link.machine, sealed: s.sealed, png }); }
+    catch (e) { throw new SessionError(e.message); }
+    return { url: store.url(r.id, s.key), id: r.id, deleteToken: r.deleteToken };
+  }
+  // a shared moment (shareFile's or shortLinkFile's) as a link: its snapshot resumed, on the firmware it ran on
+  momentLink(f) {
+    return Object.assign({ v: 1, firmware: f.moment.firmware }, momentOpening(f.moment.snap, f.moment.meta.program || null));
+  }
+  // A URL's fragment -> what the link there opens, null when there is none (no #z= or #l=). The one reader of every
+  // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
+  // opened with its key here). -> { what: 'moment' | 'program' | 'postcard' | 'source' | 'file', value: what that kind's
+  // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id } }.
+  // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed.
+  async readLink(hash, store = null) {
+    const z = /^#?z=(.*)$/.exec(hash || ''), l = /^#?l=(.*)$/.exec(hash || '');
+    if (!z && !l) return null;
+    let link, at = { kind: 'long', id: null };
+    try {
+      if (z) link = await decodeLinkText(z[1]);
+      else {
+        const m = /^([A-Za-z0-9_-]{8})\.([A-Za-z0-9_-]+)$/.exec(l[1]);
+        if (!m) throw new SessionError('This short link is damaged: copy the whole link, with the part after #.');
+        if (!store) throw new SessionError('Short links can\'t be opened here.');
+        let sealed;
+        try { sealed = await store.load(m[1]); } catch (e) { throw new SessionError(e.message); }
+        ({ link } = await openSealedLink(sealed, m[2]));
+        at = { kind: 'short', id: m[1] };
+      }
+    } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+    return Object.assign(this.linkContent(link), { link: at });
+  }
+  // a link (in memory) -> { what, value } as readLink gives them, each checked as its opener needs
+  linkContent(link) {
+    const label = labelOf(link);
+    if (label === LINK_LABEL.moment) {
+      const m = link.open.moment;
+      return { what: 'moment', value: this.checkedSnapshot(Object.assign({}, m.snapshot, m.program ? { program: m.program } : {}), { link: true }) };
+    }
+    if (label === LINK_LABEL.postcard) return { what: 'postcard', value: this.postcards.fromLink(link) };
+    if (label === LINK_LABEL.source) return { what: 'source', value: this.sources.fromLink(link) };
+    if (label === LINK_LABEL.basic) return { what: 'program', value: this.checkedProgram(this.programOf(link)) };
+    return { what: 'file', value: this.fileShares.fromLink(link) };
+  }
+  // the long link (Share): this machine's link with the moment in the fragment. The snapshot is the shared one
+  // (shareFile): no byte of a ROM or cartridge image, only references to them. file: a shareFile already made for this
+  // moment (the Share screen offers both), or made here
   async snapshotLink(base, file = null) {
     const f = file || await this.shareFile();
-    return `${this.shareUrl(base).split('#')[0]}#z=${toBase64Url(await encodeLongLink(f.moment.snap, f.moment.meta))}`;
+    return this.linkUrl(this.shareUrl(base).split('#')[0], this.momentLink(f));
   }
   // ---------------- short links ----------------
   // Why the moment on screen can't be put in a long link, or null when it can (the Share screen shows the reason beside
@@ -2021,48 +2105,14 @@ export class Session {
     const m = this.shownMachine, why = this.shortLinkRefusal(m);
     if (why) throw new SessionError(why);
     const f = await this.shortLinkFile(file || await this.shareFile(now), m);
-    const { key, sealed } = await sealMoment(f.bytes, SEALED_KIND.moment);
-    if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This moment is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
     // the preview is public and drawn from the live screen, not the stripped moment: none when ROM code is on screen
     // (romOnScreen), said with the plain "no picture" note (pictureNote null)
     const onScreen = preview ? await this.romOnScreen(f, m) : false;
     const png = preview && !onScreen ? await this.previewPicture(m, name) : null;
-    let r;
-    try { r = await store.create({ machine: m.id, sealed, png }); }
-    catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
+    const r = await this.storeLink(store, this.momentLink(f), { png, tooLarge: `This moment is too large for a short link (the most is ${Session.SHORT_SEALED_MAX / 1024} KB sealed). The long link works.` });
+    return { url: r.url, id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
       pictureNote: preview && !png && !onScreen ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
   }
-  // a URL's fragment ('#l=<id>.<key>', where a short link's arrival page sends it) -> { snap, id } (or { program, id }
-  // for a program's short link: programShortLink; { postcard, id } for a LIZA postcard's, { source, id } for a source's), null when it has
-  // none; SessionError saying why it can't open (removed, damaged, not reachable)
-  async readShortLink(hash, store) {
-    const m = /^#?l=([A-Za-z0-9_-]{8})\.([A-Za-z0-9_-]+)$/.exec(hash || '');
-    if (!m) {
-      if (/^#?l=/.test(hash || '')) throw new SessionError('This short link is damaged: copy the whole link, with the part after #.');
-      return null;
-    }
-    let sealed, bytes;
-    try { sealed = await store.load(m[1]); } catch (e) { throw new SessionError(e.message); }
-    let kind;
-    try { ({ kind, bytes } = await openMoment(sealed, m[2])); }
-    catch (e) { throw new SessionError(/newer CLOADM/.test(e.message) ? e.message : `This short link can't be opened: ${e.message}`); }
-    // the sealed object says what it holds (js/media/link-crypto.js): a program's link bytes (programShortLink), or a
-    // moment's .cloadm file; what it holds must be that
-    // a LIZA postcard's link bytes (js/postcard.js)
-    if (kind === SEALED_KIND.postcard) return { postcard: await this.postcards.fromBytes(bytes), id: m[1] };
-    // a program's source (js/source-share.js)
-    if (kind === SEALED_KIND.source) return { source: await this.sources.fromBytes(bytes), id: m[1] };
-    if (kind === SEALED_KIND.program) {
-      if (!isProgramLink(bytes)) throw new SessionError('This link\'s program is damaged: it was cut short or changed on the way.');
-      let prog;
-      try { prog = await decodeProgramLink(bytes); }
-      catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-      return { program: this.checkedProgram(prog), id: m[1] };
-    }
-    return { snap: this.checkedSnapshot(await this.readSnapshot(bytes), { link: true }), id: m[1] };
-  }
-
   // ---------------- a BASIC program, shared as its text ----------------
   // The BASIC program in memory on the machine on screen, for "Share your program" (js/ui/share.js) -> null when there
   // is none (no BASIC ROM, a machine without a BASIC dialect, NitrOS-9, BASIC's pointers not describing a program, or
@@ -2133,15 +2183,13 @@ export class Session {
   // what the tape's note says: which BASIC it is for
   static programTapeNote(family) { return `For ${Session.TAPE_FAMILY_NAMES[family]} BASIC: CLOAD it in another emulator, or play the WAV into a real machine's cassette port.`; }
 
-  // The program as a long link (Share's program mode): this machine's link with the program in the fragment (#z=,
-  // js/media/snapshot.js encodeProgramLink: byte 0 is 2, the program link) -> the URL. prog: sharedProgram()'s.
-  // opts: { source: "Where it's from" as typed (js/typein-share.js sourceFromField: SessionError with the field's message
-  // when it can't travel), typeIn: open it as a type-in }. With neither, the link is the plain version 1 it always was.
+  // The program as a long link (Share's program mode): this machine's link with the program in the fragment -> the URL.
+  // prog: sharedProgram()'s. opts: { source: "Where it's from" as typed (js/typein-share.js sourceFromField:
+  // SessionError with the field's message when it can't travel), typeIn: open it as a type-in }.
   async programLink(base, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const bytes = await encodeProgramLink(this.#programPayload(m, prog, opts));
-    return `${buildUrl(base, { machine: m.id, config: this.shareConfig(m) }).split('#')[0]}#z=${toBase64Url(bytes)}`;
+    return this.linkUrl(buildUrl(base, { machine: m.id, config: this.shareConfig(m) }).split('#')[0], this.programLinkOf(this.#programPayload(m, prog, opts)));
   }
   // The program as a short link: the same bytes as the long link's, sealed here (js/media/link-crypto.js) and stored by
   // `store`, with no preview picture: the link holds the program's text and nothing else. A program holds no ROM code,
@@ -2149,29 +2197,25 @@ export class Session {
   async programShortLink(store, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const { key, sealed } = await sealMoment(await encodeProgramLink(this.#programPayload(m, prog, opts)), SEALED_KIND.program);
-    if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This program is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
-    let r;
-    try { r = await store.create({ machine: m.id, sealed, png: null }); }
-    catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken };
+    return this.storeLink(store, this.programLinkOf(this.#programPayload(m, prog, opts)), { tooLarge: `This program is too large for a short link (the most is ${Session.SHORT_SEALED_MAX / 1024} KB sealed). The long link works.` });
+  }
+  // a program ({ machine, config, text, source, typeIn }) as a link (in memory): on the model's ROMs, the listing as the
+  // program (loaded, and RUN typed on Run) or, as a type-in, its lines typed into BASIC; where it is from as the credit
+  programLinkOf(prog) {
+    const start = prog.typeIn ? { type: { lines: prog.text.split('\n'), into: 'basic' } }
+      : { files: [{ name: 'PROGRAM.BAS', type: 'bas', data: new TextEncoder().encode(prog.text), put: 'program' }], steps: ['RUN'] };
+    return Object.assign({ v: 1, machine: prog.machine, config: prog.config, firmware: 'roms' }, prog.source ? { about: { credit: prog.source } } : {}, { open: startOpening(start) });
+  }
+  // a link (in memory) labelled a BASIC program -> { machine, config, text, source, typeIn }
+  programOf(link) {
+    const st = link.open.start, source = link.about && link.about.credit ? link.about.credit : null;
+    if (st.type) return { machine: link.machine, config: link.config, text: st.type.lines.join('\n'), source, typeIn: true };
+    const f = st.files.find((x) => x.put === 'program');
+    return { machine: link.machine, config: link.config, text: new TextDecoder().decode(f.data), source, typeIn: false };
   }
   // what a program link holds: the machine, its config, the text, and the source and type-in when given
   #programPayload(m, prog, { source = null, typeIn = false } = {}) {
     return { machine: m.id, config: this.shareConfig(m), text: prog.text, source: sourceFromField(source), typeIn: !!typeIn };
-  }
-  // a URL's fragment -> the program a program link (#z= whose byte 0 is 2) carries, { machine, config, text, source, typeIn }; null
-  // when it holds no program (no #z=, or a moment's); SessionError when it is damaged or from a newer CLOADM
-  async readProgramLink(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { return null; }   // (readSnapshotLink says it is damaged)
-    if (!isProgramLink(bytes)) return null;
-    let prog;
-    try { prog = await decodeProgramLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-    return this.checkedProgram(prog);
   }
   // A shared program arrives: a fresh machine of the sender's model, and the program loaded as load_basic loads it
   // (no typing), then LIST typed. -> { state: 'listed', lines } or, when this browser has no BASIC ROM for the
@@ -2245,7 +2289,9 @@ export class Session {
   async #momentFile(m, snap, meta) {
     const bytes = await encodeSnapshot(snap, meta);
     // moment: what the file holds, for snapshotLink to write the same moment in the link's form
-    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(new Date(meta.taken))}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped, moment: { snap, meta } };
+    // (firmware: what a link of it says it runs on, the model's ROMs exactly when its required BASIC sockets are filled)
+    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(new Date(meta.taken))}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped,
+      moment: { snap, meta, firmware: m.hasRom ? 'roms' : 'builtin' } };
   }
   // shareFile's moment before its ROM code was taken out (never handed out: shortLinkFile strips it again, wider)
   #rawMoment = new WeakMap();
@@ -2352,19 +2398,6 @@ export class Session {
     if (Object.keys(m.romCrcs()).length) return 'roms';
     if (m.cartPort) return 'cartridge';
     return null;
-  }
-  // a URL's fragment -> the snapshot, null when it has none; SessionError when it is damaged. '#z=' is the link form
-  // snapshotLink writes (js/media/snapshot.js decodeLongLink; its picture is drawn again on the next frame).
-  async readSnapshotLink(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    const damaged = new SessionError('This link\'s snapshot is damaged: it was cut short or changed on the way.');
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { throw damaged; }
-    let snap;
-    try { snap = await decodeLongLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError && /newer CLOADM/.test(e.message) ? new SessionError(e.message) : damaged; }
-    return this.checkedSnapshot(snap, { link: true });
   }
   // A snapshot's machine and config, before anything opens it or remembers it (the same rule for files, slots and links;
   // checkedProgram is a program link's): a model CLOADM has, and a config of the keys that model takes (its options and
@@ -2800,7 +2833,7 @@ export class Session {
   // as a cartridge (.rom is also a cartridge's extension): BASIC in the cartridge slot autostarts into itself and never
   // prints OK. It is a ROM to add (addRoms; the page's Open… and a drop on the screen send it there).
   load(name, bytes, { askAddresses = null, remember = true, run = true, ours = false, noRoms = false } = {}) {
-    if (detectMedia(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
+    if (this.detect(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
       throw new SessionError(`${name} is a ROM image for a machine or a disk controller, not a cartridge: add it as a ROM (Add ROMs on the page, \`add_roms\` for the MCP server, --roms for the command line).`);
     }
     this.loadStarted = true;
@@ -2883,7 +2916,7 @@ export class Session {
     this.endWyrmfire(m);    // anything loaded over WYRMFIRE ends it (startWyrmfire sets it again after its own load)
     this.setStubRun(m);     // the load starts something on THIS machine; the other machine's record is untouched
     this.forgetOpenedProgram(m);   // (an opened moment's program: something else runs now)
-    const media = detectMedia(name, bytes);
+    const media = this.detect(name, bytes);
     if (media.kind === 'disk') {
       throw new SessionError(`${name}: ${media.format}${media.family ? ` for a ${FAMILY_NAMES[media.family]}` : ''}. Disk images go in a disk drive, not into memory.`);
     }
@@ -2891,7 +2924,7 @@ export class Session {
     // own refusals, so a refused file - a .wav with no tape in it, BASIC with no ROM - leaves a Debugger stop and the
     // page's Pause as they were. A restart through BASIC is a power cycle, which launches by itself.)
     const go = () => this.launch(m);
-    const d = formats.identify(name, bytes);
+    const d = this.identify(name, bytes);
     switch (d.kind) {
       case 'binary':
         if (d.basic) {
@@ -3062,14 +3095,26 @@ export class Session {
   // cartridge port this machine doesn't have).
   // A file that is none of the kinds CLOADM opens (OPENS_TEXT): { text, details } for the page to say, or null when it
   // opens (or may be a raw memory dump: loadMedia asks where it goes)
+  // formats.identify, remembered for the last WAV recording: one file opened on the page is identified in turn by
+  // inspect, unopenable, tapeLoadLoses, load and loadMedia, and decoding a WAV (seconds of audio) is the one slow
+  // identification. Only a WAV's answer is kept: its tape is a new array (formats.js), so nothing the deck writes can
+  // make it stale, and the next file identified replaces it.
+  identify(name, bytes) {
+    const last = this.lastIdentified;
+    if (last && last.bytes === bytes && last.name === name) return last.d;
+    const d = formats.identify(name, bytes);
+    this.lastIdentified = d.wav || d.kind === 'wav' ? { name, bytes, d } : null;
+    return d;
+  }
+  detect(name, bytes) { return detectMedia(name, bytes, (n, b) => this.identify(n, b)); }
   unopenable(name, bytes) {
-    if (detectMedia(name, bytes).kind !== 'raw') return null;
+    if (this.detect(name, bytes).kind !== 'raw') return null;
     const ext = (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
     if (RAW_EXTENSIONS.includes(ext) || OPENS_EXTENSIONS.includes(ext)) return null;
     return { text: `${name} isn't a file CLOADM opens.`, details: OPENS_TEXT };
   }
   inspect(name, bytes) {
-    const media = detectMedia(name, bytes), m = this.shownMachine;
+    const media = this.detect(name, bytes), m = this.shownMachine;
     let family = media.family;
     if (media.kind === 'cart' && !m.hasCartridgePort && !family) family = 'coco';
     if (!family || family === m.profile.lineage) return Object.assign(media, { mismatch: null });
@@ -3855,7 +3900,7 @@ export class Session {
   // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
   // the MCP tool have no such button.)
   insertTape(name, bytes) {
-    const m = this.personMachine, d = formats.identify(name, bytes);
+    const m = this.personMachine, d = this.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
@@ -3916,7 +3961,7 @@ export class Session {
   // name on the tape or null, file: the file's name, restart: whether the machine is switched off and on, lines: the
   // program's lines, as sharedProgram counts them (the Programs list's question counts the same) }
   tapeLoadLoses(name, bytes) {
-    const m = this.loadTarget().m, d = formats.identify(name, bytes);
+    const m = this.loadTarget().m, d = this.identify(name, bytes);
     if (d.kind !== 'cas' || !d.files.length) return null;
     const first = d.files[0];
     if (first.fileType !== 0 && first.fileType !== 2) return null;
@@ -3951,7 +3996,7 @@ export class Session {
       : 'Recording. Without BASIC there\'s no CSAVE here: only a program that writes to tape fills it.';
   }
   // -> { cas, wav, blocks, badBlocks, seconds }: .CAS bytes decoded from what was written, and the signal itself
-  stopTapeRecording(sampleRate = 44100) {
+  stopTapeRecording(sampleRate = WAV_RATE) {
     const m = this.personMachine, events = m.deck.stopRecording(), p = m.profile.tape || {};
     const samples = recordingToSamples(events, m.tickHz, sampleRate);
     const r = samplesToCas(samples, sampleRate, { zeroHz: p.zeroHz, oneHz: p.oneHz });
@@ -4353,7 +4398,22 @@ export class Session {
   }
 
   // ---------------- real time ----------------
-  get tapeRunning() { return this.fastTape && this.personMachine.deck.playing; }
+  // Fast tape runs flat out while a tape is actually being LOADED, not merely while the motor is on. The motor is on
+  // from reset too: MAME's 6821pia device_reset tells PIA1's CA2 handler 1 (coco.cpp pia1_ca2_w -> the motor), and while
+  // CA2 is an INPUT (CRA5 clear) the pin reads high (ca2_output_z), so the deck's motor is enabled from power-on with
+  // no program's help. A tape in the deck then is not being consumed -- no reader -- and running flat out for it would
+  // burn frames (tests/session.test.js's pacing check, tests/chat-leaks.test.js). A real load makes CA2 an OUTPUT
+  // driving the motor (CRA5 set, the DOS/BASIC motor-on write), so the accelerator keys on that: motor on AND CA2 an
+  // output. (The physical tape still advances under the reset-default motor, as MAME's would; only the flat-out run is
+  // gated, because only a program reads it. So a program that leaves CA2 as an input reads tape with the motor on
+  // (the pin pulled up) but gets no fast tape.)
+  get tapeRunning() {
+    const p1 = this.personMachine.pia1;
+    // a machine with no PIA1 (the MC-10 family: a 6803, and its cassette has no motor relay -- deck.motorless) has no
+    // CA2 to key on, so it keys on the deck's playing alone
+    if (!p1) return this.fastTape && this.personMachine.deck.playing;
+    return this.fastTape && this.personMachine.deck.playing && (p1.a.cr & 0x20) !== 0;
+  }
   // run the frames due after `ms` of real time; onFrame(machine) after each paced frame (audio).
   // Flat out (turbo, fast tape) runs for at most `budgetMs`. Returns the number of frames run.
   advance(ms, { onFrame = null, budgetMs = 14, now = () => Date.now() } = {}) {

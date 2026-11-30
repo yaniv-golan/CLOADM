@@ -15,7 +15,7 @@
 import { hex } from '../util.js';
 import { assemble } from '../asm/assembler.js';
 import { describeError, loadIncludes } from '../media/includes.js';
-import { ADDRESS_MAX, ADDRESS_MIN, READ_ONLY_TOOLS, readOnlyTools, runReadOnlyTool } from './readtools.js';
+import { ADDRESS_MAX, ADDRESS_MIN, READ_ONLY_TOOLS, readOnlyTools, runReadOnlyTool, schema, int } from './readtools.js';
 import { TOOL_CODES, ToolError, asToolError, checkedInt } from './toolerrors.js';
 import { PACE } from '../machines/typist.js';
 import { BASIC_LINE_MAX } from '../media/basic.js';
@@ -54,8 +54,6 @@ const LOAD_CONSENT = ' The person is asked on every call, whether or not "Let Cl
 const ADDR = `${ADDRESS_MIN}-${ADDRESS_MAX}`;
 // What a keyboard tool's success means, said in each of their descriptions: the machine read the keys, nothing more
 export const CONSUMED_MEANS = 'consumed means the keyboard was scanned with the key down, not proof the program acted on it: check the effect with screen_text, peek or machine_info before you say it happened.';
-const schema = (props, required) => ({ type: 'object', properties: props, required });
-const int = (description, min, max) => ({ type: 'integer', minimum: min, maximum: max, description });
 
 // A ToolError for a failure after which the machine is as it was (nothing landed): withRestorePoint does not keep
 // a restore point for it, so a write that changed nothing neither adds one nor pushes a real one out of the last 10.

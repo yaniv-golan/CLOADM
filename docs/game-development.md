@@ -98,10 +98,19 @@ On the page, drop the file on the screen or use the Media tab.
 
 CLOADM's assembler ([`js/asm/assembler.js`](../js/asm/assembler.js)) is a two-pass 6809/6309/6803 assembler with the
 usual Motorola syntax: `label mnemonic operand ; comment`, a `*` or `;` in the first column for a comment line;
-`ORG EQU FCB FDB FCC RMB SETDP INCLUDE END`; `IF`/`ELSE`/`ENDIF` on symbols passed in by the build; expressions with
-`+ - * / & | ( )`, `$hex`, `%binary`, `'c'` and `*`. `END label` gives the exec address. It writes a DragonDOS
-binary when no block is below the first `ORG` (gaps filled with zeros) and a CoCo segmented binary otherwise; both
-load on every machine.
+`ORG EQU FCB FDB FCC RMB SETDP INCLUDE END`; `IF`/`ELSE`/`ENDIF`; expressions with `+ - * / & | ( )`, `$hex`,
+`%binary`, `'c'` and `*`. `END label` gives the exec address.
+
+`IF` is decided before the source is assembled, so its condition can use only constants and the symbols the caller
+passes in, never an `EQU` or a label of the source: a symbol nobody passed is an error, not false. Only a script passes
+symbols, with `assemble(source, cpu, { defines: { DEBUG: 1 } })` (`js/emu.js`; `tools/build-examples.js` builds the
+examples that way); `--asm`, `--assemble` and the page's Assembler tab pass none, so with them an `IF` takes a constant
+(`IF 1`, `IF 0`) and nothing else.
+
+The assembler gives the program's pieces; the file format is chosen by whoever writes the file, never from the code.
+`--assemble` writes the format `--format` names (`dragondos`, `decb`, `raw`, or a `cas` or `wav` tape), by default the
+one `--machine` loads: DragonDOS on a Dragon, the segmented CoCo `LOADM` file on a CoCo. `--asm` writes no file: it puts
+the pieces in memory and runs them.
 
 ```sh
 node cli/cloadm.js --asm game.asm --frames 50 --screen      # assemble and run in one step (INCLUDEs from its folder)
@@ -321,7 +330,7 @@ Two habits make games easy to test. Keep the state a test reads (score, lives, t
 as the starter game does at `$3003-$3008`; and change the byte a test waits for after the screen it announces is
 drawn, so a test that waits for it sees the new screen.
 
-The starter game's own test, [`examples/starter-game/catch.cloadm`](../examples/starter-game/catch.cloadm), plays two
+The starter game's own test, [`examples/starter-game/catch.cloadmscript`](../examples/starter-game/catch.cloadmscript), plays two
 catches and lets three blocks fall:
 
 ```text
@@ -343,8 +352,8 @@ expect-screen GAME OVER
 ```
 
 ```sh
-node cli/cloadm.js --script examples/starter-game/catch.cloadm              # Dragon 64 (the default)
-node cli/cloadm.js --machine coco --script examples/starter-game/catch.cloadm
+node cli/cloadm.js --script examples/starter-game/catch.cloadmscript              # Dragon 64 (the default)
+node cli/cloadm.js --machine coco --script examples/starter-game/catch.cloadmscript
 ```
 
 The picture reference belongs to the video chip that drew it: the Dragon 32, 64 and 200 and the CoCo 1/2 (an MC6847)

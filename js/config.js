@@ -32,8 +32,8 @@
  *   display=crt|sharp, phase=1|2, aspect=4:3|fill, integer=1|0, curvature=0..100, glow=0..100
  *                           the Display tab's settings, for this visit only (never stored)
  *   joy=mouse|off           the mouse as the right joystick
- *   touch=joystick|keys     the on-screen panel's mode on a touch screen (joystick: the touch stick, keys: the
- *                           keyboard alone); not for embeds (a page the site puts in an iframe has no touch panel)
+ *   touch=joystick|pad|keys the on-screen panel's mode on a touch screen (joystick: the touch stick, pad: Arrows, the
+ *                           D-pad, keys: the keyboard alone); not for embeds (a page the site puts in an iframe has no touch panel)
  *   sound=1|0, fasttape=1|0, turbo=1|0
  *   embed=1                 embed mode: the screen only, driven by the page around it (js/embed-api.js)
  *   askclaude=1             with embed=1: draw a small "Ask Claude ↗" chip in the screen's corner, a link that opens
@@ -44,6 +44,7 @@
  * Errors are messages for the status line; a bad value is ignored, the rest of the link still applies.
  */
 import { profiles } from './machines/profiles.js';
+import { readAtMost } from './util.js';
 
 // the machines NitrOS-9 boots on from a link (the Session's Session.NITROS9_MACHINES)
 export const NITROS9_MACHINES = ['coco3'];
@@ -59,12 +60,14 @@ export const DISPLAY_PARAMS = {
 const FLAGS = { sound: 'sound', fasttape: 'fastTape', turbo: 'turbo', embed: 'embed', selftest: 'selftest', askclaude: 'askClaude', record: 'record' };
 const MEDIA = ['load', 'tape', 'cart', 'disk'];
 export const URL_PARAMS = ['machine', 'start', 'app', 'nitros9', ...MEDIA, 'autorun', 'rom', ...Object.keys(DISPLAY_PARAMS), 'joy', 'touch', ...Object.keys(FLAGS), 'storage'];
+// parameters the page reads itself, not settings: no error for them here. demo=1 (js/ui/main.js: no warm-up picture)
+export const PAGE_PARAMS = ['demo'];
 const STORAGE = ['opfs', 'fsa', 'fallback'];
 const STARTS = ['welcome', 'liza', '2048', 'minesweeper', 'wyrmfire'];
 // the one machine start=wyrmfire runs on (js/wyrmfire/pin.js names it too; tests/wyrmfire-config.test.js holds them equal)
 export const WYRMFIRE_MACHINE = 'dragon64';
 const APPS = ['claude'];
-const TOUCH_MODES = ['joystick', 'keys'];
+const TOUCH_MODES = ['joystick', 'pad', 'keys'];
 
 // '' (present without a value), 1/0, true/false -> boolean; anything else -> null
 const flag = (v) => (v === '' || v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : null);
@@ -97,7 +100,7 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
   }
   // known parameters that aren't options of this model
   for (const k of new Set(p.keys())) {
-    if (URL_PARAMS.includes(k) || options[k]) continue;
+    if (URL_PARAMS.includes(k) || PAGE_PARAMS.includes(k) || options[k]) continue;
     const other = Object.values(profiles).some((pr) => pr.options && pr.options[k]);
     errors.push(other ? `${k}: the ${profile.name} has no such option` : `${k}: not a CLOADM setting (ignored)`);
   }
@@ -149,7 +152,7 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
   // machine), so a link that embeds is told it does not apply rather than silently carrying a setting nothing reads.
   if (p.has('touch')) {
     const t = p.get('touch');
-    if (!TOUCH_MODES.includes(t)) errors.push(`touch=${t}: joystick or keys`);
+    if (!TOUCH_MODES.includes(t)) errors.push(`touch=${t}: joystick, pad or keys`);
     else if (flag(p.get('embed')) === true) errors.push(`touch=${t}: an embedded page has no on-screen panel`);
     else cfg.touch = t;
   }
@@ -168,6 +171,17 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
 // cross-origin refusal alike as a TypeError ("Failed to fetch", "Load failed"), which tells a person nothing; the usual
 // cause for a link to another site is that the site doesn't allow other sites to load its files (CORS). An HTTP error
 // status is not a TypeError and keeps its own words.
+// The most a file a link names (?load= ?tape= ?disk= ?cart=, and the page's own downloads) may be: 64 MB, the
+// limit every file CLOADM opens is held to (a snapshot's SNAPSHOT_MAX_BYTES, a zip's ZIP_LIMITS.maxTotal, the MCP
+// server's MEDIA_MAX). A link is untrusted: a server that sends more is refused, not kept in memory.
+export const LINK_FILE_MAX = 64 << 20;
+// a fetch Response's body -> Uint8Array, reading at most max bytes: a Content-Length over it is refused before any is
+// read, and a body without one is counted as it streams and cancelled once it passes max (an Error saying so)
+export async function responseBytes(res, max = LINK_FILE_MAX) {
+  const out = Number(res.headers.get('Content-Length')) > max ? null : res.body ? await readAtMost(res.body, max) : new Uint8Array(0);
+  if (!out) { res.body?.cancel().catch(() => {}); throw new Error(`This file is over ${max >> 20} MB, more than any file CLOADM opens: not loaded.`); }
+  return out;
+}
 export const linkFetchError = (e) => (e instanceof TypeError ? "Couldn't download it: the site may not allow other sites to load its files." : e.message);
 
 // the link for cfg (the shape parseUrlConfig returns; missing parts are left out), parameters in a fixed order

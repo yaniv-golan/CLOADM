@@ -11,16 +11,16 @@
 //    empty program, and on a machine whose pointers describe no program; the program's line count and LIST text once
 //    one is in memory;
 //  * the LIST round trip on the Dragon (dragon64), the CoCo (coco, coco3) and the MC-10: the sender's program ->
-//    programLink -> readProgramLink -> openSharedProgram on a fresh machine of the sender's model in another Session:
+//    programLink -> readLink -> openSharedProgram on a fresh machine of the sender's model in another Session:
 //    the recipient's program bytes are the sender's, it lists as the hand-written listing, LIST is typed and RUN never
-//    is; the same through a short link (programShortLink -> readShortLink), whose stored bytes hold no preview picture
+//    is; the same through a short link (programShortLink -> readLink), whose stored bytes hold no preview picture
 //    and not the program's text in the clear;
 //  * no BASIC ROM on the recipient's side: 'needs-roms' with the machine's name, the machine switched to, nothing
 //    loaded; the same call once the ROMs are stored lists it;
 //  * the limits: a program over load_basic's limit (65536 characters of listing), one with a byte that is not typable
 //    (a graphics character in a string), and one with lower case outside a string (typing gives capitals) get the
 //    reason "This program can't be shared as text: share the whole moment instead." and no link;
-//  * the link format: byte 0 is 2 (js/media/snapshot.js PROGRAM_LINK_VERSION), a moment's reader refuses it in words,
+//  * the link (js/media/link.js): the program as PROGRAM.BAS on the model's ROMs, RUN typed on Run; a config other than
 //    a newer program format says so, a damaged one is damaged, and characters outside $20-$7E are refused;
 //  * the preview: listingRows wraps at 32 and stops at 16 rows; textScreenFrame draws the VDG's own glyphs, inverse for
 //    capitals (as BASIC writes them to the screen) and normal for lower case (hand-checked pixels of 'A' and 'a').
@@ -86,8 +86,10 @@ const LISTED = {
     const url = await a.programLink(BASE, p);
     const hash = url.slice(url.indexOf('#'));
     const bytes = Buffer.from(hash.slice(3), 'base64url');
-    check(`${id}: the long link is #z= with byte 0 = 2, and names the machine in its address too`, bytes[0] === 2 && new URL(url).searchParams.get('machine') === id, url.slice(0, 80));
-    const prog = await a.readProgramLink(hash);
+    check(`${id}: the long link is #z= with byte 0 = 6, labelled a BASIC program, and names the machine in its address too`, bytes[0] === 6 && Emu.labelOf(await Emu.decodeLink(new Uint8Array(bytes))) === 2
+      && new URL(url).searchParams.get('machine') === id, url.slice(0, 80));
+    const read = await a.readLink(hash), prog = read.value;
+    check(`${id}: readLink reads it as a program`, read.what === 'program');
     check(`${id}: the link carries the machine and the text, nothing else`, prog && prog.machine === id && prog.text === LISTED[family] && Object.keys(prog).sort().join() === 'config,machine,source,text,typeIn'
       && prog.source === null && prog.typeIn === false, JSON.stringify(prog));
     // the recipient: another browser, on another machine, with the stand-in stored for the sender's model
@@ -104,20 +106,20 @@ const LISTED = {
     const short = await a.programShortLink(store, p);
     const kept = store.links.get(short.id);
     // never in the clear: neither the text nor the program link's own bytes (its deflate payload) are in what is stored
-    const plain = Buffer.from(bytes.subarray(1)), stored = Buffer.from(kept ? kept.sealed : []);
+    const plain = Buffer.from(bytes.subarray(9)), stored = Buffer.from(kept ? kept.sealed : []);
     check(`${id}: the short link stores the sealed program, no preview picture, the machine's id; neither the text nor the link's deflate payload is in it`,
       kept && kept.png === null && kept.machine === id && !stored.toString('latin1').includes('SHARED') && stored.indexOf(plain) < 0 && stored.indexOf(plain.subarray(0, 16)) < 0
-      && stored.length === bytes.length + Emu.SEAL_OVERHEAD && stored[0] === 1 && stored[1] === 2, short.url);
+      && stored.length === bytes.length + Emu.SEAL_OVERHEAD && stored[0] === 2 && stored[1] === 2, short.url);
     // (#l=<id>.<key>: where the arrival page sends https://s.cloadm.dev/<id>#<key>)
-    const opened = await b.readShortLink(`#l=${short.id}.${short.url.split('#')[1]}`, store);
-    check(`${id}: readShortLink gives { program } for a program's short link`, opened && opened.program && !opened.snap && opened.program.text === LISTED[family] && opened.program.machine === id, JSON.stringify(opened && opened.program));
+    const opened = await b.readLink(`#l=${short.id}.${short.url.split('#')[1]}`, store);
+    check(`${id}: readLink gives a program for a program's short link`, opened && opened.what === 'program' && opened.link.kind === 'short' && opened.value.text === LISTED[family] && opened.value.machine === id, JSON.stringify(opened && opened.value));
   }
 
   // ---- 3. no BASIC ROM on the recipient's side ----
   {
     const a = basicSession('mc10');
     a.loadBasic(SOURCE.mc10);
-    const prog = await a.readProgramLink((await a.programLink(BASE)).replace(/^[^#]*/, ''));
+    const prog = (await a.readLink((await a.programLink(BASE)).replace(/^[^#]*/, ''))).value;
     const b = new Emu.Session({ store: Emu.memoryStore() });
     b.switchMachine('dragon64', undefined, { menu: false });
     const r = b.openSharedProgram(prog);
@@ -179,36 +181,44 @@ const LISTED = {
     check('lower case outside a string (it would type back in capitals): the reason', lp && lp.text === null && lp.refusal === REFUSED, JSON.stringify(lp));
   }
 
-  // ---- 5. the link format ----
+  // ---- 5. the link ----
   {
-    const raw = await Emu.encodeProgramLink({ machine: 'dragon64', config: { ram: 64 }, text: '10 END' });
-    check('byte 0 is PROGRAM_LINK_VERSION, 2', raw[0] === 2 && Emu.PROGRAM_LINK_VERSION === 2 && Emu.isProgramLink(raw));
-    const json = JSON.parse(new TextDecoder().decode(new Uint8Array(await new Response(new Blob([raw.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())));
-    check('the payload is deflate-raw JSON { format: cloadm-basic, version: 1, machine, config, text }',
-      JSON.stringify(json) === JSON.stringify({ format: 'cloadm-basic', version: 1, machine: 'dragon64', config: { ram: 64 }, text: '10 END' }), JSON.stringify(json));
-    const moment = await rejects(Emu.decodeLongLink(raw));
-    check('a moment\'s reader refuses a program link in words', moment instanceof Emu.SnapshotError && /holds a BASIC program/.test(moment.message), moment && moment.message);
-    const pack = async (v) => { const p = new Uint8Array(await new Response(new Blob([new TextEncoder().encode(JSON.stringify(v))]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); const o = new Uint8Array(p.length + 1); o[0] = 2; o.set(p, 1); return o; };
     const s = new Emu.Session({ store: Emu.memoryStore() });
-    const read = (bytes) => rejects(s.readProgramLink(`#z=${Buffer.from(bytes).toString('base64url')}`));
-    // (0.4.3 reads versions 1 and 2: a 3 is a newer CLOADM's)
-    const newer = await read(await pack({ format: 'cloadm-basic', version: 3, machine: 'dragon64', config: {}, text: '10 END' }));
-    check('a newer program format says so', newer instanceof Emu.SessionError && /newer CLOADM \(program format 3; this page reads 2\)/.test(newer.message), newer && newer.message);
-    const damaged = (e) => e instanceof Emu.SessionError && /program is damaged/.test(e.message);
-    check('cut short: damaged', damaged(await read(raw.subarray(0, raw.length - 3))));
-    check('another format: damaged', damaged(await read(await pack({ format: 'cloadm-state', version: 1, machine: 'dragon64', config: {}, text: '10 END' }))));
-    check('a character outside $20-$7E in the text: damaged', damaged(await read(await pack({ format: 'cloadm-basic', version: 1, machine: 'dragon64', config: {}, text: '10 PRINT "é"' }))));
-    check('no config object: damaged', damaged(await read(await pack({ format: 'cloadm-basic', version: 1, machine: 'dragon64', config: [], text: '10 END' }))));
-    // the config: exactly what shareConfig writes (the model's own options, never mameCompat or hires, each with one of
-    // its values), or the link is damaged and nothing is switched or remembered
-    const cfg = (machine, config) => pack({ format: 'cloadm-basic', version: 1, machine, config, text: '10 END' });
+    const link = s.programLinkOf({ machine: 'dragon64', config: { ram: 64 }, text: '10 END', source: null, typeIn: false });
+    const raw = await Emu.encodeLink(link);
+    const back = await Emu.decodeLink(raw);
+    const f = back.open.start.files[0];
+    check('the link: on the model\'s ROMs, the listing as PROGRAM.BAS in the program\'s place, RUN typed on Run, labelled a BASIC program', back.firmware === 'roms' && back.machine === 'dragon64'
+      && JSON.stringify(back.config) === '{"ram":64}' && f.name === 'PROGRAM.BAS' && f.type === 'bas' && f.put === 'program' && new TextDecoder().decode(f.data) === '10 END'
+      && JSON.stringify(back.open.start.steps) === '["RUN"]' && Emu.labelOf(back) === 2 && !back.about);
+    const credited = await Emu.decodeLink(await Emu.encodeLink(s.programLinkOf({ machine: 'dragon64', config: {}, text: '10 END', source: 'Dragon User, May 1984', typeIn: false })));
+    check('where it is from travels as the credit', credited.about.credit === 'Dragon User, May 1984');
+    // a link whose header was changed by hand (an encoder never writes one): its program's config is checked strictly
+    const zlib = require('zlib');
+    const box = zlib.inflateRawSync(Buffer.from(raw.subarray(9))), H = box.readUInt32LE(0), header = JSON.parse(box.subarray(4, 4 + H).toString());
+    const byHand = (mutate, listing = null) => {
+      const h = JSON.parse(JSON.stringify(header)); mutate(h);
+      const blob = listing === null ? box.subarray(4 + H) : Buffer.from(listing, 'latin1');
+      if (listing !== null) h.blobs = [blob.length];
+      const json = Buffer.from(JSON.stringify(h)), u32 = Buffer.alloc(4); u32.writeUInt32LE(json.length);
+      const packed = zlib.deflateRawSync(Buffer.concat([u32, json, blob]));
+      const head = Buffer.alloc(9); head[0] = 6; head.writeUInt32LE(packed.length, 1); head.writeUInt32LE(zlib.crc32(packed), 5);
+      return new Uint8Array(Buffer.concat([head, packed]));
+    };
+    const read = (bytes) => rejects(s.readLink(`#z=${Buffer.from(bytes).toString('base64url')}`));
+    const damagedLink = (e) => e instanceof Emu.SessionError && e.message === Emu.LINK_DAMAGED_TEXT;
+    check('cut short: says so', /cut short/.test((await read(raw.subarray(0, raw.length - 3))).message));
+    check('a character outside $20-$7E in the listing: damaged', damagedLink(await read(byHand(() => {}, '10 PRINT "\u00e9"'))));
+    check('an unnumbered line in the listing: damaged', damagedLink(await read(byHand(() => {}, '10 END\nRUN'))));
+    check('no config object: damaged', damagedLink(await read(byHand((h) => { h.config = []; }))));
     for (const [what, machine, config] of [['mameCompat', 'dragon64', { mameCompat: true }], ['hires (a device in a port)', 'coco', { hires: 'tandy-right' }],
       ['an option the model doesn\'t have (becker on a Dragon 64)', 'dragon64', { becker: true }], ['a value the option doesn\'t take (48K)', 'coco', { ram: 48 }],
       ['a value of the wrong type ("64")', 'dragon64', { ram: '64' }]]) {
-      check(`a config with ${what}: damaged`, damaged(await read(await cfg(machine, config))));
+      check(`a config with ${what}: damaged`, damagedLink(await read(byHand((h) => { h.machine = machine; h.config = config; }))));
     }
-    const fine = await s.readProgramLink(`#z=${Buffer.from(await cfg('coco', { cpu: '6309', ram: 32, becker: true, ssc: 'none' })).toString('base64url')}`);
+    const fine = (await s.readLink(`#z=${Buffer.from(byHand((h) => { h.machine = 'coco'; h.config = { cpu: '6309', ram: 32, becker: true, ssc: 'none' }; })).toString('base64url')}`)).value;
     check('a config as shareConfig writes it is read', fine && fine.machine === 'coco' && fine.config.ram === 32 && fine.config.becker === true);
+    const damaged = (e) => e instanceof Emu.SessionError && /program is damaged/.test(e.message);
     // the review's repro: handed straight to openSharedProgram, mameCompat is refused, and the model's saved config and
     // a later switch are untouched
     const r = new Emu.Session({ store: Emu.memoryStore() });
@@ -224,19 +234,10 @@ const LISTED = {
     }
     check('openSharedProgram refuses mameCompat; the saved config and the next switch are untouched', damaged(e) && JSON.stringify(r.savedConfig('dragon64')) === before
       && !r.shownMachine.config.mameCompat, e && e.message);
-    // and through a short link, as the arrival reads one
-    const st = new Emu.MemoryShortLinkStore(), sealed = await Emu.sealMoment(await cfg('dragon64', { mameCompat: true }), Emu.SEALED_KIND.program);
+    // and through a short link, as the arrival reads one: the same rule
+    const st = new Emu.MemoryShortLinkStore(), sealed = await Emu.sealLink(byHand((h) => { h.config = { mameCompat: true }; }), 2);
     const made = await st.create({ machine: 'dragon64', sealed: sealed.sealed });
-    // the kind and what it holds must agree: a moment's kind holding a program link, a program's kind holding a .cloadm
-    const mixed = async (bytes, kind) => { const x = await Emu.sealMoment(bytes, kind), mm = await st.create({ machine: 'dragon64', sealed: x.sealed }); return rejects(s.readShortLink(`#l=${mm.id}.${x.key}`, st)); };
-    const ok1 = new Emu.Session({ store: Emu.memoryStore() });
-    ok1.switchMachine('dragon64', undefined, { menu: false });
-    const momentFile = (await ok1.snapshotFile()).bytes;
-    check('a short link labelled a program that holds a moment: damaged', damaged(await mixed(momentFile, Emu.SEALED_KIND.program)));
-    const asMoment = await mixed(await cfg('dragon64', {}), Emu.SEALED_KIND.moment);
-    check('a short link labelled a moment that holds a program link: refused (not a snapshot)', asMoment instanceof Emu.SessionError, asMoment && asMoment.message);
-    check('a short link whose program config has mameCompat: damaged', damaged(await rejects(s.readShortLink(`#l=${made.id}.${sealed.key}`, st))));
-    check('a moment\'s #z= is not a program link (null: the moment\'s reader takes it)', await s.readProgramLink(`#z=${Buffer.from([1, 2, 3]).toString('base64url')}`) === null && await s.readProgramLink('#share') === null);
+    check('a short link whose program config has mameCompat: damaged', damagedLink(await rejects(s.readLink(`#l=${made.id}.${sealed.key}`, st))));
   }
 
   // ---- 6. the preview: what LIST shows first, in the machine's font ----

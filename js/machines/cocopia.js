@@ -37,6 +37,24 @@ const tenBit = (v) => Math.round((v * 1023) / 63);
 // joy_rat_table). MAME reads it as IPT_MOUSE_X/Y, so a host mouse position 0..1 maps onto the four counts.
 const RAT_TABLE = [15, 24, 42, 33];
 
+// The no-ROM stub's PIA setup, through the machine's own write w(address, value), the same on a Dragon, a CoCo 1/2 and
+// a CoCo 3: PIA0 keyboard in and the field-sync IRQ on; PIA1 motor off, sound on, the DAC at mid and text mode. On a
+// CoCo (rs232Mark), PA1 is the RS-232 out to the serial printer: mark (high) goes into the output register BEFORE the
+// DDR makes PA1 an output, as a printer routine leaves the line between characters. Made an output with 0 there, the
+// line dropped to space and the 600-baud printer read the drop as a start bit and printed a NUL at every start (MAME
+// 0.264 too: tools/mame-diff/sam/printer-stubinit.asm, run.js coco --printer --stub-init). A Dragon's port A is its
+// parallel printer's: the setup leaves PA1 low and never pulses it, so it prints nothing (under config.mameCompat,
+// nothing past the byte every reset prints: tools/mame-diff/sam/spec.js printer, atReset).
+function stubPias(w, { rs232Mark }) {
+  const pa = rs232Mark ? 0x82 : 0x80;
+  w(0xFF01, 0x00); w(0xFF00, 0x00); w(0xFF01, 0x34);
+  w(0xFF03, 0x00); w(0xFF02, 0xFF); w(0xFF03, 0x35);   // FS IRQ enabled
+  if (rs232Mark) { w(0xFF21, 0x34); w(0xFF20, pa); }
+  w(0xFF21, 0x00); w(0xFF20, 0xFE); w(0xFF21, 0x34);   // motor off
+  w(0xFF23, 0x00); w(0xFF22, 0xFE); w(0xFF23, 0x3C);   // sound enabled
+  w(0xFF20, pa); w(0xFF22, 0x04);                      // DAC mid (and on a CoCo the RS-232 out still at mark), text mode
+}
+
 function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires = 'none' }) {
   const p0 = m.pia0, p1 = m.pia1;
   p0.onIrq = () => m.setLine('pia0', 'irq', p0.irqA() || p0.irqB());
@@ -108,7 +126,7 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
   p1.a.input = () => ((noTapeHigh && !m.deck.tape) || m.deck.level() ? 0x01 : 0x00) | 0xFE;   // PA0: cassette in
   p1.b.input = pb1Input;
   const changed = () => {
-    m.deck.setMotor(p1.a.c2());
+    m.deck.setMotor(p1.a.pin());   // the motor follows CA2's PIN, not its latch (MAME coco.cpp pia1_ca2_w)
     m.deck.output((p1.a.outValue() >> 2) / 63);   // the DAC drives the cassette output too
     updateSound(m);
     if (hiresPort >= 0 && hiresKind !== 'rat') hiresUpdate();
@@ -159,4 +177,12 @@ function updateSound(m) {
   m.setSoundLevel(lvl);
 }
 
-export { wireCocoPias, dacLevelFor, deriveDacLevel };
+// the C2 latch a version 1 to 6 file's build answered from the control byte (js/chips/mc6821.js's c2() before this
+// build): bit 5 set is an output, set/reset (bit 4) takes bit 3, strobe idles high, and a bit 5 of 0 read as low. That
+// build kept no latch, so this is exactly the level its machine saw, and it is what the restored one now holds.
+function deriveC2(side, d) {
+  if (!(d.cr & 0x20)) return false;
+  if (d.cr & 0x10) return !!(d.cr & 0x08);
+  return true;
+}
+export { wireCocoPias, stubPias, dacLevelFor, deriveDacLevel, deriveC2 };

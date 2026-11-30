@@ -40,7 +40,7 @@
 import { formats } from './formats.js';
 import { casBlocks } from './cassette.js';
 import { detectMedia } from './detect.js';
-import { diskSectors, readDragonDos, readRsDos, DosError } from './dos.js';
+import { diskSectors, readDragonDos, readRsDos, dragonBootable, DosError } from './dos.js';
 import { inspectOs9Disk } from './os9.js';
 import { DIALECTS, parseProgram } from './basic.js';
 import { checkLinkStep, builtinRunStart, LINK_FILE_TYPES, LinkError } from './link.js';
@@ -415,14 +415,14 @@ function diskRules(P, name, bytes, media, index, out) {
     return d ? (d.basic ? 'basic' : 'binary') : null;
   };
   const progs = files.map((f) => ({ f, kind: kind(f), full: f.ext ? `${f.name}.${f.ext}` : f.name })).filter((p) => p.kind);
-  // a boot track: RS-DOS's DOS command boots track 34 when it starts "OS"; DragonDOS's BOOT, track 0 from sector 3
-  const os = (at) => raw.length >= at + 2 && raw[at] === 0x4F && raw[at + 1] === 0x53;
-  if (layout === 'rsdos' && os(34 * 18 * 256)) {
+  // a boot track: RS-DOS's DOS command boots track 34 when it starts "OS"; DragonDOS's BOOT is dos.js dragonBootable
+  const at = 34 * 18 * 256;
+  if (layout === 'rsdos' && raw.length >= at + 2 && raw[at] === 0x4F && raw[at + 1] === 0x53) {
     P.add('steps', ['DOS'], DISK_RULES.rsdosBoot.level, `${name}'s track 34 starts "OS": a boot track, which DOS starts${cite(DISK_RULES.rsdosBoot)}`);
     return;
   }
   let bootToo = null;
-  if (layout === 'dragondos' && os(2 * 256)) {
+  if (layout === 'dragondos' && dragonBootable(bytes, name)) {
     const why = `${name}'s track 0 sector 3 starts "OS": a boot disk, which BOOT loads and starts by itself${cite(DISK_RULES.dragondosBoot)}`;
     // the sector may be a file's data that happens to start "OS", or the disk may hold programs as well: then it's asked
     const owner = files.find((f) => f.sectors && f.sectors.includes(2));

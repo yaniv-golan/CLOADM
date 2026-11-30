@@ -27,6 +27,7 @@ const { loadEmu, romImage, writeRoms } = require('../lib/firmware.js');
 const { runMame } = require('../lib/mame.js');
 const { readWav } = require('../cart/audio.js');
 const { ayHost } = require('./gen-ay.js');
+const { levelToMame } = require('./dac-level.js');
 const { voiceImage, voicePic, tests } = require('./gen-voice.js');
 
 const RATE = 9285, SECONDS = 2, TOLERANCE = 1;
@@ -82,7 +83,9 @@ function ours(profileId = 'coco', { seconds = SECONDS, pic = voicePic(), image =
     // the structural pair directly rather than a fitted constant.
     // The parent model used level x 32767 with no midpoint removed and was 16644 LSB off at every sample once mux 2
     // held the 0x20 bias (the 547 fix); mux 2 -> 0 (the old behaviour) or a 2% scale are mutants this fit turns red.
-    out[k] = Math.trunc(Math.max(-1, Math.min(1, Math.fround(level - 32 / 63))) * 32767);
+    // The level -> recording conversion (the midpoint subtracted, times full scale) is dac-level.js's, shared with
+    // audio.js, which needs the same one step once the DAC reports its mux-2 bias at the midpoint (0f08cea4).
+    out[k] = levelToMame(level);
   }
   return { samples: out, loads };
 }

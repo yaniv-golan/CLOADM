@@ -344,8 +344,10 @@ class SpeechSoundPak extends SlotDevice {
     // The timer exists from the constructor (loadState needs it) but only now does the clock have a host to
     // schedule on. A restored device runs attach() before loadState(), so a position already carried in from
     // a snapshot must not be overwritten here: only a fresh card starts at the machine's current time.
-    if (!this.restored) this.cardPos = BigInt(Math.floor(host.ioTime()));
-    this.scheduleTick();
+    // Nor its timer: the snapshot's is due as saved. Armed here, before the CPU's count is back, it fell due the
+    // machine's age ago and caught up tick by tick (minutes to open an old snapshot).
+    if (!this.restored) { this.cardPos = BigInt(Math.floor(host.ioTime())); this.scheduleTick(); }
+    this.restored = false;
   }
 
   // Machine ticks per card cycle. The card counts one cycle per cycle of the cartridge slot's clock: its input

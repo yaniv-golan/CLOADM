@@ -10,13 +10,13 @@ export function setupSelfTestPanel(page) {
   async function run() {
     const m = session.personMachine;
     if (running) return;
-    if (!m.hasRom) { page.status(`Load the ${m.profile.name} ROMs first (ROMs… or ?rom=URL), then run the self-test.`, true); return; }
+    if (!m.hasRom) { page.status(`Load the ${m.profile.name} ROMs first (Add ROMs… or ?rom=URL), then run the self-test.`, true); return; }
     running = true;
     const card = $('selftestCard'), out = $('selftestOut');
     card.hidden = false;
     out.textContent = 'Running…\n';
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    const t = new SelfTest(m.id, m.roms, (line) => { out.textContent += line + '\n'; }, m.config);
+    const t = new SelfTest(m.id, m.roms, (line) => { out.textContent += line + '\n'; }, m.config, { browser: navigator.userAgent });
     try { await t.runAll(); out.textContent = t.report(); }
     catch (e) { out.textContent += 'self-test crashed: ' + e.message; }
     page.status(`ROM self-test: ${t.results.filter((r) => r.pass).length}/${t.results.length} passed`);

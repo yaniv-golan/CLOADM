@@ -122,8 +122,10 @@ export function setupRomPanel(page) {
     // reported like a ROM dump (a test pins this). Loose files pass this line too, but the `romShaped` rule is not
     // applied to them: they go to the loader whatever they are, as they always did. `.ccc` and `.dgn` are not
     // touched: those extensions name cartridge images and nothing else.
-    const romShaped = (f) => /\.rom$/i.test(f.name) && detectMedia(f.name, f.bytes).kind === 'cart';
-    const openable = (f) => !romShaped(f) && (detectMedia(f.name, f.bytes).kind !== 'raw' || looksLikeSnapshot(f.name, f.bytes));
+    // (each file identified once: a WAV in the drop is decoded once, not once for each question)
+    const kinds = new Map(), kindOf = (f) => { if (!kinds.has(f)) kinds.set(f, detectMedia(f.name, f.bytes).kind); return kinds.get(f); };
+    const romShaped = (f) => /\.rom$/i.test(f.name) && kindOf(f) === 'cart';
+    const openable = (f) => !romShaped(f) && (kindOf(f) !== 'raw' || looksLikeSnapshot(f.name, f.bytes));
     const loose = other.filter((f) => !f.from || (onPrograms && openable(f)));
     report.ignored.push(...other.filter((f) => f.from && !(onPrograms && openable(f))).map((f) => f.from + f.name));
     if (roms.length || report.restored || report.ignored.length || report.errors.length || report.skipped.length) { summarise(report); changed(report); }

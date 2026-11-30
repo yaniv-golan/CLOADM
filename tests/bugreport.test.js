@@ -7,6 +7,8 @@
 // and ROM file names (ROMs appear as CRCs only). The "ROMs" are stand-ins from this project's own firmware.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const Emu = require('./load')();
+// a link's moment, as the page reads one (Session.readLink): its snapshot, or null when the fragment holds no moment
+const readMoment = async (s, hash) => { const r = await s.readLink(hash); return r && r.what === 'moment' ? r.value : null; };
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -17,14 +19,14 @@ const uniform = (a, i) => { for (let k = 1; k < W; k++) if (a[i + k] !== a[i]) r
 const windows = (imgs) => { const s = new Set(); for (const im of imgs) for (let i = 0; i + W <= im.length; i++) if (!uniform(im, i)) s.add(Buffer.from(im.subarray(i, i + W)).toString('hex')); return s; };
 const hasWindow = (bytes, set) => { for (let i = 0; i + W <= bytes.length; i++) if (!uniform(bytes, i) && set.has(Buffer.from(bytes.subarray(i, i + W)).toString('hex'))) return true; return false; };
 // every byte the report carries: its text, and its snapshot link's fragment decoded without the project's own code: the
-// long link (#z=, js/media/snapshot.js encodeLongLink) is base64url of a version byte, then raw deflate of a u32 JSON
-// length, the JSON and the byte arrays as raw bytes. The whole inflated box is scanned (JSON text and raw arrays alike).
+// long link (#z=, js/media/link.js) is base64url of byte 0 (6) and a 9-byte head, then raw deflate of a u32 JSON
+// length, the JSON and the blobs as raw bytes. The whole inflated box is scanned (JSON text and raw blobs alike).
 function everything(text) {
   const out = [Buffer.from(text)];
   const m = /#z=([A-Za-z0-9_-]+)/.exec(text);
   if (m) {
     const bytes = Buffer.from(m[1], 'base64url');
-    out.push(zlib.inflateRawSync(bytes.subarray(1)));
+    out.push(zlib.inflateRawSync(bytes.subarray(9)));
   }
   return out;
 }
@@ -56,7 +58,7 @@ function everything(text) {
 
   const withSnap = await bugReport(s, { browser: 'TestBrowser/1.0', snapshot: true });
   check('asked for, the snapshot is the ROM-free share link', /^Snapshot \(holds no ROM\): https:\/\/cloadm\.dev\/play\/\?machine=dragon64.*#z=/m.test(withSnap.text));
-  const decoded = await s.readSnapshotLink(new URL(withSnap.parts.snapshot).hash);
+  const decoded = await readMoment(s, new URL(withSnap.parts.snapshot).hash);
   check('...and that link opens as a shared snapshot (ROMs as references)', !!decoded && !!decoded.share && decoded.share.images.length === p.roms.length);
 
   // what must never be in it, with the snapshot included

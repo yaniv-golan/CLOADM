@@ -1,7 +1,7 @@
 // Short links on the page's side: the sealing (js/media/link-crypto.js), the store (js/host/link-store.js) over a mocked
-// fetch, and the Session (shortLink, readShortLink, shortLinkRefusal, previewPicture).
+// fetch, and the Session (shortLink, readLink, shortLinkRefusal, previewPicture).
 //  * sealing: round trip; a fresh key and IV each time; a changed byte, a cut, or another key refused
-//  * the store's requests: their shape (address, method, type, body = newLinkBody), the server's errors and an
+//  * the store's requests: their shape (address, method, type, body = uploadBody), the server's errors and an
 //    unreachable server as messages, an answer it doesn't understand
 //  * THE KEY NEVER LEAVES THE PAGE: every request made while making and opening a link is searched for the key (as
 //    text, as bytes, in base64 and hex) and for the moment's own bytes; none has either
@@ -43,54 +43,14 @@ function server({ fail: failWith = null } = {}) {
 }
 
 (async () => {
-  // ---------------- sealing ----------------
-  {
-    const msg = Uint8Array.from({ length: 5000 }, (_, i) => (i * 7) & 0xFF);
-    const a = await Emu.sealMoment(msg), b = await Emu.sealMoment(msg);
-    // the sealed object: [version 1][kind][IV 12][ciphertext + tag 16] (js/media/link-crypto.js), worked out by hand
-    check('sealing: a 22-character base64url key; version 1, the kind, IV, ciphertext and tag (2 + 12 + 16 bytes more)', Emu.isLinkKey(a.key) && a.sealed.length === msg.length + 30
-      && Emu.SEAL_OVERHEAD === 30 && a.sealed[0] === 1 && a.sealed[1] === 1 && Emu.SEALED_VERSION === 1 && Emu.SEALED_KIND.moment === 1 && Emu.SEALED_KIND.program === 2);
-    check('sealing: a fresh key and IV each time', a.key !== b.key && !Buffer.from(a.sealed.subarray(2, 14)).equals(Buffer.from(b.sealed.subarray(2, 14))));
-    const opened = await Emu.openMoment(a.sealed, a.key);
-    check('sealing: round trip, with its kind', opened.kind === 1 && Buffer.from(opened.bytes).equals(Buffer.from(msg)));
-    const p = await Emu.sealMoment(msg, Emu.SEALED_KIND.program), po = await Emu.openMoment(p.sealed, p.key);
-    check('sealing: a program\'s kind is byte 1 = 2, and comes back', p.sealed[0] === 1 && p.sealed[1] === 2 && po.kind === 2 && Buffer.from(po.bytes).equals(Buffer.from(msg)));
-    check('sealing: an unknown kind is refused before anything is sealed', (await rejects(Emu.sealMoment(msg, 5))) instanceof Emu.LinkCryptoError);
-    // the header is authenticated: a kind swapped in the clear does not open, even with the key
-    const swapped = p.sealed.slice(); swapped[1] = 1;
-    check('sealing: the clear header is authenticated (a program re-labelled a moment does not open)', (await rejects(Emu.openMoment(swapped, p.key))) instanceof Emu.LinkCryptoError);
-    const newer = a.sealed.slice(); newer[0] = 2;
-    const ne = await rejects(Emu.openMoment(newer, a.key));
-    check('sealing: a later sealed format says it is from a newer CLOADM', ne instanceof Emu.LinkCryptoError && /newer CLOADM \(sealed format 2; this page reads 1\)/.test(ne.message), ne && ne.message);
-    // under version 1, a kind kept for later (past the last kind, to 31) is a newer CLOADM's, so a later kind can be added under version 1
-    for (const k of [5, 31]) {
-      const x = a.sealed.slice(); x[1] = k;
-      const xe = await rejects(Emu.openMoment(x, a.key));
-      check(`sealing: kind ${k} under version 1: from a newer CLOADM, not damaged`, xe instanceof Emu.LinkCryptoError && /newer CLOADM/.test(xe.message) && !/damaged/.test(xe.message), xe && xe.message);
-    }
-    for (const [what, v, k] of [['version 0', 0, 1], ['version 32', 32, 1], ['kind 0', 1, 0], ['kind 32', 1, 32], ['kind 255', 1, 255]]) {
-      const x = a.sealed.slice(); x[0] = v; x[1] = k;
-      const xe = await rejects(Emu.openMoment(x, a.key));
-      check(`sealing: ${what}: damaged, not newer`, xe instanceof Emu.LinkCryptoError && /damaged/.test(xe.message), xe && xe.message);
-    }
-    check('sealing: the moment\'s bytes are not in the sealed bytes', !Buffer.from(a.sealed).includes(Buffer.from(msg.subarray(100, 132))));
-    const changed = a.sealed.slice(); changed[40] ^= 1;
-    for (const [what, sealed, key] of [['a changed byte', changed, a.key], ['cut short', a.sealed.subarray(0, a.sealed.length - 1), a.key], ['another key', a.sealed, b.key], ['too short to be sealed', a.sealed.subarray(0, 20), a.key]]) {
-      const e = await rejects(Emu.openMoment(sealed, key));
-      check(`sealing: refused, ${what}`, e instanceof Emu.LinkCryptoError, e && e.message);
-    }
-    const e = await rejects(Emu.openMoment(a.sealed, 'short'));
-    check('sealing: a key that is not one: refused', e instanceof Emu.LinkCryptoError && /key is missing or damaged/.test(e.message));
-  }
-
   // ---------------- the store's requests ----------------
   {
     const sv = server(), st = new Emu.ShortLinkStore({ fetch: sv.fetch });
-    const sealed = Uint8Array.from({ length: 300 }, (_, i) => i & 0xFF), png = Uint8Array.from([137, 80, 78, 71]);
+    const sealed = Uint8Array.from({ length: 300 }, (_, i) => (i === 0 ? 2 : i === 1 ? 1 : i & 0xFF)), png = Uint8Array.from([137, 80, 78, 71]);
     const r = await st.create({ machine: 'coco3', sealed, png });
     const q = sv.requests[0];
-    check('create: POST https://s.cloadm.dev/api/new, octet-stream, the body newLinkBody makes', q.url === 'https://s.cloadm.dev/api/new' && q.method === 'POST'
-      && /application\/octet-stream/.test(q.headers) && Buffer.from(q.body).equals(Buffer.from(Emu.newLinkBody('coco3', sealed, png))) && r.id === 'id000001');
+    check('create: POST https://s.cloadm.dev/api/new, octet-stream, the body uploadBody makes (version 3)', q.url === 'https://s.cloadm.dev/api/new' && q.method === 'POST'
+      && /application\/octet-stream/.test(q.headers) && Buffer.from(q.body).equals(Buffer.from(Emu.uploadBody('coco3', sealed, png))) && q.body[0] === 3 && r.id === 'id000001');
     check('url(): https://s.cloadm.dev/<id>#<key>, built here', st.url('AbCdEfGh', 'k'.repeat(22)) === `https://s.cloadm.dev/AbCdEfGh#${'k'.repeat(22)}`);
     check('reportUrl(): the Worker\'s report page https://s.cloadm.dev/api/report/<id>, no key, no request made; null for a bad id',
       st.reportUrl('AbCdEfGh') === 'https://s.cloadm.dev/api/report/AbCdEfGh' && st.reportUrl('a/b') === null && sv.requests.length === 1
@@ -127,9 +87,9 @@ function server({ fail: failWith = null } = {}) {
     const want = run(s.shownMachine, 12);
     const b = new Emu.Session();
     b.switchMachine('coco');
-    const got = await b.readShortLink(`#l=${r.id}.${key}`, st);
-    b.openSnapshot(got.snap);
-    check('opened in another Session from #l=<id>.<key>: the same machine, running on identically', got.id === r.id && b.shownMachine.id === 'dragon64' && b.shownMachine.peek(0x3000) === 0x5A && run(b.shownMachine, 12) === want);
+    const got = await b.readLink(`#l=${r.id}.${key}`, st);
+    b.openSnapshot(got.value);
+    check('opened in another Session from #l=<id>.<key>: a moment, the same machine, running on identically', got.what === 'moment' && got.link.kind === 'short' && got.link.id === r.id && b.shownMachine.id === 'dragon64' && b.shownMachine.peek(0x3000) === 0x5A && run(b.shownMachine, 12) === want);
     // the key, and the moment itself, in no request
     const keyBytes = Buffer.from(key, 'base64url');
     const forms = [key, keyBytes.toString('hex'), keyBytes.toString('base64'), keyBytes.toString('base64url')];
@@ -138,15 +98,15 @@ function server({ fail: failWith = null } = {}) {
     const plain = Buffer.from(file.bytes);
     check('the moment itself is in no request (only sealed bytes go)', !sv.requests.some((q) => Buffer.from(q.body).includes(plain.subarray(20, 60))));
     // what the page says when it can't open one
-    const e1 = await rejects(b.readShortLink(`#l=${r.id}.${'A'.repeat(22)}`, st));
-    const e2 = await rejects(b.readShortLink('#l=notthere.AAAAAAAAAAAAAAAAAAAAAA', st));
-    const e3 = await rejects(b.readShortLink('#l=junk', st));
-    const e4 = await rejects(b.readShortLink(`#l=${r.id}.${key}`, new Emu.ShortLinkStore({ fetch: server({ fail: 'network' }).fetch })));
-    check('another key: "can\'t be opened"', e1 instanceof Emu.SessionError && /can't be opened/.test(e1.message), e1 && e1.message);
+    const e1 = await rejects(b.readLink(`#l=${r.id}.${'A'.repeat(22)}`, st));
+    const e2 = await rejects(b.readLink('#l=notthere.AAAAAAAAAAAAAAAAAAAAAA', st));
+    const e3 = await rejects(b.readLink('#l=junk', st));
+    const e4 = await rejects(b.readLink(`#l=${r.id}.${key}`, new Emu.ShortLinkStore({ fetch: server({ fail: 'network' }).fetch })));
+    check('another key: "does not open the stored link"', e1 instanceof Emu.SessionError && /key does not open the stored link/.test(e1.message), e1 && e1.message);
     check('a removed link: "removed, or never existed"', e2 instanceof Emu.SessionError && /removed, or never existed/.test(e2.message), e2 && e2.message);
     check('a damaged #l=: "damaged", no request', e3 instanceof Emu.SessionError && /damaged/.test(e3.message));
     check('offline: "Couldn\'t reach"', e4 instanceof Emu.SessionError && /Couldn't reach/.test(e4.message), e4 && e4.message);
-    check('no #l= is no short link', (await b.readShortLink('#z=AQ', st)) === null && (await b.readShortLink('', st)) === null);
+    check('no #z= or #l= is no link', (await b.readLink('#share', st)) === null && (await b.readLink('', st)) === null);
   }
 
   // ---------------- guardrails ----------------
@@ -237,14 +197,13 @@ function server({ fail: failWith = null } = {}) {
     check('the picture switch: on sends the preview PNG, off sends none (on a screen whose picture fits)',
       withPic.picture && pngIn(on.requests[0].body) > 8 && Buffer.from(on.requests[0].body.slice(-pngIn(on.requests[0].body), -pngIn(on.requests[0].body) + 4)).equals(Buffer.from([137, 80, 78, 71]))
       && !without.picture && without.pictureNote === null && pngIn(off.requests[0].body) === 0, `${pngIn(on.requests[0].body)} / ${pngIn(off.requests[0].body)} bytes of picture`);
-    // what is uploaded: body version 2, and a sealed object of version 1 and kind 1 (a moment)
+    // what is uploaded: body version 3, and a sealed object of version 2 and label 1 (a moment)
     const ob = off.requests[0].body, so = 6 + ob[1];
-    check('a moment\'s upload: body version 2, its sealed object version 1, kind 1 (a moment)', ob[0] === 2 && Emu.NEW_LINK_VERSION === 2 && ob[so] === 1 && ob[so + 1] === 1, `${ob[0]} ${ob[so]} ${ob[so + 1]}`);
+    check('a moment\'s upload: body version 3, its sealed object version 2, label 1 (a moment)', ob[0] === 3 && Emu.UPLOAD_VERSION === 3 && ob[so] === 2 && ob[so + 1] === 1, `${ob[0]} ${ob[so]} ${ob[so + 1]}`);
   }
 
-  // ---------------- 0.4.3: the sealed object of the one link format (sealed version 2, labels 1-5) ----------------
-  // (js/media/link-crypto.js sealLink/openLink, js/media/link.js sealedLink/openSealedLink; being introduced: the page
-  // moves to it in the next branch)
+  // ---------------- sealing: the sealed object (sealed version 2, labels 1-5) ----------------
+  // (js/media/link-crypto.js sealLink/openLink, js/media/link.js sealedLink/openSealedLink)
   {
     const enc = (t) => new TextEncoder().encode(t);
     const cas = Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: Uint8Array.of(0x20, 0xFE) }], { family: 'dragon' });
@@ -282,7 +241,7 @@ function server({ fail: failWith = null } = {}) {
       check(`0.4.3 sealed: ${what}: ${reason}`, e instanceof L.LinkError && e.reason === reason && says.test(e.message), e && e.message);
     }
     // the committed short links of before 0.4.3: recognised, nothing decrypted
-    const old = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/links/sealed1-moment.json'), 'utf8'));
+    const old = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/old-links/sealed1-moment.json'), 'utf8'));
     const eo = await rejects(L.openSealedLink(new Uint8Array(Buffer.from(old.sealed, 'base64url')), old.key));
     check('0.4.3 sealed: a real short link of 0.4.2 (sealed1-moment): made before 0.4.3, ask for a new one', eo && eo.reason === 'old' && /Ask the sender for a new one/.test(eo.message), eo && eo.message);
     // what may be sealed

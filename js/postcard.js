@@ -1,6 +1,7 @@
 /*
  * LIZA postcards ("Send it as a postcard", js/ui/share.js; the arrival card, js/ui/arrival.js): a chat with LIZA shared
- * as the lines the person typed, and nothing else (js/media/snapshot.js, the postcard link: byte 0 = 3).
+ * as the lines the person typed, and nothing else (js/media/link.js: a link
+ * labelled a postcard, LIZA started afresh with the lines typed into it).
  *
  * LIZA is deterministic: which reply it gives next is kept in its own RAM (each reply list's rotation, the last line
  * for "you said that already"), and a fresh start of LIZA (Session.runLiza: its bytes loaded again) resets all of it.
@@ -23,10 +24,8 @@
 import { SessionError } from './errors.js';
 import { cpuFamily } from './cpu/cpus.js';
 import { profiles, resolveConfig } from './machines/profiles.js';
-import { POSTCARD_LINES, SnapshotError, encodePostcardLink, decodePostcardLink, isPostcardLink } from './media/snapshot.js';
-import { SEALED_KIND, sealMoment } from './media/link-crypto.js';
+import { LINK_POSTCARD_MAX as POSTCARD_LINES, encodeLink, decodeLink, startOpening, labelOf, LINK_LABEL, LinkError } from './media/link.js';
 import { buildUrl } from './config.js';
-import { fromBase64Url, toBase64Url } from './util.js';
 
 export const POSTCARD_CPS = 25;      // the replay's typing, characters a second (of the machine's time)
 // LIZA's own addresses, per build (examples/liza.asm and liza6803.asm; tests/liza-postcard.test.js checks them against
@@ -102,24 +101,23 @@ export class LizaPostcards {
     const all = c.lines.length, lines = c.lines.slice(-POSTCARD_LINES);
     return { machine: m.id, lines, all, from: all - lines.length + 1, trimmed: all > lines.length, ended: c.ended };
   }
-  // the postcard's link bytes (js/media/snapshot.js encodePostcardLink)
-  bytes(card = this.current()) {
+  // the postcard as a link (in memory, js/media/link.js): LIZA, started afresh on the built-in firmware, and the lines
+  // typed into it
+  linkOf(card) {
+    return { v: 1, machine: card.machine, config: {}, firmware: 'builtin', open: startOpening({ program: 'liza', type: { lines: card.lines, into: 'liza' } }) };
+  }
+  // the postcard's link bytes
+  async bytes(card = this.current()) {
     if (!card) throw new SessionError('There is no chat with LIZA to send.');
-    return encodePostcardLink({ machine: card.machine, lines: card.lines });
+    try { return await encodeLink(this.linkOf(card)); } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
   }
   // the long link: the machine's address with the postcard in the fragment (#z=; nothing is uploaded)
   async link(base, card = this.current()) {
-    const bytes = await this.bytes(card);
-    return `${buildUrl(base, { machine: card.machine }).split('#')[0]}#z=${toBase64Url(bytes)}`;
+    return this.s.linkUrl(buildUrl(base, { machine: card.machine }).split('#')[0], this.linkOf(card));
   }
   // the short link: the same bytes sealed here and stored by `store` (js/host/link-store.js), no preview picture
   async shortLink(store, card = this.current()) {
-    const { key, sealed } = await sealMoment(await this.bytes(card), SEALED_KIND.postcard);
-    if (sealed.length > this.s.constructor.SHORT_SEALED_MAX) throw new SessionError('This postcard is too large for a short link. The long link works.');
-    let r;
-    try { r = await store.create({ machine: card.machine, sealed, png: null }); }
-    catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken };
+    return this.s.storeLink(store, this.linkOf(card), { tooLarge: 'This postcard is too large for a short link. The long link works.' });
   }
 
   // ---------------- reading one ----------------
@@ -130,20 +128,14 @@ export class LizaPostcards {
     if (!lizaFileFor(this.s.constructor.LIZA, card.machine)) throw new SessionError(`This postcard is for the ${profiles[card.machine].name}, which can't run LIZA here.`);
     return card;
   }
-  // the payload's bytes -> { machine, lines }
+  // a link (in memory) labelled a postcard -> { machine, lines }
+  fromLink(link) { return this.checked({ machine: link.machine, lines: link.open.start.type.lines.slice() }); }
+  // the link's bytes -> { machine, lines } (what the Share screen opens again before it offers the link)
   async fromBytes(bytes) {
-    let card;
-    try { card = await decodePostcardLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-    return this.checked(card);
-  }
-  // a URL's fragment -> the postcard a #z= link holds, null when it holds none (no #z=, or another kind)
-  async read(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { return null; }
-    return isPostcardLink(bytes) ? this.fromBytes(bytes) : null;
+    let link;
+    try { link = await decodeLink(bytes); } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+    if (labelOf(link) !== LINK_LABEL.postcard) throw new SessionError('This link holds no postcard.');
+    return this.fromLink(link);
   }
 
   // ---------------- the picture: replayed off-screen ----------------

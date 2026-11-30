@@ -85,6 +85,25 @@ const timingsFile = (() => { const i = process.argv.indexOf('--timings'); return
 const CLOSE_MS = 10000;
 const BROWSER_CLOSE_MS = 15000;
 const bounded = lib.bounded;
+// links (js/media/link.js) as the page makes and reads them: a card made into a link by the page's own maker
+// (Session.programLinkOf; postcards, sources and fileShares' linkOf) as #z= text; a fragment read the page's way
+// (Session.readLink's value); a sealed object opened with its key into what it holds (Session.linkContent's value); a
+// link written by hand from its header, for what no maker writes (a newer header, a machine CLOADM lacks)
+const linkSession = (Emu) => new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: false });
+async function linkZ(Emu, what, card) {
+  const s = linkSession(Emu);
+  const link = what === 'program' ? s.programLinkOf(card) : s[{ postcard: 'postcards', source: 'sources', file: 'fileShares' }[what]].linkOf(card);
+  return Buffer.from(await Emu.encodeLink(link)).toString('base64url');
+}
+const readHash = async (Emu, hash) => (await linkSession(Emu).readLink(hash)).value;
+async function openSealed(Emu, sealed, key) { const { link } = await Emu.openSealedLink(new Uint8Array(sealed), key); return linkSession(Emu).linkContent(link).value; }
+function rawLinkZ(Emu, header, blobs = Buffer.alloc(0)) {
+  const j = Buffer.from(JSON.stringify(header)), box = Buffer.concat([Buffer.alloc(4), j, blobs]);
+  box.writeUInt32LE(j.length, 0);
+  const packed = zlib.deflateRawSync(box), out = Buffer.alloc(Emu.LINK_HEAD + packed.length);
+  out[0] = Emu.LINK_FORMAT; out.writeUInt32LE(packed.length, 1); out.writeUInt32LE(parseInt(Emu.crc32(packed), 16) >>> 0, 5); packed.copy(out, Emu.LINK_HEAD);
+  return out.toString('base64url');
+}
 
 // Every close a group's own body performs goes through these, never a bare `await x.close()`. A group can leave a
 // page wedged in an abandoned evaluate, and Playwright's close waits for its pages: a bare await can hang the run
@@ -5410,8 +5429,21 @@ async function snapshotChecks(browser, base, check) {
       const msg = await page.textContent('#toast');
       check(`snapshot: refused, ${name}`, re.test(msg) && await page.evaluate(() => document.getElementById('toast').classList.contains('error')), msg);
     };
-    await bad('junk.cloadm', Buffer.from('hello'), /junk\.cloadm: This file is not a CLOADM snapshot\./);
-    await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this page reads version ${SNAPSHOT_VERSION}\\)`));
+    // a file named .cloadm that holds no snapshot (here a script of steps, whose name is .cloadmscript): said to be one in
+    // name only, by what it holds (js/media/snapshot.js holdsSnapshot)
+    // (the toast keeps the first sentence and puts the rest under Details)
+    await bad('junk.cloadm', Buffer.from('machine coco\nframes 5\n'), /^junk\.cloadm: This file is named as a CLOADM snapshot \(\.cloadm\) but does not hold one\.[\s\S]*A command-line script of steps is a \.cloadmscript file\./);
+    // a gzip of something else, not named .cloadm: not taken for a snapshot at all (it goes to the other loaders, which
+    // say what they say of it), never "damaged"
+    {
+      await page.evaluate(() => window.emu.feedback.clear());
+      await dropFiles(page, [['notes.gz', zlib.gzipSync(Buffer.from('a gzip of some notes, not a snapshot'))]]);
+      await waitFor(page, () => /notes\.gz/.test(document.getElementById('toast').textContent));
+      const said = await page.textContent('#toast');
+      check('snapshot: a gzip file that holds no snapshot is not called one: the loaders\' "isn\'t a file CLOADM opens", never "damaged" or "not a CLOADM snapshot"',
+        /^notes\.gz isn't a file CLOADM opens\./.test(said) && !/damaged|not a CLOADM snapshot|named as a CLOADM snapshot/i.test(said), said);
+    }
+    await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this CLOADM reads version ${SNAPSHOT_VERSION}\\)\\.[\\s\\S]*Open it with a newer CLOADM: reload the page`));
     await bad('cut.cloadm', snapBytes.subarray(0, 300), /damaged/);
     // a file a pre-release build saved (another layout, identifier "cloadm-snapshot", version up to 19): refused as such,
     // not as newer
@@ -9605,7 +9637,7 @@ async function commandsChecks(browser, site, check) {
   // written out here rather than read from COMMANDS (the page's own list is checked against them)
   const WANT = [
     ['Claude', ['Chat with Claude, full screen', 'What is this code doing?']],
-    ['Files', ['Take snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
+    ['Files', ['Take snapshot', 'Download snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
     ['Views', ['Programs', 'WYRMFIRE', 'Open the Library', 'Open the Debugger']],
     ['Settings', ['Your ROMs', 'Display settings', 'Input settings', 'POKEs', 'Machine settings']],   // (Your ROMs first)
     ['Machine', ['Pause or resume', 'Turbo', 'Fullscreen', 'Reset', 'Switch off and on', 'Switch machine…', 'Copy bug report', 'Help']],
@@ -9668,6 +9700,31 @@ async function commandsChecks(browser, site, check) {
     await page.keyboard.type('turbo');
     const typed = await page.evaluate(() => [...document.querySelectorAll('#cmdList [role="option"]')].map((o) => [o.firstChild.textContent, o.getAttribute('aria-selected')]));
     check(`${L}: typing filters the list, selects the first match and puts "Ask Claude" last`, typed[0][0] === 'Turbo' && typed[0][1] === 'true' && /^Ask Claude: "turbo"/.test(typed[typed.length - 1][0]), JSON.stringify(typed));
+    await closeCtx(ctx);
+  }
+  // the two snapshot commands: "Take snapshot" is Menu's (a quick-save slot), "Download snapshot" the Share screen's file
+  {
+    const { ctx, page } = await open({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
+    const runCmd = async (label) => {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type(label);
+      const first = await page.evaluate(() => { const o = document.querySelector('#cmdList [role="option"][aria-selected="true"]'); return o && o.firstChild.textContent; });
+      await page.keyboard.press('Enter');
+      return first;
+    };
+    const slotsBefore = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    const took = await runCmd('take snapshot');
+    const said = await waitFor(page, () => /Snapshot 1 taken/.test(document.getElementById('toast').textContent), null, 15000);
+    const slotsTaken = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    check('commands: "Take snapshot" takes a snapshot into the first empty quick-save slot, as Menu\'s does, says so, and saves no file',
+      took === 'Take snapshot' && JSON.stringify(slotsBefore) === '[false,false,false]' && said && JSON.stringify(slotsTaken) === '[true,false,false]' && downloads === 0,
+      JSON.stringify({ took, slotsBefore, slotsTaken, downloads, toast: await page.textContent('#toast') }));
+    const [dl, chose] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), runCmd('download snapshot')]);
+    const slotsAfter = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    check('commands: "Download snapshot" saves the snapshot file (.cloadm), as the Share screen\'s does, and fills no slot',
+      chose === 'Download snapshot' && !!dl && /\.cloadm$/.test(dl.suggestedFilename()) && JSON.stringify(slotsAfter) === '[true,false,false]', JSON.stringify({ chose, file: dl && dl.suggestedFilename(), slotsAfter }));
     await closeCtx(ctx);
   }
   // the app bar's "Commands…": desktop, a Mac, a phone behind Menu, and the touch keys' Menu
@@ -11707,6 +11764,19 @@ async function touchJoystickChecks(browser, base, check) {
     // to this machine starts on the keys
     check('touch joystick: ?touch= is not written to the remembered mode', await page.evaluate(() => window.emu.session.store.get('touchMode.dragon64')) === null,
       await page.evaluate(() => String(window.emu.session.store.get('touchMode.dragon64'))));
+    // ?touch=pad: the third mode, Arrows (the D-pad), for the visit, in a page of its own in the same context
+    {
+      const pp = await ctx.newPage();
+      pp.on('pageerror', (e) => errors.push(e.message));
+      await pp.goto(`${base}?machine=dragon64&touch=pad`);
+      await started(pp);
+      const padOn = await waitFor(pp, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
+      const pad = await pp.evaluate(() => ({ mode: document.getElementById('touchKeys').dataset.mode, pressed: [...document.querySelectorAll('[data-touchmode][aria-pressed="true"]')].map((b) => b.dataset.touchmode),
+        toast: document.getElementById('toast').className, stored: window.emu.session.store.get('touchMode.dragon64') }));
+      check('touch: ?touch=pad opens in Arrows mode (the switch on Arrows), with no link error and nothing remembered', padOn && pad.mode === 'pad' && JSON.stringify(pad.pressed) === '["pad"]'
+        && !/error/.test(pad.toast) && pad.stored === null, JSON.stringify(pad));
+      await pp.close();
+    }
     check('touch joystick (upright): the D-pad (156 px) and FIRE (112 px) under the screen, side by side, the keys between, the settings under FIRE',
       s.at.touchDpad[2] === 156 && s.at.touchDpad[1] >= s.screen[1] + s.screen[3] && s.at.touchFire[2] === 112 && s.at.touchFire[0] >= s.at.touchDpad[0] + s.at.touchDpad[2] + 44
       && s.at.tkJoyOpts[1] >= s.at.touchFire[1] + s.at.touchFire[3] && s.at.touchStick[2] === 0, JSON.stringify({ at: s.at, screen: s.screen }));
@@ -12836,7 +12906,9 @@ async function filesHost(ctx) {
     'demo.bin': fs.readFileSync(path.join(ROOT, 'examples/demo.bin')),
     'game.cas': Buffer.from(csaveStream()),
     'pak.ccc': (() => { const b = Buffer.alloc(0x2000, 0x12); b[0] = 0x20; b[1] = 0xFE; return b; })(),   // BRA * at $C000
-    'bas12.rom': fake(8192, 71),                                                                          // synthetic, never a real ROM
+    // our own ROM with an OK prompt and nothing behind it (tools/selftest/ok-rom.js), never a real ROM: the self-test
+    // below must find the prompt and fail every check after it
+    'bas12.rom': Buffer.from(require('./selftest/ok-rom.js').okRom(require('../tests/load')())),
     'reader.bin': bareProgram().bin,                                                                      // reads its disk at its start
     'level.vdk': Buffer.from(require('./mame-diff/fdc/images').vdk(40, 1)),
   };
@@ -12971,8 +13043,17 @@ async function urlChecks(browser, base, check) {
   await open('?machine=coco&rom=https://files.example/bas12.rom&selftest=1');
   check('link: rom= loads a ROM from an allowed address into the machine\'s socket', await waitFor(page, () => window.emu.session.machineRoms('coco').sockets.some((s) => s.crc)
     && window.emu.machine.hasRom), await page.evaluate(() => window.emu.session.machineRoms('coco').sockets.map((s) => s.status).join()));
-  check('link: selftest=1 runs the ROM self-test on it', await waitFor(page, () => !document.getElementById('selftestCard').hidden
-    && /ROM self-test: \d+\/\d+ passed/.test(document.getElementById('toast').textContent), null, 60000), await page.textContent('#toast'));
+  // The ROM has an OK prompt and answers nothing: the boot check passes and the 7 after it fail (tests/selftest.test.js
+  // holds the same ROM to the same result in Node), so the page must say 1/8, and its report must list them so. A
+  // count of 0/1 (no boot) or 8/8 (a check passing what it should fail) is a failure here.
+  const selftestDone = await waitFor(page, () => !document.getElementById('selftestCard').hidden
+    && /ROM self-test: \d+\/\d+ passed/.test(document.getElementById('toast').textContent), null, 90000);
+  const selftest = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, report: document.getElementById('selftestOut').textContent }));
+  const verdicts = [...selftest.report.matchAll(/^(PASS|FAIL|INFO) {2}([^\u2014\n]*?)(?: \u2014|$)/gm)].map((m) => `${m[1]} ${m[2].trim()}`);
+  check('link: selftest=1 runs the ROM self-test on it: 1/8 passed, the boot check the one, every other check failed', selftestDone
+    && /ROM self-test: 1\/8 passed/.test(selftest.toast) && /^result: 1\/8 passed$/m.test(selftest.report)
+    && JSON.stringify(verdicts) === JSON.stringify(['PASS Boot to OK prompt', 'FAIL Arithmetic', 'FAIL Keyboard symbols', 'FAIL CLOADM + EXEC from tape',
+      'INFO CLOAD ASCII BASIC from tape', 'FAIL Joystick (JOYSTK)', 'FAIL Sound (SOUND)', 'INFO PRINT MEM']), JSON.stringify({ toast: selftest.toast, verdicts }));
   await open('?machine=dragon64&start=liza');
   check('link: start=liza runs LIZA', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
   for (const [game, name] of [['2048', '2048'], ['minesweeper', 'Minesweeper']]) {
@@ -14719,9 +14800,9 @@ async function uiCopyChecks(browser, base, check) {
       const { ctx, page, errors } = await open({ width: 1280, height: 720 }, `?machine=dragon64${hash}`);
       await started(page);
       // the page's words for each: a hash no reader claimed ("This share link couldn't be read."), a damaged #z=
-      // ("This link's snapshot is damaged…"), and a #l= too short for its id.key ("This short link is damaged…":
-      // readShortLink's own refusal, the generic rule never reached). So the wait names all three, not two.
-      await waitFor(page, () => window.emu.linkDone === true && /share link|short link|snapshot/i.test(document.getElementById('toastText').textContent), null, 15000);
+      // ("This link is damaged…"), and a #l= too short for its id.key ("This short link is damaged…": readLink's own
+      // refusal, the generic rule never reached). So the wait names all three, not two.
+      await waitFor(page, () => window.emu.linkDone === true && /share link|short link|link is damaged/i.test(document.getElementById('toastText').textContent), null, 15000);
       const t = await toastText(page);
       check(`deep link: ${hash}: says the share link couldn't be read (never silent), and the junk leaves the address`,
         /couldn't be read|is damaged/.test(t) && await page.evaluate(() => location.hash === ''), `${t} | ${await page.evaluate(() => location.hash)}`);
@@ -17723,12 +17804,13 @@ async function askChecks(browser, base, check) {
     check(`${L}: Enter runs the command (Turbo on), closes the box, and nothing is sent to Claude`, await waitFor(page, () => window.emu.session.turbo && document.getElementById('cmdBox').hidden)
       && requests.length === sent && await page.isHidden('#ask'));
     await page.click('#btnTurbo');
-    // the Glossary's "Take snapshot": a snapshot file of everything, never sent to Claude
+    // "Download snapshot" (the Share screen's word): a snapshot file of everything, never sent to Claude ("Take snapshot" is
+    // the quick-save slot, as Menu's: the commands group checks it)
     await page.keyboard.press('Control+k');
     await page.keyboard.type('save my prog');
     const snapList = await ev(() => [...document.querySelectorAll('#cmdBox [role="option"]')].map((o) => o.textContent));
     const [snapFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-    check(`${L}: "save my prog" finds Take snapshot first; Enter saves a snapshot file, nothing sent`, /^Take snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
+    check(`${L}: "save my prog" finds Download snapshot first; Enter saves a snapshot file, nothing sent`, /^Download snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
       && requests.length === sent, `${JSON.stringify(snapList)} ${snapFile.suggestedFilename()}`);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('why is the sky blue');
@@ -20269,7 +20351,7 @@ async function shareChecks(browser, base, site, check) {
     const p2b = await ctx2.newPage();   // a link that differs only after # wouldn't reload the same page
     await p2b.goto(link.slice(0, link.length - 400));
     await linkIn(p2b);
-    check('share: a cut-short link says its snapshot is damaged', await waitFor(p2b, () => window.__said.some((m) => /damaged/.test(m)))
+    check('share: a cut-short link says it was cut short, with the characters it got and the ones sent', await waitFor(p2b, () => window.__said.some((m) => /This link was cut short \(got \d+ of \d+ characters\)/.test(m)))
       && await p2b.evaluate(() => !window.__said.some((m) => /Snapshot opened/.test(m))), await said(p2b));
     await closeCtx(ctx2);
 
@@ -20525,12 +20607,13 @@ async function shareChecks(browser, base, site, check) {
     const W = 16, uni = (a, k) => a.slice(k, k + W).every((v) => v === a[k]);
     const romWindows = new Set();
     for (const r of Object.values(roms)) for (let k = 0; k + W <= r.length; k++) if (!uni(r, k)) romWindows.add(Buffer.from(r.slice(k, k + W)).toString('hex'));
-    // the #z= link unpacked here with Node's zlib (a version byte, then deflate-raw of: u32 skeleton length, the JSON
-    // skeleton, the arrays' bytes), each { $bin, o, n } back as its bytes
-    const zbytes = Buffer.from(new URL(shared.link).hash.slice(3), 'base64url'), zbox = zlib.inflateRawSync(zbytes.subarray(1));
-    const zj = zbox.readUInt32LE(0), zbin = zbox.subarray(4 + zj);
-    const decoded = JSON.parse(zbox.subarray(4, 4 + zj).toString('utf8'), (k, v) => (v && typeof v === 'object' && typeof v.$bin === 'string' ? new Uint8Array(zbin.subarray(v.o, v.o + v.n)) : v));
-    decoded.$whole = new Uint8Array(zbin);   // and every byte of the array area, whatever names it
+    // the #z= link unpacked here with Node's zlib (a 9-byte head, then deflate-raw of: u32 header length, the JSON
+    // header, the blobs end to end, their lengths in header.blobs), each { $b: i } back as its bytes; the moment's snapshot
+    const zbytes = Buffer.from(new URL(shared.link).hash.slice(3), 'base64url'), zbox = zlib.inflateRawSync(zbytes.subarray(9));
+    const zj = zbox.readUInt32LE(0), zbin = zbox.subarray(4 + zj), zhead = zbox.subarray(4, 4 + zj).toString('utf8');
+    const zat = JSON.parse(zhead).blobs.reduce((a, n) => a.concat(a[a.length - 1] + n), [0]);
+    const decoded = JSON.parse(zhead, (k, v) => (v && typeof v === 'object' && Number.isInteger(v.$b) ? new Uint8Array(zbin.subarray(zat[v.$b], zat[v.$b + 1])) : v)).open.moment.snapshot;
+    decoded.$whole = new Uint8Array(zbin);   // and every byte of the blob area, whatever names it
     const leaks = [];
     const scan = (v, at) => { if (ArrayBuffer.isView(v)) { const a = [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)]; for (let k = 0; k + W <= a.length; k++) if (!uni(a, k) && romWindows.has(Buffer.from(a.slice(k, k + W)).toString('hex'))) { leaks.push(`${at}@${k}`); break; } }
       else if (v && typeof v === 'object') for (const [key, x] of Object.entries(v)) scan(x, `${at}.${key}`); };
@@ -20552,7 +20635,7 @@ async function shareChecks(browser, base, site, check) {
       else if (who === 'another version') check('share link, recipient with another version: refused with a clear message, nothing opens', /another version of 32K-mode BASIC/.test(r.needs || r.msg) && r.mem !== held, r.needs || r.msg);
       else {
         // the page opened it; and opened again through the Session, compared before a frame runs, it is the moment
-        const exact = await rp.evaluate(async (link) => { const s = window.emu.session; s.openSnapshot(await s.readSnapshotLink(new URL(link).hash));
+        const exact = await rp.evaluate(async (link) => { const s = window.emu.session; s.openSnapshot((await s.readLink(new URL(link).hash)).value);
           return window.emu.Emu.state.toJSON(s.shownMachine.snapshot().state.memory); }, shared.link);
         check('share link, recipient with the same ROMs: it opens, exactly the moment (memory rebuilt from their ROMs)', /Snapshot opened: Dragon 64/.test(r.msg) && exact === held, r.msg);
       }
@@ -20656,7 +20739,7 @@ async function arrivalChecks(browser, base, check) {
     await waitFor(p, () => !!document.getElementById('shareLink').value);
     await p.waitForTimeout(1500);   // an upload would have started by now
     const back = await p.evaluate(async () => {
-      const snap = await window.emu.session.readSnapshotLink(new URL(document.getElementById('shareLink').value).hash);
+      const snap = (await window.emu.session.readLink(new URL(document.getElementById('shareLink').value).hash)).value;
       return { view: location.hash, marker: snap.state.memory[0x7F00], program: snap.program, made: !document.getElementById('shortMade').hidden };
     });
     if (shotDir) await p.screenshot({ path: path.join(shotDir, 'arrival-send-back.png') });
@@ -24752,7 +24835,7 @@ async function askPopoutChecks(browser, site, check) {
     const a = document.getElementById(id), r = a.getBoundingClientRect(), bar = document.getElementById('appbar').getBoundingClientRect();
     const u = a.href ? new URL(a.href) : null;
     let snap = null;
-    try { snap = u && u.hash ? await window.emu.session.readSnapshotLink(u.hash) : null; } catch (e) { snap = { error: e.message }; }
+    try { snap = u && u.hash ? (await window.emu.session.readLink(u.hash)).value : null; } catch (e) { snap = { error: e.message }; }
     return { text: a.textContent.trim(), shown: a.checkVisibility() && r.width > 0 && r.height > 0, inBar: r.top >= bar.top - 1 && r.bottom <= bar.bottom + 1,
       query: u && u.search, target: a.target, rel: a.rel, title: a.title, desc: a.getAttribute('aria-description'), carried: a.dataset.carried,
       app: u && u.searchParams.get('app'), embed: u ? [...u.searchParams.keys()].filter((k) => /embed/.test(k)) : null, machine: u && u.searchParams.get('machine'),
@@ -26258,14 +26341,17 @@ async function shortLinkChecks(browser, base, site, check) {
     const winSet = new Set();
     for (const r of [...Object.values(d64), ...Object.values(coco)]) for (let k = 0; k + W2 <= r.length; k++) if (!uni2(r, k)) winSet.add(Buffer.from(r.slice(k, k + W2)).toString('hex'));
     const leaksIn = (bytes) => { for (let k = 0; k + W2 <= bytes.length; k++) if (!uni2(bytes, k) && winSet.has(Buffer.from(bytes.subarray(k, k + W2)).toString('hex'))) return k; return -1; };
-    // a POST /api/new body ([u8 2][u8 n][machine id][u32 LE length][sealed][png]) opened with the link's key -> the .cloadm's JSON
-    const unseal = (body, key) => {
+    const Emu = require('../tests/load')();
+    // a POST /api/new body ([u8 3][u8 n][machine id][u32 LE length][sealed][png]) opened with the link's key (Node's
+    // AES-GCM) -> { kind: its label, text: the link's container inflated by Node's zlib (its JSON header and blobs),
+    // snap: the moment's snapshot }
+    const unseal = async (body, key) => {
       const n = body[1], len = body.readUInt32LE(2 + n), sealed = body.subarray(6 + n, 6 + n + len);
       const d = crypto.createDecipheriv('aes-128-gcm', Buffer.from(key, 'base64url'), sealed.subarray(2, 14));
       d.setAAD(sealed.subarray(0, 2)); d.setAuthTag(sealed.subarray(sealed.length - 16));
-      return { kind: sealed[1], text: zlib.gunzipSync(Buffer.concat([d.update(sealed.subarray(14, sealed.length - 16)), d.final()])).toString('utf8') };
+      const plain = Buffer.concat([d.update(sealed.subarray(14, sealed.length - 16)), d.final()]);
+      return { kind: sealed[1], text: zlib.inflateRawSync(plain.subarray(Emu.LINK_HEAD)), snap: (await Emu.decodeLink(new Uint8Array(plain))).open.moment.snapshot };
     };
-    const Emu = require('../tests/load')();
     const byteArraysOf = (v, out = []) => { if (v instanceof Uint8Array) out.push(Buffer.from(v)); else if (Array.isArray(v) && v.length && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 255)) out.push(Buffer.from(v));
       else if (v && typeof v === 'object') Object.values(v).forEach((x) => byteArraysOf(x, out)); return out; };
     const cr = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
@@ -26312,7 +26398,7 @@ async function shortLinkChecks(browser, base, site, check) {
     const posted = env.requests.slice(reqBefore).filter((q) => /\/api\/new$/.test(q.url));
     let sealedOk = false, detail = '';
     if (mr && posted.length === 1) {
-      const u = unseal(posted[0].body, mr[2]), snap = Emu.state.fromJSON(u.text), arrays = byteArraysOf(snap);
+      const u = await unseal(posted[0].body, mr[2]), snap = u.snap, arrays = byteArraysOf(snap);
       const left = arrays.map((a) => leaksIn(a)).filter((k) => k >= 0);
       sealedOk = u.kind === 1 && left.length === 0 && leaksIn(Buffer.from(u.text)) < 0 && snap.share.refs.some((r) => r.at === 0x6000 && r.len === 0x400);
       detail = `${arrays.length} arrays, left ${left.join(',')}, refs ${JSON.stringify(snap.share.refs.map((r) => [r.at, r.len]))}`;
@@ -26426,7 +26512,7 @@ async function shortLinkChecks(browser, base, site, check) {
       romShown: document.getElementById('shareRom').checkVisibility(), named: (document.getElementById('share').innerText.match(/CoCo 1\/2 ROMs/g) || []).length }));
     const ms = /#([A-Za-z0-9_-]{22})$/.exec(stubAfter.url || ''), postS = env.requests.slice(reqStub).filter((q) => /\/api\/new$/.test(q.url));
     let stubClean = false;
-    if (ms && postS.length === 1) { const snap = Emu.state.fromJSON(unseal(postS[0].body, ms[1]).text); stubClean = byteArraysOf(snap).every((a) => leaksIn(a) < 0) && snap.share.refs.some((r) => r.at === 0x3000 && r.len === 0x800); }
+    if (ms && postS.length === 1) { const snap = (await unseal(postS[0].body, ms[1])).snap; stubClean = byteArraysOf(snap).every((a) => leaksIn(a) < 0) && snap.share.refs.some((r) => r.at === 0x3000 && r.len === 0x800); }
     check('shortLink, built-in firmware holding a copy of a stored CoCo ROM: before the tap "Runs without ROMs" and no note; the tap makes the short link with the copy taken out, and the note names the CoCo 1/2 ROMs, once',
       stubPre.code === null && stubPre.note === '' && stubPre.romShown && stubPre.rom === 'Runs without ROMs, so it opens for anyone.' && madeS && stubClean
       && stubAfter.note === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own CoCo 1/2 ROMs.' && !stubAfter.romShown && stubAfter.named === 1,
@@ -26585,7 +26671,7 @@ async function typeInChecks(browser, base, site, check) {
   const TEXT = '10 PRINT "HELLO"\n20 GOTO 10\n30 END';
   const SOURCE = 'Dragon User, June 1983, p. 34';
   const errors = [];
-  const unpack = async (url) => { const b = Buffer.from(url.split('#z=')[1], 'base64url'); return JSON.parse(new TextDecoder().decode(new Uint8Array(await new Response(new Blob([b.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()))); };
+  const unpack = async (url) => readHash(Emu, `#z=${url.split('#z=')[1]}`);
 
   // ---- the sender ----
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
@@ -26606,7 +26692,7 @@ async function typeInChecks(browser, base, site, check) {
   check('typeIn: program mode offers "Where it\'s from (optional)" (placeholder "Dragon User, June 1983, p. 34", at most 80) and "Open it as a type-in (typed in line by line)", empty and off',
     fields.shown && fields.label === 'Where it\'s from (optional)' && fields.placeholder === SOURCE && fields.max === 80 && fields.value === '' && fields.box === 'Open it as a type-in (typed in line by line)' && !fields.checked, JSON.stringify(fields));
   const plain = await unpack(await page.inputValue('#shareLink'));
-  check('typeIn: with neither, the long link is the program format\'s version 1, with neither key', plain.version === 1 && !('source' in plain) && !('typeIn' in plain), JSON.stringify(plain));
+  check('typeIn: with neither, the long link holds the program, with no source and not as a type-in', plain.text === TEXT && plain.source === null && plain.typeIn === false, JSON.stringify(plain));
   await page.fill('#programSource', 'Café Computing');
   const bad = await waitFor(page, () => document.getElementById('programSourceWhy').textContent !== '') && await page.evaluate(() => ({ why: document.getElementById('programSourceWhy').textContent,
     shown: document.getElementById('programSourceWhy').checkVisibility(), copy: document.getElementById('btnShareCopy').disabled }));
@@ -26617,15 +26703,15 @@ async function typeInChecks(browser, base, site, check) {
   let v2 = null;
   for (let i = 0; i < 100 && !(v2 && v2.typeIn === true && v2.source === SOURCE); i++) { await page.waitForTimeout(50); v2 = await unpack(await page.inputValue('#shareLink')).catch(() => null); }
   v2 = v2 && await page.evaluate(() => !document.getElementById('btnShareCopy').disabled && document.getElementById('programSourceWhy').textContent === '') ? v2 : null;
-  check('typeIn: fixed, and the switch on: the message goes, Copy is live, the long link is version 2 with the source and typeIn', v2 && v2.version === 2 && v2.source === SOURCE && v2.typeIn === true && v2.text === TEXT, JSON.stringify(v2));
+  check('typeIn: fixed, and the switch on: the message goes, Copy is live, the long link holds the source and the type-in', v2 && v2.source === SOURCE && v2.typeIn === true && v2.text === TEXT, JSON.stringify(v2));
   if (shotDir) await page.screenshot({ path: path.join(shotDir, 'typein-sender.png'), fullPage: true });
   await page.click('#btnShareCopy');
   const made = await waitFor(page, () => !document.getElementById('shortMade').hidden, null, 15000);
   const url = await page.inputValue('#shareShort');
   const m = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(url) || [];
   const sealed = m[1] && env.BUCKET.objects.get(`${m[1]}.bin`);
-  const opened = sealed ? await Emu.decodeProgramLink((await Emu.openMoment(new Uint8Array(sealed.bytes), m[2])).bytes).catch((e) => e) : null;
-  check('typeIn: Copy\'s short link: the sealed object version 1, kind 2 (unchanged), holding the source and the type-in', made && sealed && sealed.bytes[0] === 1 && sealed.bytes[1] === 2
+  const opened = sealed ? await openSealed(Emu, sealed.bytes, m[2]).catch((e) => e) : null;
+  check('typeIn: Copy\'s short link: the sealed object version 2, label 2 (a BASIC program), holding the source and the type-in', made && sealed && sealed.bytes[0] === 2 && sealed.bytes[1] === 2
     && opened && opened.source === SOURCE && opened.typeIn === true && opened.text === TEXT, JSON.stringify(opened));
 
   // ---- the recipient: the stand-in stored for the Dragon 64 ----
@@ -26685,7 +26771,7 @@ async function typeInChecks(browser, base, site, check) {
 
   // a source that looks like markup: its characters, never an element or a script
   const HTML = '<script>window.__ran=1</script><img src=x onerror="window.__ran=2"><b>bold</b>';
-  const z = async (prog) => Buffer.from(await Emu.encodeProgramLink(Object.assign({ machine: 'dragon64', config: {}, text: TEXT }, prog))).toString('base64url');
+  const z = async (prog) => linkZ(Emu, 'program', Object.assign({ machine: 'dragon64', config: {}, text: TEXT }, prog));
   // (a link is opened on a fresh visit: about:blank between, or a hash change alone would not load the page again)
   await p2.goto('about:blank');
   await p2.goto(`${base}#z=${await z({ source: HTML, typeIn: true })}`);
@@ -26705,7 +26791,7 @@ async function typeInChecks(browser, base, site, check) {
     ['a source of markup', TEXT, HTML, `Someone sent you a BASIC program from ${HTML} (3 lines). It's listed below; type RUN to start it.`],
   ]) {
     await p2.goto('about:blank');
-    await p2.goto(`${base}#z=${Buffer.from(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text, source: src })).toString('base64url')}`);
+    await p2.goto(`${base}#z=${await linkZ(Emu, 'program', { machine: 'dragon64', config: {}, text, source: src })}`);
     await linkIn(p2);
     const ok = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000);
     const c = await card(), r2 = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
@@ -26825,8 +26911,8 @@ async function basicShareChecks(browser, base, site, check) {
   check('basicShare: the preview is the first lines LIST shows, in the VDG\'s own font, pixel for pixel', pm.w === 256 && pm.h === 192 && pm.px.length === want.length && pm.px.every((v, i) => v === want[i]), `${pm.w}x${pm.h}`);
   check('basicShare: program mode offers the program\'s ways and not the moment\'s (picture, clip, GIF, snapshot file, the picture switch, the moment\'s forum text)',
     pm.more && pm.moment.length === 0 && pm.copy && !pm.momentForum, JSON.stringify([pm.moment, pm.momentForum]));
-  const longProg = await new Emu.Session({ store: Emu.memoryStore() }).readProgramLink(pm.long.slice(pm.long.indexOf('#'))).catch((e) => e);
-  check('basicShare: the long link carries the program (#z=, byte 0 = 2), for this machine', longProg && longProg.machine === 'dragon64' && longProg.text === LISTED && pm.long.startsWith(base), pm.long.slice(0, 90));
+  const longProg = await readHash(Emu, pm.long.slice(pm.long.indexOf('#'))).catch((e) => e);
+  check('basicShare: the long link carries the program (#z=), for this machine', longProg && longProg.machine === 'dragon64' && longProg.text === LISTED && pm.long.startsWith(base), pm.long.slice(0, 90));
   if (shotDir) await page.screenshot({ path: path.join(shotDir, 'basic-share-program-mode.png'), fullPage: true });
   // Copy: the short link, holding the program's text sealed, and no picture
   await page.click('#btnShareCopy');
@@ -26834,10 +26920,10 @@ async function basicShareChecks(browser, base, site, check) {
   const url = await page.inputValue('#shareShort');
   const m = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(url) || [];
   const sealed = m[1] && env.BUCKET.objects.get(`${m[1]}.bin`);
-  const opened = sealed ? await Emu.decodeProgramLink((await Emu.openMoment(new Uint8Array(sealed.bytes), m[2])).bytes).catch((e) => e) : null;
+  const opened = sealed ? await openSealed(Emu, sealed.bytes, m[2]).catch((e) => e) : null;
   const arrivalHtml = m[1] ? env.BUCKET.text(m[1]) || '' : '';
-  check('basicShare: the program\'s short link: sealed object version 1, kind 2, and the Worker\'s arrival page says "A BASIC program for the Dragon 64", not a moment',
-    !!sealed && sealed.bytes[0] === 1 && sealed.bytes[1] === 2 && arrivalHtml.includes('<meta property="og:title" content="A BASIC program for the Dragon 64, CLOADM">') && !/moment/i.test(arrivalHtml),
+  check('basicShare: the program\'s short link: sealed object version 2, label 2, and the Worker\'s arrival page says "A BASIC program for the Dragon 64", not a moment',
+    !!sealed && sealed.bytes[0] === 2 && sealed.bytes[1] === 2 && arrivalHtml.includes('<meta property="og:title" content="A BASIC program for the Dragon 64, CLOADM">') && !/moment/i.test(arrivalHtml),
     (/<title>([^<]*)<\/title>/.exec(arrivalHtml) || [])[1]);
   check('basicShare: Copy makes the short link and copies it; stored: the program sealed, no preview picture', made && !!m[1] && await clip() === url && opened && opened.text === LISTED
     && opened.machine === 'dragon64' && !env.BUCKET.objects.has(`${m[1]}.png`) && !Buffer.from(sealed.bytes).toString('latin1').includes('SHARED'), url);
@@ -26909,7 +26995,7 @@ async function basicShareChecks(browser, base, site, check) {
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(e.message));
   const MC = '10 REM SHARED\n20 FOR I=1 TO 3:PRINT "Hi";I:NEXT\n30 IF A=1 THEN 20\n40 X=PEEK(1024):GOSUB 60\n50 END\n60 RETURN';
-  const mcLink = `${base}?machine=mc10#z=${Buffer.from(await Emu.encodeProgramLink({ machine: 'mc10', config: {}, text: MC })).toString('base64url')}`;
+  const mcLink = `${base}?machine=mc10#z=${await linkZ(Emu, 'program', { machine: 'mc10', config: {}, text: MC })}`;
   await p2.goto(mcLink);
   await linkIn(p2);
   const need = await waitFor(p2, () => !document.getElementById('arrival').hidden) && await p2.evaluate(() => ({ text: document.getElementById('arrivalText').textContent,
@@ -26930,7 +27016,7 @@ async function basicShareChecks(browser, base, site, check) {
   // it on the screen (the arrival before this one could not show that: the page's start focuses the screen anyway)
   await p2.evaluate(async (z) => {
     document.getElementById('btnShare').focus();
-    const prog = await window.emu.session.readProgramLink(`#z=${z}`);
+    const prog = (await window.emu.session.readLink(`#z=${z}`)).value;
     window.emu.arrival.openProgram(prog, { kind: 'long' });
   }, mcLink.split('#z=')[1]);
   await p2.waitForTimeout(1000);
@@ -27102,8 +27188,8 @@ async function postcardChecks(browser, base, site, check) {
     JSON.stringify(Object.assign({}, pm, { px: undefined, long: undefined })));
   check('postcard: the moment\'s other ways give way (clip, GIF, snapshot file, the picture switch, its forum text, the ROM line)', pm.hidden.length === 0, pm.hidden.join());
   check('postcard: the preview is the postcard replayed from its link (computed again here), pixel for pixel', pm.w === want.length / pm.h && pm.px.length === want.length && pm.px.every((v, i) => v === want[i]), `${pm.w}x${pm.h}`);
-  const longPc = await new Emu.Session({ welcomeMenu: false }).postcards.read(pm.long.slice(pm.long.indexOf('#'))).catch((e) => e);
-  check('postcard: the long link carries the two lines (#z=, byte 0 = 3), for the Dragon 64', longPc && longPc.machine === 'dragon64' && JSON.stringify(longPc.lines) === JSON.stringify(LINES), pm.long.slice(0, 90));
+  const longPc = await readHash(Emu, pm.long.slice(pm.long.indexOf('#'))).catch((e) => e);
+  check('postcard: the long link carries the two lines (#z=), for the Dragon 64', longPc && longPc.machine === 'dragon64' && JSON.stringify(longPc.lines) === JSON.stringify(LINES), pm.long.slice(0, 90));
   if (shotDir) await page.screenshot({ path: path.join(shotDir, 'postcard-share.png'), fullPage: true });
   // Save picture: liza-postcard.png, the postcard replayed on a link card (js/video/card.js)
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnShareShot')]);
@@ -27117,16 +27203,16 @@ async function postcardChecks(browser, base, site, check) {
     dl.suggestedFilename() === 'liza-postcard.png' && png.width === 1200 && png.height === 630
       && png.width === wantPng.width && png.height === wantPng.height && JSON.stringify(png.rgb) === JSON.stringify(wantPng.rgb),
     `${dl.suggestedFilename()} ${png.width}x${png.height} / ${wantPng.width}x${wantPng.height}`);
-  // Copy postcard link: the short link, sealed kind 3, through the Worker
+  // Copy postcard link: the short link, sealed with label 3, through the Worker
   await page.click('#btnShareCopy');
   const made = await waitFor(page, () => !document.getElementById('shortMade').hidden, null, 15000);
   const url = await page.inputValue('#shareShort');
   const m = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(url) || [];
   const sealed = m[1] && env.BUCKET.objects.get(`${m[1]}.bin`);
-  const opened = sealed ? await Emu.decodePostcardLink((await Emu.openMoment(new Uint8Array(sealed.bytes), m[2])).bytes).catch((e) => e) : null;
+  const opened = sealed ? await openSealed(Emu, sealed.bytes, m[2]).catch((e) => e) : null;
   const html = m[1] ? env.BUCKET.text(m[1]) || '' : '';
-  check('postcard: Copy makes the short link and copies it: sealed (version 1, kind 3), the two lines, no picture; the arrival page says "A postcard from LIZA on a Dragon 64"',
-    made && await page.evaluate(() => navigator.clipboard.readText()) === url && !!sealed && sealed.bytes[0] === 1 && sealed.bytes[1] === 3 && opened && JSON.stringify(opened.lines) === JSON.stringify(LINES)
+  check('postcard: Copy makes the short link and copies it: sealed (version 2, label 3), the two lines, no picture; the arrival page says "A postcard from LIZA on a Dragon 64"',
+    made && await page.evaluate(() => navigator.clipboard.readText()) === url && !!sealed && sealed.bytes[0] === 2 && sealed.bytes[1] === 3 && opened && JSON.stringify(opened.lines) === JSON.stringify(LINES)
     && !env.BUCKET.objects.has(`${m[1]}.png`) && html.includes('<meta property="og:title" content="A postcard from LIZA on a Dragon 64, CLOADM">'), url);
   check('postcard: ... and the button says "Copy postcard link" again after', await page.textContent('#btnShareCopy') === 'Copy postcard link');
   await page.click('#btnPostcardMode');
@@ -27194,10 +27280,12 @@ async function postcardChecks(browser, base, site, check) {
   await p2.keyboard.type('hello');
   check('postcard: their first key goes to LIZA and the card goes', await waitFor(p2, () => document.getElementById('arrival').hidden && window.emu.session.screenText().join('').includes('> HELLO'), null, 5000));
   // refused: a newer postcard format, and a machine CLOADM lacks
-  const z = (v) => `#z=${Buffer.concat([Buffer.from([3]), require('zlib').deflateRawSync(Buffer.from(JSON.stringify(v)))]).toString('base64url')}`;
+  // (the postcard's own header, as the page writes it, with one thing changed: no maker writes either)
+  const pcHeader = (h) => Object.assign({ v: 1, machine: 'dragon64', config: {}, firmware: 'builtin', open: Emu.startOpening({ program: 'liza', type: { lines: ['HI'], into: 'liza' } }), blobs: [] }, h);
+  const z = (h) => `#z=${rawLinkZ(Emu, pcHeader(h))}`;
   // (a different address each time: a change of the fragment alone does not load the page again)
-  for (const [what, v, re, at] of [['a newer postcard format', { format: 'cloadm-liza', version: 2, machine: 'dragon64', lines: ['HI'] }, /made by a newer CLOADM/, 'coco'],
-    ['a machine CLOADM lacks', { format: 'cloadm-liza', version: 1, machine: 'zx81', lines: ['HI'] }, /machine this CLOADM doesn't have/, 'dragon32']]) {
+  for (const [what, v, re, at] of [['a newer header (v 2)', { v: 2 }, /made by a newer CLOADM/, 'coco'],
+    ['a machine CLOADM lacks (a damaged link)', { machine: 'zx81' }, /This link is damaged/, 'dragon32']]) {
     await p2.goto(`${base}?machine=${at}${z(v)}`);
     await linkIn(p2);
     const said = await waitFor(p2, (r) => new RegExp(r).test(document.getElementById('toast').textContent), re.source, 10000);
@@ -27239,15 +27327,15 @@ async function switchLosesChecks(browser, base, site, check) {
   const target = 'CoCo 1/2';   // the profile's own name, which is what the question's #switchName carries (js/ui/machine-panel.js shows to.name; a moment's snapshotSwitch appends the RAM, which is a different path)
   const z = (bytes) => `#z=${Buffer.from(bytes).toString('base64url')}`;
   const links = {
-    program: z(await Emu.encodeProgramLink({ machine: 'coco', config: {}, text: '10 PRINT "LINK"\n20 END' })),
-    postcard: z(await Emu.encodePostcardLink({ machine: 'coco', lines: ['HELLO FROM THE POSTCARD'] })),
+    program: `#z=${await linkZ(Emu, 'program', { machine: 'coco', config: {}, text: '10 PRINT "LINK"\n20 END' })}`,
+    postcard: `#z=${await linkZ(Emu, 'postcard', { machine: 'coco', lines: ['HELLO FROM THE POSTCARD'] })}`,
   };
   // a source that really builds, on the CoCo: sourceCrc is what the link carries, and Run only builds (and starts) a
   // source that builds to it (js/source-share.js build). A source that does NOT build gets no link at all, and the
   // source case then FAILS rather than silently skipping (the check counts every kind the links were built for).
   const SRC = ' ORG $3000\n LDX #$0400\nLOOP BRA LOOP\n';
   const res = Emu.assemble(SRC, '6809');
-  if (res.ok) { links.source = z(await Emu.encodeSourceLink({ machine: 'coco', config: {}, name: 'SWITCH.ASM', source: SRC, crc: Emu.sourceCrc(res.segments, res.exec) })); }
+  if (res.ok) { links.source = `#z=${await linkZ(Emu, 'source', { machine: 'coco', config: {}, firmware: 'builtin', name: 'SWITCH.ASM', source: SRC, crc: Emu.sourceCrc(res.segments, res.exec) })}`; }
   check('switchLoses: the fixture source assembles on the 6809, so there is a source link to open', res.ok, JSON.stringify(res.errors || res.ok));
   // a fresh profile each case: nothing stored, and the switch question counted every time it shows (it may show and go
   // before a check could look)
@@ -27275,19 +27363,15 @@ async function switchLosesChecks(browser, base, site, check) {
   // same opener, so what is under test is the gate and only the timing (after the person's key) differs from case 1
   const handIn = (p, kind, hash) => p.evaluate(async (h) => {
     const a = window.emu.arrival;
-    if (h.kind === 'program') a.openProgram(await window.emu.session.readProgramLink(h.hash), { kind: 'long' });
-    else if (h.kind === 'postcard') await a.openPostcard(await window.emu.session.postcards.read(h.hash), { kind: 'long' });
-    else await a.openSource(await window.emu.session.sources.read(h.hash), { kind: 'long' });
+    const { value } = await window.emu.session.readLink(h.hash);
+    if (h.kind === 'program') a.openProgram(value, { kind: 'long' });
+    else if (h.kind === 'postcard') await a.openPostcard(value, { kind: 'long' });
+    else await a.openSource(value, { kind: 'long' });
   }, { kind, hash });
-  // the link taken in by its own reader, as the page does at startup (js/ui/main.js: takeProgramLink, takePostcardLink,
-  // takeSourceLink), which is what strips the fragment and keeps it for Cancel. (handIn calls the opener alone, for the
-  // cases about the gate; this is the way in.)
-  const take = (p, kind, hash) => p.evaluate(async (h) => {
-    const a = window.emu.arrival;
-    if (h.kind === 'program') return a.takeProgramLink(h.hash);
-    if (h.kind === 'postcard') return a.takePostcardLink(h.hash);
-    return a.takeSourceLink(h.hash);
-  }, { kind, hash });
+  // the link taken in by the page's one reader, as the page does at startup (js/ui/main.js: arrival.takeLink), which is
+  // what strips the fragment and keeps it for Cancel. (handIn calls the opener alone, for the cases about the gate;
+  // this is the way in.)
+  const take = (p, kind, hash) => p.evaluate(async (h) => window.emu.arrival.takeLink(h.hash), { kind, hash });
   // a visitor on a bare page whose welcoming menu has taken one key, on a machine that is already on screen
   const visitorTyped = async (p) => {
     await waitFor(p, () => window.emu.session.welcomeOnScreen, null, 60000);
@@ -27640,8 +27724,8 @@ async function sourceShareChecks(browser, base, site, check) {
     JSON.stringify(Object.assign({}, sm, { px: undefined, long: undefined })));
   check('sourceShare: not run: the picture is its first lines in the machine\'s font, pixel for pixel', sm.w === 256 && sm.h === 192 && sm.px.every((v, i) => v === want[i]), `${sm.w}x${sm.h}`);
   check('sourceShare: the moment\'s other ways give way', sm.hidden.length === 0, sm.hidden.join());
-  const longCard = await new Emu.Session({ welcomeMenu: false }).sources.read(sm.long.slice(sm.long.indexOf('#'))).catch((e) => e);
-  check('sourceShare: the long link holds the source (#z=, byte 0 = 4)', longCard && longCard.source === FILL && longCard.name === 'fill.asm', sm.long.slice(0, 80));
+  const longCard = await readHash(Emu, sm.long.slice(sm.long.indexOf('#'))).catch((e) => e);
+  check('sourceShare: the long link holds the source (#z=)', longCard && longCard.source === FILL && longCard.name === 'fill.asm', sm.long.slice(0, 80));
   if (shotDir) await page.screenshot({ path: path.join(shotDir, 'source-share.png'), fullPage: true });
   await page.click('#btnShareCopy');
   const made = await waitFor(page, () => !document.getElementById('shortMade').hidden, null, 15000);
@@ -27649,8 +27733,8 @@ async function sourceShareChecks(browser, base, site, check) {
   const m = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(url) || [];
   const sealed = m[1] && env.BUCKET.objects.get(`${m[1]}.bin`);
   const html = m[1] ? env.BUCKET.text(m[1]) || '' : '';
-  check('sourceShare: Copy makes the short link: sealed (version 1, kind 4), no picture; the arrival page says "A program and its source for the Dragon 64"',
-    made && !!sealed && sealed.bytes[0] === 1 && sealed.bytes[1] === 4 && !env.BUCKET.objects.has(`${m[1]}.png`) && html.includes('A program and its source for the Dragon 64, CLOADM'), url);
+  check('sourceShare: Copy makes the short link: sealed (version 2, label 4), no picture; the arrival page says "A program and its source for the Dragon 64"',
+    made && !!sealed && sealed.bytes[0] === 2 && sealed.bytes[1] === 4 && !env.BUCKET.objects.has(`${m[1]}.png`) && html.includes('A program and its source for the Dragon 64, CLOADM'), url);
   // run, then Share…: its picture is its screen now
   await page.click('#shareBack'); await page.waitForSelector('#share', { state: 'hidden' });
   await page.evaluate(() => document.getElementById('navDebugger').click());
@@ -27688,17 +27772,17 @@ async function sourceShareChecks(browser, base, site, check) {
     && document.getElementById('arrival').hidden, null, 10000));
   // a tampered link (the crc changed): never run
   const tampered = Object.assign({}, longCard, { crc: (longCard.crc ^ 1) >>> 0 });
-  await p2.goto(`${base}?machine=coco3#z=${Buffer.from(await Emu.encodeSourceLink(tampered)).toString('base64url')}`);
+  await p2.goto(`${base}?machine=coco3#z=${await linkZ(Emu, 'source', tampered)}`);
   await linkIn(p2);
   const bad = await waitFor(p2, () => !document.getElementById('arrival').hidden, null, 15000) && await p2.evaluate(() => ({ text: document.getElementById('arrivalText').textContent,
     buttons: ['btnSourceRun', 'btnSourceShow'].filter((id) => document.getElementById(id).checkVisibility()), source: document.getElementById('asmSource').value.length }));
   check('sourceShare: a tampered link: "This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.", Show source alone',
     bad && bad.text === 'This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.' && bad.buttons.join() === 'btnSourceShow' && bad.source === FILL.length && !await screenA(p2), JSON.stringify(bad));
-  // a newer source format: refused, said
-  const z = `#z=${Buffer.concat([Buffer.from([4]), require('zlib').deflateRawSync(Buffer.from(JSON.stringify({ format: 'cloadm-asm', version: 2, machine: 'dragon64', config: {}, name: 'a.asm', source: 'X', crc: 1 })))]).toString('base64url')}`;
+  // a newer header (v 2): refused, said
+  const z = `#z=${rawLinkZ(Emu, { v: 2, machine: 'dragon64', config: {}, firmware: 'builtin', open: Emu.startOpening({ files: [{ name: 'a.asm', type: 'asm', data: { $b: 0 }, put: 'assembler' }], build: { crc: 1 } }), blobs: [1] }, Buffer.from('X'))}`;
   await p2.goto(`${base}?machine=dragon32${z}`);
   await linkIn(p2);
-  check('sourceShare: a newer source format: refused, "made by a newer CLOADM"', await waitFor(p2, () => /made by a newer CLOADM/.test(document.getElementById('toast').textContent), null, 10000));
+  check('sourceShare: a newer header: refused, "made by a newer CLOADM"', await waitFor(p2, () => /made by a newer CLOADM/.test(document.getElementById('toast').textContent), null, 10000));
   // the source's Share screen with the person's ROMs stored (stand-ins built from this project's own programs, as the
   // shortLink group's are, never real ROMs) and the browser offline: the source holds no code of the ROMs, so the
   // moment's short-link note (shortRomNote: what whoever opens it needs) is not said, and the reason for the long link
@@ -28726,10 +28810,10 @@ async function fileLinkChecks(browser, base, check) {
   const n = (/long link \((\d+) characters\)/.exec(s1.note || '') || [])[1];
   check(`${L}: the note says it is a long link of the copied link's length, uploading nothing`,
     s1.note === `The file goes inside the link. Nothing is uploaded: this is a long link (${link.length} characters), and that's the only kind for files.` && Number(n) === link.length, `${s1.note} / ${link.length}`);
-  check(`${L}: the link is this page's address with #z= whose byte 0 is 5`, link.startsWith(base) && /#z=/.test(link) && Buffer.from(link.split('#z=')[1], 'base64url')[0] === 5, link.slice(0, 80));
+  check(`${L}: the link is this page's address with #z= whose byte 0 is 6`, link.startsWith(base) && /#z=/.test(link) && Buffer.from(link.split('#z=')[1], 'base64url')[0] === 6, link.slice(0, 80));
   check(`${L}: the whole flow (Share, the sheet, Copy) made no network request`, net.length === 0, net.join(' '));
   await sp.unroute('**/*');
-  check(`${L}: the link says it starts (byte 0 = 5, autorun true)`, await (async () => { const c = await Emu.decodeFileLink(Buffer.from(link.split('#z=')[1], 'base64url')); return c.autorun === true && c.basic === 'builtin'; })());
+  check(`${L}: the link says it starts (the built-in firmware, a program file that starts)`, await (async () => { const c = await readHash(Emu, `#z=${link.split('#z=')[1]}`); return c.autorun === true && c.basic === 'builtin'; })());
   await sp.click('#btnFileShareDone');
   check(`${L}: Done closes the sheet`, await waitFor(sp, () => !document.getElementById('fileShare').open && document.getElementById('fileShare').hidden));
 
@@ -28767,7 +28851,7 @@ async function fileLinkChecks(browser, base, check) {
   // the tape's program writes "ST" at $4000 (tools/browser-check.js tapeChecks' start code)
   const startCode = [0x1A, 0x50, 0x86, 0xF8, 0xB7, 0xFF, 0x22, 0xB7, 0xFF, 0xC0, 0xB7, 0xFF, 0xC3, 0xB7, 0xFF, 0xC5, 0xCC, 0x53, 0x54, 0xFD, 0x40, 0x00, 0x20, 0xFE];
   const plain = Emu.buildCas([{ name: 'PLAIN', type: 'binary', load: 0x0E00, exec: 0x0E00, data: Uint8Array.from(startCode) }], { family: 'coco' });
-  const msLink = `${base}?machine=coco#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'coco', config: {}, basic: 'microsoft', name: 'PLAIN.CAS', type: 'cas', autorun: false, bytes: plain })).toString('base64url')}`;
+  const msLink = `${base}?machine=coco#z=${await linkZ(Emu, 'file', { machine: 'coco', config: {}, basic: 'microsoft', name: 'PLAIN.CAS', type: 'cas', autorun: false, bytes: plain })}`;
   const mctx = await browser.newContext(opts);
   const mp = await newPage(mctx);
   await mp.goto(msLink);
@@ -28806,7 +28890,7 @@ async function fileLinkChecks(browser, base, check) {
   {
     const FILLBIN = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
     const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: FILLBIN }]), 40, 1);
-    const diskLink = `${base}?machine=dragon64#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    const diskLink = `${base}?machine=dragon64#z=${await linkZ(Emu, 'file', { machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })}`;
     const dctx = await browser.newContext(opts);
     const dp = await newPage(dctx);
     await dp.goto(diskLink);
@@ -28869,7 +28953,7 @@ async function fileLinkChecks(browser, base, check) {
   {
     const FILLBIN = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
     const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: FILLBIN }]), 40, 1);
-    const diskLink = `${base}?machine=dragon64#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    const diskLink = `${base}?machine=dragon64#z=${await linkZ(Emu, 'file', { machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })}`;
     const rctx = await browser.newContext(opts);
     const rp = await newPage(rctx);
     await rp.goto(diskLink);
@@ -28921,7 +29005,7 @@ async function fileLinkChecks(browser, base, check) {
     const diskOf = async (name) => {
       const bin = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
       const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: bin }]), 40, 1);
-      return `#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name, type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+      return `#z=${await linkZ(Emu, 'file', { machine: 'dragon64', config: {}, basic: 'microsoft', name, type: 'vdk', autorun: false, bytes: vdk })}`;
     };
     const hashA = await diskOf('fill.vdk'), hashB = await diskOf('other.vdk');
     // in the page: the (stand-in) BASIC ROMs added, which opens the waiting link A again; then `during` runs at the
@@ -28948,7 +29032,7 @@ async function fileLinkChecks(browser, base, check) {
           // link B opens while A's reopen is importing (B's switch to a fresh machine ends A's open: it settles first,
           // its import waiting for nothing more); then the DragonDOS ROM is added at B's own mount, after A has
           // settled and while B is still opening, so it is B's, and B's card must come out of it
-          window.emu.arrival.openFile(await shares.read(hashB), { kind: 'long' });
+          window.emu.arrival.openFile((await s.readLink(hashB)).value, { kind: 'long' });
           if (opens.length !== 2) return { opens: opens.map((o) => o.name), why: 'link B did not open at once' };
           const settledA = await bounded(opens[0].p.then(() => 'ok', (e) => `error ${e && e.message}`));
           if (settledA === PENDING) return { pending: true };

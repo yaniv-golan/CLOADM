@@ -13,7 +13,7 @@ const { detectSetup, systemRomCrcs, SETUP_LEVELS } = require('../js/media/setup-
 const { buildCas } = require('../js/media/cassette.js');
 const { parseProgram, buildProgram } = require('../js/media/basic.js');
 const { writeDragonDos, writeDecb } = require('../js/media/formats.js');
-const { dragonDosDisk, rsDosDisk, toVdk, toJvc } = require('../js/media/dos.js');
+const { dragonDosDisk, rsDosDisk, toVdk, toJvc, dragonBootable } = require('../js/media/dos.js');
 const { checkLinkStep, builtinRunStart } = require('../js/media/link.js');
 const { crc32 } = require('../js/util.js');
 
@@ -335,10 +335,13 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   const bm = run('DragonDOS, MENU then BOOT', [casFile('r.vdk', ddDisk([ddBas('MENU'), ddBin('BOOT')]))]);
   is('DragonDOS, MENU then BOOT', bm, 'steps', ['LOAD"BOOT.BIN"', 'EXEC'], 'likely');
   // the near misses BOOT refuses with ?BT ERROR are not boot disks: the disk's program is started instead
-  for (const [what, sig] of [['os', [0x6F, 0x73]], ['XOS', [0x58, 0x4F, 0x53]], ['OX', [0x4F, 0x58]], ['XY', [0x58, 0x59]]]) {
+  for (const [what, sig] of [['os', [0x6F, 0x73]], ['SO', [0x53, 0x4F]], ['Os', [0x4F, 0x73]], ['XOS', [0x58, 0x4F, 0x53]], ['OX', [0x4F, 0x58]], ['XY', [0x58, 0x59]]]) {
     const r = run(`DragonDOS "${what}" at track 0 sector 3`, [casFile('nb.vdk', bootDisk(sig))]);
     is(`DragonDOS "${what}" at track 0 sector 3`, r, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'sure');
+    check(`DragonDOS "${what}": dragonBootable agrees`, dragonBootable(bootDisk(sig), 'nb.vdk') === false);
   }
+  // the boot rule is dos.js dragonBootable's, the one home of it: detection says BOOT exactly when it does
+  check('DragonDOS "OS": dragonBootable agrees', dragonBootable(bootDisk([0x4F, 0x53], []), 'boot.vdk') === true);
 }
 {
   // names a link can't type (a space, lower case, * or "): never thrown; the next program that can be typed, else DIR

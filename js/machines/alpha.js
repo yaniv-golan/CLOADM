@@ -10,7 +10,7 @@
  *     the WD2797's DRQ; IRQA/IRQB to FIRQ; CA2 gates the disk NMI.
  *   - an AY-3-8912 at 1 MHz (js/chips/ay8910.js): three channels mixed into the speaker as MAME mixes them
  *     against the DAC (MAME_UNIT below); its port A is the disk latch (js/machines/fdc.js AlphaFdc).
- *   - a WD2797 at 1 MHz with four 3.5" drives, registers reversed at $FF2C-$FF2F (data, sector, track,
+ *   - a WD2797 at 1 MHz with two 3.5" drives (0 and 1, as MAME fits them; fdc.js `fitted: 2`), registers reversed at $FF2C-$FF2F (data, sector, track,
  *     status/command); INTRQ raises NMI when PIA2 CA2 is high (or an input, pulled up) as INTRQ rises, and
  *     drops it when INTRQ falls (fdc_intrq_w); NMI merges with the cartridge's.
  *   - a modem at $FF28-$FF2B: reads $FF, writes ignored (MAME emulates nothing more).
@@ -20,6 +20,7 @@ import { SamMachine } from './sam.js';
 import { MC6821 } from '../chips/mc6821.js';
 import { AY8910 } from '../chips/ay8910.js';
 import { AlphaFdc } from './fdc.js';
+import { state } from '../util.js';
 
 const AY_HZ = 1000000 / 8;       // the AY's stream: clock / 8
 // MAME's mix: each AY channel at 0.75; the 6-bit DAC (binary weighted, gain 2, range -1..1: code 63 swings
@@ -179,8 +180,10 @@ class AlphaMachine extends SamMachine {
     super.loadState(s);
     if (!s.alpha) throw new Error('snapshot: missing "alpha"');
     const a = s.alpha;
-    this.romBank = a.romBank; this.pia2.loadState(a.pia2); this.pia2Ca2 = a.pia2Ca2; this.pia2InB = a.pia2InB;
-    this.ay.loadState(a.ay); this.aySamples = a.aySamples; this.ayLevel = a.ayLevel; this.dacLevel = a.dacLevel;
+    state.load(this, a, ['romBank', 'pia2Ca2', 'pia2InB', 'aySamples', 'ayLevel', 'dacLevel']);
+    state.int(this.romBank, 'alpha.romBank', 0, 1);
+    this.pia2.loadState(a.pia2);
+    this.ay.loadState(a.ay);
     this.fdc.loadState(a.fdc);
   }
 }

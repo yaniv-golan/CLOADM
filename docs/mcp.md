@@ -345,8 +345,8 @@ are open at once.
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
 | `set_display` | which of the Dragon 64 Plus's screens is shown (`main` or `plus`) | allowed |
 | `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0) or a bundled program (`welcome`, `liza`, `demo`, or the games `2048` and `minesweeper`). A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
-| `insert_tape`, `insert_disk` | a tape in the deck (with no BASIC running its message says there is no CLOAD or CLOADM to type), a disk in a drive (without your disk ROM, on the disk controller alone: programs that read the disk directly can use it, DIR and the other disk commands cannot) | |
-| `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. `save_snapshot` writes only names ending `.cloadm-state`, replaces an existing file only if it is a snapshot, and never writes the server's config file | |
+| `insert_tape`, `insert_disk` | a tape in the deck (with no BASIC running its message says there is no CLOAD or CLOADM to type), a disk in a drive (without your disk ROM, on the disk controller alone: programs that read the disk directly can use it, DIR and the other disk commands cannot). The first `insert_disk` plugs in the disk controller, which restarts the machine on the next frame: run one frame (`run_frames`) after `insert_disk` before you start a program, or the restart ends it | |
+| `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. Both take only names ending `.cloadm` (the page's snapshot files; another name is `bad-argument`), `save_snapshot` replaces an existing file only if it is a snapshot, and never writes the server's config file | |
 | `add_roms` | store your own ROMs from the media root, an https URL or an upload (`source` `media`, `url` or `data`), with the checks in [Adding your ROMs](#adding-your-roms); only with a source you gave the agent | |
 | `remove_roms` | forget stored ROMs by name, or all of them | |
 
@@ -489,7 +489,12 @@ the server's identity in its `_meta`, `tools/list` carries `ttlMs` and `cacheSco
 only protocol messages; the server's start-up line goes to stderr; it exits when its input closes. Each message is
 one line of at most 8 MB (room for an `add_roms` upload) (a longer line is refused with `-32600` and not read); a JSON-RPC batch (an array of
 messages) is refused with `-32600` too, as no revision it speaks has batches. A cancellation also reaches a call still
-waiting behind another: it is then never run, and never answered.
+waiting behind another: it is then never run, and never answered. An id belongs to one request until it is answered:
+a `tools/call` under an id that is still queued or running is refused at once with `-32600`, so a cancellation never
+reaches the wrong call. The error answers the second request (it carries the same id); the first goes on and is
+answered as usual. A `tools/call` sent as a notification (no id) is not run, as nothing could answer it; the
+server says so on stderr. A request whose handling fails inside the server (a bug) is answered with `-32603` and
+the server goes on with the next message.
 
 On stdio the server serves no MCP Apps view (`ui://`); the [side panel](#claude-on-the-web-side-panel) is where the
 same tools run in one.
@@ -606,7 +611,9 @@ Errors the panel adds to the [ones above](#results-and-errors):
 first.") is a small view whose emulator code comes from cloadm.dev (`_meta.ui.csp` declares `https://cloadm.dev` and
 nothing else, and the site sends `Access-Control-Allow-Origin: *`). **Open CLOADM (offline copy)**
 (`open_emulator_inline`, "Only if Open CLOADM showed a blank or blocked panel: opens a larger copy that doesn't need to
-reach cloadm.dev.") carries all of the emulator's code, about 1 MiB, and loads nothing from anywhere.
+reach cloadm.dev.") carries all of the emulator's code, about 1.3 MB, and loads nothing from anywhere. It is held to
+at most 1,523,312 bytes (`tests/connector.test.js`), the largest inline view claude.ai's web client was seen to accept
+(a test connector, 2026-11-29); the desktop and iOS clients were not tested with a view that large.
 
 The small view watches its own load. It counts as blocked when the host's `ui/initialize` answer has
 `hostCapabilities.sandbox.csp` without cloadm.dev in its `resourceDomains` (written with or without the scheme or a
@@ -646,7 +653,11 @@ The same tools for any program: one JSON object per line on stdin, one reply per
 
 A reply is `{ "id", "ok": true, "result" }` or `{ "id", "ok": false, "error": { code, remedy, detail } }`; a
 screenshot's PNG comes as base64 in `result.png`. `{ "cancel": id }` stops a request that is running or still queued
-(it then replies with `cancelled`).
+(it then replies with `cancelled`). A request whose id is still queued or running is refused with `bad-argument`
+(requests without an id are not: they cannot be cancelled apart); the refusal answers that second request, and the
+first goes on. A file a tool writes (`save_snapshot`) is written whole or not at all: a new file that replaces the old
+one once it is complete. A file that is there keeps its permission bits, and one the server may not write is refused
+(`cannot-write`); another hard link to the old file keeps the old contents.
 
 ---
 
