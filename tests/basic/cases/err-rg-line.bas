@@ -1,0 +1,7 @@
+# bb-only: Enter a subroutine by GOTO, then RETURN with no GOSUB.
+# [UM 59–62, 144]
+100 GOTO 370
+370 RETURN
+380 PRINT "FELL THROUGH"
+RUN
+PRINT "READY"
