@@ -89,7 +89,7 @@ export const LINK_FILE_NAME_MAX = 64;
 export const LINK_FILE_TYPES = Object.freeze(['cas', 'bin', 'vdk', 'dsk', 'ccc', 'rom', 'bas', 'asm']);
 export const LINK_PUT_FOR = Object.freeze({ cas: 'deck', bin: 'memory', vdk: 'drive', dsk: 'drive', ccc: 'cart', rom: 'cart', bas: 'program', asm: 'assembler' });
 // the largest file of each type: a disk is at most 80 tracks, two sides (737,280 bytes) and its image's header
-export const LINK_FILE_MAX = Object.freeze({ cas: 1024 * 1024, bin: 0x20000, vdk: 737280 + 256, dsk: 737280 + 256, ccc: 0x20000, rom: 0x20000, bas: LINK_LISTING_MAX, asm: LINK_SOURCE_MAX });
+export const LINK_TYPE_MAX = Object.freeze({ cas: 1024 * 1024, bin: 0x20000, vdk: 737280 + 256, dsk: 737280 + 256, ccc: 0x20000, rom: 0x20000, bas: LINK_LISTING_MAX, asm: LINK_SOURCE_MAX });
 export const LINK_DOSES = Object.freeze({ dragondos: 'dragon', deltados: 'dragon', rsdos: 'coco' });
 export const LINK_CART_BOARDS = Object.freeze(['auto', 'pak', 'banked', 'gmc', 'orch90']);
 export const LINK_START_PROGRAMS = Object.freeze(['liza']);
@@ -273,7 +273,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 // a file's bytes, where they are there to check (decoding, and encoding: both pass ctx.bytes)
 function checkFileBytes(f, b) {
   if (!b.length) bad(`${f.name} is empty`);
-  if (b.length > LINK_FILE_MAX[f.type]) bad(`${f.name} is larger than a ${f.type} file can be`);
+  if (b.length > LINK_TYPE_MAX[f.type]) bad(`${f.name} is larger than a ${f.type} file can be`);
   if (f.type === 'bas') {
     const t = new TextDecoder('latin1').decode(b);
     if (/[^\x20-\x7E\n]/.test(t) || !t.split('\n').every(isListingLine)) bad(`${f.name} is not a BASIC listing (numbered lines of printable ASCII)`);
