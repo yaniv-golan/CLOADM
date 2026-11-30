@@ -100,7 +100,7 @@ const TRACE_RING_LIMIT = Emu.DEBUG_LIMITS.trace; // most instructions trace-ring
 // --wav: 16-bit mono PCM at WAV_RATE. A sample is the machine's sound level averaged over the sample's time window
 // (the page's own output stage, js/host/audio.js AudioOutput, without its DC-blocking filter), times WAV_SCALE: the
 // 6-bit DAC's step is 320 (DAC value d is 320 x d, at most 20160) and the single-bit output adds 10240 (32 DAC steps).
-const WAV_RATE = Emu.RECORD_RATE;
+const WAV_RATE = Emu.WAV_RATE;
 const SERIAL_TRACE_LIMIT = 65536;   // --serial-trace: the events kept (the newest)
 const DISK_TRACE_LIMIT = 65536;     // --disk-trace: the events kept (the newest)
 const WAV_SCALE = Emu.RECORD_SCALE;
@@ -432,7 +432,7 @@ const STEPS = {
   },
   'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too): FILE ends .cloadm, and a file already there is replaced only if it is a snapshot', example: '--save-snapshot mid.cloadm',
     // the name refused when the arguments are read, so nothing runs first (Session.checkSnapshotSave's rule)
-    parse: (t) => { if (!t.endsWith(Emu.SNAPSHOT_EXT)) throw usage(Emu.snapshotNameError(t).replace(/^path: /, ''), 'bad-argument'); return t; } },
+    parse: (t) => { const bad = Emu.snapshotNameError(t); if (bad) throw usage(bad.replace(/^path: /, ''), 'bad-argument'); return t; } },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
 // --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
@@ -546,8 +546,8 @@ const SCRIPT_EXT = '.cloadmscript';
 function readScript(file) {
   let bytes;
   try { bytes = fs.readFileSync(file); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
-  const snapshot = file.toLowerCase().endsWith(Emu.SNAPSHOT_EXT) || Emu.snapshotContent(new Uint8Array(bytes)) !== null;
-  if (snapshot) throw media(`${file} is a CLOADM snapshot, not a script: open it with --load-snapshot ${file}. A script of steps is a ${SCRIPT_EXT} file.`, 'bad-media');
+  // (the page's own sieve, looksLikeSnapshot: a snapshot's name, in any letter case, or a snapshot's first bytes)
+  if (Emu.looksLikeSnapshot(file, new Uint8Array(bytes))) throw media(`${file} is a CLOADM snapshot, not a script: open it with --load-snapshot ${file}. A script of steps is a ${SCRIPT_EXT} file.`, 'bad-media');
   const text = bytes.toString('utf8');
   const out = [];
   text.split(/\r?\n/).forEach((line, i) => {

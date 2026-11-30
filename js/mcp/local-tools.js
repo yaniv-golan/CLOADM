@@ -9,7 +9,7 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX } from './tools.js';
-import { MemoryCopyError, RECORD_RATE, RecordingError, RomFilesError, SNAPSHOT_EXT, SnapshotSaveError, SymbolMapError, assembledSummary, romFilesFrom, romFilesToAdd, romOwners, snapshotNameError } from '../session.js';
+import { MemoryCopyError, RECORD_RATE, RecordingError, RomFilesError, SnapshotSaveError, SymbolMapError, assembledSummary, romFilesFrom, romFilesToAdd, romOwners, snapshotNameError } from '../session.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
@@ -277,7 +277,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   add('save_snapshot', {
     title: 'Save a snapshot',
     description: 'Save the whole machine as a snapshot file under the media root (the page opens it too): restore_snapshot later continues exactly from here. The name must end .cloadm (as the page saves them); an existing file of that name is replaced only if it is a snapshot.',
-    inputSchema: withMachine(objectSchema({ path: { type: 'string', minLength: 1, pattern: '\\.cloadm$', description: 'path of the snapshot file to write, relative to the server\'s media root, ending .cloadm (e.g. "before.cloadm")' } }, ['path'])),
+    inputSchema: withMachine(objectSchema({ path: { type: 'string', minLength: 1, pattern: '\\.[cC][lL][oO][aA][dD][mM]$', description: 'path of the snapshot file to write, relative to the server\'s media root, ending .cloadm (e.g. "before.cloadm")' } }, ['path'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
       const m = get(args), path = str(args.path, 'path');
@@ -297,11 +297,12 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   add('restore_snapshot', {
     title: 'Restore a snapshot',
     description: 'Restore a snapshot file (its name ends .cloadm) from the media root into this machine_id (switching model if it was taken on another): it continues exactly as the saved machine would have.',
-    inputSchema: withMachine(objectSchema({ path: Object.assign(PATH('snapshot file, ending .cloadm'), { pattern: '\\.cloadm$' }) }, ['path'])),
+    inputSchema: withMachine(objectSchema({ path: Object.assign(PATH('snapshot file, ending .cloadm'), { pattern: '\\.[cC][lL][oO][aA][dD][mM]$' }) }, ['path'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
       const m = get(args), path = str(args.path, 'path');
-      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', snapshotNameError(path));
+      const bad = snapshotNameError(path);   // (the one name rule: save_snapshot's, --save-snapshot's)
+      if (bad) throw fail('bad-argument', bad);
       const { name, bytes } = host.readMedia(path);
       let snap;
       try { snap = await m.session.readSnapshot(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }

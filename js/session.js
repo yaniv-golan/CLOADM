@@ -116,7 +116,7 @@ import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
-import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
+import { SNAPSHOT_EXT, SnapshotError, snapshotNameError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
 import { BASIC_LINE_MAX, DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url } from './util.js';
@@ -198,10 +198,8 @@ export function checkedHold(m, { keys = [], joystick = null } = {}) {
 export class RecordingStoppedError extends SessionError {
   constructor(cause, recording) { super(cause.message); this.code = cause.code; this.cause = cause; this.recording = recording; }
 }
-export { SNAPSHOT_EXT };   // (the snapshot file's name ends this: checkSnapshotSave, the MCP server's restore_snapshot)
-// A snapshot file's name ends .cloadm (SNAPSHOT_EXT); one from before 0.4.3 ends .cloadm-state, with the same contents
-export const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
-  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
+// (the snapshot file's name: its one rule, and what to say of a name that breaks it; js/media/snapshot.js)
+export { SNAPSHOT_EXT, hasSnapshotName, snapshotNameError } from './media/snapshot.js';
 // a snapshot file Session.checkSnapshotSave will not write: code 'bad-name' (not .cloadm), 'not-a-snapshot' (a file of
 // that name is there and holds no snapshot)
 export class SnapshotSaveError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
@@ -2675,7 +2673,8 @@ export class Session {
   // config file, a program, a shell's start-up file). old: the bytes there now, or null for none. A refusal is a
   // SnapshotSaveError, before anything is written.
   async checkSnapshotSave(path, old) {
-    if (!String(path).endsWith(SNAPSHOT_EXT)) throw new SnapshotSaveError('bad-name', snapshotNameError(path));
+    const bad = snapshotNameError(path);
+    if (bad) throw new SnapshotSaveError('bad-name', bad);
     if (old == null) return;
     try { await this.readSnapshot(old); } catch (e) { throw new SnapshotSaveError('not-a-snapshot', `${path} is there and is not a snapshot; it is not replaced`); }
   }

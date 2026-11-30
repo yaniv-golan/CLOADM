@@ -194,8 +194,10 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('tools/list: every schema an object root, closed, required inside properties; names, titles; all four hints on every tool (read-only ones idempotent, not destructive; openWorldHint only on add_roms, which fetches a URL); machine_id required', !badSchema.length, badSchema.map((t) => t.name).join());
   // a snapshot's path is a .cloadm name in the schema an agent reads, on the save and on the restore
   const snapPattern = ['save_snapshot', 'restore_snapshot'].map((nm) => { const t = list.find((x) => x.name === nm); return t && t.inputSchema.properties.path.pattern; });
-  check('tools/list: save_snapshot and restore_snapshot both give path the pattern \\.cloadm$', J(snapPattern) === J(['\\.cloadm$', '\\.cloadm$'])
-    && snapPattern.every((pt) => new RegExp(pt).test('a.cloadm') && !new RegExp(pt).test('a.cloadm-state')), J(snapPattern));
+  // (.cloadm in any letter case: the one name rule, hasSnapshotName, which the pattern must agree with)
+  const snapNames = ['a.cloadm', 'A.CLOADM', 'b.CLoadM', 'a.cloadm-state', 'a.cloadmscript', 'a.txt'];
+  check('tools/list: save_snapshot and restore_snapshot both give path a .cloadm pattern, in any letter case, agreeing with hasSnapshotName on every name', snapPattern.length === 2 && snapPattern[0] === snapPattern[1]
+    && snapPattern.every((pt) => typeof pt === 'string' && snapNames.every((n) => new RegExp(pt).test(n) === Emu.hasSnapshotName(n))) && Emu.hasSnapshotName('A.CLOADM') && !Emu.hasSnapshotName('a.cloadm-state'), J(snapPattern));
   const pageSchemaSame = [...Emu.readOnlyTools(), ...Emu.actingTools()].every((p) => {
     const t = list.find((x) => x.name === p.name), props = Object.assign({}, t.inputSchema.properties);
     delete props.machine_id;

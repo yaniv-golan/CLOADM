@@ -165,7 +165,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   check, the drives' `FileLoadError`); the page still puts a .cas with no block in it in the deck.
 - **`--save-snapshot` writes as `save_snapshot` does** (`Session.checkSnapshotSave`): only a name ending `.cloadm`
   (another is exit 2, `bad-argument`, in the MCP server's words), and over a file already there only if it is a
-  snapshot (exit 3, `cannot-write`, leaving it as it was), where it wrote any name over any file.
+  snapshot (exit 3, `cannot-write`, leaving it as it was), where it wrote any name over any file. The name is
+  `.cloadm` in any letter case (`MID.CLOADM` too), the one rule the page and `--script` use to tell a snapshot by its
+  name (`hasSnapshotName`); `save_snapshot` and `restore_snapshot` took only lower case.
 - **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
   `run` give `resumed`, the stop they continued from.
 - **A trace keeps exactly what it is asked to**: after `set_stop_conditions` `trace: N`, `trace` lists at most the last

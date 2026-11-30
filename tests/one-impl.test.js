@@ -20,12 +20,14 @@ const J = JSON.stringify;
 
 // the internals: names (as js/emu.js exports them) and modules a front end should reach through the Session
 const INTERNAL_NAMES = ['formats', 'detectMedia', 'memoryDiff', 'frameHash', 'frameToRGBA', 'parseSymbols', 'readZip', 'isZip', 'identifyRoms', 'isBootable',
-  'isRomPack', 'restoreRomPack', 'soundRecording', 'clipRecording', 'soundStage', 'profileText', 'cpuFamily', 'pictureDiff', 'disassemble', 'disassembleBlock'];
+  'isRomPack', 'restoreRomPack', 'soundRecording', 'clipRecording', 'soundStage', 'profileText', 'cpuFamily', 'pictureDiff', 'disassemble', 'disassembleBlock',
+  'snapshotContent', 'looksLikeSnapshot'];
 const INTERNAL_MODULES = ['media/detect.js', 'media/formats.js', 'media/zip.js', 'roms.js', 'asm/symbols.js', 'media/recording.js', 'profiler.js', 'cpu/cpus.js', 'video/frame.js', 'asm/disassembler.js', 'media/snapshot.js'];
 
 // still reached, each with the move that ends it (the audit's list; docs/development.md, "One implementation")
 const PENDING = {
   'cli/cloadm.js': {
+    looksLikeSnapshot: 'Session.loadFile telling a snapshot from a script (the --script refusal)',
   },
   'js/mcp/tools.js': {
   },

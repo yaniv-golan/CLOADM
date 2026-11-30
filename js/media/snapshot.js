@@ -44,8 +44,16 @@ async function pipe(bytes, stream) {
 // what a snapshot file's first bytes say it is, at once and without unpacking: 'json' (a snapshot's JSON), 'prerelease'
 // (a pre-release build's), 'gzip' (packed: a snapshot, or any other gzip file, which holdsSnapshot tells apart) or null
 export const snapshotContent = (bytes) => (isJson(bytes) ? 'json' : isPrerelease(bytes) ? 'prerelease' : isGzip(bytes) ? 'gzip' : null);
+// ONE rule for a snapshot file's name, for writing one and for telling files apart alike: it ends .cloadm
+// (SNAPSHOT_EXT) in any letter case (MID.CLOADM is one), as file systems that ignore case would have it
+export const hasSnapshotName = (name) => String(name).toLowerCase().endsWith(SNAPSHOT_EXT);
+// a name that is no snapshot's -> what to say (a name ending .cloadm-state, from before 0.4.3, is told to rename the
+// file: its contents are the same), or null for a snapshot's name. Session.checkSnapshotSave, the command line's
+// --save-snapshot and the MCP server's save_snapshot and restore_snapshot say it.
+export const snapshotNameError = (path) => (hasSnapshotName(path) ? null : `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
+  + (/\.cloadm-state$/i.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : ''));
 // may these bytes be a snapshot file? (cheap, a first sieve: holdsSnapshot looks inside, decodeSnapshot decides)
-export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || snapshotContent(bytes) !== null;
+export const looksLikeSnapshot = (name, bytes) => hasSnapshotName(name) || snapshotContent(bytes) !== null;
 
 // do these bytes hold a snapshot, by what they hold rather than their name? A snapshot's JSON (or a pre-release one),
 // or gzip whose first unpacked bytes are that JSON's start. Only the start is unpacked. Any other gzip file (a .gz

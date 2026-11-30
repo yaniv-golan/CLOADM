@@ -6,7 +6,8 @@
 //    name says to rename the file), and nothing is written (the command line refuses it as it reads its arguments);
 //  - a file of that name that is there and is no snapshot is not replaced: exit 3 cannot-write and cannot-write, the
 //    same words, the file as it was;
-//  - a snapshot already there is replaced, on both.
+//  - a snapshot already there is replaced, on both;
+//  - the case rule, one for writing and telling files apart (hasSnapshotName): .cloadm in any letter case.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const Emu = require('./load')();
 const M = require('../cli/mcp.js'), LT = require('../js/mcp/local-tools.js');
@@ -46,6 +47,21 @@ const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, '
   const b = cli(['--frames', '9', '--save-snapshot', at('s.cloadm')]), second = fs.readFileSync(at('s.cloadm'));
   const m1 = await tb.call('save_snapshot', Object.assign({ path: 's.cloadm' }, D)), third = fs.readFileSync(at('s.cloadm'));
   check('a snapshot already there is replaced: by --save-snapshot, then by save_snapshot', a.code === 0 && b.code === 0 && m1.ok && !first.equals(second) && !second.equals(third), J([a.json && a.json.error, b.json && b.json.error, m1.error]));
+
+  // ---- the case rule: one for writing and for telling files apart (hasSnapshotName): .cloadm in any letter case ----
+  {
+    const c = cli(['--frames', '3', '--save-snapshot', at('UP.CLOADM')]);
+    const t = await tb.call('save_snapshot', Object.assign({ path: 'Mixed.CLoadM' }, D));
+    const back = await tb.call('restore_snapshot', Object.assign({ path: 'UP.CLOADM' }, D));
+    const sc = cli(['--script', at('UP.CLOADM')]);
+    check('MID.CLOADM is a snapshot\'s name everywhere: --save-snapshot and save_snapshot write it, restore_snapshot opens it, --script refuses it as a snapshot, and the shared sieve calls it one',
+      c.code === 0 && fs.existsSync(at('UP.CLOADM')) && t.ok && back.ok && sc.code === 3 && /is a CLOADM snapshot, not a script/.test(sc.json.error.message)
+      && Emu.looksLikeSnapshot('MID.CLOADM', new Uint8Array(0)) && Emu.snapshotNameError('MID.CLOADM') === null && Emu.snapshotNameError('mid.cloadmscript') !== null,
+      J([c.json && c.json.error, t.error, back.error, sc.json && sc.json.error]));
+    fs.writeFileSync(at('notes.txt'), 'x');
+    const nt = cli(['--script', at('notes.txt')]);
+    check('--script reads a file of another name and no snapshot\'s bytes as a script (looksLikeSnapshot no)', nt.code === 2 && !/snapshot/.test(nt.json.error.message), J(nt.json && nt.json.error));
+  }
 
   fs.rmSync(TMP, { recursive: true, force: true });
   process.exitCode = fail ? 1 : 0;
