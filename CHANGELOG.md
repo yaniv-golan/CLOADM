@@ -866,7 +866,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   runs out of time, and a type-in that stalls still fails them. (`tools/measure-regress-cost.js`,
   `tools/browser-check.js`)
 
-- **For contributors: a mutant that does not parse now fails the helper, not the test.** `tests/mutant-copy.js` built
+- **A mutant that does not parse now fails the helper, not the test.** `tests/mutant-copy.js` built
   every mutant CLI's requires with mismatched quotes, so each mutant CLI died of a SyntaxError; a suite that counts any
   failure as "caught" passed on a crash. The quotes match now, and every copy is parsed (`node --check`) before it is
   returned, throwing if it does not parse.
