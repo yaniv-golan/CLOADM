@@ -180,7 +180,7 @@ const D = { machine_id: 'm1' };
     check('the tools the panel leaves out are local-tools.js\'s only, listed where they were', panel.LEFT_OUT.every((n) => !own.includes(n) && local.includes(n))
       && local.indexOf('close_machine') === local.indexOf('switch_machine') + 1 && local.indexOf('poke_words') === local.indexOf('run') + 1
       && local.slice(local.indexOf('registers') + 1, local.indexOf('registers') + 5).join() === 'set_watchpoints,set_stop_conditions,trace,memory_diff'
-      && local.indexOf('screen_pixels') === local.indexOf('screenshot') + 1 && local.slice(local.indexOf('load') + 1, local.indexOf('load') + 5).join() === 'insert_tape,insert_disk,save_snapshot,restore_snapshot',
+      && local.indexOf('screen_pixels') === local.indexOf('screenshot') + 1 && local.slice(local.indexOf('load') + 1, local.indexOf('load') + 9).join() === 'insert_tape,insert_disk,new_disk,write_protect,eject_disk,save_disk,save_snapshot,restore_snapshot',
     J({ own, local }));
     check('the side panel lists none of them, nor boot\'s fast_cas',['set_registers', 'profile', 'printout', 'load_symbols'].every((n) => !offered.some((t) => t.name === n) && panel.LEFT_OUT.includes(n))
       && !('fast_cas' in offered.find((t) => t.name === 'boot').inputSchema.properties));

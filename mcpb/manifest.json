@@ -193,6 +193,22 @@
       "description": "Insert a disk"
     },
     {
+      "name": "new_disk",
+      "description": "Put in a new disk"
+    },
+    {
+      "name": "write_protect",
+      "description": "Write-protect a disk"
+    },
+    {
+      "name": "eject_disk",
+      "description": "Take a disk out"
+    },
+    {
+      "name": "save_disk",
+      "description": "Save a disk to a file"
+    },
+    {
       "name": "save_snapshot",
       "description": "Save a snapshot"
     },

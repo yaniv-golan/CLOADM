@@ -73,6 +73,8 @@ const usage = (msg, code = 'bad-argument') => new CliError(code, msg);
 const media = (msg, code = 'bad-media') => new CliError(code, msg);
 
 // ---------------- argument values ----------------
+// [N=]REST: a drive 0-3 (default 0) and what follows it
+const drivePrefix = (t) => { const m = /^([0-3])=(.+)$/.exec(t); return m ? { drive: +m[1], rest: m[2] } : { drive: 0, rest: t }; };
 // Hex digits with a letter and no prefix (no decimal number, and no $ or 0x hex): refused, naming both prefixes (bare
 // digits are decimal: js/address.js). On the command line it is also what a shell leaves of $hex unquoted: "$4D24" is
 // the variable $4 (one digit) and then D24, so the message there says to quote the $ and to check the whole value is
@@ -208,8 +210,28 @@ const STEPS = {
   cart: { arg: 'FILE', help: 'plug in a cartridge ROM image (an error if the file is not one)', example: '--cart pak.rom', parse: (t) => t },
   tape: { arg: 'FILE', help: 'put a .cas or .wav in the cassette deck without loading it (then type CLOAD)', example: '--tape game.cas', parse: (t) => t },
   disk: {
-    arg: '[N=]FILE', help: 'mount a disk image (VDK, JVC/DSK, DMK) in drive N (default 0); without your disk ROM, on the disk controller alone (for programs that read the disk directly)', example: '--disk 1=data.dsk',
-    parse: (t) => { const m = /^([0-3])=(.+)$/.exec(t); return m ? { drive: +m[1], file: m[2] } : { drive: 0, file: t }; },
+    arg: '[N=]FILE[:wp]', help: 'mount a disk image (VDK, JVC/DSK, DMK) in drive N (default 0), write-protected with :wp; without your disk ROM, on the disk controller alone (for programs that read the disk directly). The file is never written: --save-disk writes what the machine wrote', example: '--disk 1=data.dsk:wp',
+    parse: (t) => { const wp = /:wp$/.test(t), r = drivePrefix(wp ? t.slice(0, -3) : t); return { drive: r.drive, file: r.rest, writeProtected: wp }; },
+  },
+  'new-disk': {
+    arg: '[N=]FORMAT[:TRACKS[:SIDES]]', help: 'put a new, empty disk in drive N (default 0): vdk, jvc or dmk, the tracks and sides the drive takes (default: the first size the page offers for the machine\'s disk system); the MCP server\'s new_disk', example: '--new-disk 1=vdk:40:2',
+    parse: (t) => {
+      const r = drivePrefix(t), m = /^(vdk|jvc|dmk)(?::(\d+)(?::([12]))?)?$/i.exec(r.rest);
+      if (!m) throw usage(`new-disk is [N=]vdk|jvc|dmk[:TRACKS[:SIDES]], not "${t}"`);
+      return { drive: r.drive, format: m[1].toLowerCase(), tracks: m[2] != null ? +m[2] : null, heads: m[3] != null ? +m[3] : null };
+    },
+  },
+  'write-protect': {
+    arg: 'N[:off]', help: 'write-protect the disk in drive N (:off lets the machine write it again); the MCP server\'s write_protect', example: '--write-protect 0',
+    parse: (t) => { const m = /^([0-3])(:off)?$/.exec(t); if (!m) throw usage(`write-protect is N or N:off (a drive 0-3), not "${t}"`); return { drive: +m[1], on: !m[2] }; },
+  },
+  eject: {
+    arg: 'N', help: 'take the disk out of drive N; the MCP server\'s eject_disk', example: '--eject 1',
+    parse: (t) => { if (!/^[0-3]$/.test(t)) throw usage(`eject takes a drive 0-3, not "${t}"`); return +t; },
+  },
+  'save-disk': {
+    arg: '[N=]FILE', help: 'write the disk in drive N (default 0) to FILE as it is now, what the machine wrote included; the MCP server\'s save_disk', example: '--save-disk 0=after.vdk',
+    parse: (t) => { const r = drivePrefix(t); return { drive: r.drive, file: r.rest }; },
   },
   type: {
     arg: 'TEXT', help: 'type at the keyboard and run until the machine has taken the keys (with ROMs, paced by what the machine reads); \\n or {ENTER} is ENTER, also {BREAK} {CLEAR} {UP} {DOWN} {LEFT} {RIGHT} {SPACE}', example: '--type \'RUN\\n\'',
@@ -833,9 +855,32 @@ class Runner {
     if (kind !== 'cas' && kind !== 'wav') throw media(`${file}: not a tape (.cas or a .wav recording); it reads as ${kind}`);
     return this.record(step, { file, message: s.insertTape(name, bytes) });
   }
-  async disk(step, { drive, file }, s) {
-    const message = await s.drives.importImage(path.basename(file), readFile(file, 'disk image'), drive);
-    return this.record(step, Object.assign({ file, drive, message }, diskNote(message)));
+  // the disks: the Session's drives (Drives), as the MCP server's insert_disk, new_disk, write_protect, eject_disk and
+  // save_disk use them; a refusal is the machine's (exit 3)
+  async disk(step, { drive, file, writeProtected }, s) {
+    const message = await this.drives(step, () => s.drives.importImage(path.basename(file), readFile(file, 'disk image'), drive, { writeProtected }));
+    return this.record(step, Object.assign({ file, drive, message }, writeProtected ? { writeProtected } : {}, diskNote(message)));
+  }
+  async newDisk(step, { drive, format, tracks, heads }, s) {
+    const size = Emu.newDiskSize(s.drives, format, tracks, heads);
+    const message = await this.drives(step, () => s.drives.newDisk(drive, size));
+    return this.record(step, Object.assign({ drive }, size, { message }, diskNote(message)));
+  }
+  async writeProtect(step, { drive, on }, s) {
+    await this.drives(step, () => s.drives.setWriteProtect(drive, on));
+    return this.record(step, { drive, writeProtected: on });
+  }
+  async eject(step, drive, s) {
+    await this.drives(step, () => s.drives.eject(drive));
+    return this.record(step, { drive });
+  }
+  async saveDisk(step, { drive, file }, s) {
+    const { name, bytes } = await this.drives(step, () => s.drives.download(drive));
+    writeFile(file, bytes);
+    return this.record(step, { drive, file, image: name, size: bytes.length });
+  }
+  async drives(step, fn) {
+    try { return await fn(); } catch (e) { if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, 'rejected'); throw e; }
   }
   async type(step, { text, items }, s) {
     const m = this.m;
@@ -1247,6 +1292,7 @@ class Runner {
 }
 const STEP_METHODS = {
   'load-snapshot': 'loadSnapshot', program: 'program', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
+  'new-disk': 'newDisk', 'write-protect': 'writeProtect', eject: 'eject', 'save-disk': 'saveDisk',
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
   record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke', 'poke-word': 'pokeWord',

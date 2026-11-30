@@ -70,6 +70,7 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | switch a machine off | `close_machine` |
 | assemble and start a program from a fresh start, exactly as the command line's `--asm` | `assemble_and_run` |
 | put a tape or disk in without starting it | `insert_tape`, `insert_disk` |
+| a new empty disk, write-protect one, take one out, save one to a file | `new_disk`, `write_protect`, `eject_disk`, `save_disk` |
 | checkpoints | `save_snapshot`, `restore_snapshot` |
 | stop at a read or write of a memory range | `set_watchpoints` |
 | stop when the PC leaves a range, the stack runs low, or an undefined opcode is next | `set_stop_conditions` |

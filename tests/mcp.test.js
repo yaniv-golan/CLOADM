@@ -169,7 +169,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'assemble_and_run', 'run', 'poke_words', 'find_bytes', 'hold', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms',
+    'press_break', 'assemble_and_load', 'assemble_and_run', 'run', 'poke_words', 'find_bytes', 'hold', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'new_disk', 'write_protect', 'eject_disk', 'save_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms',
     // the local server's own (js/mcp/local-tools.js), listed after
     'set_registers', 'profile', 'printout', 'load_symbols', 'record', 'compare_screenshot'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));

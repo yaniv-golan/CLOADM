@@ -10,6 +10,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Disks on the command line and the MCP server**: a new empty disk (`--new-disk`, `new_disk`), write-protection
+  (`--write-protect`, `write_protect`, `--disk FILE:wp`, `insert_disk`'s `write_protected`), taking one out (`--eject`,
+  `eject_disk`) and saving one to a file as the machine left it (`--save-disk`, `save_disk`), through the same Session
+  drives the page uses. A program written and started straight after `insert_disk` runs (no frame to wait for first):
+  the machine `boot` gives has run its firmware's start.
 - **Stop conditions and memory changes in the page's Debugger.** **Stop when** stops the machine when the PC leaves
   a range, S goes below an address or an undefined opcode is next, and the status says where it went from;
   **Save memory** then **Compare with now** lists what a program changed, each range with its old and new bytes. The

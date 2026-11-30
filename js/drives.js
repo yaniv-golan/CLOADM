@@ -693,3 +693,11 @@ export class DiskDrives {
     return null;
   }
 }
+
+// the size of a new disk, as the command line's --new-disk and the MCP server's new_disk ask for one: the format, and
+// the tracks and sides given, else the first size the page offers for that format (Drives.blankChoices) -> { format,
+// tracks, heads } for Drives.newDisk (which checks them against the drive)
+export function newDiskSize(drives, format = null, tracks = null, heads = null) {
+  const offered = drives.blankChoices(), first = offered.find((c) => format == null || c.format === format) || offered[0];
+  return { format: format || (first ? first.format : 'vdk'), tracks: tracks != null ? tracks : first ? first.tracks : 40, heads: heads != null ? heads : first ? first.heads : 1 };
+}

@@ -14,6 +14,7 @@ import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { formats } from '../media/formats.js';
 import { detectMedia } from '../media/detect.js';
+import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { SymbolsError, parseSymbols } from '../asm/symbols.js';
 import { RECORD_RATE, RecordingError, clipRecording, soundRecording } from '../media/recording.js';
@@ -212,18 +213,65 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       return { inserted: name, message: m.session.insertTape(name, bytes) };
     },
   }, 'load');
+  // the disks: the Session's drives (Drives), as the command line's --disk, --new-disk, --write-protect, --eject and
+  // --save-disk use them; a refusal is the machine's (rejected)
+  const DRIVE = { type: 'integer', minimum: 0, maximum: 3, description: 'the drive (default 0)' };
+  const driveOf = (args) => (args.drive == null ? 0 : intIn(args.drive, 0, 3, 'drive'));
   add('insert_disk', {
     title: 'Insert a disk',
-    description: 'Put a disk image (VDK, JVC/DSK, DMK) from the media root in a drive; plugs in the disk cartridge with the user\'s disk ROM, or without one the disk controller alone (DIR and the other disk commands then do not work; a program that drives the controller itself does). Writes the machine makes stay in the emulator: the file is not changed.',
-    inputSchema: withMachine(objectSchema({ path: PATH('disk image'), drive: { type: 'integer', minimum: 0, maximum: 3, description: 'the drive (default 0)' } }, ['path'])),
+    description: 'Put a disk image (VDK, JVC/DSK, DMK) from the media root in a drive (the command line\'s --disk); plugs in the disk cartridge with the user\'s disk ROM, or without one the disk controller alone (DIR and the other disk commands then do not work; a program that drives the controller itself does). Writes the machine makes stay in the emulator (save_disk writes them to a file): the file is not changed. write_protected: the machine cannot write it.',
+    inputSchema: withMachine(objectSchema({ path: PATH('disk image'), drive: DRIVE, write_protected: { type: 'boolean', description: 'the disk goes in write-protected' } }, ['path'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
-      const m = get(args), drive = args.drive == null ? 0 : intIn(args.drive, 0, 3, 'drive');
+      const m = get(args), drive = driveOf(args);
+      if (args.write_protected != null && typeof args.write_protected !== 'boolean') throw fail('bad-argument', 'write_protected is true or false');
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
       if (detectMedia(name, bytes).kind !== 'disk') throw fail('bad-media', `${name}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK)`);
-      return { inserted: name, drive, message: await m.session.drives.importImage(name, bytes, drive) };
+      return Object.assign({ inserted: name, drive, message: await m.session.drives.importImage(name, bytes, drive, { writeProtected: args.write_protected === true }) }, args.write_protected ? { write_protected: true } : {});
     },
   }, 'insert_tape');
+  add('new_disk', {
+    title: 'Put in a new disk',
+    description: 'Put a new, empty disk in a drive (the command line\'s --new-disk): format vdk, jvc or dmk, tracks and sides as the drive takes (default: the first size the page offers for the machine\'s disk system). Then save_disk writes what the machine put on it to a file.',
+    inputSchema: withMachine(objectSchema({ drive: DRIVE, format: { type: 'string', enum: ['vdk', 'jvc', 'dmk'] }, tracks: { type: 'integer', minimum: 1, maximum: 82 }, sides: { type: 'integer', enum: [1, 2] } })),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    handler: async (args) => {
+      const m = get(args), drive = driveOf(args), size = newDiskSize(m.session.drives, args.format, args.tracks, args.sides);
+      return { drive, format: size.format, tracks: size.tracks, sides: size.heads, message: await m.session.drives.newDisk(drive, size) };
+    },
+  }, 'insert_disk');
+  add('write_protect', {
+    title: 'Write-protect a disk',
+    description: 'Write-protect the disk in a drive, or (on: false) let the machine write it again (the command line\'s --write-protect).',
+    inputSchema: withMachine(objectSchema({ drive: DRIVE, on: { type: 'boolean', description: 'true (default) protects it, false lets it be written' } })),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    handler: (args) => {
+      const m = get(args), drive = driveOf(args);
+      if (args.on != null && typeof args.on !== 'boolean') throw fail('bad-argument', 'on is true or false');
+      m.session.drives.setWriteProtect(drive, args.on !== false);
+      return { drive, write_protected: args.on !== false };
+    },
+  }, 'new_disk');
+  add('eject_disk', {
+    title: 'Take a disk out',
+    description: 'Take the disk out of a drive (the command line\'s --eject). What the machine wrote to it is lost unless save_disk wrote it first.',
+    inputSchema: withMachine(objectSchema({ drive: DRIVE })),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    handler: async (args) => { const m = get(args), drive = driveOf(args); await m.session.drives.eject(drive); return { drive, ejected: true }; },
+  }, 'write_protect');
+  add('save_disk', {
+    title: 'Save a disk to a file',
+    description: 'Write the disk in a drive, as it is now (what the machine wrote included), to a file under the media root (the command line\'s --save-disk). path ends .vdk, .dsk, .jvc or .dmk, as the image is.',
+    inputSchema: withMachine(objectSchema({ drive: DRIVE, path: { type: 'string', pattern: '\\.([vV][dD][kK]|[dD][sS][kK]|[jJ][vV][cC]|[dD][mM][kK])$', description: 'the file to write, relative to the media root' } }, ['path'])),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    handler: async (args) => {
+      const m = get(args), drive = driveOf(args), path = str(args.path, 'path');
+      if (!/\.(vdk|dsk|jvc|dmk)$/i.test(path)) throw fail('bad-argument', 'path ends .vdk, .dsk, .jvc or .dmk');
+      const { name, bytes } = await m.session.drives.download(drive);
+      host.writeMedia(path, bytes);
+      return { drive, saved: path, image: name, size: bytes.length };
+    },
+  }, 'eject_disk');
   add('save_snapshot', {
     title: 'Save a snapshot',
     description: 'Save the whole machine as a snapshot file under the media root (the page opens it too): restore_snapshot later continues exactly from here. The name must end .cloadm-state; an existing file of that name is replaced only if it is a snapshot.',
@@ -246,7 +294,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       host.writeMedia(path, bytes);
       return { saved: path, size: bytes.length };
     },
-  }, 'insert_disk');
+  }, 'save_disk');
   add('restore_snapshot', {
     title: 'Restore a snapshot',
     description: 'Restore a snapshot file from the media root into this machine_id (switching model if it was taken on another): it continues exactly as the saved machine would have.',
