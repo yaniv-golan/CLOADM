@@ -223,6 +223,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A program that sets the SAM's fast rate no longer stops a Dragon Alpha at the first frame.** On the
+  hardware model (`config.mameCompat` off) a speed-change cycle lasts 15, 17 or 25 of the 16 crystal clocks a
+  tick holds (the data sheet's stretched cycles), so the machine's time reaches fractional ticks - and the
+  exact-time clock the disk drives and the Speech/Sound Pak keep (`js/chips/attoclock.js`) counted its units
+  as whole ticks, so the Alpha's WD2797, whose power-on RESTORE re-arms a timer every few milliseconds,
+  crashed every frame with "cannot be converted to a BigInt" the moment a program set R1 or R0 (`STA $FFD7`).
+  `clockUnits`' contract counts whole units up to the current bus access, so on the SAM machines' hardware
+  model the access is now anchored at the last whole tick (`js/machines/sam.js`): whole at any rate. The
+  machine's own time keeps its fractions, `mameCompat` is unchanged (its units are MAME's whole CPU cycles),
+  and at the slow rate every value is exactly what it was, bit for bit (the unit itself never changed).
+  `tests/alpha.test.js` runs the repro: 60 frames at the fast rate, the WD2797's timers running through them,
+  and the rate left again. The sam/rate firmware also runs on the Alpha now
+  (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`), where the controller's timers stay armed
+  through every rate change.
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
   one after the other: a burst of load on the clean leg could lift it past the bar (missed 1 of 8 runs beside a

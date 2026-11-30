@@ -106,5 +106,65 @@ check('raising CA2 while INTRQ is already high does not raise NMI (only INTRQ ed
   throws('a snapshot without the Alpha state is refused', () => Emu.restoreSnapshot(snap, m.roms), /missing "alpha"/);
 }
 
+// ---- SAM fast rate and the exact-time clock (the crash: a program setting R1/R0 made every frame throw
+// "cannot be converted to a BigInt", found by the cloud untrusted-input builder) ----
+// The hardware model times a speed-change cycle at 15, 17 or 25 of the 16 crystal clocks a tick holds (the
+// data sheet's stretched cycles; js/machines/sam.js stepTime), so at a non-zero rate ioTime() lands between
+// ticks and Machine.clockUnits' ioTime()+1 is not a whole number of units. clockUnits' contract counts WHOLE
+// units up to the current bus access, so sam.js anchors it at the last whole tick: which is what the WD2797's
+// timers (js/chips/attoclock.js, whose BigInt they feed) need - its power-on RESTORE re-arms a timer every
+// few ms. At the slow rate the anchor is ioTime() itself, so nothing moves (the control checks that exactly).
+{
+  // the repro's shape: set the SAM rate from RAM, then loop. R1 (fast everywhere) makes every cycle of the
+  // loop fast, so every instruction is rate-timed and the entry's slow->fast stretched cycle (15 of the 16
+  // crystal clocks a tick holds) puts ioTime between ticks for good
+  const prog = Emu.assemble(' ORG $3000\n ORCC #$50\n LDD #$FFD9\n STD $FFD8\n LDA $1020\n ADDA #1\n BRA $300B\n');
+  if (!prog.ok) throw new Error('fast-rate test does not assemble');
+  const fm = Emu.createMachine('dgnalpha');
+  fm.setRoms({ boot, basic });
+  fm.reset(true);
+  fm.ram.set(prog.segments[0].data, prog.segments[0].addr);
+  fm.jump(prog.segments[0].addr);
+  // 60 frames at the fast rate: no throw (each one runs the FDC's timers through BigInt)
+  let threw = null;
+  for (let i = 0; i < 60 && threw === null; i++) {
+    try { fm.runFrame(); } catch (e) { threw = e.message; }
+  }
+  check('60 frames at the fast rate run (the clock never feeds a fraction to BigInt)', threw === null, threw === null ? `cycle ${fm.cycle}` : threw);
+  check('ioTime is fractional at the fast rate (the stretched cycles are real hardware)', fm.ioTime() % 1 !== 0, `ioTime ${fm.ioTime()}`);
+  check('clockUnits is a whole number (anchored at the last whole tick)', Number.isInteger(fm.clockUnits()), `clockUnits ${fm.clockUnits()}`);
+  check('now() is integral attoseconds', fm.fdc.clock.now() % 1n === 0n);
+  // the WD2797's power-on RESTORE has its timers armed (it re-arms them every few ms: the machinery that
+  // crashed); they must have RUN at the fast rate. A drive is not selected at reset (the AY's port A is
+  // $FF: drive 3, not fitted), so the RESTORE stays busy against no floppy - as on the real machine; its
+  // settling with a drive is compared against MAME (run.js dgnalpha --fdc alphafdc).
+  const armed = fm.fdc.wd.tGen.enabled() || fm.fdc.wd.tCmd.enabled();
+  check('the WD2797 timers stayed armed and ran through the fast rate', armed, 'no timer running after 60 frames');
+  // leaving the rate: R1 clear, the clock integral again, more frames run
+  fm.write(0xFFD8, 0);
+  let after = null;
+  for (let i = 0; i < 60 && after === null; i++) {
+    try { fm.runFrame(); } catch (e) { after = e.message; }
+    if (!Number.isInteger(fm.clockUnits())) after = `clockUnits ${fm.clockUnits()}`;
+  }
+  check('leaving the fast rate: 60 more frames, clockUnits whole', after === null, after === null ? `cycle ${fm.cycle}` : after);
+  check('back at the slow rate ioTime is whole again', fm.ioTime() % 1 === 0, `ioTime ${fm.ioTime()}`);
+  // control: the same loop WITHOUT setting the rate is the old path exactly - ioTime whole, and the device
+  // clock's now() equal to the old formula (ioTime+1) x unitAttos, bit for bit (the unit is unchanged)
+  const slow = Emu.assemble(' ORG $3000\n ORCC #$50\n LDA $1020\n ADDA #1\n BRA $3006\n');
+  const sm = Emu.createMachine('dgnalpha');
+  sm.setRoms({ boot, basic });
+  sm.reset(true);
+  sm.ram.set(slow.segments[0].data, slow.segments[0].addr);
+  sm.jump(slow.segments[0].addr);
+  let sthrew = null;
+  for (let i = 0; i < 60 && sthrew === null; i++) { try { sm.runFrame(); } catch (e) { sthrew = e.message; } }
+  const ioT = sm.ioTime();
+  check('control: the loop at rate 00 runs as before, ioTime whole', sthrew === null && ioT % 1 === 0, `cycle ${sm.cycle}`);
+  check('control: the slow-rate device clock is exactly the old (ioTime+1) x unit',
+    sm.fdc.clock.now() === BigInt(ioT + 1) * sm.unitAttos,
+    `now ${sm.fdc.clock.now()} want ${BigInt(ioT + 1) * sm.unitAttos}`);
+}
+
 console.log(fail ? `${fail} failed` : 'all passed');
 process.exitCode = fail ? 1 : 0;

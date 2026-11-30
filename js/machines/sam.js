@@ -534,11 +534,23 @@ class SamMachine extends Machine {
   // first one (measured on dgnalpha, whose drives start turning at time 0: an index pulse MAME sees at
   // 0.800002250668 s is at 710898 cycles)
   clockUnits() {
-    if (!this.config.mameCompat) return super.clockUnits();
+    if (!this.config.mameCompat) {
+      // The hardware model times a speed-change cycle at 15, 17 or 25 of the 16 crystal clocks a tick holds
+      // (the data sheet's stretched cycles, XRoar's lengths), so at a non-zero rate ioTime() lands BETWEEN
+      // ticks and Machine's ioTime()+1 is not a whole number of units - which the exact-time clock feeds to
+      // BigInt (the "cannot be converted to a BigInt" crash on the Alpha's WD2797, whose power-on RESTORE
+      // re-arms a timer every few ms). Machine.clockUnits' contract counts WHOLE units up to the current bus
+      // access, so at the fast rate the access is anchored at the tick containing it: the last whole tick.
+      // At the slow rate ioTime() is whole and this is exactly Machine's ioTime()+1, bit for bit; the
+      // machine's own time (cycle, ioTime) keeps its fractions - the anchor is the device clock's, and an
+      // AttoClock's arithmetic (expire = anchor x unit + delay, tickOf back from the current anchor) does not
+      // depend on which anchor within the delay it was set from.
+      return Math.floor(this.ioTime()) + 1;
+    }
     return (this.inStep ? this.stepCycles + this.cpu.cycleCount : this.cpu.totalCycles) + this.resetOffset;
   }
   tickAt(units) {
-    if (!this.config.mameCompat) return super.tickAt(units);
+    if (!this.config.mameCompat) return Math.floor(this.ioTime()) + 1 + units;   // the same anchor as clockUnits
     const p = this.period(this.sam.reg);
     return this.inStep ? this.stepStart + (this.cpu.cycleCount + units) * p : this.cycle + units * p;
   }

@@ -57,6 +57,23 @@ module.exports = {
       result: (m) => ({ done: m.ram[0x7000] === 0xFF, log: [...m.ram.slice(0x7100, 0x7100 + 22)] }),
     };
   },
+  // the SAM CPU rate firmware on the Alpha (run.js dgnalpha --rate): sam/rate.asm in the BASIC socket behind
+  // the pager, as trace() runs sam/diag.asm there. The Alpha's WD2797 keeps its timers running through the
+  // whole comparison, so the firmware's rate changes exercise the exact-time clock the disk drives keep
+  // (js/chips/attoclock.js) at every rate - the crash 610 fixed.
+  rate(profileId, { config = {}, work = workDir(`${profileId}-rate`), file = 'rate.asm' } = {}) {
+    const Emu = loadEmu(), profile = Emu.profiles[profileId];
+    const resolved = Emu.resolveConfig(profileId, Object.assign({ mameCompat: true }, config));
+    const asm = assembleFile(path.join(__dirname, `../sam/${file}`), '6809');
+    const slots = slotsFor(romImage(asm, 0x8000, 0x4000, 0x12));
+    return {
+      label: `${profileId} ${file}`, system: profile.mame, work, seconds: 4, args: ['-ext', '', ...mameConfigArgs(resolved)],
+      regs: REGS, waitOps: ['CWAI', 'SYNC'], haltPc: asm.symbols.get('HALT'),
+      install: () => writeRoms(work, profile.mame, filesFor(profile, slots)),
+      machine: (cfg = config) => machine(profileId, slots, cfg),
+      instructions: 400000,
+    };
+  },
   // PIA1 port B's input pins (run.js dgnalpha --pia1b): alpha/pia1b.asm, the same 8K at $A000 in both ROM banks
   // (PIA1 PB2 pages them)
   pia1b(profileId, { config = {}, work = `/tmp/mame-diff/${profileId}-pia1b` } = {}) {
