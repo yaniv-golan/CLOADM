@@ -14802,7 +14802,7 @@ async function uiCopyChecks(browser, base, check) {
       // the page's words for each: a hash no reader claimed ("This share link couldn't be read."), a damaged #z=
       // ("This link is damaged…"), and a #l= too short for its id.key ("This short link is damaged…": readLink's own
       // refusal, the generic rule never reached). So the wait names all three, not two.
-      await waitFor(page, () => window.emu.linkDone === true && /share link|short link|snapshot/i.test(document.getElementById('toastText').textContent), null, 15000);
+      await waitFor(page, () => window.emu.linkDone === true && /share link|short link|link is damaged/i.test(document.getElementById('toastText').textContent), null, 15000);
       const t = await toastText(page);
       check(`deep link: ${hash}: says the share link couldn't be read (never silent), and the junk leaves the address`,
         /couldn't be read|is damaged/.test(t) && await page.evaluate(() => location.hash === ''), `${t} | ${await page.evaluate(() => location.hash)}`);
