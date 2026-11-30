@@ -274,7 +274,7 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     const newer = async (what, mutate) => {
       const h = clone(base.header); mutate(h);
       const e = await opens(h);
-      check(`newer: ${what}`, e instanceof L.LinkError && e.reason === 'newer' && /newer CLOADM/.test(e.message) && /Reload the page/.test(e.message), e && e.message);
+      check(`newer: ${what}`, e instanceof L.LinkError && e.reason === 'newer' && /newer CLOADM/.test(e.message) && e.message.endsWith(': reload the page, or update the command-line tool or plugin.'), e && e.message);
     };
     await newer('header v 2 (with a key this page doesn\'t know: a newer header is not judged by this page\'s rules)', (h) => { h.v = 2; h.later = { anything: true }; });
     await newer('header v 99', (h) => { h.v = 99; });

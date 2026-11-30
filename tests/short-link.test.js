@@ -275,9 +275,9 @@ function server({ fail: failWith = null } = {}) {
       && (await rejects(L.openSealedLink(a.sealed.subarray(0, a.sealed.length - 1), a.key))) instanceof L.LinkError && (await rejects(L.openSealedLink(a.sealed, b.key))) instanceof L.LinkError);
     // the versions and labels in the clear
     const head = (v, l) => { const x = Uint8Array.from(a.sealed); x[0] = v; x[1] = l; return x; };
-    for (const [what, x, reason, says] of [['sealed version 1 (before 0.4.3)', head(1, 1), 'old', /older CLOADM, before 0\.4\.3/], ['sealed version 3', head(3, 1), 'newer', /newer CLOADM/],
+    for (const [what, x, reason, says] of [['sealed version 1 (before 0.4.3)', head(1, 1), 'old', /older CLOADM, before 0\.4\.3/], ['sealed version 3', head(3, 1), 'newer', /newer CLOADM \(sealed format 3; this version reads 2\): reload the page, or update the command-line tool or plugin\.$/],
       ['sealed version 31', head(31, 1), 'newer', /newer CLOADM/], ['sealed version 0', head(0, 1), 'damaged', /damaged/], ['sealed version 32', head(32, 1), 'damaged', /damaged/],
-      ['label 6', head(2, 6), 'newer', /newer CLOADM/], ['label 31', head(2, 31), 'newer', /newer CLOADM/], ['label 0', head(2, 0), 'damaged', /damaged/], ['label 32', head(2, 32), 'damaged', /damaged/]]) {
+      ['label 6', head(2, 6), 'newer', /newer CLOADM \(a label this version doesn't know, 6\): reload the page, or update the command-line tool or plugin\.$/], ['label 31', head(2, 31), 'newer', /newer CLOADM/], ['label 0', head(2, 0), 'damaged', /damaged/], ['label 32', head(2, 32), 'damaged', /damaged/]]) {
       const e = await rejects(L.openSealedLink(x, a.key));
       check(`0.4.3 sealed: ${what}: ${reason}`, e instanceof L.LinkError && e.reason === reason && says.test(e.message), e && e.message);
     }

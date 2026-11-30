@@ -96,9 +96,9 @@ export function linkSealedHead(sealed) {
   if (!sealed || sealed.length < SEAL_OVERHEAD) throw new LinkCryptoError(DAMAGED_SEALED);
   const version = sealed[0], label = sealed[1];
   if (version === SEALED_VERSION) throw new LinkCryptoError(OLD_SEALED, 'old');
-  if (version > LINK_SEALED_VERSION && version < 32) throw new LinkCryptoError(`This short link was made by a newer CLOADM (sealed format ${version}; this page reads ${LINK_SEALED_VERSION}). Reload the page to update it.`, 'newer');
+  if (version > LINK_SEALED_VERSION && version < 32) throw new LinkCryptoError(`This short link was made by a newer CLOADM (sealed format ${version}; this version reads ${LINK_SEALED_VERSION}): reload the page, or update the command-line tool or plugin.`, 'newer');
   if (version !== LINK_SEALED_VERSION) throw new LinkCryptoError(DAMAGED_SEALED);
-  if (label > LINK_LABELS.length && label < 32) throw new LinkCryptoError(`This short link was made by a newer CLOADM (a label this page doesn't know, ${label}). Reload the page to update it.`, 'newer');
+  if (label > LINK_LABELS.length && label < 32) throw new LinkCryptoError(`This short link was made by a newer CLOADM (a label this version doesn't know, ${label}): reload the page, or update the command-line tool or plugin.`, 'newer');
   if (!LINK_LABELS.includes(label)) throw new LinkCryptoError(DAMAGED_SEALED);
   return { version, label };
 }

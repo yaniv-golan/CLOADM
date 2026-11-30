@@ -105,7 +105,9 @@ export const LINK_DAMAGED_TEXT = 'This link is damaged: it was changed on the wa
 export const linkChars = (bytes) => Math.ceil(bytes * 4 / 3);
 export const LINK_CUT_TEXT = (got, of) => `This link was cut short (got ${got}${of ? ` of ${of}` : ''} characters). Links this long can be shortened by the app they were sent through: ask the sender for a short link.`;
 const crcOf = (bytes) => parseInt(crc32(bytes), 16) >>> 0;
-const newerText = (what) => `This link was made by a newer CLOADM (${what}). Reload the page to update it.`;
+// host-neutral: the page, the command-line tool, the MCP server and the plugin all read links
+export const LINK_UPDATE_HINT = 'reload the page, or update the command-line tool or plugin';
+const newerText = (what) => `This link was made by a newer CLOADM (${what}): ${LINK_UPDATE_HINT}.`;
 
 // reason: 'damaged' | 'truncated' (cut short on the way) | 'newer' | 'old' (made before 0.4.3) | 'big' (too long to
 // make) | 'invalid' (not a link to make);
@@ -188,7 +190,7 @@ function blobRef(v, ctx, what, typed = false) {
 // the header -> nothing, or Bad / Newer. ctx: { blobs, used, bytes?: (i) -> the blob, when they are there to check }
 function checkHeader(h, ctx) {
   if (!isObj(h)) bad('the header is not an object');
-  if (typeof h.v === 'number' && Number.isInteger(h.v) && h.v > LINK_V) throw new Newer(`header version ${h.v}; this page reads ${LINK_V}`);
+  if (typeof h.v === 'number' && Number.isInteger(h.v) && h.v > LINK_V) throw new Newer(`header version ${h.v}; this version reads ${LINK_V}`);
   keys(h, 'the header', ['v', 'machine', 'config', 'firmware', 'open', 'blobs'], ['about', 'hints']);
   if (h.v !== LINK_V) bad('the header version is not one CLOADM wrote');
   const p = typeof h.machine === 'string' && Object.hasOwn(profiles, h.machine) ? profiles[h.machine] : null;
@@ -198,7 +200,7 @@ function checkHeader(h, ctx) {
     if (!Object.hasOwn(p.options, k)) bad(`the config has an option the ${p.name} doesn't: ${k}`);
     if (!p.options[k].values.includes(v)) bad(`the config's ${k} is not one of its values`);
   }
-  if (h.firmware === 'cloadm') throw new Newer('it runs on CLOADM\'s own BASIC, which this page doesn\'t have yet');
+  if (h.firmware === 'cloadm') throw new Newer('it runs on CLOADM\'s own BASIC, which this version doesn\'t have yet');
   oneOf(h.firmware, ['roms', 'builtin'], 'the firmware');
   if (!Array.isArray(h.blobs) || h.blobs.some((n) => !Number.isInteger(n) || n < 0 || n > UNPACK_MAX)) bad('the blobs are not a list of lengths');
   if (Object.hasOwn(h, 'about')) {
@@ -334,7 +336,7 @@ function checkMoment(h, p, ctx) {
   keys(s, 'the snapshot', ['format', 'version', 'machine', 'config', 'roms', 'state'], ['share']);
   if (s.format !== SNAPSHOT_FORMAT) bad('the snapshot is not a CLOADM snapshot');
   if (!Number.isInteger(s.version)) bad('the snapshot has no version');
-  if (s.version > SNAPSHOT_VERSION) throw new Newer(`snapshot version ${s.version}; this page reads ${SNAPSHOT_VERSION}`);
+  if (s.version > SNAPSHOT_VERSION) throw new Newer(`snapshot version ${s.version}; this version reads ${SNAPSHOT_VERSION}`);
   if (s.version < SNAPSHOT_OLDEST) bad('the snapshot\'s version is not one CLOADM wrote');
   if (s.machine !== h.machine) bad('the snapshot is of another machine');
   if (!isObj(s.config) || s.config.mameCompat) bad('the snapshot\'s config is not one a link carries');
@@ -491,7 +493,7 @@ export function linkFormatOf(bytes) {
   if (!bytes || !bytes.length) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'empty');
   const b = bytes[0];
   if (b >= 1 && b <= 5) throw new LinkError(LINK_OLD_TEXT, 'old', `byte 0 = ${b}`);
-  if (b > LINK_FORMAT && b < 32) throw new LinkError(newerText(`link format ${b}; this page reads ${LINK_FORMAT}`), 'newer', `byte 0 = ${b}`);
+  if (b > LINK_FORMAT && b < 32) throw new LinkError(newerText(`link format ${b}; this version reads ${LINK_FORMAT}`), 'newer', `byte 0 = ${b}`);
   if (b !== LINK_FORMAT) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', `byte 0 = ${b}`);
 }
 
@@ -526,7 +528,7 @@ export async function decodeLink(bytes) {
   let header;
   try { header = JSON.parse(utf8.decode(box.subarray(4, 4 + H))); } catch (e) { throw damaged('the header is not UTF-8 JSON'); }
   if (!isObj(header)) throw damaged('the header is not an object');
-  if (typeof header.v === 'number' && Number.isInteger(header.v) && header.v > LINK_V) throw new LinkError(newerText(`header version ${header.v}; this page reads ${LINK_V}`), 'newer', 'v');
+  if (typeof header.v === 'number' && Number.isInteger(header.v) && header.v > LINK_V) throw new LinkError(newerText(`header version ${header.v}; this version reads ${LINK_V}`), 'newer', 'v');
   if (!Array.isArray(header.blobs) || header.blobs.some((n) => !Number.isInteger(n) || n < 0)) throw damaged('the blobs are not a list of lengths');
   const sum = header.blobs.reduce((n, b) => n + b, 0);
   if (sum !== box.length - 4 - H) throw damaged('the blobs don\'t add up to the rest');
@@ -697,7 +699,7 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
   let card = json;
   if (typeof json === 'string') { try { card = JSON.parse(json); } catch (e) { throw cardError('it is not JSON'); } }
   if (!isObj(card)) throw cardError('it is not an object');
-  if (typeof card.v === 'number' && Number.isInteger(card.v) && card.v > LINK_V) throw new LinkError(newerText(`program card version ${card.v}; this page reads ${LINK_V}`), 'newer', 'v');
+  if (typeof card.v === 'number' && Number.isInteger(card.v) && card.v > LINK_V) throw new LinkError(newerText(`program card version ${card.v}; this version reads ${LINK_V}`), 'newer', 'v');
   let concrete, catalog = {}, variant = null;
   try {
     if (Object.hasOwn(card, 'catalog')) {
