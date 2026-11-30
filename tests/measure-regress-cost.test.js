@@ -118,6 +118,11 @@ check('verdict: no points, too few, or no noise share is a FAIL, never a SKIP',
   const wild = fit([{ x: 1, y: 10 }, { x: 2, y: 1 }, { x: 4, y: 40 }, { x: 8, y: 2 }, { x: 16, y: 80 }, { x: 32, y: 3 }]);
   check('the fit on a scattered set: noise past half (the machine that cannot be trusted, named)',
     wild.noise > 0.5, JSON.stringify(wild));
+  // the fit does not depend on the order of its points: every pair whose x differ counts, whichever comes first
+  const pts = [{ x: 1, y: 2 }, { x: 8, y: 17 }, { x: 2, y: 4.5 }, { x: 4, y: 8 }, { x: 16, y: 31 }];
+  const fwd = fit(pts), rev = fit(pts.slice().reverse()), desc = fit(pts.slice().sort((a, b) => b.x - a.x));
+  check('the fit does not depend on the order of the points (ascending, reversed, descending: one slope, every pair)',
+    Number.isFinite(fwd.slope) && fwd.slope === rev.slope && fwd.slope === desc.slope && fwd.noise === desc.noise, JSON.stringify([fwd, rev, desc]));
   const odd = fit([{ x: 1, y: 1 }]);
   check('the fit with no pair: NaN, not a made-up slope', Number.isNaN(odd.slope) && Number.isNaN(odd.noise), JSON.stringify(odd));
   // the TIMINGS (--repeat), on a hand-made clock: a burst of load that slows case a and the empty run in the first
@@ -247,42 +252,57 @@ check('no copy is left in the temp directory', leftovers().length === 0, `${left
     const patched = needle + '\n    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.DELAY_MS || 0));   // MUTANT: DELAY_MS ms a frame, from the env';
     if (!r.includes(needle)) throw new Error('the injection point moved: videoHash no longer matches');
     fs.writeFileSync(rpath, r.replace(needle, patched));
-    // the two runs measure under the SAME load (interleaved, back to back in the copy): the clean
-    // baseline is re-measured right before the delayed one, so a machine that got busier between
-    // the suite's own first run and this one cannot eat the margin. The bar is half the injected
-    // delay: the delayed slope must clear the interleaved clean slope by at least 1 ms (of the 2
-    // injected) - far past noise (the median fit's noise share is asserted elsewhere), thin enough
-    // that a real 1 ms/frame regression cannot hide under it.
-    // These legs measure the VIDEO fit alone (the delay is in the video path, and the trace fit is
-    // asserted on the main run's numbers): each leg runs only the three heaviest video cases, so
-    // the three extra measurements stay a fraction of the main run - the suite must fit CI's
-    // 4-minute suite timeout with room, which the full 12-case legs blew (killed at 240 s in the
-    // red gate run).
-    const videoOnly = `/${byCost('frames', [0, 3, 10]).map((n) => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').join('|')}/`;   // spread in cost (2200, 1500, 680 frames): the heaviest three are all 2200 - same x, no slope
+    // WHY THE LEGS ARE INTERLEAVED, AND WHY EACH CASE KEEPS ITS FASTEST POINT. The tool times wall clock, and the
+    // delay is a sleep: on a busy machine the clean work stretches while the delay does not, so a leg's slope follows
+    // the load it happened to run under. Three legs run one after the other (clean, delayed, clean again), each a single
+    // pass of three cases, were what CI (run 46321418611) and a loaded laptop ("noise 67%") turned red: a burst during
+    // the clean leg lifts its slope towards the delayed one. Measured beside a bursty CPU hog pinned to the same two
+    // cores (8 runs): clean slopes from 0.9 to 3.6 ms a frame against 1.3 on a quiet machine, one run missed
+    // (margin 0.99 < 1) and another 1.06. So the legs now run in a mirrored order, clean, delayed, zero, zero, delayed,
+    // clean (load that drifts during the run lands on every tree alike, and a burst hits one leg of a tree, not both),
+    // and every case keeps its FASTEST point over a tree's two legs (load only adds time: the tool's own --repeat rule,
+    // here across legs). The fit is the tool's own, on those points (its `points` lines). Same mutant, same 2 ms a frame,
+    // same bar (1 ms of it). Under the same hog, 8 runs: none missed, no false alarm, the smallest margin 1.41 ms a frame.
+    // The cases: three video cases (videoHash is where the delay is) spread in cost, 1500, 680 and 100 frames, chosen
+    // from the hashes by rank like the main run's. Smaller than the main run's heaviest (2200) so that six legs cost
+    // what three used to: a delayed leg adds 2 ms for each of its frames on top of the work.
+    const videoCases = Object.entries(hashes).filter(([nm, v]) => v.frames != null && /^video /.test(nm)).sort((a, b) => b[1].frames - a[1].frames).map(([nm]) => nm);
+    const legCases = [videoCases[3], videoCases[10], videoCases[videoCases.length - 1]];
+    const videoOnly = `/${legCases.map((nm) => '^' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').join('|')}/`;
     const run = (env, sel) => {
       const m = cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', sel || only], { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, ...env } });
       return (m.stdout || '') + (m.stderr || '');
     };
-    const co = run({ DELAY_MS: '0' }, videoOnly);
-    const cf2 = fitOf('video', co);
-    const mo = run({ DELAY_MS: '2' }, videoOnly);
-    const dv = fitOf('video', mo);
-    const detected = dv !== null && Number.isFinite(dv.slope) && cf2 !== null && Number.isFinite(cf2.slope) && dv.slope > cf2.slope + 1.0;
+    const pointsOf = (text) => Object.fromEntries([...text.matchAll(/^ {2}point (-?[\d.]+) (.+)$/gm)].map((m) => [m[2], Number(m[1])]));
+    const { fit } = require(path.join('..', 'tools', 'measure-regress-cost.js'));
+    const legs = { clean: [], delayed: [], zero: [] };
+    let firstDelayed = null;
+    for (const tree of ['clean', 'delayed', 'zero', 'zero', 'delayed', 'clean']) {
+      const o = run({ DELAY_MS: tree === 'delayed' ? '2' : '0' }, videoOnly);
+      if (tree === 'delayed' && firstDelayed === null) firstDelayed = o;
+      legs[tree].push(pointsOf(o));
+    }
+    // a tree's fit: each case at its fastest point over the tree's legs (a case missing from a leg makes it NaN, so
+    // a leg that measured nothing cannot pass as a fast one)
+    const treeFit = (tree) => fit(legCases.map((nm) => ({ x: hashes[nm].frames, y: Math.min(...legs[tree].map((l) => (nm in l ? l[nm] : NaN))) })).filter((p) => Number.isFinite(p.y)));
+    const cf2 = treeFit('clean'), dv = treeFit('delayed'), zv = treeFit('zero');
+    // (the points are seconds, x frames: the slopes are seconds a frame, and the bar is 1 ms = 1e-3 s a frame)
+    const BAR = 1e-3;
+    const detected = Number.isFinite(dv.slope) && Number.isFinite(cf2.slope) && dv.slope > cf2.slope + BAR;
     check('MUTANT (a per-frame delay injected into the measured path): the measurement detects the slower machine',
-      detected, `clean video slope ${cf2 && cf2.slope.toFixed(3)} ms/frame (interleaved), delayed ${dv && Number.isFinite(dv.slope) ? dv.slope.toFixed(3) : dv}; ${(mo.match(/video:.*/) || [''])[0].slice(0, 100)}`);
+      detected, `clean video slope ${(cf2.slope * 1e3).toFixed(3)} ms/frame (noise ${Math.round(cf2.noise * 100)}%), delayed ${(dv.slope * 1e3).toFixed(3)} (noise ${Math.round(dv.noise * 100)}%), margin ${((dv.slope - cf2.slope) * 1e3).toFixed(3)}; each case the fastest of 2 interleaved legs`);
     // the 0-ms mutant: the same injection with the delay off must NOT be reported as a regression -
-    // the two interleaved runs of the same tree agree within the noise the median fit itself reports.
-    // (This is the false-positive guard: the detection must see the delay, not the load.)
-    const zero = run({ DELAY_MS: '0' }, videoOnly);
-    const zv = fitOf('video', zero);
-    const falseAlarm = zv !== null && Number.isFinite(zv.slope) && cf2 !== null && Number.isFinite(cf2.slope) && zv.slope > cf2.slope + 1.0;
-    check('MUTANT (the injection present but the delay 0 ms): NOT reported as a regression (the two clean interleaved runs agree)',
-      !falseAlarm, `clean ${cf2 && cf2.slope.toFixed(3)} vs clean again ${zv && zv.slope.toFixed(3)}`);
+    // the clean and zero trees, interleaved, agree within the bar. (This is the false-positive guard: the detection
+    // must see the delay, not the load.)
+    const falseAlarm = Number.isFinite(zv.slope) && Number.isFinite(cf2.slope) && zv.slope > cf2.slope + BAR;
+    check('MUTANT (the injection present but the delay 0 ms): NOT reported as a regression (the two clean interleaved trees agree)',
+      Number.isFinite(zv.slope) && !falseAlarm, `clean ${(cf2.slope * 1e3).toFixed(3)} vs zero ${(zv.slope * 1e3).toFixed(3)} ms/frame`);
     // and the legs measured video alone - three video cases, none of the trace ones (the delay is
     // inside videoHash, so the trace fit is untouched BY CONSTRUCTION; the tool still prints a
-    // trace line, the NaN of an empty fit)
-    check('MUTANT (a per-frame delay injected into the measured path): the legs measured video alone (the delay is in the video path, nothing else)',
-      /^measuring 3 cases, one process each\.\.\./.test(mo), `${(mo.split('\n')[0] || '').slice(0, 80)}`);
+    // trace line, the NaN of an empty fit), every one of them in every leg
+    check('MUTANT (a per-frame delay injected into the measured path): the legs measured video alone (the delay is in the video path, nothing else), every case in every leg',
+      /^measuring 3 cases, one process each\.\.\./.test(firstDelayed) && Object.values(legs).every((ls) => ls.length === 2 && ls.every((l) => legCases.every((nm) => Number.isFinite(l[nm])))),
+      `${(firstDelayed.split('\n')[0] || '').slice(0, 80)}; cases ${legCases.join(', ')}`);
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
   }
