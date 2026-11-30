@@ -310,6 +310,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **One code for a file a tool does not take**: `load` and `insert_disk` answer `bad-media`, as `insert_tape` and
+  `restore_snapshot` did (they said `rejected`), with one remedy naming what each takes. A file to write into a folder
+  that is not there says so (it said `ENOENT`); an unknown tool is `unknown-tool`, naming the tools there are (it was
+  `bad-argument`).
 - **`--roms` and the config's `"roms"` read a ZIP of ROMs** (they read none from it), and a ROM pack: one reader
   (`romFilesFrom` in `js/roms.js`) for them and the MCP server's `add_roms`. `add_roms` counts only the files that are
   ROMs against its limit of 64; any more are listed in `skipped`, to add in another call.

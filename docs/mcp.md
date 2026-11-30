@@ -472,6 +472,7 @@ which only the server has. The others use these:
 | `outside-media-root` | the path leaves the media root, or is a link the server will not write through |
 | `cannot-read`, `cannot-write` | the file could not be read or written: missing, not a regular file (a FIFO, a device, a directory), or over 64 MB |
 | `bad-media` | the file is not what the tool takes |
+| `unknown-tool` | no tool of that name; `detail` lists the tools there are |
 | `rejected` | the machine refused (a disk on a machine with no drives, a format it does not know, …); nothing changed |
 | `read-only` | the server runs with `--read-only` |
 | `cancelled` | the call was cancelled (on `--serve`; MCP sends no reply) |

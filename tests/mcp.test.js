@@ -328,7 +328,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('insert_tape: a .cas goes in the deck; a file that is no tape: bad-media', /^PROG is in the deck\. Without BASIC there's no CLOADM to type\.$/.test(tape.data.message) && notTape.error.code === 'bad-media', J([tape.data, notTape.error]));
   const unknown = await s.call('load', Object.assign({ path: 'junk.xyz' }, M));
   const disk = await s.call('insert_disk', Object.assign({ path: 'prog.bin' }, M));
-  check('load of an unknown format and insert_disk of a non-disk: rejected, the machine says why', unknown.error.code === 'rejected' && /unknown format/.test(unknown.error.detail) && disk.error.code === 'rejected' && /not a disk image/.test(disk.error.detail), J([unknown.error, disk.error]));
+  check('load of an unknown format and insert_disk of a non-disk: bad-media, as insert_tape and restore_snapshot say, naming what it is not', unknown.error.code === 'bad-media' && /not a file load takes/.test(unknown.error.detail) && disk.error.code === 'bad-media' && /not a disk image/.test(disk.error.detail), J([unknown.error, disk.error]));
   const romLoad = await s.call('load', Object.assign({ path: 'd64_1.rom' }, M));
   check('load of a machine\'s ROM image: rejected as a ROM to add, not plugged in as a cartridge', romLoad.error && romLoad.error.code === 'rejected'
     && /^d64_1\.rom is a ROM image for a machine or a disk controller, not a cartridge/.test(romLoad.error.detail), J(romLoad));
@@ -785,7 +785,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const px = pngPixels(Buffer.from(sv.replies[3].result.png, 'base64'));
   check('--serve: replies in order with their ids; a screenshot\'s PNG is machine.render()\'s pixels', sv.code === 0 && J(sv.replies.map((x) => x.id)) === J([1, 2, 3, 4, 5, null, 7, null, 9]) && sv.replies[3].ok
     && px.equals(Buffer.from(Emu.frameToRGBA(here.shownMachine.render()).buffer)), J(sv.replies.map((x) => x.ok)));
-  check('--serve: errors in the tools\' shape', sv.replies[4].error.code === 'bad-address' && sv.replies[5].error.code === 'bad-argument' && sv.replies[6].error.code === 'bad-argument' && /no tool "nope"/.test(sv.replies[6].error.detail)
+  check('--serve: errors in the tools\' shape', sv.replies[4].error.code === 'bad-address' && sv.replies[5].error.code === 'bad-argument' && sv.replies[6].error.code === 'unknown-tool' && /no tool "nope"; the tools are /.test(sv.replies[6].error.detail)
     && sv.replies[7].error.code === 'bad-argument' && sv.replies[8].ok, J(sv.replies.slice(4)));
 
   // ---------------- a call that runs into the wall-time limit (a host too slow to finish it) ----------------

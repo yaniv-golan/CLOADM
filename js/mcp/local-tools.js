@@ -13,6 +13,7 @@ import { MemoryCopyError, assembledSummary, romOwners } from '../session.js';
 import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { formats } from '../media/formats.js';
+import { detectMedia } from '../media/detect.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { SymbolsError, parseSymbols } from '../asm/symbols.js';
 import { RECORD_RATE, RecordingError, clipRecording, soundRecording } from '../media/recording.js';
@@ -215,6 +216,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
     handler: async (args) => {
       const m = get(args), drive = args.drive == null ? 0 : intIn(args.drive, 0, 3, 'drive');
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
+      if (detectMedia(name, bytes).kind !== 'disk') throw fail('bad-media', `${name}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK)`);
       return { inserted: name, drive, message: await m.session.drives.importImage(name, bytes, drive) };
     },
   }, 'insert_tape');

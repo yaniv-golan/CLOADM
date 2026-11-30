@@ -90,6 +90,20 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
     check('hold\'s description says the stick is put back as it was (as the code does), not centred', /put the stick back as it was/.test(desc) && !/centre the stick/.test(desc));
   }
 
+  // ---------------- a file a tool does not take; a missing folder; an unknown tool ----------------
+  {
+    const D = await boot();
+    fs.writeFileSync(at('t.txt'), 'hi');
+    const codes = {};
+    for (const t of ['load', 'insert_disk', 'insert_tape', 'restore_snapshot']) codes[t] = (await tb.call(t, Object.assign({ path: 't.txt' }, D))).error;
+    check('load, insert_disk, insert_tape and restore_snapshot all answer bad-media for a file they do not take, with one remedy naming what each takes',
+      Object.values(codes).every((e) => e && e.code === 'bad-media' && /insert_tape tapes \(\.cas, \.wav\); insert_disk disk images/.test(e.remedy)), J(codes));
+    const nf = await tb.call('save_snapshot', Object.assign({ path: 'nofolder/x.cloadm-state' }, D));
+    check('save_snapshot into a folder that is not there says the folder does not exist', !nf.ok && nf.error.code === 'cannot-write' && /the folder nofolder does not exist in the media root/.test(nf.error.detail), J(nf.error));
+    const un = await tb.call('no_such_tool', {});
+    check('an unknown tool: unknown-tool, naming the tools there are', !un.ok && un.error.code === 'unknown-tool' && /the tools are list_models, list_machines, boot/.test(un.error.detail), J(un.error));
+  }
+
   fs.rmSync(TMP, { recursive: true, force: true });
   process.exitCode = fail ? 1 : 0;
   console.log(fail ? `\n${fail} FAILED` : '\nall mcp-state checks passed');

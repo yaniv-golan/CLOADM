@@ -40,6 +40,7 @@ const PENDING = {
   'js/mcp/local-tools.js': {
     'roms.js': 'romFilesFrom in js/roms.js',
     'media/formats.js': 'the tape kind check in Session.insertTape',
+    'media/detect.js': 'the disk kind check in Session.loadFile',
     'asm/symbols.js': 'Session.loadSymbols',
     'media/recording.js': 'Session.startRecording / stopRecording',
   },

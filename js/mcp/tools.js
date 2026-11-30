@@ -81,7 +81,8 @@ export const MCP_ERRORS = Object.freeze({
   'outside-media-root': 'give a path inside the media root (relative to it); paths that leave it, also through a link, are refused',
   'cannot-read': 'the file could not be read (detail says why): check the path with the person',
   'cannot-write': 'the file could not be written (detail says why)',
-  'bad-media': 'the file is not what this tool takes (detail says what it is): load takes programs, tapes, cartridges and BASIC listings, insert_disk disk images, restore_snapshot snapshots',
+  'bad-media': 'the file is not what this tool takes (detail says what it is): load takes programs (.bin, .cas), tapes, cartridges (.rom, .ccc), disk images and BASIC listings (.bas); insert_tape tapes (.cas, .wav); insert_disk disk images (.vdk, .dsk, .jvc, .dmk); restore_snapshot snapshots',
+  'unknown-tool': 'use one of the tools this server lists (detail names them)',
   rejected: 'the machine refused (detail says why); nothing changed',
   'read-only': 'this server was started with --read-only: it observes machines but does not type, write memory, load media or write files',
   cancelled: 'the call was cancelled; the machine stopped where it was',
@@ -752,6 +753,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       }
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
       const listing = formats.identify(name, bytes);
+      // a file of no kind load takes: bad-media, as insert_tape, insert_disk and restore_snapshot say for theirs
+      if (listing.kind === 'raw' && detectMedia(name, bytes).kind !== 'disk') throw fail('bad-media', `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
       if (args.run != null && (typeof args.run !== 'boolean' || listing.kind !== 'basictext')) throw fail('bad-argument', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
       if (detectMedia(name, bytes).kind === 'disk') return { loaded: name, message: await s.drives.importImage(name, bytes, 0) };
       const run = args.run !== false, message = s.load(name, bytes, { remember: false, run });
@@ -809,7 +812,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     async call(name, args, { signal = null, progress = null, confirm = null } = {}) {
       const tool = list.find((t) => t.name === name);
       try {
-        if (!tool) throw fail(readOnly && T[name] ? 'read-only' : 'bad-argument', `no tool "${name}"`);
+        if (!tool) throw readOnly && T[name] ? fail('read-only', `no tool "${name}"`) : fail('unknown-tool', `no tool "${name}"; the tools are ${list.map((t) => t.name).join(', ')}`);
         if (args != null && (typeof args !== 'object' || Array.isArray(args))) throw fail('bad-argument', 'arguments must be an object');
         const a = args || {};
         const known = Object.keys(tool.inputSchema.properties || {});

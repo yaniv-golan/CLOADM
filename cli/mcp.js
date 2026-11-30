@@ -100,7 +100,11 @@ function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, decode
       // a new file: its directory must exist and be inside the root, and the name must not be a link (one that leads
       // nowhere yet would be followed by the write, out of the root)
       let dir;
-      try { dir = fs.realpathSync(path.dirname(full)); } catch (e2) { throw new T.McpToolError('cannot-write', `${p}: ${e2.code || e2.message}`); }
+      try { dir = fs.realpathSync(path.dirname(full)); } catch (e2) {
+        // a folder that is not there: said so (the tools make no folders)
+        if (e2.code === 'ENOENT') throw new T.McpToolError('cannot-write', `${p}: the folder ${path.dirname(p)} does not exist in the media root (make it first, or write the file elsewhere)`);
+        throw new T.McpToolError('cannot-write', `${p}: ${e2.code || e2.message}`);
+      }
       real = path.join(dir, path.basename(full));
       let link = false;
       try { link = fs.lstatSync(real).isSymbolicLink(); } catch (e2) { /* nothing there: a new file */ }
