@@ -3,7 +3,7 @@
 * arrow the whole line, CLEAR clears the screen, BREAK abandons the line, ENTER ends it.
 * Returns X = LINBUF, B = the length, the line 0-terminated; carry set if BREAK was pressed.
 LINEIN  ANDCC   #$EF            ; interrupts on: TIMER counts while a line is typed
-        LDX     #LINBUF
+LISTART LDX     #LINBUF
 LI1     JSR     KEYWT
         CMPA    #13
         BEQ     LIEND
@@ -20,13 +20,12 @@ LI1     JSR     KEYWT
         CMPX    #LINBUF+LINMAX
         BHS     LI1             ; full
         STA     ,X+
-        JSR     <ZCHROUT
+LIECHO  JSR     <ZCHROUT
         BRA     LI1
 LIBS    CMPX    #LINBUF
         BEQ     LI1
         LEAX    -1,X
-        JSR     <ZCHROUT
-        BRA     LI1
+        BRA     LIECHO
 LIKILL  CMPX    #LINBUF
         BEQ     LI1
         LEAX    -1,X
@@ -34,8 +33,7 @@ LIKILL  CMPX    #LINBUF
         JSR     <ZCHROUT
         BRA     LIKILL
 LICLR   JSR     CLS
-        LDX     #LINBUF
-        BRA     LI1
+        BRA     LISTART
 * the line ends: ENTER (C clear) or BREAK (C set); D = its length, X = LINBUF
 LIEND   PSHS    A
         CLR     ,X
@@ -43,6 +41,7 @@ LIEND   PSHS    A
         TFR     X,D
         SUBD    #LINBUF
         LDX     #LINBUF
+        JSR     $0182           ; B is the editable line length
         PULS    A
         CMPA    #13             ; (C set for BREAK, 3)
         RTS

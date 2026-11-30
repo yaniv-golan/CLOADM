@@ -81,7 +81,6 @@ FPR2    LDA     #5
         PULS    U
         BRA     FPR1
 FPR3    JMP     ,U
-FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 * GIVUNS: D (unsigned) into FAC, a number
 GIVUNS  CLR     <FACSGN
         CLR     <VALTYP
@@ -135,6 +134,7 @@ FTRUNC  JSR     ROUND
         LDA     #INTB1
         BSR     FTRW
         JMP     FZERO
+LOGFC   JMP     <ZFCERR
 FTR1    LDB     #160
         SUBB    <FACEXP         ; bits to clear, 1-31: a wait of 23 cycles each, as the original's INT takes [BB
         TFR     B,A             ; bb10 time-int: INT of 3.5, 1000.5, 1E6+.5 and 1E9+.5]
@@ -191,9 +191,9 @@ FIX     JSR     <ZFNARGN
 * the original's (its LOG(1.1) is 27 units from the nearest, and LOG(.5) and LOG(2) one unit either side of ln 2) [BB
 * bb10 fn-last-bit]. The two summation orders are described at LOGONE and LOGADD.
 FLOG    TST     <FACSGN
-        LBMI    FCERR
+        BMI     LOGFC
         LDA     <FACEXP
-        LBEQ    FCERR
+        BEQ     LOGFC
         SUBA    #128
         STA     <LOGE
         LDA     #128

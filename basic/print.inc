@@ -39,7 +39,7 @@ PR1     CMPA    #';'
         TST     <VALTYP
         BNE     PRSTR
         JSR     FOUT
-        JSR     <ZPRTSTR        ; (FOUT's wait for a whole number is sized by its digits: fpconv.inc, FOPAD)
+        JSR     PRTSTR        ; (FOUT's wait for a whole number is sized by its digits: fpconv.inc, FOPAD)
         BSR     TAPEQ
         BEQ     PRNXT           ; (no space after it on the tape)
         JSR     SPACE
@@ -48,7 +48,7 @@ PRSTR   JSR     FRESTR
         BSR     PRTN
 PRNXT   JSR     <ZCHRGOT
         BNE     PR1
-PRCR    JMP     CRLF
+PRCR    JMP     <ZCRLF
 PRCOM   BSR     TAPCR
         BEQ     PRC3            ; (on the tape a carriage return only)
         BSR     COLMN
@@ -59,7 +59,7 @@ PRC1    JSR     SPACE
         BITA    #15             ; (column 16 is the first with these 0 after a space)
         BNE     PRC1
         BRA     PRC3
-PRC2    JSR     CRLF
+PRC2    JSR     <ZCRLF
         FCB     $8C             ; (CMPX #: skips PRSEMI's two-byte BSR)
 PRSEMI  BSR     TAPCR
 PRC3    JSR     <ZCHRGET
@@ -70,7 +70,7 @@ PRC3    JSR     <ZCHRGET
 COLMN   LDA     <DEVNUM
         CMPA    #$FE
         BNE     COLM1
-        LDA     >PCOL
+        LDA     <PCOL
         RTS
 COLM1   LDA     <CURPOS+1
         ANDA    #31
@@ -89,7 +89,7 @@ PRT1    JSR     SPACE
 * TAPEQ: Z set when the output goes to the tape. TAPCR: then a carriage return too (Z stays set).
 TAPCR   BSR     TAPEQ
         BNE     TQ1
-        JSR     CRLF
+        JSR     <ZCRLF
 TAPEQ   LDB     <DEVNUM
         INCB
 TQ1     RTS

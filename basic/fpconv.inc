@@ -70,7 +70,7 @@ FO2     CLRA
 * as 8E+37 and 9.99999999E17's (188,94,11,107,58) as 9.99999999E+17, as 29 and 9 single quotients by 10 give and
 * steps of 1E9 do not [BB bb10 num-print-big, bb9 rnd-args]
         LDB     #9
-        JSR     FCMPP
+        BSR     FCMPP
         BLE     FOFIX           ; 1E9 and up
 * below 1E9. A whole number has its digits as they are: no scaling, the same nine digits less the zeros that
 * would end them. It is one when the exponent and the mantissa's trailing 0 bits reach 32 bits (128 + 32).

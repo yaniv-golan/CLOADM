@@ -8,28 +8,24 @@
 * famous-pokes: "TO THE PRINTER" and its carriage return on the printer, nothing on the screen].
 CHROUT  PSHS    D,X
         LDB     <DEVNUM
-        INCB
-        LBEQ    CHRTAP
-        INCB
-        BEQ     CHRPRT
+        BNE     CHRDEV
 CHRS1   JSR     TXTSCR
         LDA     ,S
         LDX     <CURPOS
+        JSR     $016A           ; the hook may replace the character and cursor address
         CMPA    #13
         BEQ     CHRCR
         CMPA    #8
         BEQ     CHRBS
         CMPA    #32
         BLO     CHRDON          ; other control characters print nothing
-        CMPA    #$80
-        BHS     CHRPUT          ; semigraphics blocks as they are
+        TSTA
+        BMI     CHRPUT          ; semigraphics blocks as they are
         CMPA    #$60
         BLO     CHRUP
         SUBA    #$60            ; lower case: inverse
         BRA     CHRPUT
-CHRUP   CMPA    #$40
-        BHS     CHRPUT
-        ADDA    #$40
+CHRUP   ORA     #$40            ; digits and punctuation need bit six, capitals already have it
 CHRPUT  STA     ,X+             ; (output leaves the cursor's countdown alone [BB reconcile])
 CHRCHK  CMPX    #SCREND
         BLO     CHRDON
@@ -53,6 +49,10 @@ CHRBS   CMPX    #SCREEN
         LDA     #$60
         STA     ,-X
         BRA     CHRDON
+CHRDEV  INCB
+        LBEQ    CHRTAP
+        INCB
+        BNE     CHRS1
 CHRPRT  PULS    D,X             ; the printer (printer.inc; it keeps every register)
         JMP     PRTOUT
 

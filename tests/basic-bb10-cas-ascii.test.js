@@ -13,7 +13,7 @@ const { check, rom, replay, asciiKnown, neverEarlier, mutants, tally } = require
   check('bb10 cas-ascii-save: CSAVE ,A\'s text blocks start no earlier than on the original\'s', neverEarlier(c.o));
 }
 mutants([
-  ['CSAVE ,A with no carriage return first', 'cassette.inc', '        JSR     CRLF            ; is one CR, in a data block of its own]', '        NOP\n        NOP\n        NOP', 'cas-ascii-save'],
+  ['CSAVE ,A with no carriage return first', 'cassette.inc', '        JSR     <ZCRLF           ; is one CR, in a data block of its own]', '        NOP\n        NOP\n        NOP', 'cas-ascii-save'],
   ['CSAVE\'s namefile with the addresses of CNAME\'s block', 'cassette.inc', 'CWHEAD  LDB     #11', 'CWHEAD  LDB     #15', 'cas-ascii-save'],
   ['a line of CSAVE ,A with no wait', 'program.inc', '        LDX     #LSDLY', '        LDX     #1', 'cas-ascii-save'],
 ]);

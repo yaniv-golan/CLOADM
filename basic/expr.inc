@@ -65,6 +65,7 @@ ER2     CMPA    #T_GT           ; >, = and < are three tokens in a row
         ORB     A,X
         JSR     <ZCHRGET
         BRA     ER2
+EXTYPE  JMP     TMERR
 RELBIT  FCB     4,2,1           ; the bits of >, =, <
 ER6     TSTB
         BEQ     EVRTS
@@ -75,7 +76,7 @@ ER6     TSTB
         JSR     POPARG
         LDA     <LEFTTY
         CMPA    <VALTYP
-        LBNE    TMERR
+        BNE     EXTYPE
         TSTA
         BNE     ER7
         JSR     FCMP
@@ -111,11 +112,11 @@ EAD2     PSHS    A
         PULS    A
         LDB     <LEFTTY
         CMPB    <VALTYP
-        LBNE    TMERR
+        BNE     EXTYPE
         TSTB
         BEQ     EAD3
         CMPA    #T_PLUS         ; strings: only +
-        LBNE    TMERR
+        BNE     EXTYPE
         JSR     CONCAT
         BRA     EAD0
 EAD3     CMPA    #T_PLUS
@@ -207,7 +208,7 @@ EVATOM  CLR     <VALTYP
         BCS     EVVAR
         CMPA    #T_NOT          ; NOT as an operand, after an operator: NOT and a relation, as at the start
         BNE     EVASN           ; ("1<NOT 0" is 1<(NOT 0), 0; "5+NOT 0" 4; "-NOT 0" 1) [BB bb9 expr-not]
-        JSR     CHKSP
+        BSR     CHKSP
         JMP     EVNOT
 EVNUMB  JMP     FIN
 EVPAR   JSR     <ZCHRGET
@@ -314,7 +315,7 @@ INTCNV  BSR     CHKNUM
 IC1     CMPD    #$8000
         LBLS    NEGD
 ICFC    JMP     <ZFCERR
-GETIDX  JSR     INTCNV
+GETIDX  BSR     INTCNV
         TSTA
         BMI     ICFC
         RTS

@@ -46,21 +46,21 @@ PYO     JSR     MSGET
         JSR     MSBACK
 PYO1    BSR     PBYTE
         BRA     PYO2
-PYUP    LDB     PLOCT
+PYUP    LDB     <PLOCT
         INCB
         BRA     PYO2
-PYDN    LDB     PLOCT
+PYDN    LDB     <PLOCT
         DECB
 PYO2    DECB
         CMPB    #4
         BHI     PFC
         INCB
-        STB     PLOCT
+        STB     <PLOCT
         RTS
 * L n (1-255) and its dots; T n (1-255); V n
 PYL     BSR     PBYTE
         BEQ     PFC
-        STB     PLLEN
+        STB     <PLLEN
         CLRB                    ; the dots that follow
 PDT1    JSR     MSGET           ; (keeps B)
         BCS     PDT3
@@ -74,14 +74,14 @@ PDT3    STB     PLDOT
         RTS
 PYT     BSR     PBYTE
         BEQ     PFC
-        STB     PLTMP
+        STB     <PLTMP
         RTS
 PYV     BSR     PBYTE           ; V 0-31: the levels 31 + V and 31 - V; V0 silent [UM 1-31; BB bb2 snd-play-volume]
         CMPB    #31
         BHI     PFC
         ASLB
         ASLB
-        STB     PLVOL
+        STB     <PLVOL
         RTS
 
 * P n: a pause of length 1/n [UM], without the length's dots [OWN]: a tone of period PPER with both halves at the
@@ -132,7 +132,7 @@ PYSH    INCB
 * PYNOTE: note B (0-13: C- of the octave is 0, B+ 13) of the current octave: its period (NTPER above), its length,
 * its levels, high first: the note ends low, and the period the last field interrupt lengthened is never completed
 PYNOTE  PSHS    B
-        LDA     PLOCT
+        LDA     <PLOCT
         LDB     #12
         MUL
         ADDB    ,S+
@@ -180,7 +180,7 @@ PYN5    SUBB    2,S             ; y's remainder on the grid
         ADDD    ,S++            ; y rounded down to the grid, plus NAD
         LEAS    3,S
         PSHS    D               ; the period
-        LDB     PLLEN
+        LDB     <PLLEN
         LDA     PLDOT
         BSR     PLDUR
         BSR     PLEVS
@@ -195,11 +195,10 @@ PYEND   JSR     SNDOFF
         STA     PIA1A
         RTS
 * PLEVS: the volume's levels, A high (126 + v) and B low (126 - v), bits 0-1 clear [OWN; BB the levels]
-PLEVS   LDA     #VMID+2
-        ADDA    PLVOL
+PLEVS   LDD     #(VMID+2)*256+VMID+2 ; the default is between two V settings
+        ADDA    <PLVOL
+        SUBB    <PLVOL
         ANDA    #$FC
-        LDB     #VMID+2
-        SUBB    PLVOL
         ANDB    #$FC
         RTS
 
@@ -207,7 +206,7 @@ PLEVS   LDA     #VMID+2
 * Subtract the positive divisor from PLAYW-1 until borrow; the number of attempts is the ceiling.
 * The sum stays in B and the next part in A. Carry means the dotted length has reached the cap.
 PLDUR   PSHS    A
-        LDA     PLTMP
+        LDA     <PLTMP
         MUL
         PSHS    D
         LDD     #PLAYW-1

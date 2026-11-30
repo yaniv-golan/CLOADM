@@ -11,7 +11,6 @@ ISLET   CMPA    #'Z'+1
         SUBA    #-'A'           ; C set from 'A' up; A unchanged
 ISL1    RTS
 
-ZEROV   FCB     0,0,0,0,0       ; the value of a variable not yet made: 0, or the empty string
 
 * PTRGET: the variable named at the text pointer. X = the address of its value, VALTYP = $FF for a string;
 * the text pointer ends on the character after the name (and its subscripts). A simple variable that does not
@@ -28,14 +27,14 @@ SIMVAR  BSR     PTRNEW
         TST     <VALTYP
         LBNE    TMERR
         CMPX    <ARYTAB
-        LBHS    SNERR
+        BHS     VARSYN
         RTS
 * VNAME: the name at the text pointer into VARNAM, VALTYP = $FF for a string's ($ after it); the text pointer ends
 * on the character after it, which is in A
 VNAME   JSR     <ZCHRGOT
         BSR     ISLET
         BCS     PG0
-        JMP     <ZSNERR
+VARSYN  JMP     <ZSNERR
 PG0     STA     <VARNAM
         CLR     <VARNAM+1
         CLR     <VALTYP

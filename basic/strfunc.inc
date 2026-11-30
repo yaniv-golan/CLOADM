@@ -13,6 +13,7 @@ STRFN   JSR     <ZLPAREN
 STRFN1  JSR     EVSTR
         JSR     <ZRPAREN
         JMP     FRESTR
+ASCFC   JMP     <ZFCERR
 * STRARG: ( string expression : STRPTR, and the descriptor pushed under the caller's return address
 STRARG  JSR     <ZLPAREN
         JSR     EVSTR
@@ -34,7 +35,7 @@ LEN     BSR     STRFN
 * ASC(s$): the first character's code (?FC ERROR for an empty string)
 ASC     BSR     STRFN
         TSTB
-        LBEQ    FCERR
+        BEQ     ASCFC
         LDB     ,X
         BRA     GIVB
 * CHR$(n)
@@ -72,7 +73,7 @@ MID1    DECB
         BNE     MID1
         BSR     COMBYT
         TSTB
-        LBEQ    FCERR           ; the first character is 1
+        BEQ     ASCFC           ; the first character is 1
         DECB
         STB     <SBSTRT
         LDB     #255
@@ -153,7 +154,7 @@ INSTR   JSR     <ZLPAREN
         BNE     IN1
         JSR     CNVBYT
         TSTB
-        LBEQ    FCERR
+        BEQ     STRFC
         STB     <SBSTRT
         JSR     <ZCOMMA
         JSR     EVSTR
@@ -189,6 +190,7 @@ IN3     LDA     ,X+
         BNE     IN3
         PULS    X
         BRA     INYES
+STRFC   JMP     <ZFCERR
 IN4     PULS    X
         INC     <TMPCNT+1
         BRA     IN2
@@ -212,7 +214,7 @@ STRNGS  JSR     <ZLPAREN
         BRA     SG2
 SG1     JSR     FRESTR
         TSTB
-        LBEQ    FCERR
+        BEQ     STRFC
         LDB     ,X
 SG2     PSHS    B
         JSR     <ZRPAREN
@@ -254,6 +256,7 @@ HXS2    STB     ,-X
         TSTA
         BNE     HXS1
         JMP     STRZ            ; at least one digit, including for zero
+SPACERR JMP     OMERR
 
 * INKEY$: the key pressed since the last look, or an empty string
 INKEY   JSR     KEYIN
@@ -278,13 +281,13 @@ CLEAR   BEQ     CL3
 CL1     JSR     ENDCHK
         LDD     <TMPCNT         ; the new bottom of the string space: top - size, above the variables
         SUBD    <TMPPT2
-        LBLO    OMERR
+        BLO     SPACERR
         PSHS    D
         LDD     <VARTAB
         ADDD    #128
         CMPD    ,S
         PULS    D
-        LBHI    OMERR
+        BHI     SPACERR
         STD     <STRBOT
         LDD     <TMPCNT
         STD     <MEMTOP

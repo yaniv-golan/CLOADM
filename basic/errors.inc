@@ -36,13 +36,7 @@ FCERR   LDB     #ERR_FC
         FCB     $8C             ; (CMPX #: skips the next LDB)
 OMERR   LDB     #ERR_OM
         FCB     $8C             ; (CMPX #: skips the next LDB)
-ULERR   LDB     #ERR_UL
-        FCB     $8C             ; (CMPX #: skips the next LDB)
 TMERR   LDB     #ERR_TM
-        FCB     $8C             ; (CMPX #: skips the next LDB)
-OVERR   LDB     #ERR_OV
-        FCB     $8C             ; (CMPX #: skips the next LDB)
-DZERR   LDB     #ERR_DZ
         FCB     $8C             ; (CMPX #: skips the next LDB)
 IDERR   LDB     #ERR_ID
         FCB     $8C             ; (CMPX #: skips the next LDB)
@@ -55,16 +49,27 @@ DNERR   LDB     #ERR_DN
 FMERR   LDB     #ERR_FM
         FCB     $8C             ; (CMPX #: skips the next LDB)
 IEERR   LDB     #ERR_IE
+        BRA     ERROR
+ULERR   LDD     #$2700+ERR_UL
+        BRA     ERROR
+OVERR   LDD     #$BD00+ERR_OV
+        BRA     ERROR
+DZERR   LDD     #$8100+ERR_DZ
 
 ERROR   LDS     <STRBOT         ; drop everything the program had on the stack
         STS     <BASESP
+        LDX     #ERRTAB
+        ABX
+        PSHS    X               ; message letters independent of the hook registers
+        LDB     #3
+        JSR     $018E
+        JSR     $0191
+        DECB                    ; the count includes the question mark
         JSR     RSTTMP          ; and the string temporaries
         JSR     NEWLIN
         LDA     #'?'
         JSR     <ZCHROUT
-        LDX     #ERRTAB
-        ABX
-        LDB     #2
+        PULS    X
         JSR     PRTN
         JSR     PRMSG
         FCN     " ERROR"

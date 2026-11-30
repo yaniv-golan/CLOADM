@@ -130,7 +130,21 @@ INP2A   JSR     INLINE
         LDD     <INPVAR
         STD     <TXTPTR
         TST     <INPKND
-        BEQ     LNI1
+        BNE     INP3
+* LINE INPUT: the whole line, as typed
+LNI1    JSR     PTRNEW
+        JSR     CHKSTR
+        PSHS    X
+        LDX     #LINBUF
+        CLRA                    ; (a line can be longer than 127 characters: D, not B, indexes it)
+        CLRB
+LNI2    TST     D,X
+        BEQ     LNI3
+        INCB
+        BRA     LNI2
+LNI3    JSR     MKTMP           ; (STRKEEP copies it: a typed line is not program text)
+        PULS    X
+        JMP     ASSIGN
 * each variable takes the next item
 INP3    JSR     PTRNEW
         PSHS    X
@@ -180,20 +194,6 @@ INP5    TST     <ITMCOL         ; anything left over? (from the tape: the rest o
 EXIGN   FCC     "?EXTRA IGNORED" ; (a fixed message: interface data, docs/clean-room-basic.md section 1)
         FCB     13,0
 INP6    RTS
-* LINE INPUT: the whole line, as typed
-LNI1    JSR     PTRNEW
-        JSR     CHKSTR
-        PSHS    X
-        LDX     #LINBUF
-        CLRA                    ; (a line can be longer than 127 characters: D, not B, indexes it)
-        CLRB
-LNI2    TST     D,X
-        BEQ     LNI3
-        INCB
-        BRA     LNI2
-LNI3    JSR     MKTMP           ; (STRKEEP copies it: a typed line is not program text)
-        PULS    X
-        JMP     ASSIGN
 * INLINE: a line typed for INPUT; BREAK stops the program
 INLINE  TST     <ITMCOL         ; (a record from the tape)
         LBMI    CRDLN
@@ -213,7 +213,7 @@ EXEC    BEQ     EXC1
         JSR     EVADR
         STD     <EXECAD
 EXC1    LDX     <EXECAD
-        LBEQ    FCERR           ; 0 POKEd into $9D-$9E: not run [OWN]
+        BEQ     UNIMPL          ; 0 POKEd into $9D-$9E: not run [OWN]
         JSR     ,X
         JMP     <ZCHRGOT
 * the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call

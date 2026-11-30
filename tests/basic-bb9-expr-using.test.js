@@ -34,7 +34,7 @@ for (const [c, what, file, from, to] of [
   ['expr-not', 'NOT after an operator is ?SN ERROR', 'expr.inc',
     'BNE     EVASN           ;', 'BRA     EVASN           ;'],
   ['expr-not', 'NOT as an operand negates instead of complementing', 'expr.inc',
-    '        JSR     CHKSP\n        JMP     EVNOT', '        JSR     <ZCHRGET\n        JSR     EVREL\n        JMP     FNEG'],
+    '        BSR     CHKSP\n        JMP     EVNOT', '        JSR     <ZCHRGET\n        JSR     EVREL\n        JMP     FNEG'],
   ['print-using-odd', 'a number of more than 32 bits prints as PRINT has it, after a %', 'using.inc',
     'UMOV    CMPA    #128+66', 'UMOV    BRA     UMOV2'],
   ['print-using-odd', 'one digit fewer: the zeros counted from the exponent of the first digit, not one more', 'using.inc',

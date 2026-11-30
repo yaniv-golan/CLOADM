@@ -72,10 +72,6 @@ INPPTR  RMB     2               ; INPUT reply and variable list for ?REDO
 INPST   RMB     2
         ORG     CASEFL+1
 ROLLTB  RMB     8               ; eight keyboard columns
-PLOCT   RMB     1               ; PLAY: the octave and the length (PLOCT must come just before PLLEN)
-PLLEN   RMB     1
-PLTMP   RMB     1               ; the tempo, and the volume x 4 (PLTMP must come just before PLVOL)
-PLVOL   RMB     1
 PLDOT   RMB     1               ; the length's dots
         ORG     $015A
 JOYV    RMB     4               ; published axis values
@@ -197,7 +193,8 @@ DIMFLG  RMB     1               ; PTRGET: DIM
 NDIMS   RMB     1               ; the subscripts of an array reference
 INTVAL  RMB     2               ; an integer operand
 NXRET   RMB     2               ; NEXT: its return address
-GCTOP   RMB     2               ; the garbage collector
+PLOCT   RMB     1               ; persistent PLAY octave and length
+PLLEN   RMB     1
 * The collector runs inside GETSPA, outside the numerical product/divide routines.
 GCLIM   EQU     PROD
 GCBEST  EQU     PROD+2
@@ -234,7 +231,9 @@ BASESP  RMB     2               ; the stack the OK prompt and CONT use: frames a
 ITMCOL  RMB     1               ; GETITM: ':' ends an item (DATA)
 DPR7    RMB     0               ; (at or below KEYDLY)
         ORG     KEYDLY+2
-        RMB     3               ; available below the printer column
+LASTDEV RMB     1               ; last device seen through the machine-code output call
+PLTMP   RMB     1               ; persistent PLAY tempo and volume
+PLVOL   RMB     1
 PCOL    RMB     1               ; $9C, printer column
 EXECAD  RMB     2               ; EXEC's address: $9D, where the original keeps CLOADM's [BB bb8 cas-cloadm2]
 DPR8    RMB     0               ; (at or below ZCHRGET)
@@ -302,10 +301,10 @@ ZERROR   RMB     3
 ZCHROUT  RMB     3
 ZFNARGN  RMB     3
 ZFPRUN   RMB     3
-ZPRTSTR  RMB     3
+ZCRLF    RMB     3
 ZLINGET  RMB     3
 ZCHKCOM  RMB     3
-ZUSCHR   RMB     3
+ZCASOFF  RMB     3
 ZEVNUM   RMB     3
 ZGETBYT  RMB     3
 ZSNERR   RMB     3
@@ -387,6 +386,7 @@ PNENDS  LDA     <PFIRST
         ADDD    #61
         TFR     D,X
         JMP     DELAYX
+ZEROV   FCB     0,0,0,0,0       ; value of an uncreated numeric or string variable
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"
@@ -419,11 +419,10 @@ POKE    JSR     EVADR
 * Keyboard bit masks.
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
-* Cold clear and delay keep the first keyboard poll at its measured field phase.
-CLRTOP  LDX     #830
+* Align the visible prompt cursor with the reference field after normal line output.
+CLRTOP  LDX     #700
         JSR     DELAYX          ; X returns zero for the clear
-        NOP
-        NOP
+        EXG     X,X             ; eight cycles before D is cleared
         CLRA
         CLRB
         RTS

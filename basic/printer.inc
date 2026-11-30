@@ -1,14 +1,10 @@
 * ---------------- the printer: LLIST, PRINT #-2 ----------------
-* Output goes to the printer through the two-byte call: ZCHROUT points at PRTOUT while LLIST or PRINT #-2 runs, and
-* back at CHROUT after (PRTOFF), so output to the screen and the tape takes the cycles it did. $6F (DEVNUM)
-* is 254 meanwhile, as on the original [BB bb6 famous-pokes]. NEWLIN puts the output back, and DEVNUM to 0, before
-* READY's and ERROR's text (PRTEND), so an error or BREAK leaves nothing more on the printer and the screen as it was
-* [OWN]. PRINT's comma and TAB( and LIST's line end take the printer's own column there (PCOL, COLMN) [OWN]. This
-* module is after $A000 so that the routine starting at $A000 stays there (section 3).
+* LLIST and PRINT #-2 set DEVNUM to $FE. Ordinary output goes through the
+* same device router as POKE 111,254. READY and ERROR reset DEVNUM. EDIT
+* still uses ZCHROUT to divert a listed line into its editing buffer.
 
 * PRTDEV: from PRINT #: the device, an expression as for any device (DEVAR0). -1 as before (A = $FF, the file
-* checked, FILCHK); -2 [UM]: A = $FE with the output on the printer until PRINT's own end, which then returns through
-* PRTOFF; PRINT #-2 alone prints a carriage return [BB bb11 stmt-printer2]; any other device ?DN ERROR.
+* checked, FILCHK); -2 [UM]: A = $FE with the output on the printer until PRINT clears DEVNUM; PRINT #-2 alone prints a carriage return [BB bb11 stmt-printer2]; any other device ?DN ERROR.
 PRTDEV  JSR     DEVAR0          ; D = the device + 1
         ADDD    #1
         BEQ     PRD2            ; (-2)
@@ -20,23 +16,14 @@ PRTDEV  JSR     DEVAR0          ; D = the device + 1
         RTS
 PRD2    JSR     <ZCHRGOT
         BEQ     PRD3
-        PULS    X               ; PRINT's own return goes through PRTOFF
-        LDD     #PRTOFF
-        PSHS    D
-        PSHS    X
-        BRA     PRTON           ; (A = $FE, which PRINT stores in DEVNUM again)
+        LDA     #$FE            ; PRINT selects this device and clears it at statement end
+        RTS
 PRD3    LEAS    2,S             ; PRINT #-2 alone: a carriage return, and PRINT's statement is done
         LDA     #13
         BRA     PRTOUT
-* PRTON: the output to the printer, and DEVNUM (A) $FE
-PRTON   LDD     #PRTOUT
-        STD     <ZCHROUT+1
-        LDA     #$FE
+* LLIST [range]: the normal output router reads DEVNUM for every character.
+LLIST   LDA     #$FE
         STA     <DEVNUM
-        RTS
-* LLIST [range]: LIST to the printer, each line as LIST shows it and a carriage return [UM; BB bb11 stmt-printer2]
-* (LIST leaves out a line's carriage return only at the printer's column 0, COLMN).
-LLIST   BSR     PRTON
         JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
 * PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
 PRTEND  CLR     <DEVNUM
@@ -46,8 +33,9 @@ PRTEND  CLR     <DEVNUM
 * PA1, high then low [OWNER-SPEC step 3b], the DAC's bits as they are [HW]. Keeps every register. Entry
 * $800F. (bb10 stmt-printer and bb6 famous-pokes, where the original waited with no printer, were recorded on an
 * emulator that read PB0 as busy; the wait is not taken from them: see docs/clean-room-basic.md, row 71.)
-PRTOUT  PSHS    B,X
+PRTOUT  PSHS    D,X
         LDX     #PIA1A
+        JSR     $016A
 PRO1    LDB     2,X             ; (PIA1B)
         LSRB
         BCS     PRO1
@@ -61,10 +49,10 @@ PRO1    LDB     2,X             ; (PIA1B)
         CMPA    #13
         BNE     PRO2
         CLR     <PCOL
-PRO2    LDB     #24             ; a wait of 122 cycles a byte, so that the printer's bytes are no faster than the
+PRO2    LDB     #14             ; a wait of 122 cycles a byte, so that the printer's bytes are no faster than the
 PRO3    DECB                    ; original's [BB bb14 time-printer: 300 bytes through PRINT #-2 take 6 fields
         BNE     PRO3            ; there, 4 here without it]
-        PULS    B,X,PC
+        PULS    D,X,PC
 
 * MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
 * is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings]. (Here, after the

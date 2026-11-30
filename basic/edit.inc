@@ -98,14 +98,14 @@ EDBS    CMPX    <TMPPT2         ; LEFT: the character before the cursor out (non
         BRA     EDINS
 * ENTER: the rest shown, and the line goes in as a typed one does (MAIN)
 EDENT   BSR     EDREST
-EDEND   JSR     CRLF            ; (E: the rest not shown)
+EDEND   JSR     <ZCRLF            ; (E: the rest not shown)
         JMP     MAINLN
 EDQUIT  JMP     READY           ; Q: OK on a line of its own, the line as it was
 EDAGIN  LEAS    2,S             ; A: all again, from the line as stored
-        JSR     CRLF
+        JSR     <ZCRLF
         LBRA    EDIT1
 EDLST   BSR     EDREST          ; L: the rest shown, and the line again from its start
-EDNEW   JSR     CRLF
+EDNEW   JSR     <ZCRLF
 * EDNUM: the number and its space shown again, X and TMPPT2 on the text after them
 EDNUM   LDX     #LINBUF
 EDN1    LDA     ,X+

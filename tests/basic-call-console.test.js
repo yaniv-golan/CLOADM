@@ -31,12 +31,24 @@ m.setKey('1', false);
 r[0x6F] = 254;
 r[0x9C] = 12;
 const writes = [];
+let portWrites = 0;
+m.busTaps.addWriteTap({ start: 0xFF02, end: 0xFF02 }, () => portWrites++);
+const times = [];
 m.busTaps.addWriteTap({ start: 0xFF20, end: 0xFF20 }, (_, v) => writes.push(v & 2));
 for (const [ch, col] of [[65, 13], [66, 14], [13, 0]]) {
   writes.length = 0;
-  call(2, ch);
+  portWrites = 0;
+  times.push(call(2, ch));
+  assert.equal(portWrites, ch === 65 ? 1607 : 1);
   assert.equal(c.a, ch);
   assert.equal(r[0x9C], col);
   assert.deepEqual(writes, [2, 0]);
 }
-console.log('6/6 passed');
+assert.ok(times[0] - times[1] >= 30775 && times[0] - times[1] < 30800);
+r[0x6F] = 0;
+call(2, 32);
+r[0x6F] = 254;
+portWrites = 0;
+call(2, 65);
+assert.equal(portWrites, 1607);
+console.log('8/8 passed');

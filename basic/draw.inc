@@ -116,7 +116,7 @@ DRMOV   ADDB    <DRANG
         JSR     MSNUM
         BCC     DV1
         LDB     #1
-DV1     JSR     DRSCAL
+DV1     BSR     DRSCAL
         PULS    X
         LDB     ,X
         BSR     DRSGN

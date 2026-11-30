@@ -18,6 +18,7 @@ USCHR   PSHS    X
         LDA     D,X
         ANDCC   #$FB
         PULS    X,PC
+USFC    JMP     <ZFCERR
 UC1     CLRA                    ; (Z set)
         PULS    X,PC
 PRUSNG  JSR     <ZCHRGET          ; (on USING)
@@ -25,7 +26,7 @@ PRUSNG  JSR     <ZCHRGET          ; (on USING)
         LDX     <STRPTR         ; the format stays a temporary until the end (read through its descriptor)
         STX     <USDSC
         TST     ,X
-        LBEQ    FCERR
+        BEQ     USFC
         LDB     #';'
         JSR     SYNCHR
         CLR     <USPOS
@@ -34,7 +35,7 @@ PRUSNG  JSR     <ZCHRGET          ; (on USING)
 US1     BSR     USCHR
         BNE     US2
         TST     <USANY          ; the end of the format: again from its start (?FC ERROR if it has no field)
-        LBEQ    FCERR
+        BEQ     USFC
         CLR     <USPOS
         BRA     US1
 US2     BSR     USFLD
@@ -98,7 +99,7 @@ UFDOT   LDB     #'#'             ; . must precede #, whereas * and $ must repeat
 UFPAIR  TFR     A,B
 UFLOOK  PSHS    D
         INC     <USPOS
-        JSR     <ZUSCHR
+        JSR     USCHR
         DEC     <USPOS
         CMPA    1,S
         BEQ     UFEXIT
@@ -246,10 +247,10 @@ UM1     LDA     <USFLG
         BMI     UMEXP
         LDB     #9              ; 1E9 and up: % and the number as PRINT has it, its sign dropped, whatever the
         JSR     FCMPP           ; field ("##";1E9 is "% 1E+09", "##.##";1E20 "% 1E+20", "#####.##";-7.4E19
-        LBLE    UMOV2           ; "% 7.4E+19") [BB bb10 using-exp-edge, num-print-big]
+        BLE     UMOV2           ; "% 7.4E+19") [BB bb10 using-exp-edge, num-print-big]
         LDB     <USNA           ; round to the decimals: |x| x 10^na + .5, whole
         CMPB    #17
-        LBHI    FCERR
+        BHI     USNUMFC
         JSR     FMULP
         LDX     #FPHALF
         JSR     FADDX
@@ -260,6 +261,7 @@ UM1     LDA     <USFLG
         JSR     QINT
         JSR     U32DEC          ; X = the digits, B = how many
         LBRA    UMBODY
+USNUMFC JMP     <ZFCERR
 * Too large for 32 bits once scaled (the number below 1E9): FOUT's nine digits and zeros after them, in the field
 * as any other (too wide for it: after a %), so "#####.#####" prints 100000.5 as "%100000.50000" and 99999.5 as
 * "99999.50000" [BB bb9 print-using-odd]. From 2^66 on (more than 20 digits): % and the scaled number as PRINT
@@ -286,7 +288,7 @@ UMOV1   STA     ,X+
 UMOV2   JSR     FOUT
         LDA     #'%'
         JSR     <ZCHROUT
-        JMP     <ZPRTSTR
+        JMP     PRTSTR
 * E notation: with no + or - in the field, its first place is the sign's, so "##.##^^^^" prints 12345 as
 * " 1.23E+04" [BB bb1 print-using]. When that place is the last before the point it shows 0 for a positive number
 * ("#.##^^^^": 0.12E+04, -.12E+04); with no # before the point it is the first after it, always 0, and a - does
@@ -301,7 +303,7 @@ UMX1    PSHS    B
         LDA     <USNB           ; at most ten places: more is ?FC ERROR [OWN: the real overruns a buffer]
         ADDA    <USNA
         CMPA    #10
-        LBHI    FCERR
+        BHI     USNUMFC
         INC     <FONINE
         JSR     FOUT            ; nine digits in FPDIG, the exponent of the first in FPE10
         CLR     <FONINE

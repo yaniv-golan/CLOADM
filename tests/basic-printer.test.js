@@ -74,7 +74,7 @@ const back = (rom) => { const x = runCase(rom, after); const p = x.printer ? Buf
 {
   const g = back(built.rom);
   check('PRINT #-2,"A":PRINT "B" and the same in a program: A and C to the printer, B and D on the screen [OWN]', g.ok, JSON.stringify(g));
-  const m = back(mutant('printer.inc', '        LDD     #PRTOFF\n', '        LDD     #PRTOFF+5\n'));
+  const m = back(mutant('print.inc', '        CLR     <DEVNUM\n', '        NOP\n        NOP\n'));
   check('mutant "PRINT #-2 leaves the output on the printer": B and D no longer on the screen', !m.ok, JSON.stringify(m.p));
 }
 {
@@ -115,7 +115,7 @@ const pcol = (rom) => {
   const fp = (rom) => { const x = runCase(rom, caseText('famous-pokes')); return { ok: x.status === 'ok' && JSON.stringify(x.printer) === JSON.stringify(rec.printer) && JSON.stringify(x.transcript.slice(-9)) === JSON.stringify(rec.transcript.slice(-9)), t: [x.printer, x.transcript.slice(-9)] }; };
   const g = fp(built.rom);
   check('famous-pokes: POKE 111,254 prints on the printer, as the original\'s bytes and screen [BB bb13a]', g.ok, JSON.stringify(g.t));
-  const m = fp(mutant('screen.inc', '        BEQ     CHRPRT\n', '        BRN     CHRPRT\n'));
+  const m = fp(mutant('screen.inc', '        BNE     CHRS1\n', '        BRA     CHRS1\n'));
   check('mutant "CHROUT keeps 254 on the screen": no longer as recorded', !m.ok, JSON.stringify(m.t));
 }
 // and PRINT's comma and TAB( take the printer's column there, as it was left (3 after PRINT #-2,"ABC";)

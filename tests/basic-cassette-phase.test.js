@@ -62,8 +62,8 @@ const skip = 'cas-skipf-end', skipRef = record('bb11-real.jsonl', skip), skipTex
 const skipMatches = (r) => compare(new Map([[skip, skipRef]]), new Map([[skip, r]])).same === 1;
 check('bb11 cas-skipf-end: the TIMER line, clears and four tape windows agree', skipMatches(runCase(rom, skipText)));
 
-const lateReturn = changed('cassette.inc', '        JSR     CSKIP\n        JMP     CASOFF',
-  '        JSR     CSKIP\n        LDX     #2300\n        JSR     DELAYX\n        JMP     CASOFF');
+const lateReturn = changed('cassette.inc', '        JSR     CSKIP\n        JMP     <ZCASOFF',
+  '        JSR     CSKIP\n        LDX     #2300\n        JSR     DELAYX\n        JMP     <ZCASOFF');
 const timerRow = (r) => r.clears?.[0]?.screen.find((line) => /^ \d+  \d+  \d+  \d+  \d+$/.test(line));
 const slowSkip = runCase(lateReturn, skipText);
 check('bb11 cas-skipf-end mutant: waiting an extra field on return changes the five TIMER readings',

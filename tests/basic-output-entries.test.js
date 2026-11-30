@@ -42,7 +42,7 @@ function a002(rom, label) {
   check(`${label}JSR [$A002], DEVNUM 254: A, B, X, Y and U unchanged`, p.regs === KEPT, JSON.stringify(p.regs));
 }
 const built = buildBasic();
-check('the $A002 cell names CHROUT', built.rom[0x2002] * 256 + built.rom[0x2003] === built.symbols.get('CHROUT'), (built.rom[0x2002] * 256 + built.rom[0x2003]).toString(16));
+check('the $A002 cell names PUBOUT', built.rom[0x2002] * 256 + built.rom[0x2003] === built.symbols.get('PUBOUT'), (built.rom[0x2002] * 256 + built.rom[0x2003]).toString(16));
 a002(built.rom, '');
 function s800c(rom, label) {
   const s = run(rom, DIRECT(0x800C), 0);
@@ -61,15 +61,16 @@ const mutant = (edits) => buildBasic({ edit: (f, s) => {
   return s.replace(e[0], e[1]);
 } }).rom;
 {
-  const m = mutant({ 'vectbl.inc': ['        FDB     CHROUT          ; $A002', '        FDB     $FFFF           ; $A002'] });
+  const m = mutant({ 'vectbl.inc': ['        FDB     PUBOUT          ; $A002', '        FDB     $FFFF           ; $A002'] });
   const s = run(m, INDIRECT(0xA002), 0);
   check('mutant "$A002 left $FFFF": the call no longer prints Q and returns', !(s.status === 'ok' && s.shown === 'Q' && s.regs === KEPT), JSON.stringify(s));
 }
 {
-  const m = mutant({ 'vectbl.inc': ['        FDB     CHROUT          ; $A002', '        FDB     CHRXCL          ; $A002'],
-    'screen.inc': ['PRTOFF  LDX', 'CHRXCL  JSR     CHROUT\n        LDX     #0\n        RTS\nPRTOFF  LDX'] });
+  // Same assembled width: corrupt the caller's saved X high byte, then
+  // finish the normal screen output and restore from that stack frame.
+  const m = mutant({ 'public.inc': ['        JSR     $0167', '        STB     2,S\n        NOP'] });
   const s = run(m, INDIRECT(0xA002), 0);
-  check('mutant "X clobbered": the registers no longer come back unchanged', s.regs !== KEPT, JSON.stringify(s));
+  check('mutant "X clobbered": the registers no longer come back unchanged', s.shown === 'Q' && s.regs !== KEPT, JSON.stringify(s));
 }
 
 {

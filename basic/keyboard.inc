@@ -130,7 +130,7 @@ DELAYX  LEAX    -1,X
 * [OWNER-SPEC, BB; docs/clean-room-basic.md, "The cursor"] The cursor is the screen byte itself: each pass is a
 * cursor update, then a scan. An update counts BLINK down (unsigned: 0 goes to 255); when it reaches 0 it is
 * reloaded with 50 and bit 6 of the byte at the address in CURPOS (read from RAM every time) is toggled; then a
-* delay of KEYDLY ($0097-$0098) passes less 55 (1,063 at a cold start), so that a whole pass takes the 9,177 cycles
+* delay of KEYDLY ($0097-$0098) passes less 58 (1,060 at a cold start), so that a whole pass takes the 9,177 cycles
 * or so the original's does [BB] (ours scans the keyboard more slowly). A key accepted: $60 is written where the cursor is, and BLINK is left as it is.
 KEYWT   PSHS    B,X
 KW1     DEC     <BLINK
@@ -142,20 +142,33 @@ KW1     DEC     <BLINK
         EORB    #$40
         STB     ,X
 KW2     LDX     <KEYDLY         ; 1,118 at a cold start [OWNER-SPEC: the delay; BB bb10 scr-prompt-idle: 4, 94]
-        LEAX    -55,X           ; (55 passes fewer: our scan is slower)
+        LEAX    -58,X           ; six checks/instructions use 24 of the wait cycles
         BSR     DELAYX
+        LDA     $0164
+        CMPA    #$39
+        BNE     KWUSR
+        LDA     $0167
+        CMPA    #$39
+        BNE     KWUSR
+        CMPX    #0              ; retain the published cursor-to-strobe timing
         JSR     KEYIN
         BEQ     KW1
-        LDB     #$60
+KWKEY   LDB     #$60
         LDX     <CURPOS
         STB     ,X
         PULS    B,X,PC
 
-* BRKCHK: between statements: BREAK stops the program
-BRKCHK  BSR     BRKTST
-        BCS     BRKSTP
-        RTS
-BRKSTP  JMP     STOPBK
+* When a slot contains code, supply the real scan and the caller's working
+* registers. The two untouched RTS opcodes are equivalent to a direct poll.
+KWUSR   JSR     KEYIN
+        PULS    B,X
+        JSR     $0164
+        JSR     $0167
+        PSHS    B,X
+        TSTA
+        BEQ     KW1
+        BRA     KWKEY
+
 * BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. Keeps A, X.
 BRKTST  PSHS    A
         LDA     #$FB            ; column 2: BREAK is row 6

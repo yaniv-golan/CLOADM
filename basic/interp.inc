@@ -1,7 +1,8 @@
 * ---------------- the main loop and the statement runner ----------------
 
 * READY: print OK and take lines
-READY   LDS     <BASESP         ; (above it: the FOR and GOSUB frames CONT needs, or nothing)
+READY   JSR     $01A3           ; direct completion, including a tape load
+        LDS     <BASESP         ; (above it: the FOR and GOSUB frames CONT needs, or nothing)
         JSR     RSTTMP
         JSR     NEWLIN
         JSR     PRMSG
@@ -49,7 +50,10 @@ NEWEOL  JSR     DIRCHK
         LEAX    4,X
         STX     <TXTPTR
         BSR     TRCLIN
-NEWST1  JSR     BRKCHK
+NEWST1  JSR     $01A3           ; a following colon or numbered line
+        JSR     BRKTST
+        BCC     NEWST2
+        JMP     STOPBK
 NEWST2  LDX     #TMPDSC         ; RSTTMP
         STX     <TEMPPT
         CLR     <DIMFLG
@@ -187,7 +191,7 @@ STOPIN  LDD     <STMTXT         ; BREAK while INPUT waits: CONT runs the INPUT a
         STD     <TXTPTR
         LDX     <FRMSP
         BRA     STOPB1
-STOPBK  LEAX    2,S             ; BREAK, from BRKCHK at NEWST1
+STOPBK  TFR     S,X             ; BRKTST has already returned to the dispatcher
 STOPB1  LDA     #1
         STA     <CONTMD
 STOP0X  STX     <BASESP
@@ -387,7 +391,7 @@ CLSBIG  LDX     #CLSMSG
         CMPB    #67
         BNE     CLSB1
         LDX     #CLSM67
-CLSB1   JMP     <ZPRTSTR
+CLSB1   JMP     PRTSTR
 CLSMSG  FCC     "MADE WITHOUT PEEKING"  ; [OWN] the line CLS 9-255 prints (chosen for this BASIC)
         FCB     13,13
         FCN     ""

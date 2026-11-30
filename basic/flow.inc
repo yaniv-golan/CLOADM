@@ -141,6 +141,7 @@ NX5     TSTA
         LDD     15,S
         STD     <TXTPTR
 NX6     JMP     [NXRET]
+ONSYN   JMP     <ZSNERR
 NXDONE  LEAS    FORSIZ,S
         JSR     <ZCHKCOM
         BNE     NX6
@@ -184,13 +185,13 @@ ON      JSR     <ZGETBYT
         CLR     <ONFND
         JSR     <ZCHRGOT
         CMPA    #T_GO
-        LBNE    SNERR
+        BNE     ONSYN
         JSR     <ZCHRGET
         STA     <ONKIND
         CMPA    #T_TO
         BEQ     ON1
         CMPA    #T_SUB
-        LBNE    SNERR
+        BNE     ONSYN
 ON1     JSR     <ZCHRGET
 ON2     JSR     <ZLINGET          ; each line number in turn
         DEC     <ONCNT

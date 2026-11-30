@@ -59,7 +59,7 @@ for (const [a, r] of JUMPS) {
 const first = buildBasic().listing.find((l) => l.file === 'boot.inc' && l.bytes && l.bytes.length);
 check('the code starts at $802A, just after the last published jump', first && first.addr === 0x802A, first && hex(first.addr));
 check('$A000: the keyboard poll, KEYIN', word(0xA000) === symbols.get('KEYIN'), hex(word(0xA000)));
-check('$A002: CHROUT, the output CMOC programs call through (not on the page: [BB 561], tests/basic-output-entries.test.js)', word(0xA002) === symbols.get('CHROUT'), hex(word(0xA002)));
+check('$A002: CHROUT, the output CMOC programs call through (not on the page: [BB 561], tests/basic-output-entries.test.js)', word(0xA002) === symbols.get('PUBOUT'), hex(word(0xA002)));
 // Machine-code call words and the reserved slots that remain.
 check('$A004 calls CSRDON', word(0xA004) === symbols.get('CSRDON'));
 check('$A006 calls BLKIN', word(0xA006) === symbols.get('BLKIN'));

@@ -68,7 +68,7 @@ USRSEED STD     ,X++
         COM     CASEFL          ; upper case: 255 [BB bb6 famous-pokes]
         JSR     CLS
         LDX     #BANNER
-        JSR     <ZPRTSTR
+        JSR     PRTSTR
         BRA     RDYJ
 
 * the reset button with BASIC already running: keep the program and the variables
@@ -80,7 +80,7 @@ RDYJ    JMP     READY
 * the two-byte calls' targets (d64basic.asm, ZTRAMP, in its order), then the RAM vectors' handlers: an address
 * each, and COLD2 writes the JMP in front of it
 ZINIT   FDB     COMMA,LPAREN,ERROR
-        FDB     CHROUT,FNARGN,FPRUN,PRTSTR,LINGET,CHKCOM,USCHR,EVNUM
+        FDB     CHROUT,FNARGN,FPRUN,CRLF,LINGET,CHKCOM,CASOFF,EVNUM
         FDB     GETBYT,SNERR,RPAREN,FCERR,CHKNUM,MOVMF
         FDB     NMISRV,NMISRV,NMISRV,NMISRV,IRQSRV,FIRQSV       ; SWI3, SWI2, SWI, NMI, IRQ, FIRQ
 ZINITE  RMB     0

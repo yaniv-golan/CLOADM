@@ -78,7 +78,7 @@ const { check, tally, FIELD, SNDH, SNDL, SNDU, boot, typeAll, last, wav, st, sou
 
 // ---- mutants of SOUND (built from edited source): the check above must catch a period 4 cycles long and a sound a
 // unit long, each turning at least one SOUND check red ----
-for (const [name, from, to] of [['a period 4 cycles long', 'BRN     SDLOW', 'TST     1,S'], ['a sound a unit long', 'LDA     #SNDU', 'LDA     #SNDU+1']]) {
+for (const [name, from, to] of [['a period 4 cycles long', 'BRA     SDLOW', 'TST     1,S'], ['a sound a unit long', 'LDA     #SNDU', 'LDA     #SNDU+1']]) {
   let used = false;
   const mrom = buildBasic({ edit: (f, text) => { if (f !== 'sound.inc') return text; if (!text.includes(from)) throw new Error(`mutant ${name}: no ${from}`); used = true; return text.replace(from, to); } }).rom;
   const mb = new Basic(mrom);

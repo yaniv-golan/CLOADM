@@ -124,13 +124,13 @@ CLRVAR  PSHS    D
         STD     <ARYEND
         LDD     <MEMTOP
         STD     <FRETOP
-        JSR     RESTOR          ; DATA from the start
+        BSR     RESTOR          ; DATA from the start
         CLRA
         CLRB
         STD     <OLDTXT
         LDD     <STRBOT         ; CONT impossible: no frames kept
         STD     <BASESP
-        JSR     PLINIT          ; PLAY's defaults, then the temporary strings freed (play.inc)
+        BSR     PLINIT          ; PLAY's defaults, then the temporary strings freed (play.inc)
         PULS    D,PC
 
 * RESTORE: READ starts again from the program's first DATA [UM]. It takes no line number: RESTORE 20 is
@@ -187,9 +187,9 @@ NTLET   FCB     10,12,1,3,5,6,8
 
 * PLINIT: PLAY's defaults [UM; BB], then the temporary strings freed (CLRVAR's last step, which calls it)
 PLINIT  LDD     #3*256+4
-        STD     PLOCT           ; O3, L4
+        STD     >PLOCT           ; O3, L4
         LDD     #2*256+PVDEF
-        STD     PLTMP           ; T2, the default volume
+        STD     >PLTMP           ; T2, the default volume
         CLR     PLDOT
         JMP     RSTTMP
 

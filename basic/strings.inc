@@ -68,7 +68,7 @@ GS1     TST     <GCDONE
         INC     <GCDONE
         BSR     GARBAG
         BRA     GS0
-GS2     LDB     #ERR_OS
+GS2     LDD     #$7F00+ERR_OS
 GSERR   JMP     <ZERROR
 
 * Invariant: no two descriptors share a string in the string space (STRKEEP copies a variable's string rather than
@@ -77,7 +77,6 @@ GSERR   JMP     <ZERROR
 * to the top of the string space, the highest first, so the free space below them is all in one piece.
 GARBAG  PSHS    D,X,Y,U
         LDU     <MEMTOP         ; U is the destination end, moving down as strings are packed
-        STU     <GCTOP
         STU     <GCLIM
 GC1     LDX     #0
         STX     <GCBEST
@@ -133,7 +132,6 @@ GC11    LDA     ,-Y
         DECB
         BNE     GC11
         STU     2,X
-        STU     <GCTOP
         BRA     GC1
 GC12    STU     <FRETOP
         PULS    D,X,Y,U,PC

@@ -34,6 +34,7 @@ UD4     DECB
         LDB     <FPND
         TFR     U,X
         RTS
+DEFSYN  JMP     <ZSNERR
 
 * USRn(x): call the machine code DEF USRn gave, with x in FAC; it returns its result in FAC [UM]
 USR     BSR     USRNUM
@@ -62,7 +63,7 @@ DEF     CMPA    #$FF
         BNE     DEF1
         JSR     <ZCHRGET
         CMPA    #T_USRF
-        LBNE    SNERR
+        BNE     DEFSYN
         JSR     <ZCHRGET
         BSR     USRNUM
 DEFSTO  PSHS    X
@@ -74,7 +75,7 @@ DEFSTO  PSHS    X
 TIMERS  LDX     #TIMER
         BRA     DEFSTO
 DEF1    CMPA    #T_FN
-        LBNE    SNERR
+        BNE     DEFSYN
         JSR     DIRCHK
         LBEQ    IDERR           ; only in a program
         JSR     <ZCHRGET

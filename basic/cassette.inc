@@ -23,7 +23,7 @@ CLNDLY  EQU     130             ; a text line going in: the original's time a li
 *                                 never fewer, [BB bb8 cas-multi: the motor's stops between LONG's blocks])
 CRDDLY  EQU     245             ; INPUT #-1, LINE INPUT #-1: a record about 0.11 field slower, the original's pace
 *                                 [BB bb10 cas-timing data-read: the motor's stops between the blocks]
-CTDLY   EQU     11              ; a character to the tape: about 100 cycles more, and a line of CSAVE ,A about 6,600
+CTDLY   EQU     9               ; a character to the tape: about 100 cycles more, and a line of CSAVE ,A about 6,600
 LSDLY   EQU     825             ; more (program.inc, LSTLIN), the original's pace [BB bb10 cas-timing data-write,
 *                                 cas-close-pending open-l-m, cas-ascii-save; bb4 cas-files, cas-save-load csave-a,
 *                                 bb8 cas-data2: the motor's stop between the namefile and the data, or between blocks]
@@ -41,7 +41,7 @@ MOTOR   CMPA    #T_ON
         BEQ     MOT1
         CMPA    #T_OFF
         LBNE    SNERR
-        JSR     CASOFF
+        JSR     <ZCASOFF
         BRA     MOT2
 MOT1    LDA     #MOTONV         ; the motor on, interrupts left on: TIMER counts through the wait, and a motor
         STA     PIA1CA          ; already running waits again [BB bb10 time-motor]
@@ -94,6 +94,32 @@ CRBY1   BSR     CRBIT
         DEC     <CCNT
         BNE     CRBY1
         LDA     <CBYTE
+        RTS
+
+* Machine-code tape entry points [OWNER-SPEC step 3b].
+* Wait for an actual alternating byte. With no transitions CRBIT never
+* supplies such a window. Leave the remainder of the leader to BLKIN.
+CSRDON  BSR     CMSTD
+CSRWAIT BSR     CRBIT
+        ROR     <CBYTE
+        LDA     <CBYTE
+        CMPA    #$55
+        BNE     CSRWAIT
+        LDB     #11
+        CLRA
+        ORCC    #1
+        RTS
+
+* Enter the block scanner with the motor as the caller left it. The
+* internal reader leaves the received checksum in A and Z from CMPA.
+BLKIN   LDX     <CBPTR
+        LDB     #4
+        BSR     CRSCAN
+        PSHS    CC
+        STA     <CRSUM
+        LDA     <CBTYP
+        PULS    CC
+        ORCC    #1
         RTS
 
 * CRBLK: the next block: wait for a leader and the sync byte after it, then CBTYP, CBLEN and the data to X on
@@ -178,7 +204,7 @@ CLOM    LDB     #ERR_OM
 CLDS    LDB     #ERR_DS
         FCB     $8C             ; (CMPX #: skips the next LDB)
 CLIO    LDB     #ERR_IO
-CASERR  JSR     CASOFF
+CASERR  JSR     <ZCASOFF
         TST     <CLDBAS         ; (1 or 2: a program loading; $FF, $FE: a data file, kept)
         BLE     CE1
         JSR     NEWPRG
@@ -226,7 +252,7 @@ CF5     RTS
 CF4     BSR     CFNAME
         BSR     CSKIP           ; the file passed over, then a clear screen
         BRA     CFIND
-CFNAME  JSR     CQUIET          ; N set: quiet
+CFNAME  BSR     CQUIET          ; N set: quiet
         BMI     CF5
         LDX     #SCREEN+2
         STX     <CURPOS
@@ -277,7 +303,7 @@ CSO1    STA     PIA1CA
 * CSKIP: blocks read up to an end-of-file block; a bad one is ?IO ERROR [BB bb8 cas-left-open: SKIPF, and a CLOAD
 * "NAME" passing a file with a bad block]
 CSKIP   BSR     CRDBLK
-        LBNE    CLIO
+        BNE     CLBAD
         LDA     <CBTYP
         INCA
         BNE     CSKIP
@@ -293,14 +319,15 @@ CLDATA  TST     <CLDBAS
         CMPD    ,S++
         LBLO    CLOM
 CLD1    BSR     CRDX
-        LBNE    CLIO
+        BNE     CLBAD
         LDA     <CBTYP
         INCA
         BEQ     CLD2
         CMPA    #2
-        LBNE    CLIO
+        BNE     CLBAD
         BRA     CLDATA
 CLD2    RTS
+CLBAD   JMP     CLIO
 
 * CLOAD ["NAME"]: a program [UM]; CLOADM: machine code. After it, the OK prompt.
 CLOAD   CMPA    #'M'
@@ -309,7 +336,7 @@ CLOAD   CMPA    #'M'
         JSR     CFIND
         LDA     BLKBUF+8        ; a BASIC program, or a data file [BB bb5 cas-errors: ?DS ERROR]
         CMPA    #2
-        LBHS    CLFM
+        BHS     CLBADFM
         INC     <CLDBAS
         ORA     BLKBUF+9        ; a data file, or a program saved as text
         BNE     CLASC
@@ -318,8 +345,9 @@ CLOAD   CMPA    #'M'
         STX     <VARTAB
         JSR     RELNKE
 CLDONE  CLR     <CLDBAS
-        JSR     CASOFF
+        BSR     CASOFF
         JMP     RNEND           ; (program.inc: CLRVAR, then READY)
+CLBADDS JMP     CLDS
 * a program saved as text, or a data file: the motor stops after each block, and its lines go in one by one as if
 * typed. A line without a number is ?DS ERROR [UM's error list] when the next line is begun, or the file ends: the
 * error comes after the block that holds that next line is read [BB bb8 cas-multi: at once, the data block's lines
@@ -331,26 +359,27 @@ CLASC   JSR     NEWPRG
         LDU     #LINBUF
 CLA1    LDX     #BLKBUF
         LBSR    CRBLK
-        LBNE    CLIO
-        JSR     CASOFF
+        BNE     CLBAD
+        JSR     <ZCASOFF
         LDD     #$FFFF
         STD     <CURLIN
         LDA     <CBTYP
         INCA
         BEQ     CLA4
         CMPA    #2
-        LBNE    CLIO
+        BNE     CLBAD
         LDX     #BLKBUF
         LDB     <CBLEN
         BEQ     CLA1
 CLA2    TST     <CLDBAS
-        LBEQ    CLDS
+        BEQ     CLBADDS
         LDA     ,X+
         CMPA    #13             ; only a carriage return ends a line
         BHI     CLA3            ; (most bytes: stored, in the cycles they took before)
         BNE     CLA2B
         BSR     CLLINE
         BRA     CLA3A
+CLBADFM JMP     CLFM
 CLA2B   CMPA    #10             ; a line feed: dropped as read, wherever it is [BB 532, BB 558]
         BEQ     CLA3A
 CLA3    CMPU    #LINBUF+LINMAX
@@ -360,7 +389,7 @@ CLA3A   DECB
         BNE     CLA2
         BRA     CLA1
 CLA4    TST     <CLDBAS         ; (a last line with no carriage return is not stored [BB 558])
-        LBEQ    CLDS
+        BEQ     CLBADDS
         BRA     CLDONE
 CLLINE  CLR     ,U
         PSHS    B,X
@@ -394,7 +423,7 @@ CLOADM  JSR     <ZCHRGET
 CLM1    JSR     CFIND
         LDA     BLKBUF+8
         CMPA    #2
-        LBNE    CLFM
+        BNE     CLBADFM
         LDD     BLKBUF+11
         ADDD    <CEND
         STD     <EXECAD
@@ -402,12 +431,12 @@ CLM1    JSR     CFIND
         ADDD    <CEND
         TFR     D,X
         JSR     CLDATA
-        JMP     CASOFF
+        JMP     <ZCASOFF
 * SKIPF ["NAME"]: past the file (the next one, without a name) [UM]
 SKIPF   BSR     GETNAO
         JSR     CFIND
         JSR     CSKIP
-        JMP     CASOFF
+        JMP     <ZCASOFF
 
 * GETNAO: GETNAM for OPEN, CSAVE and SKIPF: ?AO ERROR while a file is open, which stays open [BB bb8 cas-data-errors:
 * CLOSE then writes it out; cas-left-open: OPEN and CSAVE after ?IO ERROR; bb5 cas-errors: SKIPF]
@@ -495,13 +524,11 @@ CW2     PSHS    X
         ADDA    <CBLEN
         TSTB
         BEQ     CW2B
-CW2A    ADDA    ,X+             ; 6  (19 cycles a byte)
-        EXG     A,A             ; 8
+CW2A    ADDA    ,X+             ; 6  (17 cycles a byte)
+        TFR     A,A             ; 6
         DECB                    ; 2
         BNE     CW2A            ; 3
-CW2B    PULS    X
-        NOP                     ; (4 cycles: the pause of a block of 8 data bytes too short, of 10 long enough, for
-        NOP                     ; the decoder to split the signal, at any phase of its samples)
+CW2B    PULS    X               ; keep the eight-byte block contiguous with its leader
         STA     <CSUM
         LDA     #$55
         BSR     CWBYTE
@@ -527,6 +554,16 @@ CW4     LDA     <CSUM
         LDA     #$55
         BRA     CWBYTE
 
+WRTLDR  JSR     CMSTD
+        BSR     CWLEAD
+        BRA     CWEXIT
+
+BLKOUT  LDX     <CBPTR
+        BSR     CW2
+CWEXIT  LDA     #$55
+        ORCC    #5
+        RTS
+
 * CWDATA: the bytes from X up to CEND in data blocks of up to 255, the end-of-file block, and the motor off
 CWDATA  LDD     <CEND
         PSHS    X
@@ -542,7 +579,7 @@ CWDA1   LDA     #1
 CWDA2   LDD     #$FF00
 CWDA3   STD     <CBTYP          ; (CWHEAD: the namefile)
         BSR     CWBLK
-        JMP     CASOFF
+        JMP     <ZCASOFF
 
 * CWASC: a text file's namefile (ASCII and gaps $FF) onto the tape, the motor stopped after it, and the block
 * buffer empty
@@ -582,7 +619,7 @@ CSAVE   CMPA    #'M'
         BSR     CWASC
         LDA     #$FF            ; LIST, to the tape, after a carriage return of its own [BB bb10 cas-ascii-save: the
         STA     <DEVNUM         ; text block's SHA-256 is that of CR, then each line and its CR; an empty program's
-        JSR     CRLF            ; is one CR, in a data block of its own]
+        JSR     <ZCRLF           ; is one CR, in a data block of its own]
         LDX     <TXTTAB
 CS1     LDD     ,X
         BEQ     CS1E
@@ -623,6 +660,7 @@ CSAVEM  JSR     <ZCHRGET
 CHRTAP  LDB     <CBIDX           ; (from CHROUT, D and X pushed)
         LDX     #BLKBUF
         ABX
+        JSR     $016A
         STA     ,X
         INCB
         STB     <CBIDX
@@ -640,8 +678,9 @@ CFLUSH  LDB     <CBIDX
         LDX     #BLKBUF
         JSR     CWBLK
         CLR     <CBIDX
-        JMP     CASOFF
+        JMP     <ZCASOFF
 CFL1    RTS
+OPENFMT JMP     CLFM
 
 * ---------------- data files ----------------
 * OPEN "O",#-1,"NAME" and OPEN "I",#-1,"NAME" (also without the #, and with no name or "" for the next file on the
@@ -674,7 +713,7 @@ OP0     PSHS    A
         CMPD    #1
         BEQ     OP0A
         CMPD    #-1
-        LBNE    DNERR
+        BNE     OPNDN
 OP0A    JSR     <ZCOMMA           ; the screen, the printer: the name only read
         JSR     EVSTR
         PULS    A
@@ -688,13 +727,14 @@ OPN1    JSR     <ZCOMMA
         LDD     BLKBUF+8        ; the file type and the ASCII flag
         CMPA    #1
         BEQ     OP2
-        LBHI    CLFM
+        BHI     OPENFMT
         TSTB
-        LBEQ    CLFM
+        BEQ     OPENFMT
 OP2     CLR     <CBLEN          ; no data in hand (CBTYP is 0, the namefile's: no end of file yet), so the first
         BSR     CFILL           ; data block is read now [BB bb10 cas-left-open2: OPEN "I" typed, F GOOD, then f]
         DEC     <CLDBAS         ; ($FF: open for input)
         RTS
+OPNDN   JMP     DNERR
 OPOUT   LDA     #1              ; a data file, ASCII, gaps
         STA     CFTYP
         JSR     CWASC
@@ -717,7 +757,7 @@ CLO1    LDA     <CLDBAS
 * the next block. Nothing open for input: ?NO ERROR, or ?FM ERROR for a file open for output [BB bb8 cas-data-errors].
 FNEOF   JSR     <ZFNARGN
         BSR     DEVD1
-        LBNE    DNERR
+        BNE     OPNDN
         LDA     #$FF
         BSR     FILCHK
         BSR     CFILL
@@ -743,7 +783,7 @@ FILCHK  CMPA    <CLDBAS
 DVC0    JMP     <ZERROR
 * DEVARG: [#]device, which must be -1 (?DN ERROR); DEVAR0: D = the device + 1, Z set for -1 (DEVD1: of FAC)
 DEVARG  BSR     DEVAR0
-        LBNE    DNERR
+        BNE     OPNDN
 DVC1    RTS
 DEVAR0  CMPA    #'#'
         BNE     DEVA1
@@ -765,7 +805,7 @@ CFILL   LDB     <CBIDX
         LDX     #BLKBUF
         LBSR    CRBLK
         BNE     CFI3
-        JSR     CASOFF
+        JSR     <ZCASOFF
         CLR     <CBIDX
         LDA     <CBTYP          ; (data, or the end of file; a namefile: the file had no end)
         BNE     CFILL

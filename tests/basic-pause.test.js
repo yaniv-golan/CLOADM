@@ -38,7 +38,7 @@ suite(buildBasic().rom);
 
 // ---- mutants: each must fail the checks ----
 const MUTANTS = [
-  ['no BREAK test between statements', 'interp.inc', 'NEWST1  JSR     BRKCHK', 'NEWST1  NOP'],
+  ['no BREAK test between statements', 'interp.inc', '        JSR     BRKTST\n        BCC     NEWST2\n        JMP     STOPBK', '        NOP'],
   ['the @ row not read', 'keyboard.inc', '        BITA    #$04\n        BNE     BRKNO', '        BITA    #$00\n        BEQ     BRKNO'],
 ];
 for (const [name, file, from, to] of MUTANTS) {

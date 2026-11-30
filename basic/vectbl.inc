@@ -6,7 +6,7 @@
 * left $FF, or go without it.
         ORG     $A000
 VECTBL  FDB     KEYIN           ; $A000 the keyboard polled, as $8006 [DOC p.5]
-        FDB     CHROUT          ; $A002 (not published) A written where output goes ($6F): the screen, or with 254 the
+        FDB     PUBOUT          ; $A002 (not published) A written where output goes ($6F): the screen, or with 254 the
 *                                 printer; A, B, X, Y and U kept [BB 561]. The CMOC C compiler's Dragon library calls
 *                                 through it as its console output (DragonTet)
         FDB     CSRDON          ; $A004 motor on and synchronize with the alternating leader
