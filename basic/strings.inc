@@ -84,20 +84,16 @@ GC1     LDX     #0
         LDD     <FRETOP
         STD     <GCADR
         LDX     #TMPDSC         ; the temporaries
-GC2     CMPX    <TEMPPT
-        BHS     GC3
-        BSR     GCCHK
-        LEAX    5,X
-        BRA     GC2
+        LDY     <TEMPPT
+        BSR     GCSPAN
 GC3     LDX     <VARTAB
 GC4     CMPX    <ARYTAB
         BHS     GC6
-        TST     1,X
+        LEAX    2,X             ; skip the two-byte name on either type
+        TST     -1,X
         BPL     GC5
-        LEAX    2,X
         BSR     GCCHK
-        LEAX    -2,X
-GC5     LEAX    7,X
+GC5     LEAX    5,X
         BRA     GC4
 GC6     LDX     <ARYTAB
 GC7     CMPX    <ARYEND
@@ -112,13 +108,7 @@ GC7     CMPX    <ARYEND
         ADDB    #5
         ADCA    #0
         LEAX    D,X
-        PSHS    Y               ; each candidate is already in X for GCCHK
-GC8     CMPX    ,S
-        BHS     GC8A
-        BSR     GCCHK
-        LEAX    5,X
-        BRA     GC8
-GC8A    LEAS    2,S
+        BSR     GCSPAN
 GC9     TFR     Y,X
         BRA     GC7
 GC10    LDX     <GCBEST
@@ -136,6 +126,15 @@ GC11    LDA     ,-Y
         BRA     GC1
 GC12    STU     <FRETOP
         PULS    D,X,Y,U,PC
+
+* Scan the contiguous five-byte descriptors from X up to Y.
+GCSPAN  PSHS    Y
+GC8     CMPX    ,S
+        BHS     GC8A
+        BSR     GCCHK
+        LEAX    5,X
+        BRA     GC8
+GC8A    PULS    Y,PC
 
 * GCCHK: the descriptor at X is the best so far if its string is in the string space, below GCLIM, and higher
 * than the best found
