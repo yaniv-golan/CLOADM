@@ -61,7 +61,6 @@ US5     JSR     <ZCHRGOT          ; ; or , : another item, or the end with no ne
 US6     JSR     <ZCHRGET
         BNE     US1
         CLR     <USANY          ; ; or , at the end: the literals up to the next field still printed, then no new line
-        BRA     US7             ; [BB bb16 using-semicolon-cursor: "[##]";7; prints "[ 7]"] (USEOL)
 US7     BSR     USCHR           ; the end: the literals up to the next field, then a new line
         BEQ     US8
         BSR     USFLD
@@ -204,8 +203,7 @@ UNCARET CMPA    #'^'
         BSR     UNNEXT
         LEAY    -1,Y
         BNE     UNCARET
-        LEAS    1,S
-        PSHS    A
+        STA     ,S              ; replace the saved cursor with the next character
         LDA     #128
         BSR     UNFLAG
         PULS    A
@@ -238,10 +236,9 @@ USFMT   LEAS    -40,S           ; field storage, then room for arithmetic below 
         BSR     USFIELD
         LEAS    40,S
         RTS
-USFIELD CLR     <USNEG
-        TST     <FACSGN
-        BPL     UM1
-        COM     <USNEG
+USFIELD LDB     <FACSGN
+        SEX                     ; normalize the sign for signed field arithmetic
+        STA     <USNEG
         CLR     <FACSGN
 UM1     LDA     <USFLG
         BMI     UMEXP
@@ -293,8 +290,7 @@ UMOV2   JSR     FOUT
 * " 1.23E+04" [BB bb1 print-using]. When that place is the last before the point it shows 0 for a positive number
 * ("#.##^^^^": 0.12E+04, -.12E+04); with no # before the point it is the first after it, always 0, and a - does
 * not fit (".##^^^^": .01E+05, %-.01E+05) [BB bb2 print-using-exp]
-UMEXP   CLRB
-        LDA     <USFLG
+UMEXP   CLRB                    ; A still holds USFLG from UM1
         BITA    #16+32+64
         BNE     UMX1
         DEC     <USNB           ; (given back before the field is printed; -1 with no # before the point)
@@ -367,8 +363,8 @@ UME6    LDB     <USNB
         STA     ,X+
 UME8    JSR     CPYUX
         LDA     <USFLG
-        BITA    #1
-        BEQ     UME11
+        LSRA
+        BCC     UME11
         LDA     #'.'
         STA     ,X+
         LDB     <USNA
@@ -418,8 +414,8 @@ UMB1B   SUBA    #3
         STA     ,U+
         BRA     UMB1
 UMB2    LDA     <USFLG
-        BITA    #1
-        BEQ     UMB5
+        LSRA
+        BCC     UMB5
         LDA     #'.'
         STA     ,U+
         LDB     <USNA           ; copy the digits present, with any missing leading zeros
@@ -432,7 +428,7 @@ UMB3    STA     ,U+
         LDB     ,S
         BRA     UMB4A
 UMB4    LDB     <USNA
-UMB4A   TSTB
+UMB4A
         BEQ     UMB5
         JSR     CPYXU
 UMB5    LEAS    1,S
