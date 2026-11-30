@@ -223,6 +223,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
+  measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
+  one after the other: a burst of load on the clean leg could lift it past the bar (missed 1 of 8 runs beside a
+  bursty CPU hog). The legs now run interleaved (clean, delayed, zero, zero, delayed, clean), each case at its fastest
+  over a tree's two legs, with the same 2 ms delay and 1 ms bar (none missed in 8 runs under the same load). The tool
+  prints every point it fits (`point SECONDS NAME`), and its fit now uses every pair of points whatever their order
+  (it kept only the pairs whose later point had the larger x, so its result depended on the order of the cases).
+  The browser check's type-in waits (basicShare) are bounded in machine frames instead of 20 s of wall clock: the
+  typing is the machine's pace, so a slow host (a CI shard running 2x slow) no longer runs out of time, and a type-in
+  that stalls still fails them. (`tools/measure-regress-cost.js`, `tools/browser-check.js`)
+
 - **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
   link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
   put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and
