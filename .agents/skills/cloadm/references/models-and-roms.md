@@ -36,7 +36,7 @@ Every model boots CLOADM's own small firmware. After a few frames the screen sho
 `NO ROM LOADED - BUILT-IN STUB`: wait for `BUILT-IN STUB` before you run anything. It gives:
 
 - **POLCAT** (`JSR [$A000]`): returns a key typed with `type_text` in A, Z set if none. It does not see keys held
-  with `press_keys` (those go to the keyboard matrix, which games scan themselves).
+  with `hold` (those go to the keyboard matrix, which games scan themselves).
 - **CHROUT** (`JSR [$A002]`): prints A at the cursor (`$0088-$0089`) on the 32x16 text screen at `$0400`.
 - The other ROM vectors (`$A004-$A00D`) return at once; the cassette ones with carry set (an error).
 - IRQ and FIRQ through the RAM vectors at `$010C` and `$010F`; the field-sync interrupt on.

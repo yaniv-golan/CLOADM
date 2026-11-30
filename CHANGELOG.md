@@ -18,6 +18,43 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   Tandy's manuals and Dragon Data's "An Introduction to DragonDOS" by page, and behaviour measured on DragonDOS 1.0 (a
   boot disk starts "OS" at track 0 sector 3, and BOOT starts it by itself). docs/automation.md, "Setup detection".
 
+- **Disks on the command line and the MCP server**: a new empty disk (`--new-disk`, `new_disk`), write-protection
+  (`--write-protect`, `write_protect`, `--disk FILE:wp`, `insert_disk`'s `write_protected`), taking one out (`--eject`,
+  `eject_disk`) and saving one to a file as the machine left it (`--save-disk`, `save_disk`), through the same Session
+  drives the page uses. A program written and started straight after `insert_disk` runs (no frame to wait for first):
+  the machine `boot` gives has run its firmware's start.
+- **Stop conditions and memory changes in the page's Debugger.** **Stop when** stops the machine when the PC leaves
+  a range, S goes below an address or an undefined opcode is next, and the status says where it went from;
+  **Save memory** then **Compare with now** lists what a program changed, each range with its old and new bytes. The
+  same Debugger conditions and Session memory copies (`Session.saveRam` / `diffRam`) the command line's
+  `--stop-on`, `--save-ram` and `--diff-ram` and the MCP server's `set_stop_conditions` and `memory_diff` use.
+  Address fields read a label as every address reader does.
+- **`assemble_and_run` on the MCP server: the command line's `--asm`.** It assembles source as `assemble_and_load`
+  does, then starts it the way `--asm` and the page's assembler do, through the same `Session.runAssembled`: the
+  built-in firmware restarts and runs its first two frames (with ROMs, BASIC is booted), then the program is written and
+  jumped to. The two give the same machine, instruction for instruction. `--asm` now assembles for the machine's own
+  CPU, as the page and `assemble_and_load` do, so a 6309 machine takes the 6309's instructions (it assembled 6809 only).
+- **Recording and picture checks on the MCP server.** `record` writes the sound (a `.wav`) or a clip (an `.avi`) of
+  every frame run until `stop`, and `compare_screenshot` checks the frame against a reference PNG (with a picture of the
+  differences), byte for byte what the command line's `--wav`, `--record` and `--expect-screenshot` write: both use
+  `js/media/recording.js` and `js/media/picture-diff.js`. The local server's own tools now include `add_roms` and
+  `remove_roms` (`js/mcp/local-tools.js`), which Claude's side panel never offered.
+
+- **The MCP server catches up with the command line.** `set_registers` (several at once, as `--set-registers`),
+  `printout` (what the machine printed, as `--printout`), `profile` (`start`, then `stop` for the busiest rows by label,
+  as `--profile`), `load_symbols` (a symbol map's labels for `until.pc` and `profile`, as `--symbols`), `boot`'s
+  `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`), and a trace of up to 1024 instructions
+  (`set_stop_conditions` `trace: N`, `trace` `count` up to 1024), as `--trace-ring`. The tools only the local server
+  offers live in `js/mcp/local-tools.js`, which Claude's side panel does not carry (its view has a size limit); the
+  panel lists none of them, nor `fast_cas`.
+
+- **The command line catches up with the MCP server.** `--hold` sets the joystick as `hold` does (`joy=X,Y` and
+  `fire` for the right stick, `ljoy=` and `lfire` for the left, joined to the keys with `+`; centred and let go after);
+  `--find PATTERN[:LO-HI]` searches memory as `find_bytes` does (hex bytes, `??` for any); `--printout [FILE]` gives what
+  the machine printed, as the page's Printer box shows it; `--diff-ram NAME:WITH` compares two saved copies, as
+  `memory_diff`'s `with`; `--watch none` removes the watchpoints. Both surfaces share their limits (`DEBUG_LIMITS` in
+  `js/debugger.js`): 16 watchpoints, 8 saved memory copies, 64 matches of a 32-byte pattern, 64 diff ranges.
+
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
   text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
   2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own
@@ -121,6 +158,89 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **`--hold` holds a key 2 frames by default, as the MCP server's `hold` does** (it held 1): a program that reads the
+  keyboard once a frame got one read, and a hold started inside a frame (after a step) ran only to that frame's end.
+  Both are one hold now (`Session.holdKeys`), with one check: `--hold` too takes at most 8 keys, and each stick given
+  is put back as it was after, a stick not given left as it is. The starter game's reference sound
+  (`tests/fixtures/starter-game/catch-sound.wav`) is recorded again: its run holds LEFT one frame longer, which moves
+  180 of its 10590 samples, each on an edge of the square wave; the notes and their lengths are the same.
+- **`--profile` with no labels says so as `labels`, as the MCP server's `profile` does**: in the step result and the
+  JSON file (they said it as `note` and `symbols`), and as the table's last line, `labels: none: ...`. One report for
+  both (`profileReport`, through `Session.stopProfile`), one sentence, each naming its own way to labels.
+- **A file of a kind a step does not take is `bad-media` on the command line, as on the MCP server**: `--load` of no
+  format it knows (it was `rejected`, "unknown format"), `--disk` of no disk image (`rejected`), with the MCP server's
+  words; `--tape` and `--cart` as before. One reading of the file for both (`Session.loadFile`, `insertTape`'s strict
+  check, the drives' `FileLoadError`); the page still puts a .cas with no block in it in the deck.
+- **`--save-snapshot` writes as `save_snapshot` does** (`Session.checkSnapshotSave`): only a name ending `.cloadm`
+  (another is exit 2, `bad-argument`, in the MCP server's words), and over a file already there only if it is a
+  snapshot (exit 3, `cannot-write`, leaving it as it was), where it wrote any name over any file. The name is
+  `.cloadm` in any letter case (`MID.CLOADM` too), the one rule the page and `--script` use to tell a snapshot by its
+  name (`hasSnapshotName`); `save_snapshot` and `restore_snapshot` took only lower case.
+- **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
+  `run` give `resumed`, the stop they continued from.
+- **A trace keeps exactly what it is asked to**: after `set_stop_conditions` `trace: N`, `trace` lists at most the last
+  N instructions and says `kept: N` (an N under 64 kept 64, so `trace` listed up to 64 and said `kept: 64`, even
+  straight after the call). `--trace-ring N` sets the same size.
+- **The page's Debugger refuses a register value wider than the register**, as `--set-registers` and `set_registers`
+  do (`Debugger.setRegisters`): 1234 typed into A says so and leaves A as it was, where it set A to $34. The field
+  still reads hex first, and takes a label.
+- **New refusals for memory copies, the same on every surface** (`Session.saveRam` / `diffRam`): the command line's
+  `--diff-ram` says `no memory copy "X"` (with the names saved, or "none saved yet") and `--save-ram` says `at most 8
+  memory copies` (naming them); the MCP server's `memory_diff` says `a memory copy's name is 1 to 32 letters, digits,
+  _ . or -` for a name it does not take.
+- **`close_machine` during a recording finishes it and writes its file first** (`recording` in the result), where the
+  recording was lost. A file it cannot write is said (`recording.error`), and the machine is closed all the same. `compare_screenshot` says it may write a file (`destructiveHint`), as its `diff` does.
+- **Claude's activity log names the address a tool used**: `run` and `poke` given text such as `"3000"` (decimal, so
+  `$0BB8`) or a label logged it read as hex.
+- **One picture for every screenshot** (`Session.picture`): the command line's `--screenshot`, `--screen-gfx` and
+  `--expect-screenshot` now give the last whole frame when the machine stopped inside one, as the MCP server's
+  `screenshot` did, with `mid_frame` on both; `compare_screenshot` takes it too. `--picture drawing` and
+  `picture: "drawing"` ask for the frame being drawn instead (the side panel does not list `picture`). The same
+  picture frames later is `unchanged: { frames, since_frame }` on both (the command line said `since`); `--screen`
+  notes the same picture the screenshots do, the frame being drawn under `--picture drawing` too.
+- **`compare_screenshot` and `--expect-screenshot` compare one way** (`pictureCompare`): a reference of another size
+  does not match, with both sizes (`reference: {width, height}`, where the command line said `referenceWidth` and
+  `referenceHeight`), and the tolerance has one limit on both.
+- **`step` and `--step` step one way** (`Debugger.stepN`): every instruction after the first is checked for a
+  stop before it runs, also a breakpoint of the person's (MCP checked only while the agent had set some). A CPU held
+  by HALT is `stopped: "halted"` on both (MCP said `halted: true`).
+- **`disassemble` names labels, as `--disasm` does**, in the page, the side panel and over MCP: `label` on an
+  instruction that has one and `targetLabel` where its operand points at one, from the program assembled or the symbol
+  map loaded. The command line added them on its own before; now the one disassembler does.
+- **`printout` and `--printout` count the same `bytes`**: the bytes the machine sent to the printer
+  (`Session.printoutReport`), the ones the text leaves out (control codes, bytes from $80 up) included. Each counted
+  the text before, in its own way.
+- **Registers are set one way** (`Debugger.setRegisters`), by `--set-registers` and the MCP server's `set_registers`:
+  a value is read as an address is, so `set_registers` reads `"100"` as 100 (it read every string as hex, 256), and
+  hex with no prefix is refused. A value wider than its register, or a register the CPU lacks, sets nothing; on the
+  command line both are now exit 2 (a register the CPU lacks was exit 3).
+- **One way to write an address, on the command line and the MCP server alike** (`js/address.js`): a number, `$hex`
+  or `0xhex`, decimal digits, or a label of the program assembled (`--asm`, `assemble_and_load`) or of a symbol map
+  (`--symbols`, `load_symbols`), in any letter case. Bare digits are now **decimal** everywhere: the MCP server and
+  the `run` tool read `"3000"` as hex before, and it is 3000 now, as on the command line. Hex digits with no prefix
+  (`"C000"`) are refused on both, naming `$C000` and `0xC000`, where `run` took them as hex. A label wins over every
+  other reading (`BEEF` is the label when one is loaded). Every address flag of the command line (`--peek`, `--poke`,
+  `--poke-word`, `--find`, `--disasm`, `--watch`, `--stop-on`, `--expect-mem`, `--wait-for mem:`) now takes a label,
+  read when its step runs; every MCP tool that takes an address takes one too, Claude's own `peek`, `poke` and
+  `disassemble` included (in the page and the side panel as well), which took only a number before.
+- **`set_stop_conditions` `trace` is a number**: the instructions to keep recording (0 to 1024; 0 stops), where it
+  was `true` or `false`.
+
+- **`--set-register` is `--set-registers`**, and sets several at once (`pc=0x3000,s=0x7F00`), as the MCP server's
+  `set_registers` does.
+
+- **One set of wait conditions, the same on the command line and the MCP server.** `--wait-for`, `--hold
+  KEYS:until=` (and a script's `wait-for`) and the MCP server's `run_frames` and `hold` `until` take the same conditions,
+  read by the same code (`js/conditions.js`): text on the screen, a byte in memory, the PC at an address or a label, the
+  tape stopped or at its end, the screen changed. On the command line they are `text:TEXT`, `text/i:TEXT`,
+  `mem:ADDR=VALUE`, `pc:ADDR` or `pc:LABEL`, `tape:stopped`, `tape:end` and `screen:changed` (the last three are new
+  there); `until.pc` takes a label from `assemble_and_load`'s source (new on the MCP server), and a loaded label wins over
+  bare hex on both. `--wait-for text:` is now a plain substring, as `until.text` was, not a regular expression: a pattern
+  tested on every frame can backtrack for seconds. `\n` in it is a newline (`text:\n>` is a row starting with `>`, where
+  `text:/^> ?$/m` was written before); `--expect-screen`, tested once, still takes a regular expression.
+- **`press_keys` is `hold`.** The MCP tool that holds keys or the joystick has the command line's name, and takes an
+  `until` as `--hold` does: the keys are held until it holds (`frames` is then the most, default 60), and the result's
+  `status` says `met` or `not-yet`. The keys are let go before the frame that shows what the condition saw.
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
   postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
   starts with its length and a CRC-32 of what it holds, so a link that was cut short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
@@ -167,7 +287,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
   ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
 
-- **Did the keys land?** `--hold` and the MCP `press_keys` report `seen`, the keyboard scans that saw each held key,
+- **Did the keys land?** `--hold` and the MCP `hold` report `seen`, the keyboard scans that saw each held key,
   and `read`, whether every key was seen; a key no scan saw is said on stderr, as the press did not land.
 
 - **A script that loads nothing says so.** A `.cloadm` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
@@ -314,6 +434,36 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   condition codes (FIRQ masked, IRQ enabled) are pinned by `tests/stub-start.test.js`, from the 6809's CC bits and
   the stub's own interrupt set-up.
 
+- **The embed API is a thin front end too**: its `poke` writes through the page's own write (`Session.pokeBytes`) and
+  answers the bytes that landed (ROM and I/O take none; it answered how many it was given), its `switchMachine` checks
+  options as the command line and the MCP server do (`checkedConfig`: a value compared as text, `"512"` is 512), and its
+  `info` is their machine summary (`machineSummary`, which adds `pc`).
+- **Smaller answers on the MCP server**: `screen_pixels` gives the picture once, as `text` (`rows: true` adds the rows
+  too); `screen_text`'s description is its short form (about 1 KB, from 3.7 KB), every case in full in
+  [docs/mcp.md](docs/mcp.md) ("screen_text in full").
+- **One code for a file a tool does not take**: `load` and `insert_disk` answer `bad-media`, as `insert_tape` and
+  `restore_snapshot` did (they said `rejected`), with one remedy naming what each takes. A file to write into a folder
+  that is not there says so (it said `ENOENT`); an unknown tool is `unknown-tool`, naming the tools there are (it was
+  `bad-argument`).
+- **`--roms` and the config's `"roms"` read a ZIP of ROMs** (they read none from it), and a ROM pack: one reader
+  (`romFilesFrom` in `js/roms.js`) for them and the MCP server's `add_roms`. `add_roms` counts only the files that are
+  ROMs against its limit of 64; any more are listed in `skipped`, to add in another call.
+- **A restored snapshot no longer leaves the MCP server's machine stopped for good.** Its watchpoints are the agent's
+  (`set_watchpoints []` clears them), its breakpoints, which no tool removes, are cleared and named; `boot`,
+  `switch_machine` and a restore start without the agent's watchpoints or stop. `machine_info` says what
+  the agent has set (`debug`). Memory copies (`memory_diff`, `--save-ram`) stay across a restore or `--load-snapshot`
+  of the same model and options, as they did before, and go when the model or options change, so two different
+  machines are never compared.
+- **The agent's own stop is continued from by every tool that runs the machine** (`hold`, `type_text`, `press_break`,
+  `run`, as `run_frames` did), and `type_text` stopped part-way by it answers `status: "stopped"` with the stop and
+  how far it typed, where it said `time-limit`. `hold` refuses more than its 8 keys, and says it puts the stick back as
+  it was.
+- **A program written over MCP straight after `boot` on the built-in firmware runs as it does from `--asm`.** `boot`
+  gave a machine that had run no frame, so its PIAs were as reset leaves them, with the direction registers
+  selected: `docs/examples/framecount.asm`, written with `assemble_and_load` and started with `run`, never cleared
+  the field-sync flag and counted its frames wrongly. `boot`, and the command line's machine, now run the built-in
+  firmware's start first (its first two frames, as `--asm` and `load` always did), so the PIAs and the SAM are set
+  up; the command line's frame count includes those two frames.
 - **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
   ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
@@ -385,10 +535,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `tools/selftest/ok-rom.js`)
 
 - **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
-  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with `trace: true`,
-  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md and the agent skill say to run one
-  frame after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
-  the next frame.
+  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with a `trace`,
+  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work.
 
 - **One name for a snapshot file: `.cloadm`.** The MCP tools `save_snapshot` and `restore_snapshot` took names ending
   `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only (another name is `bad-argument`), and

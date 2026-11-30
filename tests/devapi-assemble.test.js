@@ -2,7 +2,7 @@
 //  * writeDragonDos / writeDecb (js/media/formats.js), checked against headers written out by hand and as round trips through
 //    parseDragonDos / parseDecb; the gap rule (a DragonDOS file zero-fills up to 256 bytes, no more), overlap, empty, range;
 //  * toBinary(result, { format }): the format is required, and each one is its writer;
-//  * js/asm/symbols.js: formatSymbols / parseSymbols / lookupSymbol, with hand-written LWLINK and CMOC-style map samples;
+//  * js/asm/symbols.js: formatSymbols / parseSymbols (and js/address.js's lookupSymbol), with hand-written LWLINK and CMOC-style map samples;
 //  * the command line: defaults from --machine, the refusals, the error codes, --map, --json, and a two-process run (assemble
 //    to a file in one process, --load it with --expect-mem in another; --symbols with --disasm and --wait-for pc:LABEL);
 //  * mutants: the same checks run against copies of the code with one deliberate breakage each (load and exec bytes swapped,
@@ -128,6 +128,11 @@ async function cliChecks(root, check) {
   check('without --machine, --cpu is required', r.code === 2 && /--cpu/.test(r.err), r.err);
   r = cli(['--assemble', small, '--cpu', '6809', '--format', 'raw', '--out', 'r.bin']);
   check('--cpu 6809 --format raw: the bytes with no header', r.code === 0 && same(bin('r.bin'), [0x86, 0x41, 0xB7, 0x31, 0x00, 0x20, 0xFE]));
+  // the CPUs are the assembler's own (ASSEMBLER_CPUS): the 6309 takes the 6809's code; a CPU it has not is refused, naming them
+  r = cli(['--assemble', small, '--cpu', '6309', '--format', 'raw', '--out', 'r6309.bin']);
+  check('--cpu 6309 --format raw: the same bytes (6809 code)', r.code === 0 && same(bin('r6309.bin'), [0x86, 0x41, 0xB7, 0x31, 0x00, 0x20, 0xFE]), r.err);
+  r = cli(['--assemble', small, '--cpu', '6502', '--format', 'raw', '--out', 'r6502.bin']);
+  check('--cpu 6502: exit 2, naming the four the assembler takes', r.code === 2 && /--cpu is 6309, 6803, 6809, 7000, not "6502"/.test(r.err), r.err);
 
   // the gap rule
   r = cli(['--assemble', gap256, '--machine', 'dragon64', '--out', 'g256.bin']);
@@ -210,6 +215,7 @@ async function cliChecks(root, check) {
 
 async function symbolChecks(root, sy) {
   const S = await import(pathToFileURL(path.join(root, 'js/asm/symbols.js')).href);
+  const { lookupSymbol } = await import(pathToFileURL(path.join(root, 'js/address.js')).href);
   sy('symbols: formatSymbols sorts by address, then name, and writes NAME $ADDR with four digits',
     S.formatSymbols(new Map([['LOOP', 0x3005], ['START', 0x3000], ['BETA', 0x3005], ['SCREEN', 0x400]])) === 'SCREEN $0400\nSTART $3000\nBETA $3005\nLOOP $3005\n');
   sy('symbols: a value that is not a 16-bit whole number is left out', S.formatSymbols({ A: 1, B: 1.5, C: -1, D: 0x10000 }) === 'A $0001\n');
@@ -232,7 +238,7 @@ async function symbolChecks(root, sy) {
   const lower = S.parseSymbols('foo c0de\nSymbol: x (f.o) = 00ff\nbar = 0xabcd\nbaz: $fF00\n');
   sy('symbols: hexadecimal addresses in lower case (and mixed), in the plain form, LWLINK\'s and after 0x or $', lower.get('foo') === 0xC0DE && lower.get('x') === 0xFF && lower.get('bar') === 0xABCD && lower.get('baz') === 0xFF00);
   sy('symbols: lookupSymbol finds an exact name, then a case-insensitive one if only one matches, and gives up on a tie',
-    S.lookupSymbol(new Map([['Loop', 5]]), 'Loop') === 5 && S.lookupSymbol(new Map([['LOOP', 5]]), 'loop') === 5 && S.lookupSymbol(new Map([['LOOP', 5], ['Loop', 6]]), 'loop') === undefined && S.lookupSymbol(null, 'x') === undefined);
+    lookupSymbol(new Map([['Loop', 5]]), 'Loop') === 5 && lookupSymbol(new Map([['LOOP', 5]]), 'loop') === 5 && lookupSymbol(new Map([['LOOP', 5], ['Loop', 6]]), 'loop') === undefined && lookupSymbol(null, 'x') === undefined);
 }
 
 (async () => {

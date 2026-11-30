@@ -28,6 +28,7 @@
  */
 import { disassemble, disassembleBlock } from './asm/disassembler.js';
 import { SessionError } from './errors.js';
+import { AddressError, readAddress } from './address.js';
 
 // TFM is a subroutine call for the step-over logic as much as JSR is: it transfers control to the block
 // move, and the 6309 also adds the whole 6309-only call set.
@@ -63,6 +64,9 @@ export const REGISTER_DIGITS = Object.freeze({
   d: 4, w: 4, x: 4, y: 4, u: 4, s: 4, pc: 4, v: 4,
   q: 8,
 });
+// every register's width in hex digits, CC's too (the panel draws CC as its flags, so REGISTER_DIGITS has none):
+// what a value may be (setRegister, setRegisters) and how it is shown
+export const REGISTER_VALUE_DIGITS = Object.freeze(Object.assign({ cc: 2 }, REGISTER_DIGITS));
 // the condition codes a screen shows, most significant bit first. The 6309 shares the 6809's CC layout
 // (CPU6309.FLAGS is CPU6809.FLAGS).
 export const FLAGS = {
@@ -109,6 +113,32 @@ export function codeDisassembly(machine) {
 
 const hex2 = (b) => (b & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 
+// The debugging tools' limits, the same on the command line and the MCP server: watchpoints set at once, memory copies
+// kept for a diff, the ranges a diff lists (and the bytes of one shown whole), the instructions a trace keeps, the
+// matches a byte search returns and the bytes its pattern takes
+export const DEBUG_LIMITS = Object.freeze({ watchpoints: 16, ramCopies: 8, diffRanges: 64, diffBytes: 16, trace: 1024, findMatches: 64, findPattern: 32 });
+
+// A byte pattern: hex bytes, ?? for any byte, spaces optional ("86 ?? 39") -> the bytes, -1 for ?? (a SessionError says
+// what is wrong)
+export function bytePattern(text) {
+  const t = String(text).replace(/\s+/g, ''), pat = /^([0-9a-f]{2}|\?\?)+$/i.test(t) ? t.match(/../g).map((b) => (b === '??' ? -1 : parseInt(b, 16))) : [];
+  if (!pat.length || pat.length > DEBUG_LIMITS.findPattern || pat.every((b) => b < 0)) throw new SessionError(`a byte pattern is 1 to ${DEBUG_LIMITS.findPattern} bytes in hex, ?? for any byte but not all of them ("86 ?? 39"), not ${JSON.stringify(text)}`);
+  return pat;
+}
+// Where pattern `pat` starts in memory read by readByte(a), from `from` to `to` (a match must fit inside) -> { matches:
+// the addresses in order, at most DEBUG_LIMITS.findMatches, truncated }
+export function findBytes(readByte, pat, { from = 0, to = 0xFFFF } = {}) {
+  const matches = [];
+  for (let a = from; a + pat.length - 1 <= to; a++) {
+    if (!pat.every((b, i) => b < 0 || readByte(a + i) === b)) continue;
+    if (matches.length === DEBUG_LIMITS.findMatches) return { matches, truncated: true };
+    matches.push(a);
+  }
+  return { matches, truncated: false };
+}
+// a pattern as text: "86 ?? 39"
+export const patternText = (pat) => pat.map((b) => (b < 0 ? '??' : hex2(b))).join(' ');
+
 // The bytes that differ between two memory images (each 65536 bytes, address = index; or any two of the same length
 // starting at `base`) -> { changed: bytes that differ, count: how many ranges, ranges: [{ start, end, length, old,
 // new }], more: ranges not listed }. A range is a run of consecutive differing bytes; old and new are its bytes as
@@ -144,6 +174,9 @@ export function frameHash(f) {
   for (let i = 0; i < f.table.length; i++) { const v = f.table[i]; mix(v); mix(v >> 8); mix(v >> 16); mix(v >> 24); }
   return x >>> 0;
 }
+
+// a register name or value Debugger.setRegisters refuses
+export class RegisterError extends SessionError {}
 
 export class Debugger {
   // machine: a Machine (or a family subclass) that has been reset and has its CPU
@@ -395,7 +428,7 @@ export class Debugger {
     // dp too: a direct-mode operand is resolved against the dp the instruction ran with, not the one now
     for (const r of TRACE_REGS[this.cpu]) e[r] = before[r];
     this.log.push(e);
-    if (this.log.length > this.traceSize) this.log.shift();
+    if (this.log.length > this.traceSize) this.log.splice(0, this.log.length - this.traceSize);   // (a smaller size set since: down to it)
   }
   // an entry's disassembly from the bytes copied when it ran, against the dp it ran with and the current labels
   // (so trace() says what disassembling the entry now would say)
@@ -493,6 +526,21 @@ export class Debugger {
   // run does; one that holds stops there with no instruction run (returns 0, ranLast false). A command stepping N
   // instructions passes it for each after the first, so the first always runs (it may be the one a stop is at). The
   // conditions after an instruction (a watchpoint hit, s-below) are always checked. ranLast: whether an instruction ran.
+  // N instructions, as the command line's --step and the MCP server's step run them: every instruction after the
+  // first is checked for a stop before it runs (a breakpoint, a stop condition), a watchpoint stops after the
+  // instruction that hit it. onStep() runs after each one. -> { ran, cycles, halted }: halted when the CPU is held
+  // (SYNC, CWAI or HALT) and cannot go on; a stop leaves this debugger stopped there, as step() does.
+  stepN(n, { onStep = null } = {}) {
+    let ran = 0, cycles = 0, halted = false;
+    for (; ran < n; ran++) {
+      const c = this.step({ before: ran > 0 });
+      if (this.stopped && this.stopReason && this.stopReason.kind === 'halted') { halted = true; break; }
+      cycles += c;
+      if (onStep) onStep();
+      if (this.stopped) { if (this.ranLast) ran++; break; }
+    }
+    return { ran, cycles, halted };
+  }
   step({ before = false } = {}) {
     this.commanding++;
     try { return this._step(before); } finally { this.commanding--; }
@@ -573,7 +621,7 @@ export class Debugger {
   // the last n entries of the trace (default all), oldest first, as plain data for a front end that prints or sends
   // them: { pc, bytes (hex text), text, cycles, then the registers as they were before the instruction ran }
   traceTail(n = this.traceSize) {
-    const all = this.trace(), from = Math.max(0, all.length - Math.max(0, n | 0));
+    const all = this.trace(), from = Math.max(0, all.length - Math.min(this.traceSize, Math.max(0, n | 0)));   // never more than it keeps
     return all.slice(from).map((e) => {
       const out = { pc: e.pc, bytes: e.bytes.map(hex2).join(' '), text: e.text, cycles: e.cycles };
       for (const r of TRACE_REGS[this.cpu]) out[r] = e[r];
@@ -591,13 +639,33 @@ export class Debugger {
     if (!REGS[this.cpu].includes(name)) throw new SessionError(`unknown register "${name}" for the ${this.cpu}`);
     if (!Number.isInteger(value)) throw new SessionError(`register ${name} needs a whole number (got ${value})`);
     const cpu = this.machine.cpu;
-    const BYTE = new Set(['a', 'b', 'e', 'f', 'dp', 'cc', 'md']);
     const was = cpu[name];
     if (name === 'q') cpu.q = value >>> 0;
-    else cpu[name] = BYTE.has(name) ? value & 0xFF : value & 0xFFFF;
+    else cpu[name] = REGISTER_VALUE_DIGITS[name] === 2 ? value & 0xFF : value & 0xFFFF;
     // a change drops an instruction under way (held by HALT): the CPU goes on from the state it was given (the same
     // value written back changes nothing)
     if (cpu[name] !== was) this.machine.cpuRedirected();
+  }
+  // Several registers at once, from what a person or an agent wrote: the command line's --set-registers and the MCP
+  // server's set_registers. names: as registers() gives them, in any case; a value is read as an address is
+  // (js/address.js: a number, "$hex" / "0xhex", decimal digits) up to its register's width (REGISTER_VALUE_DIGITS), and one
+  // that does not fit is refused, never cut down. All are checked before any is set. -> registers() after;
+  // a refusal is a RegisterError naming the register.
+  setRegisters(values) {
+    if (!values || typeof values !== 'object' || Array.isArray(values) || !Object.keys(values).length) throw new RegisterError('registers is a list of NAME=VALUE (name: value), at least one');
+    const have = REGS[this.cpu], set = {};
+    for (const [k, v] of Object.entries(values)) {
+      const name = k.toLowerCase();
+      if (!have.includes(name)) throw new RegisterError(`the ${this.cpu} has no register "${k}" (it has ${have.join(', ')})`);
+      if (Object.hasOwn(set, name)) throw new RegisterError(`${name} is given twice`);
+      const max = 16 ** REGISTER_VALUE_DIGITS[name] - 1;
+      try { set[name] = readAddress(typeof v === 'string' ? v.trim() : v, { max }); } catch (e) {
+        if (!(e instanceof AddressError)) throw e;
+        throw new RegisterError(`${name}: ${JSON.stringify(v)} is not a value from 0 to ${max} ($${max.toString(16).toUpperCase()}): a number, decimal digits, or hex with $ or 0x`);
+      }
+    }
+    for (const [name, n] of Object.entries(set)) this.setRegister(name, n);
+    return this.registers();
   }
   // memory as the machine sees it, without a bus cycle; writing goes through the bus, so a poke lands where
   // the machine's memory map puts it (including the CoCo 3's MMU)

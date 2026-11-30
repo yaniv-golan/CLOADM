@@ -243,7 +243,7 @@ fs.writeFileSync(tmp('hold.asm'), HOLD);
   check('hold RIGHT:7: the program sees the key in exactly 7 frames, and not after', r.code === 0 && held.frames === 7 && held.keys.join() === 'RIGHT'
     && p.json.steps.find((x) => x.step === 'peek').bytes[0] === 7, r.err);
   const b = cli(['--asm', tmp('hold.asm'), '--frames', '3', '--hold', '{right}', '--peek', String(a), '--json']);
-  check('hold {right}: braces and lower case, 1 frame by default', b.code === 0 && b.json.steps.find((x) => x.step === 'peek').bytes[0] === 1, b.err);
+  check('hold {right}: braces and lower case, 2 frames by default (as MCP\'s hold)', b.code === 0 && b.json.steps.find((x) => x.step === 'peek').bytes[0] === 2, b.err);
   const c = cli(['--asm', tmp('hold.asm'), '--frames', '3', '--hold', 'LEFT+UP:4', '--peek', String(a), '--json']);
   check('hold LEFT+UP:4 (other keys): the program does not count them', c.code === 0 && c.json.steps.find((x) => x.step === 'peek').bytes[0] === 0
     && c.json.steps.find((x) => x.step === 'hold').keys.join() === 'LEFT,UP');

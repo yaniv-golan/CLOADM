@@ -125,9 +125,12 @@ const OUTCOMES = {
   poke: [
     ['writes RAM', stub, { address: 0x3000, bytes: [9, 8] }, allow, OK((j) => JSON.stringify(j) === '{"address":12288,"length":2,"written":2,"skipped":0,"not_taken":[]}')],
     ['address out of range', stub, { address: 70000, bytes: [1] }, allow, C.BAD_ADDRESS],
-    ['address as text', stub, { address: '$3000', bytes: [1] }, allow, C.NOT_A_NUMBER],
+    ['address as hex text', stub, { address: '$3000', bytes: [1] }, allow, OK((j) => j.address === 0x3000 && j.written === 1)],
+    ['address as hex with no prefix', stub, { address: '3000AB', bytes: [1] }, allow, C.BAD_ADDRESS],
+    ['address as a name that is no label', stub, { address: 'NOPE', bytes: [1] }, allow, C.BAD_ADDRESS],
     ['no bytes', stub, { address: 0x3000, bytes: [] }, allow, C.EMPTY],
     ['a byte over 255', stub, { address: 0x3000, bytes: [256] }, allow, C.BAD_BYTE],
+    ['a byte as a fraction', stub, { address: 0x3000, bytes: [1.5] }, allow, C.NOT_A_NUMBER],
     ['too many bytes', stub, { address: 0x3000, bytes: new Array(Emu.POKE_MAX + 1).fill(1) }, allow, C.TOO_LARGE],
     ['past $FFFF', stub, { address: 0xFFFF, bytes: [1, 2] }, allow, C.PAST_END],
     ['ROM only', stub, { address: 0xFFF0, bytes: [1] }, allow, C.NOT_RAM],
@@ -298,7 +301,8 @@ process.exitCode = 1;
   {
     const T = Object.fromEntries(Emu.actingTools().map((t) => [t.name, t]));
     const p = (tool, prop) => T[tool].input_schema.properties[prop];
-    check('poke.address: integer, minimum/maximum = ADDRESS_MIN/ADDRESS_MAX', p('poke', 'address').type === 'integer' && p('poke', 'address').minimum === Emu.ADDRESS_MIN && p('poke', 'address').maximum === Emu.ADDRESS_MAX);
+    check('poke.address: an integer ADDRESS_MIN-ADDRESS_MAX, or text (js/address.js reads it)', p('poke', 'address').anyOf[0].type === 'integer' && p('poke', 'address').anyOf[0].minimum === Emu.ADDRESS_MIN && p('poke', 'address').anyOf[0].maximum === Emu.ADDRESS_MAX
+      && p('poke', 'address').anyOf[1].type === 'string');
     check('poke.bytes: items BYTE_MIN-BYTE_MAX, minItems POKE_MIN, maxItems POKE_MAX', p('poke', 'bytes').items.minimum === Emu.BYTE_MIN && p('poke', 'bytes').items.maximum === Emu.BYTE_MAX
       && p('poke', 'bytes').minItems === Emu.POKE_MIN && p('poke', 'bytes').maxItems === Emu.POKE_MAX && p('poke', 'bytes').items.type === 'integer');
     check('type_text.text: 1 to TYPE_TEXT_MAX characters', p('type_text', 'text').minLength === 1 && p('type_text', 'text').maxLength === Emu.TYPE_TEXT_MAX);

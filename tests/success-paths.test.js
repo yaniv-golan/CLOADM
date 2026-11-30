@@ -2,8 +2,8 @@
 // machine and not only by its message.
 //  * the MCP tool insert_disk: a disk in drive 0 and one in drive 1, each read back by a guest that drives the disk
 //    controller itself (docs/examples/diskread.asm), sector by sector against the pattern the disks were built with;
-//  * the MCP tool set_stop_conditions with trace: true and nothing else set: the trace records, run_frames is not
-//    stopped by it, and trace: false stops the recording;
+//  * the MCP tool set_stop_conditions with trace: 64 and nothing else set: the trace records, run_frames is not
+//    stopped by it, and trace: 0 stops the recording;
 //  * --fast-cas: with a ROM that boots, a .cas program goes straight into memory and runs (without it, the same tape
 //    is loaded through BASIC's CLOADM, and does not run here);
 //  * --cart: the cartridge's code runs from $C000; --tape: the tape is in the deck, untouched, and nothing is loaded;
@@ -79,20 +79,15 @@ function serve(args) {
       return { status: done.result && done.result.status, one: await bytes(0x3200), two: await bytes(0x3300) };
     };
     const hexOf = (r) => r.machine_output.hex.join(' ').replace(/\$[0-9A-F]{4}:/g, '').trim().split(/\s+/).map((h) => parseInt(h, 16));
-    // Plugging in the controller switches the machine off and on, and that restart takes effect on the next frame: a
-    // program loaded and started before any frame has run is restarted away (an open issue of insert_disk's, outside
-    // what this test is for), so each insertion is followed by a frame before the guest is loaded, as docs/mcp.md's
-    // insert_disk row tells agents to do.
-    const settle = () => s.call('run_frames', Object.assign({ frames: 1 }, M));
+    // (the guest is loaded and started straight after each insertion: boot has run the firmware's start, so nothing
+    // restarts it away; tests/disks-cli-mcp.test.js holds that)
     const ins0 = await s.call('insert_disk', Object.assign({ path: 'zero.vdk' }, M));
-    await settle();
     check('insert_disk zero.vdk: in drive 0 (the default), on the disk controller alone (no DOS ROM)', ins0.ok && ins0.result.inserted === 'zero.vdk' && ins0.result.drive === 0
       && /zero\.vdk is in drive 0/.test(ins0.result.message), J(ins0));
     const r0 = await read(guest);
     check('...and the guest reads drive 0: track 0 sector 1 and track 2 sector 5, every byte the disk\'s', r0.status === 'met'
       && J(hexOf(r0.one)) === J(want(0, 0, 1)) && J(hexOf(r0.two)) === J(want(0, 2, 5)), J([r0.status, hexOf(r0.one).slice(0, 4), hexOf(r0.two).slice(0, 4)]));
     const ins1 = await s.call('insert_disk', Object.assign({ path: 'one.vdk', drive: 1 }, M));
-    await settle();
     check('insert_disk one.vdk drive 1: in drive 1', ins1.ok && ins1.result.drive === 1 && /one\.vdk is in drive 1/.test(ins1.result.message), J(ins1));
     const r1 = await read(drive1);
     check('...and the guest selecting drive 1 reads one.vdk, not zero.vdk', drive1 !== guest && r1.status === 'met'
@@ -100,7 +95,7 @@ function serve(args) {
     const r0again = await read(guest);
     check('...and drive 0 still holds zero.vdk', J(hexOf(r0again.one)) === J(want(0, 0, 1)), J(hexOf(r0again.one).slice(0, 4)));
 
-    // ---------------- MCP set_stop_conditions trace: true ----------------
+    // ---------------- MCP set_stop_conditions trace: 64 ----------------
     const LOOP = '        ORG     $3000\nSTART   LDA     #1\nLOOP    INCA\n        STA     $3100\n        BRA     LOOP\n';
     const T = { machine_id: (await s.call('boot', { model: 'coco' })).result.machine.machine_id };
     const sy = (await s.call('assemble_and_load', Object.assign({ source: LOOP }, T))).result.symbols;
@@ -108,17 +103,17 @@ function serve(args) {
     await s.call('run_frames', Object.assign({ frames: 1 }, T));
     const before = await s.call('trace', Object.assign({ count: 8 }, T));
     check('with nothing set the trace does not record', before.ok && before.result.recording === false && before.result.instructions.length === 0, J(before.result));
-    const on = await s.call('set_stop_conditions', Object.assign({ trace: true }, T));
-    check('set_stop_conditions trace: true: returns trace true and no condition', on.ok && J(on.result) === J({ pc_outside: null, s_below: null, illegal_opcode: false, trace: true }), J(on));
+    const on = await s.call('set_stop_conditions', Object.assign({ trace: 64 }, T));
+    check('set_stop_conditions trace: 64: returns trace 64 and no condition', on.ok && J(on.result) === J({ pc_outside: null, s_below: null, illegal_opcode: false, trace: 64 }), J(on));
     const ran = await s.call('run_frames', Object.assign({ frames: 2 }, T));
     const tr = await s.call('trace', Object.assign({ count: 6 }, T));
     const loop = new Set([sy.LOOP, sy.LOOP + 1, sy.LOOP + 4].map((a) => `$${a.toString(16).toUpperCase().padStart(4, '0')}`));
     check('...the machine runs (trace stops nothing), and the trace holds the last 6 instructions, all in the loop, recording',
       ran.ok && ran.result.status === 'done' && tr.ok && tr.result.recording === true && tr.result.instructions.length === 6 && tr.result.instructions.every((x) => loop.has(x.pc)),
       J([ran.result && ran.result.status, tr.result]));
-    const off = await s.call('set_stop_conditions', Object.assign({ trace: false }, T));
+    const off = await s.call('set_stop_conditions', Object.assign({ trace: 0 }, T));
     const tr2 = await s.call('trace', Object.assign({ count: 6 }, T));
-    check('set_stop_conditions trace: false: recording stops', off.ok && off.result.trace === false && tr2.result.recording === false, J([off.result, tr2.result]));
+    check('set_stop_conditions trace: 0: recording stops', off.ok && off.result.trace === 0 && tr2.result.recording === false, J([off.result, tr2.result]));
     s.close();
   }
 

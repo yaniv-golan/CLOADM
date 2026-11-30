@@ -8,7 +8,7 @@
  * "Start over" (startOver: the program the moment is of from its beginning, else a power cycle; js/ui/main.js).
  */
 import { Session, SessionError, SnapshotRomsError } from '../session.js';
-import { looksLikeSnapshot, holdsSnapshot, snapshotContent, NOT_A_SNAPSHOT_TEXT, SNAPSHOT_EXT } from '../media/snapshot.js';
+import { looksLikeSnapshot, holdsSnapshot, hasSnapshotName, snapshotContent, NOT_A_SNAPSHOT_TEXT } from '../media/snapshot.js';
 import { $, ESC } from './page.js';
 
 export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver }) {
@@ -57,7 +57,7 @@ export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver })
     // by what it holds, as well as its name: any other gzip loads as whatever else it is, and a .cloadm file that
     // holds no snapshot is said to be one in name only
     // (a .cloadm that is gzip goes on to be decoded: a damaged snapshot is said to be damaged)
-    const named = name.toLowerCase().endsWith(SNAPSHOT_EXT), gzip = snapshotContent(bytes) === 'gzip';
+    const named = hasSnapshotName(name), gzip = snapshotContent(bytes) === 'gzip';
     if (!(await holdsSnapshot(bytes)) && !(named && gzip)) {
       if (!named) return false;
       page.status(`${name}: ${NOT_A_SNAPSHOT_TEXT}`, true);
