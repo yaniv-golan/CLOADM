@@ -70,7 +70,7 @@ PRC3    JSR     <ZCHRGET
 COLMN   LDA     <DEVNUM
         CMPA    #$FE
         BNE     COLM1
-        LDA     PCOL
+        LDA     >PCOL
         RTS
 COLM1   LDA     <CURPOS+1
         ANDA    #31

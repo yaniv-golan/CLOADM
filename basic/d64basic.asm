@@ -39,7 +39,7 @@ BLKBUF  EQU     $01DA           ; the cassette's block buffer, 255 bytes below t
 
 * ---------------- system RAM, $0100-$01FF: laid out one after another, so nothing overlaps ----------------
 * (TIMER falls at $0112 after the vectors; the regions SYSR0 and USREND end at or below the fixed addresses after
-* them, RNDX and CASEFL; $0114 is the printer's column, PCOL:)
+* them, RNDX and CASEFL.)
 RNDX    EQU     $0115           ; 128 from a cold start on: RND neither reads nor writes it, and NEW, CLEAR and RUN
 *                                 leave it [BB bb9 rnd-state]
 SEED    EQU     $0116           ; RND's seed, high byte first, as on the original [BB bb8 rnd-seq]
@@ -53,7 +53,7 @@ VNMI    RMB     3
 VIRQ    RMB     3
 VFIRQ   RMB     3
 TIMER   RMB     2               ; counts fields (50 Hz): $0112, as on the original [BB bb3 ram-pointers, bb6]
-PCOL    RMB     1               ; the printer's column: characters since its last carriage return (printer.inc) [OWN]
+        RMB     1               ; reserved
 SYSR0   RMB     0               ; (at or below RNDX)
         ORG     SEED+4
 FORSTP  RMB     5               ; FOR: the step and the limit, packed, before they go on the stack
@@ -234,7 +234,8 @@ BASESP  RMB     2               ; the stack the OK prompt and CONT use: frames a
 ITMCOL  RMB     1               ; GETITM: ':' ends an item (DATA)
 DPR7    RMB     0               ; (at or below KEYDLY)
         ORG     KEYDLY+2
-GXY     RMB     4               ; a point read (x, y; 16-bit each; graphics)
+        RMB     3               ; available below the printer column
+PCOL    RMB     1               ; $9C, printer column
 EXECAD  RMB     2               ; EXEC's address: $9D, where the original keeps CLOADM's [BB bb8 cas-cloadm2]
 DPR8    RMB     0               ; (at or below ZCHRGET)
         ORG     CGEND
@@ -286,7 +287,7 @@ GMENT   RMB     2               ; graphics (gfx.inc): the current mode's GMTAB e
 GBEG    RMB     2               ; address (GCOLB, the colour byte the plot routine writes, is with FONINE)
 SBSTRT  RMB     1               ; LEFT$, RIGHT$, MID$: the start and count
 SBCNT   RMB     1
-        RMB     4               ; spare direct page below ZTRAMP
+GXY     RMB     4               ; graphics coordinates
 DPEND   RMB     0
 
 * Two-byte calls: a JMP to each of the ROM's busiest routines at the top of the direct page, just below the RAM

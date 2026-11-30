@@ -60,7 +60,7 @@ const mutant = (file, from, to) => buildBasic({ edit: (f, t) => {
   return t.replace(from, to);
 } }).rom;
 for (const [what, file, from, to] of [
-  ['the byte put on the port after the strobe (the last byte latched again)', 'printer.inc', '        STA     PIA0B\n        LDB     ,X\n        ANDB    #$FD\n        STB     ,X\n        ORB     #2\n        STB     ,X\n', '        LDB     ,X\n        ANDB    #$FD\n        STB     ,X\n        ORB     #2\n        STB     ,X\n        STA     PIA0B\n'],
+  ['the byte put on the port after the strobe (the last byte latched again)', 'printer.inc', '        STA     PIA0B\n        LDB     ,X\n        ORB     #2\n        STB     ,X\n        ANDB    #$FD\n        STB     ,X\n', '        LDB     ,X\n        ORB     #2\n        STB     ,X\n        ANDB    #$FD\n        STB     ,X\n        STA     PIA0B\n'],
   ['PRINT #-2 alone prints nothing', 'printer.inc', '        LDA     #13\n        BRA     PRTOUT', '        RTS\n        BRA     PRTOUT'],
   ['LIST\'s line end takes the screen\'s column on the printer too (no CR after a line there)', 'program.inc', 'LL3C    JSR     COLMN           ; (the printer\'s column on the printer: LLIST)\n', 'LL3C    LDA     <CURPOS+1\n        ANDA    #31\n'],
 ]) {

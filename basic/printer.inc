@@ -43,7 +43,7 @@ PRTEND  CLR     <DEVNUM
         JMP     PRTOFF
 * PRTOUT: A to the printer, once it is not busy (PIA 1 PB0, the printer's BUSY input, high) [DOC: Dragon Data Ltd,
 * "Dragon 32 Information for Machine Code Users!", the $FF22 entry]: the byte on PIA 0 port B, then the strobe, PIA 1
-* PA1, low and high (a byte is taken at each rise), the DAC's bits as they are [HW]. Keeps every register. Entry
+* PA1, high then low [OWNER-SPEC step 3b], the DAC's bits as they are [HW]. Keeps every register. Entry
 * $800F. (bb10 stmt-printer and bb6 famous-pokes, where the original waited with no printer, were recorded on an
 * emulator that read PB0 as busy; the wait is not taken from them: see docs/clean-room-basic.md, row 71.)
 PRTOUT  PSHS    B,X
@@ -53,14 +53,14 @@ PRO1    LDB     2,X             ; (PIA1B)
         BCS     PRO1
         STA     PIA0B
         LDB     ,X
-        ANDB    #$FD
-        STB     ,X
         ORB     #2
         STB     ,X
-        INC     PCOL            ; the printer's column: one more, or 0 after a carriage return
+        ANDB    #$FD
+        STB     ,X
+        INC     <PCOL            ; the printer's column: one more, or 0 after a carriage return
         CMPA    #13
         BNE     PRO2
-        CLR     PCOL
+        CLR     <PCOL
 PRO2    LDB     #24             ; a wait of 122 cycles a byte, so that the printer's bytes are no faster than the
 PRO3    DECB                    ; original's [BB bb14 time-printer: 300 bytes through PRINT #-2 take 6 fields
         BNE     PRO3            ; there, 4 here without it]
