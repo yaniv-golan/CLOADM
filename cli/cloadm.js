@@ -562,104 +562,20 @@ function writeFile(file, bytes) {
 }
 
 // ---------------- PNG ----------------
-const PNG_SIG = Uint8Array.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-function chunk(type, data) {
-  const head = Buffer.alloc(8), crc = Buffer.alloc(4);
-  head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1');
-  crc.writeUInt32BE(zlib.crc32(data, zlib.crc32(head.subarray(4))) >>> 0, 0);
-  return Buffer.concat([head, data, crc]);
-}
-// a Frame (colour codes + table) as an RGBA PNG of the frame's own size
-const frameRgba = (frame) => { const p = Emu.frameToRGBA(frame); return Buffer.from(p.buffer, p.byteOffset, p.byteLength); };
-// scale: each pixel repeated that many times across and down (nearest neighbour)
-function framePng(frame, scale = 1) {
-  if (scale === 1) return rgbaPng(frame.width, frame.height, frameRgba(frame));
-  const fw = frame.width, w = fw * scale, h = frame.height * scale, px = Emu.frameToRGBA(frame), out = Buffer.alloc(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const src = ((y / scale) | 0) * fw;
-    for (let x = 0; x < w; x++) out.writeUInt32LE(px[src + ((x / scale) | 0)], (y * w + x) * 4);
-  }
-  return rgbaPng(w, h, out);
-}
-
-// a PNG file -> { width, height, rgba: Buffer of R,G,B,A }: grey or palette at 1, 2, 4 or 8 bits, RGB, grey+alpha or
-// RGBA at 8, not interlaced (what screenshot writes, and what image editors save); anything else is bad-media
-function decodePng(bytes, file) {
-  const b = Buffer.from(bytes), bad = (why) => media(`${file}: ${why}`);
-  if (b.length < 8 || !PNG_SIG.every((x, i) => b[i] === x)) throw bad('not a PNG file');
-  let at = 8, ihdr = null, plte = null, trns = null;
-  const idat = [];
-  while (at + 12 <= b.length) {
-    const len = b.readUInt32BE(at), type = b.toString('latin1', at + 4, at + 8);
-    if (at + 12 + len > b.length) throw bad('the PNG is cut short');
-    const data = b.subarray(at + 8, at + 8 + len);
-    if ((zlib.crc32(b.subarray(at + 4, at + 8 + len)) >>> 0) !== b.readUInt32BE(at + 8 + len)) throw bad(`the PNG's ${type} chunk is damaged (CRC)`);
-    if (type === 'IHDR') ihdr = { w: data.readUInt32BE(0), h: data.readUInt32BE(4), depth: data[8], colour: data[9], interlace: data[12] };
-    else if (type === 'PLTE') plte = data;
-    else if (type === 'tRNS') trns = data;
-    else if (type === 'IDAT') idat.push(data);
-    else if (type === 'IEND') break;
-    at += 12 + len;
-  }
-  if (!ihdr || !idat.length) throw bad('the PNG has no image');
-  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ihdr.colour], depth = ihdr.depth;
-  const depthOk = depth === 8 || ((ihdr.colour === 0 || ihdr.colour === 3) && [1, 2, 4].includes(depth));
-  if (!channels || !depthOk || ihdr.interlace) throw bad(`only non-interlaced PNGs can be compared, grey or palette at 1, 2, 4 or 8 bits and the other colour types at 8 (this one: colour type ${ihdr.colour}, ${depth}-bit${ihdr.interlace ? ', interlaced' : ''})`);
-  if (ihdr.colour === 3 && !plte) throw bad('a palette PNG without its palette');
-  // filters work on bytes: `unit` bytes a pixel (at least 1); a row of samples under 8 bits is packed, high bits first
-  const w = ihdr.w, h = ihdr.h, unit = Math.max(1, channels * depth / 8), stride = Math.ceil(w * channels * depth / 8);
-  let raw;
-  try { raw = zlib.inflateSync(Buffer.concat(idat)); } catch (e) { throw bad(`the PNG's image data cannot be read (${e.message})`); }
-  if (raw.length < (stride + 1) * h) throw bad('the PNG\'s image data is short');
-  const px = Buffer.alloc(stride * h);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)], line = y * (stride + 1) + 1, row = y * stride;
-    if (f > 4) throw bad(`unknown PNG filter ${f}`);
-    for (let x = 0; x < stride; x++) {
-      const a = x >= unit ? px[row + x - unit] : 0, up = y ? px[row - stride + x] : 0, c = x >= unit && y ? px[row - stride + x - unit] : 0;
-      let pred = 0;
-      if (f === 1) pred = a; else if (f === 2) pred = up; else if (f === 3) pred = (a + up) >> 1;
-      else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); pred = pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
-      px[row + x] = (raw[line + x] + pred) & 0xFF;
-    }
-  }
-  // samples under 8 bits: each one unpacked to a byte (grey scaled to 0-255, a palette index kept as it is)
-  let samples = px;
-  if (depth < 8) {
-    samples = Buffer.alloc(w * h);
-    const max = (1 << depth) - 1, scale = ihdr.colour === 0 ? 255 / max : 1;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const bit = x * depth, v = (px[y * stride + (bit >> 3)] >> (8 - depth - (bit & 7))) & max;
-        samples[y * w + x] = v * scale;
-      }
-    }
-  }
-  // a grey PNG's tRNS is one 16-bit grey value (in the PNG's own bit depth) that is transparent
-  const clear = ihdr.colour === 0 && trns && trns.length >= 2 ? trns.readUInt16BE(0) : -1;
-  const rgba = Buffer.alloc(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    const p = samples.subarray(i * channels, (i + 1) * channels), o = i * 4;
-    if (ihdr.colour === 0) {
-      rgba[o] = rgba[o + 1] = rgba[o + 2] = p[0];
-      rgba[o + 3] = clear >= 0 && Math.round(p[0] * ((1 << depth) - 1) / 255) === clear ? 0 : 255;
-    }
-    else if (ihdr.colour === 2) { rgba[o] = p[0]; rgba[o + 1] = p[1]; rgba[o + 2] = p[2]; rgba[o + 3] = 255; }
-    else if (ihdr.colour === 3) {
-      if (p[0] * 3 + 2 >= plte.length) throw bad(`palette index ${p[0]} past the PNG's palette`);
-      rgba[o] = plte[p[0] * 3]; rgba[o + 1] = plte[p[0] * 3 + 1]; rgba[o + 2] = plte[p[0] * 3 + 2]; rgba[o + 3] = trns && p[0] < trns.length ? trns[p[0]] : 255;
-    } else if (ihdr.colour === 4) { rgba[o] = rgba[o + 1] = rgba[o + 2] = p[0]; rgba[o + 3] = p[1]; }
-    else p.copy(rgba, o);
-  }
-  return { width: w, height: h, rgba };
-}
+// The picture's PNGs are js/media/png.js's (framePng, rgbaPng, decodePng), with Node's zlib: the command line's and
+// the MCP server's local host's. These three are their Node bindings (cli/cloadm.js's public framePng(frame, scale)).
+const PNG_ZLIB = { deflate: (raw) => zlib.deflateSync(raw, { level: 9 }), inflate: (b) => zlib.inflateSync(b) };
+const asBuffer = (u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength);
+// a Frame (colour codes + table) as an RGBA PNG; scale: each pixel repeated that many times across and down
+const framePng = (frame, scale = 1) => asBuffer(Emu.framePng(frame, { scale, deflate: PNG_ZLIB.deflate }));
 // RGBA bytes as a PNG
-function rgbaPng(w, h, rgba) {
-  const raw = Buffer.alloc((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);   // filter 0 per row
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;   // 8 bits, RGBA
-  return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+const rgbaPng = (w, h, rgba) => asBuffer(Emu.rgbaPng(w, h, rgba, { deflate: PNG_ZLIB.deflate }));
+// a PNG file -> { width, height, rgba: Buffer of R,G,B,A }; one it cannot read is bad-media, naming the file
+function decodePng(bytes, file) {
+  try { const r = Emu.decodePng(bytes, { inflate: PNG_ZLIB.inflate }); return Object.assign(r, { rgba: asBuffer(r.rgba) }); } catch (e) {
+    if (e instanceof Emu.PngError) throw media(`${file}: ${e.message}`);
+    throw e;
+  }
 }
 
 // ---------------- running ----------------
@@ -988,7 +904,7 @@ class Runner {
     // the comparison MCP's compare_screenshot makes (pictureCompare): a reference of another size does not match
     const c = Emu.pictureCompare(this.s.picture({ drawing: this.drawing }).frame, ref, { tolerance: this.tolerance, diff: !!this.diffFile });
     const { diff, matches, ...r } = Object.assign({ file }, c);
-    if (diff) { writeFile(this.diffFile, rgbaPng(c.width, c.height, Buffer.from(diff))); r.diff = this.diffFile; }
+    if (diff) { writeFile(this.diffFile, rgbaPng(c.width, c.height, diff)); r.diff = this.diffFile; }
     if (c.reference) throw this.failed('expect-failed', `${step.where}: ${c.note.replace('the reference', file)}`, { screenshot: r });
     if (!matches) {
       const at = `first at (${c.first.x},${c.first.y}): expected ${c.first.expected}, got ${c.first.actual}`;
@@ -1461,7 +1377,7 @@ async function server(argv, { input, out, err }) {
   const M = require('./mcp.js');
   const T = require('../js/mcp/tools.js');
   const LT = require('../js/mcp/local-tools.js');
-  const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, decodePng: (bytes) => decodePng(bytes, 'the reference PNG'), rgbaPng: (w, h, rgba) => rgbaPng(w, h, Buffer.from(rgba)), configPath: file, romStore: store });
+  const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, decodePng: (bytes) => decodePng(bytes, 'the reference PNG'), rgbaPng, configPath: file, romStore: store });
   const toolbox = LT.createLocalToolbox(host, { readOnly: o.readOnly });
   const kept = host.roms().length - roms.length;
   err(`cloadm ${o.mode}: ${toolbox.tools().length} tools${o.readOnly ? ' (read-only)' : ''}, ${roms.length} ROM file(s)${from.roms ? ` (${from.roms})` : ''}${kept ? `, ${kept} stored (${store.dir})` : ''}, media root ${createRoot ? o.mediaRoot : fs.realpathSync(o.mediaRoot)} (${from.mediaRoot}); config file ${file}`);

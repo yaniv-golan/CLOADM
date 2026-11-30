@@ -21,7 +21,6 @@ const INTERNAL_MODULES = ['media/detect.js', 'media/formats.js', 'media/zip.js',
 // still reached, each with the move that ends it (the audit's list; docs/development.md, "One implementation")
 const PENDING = {
   'cli/cloadm.js': {
-    frameToRGBA: 'the PNG encoder (js/media/png.js)',
   },
   'js/mcp/tools.js': {
   },
