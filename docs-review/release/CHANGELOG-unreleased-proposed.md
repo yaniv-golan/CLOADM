@@ -24,8 +24,8 @@ Keep a Changelog names, `unreleasedLevel3`, `unreleasedNamelessHeadings`, `dupli
 release, `oddSubsections` report nothing. The release-notes script demotes `####` to `###` only, so on the GitHub
 release page these read as level-5 headings under each kind, which is the intended nesting.
 
-Other readers of CHANGELOG.md, checked: `tools/version.js` and `release-notes.js` read only the "Next version:" line
-(kept); `tests/share-text.test.js` scans [Unreleased] for old Share wording (the rewrites below keep "Copy as text",
+Other readers of CHANGELOG.md, checked: from [Unreleased], `tools/version.js` and `release-notes.js` read only the
+"Next version:" line (kept), and `release-notes.js` demotes a released section's `####` headings; `tests/share-text.test.js` scans [Unreleased] for old Share wording (the rewrites below keep "Copy as text",
 not "Copy as text for a forum", except where an entry names the old label as "was …", as on the stage);
 `tests/internal-labels.test.js` scans every tracked file (no process labels below).
 
