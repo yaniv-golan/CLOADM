@@ -255,8 +255,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **For contributors: the suite no longer reads your own CLOADM settings.** The suites that start the command line's
   server without a HOME of their own (success-paths, cli-help, typed-listing) now get an empty one (`tests/home.js`),
   so a `~/.config/cloadm/config.json` that names a ROM file that is gone no longer fails `success-paths` on that
-  machine alone. `tests/user-config.test.js` holds every suite that starts a server to it, and runs two of them with
-  HOME at such a broken config. A Session's `clock` option that is a clock instead of a factory (`() => new Date()`)
+  machine alone. `tests/user-config.test.js` holds every file under `tests/` that starts a server (suites, the helpers
+  they require, the skill-eval runner) to it, or to a HOME set in the spawn's own env, and runs success-paths and
+  typed-listing with HOME at a config that names a missing ROM file and at one that is not JSON. The skill-eval
+  runner gives its server a HOME of its own too, and typed-listing no longer passes when its MCP server dies at start
+  (it ended with nothing pending and exit code 0). A Session's `clock` option that is a clock instead of a factory (`() => new Date()`)
   is refused when the Session is built, not at the first DriveWire TIME; and the built-in firmware's start-up
   condition codes (FIRQ masked, IRQ enabled) are pinned by `tests/stub-start.test.js`, from the 6809's CC bits and
   the stub's own interrupt set-up.
