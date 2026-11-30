@@ -1,0 +1,377 @@
+{
+ "source": "computed from the original's recording, measures only: no level order, no cycle list",
+ "cases": [
+  {
+   "case": "play-dotted-default",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 913,
+     "spacing": {
+      "min": 510,
+      "median": 513,
+      "max": 867
+     },
+     "at31": 0.5007,
+     "repeatPairs": 0.0011,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 1373,
+     "spacing": {
+      "min": 510,
+      "median": 513,
+      "max": 902
+     },
+     "at31": 0.4993,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 1842,
+     "spacing": {
+      "min": 510,
+      "median": 513,
+      "max": 867
+     },
+     "at31": 0.4998,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    }
+   ]
+  },
+  {
+   "case": "play-enharmonic-pairs",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 692,
+     "spacing": {
+      "min": 480,
+      "median": 605,
+      "max": 1008
+     },
+     "at31": 0.5029,
+     "repeatPairs": 0.0029,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 695,
+     "spacing": {
+      "min": 480,
+      "median": 605,
+      "max": 1010
+     },
+     "at31": 0.5007,
+     "repeatPairs": 0.0014,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 694,
+     "spacing": {
+      "min": 480,
+      "median": 605,
+      "max": 1010
+     },
+     "at31": 0.5029,
+     "repeatPairs": 0.0029,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    }
+   ]
+  },
+  {
+   "case": "play-letter-number-pairs",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 1610,
+     "spacing": {
+      "min": 455,
+      "median": 573,
+      "max": 962
+     },
+     "at31": 0.5002,
+     "repeatPairs": 0.0012,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 1597,
+     "spacing": {
+      "min": 455,
+      "median": 573,
+      "max": 1312
+     },
+     "at31": 0.5003,
+     "repeatPairs": 0.0019,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    }
+   ]
+  },
+  {
+   "case": "play-note-suffixes",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 365,
+     "spacing": {
+      "min": 760,
+      "median": 760,
+      "max": 867
+     },
+     "at31": 0.4989,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 1413,
+     "spacing": {
+      "min": 510,
+      "median": 570,
+      "max": 867
+     },
+     "at31": 0.5003,
+     "repeatPairs": 0.0007,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 730,
+     "spacing": {
+      "min": 510,
+      "median": 510,
+      "max": 1496
+     },
+     "at31": 0.5011,
+     "repeatPairs": 0.0014,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    }
+   ]
+  },
+  {
+   "case": "play-rest-between-tones",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 450,
+     "spacing": {
+      "min": 510,
+      "median": 513,
+      "max": 867
+     },
+     "at31": 0.5005,
+     "repeatPairs": 0.0022,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 531,
+     "spacing": {
+      "min": 510,
+      "median": 513,
+      "max": 1147
+     },
+     "at31": 0.6015,
+     "repeatPairs": 0.1547,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    },
+    {
+     "writes": 784,
+     "spacing": {
+      "min": 510,
+      "median": 760,
+      "max": 1283
+     },
+     "at31": 0.7535,
+     "repeatPairs": 0.4227,
+     "levelCount": 3,
+     "low": 17,
+     "high": 46
+    }
+   ]
+  },
+  {
+   "case": "play-soft-loud-soft",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 1842,
+     "spacing": {
+      "min": 510,
+      "median": 573,
+      "max": 1574
+     },
+     "at31": 0.6256,
+     "repeatPairs": 0.2689,
+     "levelCount": 5,
+     "low": 3,
+     "high": 59
+    }
+   ]
+  },
+  {
+   "case": "play-two-in-a-row",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 324,
+     "spacing": {
+      "min": 855,
+      "median": 855,
+      "max": 962
+     },
+     "at31": 0.5009,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    },
+    {
+     "writes": 316,
+     "spacing": {
+      "min": 855,
+      "median": 855,
+      "max": 962
+     },
+     "at31": 0.5002,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    },
+    {
+     "writes": 397,
+     "spacing": {
+      "min": 680,
+      "median": 680,
+      "max": 787
+     },
+     "at31": 0.5008,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    }
+   ]
+  },
+  {
+   "case": "play-rest-between",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 971,
+     "spacing": {
+      "min": 855,
+      "median": 855,
+      "max": 1666761
+     },
+     "at31": 0.8897,
+     "repeatPairs": 0.3412,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    },
+    {
+     "writes": 717,
+     "spacing": {
+      "min": 680,
+      "median": 683,
+      "max": 4172402
+     },
+     "at31": 0.0579,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    }
+   ]
+  },
+  {
+   "case": "play-after-cls-and-sound",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 2264,
+     "spacing": {
+      "min": 303,
+      "median": 303,
+      "max": 422
+     },
+     "at31": 0.4971,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 0,
+     "high": 63
+    },
+    {
+     "writes": 316,
+     "spacing": {
+      "min": 855,
+      "median": 855,
+      "max": 962
+     },
+     "at31": 0.5017,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    },
+    {
+     "writes": 322,
+     "spacing": {
+      "min": 855,
+      "median": 855,
+      "max": 962
+     },
+     "at31": 0.5002,
+     "repeatPairs": 0,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    }
+   ]
+  },
+  {
+   "case": "play-long-note-boundary",
+   "status": "ok",
+   "sounds": [
+    {
+     "writes": 349,
+     "spacing": {
+      "min": 680,
+      "median": 683,
+      "max": 1666854
+     },
+     "at31": 0.9312,
+     "repeatPairs": 0.0029,
+     "levelCount": 3,
+     "low": 26,
+     "high": 36
+    }
+   ]
+  }
+ ]
+}
