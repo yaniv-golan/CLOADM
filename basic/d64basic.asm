@@ -256,8 +256,11 @@ RNOLD   EQU     USPOS
 RNINC   EQU     USKIND
 RNLEN   EQU     USNA            ; RENUM: a reference's digits
 RNTOP   EQU     USEXP           ; RENUM's checking pass: where the program would end (2 bytes)
-* and so does the work of DRAW and its command string (mini.inc, draw.inc) and of GET and PUT (getput.inc): each
-* inside its one statement; the expressions they evaluate (=var; in a command string, the corners) run no PRINT
+* and so does the work of DRAW and its command string (mini.inc, draw.inc), of GET and PUT (getput.inc) and of PAINT
+* (paint.inc: PSCAN = USDSC, PCOUNT = USPOS, PSTOP = USKIND, PSMASK = USNA, PENDPG = USFLG, POTHER = USK, PSEG =
+* USEXP, with the point read, GXY-GXY+3, as PWIDE, PFIRST, PBIT and PWIDTH once the start is found): each inside its
+* one statement; the expressions they evaluate (=var; in a command string, the corners; PAINT's point and colours,
+* all read before its scratch is used) run no PRINT
 MSPTR   EQU     USDSC           ; the command string: the next character, the characters left, the X substrings
 MSCNT   EQU     USPOS           ; open (their places are on the stack)
 MSDEP   EQU     USANY

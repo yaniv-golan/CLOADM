@@ -324,11 +324,12 @@ UME3    DECB                    ; round up: carry along
         LDA     #'0'
         STA     B,X
         BRA     UME3
-UME4    LDA     #'1'            ; the carry moves the leading digit one place left
-        STA     ,X
-        JSR     E10INC
-        DEC     ,S              ; the carried digit occupies the reserved sign place
-        INC     <USNB           ; the field keeps its parsed width even when a sign owns this place
+UME4    LDA     #'1'            ; the carry moves the leading digit one place left: 1000... and the 1 in a place
+        STA     ,X              ; more before the point, the exponent kept. With a sign's place the 1 takes it:
+        JSR     E10INC          ; ".##^^^^" prints 999999999 as ".10E+10", "#.##^^^^" as "1.00E+09" [BB bb9
+        DEC     ,S              ; print-using-odd]. With a sign of the field's own, the 1 has no place of its own:
+        INC     <USNB           ; the field keeps its parsed width, so the number prints after a %: "+.##^^^^"
+*                                 gives "%+1.00E+09" [BB bb10 using-exp-edge]
         LDB     <USK
         LDA     #'0'
         STA     B,X

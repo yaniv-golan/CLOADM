@@ -11,6 +11,10 @@
 // runs to the format's end, so "%" and five spaces are six places and "XYZWVU" fills them; the letters, the string and
 // "/" are on the screen, each line starting afresh. Mutants: the field scan reading with a signed index (from the
 // 128th character it reads before the format) and the scan reading one byte past the format's end.
+// Then fields with both a leading + and a trailing - (one sign column for two signs: UNMINUS gives the + its place
+// back), with and without an exponent [OWN: no record has such a field; ours as built, held so that a change to the
+// sign columns shows; "+.##^^^^" on 999999999 printing "%+1.00E+09" is the original's, BB bb10 using-exp-edge].
+// Mutant: UNMINUS's INC <USPOS gone (the + keeps a column of its own).
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
 const fs = require('fs'), path = require('path');
@@ -63,6 +67,25 @@ for (const [what, from, to] of [
 ]) {
   const rom = buildBasic({ edit: (f, t) => { if (f !== 'using.inc') return t; if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`); return t.replace(from, to); } }).rom;
   check(`mutant "${what}": using-long-format no longer identical`, longSame(rom).same === 0);
+}
+
+// fields with a leading + and a trailing -
+const SIGNED = [
+  ['"+##.#-";-1.25', '-1.3-'], ['"+##.#-";1.25', '+1.3'], ['"+.##^^^^-";999999999;-1', '%+1.00E+09 %-.10E+01-'],
+  ['"+###-";-7', ' -7-'], ['"+###-";7', ' +7'], ['"+#.##-";-.5', '%-0.50-'], ['"##.#-";-1.25', ' 1.3-'], ['"+##.#";-1.25', ' -1.3'],
+];
+const signedProgram = SIGNED.map(([u], i) => `${10 + i * 10} PRINT USING ${u}`).join('\n') + '\nRUN\n';
+const signed = (rom) => {
+  const t = runCase(rom, signedProgram).transcript, k = t.lastIndexOf('RUN');
+  return t.slice(k + 1, k + 1 + SIGNED.length);
+};
+{
+  const got = signed(buildBasic().rom);
+  SIGNED.forEach(([u, w], i) => check(`PRINT USING ${u}: ${JSON.stringify(w)}`, got[i] === w, JSON.stringify(got[i])));
+  const from = '        INC     <USPOS\nUNMIN1';
+  const rom = buildBasic({ edit: (f, t) => { if (f !== 'using.inc') return t; if (!t.includes(from)) throw new Error('mutant source not found: UNMINUS'); return t.replace(from, '        NOP\n        NOP\nUNMIN1'); } }).rom;
+  const m = signed(rom);
+  check('mutant "UNMINUS keeps the + its own column" (INC <USPOS gone): the signed fields change', m.length === SIGNED.length && JSON.stringify(m) !== JSON.stringify(SIGNED.map(([, w]) => w)), JSON.stringify(m));
 }
 
 // the unclosed string field: N letters, then the field "%" and five spaces, run to the format's end

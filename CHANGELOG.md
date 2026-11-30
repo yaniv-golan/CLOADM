@@ -287,6 +287,8 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- Dragon 64 clean-room BASIC frees 106 more bytes of its ROM (a fifth size pass: `PAINT` scans in its mode's own coordinates, `PRINT USING` keeps the field width its parser found, `DRAW` reads both parts of a direction from one table); `PAINT` then takes 15 of them, for a fast pass over uniform bytes and its recorded timing, leaving 30 unused.
+
 - Dragon 64 clean-room BASIC's PAINT follows the recorded bb18 timing ranges for small shapes, combs, full pages and repainting. All twelve graphics pages match the original, including the partial fill at the out-of-memory error. The recorder can capture graphics RAM after PRINT or an error switches the display to text.
 
 - Dragon 64 clean-room BASIC now prints all 151 recorded tiny values with the original's digits, including

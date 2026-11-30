@@ -8,21 +8,18 @@ const { lintCase } = require('../tools/basic-bb/lint.js');
 const dir = path.join(__dirname, 'basic');
 const real = new Map(fs.readFileSync(path.join(dir, 'bb/bb18b-isolated-real.jsonl'), 'utf8').trim().split('\n').map((l) => { const r = JSON.parse(l); return [r.case, r]; }));
 
-const comb = 'FOR J=0 TO 24 STEP 4:LINE(8+J AND 255,8)-(8+J AND 255,38),PSET:NEXT:' +
-  'LINE(8,8)-(32,8),PSET:LINE(8,38)-(32,38),PSET';
+// Each case runs the committed program the record was made from (tests/basic/cases/paint-iso-*.bas), so the
+// timing compared is that of the very listing the original ran: a page reset and a shape drawn outside the measured
+// interval, TIMER read either side of one PAINT, the counts summed over the repetitions and printed.
 const cases = [
-  ['one pixel', 'paint-iso-one', 120, 'LINE(8,8)-(10,10),PSET,B', '(9,9)'],
-  ['39 by 39 open pixels', 'paint-iso-39', 30, 'LINE(8,8)-(48,48),PSET,B', '(9,9)'],
-  ['40 by 40 open pixels', 'paint-iso-40', 30, 'LINE(8,8)-(49,49),PSET,B', '(9,9)'],
-  ['one channel of a seven-tooth comb', 'paint-iso-comb', 30, comb, '(10,14)'],
-  ['whole page', 'paint-iso-full', 1, 'REM', '(9,9)'],
+  ['one pixel', 'paint-iso-one'],
+  ['39 by 39 open pixels', 'paint-iso-39'],
+  ['40 by 40 open pixels', 'paint-iso-40'],
+  ['one channel of a seven-tooth comb', 'paint-iso-comb'],
+  ['whole page', 'paint-iso-full'],
 ];
-for (const [name, id, repetitions, draw, point] of cases) {
-  const text = [
-    '# bb-only', '#timeout 800', '10 PMODE 4,1:SCREEN 1,1', '20 S=0:FOR I=1 TO ' + repetitions,
-    '30 PCLS', '40 ' + draw, '50 T=TIMER:PAINT' + point + ',1,1:D=TIMER-T', '60 S=S+D:NEXT',
-    '70 PRINT "FIELDS";S', 'RUN', '',
-  ].join('\n');
+for (const [name, id] of cases) {
+  const text = fs.readFileSync(path.join(dir, 'cases', id + '.bas'), 'utf8');
   const problems = lintCase(text);
   check(name + ' passes the recorder lint', problems.length === 0);
   const record = real.get(id);

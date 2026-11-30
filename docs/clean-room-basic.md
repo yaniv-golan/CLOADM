@@ -460,6 +460,16 @@ These are hard rules for everyone who works on this ROM.
   return, the expression parser shares its syntax-error jump, and LIST and RENUM each share an RTS. The same
   short branch reaches the same instructions on each path. This recovers another 11 bytes below $A000.
   PRTOFF (6 bytes) and CHRSCN (5) move below the table, leaving 72 bytes free at $BFA8-$BFEF.
+* **Size pass 5, part B** [OWN]. `PAINT` scans in its mode's own coordinates (36 bytes), `PRINT USING` keeps the
+  field width its parser found and puts the sign and the currency into the buffer it already has (51), and `DRAW`
+  reads both components of a direction from one table (19). Helpers that nothing runs on into move into the space
+  freed before the fixed entries, so a routine still starts at `$A000` and `$BA77` and `$BBE5` keep their places.
+  The rest is held as `GFXROOM` (`d64basic.asm`, after `paint.inc`): bytes left `$FF` so that a routine there can
+  grow without moving the operands of the published cassette jumps: 20 bytes after `DRAW`'s change, 15 at `$A455`
+  once `PAINT`'s bulk pass over uniform bytes took 5 (the end of this pass), and 5 once `PAINT`'s timing against bb18
+  (and bb18b's isolated statements) took 10 more. Now 16,325 bytes occupied: 25 free at `$BFD7-$BFEF` and 5 held in `GFXROOM` at `$A45F-$A463`, 30 in all
+  (`node tools/basic-size.js` counts the tail only). `FORDEC`'s speed, the decimal scaling's single-place steps, is
+  our own [OWN]: no record holds it (section 5).
 
 ## 3. Memory map
 
@@ -471,8 +481,9 @@ These are hard rules for everyone who works on this ROM.
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: `$A000` our keyboard poll, the rest `$FFFF` (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
-| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. `U32DEC` goes to the end of `printer.inc`, so that a routine starts at `$BA77`: the pin goes in before `SNFC` (`sound.inc`), after `SDWAIT`'s `RTS`, with no `$FF` before it |
-| `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; seven now, before `PYLN`, of the 8 allowed: a change that moves `PLAY`'s code may need a routine moved to keep it): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
+| `$A45F-$A463` | `GFXROOM`: 5 bytes held `$FF` after `paint.inc` (`d64basic.asm`), so that a routine there can grow without moving the operands of the published cassette jumps; not code, and not counted free by `node tools/basic-size.js` (the tail only): with the tail's 25, 30 bytes unused (section 2, size pass 5) |
+| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. `U32DEC` goes to the end of `printer.inc`, so that a routine starts at `$BA77`: the pin goes in before `SNFC` (`sound.inc`), after `SDWAIT`'s `RTS`, with two `$FF` before it now |
+| `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; none now, of the 8 allowed: a change that moves `PLAY`'s code may need a routine moved to keep it): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
 | `...-$BFEF` | free space: only this gap counts as free (`node tools/basic-size.js`) |
 | `$BFF0-$BFFF` | the hardware vectors (the SAM maps `$FFF0-$FFFF` here [HW]) |
 
@@ -607,6 +618,7 @@ programs crunch and list correctly, and give `?FC ERROR` (to be decided, open qu
   into the tenth digit advances the decimal exponent. [BB bb15 `num-tiny-print`, bb12 `num-small-mul`, bb8
   `rnd-seq`, bb10 `num-print-big`.] All 151 bb15 values fit. Repeating the large step misses 47, and taking only
   single steps misses the recorded `7.00000002E-37`. The exact-rational simulator is `tests/basic/fout-decimal.js`.
+  How fast `FORDEC` takes the single-place steps is our own [OWN]: no record holds it.
   Reading a number scales its digits by one rounded product or quotient by 10 for
   each place of its decimal exponent, as the original does [BB bb9 `rnd-args`, `rnd-neg`: its readings of 1E38, 1E30,
   1E-30, 1.00000001 and .999999999]; `finTen` in `tests/basic/fpmodel.js` states that rule with exact fractions.

@@ -119,7 +119,7 @@ FOU0A   LDB     #8
 FOQUICK JMP     FORDEC
 FOSMALL CLRB
         JSR     FCMPP
-        BGT     FOQUICK           ; still below 1: another decimal place is needed
+        BGT     FOQUICK         ; still below 1: another decimal place is needed
 FOFIX
 FO3     LDX     #FP1E8          ; while FAC < 1E8: x 10
         JSR     FCMPM
