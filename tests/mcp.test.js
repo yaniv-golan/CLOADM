@@ -1161,7 +1161,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('a config file that cannot be read: exit 3 with the reason, not ignored', unreadable.c === 3 && unreadable.err.includes(`cannot read the config file ${cfg}`), J(unreadable));
     fs.rmdirSync(cfg);
     const bare = await start(['--roms']);
-    check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs a path/.test(bare.err), J(bare));
+    check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs PATH/.test(bare.err), J(bare));
   }
 
   // ---------------- debugging: set_watchpoints, set_stop_conditions, trace, memory_diff ----------------
