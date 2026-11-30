@@ -19,6 +19,8 @@ import { isa6309 } from './isa6309.js';
 import { encode as encode7000 } from './isa7000.js';
 
 const ISAS = registry({ '6809': isa6809, '6309': isa6309, '6803': isa6803, '7000': { name: '7000', encode: encode7000 } });
+// the CPUs assemble takes (the command line's --assemble --cpu)
+export const ASSEMBLER_CPUS = Object.freeze(Object.keys(ISAS));
 
 // replace character literals ('c or 'c') outside double quotes with their decimal value
 function charLiterals(line) {

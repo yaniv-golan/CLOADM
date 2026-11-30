@@ -139,7 +139,7 @@ function condition(text) {
 // Text to type. \n (or \r) is ENTER, \\ a backslash, {NAME} a key that is no character: ENTER, BREAK, CLEAR, UP,
 // DOWN, LEFT, RIGHT, SPACE. A real newline is ENTER too. Returns a list of characters and { key } items.
 // the bundled programs --program runs
-const PROGRAMS = ['welcome', 'liza', 'demo', ...Object.keys(Emu.GAMES.list)];
+const PROGRAMS = Emu.BUNDLED_PROGRAMS;
 const KEY_NAMES = ['ENTER', 'BREAK', 'CLEAR', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'SPACE'];
 function typed(text) {
   const out = [];
@@ -810,16 +810,8 @@ class Runner {
     return this.record(step, { file, message: s.openSnapshot(snap) });
   }
   async program(step, name, s) {
-    const example = (f) => readFile(path.join(ROOT, 'examples', f), 'program');
-    let message;
-    if (name === 'welcome') { s.startWelcome(example(s.welcomeFile), { reason: 'shelf' }); message = 'welcome program running'; }
-    else if (name === 'liza') message = await s.startLiza(example);
-    else if (Emu.GAMES.list[name]) {
-      try { message = s.runGame(name, example(s.gameFile(name))); } catch (e) { if (e instanceof Emu.SessionError) throw media(e.message, 'rejected'); throw e; }
-    } else {
-      if (Emu.cpuFamily(this.m.config.cpu) !== '6809') throw media(`the demo is 6809 code; the ${this.m.profile.name} has a ${this.m.config.cpu}`, 'rejected');
-      message = s.load('demo.bin', example('demo.bin'), { remember: false, ours: true });
-    }
+    // the MCP server's load program (Session.runBundled); a program the machine cannot run is rejected
+    const message = await s.runBundled(name, (f) => readFile(path.join(ROOT, 'examples', f), 'program'));
     return this.record(step, { program: name, message });
   }
   // the MCP server's load (Session.loadFile): a disk image into drive 0, anything else as the Session loads it
@@ -1525,7 +1517,7 @@ function assembleRun(argv) {
   if (!profile && !o.cpu) throw usage('--assemble needs --cpu (6809, 6309, 6803 or 7000) or a --machine to take it from');
   if (!profile && !o.format) throw usage(`--assemble needs --format (${ASSEMBLE_FORMATS.join(', ')}) without a --machine to take it from`);
   if (o.format != null && !ASSEMBLE_FORMATS.includes(o.format)) throw usage(`--format is ${ASSEMBLE_FORMATS.join(', ')}, not "${o.format}"`);
-  if (o.cpu != null && !Emu.cpuFamily(o.cpu)) throw usage(`--cpu is 6809, 6309, 6803 or 7000, not "${o.cpu}"`);
+  if (o.cpu != null && !Emu.ASSEMBLER_CPUS.includes(o.cpu)) throw usage(`--cpu is ${Emu.ASSEMBLER_CPUS.join(', ')}, not "${o.cpu}"`);
   if (profile && o.cpu != null && !profile.options.cpu.values.includes(o.cpu)) throw usage(`the ${profile.name} has a ${profile.options.cpu.values.join(' or ')}, not a ${o.cpu}`, 'bad-option');
   const cpu = o.cpu || profile.options.cpu.default;
   const format = o.format || Emu.binaryFormat(profile);

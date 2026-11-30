@@ -22,10 +22,8 @@ const INTERNAL_MODULES = ['media/detect.js', 'media/formats.js', 'media/zip.js',
 const PENDING = {
   'cli/cloadm.js': {
     frameToRGBA: 'the PNG encoder (js/media/png.js)',
-    cpuFamily: 'Session.runBundled',
   },
   'js/mcp/tools.js': {
-    'cpu/cpus.js': 'Session.runBundled',
     'roms.js': 'Session.romStatus',
   },
   'js/mcp/local-tools.js': {

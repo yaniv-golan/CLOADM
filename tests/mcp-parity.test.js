@@ -104,6 +104,27 @@ const D = { machine_id: 'm1' };
     check('profile stop with none under way, or start and stop together: bad-argument', !again.ok && /no profile under way/.test(again.error.detail) && !both.ok && both.error.code === 'bad-argument', J([again.error, both.error]));
   }
 
+  // ---------------- the programs CLOADM brings (Session.runBundled) ----------------
+  {
+    const refused = async (model, options, program) => {
+      const c = cli(['-m', model, ...Object.entries(options).flatMap(([k, v]) => ['-o', `${k}=${v}`]), '--program', program]);
+      const t = LT.createLocalToolbox(host([]));
+      const id = (await t.call('boot', { model, options, roms: false })).data.machine.machine_id;
+      const r = await t.call('load', { machine_id: id, program });
+      return { c, r, same: c.code === 3 && c.json.error.code === 'rejected' && !r.ok && r.error.code === 'rejected' && c.json.error.message === `--program: ${r.error.detail}` };
+    };
+    const demo = await refused('mc10', {}, 'demo'), game = await refused('coco', { ram: 16 }, '2048');
+    check('a program the machine cannot run: --program and load program refuse it alike, rejected, the same words (the demo on the MC-10, 2048 on a 16K CoCo)',
+      demo.same && /the demo is 6809 code; the MC-10 has a 6803/.test(demo.r.error.detail) && game.same && /2048 needs 32K RAM or more/.test(game.r.error.detail), J([demo.c.json && demo.c.json.error, demo.r.error, game.c.json && game.c.json.error, game.r.error]));
+    const c = cli(['-m', 'coco', '--program', '2048', '--frames', '30', '--screen']);
+    const t = LT.createLocalToolbox(Object.assign(host([]), { program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', f))) }));
+    await t.call('boot', { model: 'coco', roms: false });
+    const r = await t.call('load', Object.assign({ program: '2048' }, D));
+    await t.call('run_frames', Object.assign({ frames: 30 }, D));
+    const text = (await t.call('screen_text', D)).data.machine_output.lines;
+    check('--program 2048 and load program 2048: the same message, the same screen 30 frames later', c.code === 0 && r.ok && step(c, 'program').message === r.data.message && J(step(c, 'screen').lines) === J(text), J([step(c, 'program'), r.data || r.error]));
+  }
+
   // ---------------- load_symbols ----------------
   {
     fs.writeFileSync(path.join(TMP, 'f.map'), 'START $3000\nTICK $3043\nNOKEY $3069\n');

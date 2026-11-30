@@ -240,6 +240,8 @@ export const GAMES = Object.freeze({
     minesweeper: Object.freeze({ file: 'minesweeper.bin', name: 'Minesweeper', controls: Object.freeze({ input: 'arrows', extra: Object.freeze(['F']), joystick: true }) }) }),
   start: 0x3000, seed: 0x3003, done: 0x3005, samExit: 0x3007, ram: 32,
 });
+// the programs CLOADM brings (Session.runBundled): the command line's --program, the MCP server's load program
+export const BUNDLED_PROGRAMS = Object.freeze(['welcome', 'liza', 'demo', ...Object.keys(GAMES.list)]);
 // Color BASIC's and Dragon BASIC's warm-start flag: $55 there at reset means a warm start (the program kept)
 const BASIC_RSTFLG = 0x71;
 // What a bundled program is played with: `input` is 'keyboard', 'arrows' or 'joystick'; `extra`, the keys
@@ -1019,6 +1021,21 @@ export class Session {
     return Object.assign({ against: name, with: other == null ? 'now' : other }, memoryDiff(was, now, { ranges: DEBUG_LIMITS.diffRanges, bytes: DEBUG_LIMITS.diffBytes }));
   }
   memoryNow(m = this.shownMachine) { return Uint8Array.from({ length: 0x10000 }, (_, a) => this.readByte(a, m)); }
+  // Start one of the programs CLOADM brings (BUNDLED_PROGRAMS: the command line's --program, the MCP server's load
+  // program) on the machine on screen; read(file) gives a file of examples/ (each front end reads its own) -> its
+  // message. A program the machine cannot run (6809 code on a 6803, a game wanting more RAM) is a SessionError.
+  async runBundled(name, read) {
+    const m = this.shownMachine;
+    if (name === 'welcome') { this.startWelcome(read(this.welcomeFile), { reason: 'shelf' }); return 'welcome program running'; }
+    if (name === 'liza') return this.startLiza(read);
+    if (name === 'demo') {
+      if (cpuFamily(m.config.cpu) !== '6809') throw new SessionError(`the demo is 6809 code; the ${m.profile.name} has a ${m.config.cpu}`);
+      return this.load('demo.bin', read('demo.bin'), { remember: false, ours: true });
+    }
+    if (!Object.hasOwn(GAMES.list, name)) throw new SessionError(`no program "${name}" (the programs are ${BUNDLED_PROGRAMS.join(', ')})`);
+    this.checkGame(name);   // (before its file is read: a game the machine cannot run reads nothing)
+    return this.runGame(name, read(this.gameFile(name)));
+  }
   // A file a front end was given to load (the command line's --load and --cart, the MCP server's load): a disk image
   // goes in drive 0, anything else as load takes it (a program, a tape, a cartridge, a BASIC listing typed in) ->
   // { kind, message, listing: a BASIC listing's text, else null }. as 'cart': a cartridge only. run (true, false, or

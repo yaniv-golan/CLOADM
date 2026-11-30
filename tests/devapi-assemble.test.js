@@ -128,6 +128,11 @@ async function cliChecks(root, check) {
   check('without --machine, --cpu is required', r.code === 2 && /--cpu/.test(r.err), r.err);
   r = cli(['--assemble', small, '--cpu', '6809', '--format', 'raw', '--out', 'r.bin']);
   check('--cpu 6809 --format raw: the bytes with no header', r.code === 0 && same(bin('r.bin'), [0x86, 0x41, 0xB7, 0x31, 0x00, 0x20, 0xFE]));
+  // the CPUs are the assembler's own (ASSEMBLER_CPUS): the 6309 takes the 6809's code; a CPU it has not is refused, naming them
+  r = cli(['--assemble', small, '--cpu', '6309', '--format', 'raw', '--out', 'r6309.bin']);
+  check('--cpu 6309 --format raw: the same bytes (6809 code)', r.code === 0 && same(bin('r6309.bin'), [0x86, 0x41, 0xB7, 0x31, 0x00, 0x20, 0xFE]), r.err);
+  r = cli(['--assemble', small, '--cpu', '6502', '--format', 'raw', '--out', 'r6502.bin']);
+  check('--cpu 6502: exit 2, naming the four the assembler takes', r.code === 2 && /--cpu is 6309, 6803, 6809, 7000, not "6502"/.test(r.err), r.err);
 
   // the gap rule
   r = cli(['--assemble', gap256, '--machine', 'dragon64', '--out', 'g256.bin']);
