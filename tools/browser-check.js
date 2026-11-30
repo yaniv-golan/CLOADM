@@ -9605,7 +9605,7 @@ async function commandsChecks(browser, site, check) {
   // written out here rather than read from COMMANDS (the page's own list is checked against them)
   const WANT = [
     ['Claude', ['Chat with Claude, full screen', 'What is this code doing?']],
-    ['Files', ['Take snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
+    ['Files', ['Take snapshot', 'Download snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
     ['Views', ['Programs', 'WYRMFIRE', 'Open the Library', 'Open the Debugger']],
     ['Settings', ['Your ROMs', 'Display settings', 'Input settings', 'POKEs', 'Machine settings']],   // (Your ROMs first)
     ['Machine', ['Pause or resume', 'Turbo', 'Fullscreen', 'Reset', 'Switch off and on', 'Switch machine…', 'Copy bug report', 'Help']],
@@ -9668,6 +9668,31 @@ async function commandsChecks(browser, site, check) {
     await page.keyboard.type('turbo');
     const typed = await page.evaluate(() => [...document.querySelectorAll('#cmdList [role="option"]')].map((o) => [o.firstChild.textContent, o.getAttribute('aria-selected')]));
     check(`${L}: typing filters the list, selects the first match and puts "Ask Claude" last`, typed[0][0] === 'Turbo' && typed[0][1] === 'true' && /^Ask Claude: "turbo"/.test(typed[typed.length - 1][0]), JSON.stringify(typed));
+    await closeCtx(ctx);
+  }
+  // the two snapshot commands: "Take snapshot" is Menu's (a quick-save slot), "Download snapshot" the Share screen's file
+  {
+    const { ctx, page } = await open({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
+    const runCmd = async (label) => {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type(label);
+      const first = await page.evaluate(() => { const o = document.querySelector('#cmdList [role="option"][aria-selected="true"]'); return o && o.firstChild.textContent; });
+      await page.keyboard.press('Enter');
+      return first;
+    };
+    const slotsBefore = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    const took = await runCmd('take snapshot');
+    const said = await waitFor(page, () => /Snapshot 1 taken/.test(document.getElementById('toast').textContent), null, 15000);
+    const slotsTaken = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    check('commands: "Take snapshot" takes a snapshot into the first empty quick-save slot, as Menu\'s does, says so, and saves no file',
+      took === 'Take snapshot' && JSON.stringify(slotsBefore) === '[false,false,false]' && said && JSON.stringify(slotsTaken) === '[true,false,false]' && downloads === 0,
+      JSON.stringify({ took, slotsBefore, slotsTaken, downloads, toast: await page.textContent('#toast') }));
+    const [dl, chose] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), runCmd('download snapshot')]);
+    const slotsAfter = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    check('commands: "Download snapshot" saves the snapshot file (.cloadm), as the Share screen\'s does, and fills no slot',
+      chose === 'Download snapshot' && !!dl && /\.cloadm$/.test(dl.suggestedFilename()) && JSON.stringify(slotsAfter) === '[true,false,false]', JSON.stringify({ chose, file: dl && dl.suggestedFilename(), slotsAfter }));
     await closeCtx(ctx);
   }
   // the app bar's "Commands…": desktop, a Mac, a phone behind Menu, and the touch keys' Menu
@@ -11707,6 +11732,19 @@ async function touchJoystickChecks(browser, base, check) {
     // to this machine starts on the keys
     check('touch joystick: ?touch= is not written to the remembered mode', await page.evaluate(() => window.emu.session.store.get('touchMode.dragon64')) === null,
       await page.evaluate(() => String(window.emu.session.store.get('touchMode.dragon64'))));
+    // ?touch=pad: the third mode, Arrows (the D-pad), for the visit, in a page of its own in the same context
+    {
+      const pp = await ctx.newPage();
+      pp.on('pageerror', (e) => errors.push(e.message));
+      await pp.goto(`${base}?machine=dragon64&touch=pad`);
+      await started(pp);
+      const padOn = await waitFor(pp, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
+      const pad = await pp.evaluate(() => ({ mode: document.getElementById('touchKeys').dataset.mode, pressed: [...document.querySelectorAll('[data-touchmode][aria-pressed="true"]')].map((b) => b.dataset.touchmode),
+        toast: document.getElementById('toast').className, stored: window.emu.session.store.get('touchMode.dragon64') }));
+      check('touch: ?touch=pad opens in Arrows mode (the switch on Arrows), with no link error and nothing remembered', padOn && pad.mode === 'pad' && JSON.stringify(pad.pressed) === '["pad"]'
+        && !/error/.test(pad.toast) && pad.stored === null, JSON.stringify(pad));
+      await pp.close();
+    }
     check('touch joystick (upright): the D-pad (156 px) and FIRE (112 px) under the screen, side by side, the keys between, the settings under FIRE',
       s.at.touchDpad[2] === 156 && s.at.touchDpad[1] >= s.screen[1] + s.screen[3] && s.at.touchFire[2] === 112 && s.at.touchFire[0] >= s.at.touchDpad[0] + s.at.touchDpad[2] + 44
       && s.at.tkJoyOpts[1] >= s.at.touchFire[1] + s.at.touchFire[3] && s.at.touchStick[2] === 0, JSON.stringify({ at: s.at, screen: s.screen }));
@@ -17734,12 +17772,13 @@ async function askChecks(browser, base, check) {
     check(`${L}: Enter runs the command (Turbo on), closes the box, and nothing is sent to Claude`, await waitFor(page, () => window.emu.session.turbo && document.getElementById('cmdBox').hidden)
       && requests.length === sent && await page.isHidden('#ask'));
     await page.click('#btnTurbo');
-    // the Glossary's "Take snapshot": a snapshot file of everything, never sent to Claude
+    // "Download snapshot" (the Share screen's word): a snapshot file of everything, never sent to Claude ("Take snapshot" is
+    // the quick-save slot, as Menu's: the commands group checks it)
     await page.keyboard.press('Control+k');
     await page.keyboard.type('save my prog');
     const snapList = await ev(() => [...document.querySelectorAll('#cmdBox [role="option"]')].map((o) => o.textContent));
     const [snapFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-    check(`${L}: "save my prog" finds Take snapshot first; Enter saves a snapshot file, nothing sent`, /^Take snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
+    check(`${L}: "save my prog" finds Download snapshot first; Enter saves a snapshot file, nothing sent`, /^Download snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
       && requests.length === sent, `${JSON.stringify(snapList)} ${snapFile.suggestedFilename()}`);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('why is the sky blue');

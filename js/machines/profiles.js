@@ -189,9 +189,10 @@ const P = registry({
 });
 for (const [id, p] of Object.entries(P)) p.id = id;
 
-// Disk-controller cartridge ROMs. Disk BASIC lives in the cartridge, not the computer; these are
-// recognised and stored now for the disk cartridges, which will add their sockets
-// and known-good CRCs. Until then they are matched by name, at the usual 8K size.
+// Disk-controller cartridge ROMs. Disk BASIC lives in the cartridge, not the computer. Each is recognised by name, at
+// the usual 8K size (none has a known-good CRC yet), and stored; one with a `controller` goes into that board (js/drives.js)
+// when a disk is mounted. The CP-400's has none: its disk cartridge is not emulated, so its ROM is stored only (the
+// CP-400 takes the RS-DOS cartridge, docs/roms.md), kept for when it is.
 export const cartridgeRoms = registry({
   // controller: the board in js/machines/fdc.js the ROM goes in
   dragondos: { id: 'dragondos', name: 'DragonDOS cartridge', for: 'Dragon', controller: 'dragonfdc', roms: [slot('rom', 'DragonDOS ROM', 0x2000, 0xC000, ['ddos10.rom'], [], { aliases: ['ddos11c.rom', 'ddos12a.rom', 'ddos42.rom'] })] },

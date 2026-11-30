@@ -54,7 +54,7 @@ const { STEPS, ERROR_CODES } = require(CLI);
 {
   // the CLI's registers, disasm and step, against the Session's debugger and disassembler on the same machine state
   // (restored from the snapshot the CLI saved at that moment)
-  const snap = tmp('dbg.cloadm-state');
+  const snap = tmp('dbg.cloadm');
   const r = json(['-m', 'dragon32', '--asm', tmp('count.asm'), '--wait-for', 'mem:$3100=2', '--save-snapshot', snap, '--registers', '--disasm', '--disasm', '$3000:5', '--step', '7', '--registers']);
   const s = new Emu.Session({ welcomeMenu: false });
   s.switchMachine('dragon64', {}, { menu: false });

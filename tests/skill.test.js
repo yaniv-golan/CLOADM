@@ -84,7 +84,7 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
     text.indexOf('## Then: which route are you on?') < text.indexOf('## Side panel') && text.indexOf('## Side panel') < text.indexOf('## On this computer')
     && route.includes('"You are driving CLOADM in the person\'s side panel."') && /"You are\s+driving CLOADM on the person's computer\."/.test(route)
     && route.includes('`route: "panel"`') && route.includes('`route: "local"`') && /\*\*Side panel\*\* or \*\*On this computer\*\*/.test(route), route.slice(0, 200));
-  const LOCAL_ONLY = ['BUILT-IN STUB', 'until boot is complete', 'Wait until boot', '~/CLOADM', '%USERPROFILE%', 'media folder', 'media root', 'config.json', '--roms', '.cloadm-state',
+  const LOCAL_ONLY = ['BUILT-IN STUB', 'until boot is complete', 'Wait until boot', '~/CLOADM', '%USERPROFILE%', 'media folder', 'media root', 'config.json', '--roms', 'end in `.cloadm`',
     'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', 'close_machine', '8 machines'];
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
   const outside = body.replace(localSection, '');

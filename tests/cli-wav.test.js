@@ -176,8 +176,8 @@ for (const machine of ['dragon64', 'coco']) {
 {
   // the pattern runs from frame 1 to frame 11; frame 5 is in the middle of it
   const a = cli(['--asm', ASM, '--frames', '5', '--wav', tmp('u.wav'), '--frames', '9']);
-  const b = cli(['--asm', ASM, '--frames', '5', '--save-snapshot', tmp('mid.cloadm-state')]);
-  const c = cli(['--load-snapshot', tmp('mid.cloadm-state'), '--wav', tmp('r.wav'), '--frames', '9']);
+  const b = cli(['--asm', ASM, '--frames', '5', '--save-snapshot', tmp('mid.cloadm')]);
+  const c = cli(['--load-snapshot', tmp('mid.cloadm'), '--wav', tmp('r.wav'), '--frames', '9']);
   const u = fs.readFileSync(tmp('u.wav')), rr = fs.readFileSync(tmp('r.wav'));
   const levels = new Set(readWav(u).samples);
   check('the snapshot is taken mid-sound (the recording after it has several levels)', levels.size > 5, `${levels.size}`);

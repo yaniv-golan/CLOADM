@@ -157,7 +157,7 @@ What each column means, and the way in:
   socket, for a program that drives the chip itself ([Reading a disk with no DOS ROM](#reading-a-disk-with-no-dos-rom));
   `DIR` and the other disk commands need the ROM. The Dragon Alpha's controller is built in. The MC-10 and Alice have no cartridge port, so no disk. The command line
   can trace it (`--disk-trace FILE`; [Tracing the disk controller](#tracing-the-disk-controller)).
-* **6551 ACIA** (Dragon 64, 200 and Tano at `$FF04-$FF07`; [the machine notes](machines.md) list the Dragon 64's
+* **6551 ACIA** (Dragon 64, 200, 200-E, Tano and 64 Plus at `$FF04-$FF07`, with its RS-232 port; the Dragon Alpha has the chip but no port; [the machine notes](machines.md) list the Dragon 64's
   serial port): "with its port" means `session.serial.attach('terminal' | 'loopback' | 'none', { baud })` plugs
   something into its RS-232 port. Plugging in and sending are Node only ([the serial port from
   Node](#the-serial-port-from-node)); the command line can trace the port (`--serial-trace FILE`).
@@ -883,7 +883,7 @@ alone, with `CLOADM_DIR`), and compares the line above with what it prints, so i
 
 ### The serial port from Node
 
-`session.serial` is the serial port of the Session's machine (the Dragon 64, 200 and Tano's 6551; the CoCo's and the
+`session.serial` is the serial port of the Session's machine (the 6551 of the Dragon 64, 200, 200-E, Tano and 64 Plus; the CoCo's and the
 MC-10's bit-banger), for a program that talks to the guest over the wire: a file server, a modem, a test harness.
 
 ```js
@@ -1066,7 +1066,7 @@ if (received(u) === received(a) || u.readByte(0x31FF) !== a.readByte(0x31FF) + 1
 console.log('example passed');
 ```
 
-The example runs on the CoCo's bit-banger because its guest is small. The Dragon 64, 200 and Tano's 6551 takes the same
+The example runs on the CoCo's bit-banger because its guest is small. The 6551 (Dragon 64, 200, 200-E, Tano and 64 Plus) takes the same
 calls, and its registers and shift state are in the snapshot as well (`tests/state-carts.test.js`: "The Dragon 64's 6551 ACIA
 with a loopback plug", a byte shifted out and back when the snapshot is taken). The example does not exercise the
 machine-to-peer direction: its guest only receives (`tests/serial-api.test.js` runs both directions on both chips).

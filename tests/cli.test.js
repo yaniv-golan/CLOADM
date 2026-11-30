@@ -295,7 +295,7 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
 
 // ---------------- snapshots ----------------
 {
-  const s1 = tmp('mid.cloadm-state'), s2 = tmp('mid2.cloadm-state');
+  const s1 = tmp('mid.cloadm'), s2 = tmp('mid2.cloadm');
   const head = ['-m', 'coco', '--program', 'liza', '--seconds', '1', '--type', 'I need a holiday\\n'];
   const tail = ['--type', 'my boss says I work too much\\n', '--frames', '30', '--screen', '--screenshot'];
   const whole = cli(['--json', ...head, '--save-snapshot', s1, ...tail, tmp('whole.png')]);
