@@ -35,23 +35,57 @@ export const fromBase64Url = (s) => {
   const t = s.replace(/-/g, '+').replace(/_/g, '/');
   return unb64(t + '='.repeat((4 - (t.length % 4)) % 4));
 };
+// Why snapshot value `v` can't replace `want` (the power-on value), or null: same kind (no NaN; infinite only if `want`
+// is); records field by field; list items as a one-kind power-on list's. null/undefined `want` takes anything.
+const kindOf = (x) => (x == null ? '' : ArrayBuffer.isView(x) ? 'typed' : Array.isArray(x) ? 'list' : typeof x);
+function shapeProblem(want, v, name, deep = true) {
+  const w = kindOf(want);
+  if (!w) return null;
+  if (w !== kindOf(v) || v !== v) return `"${name}" is not a ${w}`;
+  if (w === 'number' && !isFinite(v) && isFinite(want)) return `"${name}" is out of range`;
+  if (w === 'typed') return v.length === want.length ? null : `"${name}" has the wrong size`;
+  let bad = null;
+  if (w === 'list') {
+    const t = kindOf(want[0]);
+    if (deep && t && want.every((x) => kindOf(x) === t)) v.some((x, i) => (bad = shapeProblem(want[0], x, `${name}[${i}]`, false)));
+  } else if (w === 'object' && deep) Object.keys(want).some((key) => Object.hasOwn(v, key) && (bad = shapeProblem(want[key], v[key], `${name}.${key}`)));
+  return bad;
+}
+// a ReadableStream's bytes, stopping (and cancelling it) once more than max have come -> Uint8Array, or null if more
+export async function readAtMost(stream, max) {
+  const reader = stream.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((n += value.length) > max) { reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  n = 0;
+  for (const v of parts) { out.set(v, n); n += v.length; }
+  return out;
+}
 export const state = {
   copy,
+  // a snapshot value that must be an integer (int) or a number (num) in [lo, hi] -> it
+  int: (v, name, lo, hi) => state.num(Number.isInteger(v) ? v : NaN, name, lo, hi),
+  num(v, name, lo, hi) { if (typeof v !== 'number' || !(v >= lo && v <= hi)) throw new Error(`snapshot: "${name}" is out of range`); return v; },
   save(obj, keys) {
     const o = {};
     for (const k of keys) o[k] = copy(obj[k]);
     return o;
   },
-  // a key the snapshot lacks is an error
+  // Refuses a missing key or a value of another kind (shapeProblem): snapshots are untrusted. Components check the
+  // ranges of what drives a loop or an index. Nothing is loaded unless every key passes.
   load(obj, data, keys) {
+    if (!data || typeof data !== 'object') throw new Error('snapshot: a part of the state is missing');
     for (const k of keys) {
-      if (!(k in data)) throw new Error(`snapshot: missing "${k}"`);
-      const v = data[k];
-      if (ArrayBuffer.isView(obj[k])) {
-        if (!ArrayBuffer.isView(v) || v.length !== obj[k].length) throw new Error(`snapshot: "${k}" has the wrong size`);
-        obj[k].set(v);
-      } else obj[k] = copy(v);
+      if (!Object.hasOwn(data, k)) throw new Error(`snapshot: missing "${k}"`);
+      const bad = shapeProblem(obj[k], data[k], k);
+      if (bad) throw new Error(`snapshot: ${bad}`);
     }
+    for (const k of keys) if (ArrayBuffer.isView(obj[k])) obj[k].set(data[k]); else obj[k] = copy(data[k]);
   },
   // JSON with typed arrays (base64) and non-finite numbers
   toJSON(value) {

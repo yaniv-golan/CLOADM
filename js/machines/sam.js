@@ -736,10 +736,10 @@ class SamMachine extends Machine {
     if (!s.hires) throw new Error('snapshot: missing "hires"');
     this.beam = s.beam ? Object.assign({}, s.beam) : null;
     this.vdg.loadState(s.vdg);
-    this.runningFast = s.rate.runningFast; this.extendSlow = s.rate.extendSlow;
-    this.sliceStart = s.rate.sliceStart; this.sliceBase = s.rate.sliceBase; this.sliceP = s.rate.sliceP;
-    this.vlog = [...s.rate.vlog]; this.vz = s.rate.vz;
-    state.load(this, s.rate, ['charBankLatch', 'mameIntext']);
+    state.load(this, s.rate, ['runningFast', 'extendSlow', 'sliceStart', 'sliceBase', 'sliceP', 'vlog', 'vz', 'charBankLatch', 'mameIntext']);
+    // the slice clock: a crystal period (1: never reset), timing the slice under way (mameStop's catch-up stays short)
+    if (this.sliceP !== 1 && !this.mameP.includes(this.sliceP)) throw new Error('snapshot: "sliceP" is out of range');
+    if (this.config.mameCompat) state.num(Math.abs(this.sliceStart + this.sliceBase * this.sliceP - this.cycle), 'sliceStart', 0, this.frameCycles);
     if (!('haltInfo' in s.rate)) throw new Error('snapshot: missing "haltInfo"');
     this.haltInfo = s.rate.haltInfo ? { ...s.rate.haltInfo } : null;
     Object.assign(this.hires.jet, s.hires);

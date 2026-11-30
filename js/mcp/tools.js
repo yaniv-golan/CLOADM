@@ -40,7 +40,7 @@ import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
-import { crc32, hex as hexAddr } from '../util.js';
+import { crc32, hex as hexAddr, registry } from '../util.js';
 import { memoryDiff, frameHash } from '../debugger.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 
@@ -392,7 +392,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   }
   if (own) register(own);   // m1, for good
 
-  const T = {};   // name -> tool
+  const T = registry({});   // name -> tool (a registry: a caller's tool name such as "constructor" is no tool)
   const add = (name, def) => { T[name] = Object.assign({ name }, def); };
 
   // ---- machines ----

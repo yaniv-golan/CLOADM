@@ -187,7 +187,8 @@ const P = registry({
     roms: [slot('basic', 'BASIC', 0x2000, 0xE000, ['alice.rom'], ['F876ABE9'], { required: true })],
   },
 });
-for (const [id, p] of Object.entries(P)) p.id = id;
+// (options are a registry: "constructor" is no option)
+for (const [id, p] of Object.entries(P)) { p.id = id; p.options = registry(p.options); }
 
 // Disk-controller cartridge ROMs. Disk BASIC lives in the cartridge, not the computer; these are
 // recognised and stored now for the disk cartridges, which will add their sockets
@@ -211,10 +212,10 @@ export const resolveConfig = (id, config = {}) => {
   const p = P[id];
   if (!p) throw new Error('unknown machine ' + id);
   const all = Object.assign({}, COMMON, p.options);
-  for (const k of Object.keys(config)) if (!(k in all)) throw new Error(`${p.name}: unknown option "${k}"`);
+  for (const k of Object.keys(config)) if (!Object.hasOwn(all, k)) throw new Error(`${p.name}: unknown option "${k}"`);
   const out = {};
   for (const [k, o] of Object.entries(all)) {
-    const v = k in config ? config[k] : o.default;
+    const v = Object.hasOwn(config, k) ? config[k] : o.default;
     if (!o.values.includes(v)) throw new Error(`${p.name}: ${k} must be one of ${o.values.join(', ')} (got ${v})`);
     out[k] = v;
   }

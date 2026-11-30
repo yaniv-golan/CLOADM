@@ -279,8 +279,14 @@ export class MOS6551 {
     }
   }
   saveState() { return state.save(this, MOS6551.STATE); }
-  loadState(s) { state.load(this, s, MOS6551.STATE); }
+  // (the shifters' counts in the chip's own ranges)
+  loadState(s) {
+    state.load(this, s, MOS6551.STATE);
+    for (const [keys, lo, hi] of RANGES) for (const k of keys.split(' ')) state.int(this[k], `acia.${k}`, lo, hi);
+    state.int(this.divide, 'acia.divide', 16, 16);
+  }
 }
+const RANGES = [['wordlength', 5, 8], ['rxState txState txOutput', 0, 2], ['rxBits txBits', 0, 10], ['rxCounter txCounter', 0, 34]];
 MOS6551.STATE = ['control', 'command', 'status', 'tdr', 'rdr', 'irqState', 'irq', 'txd', 'rts', 'dtr', 'cts', 'dsr', 'dcd', 'rxd',
   'divide', 'clockScale', 'wordlength', 'extrastop', 'brk', 'echo', 'parity', 'rxState', 'rxClock', 'rxBits', 'rxShift', 'rxParity',
   'rxCounter', 'rxIrqEnable', 'rxInternalClock', 'txState', 'txOutput', 'txClock', 'txBits', 'txShift', 'txParity', 'txCounter',

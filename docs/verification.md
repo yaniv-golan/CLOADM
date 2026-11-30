@@ -2398,6 +2398,24 @@ Not verified: our .VDK and .DSK opened in MAME with real DragonDOS and Disk BASI
 `mame coco -ext coco_fdc -flop1 FILL.DSK`, then `DIR` and `LOADM"FILL":EXEC`), and what Disk BASIC itself writes in an
 entry for a full last sector (we write 256, as MAME's writer does; we read 0 as 256 too).
 
+## Damaged snapshots and untrusted names
+
+No MAME oracle: this is input checking (AGENTS.md 4.6). A snapshot is untrusted input, so `state.load` (js/util.js)
+refuses a value of another kind than the field holds at power-on (a string for a number, null for a record, NaN, an
+infinite number for a finite field, a list whose items are of another kind), and the components check the range of
+what drives a loop or an index (Machine.checkTimes: the frame and event times, the event names against the handlers;
+the 6803's timer; the SAM's MAME slice clock; a cartridge slot's lines; the AY's channels; the Alpha's ROM bank).
+`tests/snapshot-fuzz.test.js` takes real snapshots (every model on the built-in firmware, and the diagnostic firmware
+mid-activity: the 6551 shifting a byte, disk transfers on both controllers, a Multi-Pak, the Orchestra-90, the CoCo
+3's GIME and a Games Master, the Alpha's AY, the MC-10, the Speech/Sound Pak, a Hi-Res interface's one-shot), changes one field to a value
+it could never hold, and requires each mutant to be refused or to run 3 frames inside 3 s, in worker threads with a
+watchdog so a hang is a FAIL naming the field. By default every distinct field of every source is changed once (the
+kind of change rotating), with the audit's own five cases always; `--all` tries all 13 kinds on every field (65,707
+mutants; one fails, a fault that is not the snapshot's: the Dragon Alpha throws on every frame once its SAM runs at a fast
+rate, which a program can set, so `rate.runningFast = true` reaches it). Valid snapshots of every version still open:
+every state, snapshot and link-freeze suite passes unchanged. `tests/untrusted-input.test.js` covers names that are
+inherited object keys (options, tools, resources), the stdio server after a failure, and the size limits.
+
 ## The frozen link formats (golden links)
 
 No MAME oracle: a link is a container (AGENTS.md 4.6). Since 0.3.0 every link and sealed object ever written must keep

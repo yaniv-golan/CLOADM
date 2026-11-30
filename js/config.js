@@ -44,6 +44,7 @@
  * Errors are messages for the status line; a bad value is ignored, the rest of the link still applies.
  */
 import { profiles } from './machines/profiles.js';
+import { readAtMost } from './util.js';
 
 // the machines NitrOS-9 boots on from a link (the Session's Session.NITROS9_MACHINES)
 export const NITROS9_MACHINES = ['coco3'];
@@ -168,6 +169,17 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
 // cross-origin refusal alike as a TypeError ("Failed to fetch", "Load failed"), which tells a person nothing; the usual
 // cause for a link to another site is that the site doesn't allow other sites to load its files (CORS). An HTTP error
 // status is not a TypeError and keeps its own words.
+// The most a file a link names (?load= ?tape= ?disk= ?cart=, and the page's own downloads) may be: 64 MB, the
+// limit every file CLOADM opens is held to (a snapshot's SNAPSHOT_MAX_BYTES, a zip's ZIP_LIMITS.maxTotal, the MCP
+// server's MEDIA_MAX). A link is untrusted: a server that sends more is refused, not kept in memory.
+export const LINK_FILE_MAX = 64 << 20;
+// a fetch Response's body -> Uint8Array, reading at most max bytes: a Content-Length over it is refused before any is
+// read, and a body without one is counted as it streams and cancelled once it passes max (an Error saying so)
+export async function responseBytes(res, max = LINK_FILE_MAX) {
+  const out = Number(res.headers.get('Content-Length')) > max ? null : res.body ? await readAtMost(res.body, max) : new Uint8Array(0);
+  if (!out) { res.body?.cancel().catch(() => {}); throw new Error(`This file is over ${max >> 20} MB, more than any file CLOADM opens: not loaded.`); }
+  return out;
+}
 export const linkFetchError = (e) => (e instanceof TypeError ? "Couldn't download it: the site may not allow other sites to load its files." : e.message);
 
 // the link for cfg (the shape parseUrlConfig returns; missing parts are left out), parameters in a fixed order
