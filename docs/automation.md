@@ -1329,6 +1329,14 @@ server), or that link sealed into a short link. Its label (`labelOf`) says what 
 gives `{ what, value, link: { kind, id } }`, checked as its opener needs, and opens nothing. A link from before 0.4.3
 (byte 0 = 1 to 5, a sealed object of version 1) is refused as made by an older CLOADM (`LINK_OLD_TEXT`).
 
+A link an app changed on the way is put back before any reader sees it (`repairLinkAddress` in `js/config.js`): a `#`
+sent as `%23` before `z=` or `l=` (the fragment is then in the query; a `%23` in a setting's own value, followed by
+anything else, stays), a percent-encoded share-link fragment (`#z%3D…`; a share link's own
+characters are never escaped) and `&amp;` between settings. `%26` is left as it is (a setting's value may hold one); the
+fragment still opens and the page names the setting it could not use. Anything else that changed or cut the link is the
+reader's to refuse, in its own words, with the emulator running: the page's start-up box ("The emulator needs to be
+opened through a web server", "CLOADM didn't finish loading" or "CLOADM couldn't start") never answers a link (`js/ui/start-guard.js`).
+
 A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same link sealed in the browser (`sealedLink`): a moment's
 (`shortLink(store)`, with its preview picture), a program's (`programShortLink(store, prog, { source, typeIn })`), a
 postcard's (`postcards.shortLink(store)`) and a source's (`sources.shortLink(store, card)`), the last three with no

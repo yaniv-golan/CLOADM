@@ -6,7 +6,10 @@
 
 Run it locally with any static server: `python3 -m http.server`, then open `http://localhost:8000/play/`
 (`http://localhost:8000/` is the landing page). Opening the files straight from disk shows how instead: browsers
-don't load ES modules from `file://`.
+don't load ES modules from `file://`. That box, with the server instructions, is for `file://` alone
+(`js/ui/start-guard.js`): a served page whose scripts did not arrive reloads itself once, then says to reload or to
+open the page in the device's own browser, as one whose start-up failed does (`tests/start-guard.test.js`; the browser check's `uiCopy` group shows
+each).
 
 The tests, tools and browser check need Node 22.12 or later; CI runs Node 22. On a newer Node an unhandled rejection
 would end the process, so the browser check records one as a FAIL in the group that was running (with its reason) and

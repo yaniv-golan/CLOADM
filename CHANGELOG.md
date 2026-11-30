@@ -464,6 +464,27 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the field-sync flag and counted its frames wrongly. `boot`, and the command line's machine, now run the built-in
   firmware's start first (its first two frames, as `--asm` and `load` always did), so the PIAs and the SAM are set
   up; the command line's frame count includes those two frames.
+
+- **A first visit that loses a file on the way reloads by itself, and never says the emulator needs a web server.** A
+  long moment link tapped in a phone app's own browser (Telegram on an iPhone), on that browser's first visit, showed
+  "The emulator needs to be opened through a web server" with instructions to run a server; the same link opened at
+  the second tap. That box was shown for any `error` event on the page's main script, which on a served page means one
+  of its 200 or so files did not arrive (or, in WebKit, did not parse). It is now decided by a small classic script
+  (`js/ui/start-guard.js`) from what really happened: only a page opened from `file://` gets the server instructions.
+  A served page whose scripts did not arrive (or arrived cut short: Chromium reports a module that does not parse only
+  as a window error, and such a page used to stay blank) reloads itself once, keeping its address and link; if that
+  reload fails too it says "CLOADM didn't finish loading" (its files didn't arrive, or this browser couldn't run them),
+  to reload (a Reload button) or to open the link in the device's own browser. The reload leaves a mark in session
+  storage and reads no clock, so it is never more than one automatic reload until a load works or the box is shown:
+  never a loop, whatever the device's clock or browser does. A
+  start-up that failed after the scripts loaded says so and names the error, and once the start-up has run nothing
+  replaces the page. A slow load is never a failure: nothing counts time. A link is read after the start-up, so a
+  damaged, cut short, older or newer link always gets its own message with the emulator running, and a link reader
+  that fails in an unexpected way says "This share link couldn't be read." instead of leaving the page half started.
+  A link an app changed on the way is put back before it is read: its `#` sent as `%23` before `z=` or `l=` (the whole
+  moment used to be reported as an unusable setting), a
+  percent-encoded fragment (`#z%3D…`, which used to be ignored without a word) and `&amp;` between settings.
+
 - **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
   ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that

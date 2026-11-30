@@ -4,6 +4,8 @@
  * landing page's "Try it now" and "Talk to LIZA", media to load, rom=URL, display, input, embed=1, ...).
  * The page is served at /play/ with <base href="../">.
  */
+// first, and before anything else: it tells the start-up guard (js/ui/start-guard.js) the module graph loaded
+import './start-mark.js';
 import { Session, SSC_TEXT } from '../session.js';
 import * as Emu from '../emu.js';
 import { profiles } from '../machines/profiles.js';
@@ -42,7 +44,7 @@ import { setupDriveWirePanel } from './drivewire-panel.js';
 import { setupDisplayPanel } from './display-panel.js';
 import { setupWarmup } from './warmup.js';
 import { setupSnapshotPanel } from './snapshot-panel.js';
-import { parseUrlConfig, linkFetchError, claudeOffered } from '../config.js';
+import { parseUrlConfig, linkFetchError, claudeOffered, repairLinkAddress } from '../config.js';
 import { setupAskPopout } from './ask-popout.js';
 import { setupArmGuard } from './arm-guard.js';
 import { setupEmbed } from './embed.js';
@@ -68,6 +70,12 @@ import { setupInstall } from './install.js';
 // folder's handle in IndexedDB), ?storage= for testing, or the best this browser offers. One awaited init.
 // If opening or loading that store fails, the page still starts: it falls back to an in-memory library
 // for this visit and says why, rather than leaving a dead page.
+const LINK_UNREAD = "This share link couldn't be read.";
+// a link an app changed on the way ('#' sent as %23, an encoded fragment, &amp;): put back before anything reads it
+{
+  const fixed = repairLinkAddress(location.search, location.hash);
+  if (fixed) history.replaceState(history.state, '', location.pathname + fixed.search + fixed.hash);
+}
 const settings = localStore();
 const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64');
 const choice = link.storage || settings.get('storage');
@@ -444,8 +452,16 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
   await starting;
   // a share link (#z=, or a short link's #l=<id>.<key>, where its arrival page on s.cloadm.dev sends the visitor), once
   // the visit has started: read in this browser (one format for every link) and opened by what it holds
-  // (js/ui/arrival.js takeLink)
-  if (/^#[zl]=/.test(location.hash)) await arrival.takeLink(location.hash, linkStore);
+  // (js/ui/arrival.js takeLink). The reader answers a damaged, cut short, older or newer link with its own message.
+  // Anything else it throws is still about this link, not the page: the link is refused in words, the emulator stays
+  // as it is, and the error goes to the console - it never escapes into the start-up (js/ui/start-guard.js).
+  try {
+    if (/^#[zl]=/.test(location.hash)) await arrival.takeLink(location.hash, linkStore);
+  } catch (e) {
+    console.error(e);
+    page.status(LINK_UNREAD, true);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   // ?nitros9=: NitrOS-9 boots from the user's own DriveWire image (never one in the link)
   if (link.nitros9) await nitros9.fromLink(link.nitros9);
   // ?app=claude: the chat opens once the link's ROMs are in (the BASIC session kept beside it uses them). Not in an
@@ -461,6 +477,8 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
   // a hash in the shape of a share link (#z=, #l=, or the #share= the link's arrival page carried) that no reader
   // above claimed, or a cut short #l=: said, rather than left silent. A view (#share, #library, #add-roms,
   // #debugger) holds no '=', so it is never one.
-  else if (/^#[A-Za-z][A-Za-z0-9_-]*=./.test(location.hash)) { page.status("This share link couldn't be read.", true); history.replaceState(null, '', location.pathname + location.search); }
+  else if (/^#[A-Za-z][A-Za-z0-9_-]*=./.test(location.hash)) { page.status(LINK_UNREAD, true); history.replaceState(null, '', location.pathname + location.search); }
   window.emu.linkDone = true;
 })();
+// the start-up ran to its end: from here no error is the page failing to start (js/ui/start-guard.js)
+if (globalThis.cloadmStart) globalThis.cloadmStart.ran();
