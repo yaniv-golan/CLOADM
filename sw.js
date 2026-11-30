@@ -201,6 +201,7 @@ const FILES = [
   'js/media/includes.js',
   'js/media/library.js',
   'js/media/link-crypto.js',
+  'js/media/link.js',
   'js/media/os9.js',
   'js/media/png.js',
   'js/media/qr.js',

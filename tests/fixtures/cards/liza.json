@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "about": {
+  "title": "LIZA",
+  "description": "A computer you can talk to, in the manner of ELIZA: type a line, press ENTER, and LIZA answers."
+ },
+ "catalog": { "menu": true, "shareable": false },
+ "firmware": "builtin",
+ "hints": { "input": { "keys": "translated" } },
+ "variants": [
+  {
+   "when": { "cpus": ["6809", "6309"] },
+   "open": { "start": { "program": null, "files": [{ "name": "liza.bin", "type": "bin", "data": "liza.bin", "put": "memory" }], "dos": null, "cart": null, "steps": [], "type": null, "build": null } }
+  },
+  {
+   "when": { "machines": ["mc10"] },
+   "config": { "ram": 20 },
+   "open": { "start": { "program": null, "files": [{ "name": "liza6803-mc10.bin", "type": "bin", "data": "liza6803-mc10.bin", "put": "memory" }], "dos": null, "cart": null, "steps": [], "type": null, "build": null } }
+  },
+  {
+   "when": { "machines": ["alice"] },
+   "config": { "ram": 20 },
+   "open": { "start": { "program": null, "files": [{ "name": "liza6803-alice.bin", "type": "bin", "data": "liza6803-alice.bin", "put": "memory" }], "dos": null, "cart": null, "steps": [], "type": null, "build": null } }
+  }
+ ]
+}

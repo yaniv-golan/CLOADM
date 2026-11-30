@@ -22,6 +22,13 @@ export class MemoryBucket {
     this.objects.set(key, { bytes: bytes.slice(), etag: `e${++this.n}`, customMetadata: opts.customMetadata || {}, httpMetadata: opts.httpMetadata || {} });
     return this.obj(key, this.objects.get(key));
   }
+  // the binding's list({ limit, cursor, prefix }): keys in order, a page at a time; the cursor is the page's last key,
+  // so deleting what was listed doesn't move the next page (as R2's opaque cursor doesn't)
+  async list({ limit = 1000, cursor = null, prefix = '' } = {}) {
+    const keys = [...this.objects.keys()].filter((k) => k.startsWith(prefix) && (cursor === null || k > cursor)).sort();
+    const page = keys.slice(0, limit), truncated = keys.length > limit;
+    return { objects: page.map((k) => this.obj(k, this.objects.get(k))), truncated, cursor: truncated ? page[page.length - 1] : undefined };
+  }
   async delete(keys) { for (const k of [].concat(keys)) this.objects.delete(k); }
   text(key) { const o = this.objects.get(key); return o ? new TextDecoder().decode(o.bytes) : null; }
 }
