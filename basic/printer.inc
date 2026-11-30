@@ -73,3 +73,9 @@ MSNAME  LDA     ,X
         CMPA    #'A'
         LBHS    PTRGET
         JMP     <ZFCERR
+
+* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
+* US6). Here, after the pinned entries, so that nothing before them moves.
+USEOL   TST     <USANY
+        LBNE    CRLF
+        RTS

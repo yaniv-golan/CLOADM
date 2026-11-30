@@ -59,7 +59,8 @@ US5     JSR     <ZCHRGOT          ; ; or , : another item, or the end with no ne
         BNE     US1
 US6     JSR     <ZCHRGET
         BNE     US1
-        BRA     US9
+        CLR     <USANY          ; ; or , at the end: the literals up to the next field still printed, then no new line
+        BRA     US7             ; [BB bb16 using-semicolon-cursor: "[##]";7; prints "[ 7]"] (USEOL)
 US7     BSR     USCHR           ; the end: the literals up to the next field, then a new line
         BEQ     US8
         BSR     USFLD
@@ -67,7 +68,7 @@ US7     BSR     USCHR           ; the end: the literals up to the next field, th
         JSR     <ZCHROUT
         INC     <USPOS
         BRA     US7
-US8     JSR     CRLF
+US8     JSR     USEOL
 US9     LDX     <USDSC
         JMP     FRETMP
 
