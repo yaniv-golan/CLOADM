@@ -77,6 +77,9 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 | see a graphics screen as text: each pixel a character, a colour legend, x and y rulers | `screen_pixels` |
 | write 16-bit values, high byte first (the 6809's and 6803's order) | `poke_words` |
 
+After the first `insert_disk`, run one frame (`run_frames`) before you start a program: plugging in the disk controller
+restarts the machine on the next frame, and the restart ends a program started before it.
+
 When a program crashes, hangs or corrupts memory, use these rather than stepping through it blind: see
 `references/debugging.md`, "Finding where it goes wrong".
 

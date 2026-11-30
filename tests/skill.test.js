@@ -48,6 +48,8 @@ const lines = text.split('\n').length;
 check('SKILL.md stays short enough to load whole (under 500 lines)', lines < 500, String(lines));
 
 // ---------------- it stops without the tools ----------------
+check('SKILL.md says to run one frame after the first insert_disk before starting a program (the disk controller restarts the machine)',
+  /After the first `insert_disk`, run one frame \(`run_frames`\) before you start a program/.test(text));
 check('SKILL.md tells the agent to stop when the cloadm tools are absent', /If there is none, \*\*stop\*\*/.test(text) && /docs\/mcp\.md/.test(text));
 
 // ---------------- every file it points at exists ----------------

@@ -226,7 +226,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **The ROM self-test is tested, and says what it is.** It had no test of its own, and the page check accepted any
   count, even nothing passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven
   checks must fail: 1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check, as does
-  a BASIC that prints BREAK but stays in PMODE 4), and
+  a BASIC that prints BREAK but stays in PMODE 4, or returns to text without printing it), and
   the page check requires 1/8 with each check's verdict. docs/using.md no longer calls it a Dragon self-test (it runs
   on every model), says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the
   ROMs first" now names **Add ROMs…**, not a "ROMs…" button the page no longer has. (`tests/selftest.test.js`,
@@ -234,8 +234,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
   `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with `trace: true`,
-  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md says to run one frame
-  after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
+  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md and the agent skill say to run one
+  frame after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
   the next frame.
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The

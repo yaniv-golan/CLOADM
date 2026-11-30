@@ -10,7 +10,8 @@
 //    PRINT, JOYSTK from the joystick, SOUND as DAC changes, a PMODE 4 line drawn into the machine's video memory and
 //    shown through the SAM and the VDG, BREAK back to text, MEM). Every check passes; then each answer is made wrong
 //    in turn, and exactly that check must fail (or, for the two informational ones, not pass), with the report's
-//    count one lower. A BASIC that prints BREAK but stays in PMODE 4 fails the BREAK check too.
+//    count one lower. A BASIC that prints BREAK but stays in PMODE 4 fails the BREAK check too, and so does one that
+//    returns to text mode without printing BREAK.
 // Run: node tests/selftest.test.js
 const Emu = require('./load')();
 const { casBlocks } = require('../js/media/cassette.js');
@@ -134,9 +135,10 @@ class FakeBasic extends Emu.SelfTest {
       for (const a of [0xFFC4, 0xFFC2, 0xFFC0, 0xFFC6, 0xFFC9, 0xFFCA]) m.write(a, 0);     // V=0; F=2 ($0400)
     }
     for (let i = 0x400; i < 0x600; i++) m.ram[i] = 0x60;
-    [...'BREAK IN 20'].forEach((c, i) => { m.ram[0x400 + i] = VDG(c); });
+    // 'break-no-message': back to text mode, but BASIC prints nothing
+    if (this.wrong !== 'break-no-message') [...'BREAK IN 20'].forEach((c, i) => { m.ram[0x400 + i] = VDG(c); });
     m.runFrame(); m.runFrame();
-    this.print('BREAK IN 20');
+    if (this.wrong !== 'break-no-message') this.print('BREAK IN 20');
   }
 }
 
@@ -172,7 +174,7 @@ class FakeBasic extends Emu.SelfTest {
   for (const [wrong, name, informational] of [
     ['arithmetic', 'Arithmetic'], ['symbols', 'Keyboard symbols'], ['timer', 'Field-sync interrupt (TIMER)'], ['cloadm', 'CLOADM + EXEC from tape'],
     ['cload', 'CLOAD ASCII BASIC from tape', true], ['joystick', 'Joystick (JOYSTK)'], ['sound', 'Sound (SOUND)'], ['pmode', 'Graphics (PMODE 4 LINE)'],
-    ['break', 'BREAK returns to text mode'], ['break-stays-graphics', 'BREAK returns to text mode'], ['mem', 'PRINT MEM', true]]) {
+    ['break', 'BREAK returns to text mode'], ['break-stays-graphics', 'BREAK returns to text mode'], ['break-no-message', 'BREAK returns to text mode'], ['mem', 'PRINT MEM', true]]) {
     const t = new FakeBasic(wrong);
     const res = await t.runAll();
     const failed = res.filter((r) => !r.pass);
@@ -182,7 +184,8 @@ class FakeBasic extends Emu.SelfTest {
       J(failed.map((r) => `${verdict(r)} ${r.name}: ${r.detail}`)));
   }
   {
-    // the BASIC that stays in graphics did print BREAK: the check fails on the mode, not on a missing message
+    // This BASIC wrote BREAK IN 20 into the text screen's memory, which PMODE 4 does not show: so its failure above is
+    // the mode left in graphics, not a missing message (break-no-message is the other half: text mode, no message)
     const t = new FakeBasic('break-stays-graphics');
     await t.runAll();
     const text = Array.from(t.m.ram.slice(0x400, 0x40B), (b) => String.fromCharCode((b & 0x3F) < 0x20 ? (b & 0x3F) | 0x40 : b & 0x3F)).join('');
