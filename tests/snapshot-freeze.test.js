@@ -73,6 +73,21 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
     check(`${name}: it runs on in its last loop (BRA * at $700C)`, m.cpu.pc === 0x700C, m.cpu.pc.toString(16));
   }
 
+  // a version 7 file's C2 latch is READ, not derived: in the fixture each saved latch equals what its control byte
+  // derives, so it can't tell the two apart. A copy edited here (in memory; the committed file is untouched) saves the
+  // latch the other way: PIA0 port A's control byte ($34: CA2 an output, set by hand, low) derives false, the file says
+  // true, and the opened machine's CA2 must be the file's
+  {
+    const json = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DIR, 'v7-moment.cloadm'))).toString('utf8'));
+    const derived = json.state.pia0.a.outC2;
+    json.state.pia0.a.outC2 = !derived;
+    const s = fresh();
+    const snap = await s.readSnapshot(zlib.gzipSync(Buffer.from(JSON.stringify(json))));
+    s.openSnapshot(snap);
+    check('v7-moment.cloadm, edited so a saved C2 latch differs from what its control byte derives: the saved latch wins',
+      json.state.pia0.a.cr === 0x34 && derived === false && s.shownMachine.pia0.a.c2() === true, `cr ${json.state.pia0.a.cr} derived ${derived} c2 ${s.shownMachine.pia0.a.c2()}`);
+  }
+
   // ---- 3. the snapshot config rule ----
   {
     // a real moment (Dragon 64, built-in firmware), its config then changed as a damaged or hostile one would be
