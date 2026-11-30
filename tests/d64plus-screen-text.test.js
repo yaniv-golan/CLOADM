@@ -190,7 +190,7 @@ function pictureRows(m) {
     reg(8, v)(k);
     check(`R8 = $${v.toString(16)} (a skew of 1 or 2 characters): read`, read(k).text === true && J(read(k).lines) === J(T.SCREENS[0].expect.lines));
   }
-  // Compusense's own register table, its technical notes p. 4 (ITAB): 80 x 24 rows of 11 lines (264), R8 = $A2
+  // Compusense's own register table, its technical notes p. 4 (ITAB): 80 x 24 rows of 11 lines (264 lines), R8 = $A2
   // (bits 1-0 = 10: non-interlace), the cursor at 0
   const c = onScreen(0);
   [112, 80, 93, 55, 25, 30, 24, 25, 0xA2, 10, 96, 10, 0, 0, 0, 0].forEach((v, k) => reg(k, v)(c));

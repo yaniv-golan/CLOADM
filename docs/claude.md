@@ -582,7 +582,7 @@ emulator.
   BASIC memory map (the MC-10's pointers). What they leave open is a choice of ours, said in `js/media/basic.js`:
   the MC-10's token values are $80 plus each keyword's place in its published list (single bytes, no $FF prefix);
   its pointers come from MCX BASIC's map, which keeps the stock ROM's direct page (not confirmed for the stock ROM,
-  hence the pointer check); its line limit (128) is a conservative guess; the Dragon's `?`, `'` and ELSE rules and
+  hence the pointer check); its line limit (128 characters) is a conservative guess; the Dragon's `?`, `'` and ELSE rules and
   249-character limit are taken from Color BASIC's; and Super Extended's table is searched before Disk BASIC's so
   that LOCATE is its own token. `node tests/basic-load.test.js` checks hand-built bytes for each family, every
   keyword's round trip, whole-program round trips to the normalised listing, the memory layout and pointers on the

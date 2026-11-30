@@ -87,7 +87,7 @@ gates are still required:
   the images present (CI has none and only SKIPs it); say in the report that it ran;
 * **before you call the change done:** a green CI run, attempt 1, on the exact commit you report (AGENTS.md section 4).
   Attempt 1 runs every browser-check group: it is the full browser gate, and it is never re-run;
-* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.2-stage` and `main`; not a
+* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.4.3-stage` and `main`; not a
   gate). Run it locally when you want that coverage before CI, e.g. after a change to shared page code.
 
 When a full run fails, its last line names the failing suites (`FAILED: a.test.js, b.test.js`); rerun just those with

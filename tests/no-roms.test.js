@@ -244,7 +244,7 @@ function scanRepo(list, table, sizes) {
       caught.length === 1 && caught[0].startsWith('examples/liza.bin '), JSON.stringify(caught.slice(0, 3)));
   }
   // And a file SMALLER than every ROM the table knows is still judged on its whole-file CRC: that is what "no size
-  // prefilter" means. examples/demo.bin is 329 bytes, below the table's smallest ROM (512); claimed as a ROM, the
+  // prefilter" means. examples/demo.bin is 329 bytes, below the table's smallest ROM (512 bytes); claimed as a ROM, the
   // scan must report it. A prefilter would skip it and this check would go red.
   {
     const small = fs.readFileSync(path.join(ROOT, 'examples', 'demo.bin'));

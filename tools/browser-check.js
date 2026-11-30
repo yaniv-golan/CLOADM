@@ -1704,7 +1704,7 @@ async function audioChecks(browser, base, check) {
     const fillIdx = window.fillIdx, fill = window.fillSamples;
     const reached = during.some((b) => b.start + b.n >= fillIdx + fill);
     // Starvation, with no message-timing assumption: the fill is the queue's TAIL, so once a block has reached it
-    // every following block must take a whole quantum (128) until the fill is spent (`start >= fillIdx + fill`,
+    // every following block must take a whole quantum (128 frames) until the fill is spent (`start >= fillIdx + fill`,
     // where running dry is legitimate), and the block that crosses the end must take the remainder
     // (`fillIdx + fill - start`) exactly. A block that takes fewer is a thread that stopped pulling while the
     // queue held data - a real starvation, whatever was posted when.
@@ -22934,7 +22934,7 @@ async function installChecks(browser, base, check) {
     const withCard = await page.evaluate(() => ({ reset: document.getElementById('btnReset').getBoundingClientRect().top,
       screen: document.getElementById('screen').getBoundingClientRect().top, pageH: document.documentElement.scrollHeight,
       card: !document.getElementById('installOffer').hidden, position: getComputedStyle(document.getElementById('installOffer')).position }));
-    check(`install (${label} ${viewport.width}x${viewport.height}): the card appears and moves neither #btnReset nor #screen nor the page (008)`,
+    check(`install (${label} ${viewport.width}x${viewport.height}): the card appears and moves neither #btnReset nor #screen nor the page`,
       !before.card && withCard.card && withCard.position === 'fixed'
       && Math.abs(withCard.reset - before.reset) < 0.5 && Math.abs(withCard.screen - before.screen) < 0.5 && withCard.pageH === before.pageH,
       JSON.stringify({ before, withCard }));
@@ -22983,7 +22983,7 @@ async function installChecks(browser, base, check) {
     const after = await page.evaluate(() => ({ reset: document.getElementById('btnReset').getBoundingClientRect().top,
       screen: document.getElementById('screen').getBoundingClientRect().top, pageH: document.documentElement.scrollHeight,
       card: !document.getElementById('installOffer').hidden }));
-    check(`install (${label}): the card going moves neither #btnReset nor #screen nor the page (008)`,
+    check(`install (${label}): the card going moves neither #btnReset nor #screen nor the page`,
       !after.card && Math.abs(after.reset - before.reset) < 0.5 && Math.abs(after.screen - before.screen) < 0.5 && after.pageH === before.pageH,
       JSON.stringify({ before, after }));
     check(`install (${label}): no page errors`, !errors.length, errors.join('; '));
@@ -23056,7 +23056,7 @@ async function installChecks(browser, base, check) {
     // the oracle: either it is up and covers nothing it must not, or it is not up
     check(`install (${w}x${h}${touch ? ' touch' : ''}): the card is clear of the screen, every app-bar button and every control — or not shown`,
       !before.card && (!lay.shown || (!lay.overScreen && lay.guarded === 0 && lay.inView)), JSON.stringify(lay));
-    check(`install (${w}x${h}${touch ? ' touch' : ''}): showing it moved neither #screen nor the page (008)`,
+    check(`install (${w}x${h}${touch ? ' touch' : ''}): showing it moved neither #screen nor the page`,
       Math.abs(lay.screen - before.screen) < 0.5 && lay.pageH === before.pageH, JSON.stringify({ before, lay }));
     // the app bar's buttons are among the things the placement consults: with the card up, none of them is covered
     // (mutation: dropping them from OBSTACLES lets the lifted corner reach them, and this reads the app bar's ids)
@@ -23625,7 +23625,7 @@ async function installChecks(browser, base, check) {
     // screen (js/ui/install.js --install-room): the screen is smaller inside a bezel that stays put, and nothing
     // else moves, the keys included. Elsewhere the screen itself must not move.
     const fitted = label === 'phone';
-    check(`install (${label}): the card moves neither the app bar (${withCard.h} px) nor #btnReset nor ${fitted ? 'the monitor nor the keys' : '#screen'} nor the page (008)`,
+    check(`install (${label}): the card moves neither the app bar (${withCard.h} px) nor #btnReset nor ${fitted ? 'the monitor nor the keys' : '#screen'} nor the page`,
       withCard.card && !without.card && withCard.h === without.h && withCard.pageH === without.pageH
       && (fitted ? Math.abs(withCard.monitor - without.monitor) < 0.5 && Math.abs(withCard.keys - without.keys) < 0.5 : Math.abs(withCard.screen - without.screen) < 0.5)
       && Math.abs(withCard.reset - without.reset) < 0.5,
