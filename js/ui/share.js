@@ -749,7 +749,10 @@ export function setupShare(page, { linkStore }) {
   // are set, and it is never touched by fitCaption -- hiding for the layout must not change what is read out.
   function syncCaptionLabel() {
     const prefix = $('sharePrefix'), name = $('shareName'), when = $('shareWhen');
-    const words = [prefix.hidden ? '' : prefix.textContent.trim(), name.textContent.trim(), when.hidden ? '' : when.textContent.trim()]
+    // the screen's intent decides the words, not the layout: a prefix the row had no room for is still said, so the
+    // name read out does not change with the width; only a prefix the screen itself does not name (a bundled program's
+    // page) is left out, and an empty time (a moment with none) says nothing.
+    const words = [prefixWanted ? prefix.textContent.trim() : '', name.textContent.trim(), when.textContent.trim()]
       .filter(Boolean).join(' ');
     $('shareTitle').setAttribute('aria-label', words);
   }
@@ -764,13 +767,15 @@ export function setupShare(page, { linkStore }) {
       return r.getBoundingClientRect().width > box + 0.5;
     };
     when.hidden = false;
-    syncCaptionLabel();   // the full words as the screen intends them, before any of it is hidden
     // the prefix is the screen's to decide (syncPrimary hides it for a moment that names no prefix, as a bundled
     // program's page does); only a prefix that is meant to show can yield to the name. A resize must judge that from
     // the screen's intent, not from the `hidden` an earlier fit left, so it is stored where the screen decides it.
     if (prefixWanted) prefix.hidden = false;
     if (cut(name) || cut(when)) when.hidden = true;        // 1. the time yields, and is never shown cut
     if (prefixWanted && cut(name)) prefix.hidden = true;   // 2. then the prefix, where the name needs its room
+    // what is read out is the full words for the layout the person has (the words themselves never change here), so
+    // this settles which parts the screen is showing, after both steps above have had their say
+    syncCaptionLabel();
   }
   // The program card (only with a BASIC program in memory) and what program mode changes: the heading, the picture
   // (the first lines LIST shows, in the machine's font), the long link's field, and SAVE A FILE's program files. One owner for
