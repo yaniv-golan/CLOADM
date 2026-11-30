@@ -34,6 +34,7 @@ const CARD = {
 };
 
 (async () => {
+  const mut = (f) => { const c = clone(CARD); f(c); return c; };
   // ---- variants, by the machine in use ----
   for (const [machine, config, variant, file, stick] of [
     ['dragon64', {}, 1, 'six.bin', 'right'], ['dragon64', { cpu: '6309' }, 0, 'three.bin', 'left'], ['coco3', { cpu: '6309' }, 0, 'three.bin', 'left'],
@@ -45,6 +46,8 @@ const CARD = {
     const own = variant === 0;   // the 6309 variant's hints override the card's keys and fastLoad
     const want = { input: Object.assign({ keys: own ? 'positional' : 'translated' }, stick ? { stick } : {}), fastLoad: !own };
     check(`${machine}: the card's hints with the variant's over them (${stick ? `stick ${stick}` : 'no stick: no port'}, keys ${want.input.keys}, fastLoad ${want.fastLoad})`, canon(r.link.hints) === canon(want), JSON.stringify(r.link.hints));
+    check(`${machine}: the link carries the CPU it was chosen for (${config.cpu || 'the default: no cpu key'})`, r.link.config.cpu === config.cpu
+      && (await L.decodeLink(await L.encodeLink(r.link))).config.cpu === config.cpu, JSON.stringify(r.link.config));
     check(`${machine}: the link has the card's about and firmware, no catalog and no variants, and packs`, r.link.about.title === 'Demo' && r.link.firmware === 'builtin'
       && !('catalog' in r.link) && !('variants' in r.link) && (await L.encodeLink(r.link))[0] === 6);
   }
@@ -57,6 +60,22 @@ const CARD = {
   }
   const noVariant = await rejects(L.cardFromJson(clone(Object.assign({}, CARD, { variants: CARD.variants.slice(2) })), resolver(FILES), { machine: 'dragon64' }));
   check('no variant for the machine: refused, naming it', noVariant instanceof L.LinkError && noVariant.reason === 'invalid' && /no version for the Dragon 64/.test(noVariant.message), noVariant && noVariant.message);
+  for (const [machine, cpu] of [['coco2b', '6309'], ['mc10', '6809'], ['dragon32', '6309'], ['coco3', '6803']]) {
+    const e = await rejects(L.cardFromJson(clone(CARD), resolver(FILES), { machine, config: { cpu } }));
+    check(`a CPU the model doesn't offer (${machine} with the ${cpu}): refused, naming what it takes`, e instanceof L.LinkError && e.reason === 'invalid' && e.detail === 'cpu' && /has no/.test(e.message), e && e.message);
+  }
+  const explicit6809 = await L.cardFromJson(clone(CARD), resolver(FILES), { machine: 'coco3', config: { cpu: '6809' } });
+  check('the model\'s default CPU given explicitly: variant 2, and no cpu key in the link', explicit6809.variant === 1 && !('cpu' in explicit6809.link.config));
+  const otherCpu = await rejects(L.cardFromJson(mut((c) => { c.variants[0].config = { cpu: '6809' }; }), resolver(FILES), { machine: 'coco3', config: { cpu: '6309' } }));
+  check('a variant whose own config names another CPU than the one it matched: refused', otherCpu instanceof L.LinkError && /another CPU/.test(otherCpu.detail), otherCpu && otherCpu.detail);
+  // a variant's null clears the card's key, and no null reaches the link
+  {
+    const c = mut((x) => { x.variants[1].hints = { input: null }; });
+    const r = await L.cardFromJson(c, resolver(FILES), { machine: 'dragon64' });
+    check('a variant\'s hints { input: null } remove the card\'s input hint; the link holds no null', canon(r.link.hints) === canon({ fastLoad: true }) && !/null/.test(JSON.stringify(r.link.hints)), JSON.stringify(r.link.hints));
+    const all = await L.cardFromJson(mut((x) => { x.variants[1].hints = { input: null, fastLoad: null }; }), resolver(FILES), { machine: 'dragon64' });
+    check('a variant clearing every hint: the link has no hints key', !('hints' in all.link), JSON.stringify(all.link.hints));
+  }
   const noMachine = await rejects(L.cardFromJson(clone(CARD), resolver(FILES)));
   check('a card with variants and no machine in use: refused', noMachine instanceof L.LinkError && /needs the machine in use/.test(noMachine.detail), noMachine && noMachine.detail);
 
@@ -76,7 +95,6 @@ const CARD = {
     const e = await rejects(L.cardFromJson(card, resolver(files), opts));
     check(`refused: ${what}`, e instanceof L.LinkError && e.reason === 'invalid', e ? e.detail || e.message : 'it was taken');
   };
-  const mut = (f) => { const c = clone(CARD); f(c); return c; };
   await bad('not JSON', '{"v":1,');
   await bad('not an object', '[1]');
   await bad('an unknown key beside the variants', mut((c) => { c.load = 'x.bin'; }));

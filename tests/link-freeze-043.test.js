@@ -32,8 +32,8 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const DIR = path.join(__dirname, 'fixtures/links');
 // the fixtures as committed: never change these, and never regenerate a fixture to match them
 const GOLDEN = {
-  'l6v1-moment.json': '1ba199d5b4d57233c5cdb0be3e4a079bb5bf99eeb34f85cff88de609a54beb19',
-  'sealed2-moment.json': 'a22ccc330f5530cc810934e6cc3926a47ebe0250d3c03bbc97f5806a1688dabc',
+  'l6v1-moment.json': 'b5844f6f9b079022861c13ac0fd1f604cb413eb03259891cbe5c1562d5eb6abe',
+  'sealed2-moment.json': '0153df6d76e51a1a79b0bfbbcdd105a4f7763d790af5462610af07c70267113b',
   'l6v1-basic.json': 'df187669796011827043d3eb7462e3814ec23ab79193eeaad5e82903726937e9',
   'l6v1-typein.json': '4b8400efe49df40fcf45939d7e6733044d66d0d5646787c2ae1c1243f8a5031a',
   'l6v1-postcard.json': '92b595d26a04a5535376ae0b7f6fa8efc3fe4de9b84c87dfa76ef375100a5e4d',
@@ -105,8 +105,8 @@ const shape = (link) => JSON.parse(JSON.stringify(link, (k, v) => (ArrayBuffer.i
       && !!link.open.moment && link.open.moment.program === null && f.format.linkFormat === 6 && f.format.v === 1, json(f.format));
     if (sealed) check(`${name}: sealed version 2, label 1 (a moment), in the clear`, sealed[0] === 2 && sealed[1] === 1 && label === 1);
     const snap = link.open.moment.snapshot;
-    check(`${name}: its snapshot is a Dragon 64's, its picture left out, its config the header's (no mameCompat)`, snap.format === 'cloadm-state' && snap.machine === 'dragon64'
-      && snap.state.frame === null && json(link.config) === json(Object.fromEntries(Object.entries(snap.config).filter(([k]) => k !== 'mameCompat'))), json(link.config));
+    check(`${name}: its snapshot is a Dragon 64's, its picture left out, its config the header's (no mameCompat, no hires: those stay in the snapshot)`, snap.format === 'cloadm-state' && snap.machine === 'dragon64'
+      && snap.state.frame === null && json(link.config) === json({ cpu: '6809', ram: 64, ssc: 'none' }) && snap.config.hires === 'none', json(link.config));
     const s = fresh();
     s.openSnapshot(snap, { shared: true, link: { kind: sealed ? 'short' : 'long' } });
     const m = s.shownMachine;

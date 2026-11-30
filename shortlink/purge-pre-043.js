@@ -12,14 +12,15 @@
  * PURGE_TOKEN, then deleted again:
  *   POST /           Authorization: Bearer <PURGE_TOKEN>   a DRY RUN: counts what would go, deletes nothing
  *   POST /?delete=1  Authorization: Bearer <PURGE_TOKEN>   deletes them
- * -> 200 { scanned, old, kept, deleted, dryRun } (deleted: the links whose objects were removed). Anything else: 403
+ * -> 200 { scanned, old, kept, empty, deleted, dryRun } (deleted: the links whose objects were removed). Anything else: 403
  * or 405, and nothing is read.
  */
 export const OLD_SEALED_VERSION = 1;
 
-// (bucket: an R2 binding, with list/get/delete) -> { scanned, old, kept, deleted, dryRun }
+// (bucket: an R2 binding, with list/get/delete) -> { scanned, old, kept, empty, deleted, dryRun }; an empty .bin (no byte
+// to read) is counted as empty and left alone
 export async function purgePre043(bucket, { dryRun = true } = {}) {
-  const out = { scanned: 0, old: 0, kept: 0, deleted: 0, dryRun };
+  const out = { scanned: 0, old: 0, kept: 0, empty: 0, deleted: 0, dryRun };
   let cursor;
   do {
     const page = await bucket.list(Object.assign({ limit: 1000 }, cursor ? { cursor } : {}));
@@ -29,8 +30,9 @@ export async function purgePre043(bucket, { dryRun = true } = {}) {
       out.scanned++;
       const got = await bucket.get(o.key);
       if (!got) continue;   // removed meanwhile
-      const head = new Uint8Array(await got.arrayBuffer(), 0, 1);
-      if (head[0] !== OLD_SEALED_VERSION) { out.kept++; continue; }
+      const bytes = new Uint8Array(await got.arrayBuffer());
+      if (!bytes.length) { out.empty++; continue; }   // nothing a page could open; left for a takedown by hand
+      if (bytes[0] !== OLD_SEALED_VERSION) { out.kept++; continue; }
       out.old++;
       if (dryRun) continue;
       await bucket.delete([`${m[1]}.bin`, `${m[1]}.png`, m[1]]);

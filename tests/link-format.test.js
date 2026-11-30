@@ -121,8 +121,9 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     })(a, b, 'state');
     check('moment: every typed array in its state comes back with its type and bytes (memory and the four probes)', arrays.length === 5 && arrays.every(([, x, y]) => y && y.constructor === x.constructor && eq(new Uint8Array(x.buffer, x.byteOffset, x.byteLength), new Uint8Array(y.buffer, y.byteOffset, y.byteLength))),
       `${arrays.length} arrays: ${[...new Set(arrays.map(([, x]) => x.constructor.name))].join(', ')}`);
-    check('moment: no picture (state.frame null), and the header config is the snapshot\'s without mameCompat', b.frame === null && !('mameCompat' in back.config)
-      && JSON.stringify(back.config) === JSON.stringify(Object.fromEntries(Object.entries(shared.moment.snap.config).filter(([k]) => k !== 'mameCompat'))), JSON.stringify(back.config));
+    check('moment: no picture (state.frame null); the header config is the snapshot\'s without mameCompat and hires, which stay in the snapshot', b.frame === null
+      && !('mameCompat' in back.config) && !('hires' in back.config) && back.open.moment.snapshot.config.hires === 'none'
+      && JSON.stringify(back.config) === JSON.stringify(Object.fromEntries(Object.entries(shared.moment.snap.config).filter(([k]) => k !== 'mameCompat' && k !== 'hires'))), JSON.stringify(back.config));
     const u = unpack(await L.encodeLink(link));
     const pr = u.header.open.moment.snapshot.state.probes, mem = u.header.open.moment.snapshot.state.memory;
     check('moment: non-Uint8Array blobs say what they are ("as"), Uint8Array ones don\'t', pr.u16.as === 'Uint16Array' && pr.i32.as === 'Int32Array' && pr.f64.as === 'Float64Array' && pr.f32.as === 'Float32Array'
@@ -223,6 +224,8 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
   await damaged('"as" on a file\'s blob', (h) => { st(h).files[0].data.as = 'Uint16Array'; });
   await damaged('an option the model doesn\'t have (becker on a Dragon 64)', (h) => { h.config.becker = true; });
   await damaged('mameCompat in the config', (h) => { h.config.mameCompat = false; });
+  await damaged('hires in the config (a device in a joystick port: a link never sets it)', (h) => { h.config.hires = 'none'; });
+  await damaged('hires in the config, a real interface', (h) => { h.config.hires = 'tandy-right'; });
   // missing keys
   for (const k of ['v', 'machine', 'config', 'firmware', 'open', 'blobs']) await damaged(`no ${k}`, (h) => { delete h[k]; });
   for (const k of ['program', 'files', 'dos', 'cart', 'steps', 'type', 'build']) await damaged(`start without ${k}`, (h) => { delete st(h)[k]; });
@@ -278,6 +281,12 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     };
     await newer('header v 2 (with a key this page doesn\'t know: a newer header is not judged by this page\'s rules)', (h) => { h.v = 2; h.later = { anything: true }; });
     await newer('header v 99', (h) => { h.v = 99; });
+    // a newer header is judged before its blobs: it may lay them out in a way this page doesn't know
+    for (const [what, hdr, bl] of [['v 2 with no blobs key at all', { v: 2, anything: 1 }, [CAS]], ['v 2 whose blob lengths don\'t add up', { v: 2, blobs: [1] }, [CAS]],
+      ['v 2 with blobs that are not a list', { v: 2, blobs: 'x' }, []]]) {
+      const e = await opens(hdr, bl);
+      check(`newer: ${what} (checked before the blobs)`, e instanceof L.LinkError && e.reason === 'newer', e && `${e.reason}: ${e.detail}`);
+    }
     await newer('firmware "cloadm" (CLOADM\'s own BASIC, reserved)', (h) => { h.firmware = 'cloadm'; });
     const m = clone(unpack(await L.encodeLink(SHAPES.moment())));
     m.header.open.moment.snapshot.version = Emu.SNAPSHOT_VERSION + 1;
@@ -400,6 +409,7 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
       { name: 'G.DSK', type: 'dsk', data: DSK, put: 'drive', drive: 0 }], cart: { board: 'auto' }, dos: 'rsdos' }));
     await made('a cartridge and a disk without a DOS', start('coco', {}, 'roms', { files: [{ name: 'PAK.ROM', type: 'rom', data: PAK, put: 'cart' },
       { name: 'G.DSK', type: 'dsk', data: DSK, put: 'drive', drive: 0 }], cart: { board: 'auto' } }));
+    await refused('hires in a link\'s config', Object.assign(start('coco', { hires: 'tandy-right' }, 'roms', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }] })));
     await refused('a start that opens nothing', start('dragon64', {}, 'builtin', {}));
     await refused('a link given its own blobs key', Object.assign(SHAPES.tape(), { blobs: [1] }));
     // the decoder holds the same rules: one hand-built header per rule family
@@ -414,6 +424,34 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     await byHand('build without an asm file', (h) => { st(h).build = { crc: 5 }; });
     await byHand('steps and type both', (h) => { h.firmware = 'roms'; st(h).type = { lines: ['10 END'], into: 'basic' }; });
     await byHand('a cartridge board without a cartridge', (h) => { st(h).cart = { board: 'auto' }; });
+  }
+
+  // ---------------- a disk on the built-in firmware: Run starts its first binary with a start address ----------------
+  {
+    // a binary of our own (DragonDOS header: $55, type 2, load $7000, length 14, exec $7000, $AA; then the fill) on a
+    // DragonDOS disk, and an RS-DOS disk with the same program as a DECB binary (one segment, then the exec block)
+    const dd = Uint8Array.from([0x55, 0x02, 0x70, 0x00, 0x00, 0x0E, 0x70, 0x00, 0xAA, ...FILL]);
+    const decb = Uint8Array.from([0x00, 0x00, 0x0E, 0x70, 0x00, ...FILL, 0xFF, 0x00, 0x00, 0x70, 0x00]);
+    const dragonDisk = Emu.dragonDosDisk([{ name: 'README', ext: 'TXT', data: enc('HI') }, { name: 'FILL', ext: 'BIN', data: dd }]);
+    const cocoDisk = Emu.rsDosDisk([{ name: 'HELLO', ext: 'BAS', type: 'basic', ascii: true, data: enc('10 END\r') }, { name: 'FILL', ext: 'BIN', type: 'binary', data: decb }]);
+    const onBuiltin = (machine, disk, extra = []) => start(machine, {}, 'builtin', { files: [{ name: 'GAME.DSK', type: 'dsk', data: disk, put: 'drive', drive: 1 }, ...extra] });
+    for (const [what, link] of [['a DragonDOS disk on a Dragon 64', onBuiltin('dragon64', dragonDisk)], ['an RS-DOS disk on a CoCo', onBuiltin('coco', cocoDisk)]]) {
+      const bytes = await rejects(L.encodeLink(link)).then((e) => (e ? e : null));
+      const back = bytes === null ? await L.decodeLink(await L.encodeLink(link)) : null;
+      const run = back && L.builtinRunStart(back);
+      check(`${what}, built-in firmware: made, and Run starts the disk's first binary, at $7000`, bytes === null && run && run.from === 'drive' && run.drive === 1 && run.name === 'GAME.DSK' && run.exec === 0x7000,
+        bytes ? bytes.detail : JSON.stringify(run));
+    }
+    const noProgram = Emu.rsDosDisk([{ name: 'HELLO', ext: 'BAS', type: 'basic', ascii: true, data: enc('10 END\r') }]);
+    const e = await rejects(L.encodeLink(onBuiltin('coco', noProgram)));
+    check('a disk with no machine-code program on the built-in firmware: refused, saying why', e instanceof L.LinkError && e.reason === 'invalid' && /holds no machine-code program with a start address/.test(e.message), e && e.message);
+    const eh = await rejects(L.decodeLink(raw(Object.assign(clone(base.header), { firmware: 'builtin', blobs: [noProgram.length], open: { start: { program: null, files: [{ name: 'G.DSK', type: 'dsk', data: { $b: 0 }, put: 'drive', drive: 0 }], dos: null, cart: null, steps: [], type: null, build: null } } }), [noProgram])));
+    check('... and such a link read by a page: damaged', eh && eh.reason === 'damaged' && /no machine-code program/.test(eh.detail), eh && eh.detail);
+    const withTape = await rejects(L.encodeLink(onBuiltin('coco', noProgram, [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }])));
+    check('the same disk beside a tape: made (Run starts the tape: cartridge, then memory, then the deck, then a disk)', withTape === null && L.builtinRunStart(onBuiltin('coco', noProgram, [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }])).from === 'deck');
+    check('builtinRunStart: a cartridge before a binary before a tape', L.builtinRunStart(start('coco', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }, { name: 'B.BIN', type: 'bin', data: FILL, put: 'memory' }, { name: 'P.ROM', type: 'rom', data: PAK, put: 'cart' }], cart: { board: 'auto' } })).from === 'cart'
+      && L.builtinRunStart(start('coco', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }, { name: 'B.BIN', type: 'bin', data: FILL, put: 'memory' }] })).from === 'memory');
+    check('builtinRunStart: null on the ROMs, for LIZA and for a source', L.builtinRunStart(SHAPES.tape()) === null && L.builtinRunStart(SHAPES.postcard()) === null && L.builtinRunStart(SHAPES.source()) === null);
   }
 
   // ---------------- labels ----------------

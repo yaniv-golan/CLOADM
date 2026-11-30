@@ -464,6 +464,13 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
       && made.old.every((id) => ![`${id}.bin`, `${id}.png`, id].some((k) => left.includes(k))), JSON.stringify(real));
     check('... the 4 links of 0.4.3 are all there, with their pictures and pages, and so are the totals', made.kept.every((id) => left.includes(`${id}.bin`) && left.includes(id)) && left.includes(`${made.kept[0]}.png`)
       && left.includes('stats/counts.json') && left.includes('stats/'), left.join(' '));
+    // an empty .bin (no byte to read) is skipped and counted, and the purge goes on past it
+    await env.BUCKET.put('AAAAAAAA.bin', new Uint8Array(0));
+    made.oldAfter = (await (await call(env, req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(900, 77)), ip: '198.51.100.99' }))).json()).id;
+    const pastEmpty = await P.purgePre043(env.BUCKET, { dryRun: false });
+    check('purge: an empty .bin is skipped and counted, and the old link listed after it is still deleted', pastEmpty.empty === 1 && pastEmpty.deleted === 1
+      && env.BUCKET.objects.has('AAAAAAAA.bin') && !env.BUCKET.objects.has(`${made.oldAfter}.bin`), JSON.stringify(pastEmpty));
+    env.BUCKET.objects.delete('AAAAAAAA.bin');
     const again = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '?delete=1')).json();
     check('purge run again: nothing old is left to delete', again.old === 0 && again.deleted === 0 && again.kept === 4, JSON.stringify(again));
   }

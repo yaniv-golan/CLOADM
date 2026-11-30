@@ -70,6 +70,7 @@ import { profiles } from '../machines/profiles.js';
 import { encodeSnapshot, decodeSnapshot, isPostcardLine } from './snapshot.js';
 import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
 import { crc32 } from '../util.js';
+import { diskProgram } from '../file-share.js';
 
 export const LINK_FORMAT = 6;
 export const LINK_V = 1;
@@ -123,10 +124,10 @@ const bad = (detail) => { throw new Bad(detail); };
 // ---------------- the step grammar ----------------
 // The commands a link may type on Run (docs/automation.md, "Link format (0.4.3)"). Each is one of these, exactly as
 // written (upper case, no spaces but the one shown, nothing after):
-//   CLOAD  CLOAD"NAME"  CLOADM  CLOADM"NAME"  EXEC  EXEC addr  RUN  RUN"NAME"
+//   CLOAD  CLOAD"NAME"  CLOADM  CLOADM"NAME"  EXEC  EXEC addr  RUN  RUN"NAME" (with a DOS)
 //   LOADM"NAME"  LOADM"NAME":EXEC  (RS-DOS)    LOAD"NAME"  (DragonDOS or Delta DOS)
 //   DIR  DRIVE n (0-3)  DOS (RS-DOS)  BOOT (DragonDOS or Delta DOS)
-//   PCLEAR n (1-8)  CLEAR n  CLEAR n,addr  WIDTH 32|40|80 (CoCo 3)
+//   PCLEAR n (1-8; Dragon and CoCo)  CLEAR n  CLEAR n,addr  WIDTH 32|40|80 (CoCo 3)
 // NAME is 1 to 12 of A-Z 0-9 . / _ -; a number is decimal or &H hex, at most 65535. Everything else is refused
 // (CSAVE, KILL, POKE, a program line, lower case, control codes, …): a link can't type them.
 const NAME = '([A-Z0-9./_-]{1,12})';
@@ -135,13 +136,14 @@ const num = (t) => (t.startsWith('&H') ? parseInt(t.slice(2), 16) : Number(t));
 const STEP_FORMS = [
   [/^CLOAD$/, null], [new RegExp(`^CLOAD"${NAME}"$`), null], [/^CLOADM$/, null], [new RegExp(`^CLOADM"${NAME}"$`), null],
   [/^EXEC$/, null], [new RegExp(`^EXEC ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
-  [/^RUN$/, null], [new RegExp(`^RUN"${NAME}"$`), null],
+  [/^RUN$/, null], [new RegExp(`^RUN"${NAME}"$`), 'dos'],
   [new RegExp(`^LOADM"${NAME}"$`), 'rsdos'], [new RegExp(`^LOADM"${NAME}":EXEC$`), 'rsdos'], [new RegExp(`^LOAD"${NAME}"$`), 'dragondos'],
   [/^DIR$/, 'dos'], [/^DRIVE ([0-3])$/, 'dos'], [/^DOS$/, 'rsdos'], [/^BOOT$/, 'dragondos'],
-  [/^PCLEAR ([1-8])$/, null], [new RegExp(`^CLEAR ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
+  [/^PCLEAR ([1-8])$/, 'dragoncoco'], [new RegExp(`^CLEAR ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
   [new RegExp(`^CLEAR ${NUM},${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF && num(m[2]) <= 0xFFFF], [/^WIDTH (32|40|80)$/, 'coco3'],
 ];
-// step -> { needs: null | 'dos' (any DOS) | 'rsdos' | 'dragondos' (DragonDOS or Delta DOS) | 'coco3' }, or a LinkError
+// step -> { needs: null | 'dos' (any DOS) | 'rsdos' | 'dragondos' (DragonDOS or Delta DOS) | 'coco3' | 'dragoncoco' (a
+// Dragon's or a CoCo's BASIC, not the MC-10's) }, or a LinkError
 // ('invalid') saying why it is refused
 export function checkLinkStep(step) {
   const no = (why) => { throw new LinkError(`A link can't type ${JSON.stringify(step)}: ${why}.`, 'invalid', why); };
@@ -197,6 +199,9 @@ function checkHeader(h, ctx) {
   if (!p) bad('the machine is not one CLOADM has');
   if (!isObj(h.config)) bad('the config is not an object');
   for (const [k, v] of Object.entries(h.config)) {
+    // (hires names a device in a joystick port, not the model: a link never sets it, as Session.SHARE_LOCAL; a
+    // moment keeps its own inside the snapshot)
+    if (k === 'hires') bad('the config names the joystick-port device (hires), which a link never sets');
     if (!Object.hasOwn(p.options, k)) bad(`the config has an option the ${p.name} doesn't: ${k}`);
     if (!p.options[k].values.includes(v)) bad(`the config's ${k} is not one of its values`);
   }
@@ -297,6 +302,7 @@ function checkStart(h, p, ctx) {
     if (r.needs === 'rsdos' && s.dos !== 'rsdos') bad(`${step} is RS-DOS's`);
     if (r.needs === 'dragondos' && !['dragondos', 'deltados'].includes(s.dos)) bad(`${step} is DragonDOS's`);
     if (r.needs === 'coco3' && p.family !== 'coco3') bad(`${step} is the CoCo 3's`);
+    if (r.needs === 'dragoncoco' && !['dragon', 'coco'].includes(p.lineage)) bad(`${step} is the Dragon's and the CoCo's BASIC`);
   }
   if (s.type !== null) {
     keys(s.type, 'type', ['lines', 'into']);
@@ -322,11 +328,40 @@ function checkStart(h, p, ctx) {
   if (s.files.some((f) => f.put === 'program') && h.firmware !== 'roms') bad('a BASIC program runs on the model\'s own ROMs');
   if (s.program === 'liza' && (s.files.length || s.steps.length || h.firmware !== 'builtin')) bad('LIZA runs alone, on the built-in firmware');
   if (s.program === null && !s.files.length && s.type === null) bad('start opens nothing');
+  if (h.firmware === 'builtin' && s.program === null && s.build === null && ctx.bytes) {
+    const at = builtinStartOf(s, p, (f) => ctx.bytes(f.data.$b));
+    if (at && at.from === 'drive' && at.exec === null) bad(`${at.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS)`);
+  }
+}
+
+// What Run starts on the built-in firmware, which has no BASIC and no DOS: the cartridge, else the binary in memory,
+// else the tape's file, else the disk in the lowest drive, whose first machine-code file with a start address it loads
+// as its DOS would (js/file-share.js diskProgram: today's rule). (start, profile, bytesOf(file)) -> { from: 'cart' |
+// 'memory' | 'deck' | 'drive', name, drive?, exec?: the disk program's start, null when it has none } or null (nothing)
+function builtinStartOf(s, p, bytesOf) {
+  for (const from of ['cart', 'memory', 'deck']) {
+    const f = s.files.find((x) => x.put === from);
+    if (f) return { from, name: f.name };
+  }
+  const disks = s.files.filter((f) => f.put === 'drive').sort((a, b) => a.drive - b.drive);
+  if (!disks.length) return null;
+  const f = disks[0];
+  let prog = null;
+  try { prog = diskProgram(bytesOf(f), f.name, p.lineage); } catch (e) { prog = null; }
+  return { from: 'drive', name: f.name, drive: f.drive, exec: prog ? prog.exec : null };
+}
+// a link (in memory) on the built-in firmware -> what its Run starts (builtinStartOf), or null when it is on the
+// model's ROMs, a moment, LIZA or a source (their Run is their own)
+export function builtinRunStart(link) {
+  if (link.firmware !== 'builtin' || !link.open.start) return null;
+  const s = link.open.start;
+  if (s.program !== null || s.build !== null) return null;
+  return builtinStartOf(s, profiles[link.machine], (f) => f.data);
 }
 
 const sameConfig = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => Object.hasOwn(b, k) && b[k] === v);
-// a moment's header config: its snapshot's, without mameCompat
-const momentConfig = (config) => Object.fromEntries(Object.entries(config).filter(([k]) => k !== 'mameCompat'));
+// a moment's header config: its snapshot's, without mameCompat and hires (which stay in the snapshot)
+const momentConfig = (config) => Object.fromEntries(Object.entries(config).filter(([k]) => k !== 'mameCompat' && k !== 'hires'));
 
 function checkMoment(h, p, ctx) {
   const m = h.open.moment;
@@ -673,6 +708,13 @@ export function mergeSetup(...layers) {
   return out;
 }
 
+// a merged setup without the keys a null cleared (and an object left empty by them) -> it, or undefined
+function withoutNulls(v) {
+  if (!isObj(v)) return v === null ? undefined : v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) { const y = withoutNulls(x); if (y !== undefined) out[k] = y; }
+  return Object.keys(out).length ? out : undefined;
+}
 const variantMatches = (when, machine, cpu) => (!when.machines || when.machines.includes(machine)) && (!when.lineages || when.lineages.includes(profiles[machine].lineage))
   && (!when.cpus || when.cpus.includes(cpu));
 function checkVariant(v, i) {
@@ -714,11 +756,18 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
       card.variants.forEach(checkVariant);
       if (typeof machine !== 'string' || !Object.hasOwn(profiles, machine)) bad('a card with variants needs the machine in use');
       const p = profiles[machine], cpu = isObj(config) && config.cpu !== undefined ? config.cpu : p.options.cpu.default;
+      if (!p.options.cpu.values.includes(cpu)) throw new LinkError(`The ${p.name} has no ${cpu} (it takes ${p.options.cpu.values.join(' or ')}).`, 'invalid', 'cpu');
       variant = card.variants.findIndex((v) => variantMatches(v.when, machine, cpu));
       if (variant < 0) throw new LinkError(`This program has no version for the ${p.name}${p.options.cpu.values.length > 1 ? ` with the ${cpu}` : ''}.`, 'invalid', 'no variant matches');
       const v = card.variants[variant];
-      const hints = mergeSetup(v.hints, card.hints);
-      concrete = Object.assign({ v: card.v, machine, config: Object.assign({}, v.config || {}), firmware: v.firmware !== undefined ? v.firmware : card.firmware },
+      // (a variant's null clears the card's key: no null reaches the link)
+      const hints = withoutNulls(mergeSetup(v.hints, card.hints));
+      // the link carries the CPU the variant was chosen for, unless it is the model's default
+      if (isObj(v.config) && v.config.cpu !== undefined && v.config.cpu !== cpu) bad(`variant ${variant + 1}'s config names another CPU than the one it was chosen for`);
+      const vconfig = Object.assign({}, v.config || {});
+      delete vconfig.cpu;
+      if (cpu !== p.options.cpu.default) vconfig.cpu = cpu;
+      concrete = Object.assign({ v: card.v, machine, config: vconfig, firmware: v.firmware !== undefined ? v.firmware : card.firmware },
         card.about ? { about: card.about } : {}, hints ? { hints } : {}, { open: v.open });
     } else concrete = rest;
   } catch (e) { if (e instanceof Bad) throw cardError(e.message); throw e; }
