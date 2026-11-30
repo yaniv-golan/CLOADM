@@ -1,16 +1,24 @@
-* ---------------- PAINT ----------------
-* Scan each horizontal run in mode pixels. D holds its row and column. Push
-* one seed at the left end of each open stretch above, then below, so the
-* LIFO order and the three bytes per pending seed (including the sentinel)
-* preserve the CHKSTK threshold. A byte of uniform border or fill colour
-* cannot contain another seed. Uniform zero bytes also need only one test. PNBYTE is its last native column modulo 8 or 4.
-PL      EQU     TMPPTR
-PR      EQU     TMPPTR+1
-PYMAX   EQU     TMPCNT
-PXMAX   EQU     TMPCNT+1
+* PAINT colours each horizontal span as soon as it is found. A pending scan
+* holds a pixel mask, the span width minus one, and two neighbour addresses.
+* U advances one native pixel. A start on the fill colour can revisit a span
+* up to its border; new seeds on adjacent rows must still be open [BB bb18].
 PBORD   EQU     BINVAL+1
-PNBYTE  EQU     USPOS
-PFLAG   EQU     BINVAL
+PSTOP   EQU     USKIND
+PLBASE  EQU     TMPPTR
+PLMASK  EQU     TMPCNT
+PLEN    EQU     TMPCNT+1
+PCOUNT  EQU     USPOS
+* The parsed coordinates are available as scratch after GPIXAD.
+PWIDE   EQU     GXY
+PFIRST  EQU     GXY+1
+PWIDTH  EQU     GXY+3
+PENDPG  EQU     USFLG
+PBIT    EQU     GXY+2
+POTHER  EQU     USK
+PSEG    EQU     USEXP
+PSCAN   EQU     USDSC
+PSMASK  EQU     USNA
+PROWRET EQU     TMPPT2
 PAINT   JSR     GXYRP
         LDB     <FGCOL
         JSR     OPTCOL
@@ -21,113 +29,140 @@ PAINT   JSR     GXYRP
         PULS    B
         JSR     COLVAL
         STB     <GCOLB
+        LDA     <GXY+1
+        LDB     <GXY+3
+        JSR     GPIXAD
+        PSHS    A,X
+        LDX     #344            ; fixed PAINT setup cost, calibrated with bb18
+        JSR     DELAYX
         LDX     <GMENT
-        LDA     #7
-        LDB     3,X
-        ASLB
-        BPL     PNW
+        LDA     1,X
         LSRA
-PNW     STA     <PNBYTE
-        LDA     #255            ; sentinel row; DP supplies the third stack byte
-        PSHS    A,B,DP
-        LDD     #$BFFF
-        STD     <PYMAX          ; halve these inclusive native limits along with the seed
-        LDA     <GXY+3
-        LDB     <GXY+1
-        PSHS    D
-        LDA     2,X
         LSRA
-        BCC     PN1
-        LSR     <PXMAX
-        LSR     1,S
-PN1     LSRA
-        BCC     PN2
-        LSR     <PYMAX
-        LSR     ,S
-PN2     PULS    D
-PNSEED  BSR     PTEST
-        BEQ     PNPOP
-PNLEFT  TSTB
-        BEQ     PNRUN
+        LSRA
+        ADDA    <GBEG
+        CLRB
+        STD     <PENDPG
+        LDB     2,X
+        ANDB    #$30
+        STB     <PWIDTH
         DECB
+        STB     <PWIDE
+        LDA     3,X
+        STA     <PFIRST
+        LDU     #PNMONO
+        ASLA
+        BPL     PNMODE
+        LEAU    2,U            ; skip the two-byte branch for two-bit pixels
+PNMODE  CLR     <PSTOP
+        PULS    A,X
+        CLRB
+        PSHS    B,DP,X,Y       ; zero mask marks the bottom of the work stack
         BSR     PTEST
-        BNE     PNLEFT
-        INCB
-PNRUN   STB     <PL
-PNPIX   PSHS    D
-        BSR     PNTEST
-        BEQ     PNEND
-        TSTA                    ; the high bit is set only for the first pixel
-        BPL     PNONE
-        TST     ,X              ; every pixel of an all-zero byte is open here
-        BNE     PNONE
-        LDA     #$FF
-        LDB     <PNBYTE
-        ORB     1,S
-        STB     1,S
-PNONE   JSR     PLOTM
-        PULS    D
-        CMPB    <PXMAX
-        BEQ     PNFULL
-        INCB
-        BRA     PNPIX
-PNEND   PULS    D
-        DECB
-PNFULL  STB     <PR
-        TSTA
-        BEQ     PNDOWN
-        DECA
-        BSR     PROW
-        INCA
-PNDOWN  CMPA    <PYMAX
+        BNE     PNSTART
+        COM     <PSTOP
+        BSR     PBOUND
         BEQ     PNPOP
-        INCA
+PNSTART BSR     PNFILL
+PNWORK  STD     <PSEG
+        STY     <POTHER
         BSR     PROW
-PNPOP   PULS    A,B,DP
-        CMPA    #255
-        BNE     PNSEED
+        LDX     <POTHER
+        BSR     PROW
+PNPOP   PULS    D,X,Y
+        TSTA
+        BNE     PNWORK
         RTS
 
-* PTEST leaves Z set for fill or border. PNTEST also returns the pixel mask.
-PTEST   PSHS    D
-        BSR     PNTEST
-        PULS    D,PC
-PNTEST  EXG     A,B
-        JSR     GPIXM
-        PSHS    A
+* PTEST accepts only a fresh seed. PBOUND checks the border alone. Both save
+* the mask for PLOTM, which returns with A changed.
+PHORIZ  TST     <PSTOP
+        BNE     PBOUND
+PTEST   STA     <PBIT
         LDB     ,X
         EORB    <GCOLB
-        BITB    ,S
-        BEQ     PNRET
+        BITB    <PBIT
+        BEQ     PNTRET
+PBOUND  STA     <PBIT
         LDB     ,X
         EORB    <PBORD
-        BITB    ,S
-PNRET   PULS    A,PC
+        BITB    <PBIT
+PNTRET  RTS
 
-* Return address in Y while the pending stretches grow on the stack.
-PROW    PULS    Y
-        CLR     <PFLAG
-        LDB     <PL
-PNNEXT  BSR     PTEST
-        BEQ     PNCLOSE
-        TST     <PFLAG
-        BNE     PNBULK
-        COM     <PFLAG
-        JSR     CHKSTK
-        PSHS    A,B,DP
-        BRA     PNBULK
-PNCLOSE CLR     <PFLAG
-PNBULK  PSHS    A
-        LDA     ,X              ; every pixel here has the same open/closed state
-        BEQ     PNSKIP
-        CMPA    <GCOLB
-        BEQ     PNSKIP
-        CMPA    <PBORD
-        BNE     PNKEEP
-PNSKIP  ORB     <PNBYTE
-PNKEEP  PULS    A
-PNADV   CMPB    <PR
-        BHS     PNEXIT
+* Find the left edge, paint right, then return the two neighbouring rows.
+PNFILL
+PNLEFT  STX     <PLBASE
+        STA     <PLMASK
+        TSTA
+        BPL     PNLSH
+        TFR     X,D
+        BITB    <PWIDE
+        BEQ     PNRUN
+        LEAX    -1,X
+        LDA     #1
+        LDB     <PFIRST
+        ASLB
+        BPL     PNLTEST
+        LDA     #3
+        BRA     PNLTEST
+PNLSH   LDB     <PFIRST
+        ASLB
+        BPL     PNL1
+        ASLA
+PNL1    ASLA
+PNLTEST BSR     PHORIZ
+        BNE     PNLEFT
+PNRUN   LDX     <PLBASE
+        LDA     <PLMASK
+        LDB     #-1
+        STB     <PLEN
+        STA     <PBIT
+PNPIX   JSR     PLOTM
+        LDA     <PBIT
+        INC     <PLEN
+        JSR     ,U
+        BEQ     PNFULL
+        BSR     PHORIZ
+        BNE     PNPIX
+PNFULL  LDX     <PLBASE
+        LDB     <PWIDTH
+        NEGB
+        LEAY    B,X
+        NEGB
+        LEAX    B,X
+        LDD     <PLMASK
+PNDONE  RTS
+
+* Save the return address while pending scans grow on S. Check room before
+* painting each new span. A span wider than its parent can open a path back
+* around it, so give each direction its own pending scan. U is a ROM address
+* and serves as an out-of-page neighbour for a one-direction scan.
+PROW    CMPX    <GBEG
+        BLO     PNDONE
+        CMPX    <PENDPG
+        BHS     PNDONE
+        PULS    D
+        STD     <PROWRET
+        LDD     <PSEG
         INCB
+        STB     <PCOUNT
+PNNEXT  BSR     PTEST
+        BEQ     PNADV
+        STX     <PSCAN
+        STA     <PSMASK
+        JSR     CHKSTK
+        BSR     PNFILL
+        CMPB    <PSEG+1
+        BLS     PNBOTH
+PNSPLIT PSHS    D,Y,U
+        JSR     CHKSTK
+        PSHS    D,X,U
+        BRA     PNKEEP
+PNBOTH  PSHS    D,X,Y
+PNKEEP  LDX     <PSCAN
+        LDA     <PSMASK
+PNADV   DEC     <PCOUNT
+        BEQ     PNEXIT
+        JSR     ,U
         BRA     PNNEXT
-PNEXIT  JMP     ,Y
+PNEXIT  JMP     [PROWRET]

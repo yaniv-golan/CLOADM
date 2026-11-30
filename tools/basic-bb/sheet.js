@@ -26,6 +26,7 @@ function sheet(name, text) {
     else if (m[1] === 'frames') what = `Wait ${(Number(m[2]) / 50).toFixed(1)} seconds.`;
     else if (m[1] === 'wait-text') what = `Wait until the screen shows ${m[2]}.`;
     else if (m[1] === 'nowait') { nowait = true; continue; }
+    else if (m[1] === 'graphics-page') what = `Save the 6,144 bytes of graphics RAM from $0600 through $1DFF (picture "${m[2]}").`;
     else if (m[1] === 'screenshot') what = `Photograph the screen (picture "${m[2]}").`;
     else if (m[1] === 'wav') what = `Start recording the speaker (sound "${m[2]}").`;
     else if (m[1] === 'wav-stop') what = 'Stop recording the speaker.';

@@ -197,10 +197,18 @@ function compare(a, b, shotDir = null) {
       out.push(`${name}: pictures differ: ${badShot}`);
       if (shotDir) sx.forEach((p, i) => { if (sy[i] && p.sha256 !== sy[i].sha256) for (const [tag, q] of [['first', p], ['second', sy[i]]]) fs.writeFileSync(require('path').join(shotDir, `${name}-${q.name}-${tag}.png`), Buffer.from(q.png, 'base64')); });
     }
+    // Older recordings have only the visible screen. A recorded graphics page has to match byte for byte.
+    let badPages = false;
+    if (x.graphicsPages) {
+      const got = y.graphicsPages || [];
+      badPages = x.graphicsPages.length !== got.length || x.graphicsPages.some((p, i) =>
+        !got[i] || p.name !== got[i].name || p.base64 !== got[i].base64);
+      if (badPages) out.push(`${name}: graphics pages differ`);
+    }
     const badSound = compareSounds(x.sounds, y.sounds), badTape = compareTapes(x.tapes, y.tapes), badClear = compareClears(x.clears, y.clears);
     const badPrinter = comparePrinter(x.printer, y.printer);
     for (const l of [...badSound, ...badTape, ...badClear, ...badPrinter]) out.push(`${name}: ${l}`);
-    if (at < 0 && !badShot && !badSound.length && !badTape.length && !badClear.length && !badPrinter.length) { same++; continue; }
+    if (at < 0 && !badPages && !badShot && !badSound.length && !badTape.length && !badClear.length && !badPrinter.length) { same++; continue; }
     if (at < 0) continue;
     const show = (t, i) => (i < t.length ? JSON.stringify(t[i]) : '(none)');
     out.push(`${name}: line ${at + 1} differs`);

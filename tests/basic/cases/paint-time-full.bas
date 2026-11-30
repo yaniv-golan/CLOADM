@@ -29,10 +29,12 @@
 RUN 100
 #wait-text Q1$|ERROR IN 1\d\d
 #screenshot paint-time-full-4
+#graphics-page paint-time-full-4
 #break
 #nowait
 RUN 300
 #wait-text S1$|ERROR IN 3\d\d
 #screenshot paint-time-full-3
+#graphics-page paint-time-full-3
 #break
 SCREEN 0,0

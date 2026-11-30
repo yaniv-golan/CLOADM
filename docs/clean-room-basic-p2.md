@@ -147,7 +147,7 @@ computed from the mode table and `TXTTAB` instead of kept. The drawing statement
 only while one statement runs, so it takes no new byte: the scratch words `TMPPTR`, `TMPPT2`, `TMPCNT` and `BINVAL`
 (once the statement's arguments are read) and `PRINT USING`'s bytes, shared as `ON` and `RENUM` share them
 (`d64basic.asm` names each use: the command string's place for `DRAW`, `GET`/`PUT`'s rows and action, `PAINT`'s
-masks), and the 6809 stack (the line routine's axes, `X` substrings, `PAINT`'s seeds). Sound takes none in the direct
+masks), and the 6809 stack (the line routine's axes, `X` substrings, `PAINT`'s pending scans). Sound takes none in the direct
 page: `PLAY`'s settings are in the system block and a note's working values in a frame on the stack (no note
 countdown: lengths are cycle-counted). The system block (46 bytes free before P2): the first step uses 11 (`FGCOL`,
 `BGCOL`, `GCSS` the colour set x 4, the last point `LASTX`/`LASTY` 16-bit each, `GXY` a point read), the drawing
@@ -232,12 +232,8 @@ black-box question for each (section 11); where they differ, ours is changed to 
   r = 255 a chord's distance from the true circle is under a third of a pixel, so the polygon looks round. A
   midpoint circle draws exact circles but needs a second algorithm for ellipses and arcs; if the black-box pictures
   show exact midpoint circles, it replaces the polygon for h = 1 and no arc (about 100 more bytes).
-* **Paint:** a scan-line seed fill. A seed is popped; the run it lies in is found by moving left and right to a
-  border pixel (or the picture's edge); the run is painted; the rows above and below are scanned along it, and a seed
-  is pushed for each run that is neither border nor already paint colour. Seeds (x, y and a direction byte, 3 bytes)
-  live between the end of the arrays and the stack, less a margin; running out gives `?OM ERROR` [OWN]. A pixel
-  stops the fill if it is the border colour [UM] or already the paint colour [OWN: otherwise the fill never ends;
-  whether the original also stops there is BB]. 4-connected [OWN; BB].
+* **Paint** fills 4-connected horizontal spans and checks both neighbouring rows. When memory runs out, the
+  order of the scans determines the pixels visible at the error. Section 5 describes the bb18 measurements.
 * **Semigraphics (`SET`, `RESET`, `POINT`):** the point (x 0-63, y 0-31) is element (x AND 1, y AND 1) of the
   character at `$0400 + (y/2) x 32 + x/2`; a semigraphics-4 character is `$80 + (colour - 1) x 16 + elements`, bit 3
   top left, bit 2 top right, bit 1 bottom left, bit 0 bottom right [HW, MC6847 data sheet]. `SET` on a cell that holds
@@ -270,14 +266,18 @@ they showed, which the bullets here now describe.
   multiplied by h), with the 16-bit `SINTAB` (rounded down) and a quarter turn exactly r. Start and end are taken
   down to their 1/64 turn, mod 64; an end at or before the start goes on past 0, and the same start and end draw the
   whole circle. The chords are drawn from the start corner on; the last point is left as it was.
-* **`PAINT`** (`paint.inc`): the scan-line fill above, working on each pixel's byte and mask rather than its
-  coordinates (a row is the same mask a row's bytes away; a row's ends are where the byte's place in its row is 0),
-  so it is about ten times faster than a fill by coordinates (a whole PMODE 4 picture in 16 s, PMODE 0 in 4 s). A
-  seed is 3 bytes (its byte's address and mask, no direction byte: each run seeds both rows, and a seed whose pixel
-  is already painted is dropped), pushed after `CHKSTK` (`?OM ERROR` when the stack would come within 64 bytes of
-  the arrays). The colour defaults to the foreground, the border to the colour [OWN; BB]. What it fills is the
-  4-connected region of the start whatever the seed order, so only the stopping rule and the connectivity are
-  ADJUST points.
+* **`PAINT`** (`paint.inc`) works on each pixel's byte and mask. From an open starting point, a horizontal
+  span stops at either the paint colour or the border. From a point already painted, the scan can cross the
+  paint colour up to the border. New starting points on adjacent rows must be open in either case. In bb18's
+  PMODE 3 low-stack follow-up, the final page contains 6,144 bytes of `$AA`.
+* The implementation paints a newly discovered span immediately. A pending scan holds its left mask, width
+  minus one and two neighbour addresses in six stack bytes. When a child span extends wider than its parent,
+  each direction gets a separate entry. The PMODE 4 checkerboard reaches `?OM ERROR IN 80` after 38 complete
+  rows and 90 newly painted gaps in the next row. The stack representation is an implementation choice [OWN].
+* The original bb18 PNGs show the text display after PRINT or an error. The companion records in
+  `tests/basic/bb/bb18-pages-real.jsonl` hold the 6,144 graphics bytes observed at each checkpoint [BB].
+  `tests/basic-timing-paint.test.js` checks both pages for every workload, the error transcript, and the
+  project's one-sided TIMER bounds.
 
 ### Aligned with the black-box pictures
 
@@ -539,7 +539,7 @@ results (bb2):
 |---|---|
 | `?FC ERROR` | an argument out of its range (mode, page, colour, a coordinate above 65535 or negative (past the picture it is clamped [BB bb2]), tone, volume, `JOYSTK` index); `PMODE` past the reserved pages; a bad `DRAW` or `PLAY` command; an array too small for `GET`, or not `DIM`med [BB bb2] |
 | `?SN ERROR` | a missing `(`, `,`, `)` or `-`; an unknown `PUT` action |
-| `?OM ERROR` | `PCLEAR` with no room for the program; `PAINT`'s seeds or `X`'s nesting out of memory |
+| `?OM ERROR` | `PCLEAR` with no room for the program; `PAINT`'s pending scans or `X`'s nesting out of memory |
 | `?TM ERROR` | a number where `DRAW`/`PLAY` want a string, or the reverse |
 | `?BS ERROR`, `?UL`... | as P1, from the shared readers; an element of an array `GET` has used [BB bb2 `gfx-getarray`] |
 
@@ -604,6 +604,9 @@ All run with no ROM but ours, on the image assembled at test time; unlike black-
 As P1 section 7: the maintainer runs the cases on the real ROM on their own machine with `tools/basic-bb/run.js`,
 returns the results file, and `compare.js` reports differences. P2 adds pictures, sound and joysticks.
 
+* **`#graphics-page NAME`** records the 6,144 bytes at `$0600–$1DFF`, the cold-start four graphics pages,
+  without advancing emulated time. Cases using it must leave the cold-start page reservation in place. It also
+  works after PRINT or an error returns the display to text. The comparison checks the recorded bytes exactly.
 * **`#screenshot NAME`** [implemented]: records the current frame as a PNG (the frame's own pixels, unscaled, as
   `--screenshot` saves it) and the SHA-256 of its pixels in the results line. The harness turns composite colour off,
   so the pixels are the VDG's colours, not a PAL blend. A picture is functional output (what the program drew), so the
@@ -775,7 +778,7 @@ Numbering continues P1's log.
 | 38 | Syntax of `LINE` (`PSET`/`PRESET`, `B`, `BF`, `-(x,y)`), `CIRCLE` (r, c, h, s, e and their ranges), `PAINT` (c, b), `DRAW`'s commands, `GET` (`G`) and `PUT`'s five actions | [UM] |
 | 39 | `LINE`: the error term's start (half the major delta, rounded down), both ends drawn, the box's corner order, `PSET`/`PRESET` required (`?SN ERROR`), the last point (x2,y2) after every form; `DRAW` and `CIRCLE` clipped point by point | [OWN, BB pending: `gfx-line`, `gfx-clip`] |
 | 40 | `CIRCLE`: the 64-chord polygon, offsets rounded to nearest with an 8-bit sine table, the ratio truncated to 1/256, start and end to the nearest 1/64 turn, the turn clockwise on the screen from 3 o'clock, an end at or before the start wrapping, start = end the whole circle, the last point kept | [OWN; the direction from the manual's description, BB pending: `gfx-circle`] |
-| 41 | `PAINT`: stops at the paint colour as well as the border; 4-connected; colour default the foreground, border default the colour; 3-byte seeds on the stack, `?OM ERROR` at `CHKSTK`'s margin | [OWN, BB pending: `gfx-paint`] |
+| 41 | `PAINT` fills four-connected spans. At an open start, paint and border colours stop the span. An already-painted start can repaint to the border. Default colours are the foreground and then the paint colour. The order of scans affects the picture when memory runs out. | [BB: `gfx-paint`, bb18] and [OWN: work stack layout] |
 | 42 | `DRAW`: numbers 0-255, digits only; a move's number left out 1, `C`/`A` 0; n x S / 4 rounded down; `M` relative scaled, not turned; `C` sets the foreground; `A` clockwise; angle and scale kept from one `DRAW` to the next and through `RUN`; the errors | [UM for `A`'s direction and that settings last; OWN for the rest, BB pending: `gfx-draw`] |
 | 43 | `GET`/`PUT`: exact to the pixel with or without `G`; `PUT`'s rectangle its own corners; the array's interim byte layout (rows from a new byte, high bit first, padding 0); an array made with 11 elements; `?TM`, `?FC`, `?SN` as section 8 says | [OWN, interim (decision 6), BB pending: `gfx-getput`, `gfx-getarray`] |
 | 44 | `CIRCLE`'s sine table: sin(k/64 turn) x 256 rounded, k = 0-15, generated by `tools/basic-consts.js` (`sine.inc`) | [OWN] (a general mathematical table) |

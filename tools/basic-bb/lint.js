@@ -93,7 +93,7 @@ const maskedOk = (a) => /AND\s*32767\s*$/.test(unwrap(a)) && !/OR/.test(a);
 // an expression ending in "AND n" (no OR in it) with n at most `max`: its value is 0..n
 const maskedTo = (a, max) => { const m = /AND\s*(\d+)\s*$/.exec(unwrap(a)); return !!m && Number(m[1]) <= max && !/OR/.test(a); };
 
-const DIRECTIVES = ['type', 'keys', 'break', 'frames', 'wait-text', 'timeout', 'expect-timeout', 'printer-ready', 'nowait', 'screenshot', 'wav', 'wav-stop', 'joy',
+const DIRECTIVES = ['type', 'keys', 'break', 'frames', 'wait-text', 'timeout', 'expect-timeout', 'printer-ready', 'nowait', 'screenshot', 'graphics-page', 'wav', 'wav-stop', 'joy',
   'tape', 'tape-blank', 'tape-rewind', 'tape-blocks'];
 
 // ---- P2: graphics (docs/clean-room-basic-p2.md section 12) ----
@@ -187,6 +187,11 @@ function lintCase(text, { tapes = TAPES } = {}) {
   const run = lines.map((l) => ({ ...l, s: code(l.line) })).filter((l) => usesCont || !endLine(l.s));
   const all = (word) => run.flatMap((l) => { const r = []; for (let p = l.s.indexOf(word); p >= 0; p = l.s.indexOf(word, p + word.length)) r.push({ ...l, p, args: statementAt(l.s, p + word.length) }); return r; });
   const pclears = all('PCLEAR').map((x) => ({ ...x, n: literal(x.args) }));
+  // A page capture reads exactly $0600-$1DFF. PCLEAR could put program or variable storage in that range.
+  for (const line of text.split(/\r?\n/).filter((l) => /^#graphics-page\b/.test(l))) {
+    if (!/^#graphics-page [A-Za-z0-9_-]+$/.test(line)) problems.push('#graphics-page needs one picture name');
+    if (pclears.length) problems.push('#graphics-page needs the four cold-start pages (no PCLEAR)');
+  }
   const pages = pclears.length ? Math.min(...pclears.map((x) => (x.n == null ? 0 : x.n))) : 4;
   const pmodes = all('PMODE').map((x) => { const [m, p] = splitTop(x.args); return { ...x, m: literal(m || ''), p: p == null || p === '' ? null : literal(p), hasP: p != null && p !== '' }; });
   const highest = Math.max(1, ...pmodes.map((x) => x.p || 0));

@@ -341,6 +341,7 @@ class Basic {
 //                   printer is always ready, so this changes nothing (before, the Dragon 64 read that line as the
 //                   ACIA's idle receive data, busy); bb11 stmt-printer2, recorded before 0.4.1, uses it.
 //   #nowait         the next line is not waited for with OK, only until the screen settles
+//   #graphics-page NAME  record the 6,144 bytes of the four cold-start graphics pages, independent of the display
 //   #screenshot NAME  record the picture as it is now (for graphics: the result's shots, each with a PNG and the
 //                   SHA-256 of its pixels, which tools/basic-bb/compare.js compares)
 //   #wav NAME       start recording the sound: DAC writes and whether the DAC is heard, with their cycles
@@ -375,7 +376,7 @@ const isPrinterStrobe = (prev, v) => (v & 0x02) !== 0 && (prev & 0x02) === 0 && 
 function runCase(rom, text, { machine = 'dragon64', guard = true, tapes: tapeDir } = {}) {
   const b = new Basic(rom, { machine });
   let refused = null;
-  const shots = [], sounds = [], typistNotes = [], tapes = [];
+  const shots = [], graphicsPages = [], sounds = [], typistNotes = [], tapes = [];
   const deck = tapeDeck(b);
   let wavName = null, at = 'start';
   const wavStop = () => { sounds.push({ name: wavName, ...b.wavStop() }); wavName = null; };
@@ -405,7 +406,7 @@ function runCase(rom, text, { machine = 'dragon64', guard = true, tapes: tapeDir
     if (!clean) return { status, transcript: [], flags: [], frames: b.frames, ...extra };
     return refused
       ? { status: 'refused', why: refused, transcript: [], flags: [], frames: b.frames }
-      : { status, start, transcript: b.lines ? b.transcript() : b.screen(), flags: b.flags || [], frames: b.frames, ...(shots.length ? { shots } : {}), ...(sounds.length ? { sounds } : {}), ...(tapes.length ? { tapes } : {}), ...(b.clears ? { clears: b.clears } : {}), ...printer(), ...(typistNotes.length ? { typist: typistNotes } : {}), ...extra };
+      : { status, start, transcript: b.lines ? b.transcript() : b.screen(), flags: b.flags || [], frames: b.frames, ...(shots.length ? { shots } : {}), ...(graphicsPages.length ? { graphicsPages } : {}), ...(sounds.length ? { sounds } : {}), ...(tapes.length ? { tapes } : {}), ...(b.clears ? { clears: b.clears } : {}), ...printer(), ...(typistNotes.length ? { typist: typistNotes } : {}), ...extra };
   };
   if (!b.waitOk({ limit: 600, stable: 3 })) return out('no-boot');
   let limit = 30 * 50, nowait = false, start;
@@ -461,6 +462,10 @@ function runCase(rom, text, { machine = 'dragon64', guard = true, tapes: tapeDir
         pb.input = () => was() & 0xFE;
       }
       else if (cmd === 'nowait') nowait = true;
+      else if (cmd === 'graphics-page') {
+        const bytes = Buffer.from(b.m.ram.subarray(0x0600, 0x1E00));
+        graphicsPages.push({ name: arg.trim(), base64: bytes.toString('base64') });
+      }
       else if (cmd === 'screenshot') { b.frame(); shots.push(b.shot(arg || `shot${shots.length + 1}`)); }
       else if (cmd === 'wav') { if (wavName != null) return out('bad-directive', { at: where }); wavName = arg || `sound${sounds.length + 1}`; b.wavStart(); }
       else if (cmd === 'wav-stop') { if (wavName == null) return out('bad-directive', { at: where }); wavStop(); }

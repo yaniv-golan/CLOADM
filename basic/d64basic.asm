@@ -376,31 +376,8 @@ LOGADD  JSR     <ZFPRUN
         INCLUDE "line.inc"
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
-* These two formatter helpers occupy the space released by the paint scan.
-* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
-E10INC  LDB     #1
-        FCB     $8C             ; (CMPX #: skips the LDB)
-E10DEC  LDB     #-1
-E10ADJ  SEX
-        ADDD    <FPE10
-        STD     <FPE10
-        RTS
-
-FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of the sum fit in the guard byte
-        DEC     <ARGEXP
-        DEC     <ARGEXP
-        JSR     FADD
-        DEC     <FPE10+1        ; here FPE10 runs from -9 to at worst -47
-        LDA     <FACEXP
-        ADDA    #3
-        STA     <FACEXP
-        CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
-        BLO     FORDEC
-        JMP     FO3
-
-* Space remaining after the packed-byte fill and the DRAW reduction. A routine can
-* replace this reservation without moving the published cassette jump operands.
-GFXROOM RMB     15
+* A routine can use this space without moving the published cassette jump operands.
+GFXROOM RMB     8
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"
@@ -447,6 +424,38 @@ CLRT1   CLR     ,X+
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
         INCLUDE "tokens.inc"
+* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
+E10INC  LDB     #1
+        FCB     $8C             ; (CMPX #: skips the LDB)
+E10DEC  LDB     #-1
+E10ADJ  SEX
+        ADDD    <FPE10
+        STD     <FPE10
+        RTS
+
+FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of the sum fit in the guard byte
+        DEC     <ARGEXP
+        DEC     <ARGEXP
+        JSR     FADD
+        DEC     <FPE10+1        ; here FPE10 runs from -9 to at worst -47
+        LDA     <FACEXP
+        ADDA    #3
+        STA     <FACEXP
+        CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
+        BLO     FORDEC
+        JMP     FO3
+
+* Z marks an edge on return. Only crossing a byte needs an address check.
+PNMONO  BRA     PNR1
+PRIGHT  LSRA
+PNR1    LSRA
+        BNE     PNRET
+        LEAX    1,X
+        TFR     X,D
+        LDA     <PFIRST
+        BITB    <PWIDE
+PNRET   RTS
+
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]

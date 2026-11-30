@@ -31,10 +31,12 @@
 RUN
 #wait-text Q1$|ERROR
 #screenshot paint-time-lowstack-4
+#graphics-page paint-time-lowstack-4
 #break
 #nowait
 RUN 200
 #wait-text S1$|ERROR IN 2\d\d
 #screenshot paint-time-lowstack-3
+#graphics-page paint-time-lowstack-3
 #break
 SCREEN 0,0
