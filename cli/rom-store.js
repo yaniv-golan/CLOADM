@@ -25,6 +25,20 @@ const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0
 
 // dir: the store's folder (made on the first add); warn(text): a problem reading it back (never the bytes)
 // lockStaleMs, lockWaitMs: how old a lock must be to be broken, and how long a change waits for one (tests shorten them)
+// a file written whole or not at all: a new temporary file beside it (O_EXCL: never through a link or over a file
+// already there), then renamed over the name, which replaces a link rather than following it. A failed write leaves
+// the file as it was (the ROM store's index and images; the MCP server's media writes, cli/mcp.js). mode: the
+// permission bits the new file gets (the old file's, to keep them), else the default. The name is given a new file, so
+// another hard link to the old one keeps the old contents. Throws the fs error.
+function writeFileAtomic(file, data, { mode = null } = {}) {
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, data, { flag: 'wx' });
+    if (mode !== null) fs.chmodSync(tmp, mode);
+    fs.renameSync(tmp, file);
+  } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* not made */ } throw e; }
+}
+
 function romStore(dir, { warn = () => {}, now = () => Date.now(), lockStaleMs = 10000, lockWaitMs = 30000 } = {}) {
   const LOCK_STALE_MS = lockStaleMs, LOCK_WAIT_MS = lockWaitMs;
   const indexFile = path.join(dir, INDEX);
@@ -53,12 +67,9 @@ function romStore(dir, { warn = () => {}, now = () => Date.now(), lockStaleMs = 
       return [];
     }
   }
-  // a file written whole or not at all: a new temporary file (O_EXCL: never through a link or over a file already
-  // there), then renamed over the name, which replaces a link rather than following it
   function writeAtomic(file, data) {
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    try { fs.writeFileSync(tmp, data, { flag: 'wx' }); fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) { /* not made */ } throw e; }
+    writeFileAtomic(file, data);
   }
   // Two server processes may share the store. Every change reads the index again and writes it back while holding
   // index.lock, a file made with O_EXCL; the index itself is replaced by a rename, so a reader never sees half of it.
@@ -139,4 +150,4 @@ function romStore(dir, { warn = () => {}, now = () => Date.now(), lockStaleMs = 
   };
 }
 
-module.exports = { romStore };
+module.exports = { romStore, writeFileAtomic };

@@ -20,6 +20,7 @@ import { SamMachine } from './sam.js';
 import { MC6821 } from '../chips/mc6821.js';
 import { AY8910 } from '../chips/ay8910.js';
 import { AlphaFdc } from './fdc.js';
+import { state } from '../util.js';
 
 const AY_HZ = 1000000 / 8;       // the AY's stream: clock / 8
 // MAME's mix: each AY channel at 0.75; the 6-bit DAC (binary weighted, gain 2, range -1..1: code 63 swings
@@ -179,8 +180,10 @@ class AlphaMachine extends SamMachine {
     super.loadState(s);
     if (!s.alpha) throw new Error('snapshot: missing "alpha"');
     const a = s.alpha;
-    this.romBank = a.romBank; this.pia2.loadState(a.pia2); this.pia2Ca2 = a.pia2Ca2; this.pia2InB = a.pia2InB;
-    this.ay.loadState(a.ay); this.aySamples = a.aySamples; this.ayLevel = a.ayLevel; this.dacLevel = a.dacLevel;
+    state.load(this, a, ['romBank', 'pia2Ca2', 'pia2InB', 'aySamples', 'ayLevel', 'dacLevel']);
+    state.int(this.romBank, 'alpha.romBank', 0, 1);
+    this.pia2.loadState(a.pia2);
+    this.ay.loadState(a.ay);
     this.fdc.loadState(a.fdc);
   }
 }

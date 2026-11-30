@@ -1,6 +1,7 @@
 /* What the page's panels share: the session, feedback (js/ui/feedback.js: toasts and attention), focus and file
  * helpers. */
 import { SessionError, tapeFileKind } from '../session.js';
+import { responseBytes } from '../config.js';
 import { createFeedback, currentView } from './feedback.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -161,11 +162,12 @@ export function createPage(session, audio) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
-    // opts: fetch options (the ROM URLs pass { redirect: 'error' })
+    // opts: fetch options (the ROM URLs pass { redirect: 'error' }). At most LINK_FILE_MAX bytes (js/config.js
+    // responseBytes): a link's URL is untrusted, and a server that sends more is refused with a message.
     async fetchBytes(url, opts = {}) {
       const res = await fetch(url, opts);
       if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
+      return responseBytes(res);
     },
     // Per-frame work for the UI, run from the existing frame loop (js/ui/screen.js) instead of each panel
     // keeping its own setInterval. A panel that needs to follow something that changes over time (the tape

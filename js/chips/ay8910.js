@@ -229,6 +229,9 @@ export class AY8910 {
   loadState(s) {
     if ((s.type ?? 'ay') !== this.type) throw new Error('PSG snapshot type mismatch');
     if (this.type === 'ym2149' && s.clockDivider !== this.clockDivider) throw new Error('YM2149 clock pin mismatch');
+    for (const k of ['tones', 'envs', 'volEnabled', 'regs']) state.int(s[k]?.length, k, this[k].length, this[k].length);
     state.load(this, s, STATE);
+    // (step's loop runs count / period times)
+    for (const t of this.tones) { state.int(t.period, 'tones.period', 0, 0xFFF); state.num(t.count, 'tones.count', 0, 0x1000); }
   }
 }
