@@ -48,8 +48,8 @@ const lines = text.split('\n').length;
 check('SKILL.md stays short enough to load whole (under 500 lines)', lines < 500, String(lines));
 
 // ---------------- it stops without the tools ----------------
-check('SKILL.md says to run one frame after the first insert_disk before starting a program (the disk controller restarts the machine)',
-  /After the first `insert_disk`, run one frame \(`run_frames`\) before you start a program/.test(text));
+// (a program started straight after insert_disk runs: boot has run the firmware's start, tests/disks-cli-mcp.test.js)
+check('SKILL.md asks for no frame between insert_disk and starting a program', !/insert_disk`?, run one frame/.test(text) && !/restarts the machine on the next frame/.test(text));
 check('SKILL.md tells the agent to stop when the cloadm tools are absent', /If there is none, \*\*stop\*\*/.test(text) && /docs\/mcp\.md/.test(text));
 
 // ---------------- every file it points at exists ----------------
@@ -59,8 +59,8 @@ check('every references/... file named exists', refs.length >= 3 && refs.every((
 check('every reference file is named from SKILL.md', [...a.keys()].filter((k) => k.startsWith('references/')).every((k) => text.includes(`\`${k}\``)));
 
 // ---------------- the tools it names are the server's ----------------
-const M = require('../cli/mcp.js'), T = require('../js/mcp/tools.js'), { framePng } = require('../cli/cloadm.js');
-const serverTools = T.createToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: framePng }), {}).tools().map((t) => t.name);
+const M = require('../cli/mcp.js'), LT = require('../js/mcp/local-tools.js'), { framePng } = require('../cli/cloadm.js');
+const serverTools = LT.createLocalToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: framePng }), {}).tools().map((t) => t.name);
 // the last cell of each table row holds the tool names: the shared table, and the local server's own under "On this computer"
 const tableNames = (t) => t.split('\n').filter((l) => /^\| /.test(l) && !/^\| To\.\.\./.test(l)).flatMap((l) => [...l.slice(l.lastIndexOf('|', l.length - 2)).matchAll(/`([a-z_]+)`/g)].map((m) => m[1]));
 const sectionOf = (heading) => { const i = text.indexOf(`\n## ${heading}\n`); if (i < 0) return ''; const j = text.indexOf('\n## ', i + 1); return text.slice(i, j < 0 ? text.length : j); };
@@ -125,7 +125,7 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
 
 // ---------------- what it says about the server is so, and its recipe works ----------------
 (async () => {
-  const tb = T.createToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: framePng }), {});
+  const tb = LT.createLocalToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: framePng }), {});
   const call = async (name, args) => { const r = await tb.call(name, args); if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error || r)}`); return r.image ? Object.assign({ png: r.image }, r.data) : r.data; };
   try {
     for (const model of ['dragon64', 'coco', 'coco3', 'mc10']) {
@@ -141,10 +141,10 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
       await call('load', { machine_id: id, program: 'liza' });
       const p = await call('run_frames', { machine_id: id, until: { text: '>' } });
       check('LIZA: the skill\'s prompt wait (until text ">") is met, at the prompt', p.status === 'met' && p.machine_output.screen.lines[p.machine_output.screen.lines.length - 1] === '>');
-      await call('press_keys', { machine_id: id, keys: ['H'], frames: 5 });
+      await call('hold', { machine_id: id, keys: ['H'], frames: 5 });
       await call('run_frames', { machine_id: id, frames: 10 });
       const s1 = (await call('screen_text', { machine_id: id })).machine_output.lines;
-      check('on the built-in firmware POLCAT does not see press_keys (as the skill says)', s1[s1.length - 1] === '>', s1[s1.length - 1]);
+      check('on the built-in firmware POLCAT does not see hold (as the skill says)', s1[s1.length - 1] === '>', s1[s1.length - 1]);
       await call('type_text', { machine_id: id, text: 'I FEEL SAD\n' });
       const s2 = (await call('screen_text', { machine_id: id })).machine_output.lines;
       check('LIZA has answered by the time type_text returns (the skill: read before waiting)', s2.includes('> I FEEL SAD') && s2.length > s1.length + 1, s2.join('|'));
@@ -159,7 +159,7 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
       const bin = Emu.toBinary(Emu.assemble(['        ORG $3000', 'START   LDX #MSG', '        LDY #$04E6', 'PR      LDA ,X+', '        BEQ SPIN',
         '        STA ,Y+', '        BRA PR', 'SPIN    INC $3100', '        BRA SPIN', 'MSG     FCC /STUCK/', '        FCB 0', '        END START'].join('\n'), '6809'), { format: 'dragondos' });
       fsP.writeFileSync(path.join(dir, 'stuck.bin'), bin);
-      const tb2 = T.createToolbox(M.nodeHost({ mediaRoot: dir, roms: [], png: framePng }), {});
+      const tb2 = LT.createLocalToolbox(M.nodeHost({ mediaRoot: dir, roms: [], png: framePng }), {});
       const c2 = async (name, args) => { const r = await tb2.call(name, args); if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`); return r.data; };
       await c2('boot', { model: 'dragon64' });
       await c2('run_frames', { machine_id: 'm1', until: { text: 'BUILT-IN STUB' } });

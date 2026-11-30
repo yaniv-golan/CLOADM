@@ -38,11 +38,12 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-host-words-'));
     try { await s.drives.importImage('idam.dmk', new Uint8Array(bad), 0); } catch (e) { msg = e.message; }
     check('a Session with no Library (library: null): "was not put in drive 0", no Library named', /^idam\.dmk was not put in drive 0: /.test(msg) && !/Library/.test(msg), msg);
   }
-  // the MCP tools' Session has no Library either (js/mcp/tools.js passes library: null): insert_disk says the same
+  // the MCP tools' Session has no Library either (js/mcp/tools.js passes library: null): insert_disk (the local
+  // server's, js/mcp/local-tools.js) says the same
   {
-    const { createToolbox } = await import('../js/mcp/tools.js');
+    const { createLocalToolbox } = await import('../js/mcp/local-tools.js');
     const host = { roms: () => [], readMedia: (p) => ({ name: p, bytes: new Uint8Array(bad) }) };
-    const box = createToolbox(host);
+    const box = createLocalToolbox(host);
     const booted = await box.call('boot', { model: 'dragon64' });
     const id = booted.ok && booted.data.machine.machine_id;
     const r2 = await box.call('insert_disk', { machine_id: id, path: 'idam.dmk' });

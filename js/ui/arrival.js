@@ -2,9 +2,11 @@
  * The arrival card: someone opened a shared moment (a long link, #z=, or a short link, #l=; js/ui/snapshot-panel.js
  * opens it with its `link`). While the Session says the person has just arrived (Session.arrivedFromLink), a card
  * docked at the foot of the screen says, in these exact words:
- *   "Someone sent you this <machine>, exactly as they left it. It's running now. It's your copy: nothing you do
- *    changes theirs."
- * with [Start from the beginning] (startOver: the bundled program the moment is of, from its beginning; else a power
+ *   "Someone sent you this <machine>, exactly as they left it. Run resumes it. It's your copy: nothing you do
+ *    changes theirs." [Run]
+ * The moment opened paused on its last frame (the consent rule: nothing a link holds runs, types or plays before Run;
+ * Session.linkHeld), and a key on the machine does not run it. After Run it says "It's running now." in place of
+ * "Run resumes it.", with [Start from the beginning] (startOver: the bundled program the moment is of, from its beginning; else a power
  * cycle into the same machine) and [Send it back] (the Share screen on the recipient's moment as it is now, exactly as
  * Share opens it: nothing is uploaded until they tap Copy). A short link's card ends with a small "Report this link"
  * (reportUrl: the short-link Worker's report page, GET /api/report/<id>, in a new tab; no key in it). The card never takes the focus: the machine keeps running and the first key goes to it, which ends the
@@ -36,10 +38,13 @@
  * Replay types the lines at about 25 characters a second, each once LIZA asks for it; a key on the machine (or Skip
  * to the end) types the rest at once. Then the card says "Your turn: type to LIZA." and goes at their first key.
  *
- * A program file (js/file-share.js: a #z= whose payload is the program file link, byte 0 = 5; never a short link) opens
- * a fresh machine of the sender's model on the sender's BASIC and loads the file from the link's bytes:
- *   "Someone sent you <NAME> (a tape). It's running." (or, not started: "It's in the deck: type CLOADM.", "It's in
- *    drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC.")
+ * A program file (js/file-share.js: a #z= link labelled program files; the page makes no short one) opens
+ * a fresh machine of the sender's model on the sender's BASIC and places the file from the link's bytes, starting
+ * nothing:
+ *   "Someone sent you <NAME> (a tape). It's in the deck. Run starts it." [Run]  (the built-in firmware)
+ *   "Someone sent you <NAME> (a tape). It's in the deck. Run will type: CLOADM, then EXEC." [Run] [Skip]  (the ROMs)
+ * then, after Run, "Someone sent you <NAME> (a tape). It's running." (after Skip, or with no steps: "It's in the deck:
+ * type CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC."),
  * with [Start from the beginning] (the file opened again from the link's bytes on a fresh machine) and "Got a real
  * Dragon?" (CoCo) with the files for a real machine, made here: .CAS .WAV for a tape, .VDK .DSK for a disk, .CAS .WAV
  * and .VDK (Dragon) or .DSK (CoCo) for a binary, .ROM for a cartridge. One that runs on Microsoft BASIC without the
@@ -62,11 +67,12 @@ import { TYPEIN_TEXT, programArrivalText } from '../typein-share.js';
 import { SOURCE_TEXT } from '../source-share.js';
 import { FILE_TEXT, fileArrivalText } from '../file-share.js';
 
-export const arrivalText = (machine) => `Someone sent you this ${machine}, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.`;
+// (waiting: it opened paused on its last frame, and Run resumes it: the consent rule, Session.linkHeld)
+export const arrivalText = (machine, waiting = false) => `Someone sent you this ${machine}, exactly as they left it. ${waiting ? 'Run resumes it.' : "It's running now."} It's your copy: nothing you do changes theirs.`;
 
 // openShare: the Share screen's open (js/ui/share.js); startOver(program): as the snapshot toast's Start over;
 // reportUrl(id): the address "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
-export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, confirmSwitch }) {
+export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, confirmSwitch, openMoment }) {
   const { session } = page;
   const card = $('arrival'), report = $('arrivalReport');
   function show() {
@@ -82,13 +88,17 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     $('arrivalText').textContent = fl ? fileArrivalText(fl) : src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
       : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines))
       : ti ? (ti.state === 'done' ? TYPEIN_TEXT.done(ti.lines) : ti.state === 'typing' ? TYPEIN_TEXT.typing(ti.line, ti.lines) : TYPEIN_TEXT.arrival(ti.source, ti.lines))
-      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine);
-    $('arrivalMoment').hidden = !!b || !!pc || !!src || !!fl || !!ti;
+      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine, a.run === 'waiting');
+    // waiting for Run (a moment, or a program file Run starts or types for): Run, and Skip where Run would type steps
+    const waiting = a.run === 'waiting';
+    $('arrivalRun').hidden = !waiting;
+    $('btnArrivalSkip').hidden = !waiting || !fl || !fl.steps || !fl.steps.length;
+    $('arrivalMoment').hidden = waiting || !!b || !!pc || !!src || !!fl || !!ti;
     $('arrivalTypeIn').hidden = !ti || ti.state === 'done';
     $('btnTypeInPlay').hidden = !ti || ti.state !== 'ready';
     // a program file: Add ROMs… while it waits for them; else Start from the beginning and the files for a real machine
     $('arrivalFileRoms').hidden = !flRoms;
-    $('arrivalFile').hidden = !fl || flRoms;
+    $('arrivalFile').hidden = !fl || flRoms || waiting;
     const exts = fl && !flRoms && fileCard ? session.fileShares.downloads(fileCard) : [];
     const real = $('arrivalFileReal');
     real.hidden = !exts.length;
@@ -116,6 +126,9 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     report.hidden = !href;
     if (href) report.href = href; else report.removeAttribute('href');
   }
+  // Run: the arrival goes on (a moment resumes, a program file starts or its steps are typed); Skip: placed, nothing typed
+  $('btnArrivalRun').onclick = () => { try { session.runLink(); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } };
+  $('btnArrivalSkip').onclick = () => session.skipLink();
   $('btnArrivalStart').onclick = () => { const a = session.arrivedFromLink; startOver(a ? a.program : null); };
   $('btnArrivalBack').onclick = () => openShare();
 
@@ -191,17 +204,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     finally { opening = false; }
     waiting = r.state === 'needs-roms' ? { prog, link } : null;
   }
-  // a #z= fragment that holds a program: opened, the fragment removed -> true; false when it holds none (a moment's)
-  async function takeProgramLink(hash) {
-    let prog;
-    try { prog = await session.readProgramLink(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!prog) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    openProgram(prog, { kind: 'long' });
-    return true;
-  }
   // ---------------- a LIZA postcard ----------------
   // the postcard, opened: LIZA (this model's build, fetched as the welcome menu fetches it) started afresh, waiting for
   // Replay or Skip. link: { kind: 'long' | 'short', id }
@@ -212,17 +214,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     // (the question is asked after the fetch, as a moment's is after its payload arrives: nothing may switch while
     // the person is answering, and a key typed during that fetch is seen - the case the brief names)
     openOrAsk(postcardSwitch(pc), thenOpen(() => { heldHash = null; session.postcards.open(pc, link, bytes); }), relink);
-  }
-  // a #z= fragment that holds a postcard: opened, the fragment removed -> true; false when it holds none
-  async function takePostcardLink(hash) {
-    let pc;
-    try { pc = await session.postcards.read(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!pc) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    await openPostcard(pc, { kind: 'long' });
-    return true;
   }
   $('btnPostcardReplay').onclick = () => { session.postcards.play(); page.focus(); };
   $('btnPostcardSkip').onclick = () => { session.postcards.skip(); page.focus(); };
@@ -253,16 +244,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
       sourceCard = card;
     }), relink);
   }
-  async function takeSourceLink(hash) {
-    let card;
-    try { card = await session.sources.read(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!card) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    await openSource(card, { kind: 'long' });
-    return true;
-  }
   $('btnSourceRun').onclick = async () => {
     if (!sourceCard) return;
     const card = sourceCard;
@@ -290,14 +271,17 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     return fileWaiting.state === 'needs-dos' ? dosReady() : fileWaiting.state === 'needs-both' ? dosReady() || basicReady() : basicReady();
   }
   // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
-  async function doFile(card, link) {
+  // (again: the reopens one open has led to, at most one, so a decision that keeps disagreeing with fileReady can't loop)
+  async function doFile(card, link, again = 0) {
     const gen = ++fileGen;
     fileCard = card; fileOpening = true; fileWaiting = null;
     let info;
     try {
-      const opening = session.fileShares.open(card, link);
-      fileRomsMeanwhile = false;   // (from here: the open's own switch, before its first await, emits 'roms' too)
-      info = await opening;
+      // (cleared before the open, which may run to its end before it returns: a ROM added inside it -- at the disk's
+      // mount, in a 'disks' listener -- counts. The open's own switch emits 'roms' too: that costs at most a reopen
+      // whose result was stale anyway)
+      fileRomsMeanwhile = false;
+      info = await session.fileShares.open(card, link);
     }
     catch (e) { if (gen === fileGen) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } return; }
     finally { if (gen === fileGen) fileOpening = false; }
@@ -307,22 +291,15 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     // ROMs added while it was opening (a disk's import into the library takes seconds): the open may have decided what
     // is missing before they came - a disk ROM added after the mount put the bare controller in - and the listener
     // below let them pass while it ran. If they are what it waits for, it opens again now, with them.
-    if (fileWaiting && fileRomsMeanwhile && fileReady()) { doFile(card, link); return; }
+    // (only while this arrival still stands on its machine: a person who left it, or another link over it, is not
+    // pulled back)
+    const stands = session.arrivedFromLink && session.arrivedFromLink.file === info && session.personMachine.id === card.machine;
+    if (fileWaiting && fileRomsMeanwhile && fileReady() && stands && again < 1) { doFile(card, link, again + 1); return; }
     show();
     page.focus();
   }
   function openFile(card, link = { kind: 'long' }) {
     openOrAsk(programSwitch(card), () => { heldHash = null; doFile(card, link); }, relink);
-  }
-  async function takeFileLink(hash) {
-    let card;
-    try { card = await session.fileShares.read(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!card) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    openFile(card, { kind: 'long' });
-    return true;
   }
   // Start from the beginning: a fresh machine again, and the file loaded again from the link's bytes, started as the
   // link did (never a power cycle of the machine as it is)
@@ -359,5 +336,27 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     else if (ev === 'machine' && session.shownMachine.id !== waiting.prog.machine) waiting = null;
   });
   show();
-  return { show, openProgram, takeProgramLink, openPostcard, takePostcardLink, openSource, takeSourceLink, openFile, takeFileLink };
+  // ---------------- every link ----------------
+  // A URL's fragment that is a share link (#z=, or #l=<id>.<key> fetched from `store`): read (Session.readLink: one
+  // format for all of them), the fragment removed, and what it holds opened by its own opener -> true; false when the
+  // fragment is not a link. A link that can't be opened (cut short, damaged, from before 0.4.3, from a newer CLOADM,
+  // removed) is said as a status. A long link is held while a switch question waits, and put back if it is declined
+  // (relink); a short link's id goes with its arrival (Report this link).
+  async function takeLink(hash, store) {
+    let got;
+    try { got = await session.readLink(hash, store); }
+    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
+    if (!got) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    const link = got.link.kind === 'short' ? { kind: 'short', id: got.link.id } : { kind: 'long' };
+    if (link.kind === 'long' && got.what !== 'moment') heldHash = hash;
+    if (got.what === 'program') openProgram(got.value, link);
+    else if (got.what === 'postcard') await openPostcard(got.value, link);
+    else if (got.what === 'source') await openSource(got.value, link);
+    else if (got.what === 'file') openFile(got.value, link);
+    else openMoment(got.value, { shared: true, link });
+    return true;
+  }
+
+  return { show, openProgram, openPostcard, openSource, openFile, takeLink };
 }

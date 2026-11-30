@@ -61,7 +61,7 @@ const AREAS = [
   { row: 'The Claude chat and Ask Claude',
     paths: ['js/claude/', 'js/host/claude-brief.md', 'js/host/key-store.js', 'js/ui/claude.js', 'js/ui/claude-lines.js', 'js/ui/ask.js', 'js/ui/markdown-view.js', 'js/ui/ask-popout.js', 'js/ui/command-box.js'],
     suites: ['claude', 'chat-firmware'], groups: ['claude', 'ask', 'askDeclutter', 'commands', 'chatScreen'] },
-  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/', 'js/screen-pixels.js'], suites: ['cli', 'mcp', 'debug-tools', 'screen-pixels', 'cli-wait-budget', 'poke-word', 'hold-read', 'script-loads-nothing', 'profile-symbols-note', 'game-guide', 'starter-game'], groups: [] },
+  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/', 'js/screen-pixels.js', 'js/conditions.js', 'js/condition-text.js', 'js/address.js'], suites: ['cli', 'mcp', 'conditions', 'address', 'claude-act', 'cli-parity', 'mcp-parity', 'mcp-files', 'asm-start', 'assemble-and-run', 'one-impl', 'picture', 'mcp-state', 'disks-cli-mcp', 'hold-parity', 'recording-parity', 'loadfile-parity', 'snapshot-save', 'debug-tools', 'screen-pixels', 'cli-wait-budget', 'poke-word', 'hold-read', 'script-loads-nothing', 'profile-symbols-note', 'game-guide', 'starter-game'], groups: [] },
   { row: '`connector/` (the side-panel connector)', paths: ['connector/'], suites: ['connector', 'mcp', 'skill'], groups: ['connector'] },
   { row: '`examples/` (a program or game)', paths: ['examples/', 'tools/build-examples.js', 'tools/build-demo.js'],
     suites: ['pwa', 'starter-game', 'game-guide', 'welcome'], groups: ['pwa'] },
@@ -79,10 +79,10 @@ const AREAS = [
   // This tool's own rows, not in the table: the rest of js/ (so that every file maps somewhere) and the panels whose
   // groups are known.
   { paths: ['js/emu.js', 'js/util.js', 'js/errors.js', 'js/hooks.js', 'js/package.json'], suites: ['machine', 'session', 'regress'], groups: ['models'] },
-  { paths: ['js/config.js'], suites: ['config'], groups: ['url'] },
+  { paths: ['js/config.js'], suites: ['config', 'link-consent'], groups: ['url'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
-  { paths: ['js/media/snapshot.js'], suites: ['long-link', 'share-roms', 'basic-share', 'typein-share', 'link-freeze', 'liza-postcard', 'source-share', 'file-link'], groups: ['share', 'askPopout', 'basicShare', 'postcard', 'sourceShare', 'fileLink'] },
+  { paths: ['js/media/snapshot.js'], suites: ['snapshot', 'snapshot-freeze', 'long-link', 'share-roms', 'state'], groups: ['snapshot', 'share'] },
   // LIZA postcards: the chat heard, the replay, the recipient (the Share screen's postcard mode and the card: share.js, arrival.js)
   { paths: ['js/postcard.js', 'examples/liza.asm', 'examples/liza6803.asm'], suites: ['liza-postcard', 'link-freeze'], groups: ['postcard'] },
   // a program shared with its source: the link, the build check, the recipient (the Share screen's source mode, the card)
@@ -90,11 +90,13 @@ const AREAS = [
   // type-ins: a shared program typed into BASIC on arrival (the sender's field and switch: share.js; the card: arrival.js)
   { paths: ['js/typein-share.js'], suites: ['typein-share', 'basic-share', 'link-freeze'], groups: ['basicShare'] },
   // a program file shared as the file (a long link only), the disks its downloads make, the recipient's card
-  { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze'], groups: ['fileLink'] },
+  { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze', 'link-consent'], groups: ['fileLink'] },
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)
-  { paths: ['tests/fixtures/links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'short-link'], groups: [] },
-  // the one link format of 0.4.3 (being introduced: nothing on the page uses it yet), its fixtures and the Worker it uploads to
-  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'program-card', 'short-link', 'shortlink-worker'], groups: [] },
+  { paths: ['tests/fixtures/links/', 'tests/fixtures/old-links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'long-link', 'short-link'], groups: [] },
+  // the moments the retired link formats held, kept as snapshot files (snapshots stay frozen since 0.3.0)
+  { paths: ['tests/fixtures/snapshots/'], suites: ['snapshot-freeze'], groups: [] },
+  // the one link format (0.4.3): every Share link the page makes and reads, its fixtures and the Worker it uploads to
+  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'program-card', 'short-link', 'shortlink-worker', 'long-link', 'share-roms', 'basic-share', 'typein-share', 'liza-postcard', 'source-share', 'file-link', 'state'], groups: ['share', 'askPopout', 'basicShare', 'postcard', 'sourceShare', 'fileLink', 'switchLoses'] },
   { paths: ['tests/fixtures/cards/'], suites: ['link-freeze', 'program-card'], groups: [] },
   { paths: ['shortlink/'], suites: ['shortlink-worker'], groups: [] },
   // the share card: Save picture and a short link's preview picture (one renderer)
@@ -114,7 +116,7 @@ const AREAS = [
   { paths: ['js/ui/share.js', 'js/share-text.js'], suites: ['share-roms', 'share-card', 'basic-share', 'share-text', 'program-tape', 'source-share', 'file-link'], groups: ['share', 'basicShare', 'postcard', 'programTape', 'sourceShare', 'fileLink'] },
   // the arrival card: a shared moment's (the share group's arrival checks, and the visits a link starts and returns to)
   // and a shared BASIC program's (basicShare; the share screen's program mode is js/ui/share.js)
-  { paths: ['js/ui/arrival.js'], suites: ['shared-moment', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
+  { paths: ['js/ui/arrival.js'], suites: ['shared-moment', 'link-consent', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
   { paths: ['js/bugreport.js', 'js/ui/bug-report.js'], suites: ['bugreport'], groups: ['commands'] },
   { paths: ['js/media/gif.js', 'tools/capture-gif.js'], suites: ['gif', 'share-text'], groups: ['share'] },
   { paths: ['js/version.js', 'js/ui/version-stamp.js', 'tools/version.js'], suites: ['version'], groups: ['reading', 'settings'] },

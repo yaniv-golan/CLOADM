@@ -49,18 +49,18 @@
  * program mode: the heading "Share your program", the preview the first lines LIST shows in the machine's font
  * (js/chips/mc6847.js textScreenFrame), captioned "What they'll see first · LIST", and the switch "Share the whole moment
  * instead" back. The one link is the program's: the short link holds only the program's text, sealed
- * (Session.programShortLink), the long link carries it (Session.programLink; both are js/media/snapshot.js's program
- * link). "More ways to share" then offers "Copy as text" (the listing as plain text, a [code] block or a ``` block, then
+ * (Session.programShortLink), the long link carries it (Session.programLink; both are a link labelled a BASIC
+ * program, js/media/link.js). "More ways to share" then offers "Copy as text" (the listing as plain text, a [code] block or a ``` block, then
  * the link: js/share-text.js programText), "Download
  * .bas" and the long link. A program that can't be shared as text (over load_basic's limit, or bytes that don't type
  * back the same) says so in the card, with the switch back, and Copy stays dark.
  * In program mode, under Copy (as the moment's picture switch is), "Where it's from (optional)" (at most 80 characters, $20-$7E: "Use plain letters,
  * digits and punctuation." otherwise, and Copy stays dark) and "Open it as a type-in (typed in line by line)"
- * (js/typein-share.js): the program link carries them (its format version 2); with neither it stays version 1.
+ * (js/typein-share.js): the program link carries them (the source as its credit, a type-in as lines typed into BASIC).
  */
 import { profiles } from '../machines/profiles.js';
 import { buildUrl } from '../config.js';
-import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText } from '../share-text.js';
+import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText, longLinkRisk } from '../share-text.js';
 import { gifFromFrames } from '../media/gif.js';
 import { CanvasPresenter } from '../video/canvas.js';
 import { textScreenFrame } from '../chips/mc6847.js';
@@ -499,6 +499,11 @@ export function setupShare(page, { linkStore }) {
       : sourceMode ? (captured.source && captured.source.refusal) || fallbackWhy || (why === 'offline' ? OFFLINE_LONG : why || '')
       : programMode || postcardMode ? fallbackWhy || (why === 'offline' ? OFFLINE_LONG : '')
       : captured && captured.refusal ? captured.refusal : fallbackWhy || (nothingToCopy ? 'This moment can\'t be put in a link.' : why === 'offline' ? OFFLINE_LONG : why && why !== 'Not for this moment.' ? why : '');
+    // the long link given (the person's "Always use long links", or no short link to be had) over LINK_CUT_RISK
+    // characters: the note says some apps cut it, and, where a short link could be made, what avoids it (share-text.js
+    // longLinkRisk). The switch stays the person's: the page never changes it.
+    const risk = mode === 'long' && !mixed ? longLinkRisk(($('shareLink').value || '').length, alwaysLong() && !shortWhy()) : '';
+    if (risk) { const note = $('primaryNote').textContent; $('primaryNote').textContent = `${note ? `${note} ` : ''}${risk}`; }
     $('shortTerms').hidden = mode !== 'short' || !!fallbackWhy;
     $('previewSwitch').hidden = mode !== 'short' || !!fallbackWhy;
     syncMore();
@@ -925,7 +930,7 @@ export function setupShare(page, { linkStore }) {
 
   // ---------------- share your program file ----------------
   // The tape, disk, binary or cartridge image the person loaded, as the file itself in a long link (js/file-share.js):
-  // the rights line first (the cartridge variant for a cartridge), the file, "Start it when the link opens" (not for a
+  // the rights line first (the cartridge variant for a cartridge), the file, "Start it when they press Run" (not for a
   // cartridge: it always starts), and Copy program link, with the note that the link uploads nothing. A file whose link
   // would be over the cap gets no link: the orange line says so and Copy stays dark. Nothing here touches the network.
   const fileSheet = $('fileShare');

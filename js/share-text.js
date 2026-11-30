@@ -9,6 +9,7 @@
  *  - forumText: "Copy as text", the link with a one-line description as plain text (the link on its own line), BBCode
  *    and Markdown; programText, program mode's. Text only: no image tag, as nothing serves a picture for a link yet.
  */
+import { LINK_CUT_RISK } from './media/link.js';
 // machine: the name the Share screen shows ("Dragon 64"); needs: Session.shareFile's `needs` ([{ kind, label, ... }]: 'rom' and
 // 'dos' are ROMs, 'cartridge' the cartridge); cartridge: the cartridge's file or label name as the Library shows it, or
 // null when it is not known (never a checksum) -> { full, brief }, or null when the moment needs nothing; the brief form is
@@ -29,6 +30,14 @@ export const romLines = (machine, needs, cartridge = null) => {
 // the browser took out, never that nothing is left: the check finds only copies it can recognise (js/media/romrefs.js).
 // null when the moment needs nothing. mixed: the check found code it can't take out, so the tap gave the long link
 // (neutral, not a warning).
+// The Share screen's warning when what a tap gives is the long link and it is over LINK_CUT_RISK characters (some apps
+// cut a link that long on the way): '' at or under it. shortAvoids: the person's "Always use long links" is why it is
+// the long link, and a short link could be made -- the note then names the fix (the page never changes the switch).
+export function longLinkRisk(n, shortAvoids = false) {
+  if (!(n > LINK_CUT_RISK)) return '';
+  const fmt = (x) => x.toLocaleString('en-US');
+  return `It is ${fmt(n)} characters, and some apps cut links over ${fmt(LINK_CUT_RISK)}${shortAvoids ? ': the short link avoids that (switch off Always use long links).' : '.'}`;
+}
 export const SHORT_ROM_TEXT = Object.freeze({
   checking: 'Checking for ROM code…',
   mixed: 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.',

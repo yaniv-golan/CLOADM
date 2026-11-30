@@ -1571,6 +1571,29 @@ timer that is unref'd holds nothing open; Node 25.2.1 does not even list an unre
 branch; every caller awaits the race once). Both stay in the helper as defense-in-depth behind the observable
 property, and their mutants staying green is by design, not a hole.
 
+**Every group ends with nothing open.** After a group's cleanup has closed the contexts it left, the run asks Chromium
+itself what is still there (`Target.getBrowserContexts` and `Target.getTargets` over the browser's own CDP session,
+plus Playwright's `browser.contexts()`; `leftOpen()` in `tools/browser-check-lib.js`) and FAILs
+`"<group>: nothing it opened is still open after its cleanup"` with the list: a browser context, a page, a worker, a
+service worker. Whatever a group leaves runs on through every later group and into the final `browser.close()`, whose
+15 s bound (`"the browser closes at the end of the run"`) can only name the end of the run; this names the group. Only
+what the group opened counts: the same lists are read before the group runs, and an entry is matched by Chromium's
+own id (a context id, a targetId; `opened()`), so a leak FAILs once, in the group that made it, and each later group
+gets only a `note <group>: still open from before it ran (not its own)` line, not a second FAIL. A closed context's
+service worker is still listed for a moment, detached and with no context (measured: gone within 200 ms), so the check
+asks again for up to 2 s before it reports; the reads are bounded (10 s) like the closes. Planted leaks: a group that
+makes a browser context and a page over CDP, which Playwright does not know about and so never closes, FAILs by name
+(`browser context <id>, page about:blank`); the same leak planted in `design`, run as `--only design,focus`, FAILs
+`design` and leaves `focus` green with the note. With the 2 s wait removed, `pwa` FAILs on its own service worker, which
+shows the check sees service workers; that mutant depends on timing (the worker may already be gone at the first
+read), so it is red most of the time, not every time: 8 of 8 runs here, 5 of 6 in review. Why it was added: a whole run on the 0.4.3 release
+candidate once FAILed only the final close (still open after 15 s). Two whole runs in one process on the same stage
+afterwards, with every group's leftovers listed, did not reproduce it: 110 groups, 0 FAIL, the close settled in 45 ms
+and 43 ms, and after every group's cleanup there were 0 contexts, no target except a closing service worker (at most
+2, gone by the next group), 6 Chromium processes, 400-630 MB, and no Chromium process busy at the end. If it happens
+again, this check names the group that left something open; if no group did, the slow close is Chromium's own
+shutdown and not a leak.
+
 Still unbounded, honestly: a page wedged in **synchronous** JavaScript cannot be bounded from the host at all - a
 `Promise.race` bounds the wait, not the work - so that case still ends by the caller's timeout (the CI job's
 `timeout-minutes`, or whatever runs the check locally). The same is true of a hung close of the RUN's own browser
@@ -2431,17 +2454,16 @@ width with the picture centred.
 
 ## Long links (`#z=`) and the program pages
 
-No MAME oracle: a link is a container, not hardware. `tests/long-link.test.js` decodes a link built byte by byte
-here (a deflate stored block, RFC 1951 3.2.4, around a hand-written skeleton and arrays) and checks the encoder's
-unpacked container against bytes written out by hand; it opens a `#z=` link made on every model in a fresh Session and
-runs it on identically to the original (instructions, cycles, memory, frames after the first), and refuses damaged,
-cut, oversized and newer links with a message. A pre-launch `#s=` link (base64url of the `.cloadm` file) is no
-snapshot now: the page answers it with its "This share link couldn't be read." refusal, as it does any hash of that
-shape that no reader claims. `tests/state.test.js`
+No MAME oracle: a link is a container, not hardware. The format itself (js/media/link.js) is held by
+`tests/link-format.test.js` and `tests/link-grammar.test.js`. `tests/long-link.test.js` opens a moment's `#z=` link made
+on every model in a fresh Session and runs it on identically to the original (instructions, cycles, memory, frames
+after the first), and refuses damaged, cut and newer links with a message; a link from before 0.4.3 (byte 0 = 1 to 5)
+is refused as made by an older CLOADM, and a pre-launch `#s=` link is no link at all: the page answers it with its
+"This share link couldn't be read." refusal, as it does any hash of that shape that no reader claims. `tests/state.test.js`
 (section 4.5) takes the moment mid-frame on the Dragon 64, CoCo 3 and MC-10: from the link the machine runs on with the
 same trace, sound and frames, and its first frame is the file's picture except the rows the beam had already drawn,
-still cleared. `tests/share-roms.test.js` decodes the link itself with Node's zlib and finds no 16-byte window of any
-ROM stand-in in it. The browser check (`share`) opens a `#z=` link in another profile, and its deep-link cases put
+still cleared. `tests/share-roms.test.js` inflates the link's container itself with Node's zlib (after its 9-byte head) and
+finds no 16-byte window of any ROM stand-in in it. The browser check (`share`) opens a `#z=` link in another profile, and its deep-link cases put
 `#s=junk` and `#share=junk` beside `#z=junk` (each answered with the refusal and cleared) and check that `#share`,
 `#library`, `#add-roms` and `#debugger` each still open their own view.
 
@@ -2457,19 +2479,19 @@ OK on the screen). `tests/basic-share.test.js` checks the card's condition (`Ses
 program, pointers that describe none), the LIST round trip on the Dragon 64, the CoCo, the CoCo 3 and the MC-10 against
 listings written by hand (the sender's bytes and the recipient's are the same, LIST is typed and RUN never is), the
 short link (no picture stored, the text never in the clear), the arrival without ROMs and after them, the limits (over
-65536 characters, a graphics byte in a string, lower case outside a string) and the link format (byte 0 = 2, a moment's
-reader refusing it, a newer program format, damaged ones). The preview's pixels are checked against the VDG's own glyphs
+65536 characters, a graphics byte in a string, lower case outside a string) and the link (js/media/link.js: the
+program as `PROGRAM.BAS` on the model's ROMs with `RUN` typed on Run; a newer link, damaged ones). The preview's pixels are checked against the VDG's own glyphs
 by hand. The browser check (`basicShare`) drives the card, program mode (the preview pixel for pixel), the short link
 through the Worker, the forum text and the `.bas` file, the refusal, the 653x280 layout, and both arrivals (no ROM, then
 the ROM dropped; a short link with the ROM stored). What real BASIC does with LIST and RUN after the load is load_basic's
 own behaviour (docs/claude.md).
 
-Type-ins (0.4.3, `js/typein-share.js`: the program link's format version 2, with `source` and `typeIn`). No MAME oracle: a
-link is a container and the typing is the page's (AGENTS.md 4.6). `tests/typein-share.test.js` checks the format (a plain
-program still version 1; version 2 round-trips through the long and the short link, the sealed object still version 1,
-kind 2; sources over 80 characters, with control characters, `$7F` or beyond `$7E`, a version 1 with either key and a
-version 2 with neither are damaged; version 3 is a newer CLOADM's), that the released 0.4.2 decoder (read from the
-`v0.4.2` tag) still opens a plain link and refuses a version 2 as made by a newer CLOADM, the sender's field
+Type-ins (0.4.3, `js/typein-share.js`: a program link whose lines are typed into BASIC, `type: { lines, into: 'basic' }`,
+where it is from its `about.credit`). No MAME oracle: a link is a container and the typing is the page's (AGENTS.md
+4.6). `tests/typein-share.test.js` checks the link (a plain program and a type-in each round-trip through the long and
+the short link, the sealed object version 2, label 2; a credit over 80 characters or with a character outside `$20`-`$7E`
+and a line that is not a numbered program line are damaged), that the released 0.4.2 decoders (read from the
+`v0.4.2` tag) refuse this version's long and short links as made by a newer CLOADM, the sender's field
 (`sourceFromField`) and the copy, and the arrival on the stand-in BASIC in its keyboard-reading form
 (`basic-standin.js` with `{ scan: true }`: its idle loop reads the PIA's rows, as BASIC at its prompt does): nothing
 loaded or typed until Type it in, every line typed with its Enter, every key a paced key (`Typist.typePaced`: held
@@ -2482,23 +2504,40 @@ load_basic not), the card's states in order, Skip, the wait for ROMs, a plain li
 source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
 built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
 own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`
-checks) drives the sender's field and switch (the error, the version 1 and 2 links, the short link through the Worker)
+checks) drives the sender's field and switch (the error, the links with and without them, the short link through the Worker)
 and the arrival: the card's words at each step, a pace never above 25 a second, a key typing the rest (and not itself),
 RUN ending the card, on a phone an on-screen key skipping to the end without being typed or ending the card, a source of markup shown as its characters with no element made and nothing run, no source, and a
 plain link with a source. Not verified automatically: that BASIC stores the typed lines and RUN runs them, which needs a
 ROM-free BASIC (CLOADM's clean-room BASIC, not yet in the tree); the stand-in stores nothing typed.
 
+## The consent rule (nothing before Run)
+
+No MAME oracle: when a link's contents may run is the page's rule, not hardware (AGENTS.md 4.6). `tests/link-consent.test.js`
+checks it on real Sessions with our own programs (no ROMs; BASIC is our stand-in): a moment from a link arrives waiting
+for Run and the page's clock (`Session.advance`) runs no frame of it, a key neither runs it nor ends the arrival, a
+load does, and Run resumes it; a moment from a file is not held; a program file on the built-in firmware is placed (the
+deck, memory, a drive, the cartridge port), nothing runs before Run, `builtinRunStart` names what is placed, and Run
+starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and Skip
+types nothing; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
+beside `#z=` and `#l=` are dropped and refused; and a share link's address carries none of the visit's query media.
+Each rule has a mutant that turns the suite red (the clock not held, a key ending the arrival, Run ignoring
+`builtinRunStart`'s answer, the disk imported into the Library, the file started on open, the query kept). The browser
+check's `share` group opens a moment's long and short link in Chromium: no frame runs for a second under the card, a key
+changes nothing, Run resumes it; the `fileLink` group opens a tape, a disk and a cartridge the same way, and checks that
+a link's disk asks the media store nothing.
+
 ## Share your program file (a program file link and its downloads)
 
-No MAME oracle for the link: it is a container (AGENTS.md 4.6), a long link only (byte 0 = 5), never sealed or
-uploaded. `tests/file-link.test.js` checks the format (a round trip per type, the container laid out by hand, the 64 KB
-cap, a newer version and the reserved `basic: 'cloadm'` refused as newer, an unknown header key ignored, damaged links
-in their exact words, the sealer refusing kind 5), that the 0.4.2 release (its own `js/`, from its git tag) refuses a
-kind-5 link as made by a newer CLOADM, the sender's rules and the recipient's states with the card's exact words, and
-the downloads. The browser check (`fileLink`) drives the sheet (the rights line first, no network request at all), the
-arrival, Start from the beginning, each download loaded again in a fresh context, CLOADM and EXEC on our stand-in BASIC,
-the ROM cases and the cap. No ROM is involved: the programs are our own bytes, BASIC is our stand-in and a disk ROM is
-synthetic bytes.
+No MAME oracle for the link: it is a container (AGENTS.md 4.6), labelled program files, and a long link only (the
+page makes no short one). The recipient's side follows the consent rule above. `tests/file-link.test.js` checks the link (a round trip per type through `FileShares.linkOf`,
+`encodeLink`, `decodeLink` and `FileShares.fromLink`, each file in its place; on the model's ROMs the DOS a disk runs on
+and the BASIC typed to start it, worked out by hand; the 64 KB cap; a link cut short, changed on the way or holding two
+files, and an option the model doesn't take, in their exact words), that the 0.4.2 release (its own `js/`, from its git
+tag) refuses such a link as made by a newer CLOADM through every reader its page tries, the sender's rules and the
+recipient's states with the card's exact words, and the downloads. The browser check (`fileLink`) drives the sheet (the
+rights line first, no network request at all), the arrival, Start from the beginning, each download loaded again in a
+fresh context, CLOADM and EXEC on our stand-in BASIC, the ROM cases and the cap. No ROM is involved: the programs are
+our own bytes, BASIC is our stand-in and a disk ROM is synthetic bytes.
 
 The downloads are format conversions, checked against the formats' own descriptions and back through our readers
 (`formats.identify`, `wavToCas`, `readDragonDos`, `readRsDos`, and `detectMedia`'s directory-track test):
@@ -2540,37 +2579,39 @@ inherited object keys (options, tools, resources), the stdio server after a fail
 
 ## The frozen link formats (golden links)
 
-No MAME oracle: a link is a container (AGENTS.md 4.6). Since 0.3.0 every link and sealed object ever written must keep
-opening (AGENTS.md rule 7). `tests/fixtures/links/` holds one golden link per format version, written once by
-`tools/gen-link-fixtures.js` and never regenerated: a long link holding a moment (`#z=`, byte 0 = 1), one holding a
-BASIC program (byte 0 = 2), one holding a LIZA postcard (byte 0 = 3) and one holding a program's source (byte 0 = 4),
-a program file (byte 0 = 5, 0.4.3: `FILL.CAS`, the fill below as a tape, for the built-in firmware, started when opened;
-a program file is never sealed, so it has no sealed fixture), and a short link's sealed object of each kind (version 1,
-kinds 1 to 4, each with its key), and (0.4.3) the BASIC program in the program format's version 2, with its source and
-as a type-in, as a long link and a sealed object: eleven files, `z1-moment`, `z2-program`, `z2-program-v2`,
-`z3-postcard`, `z4-source`, `z5-file` and `sealed1-moment`, `sealed1-program`, `sealed1-program-v2`,
-`sealed1-postcard`, `sealed1-source`.
-`tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each in a fresh Session
-and checks it against values worked out by hand from what made it: the moment is a Dragon 64 on the built-in firmware
-whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the program,
-opened on our stand-in BASIC, lists as written (and its version 2 opens there as a type-in of 3 lines with nothing
-loaded, its card naming the source); the postcard (a 0.4 kind) replays its three lines on a Dragon 64, each
-answered on screen; and the source (also 0.4) is `fill.asm`, 9 lines, which runs nothing when opened and, on Run, builds
-to its recorded CRC and fills the screen with `A`. Its check that the generator never overwrites runs the generator on a
-temporary copy of the fixtures (`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files
-whatever state that guard is in, and it checks the committed files are untouched as well. No ROM is involved.
+No MAME oracle: a link is a container (AGENTS.md 4.6). The link formats before 0.4.3 were retired before 0.4.3 was
+released; from 0.4.3 every link and sealed object written must keep opening (AGENTS.md rule 7). `tests/fixtures/links/`
+holds golden links in the 0.4.3 format, written once by `tools/gen-link-fixtures.js` and never regenerated: long links
+(`l6v1-*`: byte 0 = 6, header `v` 1) holding a moment, a BASIC program, a type-in, a LIZA postcard, a program's source,
+a tape, a disk and a cartridge, and sealed objects (`sealed2-*`: version 2) of a moment, a postcard and a tape, each with
+its key. `tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each through
+`Session.readLink` (long, and sealed through a store) and checks every header field against values written out in the
+test and each file against what it holds, worked out by hand (a tape's blocks, a disk's directory, a source's CRC),
+then runs it on a fresh machine without ROMs or on our stand-in BASIC: the moment is a Dragon 64 on the built-in
+firmware whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the
+program lists as written and the type-in waits with nothing loaded; the postcard replays its three lines, each answered
+on screen; the source builds to its recorded CRC and fills the screen on Run; the tape and the cartridge fill the
+screen. Its check that the generator never overwrites runs the generator on a temporary copy of the fixtures
+(`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files, and it checks the committed files are
+untouched as well. `tests/fixtures/old-links/` keeps one link of each retired number (byte 0 = 1 to 5, sealed version 1),
+which a page only recognises, to say the link was made by an older CLOADM. The moments those retired links held are kept
+as snapshot files in `tests/fixtures/snapshots/`, opened by `tests/snapshot-freeze.test.js` (snapshots stay frozen
+since 0.3.0), which also holds the snapshot config rule (`Session.checkedSnapshot`). Beside them are snapshots of
+versions 1, 2 and 3, each saved once by the released CLOADM that last wrote that version, with its own code (tags
+v0.1.1-pre, v0.1.6-pre and v0.1.7-pre): a Dragon 64, and a CoCo 3 with a gapped tape playing, so the converters for
+the CoCo 3's held instruction and the tape's layout run; and of 6 and 7. Version 5 was never written by a release, so
+it has none. Each must open in today's page to its machine, its version, the screen and the loop it was saved in, and
+the CoCo 3's tape at the byte of the image it was at (counted by hand for versions 1 and 2, and by v0.1.7-pre's own
+Tape for version 3). No ROM is involved.
 
 What holds the freeze is the committed SHA-256 of each fixture, and the decoded content (what a link opens to), never a
 byte-for-byte regeneration. Deflate output is not guaranteed stable across zlib or platform versions, and a sealed
-object carries a random IV, so fresh output differing from a fixture is no evidence of a broken format; and fresh
-output matching it proves nothing either (measured 2026-11-25: Node 22 regenerates the two long links byte-identically
-to the committed files, Node 25 regenerates neither of them, and both decode to the same snapshots). The generator is
-run only for its overwrite guard, and never to reproduce a fixture.
+object carries a random IV, so fresh output differing from a fixture is no evidence of a broken format, and fresh output
+matching it proves nothing either. The generator is run only for its overwrite guard, and never to reproduce a fixture.
 
-The sealed object's layout (version, kind, IV,
-ciphertext with the header as AES-GCM additional data) is checked byte by byte in `tests/short-link.test.js`, the
-Worker's reading of it (body version 2, the kind kept, the arrival page's wording per kind, refusals) in
-`tests/shortlink-worker.test.js`, and the snapshot config rule (`Session.checkedSnapshot`) in `tests/link-freeze.test.js`.
+The sealed object's layout (version, label, IV, ciphertext with bytes 0-1 as AES-GCM additional data) is checked byte by
+byte in `tests/short-link.test.js`, and the Worker's reading of it (upload body version 3, the label kept, the arrival
+page's wording per label, refusals of older bodies and sealed version 1) in `tests/shortlink-worker.test.js`.
 
 ## NitrOS-9 boot test
 

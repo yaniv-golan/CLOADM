@@ -7,7 +7,7 @@
 // machines, the ROM library, the store handle (session.media), the media library (session.library: the names being
 // made, the case rule, the Library operations a move waits for) and the events stay the Session's; this asks them.
 // Nothing here is saved in a snapshot or a settings export: a drive's link to the store is not part of a snapshot.
-import { SessionError } from './errors.js';
+import { FileLoadError, SessionError } from './errors.js';
 import { devices } from './machines/bus.js';
 import { MultiPak } from './machines/carts.js';
 import { DiskController, FDC_BOARDS } from './machines/fdc.js';
@@ -278,7 +278,7 @@ export class DiskDrives {
     this.session.library.checkNotMoving();
     const full = this.storeName(name), base = full.slice(DISK_PREFIX.length);
     const format = detectDiskFormat(bytes, base);
-    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    if (!format) throw new FileLoadError('bad-media', `${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
     const m = this.targetMachine;
     const msg = await this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt, onto)));
@@ -384,7 +384,7 @@ export class DiskDrives {
     if (again) throw new SessionError(`${base} is already in drive ${again.drive}${again.where}.`);
     if (!held) this.session.library.checkNotMoving();
     const format = detectDiskFormat(bytes, base);
-    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    if (!format) throw new FileLoadError('bad-media', `${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     fdc = this.controller;
     if (!fdc) {
       if (this.targetMachine.cartPort instanceof MultiPak) throw new SessionError(`${base}: the disk cartridge was taken out; mount it again.`);
@@ -406,6 +406,31 @@ export class DiskDrives {
     const wp = writeProtected ? ' (write-protected)' : '';
     if (fdc === this.bareController) return `${base} is in drive ${drive}${wp}, ${BARE_NOTE}`;
     return `${base} in drive ${drive}${wp}`;
+  }
+  // A disk from a share link, mounted from memory (the consent rule: a link's disk is never written to the Library):
+  // the controller plugged in as mount does it, the image put in the drive unlinked (stored: false, as a snapshot's
+  // disk is), so what the program writes changes only this copy; keepSnapshot is how the person keeps it. No wait: it
+  // is in the drive when this returns. -> message
+  mountTransient(drive, name, bytes) {
+    this.checkDrive(drive);
+    const base = String(name).split(/[\\/]/).pop();
+    const format = detectDiskFormat(bytes, base);
+    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
+    let fdc = this.controller;
+    if (!fdc && this.targetMachine.cartPort instanceof MultiPak) throw new SessionError('The Multi-Pak has no disk controller: put one in one of its slots first (Multi-Pak…).');
+    if (!fdc) {
+      const dos = this.preferredDos(), bare = dos ? null : this.bareChoice();
+      if (!dos && !bare) throw new SessionError(`The ${this.targetMachine.profile.name} has no disk drives in CLOADM. Disks go in on the Dragons and the CoCos.`);
+      if (dos) this.insertDos(dos.id); else this.plugBareController(bare);
+      fdc = this.controller;
+    }
+    if (fdc.drives[drive].loaded) fdc.eject(drive);
+    try { fdc.mount(drive, { bytes: bytes.slice(), format, name: DISK_PREFIX + base, writeProtected: false, onWrite: null }); }
+    catch (e) { throw new SessionError(`${base}: ${e.message}`); }
+    this.checkLater(fdc.drives[drive]);
+    this.session.emit('disks');
+    return `${base} in drive ${drive}`;
   }
   // A mounted drive works out whether a snapshot must carry its image as mounted (js/chips/floppy.js, get
   // mountBytes: a round trip through the disk format, about three times the cost of the mount) only when first
@@ -592,6 +617,13 @@ export class DiskDrives {
   // drives with a disk; stored: false for a disk that came with a snapshot (not linked to the store); unsaved:
   // why the store refused this image's last write (its changes are only in the drive until a write succeeds)
   // count: the drives there are (or will be once a cartridge goes in)
+  // whether the disk in a drive is write-protected, as the drive has it (status's listing): true or false, null for an
+  // empty drive. What the command line and the MCP server report after --disk FILE:wp, --write-protect, insert_disk
+  // and write_protect, rather than what they asked for.
+  isWriteProtected(drive) {
+    const d = this.status().drives.find((x) => x.drive === drive);
+    return d ? d.writeProtected : null;
+  }
   status() {
     const fdc = this.targetMachine && this.controller;
     if (!fdc) return { dos: null, count: 4, drives: [] };
@@ -692,4 +724,12 @@ export class DiskDrives {
     }
     return null;
   }
+}
+
+// the size of a new disk, as the command line's --new-disk and the MCP server's new_disk ask for one: the format, and
+// the tracks and sides given, else the first size the page offers for that format (Drives.blankChoices) -> { format,
+// tracks, heads } for Drives.newDisk (which checks them against the drive)
+export function newDiskSize(drives, format = null, tracks = null, heads = null) {
+  const offered = drives.blankChoices(), first = offered.find((c) => format == null || c.format === format) || offered[0];
+  return { format: format || (first ? first.format : 'vdk'), tracks: tracks != null ? tracks : first ? first.tracks : 40, heads: heads != null ? heads : first ? first.heads : 1 };
 }

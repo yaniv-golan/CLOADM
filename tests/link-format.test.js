@@ -74,6 +74,26 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
   const PROBES = { u16: Uint16Array.of(1, 0xFFFF, 0x1234), i32: Int32Array.of(-5, 7), f64: Float64Array.of(0.5, -2.25), f32: Float32Array.of(1.5) };
   const withProbes = () => { const l = SHAPES.moment(); l.open.moment.snapshot.state = Object.assign({}, l.open.moment.snapshot.state, { probes: PROBES }); return l; };
   LABELS.moment = 1;
+  // the moment's firmware is what its snapshot ran on: 'roms' exactly when every required BASIC socket names a ROM
+  {
+    const asRoms = Object.assign(SHAPES.moment(), { firmware: 'roms' });
+    const e1 = await rejects(L.encodeLink(asRoms));
+    check('a moment on the built-in firmware that says firmware \'roms\': no link is made', e1 instanceof L.LinkError && /firmware is roms/.test(e1.message), e1 && e1.message);
+    const onRoms = SHAPES.moment(), snap = onRoms.open.moment.snapshot;
+    snap.roms = Object.fromEntries(Emu.profiles.dragon64.roms.filter((r) => r.required).map((r) => [r.id, '12345678']));
+    const e2 = await rejects(L.encodeLink(onRoms));
+    check('a moment whose snapshot names the required ROMs but says firmware \'builtin\': no link is made', e2 instanceof L.LinkError && /firmware is builtin/.test(e2.message), e2 && e2.message);
+    onRoms.firmware = 'roms';
+    check('... and with firmware \'roms\' it is made', (await rejects(L.encodeLink(onRoms))) === null);
+    // an OPTIONAL socket filled (the Dragon 64's 64K-mode BASIC) and no required one: that is not the model's own BASIC
+    // running, so the firmware is 'builtin', and 'roms' is refused
+    const optional = SHAPES.moment(), osnap = optional.open.moment.snapshot;
+    const opt = Emu.profiles.dragon64.roms.filter((r) => !r.required);
+    osnap.roms = Object.fromEntries(opt.map((r) => [r.id, '12345678']));
+    check('a moment whose snapshot names only an optional ROM (no required one) is made with firmware \'builtin\'', opt.length > 0 && (await rejects(L.encodeLink(optional))) === null);
+    const e3 = await rejects(L.encodeLink(Object.assign({}, optional, { firmware: 'roms' })));
+    check('... and refused with firmware \'roms\' (it didn\'t run on the model\'s ROMs)', e3 instanceof L.LinkError && /firmware is roms/.test(e3.message), e3 && e3.message);
+  }
 
   // ---------------- every shape: bytes and back ----------------
   for (const [name, make] of Object.entries(SHAPES)) {
@@ -147,7 +167,7 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
   }
   // an old link's real bytes (the committed 0.4.2-era fixtures) say the same, and nothing of them is decoded
   for (const f of ['z1-moment.json', 'z2-program.json', 'z3-postcard.json', 'z4-source.json', 'z5-file.json']) {
-    const z = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/links', f), 'utf8')).z;
+    const z = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/old-links', f), 'utf8')).z;
     const e = await rejects(L.decodeLink(new Uint8Array(Buffer.from(z, 'base64url'))));
     check(`${f}: an old link is recognised as made before 0.4.3`, e && e.reason === 'old', e && e.message);
   }

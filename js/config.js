@@ -2,7 +2,7 @@
  * URL configuration: every setting a link can carry, read and checked here without a browser,
  * and written back the same way (share links, the embed snippet). Every link points at /play.
  *
- *   parseUrlConfig(search, fallbackMachine) -> { machine, config, display, media, autorun, roms, start, app, nitros9, embed,
+ *   parseUrlConfig(search, fallbackMachine, { hash }) -> { machine, config, display, media, autorun, roms, start, app, nitros9, embed,
  *                                                askClaude, sound, joy, fastTape, turbo, selftest, record, recordAspect, errors }
  *   buildUrl(base, cfg) -> the link for cfg (parseUrlConfig of it gives cfg back)
  *
@@ -73,7 +73,10 @@ const TOUCH_MODES = ['joystick', 'pad', 'keys'];
 const flag = (v) => (v === '' || v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : null);
 const isUrl = (v) => { try { return !!new URL(v, 'https://cloadm.dev/'); } catch (e) { return false; } };
 
-export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
+// The consent rule's part here: beside a share link's fragment (#z=, #l=) the query's media and ROMs never act (a link
+// opens only what it holds); they are dropped, and errors says so in these words.
+export const LINK_QUERY_REFUSAL = 'load=, tape=, disk=, cart= and rom= are not used beside a share link: it opens only what it holds';
+export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = '' } = {}) {
   const p = new URLSearchParams(search), errors = [];
   const cfg = { machine: null, config: {}, display: {}, media: [], autorun: false, roms: [], start: null, app: null, nitros9: null, joy: null, touch: null, storage: null, recordAspect: null, errors };
   for (const k of Object.values(FLAGS)) cfg[k] = null;
@@ -132,6 +135,11 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
   cfg.media.sort((a, b) => (b.kind === 'disk') - (a.kind === 'disk'));
   if (p.has('autorun')) { const f = flag(p.get('autorun')); if (f === null) errors.push(`autorun=${p.get('autorun')}: 1 or 0`); else cfg.autorun = f; }
   for (const url of p.getAll('rom')) { if (url && isUrl(url)) cfg.roms.push(url); else errors.push(`rom=${url}: not a link to a file`); }
+  if (/^#[zl]=/.test(hash || '') && (MEDIA.some((k) => p.has(k)) || p.has('rom'))) {
+    cfg.media = []; cfg.roms = [];
+    for (let i = errors.length - 1; i >= 0; i--) if (/^(load|tape|disk|cart|rom)=/.test(errors[i])) errors.splice(i, 1);
+    errors.push(LINK_QUERY_REFUSAL);
+  }
 
   // record=1's frame: 4:3, or 16:9 with the picture pillarboxed (aspect=16:9, which only record=1 takes)
   const recording = flag(p.get('record')) === true;
@@ -211,6 +219,31 @@ export function buildUrl(base, cfg) {
   if (cfg.storage) s.set('storage', cfg.storage);
   if (cfg.record === true && cfg.recordAspect === '16:9') s.set('aspect', '16:9');
   return u.toString();
+}
+
+// A link's address as an app may hand it over, put back as it was written -> { search, hash }, or null when it needs
+// nothing. Only changes that leave no doubt what the link was are undone, so the share link reaches its own reader
+// (which answers a damaged, cut short, older or newer link in its own words) rather than being read as a setting. A
+// share link's fragment is '#z=' (a long link) or '#l=' (a short link's, from its arrival page); nothing else is moved:
+//  * the fragment's '#' sent as %23 (the whole share link then sits in the query, inside the last setting's value):
+//    from the first %23 followed by z= or l= (either '=' sent as %3D too), the rest is the fragment again. A %23 in a
+//    setting's own value (a ROM's URL, ?rom=https://x.org/a%23s%3D1) is followed by neither and stays where it is;
+//  * a share-link fragment percent-encoded ('#z%3D...'): decoded. A share link's own characters (base64url, '.', '=')
+//    are never escaped, so a '%' in one is always the app's;
+//  * '&' written as the HTML entity '&amp;' between settings (a link copied out of a web page's source): '&' again,
+//    where a setting's name (a letter) follows it.
+// '&' sent as %26 is left alone: a setting's value (a ROM's URL) may hold a %26 of its own. The fragment is untouched
+// by that change, so its link still opens, and the page names the setting it could not use.
+export function repairLinkAddress(search, hash) {
+  let s = search || '', h = hash || '';
+  const shareLink = /^#[zl](?:=|%3[Dd])/;
+  if (h.length <= 1) {
+    const m = /%23([zl](?:=|%3[Dd]).*)$/.exec(s);
+    if (m) { s = s.slice(0, m.index); h = `#${m[1]}`; }
+  }
+  if (shareLink.test(h) && /%[0-9A-Fa-f]{2}/.test(h)) { try { h = decodeURIComponent(h); } catch (e) { /* not decodable: the reader refuses it */ } }
+  s = s.replace(/&amp;(?=[A-Za-z])/g, '&');
+  return s === (search || '') && h === (hash || '') ? null : { search: s, hash: h };
 }
 
 // Whether the in-page Claude chat may be offered. A page shown inside someone else's page is not the person's own visit:

@@ -588,7 +588,7 @@ class Machine {
     this.interrupts.loadState(s.interrupts);
     this.cpu.loadState(s.cpu);
     // restore the picture (see saveState): the frame the snapshot was taken in the middle of. A share link leaves it
-    // out (null: js/media/snapshot.js encodeLongLink): the picture is cleared and the beam draws it again, all of
+    // out (null: js/media/link.js momentOpening): the picture is cleared and the beam draws it again, all of
     // it by the end of the next frame. Only the picture: what runs is the same either way.
     const pic = this.snapshotPicture().data;
     if (s.frame === null) pic.fill(0);
@@ -720,11 +720,16 @@ class Machine {
   injectAndRun(segments, exec) {
     if (this.useStub) {
       this.reset(true);
-      while (this.framesSinceReset < 2 && this.runFrame());
+      this.warmUp();
     } else this.ensureBooted();
     for (const seg of segments) for (let i = 0; i < seg.data.length; i++) this.poke((seg.addr + i) & 0xFFFF, seg.data[i]);
     if (exec != null) this.jump(exec);
   }
+  // The built-in firmware's start: its first frames, in which it sets up the PIAs (a port's data register selected
+  // rather than its direction register, the field sync's edge), the SAM and the screen. A program written into a
+  // machine that has run none finds them as reset left them: framecount.asm's read of $FF02 then reads PIA0's
+  // direction register and never clears the field-sync flag. injectAndRun, and a machine an MCP boot gives, run it.
+  warmUp() { while (this.framesSinceReset < 2 && this.runFrame()); }
   // start executing at addr, from outside the program (a tool, a loader)
   jump(addr) { this.cpu.jump(addr); this.cpuRedirected(); }
   // The CPU's registers were changed from outside: by a jump or the debugger. A family that keeps an instruction under
@@ -740,15 +745,16 @@ class Machine {
 }
 
 // The snapshot layout. Bump SNAPSHOT_VERSION whenever any saveState() changes what it writes, and record here what
-// changed. FROZEN since 0.3.0 (AGENTS.md, "Formats are frozen"): files, slots and share links in people's hands must
-// keep opening, so a page reads every version from SNAPSHOT_OLDEST to SNAPSHOT_VERSION, and SNAPSHOT_OLDEST NEVER
+// changed. FROZEN since 0.3.0 (AGENTS.md, "Formats are frozen"): files, slots and the moments in share links in
+// people's hands must keep opening, so a page reads every version from SNAPSHOT_OLDEST to SNAPSHOT_VERSION, and SNAPSHOT_OLDEST NEVER
 // rises:
 //   * a bump that only ADDS state: a key an older file lacks keeps the restored machine's power-on value. restore()
 //     records the file's version (restoringVersion), the loader of the new key takes its absence in an older file as
 //     that value, and a test shows an older file restoring while the same file at the current version is refused;
 //   * a bump that renames, removes or changes the meaning of state ships a CONVERTER from every older version to the
 //     new layout (restore() runs it on an older file before loadState), with a test per older version; it never
-//     raises SNAPSHOT_OLDEST instead. tests/link-freeze.test.js opens the committed golden links of every version.
+//     raises SNAPSHOT_OLDEST instead. tests/snapshot-freeze.test.js opens the committed snapshots of older versions
+//     (tests/fixtures/snapshots/), and tests/link-freeze.test.js the golden links of every link format since 0.4.3.
 //   * the config is state too: Session.checkedSnapshot refuses a snapshot whose config has a key or value its model's
 //     options (js/machines/profiles.js) don't have, so removing an option or one of its values needs a converter for the
 //     snapshots that hold it. ADDING an option is compatible: a file that lacks the key opens on the model's power-on

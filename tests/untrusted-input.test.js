@@ -22,7 +22,7 @@ const { pathToFileURL } = require('url');
 
 const ROOT = path.join(__dirname, '..'), CLI = path.join(ROOT, 'cli/cloadm.js');
 const Emu = require('./load')();
-const M = require('../cli/mcp.js'), T = require('../js/mcp/tools.js');
+const M = require('../cli/mcp.js'), T = require('../js/mcp/tools.js'), LT = require('../js/mcp/local-tools.js');
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };
 const J = JSON.stringify;
@@ -82,7 +82,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     let e = null;
     try { api.switchMachine('constructor'); } catch (x) { e = x; }
-    check('embed switchMachine("constructor"): no such machine', e instanceof Emu.SessionError && /no machine "constructor"/.test(e.message), e && e.message);
+    check('embed switchMachine("constructor"): no such machine (the one model check, checkedConfig)', e instanceof Emu.SessionError && /no model "constructor"/.test(e.message), e && e.message);
   }
   // ---- the MCP toolbox: boot options and tool names ----
   {
@@ -96,7 +96,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const key of INHERITED) {
       check(`--read-only: "${key}" is not a tool, and not one refused as read-only`, !ro.has(key) && !ro.refusedReadOnly(key));
       const r = await ro.call(key, {});
-      check(`--read-only: calling "${key}" is bad-argument (no tool), not read-only`, !r.ok && r.error.code === 'bad-argument', J(r.error));
+      check(`--read-only: calling "${key}" is unknown-tool (no tool), not read-only`, !r.ok && r.error.code === 'unknown-tool', J(r.error));
     }
     // and through the stdio server: an unknown tool, -32602
     const { out } = await stdio('mcp', ro, INHERITED.map((name, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name, arguments: {} } })));
@@ -256,8 +256,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       try { host.readMediaFiles('roms'); e = null; } catch (x) { e = x; }
     }
     check('readMediaFiles: a folder the walk cannot read is cannot-read with its path', e && e.code === 'cannot-read' && /roms\/locked: EACCES/.test(e.message), e && `${e.code}: ${e.message}`);
-    // and through the toolbox: add_roms says cannot-read, not tool-failed
-    const tb = T.createToolbox(Object.assign({}, host, { storeRoms() {}, removeRoms() { return []; }, storedRoms: () => [], checkUrl() {}, fetchUrl() {} }), {});
+    // and through the toolbox: add_roms (the local server's, js/mcp/local-tools.js) says cannot-read, not tool-failed
+    const tb = LT.createLocalToolbox(Object.assign({}, host, { storeRoms() {}, removeRoms() { return []; }, storedRoms: () => [], checkUrl() {}, fetchUrl() {} }), {});
     const realDir = fs.readdirSync;
     fs.readdirSync = (p, ...a) => { if (String(p).endsWith('locked')) { const x = new Error('denied'); x.code = 'EACCES'; throw x; } return realDir(p, ...a); };
     let r;

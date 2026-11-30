@@ -37,11 +37,13 @@ const keeping = () => {
   const sent = [];
   return { sent, create: async (b) => { sent.push(b); return { id: `id${String(sent.length).padStart(6, '0')}`, deleteToken: 't' }; }, url: (id, key) => `https://s.cloadm.dev/${id}#${key}` };
 };
-// the moment a short link seals, opened with its key -> { snap, text: the .cloadm's JSON, gunzipped by Node }
+// the moment a short link seals, opened with its key -> { kind: its label, snap, text: the link's container (its JSON
+// header and blobs), inflated by Node from the bytes after the link's 9-byte head }
 async function opened(store, url) {
-  const key = url.split('#')[1], { kind, bytes } = await Emu.openMoment(store.sent[store.sent.length - 1].sealed, key);
-  const text = require('zlib').gunzipSync(Buffer.from(bytes));
-  return { kind, bytes, text, snap: Emu.state.fromJSON(text.toString('utf8')) };
+  const key = url.split('#')[1], { label, bytes } = await Emu.openLink(store.sent[store.sent.length - 1].sealed, key);
+  const text = require('zlib').inflateRawSync(Buffer.from(bytes.subarray(Emu.LINK_HEAD)));
+  const link = await Emu.decodeLink(bytes);
+  return { kind: label, bytes, text, firmware: link.firmware, snap: link.open.moment.snapshot };
 }
 
 (async () => {
@@ -82,10 +84,11 @@ async function opened(store, url) {
     const store = keeping();
     const r = await s.shortLink(store, { preview: false });
     const o = await opened(store, r.url);
+    check('a moment on the person\'s own ROMs: the sealed link\'s firmware is \'roms\'', o.firmware === 'roms', o.firmware);
     const arrays = byteArrays(o.snap);
     const left = arrays.map((a) => firstWindow(a, before)).filter((i) => i >= 0);
     check('strips clean against a set that also holds a second machine\'s ROM: no 16-byte window of either machine\'s ROMs in what is sealed (every byte array, and the JSON text)',
-      store.sent.length === 1 && o.kind === Emu.SEALED_KIND.moment && left.length === 0 && firstWindow(o.text, before) < 0, `${arrays.length} arrays, left at ${left.join(',')}`);
+      store.sent.length === 1 && o.kind === Emu.LINK_LABEL.moment && left.length === 0 && firstWindow(o.text, before) < 0, `${arrays.length} arrays, left at ${left.join(',')}`);
     check('...the second machine\'s code travels as a reference by CRC, and the link needs that image',
       o.snap.share.refs.some((x) => x.crc === Emu.crc32(coco.extbas) && x.path === 'memory' && x.at === 0x3000 && x.len === 0x400)
       && r.needs.some((x) => x.crc === Emu.crc32(coco.extbas)) && !r.needs.some((x) => x.crc === Emu.crc32(coco.bas)) && r.checked === true,
@@ -149,6 +152,7 @@ async function opened(store, url) {
     const store = keeping();
     const r = await s.shortLink(store, { preview: false });
     const o = await opened(store, r.url);
+    check('a cartridge moment on the built-in firmware: the sealed link\'s firmware is \'builtin\'', o.firmware === 'builtin', o.firmware);
     check('a cartridge moment: a short link, sealed with no 16-byte window of the cartridge, needing the same cartridge',
       s.romCodeIn() === 'cartridge' && byteArrays(o.snap).every((a) => firstWindow(a, windows([cart])) < 0) && r.needs.length === 1 && r.needs[0].kind === 'cartridge', JSON.stringify(r.needs));
   }
@@ -177,6 +181,7 @@ async function opened(store, url) {
       const store = keeping();
       const r = await s.shortLink(store, { preview: false });
       const o = await opened(store, r.url);
+      check(`on the built-in firmware, ${what}: the sealed link's firmware is 'builtin' (a stored ROM is not one the machine runs)`, o.firmware === 'builtin', o.firmware);
       check(`every moment is checked: on the built-in firmware, ${what}: sealed with no 16-byte window of it, a reference the link needs`,
         s.romCodeIn() === null && store.sent.length === 1 && byteArrays(o.snap).every((a) => firstWindow(a, windows([copy])) < 0)
         && o.snap.share.refs.some((x) => x.crc === Emu.crc32(image) && x.at === 0x3000 && x.len === 0x800) && r.needs.some((x) => x.crc === Emu.crc32(image)),

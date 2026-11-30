@@ -178,8 +178,9 @@ export function setupScreen(page, { loadPrograms, roms }) {
     if (!MODIFIER_KEYS.has(e.key) && session.refuseTyping()) { e.preventDefault(); return; }
     audio.start();
     // a key on the machine is the person's input (Session.switchLoses), with or without the chat's pause (js/ui/ask.js,
-    // which is not set up in an embed)
-    if (!MODIFIER_KEYS.has(e.key) && !e.repeat) session.touch();
+    // which is not set up in an embed); not while a link's arrival waits for Run (Session.linkHeld): a key neither runs it
+    // nor ends the arrival
+    if (!MODIFIER_KEYS.has(e.key) && !e.repeat && !session.linkHeld) session.touch();
     if (input.keydown(e)) e.preventDefault();
   });
   window.addEventListener('keyup', (e) => input.keyup(e));

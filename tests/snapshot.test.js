@@ -7,6 +7,8 @@
 //  * quick-save slots in the Session's media store, under library/snapshots/
 const zlib = require('zlib');
 const Emu = require('./load')();
+// a link's moment, as the page reads one (Session.readLink): its snapshot, or null when the fragment holds no moment
+const readMoment = async (s, hash) => { const r = await s.readLink(hash); return r && r.what === 'moment' ? r.value : null; };
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -486,26 +488,27 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
     const ref = run(s.shownMachine, 0);
     const b = new Emu.Session();
     b.switchMachine('dragon64');
-    const snap = await b.readSnapshotLink(u.hash);
+    const snap = await readMoment(b, u.hash);
     b.openSnapshot(snap);
     check('share link: read back in a fresh Session, the same machine, config and memory', b.shownMachine.id === 'coco3' && b.shownMachine.config.ram === 128
       && run(b.shownMachine, 0) === ref && b.shownMachine.peek(0x2000) === 0x5A);
-    // a pre-launch #s= link is no snapshot now: readSnapshotLink reads #z= only, and gives null for anything else.
+    // a pre-launch #s= link is no snapshot now: readLink reads #z= and #l= only, and gives null for anything else.
     // The link's own bytes go in, so a restored reader would open it: resolving to null and throwing must not look
     // alike (rejects collapses both), or the check passes while the reader is back.
-    const preLaunch = await outcome(b.readSnapshotLink('#s=' + Buffer.from('hello').toString('base64url')));
+    const preLaunch = await outcome(readMoment(b, '#s=' + Buffer.from('hello').toString('base64url')));
     check('share link: nothing to read in #share or an empty hash, and a pre-launch #s= link is never a snapshot',
-      (await b.readSnapshotLink('#share')) === null && (await b.readSnapshotLink('')) === null && !preLaunch.threw && preLaunch.value === null,
+      (await readMoment(b, '#share')) === null && (await readMoment(b, '')) === null && !preLaunch.threw && preLaunch.value === null,
       preLaunch.threw ? `threw: ${preLaunch.value.message}` : JSON.stringify(preLaunch.value && preLaunch.value.machine));
-    const cut = await rejects(b.readSnapshotLink(u.hash.slice(0, u.hash.length - 300)));
-    const bad = await rejects(b.readSnapshotLink('#z=not*base64!'));
-    check('share link: cut short or not base64url: "damaged", as a SessionError', [cut, bad].every((e) => e instanceof Emu.SessionError && /This link's snapshot is damaged/.test(e.message)),
+    const cut = await rejects(readMoment(b, u.hash.slice(0, u.hash.length - 300)));
+    const bad = await rejects(readMoment(b, '#z=not*base64!'));
+    check('share link: cut short says so, not base64url is damaged, both as a SessionError', cut instanceof Emu.SessionError && /was cut short \(got \d+ of \d+ characters\)/.test(cut.message)
+      && bad instanceof Emu.SessionError && bad.message === Emu.LINK_DAMAGED_TEXT,
       [cut, bad].map((e) => e && e.message).join(' | '));
     // with ROMs or a cartridge the link is made too, without their bytes (tests/share-roms.test.js checks the bytes)
     const r = new Emu.Session();
     r.switchMachine('dragon64');
     r.shownMachine.setRoms({ basic: fake(0x4000, 7) });
-    const withRoms = await r.readSnapshotLink(new URL(await r.snapshotLink('https://cloadm.dev/play/')).hash);
+    const withRoms = await readMoment(r, new URL(await r.snapshotLink('https://cloadm.dev/play/')).hash);
     check('share link: with your own ROMs, made; it names them by CRC', withRoms.roms.basic === Emu.crc32(fake(0x4000, 7))
       && withRoms.share.images.some((x) => x.kind === 'rom' && x.crc === withRoms.roms.basic));
     check('base64url round trip, every byte value', (() => { const all = Uint8Array.from({ length: 256 * 3 + 1 }, (_, i) => (i * 7) & 0xFF);

@@ -221,6 +221,10 @@ const ROWS = [
   ['open a snapshot', () => {}, async (s) => { const snap = await s.readSnapshot((await s.snapshotFile()).bytes); return s.openSnapshot(snap); }, 'closes-chat'],
   // a shared BASIC program arrives on a fresh machine of its model (switchMachine), as a switch does
   ['open a shared BASIC program', () => {}, (s) => s.openSharedProgram({ machine: 'dragon64', config: {}, text: '10 PRINT "HI"' }), 'closes-chat'],
+  // Run and Skip on a link's arrival act on the machine the link opened (the person's: opening it switched machine,
+  // which closes the chat); with the chat open there is no arrival waiting, and each is a no-op that touches neither
+  ['press Run on a link\'s arrival (none waiting)', () => {}, (s) => s.runLink()],
+  ['press Skip on a link\'s arrival (none waiting)', () => {}, (s) => s.skipLink()],
   // keepSnapshotDisk is for a disk that came WITH a snapshot (not linked to the Library): unlink the imported one so
   // the row reaches the save, then assert the drive is linked to the Library afterwards.
   // a disk that came WITH a snapshot is not in the Library at all (no stored image, no link): remove the import from
@@ -593,13 +597,16 @@ const REQUIRED = require.main !== module;
     'driveWireImages', 'gameFile', 'inspect', 'unopenable', 'drives.list', 'listMedia', 'listSlots', 'lizaNeeds', 'machineRoms',
     'machineTicket', 'machinesWithRoms', 'nitros9Images', 'nitros9Loader', 'nitros9On', 'printoutFile', 'printoutText', 'printoutLines',
     'printoutTextFile',
-    'readSlot', 'readSnapshot', 'readSnapshotLink', 'recentMedia', 'sameName', 'savedConfig', 'screenText',
+    'readSlot', 'readSnapshot', 'recentMedia', 'sameName', 'savedConfig', 'screenText',
     'shareFile', 'shareUrl', 'slotBytes', 'snapshotLink', 'snapshotRoms', 'snapshotSwitch', 'sscRoms', 'statusLine',
     'takenOut', 'switchLoses', 'tapeStatus', 'welcomeFile', 'welcomeRunning', 'drives.preferredDos', 'storedRoms',
     // uniqueName lists the library to find a free name (it writes nothing); recordingName names .CAS bytes (pure)
     'uniqueName', 'recordingName',
     // romFiles lists the stored ROM images; romsStillRunning reads which removed ones the PERSON's machine still runs
     'romFiles', 'romsStillRunning',
+    // saveRam / diffRam keep and compare copies of the memory of the machine the Debugger shows (the shown one, as
+    // session.debug is): they change nothing on it
+    'saveRam', 'diffRam',
     // (main 1dd66fa: all four are reads/pure. indexWriteError formats a stored-write error; tapeRunning reads the
     // PERSON's deck motor flag; screenAlternative describes the SHOWN screen's text; welcomeGenNow reads the ticket)
     // isLastRun compares a recent-list entry with the stored last run (name and bytes): a read of the store, no machine
@@ -637,16 +644,17 @@ const REQUIRED = require.main !== module;
     'bundledProgram', 'untouchedBundledProgram', 'touches',
     // longLinkRefusal and shortLinkRefusal read the SHOWN machine (what the Share screen shares) and change nothing;
     // shortLink reads it the same way (shareFile) and sends sealed bytes to the store it is given, changing no machine;
-    // readShortLink fetches and decodes a snapshot, which openSnapshot (classified on its own) then opens;
+    // readLink decodes a fragment (a long link, or a short one it fetches from the store it is given) into what it
+    // holds, each checked as its opener needs, and opens nothing: the openers (openSnapshot, openSharedProgram, the
+    // postcards', sources' and fileShares' open) are classified on their own;
     // shortLinkFile strips the moment shareFile captured again, against every stored image (shareImages reads the
     // ROM store and the Library), and changes no machine; romOnScreen and shareNeedsNames only read
-    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'romOnScreen', 'shareNeedsNames', 'readShortLink',
+    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'romOnScreen', 'shareNeedsNames', 'readLink',
     // cartridgeName reads the file name the SHOWN machine's cartridge came from (the Share screen's ROM line names it)
     'cartridgeName',
     // "Share your program": sharedProgram reads the SHOWN machine's BASIC program (readByte); programLink and
-    // programShortLink encode it (the short one sends sealed bytes to the store it is given); readProgramLink decodes a
-    // fragment. None changes a machine: openSharedProgram, which does, has its own row
-    'sharedProgram', 'programLink', 'programShortLink', 'readProgramLink',
+    // programShortLink encode it (the short one sends sealed bytes to the store it is given). Neither changes a machine: openSharedProgram, which does, has its own row
+    'sharedProgram', 'programLink', 'programShortLink',
     // LIZA postcards (js/postcard.js): current, link, shortLink, read, replayFrame and fileFor read the SHOWN machine's
     // chat (never the chat machine's: current() refuses it) or replay in a Session of their own; open, play and skip
     // start LIZA afresh on a postcard's model, as openSharedProgram does a program, for an arrival from a link
@@ -726,8 +734,9 @@ const REQUIRED = require.main !== module;
     // both default to the person's machine and read only its own sockets: nothing of the chat machine's
     'romsReadyButOff', 'machinesVerified',
     // sharedMoment: the person arrived on a shared moment and has not left it (a flag, no machine); arrivedFromLink: they
-    // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine)
-    'sharedMoment', 'arrivedFromLink',
+    // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine);
+    // linkHeld: that arrival still waits for Run on the person's machine (a flag read from them; nothing of the chat's)
+    'sharedMoment', 'arrivedFromLink', 'linkHeld',
     // lastRunOn, welcome: the machine a program last started on and the welcome menu's machine, which the touch panel
     // only compares with shownMachine (js/ui/touch-keys.js: is what runs a program of the person's, and which); nothing
     // of either machine is read through them

@@ -6,9 +6,10 @@
 // power-on default, and that is what opening it keeps.
 //
 // The golden fixtures were made ON 0.4.2 (6cebaa5d), before dragon32 offered the `ssc` option that the stage adds
-// (`js/machines/profiles.js`): a Dragon 32 snapshot file, and a long #z= link of the same moment. They are committed
-// and never regenerated; the numbers below are worked out from the moment's own program, not from what this build
-// answers. Both must open, restore and run here, where dragon32 carries `ssc`.
+// (`js/machines/profiles.js`): a Dragon 32 snapshot file, and the snapshot a long #z= link of the same moment carried
+// (tests/fixtures/snapshots/, written from that link when the link formats before 0.4.3 were retired). They are
+// committed and never regenerated; the numbers below are worked out from the moment's own program, not from what this
+// build answers. Both must open, restore and run here, where dragon32 carries `ssc`.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Emu = require('./load')();
 
@@ -23,7 +24,7 @@ const SNAP_FILE = path.join(DIR, 'dragon32-v042.cloadm');
 // The defaults of the options marked omitDefault, as released. A file or link written under one of them leaves the key
 // out, so changing a value changes what those files mean: a converter, and this table, move together.
 const OPTION_DEFAULTS = { ssfmPort: 'native', ssfmFirstScreen: 'main', ssfmVideoLock: 'unlocked' };
-const LINK_FILE = path.join(DIR, 'links', 'z1-dragon32-v042-before-ssc.json');
+const LINK_SNAP_FILE = path.join(DIR, 'snapshots', 'dragon32-v042-before-ssc.cloadm');
 // the snapshot file as committed: never change it, and never regenerate it to match this (its bytes are the freeze)
 const SNAP_SHA256 = '8586a23adbb4cebaa396ce5f8d3a8e23c82c620b3ebb6fea282ea15e18c4afc7';
 
@@ -48,7 +49,7 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
   {
     const got = crypto.createHash('sha256').update(fs.readFileSync(SNAP_FILE)).digest('hex');
     check('the 0.4.2 snapshot file is the committed one (SHA-256)', got === SNAP_SHA256,
-      got === SNAP_SHA256 ? got : `${got}, not ${SNAP_SHA256}: regenerate nothing; see tools/gen-link-fixtures.js`);
+      got === SNAP_SHA256 ? got : `${got}, not ${SNAP_SHA256}: regenerate nothing`);
   }
 
   // ---- the file ----
@@ -63,14 +64,13 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     if (/^Snapshot opened/.test(opened)) momentChecks('the opened file', s);
   }
 
-  // ---- the long link (#z=, byte 0 = 1: a moment) ----
+  // ---- the snapshot a 0.4.2 long link carried (a shared moment) ----
   {
-    const f = JSON.parse(fs.readFileSync(LINK_FILE, 'utf8'));
     const s = fresh();
     let snap = null;
-    try { snap = await s.readSnapshotLink(`#z=${f.z}`); } catch (e) { snap = { threw: e.message }; }
-    check('the 0.4.2 long link: read without a refusal', !!snap && !snap.threw, snap && snap.threw);
-    check('the link\'s config has no ssc key either', !Object.hasOwn(snap.config, 'ssc'), JSON.stringify(snap.config));
+    try { snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(LINK_SNAP_FILE))); } catch (e) { snap = { threw: e.message }; }
+    check('the 0.4.2 link\'s snapshot: read without a refusal', !!snap && !snap.threw, snap && snap.threw);
+    check('its config has no ssc key either', !Object.hasOwn(snap.config, 'ssc'), JSON.stringify(snap.config));
     const opened = (() => { try { return s.openSnapshot(snap, { link: { kind: 'long' } }); } catch (e) { return 'THREW: ' + e.message; } })();
     check('it opens', /^Snapshot opened: Dragon 32/.test(opened), opened);
     if (/^Snapshot opened/.test(opened)) momentChecks('the opened link', s);
@@ -144,9 +144,8 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
 
   // ---- and a key the snapshot HAS that the model does not know is still refused, as before ----
   {
-    const f = JSON.parse(fs.readFileSync(LINK_FILE, 'utf8'));
     const s = fresh();
-    const snap = await s.readSnapshotLink(`#z=${f.z}`);
+    const snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(LINK_SNAP_FILE)));
     const hostile = Object.assign({}, snap, { config: Object.assign({}, snap.config, { becker: true }) });
     let e = null;
     try { s.openSnapshot(hostile); } catch (x) { e = x; }
@@ -159,11 +158,10 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     let e3 = null;
     try { s.openSnapshot(atDefault); } catch (x) { e3 = x; }
     check('a file naming an option the model lacks, at that option\'s default value, is still refused', !!e3 && /damaged/.test(e3.message), e3 && e3.message);
-    // ... and the same through the link reader, which refuses it as damaged (checkedSnapshot)
-    const asNow = await Emu.encodeLongLink(hostile, { name: 'Dragon 32', taken: '2026-11-27T00:00:00Z' });
+    // ... and no link is made of it: the link format refuses a snapshot config the model doesn't take
     let e2 = null;
-    try { await fresh().readSnapshotLink(`#z=${Buffer.from(asNow).toString('base64url')}`); } catch (x) { e2 = x; }
-    check('... and as a link it is refused as damaged', !!e2 && /damaged/.test(e2.message), e2 && e2.message);
+    try { await Emu.encodeLink(Object.assign({ v: 1, firmware: 'builtin' }, Emu.momentOpening(hostile, null))); } catch (x) { e2 = x; }
+    check('... and no link can be made of it (the link format refuses it)', e2 instanceof Emu.LinkError && e2.reason === 'invalid' && /becker/.test(e2.detail), e2 && e2.detail);
   }
 
   // ---- configMismatch on its own: a key the MODEL lacks is a mismatch even at that option's default ----

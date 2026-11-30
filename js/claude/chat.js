@@ -15,8 +15,8 @@
 import { hex } from '../util.js';
 import { assemble } from '../asm/assembler.js';
 import { describeError, loadIncludes } from '../media/includes.js';
-import { ADDRESS_MAX, ADDRESS_MIN, READ_ONLY_TOOLS, readOnlyTools, runReadOnlyTool, schema, int } from './readtools.js';
-import { TOOL_CODES, ToolError, asToolError, checkedInt } from './toolerrors.js';
+import { ADDRESS_MAX, ADDRESS_MIN, READ_ONLY_TOOLS, addressSchema, readOnlyTools, runReadOnlyTool, schema, int } from './readtools.js';
+import { TOOL_CODES, ToolError, asToolError, checkedAddress, checkedInt } from './toolerrors.js';
 import { PACE } from '../machines/typist.js';
 import { BASIC_LINE_MAX } from '../media/basic.js';
 import { BASIC_PROGRAM_TEXT_MAX, planBasic, writeBasic } from './basicload.js';
@@ -66,11 +66,11 @@ const ACTING = {
   poke: {
     description: `Write bytes of memory through the machine's map: RAM takes them; ROM, I/O and absent RAM do not and are listed in not_taken. Returns {address,length,written,skipped,not_taken:[{from,to,why}]}: written is how many bytes landed, skipped how many did not. Errors: bad-address, not-a-number, empty, bad-byte, too-large, past-end (the bytes must end at or before ${ADDRESS_MAX}), not-ram (no byte landed).` + CONSENT,
     input_schema: schema({
-      address: int(`Decimal integer ${ADDR} of the first byte.`, ADDRESS_MIN, ADDRESS_MAX),
+      address: addressSchema('the first byte\'s address'),
       bytes: { type: 'array', items: { type: 'integer', minimum: BYTE_MIN, maximum: BYTE_MAX }, minItems: POKE_MIN, maxItems: POKE_MAX, description: `Decimal byte values ${BYTE_MIN}-${BYTE_MAX}, ${POKE_MIN} to ${POKE_MAX} of them.` },
     }, ['address', 'bytes']),
     check(chat, t, input) {
-      const address = checkedInt(input.address, { min: ADDRESS_MIN, max: ADDRESS_MAX, code: TOOL_CODES.BAD_ADDRESS });
+      const address = checkedAddress(input.address, t.labels ? t.labels() : null);
       const bytes = input.bytes;
       if (!Array.isArray(bytes) || bytes.length < POKE_MIN) throw new ToolError(TOOL_CODES.EMPTY, 'bytes');
       if (bytes.length > POKE_MAX) throw new ToolError(TOOL_CODES.TOO_LARGE, `${bytes.length} bytes, at most ${POKE_MAX}`);
@@ -138,8 +138,8 @@ const ACTING = {
     },
   },
   run: {
-    description: `Start the code in memory. \`target\` is an address to jump to: a decimal integer ${ADDR}, or text in hex ("$3000", "0x3000", "3000"); or the text "RUN" to type RUN and Enter at the keyboard, as type_text types, so BASIC runs its program (needs the BASIC ROMs, and BASIC at its prompt). Returns {how:"jump", target} with the address the CPU was sent to, or {how:"typed", target:"RUN", requested, consumed, lines_requested, lines_delivered}; for "RUN", ${CONSUMED_MEANS} Errors: bad-target, no-basic, machine-stopped if the Debugger has the machine stopped (nothing run); for "RUN" also not-consumed (the machine did not read the keys), stopped (the person pressed Stop while it typed) and machine-restarted if the machine restarts while the keys go in (detail says how many went in); this is not a Stop: read the screen before typing again.` + CONSENT,
-    input_schema: schema({ target: { anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string' }], description: `Address (decimal integer ${ADDR}, or hex text) or "RUN"; omit for "${RUN_DEFAULT_TARGET}".` } }, []),
+    description: `Start the code in memory. \`target\` is an address to jump to: a decimal integer ${ADDR}, or text: "$3000" / "0x3000" hex, decimal digits or a label; or the text "RUN" to type RUN and Enter at the keyboard, as type_text types, so BASIC runs its program (needs the BASIC ROMs, and BASIC at its prompt). Returns {how:"jump", target} with the address the CPU was sent to, or {how:"typed", target:"RUN", requested, consumed, lines_requested, lines_delivered}; for "RUN", ${CONSUMED_MEANS} Errors: bad-target, no-basic, machine-stopped if the Debugger has the machine stopped (nothing run); for "RUN" also not-consumed (the machine did not read the keys), stopped (the person pressed Stop while it typed) and machine-restarted if the machine restarts while the keys go in (detail says how many went in); this is not a Stop: read the screen before typing again.` + CONSENT,
+    input_schema: schema({ target: { anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string' }], description: `Address (${ADDR} as a number or decimal digits, "$3000" hex, or a label) or "RUN"; omit for "${RUN_DEFAULT_TARGET}".` } }, []),
     check(chat, t, input) {
       const raw = input.target == null ? RUN_DEFAULT_TARGET : input.target;
       return { raw, parsed: t.checkRun(raw) };
