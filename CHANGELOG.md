@@ -116,7 +116,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **Nothing a link holds runs before you press Run.** A shared moment now opens paused on its last frame, with **Run**
   on its card: no frame runs and no sound plays until then, and a key on the machine neither runs it nor takes the card
-  away (a load, a switch, a Reset or a message to Claude still do). A program file is placed (in the deck, its drive,
+  away (a load, a switch, a Reset or a message to Claude still do). It waits beside a full-screen Claude chat too
+  (`?app=claude` with a link): the chat runs, the machine the link brought does not. Text typed at it while it waits is
+  dropped, not typed once you press Run. A program file is placed (in the deck, its drive,
   memory or the cartridge port) and nothing starts: the card says where it is, and **Run** starts it, or types what
   loads it on the model's ROMs. A link's disk goes into its drive from memory: it is never written to your
   Library (before, opening a disk link stored the disk there, and could replace a disk of the same name), and what the
@@ -124,8 +126,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   opened over it asks no switch question. A moment waiting for Run shows its screen. And a page address that carries a share link (`#z=`, `#l=`) no longer fetches
   the files or ROMs its query names (`load=`, `tape=`, `disk=`, `cart=`, `rom=`): they are refused, with "load=, tape=,
   disk=, cart= and rom= are not used beside a share link: it opens only what it holds". (`Session.runLink`,
-  `Session.linkHeld`, `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`,
-  `js/ui/arrival.js`; `tests/link-consent.test.js`, the browser check's `share` and `fileLink` groups)
+  `Session.linkHeld`, `Session.held`, `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`,
+  `js/ui/arrival.js`; `tests/link-consent.test.js`, the browser check's `share`, `fileLink` and `claude` groups)
 
 - **The arrival card: one card, beside the screen, in plain words.** What a link brought (a moment, a BASIC program,
   a type-in, a LIZA postcard, a program with its source, a program file) is now said on one card that sits beside the

@@ -19308,6 +19308,36 @@ async function backFocusChecks(browser, base, check) {
 }
 
 async function claudeChecks(browser, base, check) {
+  // The consent rule beside a full-screen chat (Session.held, runBeside): ?app=claude with a link's moment (#z=) opens the
+  // chat, and the moment it brought waits for Run there too -- the chat runs, the person's machine beside it runs no
+  // frame, and Run is on the arrival card; pressed, the moment runs on beside the chat
+  {
+    const hc = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+    const hp = await hc.newPage();
+    const herr = [];
+    hp.on('pageerror', (e) => herr.push(e.message));
+    await hp.goto(`${base}?machine=dragon64`);
+    await linkIn(hp);
+    await waitFor(hp, () => window.emu.session.welcomeRunning, null, 60000);
+    const hash = await hp.evaluate(async () => new URL(await window.emu.session.snapshotLink(location.href)).hash);
+    await hp.goto(`${base}?machine=dragon64&app=claude${hash}`);
+    await linkIn(hp);
+    const opened = await waitFor(hp, () => { const s = window.emu.session; return !!s.chatMachines && s.shownMachine === s.chatMachines.chat
+      && !!s.arrivedFromLink && s.arrivedFromLink.run === 'waiting'; }, null, 30000);
+    const f0 = await hp.evaluate(() => ({ person: window.emu.session.personMachine.frameCount, chat: window.emu.session.chatMachines.chat.frameCount }));
+    await hp.waitForTimeout(2000);
+    const f1 = await hp.evaluate(() => ({ person: window.emu.session.personMachine.frameCount, chat: window.emu.session.chatMachines.chat.frameCount,
+      run: !!document.getElementById('btnArrivalRun') && document.getElementById('btnArrivalRun').checkVisibility(), waiting: window.emu.session.arrivedFromLink && window.emu.session.arrivedFromLink.run }));
+    if (shotDir) await hp.screenshot({ path: path.join(shotDir, 'claude-link-held.png') });
+    check('claude: ?app=claude with a link\'s moment: the chat runs, the moment beside it runs no frame in 2 s, and Run is on the arrival card',
+      opened && f1.chat > f0.chat && f1.person === f0.person && f1.run && f1.waiting === 'waiting', JSON.stringify({ f0, f1 }));
+    await hp.click('#btnArrivalRun');
+    await hp.waitForTimeout(1000);
+    const f2 = await hp.evaluate(() => window.emu.session.personMachine.frameCount);
+    check('claude: ... Run: the moment runs on beside the chat', f2 > f1.person, `${f1.person} -> ${f2}`);
+    check('claude: ?app=claude with a link: no page errors', !herr.length, herr.join('; '));
+    await closeCtx(hc);
+  }
   // the system prompt goes as text blocks (the last one carries the cache breakpoint): their text
   const sysText = (body) => (Array.isArray(body.system) ? body.system.map((b) => b.text).join('') : '');
   const ctx = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block' });

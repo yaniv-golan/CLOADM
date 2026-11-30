@@ -179,11 +179,18 @@ const arrive = async (link, { shared = true } = {}) => {
       ['Reset', (b) => b.reset()],
       ['a power cycle', (b) => b.powerCycle()],
     ]) {
-      const { b, events } = await arriveLink(link, { kind: 'long' });
-      b.runLink();   // (Run first: before it, the person's input ends nothing, below)
-      events.length = 0;
-      try { await act(b); } catch (e) { check(`arrivedFromLink: ${what} ran`, false, e.message); continue; }
-      check(`arrivedFromLink: after Run, ${what} ends the arrival, with one 'arrival' event`, b.arrivedFromLink === null && events.filter((e) => e === 'arrival').length === 1, JSON.stringify(events));
+      // after Run, and (for all but the person's own input on the machine, which ends nothing before Run: below) while
+      // the arrival still waits for Run: a held arrival is ended the same way
+      const person = what === 'the first key' || what === 'typed text';
+      for (const ran of person ? [true] : [true, false]) {
+        const { b, events } = await arriveLink(link, { kind: 'long' });
+        if (ran) b.runLink();
+        const was = b.arrivedFromLink && b.arrivedFromLink.run;
+        events.length = 0;
+        try { await act(b); } catch (e) { check(`arrivedFromLink: ${what} ran`, false, e.message); continue; }
+        check(`arrivedFromLink: ${ran ? 'after Run' : 'before Run (held)'}, ${what} ends the arrival, with one 'arrival' event`,
+          was === (ran ? 'done' : 'waiting') && b.arrivedFromLink === null && events.filter((e) => e === 'arrival').length === 1, JSON.stringify(events));
+      }
     }
     // before Run, the person's input on the machine ends nothing: the moment waits, paused, for Run (link-consent.test.js)
     for (const [what, act] of [['the first key', (b) => b.personInput()], ['typed text', (b) => b.typeText('A')]]) {
