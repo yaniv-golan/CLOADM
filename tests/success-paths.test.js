@@ -14,6 +14,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const Emu = require('./load')();
 const { okRom } = require('../tools/selftest/ok-rom.js');
+require('./home.js').isolateHome('success-paths');   // the server must not read the person's own CLOADM settings (tests/home.js)
 
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };

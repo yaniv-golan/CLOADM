@@ -38,6 +38,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync, spawn } = require('child_process');
 const Emu = require('./load')();
+require('./home.js').isolateHome('typed-listing');   // the server must not read the person's own CLOADM settings (tests/home.js)
 const firmware = require('./typing-firmware');
 
 let fail = 0;

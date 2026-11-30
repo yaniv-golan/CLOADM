@@ -252,6 +252,15 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **For contributors: the suite no longer reads your own CLOADM settings.** The suites that start the command line's
+  server without a HOME of their own (success-paths, cli-help, typed-listing) now get an empty one (`tests/home.js`),
+  so a `~/.config/cloadm/config.json` that names a ROM file that is gone no longer fails `success-paths` on that
+  machine alone. `tests/user-config.test.js` holds every suite that starts a server to it, and runs two of them with
+  HOME at such a broken config. A Session's `clock` option that is a clock instead of a factory (`() => new Date()`)
+  is refused when the Session is built, not at the first DriveWire TIME; and the built-in firmware's start-up
+  condition codes (FIRQ masked, IRQ enabled) are pinned by `tests/stub-start.test.js`, from the 6809's CC bits and
+  the stub's own interrupt set-up.
+
 - **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
   ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
