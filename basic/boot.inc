@@ -21,7 +21,7 @@ PIAI    LDD     ,X++
         BEQ     WARM
 
 COLD    LBSR    CLRTOP          ; 9 cycles: preserve cold field phase while seeding USR
-COLD1   CLR     ,X+
+COLD1   STD     ,X++
         CMPX    #SCREEN
         BNE     COLD1
         LDX     #ZINIT          ; the two-byte calls and the RAM vectors
@@ -32,7 +32,7 @@ COLD2   LDA     #$7E            ; a JMP to each address of the list
         STD     ,U++
         CMPX    #ZINITE
         BNE     COLD2
-        LDU     #ZCHRGET        ; X now points at the character-fetch template
+        JSR     HOOKINI         ; X points at the character-fetch template
 CGCOPY  LDD     ,X++
         STD     ,U++
         CMPX    #CGIMEND

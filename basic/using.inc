@@ -232,7 +232,14 @@ UNDONE  TFR     B,A             ; the consumed field already includes its point,
         STA     <USW
         STB     <USPOS
 * USFMT: the number into FBUFFR, then printed in the field
-USFMT   CLR     <USNEG
+USFMT   LEAX    -88,S           ; 40 bytes of field plus arithmetic/call space
+        CMPX    <ARYEND
+        LBLO    OMERR
+        LEAS    -40,S
+        BSR     USFIELD
+        LEAS    40,S
+        RTS
+USFIELD CLR     <USNEG
         TST     <FACSGN
         BPL     UM1
         COM     <USNEG
@@ -350,7 +357,7 @@ UME6    LDB     <USNB
         SEX
         ADDD    <FPE10
         STD     <USEXP
-        LDX     #FBUFFR+20      ; build: digits, point, E+nn
+        LEAX    5,S             ; after the saved flag, return and two prefix bytes
         LDU     #FPDIG
         LDB     <USNB
         BMI     UME9            ; the sign's place after the point
@@ -391,7 +398,7 @@ UME9    LDD     #$2E30          ; .0 and the other places
         DECB
         BRA     UME10
 * the body from the digits (X, B): the integer part, commas, the point and the decimals
-UMBODY  LDU     #FBUFFR+20
+UMBODY  LEAU    4,S
         PSHS    B
         SUBB    <USNA           ; integer digits
         BHI     UMB1
@@ -435,9 +442,10 @@ UMB4A   TSTB
         JSR     CPYXU
 UMB5    LEAS    1,S
 UMOUT2  TFR     U,D
-        SUBD    #FBUFFR+20
-        LDX     #FBUFFR+20
-* The number's body starts at FBUFFR+20. Form its leading characters in
+        LEAX    4,S
+        PSHS    X
+        SUBD    ,S++
+* Form the field's leading characters in
 * the spare bytes immediately before it and keep any trailing sign on S.
         STB     <USK
         LDB     <USFLG

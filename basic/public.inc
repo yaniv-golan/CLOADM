@@ -35,3 +35,18 @@ BLKOUT  LDX     <CBPTR
         LDA     #$55
         ORCC    #5
         RTS
+
+* The low RAM clear and vector installation are complete. Warm reset
+* bypasses this initialization. Keep X for the character-fetch copy.
+HOOKINI LDU     #HOOKS
+        LDA     #$39
+HKFILL  STA     ,U+
+        CMPU    #HOOKS+75
+        BNE     HKFILL
+        LDU     #ZCHRGET
+        RTS
+
+* POS returns the column of the text cursor.
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB

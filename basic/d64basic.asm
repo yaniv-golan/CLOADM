@@ -67,7 +67,25 @@ NAMEND  RMB     0               ; below the cold USR table
         ORG     $0134           ; published cold table address [OWNER-SPEC]
 USRTAB  RMB     20              ; DEF USR0-9 addresses
 USREND  RMB     0               ; end of the ten cold slots (at or below CASEFL)
+        ORG     NAMEND
+INPPTR  RMB     2               ; INPUT reply and variable list for ?REDO
+INPST   RMB     2
         ORG     CASEFL+1
+ROLLTB  RMB     8               ; eight keyboard columns
+PLOCT   RMB     1               ; PLAY: the octave and the length (PLOCT must come just before PLLEN)
+PLLEN   RMB     1
+PLTMP   RMB     1               ; the tempo, and the volume x 4 (PLTMP must come just before PLVOL)
+PLVOL   RMB     1
+PLDOT   RMB     1               ; the length's dots
+        ORG     $015A
+JOYV    RMB     4               ; published axis values
+HOOKS   RMB     75              ; $015E-$01A8 inclusive
+        ORG     $01B0
+TMPDSC  RMB     8*5             ; the temporary string descriptors (strings.inc)
+TMPEND  RMB     0
+SYSEND  RMB     0
+        ORG     LINBUF+LINMAX+3
+SYSR3   RMB     0
 FPT1    RMB     5               ; packed temporaries of the numeric functions (mathfn.inc; FPRUN finds FPTn as
 FPT2    RMB     5               ; FPT1 + 5 (n - 1): they stay together)
 FPT3    RMB     5
@@ -75,26 +93,11 @@ FPT4    RMB     5
 FPT5    RMB     5
 FPT6    RMB     5
 POLYV   RMB     5               ; POLY's variable
-TMPDSC  RMB     8*5             ; the temporary string descriptors (strings.inc)
-TMPEND  RMB     0
-FBUFFR  RMB     64              ; number to text (FOUT) and PRINT USING's work (FBUFFR+20 on)
-SYSEND  RMB     0               ; (must stay at or below BLKBUF: tools/build-basic.js checks it)
-* above the longest line (LINBUF + LINMAX, its 0 and CRUNCH's two more) and below the screen
-        ORG     LINBUF+LINMAX+3
-SYSR3   RMB     0
-FPDIG   RMB     9               ; FOUT's nine digits (reached through an index register only)
-ROLLTB  RMB     8               ; keys down per column at the last scan
-* sound (sound.inc, play.inc)
-JOYV    RMB     4               ; JOYSTK(0)-(3) as JOYSTK(0) last read them
-PLOCT   RMB     1               ; PLAY: the octave and the length (PLOCT must come just before PLLEN)
-PLLEN   RMB     1
-PLTMP   RMB     1               ; the tempo, and the volume x 4 (PLTMP must come just before PLVOL)
-PLVOL   RMB     1
-PLDOT   RMB     1               ; the length's dots
-        RMB     1               ; formerly the cassette blink mask; preserve the RAM layout
-INPPTR  RMB     2               ; INPUT: the pointer in the typed line
-INPST   RMB     2               ; start of the variable list, for ?REDO
-SYSR3E  RMB     0               ; (at or below SCREEN: tools/build-basic.js checks it)
+SYSR3E  RMB     0
+* FP functions finish before number-to-text conversion. FOUT calls only
+* primitive arithmetic, which does not use the function temporaries.
+FBUFFR  EQU     FPT1            ; up to 20 characters before formatting
+FPDIG   EQU     FBUFFR+20       ; nine digits
 
 * ---------------- direct page ----------------
 * Fixed addresses that programs read and write, at the original's places [BB: bb3 ram-pointers, bb6 famous-pokes;
@@ -389,7 +392,7 @@ PNENDS  LDA     <PFIRST
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
 * A routine can use this space without moving the published cassette jump operands.
-GFXROOM RMB     2
+GFXROOM RMB     0
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"
@@ -412,21 +415,16 @@ POKE    JSR     EVADR
         STB     ,X
         RTS
 
-* POS returns the column of the text cursor.
-POS     LDB     <CURPOS+1
-        ANDB    #31
-        JMP     GIVB
-
 * Keyboard bit masks.
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
-* Cold clear, first span. CGCOPY overwrites every byte of the fetch template.
-* Skipping its redundant clear pays for initializing the ten USR slots.
-CLRTOP  LDX     #0
-CLRT1   CLR     ,X+
-        CMPX    #ZCHRGET
-        BNE     CLRT1
-        LEAX    CGEND-ZCHRGET,X
+* Cold clear and delay keep the first keyboard poll at its measured field phase.
+CLRTOP  LDX     #802
+        JSR     DELAYX          ; X returns zero for the clear
+        NOP
+        NOP
+        CLRA
+        CLRB
         RTS
 
         INCLUDE "cassette.inc"
