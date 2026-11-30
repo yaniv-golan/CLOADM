@@ -64,4 +64,18 @@ for (const checksum of [0xC9, 0x02, 0xFF]) {
     assert.equal(highTime < 300, (i / 2) % 2 === 0); // $55, low bit first
   }
 }
-console.log('6/6 passed');
+for (const prepared of [false, true]) {
+  const m = machine();
+  m.deck.startRecording();
+  if (prepared) assert.ok(call(m, 0xA00C));
+  m.ram.set([1, 3, 0x65, 0], 0x7C);
+  m.ram.set([7, 0x92, 0xF3], 0x6500);
+  assert.ok(call(m, 0xA008));
+  assert.deepEqual([m.cpu.a, m.cpu.b, m.cpu.x, m.cpu.cc & 5], [0x55, 0, 0x6503, 5]);
+  assert.equal(m.read(0xFF21) & 8, prepared ? 8 : 0);
+  const signal = m.deck.stopRecording();
+  const bytes = Emu.samplesToCas(Emu.recordingToSamples(signal, m.tickHz), 44100).bytes;
+  assert.deepEqual([...Emu.casBlocks(bytes)].map(b => [b.type, [...b.data], b.ok]),
+    prepared ? [[1, [7, 0x92, 0xF3], true]] : []);
+}
+console.log('8/8 passed');

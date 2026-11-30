@@ -66,7 +66,7 @@ check('the budget: free is the gap from the code\'s end to the vectors', g.free 
 // an FDB or an RMB (the listing, line by line)
 const inReserved = b.listing.filter((l) => l.bytes && l.bytes.length && [[0x8006, 0x802A], [0xA000, 0xA00E]].some(([s, e]) => l.addr < e && l.addr + l.bytes.length > s));
 // (10 lines: the 8 jumps of ours, $A000's word and $A002's, the output CMOC programs call through [BB 561])
-check('only the published jumps and words are placed in the reserved spans', inReserved.length === 13 && inReserved.every((l) => /^\S*\s+(JMP|FDB)\s/.test(l.src)), inReserved.map((l) => l.src.trim().split(/\s+/).slice(0, 2).join(' ')).join(', '));
+check('only the published jumps and words are placed in the reserved spans', inReserved.length === 14 && inReserved.every((l) => /^\S*\s+(JMP|FDB)\s/.test(l.src)), inReserved.map((l) => l.src.trim().split(/\s+/).slice(0, 2).join(' ')).join(', '));
 
 // EVFUNC's bound for the functions whose handlers take their bracketed argument from FNARGN (SGN to PEEK) is written
 // as 24 (T_PEEKF is defined after expr.inc): it must be twice PEEK's place among the function tokens

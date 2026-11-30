@@ -11,7 +11,7 @@ VECTBL  FDB     KEYIN           ; $A000 the keyboard polled, as $8006 [DOC p.5]
 *                                 through it as its console output (DragonTet)
         FDB     CSRDON          ; $A004 motor on and synchronize with the alternating leader
         FDB     BLKIN           ; $A006 read one block at CBPTR
-        RMB     2               ; $A008 a block written [DOC p.4]: CWBLK takes its own RAM
+        FDB     BLKOUT          ; $A008 write the specified block, leaving the motor alone
         RMB     2               ; $A00A (not published)
         FDB     WRTLDR          ; $A00C start the motor and write the leader
         ORG     $A00E

@@ -488,10 +488,10 @@ CW1     LDA     #$55
 * a leader byte; bb4 cas-save-load: CSAVE's data block and end of file in one run, the decoder reading 2 $55 before
 * the end of file].
 CWBLK   JSR     CMSTD
-        PSHS    X               ; (the flags kept)
         BNE     CW2
         BSR     CWLEAD
-CW2     LDD     <CBTYP          ; the checksum: the type, the length and the data
+CW2     PSHS    X
+        LDD     <CBTYP          ; the checksum: the type, the length and the data
         ADDA    <CBLEN
         TSTB
         BEQ     CW2B

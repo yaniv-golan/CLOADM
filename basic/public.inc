@@ -29,3 +29,9 @@ WRTLDR  JSR     CMSTD
         LDA     #$55
         ORCC    #5
         RTS
+
+BLKOUT  LDX     <CBPTR
+        JSR     CW2
+        LDA     #$55
+        ORCC    #5
+        RTS
