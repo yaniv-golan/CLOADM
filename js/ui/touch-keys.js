@@ -34,7 +34,7 @@
 import { touchJoystickOffered, touchJoystickPorts, STICK_RADIUS } from '../host/input.js';
 import { $, ESC, markUndrawn } from './page.js';
 import { MENU, fitMenu, moreBelow } from './menu.js';
-import { SPLIT, FULL, PAD_KEYS, MODES, HOLD_MS, MOVE_PX, keyPress, programMode, thumbKeys, dirAxes, joySettings, joySummary, JOY_READS } from './touch-layout.js';
+import { SPLIT, FULL, PAD_KEYS, MODES, keyPress, armedKey, programMode, thumbKeys, dirAxes, joySettings, joySummary, JOY_READS } from './touch-layout.js';
 
 export function setupTouchKeys(page, { input }) {
   const { session } = page;
@@ -65,52 +65,34 @@ export function setupTouchKeys(page, { input }) {
     // committed the key is held until the finger lifts, however it wobbles. SHIFT commits the same way (its
     // toggle), so a drag over it changes nothing either -- unless another key commits while it is armed (a chord:
     // SHIFT held, a key tapped), which commits SHIFT first.
-    let armed = null;   // { pointerId, x, y, timer, committed }
-    const commit = () => {
-      clearTimeout(armed.timer);
-      armed.committed = true;
-      if (t === 'SHIFT') { shiftArmed.delete(commit); shift = !shift; for (const s of box.querySelectorAll('[data-key="SHIFT"]')) s.setAttribute('aria-pressed', String(shift)); return; }
-      // a chord: SHIFT held down, then a key tapped before SHIFT's own HOLD_MS -- the key is shifted, as it always was
-      for (const c of [...shiftArmed]) c();
-      const { names, code } = keyPress(t, shift);
-      // (stopped in the Debugger, an on-screen key is refused as a keyboard key is; the release still goes)
-      if (session.refuseTyping()) return;
-      // (the person's key: Claude acting on this machine pauses first, as for a key on the keyboard)
-      if (session.typeInTakesKey()) return;   // (a type-in still typing: the key is its Skip to the end, js/typein-share.js)
-      session.personInput();
-      input.touch(id, names, code, true);
-      // ABC's one keypress is this one: the stick comes back after it (queued, so the key is in first)
-      if (keysOnce) queueMicrotask(leave);
-    };
-    const press = (e) => {
-      e.preventDefault();
-      if (armed) return;   // a second finger on a key already down
-      try { b.setPointerCapture(e.pointerId); } catch (err) { /* not a pointer we can capture */ }
-      armed = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, committed: false, timer: setTimeout(commit, HOLD_MS) };
-      if (t === 'SHIFT') shiftArmed.add(commit);
-      b.classList.add('down');
-      page.audio.start();
-    };
-    const end = () => {
-      const was = armed;
-      armed = null;
-      clearTimeout(was.timer);
-      shiftArmed.delete(commit);
-      b.classList.remove('down');
-      if (t === 'SHIFT' || !was.committed) return;
-      input.touch(id, null, 0, false);
-      if (shift) { shift = false; for (const s of box.querySelectorAll('[data-key="SHIFT"]')) s.setAttribute('aria-pressed', 'false'); }
-    };
-    const mine = (e) => armed && e.pointerId === armed.pointerId;
+    // (js/ui/touch-layout.js armedKey runs the arming, the commit and the cancel)
     if (t === 'SHIFT') b.setAttribute('aria-pressed', 'false');
-    b.addEventListener('pointerdown', press);
-    b.addEventListener('pointermove', (e) => {
-      if (mine(e) && !armed.committed && Math.hypot(e.clientX - armed.x, e.clientY - armed.y) > MOVE_PX) end();
+    const commit = armedKey(b, {
+      onArm: () => {
+        if (t === 'SHIFT') shiftArmed.add(commit);
+        page.audio.start();
+      },
+      onCommit: () => {
+        if (t === 'SHIFT') { shiftArmed.delete(commit); shift = !shift; for (const s of box.querySelectorAll('[data-key="SHIFT"]')) s.setAttribute('aria-pressed', String(shift)); return; }
+        // a chord: SHIFT held down, then a key tapped before SHIFT's own HOLD_MS -- the key is shifted, as it always was
+        for (const c of [...shiftArmed]) c();
+        const { names, code } = keyPress(t, shift);
+        // (stopped in the Debugger, an on-screen key is refused as a keyboard key is; the release still goes)
+        if (session.refuseTyping()) return;
+        // (the person's key: Claude acting on this machine pauses first, as for a key on the keyboard)
+        if (session.typeInTakesKey()) return;   // (a type-in still typing: the key is its Skip to the end, js/typein-share.js)
+        session.personInput();
+        input.touch(id, names, code, true);
+        // ABC's one keypress is this one: the stick comes back after it (queued, so the key is in first)
+        if (keysOnce) queueMicrotask(leave);
+      },
+      onEnd: (committed) => {
+        shiftArmed.delete(commit);
+        if (t === 'SHIFT' || !committed) return;
+        input.touch(id, null, 0, false);
+        if (shift) { shift = false; for (const s of box.querySelectorAll('[data-key="SHIFT"]')) s.setAttribute('aria-pressed', 'false'); }
+      },
     });
-    b.addEventListener('pointerup', (e) => { if (!mine(e)) return; if (!armed.committed) commit(); end(); });
-    // the browser took the touch (a scroll, a gesture) or the capture went: an armed key is cancelled, a held one let go
-    for (const ev of ['pointercancel', 'lostpointercapture']) b.addEventListener(ev, (e) => { if (mine(e)) end(); });
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
     return b;
   }
   const rows = (list) => list.map((r) => { const row = document.createElement('div'); row.className = 'tkrow'; for (const l of r.split(' ')) row.append(key(l)); return row; });

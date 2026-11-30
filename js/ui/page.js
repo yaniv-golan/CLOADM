@@ -1,9 +1,12 @@
 /* What the page's panels share: the session, feedback (js/ui/feedback.js: toasts and attention), focus and file
  * helpers. */
 import { SessionError, tapeFileKind } from '../session.js';
+import { responseBytes } from '../config.js';
 import { createFeedback, currentView } from './feedback.js';
 
 export const $ = (id) => document.getElementById(id);
+// an element with its text (none when null) and its class
+export const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 // Write a property, an inline style or a class only when it changes. Parts refreshed per frame or per poll (the slots
 // row, the cassette panel, the tape HUD) use these, so an unchanged value costs no DOM write: setting even the same
 // textContent, hidden or title is a mutation the browser has to process.
@@ -161,11 +164,12 @@ export function createPage(session, audio) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
-    // opts: fetch options (the ROM URLs pass { redirect: 'error' })
+    // opts: fetch options (the ROM URLs pass { redirect: 'error' }). At most LINK_FILE_MAX bytes (js/config.js
+    // responseBytes): a link's URL is untrusted, and a server that sends more is refused with a message.
     async fetchBytes(url, opts = {}) {
       const res = await fetch(url, opts);
       if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
+      return responseBytes(res);
     },
     // Per-frame work for the UI, run from the existing frame loop (js/ui/screen.js) instead of each panel
     // keeping its own setInterval. A panel that needs to follow something that changes over time (the tape

@@ -300,11 +300,24 @@ function cors(env, origin) {
 const json = (status, body, headers) => { headers.set('Content-Type', 'application/json'); return new Response(JSON.stringify(body), { status, headers }); };
 const randomId = () => { const b = crypto.getRandomValues(new Uint8Array(6)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_'); };
 const randomToken = () => { const b = crypto.getRandomValues(new Uint8Array(16)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+// the request's body, at most max bytes: a Content-Length over it is refused at once, and a body without one (chunked)
+// is counted as it streams and refused once it passes max, so the Worker never holds more than max of it
 async function readBody(request, max) {
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > max) throw new Refused(413, 'The request is too large.');
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > max) throw new Refused(413, 'The request is too large.');
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { try { await reader.cancel(); } catch (e) { /* already gone */ } throw new Refused(413, 'The request is too large.'); }
+    parts.push(value);
+  }
+  const body = new Uint8Array(n);
+  let o = 0;
+  for (const v of parts) { body.set(v, o); o += v.length; }
   return body;
 }
 
