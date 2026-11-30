@@ -20605,9 +20605,12 @@ async function shareLayoutChecks(browser, base, check) {
           await frame();
           const decided = { prefixShown: shown(pre), whenShown: shown(when) };
           const nameAsDecided = textW(nm);
-          // (1) the time is judged with the prefix the screen names and the time itself shown: does it fit WHOLE then?
+          // (1) The time is judged with the prefix the screen names and the time shown: does it fit WHOLE then?
+          // The stylesheet hides it outright under 300px of landscape height (a rule of its own, not JavaScript's
+          // `hidden`), and there it cannot show at all, so the question is only asked where it can.
           pre.hidden = false; when.hidden = false; await frame();
-          const whenFit = textW(when);
+          const whenCSS = getComputedStyle(when).display === 'none';   // hidden by the stylesheet, not by `hidden`
+          const whenFit = whenCSS ? { text: 0, box: 0, possible: false } : Object.assign(textW(when), { possible: true });
           // (2) name with the prefix as decided and the time gone: if it is whole here the prefix had no need to go
           pre.hidden = !decided.prefixShown; when.hidden = true; await frame();
           const nameNoTime = textW(nm);
@@ -20616,8 +20619,8 @@ async function shareLayoutChecks(browser, base, check) {
           const nameAlone = textW(nm);
           pre.hidden = !decided.prefixShown; when.hidden = !decided.whenShown; await frame();   // the page as it was
           out.push({ name, prefix, decided, nameAsDecided, whenFit, nameNoTime, nameAlone, label: t.getAttribute('aria-label'),
-            // shown exactly when it fits whole
-            whenWhole: decided.whenShown === (whenFit.text <= whenFit.box + 0.5),
+            // shown exactly when it fits whole (where the stylesheet lets it show at all)
+            whenWhole: !whenFit.possible ? !decided.whenShown : decided.whenShown === (whenFit.text <= whenFit.box + 0.5),
             // the prefix may be gone only if the time is gone and the name needed its room
             prefixOrderOK: decided.prefixShown || (!decided.whenShown && nameNoTime.text > nameNoTime.box + 0.5),
             // the name is cut only where it does not fit even with both gone
