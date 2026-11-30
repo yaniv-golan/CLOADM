@@ -59,9 +59,8 @@
  * (js/typein-share.js): the program link carries them (the source as its credit, a type-in as lines typed into BASIC).
  */
 import { profiles } from '../machines/profiles.js';
-import { LINK_CUT_RISK, LINK_CUT_RISK_TEXT } from '../media/link.js';
 import { buildUrl } from '../config.js';
-import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText } from '../share-text.js';
+import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText, longLinkRisk } from '../share-text.js';
 import { gifFromFrames } from '../media/gif.js';
 import { CanvasPresenter } from '../video/canvas.js';
 import { textScreenFrame } from '../chips/mc6847.js';
@@ -369,10 +368,6 @@ export function setupShare(page, { linkStore }) {
     if (!navigator.onLine) return 'offline';
     return null;
   };
-  // the long link's length when it is over LINK_CUT_RISK (some apps cut a link that long on the way), else 0: the short
-  // link is the primary wherever one can be made; when the long link is what the tap gives (the person's "Always use
-  // long links", or no short link to be had) the note says the risk, and what avoids it
-  const cutRisk = () => { const n = ($('shareLink').value || '').length; return n > LINK_CUT_RISK ? n : 0; };
   // what the primary gives now, for this capture: 'program' (an untouched bundled program's page, nothing uploaded),
   // 'long' (the switch, or the short link can't be made), 'short' (made on the tap), or 'none' (nothing captured)
   function primaryMode() {
@@ -504,12 +499,11 @@ export function setupShare(page, { linkStore }) {
       : sourceMode ? (captured.source && captured.source.refusal) || fallbackWhy || (why === 'offline' ? OFFLINE_LONG : why || '')
       : programMode || postcardMode ? fallbackWhy || (why === 'offline' ? OFFLINE_LONG : '')
       : captured && captured.refusal ? captured.refusal : fallbackWhy || (nothingToCopy ? 'This moment can\'t be put in a link.' : why === 'offline' ? OFFLINE_LONG : why && why !== 'Not for this moment.' ? why : '');
-    // the long link given, over LINK_CUT_RISK: the note says some apps cut it, and (where one can be made) that the short
-    // link avoids it
-    if (mode === 'long' && cutRisk() && !mixed) {
-      const note = $('primaryNote').textContent;
-      $('primaryNote').textContent = `${note ? `${note} ` : ''}${LINK_CUT_RISK_TEXT(cutRisk(), alwaysLong() && !shortWhy())}`;
-    }
+    // the long link given (the person's "Always use long links", or no short link to be had) over LINK_CUT_RISK
+    // characters: the note says some apps cut it, and, where a short link could be made, what avoids it (share-text.js
+    // longLinkRisk). The switch stays the person's: the page never changes it.
+    const risk = mode === 'long' && !mixed ? longLinkRisk(($('shareLink').value || '').length, alwaysLong() && !shortWhy()) : '';
+    if (risk) { const note = $('primaryNote').textContent; $('primaryNote').textContent = `${note ? `${note} ` : ''}${risk}`; }
     $('shortTerms').hidden = mode !== 'short' || !!fallbackWhy;
     $('previewSwitch').hidden = mode !== 'short' || !!fallbackWhy;
     syncMore();

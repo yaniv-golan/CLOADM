@@ -131,7 +131,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   another app to 2,047 characters without a word). When the Share screen gives the long link (Always use long links, or
   no short link to be had) and it is over 2,000 characters, the note under Copy says so, and, with Always use long
   links on, that the short link avoids it. The program-file sheet says it too, and where to send such a link.
-  (`js/ui/share.js`, `js/media/link.js` `LINK_CUT_RISK`)
+  (`js/ui/share.js`, `js/share-text.js` `longLinkRisk`, `js/media/link.js` `LINK_CUT_RISK`)
 
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
   postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link

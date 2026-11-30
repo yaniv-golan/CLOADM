@@ -14714,6 +14714,37 @@ async function uiCopyChecks(browser, base, check) {
   const SE = { width: 375, height: 667 };
   const shot = async (page, name) => { if (shotDir) await page.screenshot({ path: path.join(shotDir, `uicopy-${name}.png`) }); };
 
+  // the long-link risk note (js/share-text.js longLinkRisk), word for word: the welcome menu's moment makes a long link
+  // over 2,000 characters. With "Always use long links" on (a short link could be made) the note names the fix; where no
+  // short link can be made (offline here) it says the risk without the switch hint; and the page never changes the switch
+  {
+    const notes = (page) => page.evaluate(() => ({ note: document.getElementById('primaryNote').textContent, n: (document.getElementById('shareLink').value || '').length,
+      on: document.getElementById('shareAlwaysLong').checked, stored: localStorage.getItem('cloadm.alwaysLongLinks') }));
+    const ready = async (page) => { await started(page); await waitFor(page, () => !!document.getElementById('shareLink').value, null, 30000); };
+    const fmt = (n) => n.toLocaleString('en-US');
+    {
+      const { ctx, page, errors } = await open({ width: 1280, height: 800 }, '?machine=dragon64#share', { init: () => { try { localStorage.setItem('cloadm.alwaysLongLinks', '1'); } catch (e) { /* none */ } } });
+      await ready(page);
+      await waitFor(page, () => /some apps cut/.test(document.getElementById('primaryNote').textContent), null, 15000).catch(() => {});
+      const g = await notes(page);
+      check('long-link note (Always use long links on): word for word, the fix named, and the switch left on',
+        g.n > 2000 && g.note === `Long link: nothing is uploaded. It is ${fmt(g.n)} characters, and some apps cut links over 2,000: the short link avoids that (switch off Always use long links).`
+        && g.on && g.stored === '1' && !errors.length, JSON.stringify(g) + errors.join('; '));
+      await shot(page, 'long-link-risk');
+      await closeCtx(ctx);
+    }
+    {
+      const { ctx, page, errors } = await open({ width: 1280, height: 800 }, '?machine=dragon64#share', { init: () => { Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false, configurable: true }); } });
+      await ready(page);
+      await waitFor(page, () => /some apps cut/.test(document.getElementById('primaryNote').textContent), null, 15000).catch(() => {});
+      const g = await notes(page);
+      const risk = `It is ${fmt(g.n)} characters, and some apps cut links over 2,000.`;
+      check('long-link note (no short link to be had: offline): the risk word for word, with no switch hint, and the switch left off',
+        g.n > 2000 && g.note.endsWith(risk) && !/short link avoids|switch off/.test(g.note) && !g.on && g.stored === null && !errors.length, JSON.stringify(g) + errors.join('; '));
+      await closeCtx(ctx);
+    }
+  }
+
   // load toast: LIZA's own load says so in words; a file the visitor brings keeps its addresses
   {
     const { ctx, page, errors } = await open({ width: 1280, height: 720 }, '?machine=dragon64');
