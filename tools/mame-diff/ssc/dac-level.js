@@ -13,6 +13,10 @@
  *
  * This is a comparison's units, not the emulator: the emulator reports the level the hardware holds, and a
  * comparison converts it to what MAME's recording would store. It is the same for every model.
+ *
+ * What a sample of 0 means: a RECORDING value of 0 is the silence level 32/63, and has nothing to do with "the
+ * level is 0". Level 0 converts to -16,643 (the midpoint subtracted), so a test for "nothing is heard" must look at
+ * the LEVEL (== 0), not at a converted sample (== 0). speech-audio.js's mux-opening test does exactly that.
  */
 const DAC_MIDPOINT = 32 / 63;
 const FULL_SCALE = 32767;
