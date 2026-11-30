@@ -341,7 +341,6 @@ PKNONE  LDA     #'!'            ; a token with no keyword (cannot be typed)
 RENUM   LDD     #10
         STD     <RNNEW
         STD     <RNINC
-        CLRA
         CLRB
         STD     <RNOLD
         JSR     <ZCHRGOT
@@ -404,9 +403,8 @@ RNB2    JSR     NXTOK
         BEQ     RNB1
 RNB5    CMPA    #T_DATA
         BNE     RNB6
-RNBD    LDA     ,X              ; DATA: up to the next ':'
-        BEQ     RNB2
-        LEAX    1,X
+RNBD    LDA     ,X+             ; DATA: skip the terminator or the colon
+        BEQ     RNB1
         CMPA    #':'
         BNE     RNBD
         BRA     RNB2
@@ -421,9 +419,8 @@ RNB6A   LEAX    1,X
 RNBL    BSR     RNREF           ; a list: ON ... GO TO a, b, c
         BSR     RNSPC
         CMPA    #','
-        BNE     RNB2
-        LEAX    1,X
-        BRA     RNBL
+        BEQ     RNB6A
+        BRA     RNB2
 RNB7    CMPA    #T_THEN
         BEQ     RNB8
         CMPA    #T_ELSE
