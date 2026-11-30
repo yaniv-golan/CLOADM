@@ -242,12 +242,19 @@ cases.push(['trace coco multifdc', () => traceHash(spec('fdc').trace('coco', { c
 // own interleave and gaps, and a headerless save. Its own key, so a change to the OS-9 path moves this and nothing else
 cases.push(['trace coco cocofdc-os9', () => traceHash(spec('fdc').trace('coco', { controller: 'cocofdc-os9', regenerate: false }))]);
 // Dragon Professional (Alpha): the SAM diagnostic through our boot pager (run.js dgnalpha), the VDG modes
-// (--video), the Alpha's own hardware (--board), its disk interface (--fdc alphafdc) and its sound (--sound,
-// against MAME's -wavwrite within the tolerances in alpha/sound-compare.js)
+// (--video), the Alpha's own hardware (--board), its disk interface (--fdc alphafdc), its sound (--sound,
+// against MAME's -wavwrite within the tolerances in alpha/sound-compare.js) and the SAM CPU rate firmware
+// (--rate: every rate entered and left with the controller's timers armed, where the exact-time clock the
+// disk drives keep must stay whole - run.js dgnalpha --rate)
 cases.push(['trace dgnalpha', () => traceHash(spec('alpha').trace('dgnalpha', { regenerate: false }))]);
 cases.push(['video dgnalpha', () => videoHash(spec('alpha').video('dgnalpha'))]);
 cases.push(['trace dgnalpha board', () => traceHash(spec('alpha').board('dgnalpha'))]);
 cases.push(['trace dgnalpha alphafdc', () => traceHash(spec('fdc').trace('dgnalpha', { controller: 'alphafdc', regenerate: false }))]);
+cases.push(['trace dgnalpha rate.asm', () => traceHash(spec('alpha').rate('dgnalpha'))]);
+// the same firmware on the hardware model, where 610's crash was: the machine's time reaches fractional
+// ticks at a non-zero rate and the exact-time clock the WD2797 keeps must stay whole (js/machines/sam.js
+// clockUnits' whole-tick anchor; the mameCompat run above cannot cover it - its units are whole CPU cycles)
+cases.push(['trace dgnalpha rate.asm hardware', () => traceHash(spec('alpha').rate('dgnalpha', { config: { mameCompat: false } }))]);
 cases.push(['sound dgnalpha', () => soundHash({ machine: spec('alpha').sound('dgnalpha').machine, frames: 240 })]);
 // cartridges: the cart/ firmware as the cartridge ROM (run.js coco --cart <setup> [--audio])
 // on the CoCo, the CoCo 3 and the Dragon 64 (run.js coco3 / dragon64 / dragon32 --cart; the Dragons have no banked board)
@@ -559,6 +566,14 @@ async function driveWireHash(id) {
 }
 for (const id of ['coco', 'coco3']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
 
+// Semantic cartridge firmware cases run before a 0.264-qualified trace hash
+// exists. Keep them in the normal shard/--only selection, across both port maps.
+for (const id of ['dragon64','coco2b']) for (const multi of [false,true]) {
+  // every part of the firmware (each from reset: MAME's 6809 clock slips against its GIME every 2,603,183 cycles)
+  const {all,verifyParts}=require('../tools/mame-diff/ssfm/outcome');
+  cases.push([`ssfm ${id} ${multi?'mpi':'native'} (every part)`, () => all(id,{multi}), verifyParts]);
+}
+
 // --shard i/n: run shard i (0-based) of n. The cases share no state -- each builds its own machine -- so the
 // shard's results are the whole run's for the cases it covers. Each case is in exactly one shard, and the shards
 // are about equal in cost (tests/regress-shards.js; tests/regress-shards.test.js checks the split). Running them
@@ -615,8 +630,9 @@ const actual = {};
 let fail = 0;
 const t0 = Date.now();
 (async () => {
-  for (const [name, run] of mine) {
+  for (const [name, run, verify] of mine) {
     const r = await run();
+    if (verify) { verify(r); console.log(`ok   ${name}: checked firmware outcome`); continue; }
     actual[name] = r;
     if (r.halted === false) { fail++; console.log(`FAIL ${name}: firmware did not reach HALT`); continue; }
     const exp = expected[name];

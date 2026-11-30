@@ -12,7 +12,7 @@
  * Methods (EmbedApi.METHODS): info, type, loadBasic, load, insertTape, reset, powerCycle, switchMachine, peek,
  * poke, screenText, setDisplay, watchFrames. Bytes travel as arrays of numbers or Uint8Arrays.
  */
-import { profiles } from './machines/profiles.js';
+import { MachineConfigError, checkedConfig, machineSummary } from './session.js';
 import { SessionError, WYRMFIRE_TEXT } from './session.js';
 
 const EVENTS = ['machine', 'loaded', 'reset', 'firmware'];
@@ -29,10 +29,7 @@ export class EmbedApi {
   }
   // what is running
   info() {
-    const m = this.session.personMachine;
-    const config = {};
-    for (const [k, v] of Object.entries(m.config)) if (m.profile.options[k]) config[k] = v;
-    return { machine: m.id, name: m.profile.name, config, roms: m.hasRom, frame: m.frameCount };
+    return machineSummary(this.session.personMachine);   // the command line's and the MCP server's summary
   }
   // type text as if at the keyboard ('\n' is ENTER); -> number of characters
   type(text) {
@@ -69,14 +66,10 @@ export class EmbedApi {
   powerCycle() { this.session.powerCycle({ on: this.session.personMachine }); return this.info(); }
   // another model or options, checked against profile.options
   switchMachine(id, config = {}) {
-    const p = profiles[id];
-    if (!p) throw new SessionError(`switchMachine: no machine "${id}"`);
-    for (const [k, v] of Object.entries(config || {})) {
-      const o = p.options[k];
-      if (!o) throw new SessionError(`switchMachine: the ${p.name} has no option "${k}"`);
-      if (!o.values.includes(v)) throw new SessionError(`switchMachine: ${k} on the ${p.name} is ${o.values.join(' or ')}`);
-    }
-    this.session.switchMachine(id, Object.assign(this.session.savedConfig(id), config));
+    // (the command line's and the MCP server's check: values compared as text)
+    let checked;
+    try { checked = checkedConfig(id, config || {}); } catch (e) { if (e instanceof MachineConfigError) throw new SessionError(`switchMachine: ${e.message}`); throw e; }
+    this.session.switchMachine(id, Object.assign(this.session.savedConfig(id), checked.config));
     return this.info();
   }
   // memory as the CPU sees it (no side effects) -> array of bytes
@@ -99,9 +92,8 @@ export class EmbedApi {
     if (!b || addr + b.length > 0x10000) throw new SessionError('poke: give bytes that fit below 65536');
     // (the embedding page's calls are the person's input: Claude acting on the machine pauses first, Session.personInput)
     this.session.personInput();
-    const m = this.session.personMachine;
-    for (let i = 0; i < b.length; i++) m.poke(addr + i, b[i] & 0xFF);
-    return b.length;
+    // through the page's own write (Session.pokeBytes): the bytes that landed (ROM and I/O take none)
+    return this.session.pokeBytes(addr, b.map((x) => x & 0xFF), this.session.personMachine);
   }
   // the screen, never while a level converted from the person's own WAD is loaded (Session.romCodeIn: 'userdata')
   screenText() {

@@ -31,7 +31,7 @@ const J = JSON.stringify;
   const build = await imp('connector/build.js');
   const { createServer, ORIGIN, MIME, ALLOWED_ORIGINS } = await imp('connector/worker/src/server.js');
   const panel = await imp('connector/view/tools.js');
-  const T = await imp('js/mcp/tools.js');
+  const T = await imp('js/mcp/tools.js'), LT = await imp('js/mcp/local-tools.js');
   const { Session } = await imp('js/session.js');
   const { profiles } = await imp('js/machines/profiles.js');
   const { GAMES } = await imp('js/session.js');
@@ -141,7 +141,7 @@ const J = JSON.stringify;
     /blocked, open the offline copy \(open_emulator_inline\) without asking/.test(calls[0].body.result.content[0].text) && !/open_emulator_inline/.test(calls[1].body.result.content[0].text), calls[0].body.result.content[0].text.slice(-200));
   {
     // every tool of both servers (the stdio server's toolbox, the panel's) has a title, a plain verb with no prefix
-    const all = [...T.createToolbox({ roms: () => [] }, {}).tools(), ...build.panelTools(), ...tools];
+    const all = [...LT.createLocalToolbox({ roms: () => [] }, {}).tools(), ...build.panelTools(), ...tools];
     const bad = all.filter((t) => !(typeof t.title === 'string' && /^[A-Z][a-z]/.test(t.title) && !/CLOADM:|^Claude|^cloadm|_/.test(t.title)));
     check('names: every tool of both servers has a title that starts with a verb, with no server prefix or tool name', all.length > 40 && !bad.length, J(bad.map((t) => [t.name, t.title])));
     check('names: the page tools read as people say them ("Type text", "Read the screen", "Read memory")',
@@ -254,7 +254,7 @@ const J = JSON.stringify;
   // ---------------- the panel's tools ----------------
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
     readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
-  const local = Object.fromEntries(T.createToolbox(host).tools().map((t) => [t.name, t]));
+  const local = Object.fromEntries(LT.createLocalToolbox(host).tools().map((t) => [t.name, t]));
   const offered = build.panelTools();
   check('panel tools: no ROM store in the panel, so add_roms and remove_roms are not offered (the toolbox would only refuse them)',
     !offered.some((t) => t.name === 'add_roms' || t.name === 'remove_roms') && !!local.add_roms && !!local.remove_roms, offered.map((t) => t.name).join(','));
@@ -268,7 +268,7 @@ const J = JSON.stringify;
     && ['run_frames', 'step', 'screenshot'].every((nm) => local[nm].description !== panelSide(local[nm]).description) && panel.DEBUG_LEFT_OUT.every((k) => panel.LEFT_OUT.includes(k) && !offered.some((t) => t.name === k)) && J(offered.map((t) => t.name)) === J(Object.keys(local).filter((k) => !panel.LEFT_OUT.includes(k)))
     && !/side-panel connector/.test(offered.find((t) => t.name === 'load').description) && /side-panel connector/.test(local.load.description)
     && panel.LEFT_OUT.every((k) => local[k]) && J(offered.find((t) => t.name === 'boot').inputSchema) === J(panel.compactTool(local.boot).inputSchema), offered.map((t) => t.name).join(','));
-  const want = ['boot', 'switch_machine', 'type_text', 'press_keys', 'screen_text', 'screenshot', 'peek', 'find_bytes', 'disassemble', 'registers', 'step', 'run', 'run_frames', 'load', 'reset', 'power_cycle'];
+  const want = ['boot', 'switch_machine', 'type_text', 'hold', 'screen_text', 'screenshot', 'peek', 'find_bytes', 'disassemble', 'registers', 'step', 'run', 'run_frames', 'load', 'reset', 'power_cycle'];
   check('panel tools: everything the panel runs is offered', want.every((w) => offered.some((t) => t.name === w)) && offered.length <= 64, want.filter((w) => !offered.some((t) => t.name === w)).join(','));
   // The host drops a tool listing whose input schemas together run past 8 KB (claude.ai said so of this panel's: it was
   // 11.1 KB). The budget is under that with a margin; a longer description or one more parameter spends it, and the fix
@@ -293,7 +293,7 @@ const J = JSON.stringify;
     const skel = (n, path) => {
       if (Array.isArray(n)) return n.map((x) => skel(x, path));
       if (!n || typeof n !== 'object') return n;
-      if ((Array.isArray(n.anyOf) && n.anyOf.length === 2 && n.anyOf[0].type === 'integer' && n.anyOf[1].type === 'string' && n.anyOf[1].pattern)
+      if ((Array.isArray(n.anyOf) && n.anyOf.length === 2 && n.anyOf[0].type === 'integer' && n.anyOf[1].type === 'string' && (n.anyOf[1].pattern || n.anyOf[1].minLength === 1))
         || (J(n.type) === J(['integer', 'string']) && n.minimum === undefined)) return { address: true };
       const o = {};
       for (const [k, v] of Object.entries(n)) {
@@ -303,9 +303,24 @@ const J = JSON.stringify;
       return o;
     };
     const differ = [], longer = [], noRange = [];
+    // a property that is another's own schema (panel.SAME_AS: hold's until is run_frames' until) is listed once: its
+    // compact copy is { type, description: "as ..." }, and its full schema must BE the other one (the same object)
+    const sameAs = (sch, name, compact) => {
+      const out = JSON.parse(J(sch));
+      // (panel.NOT_IN_PANEL: a property the panel does not list, as it has no files; the full schema has it)
+      for (const at of panel.NOT_IN_PANEL) { const [tool, prop] = at.split('.'); if (tool === name && !compact) { if (!out.properties[prop]) differ.push(`${at} (missing)`); delete out.properties[prop]; } else if (tool === name && out.properties[prop]) differ.push(`${at} (listed)`); }
+      for (const [at, other] of Object.entries(panel.SAME_AS)) {
+        const [tool, prop] = at.split('.'), [otool, oprop] = other.split('.');
+        if (tool !== name) continue;
+        const full = local[otool].inputSchema.properties[oprop];
+        if (compact ? !(out.properties[prop].type === full.type && /^as run_frames's until$/.test(out.properties[prop].description)) : local[tool].inputSchema.properties[prop] !== full) differ.push(`${at} (${compact ? 'its copy' : `not ${other}`})`);
+        delete out.properties[prop];
+      }
+      return out;
+    };
     for (const t of offered) {
       const f = local[t.name];
-      if (J(skel(t.inputSchema, t.name)) !== J(skel(f.inputSchema, t.name))) differ.push(t.name);
+      if (J(skel(sameAs(t.inputSchema, t.name, true), t.name)) !== J(skel(sameAs(f.inputSchema, t.name, false), t.name))) differ.push(t.name);
       const walk = (a, b, at) => { if (!a || typeof a !== 'object') return; for (const [pn, pv] of Object.entries(a.properties || {})) {
         const fb = b.properties[pn]; if (typeof pv.description === 'string' && typeof fb.description === 'string' && pv.description.length > fb.description.length) longer.push(`${at}.${pn}`);
         if (Array.isArray(fb.anyOf) && fb.anyOf[1] && fb.anyOf[1].pattern && !pv.description.includes(`${fb.anyOf[0].minimum}-${fb.anyOf[0].maximum}`)) noRange.push(`${at}.${pn}`);
@@ -320,16 +335,17 @@ const J = JSON.stringify;
     const unitsOf = (d) => new Set((d.replace(/"[^"]*"/g, '').match(UNIT) || []).map((u) => u.toLowerCase().replace(/s$/, '')));
     const lostUnit = [];
     const unitWalk = (c, f, at) => { for (const [pn, pv] of Object.entries(c.properties || {})) {
+      if (Object.hasOwn(panel.SAME_AS, `${at}.${pn}`)) continue;   // (its words are the other property's, checked there)
       const fb = f.properties[pn];
       if (typeof pv.description === 'string' && typeof fb.description === 'string') { const have = unitsOf(pv.description); for (const u of unitsOf(fb.description)) if (!have.has(u)) lostUnit.push(`${at}.${pn}: ${u}`); }
       unitWalk(pv, fb, `${at}.${pn}`); } };
     for (const t of offered) unitWalk(t.inputSchema, local[t.name].inputSchema, t.name);
     check('compaction: a quantity keeps its unit word (frames, keys, bytes, characters, instructions, pixels) wherever the full description had one, quoted examples aside', !lostUnit.length, lostUnit.join('; '));
     const rules = panel.compactionRules();
-    check('compaction: every rewording rule found its text in the toolbox\'s schemas (none is stale)', rules.words.every((w) => rules.used.includes(w)) && rules.noEnum.every((w) => rules.used.includes(w)),
+    check('compaction: every rewording rule found its text in the toolbox\'s schemas (none is stale)', rules.words.every((w) => rules.used.includes(w)) && rules.noEnum.every((w) => rules.used.includes(w)) && rules.sameAs.every((w) => rules.used.includes(w)) && rules.notInPanel.every((w) => rules.used.includes(w)),
       `${rules.words.filter((w) => !rules.used.includes(w)).map((w) => w.replace('\u0000', ' <- ').slice(0, 60)).join(' | ')}`);
     check('compaction: it is deterministic and leaves the toolbox\'s own schemas as they were', J(offered) === J(build.panelTools()) && J(panel.compactTool(panel.compactTool(local.boot))) === J(panel.compactTool(local.boot)));
-    const fresh = T.createToolbox(host).tools(), before = J(fresh);
+    const fresh = LT.createLocalToolbox(host).tools(), before = J(fresh);
     fresh.forEach((t) => panel.compactTool(t));
     check('compaction: it works on a copy: the toolbox\'s own schemas (shared between tools) are as they were after it', J(fresh) === before && fresh.some((t) => t.inputSchema.additionalProperties === false));
   }
@@ -660,7 +676,7 @@ const J = JSON.stringify;
       ui.fixedHeight({ displayMode: 'fullscreen' }) && ui.fixedHeight({ displayMode: 'pip' }) && ui.fixedHeight({ displayMode: 'inline', containerDimensions: { height: 500 } })
       && !ui.fixedHeight({ displayMode: 'inline' }) && !ui.fixedHeight({ displayMode: 'inline', containerDimensions: { maxHeight: 900 } }) && !ui.fixedHeight({}));
     const names = { model: (id) => ({ coco3: 'CoCo 3' })[id], program: (id) => ({ liza: 'LIZA' })[id] };
-    const typing = ui.describeCall('type_text', { text: 'DIR\n' }), keys = ui.describeCall('press_keys', { keys: ['SHIFT', 'A'] });
+    const typing = ui.describeCall('type_text', { text: 'DIR\n' }), keys = ui.describeCall('hold', { keys: ['SHIFT', 'A'] });
     const load = ui.describeCall('load', { program: 'liza' }, names), sw = ui.describeCall('switch_machine', { model: 'coco3' }, names), reset = ui.describeCall('reset');
     check('chip: typing says "Claude is typing: " and the keys (Enter as ↵), then "Claude typed "; a load, a switch and a reset say what they did',
       typing.now === 'Claude is typing: ' && typing.past === 'Claude typed ' && typing.keys === 'DIR↵' && !typing.read && keys.keys === 'SHIFT + A'

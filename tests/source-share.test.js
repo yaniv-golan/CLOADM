@@ -121,7 +121,9 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
     const a = t.sources.open(card, { kind: 'short', id: 'abcdefgh' });
     t.runFrames(30);
     check('arrival: a fresh Dragon 64, "fill.asm, 9 lines", ready; a short link\'s id kept', t.shownMachine.id === 'dragon64' && a.name === 'fill.asm' && a.lines === 9 && a.state === 'ready' && !!t.arrivedFromLink && t.arrivedFromLink.id === 'abcdefgh');
-    check('the arrival\'s words', SS.SOURCE_TEXT.arrival('fill.asm', 9) === 'Someone sent you a program with its source: fill.asm, 9 lines. It\'s open in the Assembler; press Run to build and start it.');
+    const c = Emu.arrivalCard(t.arrivedFromLink);
+    check('the arrival\'s words (js/arrival-text.js): "Someone sent you a program with its source" / "fill.asm, 9 lines, is open in the Assembler. Nothing runs until you press Run."',
+      c.head === 'Someone sent you a program with its source' && c.body === 'fill.asm, 9 lines, is open in the Assembler. Nothing runs until you press Run.' && c.primary.id === 'run', JSON.stringify(c));
     check('nothing runs until Run: the screen is not filled, the program is not in memory', !screenA(t) && t.readByte(0x7000) !== 0x8E);
     const msg = t.sources.run(card);
     t.runFrames(5);
@@ -133,7 +135,8 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
     const e = throws(() => t.sources.run(bad));
     t.runFrames(5);
     check(`tampered, ${what}: "builds differently", never run`, a.state === 'mismatch' && e instanceof Emu.SessionError && e.message === SS.SOURCE_TEXT.mismatch
-      && SS.SOURCE_TEXT.mismatch === 'This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.' && t.readByte(0x7000) !== 0x8E && !screenA(t), e && e.message);
+      && SS.SOURCE_TEXT.mismatch === 'This source builds differently in this version of CLOADM, so it can\'t run here. You can still read it.'
+      && Emu.arrivalCard(t.arrivedFromLink).body === 'fill.asm builds differently in this version of CLOADM, so it can\'t run here. You can still read it.' && t.readByte(0x7000) !== 0x8E && !screenA(t), e && e.message);
   }
   {
     // INCLUDE: only from examples/ (the page's reader); one it can't read builds differently and is never run

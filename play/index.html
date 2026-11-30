@@ -75,7 +75,7 @@
   #machineBtn .spec { font: 400 14px var(--font-mono); color: var(--muted); }
   #status { font: 14px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
   #status::before { content: '●'; color: var(--phosphor); margin-right: 6px; }
-  body.paused #status::before { color: var(--orange); }
+  body:is(.paused, .linkheld) #status::before { color: var(--orange); }
   /* running (the green dot) on a desktop: the dot alone, its words in its tooltip and its name (js/ui/screen.js) */
   body:not(:is(.touch-keys, .touch-hidden)) #status.dot-only { font-size: 0; }
   body:not(:is(.touch-keys, .touch-hidden)) #status.dot-only::before { font-size: 14px; margin-right: 0; }
@@ -315,31 +315,33 @@
   #needsBasic[hidden], #bootHelp[hidden] { display: none; }
   /* one attention card at a time (js/ui/needs-basic.js): needs-BASIC, then the boot help, then the no-ROM card */
   body.card-needs #bootHelp, body:is(.card-needs, .card-boot) #welcome { display: none !important; }
-  /* the arrival card (js/ui/arrival.js): docked at the foot of the tube, never more than 40% of it, the machine running
-     above it; what does not fit scrolls inside it */
-  #arrival { position: absolute; left: 4%; right: 4%; bottom: 4%; max-height: 40%; overflow: auto; box-sizing: border-box; z-index: 2;
-    background: var(--panel); color: var(--text); border: 1px solid var(--phosphor); border-radius: var(--r-14); padding: 10px 14px; font-size: 15px; }
-  #arrival[hidden] { display: none; }
-  /* a shared BASIC program: docked at the top instead (the listing is below it); without the machine's BASIC ROM it holds
-     the listing itself and may take most of the screen (the stub shows nothing) */
-  #arrival.basic { top: 4%; bottom: auto; }
-  /* a LIZA postcard: at the top too, clear of the chat, which grows from the foot */
-  #arrival.postcard { top: 4%; bottom: auto; }
-  #arrival.file { top: 4%; bottom: auto; }
-  #arrival.needs { max-height: 92%; }
-  #arrival [hidden] { display: none; }
-  #arrival pre { margin: 8px 0; padding: 8px; max-height: 40vh; overflow: auto; background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-8);
-    font: 13px/1.4 var(--font-mono); white-space: pre; }
-  #arrival p { margin: 0; }
-  #arrival .bar { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
-  #arrival button { border-radius: var(--pill); }
-  #arrivalReport { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--text-2); }
-  #arrivalReport[hidden] { display: none; }
-  @media (max-width: 700px), (max-height: 520px) {
-    #arrival { padding: 6px 10px; font-size: 13px; border-radius: var(--r-8); }
-    #arrival .bar { margin-top: 6px; }
-    #arrival button { min-height: 0; padding: 4px 10px; font-size: 13px; }
-  }
+  /* the arrival card (js/ui/arrival.js, its words js/arrival-text.js): beside the screen, never over it -- above the
+     monitor from 701 px up (first in the column), under it on a phone (between the screen and the on-screen keys; the
+     touch panel's measure counts it, so the screen fits the rest). The monitor's width; a headline (17 px / 650), one
+     sentence (15 px, --text-2, at most 62ch), the one primary first, secondaries outlined in --line-strong, every button
+     at least 44 px tall with a 15 px label; minor links on a 14 px line. A link that can't open: the warning panel. */
+  .layout > main > #arrival { order: -1; max-width: min(900px, max(320px, calc((100vh - 260px) * 1.2))); }
+  @media (max-width: 700px) { .layout > main > #arrival { order: 0; max-width: none; } }
+  #arrival { box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--phosphor); border-radius: var(--r-14);
+    padding: 14px 16px; }
+  #arrival[hidden], #arrival [hidden] { display: none; }
+  #arrival.problem { background: var(--warn-panel); border-color: var(--orange); }
+  #arrivalHead { margin: 0; font: 650 17px/1.3 var(--font-ui); color: var(--text); letter-spacing: 0; text-transform: none; }
+  #arrivalText { margin: 4px 0 0; font: 400 15px/1.45 var(--font-ui); color: var(--text-2); max-width: 62ch; }
+  #arrival pre { margin: 10px 0 0; padding: 8px; max-height: 30vh; overflow: auto; background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-8);
+    font: 14px/1.4 var(--font-mono); white-space: pre; }
+  #arrival .bar { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 12px; }
+  #arrival .bar:empty { display: none; }
+  #arrival .bar button { border-radius: var(--pill); min-height: 44px; min-width: 112px; padding: 10px 18px; font-size: 15px; }
+  #arrival .bar button:not(.primary) { border-color: var(--line-strong); }
+  #arrival .bar button .glyph { margin-right: 8px; font-size: .8em; }
+  #arrivalMinor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 10px 0 0; font-size: 14px; color: var(--text-2); }
+  #arrivalMinor a, #arrivalMinor button { font: 14px var(--font-ui); color: var(--link); }
+  #arrivalMinor button { min-height: 0; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+  /* a link's moment waiting for Run: the screen says it is paused, in its corner (the header's "Paused" says it too) */
+  #pausedChip { position: absolute; top: 10px; right: 10px; z-index: 3; pointer-events: none; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line-strong); border-radius: var(--pill); padding: 3px 10px; font: 700 12px/1.3 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; }
+  #pausedChip[hidden] { display: none; }
 
   .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   /* the media slots: one row that wraps, cassette 280px, drives 260px and
@@ -711,23 +713,60 @@
   #snapNeeds { background: var(--panel); border: 1px solid var(--phosphor); border-radius: var(--r-14); padding: 12px 16px; color: var(--text); font-size: 15px; }
   #snapNeeds .bar { margin-top: 10px; }
   #snapNeeds button, .share .pill-demo { border-radius: var(--pill); }
-  /* ---- the Share screen (#share): a view of /play/ ---- */
+  /* ---- the Share screen (#share): a view of /play/ ----
+     The 0.4.3 type scale (the Share review): the heading 30 px (26 on a phone), 800; the one sentence 16 px (15), --text-2,
+     at most 60ch; the two section labels 13 px / 700 in capitals, --muted; the link line, notes and switches 14 px; buttons
+     at least 44 px tall with 15 px labels. Nothing else is under 14 px. 24 px between groups (20 on a phone), 10 inside. */
   body.share-open .layout, body.share-open .panels, body.share-open footer, body.share-open #switchConfirm { display: none !important; }
-  #share { padding: 8px 48px 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; row-gap: 20px; align-content: start; max-width: 1200px; }
+  #share { padding: 8px 48px 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; row-gap: 24px; align-content: start; max-width: 1200px; }
   #share > header, #share > .side > .disc { grid-column: 1 / -1; }
-  #share > header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 4px 0 8px; }
+  #share > header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 4px 0 0; }
   #share > header a { font-size: 15px; }
   #share > header .back { color: var(--text-2); text-decoration: none; }
-  #share > header strong { font-weight: 800; font-stretch: 125%; font-size: 17px; }
-  #share .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  #share .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  #share .col.main { gap: 24px; }
   #share > .side { display: contents; }
-  /* the ROM line's one-line form is for a short landscape screen only */
-  #share .romline .brief { display: none; }
-  #share .mono { font-family: var(--font-mono); font-size: 14px; color: var(--muted); letter-spacing: .06em; }
-  #share h1, #share h2 { margin: 0; font-size: clamp(26px, 6vw, 34px); font-weight: 800; font-stretch: 112%; line-height: 1.05; }
-  #share h3.sub { margin: 0; font-size: 15px; font-stretch: 100%; font-weight: 700; color: var(--text-2); }
-  #share p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--text-3); }
+  #share .lead { display: flex; flex-direction: column; gap: 8px; }
+  #share h1 { margin: 0; font-size: 30px; font-weight: 800; font-stretch: 112%; line-height: 1.1; color: var(--text); }
+  #share p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+  #share #shareNote { font-size: 16px; line-height: 1.5; max-width: 60ch; }
+  #share .group { display: flex; flex-direction: column; gap: 10px; }
+  #share h2.caps { margin: 0; font: 700 13px/1.2 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  #share button { font-size: 15px; min-height: 44px; border-radius: var(--pill); }
+  #share .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  #share .linkline { font-size: 14px; color: var(--text-2); }
+  #share .linkline strong { color: var(--text); font-weight: 700; }
+  #share .linkline:empty { display: none; }
+  #share .warnpanel { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; background: var(--warn-panel); border: 1px solid var(--orange);
+    border-radius: var(--r-14); padding: 12px 14px; }
+  #share .warnpanel p { color: var(--text); font-size: 14px; }
+  #share .warnpanel button { border-color: var(--orange); }
+  #share .warnpanel[hidden] { display: none; }
+  #share .note { font-size: 14px; color: var(--text-2); }
+  #share .why { font-size: 14px; line-height: 1.4; color: var(--orange); }
+  #share .why:empty, #share .note:empty, #share .extra:empty, #share #shareNote:empty { display: none; }
+  #share .why[hidden], #share .note[hidden] { display: none; }
+  #share .switch { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); }
+  #share .switch[hidden] { display: none; }
+  /* "What to share": a segmented control (only where there is a choice) */
+  #share .seg.what { display: inline-flex; align-self: flex-start; gap: 0; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--pill); }
+  #share .seg.what[hidden] { display: none; }
+  #share .seg.what button { border: 0; background: none; color: var(--text-2); padding: 8px 16px; font-weight: 600; }
+  #share .seg.what button[aria-checked="true"] { background: var(--text); color: var(--ground); }
+  /* the clip's length and the text format: small radio groups, 14 px */
+  #share .seg:not(.what) { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; color: var(--text-2); }
+  #share .seg:not(.what) label { display: flex; gap: 4px; align-items: center; }
+  #share .seg[hidden] { display: none; }
+  /* Link options: folded; its summary a 15 px line with a turning chevron */
+  #share details.opts { border-top: 1px solid var(--line); padding-top: 10px; }
+  #share details.opts > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text); list-style: none; }
+  #share details.opts > summary::-webkit-details-marker { display: none; }
+  #share details.opts > summary::before { content: ""; width: 0; height: 0; border-left: 6px solid var(--text-2); border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .15s; }
+  #share details.opts[open] > summary::before { transform: rotate(90deg); }
+  #share details.opts > .col { padding-top: 6px; }
+  #share #howShort { font-size: 14px; color: var(--link); align-self: flex-start; }
   #share .preview { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-18); overflow: hidden; }
+  #share > .preview { align-self: start; }
   #share .frame { aspect-ratio: 1.91; background: #050605; position: relative; display: flex; align-items: center; justify-content: center; }
   #share .frame canvas { height: 84%; aspect-ratio: 4 / 3; image-rendering: pixelated; box-shadow: 0 0 50px rgba(61, 245, 90, .4); }
   /* no picture of its own: the frame says why instead of showing an empty dark box */
@@ -741,15 +780,31 @@
   #share .stripe i:nth-child(7) { background: #D02BD8; } #share .stripe i:nth-child(8) { background: #F08A1F; }
   #share figcaption { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
   #share figcaption span { font-size: 14px; color: var(--muted); }
+  /* the caption is one line, and nothing wraps: the prefix is never cut (its own span, which does not shrink); the name
+     after it ends in "…" instead. The browser check measures the prefix span's own box. */
+  #share figcaption strong { display: flex; min-width: 0; flex: 0 1 auto; font-size: inherit; color: inherit; }
+  #share figcaption #sharePrefix, #share figcaption #shareName { font-size: inherit; color: inherit; }
+  #share figcaption #sharePrefix { flex: none; white-space: nowrap; margin-right: .3em; }
+  #share figcaption #shareName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #share figcaption #sharePrefix[hidden] { display: none; }
   #share .linkrow { display: flex; gap: 8px; }
-  /* the negative margin was written for a label directly inside .col (gap 18): it pulled the input up to its heading.
-     Inside .linkset (gap 6, 4 under 860px) the same -10px puts the label's descenders on the input's top edge, so here
-     it is zero and the gap does the spacing. */
   #share .linkrow input { flex: 1; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-10);
     padding: 12px; font: 14px var(--font-mono); }
-  #share .card2 { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-14); padding: 16px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45; }
-  #share .card2 .eyebrow { font-size: 14px; }
-  #share .pill { border-radius: var(--pill); }
+  #share .linkrow label { font-size: 14px; color: var(--text-2); }
+  #share .linkrow button.icon { flex: none; min-width: 44px; padding: 0 10px; }
+  #share .qrrow { display: flex; gap: 14px; align-items: center; }
+  #share #shareQr { width: 132px; height: 132px; image-rendering: pixelated; background: #fff; border-radius: 6px; flex: none; }
+  #share .qrrow[hidden], #share #shortMade[hidden], #share #shortMore[hidden] { display: none; }
+  #share #shortMade { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  #share #shortMade .linkrow { align-self: stretch; }
+  #share #btnShareFile, #share #btnShareProgramPage { align-self: flex-start; }
+  #share #btnShareFile[hidden] { display: none; }
+  #share .tapename label { flex: none; align-self: center; }
+  #share .tapename input { flex: none; width: 10ch; font-family: var(--font-mono); text-transform: uppercase; }
+  #share #programTypeInSet { gap: 6px; }
+  #share #programTypeInSet[hidden], #share #programMore[hidden], #share .extra[hidden] { display: none; }
+  #share #programTypeInSet label[for="programSource"] { flex: none; align-self: center; }
+  #share .extra { display: flex; flex-direction: column; gap: 6px; }
   #share .fields { display: flex; flex-direction: column; gap: 10px; }
   #share .fields label.stack { display: flex; flex-direction: column; align-items: stretch; gap: 6px; font-size: 14px; color: var(--text); }
   #share .fields label.stack select, #share .fields label.stack input { width: 100%; box-sizing: border-box; }
@@ -761,88 +816,13 @@
     color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   #share .snippet { display: flex; flex-direction: column; gap: 6px; }
   #share .snippet .bar { justify-content: flex-end; }
-  #share .snippet h3 { margin: 0; font-weight: 400; }
-  #share > .preview { align-self: start; }
-  #share .extra { display: flex; flex-direction: column; gap: 6px; }
-  #share .extra p { font-size: 14px; }
-  #share .romline:empty, #share .extra:empty, #share #shareNote:empty { display: none; }
-  #share .sharebtns button { min-height: 44px; }
-  #share .linkset { display: flex; flex-direction: column; gap: 6px; }
-  /* a short window (861x600 and its neighbours): the first screen keeps "Make a short link" and the long link's Copy
-     visible. Trimmed, not hidden: tighter gaps and the small print a step smaller. Measured need at 861x600: 53px. */
-  @media (min-width: 861px) and (max-height: 640px) {
-    #share { row-gap: 10px; padding: 8px 40px 20px; }
-    #share .col { gap: 8px; }
-    #share h1 { font-size: 24px; }
-    #share .linkset { gap: 4px; }
-    #share p.small, #share .why { font-size: 13px; line-height: 1.35; }
-    /* the preview picture is the tallest thing in the column; a share screen is about the link, so at a short height
-       it takes a smaller share of it. The frame keeps the column's whole width (with max-height alone, the aspect
-       ratio shrank it to 252 of 363px at 861x600, the picture and its colour stripe in the left 60% of the box) */
-    #share .frame { height: 132px; aspect-ratio: auto; }
-    /* the caption is positioned against the picture, so the picture must be the containing block: without this it
-       escapes to the viewport's bottom edge and its bar covers the Copy button */
-    #share .preview { position: relative; }
-    /* the caption in one line at the picture's foot, as on a phone: stacked, it covered over half the screen the
-       person is sharing */
-    #share figcaption { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(5, 6, 5, .72);
-      flex-direction: row; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px;
-      padding: 3px 10px; font-size: 12px; }
-    #share figcaption strong, #share figcaption span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  }
-  #share h2.sub { font-size: 14px; font-stretch: 100%; line-height: 1.3; font-weight: 700; color: var(--text-2); }
-  #share .switch { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); }
-  #share p.small, #share .why { font-size: 13px; line-height: 1.4; }
-  #share .why { color: var(--orange); }
-  #share .why:empty, #share .small:empty { display: none; }
-  /* the caption is one line over the picture, and nothing wraps. What gives way, in that order: the
-     prefix is never cut, so it is its own span that does not shrink; the name after it ends in "…" instead. " · CLOADM"
-     is gone from every mode. The prefix span's own box is what the browser check measures (its right edge inside the
-     caption's, its scrollWidth no wider than its clientWidth), so "the prefix is whole" is checked, not looked at. */
-  #share figcaption strong { display: flex; min-width: 0; flex: 0 1 auto; font-size: inherit; color: inherit; }
-  #share figcaption #sharePrefix, #share figcaption #shareName { font-size: inherit; color: inherit; }
-  #share figcaption #sharePrefix { flex: none; white-space: nowrap; margin-right: .3em; }
-  #share figcaption #shareName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #share figcaption #sharePrefix[hidden] { display: none; }
-  #share .qrrow { display: flex; gap: 14px; align-items: center; }
-  #share #shareQr { width: 132px; height: 132px; image-rendering: pixelated; background: #fff; border-radius: 6px; flex: none; }
-  #share .qrrow[hidden] { display: none; }
-  /* the QR toggle is a small square beside the field (its label is the visible QR; the title says what it does) */
-  #share .linkrow button.icon { flex: none; min-width: 44px; padding: 0 10px; }
-  /* the program page link (a bundled program already played): a plain button above the long link's set */
-  #share #btnShareProgramPage { align-self: flex-start; }
-  /* "Share your program": the card above Copy, its switch a link-like button; in program mode the moment's own extras
-     (Save picture, Save clip, the snapshot file, the program page, the picture switch) give way to the program's */
-  #share #programCard { padding: 10px 14px; gap: 4px; }
-  #share #programCard[hidden], #share #programMore[hidden], #share .extra[hidden], #share #programMore [hidden] { display: none; }
-  #share .tapename label { flex: none; align-self: center; font-size: 14px; color: var(--text-2); }
-  #share .tapename input { flex: none; width: 10ch; font-family: var(--font-mono); text-transform: uppercase; }
-  #share #programCard p { margin: 0; font-size: 15px; color: var(--text); }
-  #share #programTypeInSet { gap: 6px; }
-  #share #programTypeInSet[hidden] { display: none; }
-  #share #programTypeInSet label[for="programSource"] { flex: none; align-self: center; font-size: 14px; color: var(--text-2); }
-  #share button.linkish { background: none; border: 0; padding: 0; min-height: 0; color: var(--phosphor); text-decoration: underline; font: inherit; cursor: pointer; }
-  #share .seg { display: inline-flex; gap: 10px; align-items: center; font: 14px var(--font-mono); }
-  #share .seg label { display: flex; gap: 4px; align-items: center; }
-  #share.program-mode #btnShareShot, #share.program-mode #btnShareClip, #share.program-mode #btnShareDownload,
-  #share.program-mode #btnShareProgramPage, #share.program-mode #previewSwitch, #share.program-mode #btnShareGif,
-  #share.program-mode #clipLength, #share.program-mode #shareGifNote { display: none; }
-  #share.program-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
-  /* "Send it as a postcard" (a chat with LIZA): only the lines travel, so the moment's extras give way, all but Save
-     picture (the postcard replayed: liza-postcard.png) */
-  #share #postcardCard, #share #sourceCard { padding: 10px 14px; gap: 4px; }
-  #share #sourceCard[hidden] { display: none; }
-  #share #sourceCard p { margin: 0; font-size: 15px; color: var(--text); }
-  /* "Share your program and its source": only the source travels; the moment's extras give way */
-  #share.source-mode #btnShareClip, #share.source-mode #btnShareDownload, #share.source-mode #btnShareProgramPage, #share.source-mode #btnShareShot,
-  #share.source-mode #previewSwitch, #share.source-mode #btnShareGif, #share.source-mode #shareForum, #share.source-mode #shareShotWhy,
-  #share.source-mode #shareClipWhy, #share.source-mode #clipLength, #share.source-mode #shareGifNote, #share.source-mode #shareGifWhy, #share.source-mode #shareDownloadWhy, #share.source-mode #programCard { display: none; }
-  #share #postcardCard[hidden], #share #postcardTrim[hidden] { display: none; }
-  #share #postcardCard p { margin: 0; font-size: 15px; color: var(--text); }
-  #share.postcard-mode #btnShareClip, #share.postcard-mode #btnShareDownload, #share.postcard-mode #btnShareProgramPage,
-  #share.postcard-mode #previewSwitch, #share.postcard-mode #btnShareGif, #share.postcard-mode #shareForum,
-  #share.postcard-mode #shareClipWhy, #share.postcard-mode #clipLength, #share.postcard-mode #shareGifNote, #share.postcard-mode #shareGifWhy, #share.postcard-mode #shareDownloadWhy, #share.postcard-mode #programCard { display: none; }
-  #share.postcard-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
+  /* each mode's own files: a program's .bas/.CAS/.WAV, a postcard's picture; the moment's give way */
+  #share.program-mode #shareSave, #share.program-mode #previewSwitch { display: none; }
+  #share.program-mode .frame canvas, #share.postcard-mode .frame canvas { box-shadow: 0 0 50px rgba(61, 245, 90, .25); }
+  #share.postcard-mode #btnShareClip, #share.postcard-mode #btnShareDownload, #share.postcard-mode #previewSwitch, #share.postcard-mode #btnShareGif,
+  #share.postcard-mode #shareForum, #share.postcard-mode #shareClipWhy, #share.postcard-mode #clipLength, #share.postcard-mode #shareGifNote,
+  #share.postcard-mode #shareGifWhy, #share.postcard-mode #shareDownloadWhy { display: none; }
+  #share.source-mode #saveGroup, #share.source-mode #previewSwitch, #share.source-mode #shareForum { display: none; }
   #share .disc [hidden] { display: none; }
   #share .disc { border: 1px solid var(--line); border-radius: var(--r-14); padding: 4px 16px; }
   #share .disc > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; list-style: none; }
@@ -850,81 +830,61 @@
   /* the open/closed cue (the marker is gone with list-style): a chevron that turns when the disclosure opens */
   #share .disc > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; margin-right: 4px; }
   #share .disc[open] > summary::after { transform: rotate(-135deg); }
-  #share .disc > summary h2 { font-size: 16px; font-stretch: 100%; line-height: 1.2; font-weight: 700; }
+  #share .disc > summary h2 { margin: 0; font-size: 16px; font-stretch: 100%; line-height: 1.2; font-weight: 700; }
+  #share .disc p { font-size: 14px; }
   #share .disc[open] { padding-bottom: 16px; }
   #share .disc[open] > summary { margin-bottom: 8px; }
+  /* a short window (861x600 and its neighbours): the first screen keeps Copy link in view. The picture takes a smaller
+     share of the height, its caption one line at its foot */
+  @media (min-width: 861px) and (max-height: 640px) {
+    #share { row-gap: 14px; padding: 8px 40px 20px; }
+    #share .col.main { gap: 16px; }
+    #share .frame { height: 132px; aspect-ratio: auto; }
+    #share .preview { position: relative; }
+    #share figcaption { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(5, 6, 5, .72);
+      flex-direction: row; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 10px; font-size: 14px; }
+    #share figcaption strong, #share figcaption span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  }
   @media (max-width: 860px) {
-    /* One declaration per selector: the winners of the rules this block accumulated while the phone layout was being
-       fitted. Computed styles at 375x548 and 861x600 are unchanged by the tidying. */
-    #share { grid-template-columns: minmax(0, 1fr); padding: 2px 16px 12px; row-gap: 2px; }
-    /* A phone's first screen must end with the long link's Copy still visible, with a margin to spare: CI's Linux
-       Chromium wraps #shareNote to one line more than a Mac (+19px), so a fit decided by a few local pixels fails there.
-       The picture keeps its height (the screen must stay recognisable) and its caption is one line at its foot instead
-       of two stacked over the lower half of the screen. */
+    #share { grid-template-columns: minmax(0, 1fr); padding: 2px 16px 16px; row-gap: 16px; }
+    #share .col.main { gap: 20px; }
+    #share h1 { font-size: 26px; }
+    #share #shareNote { font-size: 15px; }
     #share .frame { height: 20vh; aspect-ratio: auto; }
     #share .frame canvas { height: 90%; }
     #share .preview { position: relative; }
     #share figcaption { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(5, 6, 5, .72);
-      flex-direction: row; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px;
-      padding: 3px 10px; font-size: 12px; }
+      flex-direction: row; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 10px; font-size: 14px; }
     #share figcaption strong, #share figcaption span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    #share .col { gap: 2px; }
-    #share h1 { font-size: 18px; }
-    #share p { font-size: 14px; line-height: 1.25; }
-    #share p.small, #share .why { font-size: 12px; line-height: 1.3; }
-    #share #shortTerms { font-size: 11px; line-height: 1.25; }
-    #share .linkset { gap: 4px; }
+    #share .sharebtns button { flex: 1 1 0; }
     #share .linkrow input { padding: 9px 12px; }
-    #share .sharebtns button { min-height: 44px; flex: 1 1 0; }
     #share #shareQr { width: 104px; height: 104px; }
   }
-  /* A short landscape screen (a phone on its side: 653x280, 568x320, 667x375, 844x390): two columns under the header.
-     The picture on the left, at most 40% of the width (30% under 300px of height), its aspect kept and its caption one
-     line under it; it never hides. The right column scrolls on its own, in this order: the heading, Copy (+ Share…), the
-     ROM line in one line, the short link's cloadm.dev note, the picture switch, the made link + QR, the note, then the
-     disclosures. The order is the flex `order` of #primarySet's and the section's children (#primarySet is no box here),
-     so a desktop's and an upright phone's order is not touched. --share-top is where the view starts (under the app
-     bar: js/ui/share.js), so the two columns fill the rest of the screen and the page itself does not scroll. */
+  /* A short landscape screen (a phone on its side: 653x280, 568x320, 667x375, 844x390): two columns under the header,
+     the picture on the left (at most 40% of the width, 30% under 300px of height, its caption one line under it), the
+     right column scrolling on its own. --share-top is where the view starts (js/ui/share.js), so the two columns fill
+     the rest of the screen and the page itself does not scroll. */
   @media (orientation: landscape) and (max-height: 420px) {
     #share { height: calc(100dvh - var(--share-top, 0px)); box-sizing: border-box; overflow: hidden; max-width: none;
       grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 16px; row-gap: 2px;
       padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
     #share > header { padding: 0; gap: 10px; min-height: 28px; }
     #share > header a { font-size: 14px; }
-    #share > header strong { font-size: 15px; }
     #share > .preview { grid-column: 1; grid-row: 2; width: 40vw; align-self: start; position: static; }
     #share .frame { height: auto; max-height: none; aspect-ratio: 1.91; }
     #share .frame canvas { height: 84%; }
     #share figcaption { position: static; background: none; flex-direction: row; flex-wrap: nowrap; justify-content: space-between;
-      align-items: baseline; gap: 8px; padding: 3px 8px; font-size: 12px; }
+      align-items: baseline; gap: 8px; padding: 3px 8px; font-size: 14px; }
     #share figcaption strong, #share figcaption span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     /* in a column this narrow the time gives way first (to nothing), then the name ends in "…"; the prefix stays whole */
     #share figcaption #shareWhen { flex: 0 1000 auto; }
-    /* position: relative, so what is positioned inside it (the fields' visually hidden labels) is held and clipped by the
-       column, not placed against the page, where it made the page itself scroll */
-    #share > .side { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto;
+    #share > .side { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto;
       overscroll-behavior: contain; padding-bottom: 12px; position: relative; }
-    #share .side > .col.main { gap: 3px; flex: none; }
+    #share .side > .col.main { gap: 12px; flex: none; }
     #share .side > .disc { flex: none; }
-    #share #primarySet { display: contents; }
-    #share h1 { font-size: 16px; order: 1; }
-    #share .sharebtns { order: 2; }
-    #share #primaryWhy { order: 3; }
-    #share #primaryNote { order: 4; }
-    #share #shareRom { order: 5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 1.3; }
-    #share .romline .full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    #share .romline .brief { display: inline; }
-    /* the ROM line is one line here by design: its compact form is shown, and the full sentence is its title */
-    #share #shareExtra { order: 6; }
-    #share #programCard { order: 1; padding: 6px 10px; }
-    #share #programCard p { font-size: 14px; line-height: 1.3; }
-    #share #shortTerms { order: 7; font-size: 11px; line-height: 1.25; }
-    #share #previewSwitch { order: 8; }
-    #share #shortMade { order: 9; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-    #share #shortMade[hidden] { display: none; }
-    #share #shortMade .linkrow { align-self: stretch; }
-    #share #shareNote { order: 10; font-size: 13px; line-height: 1.3; }
-    #share .sharebtns button { min-height: 44px; flex: 1 1 0; }
+    #share h1 { font-size: 26px; }
+    #share #shareNote { font-size: 15px; }
+    #share .sharebtns button { flex: 1 1 0; }
     #share .linkrow input { padding: 9px 12px; }
     #share #shareQr { width: 104px; height: 104px; }
     /* a toast ("Short link copied") sits in the left column under the picture, not over the field the tap made */
@@ -932,6 +892,17 @@
   }
   @media (orientation: landscape) and (max-height: 299px) {
     #share > .preview { width: 30vw; }
+    /* at 14px (the type scale's least) "This moment · Dragon 64" fills a 30vw caption: the time, which gives way first,
+       is not shown at all here */
+    #share figcaption #shareWhen { display: none; }
+    /* and the right column's spacing tightens, so the heading, its sentence, "What to share" and Copy are all in its
+       first view (the type keeps its scale; only the space between gives) */
+    #share .side > .col.main { gap: 6px; }
+    #share #shareNote { line-height: 1.35; }
+    #share .seg.what { padding: 1px; }
+    #share .lead { gap: 4px; }
+    #share .seg.what button { min-height: 44px; height: 44px; padding-block: 0; }
+    #share .group { gap: 4px; }
     body.share-open #toastRegion { width: 30vw; max-width: 30vw; }
   }
 
@@ -981,6 +952,8 @@
   .bprow .mark.exec { color: var(--phosphor); } .bprow .mark.write { color: var(--orange); } .bprow .mark.read { color: #2BD8D8; }
   .bprow .x { margin-left: auto; min-height: 28px; padding: 0 10px; }
   #dbgAddBp input { width: 160px; }
+  #dbgConds input.mono { width: 120px; }
+  #dbgRamChanges .chg { display: block; text-align: left; }
   .memrow { display: flex; gap: 12px; white-space: pre; font-size: 14px; line-height: 1.7; overflow-x: auto; }
   .memrow .addr { color: #8A968C; }
   .memrow .cells { display: flex; gap: 4px; }
@@ -1193,6 +1166,16 @@
     body.touch-keys .tube { border-radius: var(--r-8); height: calc(100vh - 68px - var(--safe-t) - var(--safe-b));
       height: calc(100dvh - 68px - var(--safe-t) - var(--safe-b)); aspect-ratio: auto; }
     body.touch-keys #screenWrap { inset: 0; }
+    /* a link's arrival card (js/ui/arrival.js), beside the screen and never over it: a card with something to press
+       (Run, Add ROMs…, Replay, OK) moves the screen to the right edge and takes the left, above the row under them. The
+       keyboard halves and the pad give way only while the link is held for Run (body.linkheld: nothing they type
+       reaches a machine waiting for Run, Session.held). A card with nothing to press (a postcard at its end, "Your
+       turn: type to LIZA.") only says what the keys are for: here it gives way to them, and the first key ends it */
+    body.touch-keys:has(#arrival:not([hidden]) #arrivalActions button) .layout > main > .monitor { left: auto; right: calc(16px + var(--safe-r)); transform: none; }
+    body.touch-keys.linkheld #touchKeys > :is(.tkhalf, #touchPad) { visibility: hidden; }
+    body.touch-keys .layout > main > #arrival:not(:has(#arrivalActions button)) { display: none; }
+    body.touch-keys .layout > main > #arrival { position: fixed; z-index: 7; top: calc(8px + var(--safe-t)); left: calc(16px + var(--safe-l));
+      right: calc(min(280px, 34vw) + 32px + var(--safe-r)); bottom: calc(60px + var(--safe-b)); width: auto; max-width: none; margin: 0; overflow: auto; }
     body.touch-keys #touchKeys { position: fixed; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 100vh; height: 100dvh; z-index: 5; display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, min(280px, 34vw)) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 8px;
       padding: calc(8px + var(--safe-t)) calc(16px + var(--safe-r)) calc(8px + var(--safe-b)) calc(16px + var(--safe-l));
@@ -2116,26 +2099,23 @@
 </style>
 </head>
 <body>
-<!-- Shown when the page can't start: opened straight from disk (browsers don't load ES modules from file://)
-     or the scripts failed to load. Plain HTML and a classic script, so it works where modules don't. -->
+<!-- Shown when the page can't start (js/ui/start-guard.js decides which box): opened straight from disk (browsers don't
+     load ES modules from file://), the only case that gets the server instructions; or served, and the scripts did not
+     load or the start-up failed, which says to reload or open the page in the device's own browser. A link, damaged or
+     not, never brings it up. Plain HTML and a classic script, so it works where modules don't. -->
 <div id="startError" hidden style="max-width:720px;margin:48px auto;padding:20px 24px;border:1px solid #c55;border-radius:8px;background:#2a1414;color:#fdd;font:15px/1.5 system-ui,sans-serif">
-  <h2 style="margin-top:0">The emulator needs to be opened through a web server</h2>
+  <h2 id="startErrorTitle" style="margin-top:0">The emulator needs to be opened through a web server</h2>
   <p id="startErrorWhy">Browsers don't run this page's scripts when it is opened straight from a file.</p>
+  <p id="startErrorDetail" hidden></p>
+  <p><button type="button" id="startErrorReload" hidden onclick="location.reload()" style="font:inherit;padding:8px 18px;border-radius:6px;border:1px solid #fdd;background:#fdd;color:#2a1414">Reload</button></p>
+  <div id="startErrorServe">
   <p>From the folder that holds CLOADM (with <code style="color:#fff">index.html</code> and <code style="color:#fff">play/</code>), run one of these, then open
      <a href="http://localhost:8000/play/" style="color:#fff">http://localhost:8000/play/</a>:</p>
   <pre style="background:#000;padding:8px 12px;border-radius:4px">python3 -m http.server 8000
 npx serve -l 8000 .</pre>
+  </div>
 </div>
-<script>
-  // classic script: runs even from file://, where the module below is blocked
-  function showStartError(why) {
-    var box = document.getElementById('startError');
-    if (why) document.getElementById('startErrorWhy').textContent = why;
-    box.hidden = false;
-    document.querySelectorAll('body > :not(#startError):not(script)').forEach(function (el) { el.style.display = 'none'; });
-  }
-  if (location.protocol === 'file:') document.addEventListener('DOMContentLoaded', function () { showStartError(); });
-</script>
+<script src="js/ui/start-guard.js"></script>
 
 <header class="appbar" id="appbar">
   <a href="./" class="logo" aria-label="CLOADM home"><span></span><span></span><span></span><span></span></a>
@@ -2210,7 +2190,7 @@ npx serve -l 8000 .</pre>
 <!-- Share: a view of /play/ at #share. Each view (Share, the Debugger, Add ROMs, the Library) is the page's main landmark
      while it is open (role="main"); the emulator's <main>, hidden behind it, is made inert then (js/ui/page.js) -->
 <div id="share" role="main" hidden aria-labelledby="shareHeading">
-  <header><a href="#" class="back" id="shareBack">← Emulator</a><strong>SHARE</strong><span class="grow" style="flex:1"></span><a href="help/">Help</a></header>
+  <header><a href="#" class="back" id="shareBack">← Emulator</a><span class="grow" style="flex:1"></span><a href="help/">Help</a></header>
   <figure class="preview">
     <div class="frame" id="shareFrame"><canvas id="sharePicture" role="img" aria-label="Captured picture: link preview, rendered from the real frame"></canvas>
       <div class="stripe" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -2222,95 +2202,76 @@ npx serve -l 8000 .</pre>
   <!-- the right-hand column: on a short landscape screen it scrolls on its own beside the picture; elsewhere it is no box
        of its own (display: contents), and the section and the disclosures are the grid's -->
   <div class="side" id="shareSide">
+  <!-- One heading and one sentence (js/share-text.js SHARE_TEXT); "What to share", only when there is a choice; SEND A
+       LINK, its one link line and, for a long link some apps would cut, the warning; Link options, folded; SAVE A FILE.
+       The words: js/share-text.js. One owner for each: js/ui/share.js -->
   <section class="col main" aria-labelledby="shareHeading">
-    <h1 id="shareHeading">Share this moment</h1>
-    <p id="shareNote"></p>
-    <!-- the ROM line: the full sentence, and its one-line form for a short landscape screen (the full one is then read
-         to assistive technology and is the line's title); with ROMs in use it is one sentence (js/share-text.js romLines) -->
-    <p id="shareRom" class="romline"><span class="full" id="shareRomFull"></span><span class="brief" id="shareRomBrief" aria-hidden="true"></span></p>
+    <div class="lead"><h1 id="shareHeading">Share this moment</h1><p id="shareNote"></p></div>
     <div id="shareExtra" class="extra"></div>
-    <!-- "Share your program" (js/ui/share.js): only when a BASIC program is in memory. The moment stays the default; the
-         card's switch shares the program's text instead (and, in program mode, switches back) -->
-    <!-- "Send it as a postcard" (js/ui/share.js): only while LIZA runs (or has just said goodbye) with a line typed to it.
-         The moment stays the default; the card's switch sends the chat's lines instead, replayed by whoever opens it -->
-    <!-- the Assembler's Share… (js/ui/share.js): the source and what it builds to, built by whoever opens it -->
-    <div id="sourceCard" class="card2" hidden>
-      <p><strong>Your program and its source</strong> · <span id="sourceLines"></span> · <button id="btnSourceMode" type="button" class="linkish">Share the whole moment instead</button></p>
-    </div>
-    <div id="postcardCard" class="card2" hidden>
-      <p><strong>Your chat with LIZA</strong> · <span id="postcardLines"></span> · <button id="btnPostcardMode" type="button" class="linkish">Send it as a postcard instead</button></p>
-    </div>
-    <p id="postcardTrim" class="small" hidden></p>
-    <div id="programCard" class="card2" hidden>
-      <p><strong>Your BASIC program</strong> · <span id="programLines"></span> · <button id="btnProgramMode" type="button" class="linkish">Share the program instead</button></p>
-      <p id="programWhy" class="why"></p>
-    </div>
-    <!-- One link (js/ui/share.js): the primary is Copy link (and Share… where the browser has a sheet). An unchanged
-         bundled program gives its program page instead. A short link is made on the tap; where it can't be, the long
-         link is copied, with the reason beside it. -->
-    <div class="linkset" id="primarySet">
-      <!-- Save picture and Save clip sit here, beside Copy, on a desktop; on a phone and a short landscape screen they
-           are under "More ways to share" (#shareSaveMore). js/ui/share.js moves them; there is one of each. -->
-      <div class="bar sharebtns" id="shareSaveBeside"><button id="btnShareCopy" class="primary">Copy link</button><button id="btnShareNative" hidden>Share…</button></div>
+    <div class="seg what" id="shareWhat" role="radiogroup" aria-label="What to share" hidden><button type="button" role="radio" id="btnWhatA" aria-checked="true"></button><button type="button" role="radio" id="btnWhatB" aria-checked="false"></button></div>
+    <p id="programWhy" class="why"></p>
+    <p id="postcardTrim" class="note" hidden></p>
+    <div class="group" id="sendGroup" role="group" aria-labelledby="sendLabel">
+      <h2 class="caps" id="sendLabel">Send a link</h2>
+      <!-- Share… (the system sheet) is the primary where the browser has one; otherwise Copy link is -->
+      <div class="bar sharebtns"><button id="btnShareNative" hidden>Share…</button><button id="btnShareCopy" class="primary">Copy link</button></div>
       <p id="primaryWhy" class="why"></p>
-      <p id="primaryNote" class="small"></p>
-      <p class="small" id="shortTerms">Stores a sealed copy on cloadm.dev that only people with the link can open; the server can't read it. Links don't expire; a link reported for abuse can be removed.</p>
-      <!-- program mode: where it is from, and whether it opens as a type-in (js/typein-share.js; the program link's version 2), what
-           the next tap makes, as the moment's picture switch below is (after Copy: heading, card and Copy stay in a short
-           landscape screen's first view) -->
-      <div class="col" id="programTypeInSet" hidden>
-        <div class="linkrow"><label for="programSource">Where it's from (optional)</label><input id="programSource" maxlength="80" placeholder="Dragon User, June 1983, p. 34" autocomplete="off" spellcheck="false"></div>
-        <p id="programSourceWhy" class="why"></p>
-        <label class="switch"><input type="checkbox" id="programTypeIn"> Open it as a type-in (typed in line by line)</label>
-      </div>
-      <!-- the picture switch before the link a tap makes: what the screen shows and the tab order are the same order -->
-      <label class="switch" id="previewSwitch"><input type="checkbox" id="sharePreview" role="switch" checked> Show a preview picture (public)</label>
-      <div id="shortMade" hidden>
-        <div class="linkrow"><label for="shareShort" class="sr-only">Short link</label><input id="shareShort" readonly><button id="btnShortCopy">Copy</button>
-          <button id="btnShortQr" class="icon" aria-pressed="false" aria-controls="shortQrWrap" title="Show the QR code">QR</button></div>
-        <div class="qrrow" id="shortQrWrap" hidden><canvas id="shareQr" role="img" aria-label="QR code of the short link"></canvas>
-          <div class="col"><p id="shortPicNote" class="small"></p></div></div>
-        <button id="btnShortDelete">Delete this link</button>
-      </div>
-    </div>
-  </section>
-  <details class="disc" id="shareMore">
-    <summary><h2 id="moreHeading">More ways to share</h2></summary>
-    <div class="col" hidden>
+      <p id="primaryNote" class="linkline"><strong id="linkKind"></strong><span id="linkRest"></span></p>
+      <!-- the short link a tap made: its field and Copy, beside the button that made it (QR and Delete: Link options) -->
+      <div id="shortMade" hidden><div class="linkrow"><label for="shareShort" class="sr-only">Short link</label><input id="shareShort" readonly><button id="btnShortCopy">Copy</button></div></div>
+      <!-- a long link some apps would cut (js/share-text.js longWarning): Use a short link makes one for this share only;
+           it never changes Always use long links -->
+      <div id="longWarn" class="warnpanel" hidden><p id="longWarnText"></p><button id="btnUseShort" type="button">Use a short link</button></div>
       <!-- "Share your program file" (js/ui/share.js, js/file-share.js): only when the machine's last load was the person's
            own tape, disk, binary or cartridge image, still in its drive or port or known; it opens #fileShare -->
       <button id="btnShareFile" type="button" hidden>Share your program file…</button>
-      <div class="linkset" id="longSet">
-        <h3 class="sub" id="longHeading">Long link (works offline; nothing is uploaded)</h3>
-        <p class="small" id="longNote">Holds the whole moment in the address; nothing is uploaded.</p>
-        <div class="linkrow"><label for="shareLink" class="sr-only">Long link</label><input id="shareLink" readonly><button id="btnShareCopyLong">Copy</button></div>
-        <label class="switch"><input type="checkbox" id="shareAlwaysLong"> Always use long links (nothing leaves this device)</label>
+      <details class="opts" id="linkOptions">
+        <summary>Link options</summary>
+        <div class="col" hidden>
+          <!-- what the next tap makes: the moment's preview picture; in program mode where it is from and whether it opens as a
+               type-in (js/typein-share.js; the program link's version 2) -->
+          <label class="switch" id="previewSwitch"><input type="checkbox" id="sharePreview" role="switch" checked> Preview picture in chat apps (public)</label>
+          <div class="col" id="programTypeInSet" hidden>
+            <div class="linkrow"><label for="programSource">Where it's from (optional)</label><input id="programSource" maxlength="80" placeholder="Dragon User, June 1983, p. 34" autocomplete="off" spellcheck="false"></div>
+            <p id="programSourceWhy" class="why"></p>
+            <label class="switch"><input type="checkbox" id="programTypeIn"> Open it as a type-in, typed line by line</label>
+          </div>
+          <div class="linkrow" id="longSet"><label for="shareLink" class="sr-only">Long link</label><input id="shareLink" readonly><button id="btnShareCopyLong">Copy</button></div>
+          <label class="switch"><input type="checkbox" id="shareAlwaysLong"> Always use long links</label>
+          <!-- the made short link's QR code and Delete (its field is under the link line, beside Copy) -->
+          <div id="shortMore" class="col" hidden>
+            <div class="bar"><button id="btnShortQr" aria-pressed="false" aria-controls="shortQrWrap" title="Show the QR code">QR code</button><button id="btnShortDelete">Delete this link</button></div>
+            <div class="qrrow" id="shortQrWrap" hidden><canvas id="shareQr" role="img" aria-label="QR code of the short link"></canvas>
+              <div class="col"><p id="shortPicNote" class="note"></p></div></div>
+          </div>
+          <a href="help/#sharing" id="howShort" target="_blank" rel="noopener">How short links work</a>
+        </div>
+      </details>
+    </div>
+    <div class="group" id="saveGroup" role="group" aria-labelledby="saveLabel">
+      <h2 class="caps" id="saveLabel">Save a file</h2>
+      <div class="bar" id="shareSave">
+        <button id="btnShareShot" title="Save the picture (PNG)">Picture</button><span class="why" id="shareShotWhy" hidden></span>
+        <button id="btnShareClip">Clip</button><span class="seg" role="radiogroup" aria-label="Clip length" id="clipLength"><label><input type="radio" name="clipLength" value="6" checked> 6 s</label><label><input type="radio" name="clipLength" value="30"> 30 s</label></span><span class="why" id="shareClipWhy" hidden></span>
+        <button id="btnShareGif" title="Save 6-second GIF">GIF</button><span class="why" id="shareGifWhy" hidden></span><span class="note" id="shareGifNote" hidden>The GIF stays 6 s: a 30 s GIF is too big to post.</span>
+        <button id="btnShareDownload">Snapshot</button><span class="why" id="shareDownloadWhy" hidden></span>
       </div>
-      <!-- program mode only: the program's text with its link (plain, a [code] block or a ``` block, then the link) and as a .bas file -->
-      <div class="linkset" id="programMore" hidden>
-        <div class="bar"><button id="btnProgramForum">Copy as text</button>
+      <!-- program mode: the program's text with its link (plain, a [code] block or a ``` block, then the link), as a .bas file,
+           and as a tape -->
+      <div class="col" id="programMore" hidden>
+        <div class="bar"><button id="btnProgramBas">.bas</button><button id="btnProgramCas">.CAS</button><button id="btnProgramWav">.WAV</button><button id="btnProgramForum">Copy as text</button>
           <span class="seg" role="radiogroup" aria-label="Text format"><label><input type="radio" name="programTextFormat" value="plain" checked> Plain text</label><label><input type="radio" name="programTextFormat" value="bbcode"> BBCode</label><label><input type="radio" name="programTextFormat" value="markdown"> Markdown</label></span></div>
-        <div class="bar"><button id="btnProgramBas">Download .bas</button><button id="btnProgramCas">Download .CAS</button><button id="btnProgramWav">Download .WAV</button></div>
         <!-- the program as a tape (Session.programTape): its name on the tape, and what the files are for -->
         <div class="linkrow tapename"><label for="programTapeName">Name on tape</label><input id="programTapeName" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
-        <p class="small" id="programTapeNote"></p>
-      </div>
-      <div class="bar" id="shareSaveMore">
-        <!-- the buttons are direct children: js/ui/share.js's place() moves btnShareShot/btnShareClip to sit beside
-             Copy, using btnShareDownload as the insert point, so all three must share one parent. The reasons are
-             siblings, not wrappers, for the same reason. -->
-        <button id="btnShareGif" title="Save 6-second GIF">Save GIF</button><span class="why muted small" id="shareGifWhy" hidden></span><span class="muted small" id="shareGifNote" hidden>The GIF stays 6 s: a 30 s GIF is too big to post.</span>
-        <button id="btnShareShot">Save picture</button><span class="why muted small" id="shareShotWhy" hidden></span>
-        <button id="btnShareClip">Save clip</button><span class="seg" role="radiogroup" aria-label="Clip length" id="clipLength"><label><input type="radio" name="clipLength" value="6" checked> 6 s</label><label><input type="radio" name="clipLength" value="30"> 30 s</label></span><span class="why muted small" id="shareClipWhy" hidden></span>
-        <button id="btnShareDownload">Download snapshot</button><span class="why muted small" id="shareDownloadWhy" hidden></span>
+        <p class="note" id="programTapeNote"></p>
       </div>
     </div>
-  </details>
+  </section>
   <details class="disc" id="shareForum">
     <summary><h2 id="forumHeading">Copy as text</h2></summary>
     <div class="col" hidden>
       <p>The link with one line saying what it opens. Plain text for Facebook, WhatsApp and email; BBCode for forums; Markdown for GitHub and Discord. It's the short link once Copy link has made one, otherwise the long link (or the program's page). Copying it here sends nothing anywhere.</p>
-      <p class="muted" id="forumGifHint">Attach the GIF from Save GIF to show it in your post.</p>
+      <p class="muted" id="forumGifHint">Attach the GIF (under Save a file) to show it in your post.</p>
       <!-- the format (js/ui/share.js): Plain text by default, the choice remembered in this browser (program mode's own
            control below shares it) -->
       <span class="seg" role="radiogroup" aria-label="Text format"><label><input type="radio" name="textFormat" value="plain" checked> Plain text</label><label><input type="radio" name="textFormat" value="bbcode"> BBCode</label><label><input type="radio" name="textFormat" value="markdown"> Markdown</label></span>
@@ -2362,7 +2323,9 @@ npx serve -l 8000 .</pre>
             <button id="btnHudDeck" type="button" aria-controls="tapeCard">Deck</button></div>
           <div id="fsClaude" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="fsClaudeText"></span><button id="btnFsResume" hidden>Resume</button><button id="btnFsStop">Stop</button></div>
           <!-- an embed whose snippet asks for it (askclaude=1): the "Ask Claude ↗" chip, js/ui/ask-popout.js -->
-          <a id="embedAsk">Ask Claude ↗</a></div>
+          <a id="embedAsk">Ask Claude ↗</a>
+          <!-- a link's moment waiting for Run (Session.linkHeld): the screen says it is paused (js/ui/arrival.js) -->
+          <span id="pausedChip" hidden>Paused</span></div>
         <!-- Claude acting on the machine: a pulsing ring on the screen and this pill with Stop -->
         <div id="askActing" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="askActingText">Claude is typing…</span><button id="btnAskResume" hidden>Resume</button><button id="btnAskStop">Stop</button></div>
         <div id="bootHelp" hidden role="status"><strong id="bootHelpTitle"></strong><span id="bootHelpText"></span>
@@ -2373,21 +2336,6 @@ npx serve -l 8000 .</pre>
         <div id="needsBasic" hidden role="status" data-state="needs"><strong id="needsBasicLead"></strong><span id="needsBasicBody"></span>
           <div class="bar"><details id="needsBasicMore"><summary>Details</summary><span id="needsBasicDetails"></span></details>
             <button id="btnNeedsRoms" class="primary">Add ROMs</button><button id="btnNeedsAgain" class="primary" hidden></button><button id="btnNeedsDismiss">Dismiss</button></div></div>
-        <!-- arriving on a shared moment or a shared BASIC program (a #z= or short link): js/ui/arrival.js. The program's
-             parts (the listing and its ROM line, without the machine's BASIC ROM) are used only for a program -->
-        <div id="arrival" role="status" hidden><p id="arrivalText"></p>
-          <pre id="arrivalListing" hidden></pre>
-          <div id="arrivalRoms" hidden><p id="arrivalNeed"></p>
-            <div class="bar"><button id="btnArrivalRoms" type="button" class="primary">Add ROMs</button><button id="btnArrivalCopy" type="button">Copy the listing</button></div></div>
-          <div class="bar" id="arrivalSource" hidden><button id="btnSourceRun" type="button" class="primary">Run</button><button id="btnSourceShow" type="button">Show source</button></div>
-          <div class="bar" id="arrivalTypeIn" hidden><button id="btnTypeInPlay" type="button" class="primary">Type it in</button><button id="btnTypeInSkip" type="button">Skip to the end</button></div>
-          <div class="bar" id="arrivalPostcard" hidden><button id="btnPostcardReplay" type="button" class="primary">Replay</button><button id="btnPostcardSkip" type="button">Skip to the end</button></div>
-          <!-- a program file (js/file-share.js): Add ROMs… while it waits for them; Start from the beginning; the files for a real machine -->
-          <div class="bar" id="arrivalFileRoms" hidden><button id="btnFileRoms" type="button" class="primary">Add ROMs…</button></div>
-          <div class="bar" id="arrivalFile" hidden><button id="btnFileStart" type="button">Start from the beginning</button></div>
-          <div class="bar" id="arrivalFileReal" hidden><span id="arrivalFileRealText"></span></div>
-          <div class="bar" id="arrivalMoment"><button id="btnArrivalStart" type="button">Start from the beginning</button><button id="btnArrivalBack" type="button" class="primary">Send it back</button></div>
-          <a id="arrivalReport" target="_blank" rel="noopener noreferrer" hidden>Report this link</a></div>
       </div>
       <!-- touch screens only (js/ui/welcome.js): a state cue on the bezel until sound runs; a tap anywhere unlocks it. After the
            screen in the page, so a reading mode starts with the screen's text; the cue is for the eyes, not read out -->
@@ -2410,6 +2358,14 @@ npx serve -l 8000 .</pre>
         <button id="btnPipClose" aria-label="Hide your BASIC session">×</button></div>
       <div id="claudePipActing" role="status" hidden><span id="claudePipActingText">Claude is typing in your BASIC session</span><button id="btnPipStop">Stop</button></div>
     </div>
+    <!-- the arrival card (js/ui/arrival.js, its words js/arrival-text.js): what a link brought, beside the screen and never
+         over it -- under the monitor on a phone, above it from 700 px up (CSS order). A headline, one sentence, the one
+         primary first, then the secondaries; a 14 px line of minor links. A link that can't open uses it too, in the
+         warning colours. The buttons are made from the card's spec, with stable ids (btnArrival<Action>) -->
+    <section id="arrival" aria-labelledby="arrivalHead" hidden><h2 id="arrivalHead"></h2><p id="arrivalText" aria-live="polite"></p>
+      <pre id="arrivalListing" hidden></pre>
+      <div class="bar" id="arrivalActions"></div>
+      <p id="arrivalMinor" hidden></p></section>
     <!-- WYRMFIRE (js/ui/wyrmfire.js): getting the game (Cancel until the switch), then the credits while it plays -->
     <div id="wyrmStrip" role="region" aria-label="WYRMFIRE" aria-live="polite" hidden>
       <!-- a phone held upright, while it plays: this one line, and Details opens the whole card below as a sheet -->
@@ -2553,7 +2509,7 @@ npx serve -l 8000 .</pre>
             <select id="selCartBoard" aria-label="Cartridge board for the next image" title="The board the next cartridge image goes on">
               <option value="auto">Board: automatic</option><option value="pak">Program Pak</option><option value="banked">Banked ROM</option>
               <option value="gmc">Games Master</option><option value="orch90">Orchestra-90</option>
-              <option value="ssc">Speech/Sound Pak (music; speech needs your SP0256-AL2 ROM)</option></select></div>
+              <option value="ssfm">SuperSprite FM+</option><option value="ssc">Speech/Sound Pak (music; speech needs your SP0256-AL2 ROM)</option></select></div>
           <details id="mpak"><summary>Multi-Pak…</summary>
             <div class="mpSlots">
               <div class="mpRow"><span class="mpLabel">Slot 1</span><button id="btnMpSlot1" aria-label="Multi-Pak slot 1: choose a cartridge image">Empty</button>
@@ -2723,7 +2679,7 @@ npx serve -l 8000 .</pre>
       <label><input type="checkbox" id="chkWarmup" aria-describedby="warmupHint"> Old TV warm-up</label>
       <p class="muted" id="warmupHint" style="margin:0">A one-second warm-up when the machine is switched on. Never on shared links, with Reduce motion, or when the picture runs slow.</p>
       <div class="field" id="lblScreen" hidden><span>Screen</span>
-        <select id="selScreen" aria-label="Screen"><option value="main">Dragon video</option><option value="plus">80-column (Plus)</option></select></div>
+        <select id="selScreen" aria-label="Screen"><option value="main">Dragon video</option><option value="plus">80-column (Plus)</option><option value="v9958">V9958</option></select></div>
     </div>
     <div role="tabpanel" id="panel-input" aria-labelledby="tab-input" hidden>
       <div class="eyebrow">Joysticks</div>
@@ -2845,12 +2801,23 @@ npx serve -l 8000 .</pre>
       <form id="dbgAddBp" class="bar"><input id="dbgBpAddr" class="mono" placeholder="$3000 or LABEL" aria-label="Address or label">
         <select id="dbgBpKind" aria-label="Kind"><option value="exec">exec</option><option value="write">write</option><option value="read">read</option><option value="rw">read/write</option></select>
         <button>Add</button></form>
+      <div class="panehead"><span>Stop when</span><span>A program that goes wrong, with no address to stop at</span></div>
+      <form id="dbgConds" class="bar conds">
+        <label>the PC leaves <input id="dbgPcLo" class="mono" placeholder="$3000 or LABEL" aria-label="The PC stays from (address or label)"></label>
+        <label>to <input id="dbgPcHi" class="mono" placeholder="$3FFF" aria-label="The PC stays up to (address or label)"></label>
+        <label>S goes below <input id="dbgSBelow" class="mono" placeholder="$0400" aria-label="Stop when S goes below (address or label)"></label>
+        <label><input type="checkbox" id="dbgIllegal"> an undefined opcode is next</label>
+        <button>Set</button><button type="button" id="dbgCondsClear">Clear</button></form>
+      <div id="dbgCondsNow" class="mono muted"></div>
     </section>
     <section class="pane wide" aria-label="Memory">
       <div class="panehead"><label>Memory at <input id="dbgMemAddr" class="mono" value="$0400" aria-label="Memory address"></label><span>Click a byte to edit or watch it</span></div>
       <div id="dbgMem" class="mono"></div>
       <div id="dbgByte" class="bar" hidden><span class="mono" id="dbgByteAddr"></span><input id="dbgByteValue" class="mono" aria-label="Byte value (hex)" maxlength="3">
         <button id="dbgByteSet">Set</button><button id="dbgByteWatch">Watch writes</button><button id="dbgByteWatchRead">Watch reads</button></div>
+      <div class="panehead"><span>Memory changes</span><span>Save memory, run, then compare</span></div>
+      <div class="bar"><button id="dbgRamSave">Save memory</button><button id="dbgRamDiff" disabled>Compare with now</button><span id="dbgRamSaved" class="muted"></span></div>
+      <div id="dbgRamChanges" class="mono"></div>
       <div class="panehead">Trace · the last instructions the debugger ran</div>
       <div id="dbgTrace" class="mono"></div>
     </section>
@@ -3080,12 +3047,19 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/machines/mc10.js">
 <link rel="modulepreload" href="js/chips/ay8910.js">
 <link rel="modulepreload" href="js/machines/alpha.js">
+<link rel="modulepreload" href="js/chips/v9958-video.js">
+<link rel="modulepreload" href="js/chips/v9958-command.js">
+<link rel="modulepreload" href="js/chips/v9958-sprites.js">
+<link rel="modulepreload" href="js/chips/v9958.js">
+<link rel="modulepreload" href="js/chips/ym2413.js">
+<link rel="modulepreload" href="js/machines/ssfm.js">
 <link rel="modulepreload" href="js/asm/dis6809.js">
 <link rel="modulepreload" href="js/asm/dis6803.js">
 <link rel="modulepreload" href="js/asm/dis7000.js">
 <link rel="modulepreload" href="js/asm/dis6309.js">
 <link rel="modulepreload" href="js/asm/disassembler.js">
 <link rel="modulepreload" href="js/errors.js">
+<link rel="modulepreload" href="js/address.js">
 <link rel="modulepreload" href="js/debugger.js">
 <link rel="modulepreload" href="js/machines/profiles.js">
 <link rel="modulepreload" href="js/chips/sp0256.js">
@@ -3094,6 +3068,12 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/hooks.js">
 <link rel="modulepreload" href="js/writewatch.js">
 <link rel="modulepreload" href="js/profiler.js">
+<link rel="modulepreload" href="js/asm/symbols.js">
+<link rel="modulepreload" href="js/host/audio-worklet.js">
+<link rel="modulepreload" href="js/host/tape-sound.js">
+<link rel="modulepreload" href="js/host/audio.js">
+<link rel="modulepreload" href="js/media/avi.js">
+<link rel="modulepreload" href="js/media/recording.js">
 <link rel="modulepreload" href="js/media/detect.js">
 <link rel="modulepreload" href="js/host/media-store.js">
 <link rel="modulepreload" href="js/media/library.js">
@@ -3121,8 +3101,8 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/printout.js">
 <link rel="modulepreload" href="js/claude/backend.js">
 <link rel="modulepreload" href="js/claude/suggest.js">
-<link rel="modulepreload" href="js/roms.js">
 <link rel="modulepreload" href="js/media/zip.js">
+<link rel="modulepreload" href="js/roms.js">
 <link rel="modulepreload" href="js/program-pages.js">
 <link rel="modulepreload" href="js/media/snapshot.js">
 <link rel="modulepreload" href="js/media/link-crypto.js">
@@ -3141,14 +3121,11 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/wyrmfire/pin.js">
 <link rel="modulepreload" href="js/share-text.js">
 <link rel="modulepreload" href="js/session.js">
-<link rel="modulepreload" href="js/media/avi.js">
+<link rel="modulepreload" href="js/media/picture-diff.js">
 <link rel="modulepreload" href="js/host/input.js">
-<link rel="modulepreload" href="js/host/audio-worklet.js">
-<link rel="modulepreload" href="js/host/tape-sound.js">
-<link rel="modulepreload" href="js/host/audio.js">
+<link rel="modulepreload" href="js/conditions.js">
+<link rel="modulepreload" href="js/condition-text.js">
 <link rel="modulepreload" href="js/embed-api.js">
-<link rel="modulepreload" href="js/chips/ym2413.js">
-<link rel="modulepreload" href="js/asm/symbols.js">
 <link rel="modulepreload" href="js/claude/brief.js">
 <link rel="modulepreload" href="js/claude/prompts.js">
 <link rel="modulepreload" href="js/host/example-reader.js">
@@ -3157,6 +3134,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/host/link-store.js">
 <link rel="modulepreload" href="js/selftest.js">
 <link rel="modulepreload" href="js/media/qr.js">
+<link rel="modulepreload" href="js/arrival-text.js">
 <link rel="modulepreload" href="js/emu.js">
 <link rel="modulepreload" href="js/host/storage.js">
 <link rel="modulepreload" href="js/host/media-store-directory.js">
@@ -3258,6 +3236,6 @@ npx serve -l 8000 .</pre>
 <dialog id="sheetPorts" class="sheet" hidden aria-labelledby="sheetPortsTitle"><div class="sheethead"><h2 id="sheetPortsTitle">Tape, disks and cartridge</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody">
   <div role="tablist" aria-label="Tape, disks and cartridge" id="portTabs"><button role="tab" type="button" id="portTabTape" aria-controls="portPanelTape" data-sheet="sheetTape">Tape</button><button role="tab" type="button" id="portTabDisks" aria-controls="portPanelDisks" data-sheet="sheetDisks">Disks</button><button role="tab" type="button" id="portTabCart" aria-controls="portPanelCart" data-sheet="sheetCart">Cartridge</button></div>
   <div role="tabpanel" id="portPanelTape" aria-labelledby="portTabTape"></div><div role="tabpanel" id="portPanelDisks" aria-labelledby="portTabDisks" hidden></div><div role="tabpanel" id="portPanelCart" aria-labelledby="portTabCart" hidden></div></div></dialog>
-<script type="module" src="js/ui/main.js" onerror="if (location.protocol !== 'file:') showStartError('The emulator\'s scripts could not be loaded from this server.')"></script>
+<script type="module" src="js/ui/main.js" id="mainScript" onerror="window.cloadmStart && cloadmStart.scriptError()"></script>
 </body>
 </html>

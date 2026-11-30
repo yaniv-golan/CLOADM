@@ -314,7 +314,7 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
     const snap = await b.readSnapshot(bytes);
     let e = throws(() => b.openSnapshot(snap));
     check('no ROMs here: refused, saying what it needs, and the machine in use is unchanged', e instanceof Emu.SnapshotRomsError && e.machine === 'dragon32'
-      && e.message === 'This snapshot needs Dragon 32 BASIC. Add ROMs once and it opens right here.' && b.shownMachine.id === 'dragon64', e && e.message);
+      && e.message === 'This snapshot needs the Dragon 32 ROMs. Add them once and it opens right here.' && e.kind === 'missing' && b.shownMachine.id === 'dragon64', e && e.message);
     b.roms.put('dragon32', 'basic', other);
     e = throws(() => b.openSnapshot(snap));
     check('another ROM version: refused with both CRCs', e instanceof Emu.SnapshotRomsError && /another version of Dragon 32 BASIC \(it ran with CRC [0-9A-F]{8}, yours is [0-9A-F]{8}\)/.test(e.message), e && e.message);

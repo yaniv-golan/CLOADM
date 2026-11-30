@@ -85,6 +85,14 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     check('a moment whose snapshot names the required ROMs but says firmware \'builtin\': no link is made', e2 instanceof L.LinkError && /firmware is builtin/.test(e2.message), e2 && e2.message);
     onRoms.firmware = 'roms';
     check('... and with firmware \'roms\' it is made', (await rejects(L.encodeLink(onRoms))) === null);
+    // an OPTIONAL socket filled (the Dragon 64's 64K-mode BASIC) and no required one: that is not the model's own BASIC
+    // running, so the firmware is 'builtin', and 'roms' is refused
+    const optional = SHAPES.moment(), osnap = optional.open.moment.snapshot;
+    const opt = Emu.profiles.dragon64.roms.filter((r) => !r.required);
+    osnap.roms = Object.fromEntries(opt.map((r) => [r.id, '12345678']));
+    check('a moment whose snapshot names only an optional ROM (no required one) is made with firmware \'builtin\'', opt.length > 0 && (await rejects(L.encodeLink(optional))) === null);
+    const e3 = await rejects(L.encodeLink(Object.assign({}, optional, { firmware: 'roms' })));
+    check('... and refused with firmware \'roms\' (it didn\'t run on the model\'s ROMs)', e3 instanceof L.LinkError && /firmware is roms/.test(e3.message), e3 && e3.message);
   }
 
   // ---------------- every shape: bytes and back ----------------

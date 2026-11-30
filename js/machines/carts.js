@@ -199,6 +199,7 @@ class MultiPak extends SlotDevice {
     for (const c of this.slots) if (c) c.detach();
     super.detach();
   }
+  get screenCard() { return this.cart(this.scsSlot)?.screenCard || this.slots.find(c => c?.screenCard)?.screenCard; }
   get scsSlot() { return (this.select & 3) + 1; }
   get ctsSlot() { return ((this.select >> 4) & 3) + 1; }
   // it can assert HALT if anything in a slot can (a Multi-Pak's slots change only by a new Multi-Pak: the panel
@@ -273,15 +274,19 @@ const CART_BOARDS = registry({
   banked: { name: 'Banked ROM cartridge', max: 0x20000 },
   gmc: { name: 'Games Master Cartridge', max: 0x20000 },
   orch90: { name: 'Orchestra-90', max: 0x2000 },
+  ssfm: { name: 'SuperSprite FM+', max: 0, imageRuns: false },
   ssc: { name: 'Speech/Sound Pak', max: 0, imageRuns: false },
 });
 const ORCH90_CRC = '15FB39AF';               // crc32() gives upper-case hex
+// the board 'auto' puts an image on (non-empty bytes) -> 'orch90' | 'banked' | 'pak'
+function autoCartBoard(bytes) { return crc32(bytes) === ORCH90_CRC ? 'orch90' : bytes.length > 0x4000 ? 'banked' : 'pak'; }
 function cartridgeFor(bytes, board = 'auto') {
   if (!CART_BOARDS[board]) throw new Error(`unknown cartridge board "${board}" (have: ${Object.keys(CART_BOARDS).join(', ')})`);
   const b0 = CART_BOARDS[board];
+  if (board === 'ssfm') throw new Error(`${b0.name}: this board takes no cartridge image.`);
   if (b0.imageRuns === false) throw new Error(`${b0.name}: this board takes no cartridge image. It runs its own firmware, which you add through the ROM panel, then insert the board.`);
   if (!bytes || !bytes.length) throw new Error('the cartridge image is empty');
-  if (board === 'auto') board = crc32(bytes) === ORCH90_CRC ? 'orch90' : bytes.length > 0x4000 ? 'banked' : 'pak';
+  if (board === 'auto') board = autoCartBoard(bytes);
   const b = CART_BOARDS[board];
   if (bytes.length > b.max) throw new Error(`${b.name}: the image is ${bytes.length} bytes; this board holds up to ${b.max / 1024}K`);
   return board === 'pak' ? new devices.rom(Uint8Array.from(bytes)) : new devices[board](bytes);
@@ -292,4 +297,4 @@ devices.gmc = GamesMaster;
 devices.orch90 = Orchestra90;
 devices.multi = MultiPak;
 
-export { BankedRomCartridge, GamesMaster, Orchestra90, MultiPak, Stream, CART_BOARDS, cartridgeFor };
+export { BankedRomCartridge, GamesMaster, Orchestra90, MultiPak, Stream, CART_BOARDS, ORCH90_CRC, autoCartBoard, cartridgeFor };

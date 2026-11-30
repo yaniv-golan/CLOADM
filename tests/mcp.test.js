@@ -14,6 +14,7 @@
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { spawn, execFileSync } = require('child_process');
 const Emu = require('./load')();
+const LT = require('../js/mcp/local-tools.js');
 
 let fail = 0, n = 0;
 // failed unless the suite reaches its end: a server that stops answering must not let the process exit cleanly
@@ -168,7 +169,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'run', 'poke_words', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
+    'press_break', 'assemble_and_load', 'assemble_and_run', 'run', 'poke_words', 'find_bytes', 'hold', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'new_disk', 'write_protect', 'eject_disk', 'save_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms',
+    // the local server's own (js/mcp/local-tools.js), listed after
+    'set_registers', 'profile', 'printout', 'load_symbols', 'record', 'compare_screenshot'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));
   const page = new Set([...Emu.readOnlyTools(), ...Emu.actingTools()].map((t) => t.name));
   const badSchema = list.filter((t) => {
@@ -191,8 +194,10 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('tools/list: every schema an object root, closed, required inside properties; names, titles; all four hints on every tool (read-only ones idempotent, not destructive; openWorldHint only on add_roms, which fetches a URL); machine_id required', !badSchema.length, badSchema.map((t) => t.name).join());
   // a snapshot's path is a .cloadm name in the schema an agent reads, on the save and on the restore
   const snapPattern = ['save_snapshot', 'restore_snapshot'].map((nm) => { const t = list.find((x) => x.name === nm); return t && t.inputSchema.properties.path.pattern; });
-  check('tools/list: save_snapshot and restore_snapshot both give path the pattern \\.cloadm$', J(snapPattern) === J(['\\.cloadm$', '\\.cloadm$'])
-    && snapPattern.every((pt) => new RegExp(pt).test('a.cloadm') && !new RegExp(pt).test('a.cloadm-state')), J(snapPattern));
+  // (.cloadm in any letter case: the one name rule, hasSnapshotName, which the pattern must agree with)
+  const snapNames = ['a.cloadm', 'A.CLOADM', 'b.CLoadM', 'a.cloadm-state', 'a.cloadmscript', 'a.txt'];
+  check('tools/list: save_snapshot and restore_snapshot both give path a .cloadm pattern, in any letter case, agreeing with hasSnapshotName on every name', snapPattern.length === 2 && snapPattern[0] === snapPattern[1]
+    && snapPattern.every((pt) => typeof pt === 'string' && snapNames.every((n) => new RegExp(pt).test(n) === Emu.hasSnapshotName(n))) && Emu.hasSnapshotName('A.CLOADM') && !Emu.hasSnapshotName('a.cloadm-state'), J(snapPattern));
   const pageSchemaSame = [...Emu.readOnlyTools(), ...Emu.actingTools()].every((p) => {
     const t = list.find((x) => x.name === p.name), props = Object.assign({}, t.inputSchema.properties);
     delete props.machine_id;
@@ -200,7 +205,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   });
   check('the page\'s tools take the page\'s parameters, exactly, plus machine_id', pageSchemaSame && page.size === 10);
   const ro = list.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
-  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot', 'screen_pixels']), J(ro));
+  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot', 'screen_pixels', 'printout']), J(ro));
   check('destructiveHint on what types, writes, loads or replaces', ['poke', 'type_text', 'load', 'reset', 'power_cycle', 'restore_snapshot', 'switch_machine', 'save_snapshot'].every((nm) => list.find((t) => t.name === nm).annotations.destructiveHint === true)
     && list.find((t) => t.name === 'run_frames').annotations.destructiveHint === false);
   check('boot and load (the local server) say to prefer the CLOADM side-panel connector for playing or watching, and keep these tools for files, scripting and tests',
@@ -219,7 +224,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const needRoms = await s.call('boot', { model: 'coco', roms: true });
   check('boot asking for ROMs the server lacks: missing-roms', needRoms.error.code === 'missing-roms' && /Color BASIC/.test(needRoms.error.detail), J(needRoms.error));
   const extra = await s.call('boot', { model: 'coco', colour: 'red' });
-  check('an unknown parameter: bad-argument naming it and the ones the tool takes', extra.error.code === 'bad-argument' && /no parameter "colour" \(it takes model, options, roms\)/.test(extra.error.detail), J(extra.error));
+  check('an unknown parameter: bad-argument naming it and the ones the tool takes', extra.error.code === 'bad-argument' && /no parameter "colour" \(it takes model, options, roms, fast_cas\)/.test(extra.error.detail), J(extra.error));
   const d64 = await s.call('boot', { model: 'dragon64' });
   check('boot a model the server has ROMs for: it runs them, and says nothing about BASIC', d64.data.machine.roms === true && d64.data.machine.machine_id === 'm2' && !('basic' in d64.data), J(d64.data));
   check('boot without ROMs: basic says BASIC is unavailable and which file it needs', boot.data.basic === 'unavailable: needs one of bas12.rom, bas11.rom, bas10.rom, bas13.rom (Color BASIC); see list_models. The built-in firmware runs machine code', J(boot.data));
@@ -282,7 +287,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('disassemble: byte for byte the in-page tool\'s answer', J(mDis.data.machine_output) === J(pageRead(ps, 'disassemble', { address: 0x3000, count: 12 }).out));
   check('machine_info: byte for byte the in-page tool\'s answer (not wrapped: the emulator\'s own words), then the route, "local"', J(mInfo.data) === J(Object.assign({}, pageRead(ps, 'machine_info', {}).out, { route: 'local' })), J(mInfo.data));
   // the same refusals, with the same { code, remedy, detail }
-  for (const [name, input] of [['peek', { address: 70000 }], ['peek', { address: 65535, length: 2 }], ['peek', { address: 1, length: 0 }], ['peek', { address: '1024' }], ['disassemble', { address: 0, count: 65 }]]) {
+  for (const [name, input] of [['peek', { address: 70000 }], ['peek', { address: 65535, length: 2 }], ['peek', { address: 1, length: 0 }], ['peek', { address: '4D24' }], ['disassemble', { address: 'NOPE' }], ['disassemble', { address: 0, count: 65 }]]) {
     const mine = await s.call(name, Object.assign({}, input, M)), theirs = pageRead(ps, name, input);
     check(`${name} ${J(input)}: refused exactly as the page refuses it`, mine.res.isError && theirs.error && J(mine.error) === J(theirs.error), `${J(mine.error)} vs ${J(theirs.error)}`);
   }
@@ -329,7 +334,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('insert_tape: a .cas goes in the deck; a file that is no tape: bad-media', /^PROG is in the deck\. Without BASIC there's no CLOADM to type\.$/.test(tape.data.message) && notTape.error.code === 'bad-media', J([tape.data, notTape.error]));
   const unknown = await s.call('load', Object.assign({ path: 'junk.xyz' }, M));
   const disk = await s.call('insert_disk', Object.assign({ path: 'prog.bin' }, M));
-  check('load of an unknown format and insert_disk of a non-disk: rejected, the machine says why', unknown.error.code === 'rejected' && /unknown format/.test(unknown.error.detail) && disk.error.code === 'rejected' && /not a disk image/.test(disk.error.detail), J([unknown.error, disk.error]));
+  check('load of an unknown format and insert_disk of a non-disk: bad-media, as insert_tape and restore_snapshot say, naming what it is not', unknown.error.code === 'bad-media' && /not a file load takes/.test(unknown.error.detail) && disk.error.code === 'bad-media' && /not a disk image/.test(disk.error.detail), J([unknown.error, disk.error]));
   const romLoad = await s.call('load', Object.assign({ path: 'd64_1.rom' }, M));
   check('load of a machine\'s ROM image: rejected as a ROM to add, not plugged in as a cartridge', romLoad.error && romLoad.error.code === 'rejected'
     && /^d64_1\.rom is a ROM image for a machine or a disk controller, not a cartridge/.test(romLoad.error.detail), J(romLoad));
@@ -476,7 +481,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     noFiles.error.code === 'cannot-read' && noFiles.error.detail.includes(path.join(TMP, 'home', 'CLOADM')) && !fs.existsSync(path.join(TMP, 'home', 'CLOADM')), J(noFiles.error));
   await st.close();
 
-  // ---------------- press_keys: keys and the joystick held for frames, as a game reads them ----------------
+  // ---------------- hold: keys and the joystick held for frames, as a game reads them ----------------
   // Our program waits for each field sync, then counts the frames LEFT is down ($3100), LEFT with SHIFT ($3101), the
   // right fire button ($3102) and the right joystick's x at or above 48 ($3103, through the DAC comparator).
   {
@@ -498,28 +503,28 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     await g.call('run', Object.assign({ target: '$3800' }, G));
     await g.call('run_frames', Object.assign({ frames: 2 }, G));
     const counts = async () => (await g.call('peek', Object.assign({ address: 0x3100, length: 4 }, G))).data.machine_output.hex[0];
-    const k1 = await g.call('press_keys', Object.assign({ keys: ['LEFT'], frames: 10 }, G));
+    const k1 = await g.call('hold', Object.assign({ keys: ['LEFT'], frames: 10 }, G));
     const c1 = await counts();
-    const k2 = await g.call('press_keys', Object.assign({ keys: ['{left}', 'shift'], frames: 5 }, G));
+    const k2 = await g.call('hold', Object.assign({ keys: ['{left}', 'shift'], frames: 5 }, G));
     const c2 = await counts();
     await g.call('run_frames', Object.assign({ frames: 5 }, G));
     const c3 = await counts();
-    check('press_keys: LEFT held 10 frames is read on 10 frames; LEFT+SHIFT 5 more; released after (names in any case, {NAME} too)',
+    check('hold: LEFT held 10 frames is read on 10 frames; LEFT+SHIFT 5 more; released after (names in any case, {NAME} too)',
       asm.data && k1.data && k1.data.frames_run === 10 && J(k1.data.keys) === J(['LEFT']) && c1 === '$3100: 0A 00 00 00' && J(k2.data.keys) === J(['LEFT', 'SHIFT']) && c2 === '$3100: 0F 05 00 00' && c3 === c2,
       J([asm.error, k1, c1, c2, c3]));
-    const j1 = await g.call('press_keys', Object.assign({ joystick: { fire: true, x: 63 }, frames: 4 }, G));
+    const j1 = await g.call('hold', Object.assign({ joystick: { fire: true, x: 63 }, frames: 4 }, G));
     await g.call('run_frames', Object.assign({ frames: 3 }, G));
     const c4 = await counts();
-    check('press_keys joystick: fire and x held 4 frames, then the stick back in the middle and fire up', j1.data && j1.data.frames_run === 4 && c4 === '$3100: 0F 05 04 04', J([j1, c4]));
+    check('hold joystick: fire and x held 4 frames, then the stick back in the middle and fire up', j1.data && j1.data.frames_run === 4 && c4 === '$3100: 0F 05 04 04', J([j1, c4]));
     const errs = [];
-    for (const a of [{ keys: ['ESC'] }, { keys: ['LEFT'], frames: 0 }, {}, { keys: [] }, { joystick: { x: 64 } }, { joystick: { port: 'middle' } }, { keys: 'LEFT' }]) errs.push((await g.call('press_keys', Object.assign(a, G))).error);
-    check('press_keys refuses a key the keyboard lacks (naming those it has), 0 frames, nothing to press, a stick value out of 0-63, an unknown port, keys not a list',
+    for (const a of [{ keys: ['ESC'] }, { keys: ['LEFT'], frames: 0 }, {}, { keys: [] }, { joystick: { x: 64 } }, { joystick: { port: 'middle' } }, { keys: 'LEFT' }]) errs.push((await g.call('hold', Object.assign(a, G))).error);
+    check('hold refuses a key the keyboard lacks (naming those it has), 0 frames, nothing to press, a stick value out of 0-63, an unknown port, keys not a list',
       errs.every((e) => e && e.code === 'bad-argument') && /ESC/.test(errs[0].detail) && /LEFT/.test(errs[0].detail), J(errs));
     await g.call('boot', { model: 'mc10' });
-    const noStick = await g.call('press_keys', { machine_id: 'm2', joystick: { fire: true } }), noLeft = await g.call('press_keys', { machine_id: 'm2', keys: ['LEFT'] });
-    check('press_keys on the MC-10: no joystick port (rejected), and no LEFT key (bad-argument)', noStick.error && noStick.error.code === 'rejected' && noLeft.error && noLeft.error.code === 'bad-argument', J([noStick.error, noLeft.error]));
+    const noStick = await g.call('hold', { machine_id: 'm2', joystick: { fire: true } }), noLeft = await g.call('hold', { machine_id: 'm2', keys: ['LEFT'] });
+    check('hold on the MC-10: no joystick port (rejected), and no LEFT key (bad-argument)', noStick.error && noStick.error.code === 'rejected' && noLeft.error && noLeft.error.code === 'bad-argument', J([noStick.error, noLeft.error]));
     const arrow = await g.call('type_text', Object.assign({ text: '\u2190' }, G));
-    check('type_text of an arrow: not-typable, and the remedy points at press_keys', arrow.error && arrow.error.code === 'not-typable' && /press_keys/.test(arrow.error.remedy), J(arrow.error));
+    check('type_text of an arrow: not-typable, and the remedy points at hold', arrow.error && arrow.error.code === 'not-typable' && /hold/.test(arrow.error.remedy), J(arrow.error));
     await g.close();
   }
 
@@ -771,9 +776,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const fullNamed = want.filter((t) => new RegExp(`\\b${t}\\b`).test(init.result.instructions));
   check('--read-only: the instructions name no hidden tool and say read-only mode is on; the full server\'s name only tools it has',
     !hiddenNamed.length && /Read-only mode: input, memory writes, media and snapshots are disabled/.test(rInit.result.instructions) && !/Read-only mode/.test(init.result.instructions)
-    && fullNamed.includes('type_text') && fullNamed.includes('press_keys'), J([hiddenNamed, fullNamed]));
+    && fullNamed.includes('type_text') && fullNamed.includes('hold'), J([hiddenNamed, fullNamed]));
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
-  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display']), J(rl));
+  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display', 'profile', 'printout']), J(rl));
   await r.call('boot', { model: 'coco' });
   const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm' });
   check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm')), J([refused.error, refusedFile.error]));
@@ -798,7 +803,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const px = pngPixels(Buffer.from(sv.replies[3].result.png, 'base64'));
   check('--serve: replies in order with their ids; a screenshot\'s PNG is machine.render()\'s pixels', sv.code === 0 && J(sv.replies.map((x) => x.id)) === J([1, 2, 3, 4, 5, null, 7, null, 9]) && sv.replies[3].ok
     && px.equals(Buffer.from(Emu.frameToRGBA(here.shownMachine.render()).buffer)), J(sv.replies.map((x) => x.ok)));
-  check('--serve: errors in the tools\' shape', sv.replies[4].error.code === 'bad-address' && sv.replies[5].error.code === 'bad-argument' && sv.replies[6].error.code === 'bad-argument' && /no tool "nope"/.test(sv.replies[6].error.detail)
+  check('--serve: errors in the tools\' shape', sv.replies[4].error.code === 'bad-address' && sv.replies[5].error.code === 'bad-argument' && sv.replies[6].error.code === 'unknown-tool' && /no tool "nope"; the tools are /.test(sv.replies[6].error.detail)
     && sv.replies[7].error.code === 'bad-argument' && sv.replies[8].ok, J(sv.replies.slice(4)));
 
   // ---------------- a call that runs into the wall-time limit (a host too slow to finish it) ----------------
@@ -887,7 +892,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       const m0 = st.shownMachine, f0 = m0.frameCount, keys0 = m0.stubKeys.length, pc0 = st.debug.pc;
       const remedy = Emu.TOOL_ERRORS['machine-stopped'];
       for (const [tool, args] of [['type_text', { text: '1' }], ['press_break', {}], ['run', { target: 0x3000 }], ['run', { target: 'RUN' }],
-        ['press_keys', { keys: ['1'] }], ['run_frames', { frames: 5 }], ['run_frames', { frames: 5, until: { pc: 0x3000 } }]]) {
+        ['hold', { keys: ['1'] }], ['run_frames', { frames: 5 }], ['run_frames', { frames: 5, until: { pc: 0x3000 } }]]) {
         const r = await tbs.call(tool, Object.assign({}, id, args));
         check(`stopped: ${tool} ${J(args)} refuses with machine-stopped, where it stopped and the remedy; nothing ran or was queued`,
           !r.ok && r.error.code === 'machine-stopped' && r.error.remedy === remedy && r.error.detail === `stopped in the Debugger at ${Emu.hex(pc0)} (halt)`
@@ -919,8 +924,8 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       st.resume();
       const typed = await tbs.call('type_text', Object.assign({}, id, { text: '1' }));
       const ranOn = await tbs.call('run_frames', Object.assign({}, id, { frames: 5 }));
-      const pressed = await tbs.call('press_keys', Object.assign({}, id, { keys: ['SPACE'] }));
-      check('stopped: after Resume, type_text, run_frames and press_keys work again', typed.ok && ranOn.ok && ranOn.data.frames_run === 5 && pressed.ok,
+      const pressed = await tbs.call('hold', Object.assign({}, id, { keys: ['SPACE'] }));
+      check('stopped: after Resume, type_text, run_frames and hold work again', typed.ok && ranOn.ok && ranOn.data.frames_run === 5 && pressed.ok,
         J([typed, ranOn, pressed]).slice(0, 300));
       const runningStep = await tbs.call('step', Object.assign({}, id, { count: 1 }));
       check('stopped: step on a running machine leaves it running, as before', runningStep.ok && !st.paused, J(runningStep).slice(0, 200));
@@ -961,9 +966,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       {
         const held = new Map(), set = m.setKey.bind(m);
         m.setKey = (k, down) => { held.set(k, down); return set(k, down); };
-        const r = await midCall('press_keys', { keys: ['A'], frames: 200 });
+        const r = await midCall('hold', { keys: ['A'], frames: 200 });
         m.setKey = set;
-        check('mid-call stop: press_keys fails machine-stopped and lets go of the keys', where(r) && st.paused && held.get('A') === false, J(r).slice(0, 240));
+        check('mid-call stop: hold fails machine-stopped and lets go of the keys', where(r) && st.paused && held.get('A') === false, J(r).slice(0, 240));
       }
       {
         const text = 'I FEEL QUITE WELL TODAY THANK YOU VERY MUCH\n';
@@ -1031,7 +1036,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('ROM reads: peek returns the byte the machine holds in the ROM area, find_bytes finds a pattern from the ROM image, disassemble reads it',
       peeked.includes(`$A000: ${hex2(romByte)}`) && J(reads[1].data).includes('matches') && reads[1].data.matches.length > 0 && reads[2].data.machine_output.count === 4, `${peeked.slice(0, 200)} ${J(reads[1].data).slice(0, 120)}`);
     check('ROM reads: run_frames until a ROM byte holds a value answers too', (await tb.call('run_frames', { machine_id: 'm1', frames: 1, until: { address: 0xA000, value: romByte } })).data.status === 'met');
-    const stdio = T.createToolbox(host);
+    const stdio = LT.createLocalToolbox(host);
     const boot2 = await stdio.call('boot', { model: 'dragon32' });
     stdio.call('poke', { machine_id: boot2.data.machine.machine_id, address: 0x3000, bytes: [1] });
     check('the stdio server reads memory of a machine it booted', (await stdio.call('find_bytes', { machine_id: boot2.data.machine.machine_id, pattern: '01', from: 0x3000, to: 0x3000 })).ok);
@@ -1050,7 +1055,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('docs/mcp.md names every tool and every error code', !missing.length, missing.join(' '));
     check('docs/mcp.md: batches are refused (-32600), until.text is a substring with no pattern waits, the residual risks named', /batch[^.]*-32600/i.test(doc) && /no pattern waits/.test(doc) && /worker with a timeout/.test(doc)
       && /`until\.text` is a plain substring/.test(doc) && /hard link/.test(doc) && /race/.test(doc));
-    const tb2 = T.createToolbox({ roms: () => [] });
+    const tb2 = LT.createLocalToolbox({ roms: () => [] });
     const descs = tb2.tools().filter((t) => ['assemble_and_load', 'load_basic', 'poke'].includes(t.name)).map((t) => t.description);
     check('the page tools\' descriptions keep "Any other failure inside the emulator is tool-failed." and drop the page\'s consent text', descs.length === 3 && descs.every((d) => /Any other failure inside the emulator is tool-failed\.$/.test(d) && !/Let Claude use/.test(d) && !/asked on every call/.test(d)), J(descs.map((d) => d.slice(-80))));
     const configs = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => { try { return JSON.parse(m[1]); } catch (e) { return null; } });
@@ -1205,7 +1210,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === X(0x400A) && st.data.registers.x === 0x400B, J(st.data));
     const clear = await d.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
     const c1 = await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '$3000', end: sy.RECX } }, D));
-    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
+    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: 0 }), J([clear.data, c1.data]));
     const r3 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
     check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === X(sy.OUTSIDE) && r3.data.stop.from === X(sy.OUTJ)
       && r3.data.machine.pc === sy.OUTSIDE, J(r3.data));
@@ -1250,7 +1255,8 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     for (const a of [{ watchpoints: [{ start: '$4000', access: 'poke' }] }, { watchpoints: [{ start: '$4010', end: '$4000', access: 'write' }] }, { watchpoints: Array(17).fill({ start: 0, access: 'read' }) }]) errs.push(['set_watchpoints', (await d.call('set_watchpoints', Object.assign(a, D))).error]);
     for (const a of [{ pc_outside: { start: '$3100', end: '$3000' } }, { s_below: 70000 }, { illegal_opcode: 'yes' }]) errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign(a, D))).error]);
     for (const a of [{}, { save: 'a', against: 'b' }, { against: 'nope' }, { with: 'before' }, { save: 'a b' }]) errs.push(['memory_diff', (await d.call('memory_diff', Object.assign(a, D))).error]);
-    errs.push(['trace', (await d.call('trace', Object.assign({ count: 65 }, D))).error]);
+    errs.push(['trace', (await d.call('trace', Object.assign({ count: 1025 }, D))).error]);
+    errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign({ trace: true }, D))).error]);
     check('the debugging tools refuse bad arguments with bad-argument', errs.every(([, e]) => e && e.code === 'bad-argument'), J(errs.filter(([, e]) => !e || e.code !== 'bad-argument')));
     // screenshot: the same picture as the last one, frames later, says unchanged (the program here is at HALT)
     const sh1 = await d.call('screenshot', D);
@@ -1274,7 +1280,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
     const own = new Emu.Session({ welcomeMenu: false });
     own.switchMachine('dragon64', {}, { menu: false });
-    const tb = T.createToolbox(host, { session: own });
+    const LT = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/local-tools.js')).href), tb = LT.createLocalToolbox(host, { session: own });
     const P = { machine_id: 'm1' };
     await tb.call('assemble_and_load', Object.assign({ source: ' ORG $3000\nS ORCC #$50\n LDX #$4000\nF STA ,X+\n BRA F\n' }, P));
     await tb.call('run', Object.assign({ target: '0x3000' }, P));

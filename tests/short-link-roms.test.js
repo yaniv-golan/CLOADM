@@ -135,7 +135,7 @@ async function opened(store, url) {
     const file = await s.shareFile();
     const e = await rejects(s.shortLinkFile(file));
     check(`a byte-interleaved copy (one in every ${stride}) throws: romMixed, with the long-link note`, e instanceof Emu.SessionError && e.romMixed === true
-      && e.message === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.', e && e.message);
+      && e.message === 'ROM code is mixed into this moment, so it stays off our server.', e && e.message);
     const e2 = await rejects(s.shortLink(store, { preview: false, file }));
     check(`...and shortLink refuses it the same way, before the store is called`, e2 && e2.romMixed && store.sent.length === 0);
     check('...while the long link is still made (it is never uploaded)', /#z=/.test(await s.snapshotLink('https://cloadm.dev/play/', file)));
@@ -197,11 +197,11 @@ async function opened(store, url) {
       const r2 = await s2.shortLink(keeping(), { preview: false }), w2 = s2.shareNeedsNames(r2.needs);
       const s3 = session(); s3.shownMachine.ram.set(roms.basic64, 0x8000); s3.shownMachine.ram.set(coco.extbas.subarray(0x200, 0x600), 0x3000);
       const r3 = await s3.shortLink(keeping(), { preview: false }), w3 = s3.shareNeedsNames(r3.needs);
-      const { shortRomNote } = await import('../js/share-text.js');
-      check('a built-in-firmware moment that needs another machine\'s ROM names that machine, not the one on screen: "…adds their own CoCo 1/2 ROMs."',
-        w1.machine === 'CoCo 1/2' && shortRomNote(w1.machine, r1.needs, w1.cartridge, true) === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own CoCo 1/2 ROMs.', JSON.stringify(w1));
-      check('...one that needs a Library cartridge names its file: "…needs the same cartridge: game.ccc."',
-        w2.cartridge === 'game.ccc' && shortRomNote(w2.machine, r2.needs, w2.cartridge, true) === 'Short link. This browser took out the copies of your cartridge it found; whoever opens it needs the same cartridge: game.ccc.', JSON.stringify(w2));
+      const { needsPhrase } = await import('../js/share-text.js');
+      check('a built-in-firmware moment that needs another machine\'s ROM names that machine, not the one on screen: "their own CoCo 1/2 ROMs"',
+        w1.machine === 'CoCo 1/2' && needsPhrase(w1.machine, r1.needs, w1.cartridge) === 'their own CoCo 1/2 ROMs', JSON.stringify(w1));
+      check('...one that needs a Library cartridge names its file: "the same cartridge (game.ccc)"',
+        w2.cartridge === 'game.ccc' && needsPhrase(w2.machine, r2.needs, w2.cartridge) === 'the same cartridge (game.ccc)', JSON.stringify(w2));
       check('...and a Dragon 64 moment holding a CoCo ROM copy too names both: "Dragon 64 and CoCo 1/2"', w3.machine === 'Dragon 64 and CoCo 1/2', JSON.stringify(w3));
     }
     // (the control) nothing of any image in it: the moment needs nothing
@@ -277,6 +277,40 @@ async function opened(store, url) {
       check('preview: the Dragon 64 Plus showing its 80-column screen (drawn from its own video RAM) sends no PNG; showing the VDG screen it does',
         mp.screenMemory() === null && plus.sent[0].png === null && rp.picture === false && vdg.sent[0].png instanceof Uint8Array && rv.picture === true,
         JSON.stringify({ plusPng: !!plus.sent[0].png, vdgPng: !!vdg.sent[0].png }));
+    }
+    // the SuperSprite FM+'s V9958 is drawn from the CARD's VRAM, outside memoryArray(): while it shows, no preview either
+    // (a V9958 picture of a game's graphics is that game's), and the motherboard's own screen is back once it is shown
+    {
+      const sf = new Emu.Session({ store: Emu.memoryStore() });
+      for (const [k, v] of Object.entries(roms)) sf.roms.put('dragon64', k, v, `${k}.rom`);   // (an image to hold: the rule below counts a screen it cannot read)
+      sf.switchMachine('dragon64', {}, { menu: false });
+      sf.insertSsfm();
+      const ms = sf.shownMachine;
+      const card = ms.screenCard;
+      const vram = card.vdp.vram;
+      vram.set(roms.basic.subarray(0x200, 0x400), 0);   // four pages of a stored ROM, in the V9958's VRAM
+      const main = keeping();
+      card.select('main');
+      const rm = await sf.shortLink(main, { preview: true });
+      const vdp = keeping();
+      card.select('v9958');
+      const rv = await sf.shortLink(vdp, { preview: true });
+      check('preview: the SuperSprite FM+ showing its V9958 screen (drawn from the card\'s VRAM) sends no PNG; showing the motherboard it does',
+        card.view === 'v9958' && ms.screenMemory() === null && vdp.sent[0].png === null && rv.picture === false
+        && main.sent[0].png instanceof Uint8Array && rm.picture === true,
+        JSON.stringify({ vdpPng: !!vdp.sent[0].png, mainPng: !!main.sent[0].png }));
+      // and the ROM code has to be IN the V9958's picture for it to matter: the control is the same moment with the
+      // ROM removed from VRAM, which gets its preview (so the check above is the VRAM picture's doing, not a null
+      // everywhere on this card)
+      vram.fill(0);
+      const clean = keeping();
+      const rc = await sf.shortLink(clean, { preview: true });
+      check('preview: (the control) the same card moment with the ROM out of VRAM: no PNG either -- the screen is still one the reader cannot look at',
+        clean.sent[0].png === null && rc.picture === false, JSON.stringify({ png: !!clean.sent[0].png }));
+      card.select('main');
+      const back = keeping();
+      const rb = await sf.shortLink(back, { preview: true });
+      check('preview: ...and with the motherboard shown again the VDG screen is read as before', back.sent[0].png instanceof Uint8Array && rb.picture === true);
     }
     // the CoCo 3's GIME: what each mode draws from, so ROM code far into a big screen counts, and beyond it does not
     {

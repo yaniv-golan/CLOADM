@@ -79,7 +79,7 @@ export function setupPhoneSheets(page, { touchKeys, ask = null }) {
     if (!m) return;
     const t = m.deck.tape, d = session.drives.status().drives, cartOn = !!(m.hasCartridgePort && m.cartPort);
     const disksHere = !$('driveSlot').hidden || d.length > 0, cartHere = !!m.hasCartridgePort;
-    const paused = document.body.classList.contains('paused');
+    const paused = document.body.classList.contains('paused') || session.linkHeld;   // (a link's moment waiting for Run too)
     const set = (id, state, has, label) => {
       const c = $(id), cs = c.querySelector('.cs');
       if (cs.textContent !== state) cs.textContent = state;

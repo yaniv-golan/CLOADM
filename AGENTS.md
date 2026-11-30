@@ -92,7 +92,7 @@ Which proof levels apply to your kind of change: [section 4, "Which levels apply
 | Front-end logic without a DOM | `js/session.js` | Testable in Node |
 | Page UI | `js/ui/<panel>.js`, one module per panel | Thin; calls the Session |
 | Browser services (storage, Web Serial, gamepads, audio) | `js/host/` | Behind a small interface the core can be tested without |
-| An MCP tool | `js/mcp/tools.js` (transport-neutral), served by `cli/cloadm.js --mcp` (`cli/mcp.js`) | Documented in `docs/mcp.md`; tested in `tests/mcp.test.js` |
+| An MCP tool | `js/mcp/tools.js` (transport-neutral), served by `cli/cloadm.js --mcp` (`cli/mcp.js`) | Documented in `docs/mcp.md`; tested in `tests/mcp.test.js`. A capability is implemented once, in Session or core, and the CLI, MCP and page are thin adapters over it (`tests/one-impl.test.js`) |
 | The agent skill | `skills/cloadm/`, copied byte for byte to `.agents/skills/cloadm/` | Names every tool by what it does; `tests/skill.test.js`; evals in `tests/skill-evals/` |
 | Plugin and extension manifests | `.claude-plugin/`, `mcpb/manifest.json` | One version, from CHANGELOG.md's "Next version" line; `tests/plugin.test.js` |
 
@@ -268,7 +268,7 @@ loop"](docs/development.md#the-fast-loop) says which ones a change touches.
 * **CI attempt 1** runs every group, split over parallel shards: that is the full browser gate. It is never re-run; a
   red shard is fixed with a new commit.
 * **Once a day** (`.github/workflows/browser-daily.yml`, not a gate) the whole check runs in ONE process on
-  `claude/v0.2-stage` and on `main`, and its summary lists every FAIL line. It catches what shards cannot: a group
+  `claude/v0.4.3-stage` and on `main`, and its summary lists every FAIL line. It catches what shards cannot: a group
   that fails only after another has run in the same browser. A failure there is fixed, never quarantined or skipped.
 
 **Screenshots.** Authors look at the local screenshots (`--screenshots DIR`) of the groups they touched. Reviewers open

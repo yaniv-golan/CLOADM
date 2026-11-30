@@ -569,7 +569,7 @@ function decideWithHostileDom(I) {
     check('... and equal inputs give the one expected verdict (so one stringified copy is a sound cache key)',
       verdict({}) === JSON.stringify({ kind: 'band', band: { left: 108, right: 792, top: 642, bottom: 696 },
         // the control the toast must avoid, and the screen's visible text area (data-active 0,0.1,1,0.5 of the canvas);
-        // the band starts under the picture (640), never on it
+        // the band starts under the picture (its bottom at y 640), never on it
         offText: [{ left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 },
           { left: 100, top: 244, right: 800, bottom: 420 }], fullWidth: 625 }),
       verdict({}).slice(0, 60));

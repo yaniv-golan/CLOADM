@@ -24,8 +24,8 @@ export const SOURCE_TEXT = Object.freeze({
   heading: 'Share your program and its source',
   note: 'They get the source and build it themselves; nothing runs until they press Run.',
   caption: (name, lines, cpu) => `${name} · ${lines} line${lines === 1 ? '' : 's'} of ${cpu} source`,
-  arrival: (name, lines) => `Someone sent you a program with its source: ${name}, ${lines} line${lines === 1 ? '' : 's'}. It's open in the Assembler; press Run to build and start it.`,
-  mismatch: 'This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.',
+  // (said if Run is pressed on a source that builds differently; the arrival card says it too: js/arrival-text.js)
+  mismatch: 'This source builds differently in this version of CLOADM, so it can\'t run here. You can still read it.',
   roms: 'Not shared: the built program contains bytes of your ROMs.',
   tooBig: `Not shared: the source is larger than ${SOURCE_LINK_MAX / 1024} KB.`,
   shortTooBig: 'This source is too large for a short link, so this is the long link: it works without any server.',

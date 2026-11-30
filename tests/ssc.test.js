@@ -833,11 +833,11 @@ function host() {
   } catch (e) { why = `gen-voice.js failed: ${e.message}`; }
   check('SP0256 sound: gen-voice.js still builds the speech image and PIC program MAME\'s recording was made with',
     imageSame, imageSame ? `${image.length} + ${pic.length} bytes identical` : why);
-  for (const profileId of ['coco', 'dragon64']) {
+  for (const profileId of ['coco', 'dragon64', 'coco3']) {
     const b = Buffer.from(rec[profileId].samples, 'base64');
     const M = new Int16Array(b.buffer, b.byteOffset, b.length / 2);
     const O = sa.ours(profileId, { pic, image });
-    const r = sa.compareSamples(O.samples, M);
+    const r = sa.compareSamples(O, O.samples, M);
     check(`SP0256 sound (${profileId}): every sample within ${sa.TOLERANCE} LSB of MAME's recording`,
       r.over === 0 && r.compared > 15000 && r.distinct > 1000 && O.loads === tests().length,
       `${r.compared} samples from ${r.from}, worst ${r.worst} LSB, ${r.over} over${r.firstBad >= 0 ? `, first at ${r.firstBad}: ours ${O.samples[r.firstBad]}, MAME's ${M[r.firstBad + 1]}` : ''}; ${O.loads} loads`);

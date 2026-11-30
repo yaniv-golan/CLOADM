@@ -191,7 +191,7 @@ node tools/mame-diff/run.js dgnalpha --fdc alphafdc
 ## Tape (`tools/mame-diff/tape/run-tape.js`)
 
 Passes on 0.289: every check on dragon64, coco, mc10 and alice - MAME's recording of our writer firmware decodes
-to the bytes written (669), and MAME and our machine each read our captured `.cas`, captured `.wav` and exported
+to the 669 bytes written, and MAME and our machine each read our captured `.cas`, captured `.wav` and exported
 `.wav` to the same result (X=255, A:B=32410, NBLK=3, NBAD=0).
 
 That result is **stricter than it was**. Two harness faults made a run that had not finished look like a pass, and

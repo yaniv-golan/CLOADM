@@ -6,7 +6,10 @@
 
 Run it locally with any static server: `python3 -m http.server`, then open `http://localhost:8000/play/`
 (`http://localhost:8000/` is the landing page). Opening the files straight from disk shows how instead: browsers
-don't load ES modules from `file://`.
+don't load ES modules from `file://`. That box, with the server instructions, is for `file://` alone
+(`js/ui/start-guard.js`): a served page whose scripts did not arrive reloads itself once, then says to reload or to
+open the page in the device's own browser, as one whose start-up failed does (`tests/start-guard.test.js`; the browser check's `uiCopy` group shows
+each).
 
 The tests, tools and browser check need Node 22.12 or later; CI runs Node 22. On a newer Node an unhandled rejection
 would end the process, so the browser check records one as a FAIL in the group that was running (with its reason) and
@@ -21,6 +24,25 @@ MCP server for coding agents ([mcp.md](mcp.md)): the tools in `js/mcp/tools.js`,
 by `cli/mcp.js`.
 [automation.md](automation.md) is the guide, with the Node API under it and what of it is stable.
 
+### One implementation
+
+A capability is implemented once, in `js/session.js` (or the Debugger, or a core module such as `js/address.js`,
+`js/conditions.js`, `js/media/picture-diff.js`), and the command line, the MCP server and the page are thin adapters
+over it: they read their own arguments, call the one function, and shape its answer for their own output. Two front
+ends that do the same thing do it through the same function, so they cannot drift (`--asm` and `assemble_and_run`
+both call `Session.runAssembled`; `--set-registers` and `set_registers` both call `Debugger.setRegisters`).
+What is a front end's own stays there: the command line's shell advice and exit codes, the MCP server's error codes,
+wall-time limit and media-root confinement, the page's controls. `tests/one-impl.test.js` is the guard: the front
+ends (the command line, the MCP server, the page's panels in `js/ui/` and the chat in `js/claude/`) may not reach the
+core internals a Session function should stand in front of (media identification, ZIPs, ROM identification, symbol
+maps, recordings, memory diffs, frame hashes), in any form: an import or re-export, `import()`, `require`, or a name
+through a namespace (`Emu.x`, `const { x } = Emu`). The ones still reached are listed there, per file, with the move
+that ends each, and the list only shrinks. The guard catches a reach into an internal, not logic copied: a front end
+that writes its own version of what a Session function does reaches nothing it lists. The defence there is the
+behaviour-parity suites, which run the command line and the MCP server on the same inputs and compare what each does
+(`cli-parity`, `mcp-parity`, `hold-parity`, `recording-parity`, `loadfile-parity`, `snapshot-save`, `picture`,
+`disks-cli-mcp`).
+
 ## The fast loop
 
 The full gates are slow (`node tests/all.js` about 5-6 minutes, the whole browser check 15-20), so while you work run the
@@ -32,7 +54,8 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 |---|---|---|
 | `js/cpu/` (6809, 6309, 6803) | `cpu,opcodes,disasm,asm,nmi-arm,regress` | `models,cpu6309` |
 | Video: `js/chips/` VDG, SAM, GIME, 6845, `js/video/` | `video,mc6847,mc6845,coco3,gime-vsc,composite,sammem,samrate,regress,state` | `models,display,glLoss` |
-| Standalone V9958 core | `v9958,state` (benchmark with `node tools/bench-v9958.mjs`; mutation check with `node tools/mutate-v9958.mjs`) | None until cartridge integration |
+| SuperSprite FM+ cartridge | `ssfm,state-carts,regress` | `ssfm` |
+| Standalone V9958 core | `v9958,state` (benchmark with `node tools/bench-v9958.mjs`; mutation check with `node tools/mutate-v9958.mjs`) | `ssfm` for cartridge integration |
 | Machines and profiles (`js/machines/`) | `machine,models,bus,coco3,mc10,alpha,d64plus,stub-sam,state,snapshot,regress` | `models,powerOn` |
 | Floppy disks, `js/media/` | `fdc,disk,detect,state` (`disk` also selects the `disks*` suites) | `disk,media` |
 | Cassette | `tape` (also `tape-sound`) | `tape,tapePanel,tapeHud` |
@@ -46,7 +69,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
 | The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
+| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,assemble-and-run,one-impl,picture,mcp-state,disks-cli-mcp,hold-parity,recording-parity,loadfile-parity,snapshot-save,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
@@ -65,7 +88,7 @@ gates are still required:
   the images present (CI has none and only SKIPs it); say in the report that it ran;
 * **before you call the change done:** a green CI run, attempt 1, on the exact commit you report (AGENTS.md section 4).
   Attempt 1 runs every browser-check group: it is the full browser gate, and it is never re-run;
-* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.2-stage` and `main`; not a
+* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.4.3-stage` and `main`; not a
   gate). Run it locally when you want that coverage before CI, e.g. after a change to shared page code.
 
 When a full run fails, its last line names the failing suites (`FAILED: a.test.js, b.test.js`); rerun just those with
@@ -174,7 +197,11 @@ node tests/debug-tools.test.js  # watchpoints, pc-outside, s-below, illegal-opco
 node tests/screen-pixels.test.js # the picture as text (--screen-gfx, screen_pixels): shapes drawn by firmware in each VDG, GIME and MC-10 mode against pictures built from their coordinates; regions, blocks, renderer mutants
 node tests/cli-wait-budget.test.js # a --wait-for's timeout counts from its own start, not power-on; its result's from and frames
 node tests/poke-word.test.js     # --poke-word and poke_words write high byte first (peek and the CPU's LDD agree); little-endian mutants
-node tests/hold-read.test.js     # --hold and press_keys report the keyboard scans that saw each key (seen, read)
+node tests/hold-read.test.js     # --hold and hold report the keyboard scans that saw each key (seen, read)
+node tests/mcp-files.test.js     # the MCP server's record and compare_screenshot write byte for byte what --wav, --record and --expect-screenshot do
+node tests/mcp-parity.test.js    # the MCP server's set_registers, printout, profile, load_symbols, boot fast_cas and 1024-instruction trace, against the CLI steps they match; none in the side panel
+node tests/cli-parity.test.js    # the CLI's --hold joystick, --find, --printout, --diff-ram NAME:WITH, --watch none and --set-registers, beside the MCP tools they match (the same results on the same program, the same limits)
+node tests/conditions.test.js    # the wait conditions (js/conditions.js): the command line's text form and MCP's until read the same; the CLI and MCP stop at the same frame and instruction on one program
 node tests/script-loads-nothing.test.js # a script that loads no program warns once
 node tests/profile-symbols-note.test.js # --profile without symbols says its rows are pages
 node tests/probes.test.js    # probes and bus taps: order, removal in any order, the debugger as a client, the CoCo 3 held instruction once, Session hooks across snapshots and switches
@@ -199,6 +226,7 @@ node tests/snapshot.test.js  # snapshot files: format and version, defective fil
 node tests/snapshot-fuzz.test.js # one field of a real snapshot changed (every model, firmware mid-activity): refused or 3 frames in budget; --all for every kind of change
 node tests/untrusted-input.test.js # inherited names (constructor, __proto__) as options, tools, resources; the stdio server after a failure, reused ids, notifications; atomic writes; link size limits
 node tests/emu-exports.test.js # js/emu.js: every name each star-exported module exports is on Emu with its own value (two modules exporting one name would drop it silently)
+node tests/arrival-text.test.js # the arrival card's words (js/arrival-text.js): every variant of the approved copy table, word for word; one primary, first; Run wherever something can start; readLink's linkReason
 node tests/long-link.test.js # share links' #z= form: hand-built vectors, every model opened from a link, pre-launch #s= links refused, refusals
 node tests/program-pages.test.js # the program pages and cards are what tools/program-cards.js makes; PNG and card vectors
 node tests/short-link.test.js # short links on the page's side: sealing, the store over a mocked fetch, the key never sent, guardrails

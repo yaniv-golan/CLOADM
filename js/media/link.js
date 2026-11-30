@@ -105,6 +105,9 @@ export const LINK_OLD_TEXT = 'This link was made by an older CLOADM, before 0.4.
 export const LINK_DAMAGED_TEXT = 'This link is damaged: it was changed on the way.';
 // a long link that arrived shorter than it was sent (in characters of its #z= text: base64url, 4 per 3 bytes)
 export const linkChars = (bytes) => Math.ceil(bytes * 4 / 3);
+// the length from which a long link is at risk of being cut on the way (iOS cuts a URL opened from another app to 2,047
+// characters, without a word): a long link over it is warned of (js/share-text.js longWarning)
+export const LINK_CUT_RISK = 2000;
 export const LINK_CUT_TEXT = (got, of) => `This link was cut short (got ${got}${of ? ` of ${of}` : ''} characters). Links this long can be shortened by the app they were sent through: ask the sender for a short link.`;
 const crcOf = (bytes) => parseInt(crc32(bytes), 16) >>> 0;
 // host-neutral words, so that a refusal reads right wherever a link is read (today only the page reads one)

@@ -114,12 +114,12 @@ function withRoms(id, roms, config) {
     check(`${id}: with the same ROMs it opens exactly (the whole snapshot but the picture is equal)`, momentText(r.shownMachine) === momentText(m));
     check(`${id}: and both run on identically`, run(r.shownMachine, 30) === run(m, 30));
 
-    // no ROMs: the needs-ROMs message names them
+    // no ROMs: the needs-ROMs message names the machine's ROMs (not its sockets), as the arrival card does
     const none = new Emu.Session({ store: Emu.memoryStore() });
     none.switchMachine(id, config);
     const needs = (() => { try { none.openSnapshot(snap); return null; } catch (e) { return e; } })();
-    check(`${id}: without the ROMs, the needs-ROMs message names them and nothing opens`, needs instanceof Emu.SnapshotRomsError
-      && profile.roms.every((x) => needs.message.includes(x.label)) && none.shownMachine.id === id && !none.shownMachine.hasRom, needs && needs.message);
+    check(`${id}: without the ROMs, the needs-ROMs message names the ${profile.name} ROMs and nothing opens`, needs instanceof Emu.SnapshotRomsError && needs.kind === 'missing'
+      && needs.message === `This snapshot needs the ${profile.name} ROMs. Add them once and it opens right here.` && none.shownMachine.id === id && !none.shownMachine.hasRom, needs && needs.message);
 
     // another version of a ROM: refused, not loaded
     const other = Object.assign({}, roms, { [profile.roms[0].id]: standIn(profile.roms[0].size || 0x4000, 999) });
@@ -207,6 +207,23 @@ function withRoms(id, roms, config) {
     s.switchMachine('dragon64');
     const snap = await readMoment(s, new URL(await s.snapshotLink('https://cloadm.dev/play/')).hash);
     check('stub: a moment without ROMs names nothing and needs nothing', snap.share.images.length === 0 && snap.share.refs.length === 0);
+  }
+  // only an OPTIONAL socket filled (the Dragon 64's 64K-mode BASIC, a stand-in; the required BASIC absent): the machine
+  // runs the built-in firmware, so its moment's link says 'builtin' (Machine.hasRom), not 'roms' (any stored CRC), and
+  // a page opens it
+  {
+    const s = new Emu.Session({ store: Emu.memoryStore() });
+    s.roms.put('dragon64', 'basic64', standIn(0x4000, 138), 'basic64.rom');
+    s.switchMachine('dragon64', undefined, { menu: false });
+    const m = s.shownMachine;
+    for (let i = 0; i < 10; i++) m.runFrame();
+    const link = await s.snapshotLink('https://cloadm.dev/play/');
+    const { header } = linkContents(link);
+    const r = new Emu.Session({ store: Emu.memoryStore() });
+    r.roms.put('dragon64', 'basic64', standIn(0x4000, 138), 'basic64.rom');
+    const got = await r.readLink(new URL(link).hash).catch((e) => e);
+    check('only an optional ROM socket filled (no required BASIC): the machine runs the built-in firmware, its link says \'builtin\', and a page reads it',
+      !m.hasRom && !!m.roms.basic64 && header.firmware === 'builtin' && got && got.what === 'moment', `${m.hasRom} ${header.firmware} ${got && (got.message || got.what)}`);
   }
   console.log(sizes.join('\n'));
   console.log(`${n - fail}/${n} share-with-ROMs checks passed`);

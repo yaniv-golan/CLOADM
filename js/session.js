@@ -22,16 +22,21 @@ import { charToKeys } from './machines/keyboards.js';
 import { cartridgeRoms, createMachine, profiles, resolveConfig, restoreSnapshot } from './machines/profiles.js';
 import { optionDefaults, configMismatch } from './machines/config.js';
 import { cpuFamily } from './cpu/cpus.js';
+import { SuperSpriteFM } from './machines/ssfm.js';
 import { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
-import { Debugger, codeDisassembly } from './debugger.js';
+import { DEBUG_LIMITS, Debugger, codeDisassembly, frameHash, memoryDiff } from './debugger.js';
 import { NeedsBasic } from './needs-basic.js';
 import { HostHooks } from './hooks.js';
 import { WriteWatch } from './writewatch.js';
-import { Profiler } from './profiler.js';
+import { Profiler, profileReport } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
+import { SymbolsError, parseSymbols } from './asm/symbols.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
 import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav, WAV_RATE } from './media/cassette.js';
+import { RecordingError, clipRecording, framesRecording, soundRecording } from './media/recording.js';
+// (what a front end needs of a recording: its sample rate, and the error a clip with no frames gives)
+export { RECORD_RATE, RecordingError } from './media/recording.js';
 import { FAMILY_NAMES, detectMedia } from './media/detect.js';
 import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library.js';
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
@@ -104,6 +109,7 @@ export const CLAUDE_PAUSED_SHORT = 'Paused: you pressed a key · Esc stops Claud
 import { RomLibrary, identifyRoms, isBootable, isRomPack, looksLikeRom, makeRomPack, restoreRomPack, socketStatus } from './roms.js';
 import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
+import { AddressError, readAddress } from './address.js';
 import { encodeLink, decodeLinkText, momentOpening, startOpening, sealedLink, openSealedLink, labelOf, LINK_LABEL, LinkError } from './media/link.js';
 import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
@@ -111,14 +117,14 @@ import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
-import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
+import { SNAPSHOT_EXT, SnapshotError, snapshotNameError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
 import { BASIC_LINE_MAX, DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
 // an error meant for the user (bad file, missing ROM, ...); shared with the parts the Session drives
-import { SessionError } from './errors.js';
+import { FileLoadError, SessionError } from './errors.js';
 import { SHORT_ROM_TEXT } from './share-text.js';
 export { SessionError };
 
@@ -131,7 +137,106 @@ const describeSegments = (segs, exec) =>
 
 // everything that holds ROMs: the models, the disk-controller cartridges and the Speech/Sound Pak (looked up when
 // used, so profiles added at run time count)
+// what a program Session.runAssembled started is, for a front end's result (the command line's --asm, MCP's
+// assemble_and_run): its start, its labels with an address, and where its bytes went
+export const assembledSummary = (res) => ({
+  exec: res.exec,
+  symbols: Object.fromEntries([...res.symbols].filter(([, a]) => Number.isInteger(a))),
+  segments: res.segments.map((g) => ({ address: g.addr, length: g.data.length })),
+});
+// A model and its options as a front end was given them (the command line's -m/-o, the MCP server's boot and
+// switch_machine, the embed API's switchMachine): ONE check, values compared as text (so "64" is the option 64) ->
+// { profile, config }. A refusal is a MachineConfigError, its code 'unknown-model' or 'bad-option'.
+export class MachineConfigError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
+export function checkedConfig(model, options = {}) {
+  const p = profiles[model];
+  if (!p) throw new MachineConfigError('unknown-model', `no model "${model}" (the models are ${Object.keys(profiles).join(', ')})`);
+  if (options == null || typeof options !== 'object' || Array.isArray(options)) throw new MachineConfigError('bad-option', 'options must be an object of option: value');
+  const config = {};
+  for (const [k, v] of Object.entries(options)) {
+    const o = p.options[k];
+    if (!o) throw new MachineConfigError('bad-option', `the ${p.name} has no option "${k}" (it has ${Object.keys(p.options).join(', ')})`);
+    const val = o.values.find((x) => String(x) === String(v));
+    if (val === undefined) throw new MachineConfigError('bad-option', `${k} on the ${p.name} is ${o.values.join(' or ')}, not ${v}`);
+    config[k] = val;
+  }
+  return { profile: p, config };
+}
+// what is running, for a front end's answer (the command line's machine, MCP's machine, the embed API's info)
+export function machineSummary(m) {
+  const config = {};
+  for (const [k, v] of Object.entries(m.config)) if (m.profile.options[k]) config[k] = v;
+  return { machine: m.id, name: m.profile.name, config, roms: m.hasRom, frame: m.frameCount, pc: m.cpu.pc };
+}
+// Keys held in the keyboard matrix and the joysticks set, as a finger and a hand would (the command line's --hold, the
+// MCP server's hold): ONE check and ONE hold (Session.holdKeys). Two frames by default: the programs that read the
+// matrix themselves (the 6809 firmware, the starter game) read it once a frame, so one frame gives them exactly one
+// read, and none at all for a hold started inside a frame (after a step, it runs only to that frame's end).
+export const HOLD_FRAMES_DEFAULT = 2;
+export const HOLD_KEYS_MAX = 8;          // keys one hold holds together
+// a refusal of checkedHold: 'bad-key' (no such key, too many), 'bad-joystick' (a value out of range), 'no-joystick'
+export class HoldError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
+// { keys: names ({ENTER} and any case taken), joystick: { right?, left? } of { x?, y? 0-63, fire? } } on machine m ->
+// { keys (as the matrix names them), sticks: [{ port (0 the right stick, 1 the left), x?, y?, fire? }] }
+export function checkedHold(m, { keys = [], joystick = null } = {}) {
+  if (!Array.isArray(keys) || keys.length > HOLD_KEYS_MAX) throw new HoldError('bad-key', `keys is a list of at most ${HOLD_KEYS_MAX} key names, e.g. ["LEFT"]`);
+  const names = keys.map((k) => String(k).replace(/^\{(.+)\}$/, '$1').toUpperCase());
+  const missing = names.filter((k) => !m.keyPos[k]);
+  if (missing.length) throw new HoldError('bad-key', `the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (it has ${Object.keys(m.keyPos).join(' ')})`);
+  const sticks = [];
+  for (const [side, v] of Object.entries(joystick || {})) {
+    if (side !== 'right' && side !== 'left') throw new HoldError('bad-joystick', `a joystick is "right" or "left", not ${JSON.stringify(side)}`);
+    for (const a of ['x', 'y']) if (v[a] != null && !(Number.isInteger(v[a]) && v[a] >= 0 && v[a] <= 63)) throw new HoldError('bad-joystick', `the ${side} joystick's ${a} is 0-63 (32 is the middle), not ${v[a]}`);
+    if (v.fire != null && typeof v.fire !== 'boolean') throw new HoldError('bad-joystick', `the ${side} joystick's fire is true or false`);
+    sticks.push({ port: side === 'left' ? 1 : 0, x: v.x, y: v.y, fire: v.fire });
+  }
+  if (sticks.length && !m.hasJoystick) throw new HoldError('no-joystick', `the ${m.profile.name} has no joystick port`);
+  if (!names.length && !sticks.length) throw new HoldError('bad-key', 'nothing to press: give keys, a joystick or both');
+  return { keys: names, sticks };
+}
+// A frame a recording could not take (a RecordingError: record-size-changed, record-too-big) ended it, and the run
+// with it: recording is the recording (Session.stopRecording gives what it holds), cause the RecordingError.
+export class RecordingStoppedError extends SessionError {
+  constructor(cause, recording) { super(cause.message); this.code = cause.code; this.cause = cause; this.recording = recording; }
+}
+// (the snapshot file's name: its one rule, and what to say of a name that breaks it; js/media/snapshot.js)
+export { SNAPSHOT_EXT, hasSnapshotName, snapshotNameError } from './media/snapshot.js';
+// a snapshot file Session.checkSnapshotSave will not write: code 'bad-name' (not .cloadm), 'not-a-snapshot' (a file of
+// that name is there and holds no snapshot)
+export class SnapshotSaveError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
+// a symbol map Session.loadSymbols cannot read (its message names the line)
+export class SymbolMapError extends SessionError {}
+// a refusal of Session.saveRam or diffRam (a name, a copy that is not there, too many)
+export class MemoryCopyError extends SessionError {}
+export const RAM_NAME = /^[A-Za-z0-9_.-]{1,32}$/;
 export const romOwners = () => Object.assign({}, profiles, cartridgeRoms, { ssc: SSC_ROM_PROFILE });
+// (what a front end reads ROM files with: the limits, and the command line's --roms and the MCP server's add_roms reader)
+export { ROM_LIMITS, RomFilesError, romFilesFrom } from './roms.js';
+// Which socket of each model ROM files fill, as boot fills them (Session.addRoms, with that model in use: a file of the
+// right size for a free socket counts too; a socket holds the last file put in it): the MCP server's add_roms,
+// remove_roms and list_models -> { model: { bootable, held: { socket: { file, source } } } }
+export function romStatus(files) {
+  const owners = romOwners(), out = {};
+  for (const p of Object.values(profiles)) {
+    const held = {};
+    identifyRoms(files, owners, p.id).files.forEach((r, i) => {
+      for (const t of r.targets) if (t.machine === p.id) held[t.socket] = { file: r.name, source: files[i].source || 'host' };
+    });
+    out[p.id] = { bootable: isBootable(p, held), held };
+  }
+  return out;
+}
+// ROM files offered to be kept (the MCP server's add_roms), at most `max` -> { added: [{ file, targets }], skipped:
+// [{ name, why: 'not-a-rom' | 'too-many', detail }] }: a file that fills no socket of any machine or cartridge is not a ROM
+export function romFilesToAdd(files, { max }) {
+  const added = [], skipped = [];
+  identifyRoms(files, romOwners(), null).files.forEach((r, i) => {
+    if (!r.targets.length) skipped.push({ name: r.name, why: 'not-a-rom', detail: r.message });
+    else if (added.length >= max) skipped.push({ name: r.name, why: 'too-many', detail: `at most ${max} ROMs in one add_roms: add this one in another call` });
+    else added.push({ file: files[i], targets: r.targets });
+  });
+  return { added, skipped };
+}
 
 // The welcome program: its fixed addresses, one entry per CPU family. Its choices (1-7) are posted in the `event`
 // mailbox, which the Session reads and clears after every frame (a mailbox rather than PC hooks: the
@@ -168,6 +273,8 @@ export const GAMES = Object.freeze({
     minesweeper: Object.freeze({ file: 'minesweeper.bin', name: 'Minesweeper', controls: Object.freeze({ input: 'arrows', extra: Object.freeze(['F']), joystick: true }) }) }),
   start: 0x3000, seed: 0x3003, done: 0x3005, samExit: 0x3007, ram: 32,
 });
+// the programs CLOADM brings (Session.runBundled): the command line's --program, the MCP server's load program
+export const BUNDLED_PROGRAMS = Object.freeze(['welcome', 'liza', 'demo', ...Object.keys(GAMES.list)]);
 // Color BASIC's and Dragon BASIC's warm-start flag: $55 there at reset means a warm start (the program kept)
 const BASIC_RSTFLG = 0x71;
 // What a bundled program is played with: `input` is 'keyboard', 'arrows' or 'joystick'; `extra`, the keys
@@ -215,8 +322,10 @@ const POKES = [
 // the baud rates the serial terminal offers (the CoCo's BASIC and OS-9 drivers go up to 9600 on the bit-banger)
 export const SERIAL_BAUDS = [300, 600, 1200, 2400, 4800, 9600];
 // a snapshot that needs ROMs this browser doesn't have (or has in another version): machine and its name
+// kind: 'missing' (the machine's ROMs are not stored), 'version' (another version of one is), 'images' (a cartridge or
+// DOS image it names is not found)
 export class SnapshotRomsError extends SessionError {
-  constructor(message, machine) { super(message); this.machine = machine; this.machineName = profiles[machine].name; }
+  constructor(message, machine, kind = 'missing') { super(message); this.machine = machine; this.machineName = profiles[machine].name; this.kind = kind; }
 }
 // The key bootNitros9 sets on a mount's options when the mount runs inside its own Library operation (see
 // mountDriveWire). Module-private, handed only to the Session's own DiskDrives: an embedder calling drives.mount or
@@ -681,6 +790,10 @@ export class Session {
     this.libraryWords = library;
     if (clock !== null && typeof clock !== 'function') throw new TypeError('Session: clock is (session) => clock(), or null');
     this.clock = clock ? clock(this) : null;
+    // a clock passed itself (() => new Date()) instead of a factory gives a Date here: refused now, not at the first TIME
+    if (clock && typeof this.clock !== 'function') {
+      throw new TypeError(`Session: clock is a factory, (session) => clock(), that gives the clock; this one gave ${this.clock === null ? 'null' : typeof this.clock === 'object' ? (this.clock.constructor && this.clock.constructor.name) || 'an object' : typeof this.clock} (for a fixed time pass (session) => () => new Date(...))`);
+    }
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -923,6 +1036,141 @@ export class Session {
   // place of the one it has), and it is the machine's, so this reads it from there: one made on the machine
   // directly is the Session's from then on, and none is ever the Session's but not the machine's.
   get debugger() { const m = this.shownMachine; return (m && m.debugger) || null; }
+  // The picture on the screen, for the command line's --screenshot, --screen-gfx and --expect-screenshot and the MCP
+  // server's screenshot, screen_pixels and compare_screenshot. The video chips draw each line as the beam passes it,
+  // so a machine stopped part way through a frame (a step, a stop at an instruction) holds a frame half drawn.
+  // keepWholeFrame(), called before anything that can stop inside a frame, keeps the last complete one; while the
+  // machine is still inside the frame after it, that copy is the picture (midFrame true). A frame that ends, another
+  // machine or a restored one makes the frame on the screen the picture again.
+  //   picture({ drawing, note }) -> { frame, midFrame, unchanged? }. drawing: the frame being drawn, as it is now,
+  //   instead (midFrame false). note: compare with the last picture taken with note (the same picture frames later is
+  //   { unchanged: { frames, since_frame } }: a frozen program, or one waiting for input) and remember this one.
+  keepWholeFrame(m = this.shownMachine) {
+    if (this.inMidFrame(m)) return;
+    const f = m.render();
+    // table is the indexed frame's code->colour map; a direct-colour frame (the SuperSprite FM+'s V9958, RGBA in
+    // data) has none, and a screenshot of it carries the data alone
+    this.wholeFrame = { machine: m, frameCount: m.frameCount, cycle: m.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), ...(f.table ? { table: f.table.slice() } : {}) } };
+  }
+  // the frame being drawn closed (a step crossed a frame's end): that frame is now the last complete one
+  frameClosed(m = this.shownMachine) { this.wholeFrame = null; this.keepWholeFrame(m); }
+  inMidFrame(m = this.shownMachine) {
+    const w = this.wholeFrame;
+    return !!w && w.machine === m && w.frameCount === m.frameCount && w.cycle !== m.cycle;
+  }
+  picture({ drawing = false, note = false } = {}) {
+    const m = this.shownMachine, mid = !drawing && this.inMidFrame(m), frame = mid ? this.wholeFrame.frame : m.render();
+    const out = { frame, midFrame: mid };
+    if (note) {
+      const hash = frameHash(frame), last = this.lastPicture;
+      this.lastPicture = { machine: m, hash, frame: m.frameCount };
+      if (last && last.machine === m && last.hash === hash && m.frameCount > last.frame) out.unchanged = { frames: m.frameCount - last.frame, since_frame: last.frame };
+    }
+    return out;
+  }
+  // Memory copies, for what a program changed: the page's Debugger (Save memory, Compare), the command line's
+  // --save-ram / --diff-ram and the MCP server's memory_diff. saveRam(name) keeps the 64K the CPU sees now under a
+  // name (at most DEBUG_LIMITS.ramCopies names; saving under a name again replaces it) -> { saved, bytes,
+  // slots }; diffRam(name, other) compares that copy with memory now, or with the copy named other -> memoryDiff's
+  // { changed, count, ranges, more } with { against, with }. Refusals are MemoryCopyError.
+  // The copies are the Session's, not a machine's: they survive a snapshot opened (or restored) on the same model
+  // and config, so a copy saved before the load compares with memory after it, and are dropped when the model or
+  // config changes (a switch, a boot of another model), so two different machines are never compared.
+  ramCopies(m = this.shownMachine) {
+    if (this.#ramCopies && this.ramCopiesFit(m)) return this.#ramCopies.slots;
+    this.#ramCopies = { machine: m.id, config: Object.assign({}, m.config), slots: new Map() };
+    return this.#ramCopies.slots;
+  }
+  ramCopiesFit(m) {
+    const held = this.#ramCopies;
+    return held.machine === m.id && !configMismatch(optionDefaults(m.profile.options), held.config, m.config);
+  }
+  saveRam(name, m = this.shownMachine) {
+    if (typeof name !== 'string' || !RAM_NAME.test(name)) throw new MemoryCopyError(`a memory copy's name is 1 to 32 letters, digits, _ . or -, not ${JSON.stringify(name)}`);
+    const slots = this.ramCopies(m);
+    if (!slots.has(name) && slots.size >= DEBUG_LIMITS.ramCopies) throw new MemoryCopyError(`at most ${DEBUG_LIMITS.ramCopies} memory copies (saved: ${[...slots.keys()].join(', ')}); save over one of them`);
+    slots.set(name, this.memoryNow(m));
+    return { saved: name, bytes: 0x10000, slots: [...slots.keys()] };
+  }
+  diffRam(name, other = null, m = this.shownMachine) {
+    const slots = this.ramCopies(m);
+    const copy = (n) => { if (!slots.has(n)) throw new MemoryCopyError(`no memory copy "${n}" (${slots.size ? `saved: ${[...slots.keys()].join(', ')}` : 'none saved yet'})`); return slots.get(n); };
+    const was = copy(name), now = other == null ? this.memoryNow(m) : copy(other);
+    return Object.assign({ against: name, with: other == null ? 'now' : other }, memoryDiff(was, now, { ranges: DEBUG_LIMITS.diffRanges, bytes: DEBUG_LIMITS.diffBytes }));
+  }
+  memoryNow(m = this.shownMachine) { return Uint8Array.from({ length: 0x10000 }, (_, a) => this.readByte(a, m)); }
+  // Start one of the programs CLOADM brings (BUNDLED_PROGRAMS: the command line's --program, the MCP server's load
+  // program) on the machine on screen; read(file) gives a file of examples/ (each front end reads its own) -> its
+  // message. A program the machine cannot run (6809 code on a 6803, a game wanting more RAM) is a SessionError.
+  async runBundled(name, read) {
+    const m = this.shownMachine;
+    if (name === 'welcome') { this.startWelcome(read(this.welcomeFile), { reason: 'shelf' }); return 'welcome program running'; }
+    if (name === 'liza') return this.startLiza(read);
+    if (name === 'demo') {
+      if (cpuFamily(m.config.cpu) !== '6809') throw new SessionError(`the demo is 6809 code; the ${m.profile.name} has a ${m.config.cpu}`);
+      return this.load('demo.bin', read('demo.bin'), { remember: false, ours: true });
+    }
+    if (!Object.hasOwn(GAMES.list, name)) throw new SessionError(`no program "${name}" (the programs are ${BUNDLED_PROGRAMS.join(', ')})`);
+    this.checkGame(name);   // (before its file is read: a game the machine cannot run reads nothing)
+    return this.runGame(name, read(this.gameFile(name)));
+  }
+  // A file a front end was given to load (the command line's --load and --cart, the MCP server's load): a disk image
+  // goes in drive 0, anything else as load takes it (a program, a tape, a cartridge, a BASIC listing typed in) ->
+  // { kind, message, listing: a BASIC listing's text, else null }. as 'cart': a cartridge only. run (true, false, or
+  // not given) goes with a BASIC listing: false types it in without RUN. A file of no kind it takes, or run for one
+  // that is no listing, is a FileLoadError.
+  async loadFile(name, bytes, { as = null, run } = {}) {
+    const d = formats.identify(name, bytes), disk = detectMedia(name, bytes).kind === 'disk';
+    if (as === 'cart' && d.kind !== 'cart') throw new FileLoadError('bad-media', `${name}: not a cartridge ROM image (it reads as ${d.kind})`);
+    if (d.kind === 'raw' && !disk) throw new FileLoadError('bad-media', `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
+    if (run != null && d.kind !== 'basictext') throw new FileLoadError('not-a-listing', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
+    if (disk) return { kind: 'disk', message: await this.drives.importImage(name, bytes, 0), listing: null };
+    return { kind: d.kind, message: this.load(name, bytes, { remember: false, run: run !== false }), listing: d.kind === 'basictext' ? d.text : null };
+  }
+  // A symbol map's text or bytes (assemble's map lines "NAME $ADDR", an LWLINK or CMOC map) -> the labels in place of
+  // the assembled program's (the command line's --symbols, the MCP server's load_symbols); -> how many. A map it
+  // cannot read is a SymbolMapError.
+  loadSymbols(map) {
+    let symbols;
+    try { symbols = parseSymbols(typeof map === 'string' ? map : new TextDecoder().decode(map)); } catch (e) { if (e instanceof SymbolsError) throw new SymbolMapError(e.message); throw e; }
+    this.setLabels(symbols);
+    return symbols.size;
+  }
+  // A recording of the machine on screen as it runs (the command line's --wav, --record and --record-dir, the MCP
+  // server's record; js/media/recording.js): every frame runFrames runs goes in, until stopRecording. kind 'sound' (a
+  // WAV), 'video' (an AVI 1.0, at most maxBytes) or 'frames' (each frame handed to onFrame(frame, index), its sound
+  // kept as a WAV). Several may run at once. A frame one cannot take ends it and stops runFrames with a
+  // RecordingStoppedError, after the frame; the caller writes what it holds (stopRecording).
+  startRecording(kind, { maxBytes, onFrame } = {}) {
+    const m = () => this.shownMachine;
+    const rec = kind === 'sound' ? soundRecording(m) : kind === 'video' ? clipRecording(m, maxBytes ? { maxBytes } : {})
+      : kind === 'frames' ? framesRecording(m, onFrame) : null;
+    if (!rec) throw new SessionError(`a recording is "sound", "video" or "frames", not ${JSON.stringify(kind)}`);
+    this.#recordings.add(rec);
+    return rec;
+  }
+  // end recording rec (one a frame stopped too) -> what it holds: { bytes, samples, ... } (js/media/recording.js); a
+  // clip no frame ran into is a RecordingError, record-empty
+  stopRecording(rec) {
+    this.#recordings.delete(rec);
+    return rec.finish();
+  }
+  #recordings = new Set();
+  // the frame just run into every recording under way -> the RecordingStoppedError of one that could not take it
+  recordFrame() {
+    for (const rec of [...this.#recordings]) {
+      try { rec.frame(); } catch (e) {
+        if (!(e instanceof RecordingError)) throw e;
+        this.#recordings.delete(rec);
+        return new RecordingStoppedError(e, rec);
+      }
+    }
+    return null;
+  }
+  // end profile p and give its report as the front ends do (profileReport): labelled by the Session's labels
+  stopProfile(p, { howToLabel, rows } = {}) {
+    return profileReport(p.stop(), { labelled: !!(this.labels && this.labels.size), howToLabel, rows });
+  }
   // a Map name -> address, or a function returning one, for the disassembly; null for plain addresses
   setLabels(symbols) {
     this.labels = symbols;
@@ -1038,8 +1286,14 @@ export class Session {
   // game played is one), or the switch would take something out
   // (takenOut). A page just opened, on its welcome menu or a fresh BASIC, holds neither: a link's moment opens on its own
   // machine without the switch question (js/ui/snapshot-panel.js).
+  // While a program file's arrival from a link stands (the person has not acted on it: their first input ends it) and
+  // nothing of it has been started (Run makes its state 'running': what it wrote to its disk may matter), the file the
+  // link placed -- its disk (from memory, never stored), tape or cartridge -- is the link's, not theirs: the link brings
+  // it back, so taking it out loses nothing (another link opened over it is not a switch question).
   switchLoses(id, config = this.savedConfig(id)) {
-    return this.touches() > 0 || this.touches(this.personMachine) > 0 || this.takenOut(id, config).length > 0;
+    const a = this.arrivedFromLink, linkFile = a && a.file && a.file.state !== 'running' ? a.file.name : null;
+    const theirs = (x) => !(linkFile && x.name === linkFile && (x.kind !== 'disk' || !x.stored));
+    return this.touches() > 0 || this.touches(this.personMachine) > 0 || this.takenOut(id, config).some(theirs);
   }
   // the file name of the cartridge in machine m's port as the Library shows it, or null when it came without one (a
   // snapshot's, a Multi-Pak's): the Share screen names it to whoever opens a link that needs the same cartridge
@@ -1079,6 +1333,8 @@ export class Session {
     // try) and their stub-restart records with them (the record of a Machine that is gone cannot come back)
     for (const [mm] of this.bootFailed) if (mm !== this.shownMachine && mm !== m) this.bootFailed.delete(mm);
     for (const [mm] of this.stubRuns) if (mm !== this.shownMachine && mm !== m) this.stubRuns.delete(mm);
+    // (the memory copies stay with a machine of the same model and config, a restored snapshot's; any other drops them)
+    if (this.#ramCopies && !this.ramCopiesFit(m)) this.#ramCopies = null;
     // (the "needs BASIC" detector watched the machine that goes)
     this.needsBasic.adopted(m);
     this.store.set('machine', m.id);
@@ -1125,6 +1381,9 @@ export class Session {
   // and CR LF end lines. Control characters and bytes from $80 up (printer-specific codes and graphics; a Dragon's
   // reset sends $FF, see sam.js) are left out; the raw file (printoutFile) has them
   printoutText() { return printoutText(this.shownMachine.printed).text; }
+  // what has been printed, for a front end's result (the command line's --printout, MCP's printout): the text, its
+  // lines, and the bytes the machine sent to the printer
+  printoutReport() { return { text: this.printoutText(), lines: this.printoutLines(), bytes: this.shownMachine.printed.length }; }
   // its lines as shown; 0 when it has nothing to see (nothing printed, or only bytes that are not text: a NUL, a $FF)
   printoutLines() { return printoutLines(this.printoutText()); }
   clearPrintout() { this.shownMachine.printed.length = 0; this.checkPrinter(); }
@@ -1466,17 +1725,42 @@ export class Session {
     m.view = d.screen === 'plus' && !chat ? 'plus' : 'vdg';
   }
   // does this machine offer a second screen to choose between?
-  get hasTwoScreens() { return !!this.shownMachine && 'view' in this.shownMachine; }
+  get hasTwoScreens() { return !!this.shownMachine && ('view' in this.shownMachine || !!this.shownMachine.screenCard); }
+  get screenChoice() { return this.shownMachine?.screenCard?.view ?? this.display.screen; }
+  get screenLocked() { return !!this.shownMachine?.screenCard?.locked; }
+  get hasV9958() { return !!this.shownMachine?.screenCard; }
+  selectScreen(screen) {
+    const card = this.shownMachine?.screenCard;
+    if (!card) return this.setDisplay({ screen });
+    if (!['main','v9958'].includes(screen)) throw new SessionError('Unknown screen ' + screen);
+    card.select(screen);
+    this.emit('display');
+  }
+  get offersSsfm() { return !!this.personMachine?.profile.options.ssfmPort; }
+  insertSsfm() {
+    const m = this.personMachine;
+    if (!this.offersSsfm) throw new SessionError('SuperSprite FM+ is unavailable on this model.');
+    this.drives.flush();
+    this.endWelcome(m);
+    this.keys.clear();
+    m.insertCartridge(new SuperSpriteFM());
+    if (m.config.ssc === 'music') this.setOption('ssc', 'none', m);
+    m.reset(true);
+    this.acc = 0;
+    this.poweredOn();
+    this.emit('loaded');
+    return m.cartPort.name;
+  }
   // whether the artifact phase means anything on this machine: NTSC machines (the MC6847's 256x192 mode, the
   // CoCo 3's compatibility modes)
   get hasArtifactPhase() { return this.shownMachine.profile.video === 'ntsc'; }
   // whether this machine takes a Multi-Pak: the profiles marked `multiPak` (js/machines/profiles.js), the machines
   // it was compared with MAME on: the Color Computer 1/2 and its clones coco2b, mx1600, lzcolor64 and cd6809
   // (`run.js coco --cart multi`), the Dragon 32 and 64 and the CoCo 3 (`run.js <dragon32|dragon64|coco3> --cart
-  // multi`).
+  // multi`), and the Dragon 200-E (`run.js dragon200e --cart multi` and `--ssfm --multi`).
   //
   // The others are left out because they are NOT YET VERIFIED here, not because MAME lacks the device: the Dragon
-  // 200, 200-E and Tano, the Dragon Alpha, the PAL CoCo 3 and the Prologica CP 400 wait for their own comparison.
+  // 200 and Tano, the Dragon Alpha, the PAL CoCo 3 and the Prologica CP 400 wait for their own comparison.
   // The MC-10 and Alice have no cartridge port at all;
   // their `ext multi` is a different device ("Fred_72 and 6502man's Multiports Extension"), not a Multi-Pak.
   get hasMultiPak() {
@@ -1635,6 +1919,37 @@ export class Session {
   // The person leaves a shared moment they arrived on (openSnapshot's sharedMoment, and arrivedFromLink): a Reset, a
   // power cycle (Start over) or a machine switch. 'arrival' tells the page to show its no-ROM card and pill again, and
   // to take its arrival card down.
+  // The consent rule (docs/automation.md, "Share links"): nothing a link holds runs, types or plays before Run. While
+  // an arrival waits for it (arrivedFromLink.run 'waiting': a moment, or a program file with something for Run to do)
+  // the machine it opened is held: the page's clock (advance) runs no frame of it, so it stays on its last frame and
+  // makes no sound, and a key on it neither runs it nor ends the arrival (personInput); text typed at it is dropped, not
+  // kept for after Run (typeText). The hold is the PERSON's machine's, wherever it is shown: beside a full-screen chat
+  // it runs no frame either (runBeside). Session.runFrames is a script's own explicit run, and runs it all the same.
+  #startingLink = false;
+  held(m) { const a = this.arrivedFromLink; return !!a && a.run === 'waiting' && m === this.personMachine; }
+  get linkHeld() { return this.held(this.shownMachine); }
+  // Run: the arrival goes on. A moment resumes where it was; a program file starts (FileShares.run: what
+  // builtinRunStart names on the built-in firmware, or the link's steps typed into BASIC). -> the file's arrival info
+  // after it, or null (a moment, or nothing waiting)
+  runLink() {
+    const a = this.arrivedFromLink;
+    if (!a || a.run !== 'waiting') return null;
+    // (what the start loads is the link's own, not the person's choice: it ends nothing)
+    this.#startingLink = true;
+    let r;
+    try { r = a.file ? this.fileShares.run(a.file) : null; } finally { this.#startingLink = false; }
+    a.run = 'done';
+    this.emit('arrival');
+    return r;
+  }
+  // Not now (the card of a link waiting for ROMs): the card goes, and the machine on screen stays as it is. A link held
+  // for Run is not dismissed this way (Run is its way on; a load or a switch still end it).
+  dismissArrival() {
+    const a = this.arrivedFromLink;
+    if (!a || a.run === 'waiting') return;
+    this.arrivedFromLink = null;
+    this.emit('arrival');
+  }
   leaveSharedMoment() {
     if (!this.sharedMoment && !this.arrivedFromLink) return;
     this.sharedMoment = false;
@@ -1646,7 +1961,7 @@ export class Session {
   // A shared program still waiting for its BASIC ROM is not settled by a key on the machine (it runs without ROMs, and
   // the card holding the listing is what the person came for): only the ROMs, a switch, a Reset or a power cycle end it.
   settleArrival(m) {
-    if (!this.arrivedFromLink || m !== this.personMachine) return;
+    if (!this.arrivedFromLink || m !== this.personMachine || this.#startingLink) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
     if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
     if (this.typeIns.pendingOn(m)) return;   // (a type-in still typing: the person's input skips it, js/typein-share.js)
@@ -1946,10 +2261,17 @@ export class Session {
     return buildUrl(base, { machine: m.id, config: this.shareConfig(m), nitros9: this.nitros9On(m), ...extra });
   }
   // the machine's options a link carries: all of them except the ones that describe the comparison or a device in a
-  // port rather than the machine (a link opens the model, not the contents of its cartridge slot)
+  // port rather than the machine (a link opens the model, not the contents of its cartridge slot). An option marked
+  // omitDefault is left out when it sits at that default, which keeps a link the length it was before the option
+  // existed; the reader takes a missing key as the model's power-on default (js/machines/config.js configMismatch), so
+  // the moment it opens is the same. Machine.snapshot omits the same key from a snapshot by the same rule. Both decide
+  // what is WRITTEN; a file or link that lacks the key is accepted by that one configMismatch rule. What a reader does
+  // with the omission is its own step: openSnapshot deletes the omitted keys from the config it remembers, so a
+  // non-default jumper from an earlier moment cannot outlive a moment that does not carry one.
   shareConfig(m = this.shownMachine) {
     const config = {};
-    for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]) config[k] = v;
+    for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]
+      && !(m.profile.options[k].omitDefault && v === m.profile.options[k].default)) config[k] = v;
     return config;
   }
   static SHARE_LOCAL = new Set(['mameCompat', 'hires']);
@@ -2019,8 +2341,11 @@ export class Session {
   // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
   // opened with its key here). -> { what: 'moment' | 'program' | 'postcard' | 'source' | 'file', value: what that kind's
   // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id } }.
-  // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed.
+  // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed; its
+  // `linkReason` says which ('truncated', 'damaged', 'old', 'newer', 'gone'; the page's warning card: js/arrival-text.js
+  // problemCard), or is absent for another failure (a network error, a page with no short links).
   async readLink(hash, store = null) {
+    const failed = (message, linkReason) => Object.assign(new SessionError(message), linkReason ? { linkReason } : {});
     const z = /^#?z=(.*)$/.exec(hash || ''), l = /^#?l=(.*)$/.exec(hash || '');
     if (!z && !l) return null;
     let link, at = { kind: 'long', id: null };
@@ -2028,14 +2353,14 @@ export class Session {
       if (z) link = await decodeLinkText(z[1]);
       else {
         const m = /^([A-Za-z0-9_-]{8})\.([A-Za-z0-9_-]+)$/.exec(l[1]);
-        if (!m) throw new SessionError('This short link is damaged: copy the whole link, with the part after #.');
+        if (!m) throw failed('This short link is damaged: copy the whole link, with the part after #.', 'damaged');
         if (!store) throw new SessionError('Short links can\'t be opened here.');
         let sealed;
-        try { sealed = await store.load(m[1]); } catch (e) { throw new SessionError(e.message); }
+        try { sealed = await store.load(m[1]); } catch (e) { throw failed(e.message, e.status === 404 ? 'gone' : null); }
         ({ link } = await openSealedLink(sealed, m[2]));
         at = { kind: 'short', id: m[1] };
       }
-    } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+    } catch (e) { throw e instanceof LinkError ? failed(e.message, ['truncated', 'damaged', 'old', 'newer'].includes(e.reason) ? e.reason : null) : e; }
     return Object.assign(this.linkContent(link), { link: at });
   }
   // a link (in memory) -> { what, value } as readLink gives them, each checked as its opener needs
@@ -2141,7 +2466,7 @@ export class Session {
     return same ? { lines: prog.lines.length, text, refusal: null } : { lines: prog.lines.length, text: null, refusal };
   }
   // ---------------- the BASIC program as a tape ----------------
-  // "Download .CAS" and "Download .WAV" (Share's program mode, "More ways to share"): the BASIC program in memory on the
+  // ".CAS" and ".WAV" (Share's program mode, SAVE A FILE): the BASIC program in memory on the
   // machine on screen as CSAVE writes it (js/media/cassette.js buildCas: one tokenised BASIC file, its namefile, data
   // blocks and EOF), and that tape as the signal a player plays (casToWav, a player's gaps). Its bytes are the program
   // as BASIC keeps it (TXTTAB up to VARTAB), whatever is in it, so a program that can't be shared as text still makes
@@ -2303,7 +2628,7 @@ export class Session {
   // Every ROM and cartridge image this browser holds, for the short link's check (shortLinkFile): the ROMs stored for
   // every machine's and cartridge's sockets, and the cartridges in the Library and in the recent list (.rom, .dgn, .ccc
   // up to 128K, as js/media/formats.js takes a cartridge) -> [{ crc, bytes, kind, label }], each image once
-  // Whose images a short link's needs are, in the words its note uses (js/share-text.js shortRomNote) -> { machine:
+  // Whose images a short link's needs are, in the words its sentence uses (js/share-text.js needsPhrase) -> { machine:
   // the machines whose ROMs it needs ("Dragon 64", or "Dragon 64 and CoCo 1/2" when a copy of another machine's ROM
   // is referred to too; the machine on screen when none is known), cartridge: the cartridge's name (the one plugged
   // in, else the Library's or recent list's file the copy came from), or null }
@@ -2424,6 +2749,16 @@ export class Session {
     const saved = m !== this.shownMachine ? 'your BASIC session' : null;
     return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(now)}${SNAPSHOT_EXT}`, bytes, saved };
   }
+  // The rule for writing a snapshot file (the command line's --save-snapshot, the MCP server's save_snapshot): its name
+  // ends .cloadm, and a file already there is replaced only if it is a snapshot, never one that is something else (a
+  // config file, a program, a shell's start-up file). old: the bytes there now, or null for none. A refusal is a
+  // SnapshotSaveError, before anything is written.
+  async checkSnapshotSave(path, old) {
+    const bad = snapshotNameError(path);
+    if (bad) throw new SnapshotSaveError('bad-name', bad);
+    if (old == null) return;
+    try { await this.readSnapshot(old); } catch (e) { throw new SnapshotSaveError('not-a-snapshot', `${path} is there and is not a snapshot; it is not replaced`); }
+  }
   // file bytes -> the snapshot; SessionError when it isn't one this version reads
   async readSnapshot(bytes) {
     let snap;
@@ -2455,13 +2790,14 @@ export class Session {
       else if (crc32(stored[socket]) !== crc) other.push(`${slot.label} (it ran with CRC ${crc.toString(16).toUpperCase().padStart(8, '0')}, yours is ${crc32(stored[socket]).toString(16).toUpperCase().padStart(8, '0')})`);
       else out[socket] = stored[socket];
     }
-    if (missing.length) throw new SnapshotRomsError(`This snapshot needs ${missing.join(' and ')}. Add ROMs once and it opens right here.`, snap.machine);
-    if (other.length) throw new SnapshotRomsError(`This snapshot was taken with another version of ${other.join(' and ')}. Add that ROM and it opens right here.`, snap.machine);
+    // (the machine named, not its sockets: "the Dragon 64 ROMs", as the arrival card says it)
+    if (missing.length) throw new SnapshotRomsError(`This snapshot needs the ${profiles[snap.machine].name} ROMs. Add them once and it opens right here.`, snap.machine);
+    if (other.length) throw new SnapshotRomsError(`This snapshot was taken with another version of ${other.join(' and ')}. Add that ROM and it opens right here.`, snap.machine, 'version');
     // a shared snapshot also needs the cartridge and DOS images it names (shareFile), found by CRC
     const gone = missingImages(snap, (crc) => this.imageByCrc(crc, out));
     if (gone.length) {
       const what = gone.map((x) => `${x.label} (${Math.round(x.size / 1024)}K, CRC ${x.crc})`).join(' and ');
-      throw new SnapshotRomsError(`This snapshot needs ${what}. Add it once (drop the file here) and it opens right here.`, snap.machine);
+      throw new SnapshotRomsError(`This snapshot needs ${what}. Add it once (drop the file here) and it opens right here.`, snap.machine, 'images');
     }
     return out;
   }
@@ -2494,19 +2830,31 @@ export class Session {
     let m;
     try { m = restoreSnapshot(snap, Object.fromEntries(p.roms.map((x) => [x.id, roms[x.id] || null]))); }
     catch (e) { throw new SessionError(`This snapshot can't be opened: ${e.message}.`); }
+    // a moment from a link waits for Run without running a frame, and a link leaves the picture out (momentOpening):
+    // the screen it waits on is drawn by a copy restored aside and run for one frame, silently and with nothing
+    // attached, and only its picture kept. The machine itself runs nothing until Run.
+    if (link) Session.#pictureAside(m, snap, roms, p);
     this.endWyrmfire();
     this.adopt(m);
     // (set before the events below, so the page's first look at this machine already knows)
     this.sharedMoment = shared && !Object.keys(roms).length;
     if (program) this.#openedProgram.set(m, program);
     const was = this.arrivedFromLink;
+    // (run: a moment from a link opens paused on its last frame until the person presses Run: runLink)
     this.arrivedFromLink = link ? { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null,
-      machine: m.profile.name, program } : null;
+      machine: m.profile.name, program, run: 'waiting' } : null;
     if (was || this.arrivedFromLink) this.emit('arrival');
     for (const p of this.profiles) p.clear();      // a profile counts what ran from the moment opened
     // remembered as the model's config: only its own options, as a link carries them (shareConfig: never mameCompat or
-    // hires), over what was remembered before. The moment itself opened with all of its config.
-    if (switching) this.store.set(`config.${m.id}`, JSON.stringify(Object.assign(this.savedConfig(m.id), this.shareConfig(m))));
+    // hires), over what was remembered before, with every omitDefault key the moment leaves out reset to its default
+    // first -- shareConfig leaves a default-valued jumper out, so a plain merge would keep a NON-default value the
+    // person remembers from an earlier moment in which the moment says nothing about it (the restored machine runs
+    // native while the next reload would run mpi).
+    if (switching) {
+      const saved = this.savedConfig(m.id);
+      for (const [k, opt] of Object.entries(m.profile.options)) if (opt.omitDefault) delete saved[k];
+      this.store.set(`config.${m.id}`, JSON.stringify(Object.assign(saved, this.shareConfig(m))));
+    }
     if (Object.keys(roms).length) { if (!this.nitros9On(m)) this.stubChosen.delete(m.id); } else this.stubChosen.add(m.id);
     this.emit('machine');
     this.poweredOn();
@@ -2521,6 +2869,16 @@ export class Session {
     this.emit('restored');
     const n9 = this.nitros9Loader(m);
     return `Snapshot opened: ${m.profile.name}${n9 === 'drivewire' ? ', NitrOS-9 (on the image in DriveWire drive 0 now)' : n9 ? ', NitrOS-9' : Object.keys(roms).length ? '' : ', without ROMs'}`;
+  }
+  // the picture of a held moment (openSnapshot): restore a copy of snap aside (its own arrays: structuredClone, so
+  // nothing it runs touches m's), run it one frame and put its picture on m. A copy that fails leaves m's picture as
+  // the link left it (blank): what runs is the same either way.
+  static #pictureAside(m, snap, roms, p) {
+    try {
+      const aside = restoreSnapshot(structuredClone(snap), Object.fromEntries(p.roms.map((x) => [x.id, roms[x.id] || null])));
+      aside.runFrame();
+      m.snapshotPicture().data.set(aside.snapshotPicture().data);
+    } catch (e) { /* the blank picture stays */ }
   }
   // quick-save slots 1..SNAPSHOT_SLOTS in the media store: [{ n, empty } | { n, machine, name, taken, size } | { n, error, size }]
   async listSlots() {
@@ -2746,8 +3104,8 @@ export class Session {
   }
   // set one of the machine's options (through resolveConfig, so an option the model lacks is refused) and
   // remember it with the model's configuration
-  setOption(key, value) {
-    const m = this.shownMachine, id = m.id;
+  setOption(key, value, m = this.shownMachine) {
+    const id = m.id;
     const config = Object.assign({}, (m.config || {}), { [key]: value });
     const resolved = resolveConfig(id, config);
     m.config = resolved;
@@ -3054,6 +3412,7 @@ export class Session {
   startCartridge(dev, what, on = null) {
     const m = on || this.shownMachine;
     m.insertCartridge(dev);
+    if (dev.screenCard && !dev.rom()) { m.reset(false); return what; }
     if (m.hasRom) { m.reset(false); return `${what} inserted, autostarting`; }
     this.inject([], 0xC000, m);
     return `${what} inserted, running at $C000`;
@@ -3076,6 +3435,10 @@ export class Session {
     try {
       mp = new MultiPak(items.map((it, i) => {
         if (!it) return null;
+        if (it.board === 'ssfm') {
+          if (!this.offersSsfm) throw new SessionError('SuperSprite FM+ is unavailable on this model.');
+          return new SuperSpriteFM();
+        }
         if (!it.dos) return cartridgeFor(it.bytes, it.board || 'auto');
         const c = choices.find((x) => x.id === it.dos && !x.builtin);
         if (!c) throw new SessionError(`slot ${i + 1}: the ${m.profile.name} can't take ${cartridgeRoms[it.dos] ? `the ${cartridgeRoms[it.dos].name}` : `"${it.dos}"`}`);
@@ -3084,6 +3447,7 @@ export class Session {
       }), { switchSlot });
     } catch (e) { throw new SessionError(`Multi-Pak: ${e.message}`); }
     this.drives.flush();
+    if (mp.screenCard && m.config.ssc === 'music') this.setOption('ssc', 'none', m);
     const msg = this.startCartridge(mp, `Multi-Pak (${names.map((n, i) => `${i + 1}: ${n}`).join(', ')})`, m);
     if (dos.length) this.store.set(`diskDos.${m.profile.lineage}`, dos[0].dos);
     this.emit('loaded');
@@ -3131,6 +3495,7 @@ export class Session {
   typeText(text, m = this.shownMachine) {
     if (this.refuseTyping(m)) return 0;   // (nothing is queued behind a Debugger stop)
     if (this.typeInTakesKey(m)) return 0;   // (a type-in still typing: the person's text is its skip, not more lines)
+    if (this.held(m)) return 0;   // (a link's arrival waiting for Run: nothing is typed now, nor kept to type after Run)
     this.personInput(m);
     return this.queueText(text, m);
   }
@@ -3143,6 +3508,9 @@ export class Session {
   // A type-in still to finish on m (js/typein-share.js) hears the person's input as Skip to the end, and the arrival
   // stays (settleArrival waits for it), as a key on the page's keyboard does (js/ui/arrival.js).
   personInput(m = this.shownMachine) {
+    // (a link's arrival waiting for Run: the machine is held, and a key on it neither runs it nor ends the arrival --
+    // Run is the way on; a load, a switch, a Reset or a message still end it, as they end any arrival)
+    if (this.held(m)) return false;
     if (this.typeIns.pendingOn(m)) this.typeIns.skip();
     this.touch(m);
     if (!this.chat || !(this.claudeBusyActing || this.claudeCall) || this.consent.paused || m !== this.chatTarget().machine) return false;
@@ -3204,6 +3572,25 @@ export class Session {
   readByte(addr, m = this.shownMachine) {
     return typeof m.peek === 'function' ? m.peek(addr & 0xFFFF) : m.ram[addr & 0xFFFF];
   }
+  // Hold keys and set joysticks on machine m while run() runs it (the caller's run loop), then let the keys go and put
+  // each stick given back as it was (a stick not given is left as it is), even when run throws. hold is checkedHold's
+  // input. -> { keys, seen: { KEY: the keyboard scans that saw it }, read: every key seen, result: what run returned }
+  async holdKeys(hold, run, m) {
+    if (m == null) throw new SessionError('holdKeys needs the machine to hold keys on: pass it explicitly.');
+    const { keys, sticks } = checkedHold(m, hold);
+    // the scans that see each key: the CPU's reads of the rows with the key's column driven low (Machine.scanKeys)
+    const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();
+    const before = sticks.map(({ port }) => ({ port, joy: m.joy[port].slice(), fire: m.fire[port] }));
+    for (const k of keys) m.setKey(k, true);
+    for (const v of sticks) { if (v.x != null) m.joy[v.port][0] = v.x; if (v.y != null) m.joy[v.port][1] = v.y; if (v.fire != null) m.fire[v.port] = v.fire; }
+    let result;
+    try { result = await run(); } finally {
+      for (const k of keys) m.setKey(k, false);
+      for (const b of before) { m.joy[b.port][0] = b.joy[0]; m.joy[b.port][1] = b.joy[1]; m.fire[b.port] = b.fire; }
+    }
+    const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));
+    return { keys, seen, read: keys.every((k) => seen[k] > 0), result };
+  }
   // write bytes for the poke tool, through the machine's memory map (machine.poke, not a raw RAM poke)
   // Returns how many bytes landed (Machine.poke says whether each did): ROM, I/O and RAM the machine does not have
   // take nothing, and a caller that reports the write must report this number, not bytes.length.
@@ -3241,16 +3628,17 @@ export class Session {
     return landed;
   }
   // What `run` would start: null for the machine's own RUN, else the address. Throws what runAt throws, so a caller
-  // can validate before it takes a restore point. An address may be a number or text ("$3000", "0x3000", "3000").
+  // can validate before it takes a restore point. An address is read by js/address.js: a number, "$3000" or "0x3000",
+  // decimal digits, or a label of the program in use; hex with no prefix ("C000") is refused.
   checkRunTarget(target, m = this.shownMachine) {
     if (target == null || (typeof target === 'string' && target.trim().toUpperCase() === 'RUN')) {
       if (!m.hasRom) throw new ToolError(TOOL_CODES.NO_BASIC);
       return null;
     }
-    const addr = typeof target === 'string' ? /^(?:\$|0x)?([0-9A-F]+)$/i.exec(target.trim()) : null;
-    const value = typeof target === 'string' ? (addr ? parseInt(addr[1], 16) : NaN) : target;
-    if (!Number.isInteger(value) || value < 0 || value > 0xFFFF) throw new ToolError(TOOL_CODES.BAD_TARGET, typeof target === 'string' ? target : JSON.stringify(target));
-    return value;
+    try { return readAddress(target, { labels: this.labels }); } catch (e) {
+      if (e instanceof AddressError) throw new ToolError(TOOL_CODES.BAD_TARGET, e.message);
+      throw e;
+    }
   }
   // start what is in m's memory for Claude's run tool: an address jumps there (-> null); "RUN" (or nothing) is typed
   // at the keyboard the paced way, as type_text types (-> the job, which says whether the machine read the keys)
@@ -3697,6 +4085,8 @@ export class Session {
       writeKind: (addr) => basic().writeKind(addr),
       writeSegments: (res) => this.injectAssembled(res, basic()),
       checkRun: (t) => this.checkRunTarget(t, basic()),
+      // the labels of the program in use (an assembly's, or a symbol map's): peek, poke and disassemble read them
+      labels: () => this.labels,
       run: (t) => this.runAt(t, basic()),
       // stopped by the Debugger -> { pc, kind }, else null (Session.stoppedOn): the tools that must run it refuse
       stopped: () => this.stoppedOn(basic()),
@@ -3736,7 +4126,9 @@ export class Session {
     this.claudeView = null; this.claudeActing = null; this.consent.pending = null; this.consent.paused = null; this.claudeTool = null; this.claudeCall = null;
   }
 
-  // assembled program (Emu.assemble result) -> message
+  // assembled program (Emu.assemble result) -> message. The fresh start of the page's assembler panel, the command
+  // line's --asm and MCP's assemble_and_run: on the built-in firmware the machine restarts and runs its first frames
+  // (Machine.injectAndRun), with BASIC it is booted; then the program is written and jumped to.
   runAssembled(res) {
     // the assembler panel is the person's: the program runs on personMachine (inject's default is the machine in
     // use, which with the chat full screen is the chat machine - the sweep's runAssembled row was red on that)
@@ -3899,8 +4291,11 @@ export class Session {
   // that no load could run says which ROMs it needs. A data file is in the deck for the program that reads it. A tape
   // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
   // the MCP tool have no such button.)
-  insertTape(name, bytes) {
+  // strict (the command line's --tape, the MCP server's insert_tape): a file that does not read as a tape is a
+  // FileLoadError, bad-media; the page puts what it is given in the deck (a .cas with no block in it says so)
+  insertTape(name, bytes, { strict = false } = {}) {
     const m = this.personMachine, d = this.identify(name, bytes);
+    if (strict && d.kind !== 'cas' && d.kind !== 'wav') throw new FileLoadError('bad-media', `${name}: not a tape (.cas or a .wav recording); it reads as ${d.kind}`);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
@@ -4201,6 +4596,7 @@ export class Session {
     if (w && w.m === m) return w.kind === 'game' ? Session.momentProgramId(w.game) : w.kind === 'liza' ? 'liza' : null;
     return (m && this.#openedProgram.get(m)) || null;
   }
+  #ramCopies = null;                // the memory copies (saveRam) and the model and config they were taken on
   #openedProgram = new WeakMap();   // machine -> the program of the snapshot opened on it, until something else runs
   forgetOpenedProgram(m) { if (m) this.#openedProgram.delete(m); }
   // the bundled program running now and what it is played with -> { id, input, extra, joystick }, or null (BASIC, a
@@ -4422,6 +4818,8 @@ export class Session {
     if (m.stall) return 0;
     // a debugger has stopped the machine: it stays exactly where it is until resumed or stepped
     if (this.paused) { this.acc = 0; return 0; }
+    // a link's arrival waits for Run (linkHeld): no frame of it runs
+    if (this.linkHeld) { this.acc = 0; return 0; }
     // with a breakpoint or watchpoint set, frames run through the debugger, which can stop part way; a stop
     // emits 'debug' and leaves the machine where it stopped
     const d = this.debugger && this.debugger.armed ? this.debugger : null;
@@ -4477,7 +4875,7 @@ export class Session {
   // the store (s.shownMachine.stall, a DriveWire read: let the event loop run, then call again).
   runFrames(count) {
     const m = this.shownMachine;
-    let n = 0;
+    let n = 0, stopped = null;
     while (n < count && !m.stall && !this.paused) {
       if (!this.oneFrame(m, this.debugger && this.debugger.armed ? this.debugger : null)) break;
       n++;
@@ -4486,8 +4884,11 @@ export class Session {
       this.checkSpeechRom();
       this.flushWelcome();
       this.checkMenuReturn();
+      // the recordings under way take the frame (startRecording); one that cannot ends the run after it
+      if (this.#recordings.size && (stopped = this.recordFrame())) break;
     }
     this.serial.ran();
+    if (stopped) throw stopped;
     return n;
   }
   // after a frame of the chat machine: bytes cross between its firmware and the chat
@@ -4499,9 +4900,10 @@ export class Session {
   }
   // A machine stopped by a watchWrites 'stop' while beside a full-screen chat (pendingStop) is frozen: it does not
   // run until the person comes back to it, while the chat machine goes on. A frame a 'stop' ends part way stays open.
+  // A link's arrival waiting for Run holds the person's machine here too (held): the chat runs, the moment does not.
   runBeside() {
     const o = this.besideMachine();
-    if (!o || o.stall || (this.pendingStop && this.pendingStop.machine === o)) return;
+    if (!o || o.stall || this.held(o) || (this.pendingStop && this.pendingStop.machine === o)) return;
     if (o.runFrame(this.watchedRun(o))) this.pumpChat(o);
   }
   // A watchWrites callback returned 'stop' on m, the person's machine, right after the writing instruction (info:

@@ -7,10 +7,13 @@
  * frame's top-left pixel). The colours are the frame's own, one palette entry per colour code used, so a VDG picture
  * has at most 16 (+ the border, which is one of them).
  */
+import { indexedFrame } from './frame.js';
+
 export const CARD_WIDTH = 1200, CARD_HEIGHT = 630;
 
 // frame (js/video/frame.js) -> { width, height, pixels: Uint8Array of palette indices, palette: [[r, g, b], ...] }
 export function cardPicture(frame, width = CARD_WIDTH, height = CARD_HEIGHT) {
+  frame = indexedFrame(frame);
   const a = frame.active || { x: 0, y: 0, width: frame.width, height: frame.height };
   // how many times taller than wide one frame pixel is shown (1 on the VDG's 320 x 240, 2 on the GIME's 640 x 240)
   const tall = Math.max(1, Math.round(frame.width / (frame.aspect * frame.height)));

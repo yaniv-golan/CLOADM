@@ -126,6 +126,24 @@ const spec = cpuOpt === '6309'
 // lets the loop drain, so anything still open (a child, a FIFO) has to be closed on the way out - see
 // lib/mame.js, whose streamTrace already kills MAME and unlinks the pipe before it resolves.
 async function main() {
+  if (args.includes('--ssfm')) {
+    // Every part of the firmware (ssfm/gen-diag.js), each from reset: MAME 0.264's 6809 clock runs whole-hertz, so it
+    // slips a cycle past the GIME every 2,603,183 cycles and a single long run cannot be identical all the way. A part
+    // HALTs well inside one such window, so a part's comparison is exact.
+    const ssfm = require('./ssfm/spec'), names = ssfm.NAMES;
+    let code = 0;
+    for (const part of ssfm.parts()) {
+      const t = ssfm.trace(profileId, { multi: args.includes('--multi'), part });
+      t.install();
+      let r;
+      if (args.includes('--video')) r = require('./ssfm/compare').video(t);
+      else if (args.includes('--audio')) r = require('./ssfm/compare').audio(t);
+      else r = await lockstep({ ...t, machine: t.machine() });
+      console.log(`part ${part} (${names[part]}): ${r === 0 ? 'ok' : 'FAILED'}`);
+      if (r !== 0) code = r;
+    }
+    return code;
+  }
   if (args.includes('--plustext') && args.includes('--video')) {
     // the Dragon 64 Plus's 80-column text screens, pixel by pixel (d64plus/run-text.js)
     if (profile.family !== 'd64plus') { console.error('--plustext: the 80-column text screens are a Dragon 64 Plus comparison'); return 2; }

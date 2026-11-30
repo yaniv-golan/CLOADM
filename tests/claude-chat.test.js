@@ -148,7 +148,7 @@ const json = (status, body) => () => new Response(JSON.stringify(body), { status
     try { parsed = JSON.parse(tr.content); } catch (e) { /* not JSON */ }
     check('a coded error reaches the model as JSON with the code and remedy',
       tr.type === 'tool_result' && tr.is_error === true && parsed && parsed.error.code === Emu.TOOL_CODES.BAD_ADDRESS
-      && /0 to 65535/.test(parsed.error.remedy) && parsed.error.detail === '70000', JSON.stringify(tr));
+      && /0-65535/.test(parsed.error.remedy) && parsed.error.detail === '70000', JSON.stringify(tr));
     check('the is_error flag always accompanies a coded error, and onToolUse is told both', seen.length === 1
       && seen[0].isError === true && seen[0].value instanceof Emu.ToolError && seen[0].text === tr.content, JSON.stringify(seen.map((x) => ({ i: x.isError, t: x.text }))));
   }

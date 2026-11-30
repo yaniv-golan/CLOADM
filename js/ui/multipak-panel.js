@@ -25,6 +25,8 @@ export function setupMultiPakPanel(page, { cartridge }) {
   const label = (n) => {
     const b = $(`btnMpSlot${n}`), dos = dosOf(n);
     const opt = dos && $(`selMpBoard${n}`).selectedOptions[0];
+    const ssfm = $(`selMpBoard${n}`).value === 'ssfm';
+    if (ssfm) { b.disabled = true; b.textContent = 'SuperSprite FM+'; b.title = ''; return; }
     b.disabled = !!dos;
     b.textContent = dos ? opt.dataset.name : slots[n - 1] ? slots[n - 1].name : 'Empty';
     b.title = dos ? 'A disk controller: its ROM is the disk ROM you added' : slots[n - 1] ? `${slots[n - 1].name}: click to choose another, Shift+click to empty` : 'Choose a cartridge image';
@@ -35,6 +37,9 @@ export function setupMultiPakPanel(page, { cartridge }) {
     for (let n = 1; n <= 4; n++) {
       const sel = $(`selMpBoard${n}`), was = sel.value;
       for (const o of [...sel.options]) if (o.value.startsWith('dos:')) o.remove();
+      const card = sel.querySelector('[value="ssfm"]');
+      if (session.offersSsfm && !card) sel.add(new Option('SuperSprite FM+', 'ssfm'));
+      else if (!session.offersSsfm && card) card.remove();
       for (const c of choices) {
         const o = document.createElement('option');
         o.value = `dos:${c.id}`;
@@ -64,6 +69,7 @@ export function setupMultiPakPanel(page, { cartridge }) {
     const items = slots.map((s, i) => {
       const dos = dosOf(i + 1);
       if (dos) return { dos };
+      if ($(`selMpBoard${i+1}`).value === 'ssfm') return { board: 'ssfm', name: 'SuperSprite FM+' };
       return s ? { name: s.name, bytes: s.bytes, board: $(`selMpBoard${i + 1}`).value } : null;
     });
     page.attempt(() => {

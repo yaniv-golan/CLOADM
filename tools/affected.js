@@ -26,7 +26,8 @@ const AREAS = [
   { row: 'Video: `js/chips/` VDG, SAM, GIME, 6845, `js/video/`',
     paths: ['js/chips/mc6847.js', 'js/chips/sam6883.js', 'js/chips/gime.js', 'js/chips/mc6845.js', 'js/chips/artifacter.js', 'js/video/'],
     suites: ['video', 'mc6847', 'mc6845', 'coco3', 'gime-vsc', 'composite', 'sammem', 'samrate', 'regress', 'state'], groups: ['models', 'display', 'glLoss'] },
-  { row: 'Standalone V9958 core', paths: ['js/chips/v9958'], suites: ['v9958', 'state'], groups: [] },
+  { row: 'SuperSprite FM+ cartridge', paths: ['js/machines/ssfm.js', 'tools/mame-diff/ssfm/', 'tools/mutate-ssfm.js'], suites: ['ssfm', 'state-carts', 'regress'], groups: ['ssfm'] },
+  { row: 'Standalone V9958 core', paths: ['js/chips/v9958'], suites: ['v9958', 'state'], groups: ['ssfm'] },
   { row: 'Machines and profiles (`js/machines/`)', paths: ['js/machines/', 'js/chips/mc6821.js', 'js/chips/attoclock.js', 'js/chips/attotime.js'],
     suites: ['machine', 'models', 'bus', 'coco3', 'mc10', 'alpha', 'd64plus', 'stub-sam', 'state', 'snapshot', 'regress'], groups: ['models', 'powerOn'] },
   { row: 'Floppy disks, `js/media/`', paths: ['js/media/', 'js/chips/wd17xx.js', 'js/chips/floppy.js', 'js/machines/fdc.js', 'js/ui/drives.js', 'js/ui/media-panel.js', 'js/ui/files.js'],
@@ -60,7 +61,7 @@ const AREAS = [
   { row: 'The Claude chat and Ask Claude',
     paths: ['js/claude/', 'js/host/claude-brief.md', 'js/host/key-store.js', 'js/ui/claude.js', 'js/ui/claude-lines.js', 'js/ui/ask.js', 'js/ui/markdown-view.js', 'js/ui/ask-popout.js', 'js/ui/command-box.js'],
     suites: ['claude', 'chat-firmware'], groups: ['claude', 'ask', 'askDeclutter', 'commands', 'chatScreen'] },
-  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/', 'js/screen-pixels.js'], suites: ['cli', 'mcp', 'debug-tools', 'screen-pixels', 'cli-wait-budget', 'poke-word', 'hold-read', 'script-loads-nothing', 'profile-symbols-note', 'game-guide', 'starter-game'], groups: [] },
+  { row: '`cli/` (the command line and the MCP server)', paths: ['cli/', 'js/mcp/', 'js/screen-pixels.js', 'js/conditions.js', 'js/condition-text.js', 'js/address.js'], suites: ['cli', 'mcp', 'conditions', 'address', 'claude-act', 'cli-parity', 'mcp-parity', 'mcp-files', 'asm-start', 'assemble-and-run', 'one-impl', 'picture', 'mcp-state', 'disks-cli-mcp', 'hold-parity', 'recording-parity', 'loadfile-parity', 'snapshot-save', 'debug-tools', 'screen-pixels', 'cli-wait-budget', 'poke-word', 'hold-read', 'script-loads-nothing', 'profile-symbols-note', 'game-guide', 'starter-game'], groups: [] },
   { row: '`connector/` (the side-panel connector)', paths: ['connector/'], suites: ['connector', 'mcp', 'skill'], groups: ['connector'] },
   { row: '`examples/` (a program or game)', paths: ['examples/', 'tools/build-examples.js', 'tools/build-demo.js'],
     suites: ['pwa', 'starter-game', 'game-guide', 'welcome'], groups: ['pwa'] },
@@ -78,7 +79,7 @@ const AREAS = [
   // This tool's own rows, not in the table: the rest of js/ (so that every file maps somewhere) and the panels whose
   // groups are known.
   { paths: ['js/emu.js', 'js/util.js', 'js/errors.js', 'js/hooks.js', 'js/package.json'], suites: ['machine', 'session', 'regress'], groups: ['models'] },
-  { paths: ['js/config.js'], suites: ['config'], groups: ['url'] },
+  { paths: ['js/config.js'], suites: ['config', 'link-consent'], groups: ['url'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
   { paths: ['js/media/snapshot.js'], suites: ['snapshot', 'snapshot-freeze', 'long-link', 'share-roms', 'state'], groups: ['snapshot', 'share'] },
@@ -89,7 +90,7 @@ const AREAS = [
   // type-ins: a shared program typed into BASIC on arrival (the sender's field and switch: share.js; the card: arrival.js)
   { paths: ['js/typein-share.js'], suites: ['typein-share', 'basic-share', 'link-freeze'], groups: ['basicShare'] },
   // a program file shared as the file (a long link only), the disks its downloads make, the recipient's card
-  { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze'], groups: ['fileLink'] },
+  { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze', 'link-consent'], groups: ['fileLink'] },
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)
   { paths: ['tests/fixtures/links/', 'tests/fixtures/old-links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'long-link', 'short-link'], groups: [] },
   // the moments the retired link formats held, kept as snapshot files (snapshots stay frozen since 0.3.0)
@@ -115,7 +116,7 @@ const AREAS = [
   { paths: ['js/ui/share.js', 'js/share-text.js'], suites: ['share-roms', 'share-card', 'basic-share', 'share-text', 'program-tape', 'source-share', 'file-link'], groups: ['share', 'basicShare', 'postcard', 'programTape', 'sourceShare', 'fileLink'] },
   // the arrival card: a shared moment's (the share group's arrival checks, and the visits a link starts and returns to)
   // and a shared BASIC program's (basicShare; the share screen's program mode is js/ui/share.js)
-  { paths: ['js/ui/arrival.js'], suites: ['shared-moment', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
+  { paths: ['js/ui/arrival.js', 'js/arrival-text.js'], suites: ['arrival-text', 'shared-moment', 'link-consent', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'uiCopy', 'ask', 'snapshot', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
   { paths: ['js/bugreport.js', 'js/ui/bug-report.js'], suites: ['bugreport'], groups: ['commands'] },
   { paths: ['js/media/gif.js', 'tools/capture-gif.js'], suites: ['gif', 'share-text'], groups: ['share'] },
   { paths: ['js/version.js', 'js/ui/version-stamp.js', 'tools/version.js'], suites: ['version'], groups: ['reading', 'settings'] },

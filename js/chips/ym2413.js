@@ -143,6 +143,9 @@ class Operator {
 
 const CHIP_STATE = ['address', 'regs', 'egClock', 'amClock', 'pmClock', 'noise', 'dirty',
   'refreshIn', 'active', 'previousMod', 'lastMod'];
+// A copy of the approved table for the MAME diagnostic's instrument-data socket.
+export const instrumentData = () => PATCH.slice();
+
 export class YM2413 {
   constructor() {
     this.regs = Array(64).fill(0);

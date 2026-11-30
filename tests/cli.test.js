@@ -61,6 +61,7 @@ function decodePng(buf) {
 function welcomeHere(id, frames) {
   const s = new Emu.Session({ welcomeMenu: false });
   s.switchMachine(id, {}, { menu: false });
+  s.shownMachine.warmUp();   // the built-in firmware's start, as the command line's machine has run it
   s.startWelcome(new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', s.welcomeFile))));
   for (let i = 0; i < frames; i++) s.shownMachine.runFrame();
   return s;
@@ -105,9 +106,10 @@ const target = (s) => ({ machine: s.shownMachine, screenText: () => s.screenText
     [['-m', 'coco', '--option', 'ram=48', '--frames', '1'], /ram on the CoCo 1\/2 is 4 or 16 or 32 or 64, not 48/],
     [['-m', 'mc10', '--option', 'cpu=6309', '--frames', '1'], /cpu on the MC-10 is 6803, not 6309/],
     [['-m', 'mc10', '--option', 'hires=none', '--frames', '1'], /the MC-10 has no option "hires"/],
-    [['--peek', '$10000'], /address "\$10000" is not a number from 0 to 65535/],
+    [['--peek', '$10000'], /address: "\$10000" is not an address from 0 to 65535/],
     [['--peek', '$FFFF:2'], /runs past \$FFFF/],
-    [['--wait-for', 'screen:OK'], /a wait-for condition is text:REGEX, mem:ADDRESS=VALUE or pc:ADDRESS/],
+    [['--wait-for', 'screen:OK'], /screen: is changed, not "OK"/],
+    [['--wait-for', 'text:'], /a condition is text:TEXT, text\/i:TEXT, mem:ADDRESS=VALUE, pc:ADDRESS \(or a label\), tape:stopped, tape:end or screen:changed, not "text:"/],
     [['--expect-screen', '(unclosed'], /not a regular expression/],
     [['--expect-mem', '$400'], /expected ADDRESS=VALUE/],
     [['--frames', '0'], /frames must be a positive whole number/],
@@ -140,7 +142,7 @@ const target = (s) => ({ machine: s.shownMachine, screenText: () => s.screenText
   const bad = [
     [['--load', tmp('missing.bin')], /cannot read the file .*missing\.bin: ENOENT/],
     [['--script', tmp('none.txt')], /cannot read the script .*none\.txt: ENOENT/],
-    [['--load', tmp('junk.xyz')], /junk\.xyz: unknown format \(25 bytes\)/],
+    [['--load', tmp('junk.xyz')], /junk\.xyz: not a file load takes \(25 bytes of no format it knows\)/],
     [['-m', 'coco', '--load', tmp('prog.bas')], /BASIC listing/],
     [['--cart', path.join(ROOT, 'examples/demo.bin')], /not a cartridge ROM image/],
     [['--disk', tmp('junk.dsk')], /not a disk image CLOADM can read/],
@@ -218,23 +220,23 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
 // ---------------- typing and wait-for ----------------
 {
   // LIZA on the stub firmware: the stub's key codes
-  const args = ['-m', 'coco', '--program', 'liza', '--wait-for', 'text:/^> ?$/m', '--type', 'I need a holiday\\n', '--wait-for', 'text:WHY DO YOU NEED A HOLIDAY\\?'];
+  const args = ['-m', 'coco', '--program', 'liza', '--wait-for', 'text:\\n>', '--type', 'I need a holiday\\n', '--wait-for', 'text:WHY DO YOU NEED A HOLIDAY?'];
   const r = cli(['--json', ...args, '--screen']);
   const w = r.json.steps.filter((s) => s.step === 'wait-for');
   check('wait-for text: met, with the frames it took', r.code === 0 && w.length === 2 && w.every((s) => s.met === true && s.frames >= 0) && w[1].frames > 0, JSON.stringify(w));
   check('type: the keys were taken (frames counted) and LIZA answered', stepOf(r.json, 'type').frames > 0
     && stepOf(r.json, 'screen').lines.includes('> I NEED A HOLIDAY') && stepOf(r.json, 'screen').lines.includes('WHY DO YOU NEED A HOLIDAY?'), JSON.stringify(stepOf(r.json, 'screen')));
   // a wait for what never comes: exit 1 at the timeout, the screen in the error for context
-  const t = cli(['--json', ...args.slice(0, 8), '--timeout', '0.5', '--wait-for', 'text:GOODBYE\\.']);
+  const t = cli(['--json', ...args.slice(0, 8), '--timeout', '0.5', '--wait-for', 'text:GOODBYE.']);
   check('wait-for timeout: exit 1, error.kind condition, names the condition, carries the screen', t.code === 1 && t.json.ok === false && t.json.error.kind === 'condition'
-    && /wait-for text:GOODBYE\\\. timed out after 0\.5 s/.test(t.json.error.message) && t.json.error.screen.lines.includes('> I NEED A HOLIDAY'), JSON.stringify(t.json.error));
+    && /wait-for text:GOODBYE\. timed out after 0\.5 s/.test(t.json.error.message) && t.json.error.screen.lines.includes('> I NEED A HOLIDAY'), JSON.stringify(t.json.error));
   const th = cli([...args.slice(0, 8), '--timeout', '0.05', '--wait-for', 'text:NEVER']);
   check('wait-for timeout, human: exit 1, message and the screen on stderr, nothing on stdout', th.code === 1 && th.out === '' && /timed out/.test(th.err) && /\|> I NEED A HOLIDAY/.test(th.err), th.err);
   // the keys are taken only while LIZA reads them: a program that reads no keys leaves them, which is exit 1
   const nk = cli(['-m', 'coco', '--program', 'demo', '--seconds', '1', '--type', 'x', '--seconds', '1', '--timeout', '1', '--type', 'abc']);
   check('type into a program that reads no keys: exit 1 at the timeout', nk.code === 1 && /did not take the typed keys within 1 s/.test(nk.err), nk.err);
   // special keys through the stub: {ENTER} is \n
-  const e = cli(['--json', '-m', 'mc10', '--program', 'liza', '--wait-for', 'text:/^> ?$/m', '--type', 'I need a holiday{ENTER}', '--wait-for', 'text:HOLIDAY\\?', '--screen']);
+  const e = cli(['--json', '-m', 'mc10', '--program', 'liza', '--wait-for', 'text:\\n>', '--type', 'I need a holiday{ENTER}', '--wait-for', 'text:HOLIDAY?', '--screen']);
   check('mc10 LIZA (6803, screen at $4000): {ENTER} ends the line', e.code === 0 && stepOf(e.json, 'screen').lines.includes('WHY DO YOU NEED A HOLIDAY?'), e.err + JSON.stringify(stepOf(e.json, 'screen')));
 }
 {
@@ -332,7 +334,7 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
     'machine coco',
     'option ram=32',
     'program liza',
-    'wait-for text:/^> ?$/m',
+    'wait-for text:\\n>',
     'type "I need a holiday\\n"',
     'wait-for text:WHY DO YOU NEED',
     '',
@@ -342,14 +344,14 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
     'screen',
   ].join('\n'));
   const r = cli(['--json', '--script', tmp('liza.cloadmscript')]);
-  const f = cli(['--json', '-m', 'coco', '-o', 'ram=32', '--program', 'liza', '--wait-for', 'text:/^> ?$/m', '--type', 'I need a holiday\\n', '--wait-for', 'text:WHY DO YOU NEED',
+  const f = cli(['--json', '-m', 'coco', '-o', 'ram=32', '--program', 'liza', '--wait-for', 'text:\\n>', '--type', 'I need a holiday\\n', '--wait-for', 'text:WHY DO YOU NEED',
     '--expect-screen', 'HOLIDAY', '--peek', '$0400:4', '--screenshot', tmp('flags.png'), '--screen']);
   const strip = (j) => JSON.stringify(j).replace(/(script|flags)\.png/g, '').replace(/"where":"[^"]*",?/g, '');
   check('a script runs the same steps as the same flags: same JSON, same picture', r.code === 0 && strip(r.json) === strip(f.json)
     && fs.readFileSync(tmp('script.png')).equals(fs.readFileSync(tmp('flags.png'))), r.err + strip(r.json).slice(0, 300));
-  fs.writeFileSync(tmp('bad.cloadmscript'), 'machine coco\n\n# fine so far\nwait-for screen:OK\n');
+  fs.writeFileSync(tmp('bad.cloadmscript'), 'machine coco\n\n# fine so far\nwait-for when:OK\n');
   const b = cli(['--script', tmp('bad.cloadmscript')]);
-  check('a script error names the file and line, exit 2', b.code === 2 && b.err.includes('bad.cloadmscript:4: ') && /a wait-for condition is/.test(b.err), b.err);
+  check('a script error names the file and line, exit 2', b.code === 2 && b.err.includes('bad.cloadmscript:4: ') && /a condition is text:TEXT/.test(b.err), b.err);
   fs.writeFileSync(tmp('fail.cloadmscript'), 'machine coco\nprogram liza\nseconds 1\nexpect-screen GOODBYE\n');
   const c = cli(['--script', tmp('fail.cloadmscript')]);
   check('a failing expect in a script: exit 1, names the line', c.code === 1 && c.err.includes('fail.cloadmscript:4: the screen does not match /GOODBYE/'), c.err);

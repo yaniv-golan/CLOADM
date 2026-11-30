@@ -4,6 +4,8 @@ import { G4,G5,G6,G7,bankAddress } from './v9958-video.js';
 
 const POINT=4, PSET=5, SRCH=6, LINE=7, LMMV=8, LMMM=9, LMCM=10, LMMC=11,
   HMMV=12, HMMM=13, YMMM=14, HMMC=15;
+// the highest command code a $F0-$FF command word can name (startCommand: code = value >> 4; 0 stops the engine)
+export const MAX_COMMAND = HMMC;
 // Columns: display off, display on, display on with sprites off. NTSC followed by PAL.
 const costs = {
   [SRCH]: [818,1025,830,696,854,684], [LINE]: [1063,1259,1161,904,1026,953],
