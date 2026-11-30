@@ -2407,16 +2407,17 @@ No MAME oracle: the page decides what a tap gives. `tests/share-one-link.test.js
 to its rule: a bundled program's own running (frames, its timers, LIZA's prompt drawing itself) is not a touch,
 and each way in (a key, a typed line, a poke, a program a tool assembled, a tape, a disk, BREAK) makes it a moment; a
 load takes the program away; the colour demo (no program page) is never offered; nothing running is null. The browser
-check's `share` group runs the same at 375x548, 861x600, 1024x640 and 1280x720: an untouched 2048 hides the ROM line ("for anyone" said once) and copies its program
-page, a played one shares the moment and offers "Link to 2048 from the start" under "More ways to share"; the primary
+check's `share` group runs the same at 375x548, 861x600, 1024x640 and 1280x720: an untouched 2048 says "for anyone" once, offers "What to share" (its page, chosen, or this exact moment) and copies its program
+page, a played one shares the moment and offers "Link to 2048 from the start" in Link options; the primary
 Copy is inside the viewport, hit-testable, and keeps at least 16px of CI-predicted headroom (the Mac's bottom + 19px
 for a possible extra wrapped line) above the 548px fold; a tap that falls back to the long link shows the field; the
 clarity copy and the caption's prefix are the agreed words; a clipboard that rejects leaves the link selected with its
-note; "Always use long links" survives a reload and does not fall over when storage throws; both notes read "nothing is
-uploaded" with it on.
+note; "Always use long links" survives a reload and does not fall over when storage throws; with it on the link line
+says "nothing is uploaded", once on the screen.
 
-The program-page rule is checked as it reads: in program-page mode `#shareNote` holds "Opens 2048 from the
-start, for anyone. The snapshot link below keeps this exact moment." and `#primaryNote` is empty (one note, not two);
+The program-page rule is checked as it reads: in program-page mode the heading is "Share 2048", `#shareNote` holds "Opens
+2048 from the start on a Dragon 64, for anyone." and the link line `#primaryNote` "Link to the program page. Nothing is
+uploaded.";
 the caption is "2048 · Dragon 64" with the prefix span hidden; the picture is 2048's title, waited for by the games
 group's own signal (2048's GETKEY counts each key poll in ENTROPY, so a frame that climbs by hundreds is one spent at
 its key wait — measured at frame 19, and the title then has exactly four colours, read from every pixel of the canvas;
@@ -2432,7 +2433,7 @@ moment says so once, inline, and Copy carries `disabled` with the page's disable
 
 ## The Share screen's layouts and the share card
 
-No MAME oracle: this is page layout and a picture the page draws. The share card ("Save picture", and a short link's
+No MAME oracle: this is page layout and a picture the page draws. The share card ("Picture", and a short link's
 preview picture: one renderer, `js/video/bezel.js` `shareCardPicture`) is held by `tests/share-card.test.js`, which
 decodes its PNG with Node's zlib, not the project's code: 1200 x 630; on a VDG-shaped frame of 40 colours and a
 GIME-shaped one of 64, every pixel in the glass is `frameToRGBA`'s colour for the frame pixel it shows, the place worked
@@ -2446,17 +2447,24 @@ the same frame named "Dragon 64": 0 pixels differ, and all 196,608 picture pixel
 
 The layouts (`share` group, `shareLayoutChecks`): at 653x280, 568x320, 667x375, 740x360, 844x390 and an upright
 390x844, each with no ROMs and the short link on (a store that answers), ROMs needed (stand-ins made from this project's
-firmware), "Always use long links", and a failing store (the Worker's 503): at scroll 0 Copy and the ROM line's first
+firmware), "Always use long links", and a failing store (the Worker's 503): at scroll 0 Copy and the sentence's first
 line (a Range's first client rect) are wholly on screen, inside the scrolling column where there is one; no sideways
-scroll; the preview at least 120px wide; Copy and Share… at least 44px tall; the ROM line's one-line form and its title;
+scroll; the preview at least 120px wide; Copy and Share… at least 44px tall; the sentence names the ROMs exactly when
+they are needed, the link line says which link a tap gives, and with long links on the warning and Use a short link show;
 on a short landscape screen the two columns, the picture's share of the width (40%, 30% under 300px), its caption one
 line under it, the column's order read from the tops, the page itself never scrolling; the tab order from the back link
-reaches Copy, then "More ways to share", then "Embed", and after a tap Copy, then the field it made, then the
-disclosures (the picture switch now comes before the made field in the page, as on screen); after a tap the field it made is focused, on screen and what
-`elementFromPoint` finds (no toast over it), and with the short link made Copy, its field and the ROM line are all on the
-first screen; both disclosures open by a real click on their summary and what they hold can be pressed. On a desktop
-(861x600, 1024x640, 1280x720) Save picture and Save clip are in Copy's row, and the preview's frame and stripe fill its
-width with the picture centred.
+reaches Copy, then Link options, then SAVE A FILE, then Copy as text, then Embed, and after a tap Copy, then the field it
+made (the short link's under the link line, before Link options; the long link's in Link options, opened), then the
+disclosures; after a tap the field it made is focused, on screen and what
+`elementFromPoint` finds (no toast over it), and with the short link made Copy, the link line and its field are all on the
+first screen; the three disclosures open by a real click on their summary and what they and SAVE A FILE hold can be
+pressed. On a desktop (861x600, 1024x640, 1280x720) Picture and Clip are in one row under SAVE A FILE, below Copy, and the
+preview's frame and stripe fill its width with the picture centred.
+
+The design's own rules (`share` group, `shareDesignChecks`), on the reported case (a moment on stand-in ROMs with BASIC,
+Always use long links on) and on a plain moment, at 390x844 and 1280x800: at most 60 words above SAVE A FILE, not counting
+the long-link warning; "nothing is uploaded" at most once on the screen; one primary button in each section; no text
+under 14px except the two 13px section labels; every button at least 44px tall with a 15px label.
 
 ## Long links (`#z=`) and the program pages
 
@@ -2523,14 +2531,30 @@ checks it on real Sessions with our own programs (no ROMs; BASIC is our stand-in
 for Run and the page's clock (`Session.advance`) runs no frame of it, a key neither runs it nor ends the arrival, a
 load does, and Run resumes it; a moment from a file is not held; a program file on the built-in firmware is placed (the
 deck, memory, a drive, the cartridge port), nothing runs before Run, `builtinRunStart` names what is placed, and Run
-starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and Skip
-types nothing; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
+starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and a
+link whose sender chose not to start it is held for Run all the same, which types the load alone; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
 beside `#z=` and `#l=` are dropped and refused; and a share link's address carries none of the visit's query media.
 Each rule has a mutant that turns the suite red (the clock not held, a key ending the arrival, Run ignoring
 `builtinRunStart`'s answer, the disk imported into the Library, the file started on open, the query kept). The browser
 check's `share` group opens a moment's long and short link in Chromium: no frame runs for a second under the card, a key
 changes nothing, Run resumes it; the `fileLink` group opens a tape, a disk and a cartridge the same way, and checks that
 a link's disk asks the media store nothing.
+
+### The arrival card (0.4.3)
+
+No MAME oracle: the card is the page's words and layout (AGENTS.md 4.6). Its words are the approved copy table of the
+arrival review; `tests/arrival-text.test.js` pins every variant of `js/arrival-text.js` word for word, with the
+expected strings copied from the table, and its rules: exactly one primary and it is first, Run wherever something can
+start, no card asks the person to type a command, none offers to send a moment back; and that `Session.readLink` says
+which kind of link can't open (`linkReason`: cut short, damaged, from before 0.4.3, from a newer CLOADM, a short link
+that's gone; a network failure has none). The browser check's `arrivalCards` group opens every other variant through
+the page's own openers at the review's three sizes (390x844 and 430x932 at 2x with touch, 1280x800) and checks its
+exact words and the design's rules in Chromium: the card never covers a pixel of the tube (under it on a phone, above
+the monitor on a desktop), at most one primary and it is first, every button at least 44 px tall with a 15 px label,
+the headline 17 px and the sentence 15 px, no toast and no sound chip while it shows; and the card's edge against the
+page, at least 3:1 on both tones. The `share` group's arrival checks do the same for a moment's long and short link,
+with the PAUSED chip. The look itself has no automatic oracle: each variant's screenshot at the three sizes is reviewed
+by hand.
 
 ## Share your program file (a program file link and its downloads)
 

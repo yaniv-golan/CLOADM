@@ -1,5 +1,5 @@
 /*
- * LIZA postcards ("Send it as a postcard", js/ui/share.js; the arrival card, js/ui/arrival.js): a chat with LIZA shared
+ * LIZA postcards ("What to share": the chat as a postcard, js/ui/share.js; the arrival card, js/ui/arrival.js): a chat with LIZA shared
  * as the lines the person typed, and nothing else (js/media/link.js: a link
  * labelled a postcard, LIZA started afresh with the lines typed into it).
  *
@@ -42,9 +42,8 @@ export const POSTCARD_TEXT = Object.freeze({
   note: (n) => `Opens LIZA and replays this chat: your ${n} line${n === 1 ? '' : 's'} and LIZA's answers. Anyone with the link can read what you typed.`,
   trimmed: (from) => `Postcards hold ${POSTCARD_LINES} lines: this one starts at your line ${from}.`,
   offer: 'Send this chat as a postcard…',
-  arrival: (n) => `A postcard from LIZA · ${n} line${n === 1 ? '' : 's'}`,
-  yourTurn: 'Your turn: type to LIZA.',
 });
+// (the arrival card's words for a postcard: js/arrival-text.js)
 
 // the LIZA build a model runs (Session.LIZA's table), or null for a model without one
 export function lizaFileFor(LIZA, machine, config = {}) {

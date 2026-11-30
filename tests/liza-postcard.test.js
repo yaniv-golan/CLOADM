@@ -223,8 +223,9 @@ const MISS = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'I MISS MY DRAGON', 'Y
     r.postcards.open(mc, { kind: 'short', id: 'abcdefgh' }, bin(r.postcards.fileFor('mc10')));
     const m = r.shownMachine;
     check('LIZA started afresh on the sender\'s model (the MC-10 with the 20K LIZA needs), on the built-in firmware', m.id === 'mc10' && m.config.ram >= 20 && r.bundledRunning === 'liza');
-    check('the arrival: "A postcard from LIZA · 2 lines", ready, a short link\'s id kept', r.arrivedFromLink.postcard.state === 'ready' && r.arrivedFromLink.postcard.lines === 2 && r.arrivedFromLink.id === 'abcdefgh'
-      && PC.POSTCARD_TEXT.arrival(2) === 'A postcard from LIZA · 2 lines', JSON.stringify(r.arrivedFromLink));
+    const said = () => { const c = Emu.arrivalCard(r.arrivedFromLink); return `${c.head} / ${c.body}`; };
+    check('the arrival: "A postcard from LIZA" / "Someone\'s chat with LIZA, 2 lines. …", ready, a short link\'s id kept', r.arrivedFromLink.postcard.state === 'ready' && r.arrivedFromLink.postcard.lines === 2 && r.arrivedFromLink.id === 'abcdefgh'
+      && said() === 'A postcard from LIZA / Someone\'s chat with LIZA, 2 lines. Watch it again, then carry on the conversation.', said());
     r.runFrames(100);
     check('nothing is typed until Replay or Skip', !r.screenText().join('\n').includes('MISS') && r.postcards.pending);
     r.postcards.play();
@@ -233,7 +234,7 @@ const MISS = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'I MISS MY DRAGON', 'Y
     const chars = mc.lines.join('').length + mc.lines.length;
     // about 25 a second: the characters take chars / 25 seconds, plus LIZA's own answering time
     check('Replay types at about 25 characters a second', frames >= Math.floor(chars / 25 * m.fps) && frames < chars / 25 * m.fps + 2 * m.fps, `${frames} frames for ${chars} characters at ${m.fps} fps`);
-    check('... then "Your turn: type to LIZA."; the card states went ready, replaying, done', states.join() === 'ready,replaying,done' && !r.postcards.pending && PC.POSTCARD_TEXT.yourTurn === 'Your turn: type to LIZA.', states.join());
+    check('... then "Your turn: type to LIZA."; the card states went ready, replaying, done', states.join() === 'ready,replaying,done' && !r.postcards.pending && said() === 'A postcard from LIZA / Your turn: type to LIZA.', states.join());
     check('... with both lines answered on the screen', r.screenText().join('\n').includes('> I MISS MY DRAGON') && r.screenText().join('\n').includes('> HELLO'));
     r.typeText('X');
     check('their first key ends the arrival', r.arrivedFromLink === null);

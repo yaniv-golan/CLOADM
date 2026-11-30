@@ -83,6 +83,7 @@ const FILES = [
   'img/welcome.png',
   'index.html',
   'js/address.js',
+  'js/arrival-text.js',
   'js/asm/assembler.js',
   'js/asm/dis6309.js',
   'js/asm/dis6803.js',

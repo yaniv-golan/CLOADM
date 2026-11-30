@@ -34,15 +34,8 @@ export const TYPEIN_TEXT = Object.freeze({
   placeholder: 'Dragon User, June 1983, p. 34',
   badSource: 'Use plain letters, digits and punctuation.',
   checkbox: 'Open it as a type-in (typed in line by line)',
-  arrival: (source, n) => `A type-in${source ? ` from ${source}` : ''} · ${n} line${n === 1 ? '' : 's'}`,
-  typing: (i, n) => `Typing line ${i} of ${n}… A key on the machine types the rest at once.`,
-  done: (n) => (n === 1 ? 'The line is in. Type RUN to start it.' : `All ${n} lines are in. Type RUN to start it.`),
 });
-
-// A shared BASIC program's arrival card (js/ui/arrival.js), loaded (listed: true) or waiting for the BASIC ROM, with
-// where it is from when the link says: "Someone sent you a BASIC program from <source> (N lines). It's listed below;
-// type RUN to start it." Without a source it is the card's words as they were before sources.
-export const programArrivalText = (lines, listed, source = null) => `Someone sent you a BASIC program${source ? ` from ${source}` : ''} (${lines} line${lines === 1 ? '' : 's'}).${listed ? ' It\'s listed below; type RUN to start it.' : ''}`;
+// (the arrival card's words for a program and a type-in: js/arrival-text.js)
 
 // "Where it's from" as the person typed it -> the source a link carries (null when empty), or SessionError with the
 // field's message. Spaces at the ends are dropped; the field's maxlength keeps it to PROGRAM_SOURCE_MAX.

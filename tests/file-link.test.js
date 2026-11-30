@@ -292,12 +292,15 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     const base = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, basic: 'builtin' };
     // Run (Session.runLink), then a few frames
     const go = (x) => { x.runLink(); x.runFrames(5); };
+    // the arrival card a file's info makes (js/arrival-text.js), as "headline / body"; null for none (after Run)
+    const said = (info) => { const c = Emu.arrivalCard({ kind: 'long', id: null, machine: info.machineName, program: null, file: info, run: info.state === 'ready' ? 'waiting' : 'done' }); return c ? `${c.head} / ${c.body}` : null; };
+    const primary = (info) => Emu.arrivalCard({ kind: 'long', id: null, machine: info.machineName, program: null, file: info, run: 'waiting' }).primary.label;
     let { s, info } = await open(Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }));
-    check('a tape on the built-in firmware: a fresh Dragon 64 without ROMs, in the deck, waiting for Run; "It\'s in the deck. Run starts it."', s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom
-      && info.state === 'ready' && s.linkHeld && Emu.fileArrivalText(info) === 'Someone sent you ESCAPE.cas (a tape). It\'s in the deck. Run starts it.', Emu.fileArrivalText(info));
+    check('a tape on the built-in firmware: a fresh Dragon 64 without ROMs, in the deck, waiting for Run; "It\'s in the tape deck, not started. Press Run to load and start it."', s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom
+      && info.state === 'ready' && s.linkHeld && said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load and start it.', said(info));
     go(s);
     check('... Run starts it: the program ran', info.state === 'running' && screenAll(s, 0x41));
-    check('... the card: "Someone sent you ESCAPE.cas (a tape). It\'s running."', Emu.fileArrivalText(s.arrivedFromLink.file) === 'Someone sent you ESCAPE.cas (a tape). It\'s running.');
+    check('... and after Run the card goes (no card says it is running)', said(s.arrivedFromLink.file) === null);
     check('... and the recipient has nothing of theirs to share from it', s.fileShares.shareable() === null);
     // Start from the beginning: the program's screen changed, then a fresh machine from the link's bytes
     const before = s.shownMachine;
@@ -312,97 +315,100 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
       ({ s, info } = await open(Object.assign({}, base, { name, type, autorun: false, bytes })));
       const ready = info.state === 'ready';
       go(s);
-      check(`a built-in-firmware ${type} link with autorun false waits for Run and starts on it (no dead end at "type ..." on the built-in firmware)`, ready && info.state === 'running' && screenAll(s, 0x41), `${info.state} ${Emu.fileArrivalText(info)}`);
+      check(`a built-in-firmware ${type} link with autorun false waits for Run and starts on it (no dead end at "type ..." on the built-in firmware)`, ready && info.state === 'running' && screenAll(s, 0x41), `${info.state} ${said(info)}`);
     }
     ({ s, info } = await open(Object.assign({}, base, { name: 'fill.bin', type: 'bin', autorun: true, bytes: dragonBin })));
-    const binText = Emu.fileArrivalText(info);
+    const binText = said(info);
     go(s);
-    check('a binary: in memory, "It\'s loaded at $7000. Run starts it."; Run runs it; "(a program). It\'s running."', binText === 'Someone sent you fill.bin (a program). It\'s loaded at $7000. Run starts it.'
-      && info.state === 'running' && screenAll(s, 0x41) && Emu.fileArrivalText(info) === 'Someone sent you fill.bin (a program). It\'s running.', binText);
+    check('a binary: in memory, "It\'s loaded at $7000, not started."; Run runs it, and the card goes', binText === 'Someone sent you fill.bin, a program / It\'s loaded at $7000, not started.'
+      && info.state === 'running' && screenAll(s, 0x41) && said(info) === null, binText);
     ({ s, info } = await open(Object.assign({}, base, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: vdk })));
-    const diskText = Emu.fileArrivalText(info);
+    const diskText = said(info);
     go(s);
-    check('a disk: in drive 1 (DragonDOS\'s number), "Run starts it."; Run reads its program off the disk and runs it', diskText === 'Someone sent you fill.vdk (a disk). It\'s in drive 1. Run starts it.'
-      && info.state === 'running' && screenAll(s, 0x41) && Emu.fileArrivalText(info) === 'Someone sent you fill.vdk (a disk). It\'s running.', diskText);
+    check('a disk: in drive 1 (DragonDOS\'s number), for this visit only; Run reads its program off the disk and runs it', diskText === 'Someone sent you fill.vdk, a disk / It\'s in drive 1 for this visit only. It isn\'t added to your Library.'
+      && info.state === 'running' && screenAll(s, 0x41) && said(info) === null, diskText);
     ({ s, info } = await open({ machine: 'coco', config: {}, basic: 'builtin', name: 'fill.dsk', type: 'dsk', autorun: true, bytes: dsk }));
-    const dskText = Emu.fileArrivalText(info);
+    const dskText = said(info);
     go(s);
-    check('an RS-DOS disk on a CoCo: "It\'s in drive 0. Run starts it."; Run runs its program', s.shownMachine.id === 'coco' && dskText === 'Someone sent you fill.dsk (a disk). It\'s in drive 0. Run starts it.'
+    check('an RS-DOS disk on a CoCo: in drive 0 (RS-DOS\'s number); Run runs its program', s.shownMachine.id === 'coco' && dskText === 'Someone sent you fill.dsk, a disk / It\'s in drive 0 for this visit only. It isn\'t added to your Library.'
       && info.state === 'running' && screenAll(s, 0x41), dskText);
     ({ s, info } = await open(Object.assign({}, base, { name: 'game.rom', type: 'rom', autorun: true, bytes: cart })));
-    const cartText = Emu.fileArrivalText(info);
+    const cartText = said(info);
     go(s);
-    check('a cartridge: in the port, "It\'s in the cartridge port. Run starts it."; Run starts it; "(a cartridge). It\'s running."', cartText === 'Someone sent you game.rom (a cartridge). It\'s in the cartridge port. Run starts it.'
-      && info.state === 'running' && screenAll(s, 0x43) && Emu.fileArrivalText(info) === 'Someone sent you game.rom (a cartridge). It\'s running.', cartText);
+    check('a cartridge: in the port, "It\'s in the cartridge port, not started."; Run starts it, and the card goes', cartText === 'Someone sent you game.rom, a cartridge / It\'s in the cartridge port, not started.'
+      && info.state === 'running' && screenAll(s, 0x43) && said(info) === null, cartText);
     // Microsoft BASIC with no ROMs here: the card waits
     ({ s, info } = await open(Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() })));
-    check('Microsoft BASIC and no ROMs here: it waits; "This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs."', info.state === 'needs-roms' && s.shownMachine.id === 'dragon64'
-      && Emu.fileArrivalText(info) === 'This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs.');
+    check('Microsoft BASIC and no ROMs here: it waits; "It runs on Microsoft BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here."', info.state === 'needs-roms' && s.shownMachine.id === 'dragon64'
+      && said(info) === 'Someone sent you ESCAPE.cas, a tape / It runs on Microsoft BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here.', said(info));
     s.touch(s.personMachine);
     check('... and a key on the machine does not take the card away', !!s.arrivedFromLink && s.arrivedFromLink.file.state === 'needs-roms');
     // with the stand-in ROMs stored, the same link opens on them: the tape loads through BASIC (CLOADM typed)
     for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) s.roms.put('dragon64', k, v, `${k}.rom`);
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: false, bytes: cas() }))));
-    check('... with the ROMs added it opens on them: in the deck, waiting for CLOADM', info.state === 'waiting' && s.shownMachine.hasRom && !!s.shownMachine.deck.tape);
-    check('... "It\'s in the deck: type CLOADM."', Emu.fileArrivalText(info) === 'Someone sent you ESCAPE.cas (a tape). It\'s in the deck: type CLOADM.', Emu.fileArrivalText(info));
+    check('... with the ROMs added it opens on them: in the deck, held for Run, which types CLOADM (the sender chose not to start it)', info.state === 'ready' && s.linkHeld && s.shownMachine.hasRom && !!s.shownMachine.deck.tape
+      && JSON.stringify(info.steps) === '["CLOADM"]');
+    check('... the card: in the tape deck, with Run, which only loads it (the start switched off: "Press Run to load it."; no "type CLOADM")', said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load it.' && primary(info) === 'Run', said(info));
     // a builtin link opens without the ROMs the recipient has
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
     check('a built-in-firmware link opens on the built-in firmware even where the model\'s ROMs are stored (and waits for Run)', !s.shownMachine.hasRom && info.state === 'ready', `${s.shownMachine.hasRom} ${info.state}`);
     // on the ROMs with its steps: the card says what Run will type, and Run types it
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
-    check('on the ROMs, a tape that starts: in the deck; "Run will type: CLOADM, then EXEC."', info.state === 'ready' && s.shownMachine.hasRom && !!s.shownMachine.deck.tape
-      && Emu.fileArrivalText(info) === 'Someone sent you ESCAPE.cas (a tape). It\'s in the deck. Run will type: CLOADM, then EXEC.', Emu.fileArrivalText(info));
+    check('on the ROMs, a tape that starts: in the deck; Run types "CLOADM, then EXEC"', info.state === 'ready' && s.shownMachine.hasRom && !!s.shownMachine.deck.tape
+      && JSON.stringify(info.steps) === '["CLOADM","EXEC"]' && said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load and start it.', said(info));
     // a binary that waits, on ROMs: in memory, not run, and EXEC's address is set to the program's start
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'fill.bin', type: 'bin', autorun: false, bytes: dragonBin }))));
     s.runFrames(3);
-    check('a binary that waits on BASIC: at $7000, not run, EXEC\'s address ($9D-$9E) its start; "It\'s loaded at $7000: type EXEC."', info.state === 'waiting' && s.readByte(0x7000) === 0x8E
-      && !screenAll(s, 0x41) && s.readByte(0x9D) === 0x70 && s.readByte(0x9E) === 0x00 && Emu.fileArrivalText(info) === 'Someone sent you fill.bin (a program). It\'s loaded at $7000: type EXEC.', Emu.fileArrivalText(info));
+    check('a binary on BASIC whose sender chose not to start it: at $7000, not run, EXEC\'s address ($9D-$9E) its start; "It\'s loaded at $7000, not started."; Run types EXEC', info.state === 'ready' && s.readByte(0x7000) === 0x8E
+      && !screenAll(s, 0x41) && s.readByte(0x9D) === 0x70 && s.readByte(0x9E) === 0x00 && JSON.stringify(info.steps) === '["EXEC"]' && said(info) === 'Someone sent you fill.bin, a program / It\'s loaded at $7000, not started.', said(info));
     // a disk that waits on BASIC, with no disk ROM here: the card names the disk ROM it needs, and stays
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }))));
-    check('a Dragon disk that waits, with no disk ROM here: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."', info.state === 'needs-dos' && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk')
-      && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', Emu.fileArrivalText(info));
+    check('a Dragon disk that waits, with no disk ROM here: "It runs on DragonDOS, so it needs the DragonDOS ROM. Add it once and it opens here."', info.state === 'needs-dos' && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk')
+      && said(info) === 'Someone sent you fill.vdk, a disk / It runs on DragonDOS, so it needs the DragonDOS ROM. Add it once and it opens here.', said(info));
     s.touch(s.personMachine);
     check('... and a key on the machine does not take that card away', !!s.arrivedFromLink && s.arrivedFromLink.file.state === 'needs-dos');
     // with a disk ROM (synthetic bytes standing in for the person's own: nothing here runs it) the disk waits for DIR
     s.roms.put('dragondos', 'rom', new Uint8Array(0x2000).fill(0x12), 'ddos.rom');
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }))));
-    check('a Dragon disk that waits, with a disk ROM: in the first drive; "It\'s in drive 1: type DIR." (DragonDOS numbers it 1)', info.state === 'waiting'
-      && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk') && Emu.fileArrivalText(info) === 'Someone sent you fill.vdk (a disk). It\'s in drive 1: type DIR.', Emu.fileArrivalText(info));
+    check('a Dragon disk whose sender chose not to start it, with a disk ROM: in the first drive, "drive 1" (DragonDOS numbers it 1); its button lists the disk (DIR)', info.state === 'ready'
+      && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk') && said(info) === 'Someone sent you fill.vdk, a disk / It\'s in drive 1 for this visit only. It isn\'t added to your Library.'
+      && JSON.stringify(info.steps) === '["DIR"]' && primary(info) === 'List the disk', said(info));
     // the same on a CoCo (the stand-in BASIC and a synthetic disk ROM): RS-DOS counts its first drive as 0
     const c = fresh('coco3');
     for (const [k, v] of Object.entries(build(Emu, 'coco'))) c.roms.put('coco', k, v, `${k}.rom`);
     const cocoDisk = { machine: 'coco', config: {}, basic: 'microsoft', name: 'fill.dsk', type: 'dsk', autorun: false, bytes: dsk };
     info = await c.fileShares.open(await viaLink(c, (cocoDisk)));
-    check('a CoCo disk that waits, with no disk ROM here: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM."', info.state === 'needs-dos'
-      && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM.', Emu.fileArrivalText(info));
+    check('a CoCo disk that waits, with no disk ROM here: "It runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM. Add it once and it opens here."', info.state === 'needs-dos'
+      && said(info) === 'Someone sent you fill.dsk, a disk / It runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM. Add it once and it opens here.', said(info));
     // nothing here at all: the card names both what the disk and the machine need (never half of it); synthetic bytes
     // stand in for the person's own ROMs below, and nothing here runs them
     const dragonDisk = Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk });
     const both = fresh('coco3');
     info = await both.fileShares.open(await viaLink(both, (dragonDisk)));
-    check('a Dragon disk on Microsoft BASIC, no ROMs at all here: "This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM."', info.state === 'needs-both'
-      && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM.', Emu.fileArrivalText(info));
+    check('a Dragon disk on Microsoft BASIC, no ROMs at all here: "It runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM. Add them once and it opens here."', info.state === 'needs-both'
+      && said(info) === 'Someone sent you fill.vdk, a disk / It runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM. Add them once and it opens here.', said(info));
     both.touch(both.personMachine);
     check('... and a key on the machine does not take that card away', !!both.arrivedFromLink && both.arrivedFromLink.file.state === 'needs-both');
     // the BASIC ROMs added: what is left is the disk ROM
     for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) both.roms.put('dragon64', k, v, `${k}.rom`);
     info = await both.fileShares.open(await viaLink(both, (dragonDisk)));
     check('... the BASIC ROMs added, the card names what is left: "...so it needs the DragonDOS ROM."', info.state === 'needs-dos'
-      && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', Emu.fileArrivalText(info));
+      && said(info) === 'Someone sent you fill.vdk, a disk / It runs on DragonDOS, so it needs the DragonDOS ROM. Add it once and it opens here.', said(info));
     // only the BASIC ROMs missing (a disk ROM stored): the program card's own words
     const basicOnly = fresh('coco3');
     basicOnly.roms.put('dragondos', 'rom', new Uint8Array(0x2000).fill(0x12), 'ddos.rom');
     info = await basicOnly.fileShares.open(await viaLink(basicOnly, (dragonDisk)));
-    check('a Dragon disk with a disk ROM but no BASIC ROMs here: "This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs."', info.state === 'needs-roms'
-      && Emu.fileArrivalText(info) === 'This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs.', Emu.fileArrivalText(info));
+    check('a Dragon disk with a disk ROM but no BASIC ROMs here: "It runs on Microsoft BASIC, so it needs the Dragon 64 ROMs."', info.state === 'needs-roms'
+      && said(info) === 'Someone sent you fill.vdk, a disk / It runs on Microsoft BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here.', said(info));
     const bothCoco = fresh('dragon64');
     info = await bothCoco.fileShares.open(await viaLink(bothCoco, (cocoDisk)));
-    check('a CoCo disk on Microsoft BASIC, no ROMs at all here: "This disk runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM."', info.state === 'needs-both'
-      && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM.', Emu.fileArrivalText(info));
+    check('a CoCo disk on Microsoft BASIC, no ROMs at all here: "It runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM."', info.state === 'needs-both'
+      && said(info) === 'Someone sent you fill.dsk, a disk / It runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM. Add them once and it opens here.', said(info));
     c.roms.put('rsdos', 'rom', new Uint8Array(0x2000).fill(0x12), 'disk11.rom');
     info = await c.fileShares.open(await viaLink(c, (cocoDisk)));
-    check('a CoCo disk that waits, with a disk ROM: in the first drive; "It\'s in drive 0: type DIR." (RS-DOS numbers it 0)', info.state === 'waiting' && c.shownMachine.id === 'coco'
-      && c.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.dsk') && Emu.fileArrivalText(info) === 'Someone sent you fill.dsk (a disk). It\'s in drive 0: type DIR.', Emu.fileArrivalText(info));
+    check('a CoCo disk whose sender chose not to start it, with a disk ROM: in the first drive, "drive 0" (RS-DOS numbers it 0); List the disk', info.state === 'ready' && c.shownMachine.id === 'coco'
+      && c.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.dsk') && said(info) === 'Someone sent you fill.dsk, a disk / It\'s in drive 0 for this visit only. It isn\'t added to your Library.'
+      && primary(info) === 'List the disk', said(info));
   }
 
   // ---------------- a link's disk never waits on the store ----------------
@@ -422,7 +428,7 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
       s.media[k] = (...a) => { asked.push(`${k} ${a[0]}`); return orig(...a); };
     }
     const info = await s.fileShares.open(link);
-    check('a link\'s disk opens without asking the media store anything (mounted from memory)', info.state === 'waiting' && asked.filter((x) => /disks\//.test(x)).length === 0
+    check('a link\'s disk opens without asking the media store anything (mounted from memory)', info.state === 'ready' && asked.filter((x) => /disks\//.test(x)).length === 0
       && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk' && d.stored === false), JSON.stringify(asked));
     s.switchMachine('coco', undefined, { menu: false });
     const r = { machine: s.shownMachine.id, arrival: !!s.arrivedFromLink, loaded: s.drives.status().drives.filter((d) => d.file).map((d) => d.file), stored: (await s.drives.list()).some((f) => /fill\.vdk$/i.test(f.name)) };

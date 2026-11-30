@@ -395,9 +395,12 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
   let unlocked = false;   // sound has been running: the chip does not come back
   const showHint = () => {
     if (audio.running) unlocked = true;
-    hint.hidden = audio.running || !audio.enabled;
-    chip.hidden = unlocked || !touch.matches || !audio.enabled;
+    // (neither the hint nor the chip while the arrival card shows: one thing speaks at a time, and its Run starts the
+    // sound anyway)
+    hint.hidden = audio.running || !audio.enabled || !$('arrival').hidden;
+    chip.hidden = unlocked || !touch.matches || !audio.enabled || !$('arrival').hidden;
   };
+  session.on((ev) => { if (ev === 'arrival') showHint(); });
   // Unlocking is a one-time job, so the listeners remove themselves once the audio context is running rather
   // than sitting in the capture phase of every pointer and key event for the life of the page.
   const UNLOCK_EVENTS = ['pointerup', 'touchend', 'keydown'];

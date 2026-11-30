@@ -226,6 +226,7 @@ node tests/snapshot.test.js  # snapshot files: format and version, defective fil
 node tests/snapshot-fuzz.test.js # one field of a real snapshot changed (every model, firmware mid-activity): refused or 3 frames in budget; --all for every kind of change
 node tests/untrusted-input.test.js # inherited names (constructor, __proto__) as options, tools, resources; the stdio server after a failure, reused ids, notifications; atomic writes; link size limits
 node tests/emu-exports.test.js # js/emu.js: every name each star-exported module exports is on Emu with its own value (two modules exporting one name would drop it silently)
+node tests/arrival-text.test.js # the arrival card's words (js/arrival-text.js): every variant of the approved copy table, word for word; one primary, first; Run wherever something can start; readLink's linkReason
 node tests/long-link.test.js # share links' #z= form: hand-built vectors, every model opened from a link, pre-launch #s= links refused, refusals
 node tests/program-pages.test.js # the program pages and cards are what tools/program-cards.js makes; PNG and card vectors
 node tests/short-link.test.js # short links on the page's side: sealing, the store over a mocked fetch, the key never sent, guardrails

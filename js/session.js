@@ -322,8 +322,10 @@ const POKES = [
 // the baud rates the serial terminal offers (the CoCo's BASIC and OS-9 drivers go up to 9600 on the bit-banger)
 export const SERIAL_BAUDS = [300, 600, 1200, 2400, 4800, 9600];
 // a snapshot that needs ROMs this browser doesn't have (or has in another version): machine and its name
+// kind: 'missing' (the machine's ROMs are not stored), 'version' (another version of one is), 'images' (a cartridge or
+// DOS image it names is not found)
 export class SnapshotRomsError extends SessionError {
-  constructor(message, machine) { super(message); this.machine = machine; this.machineName = profiles[machine].name; }
+  constructor(message, machine, kind = 'missing') { super(message); this.machine = machine; this.machineName = profiles[machine].name; this.kind = kind; }
 }
 // The key bootNitros9 sets on a mount's options when the mount runs inside its own Library operation (see
 // mountDriveWire). Module-private, handed only to the Session's own DiskDrives: an embedder calling drives.mount or
@@ -1940,13 +1942,12 @@ export class Session {
     this.emit('arrival');
     return r;
   }
-  // Skip (a program file whose Run would type steps): everything stays placed, nothing is typed, and the machine is the
-  // person's from here on
-  skipLink() {
+  // Not now (the card of a link waiting for ROMs): the card goes, and the machine on screen stays as it is. A link held
+  // for Run is not dismissed this way (Run is its way on; a load or a switch still end it).
+  dismissArrival() {
     const a = this.arrivedFromLink;
-    if (!a || a.run !== 'waiting') return;
-    a.run = 'done';
-    if (a.file) this.fileShares.skip(a.file);
+    if (!a || a.run === 'waiting') return;
+    this.arrivedFromLink = null;
     this.emit('arrival');
   }
   leaveSharedMoment() {
@@ -2340,8 +2341,11 @@ export class Session {
   // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
   // opened with its key here). -> { what: 'moment' | 'program' | 'postcard' | 'source' | 'file', value: what that kind's
   // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id } }.
-  // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed.
+  // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed; its
+  // `linkReason` says which ('truncated', 'damaged', 'old', 'newer', 'gone'; the page's warning card: js/arrival-text.js
+  // problemCard), or is absent for another failure (a network error, a page with no short links).
   async readLink(hash, store = null) {
+    const failed = (message, linkReason) => Object.assign(new SessionError(message), linkReason ? { linkReason } : {});
     const z = /^#?z=(.*)$/.exec(hash || ''), l = /^#?l=(.*)$/.exec(hash || '');
     if (!z && !l) return null;
     let link, at = { kind: 'long', id: null };
@@ -2349,14 +2353,14 @@ export class Session {
       if (z) link = await decodeLinkText(z[1]);
       else {
         const m = /^([A-Za-z0-9_-]{8})\.([A-Za-z0-9_-]+)$/.exec(l[1]);
-        if (!m) throw new SessionError('This short link is damaged: copy the whole link, with the part after #.');
+        if (!m) throw failed('This short link is damaged: copy the whole link, with the part after #.', 'damaged');
         if (!store) throw new SessionError('Short links can\'t be opened here.');
         let sealed;
-        try { sealed = await store.load(m[1]); } catch (e) { throw new SessionError(e.message); }
+        try { sealed = await store.load(m[1]); } catch (e) { throw failed(e.message, e.status === 404 ? 'gone' : null); }
         ({ link } = await openSealedLink(sealed, m[2]));
         at = { kind: 'short', id: m[1] };
       }
-    } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+    } catch (e) { throw e instanceof LinkError ? failed(e.message, ['truncated', 'damaged', 'old', 'newer'].includes(e.reason) ? e.reason : null) : e; }
     return Object.assign(this.linkContent(link), { link: at });
   }
   // a link (in memory) -> { what, value } as readLink gives them, each checked as its opener needs
@@ -2462,7 +2466,7 @@ export class Session {
     return same ? { lines: prog.lines.length, text, refusal: null } : { lines: prog.lines.length, text: null, refusal };
   }
   // ---------------- the BASIC program as a tape ----------------
-  // "Download .CAS" and "Download .WAV" (Share's program mode, "More ways to share"): the BASIC program in memory on the
+  // ".CAS" and ".WAV" (Share's program mode, SAVE A FILE): the BASIC program in memory on the
   // machine on screen as CSAVE writes it (js/media/cassette.js buildCas: one tokenised BASIC file, its namefile, data
   // blocks and EOF), and that tape as the signal a player plays (casToWav, a player's gaps). Its bytes are the program
   // as BASIC keeps it (TXTTAB up to VARTAB), whatever is in it, so a program that can't be shared as text still makes
@@ -2624,7 +2628,7 @@ export class Session {
   // Every ROM and cartridge image this browser holds, for the short link's check (shortLinkFile): the ROMs stored for
   // every machine's and cartridge's sockets, and the cartridges in the Library and in the recent list (.rom, .dgn, .ccc
   // up to 128K, as js/media/formats.js takes a cartridge) -> [{ crc, bytes, kind, label }], each image once
-  // Whose images a short link's needs are, in the words its note uses (js/share-text.js shortRomNote) -> { machine:
+  // Whose images a short link's needs are, in the words its sentence uses (js/share-text.js needsPhrase) -> { machine:
   // the machines whose ROMs it needs ("Dragon 64", or "Dragon 64 and CoCo 1/2" when a copy of another machine's ROM
   // is referred to too; the machine on screen when none is known), cartridge: the cartridge's name (the one plugged
   // in, else the Library's or recent list's file the copy came from), or null }
@@ -2786,13 +2790,14 @@ export class Session {
       else if (crc32(stored[socket]) !== crc) other.push(`${slot.label} (it ran with CRC ${crc.toString(16).toUpperCase().padStart(8, '0')}, yours is ${crc32(stored[socket]).toString(16).toUpperCase().padStart(8, '0')})`);
       else out[socket] = stored[socket];
     }
-    if (missing.length) throw new SnapshotRomsError(`This snapshot needs ${missing.join(' and ')}. Add ROMs once and it opens right here.`, snap.machine);
-    if (other.length) throw new SnapshotRomsError(`This snapshot was taken with another version of ${other.join(' and ')}. Add that ROM and it opens right here.`, snap.machine);
+    // (the machine named, not its sockets: "the Dragon 64 ROMs", as the arrival card says it)
+    if (missing.length) throw new SnapshotRomsError(`This snapshot needs the ${profiles[snap.machine].name} ROMs. Add them once and it opens right here.`, snap.machine);
+    if (other.length) throw new SnapshotRomsError(`This snapshot was taken with another version of ${other.join(' and ')}. Add that ROM and it opens right here.`, snap.machine, 'version');
     // a shared snapshot also needs the cartridge and DOS images it names (shareFile), found by CRC
     const gone = missingImages(snap, (crc) => this.imageByCrc(crc, out));
     if (gone.length) {
       const what = gone.map((x) => `${x.label} (${Math.round(x.size / 1024)}K, CRC ${x.crc})`).join(' and ');
-      throw new SnapshotRomsError(`This snapshot needs ${what}. Add it once (drop the file here) and it opens right here.`, snap.machine);
+      throw new SnapshotRomsError(`This snapshot needs ${what}. Add it once (drop the file here) and it opens right here.`, snap.machine, 'images');
     }
     return out;
   }

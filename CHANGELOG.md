@@ -101,13 +101,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the skill and its evals write `0x4D24`. `$4D24` is still accepted, quoted, and in scripts.
 
 - **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
-  Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
+  Dragon or a CoCo), the Share screen's Send a link offers **Share your program file…**: the rights line first,
   the file, **Start it when they press Run**, and **Copy program link**. The file goes inside a long link's fragment,
   which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
   gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
   ROMs), the file in the deck, its drive, memory or the cartridge port, and nothing running until **Run** (on the
-  built-in firmware Run starts it; on their ROMs Run types what loads and runs it, "Run will type: CLOADM, then EXEC.",
-  and **Skip** leaves it placed; with the switch off it waits for CLOADM, DIR or EXEC), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
+  built-in firmware Run starts it; on their ROMs Run types what loads and runs it; with the switch off it types only the
+  load, or lists a disk: **List the disk**), and "For a real Dragon:" / "For a real CoCo:" with the files for a real machine made from the
   link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is one of the new link format's
   (labelled program files: the file in its place, and on your ROMs the BASIC that starts it); older pages say it was
   made by a newer CLOADM, and its golden links are `tests/fixtures/links/l6v1-tape.json`, `l6v1-disk.json` and
@@ -269,14 +269,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `until` as `--hold` does: the keys are held until it holds (`frames` is then the most, default 60), and the result's
   `status` says `met` or `not-yet`. The keys are let go before the frame that shows what the condition saw.
 
-- **Nothing a link holds runs before you press Run.** A shared moment now opens paused on its last frame, with
-  "Someone sent you this Dragon 64, exactly as they left it. Run resumes it. …" and **Run**: no frame runs and no sound
-  plays until then, and a key on the machine neither runs it nor takes the card away (a load, a switch, a Reset or a
-  message to Claude still do). It waits beside a full-screen Claude chat too (`?app=claude` with a link): the chat runs,
-  the machine the link brought does not. Text typed at it while it waits is dropped, not typed once you press Run. A
-  program file is placed (in the deck, its drive, memory or the cartridge port) and
-  nothing starts: the card says where it is and what **Run** does ("Run starts it.", or "Run will type: CLOADM, then
-  EXEC." on the model's ROMs, with **Skip**). A link's disk goes into its drive from memory: it is never written to your
+- **Nothing a link holds runs before you press Run.** A shared moment now opens paused on its last frame, with **Run**
+  on its card: no frame runs and no sound plays until then, and a key on the machine neither runs it nor takes the card
+  away (a load, a switch, a Reset or a message to Claude still do). It waits beside a full-screen Claude chat too
+  (`?app=claude` with a link): the chat runs, the machine the link brought does not. Text typed at it while it waits is
+  dropped, not typed once you press Run. A program file is placed (in the deck, its drive,
+  memory or the cartridge port) and nothing starts: the card says where it is, and **Run** starts it, or types what
+  loads it on the model's ROMs. A link's disk goes into its drive from memory: it is never written to your
   Library (before, opening a disk link stored the disk there, and could replace a disk of the same name), and what the
   program writes changes only that copy; until it is started, the file a link placed is the link's, so another link
   opened over it asks no switch question. A moment waiting for Run shows its screen. And a page address that carries a share link (`#z=`, `#l=`) no longer fetches
@@ -285,11 +284,53 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `Session.linkHeld`, `Session.held`, `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`,
   `js/ui/arrival.js`; `tests/link-consent.test.js`, the browser check's `share`, `fileLink` and `claude` groups)
 
-- **A long link over 2,000 characters says so.** Some apps cut a link that long on the way (iOS cuts a URL opened from
-  another app to 2,047 characters without a word). When the Share screen gives the long link (Always use long links, or
-  no short link to be had) and it is over 2,000 characters, the note under Copy says so, and, with Always use long
-  links on, that the short link avoids it. The program-file sheet says it too, and where to send such a link.
-  (`js/ui/share.js`, `js/share-text.js` `longLinkRisk`, `js/media/link.js` `LINK_CUT_RISK`)
+- **The arrival card: one card, beside the screen, in plain words.** What a link brought (a moment, a BASIC program,
+  a type-in, a LIZA postcard, a program with its source, a program file) is now said on one card that sits beside the
+  screen and never over it: under the screen on a phone, above it on a larger window, left of it on a phone held
+  sideways (the screen moves to the right edge; the on-screen keys give way while a link waits for Run, and a card with
+  nothing to press gives way to them instead). It has a headline ("Someone sent
+  you a Dragon 64", "Someone sent you 2048 on a Dragon 64", "Someone sent you ESCAPE.CAS, a tape"), one sentence ("It's
+  paused exactly where they left it. It's your copy: nothing you do here changes theirs."), and one green button first,
+  **▶ Run** wherever something can start, in 15 px type with buttons at least 44 px tall. "Send it back" is gone (it
+  sent nothing back: Share does what it did), and so are Skip and every "type RUN", "type CLOADM", "type DIR" and "type
+  EXEC": Run does it (a program's Run types RUN; a disk with no program to start has **List the disk**). A moment
+  waiting for Run has a PAUSED mark in the screen's corner, and no "Snapshot opened" toast or "Tap for sound" chip
+  speaks over the card (Run starts the sound). A moment that needs ROMs uses the same card ("It was made with the Dragon
+  64's BASIC, so it needs the Dragon 64 ROMs." with **Add ROMs…**, **Not now** and **What are ROMs?**), and so does a link
+  that can't open, in orange with one button: "This link didn't arrive whole" (a link cut short: "The app it came
+  through cut it short, so part of it is missing. Ask the sender for a short link, or to send the file instead."; a
+  damaged one says so in its own sentence), "This short link no longer works", "This
+  link was made by a newer CLOADM" (**Reload**), "...by an older CLOADM". The needs-ROMs message of a snapshot file
+  names the machine too ("This snapshot needs the Dragon 64 ROMs."). (`js/arrival-text.js`, `js/ui/arrival.js`,
+  `Session.readLink`'s `linkReason`, `Session.dismissArrival`, `FileShares.placedSteps`; `tests/arrival-text.test.js`,
+  the browser check's `arrivalCards` group)
+
+- **The Share screen, redesigned: one heading, one sentence, two sections.** The screen opens with what the link
+  does, as a heading and one sentence ("Share this moment" / "Opens a copy of this Dragon 64 exactly as it is now,
+  including anything you typed. They'll need their own Dragon 64 ROMs; yours are left out."), so what whoever opens it
+  needs is said once, there; the ROM line and the notes under Copy link are gone. Where there is a choice, "What to
+  share" (a segmented control) picks this moment or the program, the chat as a postcard, the program and its source, or
+  an untouched bundled program from the start or this exact moment; it replaces the cards and their "…instead" links.
+  **Send a link** has Share… (where the browser has a share sheet) and Copy link, then one line saying which link a tap
+  gives ("Short link. Stored sealed on cloadm.dev: only people with the link can open it.", "Long link. Everything is
+  inside it; nothing is uploaded.", the offline or ROM-code-mixed-in long link, or the program page's), and under it
+  the short link a tap made, with its Copy; then **Link options**, folded: the preview picture switch ("Preview picture in chat apps (public)"), the long link and its Copy,
+  Always use long links, a program's source and type-in fields, the made short link's QR code and Delete, and **How short
+  links work** (Help, where the short link's other terms now are). **Save a file** is on the screen, unfolded:
+  Picture, Clip (6 s · 30 s), GIF, Snapshot (n KB), and in program mode .bas, .CAS, .WAV and Copy as text. Copy as text
+  and Embed stay folded below. "More ways to share" is gone. The type follows one scale: a 30px heading (26px on a
+  phone), a 16px sentence, 13px capitals for the two section labels, nothing else under 14px, and buttons at least 44px
+  tall with 15px labels. (`js/share-text.js` `SHARE_TEXT`, `LINK_LINE`, `needsPhrase`; `js/ui/share.js`;
+  `play/index.html`; `tests/share-text.test.js`, the browser check's `share`, `uiCopy`, `shortLink`, `basicShare`,
+  `typeIn`, `postcard`, `sourceShare`, `programTape` and `fileLink` groups)
+
+- **A long link over 2,000 characters warns, and offers a short link for this share.** Some apps cut a link that long
+  on the way (iOS cuts a URL opened from another app to 2,047 characters without a word). When the Share screen gives
+  the long link (Always use long links, or no short link to be had) and it is over 2,000 characters, an orange panel
+  under the link line says "This link is 2,345 characters. Some apps cut long links short." with **Use a short link**,
+  which makes a short link for this share only and leaves Always use long links as it was. With no short link to be
+  had there is no button, and it adds "If it doesn't open for them, send the snapshot file instead." A program file's
+  sheet says its link's length on its link line. (`js/share-text.js` `longWarning`, `js/media/link.js` `LINK_CUT_RISK`)
 
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
   postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
@@ -354,12 +395,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
   cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
-  their place. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
-  This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs." (or the
-  cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
-  picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
-  every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it
-  stays off our server. The long link is never uploaded.", and nothing is sent to the server: a copy interleaved with
+  their place. The button says "Checking for ROM code…" when that takes a while, and the Share screen's sentence says
+  what whoever opens it needs: "They'll need their own Dragon 64 ROMs; yours are left out." (or the same cartridge,
+  named as the Library names it, or both), said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
+  every two, three or four) gets the long link instead, "Long link. ROM code is mixed into this moment, so it stays off
+  our server.", and nothing is sent to the server: a copy interleaved with
   other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
   this browser holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or
   spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of

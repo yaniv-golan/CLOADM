@@ -161,9 +161,9 @@ setupNeedsBasic(page, romSockets);
 let library = null;
 // the arrival card (a shared moment, or a shared BASIC program, which it opens): before the snapshots, which hand it a
 // program's short link
-const arrival = setupArrival(page, { openShare: () => share.open(), startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: (opts) => romSockets.reveal(opts), confirmSwitch: machinePanel.confirmSwitch,
+const arrival = setupArrival(page, { startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: (opts) => romSockets.reveal(opts), confirmSwitch: machinePanel.confirmSwitch,
   openMoment: (snap, opts) => snapshots.open(snap, opts) });
-const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program) });
+const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program), arrival });
 window.emu.arrival = arrival;   // (the browser check: a program arriving while the focus is elsewhere)
 const disks = setupDrives(page, { openRoms: () => romSockets.reveal({ to: 'disk' }) });
 const slots = setupSlotsPanel(page, { snapshots });
