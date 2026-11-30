@@ -29,6 +29,7 @@ import { HostHooks } from './hooks.js';
 import { WriteWatch } from './writewatch.js';
 import { Profiler } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
+import { SymbolsError, parseSymbols } from './asm/symbols.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
 import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav } from './media/cassette.js';
@@ -189,6 +190,8 @@ export function checkedHold(m, { keys = [], joystick = null } = {}) {
   if (!names.length && !sticks.length) throw new HoldError('bad-key', 'nothing to press: give keys, a joystick or both');
   return { keys: names, sticks };
 }
+// a symbol map Session.loadSymbols cannot read (its message names the line)
+export class SymbolMapError extends SessionError {}
 // a refusal of Session.saveRam or diffRam (a name, a copy that is not there, too many)
 export class MemoryCopyError extends SessionError {}
 export const RAM_NAME = /^[A-Za-z0-9_.-]{1,32}$/;
@@ -1008,6 +1011,15 @@ export class Session {
     return Object.assign({ against: name, with: other == null ? 'now' : other }, memoryDiff(was, now, { ranges: DEBUG_LIMITS.diffRanges, bytes: DEBUG_LIMITS.diffBytes }));
   }
   memoryNow(m = this.shownMachine) { return Uint8Array.from({ length: 0x10000 }, (_, a) => this.readByte(a, m)); }
+  // A symbol map's text or bytes (assemble's map lines "NAME $ADDR", an LWLINK or CMOC map) -> the labels in place of
+  // the assembled program's (the command line's --symbols, the MCP server's load_symbols); -> how many. A map it
+  // cannot read is a SymbolMapError.
+  loadSymbols(map) {
+    let symbols;
+    try { symbols = parseSymbols(typeof map === 'string' ? map : new TextDecoder().decode(map)); } catch (e) { if (e instanceof SymbolsError) throw new SymbolMapError(e.message); throw e; }
+    this.setLabels(symbols);
+    return symbols.size;
+  }
   // a Map name -> address, or a function returning one, for the disassembly; null for plain addresses
   setLabels(symbols) {
     this.labels = symbols;

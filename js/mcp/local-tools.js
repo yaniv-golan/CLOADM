@@ -9,14 +9,13 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX } from './tools.js';
-import { MemoryCopyError, assembledSummary, romOwners } from '../session.js';
+import { MemoryCopyError, SymbolMapError, assembledSummary, romOwners } from '../session.js';
 import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { formats } from '../media/formats.js';
 import { detectMedia } from '../media/detect.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
-import { SymbolsError, parseSymbols } from '../asm/symbols.js';
 import { RECORD_RATE, RecordingError, clipRecording, soundRecording } from '../media/recording.js';
 import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
 
@@ -507,10 +506,9 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     handler: (args) => {
       const m = get(args), { name, bytes } = host.readMedia(str(args.path, 'path'));
-      let map;
-      try { map = parseSymbols(new TextDecoder().decode(bytes)); } catch (e) { if (e instanceof SymbolsError) throw fail('bad-media', `${name}: ${e.message}`); throw e; }
-      m.session.setLabels(map);
-      return { loaded: name, count: map.size };
+      let count;   // (the command line's --symbols: Session.loadSymbols)
+      try { count = m.session.loadSymbols(bytes); } catch (e) { if (e instanceof SymbolMapError) throw fail('bad-media', `${name}: ${e.message}`); throw e; }
+      return { loaded: name, count };
     },
   });
 

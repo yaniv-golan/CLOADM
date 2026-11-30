@@ -106,7 +106,11 @@ const D = { machine_id: 'm1' };
       && step(c, 'registers').registers.pc === 0x3069, J([ls.data, until.data && until.data.status]));
     fs.writeFileSync(path.join(TMP, 'bad.map'), 'this is not a map\n');
     const bad = await tb.call('load_symbols', Object.assign({ path: 'bad.map' }, D));
-    check('load_symbols with a file that is not a map: bad-media, naming the line', !bad.ok && bad.error.code === 'bad-media' && /bad\.map: /.test(bad.error.detail), J(bad.error));
+    const badc = cli(['-m', 'coco', '--symbols', path.join(TMP, 'bad.map')]);
+    // (one reader, Session.loadSymbols: the same words after the file's name)
+    const why = (t) => String(t).replace(/^.*bad\.map: /, '');
+    check('load_symbols and --symbols with a file that is not a map: bad-media and exit 3, the same words naming the line', !bad.ok && bad.error.code === 'bad-media' && /bad\.map: /.test(bad.error.detail)
+      && badc.code === 3 && /bad\.map: /.test(badc.json.error.message) && why(badc.json.error.message) === why(bad.error.detail), J([bad.error, badc.json && badc.json.error]));
     // disassemble names them as --disasm does (one function: the page's disassembleTool reads the session's labels)
     const dm = await tb.call('disassemble', Object.assign({ address: '$3040', count: 12 }, D));
     const dc = cli(['-m', 'coco', '--load', path.join(TMP, 'f.bin'), '--symbols', path.join(TMP, 'f.map'), '--disasm', '0x3040:12']);

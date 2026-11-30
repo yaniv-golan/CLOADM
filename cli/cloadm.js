@@ -839,10 +839,9 @@ class Runner {
   }
   // a symbol map (--assemble's --map, or a linker's) replaces the labels --disasm and --wait-for pc:LABEL use
   async symbols(step, file, s) {
-    let map;
-    try { map = Emu.parseSymbols(Buffer.from(readFile(file, 'symbol map')).toString('utf8')); } catch (e) { if (e instanceof Emu.SymbolsError) throw media(`${file}: ${e.message}`); throw e; }
-    s.setLabels(map);
-    return this.record(step, { file, count: map.size });
+    let count;
+    try { count = s.loadSymbols(readFile(file, 'symbol map')); } catch (e) { if (e instanceof Emu.SymbolMapError) throw media(`${file}: ${e.message}`); throw e; }
+    return this.record(step, { file, count });
   }
   async cart(step, file, s) {
     const bytes = readFile(file, 'cartridge'), name = path.basename(file);
