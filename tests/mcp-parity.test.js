@@ -40,6 +40,19 @@ const D = { machine_id: 'm1' };
     const wide = await tb.call('set_registers', Object.assign({ registers: { a: 256 } }, D)), none = await tb.call('set_registers', Object.assign({ registers: { zz: 1 } }, D));
     check('a value wider than its register, or a register the CPU has not: bad-argument, nothing cut down', !wide.ok && wide.error.code === 'bad-argument' && /a: 256 is not a value from 0 to 255/.test(wide.error.detail)
       && !none.ok && /has no register "zz"/.test(none.error.detail), J([wide.error, none.error]));
+    // one reader on both (Debugger.setRegisters): bare digits are decimal, hex needs its prefix, nothing set on a refusal
+    const both = async (v) => {
+      const c2 = cli(['-m', 'coco', '--set-registers', `x=${v}`, '--registers']);
+      const t2 = await booted(), r2 = await t2.call('set_registers', Object.assign({ registers: { x: v } }, D));
+      return [c2.code === 0 ? step(c2, 'registers').registers.x : `exit ${c2.code}`, r2.ok ? r2.data.registers.x : r2.error.code];
+    };
+    const seen = {};
+    for (const v of ['100', '$100', '0x100', 'C0', '70000']) seen[v] = await both(v);
+    check('set_registers and --set-registers read a value the same way: "100" is 100, "$100" and "0x100" are 256, "C0" and a value too wide are refused',
+      J(seen) === J({ 100: [100, 100], $100: [256, 256], '0x100': [256, 256], C0: ['exit 2', 'bad-argument'], 70000: ['exit 2', 'bad-argument'] }), J(seen));
+    const t3 = await booted(), before = (await t3.call('registers', D)).data.registers;
+    const half = await t3.call('set_registers', Object.assign({ registers: { a: 1, b: 300 } }, D)), after = (await t3.call('registers', D)).data.registers;
+    check('a refusal sets nothing: a stays as it was when b is too wide', !half.ok && after.a === before.a, J([half.error, before.a, after.a]));
   }
 
   // ---------------- printout ----------------

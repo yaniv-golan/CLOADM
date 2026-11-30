@@ -12,7 +12,7 @@ import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, RO
 import { assembledSummary, romOwners } from '../session.js';
 import { identifyRoms, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
-import { DEBUG_LIMITS, REGISTER_DIGITS, memoryDiff } from '../debugger.js';
+import { DEBUG_LIMITS, RegisterError, memoryDiff } from '../debugger.js';
 import { formats } from '../media/formats.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { SymbolsError, parseSymbols } from '../asm/symbols.js';
@@ -385,27 +385,16 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
 
   add('set_registers', {
     title: 'Set CPU registers',
-    description: 'Set CPU registers (the command line\'s --set-registers): registers is { name: value }, names as registers gives them (pc, a, b, d, x, y, u, s, dp, cc; the 6309\'s too), values decimal or hex text ("$3000"). A value wider than its register is refused, never cut down. Returns the registers after.',
+    description: 'Set CPU registers (the command line\'s --set-registers): registers is { name: value }, names as registers gives them (pc, a, b, d, x, y, u, s, dp, cc; the 6309\'s too), each value a number, decimal digits, or hex with its prefix ("$3000", "0x3000"). A value wider than its register is refused, never cut down; nothing is set unless all are right. Returns the registers after.',
     inputSchema: withMachine(objectSchema({
-      registers: { type: 'object', minProperties: 1, additionalProperties: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'string', pattern: '^(\\$|0x)?[0-9A-Fa-f]{1,8}$' }] }, description: 'register name -> value, e.g. { "pc": "$3000", "a": 5 }' },
+      registers: { type: 'object', minProperties: 1, additionalProperties: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'string', pattern: '^(\\$[0-9A-Fa-f]{1,8}|0[xX][0-9A-Fa-f]{1,8}|[0-9]{1,10})$' }] }, description: 'register name -> value, e.g. { "pc": "$3000", "a": 5 }' },
     }, ['registers'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
-      const regs = args.registers, d = m.session.debug, cpu = m.session.shownMachine.config.cpu;
-      if (!regs || typeof regs !== 'object' || Array.isArray(regs) || !Object.keys(regs).length) throw fail('bad-argument', 'registers is an object of name: value, e.g. { "pc": "$3000" }');
-      const values = {};
-      for (const [k, v] of Object.entries(regs)) {
-        const name = k.toLowerCase(), digits = name === 'cc' ? 2 : REGISTER_DIGITS[name];
-        if (!digits || !Object.hasOwn(d.registers(), name)) throw fail('bad-argument', `the ${cpu} has no register "${k}" (it has ${Object.keys(d.registers()).join(', ')})`);
-        const max = 16 ** digits - 1;
-        const n = typeof v === 'number' ? v : typeof v === 'string' && /^(\$|0x)?[0-9a-f]{1,8}$/i.test(v.trim()) ? parseInt(v.trim().replace(/^(\$|0x)/i, ''), 16) : NaN;
-        if (!Number.isInteger(n) || n < 0 || n > max) throw fail('bad-argument', `${name}: ${JSON.stringify(v)} is not a value from 0 to ${max} (decimal, or "$hex")`);
-        values[name] = n;
-      }
-      for (const [name, n] of Object.entries(values)) d.setRegister(name, n);
-      return { cpu, registers: d.registers() };
+      const cpu = m.session.shownMachine.config.cpu;
+      try { return { cpu, registers: m.session.debug.setRegisters(args.registers) }; } catch (e) { if (e instanceof RegisterError) throw fail('bad-argument', e.message); throw e; }
     },
   });
   add('profile', {

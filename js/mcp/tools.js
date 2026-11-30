@@ -43,7 +43,7 @@ import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable } from '../roms.js';
 import { crc32, hex as hexAddr } from '../util.js';
-import { DEBUG_LIMITS, bytePattern, findBytes, frameHash, patternText } from '../debugger.js';
+import { DEBUG_LIMITS, REGISTER_VALUE_DIGITS, bytePattern, findBytes, frameHash, patternText } from '../debugger.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -204,8 +204,8 @@ function pageTitle(name) {
 // host, deliberately (see 6bc5e6fd), so the test here is 'userdata' alone and never "any code in memory".
 // A stop and the trace as hex text ("$3029", a byte "$2A"), as find_bytes and memory_diff give addresses: read as
 // decimal numbers, agents converted them by hand and named the wrong instruction (the skill evals showed it)
-const BYTE_FIELDS = new Set(['value', 'a', 'b', 'e', 'f', 'dp', 'cc', 'md']);
-const hexField = (k, v) => (Number.isInteger(v) ? hexAddr(v, BYTE_FIELDS.has(k) ? 2 : k === 'q' ? 8 : 4) : v);
+// a register (REGISTER_VALUE_DIGITS gives its width) or a stop's byte value, as hex text
+const hexField = (k, v) => (Number.isInteger(v) ? hexAddr(v, k === 'value' ? 2 : REGISTER_VALUE_DIGITS[k] || 4) : v);
 const hexStop = (st) => Object.fromEntries(Object.entries(st).map(([k, v]) => [k, k === 'size' ? v : k === 'bytes' ? v.map((b) => hexAddr(b, 2).slice(1)).join(' ') : hexField(k, v)]));
 const hexTrace = (list) => list.map((e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, k === 'cycles' ? v : hexField(k, v)])));
 const userDataGuard = (m) => {

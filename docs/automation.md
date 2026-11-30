@@ -85,7 +85,7 @@ Then, in any order:
 | `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too |
 | `--info` | the machine, its options, ROMs or firmware, frame count and PC |
 | `--registers` | the CPU's registers (the 6309's extra ones too) |
-| `--set-registers NAME=VALUE[,NAME=VALUE…]` | set registers, e.g. `pc=0x3000,s=0x7F00` (the MCP server's `set_registers`) |
+| `--set-registers NAME=VALUE[,NAME=VALUE…]` | set registers, e.g. `pc=0x3000,s=0x7F00`: values read as addresses are, up to the register's width (a wider one, or a register the CPU lacks, is exit 2, and none is set); the MCP server's `set_registers`, through the same `Debugger.setRegisters` |
 | `--disasm [ADDR][:COUNT]` | disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine's own instruction set |
 | `--step N` | run exactly N instructions (at most 100000), then the registers |
 | `--watch read\|write\|rw:LO[-HI]\|none` | from here on, stop at an access to LO-HI (at most 16; `none` removes them) (see [Finding where a program goes wrong](#finding-where-a-program-goes-wrong)) |

@@ -80,7 +80,7 @@ const { STEPS, ERROR_CODES } = require(CLI);
   check('set-registers pc, then the human registers and disasm lines', h.code === 0 && /PC=\$3017 /.test(h.out.split('\n')[0]) && h.out.split('\n')[1] === 'DONE:' && h.out.split('\n')[2] === '$3017  20 FE           BRA $3017  ; DONE'
     && /PC=\$3017/.test(h.out.trim().split('\n').pop()), h.out + h.err);
   const bad = cli(['--set-registers', 'zz=1']);
-  check('set-registers with a register the CPU does not have: exit 3 (refused), names it', bad.code === 3 && /unknown register "zz"/.test(bad.err), bad.err);
+  check('set-registers with a register the CPU does not have: exit 2 (a bad argument, as MCP set_registers says), names the ones it has', bad.code === 2 && /the 6809 has no register "zz" \(it has a, b, d, x, y, u, s, pc, dp, cc\)/.test(bad.err), bad.err);
   const far = cli(['--disasm', '$1000:65']);
   check('disasm of more than 64 instructions: usage error', far.code === 2 && /count is 1 to 64, not 65/.test(far.err), far.err);
   // malformed or out-of-range arguments are usage errors (exit 2), never a crash (4) nor a refusal (3)
@@ -89,7 +89,7 @@ const { STEPS, ERROR_CODES } = require(CLI);
     check(`--disasm ${arg}: usage error, exit 2`, r.code === 2 && re.test(r.err), `${r.code} ${r.err}`);
   }
   // a value wider than its register is refused, not cut down: A is 8 bits, PC 16
-  for (const [arg, re] of [['a=$1FF', /a's value "\$1FF" is not a number from 0 to 255/], ['pc=$12345', /pc's value "\$12345" is not a number from 0 to 65535/], ['cc=256', /cc's value "256"/]]) {
+  for (const [arg, re] of [['a=$1FF', /a: "\$1FF" is not a value from 0 to 255/], ['pc=$12345', /pc: "\$12345" is not a value from 0 to 65535/], ['cc=256', /cc: "256" is not a value/]]) {
     const r = cli(['--set-registers', arg, '--registers']);
     check(`--set-registers ${arg}: usage error, exit 2, nothing set`, r.code === 2 && re.test(r.err) && r.out === '', `${r.code} ${r.err}`);
   }
@@ -188,14 +188,14 @@ function finishAsync() {
     const fits = cli(['-m', 'dragon32', '--set-registers', `${r}=$FF`, '--registers']);
     const over = cli(['-m', 'dragon32', '--set-registers', `${r}=$100`, '--registers']);
     check(`--set-registers ${r} (8 bits): $FF is set whole, $100 refused with its own bound`,
-      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a number from 0 to 255/.test(over.err) && over.out === '',
+      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a value from 0 to 255 \(\$FF\)/.test(over.err) && over.out === '',
       `${fits.code} ${over.code} ${over.err}`);
   }
   for (const r of ['e', 'f', 'md']) {
     const fits = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', `${r}=$FF`, '--registers']);
     const over = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', `${r}=$100`, '--registers']);
     check(`--set-registers ${r} (6309, 8 bits): $FF is set whole, $100 refused with its own bound`,
-      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a number from 0 to 255/.test(over.err) && over.out === '',
+      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a value from 0 to 255 \(\$FF\)/.test(over.err) && over.out === '',
       `${fits.code} ${over.code} ${over.err}`);
   }
   // q is the only 32-bit register: $FFFFFFFF fits, $100000000 does not
@@ -203,7 +203,7 @@ function finishAsync() {
     const fits = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', 'q=$FFFFFFFF', '--registers']);
     const over = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', 'q=$100000000', '--registers']);
     check('--set-registers q (6309, 32 bits): $FFFFFFFF is set whole, $100000000 refused with its own bound',
-      fits.code === 0 && /Q=\$FFFFFFFF/.test(fits.out) && over.code === 2 && /is not a number from 0 to 4294967295/.test(over.err) && over.out === '',
+      fits.code === 0 && /Q=\$FFFFFFFF/.test(fits.out) && over.code === 2 && /is not a value from 0 to 4294967295/.test(over.err) && over.out === '',
       `${fits.out.trim()} | ${over.code} ${over.err}`);
   }
   // the 16-bit registers, each at $FFFF and refused at $10000 (w exists only on the 6309)
@@ -212,7 +212,7 @@ function finishAsync() {
     const fits = cli([...machine, '--set-registers', `${r}=$FFFF`, '--registers']);
     const over = cli([...machine, '--set-registers', `${r}=$10000`, '--registers']);
     check(`--set-registers ${r} (16 bits): $FFFF is set whole, $10000 refused with its own bound`,
-      fits.code === 0 && over.code === 2 && /is not a number from 0 to 65535/.test(over.err), `${fits.code} ${over.code} ${over.err.slice(0, 100)}`);
+      fits.code === 0 && over.code === 2 && /is not a value from 0 to 65535/.test(over.err), `${fits.code} ${over.code} ${over.err.slice(0, 100)}`);
   }
 }
 

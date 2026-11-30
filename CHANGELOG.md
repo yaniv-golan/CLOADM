@@ -140,6 +140,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **Registers are set one way** (`Debugger.setRegisters`), by `--set-registers` and the MCP server's `set_registers`:
+  a value is read as an address is, so `set_registers` reads `"100"` as 100 (it read every string as hex, 256), and
+  hex with no prefix is refused. A value wider than its register, or a register the CPU lacks, sets nothing; on the
+  command line both are now exit 2 (a register the CPU lacks was exit 3).
 - **One way to write an address, on the command line and the MCP server alike** (`js/address.js`): a number, `$hex`
   or `0xhex`, decimal digits, or a label of the program assembled (`--asm`, `assemble_and_load`) or of a symbol map
   (`--symbols`, `load_symbols`), in any letter case. Bare digits are now **decimal** everywhere: the MCP server and

@@ -46,7 +46,6 @@ const ERROR_CODES = Object.freeze({
   internal: ['internal', 'a bug in CLOADM: please report it'],
 });
 // the 8-bit registers, as the debugger names them (js/debugger.js REGS); q is the 6309's 32, the rest are 16
-const REG_BYTES = ['a', 'b', 'e', 'f', 'dp', 'cc', 'md'];
 const DEFAULT_TIMEOUT = 10;   // emulated seconds a wait-for (or the keys a type step queues) may take
 const STEP_LIMIT = 100000;    // most instructions one `step` runs
 const HOLD_LIMIT = 100000;    // most frames one `hold` runs
@@ -300,19 +299,12 @@ const STEPS = {
   registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
   'set-registers': {
     arg: 'NAME=VALUE[,NAME=VALUE...]', help: 'set CPU registers, e.g. pc=0x3000,a=5 (lower-case names as registers gives them; the MCP server\'s set_registers)', example: '--set-registers \'pc=0x3000,s=0x7F00\'',
-    parse: (t) => {
-      const out = {};
-      for (const part of t.split(',')) {
-        const m = /^([a-z]+)=(.+)$/i.exec(part.trim());
-        if (!m) throw usage(`set-registers is NAME=VALUE[,NAME=VALUE...], not "${t}"`);
-        const name = m[1].toLowerCase();
-        if (Object.hasOwn(out, name)) throw usage(`${name} is given twice`);
-        // the register's own width: a value that does not fit is refused, never cut down
-        const max = REG_BYTES.includes(name) ? 0xFF : name === 'q' ? 0xFFFFFFFF : 0xFFFF;
-        out[name] = number(m[2], `${name}'s value`, max);
-      }
-      return out;
-    },
+    // NAME=VALUE pairs; the names and values are read where the step runs (Debugger.setRegisters, the MCP server's too)
+    parse: (t) => t.split(',').map((part) => {
+      const m = /^([a-z]+)=(.+)$/i.exec(part.trim());
+      if (!m) throw usage(`set-registers is NAME=VALUE[,NAME=VALUE...], not "${t}"`);
+      return [m[1], m[2]];
+    }),
   },
   find: {
     arg: 'PATTERN[:LO-HI]', help: `search memory as the CPU sees it for hex bytes, ?? for any byte ("86 ?? 39"; spaces optional, at most ${Emu.DEBUG_LIMITS.findPattern} bytes), from LO to HI (default all of it; a match must fit inside): the addresses it starts at, at most ${Emu.DEBUG_LIMITS.findMatches} (the MCP server's find_bytes)`, example: '--find \'86 ?? 39:0x3000-0x3FFF\'',
@@ -1177,10 +1169,15 @@ class Runner {
   // 16-bit values, high byte first: the bytes poke would write for them
   async pokeWord(step, { address: a, words, bytes }, s) { return this.record(step, { address: a, words, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
   async registers(step, v, s) { return this.record(step, { cpu: this.m.config.cpu, registers: s.debug.registers() }); }
-  async setRegisters(step, regs, s) {
-    for (const [name, value] of Object.entries(regs)) s.debug.setRegister(name, value);
-    const now = s.debug.registers();
-    return this.record(step, { set: Object.fromEntries(Object.keys(regs).map((n) => [n, now[n]])), registers: now });
+  async setRegisters(step, pairs, s) {
+    const given = {};
+    for (const [name, value] of pairs) {
+      if (Object.hasOwn(given, name.toLowerCase())) throw usage(`${step.where}: ${name.toLowerCase()} is given twice`);
+      given[name.toLowerCase()] = value;
+    }
+    let now;
+    try { now = s.debug.setRegisters(given); } catch (e) { if (e instanceof Emu.RegisterError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    return this.record(step, { set: Object.fromEntries(Object.keys(given).map((n) => [n, now[n]])), registers: now });
   }
   async find(step, { pattern, from, to }, s) {
     const r = Emu.findBytes((a) => s.readByte(a), pattern, { from, to });
@@ -1332,8 +1329,8 @@ function stopText(st) {
           : st.kind;
   return `stopped: ${why}; PC ${Emu.hex(st.pc)}`;
 }
-const traceText = (trace) => trace.map((e) => `  ${Emu.hex(e.pc)}  ${e.bytes.padEnd(15)} ${e.text.padEnd(20)} ${Object.entries(e).filter(([k]) => !['pc', 'bytes', 'text', 'cycles'].includes(k)).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : 4)}`).join(' ')}`).join('\n');
-const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : k === 'q' ? 8 : 4)}`).join(' ');
+const traceText = (trace) => trace.map((e) => `  ${Emu.hex(e.pc)}  ${e.bytes.padEnd(15)} ${e.text.padEnd(20)} ${Object.entries(e).filter(([k]) => !['pc', 'bytes', 'text', 'cycles'].includes(k)).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, Emu.REGISTER_VALUE_DIGITS[k] || 4)}`).join(' ')}`).join('\n');
+const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, Emu.REGISTER_VALUE_DIGITS[k] || 4)}`).join(' ');
 
 // A script whose steps (with the command line's) load nothing: no program, file, cartridge, tape, disk or snapshot. It then
 // tests only the machine's own firmware, which is rarely what a script means (a run that should have failed passes, a

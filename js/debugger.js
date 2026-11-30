@@ -28,6 +28,7 @@
  */
 import { disassemble, disassembleBlock } from './asm/disassembler.js';
 import { SessionError } from './errors.js';
+import { AddressError, readAddress } from './address.js';
 
 // TFM is a subroutine call for the step-over logic as much as JSR is: it transfers control to the block
 // move, and the 6309 also adds the whole 6309-only call set.
@@ -63,6 +64,9 @@ export const REGISTER_DIGITS = Object.freeze({
   d: 4, w: 4, x: 4, y: 4, u: 4, s: 4, pc: 4, v: 4,
   q: 8,
 });
+// every register's width in hex digits, CC's too (the panel draws CC as its flags, so REGISTER_DIGITS has none):
+// what a value may be (setRegister, setRegisters) and how it is shown
+export const REGISTER_VALUE_DIGITS = Object.freeze(Object.assign({ cc: 2 }, REGISTER_DIGITS));
 // the condition codes a screen shows, most significant bit first. The 6309 shares the 6809's CC layout
 // (CPU6309.FLAGS is CPU6809.FLAGS).
 export const FLAGS = {
@@ -170,6 +174,9 @@ export function frameHash(f) {
   for (let i = 0; i < f.table.length; i++) { const v = f.table[i]; mix(v); mix(v >> 8); mix(v >> 16); mix(v >> 24); }
   return x >>> 0;
 }
+
+// a register name or value Debugger.setRegisters refuses
+export class RegisterError extends SessionError {}
 
 export class Debugger {
   // machine: a Machine (or a family subclass) that has been reset and has its CPU
@@ -617,13 +624,33 @@ export class Debugger {
     if (!REGS[this.cpu].includes(name)) throw new SessionError(`unknown register "${name}" for the ${this.cpu}`);
     if (!Number.isInteger(value)) throw new SessionError(`register ${name} needs a whole number (got ${value})`);
     const cpu = this.machine.cpu;
-    const BYTE = new Set(['a', 'b', 'e', 'f', 'dp', 'cc', 'md']);
     const was = cpu[name];
     if (name === 'q') cpu.q = value >>> 0;
-    else cpu[name] = BYTE.has(name) ? value & 0xFF : value & 0xFFFF;
+    else cpu[name] = REGISTER_VALUE_DIGITS[name] === 2 ? value & 0xFF : value & 0xFFFF;
     // a change drops an instruction under way (held by HALT): the CPU goes on from the state it was given (the same
     // value written back changes nothing)
     if (cpu[name] !== was) this.machine.cpuRedirected();
+  }
+  // Several registers at once, from what a person or an agent wrote: the command line's --set-registers and the MCP
+  // server's set_registers. names: as registers() gives them, in any case; a value is read as an address is
+  // (js/address.js: a number, "$hex" / "0xhex", decimal digits) up to its register's width (REGISTER_VALUE_DIGITS), and one
+  // that does not fit is refused, never cut down. All are checked before any is set. -> registers() after;
+  // a refusal is a RegisterError naming the register.
+  setRegisters(values) {
+    if (!values || typeof values !== 'object' || Array.isArray(values) || !Object.keys(values).length) throw new RegisterError('registers is a list of NAME=VALUE (name: value), at least one');
+    const have = REGS[this.cpu], set = {};
+    for (const [k, v] of Object.entries(values)) {
+      const name = k.toLowerCase();
+      if (!have.includes(name)) throw new RegisterError(`the ${this.cpu} has no register "${k}" (it has ${have.join(', ')})`);
+      if (Object.hasOwn(set, name)) throw new RegisterError(`${name} is given twice`);
+      const max = 16 ** REGISTER_VALUE_DIGITS[name] - 1;
+      try { set[name] = readAddress(typeof v === 'string' ? v.trim() : v, { max }); } catch (e) {
+        if (!(e instanceof AddressError)) throw e;
+        throw new RegisterError(`${name}: ${JSON.stringify(v)} is not a value from 0 to ${max} ($${max.toString(16).toUpperCase()}): a number, decimal digits, or hex with $ or 0x`);
+      }
+    }
+    for (const [name, n] of Object.entries(set)) this.setRegister(name, n);
+    return this.registers();
   }
   // memory as the machine sees it, without a bus cycle; writing goes through the bus, so a poke lands where
   // the machine's memory map puts it (including the CoCo 3's MMU)
