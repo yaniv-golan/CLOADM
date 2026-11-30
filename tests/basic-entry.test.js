@@ -64,7 +64,7 @@ check('$A002: CHROUT, the output CMOC programs call through (not on the page: [B
 check('$A004 calls CSRDON', word(0xA004) === symbols.get('CSRDON'));
 check('$A006 calls BLKIN', word(0xA006) === symbols.get('BLKIN'));
 check('$A008 calls BLKOUT', word(0xA008) === symbols.get('BLKOUT'));
-check('$A00A reserved', word(0xA00A) === 0xFFFF);
+check('$A00A calls JOYIN', word(0xA00A) === symbols.get('JOYIN'));
 check('$A00C calls WRTLDR', word(0xA00C) === symbols.get('WRTLDR'));
 
 check('the ROM as built: the table costs no byte (a routine starts at $A000)', buildBasic().gap === 0, String(buildBasic().gap));

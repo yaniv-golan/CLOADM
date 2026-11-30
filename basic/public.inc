@@ -26,22 +26,20 @@ BLKIN   LDX     <CBPTR
 
 WRTLDR  JSR     CMSTD
         JSR     CWLEAD
-        LDA     #$55
-        ORCC    #5
-        RTS
+        BRA     CWEXIT
 
 BLKOUT  LDX     <CBPTR
         JSR     CW2
-        LDA     #$55
+CWEXIT  LDA     #$55
         ORCC    #5
         RTS
 
 * The low RAM clear and vector installation are complete. Warm reset
 * bypasses this initialization. Keep X for the character-fetch copy.
 HOOKINI LDU     #HOOKS
-        LDA     #$39
+        LDD     #$394B          ; RTS, 75 slots/bytes to fill
 HKFILL  STA     ,U+
-        CMPU    #HOOKS+75
+        DECB
         BNE     HKFILL
         LDU     #ZCHRGET
         RTS

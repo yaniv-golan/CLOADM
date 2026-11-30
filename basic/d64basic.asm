@@ -143,7 +143,7 @@ CONTMD  RMB     1               ; how CONT goes on (interp.inc)
 KWLEN   RMB     1               ; crunch: the matched keyword's length, token, table
 KWTOK   RMB     1
 KWFN    RMB     1
-        RMB     1               ; formerly the keyword table selector; preserve the RAM layout
+JYSEEN  RMB     1               ; first machine-code joystick scan waits for settling
 DPR1    RMB     0               ; (at or below TXTTAB)
         ORG     MEMTOP+2
 * the floating-point accumulators (fp.inc): exponent, mantissa (4), guard byte, sign; ARG laid out as FAC
@@ -419,7 +419,7 @@ POKE    JSR     EVADR
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
 * Cold clear and delay keep the first keyboard poll at its measured field phase.
-CLRTOP  LDX     #802
+CLRTOP  LDX     #830
         JSR     DELAYX          ; X returns zero for the clear
         NOP
         NOP

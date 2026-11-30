@@ -12,6 +12,6 @@ VECTBL  FDB     KEYIN           ; $A000 the keyboard polled, as $8006 [DOC p.5]
         FDB     CSRDON          ; $A004 motor on and synchronize with the alternating leader
         FDB     BLKIN           ; $A006 read one block at CBPTR
         FDB     BLKOUT          ; $A008 write the specified block, leaving the motor alone
-        RMB     2               ; $A00A (not published)
+        FDB     JOYIN           ; $A00A read all four axes into $015A-$015D
         FDB     WRTLDR          ; $A00C start the motor and write the leader
         ORG     $A00E

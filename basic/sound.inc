@@ -111,27 +111,42 @@ JOYSTK  JSR     <ZFNARGN
         BHI     SNFC
         TSTB
         BNE     JY4
+        BSR     JOYIN
+        CLRB
+JY4     LDX     #JOYV
+        LDB     B,X
+        JMP     GIVB
+
+JOYIN   LDX     #12
+        LDB     <JYSEEN
+        BNE     JYWAIT
+        INC     <JYSEEN
+        LDX     #1018
+        BRN     JYWAIT          ; three cycles on the initial settling path
+JYWAIT  LBSR    DELAYX
+JYAGAIN LDU     #PIA0CA
         LDA     PIA1CB
         PSHS    A               ; the sound switch
-        LDA     #$34
+        LDD     #$3435
         STA     PIA1CB
-        LDX     #JOYV
-        LDD     #$3435          ; PIA 0 control A and B: axis 0
-JY1     STA     PIA0CA
-        STB     PIA0CB
+        LDX     #JOYV                     ; PIA 0 control A and B: axis 0
+JY1     STA     ,U
+        STB     2,U
         PSHS    D
         CLRB
         LDA     #$80
-JY2     PSHS    A
+        PSHS    A
+JY2     STA     ,S
         ORB     ,S
         STB     PIA1A
-        TST     PIA0A
-        BMI     JY3
-        EORB    ,S
-JY3     PULS    A
+        TST     -1,U
+        BPL     JYLOW
+        FCB     $8C             ; CMPX immediate takes the cycles of EORB ,S
+JYLOW   EORB    ,S
         LSRA
         CMPA    #2
         BHI     JY2
+        LEAS    1,S
         LSRB
         LSRB
         STB     ,X+
@@ -142,14 +157,11 @@ JY3     PULS    A
         EORB    #8              ; the other joystick
         BITB    #8
         BNE     JY1
-        STA     PIA0CA
-        STB     PIA0CB          ; the multiplexer back to the DAC
+        STA     ,U
+        STB     2,U          ; the multiplexer back to the DAC
         PULS    A
         STA     PIA1CB
-        CLRB
-JY4     LDX     #JOYV
-        LDB     B,X
-        JMP     GIVB
+        RTS
 
 * TONE: PLAY period D, X positive fields, levels in U (high, low). Two equal eight-cycle
 * delay loops and one fine loop give P = TOVH + 16k + 5(j+1). For n = P - TOVH, j = (13n-1) & 15

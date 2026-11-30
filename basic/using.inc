@@ -232,10 +232,8 @@ UNDONE  TFR     B,A             ; the consumed field already includes its point,
         STA     <USW
         STB     <USPOS
 * USFMT: the number into FBUFFR, then printed in the field
-USFMT   LEAX    -88,S           ; 40 bytes of field plus arithmetic/call space
-        CMPX    <ARYEND
-        LBLO    OMERR
-        LEAS    -40,S
+USFMT   LEAS    -40,S           ; field storage, then room for arithmetic below it
+        JSR     CHKSP
         BSR     USFIELD
         LEAS    40,S
         RTS
