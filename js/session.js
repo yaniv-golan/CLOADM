@@ -653,8 +653,11 @@ export class Session {
   // Session never asks for the welcome menu (power-on, reset, a switch, leaving LIZA); the bare stub stays
   // mediaMoveWaitMs: how long the library's moveMedia waits for the Library operations under way
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
-  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null } = {}) {
+  // library: the words for where an opened file is kept, as the person knows it: the page's "your Library"; null where
+  // there is none they see (the command line, the MCP server), and messages then leave it out
+  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, library = 'your Library' } = {}) {
     this.welcomeMenu = welcomeMenu;
+    this.libraryWords = library;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -800,7 +803,7 @@ export class Session {
   // memory is loaded in the constructor, and this resolves at once.
   async ready() {
     if (!this.index.ready) await this.index.load();
-    // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout) (the localStorage migration, js/media/library.js)
+    // (the localStorage migration, js/media/library.js: a reader of what browsers saved before the first release, kept)
     const migrated = await migrateLocalStorage(this.store, this.media);
     if (migrated.migrated) await this.index.load();   // what the migration wrote, now in memory
     await this.index.flush();
@@ -1284,7 +1287,7 @@ export class Session {
   // the boot of an image addAndBootNitros9 has just stored: a refusal from here on (a move begun since the save,
   // a drive in use) leaves the image in the Library, and says so, as drives.importImage does for its mount
   async bootSaved(name, store) {
-    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(`${name} was saved to your Library but not booted: ${e.message}`); }
+    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(this.libraryWords ? `${name} was saved to ${this.libraryWords} but not booted: ${e.message}` : `${name} was not booted: ${e.message}`); }
   }
   // Boot NitrOS-9 from the stored image `name` in `store` ('drivewire' or 'disk'; null: whichever has it,
   // DriveWire first) -> message. The machine in use must be a CoCo 3; it is remade with the HD6309 for a 6309
@@ -1395,7 +1398,7 @@ export class Session {
   get display() {
     if (!this.displayCache) {
       // the page before the Display tab kept only 'crt' or 'sharp' under 'display': carried over once, then removed
-      // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout)
+      // (a reader of a setting saved before the first release, kept as the localStorage migration is: js/media/library.js)
       const old = this.store.get('display');
       if (old !== null) {
         if ((old === 'crt' || old === 'sharp') && this.store.get('display.settings') === null) this.store.set('display.settings', JSON.stringify({ view: old }));
