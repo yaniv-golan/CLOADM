@@ -790,6 +790,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   half a hundredth of the range at the intermediate levels). The envelope now follows MAME 0.264's `m_env_table`,
   measured against MAME's own recording of a Dragon Alpha playing an envelope. (`js/chips/ay8910.js`)
 
+- **For contributors: a mutant that does not parse now fails the helper, not the test.** `tests/mutant-copy.js` built
+  every mutant CLI's requires with mismatched quotes, so each mutant CLI died of a SyntaxError; a suite that counts any
+  failure as "caught" passed on a crash. The quotes match now, and every copy is parsed (`node --check`) before it is
+  returned, throwing if it does not parse.
+
 ### 0.4.2
 
 #### Added
