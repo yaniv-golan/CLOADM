@@ -321,7 +321,7 @@ Two habits make games easy to test. Keep the state a test reads (score, lives, t
 as the starter game does at `$3003-$3008`; and change the byte a test waits for after the screen it announces is
 drawn, so a test that waits for it sees the new screen.
 
-The starter game's own test, [`examples/starter-game/catch.cloadm`](../examples/starter-game/catch.cloadm), plays two
+The starter game's own test, [`examples/starter-game/catch.cloadmscript`](../examples/starter-game/catch.cloadmscript), plays two
 catches and lets three blocks fall:
 
 ```text
@@ -343,8 +343,8 @@ expect-screen GAME OVER
 ```
 
 ```sh
-node cli/cloadm.js --script examples/starter-game/catch.cloadm              # Dragon 64 (the default)
-node cli/cloadm.js --machine coco --script examples/starter-game/catch.cloadm
+node cli/cloadm.js --script examples/starter-game/catch.cloadmscript              # Dragon 64 (the default)
+node cli/cloadm.js --machine coco --script examples/starter-game/catch.cloadmscript
 ```
 
 The picture reference belongs to the video chip that drew it: the Dragon 32, 64 and 200 and the CoCo 1/2 (an MC6847)

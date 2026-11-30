@@ -41,8 +41,29 @@ async function pipe(bytes, stream) {
   return new Uint8Array(await out.arrayBuffer());
 }
 
-// may these bytes be a snapshot file? (cheap; decodeSnapshot decides)
+// may these bytes be a snapshot file? (cheap, a first sieve: holdsSnapshot looks inside, decodeSnapshot decides)
 export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || isJson(bytes) || isPrerelease(bytes) || isGzip(bytes);
+
+// do these bytes hold a snapshot, by what they hold rather than their name? A snapshot's JSON (or a pre-release one),
+// or gzip whose first unpacked bytes are that JSON's start. Only the start is unpacked. Any other gzip file (a .gz
+// of something else) is not one, and nor is a file merely NAMED .cloadm (a script of steps is .cloadmscript).
+export async function holdsSnapshot(bytes) {
+  if (isJson(bytes) || isPrerelease(bytes)) return true;
+  if (!isGzip(bytes)) return false;
+  let head = new Uint8Array(0);
+  try {
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    while (head.length < PRERELEASE_START.length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const both = new Uint8Array(head.length + value.length); both.set(head); both.set(value, head.length); head = both;
+    }
+    await reader.cancel();
+  } catch (e) { /* damaged gzip: judged by what came out before the damage */ }
+  return isJson(head) || isPrerelease(head);
+}
+// what the page says of a file named .cloadm that holds no snapshot
+export const NOT_A_SNAPSHOT_TEXT = 'This file is named as a CLOADM snapshot (.cloadm) but does not hold one. (A command-line script of steps is a .cloadmscript file.)';
 
 // snapshot (from Machine.snapshot()) -> file bytes; meta: { name, taken } for people reading the file, and program:
 // the bundled program it is a moment of ('liza', '2048', 'minesweeper'; Session.momentProgram), written only when set

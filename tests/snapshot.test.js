@@ -102,6 +102,18 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
   check('looksLikeSnapshot: an uncompressed pre-release file too',
     Emu.looksLikeSnapshot('old.json', new TextEncoder().encode('{"format":"cloadm-snapshot","version":19}')));
 
+  // holdsSnapshot: by what the file holds, not its name. A snapshot (gzip or JSON, pre-release too) holds one; a gzip
+  // of anything else, a script of steps and a .CAS do not, whatever they are called
+  {
+    const gzOf = (t) => new Uint8Array(zlib.gzipSync(Buffer.from(t)));
+    const yes = [await Emu.holdsSnapshot(file.bytes), await Emu.holdsSnapshot(unpacked), await Emu.holdsSnapshot(new TextEncoder().encode('{"format":"cloadm-snapshot","version":19}')),
+      await Emu.holdsSnapshot(gzOf('{"format":"cloadm-snapshot","version":19}'))];
+    const no = [await Emu.holdsSnapshot(gzOf('hello, a .gz of notes')), await Emu.holdsSnapshot(new TextEncoder().encode('machine coco\nframes 5\n')),
+      await Emu.holdsSnapshot(new Uint8Array([0x55, 0x55, 0x3C])), await Emu.holdsSnapshot(gzOf('{"format":"something-else"}')), await Emu.holdsSnapshot(new Uint8Array([0x1F, 0x8B, 1, 2, 3]))];
+    check('holdsSnapshot: a snapshot (gzip, JSON, pre-release) holds one; a gzip of other things, a script, a .CAS and broken gzip do not',
+      yes.every(Boolean) && no.every((v) => v === false), JSON.stringify({ yes, no }));
+    check('the page\'s words for a .cloadm that holds none name the script extension', /\.cloadmscript/.test(Emu.NOT_A_SNAPSHOT_TEXT));
+  }
   // hand-built defective files: each refused with its own message
   const gz = (obj) => new Uint8Array(zlib.gzipSync(Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj))));
   const base = Object.assign({}, json);

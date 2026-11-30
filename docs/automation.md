@@ -217,7 +217,7 @@ Everything is emulated time, so the same command gives the same file, byte for b
 
 ```sh
 node cli/cloadm.js --load game.bin --wait-for 'text:PRESS SPACE' --record attract.avi --seconds 20
-node cli/cloadm.js --script playthrough.cloadm      # a script with record clip.avi ... record-stop around the play
+node cli/cloadm.js --script playthrough.cloadmscript      # a script with record clip.avi ... record-stop around the play
 ffmpeg -i attract.avi -c:v libx264 -pix_fmt yuv420p -vf scale=iw*2:ih*2:flags=neighbor -c:a aac attract.mp4   # to share it
 ```
 
@@ -238,7 +238,9 @@ Record each part on its own: `--record-stop`, the change, then a new `--record`.
 
 ### Script mode
 
-`--script FILE` reads steps from a file, one per line, with the step names above and no dashes; `#` starts a comment.
+`--script FILE` reads steps from a script file (named `.cloadmscript`), one per line, with the step names above and no dashes; `#` starts a comment.
+A `.cloadm` file is a snapshot, never a script: `--script` refuses one (by its name, or by what it holds) with exit 3, `bad-media`, and
+says to open it with `--load-snapshot`.
 The argument is the rest of the line, trimmed; the one rule for quotes is that when it starts and ends with a double
 quote, that one pair is taken off and nothing else changes. So `type " B "` keeps its spaces, `type ""A""` types `"A"`,
 and `type "C` types `"C`. On the command line the shell does the quoting, and the argument is taken as it is. A script
@@ -259,12 +261,12 @@ screen
 ```
 
 ```sh
-node cli/cloadm.js --script test.cloadm --json
+node cli/cloadm.js --script test.cloadmscript --json
 ```
 
 A script that loads nothing (no `load`, `program`, `asm`, `cart`, `tape`, `disk` or `load-snapshot` step, in it or on the
 command line) tests only the machine's own firmware, which is rarely what a test means: a bug "does not reproduce"
-because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadm loads no
+because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadmscript loads no
 program ...`) and, with `--json`, in `warnings`.
 
 ### Assemble to a file

@@ -5410,7 +5410,20 @@ async function snapshotChecks(browser, base, check) {
       const msg = await page.textContent('#toast');
       check(`snapshot: refused, ${name}`, re.test(msg) && await page.evaluate(() => document.getElementById('toast').classList.contains('error')), msg);
     };
-    await bad('junk.cloadm', Buffer.from('hello'), /junk\.cloadm: This file is not a CLOADM snapshot\./);
+    // a file named .cloadm that holds no snapshot (here a script of steps, whose name is .cloadmscript): said to be one in
+    // name only, by what it holds (js/media/snapshot.js holdsSnapshot)
+    // (the toast keeps the first sentence and puts the rest under Details)
+    await bad('junk.cloadm', Buffer.from('machine coco\nframes 5\n'), /^junk\.cloadm: This file is named as a CLOADM snapshot \(\.cloadm\) but does not hold one\.[\s\S]*A command-line script of steps is a \.cloadmscript file\./);
+    // a gzip of something else, not named .cloadm: not taken for a snapshot at all (it goes to the other loaders, which
+    // say what they say of it), never "damaged"
+    {
+      await page.evaluate(() => window.emu.feedback.clear());
+      await dropFiles(page, [['notes.gz', zlib.gzipSync(Buffer.from('a gzip of some notes, not a snapshot'))]]);
+      await waitFor(page, () => /notes\.gz/.test(document.getElementById('toast').textContent));
+      const said = await page.textContent('#toast');
+      check('snapshot: a gzip file that holds no snapshot is not called one: the loaders\' "isn\'t a file CLOADM opens", never "damaged" or "not a CLOADM snapshot"',
+        /^notes\.gz isn't a file CLOADM opens\./.test(said) && !/damaged|not a CLOADM snapshot|named as a CLOADM snapshot/i.test(said), said);
+    }
     await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this page reads version ${SNAPSHOT_VERSION}\\)`));
     await bad('cut.cloadm', snapBytes.subarray(0, 300), /damaged/);
     // a file a pre-release build saved (another layout, identifier "cloadm-snapshot", version up to 19): refused as such,

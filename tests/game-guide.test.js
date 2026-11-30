@@ -94,7 +94,7 @@ for (const [name, src] of Object.entries(examples)) {
 // the quoted script is the starter game's
 {
   const quoted = blocks('text').find((b) => b.includes('load examples/starter-game/catch.bin'));
-  const script = fs.readFileSync(path.join(ROOT, 'examples', 'starter-game', 'catch.cloadm'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
+  const script = fs.readFileSync(path.join(ROOT, 'examples', 'starter-game', 'catch.cloadmscript'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
   const lines = quoted ? quoted.trim().split('\n') : [];
   let at = 0, ok = lines.length > 5;
   for (const l of lines) {

@@ -44,7 +44,7 @@ const FILES = [
   'examples/minesweeper.bin',
   'examples/starter-game/catch.asm',
   'examples/starter-game/catch.bin',
-  'examples/starter-game/catch.cloadm',
+  'examples/starter-game/catch.cloadmscript',
   'examples/welcome-data.inc',
   'examples/welcome.asm',
   'examples/welcome.bin',
