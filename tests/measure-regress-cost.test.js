@@ -146,6 +146,13 @@ check('verdict: no points, too few, or no noise share is a FAIL, never a SKIP',
   // reads - deleting it must go red, not silently lose the guarantee.) The reports are captured with
   // the log replaced, then asserted with it restored - a check() must never run inside the capture,
   // or its own FAIL would be swallowed by it.
+  // the CPU seconds of a case, from bash's `times` (children's user + system on its second line), on hand-made lines
+  {
+    const { childCpuSeconds } = require(path.join('..', 'tools', 'measure-regress-cost.js'));
+    const got = [childCpuSeconds('0m0.002s 0m0.000s\n0m2.129s 0m0.016s\n'), childCpuSeconds('0m0.001s 0m0.000s\n1m3.500s 0m0.250s'), childCpuSeconds('0m0.001s 0m0.000s'), childCpuSeconds('')];
+    check('childCpuSeconds: the children\'s user + system time from bash\'s times (2.145, 63.75), NaN with no second line or none at all',
+      Math.abs(got[0] - 2.145) < 1e-9 && Math.abs(got[1] - 63.75) < 1e-9 && Number.isNaN(got[2]) && Number.isNaN(got[3]), JSON.stringify(got));
+  }
   const { reportFits } = require(path.join('..', 'tools', 'measure-regress-cost.js'));
   const said = [];
   const log = console.log; console.log = (...a) => said.push(a.join(' '));
@@ -249,20 +256,19 @@ check('no copy is left in the temp directory', leftovers().length === 0, `${left
     const r = fs.readFileSync(rpath, 'utf8');
     const needle = '    const px = Emu.frameToRGBA(m.render());\n    for (let i = 0; i < px.length; i++) h = fnv(h, px[i]);';
     // the delay itself is a page so the 0-ms mutant (below) is the same code path with the delay off
-    const patched = needle + '\n    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.DELAY_MS || 0));   // MUTANT: DELAY_MS ms a frame, from the env';
+    // (the delay spends CPU, as a slower build would: the tool measures CPU time, which a sleep does not use)
+    const patched = needle + '\n    { const t0 = process.cpuUsage(), us = Number(process.env.DELAY_MS || 0) * 1000; while (us > 0) { const u = process.cpuUsage(t0); if (u.user + u.system >= us) break; } }   // MUTANT: DELAY_MS ms of CPU a frame, from the env';
     if (!r.includes(needle)) throw new Error('the injection point moved: videoHash no longer matches');
     fs.writeFileSync(rpath, r.replace(needle, patched));
-    // WHY THE LEGS ARE INTERLEAVED, AND WHY EACH CASE KEEPS ITS FASTEST POINT. The tool times wall clock, and the
-    // delay is a sleep: on a busy machine the clean work stretches while the delay does not, so a leg's slope follows
-    // the load it happened to run under. Three legs run one after the other (clean, delayed, clean again), each a single
-    // pass of three cases, were what CI (run 46321418611) and a loaded laptop ("noise 67%") turned red: a burst during
-    // the clean leg lifts its slope towards the delayed one. Measured beside a bursty CPU hog pinned to the same two
-    // cores (8 runs): clean slopes from 0.9 to 3.6 ms a frame against 1.3 on a quiet machine, one run missed
-    // (margin 0.99 < 1) and another 1.06. So the legs now run in a mirrored order, clean, delayed, zero, zero, delayed,
-    // clean (load that drifts during the run lands on every tree alike, and a burst hits one leg of a tree, not both),
-    // and every case keeps its FASTEST point over a tree's two legs (load only adds time: the tool's own --repeat rule,
-    // here across legs). The fit is the tool's own, on those points (its `points` lines). Same mutant, same 2 ms a frame,
-    // same bar (1 ms of it). Under the same hog, 8 runs: none missed, no false alarm, the smallest margin 1.41 ms a frame.
+    // WHY THE TOOL TIMES CPU, AND WHY THE LEGS ARE INTERLEAVED. The legs used to be timed by the wall clock, and on a
+    // busy machine the same work stretches with whatever else runs: CI and a loaded laptop turned this red, first with
+    // three legs in a row (run 46321418611), then with the mirrored six (run 46344360605: the two zero legs, side by side,
+    // both caught in one burst, "clean 1.617 vs zero 2.659"). Beside a bursty CPU hog pinned to the same two cores, 20
+    // runs: the mirrored order gave 4 false alarms, a nine-leg Latin square still 1 (zero 1.50 ms a frame above clean).
+    // So the tool now times each case by its process's CPU time (bash's `times`), which load hardly moves, and the delay
+    // is CPU spent (a spin), not a sleep. The legs stay interleaved and mirrored (clean, delayed, zero, zero, delayed,
+    // clean), each case at its fastest point over a tree's two legs. Same mutant size (2 ms a frame), same bar (1 ms).
+    // Under the same hog, 20 runs: none missed, no false alarm (the results are in the commit that made this change).
     // The cases: three video cases (videoHash is where the delay is) spread in cost, 1500, 680 and 100 frames, chosen
     // from the hashes by rank like the main run's. Smaller than the main run's heaviest (2200) so that six legs cost
     // what three used to: a delayed leg adds 2 ms for each of its frames on top of the work.
@@ -275,9 +281,10 @@ check('no copy is left in the temp directory', leftovers().length === 0, `${left
     };
     const pointsOf = (text) => Object.fromEntries([...text.matchAll(/^ {2}point (-?[\d.]+) (.+)$/gm)].map((m) => [m[2], Number(m[1])]));
     const { fit } = require(path.join('..', 'tools', 'measure-regress-cost.js'));
+    const LEG_ORDER = ['clean', 'delayed', 'zero', 'zero', 'delayed', 'clean'];
     const legs = { clean: [], delayed: [], zero: [] };
     let firstDelayed = null;
-    for (const tree of ['clean', 'delayed', 'zero', 'zero', 'delayed', 'clean']) {
+    for (const tree of LEG_ORDER) {
       const o = run({ DELAY_MS: tree === 'delayed' ? '2' : '0' }, videoOnly);
       if (tree === 'delayed' && firstDelayed === null) firstDelayed = o;
       legs[tree].push(pointsOf(o));
