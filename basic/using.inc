@@ -304,17 +304,15 @@ UMX1    PSHS    B
         ADDA    <USNA
         CMPA    #10
         BHI     USNUMFC
-        INC     <FONINE
-        JSR     FOUT            ; nine digits in FPDIG, the exponent of the first in FPE10
-        CLR     <FONINE
-        LDA     <USNB
-        ADDA    <USNA
-        BNE     UME1
+        BNE     UME1            ; ten places use nine stored digits
+        DECA
+UME1    TSTA
+        BNE     UME2
         INCA
-UME1    CMPA    #9
-        BLS     UME2
-        LDA     #9
-UME2    STA     <USK            ; the digits kept, rounded from nine
+UME2    STA     <USK            ; FOUT does not use the formatter's digit count
+        INC     <FONINE
+        JSR     FOUT
+        CLR     <FONINE
         LDX     #FPDIG
         LDB     <USK
         CMPB    #9
@@ -324,9 +322,8 @@ UME2    STA     <USK            ; the digits kept, rounded from nine
         BLO     UME5
 UME3    DECB                    ; round up: carry along
         BMI     UME4
+        INC     B,X
         LDA     B,X
-        INCA
-        STA     B,X
         CMPA    #'9'
         BLS     UME5
         LDA     #'0'
@@ -378,9 +375,7 @@ UME8    JSR     CPYUX
 UME10   JSR     CPYUX
 UME11   CMPU    #FPDIG+9        ; a tenth place before the point shows nothing: the body is one shorter and lies
         BLS     UME11A          ; a place further right, the exponent still counted for ten ("###########^^^^"
-        LDA     <USFLG          ; prints 1 as "  100000000E-09", ten times too small) [BB bb2 print-using-exp];
-        BITA    #1              ; after the point it is a 0 ("#######.####^^^^" prints 12345 as
-        BEQ     UME11B          ; " 123450.0000E-01") [BB bb3 print-using-exp]
+* USNA advances only in UNFRAC, after the point.
         TST     <USNA           ; (no place after the point: as with none)
         BEQ     UME11B
         LDA     #'0'
