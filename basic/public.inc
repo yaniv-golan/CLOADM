@@ -23,3 +23,9 @@ BLKIN   LDX     <CBPTR
         PULS    CC
         ORCC    #1
         RTS
+
+WRTLDR  JSR     CMSTD
+        JSR     CWLEAD
+        LDA     #$55
+        ORCC    #5
+        RTS

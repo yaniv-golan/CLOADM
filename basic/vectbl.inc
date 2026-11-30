@@ -13,5 +13,5 @@ VECTBL  FDB     KEYIN           ; $A000 the keyboard polled, as $8006 [DOC p.5]
         FDB     BLKIN           ; $A006 read one block at CBPTR
         RMB     2               ; $A008 a block written [DOC p.4]: CWBLK takes its own RAM
         RMB     2               ; $A00A (not published)
-        RMB     2               ; $A00C made ready for writing, as $801B [DOC p.4]: inside CWBLK here
+        FDB     WRTLDR          ; $A00C start the motor and write the leader
         ORG     $A00E

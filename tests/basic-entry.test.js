@@ -65,7 +65,7 @@ check('$A004 calls CSRDON', word(0xA004) === symbols.get('CSRDON'));
 check('$A006 calls BLKIN', word(0xA006) === symbols.get('BLKIN'));
 check('$A008 reserved', word(0xA008) === 0xFFFF);
 check('$A00A reserved', word(0xA00A) === 0xFFFF);
-check('$A00C reserved', word(0xA00C) === 0xFFFF);
+check('$A00C calls WRTLDR', word(0xA00C) === symbols.get('WRTLDR'));
 
 check('the ROM as built: the table costs no byte (a routine starts at $A000)', buildBasic().gap === 0, String(buildBasic().gap));
 // A mutant's build (tests only) moves the table when the code before it grows or shrinks: still at $A000, after an

@@ -469,6 +469,14 @@ CWDL1   DECB
         BNE     CWDL1
         PULS    B,PC
 
+CWLEAD
+        CLRB                    ; the leader: 256 $55 bytes
+CW1     LDA     #$55
+        BSR     CWBYTE
+        DECB
+        BNE     CW1
+        RTS
+
 * CWBLK: a block: the leader, $55, $3C, CBTYP, CBLEN, the CBLEN bytes at X (X ends past them), the checksum and a
 * $55 [FMT]. A motor that was off is started, the tape given time to get up to speed, and a leader of 256 $55 written;
 * with the motor running (CSAVE's blocks after its first) there is none. Then the checksum is worked out (21
@@ -482,11 +490,7 @@ CWDL1   DECB
 CWBLK   JSR     CMSTD
         PSHS    X               ; (the flags kept)
         BNE     CW2
-        CLRB                    ; the leader: 256 $55 bytes
-CW1     LDA     #$55
-        BSR     CWBYTE
-        DECB
-        BNE     CW1
+        BSR     CWLEAD
 CW2     LDD     <CBTYP          ; the checksum: the type, the length and the data
         ADDA    <CBLEN
         TSTB

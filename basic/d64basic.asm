@@ -389,7 +389,7 @@ PNENDS  LDA     <PFIRST
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
 * A routine can use this space without moving the published cassette jump operands.
-GFXROOM RMB     5
+GFXROOM RMB     2
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"

@@ -48,4 +48,20 @@ for (const checksum of [0xC9, 0x02, 0xFF]) {
     [0x6503, 1, 1, 3, 0xC9, checksum]);
   assert.equal(m.cpu.cc & 5, checksum === 0xC9 ? 5 : 1);
 }
-console.log('5/5 passed');
+{
+  const m = machine();
+  const edges = [];
+  const remove = m.busTaps.addWriteTap({ start: 0xFF20, end: 0xFF20 }, (_, value) => {
+    edges.push([m.cycle, value]);
+  });
+  assert.ok(call(m, 0xA00C));
+  assert.deepEqual([m.cpu.a, m.cpu.cc & 5, m.read(0xFF21) & 8], [0x55, 5, 8]);
+  remove();
+  assert.equal(edges.length, 256 * 8 * 2);
+  for (let i = 0; i < edges.length; i += 2) {
+    const highTime = edges[i + 1][0] - edges[i][0];
+    assert.deepEqual([edges[i][1], edges[i + 1][1]], [0xFC, 0]);
+    assert.equal(highTime < 300, (i / 2) % 2 === 0); // $55, low bit first
+  }
+}
+console.log('6/6 passed');
