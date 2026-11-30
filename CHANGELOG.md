@@ -362,6 +362,16 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   one helper (`tools/mame-diff/ssc/dac-level.js`), and the three models this comparison covers are identical
   again (0 LSB).
 
+- **For contributors: the regress-cost check no longer reads load as a regression.** `tools/measure-regress-cost.js`
+  times each case by its process's CPU time (bash's `times`), not the wall clock, which stretches with whatever else
+  runs; the check's delay mutant spends its 2 ms a frame as CPU, not a sleep. Its interleaved legs still caught a burst
+  in both zero-delay legs on CI (run 46344360605: "clean 1.617 vs zero 2.659"). Beside a bursty CPU hog on the same two
+  cores, 20 runs each: the wall clock gave 4 false alarms, a nine-leg interleaving still 1; CPU time gave none, and
+  missed none (the smallest margin 1.84 ms a frame over the 1 ms bar, the zero-delay tree within 0.26 ms of clean).
+  The shell runs in the C locale (a de_DE one writes `0m2,129s`), and a time the tool cannot read fails the run (exit
+  1, naming it) instead of becoming a point.
+  (`tools/measure-regress-cost.js`, `tests/measure-regress-cost.test.js`)
+
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
   one after the other: a burst of load on the clean leg could lift it past the bar (missed 1 of 8 runs beside a
