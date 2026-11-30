@@ -333,13 +333,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
   CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
 
-- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Stage
-  commit `0f08cea4` (the DAC's level held while sound is off) made the machine report the cartridge's mux-2 bias at
-  the 6-bit DAC's midpoint (32/63) instead of 0, as the hardware holds it. The AY audio comparison
-  (`tools/mame-diff/ssc/audio.js`) still centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once
-  the bias was held and reported `differs` on every model; the SP0256 comparison already carried the midpoint
-  conversion, so it was unaffected. Both now share one helper (`tools/mame-diff/ssc/dac-level.js`), and the three
-  models this comparison covers are identical again (0 LSB).
+- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Holding
+  the DAC's level while sound is off made the machine report the cartridge's mux-2 bias at the 6-bit DAC's midpoint
+  (32/63) instead of 0, as the hardware holds it. The AY audio comparison (`tools/mame-diff/ssc/audio.js`) still
+  centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once the bias was held and reported `differs`
+  on every model; the SP0256 comparison already carried the midpoint conversion, so it was unaffected. Both now share
+  one helper (`tools/mame-diff/ssc/dac-level.js`), and the three models this comparison covers are identical
+  again (0 LSB).
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
