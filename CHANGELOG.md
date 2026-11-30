@@ -341,6 +341,38 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   docs/mcp.md lists the tools the panel leaves out for its 8 KB tool list. The automation guide's step table renders
   whole again (a paragraph had split it, so the rows from `--wav` on showed as plain text), and a test keeps it whole.
 
+- **A cartridge's sound keeps playing after a program turns it off by clearing the PIA's control register.** The
+  PIA's C2 lines are an output latch, not a value read back out of the control byte (MAME 0.264's 6821pia.cpp:
+  `control_b_w` loads the latch on every write, bit 3 in set/reset mode and 1 in strobe mode, whatever bit 5 says).
+  The emulator recomputed the line from the control byte instead, so a program that wrote a control byte with bit 5
+  clear (`CLR $FF23`, a common "sound off") was read as "the line is low" for as long as the byte stayed clear,
+  while the machine that byte really sets - CB2 high, sound on - kept playing. The latch is now kept for all four
+  lines (both PIAs), a port B write or read moves it as MAME's `port_b_w`/`port_b_r` do, and CA2's control write
+  loads it only while CA2 is an output, as `control_a_w` does. The four lines drive SNDEN and the sound mux's two
+  select lines on every Dragon and CoCo, and the cassette motor on PIA1 CA2. Existing sound/mux regression hashes
+  for the cartridges moved (nine, all `cart ...` sound runs, listed in the commit). (`js/chips/mc6821.js`,
+  `js/machines/cocopia.js`; the comparison `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js
+  <dragon64|coco|coco3> --cb2-crb` against MAME 0.264: all 35 windows on all three models)
+
+- **The PIA's CA1 edges restore its C2 latch, a read that moves the latch tells the machine, and the cassette motor
+  follows the pin.** Three of MAME 0.264's `6821pia.cpp` rules the latch work above left out. A CA1 edge, with CA2 an
+  output in strobe mode, the CRA3 restore bit clear and the latch at 0, sets the latch to 1 (`ca1_w` :915-917; CB1 has
+  no such branch) - PIA0's CA1 is HSYNC, so this runs once a line. A port A/B read that moves a C2 latch now calls the
+  machine's change hook, as MAME's `port_a_r`/`port_b_r` reach their handler (the sound, mux and motor were stale until
+  the next write otherwise). The cassette motor follows CA2's PIN, not its latch (`coco.cpp` `pia1_ca2_w`; a CA2 that
+  is an input reads high, so the motor is ON after reset and off once a control write drives CA2 low), and the
+  fast-tape accelerator runs only while that output is driven, so a reset-default motor no longer flat-runs the
+  emulator. The gate covers each: three source-rule tests and a `--cb2-crb` window for the CA1 restore that fails
+  without it (MAME agrees, 0.0000 on all three models), and a read-moves-`onChange` test. Machine snapshots taken with
+  the reset-default motor on move by the one `deck.motor` boolean, and those goldens are re-recorded. (The MC-10 has no
+  PIA1 or motor relay, so nothing changes there.)
+
+- **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
+  file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
+  level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are
+  re-recorded, and the golden version 7 moment is `tests/fixtures/snapshots/v7-moment.cloadm`
+  (`tests/snapshot-freeze.test.js`).
+
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can
   take a few seconds. A disk ROM added in that time (the DragonDOS or Disk BASIC ROM) was passed over: the card still

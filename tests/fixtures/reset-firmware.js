@@ -14,6 +14,14 @@ RESET   STA     $FFC9           ; the SAM's display offset to $0400 (F1): BASIC'
         JMP     ,X
 COLD    ORCC    #$50
         LDS     #$7F00
+; PIA1's control registers as BASIC's own reset routine leaves them: CRA/CRB $34 makes CA2 an output driving low,
+; which is the cassette motor OFF. Real BASIC writes these (js/machines/sam.js stubInit's "motor off" does the same
+; writes). Without them the motor follows CA2's PIN, which is an INPUT after reset and reads high -- ON, as
+; coco.cpp pia1_ca2_w is told 1 by device_reset :167 -- and a stand-in that never clears it would leave a tape in
+; the deck spinning.
+        LDA     #$34
+        STA     $FF21
+        STA     $FF23
         CLR     $71
         LDX     #$0400
         LDA     #$60
