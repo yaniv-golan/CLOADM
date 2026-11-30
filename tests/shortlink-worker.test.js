@@ -10,6 +10,7 @@
 //  * the Worker and the page agree: newLinkBody is what the Worker reads; the machines and the limits are the page's
 const zlib = require('zlib');
 const Emu = require('./load')();
+const L = require('../js/media/link.js');
 const W = require('../shortlink/worker.js');
 const worker = W.default;
 
@@ -380,6 +381,99 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     for (let i = 0; i < 3; i++) dd.push((await status(req('/api/new', { body: good(), ip: `198.51.100.${i}` }), day))[0]);
     const tomorrow = (await status(req('/api/new', { body: good() }), day, new Date('2026-11-25T00:00:01Z')))[0];
     check('the daily cap: the third of the day refused (429), the next day open again', JSON.stringify(dd) === '[201,201,429]' && tomorrow === 201, JSON.stringify(dd));
+  }
+
+  // ---------------- 0.4.3: upload body 3, sealed version 2, labels 1-5 ----------------
+  // (js/host/link-store.js uploadBody, js/media/link-crypto.js sealLink; docs/automation.md, "Link format (0.4.3)")
+  {
+    const status = async (r, e = envOf()) => { const res = await call(e, r); return [res.status, (await res.json().catch(() => ({}))).error || '']; };
+    const sealed2 = (n = 3000, label = 1, seed = 2) => Uint8Array.from({ length: n }, (_, i) => (i === 0 ? 2 : i === 1 ? label : (i * 17 + seed) & 0xFF));
+    const v3 = (machine, s, p = null) => Emu.uploadBody(machine, s, p);
+    check('0.4.3: the Worker\'s versions and labels are the page\'s', W.UPLOAD_VERSION === Emu.UPLOAD_VERSION && W.LINK_SEALED_VERSION === Emu.LINK_SEALED_VERSION
+      && JSON.stringify(W.LABEL) === JSON.stringify(L.LINK_LABEL) && JSON.stringify(Object.values(W.LABEL)) === JSON.stringify(Emu.LINK_LABELS));
+    const b = v3('coco3', sealed2(100, 5), png);
+    check('0.4.3 uploadBody: [3][n][machine][u32 LE length][sealed][png], bytes as worked out', Buffer.from(b.subarray(0, 13)).toString('hex') === '03' + '05' + Buffer.from('coco3').toString('hex') + '64000000' + '0205',
+      Buffer.from(b.subarray(0, 13)).toString('hex'));
+    const r = W.readNewLink(b);
+    check('0.4.3 uploadBody is what the Worker reads', r.machine === 'coco3' && r.kind === 5 && r.sealedVersion === 2 && Buffer.from(r.sealed).equals(Buffer.from(sealed2(100, 5))) && Buffer.from(r.png).equals(Buffer.from(png)));
+    // the words per label, written out here (the arrival page's title and its opening line)
+    const WORDS = {
+      1: ['A moment on a Dragon 64, CLOADM', 'Opening a moment on a Dragon 64 in CLOADM…', 'this moment'],
+      2: ['A BASIC program for the Dragon 64, CLOADM', 'Opening a BASIC program for the Dragon 64 in CLOADM…', 'this BASIC program'],
+      3: ['A postcard from LIZA on a Dragon 64, CLOADM', 'Opening a postcard from LIZA on a Dragon 64 in CLOADM…', 'this postcard from LIZA'],
+      4: ['A program and its source for the Dragon 64, CLOADM', 'Opening a program and its source for the Dragon 64 in CLOADM…', 'this program and its source'],
+      5: ['A program for the Dragon 64, ready to run, CLOADM', 'Opening a program for the Dragon 64 in CLOADM…', 'this program'],
+    };
+    for (const [label, [title, opening, what]] of Object.entries(WORDS)) {
+      const env = envOf();
+      const res = await call(env, req('/api/new', { body: v3('dragon64', sealed2(3000, Number(label))) }));
+      const out = await res.json();
+      const html = env.BUCKET.text(out.id) || '', meta = res.status === 201 ? env.BUCKET.objects.get(`${out.id}.bin`).customMetadata : {};
+      check(`0.4.3 label ${label}: made (201), its words on the arrival page, the label and sealed version kept`, res.status === 201 && html.includes(`<title>${title}</title>`) && html.includes(`<p id="m">${opening}</p>`)
+        && html.includes(`content="Open ${what} in CLOADM, the Dragon and Color Computer emulator in your browser."`) && meta.kind === label && meta.sealed === '2'
+        && Buffer.from(env.BUCKET.objects.get(`${out.id}.bin`).bytes).equals(Buffer.from(sealed2(3000, Number(label)))), `${res.status} ${JSON.stringify(meta)}`);
+    }
+    for (const label of [1, 5]) {
+      const env = envOf();
+      const out = await (await call(env, req('/api/new', { body: v3('dragon64', sealed2(3000, label), png) }))).json();
+      check(`0.4.3 label ${label} with a picture: made, the picture kept`, !!out.id && Buffer.from(env.BUCKET.objects.get(`${out.id}.png`).bytes).equals(Buffer.from(png)));
+    }
+    // the size edge: exactly MAX_SEALED is taken, one byte more is 413
+    const edge = await call(envOf(), req('/api/new', { body: v3('dragon64', sealed2(W.MAX_SEALED, 2)) }));
+    const over = await status(req('/api/new', { body: v3('dragon64', sealed2(W.MAX_SEALED + 1, 2)) }));
+    check('0.4.3: a sealed object of exactly 64 KB is made; 64 KB + 1 is 413', edge.status === 201 && over[0] === 413, `${edge.status} ${over[0]}`);
+    // refusals, each with what it says
+    const raw = (head) => { const x = v3('dragon64', sealed2()); const o = Uint8Array.from(x); o[0] = head; return o; };
+    const withSealed = (first, label) => { const s2 = sealed2(3000, label); s2[0] = first; const x = Emu.uploadBody('dragon64', sealed2(3000, label)); x.set(s2, 6 + 'dragon64'.length); return x; };
+    for (const [what, body, says] of [
+      ['upload body 1 (before 0.4.3): "update CLOADM"', raw(1), /older CLOADM: update CLOADM/],
+      ['upload body 4 (a newer CLOADM)', raw(4), /newer CLOADM/], ['upload body 31', raw(31), /newer CLOADM/], ['upload body 0', raw(0), /Not a short-link request/],
+      ['upload body 3 holding a sealed version 1 object (before 0.4.3)', withSealed(1, 2), /older CLOADM: update CLOADM/],
+      ['upload body 3, sealed version 3 (newer)', withSealed(3, 2), /newer CLOADM/], ['upload body 3, sealed version 0', withSealed(0, 2), /Not a sealed link/],
+      ['label 6 (newer)', v3('dragon64', sealed2(3000, 6)), /newer CLOADM/], ['label 31 (newer)', v3('dragon64', sealed2(3000, 31)), /newer CLOADM/],
+      ['label 0', v3('dragon64', sealed2(3000, 0)), /Not a kind/], ['label 32', v3('dragon64', sealed2(3000, 32)), /Not a kind/],
+      ['a BASIC program (2) with a picture', v3('dragon64', sealed2(3000, 2), png), /picture/], ['a postcard (3) with a picture', v3('dragon64', sealed2(3000, 3), png), /picture/],
+      ['a source (4) with a picture', v3('dragon64', sealed2(3000, 4), png), /picture/],
+      ['too short to be sealed', v3('dragon64', sealed2(29)), /cut short/], ['a machine CLOADM lacks', v3('zx81', sealed2()), /not a machine/]]) {
+      const [st, m] = await status(req('/api/new', { body }));
+      check(`0.4.3 refused (400): ${what}`, st === 400 && says.test(m), m);
+    }
+    check('0.4.3 uploadBody refuses a sealed object that isn\'t version 2', (() => { try { Emu.uploadBody('dragon64', sealed()); return false; } catch (e) { return e instanceof Emu.ShortLinkError; } })());
+  }
+
+  // ---------------- the purge at 0.4.3's deploy (shortlink/purge-pre-043.js) ----------------
+  {
+    const P = await import('../shortlink/purge-pre-043.js');
+    const env = envOf();
+    const made = { old: [], kept: [] };
+    for (let i = 0; i < 5; i++) made.old.push((await (await call(env, req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(1000, i), i === 0 ? png : null), ip: `198.51.100.${i}` }))).json()).id);
+    for (let i = 0; i < 4; i++) made.kept.push((await (await call(env, req('/api/new', { body: Emu.uploadBody('dragon64', Uint8Array.from({ length: 800 }, (_, j) => (j === 0 ? 2 : j === 1 ? 1 + i : j & 0xFF)), i === 0 ? png : null), ip: `198.51.100.${9 + i}` }))).json()).id);
+    const keysBefore = [...env.BUCKET.objects.keys()].sort();
+    const purge = (over = {}, q = '', method = 'POST') => P.default.fetch(new Request(`https://purge.example/${q}`, { method, headers: over }), { BUCKET: env.BUCKET, PURGE_TOKEN: 'a-long-enough-purge-token' });
+    const no = [(await purge({})).status, (await purge({ Authorization: 'Bearer wrong-token-of-length' })).status, (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '', 'GET')).status];
+    check('purge: refused without the token (403), with a wrong one (403), and for GET (405)', JSON.stringify(no) === '[403,403,405]', JSON.stringify(no));
+    const shortToken = await P.default.fetch(new Request('https://purge.example/', { method: 'POST', headers: { Authorization: 'Bearer short' } }), { BUCKET: env.BUCKET, PURGE_TOKEN: 'short' });
+    check('purge: a PURGE_TOKEN under 16 characters is never accepted', shortToken.status === 403);
+    const dry = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' })).json();
+    check('purge, a dry run (the default): counts 5 old and 4 kept, deletes nothing', dry.dryRun === true && dry.scanned === 9 && dry.old === 5 && dry.kept === 4 && dry.deleted === 0
+      && JSON.stringify([...env.BUCKET.objects.keys()].sort()) === JSON.stringify(keysBefore), JSON.stringify(dry));
+    // a page size of 2 makes the listing go on over pages while it deletes
+    const real = await P.purgePre043({ list: (o) => env.BUCKET.list(Object.assign({}, o, { limit: 2 })), get: (k) => env.BUCKET.get(k), delete: (k) => env.BUCKET.delete(k) }, { dryRun: false });
+    const left = [...env.BUCKET.objects.keys()];
+    check('purge with delete: the 5 links from before 0.4.3 are gone, all three objects of each (the .bin, the .png, the page)', real.deleted === 5 && real.old === 5
+      && made.old.every((id) => ![`${id}.bin`, `${id}.png`, id].some((k) => left.includes(k))), JSON.stringify(real));
+    check('... the 4 links of 0.4.3 are all there, with their pictures and pages, and so are the totals', made.kept.every((id) => left.includes(`${id}.bin`) && left.includes(id)) && left.includes(`${made.kept[0]}.png`)
+      && left.includes('stats/counts.json') && left.includes('stats/'), left.join(' '));
+    // an empty .bin (no byte to read) is skipped and counted, and the purge goes on past it
+    // ('--------' is the first 8-character id in the listing's order: '-' sorts before every other id character)
+    await env.BUCKET.put('--------.bin', new Uint8Array(0));
+    made.oldAfter = (await (await call(env, req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(900, 77)), ip: '198.51.100.99' }))).json()).id;
+    const pastEmpty = await P.purgePre043(env.BUCKET, { dryRun: false });
+    check('purge: an empty .bin is skipped and counted, and the old link listed after it is still deleted', pastEmpty.empty === 1 && pastEmpty.deleted === 1
+      && env.BUCKET.objects.has('--------.bin') && !env.BUCKET.objects.has(`${made.oldAfter}.bin`) && [...env.BUCKET.objects.keys()].sort()[0] === '--------.bin', JSON.stringify(pastEmpty));
+    env.BUCKET.objects.delete('--------.bin');
+    const again = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '?delete=1')).json();
+    check('purge run again: nothing old is left to delete', again.old === 0 && again.deleted === 0 && again.kept === 4, JSON.stringify(again));
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');

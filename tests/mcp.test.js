@@ -125,9 +125,9 @@ fs.writeFileSync(tmp('outside', 'secret.bin'), 'not for the agent');
 fs.symlinkSync(tmp('outside', 'secret.bin'), tmp('media', 'link.bin'));
 fs.symlinkSync(tmp('outside'), tmp('media', 'linkdir'));
 // links a write must not follow: one that leads nowhere yet (outside), one to a file outside
-fs.symlinkSync(tmp('outside', 'pwned.cloadm-state'), tmp('media', 'dangling.cloadm-state'));
-fs.symlinkSync(tmp('outside', 'secret.bin'), tmp('media', 'exists.cloadm-state'));
-fs.symlinkSync(tmp('outside'), tmp('media', 'dir.cloadm-state'));
+fs.symlinkSync(tmp('outside', 'pwned.cloadm'), tmp('media', 'dangling.cloadm'));
+fs.symlinkSync(tmp('outside', 'secret.bin'), tmp('media', 'exists.cloadm'));
+fs.symlinkSync(tmp('outside'), tmp('media', 'dir.cloadm'));
 // files a read must not take whole or wait on: a FIFO, and one past the size limit (sparse: no disk used)
 execFileSync('mkfifo', [tmp('media', 'fifo.asm')]);
 fs.writeFileSync(tmp('media', 'big.asm'), '');
@@ -139,7 +139,7 @@ fs.writeFileSync(tmp('media', 'prog.cas'), Uint8Array.from([...casBlock(0, [...B
 fs.writeFileSync(tmp('media', 'prog.bin'), Emu.toBinary(code, { format: 'dragondos' }));
 fs.writeFileSync(tmp('media', 'junk.xyz'), 'no program here');
 fs.writeFileSync(tmp('media', 'd64_1.rom'), new Uint8Array(0x4000).fill(0x39));   // (synthetic: a ROM image by its usual name)
-fs.writeFileSync(tmp('media', 'notes.cloadm-state'), 'my notes, not a snapshot');
+fs.writeFileSync(tmp('media', 'notes.cloadm'), 'my notes, not a snapshot');
 fs.writeFileSync(tmp('media', 'lib.asm'), 'VALUE   EQU $42\n');
 fs.writeFileSync(tmp('media', 'hello.bas'), '10 print "hi~"\n20 GOTO 10\n');
 fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
@@ -189,6 +189,10 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('every tool refuses an argument it does not take, naming it', !refused.length, refused.slice(0, 4).join('; '));
   }
   check('tools/list: every schema an object root, closed, required inside properties; names, titles; all four hints on every tool (read-only ones idempotent, not destructive; openWorldHint only on add_roms, which fetches a URL); machine_id required', !badSchema.length, badSchema.map((t) => t.name).join());
+  // a snapshot's path is a .cloadm name in the schema an agent reads, on the save and on the restore
+  const snapPattern = ['save_snapshot', 'restore_snapshot'].map((nm) => { const t = list.find((x) => x.name === nm); return t && t.inputSchema.properties.path.pattern; });
+  check('tools/list: save_snapshot and restore_snapshot both give path the pattern \\.cloadm$', J(snapPattern) === J(['\\.cloadm$', '\\.cloadm$'])
+    && snapPattern.every((pt) => new RegExp(pt).test('a.cloadm') && !new RegExp(pt).test('a.cloadm-state')), J(snapPattern));
   const pageSchemaSame = [...Emu.readOnlyTools(), ...Emu.actingTools()].every((p) => {
     const t = list.find((x) => x.name === p.name), props = Object.assign({}, t.inputSchema.properties);
     delete props.machine_id;
@@ -265,14 +269,14 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('screen_text: the screen under machine_output, labelled untrusted', text.data.machine_output.lines[0] === 'LIZA - A DRAGON 64 THERAPIST' && text.data.untrusted, J(text.data).slice(0, 200));
 
   // ---- the page's tools give what the page gives, on the same machine ----
-  const snapFile = tmp('media', 'same.cloadm-state');
-  const saved = await s.call('save_snapshot', Object.assign({ path: 'same.cloadm-state' }, M));
+  const snapFile = tmp('media', 'same.cloadm');
+  const saved = await s.call('save_snapshot', Object.assign({ path: 'same.cloadm' }, M));
   const mPeek = await s.call('peek', Object.assign({ address: 0x400, length: 64 }, M));
   const mDis = await s.call('disassemble', Object.assign({ address: 0x3000, count: 12 }, M));
   const mInfo = await s.call('machine_info', M);
   const mText = await s.call('screen_text', M);
   const ps = await pageSession(snapFile);
-  check('save_snapshot writes under the media root', saved.data.saved === 'same.cloadm-state' && fs.statSync(snapFile).size === saved.data.size);
+  check('save_snapshot writes under the media root', saved.data.saved === 'same.cloadm' && fs.statSync(snapFile).size === saved.data.size);
   check('screen_text: byte for byte what the in-page tool gives on the same machine', J(mText.data.machine_output) === J(pageRead(ps, 'screen_text', {}).out));
   check('peek: byte for byte the in-page tool\'s answer', J(mPeek.data.machine_output) === J(pageRead(ps, 'peek', { address: 0x400, length: 64 }).out));
   check('disassemble: byte for byte the in-page tool\'s answer', J(mDis.data.machine_output) === J(pageRead(ps, 'disassemble', { address: 0x3000, count: 12 }).out));
@@ -286,9 +290,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('a page tool refuses a parameter it does not have, as the schema says (additionalProperties false)', extraArg.error && extraArg.error.code === 'bad-argument' && /no parameter "count"/.test(extraArg.error.detail), J(extraArg));
   // ROM reads: the page's rule, whatever it is, on a machine running the user's ROM (m2: our firmware in its socket)
   await s.call('run_frames', { machine_id: 'm2', frames: 3 });
-  await s.call('save_snapshot', { machine_id: 'm2', path: 'rom.cloadm-state' });
+  await s.call('save_snapshot', { machine_id: 'm2', path: 'rom.cloadm' });
   const romPeek = await s.call('peek', { machine_id: 'm2', address: 0x8000, length: 32 }), romDis = await s.call('disassemble', { machine_id: 'm2', address: 0x8000, count: 4 });
-  const pr = await pageSession(tmp('media', 'rom.cloadm-state'), [{ name: 'd64_1.rom', bytes: new Uint8Array(fs.readFileSync(tmp('roms', 'd64_1.rom'))) }]);
+  const pr = await pageSession(tmp('media', 'rom.cloadm'), [{ name: 'd64_1.rom', bytes: new Uint8Array(fs.readFileSync(tmp('roms', 'd64_1.rom'))) }]);
   check('ROM reads follow the page\'s rule: peek and disassemble of the ROM give what the in-page tools give', J(romPeek.data.machine_output) === J(pageRead(pr, 'peek', { address: 0x8000, length: 32 }).out)
     && J(romDis.data.machine_output) === J(pageRead(pr, 'disassemble', { address: 0x8000, count: 4 }).out), J(romPeek).slice(0, 200));
 
@@ -332,12 +336,12 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const escapes = [];
   for (const p of ['../outside/secret.bin', tmp('outside', 'secret.bin'), 'link.bin', 'linkdir/secret.bin', 'missing.bin']) escapes.push((await s.call('load', Object.assign({ path: p }, M))).error.code);
   check('the media root holds: .., an absolute path, a link to a file and a link to a directory outside are refused; a missing file cannot-read', J(escapes) === J(['outside-media-root', 'outside-media-root', 'outside-media-root', 'outside-media-root', 'cannot-read']), J(escapes));
-  const wout = await s.call('save_snapshot', Object.assign({ path: '../outside/x.cloadm-state' }, M)), wlink = await s.call('save_snapshot', Object.assign({ path: 'linkdir/x.cloadm-state' }, M));
-  check('writing outside the media root is refused too (also through a link), and nothing is written', wout.error.code === 'outside-media-root' && wlink.error.code === 'outside-media-root' && !fs.existsSync(tmp('outside', 'x.cloadm-state')), J([wout.error, wlink.error]));
+  const wout = await s.call('save_snapshot', Object.assign({ path: '../outside/x.cloadm' }, M)), wlink = await s.call('save_snapshot', Object.assign({ path: 'linkdir/x.cloadm' }, M));
+  check('writing outside the media root is refused too (also through a link), and nothing is written', wout.error.code === 'outside-media-root' && wlink.error.code === 'outside-media-root' && !fs.existsSync(tmp('outside', 'x.cloadm')), J([wout.error, wlink.error]));
   const wlinks = [];
-  for (const p of ['dangling.cloadm-state', 'exists.cloadm-state', 'dir.cloadm-state', 'linkdir/y.cloadm-state']) wlinks.push((await s.call('save_snapshot', Object.assign({ path: p }, M))).error);
+  for (const p of ['dangling.cloadm', 'exists.cloadm', 'dir.cloadm', 'linkdir/y.cloadm']) wlinks.push((await s.call('save_snapshot', Object.assign({ path: p }, M))).error);
   check('save_snapshot never writes through a link: one that leads nowhere yet, one to a file outside, one to a directory outside, one inside a linked directory; nothing outside changes',
-    wlinks.every((e) => e && e.code === 'outside-media-root') && !fs.existsSync(tmp('outside', 'pwned.cloadm-state')) && fs.readFileSync(tmp('outside', 'secret.bin'), 'utf8') === 'not for the agent'
+    wlinks.every((e) => e && e.code === 'outside-media-root') && !fs.existsSync(tmp('outside', 'pwned.cloadm')) && fs.readFileSync(tmp('outside', 'secret.bin'), 'utf8') === 'not for the agent'
     && fs.readdirSync(tmp('outside')).length === 1, J(wlinks));
   const tf = Date.now();
   const fifoLoad = await s.call('load', Object.assign({ path: 'fifo.asm' }, M)), bigLoad = await s.call('load', Object.assign({ path: 'big.asm' }, M));
@@ -345,21 +349,33 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const bigInc = await s.call('assemble_and_load', Object.assign({ source: ' INCLUDE big.asm\n ORG $3800\n RTS\n' }, M));
   check('a FIFO and a file over the size limit: load says cannot-read, INCLUDE include-unreadable, at once and without reading them', fifoLoad.error.code === 'cannot-read' && bigLoad.error.code === 'cannot-read'
     && fifoInc.error && fifoInc.error.code === 'include-unreadable' && bigInc.error && bigInc.error.code === 'include-unreadable' && Date.now() - tf < 5000, J([fifoLoad.error, bigLoad.error, fifoInc.error, bigInc.error]));
-  // save_snapshot writes only snapshots: a name ending .cloadm-state, and an existing file only if it is a snapshot
+  // save_snapshot writes only snapshots: a name ending .cloadm, and an existing file only if it is a snapshot
   const wrongName = await s.call('save_snapshot', Object.assign({ path: 'prog.bin' }, M)), newName = await s.call('save_snapshot', Object.assign({ path: '.bashrc' }, M));
-  const notASnapshot = await s.call('save_snapshot', Object.assign({ path: 'notes.cloadm-state' }, M));
-  await s.call('save_snapshot', Object.assign({ path: 'again.cloadm-state' }, M));
-  const again = await s.call('save_snapshot', Object.assign({ path: 'again.cloadm-state' }, M));
-  check('save_snapshot: a name not ending .cloadm-state is refused (bad-argument), an existing file that is no snapshot is not replaced (cannot-write), a snapshot is',
+  const notASnapshot = await s.call('save_snapshot', Object.assign({ path: 'notes.cloadm' }, M));
+  await s.call('save_snapshot', Object.assign({ path: 'again.cloadm' }, M));
+  const again = await s.call('save_snapshot', Object.assign({ path: 'again.cloadm' }, M));
+  check('save_snapshot: a name not ending .cloadm is refused (bad-argument), an existing file that is no snapshot is not replaced (cannot-write), a snapshot is',
     wrongName.error && wrongName.error.code === 'bad-argument' && newName.error && newName.error.code === 'bad-argument' && !fs.existsSync(tmp('media', '.bashrc'))
     && fs.readFileSync(tmp('media', 'prog.bin')).equals(Buffer.from(Emu.toBinary(code, { format: 'dragondos' })))
-    && notASnapshot.error && notASnapshot.error.code === 'cannot-write' && /not a snapshot/.test(notASnapshot.error.detail) && fs.readFileSync(tmp('media', 'notes.cloadm-state'), 'utf8') === 'my notes, not a snapshot'
-    && again.data && again.data.saved === 'again.cloadm-state', J([wrongName.error, newName.error, notASnapshot.error, again.data]));
-  const restored = await s.call('restore_snapshot', Object.assign({ path: 'same.cloadm-state' }, M));
+    && notASnapshot.error && notASnapshot.error.code === 'cannot-write' && /not a snapshot/.test(notASnapshot.error.detail) && fs.readFileSync(tmp('media', 'notes.cloadm'), 'utf8') === 'my notes, not a snapshot'
+    && again.data && again.data.saved === 'again.cloadm', J([wrongName.error, newName.error, notASnapshot.error, again.data]));
+  const restored = await s.call('restore_snapshot', Object.assign({ path: 'same.cloadm' }, M));
   const afterRestore = await s.call('screen_text', M);
   check('restore_snapshot: the machine as saved', restored.data.machine.model === 'coco' && J(afterRestore.data.machine_output) === J(mText.data.machine_output), J(restored.data).slice(0, 200));
-  const notSnap = await s.call('restore_snapshot', Object.assign({ path: 'junk.xyz' }, M));
-  check('restore_snapshot of a file that is no snapshot: bad-media', notSnap.error.code === 'bad-media', J(notSnap.error));
+  const notSnap = await s.call('restore_snapshot', Object.assign({ path: 'notes.cloadm' }, M));
+  check('restore_snapshot of a .cloadm file that is no snapshot: bad-media', notSnap.error.code === 'bad-media', J(notSnap.error));
+  // one snapshot name everywhere, the page's .cloadm: another name is refused before the file is read, the old
+  // .cloadm-state too, on save and on restore (and a save writes nothing)
+  fs.copyFileSync(snapFile, tmp('media', 'old.cloadm-state'));
+  const otherNames = [];
+  for (const p of ['junk.xyz', 'old.cloadm-state']) otherNames.push((await s.call('restore_snapshot', Object.assign({ path: p }, M))).error);
+  const oldSave = await s.call('save_snapshot', Object.assign({ path: 'new.cloadm-state' }, M));
+  check('restore_snapshot and save_snapshot take only names ending .cloadm (not .cloadm-state, not anything else): bad-argument',
+    otherNames.every((e) => e && e.code === 'bad-argument' && /a snapshot's name ends \.cloadm, not/.test(e.detail)) && oldSave.error && oldSave.error.code === 'bad-argument'
+    && !fs.existsSync(tmp('media', 'new.cloadm-state')), J([otherNames, oldSave.error]));
+  const rename = /rename the file to end \.cloadm \(a \.cloadm-state file's contents are unchanged\)/;
+  check('...a .cloadm-state name is told to rename the file to .cloadm (contents unchanged), on restore and on save; another name is not',
+    rename.test(otherNames[1].detail) && rename.test(oldSave.error.detail) && !rename.test(otherNames[0].detail), J([otherNames, oldSave.error]));
 
   // ---- a BASIC listing (m2 runs our firmware in the BASIC socket, so it counts as having ROMs) ----
   {
@@ -759,8 +775,8 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
   check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display']), J(rl));
   await r.call('boot', { model: 'coco' });
-  const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm-state' });
-  check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm-state')), J([refused.error, refusedFile.error]));
+  const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm' });
+  check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm')), J([refused.error, refusedFile.error]));
   await r.close();
 
   // ---------------- --serve ----------------
@@ -1093,16 +1109,16 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       const ro = server(['--read-only'], env);
       await ro.init();
       await ro.call('boot', { model: 'coco' });
-      const refused = await ro.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm-state' });
+      const refused = await ro.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm' });
       await ro.close();
       const w = server([], env);
       await w.init();
       await w.call('boot', { model: 'coco' });
-      const first = await w.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm-state' });
+      const first = await w.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm' });
       const out = await w.call('load', { machine_id: 'm1', path: '../outside.bin' });
       await w.close();
       check('the default media root: --read-only never makes it; the first save does, and writes there; .. still cannot leave it',
-        refused.error && refused.error.code === 'read-only' && first.data && first.data.saved === 'first.cloadm-state' && fs.statSync(path.join(dflt, 'first.cloadm-state')).isFile()
+        refused.error && refused.error.code === 'read-only' && first.data && first.data.saved === 'first.cloadm' && fs.statSync(path.join(dflt, 'first.cloadm')).isFile()
         && out.error && out.error.code === 'outside-media-root', J([refused.error, first, out.error]));
       fs.rmSync(dflt, { recursive: true });
     }
@@ -1142,26 +1158,26 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       bad.every((b) => b.c === 2 && b.err.includes(cfg) && b.out === '' && !/at .*\.js:\d+/.test(b.err)), J(bad.map((b) => [b.c, b.err.trim()])));
     // a media root that holds the config file ("mediaRoot": "."): no save_snapshot reaches it, also through a link
     fs.writeFileSync(cfg, JSON.stringify({ mediaRoot: '.' }));
-    fs.symlinkSync(cfg, path.join(cfgDir, 'cfg.cloadm-state'));
+    fs.symlinkSync(cfg, path.join(cfgDir, 'cfg.cloadm'));
     {
       const p = server([], env);
       await p.init();
       await p.call('boot', { model: 'coco' });
       const direct = await p.call('save_snapshot', { machine_id: 'm1', path: 'config.json' });
-      const linked = await p.call('save_snapshot', { machine_id: 'm1', path: 'cfg.cloadm-state' });
+      const linked = await p.call('save_snapshot', { machine_id: 'm1', path: 'cfg.cloadm' });
       await p.close();
       check('save_snapshot never writes the config file: by its name (not a snapshot name) or through a link to it (the config file, refused)',
         direct.error && direct.error.code === 'bad-argument' && linked.error && linked.error.code === 'cannot-write' && /config file/.test(linked.error.detail)
         && fs.readFileSync(cfg, 'utf8') === JSON.stringify({ mediaRoot: '.' }), J([direct.error, linked.error]));
     }
-    fs.rmSync(path.join(cfgDir, 'cfg.cloadm-state'));
+    fs.rmSync(path.join(cfgDir, 'cfg.cloadm'));
     fs.rmSync(cfg);
     fs.mkdirSync(cfg);   // there, but not a file that can be read
     const unreadable = await start([]);
     check('a config file that cannot be read: exit 3 with the reason, not ignored', unreadable.c === 3 && unreadable.err.includes(`cannot read the config file ${cfg}`), J(unreadable));
     fs.rmdirSync(cfg);
     const bare = await start(['--roms']);
-    check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs a path/.test(bare.err), J(bare));
+    check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs PATH/.test(bare.err), J(bare));
   }
 
   // ---------------- debugging: set_watchpoints, set_stop_conditions, trace, memory_diff ----------------

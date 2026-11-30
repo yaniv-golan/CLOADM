@@ -33,6 +33,21 @@ export function newLinkBody(machine, sealed, png = null) {
   return out;
 }
 
+// The upload body of 0.4.3 (being introduced: the page moves to it in the next branch): the same layout with version 3,
+// its sealed object the 0.4.3 one (js/media/link-crypto.js sealLink: byte 0 = 2). Versions 1-2 are from before 0.4.3.
+export const UPLOAD_VERSION = 3;
+export function uploadBody(machine, sealed, png = null) {
+  const m = new TextEncoder().encode(machine);
+  if (m.length > 255) throw new ShortLinkError('Not a machine.');
+  if (!(sealed instanceof Uint8Array) || sealed[0] !== 2) throw new ShortLinkError('Only a 0.4.3 sealed link is uploaded.');
+  const out = new Uint8Array(2 + m.length + 4 + sealed.length + (png ? png.length : 0));
+  out[0] = UPLOAD_VERSION; out[1] = m.length; out.set(m, 2);
+  new DataView(out.buffer).setUint32(2 + m.length, sealed.length, true);
+  out.set(sealed, 6 + m.length);
+  if (png) out.set(png, 6 + m.length + sealed.length);
+  return out;
+}
+
 export class ShortLinkStore {
   constructor({ base = SHORT_LINK_BASE, fetch = (...a) => globalThis.fetch(...a) } = {}) { this.base = base; this.fetch = fetch; }
   url(id, key) { return `${this.base}${id}#${key}`; }

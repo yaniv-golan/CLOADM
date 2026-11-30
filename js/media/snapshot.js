@@ -41,8 +41,32 @@ async function pipe(bytes, stream) {
   return new Uint8Array(await out.arrayBuffer());
 }
 
-// may these bytes be a snapshot file? (cheap; decodeSnapshot decides)
-export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || isJson(bytes) || isPrerelease(bytes) || isGzip(bytes);
+// what a snapshot file's first bytes say it is, at once and without unpacking: 'json' (a snapshot's JSON), 'prerelease'
+// (a pre-release build's), 'gzip' (packed: a snapshot, or any other gzip file, which holdsSnapshot tells apart) or null
+export const snapshotContent = (bytes) => (isJson(bytes) ? 'json' : isPrerelease(bytes) ? 'prerelease' : isGzip(bytes) ? 'gzip' : null);
+// may these bytes be a snapshot file? (cheap, a first sieve: holdsSnapshot looks inside, decodeSnapshot decides)
+export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || snapshotContent(bytes) !== null;
+
+// do these bytes hold a snapshot, by what they hold rather than their name? A snapshot's JSON (or a pre-release one),
+// or gzip whose first unpacked bytes are that JSON's start. Only the start is unpacked. Any other gzip file (a .gz
+// of something else) is not one, and nor is a file merely NAMED .cloadm (a script of steps is .cloadmscript).
+export async function holdsSnapshot(bytes) {
+  if (isJson(bytes) || isPrerelease(bytes)) return true;
+  if (!isGzip(bytes)) return false;
+  let head = new Uint8Array(0);
+  try {
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    while (head.length < PRERELEASE_START.length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const both = new Uint8Array(head.length + value.length); both.set(head); both.set(value, head.length); head = both;
+    }
+    await reader.cancel();
+  } catch (e) { /* damaged gzip: judged by what came out before the damage */ }
+  return isJson(head) || isPrerelease(head);
+}
+// what the page says of a file named .cloadm that holds no snapshot
+export const NOT_A_SNAPSHOT_TEXT = 'This file is named as a CLOADM snapshot (.cloadm) but does not hold one. (A command-line script of steps is a .cloadmscript file.)';
 
 // snapshot (from Machine.snapshot()) -> file bytes; meta: { name, taken } for people reading the file, and program:
 // the bundled program it is a moment of ('liza', '2048', 'minesweeper'; Session.momentProgram), written only when set
@@ -79,7 +103,7 @@ export async function decodeSnapshot(bytes, { maxBytes = SNAPSHOT_MAX_BYTES } = 
 function checked(snap) {
   if (!snap || typeof snap !== 'object') throw new SnapshotError('This CLOADM snapshot is incomplete.');
   if (typeof snap.version !== 'number') throw new SnapshotError('This CLOADM snapshot has no format version.');
-  if (snap.version > SNAPSHOT_VERSION) throw new SnapshotError(`This snapshot was saved by a newer CLOADM (format version ${snap.version}; this page reads version ${SNAPSHOT_VERSION}). Reload the page to update it.`);
+  if (snap.version > SNAPSHOT_VERSION) throw new SnapshotError(`This snapshot was saved by a newer CLOADM (format version ${snap.version}; this CLOADM reads version ${SNAPSHOT_VERSION}). Open it with a newer CLOADM: reload the page, or update the command-line tool or plugin.`);
   // (SNAPSHOT_OLDEST never rises: js/machines/machine.js. This is for a file damaged into a version below 1.)
   if (snap.version < SNAPSHOT_OLDEST) throw new SnapshotError(`This snapshot was saved by an older CLOADM (format version ${snap.version}), which this version no longer reads.`);
   if (!profiles[snap.machine]) throw new SnapshotError(`This snapshot is of a machine this CLOADM doesn't have (${snap.machine}).`);

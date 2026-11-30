@@ -318,7 +318,7 @@ export class DiskDrives {
       this.stillOn(onto, base);
       // stored by now: a mount that fails says so, rather than that the import did not happen
       try { return await this.mount(drive, full, { writeProtected, onto }); }
-      catch (e) { throw e instanceof SwitchedAway ? e : new SessionError(`${base} was saved to your Library but not put in drive ${drive}: ${e.message}`); }
+      catch (e) { const w = this.session.libraryWords; throw e instanceof SwitchedAway ? e : new SessionError(w ? `${base} was saved to ${w} but not put in drive ${drive}: ${e.message}` : `${base} was not put in drive ${drive}: ${e.message}`); }
     } catch (e) {
       // What is left here (the case probe, above all) is reported as this creation's own error, named the way
       // importMedia names it (`base`, the stored name without its prefix), so both callers of this creation --

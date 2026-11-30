@@ -5,8 +5,8 @@
  * and is never sent to Claude. Asking opens the side panel, beside the person's machine, whatever is on it.
  * With nothing typed it lists every command, by group, with no row chosen until the first ↓. It also opens from the
  * app bar's "Commands…" (and the touch keys' menu). The command list is the page's own buttons: each entry clicks one, so
- * a command does exactly what its button does; "Take snapshot" (the Glossary's word) saves the snapshot file the
- * Share screen's "Download snapshot" saves.
+ * a command does exactly what its button does; "Take snapshot" is Menu's (a quick-save slot: the first empty one, else
+ * the oldest), and "Download snapshot" saves the snapshot file the Share screen's "Download snapshot" saves.
  */
 import { $, ESC, safeArea } from './page.js';
 import { availableProfiles } from '../machines/profiles.js';
@@ -23,8 +23,8 @@ export const GROUPS = ['Claude', 'Files', 'Views', 'Settings', 'Machine'];
 export const COMMANDS = [
   ['Chat with Claude, full screen', 'the machine becomes Claude', 'chat claude full screen', null, 'Claude'],
   ['What is this code doing?', 'asks Claude about the code at the program counter', 'debugger disassembly code explain routine', (page, claude) => claude.askAboutCode(), 'Claude'],
-  ['Take snapshot', 'saves everything, including your program, as a file', 'snapshot save state program keep', takeSnapshot, 'Files',
-    (page) => (page.session.wyrmfireRunning || page.session.romCodeIn(page.session.personMachine) === 'userdata' ? { state: 'Off while WYRMFIRE runs', why: 'Snapshots are off while WYRMFIRE runs.' } : null)],
+  ['Take snapshot', 'into a quick-save slot (Snapshot 1–3), as Menu\'s does', 'snapshot save state slot quick keep', 'navSnapTake', 'Files', noSnapshots],
+  ['Download snapshot', 'saves everything, including your program, as a file', 'snapshot download file save state program keep cloadm', downloadSnapshot, 'Files', noSnapshots],
   ['Load a program, tape, disk or cartridge…', 'loads and starts it', 'load open file insert program tape disk cartridge cas bin', 'btnLoad', 'Files'],
   ['Insert a disk…', 'a disk image into the first free drive', 'disk drive mount vdk dsk floppy', (page) => page.drives.pick(), 'Files'],
   ['New blank disk', 'an empty disk in the first free drive', 'disk drive new blank empty format floppy', (page) => page.drives.blank(), 'Files'],
@@ -132,7 +132,11 @@ const CLAUDE_NOTE = "Claude reads this emulated machine's screen text and memory
 
 const FILLER = new Set(['a', 'an', 'the', 'my', 'me', 'to', 'of', 'it', 'this', 'please', 'for', 'in', 'on']);
 
-async function takeSnapshot(page) {
+// snapshots are off while WYRMFIRE runs (the slots and the file alike)
+function noSnapshots(page) {
+  return page.session.wyrmfireRunning || page.session.romCodeIn(page.session.personMachine) === 'userdata' ? { state: 'Off while WYRMFIRE runs', why: 'Snapshots are off while WYRMFIRE runs.' } : null;
+}
+async function downloadSnapshot(page) {
   try {
     const f = await page.session.snapshotFile();
     page.download(f.name, f.bytes, 'application/gzip');

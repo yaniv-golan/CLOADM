@@ -114,6 +114,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A command-line script is a `.cloadmscript` file; `.cloadm` is only a snapshot.** Scripts of steps for
+  `cli/cloadm.js --script` (the starter game's `examples/starter-game/catch.cloadmscript`, the examples in
+  docs/automation.md and docs/game-development.md) take the new extension. `--script` refuses a snapshot, by its name
+  (`.cloadm`) or by what it holds (gzip, or a snapshot's JSON, whatever it is called), with exit 3 (`bad-media`) and
+  says to open it with `--load-snapshot`. The page decides that a dropped file is a snapshot by what it holds as well
+  as its name: a gzip of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said
+  to be one in name only. (`cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`)
+
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
@@ -264,6 +272,66 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   at 64 MB, the limit every file CLOADM opens has, counted as the file arrives: a larger one is refused with a
   message instead of filling the browser's memory. The short-link service counts an upload the same way when it
   comes without a length.
+
+- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
+  `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
+  `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
+  modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
+  `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
+  error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
+  an error code is left out of `--help`, `--describe` or the docs. Every parser takes its flags from the same tables
+  (the modes, the steps, `--assemble`'s and the servers' options), so a flag cannot be accepted without being listed;
+  a test adds and removes table rows to show it, and finds no flag name compared by hand in either parser. `--help`
+  lists the short forms (`-m`, `-o`, `-h`), and a server flag with no value says what it needs (`--media-root needs
+  DIR`). docs/automation.md names the `cas` size in `--assemble --json`'s
+  `tape` object. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+
+- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
+  the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or
+  CoCo format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
+  `assemble(..., { defines })` passes any; `--asm`, `--assemble` and the page pass none).
+  (`tests/user-doc-claims.test.js`)
+
+- **The ROM self-test is tested, and says what it is.** It had no test of its own, and the page check accepted any
+  count, even nothing passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven
+  checks must fail: 1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check, as does
+  a BASIC that prints BREAK but stays in PMODE 4, or returns to text without printing it), and
+  the page check requires 1/8 with each check's verdict. docs/using.md no longer calls it a Dragon self-test (it runs
+  on every model), says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the
+  ROMs first" now names **Add ROMs…**, not a "ROMs…" button the page no longer has. (`tests/selftest.test.js`,
+  `tools/selftest/ok-rom.js`)
+
+- **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
+  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with `trace: true`,
+  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md and the agent skill say to run one
+  frame after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
+  the next frame.
+
+- **One name for a snapshot file: `.cloadm`.** The MCP tools `save_snapshot` and `restore_snapshot` took names ending
+  `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only (another name is `bad-argument`), and
+  the command line's examples, docs/mcp.md, the agent skill and its evals use it. The file's contents are unchanged:
+  rename existing `.cloadm-state` files to `.cloadm`, as the refusal of a `.cloadm-state` name now says.
+
+- **"Take snapshot" means the same everywhere.** Ctrl+K's **Take snapshot** saved a file while the phone's Menu
+  **Take snapshot** fills a quick-save slot. Ctrl+K now has both, in the page's own words: **Take snapshot** (a slot,
+  as Menu's) and **Download snapshot** (the file, as the Share screen's). The help page's command list gains
+  **WYRMFIRE**, which it lacked, and a test holds it to the command box's. (`js/ui/command-box.js`, `help/index.html`)
+
+- **`?touch=pad` works.** The on-screen panel's third mode, Arrows, could not be chosen by a link (`?touch=` took only
+  `joystick` and `keys`, though the code's own description promised `pad`). (`js/config.js`)
+
+- **`?demo=1` no longer brings up "This link has a setting CLOADM can't use".** The page reads it (no warm-up
+  picture), so the link check now knows it.
+
+- **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
+  (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
+  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12). (`tests/consistency.test.js`)
+
+- **The command line and the MCP server no longer speak of the page's Library.** A disk stored but refused by the
+  drive said it "was saved to your Library" there, where there is none to see; it now says it "was not put in drive
+  N" (the page keeps its words). A snapshot from a newer CLOADM says to open it with a newer CLOADM (reload the page, or
+  update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
+  CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
