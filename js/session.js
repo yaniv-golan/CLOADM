@@ -645,6 +645,19 @@ export class DiskTrace {
   events() { return this.ring.slice(this.head).concat(this.ring.slice(0, this.head)).map((e) => Object.assign({}, e)); }
 }
 
+// A clock for a Session that reads no wall clock (the command line, the MCP server): `epoch` seconds since 1970 (the
+// reproducible-builds SOURCE_DATE_EPOCH; 0 when none is given) plus the emulated time the machine in use has run
+// (its frames at its frame rate), answered in UTC whatever the host's time zone, so the same run answers DriveWire's
+// TIME the same on every machine. -> clock() for the Session's `clock` option.
+export function emulatedClock(session, epoch = 0) {
+  return () => {
+    const m = session.personMachine, ms = Number(epoch) * 1000 + Math.floor((m ? m.frameCount / m.fps : 0) * 1000);
+    const d = new Date(ms);
+    return { getFullYear: () => d.getUTCFullYear(), getMonth: () => d.getUTCMonth(), getDate: () => d.getUTCDate(),
+      getHours: () => d.getUTCHours(), getMinutes: () => d.getUTCMinutes(), getSeconds: () => d.getUTCSeconds() };
+  };
+}
+
 export class Session {
   // store: small settings (localStorage in the page). media: a MediaStore (js/host/media-store.js) for
   // ROMs, recent programs, the library and the quick-save slots; default an in-memory one, so Node tests and
@@ -653,8 +666,12 @@ export class Session {
   // Session never asks for the welcome menu (power-on, reset, a switch, leaving LIZA); the bare stub stays
   // mediaMoveWaitMs: how long the library's moveMedia waits for the Library operations under way
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
-  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null } = {}) {
+  // clock(): what DriveWire's TIME answers, a Date (its local fields are read), for every server the Session builds;
+  // null for the host's own time (the page). The command line and the MCP server, which read no wall clock, pass
+  // emulatedClock(session, SOURCE_DATE_EPOCH)
+  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, clock = null } = {}) {
     this.welcomeMenu = welcomeMenu;
+    this.clock = clock;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -818,7 +835,7 @@ export class Session {
   // cannot begin mid-copy. A server built without them (serveRealCoco's, before this) let a real CoCo's CREATE write
   // into the store a move was copying, out of the move's sight.
   newDriveWireServer(opts = {}) {
-    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, opts));
+    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, this.clock ? { clock: this.clock } : {}, opts));
     server.mayWrite = () => !this.library.movingMedia;
     server.openLibraryOp = (run) => this.library.libraryOp(run);
     return server;

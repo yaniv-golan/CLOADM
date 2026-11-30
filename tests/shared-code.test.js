@@ -113,6 +113,29 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
       && (read('js/ui/rom-panel.js').match(/detectMedia\(f\.name, f\.bytes\)/g) || []).length === 1);
   }
 
+  // ---------------- DriveWire's TIME without the wall clock: Session's clock, emulatedClock ----------------
+  {
+    const { spawnSync } = require('child_process');
+    // the same script under two time zones: the answer is SOURCE_DATE_EPOCH plus the frames run, in UTC
+    const script = `
+      const { Session, emulatedClock } = await import(${J(path.join(ROOT, 'js', 'session.js'))});
+      const s = new Session({ welcomeMenu: false, clock: null });
+      s.clock = emulatedClock(s, 1767225600);   // 2026-01-01 00:00:00 UTC
+      s.switchMachine('coco');
+      const time = async (srv) => { srv.receive(0x23); while (srv.busy) await srv.busy; return srv.output.splice(0); };
+      const at0 = await time(s.newDriveWireServer());
+      s.runFrames(Math.ceil(s.personMachine.fps * 125));   // 125 emulated seconds (the frame that reaches them): 2 minutes 5 seconds
+      const later = await time(s.newDriveWireServer());
+      const page = await time(new Session({ welcomeMenu: false }).newDriveWireServer());
+      console.log(JSON.stringify({ at0, later, pageYear: page[0] }));`;
+    const run = (tz) => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, { TZ: tz }) }); try { return JSON.parse(r.stdout); } catch (e) { return { err: r.stderr }; } };
+    const utc = run('UTC'), ny = run('America/New_York');
+    check('emulatedClock: TIME answers SOURCE_DATE_EPOCH plus the emulated time (2026-01-01 00:00:00, then 00:02:05 after 125 seconds of frames)',
+      J(utc.at0) === J([126, 1, 1, 0, 0, 0]) && J(utc.later) === J([126, 1, 1, 0, 2, 5]), J(utc));
+    check('...in UTC, the same under another time zone (America/New_York)', J(ny.at0) === J(utc.at0) && J(ny.later) === J(utc.later), J(ny));
+    check('...and a Session without a clock (the page) answers the host\'s own time', utc.pageYear === new Date().getFullYear() - 1900, J(utc.pageYear));
+  }
+
   console.log(`\n${n - fail}/${n} passed`);
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.log('FAIL', e.stack); process.exitCode = 1; });
