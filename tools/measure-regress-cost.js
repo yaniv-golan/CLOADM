@@ -47,8 +47,11 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length 
 const fit = (pts) => {
   const slopes = [];
   for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    // every pair whose x differ, whichever comes first: a pair's slope is the same either way round, so the fit
+    // does not depend on the order of the points (it once kept only the pairs whose LATER point had the larger x, so
+    // points in descending order gave no slope at all, and in the hashes file's order only some of the pairs)
     const dx = pts[j].x - pts[i].x;
-    if (dx > 0) slopes.push((pts[j].y - pts[i].y) / dx);
+    if (dx !== 0) slopes.push((pts[j].y - pts[i].y) / dx);
   }
   if (!slopes.length) return { slope: NaN, intercept: NaN, noise: NaN };
   const slope = median(slopes);
@@ -135,6 +138,11 @@ function main() {
     console.log(`\nwork: ${dir}`);
     console.log(`\nstartup (s), subtracted: ${startup.toFixed(2)}`);
     reportFits(ft, tr.length, ff, fr.length);
+    // every point the fits used, to the tenth of a millisecond: the case's fastest run less the start-up. A caller
+    // that measures two trees can then interleave single-case runs of both and take each case's fastest point
+    // (tests/measure-regress-cost.test.js, its delay mutant), instead of trusting two fits made minutes apart.
+    console.log('\npoints (s, start-up subtracted):');
+    for (const [n, v] of Object.entries(out)) console.log(`  point ${(v.s - startup).toFixed(4)} ${n}`);
     console.log('\nslowest cases:');
     for (const [n, v] of Object.entries(out).sort((a, b) => b[1].s - a[1].s).slice(0, 12)) console.log(`  ${v.s.toFixed(1).padStart(6)} s  ${n}`);
   } finally {
