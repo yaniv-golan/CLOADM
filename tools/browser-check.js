@@ -26704,22 +26704,32 @@ async function typeInChecks(browser, base, site, check) {
   check(`typeIn: the short link opens "${want}" [Type it in] [Skip to the end] on a fresh Dragon 64, nothing loaded or typed`,
     c1 && c1.shown && c1.buttons.join() === 'Type it in,Skip to the end' && empty.id === 'dragon64' && empty.empty && empty.typed === 0, JSON.stringify([c1, empty]));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-arrival.png') });
+  // The typing is paced by the MACHINE (js/typein-share.js: a key at a time as BASIC reads it, at most 25 a second of its
+  // time), so each wait on it below is bounded in machine frames, not wall clock: a fixed 20 s was what failed on a CI
+  // shard running about 2x slow (run 46311542724), where the page ran fewer frames a second and the same typing took
+  // more seconds. Each bound is about 4 times the frames the step takes (each detail prints them; measured: line 1
+  // 140 frames, the rest after a key 105 here and 207 on the phone below), and a type-in that stalls (no key read,
+  // nothing typed) still fails them.
+  const TYPEIN_LINE_FRAMES = 600, TYPEIN_REST_FRAMES = 900;
+  const frameNow = (pg) => pg.evaluate(() => window.emu.session.personMachine.frameCount);
+  const playAt = await frameNow(p2);
   await p2.click('#btnTypeInPlay');
   const c2 = await card();
   check('typeIn: Type it in: "Typing line 1 of 3… A key on the machine types the rest at once." [Skip to the end]',
     c2.text === 'Typing line 1 of 3… A key on the machine types the rest at once.' && c2.buttons.join() === 'Skip to the end', JSON.stringify(c2));
-  const line2 = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'Typing line 2 of 3… A key on the machine types the rest at once.', null, 20000);
-  const pace = await p2.evaluate(() => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: window.__read() }; });
+  const line2 = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'Typing line 2 of 3… A key on the machine types the rest at once.', null, TYPEIN_LINE_FRAMES);
+  const pace = await p2.evaluate((t0) => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: window.__read(), frames: window.emu.session.personMachine.frameCount - t0 }; }, playAt);
   check('typeIn: line 1 typed, then "Typing line 2 of 3…"; never faster than 25 characters a second of the machine\'s time',
     line2 && pace.text.startsWith('10 PRINT "HELLO"\n') && (pace.n - 1) <= 25 * pace.span + 1, JSON.stringify(pace));
   // a key on the machine: the rest at once; the key itself is not typed
   await p2.focus('#screen');
+  const keyAt = await frameNow(p2);
   await p2.keyboard.press('q');
-  const done = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, 20000);
+  const done = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, TYPEIN_REST_FRAMES);
   const c3 = await card();
-  const all = await p2.evaluate(() => window.__read());
+  const all = await p2.evaluate(() => window.__read()), restFrames = (await frameNow(p2)) - keyAt;
   check('typeIn: a key on the machine types the rest (not the key itself), every key read: "All 3 lines are in. Type RUN to start it.", with no buttons',
-    done && all === `${TEXT}\n` && c3.buttons.length === 0, JSON.stringify([c3, all]));
+    done && all === `${TEXT}\n` && c3.buttons.length === 0, JSON.stringify([c3, all, { frames: restFrames }]));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-done.png') });
   await p2.keyboard.type('RUN');
   await p2.keyboard.press('Enter');
@@ -26774,8 +26784,12 @@ async function typeInChecks(browser, base, site, check) {
   await p3.locator('#btnTypeInPlay').tap();
   await waitFor(p3, () => /^Typing line 1 of 3/.test(document.getElementById('arrivalText').textContent), null, 10000);
   await p3.locator('#touchKeys [data-key="Q"]:visible').first().tap();
-  const phoneDone = await waitFor(p3, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, 20000);
-  const phone = await p3.evaluate(() => ({ text: window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''), lost: window.__lost, q: window.__q }));
+  const tapped = await p3.evaluate(() => window.emu.session.personMachine.frameCount);
+  // (bounded in machine frames, as the desktop's waits above: this is the wait that timed out at 20 s, 2 of 3 lines in,
+  // in CI run 46311542724)
+  const phoneDone = await waitForFrames(p3, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, TYPEIN_REST_FRAMES);
+  const phone = await p3.evaluate((t0) => ({ text: window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''), lost: window.__lost, q: window.__q,
+    frames: window.emu.session.personMachine.frameCount - t0 }), tapped);
   check('typeIn: on a phone, an on-screen key while it types skips to the end (the card stays to "All 3 lines are in."), and is not itself typed',
     phoneCard && phoneDone && !phone.lost && phone.q === 0 && phone.text === `${TEXT}\n`, JSON.stringify(phone));
   check('typeIn: no page errors', !errors.length, errors.join('; '));
