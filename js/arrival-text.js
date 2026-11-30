@@ -60,6 +60,8 @@ export const ARRIVAL_TEXT = Object.freeze({
   showSource: 'Show source',
   fileHead: (name, kind) => `Someone sent you ${name}, ${A_KIND[kind]}`,
   fileTape: "It's in the tape deck, not started. Press Run to load and start it.",
+  // a tape whose sender chose not to start it: Run types only CLOAD or CLOADM, and the card claims no more
+  fileTapeLoad: "It's in the tape deck, not started. Press Run to load it.",
   // the first drive, by its DOS's number: DragonDOS counts drives from 1, RS-DOS (the CoCos) from 0
   fileDisk: (drive) => `It's in drive ${drive} for this visit only. It isn't added to your Library.`,
   fileProgram: (at) => `It's loaded at $${hex4(at)}, not started.`,
@@ -99,7 +101,7 @@ export function arrivalCard(a, ctx = {}) {
     if (fl.state !== 'ready' || a.run !== 'waiting') return null;
     const real = (ctx.exts || []).map((ext) => ({ id: `real:${ext}`, label: ext }));
     const minor = real.length ? [{ id: 'realLabel', label: T.real(fl.family), text: true }, ...real] : [];
-    const body = fl.kind === 'tape' ? T.fileTape : fl.kind === 'disk' ? T.fileDisk((fl.drive || 0) + (fl.family === 'coco' ? 0 : 1))
+    const body = fl.kind === 'tape' ? (fl.loadsOnly ? T.fileTapeLoad : T.fileTape) : fl.kind === 'disk' ? T.fileDisk((fl.drive || 0) + (fl.family === 'coco' ? 0 : 1))
       : fl.kind === 'cartridge' ? T.fileCartridge : T.fileProgram(fl.at);
     return card(head, body, fl.runLabel === 'list' ? { id: 'run', label: T.listDisk } : RUN, [], minor);
   }

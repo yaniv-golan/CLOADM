@@ -64,6 +64,9 @@ is('source, builds differently', arrivalCard(src({ state: 'mismatch' })), 'Someo
 
 // ---------------- program files ----------------
 is('file: tape', arrivalCard(file({}, {}), { exts: ['.CAS', '.WAV'] }), 'Someone sent you ESCAPE.CAS, a tape', "It's in the tape deck, not started. Press Run to load and start it.", 'Run', 'For a real Dragon: | .CAS | .WAV');
+// a tape its sender chose not to start (FileShares.open: loadsOnly, Run types only CLOAD or CLOADM): the card claims no start
+is('file: tape, Run only loads it', arrivalCard(file({ loadsOnly: true }), { exts: ['.CAS', '.WAV'] }), 'Someone sent you ESCAPE.CAS, a tape', "It's in the tape deck, not started. Press Run to load it.", 'Run', 'For a real Dragon: | .CAS | .WAV');
+is('file: binary, Run only loads it (EXEC), still "not started"', arrivalCard(file({ name: 'FILL.BIN', kind: 'program', at: 0x7000, loadsOnly: true })), 'Someone sent you FILL.BIN, a program', "It's loaded at $7000, not started.", 'Run');
 is('file: disk on a Dragon (drive 1), Run', arrivalCard(file({ name: 'FILL.VDK', kind: 'disk' }), { exts: ['.VDK', '.DSK'] }), 'Someone sent you FILL.VDK, a disk',
   "It's in drive 1 for this visit only. It isn't added to your Library.", 'Run', 'For a real Dragon: | .VDK | .DSK');
 is('file: disk with no program found: List the disk', arrivalCard(file({ name: 'FILL.VDK', kind: 'disk', runLabel: 'list' })), 'Someone sent you FILL.VDK, a disk',

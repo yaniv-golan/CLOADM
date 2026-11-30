@@ -24,7 +24,7 @@ import { detectMedia } from './media/detect.js';
 import { formats } from './media/formats.js';
 import { buildCas, casToWav } from './media/cassette.js';
 import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError, diskProgram, dragonBootable } from './media/dos.js';
-import { encodeLink, startOpening, checkLinkStep, builtinRunStart, linkChars, LinkError, LINK_PUT_FOR, LINK_HEAD, LINK_CUT_RISK } from './media/link.js';
+import { encodeLink, startOpening, checkLinkStep, builtinRunStart, linkChars, LinkError, LINK_PUT_FOR, LINK_HEAD } from './media/link.js';
 import { buildUrl } from './config.js';
 import { toBase64Url } from './util.js';
 
@@ -44,7 +44,6 @@ export const FILE_TEXT = Object.freeze({
   autorun: 'Start it when they press Run',
   copy: 'Copy program link',
   line: (name, kind, size, machine) => `${name} · ${kind} · ${size} · ${machine}`,
-  note: (n) => `The file goes inside the link. Nothing is uploaded: this is a long link (${n} characters), and that's the only kind for files.${n > LINK_CUT_RISK ? ` Some apps cut links over ${LINK_CUT_RISK.toLocaleString('en-US')} characters, so send it where links arrive whole (email, a forum post).` : ''}`,
   tooBig: (n) => `This file makes a link of ${n} characters, too long for most posts. Share the file itself instead.`,
 });
 // the file type of a file the person loaded, or null when it is not one a program file link holds
@@ -173,7 +172,8 @@ export class FileShares {
   // deck, its drive, memory or the cartridge port, waiting for Run) | 'running' (after Run) | 'needs-roms' |
   // 'needs-dos' (a disk to DIR, on a machine with no disk ROM here: dos and dosRom name it) | 'needs-both' (that, and
   // the machine's BASIC ROMs missing too), at (a binary's load address), steps (what Run types on the model's ROMs),
-  // runLabel ('run', or 'list' for a disk Run lists with DIR). Without the ROMs it
+  // runLabel ('run', or 'list' for a disk Run lists with DIR), loadsOnly (true when Run only loads or lists it: the
+  // sender chose not to start it). Without the ROMs it
   // waits, running without them, until they are added (call it again). A link for the built-in firmware always starts
   // (it has no BASIC to type into), whatever its autorun says: a hand-made link may say false.
   async open(link0, link = { kind: 'long' }) {
@@ -238,6 +238,7 @@ export class FileShares {
     if (card.basic === 'microsoft' && kind !== 'cartridge' && !steps.length) {
       info.steps = this.placedSteps(card, kind);
       if (kind === 'disk') info.runLabel = 'list';
+      info.loadsOnly = true;   // (Run loads or lists it, and starts nothing: the card says so, js/arrival-text.js)
     }
     info.state = 'ready';
     return arrived();

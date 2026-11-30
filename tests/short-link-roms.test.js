@@ -135,7 +135,7 @@ async function opened(store, url) {
     const file = await s.shareFile();
     const e = await rejects(s.shortLinkFile(file));
     check(`a byte-interleaved copy (one in every ${stride}) throws: romMixed, with the long-link note`, e instanceof Emu.SessionError && e.romMixed === true
-      && e.message === 'Long link: ROM code is mixed into this moment\'s memory, so it stays off our server. The long link is never uploaded.', e && e.message);
+      && e.message === 'ROM code is mixed into this moment, so it stays off our server.', e && e.message);
     const e2 = await rejects(s.shortLink(store, { preview: false, file }));
     check(`...and shortLink refuses it the same way, before the store is called`, e2 && e2.romMixed && store.sent.length === 0);
     check('...while the long link is still made (it is never uploaded)', /#z=/.test(await s.snapshotLink('https://cloadm.dev/play/', file)));
@@ -197,11 +197,11 @@ async function opened(store, url) {
       const r2 = await s2.shortLink(keeping(), { preview: false }), w2 = s2.shareNeedsNames(r2.needs);
       const s3 = session(); s3.shownMachine.ram.set(roms.basic64, 0x8000); s3.shownMachine.ram.set(coco.extbas.subarray(0x200, 0x600), 0x3000);
       const r3 = await s3.shortLink(keeping(), { preview: false }), w3 = s3.shareNeedsNames(r3.needs);
-      const { shortRomNote } = await import('../js/share-text.js');
-      check('a built-in-firmware moment that needs another machine\'s ROM names that machine, not the one on screen: "…adds their own CoCo 1/2 ROMs."',
-        w1.machine === 'CoCo 1/2' && shortRomNote(w1.machine, r1.needs, w1.cartridge, true) === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own CoCo 1/2 ROMs.', JSON.stringify(w1));
-      check('...one that needs a Library cartridge names its file: "…needs the same cartridge: game.ccc."',
-        w2.cartridge === 'game.ccc' && shortRomNote(w2.machine, r2.needs, w2.cartridge, true) === 'Short link. This browser took out the copies of your cartridge it found; whoever opens it needs the same cartridge: game.ccc.', JSON.stringify(w2));
+      const { needsPhrase } = await import('../js/share-text.js');
+      check('a built-in-firmware moment that needs another machine\'s ROM names that machine, not the one on screen: "their own CoCo 1/2 ROMs"',
+        w1.machine === 'CoCo 1/2' && needsPhrase(w1.machine, r1.needs, w1.cartridge) === 'their own CoCo 1/2 ROMs', JSON.stringify(w1));
+      check('...one that needs a Library cartridge names its file: "the same cartridge (game.ccc)"',
+        w2.cartridge === 'game.ccc' && needsPhrase(w2.machine, r2.needs, w2.cartridge) === 'the same cartridge (game.ccc)', JSON.stringify(w2));
       check('...and a Dragon 64 moment holding a CoCo ROM copy too names both: "Dragon 64 and CoCo 1/2"', w3.machine === 'Dragon 64 and CoCo 1/2', JSON.stringify(w3));
     }
     // (the control) nothing of any image in it: the moment needs nothing

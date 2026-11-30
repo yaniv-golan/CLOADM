@@ -1,5 +1,5 @@
 /*
- * LIZA postcards ("Send it as a postcard", js/ui/share.js; the arrival card, js/ui/arrival.js): a chat with LIZA shared
+ * LIZA postcards ("What to share": the chat as a postcard, js/ui/share.js; the arrival card, js/ui/arrival.js): a chat with LIZA shared
  * as the lines the person typed, and nothing else (js/media/link.js: a link
  * labelled a postcard, LIZA started afresh with the lines typed into it).
  *

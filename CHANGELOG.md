@@ -51,7 +51,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the skill and its evals write `0x4D24`. `$4D24` is still accepted, quoted, and in scripts.
 
 - **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
-  Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
+  Dragon or a CoCo), the Share screen's Send a link offers **Share your program file…**: the rights line first,
   the file, **Start it when they press Run**, and **Copy program link**. The file goes inside a long link's fragment,
   which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
   gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
@@ -146,11 +146,32 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `Session.readLink`'s `linkReason`, `Session.dismissArrival`, `FileShares.placedSteps`; `tests/arrival-text.test.js`,
   the browser check's `arrivalCards` group)
 
-- **A long link over 2,000 characters says so.** Some apps cut a link that long on the way (iOS cuts a URL opened from
-  another app to 2,047 characters without a word). When the Share screen gives the long link (Always use long links, or
-  no short link to be had) and it is over 2,000 characters, the note under Copy says so, and, with Always use long
-  links on, that the short link avoids it. The program-file sheet says it too, and where to send such a link.
-  (`js/ui/share.js`, `js/share-text.js` `longLinkRisk`, `js/media/link.js` `LINK_CUT_RISK`)
+- **The Share screen, redesigned: one heading, one sentence, two sections.** The screen opens with what the link
+  does, as a heading and one sentence ("Share this moment" / "Opens a copy of this Dragon 64 exactly as it is now,
+  including anything you typed. They'll need their own Dragon 64 ROMs; yours are left out."), so what whoever opens it
+  needs is said once, there; the ROM line and the notes under Copy link are gone. Where there is a choice, "What to
+  share" (a segmented control) picks this moment or the program, the chat as a postcard, the program and its source, or
+  an untouched bundled program from the start or this exact moment; it replaces the cards and their "…instead" links.
+  **Send a link** has Share… (where the browser has a share sheet) and Copy link, then one line saying which link a tap
+  gives ("Short link. Stored sealed on cloadm.dev: only people with the link can open it.", "Long link. Everything is
+  inside it; nothing is uploaded.", the offline or ROM-code-mixed-in long link, or the program page's), and under it
+  the short link a tap made, with its Copy; then **Link options**, folded: the preview picture switch ("Preview picture in chat apps (public)"), the long link and its Copy,
+  Always use long links, a program's source and type-in fields, the made short link's QR code and Delete, and **How short
+  links work** (Help, where the short link's other terms now are). **Save a file** is on the screen, unfolded:
+  Picture, Clip (6 s · 30 s), GIF, Snapshot (n KB), and in program mode .bas, .CAS, .WAV and Copy as text. Copy as text
+  and Embed stay folded below. "More ways to share" is gone. The type follows one scale: a 30px heading (26px on a
+  phone), a 16px sentence, 13px capitals for the two section labels, nothing else under 14px, and buttons at least 44px
+  tall with 15px labels. (`js/share-text.js` `SHARE_TEXT`, `LINK_LINE`, `needsPhrase`; `js/ui/share.js`;
+  `play/index.html`; `tests/share-text.test.js`, the browser check's `share`, `uiCopy`, `shortLink`, `basicShare`,
+  `typeIn`, `postcard`, `sourceShare`, `programTape` and `fileLink` groups)
+
+- **A long link over 2,000 characters warns, and offers a short link for this share.** Some apps cut a link that long
+  on the way (iOS cuts a URL opened from another app to 2,047 characters without a word). When the Share screen gives
+  the long link (Always use long links, or no short link to be had) and it is over 2,000 characters, an orange panel
+  under the link line says "This link is 2,345 characters. Some apps cut long links short." with **Use a short link**,
+  which makes a short link for this share only and leaves Always use long links as it was. With no short link to be
+  had there is no button, and it adds "If it doesn't open for them, send the snapshot file instead." A program file's
+  sheet says its link's length on its link line. (`js/share-text.js` `longWarning`, `js/media/link.js` `LINK_CUT_RISK`)
 
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
   postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
@@ -211,12 +232,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
   too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
   cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
-  their place. The button says "Checking for ROM code…" when that takes a while, and the note under it says "Short link.
-  This browser took out the copies of your ROMs it found; whoever opens it adds their own Dragon 64 ROMs." (or the
-  cartridge's, named as the Library names it, or both); while that note names what is needed, the ROM line under the
-  picture gives way, so it is said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
-  every two, three or four) gets the long link instead, "Long link: ROM code is mixed into this moment's memory, so it
-  stays off our server. The long link is never uploaded.", and nothing is sent to the server: a copy interleaved with
+  their place. The button says "Checking for ROM code…" when that takes a while, and the Share screen's sentence says
+  what whoever opens it needs: "They'll need their own Dragon 64 ROMs; yours are left out." (or the same cartridge,
+  named as the Library names it, or both), said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
+  every two, three or four) gets the long link instead, "Long link. ROM code is mixed into this moment, so it stays off
+  our server.", and nothing is sent to the server: a copy interleaved with
   other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
   this browser holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or
   spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of

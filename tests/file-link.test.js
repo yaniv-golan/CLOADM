@@ -348,7 +348,7 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: false, bytes: cas() }))));
     check('... with the ROMs added it opens on them: in the deck, held for Run, which types CLOADM (the sender chose not to start it)', info.state === 'ready' && s.linkHeld && s.shownMachine.hasRom && !!s.shownMachine.deck.tape
       && JSON.stringify(info.steps) === '["CLOADM"]');
-    check('... the card: in the tape deck, with Run (no "type CLOADM")', said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load and start it.' && primary(info) === 'Run', said(info));
+    check('... the card: in the tape deck, with Run, which only loads it (the start switched off: "Press Run to load it."; no "type CLOADM")', said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load it.' && primary(info) === 'Run', said(info));
     // a builtin link opens without the ROMs the recipient has
     info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
     check('a built-in-firmware link opens on the built-in firmware even where the model\'s ROMs are stored (and waits for Run)', !s.shownMachine.hasRom && info.state === 'ready', `${s.shownMachine.hasRom} ${info.state}`);
