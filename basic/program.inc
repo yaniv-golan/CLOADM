@@ -442,11 +442,11 @@ RNSTEP  LDD     <RNINC
         LEAY    D,Y
 RNS1    RTS
 * RNSPC: X past spaces
-RNSPC   LDA     ,X
+RNSPC   LDA     ,X+
         CMPA    #' '
-        BNE     RNS1
-        LEAX    1,X
-        BRA     RNSPC
+        BEQ     RNSPC
+        LEAX    -1,X
+        RTS
 * RNREF: a line number at X (after spaces), if any, rewritten as its line's new number; X ends after it
 RNREF   BSR     RNSPC
         PSHS    X               ; where the digits start
