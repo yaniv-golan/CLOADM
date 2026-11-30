@@ -1,171 +1,169 @@
-* ---------------- PAINT ----------------
-* docs/clean-room-basic-p2.md section 5 [OWN, a scan-line seed fill]. It works on the mode's own pixels, each a
-* place (its byte and mask), so it never computes a coordinate: a seed is taken; if its pixel does not stop the fill,
-* the run it lies in is found (left, then right, to a pixel that stops the fill or the picture's edge) and filled
-* with HSPAN; along the run, the rows above and below get a seed at the left end of each stretch of pixels that do
-* not stop the fill. A pixel stops the fill if it has the border colour [UM] or the paint colour [OWN: otherwise the
-* fill would not end]. What is filled is the 4-connected region of the start [BB bb2 gfx-paint], whatever the order the
-* seeds are taken in. The seeds (a byte's address and a mask, 3 bytes) go on the 6809 stack, into the free memory
-* above the arrays; when it is down to CHKSTK's margin: ?OM ERROR [OWN].
-* Work (direct page, PAINT's alone while it runs): the run's ends, a row's end, the mode's masks and row length,
-* the end of the pages, the border colour's byte.
-PLX     EQU     TMPPTR          ; the run's left end (byte, mask)
-PLM     EQU     TMPCNT
-PRX     EQU     TMPPT2          ; its right end
-PRM     EQU     TMPCNT+1
-PFLAG   EQU     BINVAL          ; a stretch is open (PROW)
-PBORD   EQU     BINVAL+1        ; the border colour in every pixel of a byte
-PREND   EQU     USDSC           ; a row's last byte (PROW)
-PTMP    EQU     USEXP
-P4COL   EQU     USPOS           ; bit 7 set in four colours
-PFIRST  EQU     USANY           ; a byte's first and last pixel masks
-PLAST   EQU     USKIND
-PBPRM   EQU     USNB            ; the bytes a row - 1
-PEND    EQU     USNA            ; the high byte of the end of the pages
-
-* PAINT (x,y)[,c[,b]] [UM]: from the point, in colour c (the foreground by default) up to the border colour b (c by
-* default) [BB bb2 gfx-paint]. The point is clamped to the picture as PSET's; ?FC ERROR for a colour above 8 [BB].
+* PAINT colours each horizontal span as soon as it is found. A pending scan
+* holds a pixel mask, the span width minus one, and two neighbour addresses.
+* U advances one native pixel. A start on the fill colour can revisit a span
+* up to its border; new seeds on adjacent rows must still be open [BB bb18].
+PBORD   EQU     BINVAL+1
+PSTOP   EQU     USKIND
+PLBASE  EQU     TMPPTR
+PLMASK  EQU     TMPCNT
+PLEN    EQU     TMPCNT+1
+PCOUNT  EQU     USPOS
+* The parsed coordinates are available as scratch after GPIXAD.
+PWIDE   EQU     GXY
+PFIRST  EQU     GXY+1
+PWIDTH  EQU     GXY+3
+PENDPG  EQU     USFLG
+PBIT    EQU     GXY+2
+POTHER  EQU     USK
+PSEG    EQU     USEXP
+PSCAN   EQU     USDSC
+PSMASK  EQU     USNA
+PROWRET EQU     TMPPT2
 PAINT   JSR     GXYRP
         LDB     <FGCOL
         JSR     OPTCOL
-PN1     PSHS    B               ; (the border's default: the colour, still in B)
+        PSHS    B
         JSR     OPTCOL
-PN2
         JSR     COLVAL
         STB     <PBORD
         PULS    B
         JSR     COLVAL
         STB     <GCOLB
-* the mode: masks, row length, the pages' end
+        LDA     <GXY+1
+        LDB     <GXY+3
+        JSR     GPIXAD
+        PSHS    A,X
+        LDX     #270            ; fixed PAINT setup cost, calibrated with bb18
+        JSR     DELAYX
         LDX     <GMENT
-        LDD     2,X             ; A: the bytes a row and the halvings, B: the first pixel's mask
-        STB     <PFIRST
-        ANDA    #$30
-        DECA
-        STA     <PBPRM
-        LDA     #1
-        ASLB
-        STB     <P4COL
-        BPL     PN3
-        LDA     #3
-PN3     STA     <PLAST
         LDA     1,X
         LSRA
         LSRA
         LSRA
         ADDA    <GBEG
-        STA     <PEND
-        CLRA                    ; under the seeds: address 0 ends the fill
         CLRB
-        PSHS    D
-        PSHS    A
-        LDA     <GXY+1
-        LDB     <GXY+3
-        JSR     GPIXAD
-        BRA     PQ2
-PQ1     PULS    A,X
-        LEAX    ,X
-        BEQ     PQ9
-PQ2     BSR     PTEST
-        BEQ     PQ1
-        STX     <PRX
-        STA     <PRM
-PQ3     STX     <PLX            ; left to the run's start
-        STA     <PLM
-        BSR     PLEFT
-        BCS     PQ4
-        BSR     PTEST
-        BNE     PQ3
-PQ4     LDX     <PRX            ; right from the seed to the run's end
-        LDA     <PRM
-PQ5     STX     <PRX
-        STA     <PRM
-        BSR     PRIGHT
-        BCS     PQ6
-        BSR     PTEST
-        BNE     PQ5
-PQ6     LDX     <PLX
-        LDA     <PLM
-        LDU     <PRX
-        LDB     <PRM
-        JSR     HSPAN
-        LDB     <PBPRM          ; the row above, then the row below
-        INCB
-        NEGB
-        SEX
-        BSR     PROW
-        LDB     <PBPRM
-        INCB
-        CLRA
-        BSR     PROW
-        BRA     PQ1
-PQ9     RTS
-
-* PTEST: Z set if the pixel of mask A in the byte at X stops the fill (keeps A, X)
-PTEST   LDB     ,X
-        EORB    <GCOLB
-        PSHS    A
-        ANDB    ,S
-        BEQ     PT9
-        LDB     ,X
-        EORB    <PBORD
-        ANDB    ,S
-PT9     PULS    A,PC
-
-* PRIGHT, PLEFT: the pixel to the right or left of (X, A); C set if that is off the row
-PRIGHT  TST     <P4COL
-        BPL     PZ1
-        LSRA
-PZ1     LSRA
-        BNE     PZ9
-        LEAX    1,X
-        LDA     <PFIRST
-        BSR     PROWB           ; the next byte starts a row: off it
-        BRA     PZ8
-PLEFT   TST     <P4COL
-        BPL     PZ2
+        STD     <PENDPG
+        LDB     2,X
+        ANDB    #$30
+        STB     <PWIDTH
+        DECB
+        STB     <PWIDE
+        LDA     3,X
+        STA     <PFIRST
+        LDU     #PNMONO
         ASLA
-PZ2     ASLA
-        BNE     PZ9
-        BSR     PROWB           ; this byte starts a row: off it
-        LEAX    -1,X
-        LDA     <PLAST
-PZ8     CMPB    #1              ; (C set when B is 0)
-PZ9     RTS
-* PROWB: B = X's place in its row (0 at the row's first byte)
-PROWB   STX     <PTMP
-        LDB     <PTMP+1
-        ANDB    <PBPRM
+        BPL     PNMODE
+        LEAU    1,U            ; enter at the first of two shifts for two-bit pixels
+PNMODE  CLR     <PSTOP
+        PULS    A,X
+        CLRB
+        PSHS    B,DP,X,Y       ; zero mask marks the bottom of the work stack
+        BSR     PTEST
+        BNE     PNSTART
+        COM     <PSTOP
+        BSR     PBOUND
+        BEQ     PNPOP
+PNSTART BSR     PNFILL
+PNWORK  STD     <PSEG
+        STY     <POTHER
+        BSR     PROW
+        LDX     <POTHER
+        BSR     PROW
+PNPOP   PULS    D,X,Y
+        TSTA
+        BNE     PNWORK
         RTS
 
-* PROW: seeds along the row D bytes away from the run (none off the pages). The seeds go on the stack, so the
-* return address is kept in Y.
-PROW    PULS    Y
-        PSHS    D
-        ADDD    <PRX
-        STD     <PREND
+* PTEST accepts only a fresh seed. PBOUND checks the border alone. Both save
+* the mask for PLOTM, which returns with A changed.
+PHORIZ  TST     <PSTOP
+        BNE     PBOUND
+PTEST   STA     <PBIT
+        LDB     ,X
+        EORB    <GCOLB
+        BITB    <PBIT
+        BEQ     PNTRET
+PBOUND  STA     <PBIT
+        LDB     ,X
+        EORB    <PBORD
+        BITB    <PBIT
+PNTRET  RTS
+
+* Find the left edge, paint right, then return the two neighbouring rows.
+PNFILL
+PNLEFT  STX     <PLBASE
+        STA     <PLMASK
+        TSTA
+        BPL     PNLSH
+        TFR     X,D
+        BITB    <PWIDE
+        BEQ     PNRUN
+        LEAX    -1,X
+        LDA     #1
+        LDB     <PFIRST
+        ASLB
+        BPL     PNLTEST
+        LDA     #3
+        BRA     PNLTEST
+PNLSH   LDB     <PFIRST
+        ASLB
+        BPL     PNL1
+        ASLA
+PNL1    ASLA
+PNLTEST BSR     PHORIZ
+        BNE     PNLEFT
+PNRUN   LDX     <PLBASE
+        LDA     <PLMASK
+        LDB     #-1
+        STB     <PLEN
+        STA     <PBIT
+PNPIX   JSR     PLOTM
+        LDA     <PBIT
+        INC     <PLEN
+        JSR     ,U
+        BEQ     PNFULL
+        BSR     PHORIZ
+        BNE     PNPIX
+        JSR     PNENDS
+PNFULL  LDX     <PLBASE
+        LDB     <PWIDTH
+        NEGB
+        LEAY    B,X
+        NEGB
+        LEAX    B,X
+        LDD     <PLMASK
+PNDONE  RTS
+
+* Save the return address while pending scans grow on S. Check room before
+* painting each new span. A span wider than its parent can open a path back
+* around it, so give each direction its own pending scan. U is a ROM address
+* and serves as an out-of-page neighbour for a one-direction scan.
+PROW    CMPX    <GBEG
+        BLO     PNDONE
+        CMPX    <PENDPG
+        BHS     PNDONE
         PULS    D
-        ADDD    <PLX
-        CMPA    <GBEG
-        BLO     PJ9
-        CMPA    <PEND
-        BHS     PJ9
-        TFR     D,X
-        LDA     <PLM
-        CLR     <PFLAG
-PJ1     BSR     PTEST
-        BEQ     PJ2
-        TST     <PFLAG
-        BNE     PJ3
-        COM     <PFLAG          ; a stretch starts: its seed
+        STD     <PROWRET
+        LDD     <PSEG
+        INCB
+        STB     <PCOUNT
+PNNEXT  BSR     PTEST
+        BEQ     PNADV
+        STX     <PSCAN
+        STA     <PSMASK
         JSR     CHKSTK
-        PSHS    A,X
-        BRA     PJ3
-PJ2     CLR     <PFLAG
-PJ3     CMPX    <PREND
-        BNE     PJ4
-        CMPA    <PRM
-        BEQ     PJ9
-PJ4     BSR     PRIGHT
-        BRA     PJ1
-PJ9     JMP     ,Y
+        BSR     PNFILL
+        CMPB    <PSEG+1
+        BLS     PNBOTH
+PNSPLIT PSHS    D,Y,U
+        JSR     CHKSTK
+        PSHS    D,X,U
+        BRA     PNKEEP
+PNBOTH  PSHS    D,X,Y
+PNKEEP  LDX     <PSCAN
+        LDA     <PSMASK
+PNADV   DEC     <PCOUNT
+        BEQ     PNEXIT
+        JSR     ,U
+        BRA     PNNEXT
+PNEXIT  JMP     [PROWRET]

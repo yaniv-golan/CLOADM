@@ -14,7 +14,7 @@
 // frame at which the clean start's OK held, after its CLS: the frames below are counted from power-on, so two ROMs'
 // are compared from their starts), frames,
 // transcript (the lines that reached the screen, in order), flags, and shots (each #screenshot: the picture as a PNG
-// and the SHA-256 of its pixels), and sounds (each #wav ... #wav-stop: measures only, tests/basic/harness.js
+// and the SHA-256 of its pixels), graphicsPages (each #graphics-page, the four cold-start graphics pages), and sounds (each #wav ... #wav-stop: measures only, tests/basic/harness.js
 // soundMeasures), and tapes (each #tape-blocks: the blocks written, a data block's SHA-256 in place of its bytes, and
 // the motor's runs), and printer (only when the case printed: the bytes the printer port received, { length, hex }:
 // what the case's own LLIST and PRINT #-2 sent) }. Nothing of the ROM but its CRC is written, no sound but its
@@ -59,7 +59,7 @@ function main() {
     const problems = lintCase(text);
     if (problems.length) { console.error(`${name}: refused by the lint:\n  ${problems.join('\n  ')}`); failed++; continue; }
     const r = runCase(rom, text);
-    lines.push(JSON.stringify({ case: name, machine: 'dragon64', rom: crc, status: r.status, ...(r.start != null ? { start: r.start } : {}), ...(r.at ? { at: r.at } : {}), ...(r.ended ? { ended: r.ended } : {}), ...(r.why ? { why: r.why } : {}), frames: r.frames, transcript: r.transcript, flags: r.flags, ...(r.shots ? { shots: r.shots } : {}), ...(r.typist ? { typist: r.typist } : {}), ...(r.sounds ? { sounds: r.sounds } : {}), ...(r.tapes ? { tapes: r.tapes } : {}), ...(r.clears ? { clears: r.clears } : {}), ...(r.printer ? { printer: r.printer } : {}) }));
+    lines.push(JSON.stringify({ case: name, machine: 'dragon64', rom: crc, status: r.status, ...(r.start != null ? { start: r.start } : {}), ...(r.at ? { at: r.at } : {}), ...(r.ended ? { ended: r.ended } : {}), ...(r.why ? { why: r.why } : {}), frames: r.frames, transcript: r.transcript, flags: r.flags, ...(r.shots ? { shots: r.shots } : {}), ...(r.graphicsPages ? { graphicsPages: r.graphicsPages } : {}), ...(r.typist ? { typist: r.typist } : {}), ...(r.sounds ? { sounds: r.sounds } : {}), ...(r.tapes ? { tapes: r.tapes } : {}), ...(r.clears ? { clears: r.clears } : {}), ...(r.printer ? { printer: r.printer } : {}) }));
     console.log(`${r.status.padEnd(8)} ${name} (${r.frames} frames${r.flags.length ? `, ${r.flags.length} flags` : ''})`);
     if (r.status !== 'ok') failed++;
   }

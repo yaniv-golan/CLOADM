@@ -10,7 +10,7 @@
 *                       DRAW to the next (4 and 0 at cold start) [UM; BB]
 * Anything else, or a value out of range: ?FC ERROR [BB].
 DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
-DRVEC   FCB     0,-1,1,-1,1,0,1,1,0,1,-1,1,-1,0,-1,-1      ; their steps in x and y
+DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
 
 DRAW    JSR     MSSTR
         LDB     <FGCOL
@@ -25,26 +25,6 @@ DR0     BSR     MSCMD
 DRCOL   STB     <FGCOL
         JSR     COLVAL
         STB     <GCOLB
-        RTS
-
-* DRSCAL: DRLEN = B x the scale / 4, rounded down
-DRSCAL  LDA     <DRSCL
-        MUL
-        LSRA
-        RORB
-        LSRA
-        RORB
-        STD     <DRLEN
-        RTS
-
-* DRSGN: D = DRLEN x B (B is -1, 0 or 1)
-DRSGN   CLRA
-        TSTB
-        BEQ     DS9
-        PSHS    B
-        LDD     <DRLEN
-        TST     ,S+
-        LBMI    NEGD
 DS9     RTS
 
 * DRNUM: a number 0 to A (0 when left out) into B, else ?FC ERROR
@@ -120,9 +100,9 @@ DRMC    JSR     MSGET
         JMP     MSNUM
 DC1     PSHS    B,U
         JSR     MSNUM
-        JSR     DRSCAL
+        BSR     DRSCAL
         PULS    B,U
-        JSR     DRSGN
+        BSR     DRSGN
         ADDD    ,U
         RTS
 
@@ -130,25 +110,22 @@ DC1     PSHS    B,U
 DRMOV   ADDB    <DRANG
         ADDB    <DRANG
         ANDB    #7
-        ASLB
         LDX     #DRVEC
         ABX
-        LDD     ,X
-        PSHS    D               ; the steps in x and y
+        PSHS    X               ; keep the direction across the optional length
         JSR     MSNUM
         BCC     DV1
         LDB     #1
 DV1     JSR     DRSCAL
-        PULS    B
-        JSR     DRSGN
-        ADDD    <LASTX
-        PSHS    D
-        LDB     2,S
-        JSR     DRSGN
+        PULS    X
+        LDB     ,X
+        BSR     DRSGN
         ADDD    <LASTY
         TFR     D,Y
-        PULS    X
-        LEAS    1,S
+        LDB     2,X
+        BSR     DRSGN
+        ADDD    <LASTX
+        TFR     D,X
 * DMOVE: to (X, Y): a line, or with B only the point moves; with N the point comes back after
 DMOVE   LDU     <LASTX
         LDD     <LASTY
@@ -166,3 +143,21 @@ DM1     JSR     BF0             ; the last point: the move's end
         STD     <LASTY
         STU     <LASTX
 DM2     RTS
+
+* DRSCAL: DRLEN = B x the scale / 4, rounded down
+DRSCAL  LDA     <DRSCL
+        MUL
+        LSRA
+        RORB
+        LSRA
+        RORB
+        STD     <DRLEN
+        RTS
+
+* DRSGN: D = DRLEN x B (B is -1, 0 or 1)
+DRSGN   CLRA
+        ASLB                    ; zero stays zero, only -1 sets carry
+        BEQ     DSZERO
+        LDD     <DRLEN          ; LDD preserves carry
+        LBCS    NEGD
+DSZERO  RTS

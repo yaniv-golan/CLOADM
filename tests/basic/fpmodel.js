@@ -141,11 +141,11 @@ function fout(a0) {
   if (a.e === 0) return sign + '0';
   a = { ...a, s: false };
   let e10 = 0;
-  // big steps of 1E9 from below 1 up, then single steps of 10, each rounded: the real ROM prints 1E5 - 6 x 2^-15
-  // (its SQR(1E10)) as 99999.9999, which four rounded steps give and one product by 1E4 does not [BB bb1 fn-math,
-  // bb2 fn-sqr-bits]; from 1E9 up single quotients by 10 only: it prints 8E37's bytes as 8E+37 and
-  // 9.99999999E17's as 9.99999999E+17, which steps of 1E9 do not give [BB bb10 num-print-big, bb9 rnd-args]
-  while (cmp(a, P[0]) < 0) { a = mul(P[9], a); e10 -= 9; }
+  // One product by 1E9 below 1, then single-place products: repeated large steps miss 47 of the
+  // 151 values in bb15 num-tiny-print. The 7E-37 product recorded there prints 7.00000002E-37
+  // with one large step, 7.00000001E-37 with single steps alone. The upper path keeps rounded
+  // quotients by ten [BB bb10 num-print-big].
+  if (cmp(a, P[0]) < 0) { a = mul(P[9], a); e10 -= 9; }
   while (cmp(a, E8) < 0) { a = mul10(a); e10--; }
   while (cmp(a, E9) >= 0) { a = div10(a); e10++; }
   let n = qint(add(HALF, a));

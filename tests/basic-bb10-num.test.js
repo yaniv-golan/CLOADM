@@ -14,7 +14,7 @@ run(['num-print-big', 'rnd-args', 'using-exp-edge'], [
     'MUT1    LDB     #17\n        JSR     FCMPP\n        BGT     MUT2\n        LDB     #9\n        JSR     FDIVP\n        LDB     #9\n        JSR     E10ADJ\n        BRA     MUT1\nMUT2    LDB     #9\n        JSR     FCMPP\n        BLE     FOFIX'],
   [['using-exp-edge', 'num-print-big'], 'PRINT USING of 1E9 and up as any number', 'using.inc', '        LBLE    UMOV2', '        LBRN    UMOV2'],
   [['using-exp-edge'], 'a carry out with a sign of the field\'s own renormalises', 'using.inc', '        DEC     ,S              ;', '        BRA     UME5            ;'],
-  [['using-exp-edge'], 'a carry out with a sign of the field\'s own fits the field', 'using.inc', '        DEC     ,S              ;', '        TST     ,S              ;'],
+  [['using-exp-edge'], 'a carry out with a sign of the field\'s own fits the field', 'using.inc', '        INC     <USNB           ; the field', '        INC     <USW\n        INC     <USNB           ; the field'],
 ]);
 const total = tally();
 console.log(`\n${total.n - total.fail}/${total.n} passed`);

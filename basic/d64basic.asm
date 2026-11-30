@@ -376,6 +376,8 @@ LOGADD  JSR     <ZFPRUN
         INCLUDE "line.inc"
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
+* A routine can use this space without moving the published cassette jump operands.
+GFXROOM RMB     5
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"
@@ -383,6 +385,38 @@ LOGADD  JSR     <ZFPRUN
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
+* These 51 bytes occupy the space released by the PRINT USING formatter.
+* PEEK(address)
+PEEK    JSR     GETADR
+        TFR     D,X
+        LDB     ,X
+        JMP     GIVB
+
+* POKE address, value
+POKE    JSR     EVADR
+        PSHS    D
+        JSR     COMBYT
+        PULS    X
+        STB     ,X
+        RTS
+
+* POS returns the column of the text cursor.
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB
+
+* Keyboard bit masks.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
+
+* Cold clear, first span. CGCOPY overwrites every byte of the fetch template.
+* Skipping its redundant clear pays for initializing the ten USR slots.
+CLRTOP  LDX     #0
+CLRT1   CLR     ,X+
+        CMPX    #ZCHRGET
+        BNE     CLRT1
+        LEAX    CGEND-ZCHRGET,X
+        RTS
+
         INCLUDE "cassette.inc"
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
@@ -390,6 +424,48 @@ LOGADD  JSR     <ZFPRUN
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
         INCLUDE "tokens.inc"
+* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
+E10INC  LDB     #1
+        FCB     $8C             ; (CMPX #: skips the LDB)
+E10DEC  LDB     #-1
+E10ADJ  SEX
+        ADDD    <FPE10
+        STD     <FPE10
+        RTS
+
+FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of the sum fit in the guard byte
+        DEC     <ARGEXP
+        DEC     <ARGEXP
+        JSR     FADD
+        DEC     <FPE10+1        ; here FPE10 runs from -9 to at worst -47
+        LDA     <FACEXP
+        ADDA    #3
+        STA     <FACEXP
+        CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
+        BLO     FORDEC
+        JMP     FO3
+
+* Z marks an edge on return. Only crossing a byte needs an address check.
+PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
+PRIGHT  LSRA
+        LSRA
+        BNE     PNRET
+        LEAX    1,X
+        TFR     X,D
+        LDA     <PFIRST
+        BITB    <PWIDE
+PNRET   RTS
+
+* A bounded run on a two-colour page has a width-dependent finishing cost.
+* The loop uses the width minus one saved while painting.
+PNENDS  LDA     <PFIRST
+        ASLA
+        BMI     PNRET           ; in two-colour modes the shift leaves A zero
+        LDB     <PLEN
+        ADDD    #61
+        TFR     D,X
+        JMP     DELAYX
+
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]
