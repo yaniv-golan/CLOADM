@@ -219,7 +219,19 @@ function stubRom(cpu, size, base, opts = {}) {
   return out;
 }
 
-export { TextConsole, stubRom, banner, basicCursor };
+// The stub's RAM vectors and CPU start, the same on every CoCo-style machine: the SWI3/SWI2/SWI/NMI vectors at $0100..
+// $0109 are RTIs, IRQ ($010C) and FIRQ ($010F) jump into the stub ROM's handlers, the stack sits below the text
+// screen's BASIC area at $03D0, NMI is armed, FIRQ masked and IRQ enabled.
+function stubVectors(ram, cpu, stub) {
+  for (const a of [0x100, 0x103, 0x106, 0x109]) ram[a] = 0x3B;  // RTI
+  const irq = stub.symbols.get('IRQ'), firq = stub.symbols.get('FIRQ');
+  ram.set([0x7E, irq >> 8, irq & 0xFF], 0x10C);
+  ram.set([0x7E, firq >> 8, firq & 0xFF], 0x10F);
+  cpu.s = 0x03D0; cpu.nmiArmed = true;
+  cpu.cc = 0x40;                                   // FIRQ masked, IRQ enabled
+}
+
+export { TextConsole, stubRom, banner, basicCursor, stubVectors };
 
 // The text screen cursor's cell on the 6809 families: BASIC's own ROM variable $0088-$0089, which the built-in
 // firmware imitates as its console's position (docs/game-development.md). Every program that prints through CHROUT

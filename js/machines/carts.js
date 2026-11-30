@@ -26,7 +26,7 @@
  */
 import { SlotDevice, devices, fillRegion } from './bus.js';
 import { SN76489 } from '../chips/sn76489.js';
-import { crc32, registry } from '../util.js';
+import { crc32, registry, state } from '../util.js';
 
 const ATTO = 1000000000000000000n;
 
@@ -77,7 +77,12 @@ class Stream {
     if (end > this.next) this.next = end;
   }
   saveState() { return { next: this.next, value: this.value }; }
-  loadState(s) { this.next = s.next; this.value = s.value; }
+  loadState(s) {
+    state.load(this, s, ['next', 'value']);
+    state.int(this.next, 'stream.next', 0, Number.MAX_SAFE_INTEGER);
+  }
+  // restored: the next sample within `frames` tenths of a second of t (sync makes each one in between)
+  checkAt(t, frames) { state.num(Math.abs(this.next - this.indexAt(t)), 'stream.next', 0, Number(this.rate) / 10 * frames); }
 }
 
 class GamesMaster extends BankedRomCartridge {
@@ -100,6 +105,7 @@ class GamesMaster extends BankedRomCartridge {
   }
   saveState() { return Object.assign(super.saveState(), { psg: this.psg.saveState(), stream: this.stream.saveState() }); }
   loadState(s) { super.loadState(s); this.psg.loadState(s.psg); this.stream.loadState(s.stream); }
+  checkRestored() { if (this.host) this.stream.checkAt(this.clock.now(), 4); }
   static fromState(s) { const d = new GamesMaster(s.bytes, { autostart: s.autostart }); d.loadState(s); return d; }
 }
 
@@ -175,6 +181,7 @@ class MultiPak extends SlotDevice {
       on: (...a) => m.on(...a),
       off: (name) => m.off(name),
       clockUnits: () => m.clockUnits(),
+      get clocks() { return m.clocks; },
       tickAt: (u) => m.tickAt(u),
       powerOnTick: () => m.powerOnTick(),
       setLine: (src, line) => mp.updateLine(n, line),
@@ -241,7 +248,13 @@ class MultiPak extends SlotDevice {
       slots: this.slots.map((c) => (c ? { type: c.type, state: c.saveState() } : null)),
     });
   }
-  loadState(s) { super.loadState(s); this.select = s.select; this.block = s.block; this.levels = s.levels.slice(); }
+  loadState(s) {
+    super.loadState(s);
+    state.load(this, s, ['select', 'block', 'levels']);
+    state.int(this.select, 'select', 0, 255);
+    state.int(this.levels.length, 'levels', 4, 4);
+  }
+  checkRestored() { for (const c of this.slots) if (c && c.checkRestored) c.checkRestored(); }
   static fromState(s) {
     const d = new MultiPak(s.slots.map((x) => (x ? devices[x.type].fromState(x.state) : null)), { switchSlot: s.switchSlot });
     d.loadState(s);

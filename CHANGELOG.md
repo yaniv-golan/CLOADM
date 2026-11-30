@@ -122,6 +122,27 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   as its name: a gzip of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said
   to be one in name only. (`cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`)
 
+- **Opening a WAV tape is faster: it is decoded once, not up to five times.** The page asked what the file was
+  several times before loading it, and each time decoded the whole recording; a 2 MB WAV now opens in 266 ms instead
+  of 681 ms. A ROM drop asks each file's kind once.
+
+- **For contributors: code that existed twice is in one place.** The folder and OPFS media stores share
+  `js/host/media-store-directory.js`; the page's on-screen keys and the connector's view share one arm, commit and
+  cancel (`armedKey`, `js/ui/touch-layout.js`); the no-ROM stub's PIA setup and vectors are `stubPias` and
+  `stubVectors`, for the Dragons, the CoCo 1/2 and the CoCo 3; the GIME's row tables are exported from
+  `js/chips/gime.js`; one `el()` serves eight panels and one `schema()` and `int()` both Claude tool sets;
+  `js/media/png.js` gains `pngRows`, PNG rows with their filters undone; literals use their named constants
+  (`WAV_RATE`, `BASIC_LINE_MAX`, `DMK_TRACK`). Behaviour and the regression hashes are unchanged.
+  (`tests/shared-code.test.js`)
+
+- **For contributors: the core reads no browser globals.** The Session takes the WebSocket class and Web Serial from
+  `js/host/`, and the self-test is told the browser's name by the page; `tests/browser-free.test.js` holds every
+  module outside `js/host/`, `js/ui/` and `js/video/canvas.js` to AGENTS.md rule 1.6. A Session can be given a
+  `clock` for DriveWire's TIME (`clock: (session) => emulatedClock(session, epoch)`, which reaches its own DriveWire
+  server too), and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the person's machine's emulated time, in UTC;
+  docs/automation.md names TIME as the one request that answers the host's clock until the command line and the MCP
+  server pass it.
+
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
@@ -250,6 +271,48 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   it shows is that the mameCompat model is untouched at every rate - the fix itself is covered by the
   hardware-model rate trace in the regression gate (`trace dgnalpha rate.asm hardware`) and by
   `tests/alpha.test.js`'s fast-rate checks.
+- **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
+  sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
+  ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
+  was a string). Every field is now checked as it is restored: a value of another kind than the field holds at power-on
+  (a string for a number, null for a record, NaN, an infinite number for a finite field) is refused (a point put back
+  onto the running machine, as an undo does, is checked on a fresh copy of the machine first, so a timer started since
+  the point is no reason to refuse it), and the values that
+  drive a loop or an index are checked for their range (the frame and event times, the CPU's cycle count, the 6803
+  timer, the SAM's MAME slice clock, a cartridge slot's lines, the AY's channels, the Alpha's ROM bank). The snapshot
+  then does not open, with the field named ("This snapshot can't be opened: snapshot: "frameBase" is out of range"), and
+  the machine in use is kept. Every snapshot CLOADM writes, and every older one, opens as before
+  (`tests/snapshot-fuzz.test.js` opens single-field mutants of real snapshots of every model, each refused or running
+  inside a time budget).
+
+- **A Speech/Sound Pak snapshot opens at once, however long the machine had run.** The card's timer was armed again
+  as the snapshot was restored, reckoned from before the CPU's cycle count came back, so it fell due the machine's
+  whole age ago and ran tick by tick to catch up: a snapshot of a CoCo that had run for 40 seconds took 22 seconds to
+  open, and one of a long session froze the page for minutes. The restored card now keeps the timer the snapshot holds.
+
+- **Names that are inherited object keys are unknown names.** An option, tool or resource named `constructor`,
+  `__proto__` or `toString` is refused like any unknown one: the CLI's `--option` (a usage error, not an internal
+  error), the MCP server's `boot` options (`bad-option`) and a `--read-only` server's tools (unknown, not "read-only"),
+  the embed API's `switchMachine`, a URL parameter, and the connector's `resources/read` (unknown resource, not an empty
+  one). A model's options are a registry now, as the models, devices and CPUs are.
+
+- **The MCP server keeps going when a request fails inside it.** A request whose handling threw (a bug) left the stdio
+  server answering nothing more; now that request is answered with an internal error (`--serve`: `tool-failed`) and
+  the next is handled as usual. A `tools/call` sent as a notification (no id) is not run (JSON-RPC: nothing answers
+  it), and is logged on stderr. A second `tools/call` under an id that is still queued or running is refused at once
+  (`-32600`; `--serve`: `bad-argument`), so a cancellation always reaches the request it names.
+
+- **Writing a file through the MCP server is whole or not at all.** `save_snapshot` used to truncate the file first, so a
+  write that failed part way (a full disk) left a truncated snapshot; now the bytes go to a new file that replaces the
+  old one when it is complete (the ROM store's write, shared), with the old file's permissions, and a file the server
+  may not write is still refused. And `add_roms`
+  on a folder holding one it cannot read says `cannot-read` with that path, not `tool-failed`.
+
+- **A link's file has a size limit.** `?load=`, `?tape=`, `?disk=` and `?cart=` downloads (and the page's own) stop
+  at 64 MB, the limit every file CLOADM opens has, counted as the file arrives: a larger one is refused with a
+  message instead of filling the browser's memory. The short-link service counts an upload the same way when it
+  comes without a length.
+
 - **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
   `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
   `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
@@ -310,13 +373,23 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
   CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
 
-- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Stage
-  commit `0f08cea4` (the DAC's level held while sound is off) made the machine report the cartridge's mux-2 bias at
-  the 6-bit DAC's midpoint (32/63) instead of 0, as the hardware holds it. The AY audio comparison
-  (`tools/mame-diff/ssc/audio.js`) still centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once
-  the bias was held and reported `differs` on every model; the SP0256 comparison already carried the midpoint
-  conversion, so it was unaffected. Both now share one helper (`tools/mame-diff/ssc/dac-level.js`), and the three
-  models this comparison covers are identical again (0 LSB).
+- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Holding
+  the DAC's level while sound is off made the machine report the cartridge's mux-2 bias at the 6-bit DAC's midpoint
+  (32/63) instead of 0, as the hardware holds it. The AY audio comparison (`tools/mame-diff/ssc/audio.js`) still
+  centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once the bias was held and reported `differs`
+  on every model; the SP0256 comparison already carried the midpoint conversion, so it was unaffected. Both now share
+  one helper (`tools/mame-diff/ssc/dac-level.js`), and the three models this comparison covers are identical
+  again (0 LSB).
+
+- **For contributors: the regress-cost check no longer reads load as a regression.** `tools/measure-regress-cost.js`
+  times each case by its process's CPU time (bash's `times`), not the wall clock, which stretches with whatever else
+  runs; the check's delay mutant spends its 2 ms a frame as CPU, not a sleep. Its interleaved legs still caught a burst
+  in both zero-delay legs on CI (run 46344360605: "clean 1.617 vs zero 2.659"). Beside a bursty CPU hog on the same two
+  cores, 20 runs each: the wall clock gave 4 false alarms, a nine-leg interleaving still 1; CPU time gave none, and
+  missed none (the smallest margin 1.84 ms a frame over the 1 ms bar, the zero-delay tree within 0.26 ms of clean).
+  The shell runs in the C locale (a de_DE one writes `0m2,129s`), and a time the tool cannot read fails the run (exit
+  1, naming it) instead of becoming a point.
+  (`tools/measure-regress-cost.js`, `tests/measure-regress-cost.test.js`)
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
