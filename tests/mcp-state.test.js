@@ -1,0 +1,96 @@
+// Run: node tests/mcp-state.test.js
+//
+// The MCP server's machine state and the edges an audit found:
+//  - ROMs from a ZIP: --roms x.zip and add_roms read the ZIP's ROMs (one reader, romFilesFrom); a ROM pack too;
+//  - a restored snapshot's watchpoints are the agent's (set_watchpoints [] clears them, run_frames is not stopped for
+//    good), its breakpoints are cleared; boot, switch_machine and a restore start without the agent's debugging state;
+//    machine_info says what the agent has set;
+//  - the agent's own stop: type_text, hold, press_break and run continue from it, as run_frames does; type_text and
+//    hold stopped by the agent's watchpoint say status "stopped" with the stop, not time-limit;
+//  - one code for a file a tool does not take (bad-media), a missing folder said, an unknown tool named;
+//  - add_roms counts only the files that are ROMs; hold's keys and description agree with its code.
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+const Emu = require('./load')();
+const M = require('../cli/mcp.js'), LT = require('../js/mcp/local-tools.js'), { framePng } = require('../cli/cloadm.js');
+
+const ROOT = path.join(__dirname, '..');
+let fail = 0;
+const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
+const J = JSON.stringify;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-mcp-state-'));
+const at = (f) => path.join(TMP, f);
+const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }); let json = null; try { json = JSON.parse(r.stdout); } catch (e) { /* none */ } return { code: r.status, json }; };
+
+// stand-in ROMs: our own bytes under the names and sizes a model's ROMs have (no real ROM anywhere)
+const OURS = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/liza.bin')));
+const standIn = (size, seed) => Uint8Array.from({ length: size }, (_, i) => OURS[(i * 5 + seed) % OURS.length] ^ (i >> 8) & 0xFF);
+const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => ({ name: r.files[0], data: standIn(r.size || 0x2000, 7 + k * 13) }));
+
+(async () => {
+  const host = M.nodeHost({ mediaRoot: TMP, roms: [], png: framePng });
+  const tb = LT.createLocalToolbox(host);
+  const boot = async (opts = {}) => { const b = await tb.call('boot', Object.assign({ model: 'coco', roms: false }, opts)); return { machine_id: b.data.machine.machine_id }; };
+
+  // ---------------- ROMs from a ZIP ----------------
+  {
+    fs.writeFileSync(at('roms.zip'), Emu.writeZip(cocoRoms));
+    const c = cli(['-m', 'coco', '--roms', at('roms.zip'), '--info']);
+    check('--roms with a ZIP of ROMs: the CoCo boots with them (it read none before)', c.code === 0 && c.json.machine.roms === true, J(c.json && (c.json.error || c.json.machine)));
+    const files = Emu.romFilesFrom([{ name: 'roms.zip', bytes: new Uint8Array(fs.readFileSync(at('roms.zip'))) }], Emu.romOwners());
+    check('romFilesFrom: the ZIP\'s files, by name and bytes, nothing skipped', files.files.length === cocoRoms.length && files.files[0].name === cocoRoms[0].name && J(Array.from(files.files[0].bytes.slice(0, 8))) === J(Array.from(cocoRoms[0].data.slice(0, 8))) && !files.skipped.length, J(files.skipped));
+    const bad = Emu.romFilesFrom([{ name: 'x.zip', bytes: Uint8Array.from([0x50, 0x4B, 0x03, 0x04, 1, 2, 3]) }], Emu.romOwners());
+    check('romFilesFrom: a ZIP it cannot read is skipped, saying so', !bad.files.length && bad.skipped.length === 1 && /not a ZIP CLOADM can read/.test(bad.skipped[0].detail), J(bad));
+  }
+
+  // ---------------- a restored snapshot's debugging state ----------------
+  {
+    const D = await boot();
+    await tb.call('assemble_and_run', Object.assign({ source: ' ORG $3000\nGO ORCC #$50\nL INC $3100\n BRA L\n END GO\n' }, D));
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$3100', access: 'write' }] }, D));
+    const saved = await tb.call('save_snapshot', Object.assign({ path: 'w.cloadm-state' }, D));
+    const restored = await tb.call('restore_snapshot', Object.assign({ path: 'w.cloadm-state' }, D));
+    const hit = await tb.call('run_frames', Object.assign({ frames: 2 }, D));
+    const info = await tb.call('machine_info', D);
+    const cleared = await tb.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
+    const runs = await tb.call('run_frames', Object.assign({ frames: 2 }, D)), again = await tb.call('run_frames', Object.assign({ frames: 2 }, D));
+    check('a restored snapshot\'s watchpoint is the agent\'s: it stops run_frames as "stopped", set_watchpoints [] clears it, and the machine runs on',
+      saved.ok && restored.ok && restored.data.debug && restored.data.debug.watchpoints_kept === 1 && hit.ok && hit.data.status === 'stopped' && cleared.ok && runs.ok && again.ok && again.data.frames_run === 2,
+      J([restored.data && restored.data.debug, hit.data && hit.data.status, hit.error, runs.error, again.error]));
+    check('machine_info says what the agent has set (debug: its watchpoints, stop conditions, its own stop)', info.ok && info.data.debug && info.data.debug.watchpoints.length === 1 && info.data.debug.watchpoints[0].start === '$3100' && info.data.debug.stopped_here === true, J(info.data && info.data.debug));
+    // a snapshot with a breakpoint in it (as the page saves one): cleared on restore, said
+    const s = new Emu.Session({ welcomeMenu: false });
+    s.switchMachine('coco', {}, { menu: false });
+    s.runAssembled(Emu.assemble(' ORG $3000\nGO ORCC #$50\nL INC $3100\n BRA L\n END GO\n', '6809'));
+    s.debug.addBreakpoint(0x3002);
+    fs.writeFileSync(at('bp.cloadm-state'), (await s.snapshotFile(new Date(0))).bytes);
+    const r2 = await tb.call('restore_snapshot', Object.assign({ path: 'bp.cloadm-state' }, D));
+    const run2 = await tb.call('run_frames', Object.assign({ frames: 3 }, D));
+    check('a snapshot that holds a breakpoint: cleared on restore (said), so run_frames runs', r2.ok && J(r2.data.debug && r2.data.debug.breakpoints_cleared) === J(['$3002']) && run2.ok && run2.data.frames_run === 3, J([r2.data && r2.data.debug, r2.error, run2.error]));
+    const sw = await tb.call('switch_machine', Object.assign({ model: 'dragon64', roms: false }, D)), i2 = await tb.call('machine_info', D), mem = await tb.call('memory_diff', Object.assign({ against: 'x' }, D));
+    check('switch_machine starts without the agent\'s debugging state: no debug in machine_info, no memory copies', sw.ok && i2.ok && !i2.data.debug && !mem.ok && /none saved yet/.test(mem.error.detail), J([i2.data && i2.data.debug, mem.error]));
+  }
+
+  // ---------------- the agent's own stop, during typing and holding, and after ----------------
+  {
+    const D = await boot();
+    await tb.call('load', Object.assign({ program: 'liza' }, D));
+    await tb.call('run_frames', Object.assign({ frames: 60 }, D));
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$0400', end: '$05FF', access: 'write' }] }, D));
+    const typed = await tb.call('type_text', Object.assign({ text: 'I AM SAD\n' }, D));
+    check('type_text stopped by the agent\'s own watchpoint: status "stopped" with the stop and how far it typed, not time-limit',
+      typed.ok && typed.data.status === 'stopped' && typed.data.stop && typed.data.stop.kind === 'watchpoint' && /of \d+ keys/.test(typed.data.typed || ''), J(typed.ok ? typed.data : typed.error));
+    const held = await tb.call('hold', Object.assign({ keys: ['A'], frames: 30 }, D));
+    check('hold stopped by the agent\'s own watchpoint: status "stopped" with the stop', held.ok && held.data.status === 'stopped' && held.data.stop && held.data.stop.kind === 'watchpoint', J(held.ok ? held.data : held.error));
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
+    const brk = await tb.call('press_break', D), more = await tb.call('type_text', Object.assign({ text: 'X' }, D));
+    check('after the agent\'s own stop, press_break and type_text continue from it (no machine-stopped), as run_frames does', [brk, more].every((r) => r.ok || r.error.code !== 'machine-stopped'), J([brk.error, more.error]));
+    const nine = await tb.call('hold', Object.assign({ keys: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] }, D));
+    check('hold refuses more keys than its schema\'s maxItems (8)', !nine.ok && nine.error.code === 'bad-argument' && /at most 8 key names/.test(nine.error.detail), J(nine.error));
+    const desc = tb.tools().find((t) => t.name === 'hold').description;
+    check('hold\'s description says the stick is put back as it was (as the code does), not centred', /put the stick back as it was/.test(desc) && !/centre the stick/.test(desc));
+  }
+
+  fs.rmSync(TMP, { recursive: true, force: true });
+  process.exitCode = fail ? 1 : 0;
+  console.log(fail ? `\n${fail} FAILED` : '\nall mcp-state checks passed');
+})().catch((e) => { console.error(e); process.exitCode = 1; });

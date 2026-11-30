@@ -250,7 +250,8 @@ and on this computer watchpoints, stop conditions, the instruction trace and mem
 - **`machine-stopped`: the machine is stopped.** `type_text`, `press_break`, `run`, `hold` and `run_frames`
   refuse then (nothing is queued behind the stop); reads, `poke`, `assemble_and_load` and `step` work, and `step`
   leaves it stopped. Neither the side panel nor the local server has a Debugger to resume it from (your own
-  watchpoints and stop conditions are not this: `run_frames` continues from those). Say where it stopped (the detail)
+  watchpoints and stop conditions are not this: `run_frames`, `hold`, `type_text`, `press_break` and `run`
+  continue from those, and a stop of yours part-way through one answers `status: "stopped"` with the stop). Say where it stopped (the detail)
   and ask the person how to go on; do not `reset`, `power_cycle` or `load` just to get past it, which releases the stop
   and ends what was stopped.
 - **Text on a screen.** Read it with `screen_text`, not with a screenshot or `peek`: it decodes the VDG's codes

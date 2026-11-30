@@ -8,10 +8,9 @@
  * listed right after that one of the toolbox's own (the order the list had when they were all one file), the rest
  * at the end.
  */
-import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX, ROM_UNPACKED_MAX } from './tools.js';
+import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX } from './tools.js';
 import { MemoryCopyError, assembledSummary, romOwners } from '../session.js';
-import { identifyRoms, isRomPack, restoreRomPack } from '../roms.js';
-import { isZip, readZip } from '../media/zip.js';
+import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { formats } from '../media/formats.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
@@ -21,7 +20,7 @@ import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
 
-export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own }) {
+export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own }) {
   // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
   const { watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES, trace: TRACE_MAX } = DEBUG_LIMITS;
 
@@ -253,42 +252,26 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
       try { snap = await m.session.readSnapshot(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
       const message = m.session.openSnapshot(snap);
       m.chat = chatFor(m.session);
-      m.session.wholeFrame = null;
-      return { restored: name, message, machine: info(m) };
+      // the restored machine's debugger: its watchpoints become the agent's (set_watchpoints can change or clear
+      // them), and its breakpoints, which no tool here removes, are cleared, so nothing stops it for good
+      freshState(m);
+      const d = m.session.debugger, debug = {};
+      if (d) {
+        m.watches = d.wps.slice();
+        const bps = d.breakpoints();
+        for (const a of bps) d.removeBreakpoint(a);
+        const c = d.conditions;
+        m.watching = m.watches.length > 0 || !!c.pcOutside || c.sBelow !== null || c.illegalOpcode;
+        if (m.watches.length) debug.watchpoints_kept = m.watches.length;
+        if (bps.length) debug.breakpoints_cleared = bps.map((a) => hexAddr(a));
+      }
+      return Object.assign({ restored: name, message, machine: info(m) }, Object.keys(debug).length ? { debug } : {});
     },
   }, 'save_snapshot');
 
 
   // what add_roms was given -> { files: [{ name, bytes }], skipped: [{ name, why, detail }] }: sizes checked, ZIPs opened
   // (a ROM pack's images go back to the sockets its manifest names, under each socket's usual file name)
-  function romCandidates(items) {
-    const files = [], skipped = [];
-    let unpacked = 0;   // across every ZIP of the call (ROM_UNPACKED_MAX)
-    const big = (it, max) => skipped.push({ name: it.name, why: 'too-large', detail: `${it.size != null ? it.size : it.bytes.length} bytes, at most ${max}` });
-    for (const it of items) {
-      if (!it.bytes) { big(it, ROM_ZIP_MAX); continue; }
-      const zip = isZip(it.bytes);
-      if (it.bytes.length > (zip ? ROM_ZIP_MAX : ROM_FILE_MAX)) { big(it, zip ? ROM_ZIP_MAX : ROM_FILE_MAX); continue; }
-      if (!zip) { files.push({ name: baseName(it.name), bytes: it.bytes }); continue; }
-      let entries;
-      try { entries = readZip(it.bytes, { maxEntry: ROM_FILE_MAX, maxTotal: ROM_UNPACKED_MAX - unpacked }); } catch (e) {
-        if (/more than \d+ bytes unpacked in all/.test(e.message)) throw fail('too-large', `the ZIPs hold more than ${ROM_UNPACKED_MAX} bytes unpacked in all (${it.name})`);
-        skipped.push({ name: it.name, why: /unpacked/.test(e.message) ? 'too-large' : 'not-a-rom', detail: e.message });
-        continue;
-      }
-      unpacked += entries.reduce((t, e) => t + e.data.length, 0);
-      if (isRomPack(entries)) {
-        const owners = romOwners(), puts = [];
-        const { skipped: lost } = restoreRomPack(entries, { put: (machine, socket, data) => puts.push({ machine, socket, data }) }, owners);
-        for (const x of puts) files.push({ name: owners[x.machine].roms.find((r) => r.id === x.socket).files[0], bytes: x.data });
-        for (const d of lost) skipped.push({ name: it.name, why: 'not-a-rom', detail: d });
-        continue;
-      }
-      for (const e of entries) if (e.data.length) files.push({ name: baseName(e.name), bytes: e.data });
-    }
-    if (files.length > ROM_FILES_MAX) throw fail('bad-argument', `${files.length} files, at most ${ROM_FILES_MAX} in one add_roms`);
-    return { files, skipped };
-  }
   const storeOr = () => { if (!host.storeRoms || !host.removeRoms || !host.storedRoms) throw fail('no-rom-store'); };
   const ROM_SOURCES = ['media', 'url', 'data'];
   add('add_roms', {
@@ -336,11 +319,16 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
         else { const t = atob(text), bytes = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) bytes[i] = t.charCodeAt(i); items = [{ name, bytes }]; }
         where = `an upload (${name})`;
       }
-      const { files, skipped } = romCandidates(items);
-      const owners = romOwners(), added = [];
+      // the files given, read as --roms reads them (romFilesFrom: sizes, ZIPs, a ROM pack restored)
+      const owners = romOwners();
+      let files, skipped;
+      try { ({ files, skipped } = romFilesFrom(items, owners)); } catch (e) { if (e instanceof RomFilesError) throw fail('too-large', e.message); throw e; }
+      const added = [];
       identifyRoms(files, owners, null).files.forEach((r, i) => {
-        if (r.targets.length) added.push({ file: files[i], r });
-        else skipped.push({ name: r.name, why: 'not-a-rom', detail: r.message });
+        if (!r.targets.length) skipped.push({ name: r.name, why: 'not-a-rom', detail: r.message });
+        // at most ROM_FILES_MAX ROMs in one call: the rest are skipped, to be added in another
+        else if (added.length >= ROM_FILES_MAX) skipped.push({ name: r.name, why: 'too-many', detail: `at most ${ROM_FILES_MAX} ROMs in one add_roms: add this one in another call` });
+        else added.push({ file: files[i], r });
       });
       if (!added.length) {
         const code = skipped.length && skipped.every((x) => x.why === 'too-large') ? 'too-large' : 'not-a-rom';

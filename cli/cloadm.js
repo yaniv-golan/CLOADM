@@ -529,10 +529,11 @@ function romFiles(p) {
   const files = st.isDirectory()
     ? fs.readdirSync(p, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => (e.isDirectory() || e.isFile() ? romFiles(path.join(p, e.name)) : []))
     : [{ name: path.basename(p), bytes: readFile(p, 'ROM') }];
-  return files.flatMap((f) => {
-    if (!Emu.isZip(f.bytes)) return [f];
-    try { return Emu.readZip(f.bytes).filter((e) => e.bytes && e.bytes.length).map((e) => ({ name: path.basename(e.name), bytes: e.bytes })); } catch (e) { throw media(`${f.name}: not a ZIP CLOADM can read (${e.message})`); }
-  });
+  // read as the MCP server's add_roms reads them (romFilesFrom: sizes, ZIPs, a ROM pack restored)
+  let r;
+  try { r = Emu.romFilesFrom(files, Emu.romOwners()); } catch (e) { if (e instanceof Emu.RomFilesError) throw media(`${p}: ${e.message}`); throw e; }
+  if (r.skipped.length) throw media(r.skipped.map((x) => `${x.name}: ${x.detail}`).join('; '));
+  return r.files;
 }
 function writeFile(file, bytes) {
   try { fs.writeFileSync(file, bytes); } catch (e) { throw media(`cannot write ${file}: ${e.code || e.message}`, 'cannot-write'); }

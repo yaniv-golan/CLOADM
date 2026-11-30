@@ -25,8 +25,6 @@ const PENDING = {
     detectMedia: 'Session.loadFile',
     frameToRGBA: 'the PNG encoder (js/media/png.js)',
     parseSymbols: 'Session.loadSymbols',
-    readZip: 'romFilesFrom in js/roms.js',
-    isZip: 'romFilesFrom in js/roms.js',
     soundRecording: 'Session.startRecording / stopRecording',
     clipRecording: 'Session.startRecording / stopRecording',
     soundStage: 'Session.startRecording / stopRecording',
@@ -41,7 +39,6 @@ const PENDING = {
   },
   'js/mcp/local-tools.js': {
     'roms.js': 'romFilesFrom in js/roms.js',
-    'media/zip.js': 'romFilesFrom in js/roms.js',
     'media/formats.js': 'the tape kind check in Session.insertTape',
     'asm/symbols.js': 'Session.loadSymbols',
     'media/recording.js': 'Session.startRecording / stopRecording',

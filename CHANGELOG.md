@@ -310,6 +310,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **`--roms` and the config's `"roms"` read a ZIP of ROMs** (they read none from it), and a ROM pack: one reader
+  (`romFilesFrom` in `js/roms.js`) for them and the MCP server's `add_roms`. `add_roms` counts only the files that are
+  ROMs against its limit of 64; any more are listed in `skipped`, to add in another call.
+- **A restored snapshot no longer leaves the MCP server's machine stopped for good.** Its watchpoints are the agent's
+  (`set_watchpoints []` clears them), its breakpoints, which no tool removes, are cleared and named; `boot`,
+  `switch_machine` and a restore start without the agent's watchpoints, stop or memory copies. `machine_info` says what
+  the agent has set (`debug`).
+- **The agent's own stop is continued from by every tool that runs the machine** (`hold`, `type_text`, `press_break`,
+  `run`, as `run_frames` did), and `type_text` stopped part-way by it answers `status: "stopped"` with the stop and
+  how far it typed, where it said `time-limit`. `hold` refuses more than its 8 keys, and says it puts the stick back as
+  it was.
 - **A program written over MCP straight after `boot` on the built-in firmware runs as it does from `--asm`.** `boot`
   gave a machine that had run no frame, so its PIAs were as reset leaves them, with the direction registers
   selected: `docs/examples/framecount.asm`, written with `assemble_and_load` and started with `run`, never cleared
