@@ -47,15 +47,17 @@ const ERROR_CODES = Object.freeze({
 });
 // The flags that are not steps, as data: --help, --describe and the parsers all read these tables, so a flag cannot be
 // accepted without being documented (tests/cli-help.test.js holds every one to --help, --describe and docs/automation.md).
-// The modes beside the steps: [flag, argument or null, what it does]
+// The modes beside the steps: [flag, argument or null, what it does, apply(opts, value)]: parseArgs takes a mode only
+// from this table, through its apply (a row without one, --mcp and --serve, is main()'s: it starts a server before the
+// steps are parsed)
 const MODE_FLAGS = [
-  ['script', 'FILE', 'read steps from FILE, one per line: "name argument" (# comments)'],
-  ['json', null, 'print one JSON object with every step\'s result instead of text'],
-  ['describe', null, 'the whole interface as JSON: steps, the --assemble and server options, exit and error codes'],
-  ['mcp', null, 'a Model Context Protocol server on stdio for coding agents (docs/mcp.md)'],
-  ['serve', null, 'the same tools over JSON lines on stdin and stdout'],
-  ['list-machines', null, 'list the models and their options (with --json: as JSON)'],
-  ['help', null, 'this text'],
+  ['script', 'FILE', 'read steps from FILE, one per line: "name argument" (# comments)', (o, file) => { o.steps.push(...readScript(file)); }],
+  ['json', null, 'print one JSON object with every step\'s result instead of text', (o) => { o.json = true; }],
+  ['describe', null, 'the whole interface as JSON: steps, the --assemble and server options, exit and error codes', (o) => { o.describe = true; }],
+  ['mcp', null, 'a Model Context Protocol server on stdio for coding agents (docs/mcp.md)', null],
+  ['serve', null, 'the same tools over JSON lines on stdin and stdout', null],
+  ['list-machines', null, 'list the models and their options (with --json: as JSON)', (o) => { o.listMachines = true; }],
+  ['help', null, 'this text', (o) => { o.help = true; }],
 ];
 // --assemble FILE --out FILE [...]: assemble to a file and stop. [flag, argument or null (a switch), what it needs when
 // the value is missing, what it does]
@@ -72,12 +74,13 @@ const ASSEMBLE_FLAGS = [
   ['square', null, null, 'with --format wav: a square wave instead of a sine'],
   ['json', null, null, 'print { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }'],
 ];
-// --mcp | --serve [...]: [flag, argument or null, what it does]
+// --mcp | --serve [...]: [flag, argument or null, what it does, apply(o, value)]: parseServerArgs takes a flag only
+// from this table (a value that says nothing, an unfilled launcher placeholder, comes in as null)
 const SERVER_FLAGS = [
-  ['roms', 'PATH', 'your ROM dumps: a file, a ROM pack .zip or a directory of them (repeatable)'],
-  ['media-root', 'DIR', 'the folder the tools read and write files under'],
-  ['read-only', null, 'only the tools that leave input, memory and files alone'],
-  ['no-skills', null, 'serve no agent skill (--mcp; the plugin ships its own)'],
+  ['roms', 'PATH', 'your ROM dumps: a file, a ROM pack .zip or a directory of them (repeatable)', (o, v) => { if (v) o.roms.push(v); }],
+  ['media-root', 'DIR', 'the folder the tools read and write files under', (o, v) => { if (v) { if (o.mediaRoot) throw usage('one --media-root'); o.mediaRoot = v; } }],
+  ['read-only', null, 'only the tools that leave input, memory and files alone', (o) => { o.readOnly = true; }],
+  ['no-skills', null, 'serve no agent skill (--mcp; the plugin ships its own)', (o) => { o.skills = false; }],
 ];
 // a help row: the flag column is 30 wide; a flag that fills it puts its text on the next line, so the two never run together
 const HELP_COLUMN = 30;
@@ -388,7 +391,7 @@ const STEPS = {
 STEPS.disasm.optionalArg = true;
 STEPS['screen-gfx'].optionalArg = true;
 // what the script and the command line also accept for these names
-const ALIASES = { m: 'machine', o: 'option' };
+const ALIASES = { m: 'machine', o: 'option', h: 'help' };
 
 // KEY[+KEY...][:FRAMES][:until=COND]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME}
 // too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's)
@@ -481,7 +484,6 @@ function readScript(file) {
   return out;
 }
 // the command line -> { json, help, listMachines, describe, steps }
-const MODES = ['json', 'help', 'h', 'list-machines', 'describe'];
 function parseArgs(argv) {
   const opts = { json: false, help: false, listMachines: false, describe: false, steps: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -489,17 +491,12 @@ function parseArgs(argv) {
     const m = /^--?([a-z][a-z0-9-]*)(?:=([\s\S]*))?$/.exec(a);
     if (!m) throw usage(`unexpected argument "${a}" (every step is an option: --load FILE, --type TEXT, ...)`, 'unknown-step');
     const name = ALIASES[m[1]] || m[1];
-    if (MODES.includes(name)) {
-      if (m[2] != null) throw usage(`--${name} takes nothing`);
-      if (name === 'h' || name === 'help') opts.help = true;
-      else if (name === 'list-machines') opts.listMachines = true;
-      else opts[name] = true;
-      continue;
-    }
-    if (name === 'script') {
-      const file = m[2] != null ? m[2] : argv[++i];
-      if (file == null) throw usage('--script needs FILE');
-      opts.steps.push(...readScript(file));
+    const mode = MODE_FLAGS.find((f) => f[0] === name && f[3]);
+    if (mode) {
+      if (!mode[1]) { if (m[2] != null) throw usage(`--${name} takes nothing`); mode[3](opts); continue; }
+      const value = m[2] != null ? m[2] : argv[++i];
+      if (value == null) throw usage(`--${name} needs ${mode[1]}`);
+      mode[3](opts, value);
       continue;
     }
     const def = STEPS[name];
@@ -1397,11 +1394,10 @@ function parseServerArgs(argv) {
     const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(argv[i]);
     // --roms=VALUE or --roms VALUE; a value that says nothing counts as not given; --roms with nothing after it is an error
     const name = m && m[1], value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs a path`); return unset(v) ? null : v; };
+    const flag = m && SERVER_FLAGS.find((f) => f[0] === name);
     if (name === 'mcp' || name === 'serve') { if (o.mode) throw usage('--mcp or --serve, not both'); o.mode = name; }
-    else if (name === 'roms') { const v = value(); if (v) o.roms.push(v); }
-    else if (name === 'media-root') { const v = value(); if (v) { if (o.mediaRoot) throw usage('one --media-root'); o.mediaRoot = v; } }
-    else if (name === 'read-only') o.readOnly = true;
-    else if (name === 'no-skills' && m[2] == null) o.skills = false;
+    else if (flag && flag[1]) flag[3](o, value());
+    else if (flag && m[2] == null) flag[3](o);
     else throw usage(`--${o.mode || 'mcp'} takes ${SERVER_FLAGS.map(([n, a]) => `--${n}${a ? ` ${a}` : ''}`).join(', ').replace(/, ([^,]*)$/, ' and $1')}, not ${argv[i]}`, 'unknown-step');
   }
   return o;
@@ -1633,5 +1629,5 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
   }
 }
 
-module.exports = { main, parseArgs, framePng, decodePng, describe, helpText, EXIT, ERROR_CODES, STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS };
+module.exports = { main, parseArgs, parseServerArgs, framePng, decodePng, describe, helpText, EXIT, ERROR_CODES, STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

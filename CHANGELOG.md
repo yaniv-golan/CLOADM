@@ -229,7 +229,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
   `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
   error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
-  an error code is left out of `--help`, `--describe` or the docs. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+  an error code is left out of `--help`, `--describe` or the docs. Every parser takes its flags from the same tables
+  (the modes, the steps, `--assemble`'s and the servers' options), so a flag cannot be accepted without being listed;
+  a test adds and removes table rows to show it. docs/automation.md names the `cas` size in `--assemble --json`'s
+  `tape` object. (`cli/cloadm.js`, `tests/cli-help.test.js`)
 
 - **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
   the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or

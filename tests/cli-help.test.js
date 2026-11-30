@@ -1,8 +1,9 @@
 // Every flag and every error code of cli/cloadm.js is documented, in --help, in --describe and in docs/automation.md,
 // so that the interface and its documentation cannot drift apart again. The flags are read from the CLI's own tables
 // (STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS, ERROR_CODES), and the parsers are held to those tables too: each
-// flag in a table is accepted, so a table entry cannot document a flag that does not exist, and a flag the parser takes
-// beyond them is refused with a message naming exactly the table's flags. Also: no --help row lets its flag column run
+// flag in a table is accepted, so a table entry cannot document a flag that does not exist; a flag outside them is
+// refused with a message naming exactly the table's flags; and each parser takes a flag only through its table (a row
+// added is taken, the same flag is refused once its row is gone), so no parser holds a flag of its own. Also: no --help row lets its flag column run
 // into its text, and docs/game-development.md does not claim what the assembler does not do (choose a file format
 // itself, or read IF symbols from the build).
 // Run: node tests/cli-help.test.js
@@ -13,6 +14,7 @@ const cli = require('../cli/cloadm.js');
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };
 const ROOT = path.join(__dirname, '..');
+const J = JSON.stringify;
 const CLI = path.join(ROOT, 'cli', 'cloadm.js');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-cli-help-'));
 const run = (args) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: 'utf8' });
@@ -100,6 +102,12 @@ let res = null;
 try { res = JSON.parse(all.stdout).assemble; } catch (e) { /* reported below */ }
 check('--assemble accepts every flag in its table at once (a WAV with --name and --square, a map, --json)',
   all.status === 0 && res && res.format === 'wav' && res.tape && res.tape.name === 'PROG' && res.tape.wave === 'square' && fs.existsSync(asmArgs.map), all.stdout + all.stderr);
+{
+  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'automation.md'), 'utf8');
+  const line = (doc.match(/^\| `--json` \| `\{ ok, exit, assemble:[^\n]*/m) || [''])[0];
+  const missing = res && res.tape ? Object.keys(res.tape).filter((k) => !line.includes(`\`${k}\``)) : ['(no tape)'];
+  check('docs/automation.md names every field of --assemble --json\'s tape object (a WAV\'s)', line && missing.length === 0, missing.join(', '));
+}
 const odd = run(['--assemble', src, '--out', path.join(TMP, 'x.bin'), '--cpu', '6809', '--format', 'raw', '--frames', '1']);
 const valued = cli.ASSEMBLE_FLAGS.filter((f) => f[1]).map((f) => `--${f[0]}`), switches = cli.ASSEMBLE_FLAGS.filter((f) => !f[1]).map((f) => `--${f[0]}`);
 check('--assemble refuses a flag outside its table, naming exactly the table\'s flags', odd.status === 2
@@ -115,10 +123,64 @@ for (const [name] of cli.MODE_FLAGS.filter((f) => !['mcp', 'serve', 'script', 'j
   const r = run([`--${name}`]);
   check(`--${name} is a mode the parser takes (exit 0)`, r.status === 0 && r.stdout.length > 0, r.stderr);
 }
-const scr = path.join(TMP, 's.cloadm');
+const scr = path.join(TMP, 's.cloadmscript');
 fs.writeFileSync(scr, 'machine coco\nframes 1\n');
 const sj = run(['--json', '--script', scr]);
 check('--script and --json are modes the parser takes', sj.status === 0 && JSON.parse(sj.stdout).ok === true, sj.stderr);
+
+// ...and each parser takes a flag only through its table: a row added to the table is taken, and the same flag is
+// refused (unknown-step) once the row is gone, so no parser can hold a flag of its own beside the table
+const refused = (fn) => { try { fn(); return null; } catch (e) { return e.code || e.message; } };
+{
+  cli.MODE_FLAGS.push(['probe-mode', null, 'a test row', (o) => { o.probe = true; }]);
+  const taken = cli.parseArgs(['--probe-mode']).probe === true;
+  cli.MODE_FLAGS.pop();
+  const gone = refused(() => cli.parseArgs(['--probe-mode']));
+  check('parseArgs: a mode added to MODE_FLAGS is taken, and refused (unknown-step) once its row is gone', taken && gone === 'unknown-step', gone);
+  const hidx = cli.MODE_FLAGS.findIndex((f) => f[0] === 'help'), help = cli.MODE_FLAGS[hidx];
+  cli.MODE_FLAGS.splice(hidx, 1);
+  const noHelp = [refused(() => cli.parseArgs(['--help'])), refused(() => cli.parseArgs(['-h']))];
+  cli.MODE_FLAGS.splice(hidx, 0, help);
+  check('parseArgs: --help and its alias -h come only from the help row', J(noHelp) === J(['unknown-step', 'unknown-step']) && cli.parseArgs(['-h']).help === true, J(noHelp));
+  const sidx = cli.MODE_FLAGS.findIndex((f) => f[0] === 'script'), script = cli.MODE_FLAGS[sidx];
+  cli.MODE_FLAGS.splice(sidx, 1);
+  const noScript = refused(() => cli.parseArgs(['--script', scr]));
+  cli.MODE_FLAGS.splice(sidx, 0, script);
+  check('parseArgs: --script comes only from its row', noScript === 'unknown-step' && cli.parseArgs(['--script', scr]).steps.length === 2, noScript);
+}
+{
+  cli.SERVER_FLAGS.push(['probe-port', 'N', 'a test row', (o, v) => { o.probe = v; }]);
+  const taken = cli.parseServerArgs(['--serve', '--probe-port', '7']).probe === '7';
+  cli.SERVER_FLAGS.pop();
+  const gone = refused(() => cli.parseServerArgs(['--serve', '--probe-port', '7']));
+  check('parseServerArgs: a flag added to SERVER_FLAGS is taken, and refused (unknown-step) once its row is gone', taken && gone === 'unknown-step', gone);
+  const ridx = cli.SERVER_FLAGS.findIndex((f) => f[0] === 'read-only'), ro = cli.SERVER_FLAGS[ridx];
+  cli.SERVER_FLAGS.splice(ridx, 1);
+  const noRo = refused(() => cli.parseServerArgs(['--mcp', '--read-only']));
+  cli.SERVER_FLAGS.splice(ridx, 0, ro);
+  check('parseServerArgs: --read-only comes only from its row', noRo === 'unknown-step' && cli.parseServerArgs(['--mcp', '--read-only']).readOnly === true, noRo);
+  check('parseServerArgs: a switch given a value is refused', refused(() => cli.parseServerArgs(['--mcp', '--read-only=1'])) === 'unknown-step');
+}
+{
+  // the assemble parser runs in main(); drop or add a row in a child process and run --assemble there
+  const child = (edit, extra) => spawnSync(process.execPath, ['-e', `
+    const cli = require(${JSON.stringify(path.join(ROOT, 'cli', 'cloadm.js'))});
+    ${edit}
+    cli.main(${JSON.stringify(['--assemble', src, '--out', path.join(TMP, 'm.bin'), '--cpu', '6809', '--format', 'raw'])}.concat(${JSON.stringify(extra)}), { out: () => {}, err: (t) => process.stderr.write(t + '\\n') })
+      .then((c) => { process.exitCode = c; });`], { cwd: ROOT, encoding: 'utf8' });
+  const dropMap = "cli.ASSEMBLE_FLAGS.splice(cli.ASSEMBLE_FLAGS.findIndex((f) => f[0] === 'map'), 1);";
+  const withMap = child('', ['--map', path.join(TMP, 'm.map')]), noMap = child(dropMap, ['--map', path.join(TMP, 'm.map')]);
+  const probe = child("cli.ASSEMBLE_FLAGS.push(['probe', null, null, 'a test row']);", ['--probe']), noProbe = child('', ['--probe']);
+  check('--assemble: --map is taken with its ASSEMBLE_FLAGS row and refused (exit 2) without it', withMap.status === 0 && noMap.status === 2 && /not --map/.test(noMap.stderr), `${withMap.status} ${noMap.status} ${noMap.stderr}`);
+  check('--assemble: a switch added to ASSEMBLE_FLAGS is taken, and refused without its row', probe.status === 0 && noProbe.status === 2 && /not --probe/.test(noProbe.stderr), `${probe.status} ${probe.stderr} ${noProbe.status}`);
+}
+{
+  const frames = cli.STEPS.frames;
+  delete cli.STEPS.frames;
+  const gone = refused(() => cli.parseArgs(['--frames', '1']));
+  cli.STEPS.frames = frames;
+  check('parseArgs: a step is taken only through its STEPS entry', gone === 'unknown-step' && cli.parseArgs(['--frames', '1']).steps.length === 1, gone);
+}
 
 // ---- docs/game-development.md says what the assembler does ----
 const game = fs.readFileSync(path.join(ROOT, 'docs', 'game-development.md'), 'utf8');
