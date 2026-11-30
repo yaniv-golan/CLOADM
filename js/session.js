@@ -2800,7 +2800,7 @@ export class Session {
   // as a cartridge (.rom is also a cartridge's extension): BASIC in the cartridge slot autostarts into itself and never
   // prints OK. It is a ROM to add (addRoms; the page's Open… and a drop on the screen send it there).
   load(name, bytes, { askAddresses = null, remember = true, run = true, ours = false, noRoms = false } = {}) {
-    if (detectMedia(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
+    if (this.detect(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
       throw new SessionError(`${name} is a ROM image for a machine or a disk controller, not a cartridge: add it as a ROM (Add ROMs on the page, \`add_roms\` for the MCP server, --roms for the command line).`);
     }
     this.loadStarted = true;
@@ -2883,7 +2883,7 @@ export class Session {
     this.endWyrmfire(m);    // anything loaded over WYRMFIRE ends it (startWyrmfire sets it again after its own load)
     this.setStubRun(m);     // the load starts something on THIS machine; the other machine's record is untouched
     this.forgetOpenedProgram(m);   // (an opened moment's program: something else runs now)
-    const media = detectMedia(name, bytes);
+    const media = this.detect(name, bytes);
     if (media.kind === 'disk') {
       throw new SessionError(`${name}: ${media.format}${media.family ? ` for a ${FAMILY_NAMES[media.family]}` : ''}. Disk images go in a disk drive, not into memory.`);
     }
@@ -2891,7 +2891,7 @@ export class Session {
     // own refusals, so a refused file - a .wav with no tape in it, BASIC with no ROM - leaves a Debugger stop and the
     // page's Pause as they were. A restart through BASIC is a power cycle, which launches by itself.)
     const go = () => this.launch(m);
-    const d = formats.identify(name, bytes);
+    const d = this.identify(name, bytes);
     switch (d.kind) {
       case 'binary':
         if (d.basic) {
@@ -3062,14 +3062,26 @@ export class Session {
   // cartridge port this machine doesn't have).
   // A file that is none of the kinds CLOADM opens (OPENS_TEXT): { text, details } for the page to say, or null when it
   // opens (or may be a raw memory dump: loadMedia asks where it goes)
+  // formats.identify, remembered for the last WAV recording: one file opened on the page is identified in turn by
+  // inspect, unopenable, tapeLoadLoses, load and loadMedia, and decoding a WAV (seconds of audio) is the one slow
+  // identification. Only a WAV's answer is kept: its tape is a new array (formats.js), so nothing the deck writes can
+  // make it stale, and the next file identified replaces it.
+  identify(name, bytes) {
+    const last = this.lastIdentified;
+    if (last && last.bytes === bytes && last.name === name) return last.d;
+    const d = formats.identify(name, bytes);
+    this.lastIdentified = d.wav || d.kind === 'wav' ? { name, bytes, d } : null;
+    return d;
+  }
+  detect(name, bytes) { return detectMedia(name, bytes, (n, b) => this.identify(n, b)); }
   unopenable(name, bytes) {
-    if (detectMedia(name, bytes).kind !== 'raw') return null;
+    if (this.detect(name, bytes).kind !== 'raw') return null;
     const ext = (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
     if (RAW_EXTENSIONS.includes(ext) || OPENS_EXTENSIONS.includes(ext)) return null;
     return { text: `${name} isn't a file CLOADM opens.`, details: OPENS_TEXT };
   }
   inspect(name, bytes) {
-    const media = detectMedia(name, bytes), m = this.shownMachine;
+    const media = this.detect(name, bytes), m = this.shownMachine;
     let family = media.family;
     if (media.kind === 'cart' && !m.hasCartridgePort && !family) family = 'coco';
     if (!family || family === m.profile.lineage) return Object.assign(media, { mismatch: null });
@@ -3855,7 +3867,7 @@ export class Session {
   // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
   // the MCP tool have no such button.)
   insertTape(name, bytes) {
-    const m = this.personMachine, d = formats.identify(name, bytes);
+    const m = this.personMachine, d = this.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
@@ -3916,7 +3928,7 @@ export class Session {
   // name on the tape or null, file: the file's name, restart: whether the machine is switched off and on, lines: the
   // program's lines, as sharedProgram counts them (the Programs list's question counts the same) }
   tapeLoadLoses(name, bytes) {
-    const m = this.loadTarget().m, d = formats.identify(name, bytes);
+    const m = this.loadTarget().m, d = this.identify(name, bytes);
     if (d.kind !== 'cas' || !d.files.length) return null;
     const first = d.files[0];
     if (first.fileType !== 0 && first.fileType !== 2) return null;

@@ -88,6 +88,31 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
       own.length === 0 && both.every((f) => /armedKey\(b, \{/.test(read(f))) && /^export function armedKey\(/m.test(read('js/ui/touch-layout.js')), own.join(', '));
   }
 
+  // ---------------- a WAV opened is decoded once: Session.identify ----------------
+  {
+    const Emu = await import('../js/emu.js');
+    const { Session } = await import('../js/session.js');
+    const cas = Emu.buildCas([{ name: 'PROG', type: 'binary', load: 0x3000, exec: 0x3000, data: new Uint8Array(300).fill(0x12) }], { family: 'coco' });
+    const wav = Emu.casToWav(cas, { family: 'coco' });
+    const s = new Session({ welcomeMenu: false });
+    s.switchMachine('coco');
+    // every decode is a new answer remembered: count them
+    let decodes = 0, kept = null;
+    Object.defineProperty(s, 'lastIdentified', { get: () => kept, set: (v) => { if (v && (!kept || v.d !== kept.d)) decodes++; kept = v; } });
+    const b = wav.slice();
+    s.inspect('prog.wav', b); s.unopenable('prog.wav', b); s.tapeLoadLoses('prog.wav', b);
+    let loaded = null;
+    try { s.load('prog.wav', b); loaded = true; } catch (e) { loaded = e.message; }
+    check('the page\'s path for one WAV (inspect, unopenable, tapeLoadLoses, load) decodes it once', decodes === 1 && loaded === true, J({ decodes, loaded }));
+    s.load('prog.wav', wav.slice());
+    check('...and another file (new bytes) is decoded afresh', decodes === 2, J({ decodes }));
+    const cas1 = s.identify('t.cas', cas), cas2 = s.identify('t.cas', cas);
+    check('a .CAS (no WAV) is not kept: each identify answers anew', cas1 !== cas2 && cas1.kind === 'cas' && kept === null, J({ same: cas1 === cas2 }));
+    // the rom panel asks each file of a drop its kind once
+    check('js/ui/rom-panel.js asks a dropped file\'s kind once (kindOf), not once per question', /const romShaped = \(f\) => \/\\\.rom\$\/i\.test\(f\.name\) && kindOf\(f\) === 'cart'/.test(read('js/ui/rom-panel.js'))
+      && (read('js/ui/rom-panel.js').match(/detectMedia\(f\.name, f\.bytes\)/g) || []).length === 1);
+  }
+
   console.log(`\n${n - fail}/${n} passed`);
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.log('FAIL', e.stack); process.exitCode = 1; });
