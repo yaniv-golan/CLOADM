@@ -572,7 +572,7 @@ class Coco3Machine extends Machine {
   // ---------------- state ----------------
   memoryArray() { return this.mem; }
   // the screen (Gime.screenMemory: the video start and what the current mode draws from it)
-  screenMemory() { return this.gime.screenMemory(); }
+  screenMemoryMain() { return this.gime.screenMemory(); }
   saveState() {
     this.halt.cpuCheck();   // (as the next run would: not saved stale)
     return Object.assign(super.saveState(), state.save(this, Coco3Machine.STATE), state.save(this.halt, HaltReplay.STATE), {
@@ -649,7 +649,8 @@ class Coco3Machine extends Machine {
   }
 
   // ---------------- video ----------------
-  render() { return this.gime.frame; }
+  snapshotPicture() { return this.gime.frame; }
+  render() { return this.cartridgePicture(this.snapshotPicture()); }
 }
 
 // saved in snapshots: the CPU's clock division and the clock-change model's slice (see clockChanged)

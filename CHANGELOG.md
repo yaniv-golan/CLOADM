@@ -10,6 +10,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- SuperSprite FM+ cartridge, on the Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B (the models checked against
+  MAME). Display > Screen follows the card's video switch: Dragon or CoCo video, or SuperSprite FM+ (V9958).
+- **The Dragon 200-E takes a Multi-Pak.** It was left out although its driver is the Dragon 64's; its
+  `run.js dragon200e --cart multi` now runs the Multi-Pak firmware matched to MAME 0.264 instruction for instruction
+  to HALT (1,179,297 compared, HALT at 36,289), so the Cartridge port offers it like the Dragon 64 and Dragon 32.
 - **Setup detection for the 0.4.3 links (Node API, no page yet).** `detectSetup(files)` (`js/media/setup-detect.js`)
   reads tapes, binaries, disks, cartridges and BASIC listings and says what a link's header should hold for them (the
   lineage, the firmware, the DOS, the cartridge board, each file's place, the steps typed on Run, fast load, the RAM
@@ -125,9 +130,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
   group)
 
-- **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, for the SuperSprite FM+ cartridge
-  in development: the two chips as cores, bit-exact against stock ymfm, with their own tests. The cartridge itself
-  is not wired up yet.
+- **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, the two chips behind the SuperSprite
+  FM+ cartridge: the cores on their own, bit-exact against stock ymfm, with their own tests.
 
 - **A standalone Yamaha V9958 core** with scanline RGB output, both sprite modes, the bitmap command engine and restorable video state.
 
@@ -445,6 +449,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A damaged SuperSprite FM+ snapshot is refused, never a hung tab.** The card's own state was restored without a
+  range check: a next-sample time far in the past (`fmNext:"-1e23"`, a damaged file or link) made `audioUntil` loop
+  billions of times and hang the page; a level that was not a finite number, or a screen that was neither `main` nor
+  `v9958`, was accepted. The card now checks them as it restores (`js/machines/ssfm.js` `checkRestored`) — its two
+  next-sample times, its scanline timer, its levels and its screen — and a restored VDP command is checked against the
+  card's own command set (`tests/snapshot-fuzz.test.js` opens a SuperSprite snapshot with each field damaged). All of
+  it is the card's own state: no other machine's timer or clock is bounded, so every snapshot written before this keeps
+  opening as it did.
 - **The share and file-name docs say what 0.4.3 does.** docs/automation.md no longer calls the link format "being
   introduced": the page makes and reads only it. docs/using.md gives the long link's layout from 0.4.3 (a format byte,
   the packed length and CRC-32, then deflate of a header and blobs), no longer lists a moment on your own ROMs or a
@@ -767,7 +779,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   that as a mismatch. A key the file lacks is now the model's power-on default for it, which is what opening the file
   keeps; a machine set to another value is still refused, and a key the file names that the model does not have is
   still refused, both as before. Opening such a file on the same model no longer asks to restart the machine, either.
-  A refusal names the value it assumed for the key the file lacks ("snapshot predates the ssc option (taken as none);
+  A refusal names the value it assumed for the key the file lacks ("snapshot predates the ssc option (assumed none);
   this machine has ssc = music") rather than only the machine's own.
   (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
   in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)

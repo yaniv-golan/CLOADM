@@ -25,7 +25,7 @@ export const configMismatch = (defaults, snapConfig, machineConfig) => {
   for (const k of Object.keys(machineConfig)) {
     if (Object.hasOwn(snapConfig, k)) continue;
     const taken = defaults[k] ? defaults[k].default : undefined;
-    if (machineConfig[k] !== taken) return `snapshot predates the ${k} option (taken as ${taken}); this machine has ${k} = ${machineConfig[k]}`;
+    if (machineConfig[k] !== taken) return `snapshot predates the ${k} option (assumed ${taken}); this machine has ${k} = ${machineConfig[k]}`;
   }
   return null;
 };

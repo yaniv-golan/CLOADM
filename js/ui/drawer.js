@@ -138,11 +138,13 @@ export function setupDrawer(page, { showRoms }) {
     put($('selCartBoard').querySelector('option[value="ssc"]'), 'hidden', !session.offersSsc);
     // ... named for what it will do: music, and speech once the person's SP0256-AL2 ROM is added (SSC_TEXT)
     put($('selCartBoard').querySelector('option[value="ssc"]'), 'textContent', session.sscBoardLabel);
-    if (!session.offersSsc && onSsc) { $('selCartBoard').value = 'auto'; session.cartBoard = 'auto'; slots(); }
+    put($('selCartBoard').querySelector('option[value="ssfm"]'), 'hidden', !session.offersSsfm);
+    if ((!session.offersSsfm && $('selCartBoard').value === 'ssfm') || (!session.offersSsc && onSsc)) { $('selCartBoard').value = 'auto'; session.cartBoard = 'auto'; slots(); }
   }
   $('btnCartOut').onclick = () => { page.attempt(() => session.takeOutCartridge()); cartName = null; slots(); page.focus(); };
   $('btnCart').onclick = () => {
     if ($('selCartBoard').value === 'ssc') page.attempt(() => session.insertSsc());
+    else if ($('selCartBoard').value === 'ssfm') page.attempt(() => session.insertSsfm());
     else $('fileCart').click();
   };
   // the board the next cartridge image goes on (automatic: Orchestra-90 by its ROM, banked over 16K, else a Program Pak)

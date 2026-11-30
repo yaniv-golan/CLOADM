@@ -156,6 +156,8 @@
 "coco cocofdc in a Multi-Pak read sector (select $30): restored in place over the running machine, runs identically"
 ],
 "state-carts": [
+"SuperSprite FM+ in MPI: mid-frame JSON restore preserves both screens, trace and audio",
+"SuperSprite FM+: a keyed note and a PSG tone saved mid-frame restore their audio events exactly; dropping the saved levels changes them",
 "coco banked (stepping through the banks): restored machine runs identically",
 "coco banked (stepping through the banks): restored in place over the running machine, runs identically",
 "coco gmc (tone playing): restored machine runs identically",
@@ -262,7 +264,11 @@
 "a debugger in the snapshot: the restored debugger is attached to the restored machine",
 "a machine with no debugger stores no debugger state",
 "a plain snapshot restores with no debugger",
-"the MC-10: debugger state survives the snapshot too"
+"the MC-10: debugger state survives the snapshot too",
+"a VDP command (HMMV, 512 x 212) stopped partway, restored into a fresh machine: same bytes, same VRAM, and it finishes",
+"a VDP command partway: the count it has left is load-bearing (reset, the restored machine finishes a different screen)",
+"the VDP's line interrupt asserted at a snapshot: restored, the line is still flagged and the level still up",
+"...and the S#1 read that acknowledges it on the uninterrupted machine clears it on the restored one the same way"
 ],
 "state-tape": [
 "cassette recording mid-block: restored machine runs and records identically, and decodes to the bytes written",

@@ -159,7 +159,7 @@ class SamMachine extends Machine {
   // RAM banks and its video-RAM overlay.
   displayByte(a) { return this.ram[a]; }
   // the screen: the SAM's display start (its F bits), and the most a VDG mode fetches in a field (192 lines of 32 bytes)
-  screenMemory() { return Machine.screenSpan(this.sam.displayBase, 0x1800, this.memoryArray().length); }
+  screenMemoryMain() { return Machine.screenSpan(this.sam.displayBase, 0x1800, this.memoryArray().length); }
 
   // The screen cursor's cell (textCursor in js/machines/machine.js): BASIC's own ROM variable (basicCursor).
   textCursor() { return basicCursor(this.ram); }
@@ -715,7 +715,8 @@ class SamMachine extends Machine {
     if (hard) { this.sliceStart = this.cycle; this.sliceBase = 0; this.sliceP = this.mameP[0]; }  // the CPU's clock starts here
   }
 
-  render() { return this.vdg.frame; }
+  snapshotPicture() { return this.vdg.frame; }
+  render() { return this.cartridgePicture(this.snapshotPicture()); }
   // CART (cartridge pin 8) drives PIA1 CB1, as MAME's coco_state::cart_w
   cartLineChanged(level) { this.pia1.setC1('b', level); }
   // composite colour (the Display tab): 0 off (RGB), 1 or 2 the NTSC artifact phase; PAL machines blend lines

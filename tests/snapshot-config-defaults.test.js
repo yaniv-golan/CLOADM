@@ -21,6 +21,9 @@ const DIR = path.join(__dirname, 'fixtures');
 // BNE back to the STA / BRA *), run on the built-in firmware until it sits in its last loop
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
 const SNAP_FILE = path.join(DIR, 'dragon32-v042.cloadm');
+// The defaults of the options marked omitDefault, as released. A file or link written under one of them leaves the key
+// out, so changing a value changes what those files mean: a converter, and this table, move together.
+const OPTION_DEFAULTS = { ssfmPort: 'native', ssfmFirstScreen: 'main', ssfmVideoLock: 'unlocked' };
 const LINK_SNAP_FILE = path.join(DIR, 'snapshots', 'dragon32-v042-before-ssc.cloadm');
 // the snapshot file as committed: never change it, and never regenerate it to match this (its bytes are the freeze)
 const SNAP_SHA256 = '8586a23adbb4cebaa396ce5f8d3a8e23c82c620b3ebb6fea282ea15e18c4afc7';
@@ -103,7 +106,7 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     const snap = await s.readSnapshot(new Uint8Array(fs.readFileSync(SNAP_FILE)));
     let e = null;
     try { s.shownMachine.checkSnapshot(snap); } catch (x) { e = x; }
-    const want = 'snapshot predates the ssc option (taken as none); this machine has ssc = music';
+    const want = 'snapshot predates the ssc option (assumed none); this machine has ssc = music';
     check('checkSnapshot: a machine away from the default is refused, naming the assumed default', !!e && e.message === want, e && e.message);
     // the same sentence through the restore points, which put it inside their own
     const s2 = fresh('dragon32', { ssc: 'music' });
@@ -131,12 +134,12 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     let e = null;
     try { s.shownMachine.checkSnapshot(older); } catch (x) { e = x; }
     check('a missing mameCompat is refused on a machine with it on, naming false as the assumed default',
-      !!e && e.message === 'snapshot predates the mameCompat option (taken as false); this machine has mameCompat = true', e && e.message);
-    // and on a machine at its default it is taken as false: the machine is what a restored one keeps
+      !!e && e.message === 'snapshot predates the mameCompat option (assumed false); this machine has mameCompat = true', e && e.message);
+    // and on a machine at its default it is assumed false: the machine is what a restored one keeps
     const a = fresh();
     const restored = Emu.restoreSnapshot(older, {});
     a.openSnapshot(older);
-    check('... and on a machine at its default the missing mameCompat is taken as false, and it opens', a.shownMachine.config.mameCompat === false && restored.config.mameCompat === false, String(a.shownMachine.config.mameCompat));
+    check('... and on a machine at its default the missing mameCompat is assumed false, and it opens', a.shownMachine.config.mameCompat === false && restored.config.mameCompat === false, String(a.shownMachine.config.mameCompat));
   }
 
   // ---- and a key the snapshot HAS that the model does not know is still refused, as before ----
@@ -170,11 +173,41 @@ const fresh = (id = 'dragon32', config = undefined) => { const s = new Emu.Sessi
     const { profiles } = require('../js/machines/profiles.js');
     const d = optionDefaults(profiles.dragon32.options);
     const mine = { mameCompat: false, cpu: '6809', ram: 32, hires: 'none', ssc: 'none' };
+    // A key the file HOLDS that this machine does not have takes the FIRST loop (the file says what it wants)
     check('configMismatch: a key the model lacks (becker on a Dragon 32) is a mismatch, even at becker\'s own default',
       configMismatch(d, Object.assign({}, mine, { becker: false }), mine) !== null,
       configMismatch(d, Object.assign({}, mine, { becker: false }), mine));
-    check('configMismatch: the machine away from the default for a key the file lacks is a mismatch',
-      configMismatch(d, Object.assign({}, mine), Object.assign({}, mine, { ssc: 'music' })) !== null);
+    // A key the MACHINE has that the file does not takes the SECOND loop, and only an implementation that reads a
+    // missing key as the model's default refuses it (one that filled every default in before comparing would say
+    // the two agree). The message names the assumed value, not "undefined".
+    const older = Object.assign({}, mine); delete older.ssc;   // a file taken before the model offered ssc
+    check('configMismatch: the machine away from the default for a key the file lacks hits the missing-key loop and says what it assumed',
+      configMismatch(d, older, Object.assign({}, mine, { ssc: 'music' }))
+        === 'snapshot predates the ssc option (assumed none); this machine has ssc = music',
+      configMismatch(d, older, Object.assign({}, mine, { ssc: 'music' })));
+    // ...and the same file on a machine AT the default is no mismatch at all (the assumed value agrees): without the
+    // loop's rule the first check is not "refused for the right reason", it is "refused at all"
+    check('configMismatch: ...while the same file on a machine at the default agrees', configMismatch(d, older, mine) === null);
+  }
+
+  // ---- tripwire: every omitDefault option's default VALUE is pinned ----
+  // A file written under an old default leaves the key out, so changing the default silently changes what that file
+  // means on restore (the card would answer at another base). AGENTS.md rule 7 and machine.js's versioning comment say
+  // such a change needs a converter, and a converter is a deliberate act; this fails until one is written, naming it.
+  {
+    const seen = [];
+    for (const [id, p] of Object.entries(Emu.profiles)) {
+      for (const [key, opt] of Object.entries(p.options)) {
+        if (!opt.omitDefault) continue;
+        seen.push(`${key}=${JSON.stringify(opt.default)}`);
+        check(`tripwire: ${id}'s ${key} default is the one snapshots and links already omit (a new value needs a converter)`,
+          OPTION_DEFAULTS[key] === opt.default, `now ${JSON.stringify(opt.default)}, pinned ${JSON.stringify(OPTION_DEFAULTS[key])}`);
+      }
+    }
+    // ...and a new omitDefault option has to be pinned here too, not just added to a profile
+    const keys = new Set(seen.map((x) => x.split('=')[0]));
+    check('tripwire: every omitDefault option in the profiles is in the pinned table', [...keys].every((k) => k in OPTION_DEFAULTS),
+      [...keys].filter((k) => !(k in OPTION_DEFAULTS)).join());
   }
 
   console.log(fail ? `${fail} failed` : 'all passed');

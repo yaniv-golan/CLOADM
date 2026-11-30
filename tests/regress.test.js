@@ -566,6 +566,14 @@ async function driveWireHash(id) {
 }
 for (const id of ['coco', 'coco3']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
 
+// Semantic cartridge firmware cases run before a 0.264-qualified trace hash
+// exists. Keep them in the normal shard/--only selection, across both port maps.
+for (const id of ['dragon64','coco2b']) for (const multi of [false,true]) {
+  // every part of the firmware (each from reset: MAME's 6809 clock slips against its GIME every 2,603,183 cycles)
+  const {all,verifyParts}=require('../tools/mame-diff/ssfm/outcome');
+  cases.push([`ssfm ${id} ${multi?'mpi':'native'} (every part)`, () => all(id,{multi}), verifyParts]);
+}
+
 // --shard i/n: run shard i (0-based) of n. The cases share no state -- each builds its own machine -- so the
 // shard's results are the whole run's for the cases it covers. Each case is in exactly one shard, and the shards
 // are about equal in cost (tests/regress-shards.js; tests/regress-shards.test.js checks the split). Running them
@@ -622,8 +630,9 @@ const actual = {};
 let fail = 0;
 const t0 = Date.now();
 (async () => {
-  for (const [name, run] of mine) {
+  for (const [name, run, verify] of mine) {
     const r = await run();
+    if (verify) { verify(r); console.log(`ok   ${name}: checked firmware outcome`); continue; }
     actual[name] = r;
     if (r.halted === false) { fail++; console.log(`FAIL ${name}: firmware did not reach HALT`); continue; }
     const exp = expected[name];

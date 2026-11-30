@@ -337,6 +337,7 @@
     "ym2149.test.js": 0,
     "ym2413.test.js": 0.4,
     "zip-programs.test.js": 0.4,
-    "zip.test.js": 0.2
+    "zip.test.js": 0.2,
+    "ssfm-fm-audio.test.js": 0.3
   }
 }

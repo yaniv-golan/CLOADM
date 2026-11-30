@@ -267,7 +267,7 @@ class Mc10Machine extends Machine {
   }
   render() { return this.vdg.frame; }
   // the screen: the VDG reads from $4000, at most 6K (192 lines of 32 bytes), within the fitted RAM
-  screenMemory() { return Machine.screenSpan(0x4000, Math.min(0x1800, this.ramEnd - 0x4000), this.memoryArray().length); }
+  screenMemoryMain() { return Machine.screenSpan(0x4000, Math.min(0x1800, this.ramEnd - 0x4000), this.memoryArray().length); }
   // composite colour (the Display tab): 0 off (RGB), 1 or 2 the NTSC artifact phase
   setComposite(setting) { this.vdg.artifact = setting; }
 

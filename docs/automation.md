@@ -142,19 +142,20 @@ run a frame (`--frames 1`) before a screenshot of something that just changed.
 ### Which storage and serial paths each model has
 
 Options and paths differ by model, so a command that works on one machine can be refused on another. Machine options are
-checked against the model (`bad-option` names what it has: `the Dragon 64 has no option "becker" (it has cpu, ram, hires, ssc)`).
+checked against the model (`bad-option` names what it has: `the Dragon 64 has no option "becker" (it has cpu, ram, hires, ssc, ssfmPort, ssfmFirstScreen, ssfmVideoLock)`).
 This table is built from `js/machines/profiles.js` and the machines themselves, and `tests/dev-docs-headless.test.js`
 fails when it and the code differ:
 
 | Model | Options | Tape | Disk controller (a cartridge; your own ROM) | 6551 ACIA | Bit-banger serial port | Becker port (DriveWire) |
 |---|---|---|---|---|---|---|
-| `dragon32` | `cpu`, `ram`, `hires`, `ssc` | cassette | DragonDOS or Delta DOS | no | no | no |
-| `dragon64` | `cpu`, `ram`, `hires`, `ssc` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
+| `dragon32` | `cpu`, `ram`, `hires`, `ssc`, `ssfmPort`, `ssfmFirstScreen`, `ssfmVideoLock` | cassette | DragonDOS or Delta DOS | no | no | no |
+| `dragon64` | `cpu`, `ram`, `hires`, `ssc`, `ssfmPort`, `ssfmFirstScreen`, `ssfmVideoLock` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
 | `dragon200`, `tanodr64` | `cpu`, `ram`, `hires`, `ssc` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
-| `dragon200e` | `cpu`, `ram`, `hires`, `ssc`, `inverseVideo` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
+| `dragon200e` | `cpu`, `ram`, `hires`, `ssc`, `inverseVideo`, `ssfmPort`, `ssfmFirstScreen`, `ssfmVideoLock` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
 | `dgnalpha` | `cpu`, `ram` | cassette | its own, built in (2 drives) | chip only, no port | no | no |
 | `d64plus` | `cpu`, `ram`, `ssc` | cassette | DragonDOS or Delta DOS | yes, with its port | no | no |
-| `coco`, `coco2b` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
+| `coco` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
+| `coco2b` | `cpu`, `ram`, `hires`, `becker`, `ssc`, `ssfmPort`, `ssfmFirstScreen`, `ssfmVideoLock` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `mx1600`, `lzcolor64`, `cd6809`, `cp400` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `coco3` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |
 | `coco3p` | `cpu`, `ram`, `hires`, `becker`, `ssc` | cassette | Disk BASIC (RS-DOS) | no | yes | yes |

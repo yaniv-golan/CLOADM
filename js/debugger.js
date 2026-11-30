@@ -166,12 +166,13 @@ export function memoryDiff(before, after, { base = 0, ranges = 64, bytes = 16 } 
 
 // A picture's fingerprint (FNV-1a over its size, its colour codes and its colour table): two frames with the same one
 // show the same pixels. The command line and the MCP server use it to say a picture has not changed since the last one.
+// A direct-colour frame (the SuperSprite FM+'s V9958, RGBA in data) has no table, so there is none to mix.
 export function frameHash(f) {
   let x = 0x811C9DC5;
   const mix = (v) => { x ^= v & 0xFF; x = Math.imul(x, 0x01000193); };
   mix(f.width); mix(f.width >> 8); mix(f.height); mix(f.height >> 8);
   for (let i = 0; i < f.data.length; i++) mix(f.data[i]);
-  for (let i = 0; i < f.table.length; i++) { const v = f.table[i]; mix(v); mix(v >> 8); mix(v >> 16); mix(v >> 24); }
+  if (f.table) for (let i = 0; i < f.table.length; i++) { const v = f.table[i]; mix(v); mix(v >> 8); mix(v >> 16); mix(v >> 24); }
   return x >>> 0;
 }
 

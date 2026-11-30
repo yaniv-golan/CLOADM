@@ -248,7 +248,8 @@ async function main() {
   }
 
   // ---- oracle 5: mutants of js/media/avi.js
-  const src = fs.readFileSync(path.join(ROOT, 'js', 'media', 'avi.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'js', 'media', 'avi.js'), 'utf8')
+    .replace("'../video/frame.js'", JSON.stringify(require('url').pathToFileURL(path.join(ROOT, 'js/video/frame.js')).href));
   const mutants = {
     'the carried fraction dropped': ['rem -= n * num;', 'rem = 0;'],
     'R and B swapped in the colour tables': ['o.u8((c >>> 16) & 0xFF).u8((c >>> 8) & 0xFF).u8(c & 0xFF).u8(0)', 'o.u8(c & 0xFF).u8((c >>> 8) & 0xFF).u8((c >>> 16) & 0xFF).u8(0)'],

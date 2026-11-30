@@ -63,12 +63,12 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
   }
   const all = Object.keys(Emu.profiles);
   check('every model is in the table exactly once', seen.length === all.length && all.every((id) => seen.filter((x) => x === id).length === 1), all.filter((id) => !seen.includes(id)).join());
-  check('the Dragon 64 row says what the page and the command line say: no becker, with ssc', facts('dragon64').options.join() === 'cpu,ram,hires,ssc' && facts('coco').options.includes('becker'));
+  check('the Dragon 64 row says what the page and the command line say: no becker, with ssc', facts('dragon64').options.join() === 'cpu,ram,hires,ssc,ssfmPort,ssfmFirstScreen,ssfmVideoLock' && facts('coco').options.includes('becker'));
 
   // the option error the guide quotes is the command line's, and the generic examples in the options row are valid
   const bad = cli(['--machine', 'dragon64', '-o', 'becker=true', '--info']);
-  check('"-o becker=true" on the Dragon 64 is bad-option, exit 2, with the message the guide quotes', bad.status === 2 && /the Dragon 64 has no option "becker" \(it has cpu, ram, hires, ssc\)/.test(bad.stderr)
-    && doc.includes('the Dragon 64 has no option "becker" (it has cpu, ram, hires, ssc)'), bad.stderr);
+  check('"-o becker=true" on the Dragon 64 is bad-option, exit 2, with the message the guide quotes', bad.status === 2 && /the Dragon 64 has no option "becker" \(it has cpu, ram, hires, ssc, ssfmPort, ssfmFirstScreen, ssfmVideoLock\)/.test(bad.stderr)
+    && doc.includes('the Dragon 64 has no option "becker" (it has cpu, ram, hires, ssc, ssfmPort, ssfmFirstScreen, ssfmVideoLock)'), bad.stderr);
   const good = [['coco', 'ram=16'], ['dragon64', 'cpu=6309'], ['coco', 'hires=max3-right'], ['coco', 'becker=true']].map(([m, o]) => cli(['--machine', m, '-o', o, '--info']));
   check('the guide\'s example options are valid on the models they name', good.every((r) => r.status === 0), good.map((r) => r.stderr).join());
 

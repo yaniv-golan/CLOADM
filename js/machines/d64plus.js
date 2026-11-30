@@ -311,7 +311,7 @@ class D64PlusMachine extends SamMachine {
   // null, which a reader takes as "a screen it can't look at" (Session.romOnScreen then sends no preview picture)
   screenMemory() { return this.view === 'plus' ? null : super.screenMemory(); }
   // the snapshot's `frame` is always the VDG screen; the plus screen travels in `d64plus.plus`
-  snapshotPicture() { return super.render(); }
+  snapshotPicture() { return super.snapshotPicture(); }
 
   resetHardware() {
     super.resetHardware();

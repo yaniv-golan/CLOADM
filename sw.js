@@ -189,6 +189,7 @@ const FILES = [
   'js/machines/sam.js',
   'js/machines/serial.js',
   'js/machines/ssc.js',
+  'js/machines/ssfm.js',
   'js/machines/stub.js',
   'js/machines/typist.js',
   'js/mcp/local-tools.js',

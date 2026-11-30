@@ -55,7 +55,7 @@ export { SamMachine } from './machines/sam.js';
 export { D64PlusMachine } from './machines/d64plus.js';
 export { Coco3Machine } from './machines/coco3.js';
 export { Mc10Machine } from './machines/mc10.js';
-export { AlphaMachine } from './machines/alpha.js';
+export { AlphaMachine, MAME_UNIT } from './machines/alpha.js';
 export * from './machines/profiles.js';
 export * from './asm/syntax.js';
 export * from './asm/assembler.js';

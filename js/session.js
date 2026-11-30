@@ -22,6 +22,7 @@ import { charToKeys } from './machines/keyboards.js';
 import { cartridgeRoms, createMachine, profiles, resolveConfig, restoreSnapshot } from './machines/profiles.js';
 import { optionDefaults, configMismatch } from './machines/config.js';
 import { cpuFamily } from './cpu/cpus.js';
+import { SuperSpriteFM } from './machines/ssfm.js';
 import { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
 import { DEBUG_LIMITS, Debugger, codeDisassembly, frameHash, memoryDiff } from './debugger.js';
 import { NeedsBasic } from './needs-basic.js';
@@ -1045,7 +1046,9 @@ export class Session {
   keepWholeFrame(m = this.shownMachine) {
     if (this.inMidFrame(m)) return;
     const f = m.render();
-    this.wholeFrame = { machine: m, frameCount: m.frameCount, cycle: m.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), table: f.table.slice() } };
+    // table is the indexed frame's code->colour map; a direct-colour frame (the SuperSprite FM+'s V9958, RGBA in
+    // data) has none, and a screenshot of it carries the data alone
+    this.wholeFrame = { machine: m, frameCount: m.frameCount, cycle: m.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), ...(f.table ? { table: f.table.slice() } : {}) } };
   }
   // the frame being drawn closed (a step crossed a frame's end): that frame is now the last complete one
   frameClosed(m = this.shownMachine) { this.wholeFrame = null; this.keepWholeFrame(m); }
@@ -1720,17 +1723,42 @@ export class Session {
     m.view = d.screen === 'plus' && !chat ? 'plus' : 'vdg';
   }
   // does this machine offer a second screen to choose between?
-  get hasTwoScreens() { return !!this.shownMachine && 'view' in this.shownMachine; }
+  get hasTwoScreens() { return !!this.shownMachine && ('view' in this.shownMachine || !!this.shownMachine.screenCard); }
+  get screenChoice() { return this.shownMachine?.screenCard?.view ?? this.display.screen; }
+  get screenLocked() { return !!this.shownMachine?.screenCard?.locked; }
+  get hasV9958() { return !!this.shownMachine?.screenCard; }
+  selectScreen(screen) {
+    const card = this.shownMachine?.screenCard;
+    if (!card) return this.setDisplay({ screen });
+    if (!['main','v9958'].includes(screen)) throw new SessionError('Unknown screen ' + screen);
+    card.select(screen);
+    this.emit('display');
+  }
+  get offersSsfm() { return !!this.personMachine?.profile.options.ssfmPort; }
+  insertSsfm() {
+    const m = this.personMachine;
+    if (!this.offersSsfm) throw new SessionError('SuperSprite FM+ is unavailable on this model.');
+    this.drives.flush();
+    this.endWelcome(m);
+    this.keys.clear();
+    m.insertCartridge(new SuperSpriteFM());
+    if (m.config.ssc === 'music') this.setOption('ssc', 'none', m);
+    m.reset(true);
+    this.acc = 0;
+    this.poweredOn();
+    this.emit('loaded');
+    return m.cartPort.name;
+  }
   // whether the artifact phase means anything on this machine: NTSC machines (the MC6847's 256x192 mode, the
   // CoCo 3's compatibility modes)
   get hasArtifactPhase() { return this.shownMachine.profile.video === 'ntsc'; }
   // whether this machine takes a Multi-Pak: the profiles marked `multiPak` (js/machines/profiles.js), the machines
   // it was compared with MAME on: the Color Computer 1/2 and its clones coco2b, mx1600, lzcolor64 and cd6809
   // (`run.js coco --cart multi`), the Dragon 32 and 64 and the CoCo 3 (`run.js <dragon32|dragon64|coco3> --cart
-  // multi`).
+  // multi`), and the Dragon 200-E (`run.js dragon200e --cart multi` and `--ssfm --multi`).
   //
   // The others are left out because they are NOT YET VERIFIED here, not because MAME lacks the device: the Dragon
-  // 200, 200-E and Tano, the Dragon Alpha, the PAL CoCo 3 and the Prologica CP 400 wait for their own comparison.
+  // 200 and Tano, the Dragon Alpha, the PAL CoCo 3 and the Prologica CP 400 wait for their own comparison.
   // The MC-10 and Alice have no cartridge port at all;
   // their `ext multi` is a different device ("Fred_72 and 6502man's Multiports Extension"), not a Multi-Pak.
   get hasMultiPak() {
@@ -2232,10 +2260,17 @@ export class Session {
     return buildUrl(base, { machine: m.id, config: this.shareConfig(m), nitros9: this.nitros9On(m), ...extra });
   }
   // the machine's options a link carries: all of them except the ones that describe the comparison or a device in a
-  // port rather than the machine (a link opens the model, not the contents of its cartridge slot)
+  // port rather than the machine (a link opens the model, not the contents of its cartridge slot). An option marked
+  // omitDefault is left out when it sits at that default, which keeps a link the length it was before the option
+  // existed; the reader takes a missing key as the model's power-on default (js/machines/config.js configMismatch), so
+  // the moment it opens is the same. Machine.snapshot omits the same key from a snapshot by the same rule. Both decide
+  // what is WRITTEN; a file or link that lacks the key is accepted by that one configMismatch rule. What a reader does
+  // with the omission is its own step: openSnapshot deletes the omitted keys from the config it remembers, so a
+  // non-default jumper from an earlier moment cannot outlive a moment that does not carry one.
   shareConfig(m = this.shownMachine) {
     const config = {};
-    for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]) config[k] = v;
+    for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]
+      && !(m.profile.options[k].omitDefault && v === m.profile.options[k].default)) config[k] = v;
     return config;
   }
   static SHARE_LOCAL = new Set(['mameCompat', 'hires']);
@@ -2806,8 +2841,15 @@ export class Session {
     if (was || this.arrivedFromLink) this.emit('arrival');
     for (const p of this.profiles) p.clear();      // a profile counts what ran from the moment opened
     // remembered as the model's config: only its own options, as a link carries them (shareConfig: never mameCompat or
-    // hires), over what was remembered before. The moment itself opened with all of its config.
-    if (switching) this.store.set(`config.${m.id}`, JSON.stringify(Object.assign(this.savedConfig(m.id), this.shareConfig(m))));
+    // hires), over what was remembered before, with every omitDefault key the moment leaves out reset to its default
+    // first -- shareConfig leaves a default-valued jumper out, so a plain merge would keep a NON-default value the
+    // person remembers from an earlier moment in which the moment says nothing about it (the restored machine runs
+    // native while the next reload would run mpi).
+    if (switching) {
+      const saved = this.savedConfig(m.id);
+      for (const [k, opt] of Object.entries(m.profile.options)) if (opt.omitDefault) delete saved[k];
+      this.store.set(`config.${m.id}`, JSON.stringify(Object.assign(saved, this.shareConfig(m))));
+    }
     if (Object.keys(roms).length) { if (!this.nitros9On(m)) this.stubChosen.delete(m.id); } else this.stubChosen.add(m.id);
     this.emit('machine');
     this.poweredOn();
@@ -3057,8 +3099,8 @@ export class Session {
   }
   // set one of the machine's options (through resolveConfig, so an option the model lacks is refused) and
   // remember it with the model's configuration
-  setOption(key, value) {
-    const m = this.shownMachine, id = m.id;
+  setOption(key, value, m = this.shownMachine) {
+    const id = m.id;
     const config = Object.assign({}, (m.config || {}), { [key]: value });
     const resolved = resolveConfig(id, config);
     m.config = resolved;
@@ -3365,6 +3407,7 @@ export class Session {
   startCartridge(dev, what, on = null) {
     const m = on || this.shownMachine;
     m.insertCartridge(dev);
+    if (dev.screenCard && !dev.rom()) { m.reset(false); return what; }
     if (m.hasRom) { m.reset(false); return `${what} inserted, autostarting`; }
     this.inject([], 0xC000, m);
     return `${what} inserted, running at $C000`;
@@ -3387,6 +3430,10 @@ export class Session {
     try {
       mp = new MultiPak(items.map((it, i) => {
         if (!it) return null;
+        if (it.board === 'ssfm') {
+          if (!this.offersSsfm) throw new SessionError('SuperSprite FM+ is unavailable on this model.');
+          return new SuperSpriteFM();
+        }
         if (!it.dos) return cartridgeFor(it.bytes, it.board || 'auto');
         const c = choices.find((x) => x.id === it.dos && !x.builtin);
         if (!c) throw new SessionError(`slot ${i + 1}: the ${m.profile.name} can't take ${cartridgeRoms[it.dos] ? `the ${cartridgeRoms[it.dos].name}` : `"${it.dos}"`}`);
@@ -3395,6 +3442,7 @@ export class Session {
       }), { switchSlot });
     } catch (e) { throw new SessionError(`Multi-Pak: ${e.message}`); }
     this.drives.flush();
+    if (mp.screenCard && m.config.ssc === 'music') this.setOption('ssc', 'none', m);
     const msg = this.startCartridge(mp, `Multi-Pak (${names.map((n, i) => `${i + 1}: ${n}`).join(', ')})`, m);
     if (dos.length) this.store.set(`diskDos.${m.profile.lineage}`, dos[0].dos);
     this.emit('loaded');

@@ -1052,7 +1052,7 @@ async function cartridgeChecks(browser, base, check) {
   const bad = await page.evaluate(() => ({ msg: document.getElementById('toast').textContent, err: document.getElementById('toast').className, type: window.emu.machine.cartPort.type }));
   check('Multi-Pak panel: an image too big for its board is refused with the reason', /Multi-Pak: Orchestra-90: .*up to 8K/.test(bad.msg) && /error/.test(bad.err) && bad.type === 'multi', JSON.stringify(bad));
   // the Multi-Pak section shows only on the machines it has been compared with MAME on (profiles marked multiPak:
-  // the Color Computer 1/2 and its clones, the Dragon 32 and 64, the CoCo 3); not on the other Dragons and the CP
+  // the Color Computer 1/2 and its clones, the Dragon 32, 64 and 200-E, the CoCo 3); not on the other Dragons and the CP
   // 400, which have no comparison yet, and not on the MC-10, which has no cartridge port at all
   const mpVisible = () => page.evaluate(() => {
     const d = document.getElementById('mpak'), slot = document.getElementById('cartSlot');
@@ -1067,12 +1067,12 @@ async function cartridgeChecks(browser, base, check) {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
     return mpVisible();
   };
-  for (const id of ['dragon64', 'coco3']) {
+  for (const id of ['dragon64', 'dragon200e', 'coco3']) {
     const v = await switchTo(id);
     check(`Multi-Pak section: shown on ${id}, compared with MAME`, v.mpak && v.slot, JSON.stringify(v));
   }
-  // not, until they are compared with MAME, on the Dragon 200, the Dragon 200-E and the CP 400 (a CoCo clone)
-  for (const id of ['dragon200', 'dragon200e', 'cp400']) {
+  // The Dragon 200 and the CP 400 still lack their own comparison.
+  for (const id of ['dragon200', 'cp400']) {
     const v = await switchTo(id);
     check(`Multi-Pak section: not shown on ${id}, not compared with MAME yet`, !v.mpak && v.slot, JSON.stringify(v));
   }
@@ -1090,6 +1090,88 @@ async function cartridgeChecks(browser, base, check) {
   check('Dragon 200-E: the Add ROMs disk card offers DragonDOS or Delta DOS, as on the Dragon 64', disk200e === 'Disk drives: DragonDOS or Delta DOS', disk200e);
   check('cartridges: no page errors', errors.length === 0, errors.join('; '));
   await closeCtx(ctx);
+}
+
+// Exercise the board menu, the running machine, the visible canvas and the Display selector together.
+async function ssfmChecks(browser, base, check) {
+  const ctx = await browser.newContext();
+  try {
+    const page = await ctx.newPage();
+    await page.goto(base+'?machine=dragon64');
+    await started(page);
+    const result = await page.evaluate(async () => {
+      const { session } = window.emu;
+      const { assemble, frameToRGBA } = window.emu.Emu;
+      document.querySelector('#btnSharp').click();
+      const board = document.querySelector('#selCartBoard');
+      board.value = 'ssfm'; board.dispatchEvent(new Event('change'));
+      document.querySelector('#btnCart').click();
+      const m = session.personMachine;
+      // PAL G4, an 8 KiB block of colour 6 pixels and instrument #1 on channel zero.
+      const writes = [[0xff79,6],[0xff79,128],[0xff79,64],[0xff79,129],
+        [0xff79,2],[0xff79,137],[0xff79,1],[0xff79,135],
+        [0xff79,0],[0xff79,64],[0xff78,0x66],[0xff76,0x30],[0xff77,0x10],
+        [0xff76,0x10],[0xff77,0xaa],[0xff76,0x20],[0xff77,0x17],[0xff7e,0]];
+      const src = [' ORG $3000', ...writes.flatMap(([a,v]) => a===0xff78 ? [' LDX #8192',' LDA #102','FILL STA 65400',' LEAX -1,X',' BNE FILL'] : [' LDA #'+v,' STA '+a]), 'H BRA H',' END $3000'].join('\n');
+      const asm = assemble(src,'6809');
+      if (!asm.ok) throw new Error(JSON.stringify(asm.errors));
+      session.inject(asm.segments,0x3000,m);
+      for (let i=0;i<20 && m.screenCard.view!=='v9958';i++) m.runFrame();
+      for (let i=0;i<3;i++) m.runFrame();
+      // the card's own FM output swings to a real, bounded level: not just "there are events", the FM note reaches the
+      // chip (fmLevel moves off 0 by within one OPLL carrier's peak). The chip was keyed above ($30=0x10, $20=0x17), so a
+      // silent FM means the write never reached it.
+      const card = m.screenCard, CHIP_PEAK = Math.trunc(256*128/9)/32768;
+      let peak = 0;
+      for (let i=0;i<40;i++) { m.runFrame(); peak = Math.max(peak, Math.abs(card.fmLevel)); }
+      const sounding = peak > 0 && peak <= CHIP_PEAK + 1e-6;
+      const frame = m.render(), px = frameToRGBA(frame);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const sel = document.querySelector('#selScreen');
+      const drawn = document.querySelector('#screen');
+      const copy = document.createElement('canvas');
+      copy.width=64; copy.height=48;
+      const ctx=copy.getContext('2d');
+      ctx.drawImage(drawn,0,0,64,48);
+      const bytes=ctx.getImageData(0,0,64,48).data;
+      let red=0;
+      for (let i=0;i<bytes.length;i+=4) if (bytes[i]>70 && bytes[i]>2*bytes[i+1] && bytes[i]>2*bytes[i+2]) red++;
+      const out = [frame.width,frame.height,px.includes(0xff2424b6) && red>100,
+        sounding,sel.value, !document.querySelector('#lblScreen').hidden,drawn?.width,drawn?.height];
+      return out;
+    });
+    check('SSFM: board button, PAL G4 picture, audible note and Display switch',
+      result[0]===544 && result[1]===568 && result[2] && result[3] && result[4]==='v9958' && result[5], JSON.stringify(result));
+    if (shotDir) await page.screenshot({ path: path.join(shotDir,'ssfm.png') });
+    const width=await page.evaluate(() => {
+      const sel=document.querySelector('#selScreen');
+      sel.value='main'; sel.dispatchEvent(new Event('change'));
+      return window.emu.session.personMachine.render().width;
+    });
+    check('SSFM: Display returns to the motherboard',width===320,String(width));
+    // a non-default jumper remembered from an earlier moment, then a moment taken at the defaults: the reload must run
+    // the moment's value (native), not bring the old one back (Session.openSnapshot's remembered config, 542)
+    const stale = await page.evaluate(async () => {
+      const { session } = window.emu;
+      const other = new window.emu.Emu.Session({ store: window.emu.Emu.memoryStore() });
+      other.switchMachine('dragon64', { ssfmPort: 'mpi' }, { menu: false });
+      await session.openSnapshot(other.personMachine.snapshot());        // remembers ssfmPort = mpi on this page
+      other.switchMachine('dragon64', {}, { menu: false });
+      await session.openSnapshot(other.personMachine.snapshot());        // a moment at the defaults: no ssfmPort key
+      return { live: session.personMachine.config.ssfmPort };
+    });
+    await page.goto(base);
+    const after = await (async () => {
+      for (let i = 0; i < 100; i++) {
+        const v = await page.evaluate(() => window.emu && window.emu.machine && window.emu.machine.config.ssfmPort);
+        if (v) return v;
+        await page.waitForTimeout(100);
+      }
+      return null;
+    })();
+    check('SSFM: a non-default jumper remembered from an earlier moment does not outlive a moment at the defaults (reload runs native)',
+      stale.live === 'native' && after === 'native', JSON.stringify({ during: stale.live, reloaded: after }));
+  } finally { await ctx.close(); }
 }
 
 // The Speech/Sound Pak as a BOARD on the page (stage 3): the board menu offers it on the models whose lockstep
@@ -29493,6 +29575,7 @@ const GROUPS = (base, site) => [
   ['mediaBackend', (b) => mediaBackendChecks(b, base, check)],
   ['audio', async (b) => { await audioChecks(b, base, check); await audioUnlockChecks(b, base, check); }],
   ['cartridge', (b) => cartridgeChecks(b, base, check)],
+  ['ssfm', (b) => ssfmChecks(b, base, check)],
   ['sscBoard', (b) => sscBoardChecks(b, base, check)],
   ['typing', (b) => typingChecks(b, base, check)],
   ['visit', (b) => visitChecks(b, base, check)],

@@ -240,9 +240,8 @@ const image = (banks) => { const b = new Uint8Array(banks * 0x4000); for (let k 
     dragon32: true, dragon64: true, coco3: true,
     // cartridge port and the same device in MAME, but no comparison of their own yet
     dragon200: false, tanodr64: false, coco3p: false,
-    // not offered until compared with MAME: the Dragon 200-E and the CP 400, a CoCo
-    // clone whose Multi-Pak has no comparison of its own
-    dragon200e: false, cp400: false,
+    // Dragon 200-E: both the four-slot test and the SuperSprite firmware reach HALT in lockstep.
+    dragon200e: true, cp400: false,
     // the Dragon 64 Plus: a Dragon 64 cartridge port, but no Multi-Pak comparison of its own
     d64plus: false,
     // no cartridge port at all (their MAME `multi` is a different device: "Fred_72 and 6502man's Multiports Extension")

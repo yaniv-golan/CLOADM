@@ -20,9 +20,84 @@ Where MAME and the hardware disagree, the hardware wins and the difference is do
 [Deviations from MAME](#deviations-from-mame) below.
 
 The standalone SuperSprite FM+ V9958 has chip-level port, pixel, IRQ, command and snapshot tests
-in `tests/v9958.test.js`. A cartridge-level MAME 0.264 comparison is pending integration.
-The screen uses R#9 to select its field length. S#2 HR consumes one random bit per read in this MAME
-version. An integrating host may supply a shared random-bit source to synchronize such reads.
+in `tests/v9958.test.js`. The screen uses R#9 to select its field length. S#2 HR consumes one random bit
+per read in this MAME version. An integrating host may supply a shared random-bit source to synchronize such reads.
+
+## SuperSprite FM+
+
+**The MAME side is upstream, not a patch:** the card is `dragon_msx2` (src/devices/bus/coco/dragon_msx2.cpp) at the
+`mame0264` tag, offered as the cartridge slot's `ssfm` option, in its Native decode (J3 = FF7*, the slot's default).
+It has its own speaker, and `-wavwrite` mixes it like any other speaker; nothing gates its audio, and the machine's
+sound mux changes only the machine's own source, which the card is summed with (`tools/mame-diff/ssfm/routing.js`
+measures all eight mux/SNDEN combinations, each with the card in and with no card).
+
+The card follows MAME 0.264’s `dragon_msx2.cpp`. Run `node tools/mame-diff/run.js <model> --ssfm` for the CPU trace,
+add `--video` for the two screens or `--audio` for PCM. Add `--multi` for slot 4 with J3 set to MPI.
+
+**CPU, MAME 0.264.** Every instruction identical in all registers and cycle counts, the firmware reaching HALT:
+
+* `dragon64 --ssfm` and `--multi`, `coco2b --ssfm` and `--multi`;
+* `dragon32 --ssfm`: 1,583,915 instructions compared, HALT at 1,583,914;
+* `dragon200e --ssfm`: 1,583,915, HALT at 1,583,914; `--ssfm --multi`: 1,583,918, HALT at 1,583,917.
+
+The Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B are offered the card on the strength of those runs.
+
+**Video, MAME 0.264.** 84 captures (14 a setup) over the six setups above — `dragon64`, `coco2b`, `dragon32` and
+`dragon200e` native, `dragon64` and `coco2b` with the card in slot 4 — every one with 0 different pixels: the twelve
+settled V9958 pictures at 544 × 568 in each of the twelve modes, the switch to the motherboard and its 256 × 192
+active area, and the return to the V9958. Each compares MAME's selected render-target view index and every RGB pixel
+(`node tools/mame-diff/run.js <model> --ssfm --video`, `[--multi]`).
+
+**Audio: parts B, C and D pass; parts A and E are a known red — residual at waveform transitions, cause open, not claimed.**
+`node tools/mame-diff/run.js dragon64 --ssfm --audio` runs five parts; B, C and D compare sample by sample at 0 LSB
+(384,000 samples per channel). The comparison counts every sample of each channel (`|d| > 2` PCM LSB), except the first
+two, which are MAME's resampler priming (`src/emu/sound.cpp` at tag `mame0264`: the fixed `1 + floor(step)` input-sample
+delay computed at :974 and applied at :994, `read_stream_view rebased(input, output_start - latency)` — 2 input samples
+for the FM stream, 5 for the PSG — filled with 0 in the :985-988 loop before the first real level, which is under two
+output samples, so MAME's recording opens `0 0` and its first level is at sample 2). The first real
+difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples (a
+residual transition, below) — not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
+sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
+three samples (the rule `ssc/audio.js` uses, `node tools/mame-diff/ssfm/steady.js dragon64 --part=A`) it is
+**4,075 of 210,959**; scored that way with our render read one output sample later
+(`… --shift=1`) it is **17 of 213,416**. (`--multi` gives the same picture: part A 317,180 over of 384,000 both channels,
+B/C/D 0, E 8.)
+
+The residual is **at waveform transitions, and its cause is open** — it is not an envelope or hold defect, and it is not
+the host sample grid:
+
+* The differences are all where the card's waveform **changes level**. On part A, 202 of 216,836 samples that MAME holds
+  flat over five samples are out of tolerance (0.1%, its plateaus agree with ours to the LSB); the 124,956 that remain
+  out of 167,156 are the transition samples.
+* **A per-stream model of MAME's resampler does not close them.** Reproducing MAME's chain — each chip stream at its
+  own rate box-averaged over each output period (`src/emu/sound.cpp:1028-1051`, the oversampled "sum the energy"
+  branch, `output.put` at :1049) with its fixed `1 + floor(step)` delay, on an **absolute** 48 kHz grid that never
+  resets per frame — and scoring it (`tools/mame-diff/ssfm/transitions.js`, run through MAME 0.264) still leaves
+  **125,158 of 383,988 per channel on the every-sample rule** (the first 6 and last 6 samples are skipped) and
+  **21** (shift 0) or **27** (shift 1) on the steady rule, all at transitions.
+  A faithful model of MAME's own output stage (box average, its delay, an absolute 48 kHz grid) does not close it; the
+  two rules measure disjoint sample sets — the steady rule
+  skips every transition (it examines 224,967 of 383,800 samples), which is where the 125k live.
+* The write times themselves are identical: 214 register writes on part A, order/register/value the same on both sides,
+  and after removing the constant origin the per-write time differs by at most 1.15e-5 ns.
+* Everything upstream of the sample grid was checked against MAME 0.264's source and matches: the machine's DAC, mux and
+  sound-enable; the AY noise LFSR (`ay8910.h:266-287`), clock divider (`ay8910.cpp:1360-1367`), tone
+  (`ay8910.cpp:1083-1095`) and envelope set_shape/advance (`ay8910.h:246`, `ay8910.cpp:1129`); the card's two chip
+  gains (both 1.0, `dragon_msx2.cpp:120-121`); and the two sample rates (`ymfm_fm.h:402-410`).
+
+**Where it points:** between the identical write times and the per-stream output — the chips' own sample-level
+transitions (a chip's sample values, or the instant of a change within a chip sample), or the intermediate stream rates
+— not at the host grid, which the model above rules out. That is the open lead; the cause is not known.
+
+No envelope/hold defect is shown: at the first big residual (sample 130,383) our envelope state is shape 11 at its
+hold-high step (`step=0, holding=1, volume=31`) on our side, and the amplitude span over the burst is **ours/MAME =
+1.005** (both hold the same plateaus), so there is no tenfold amplitude gap — the earlier "+20,486 vs +2,000"
+comparison pitted our raw card level against MAME's post-map level, apples to oranges.
+
+**CoCo 3: not offered.** Its trace diverges at the field sync, so its profile has no jumper options and it refuses
+the card like any model without it; the comparison stays in the tree for when that is understood.
+
+The diagnostic, its capture timing, and the reference-version requirements are in `tools/mame-diff/ssfm/README.md`.
 
 ## Which MAME
 
@@ -72,7 +147,7 @@ What each machine's comparison with MAME 0.264 showed when it was verified (the 
 | Color Computer / CoCo 3 + banked ROM cartridge (`--cart banked`, `bankedshort`) | 1,202,713 / 1,202,635 instructions identical, HALT reached (128K and 40K images) | – | – |
 | Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Games Master (`--cart gmc`) | 1,750,945 / 1,750,867 / 1,739,165 / 1,739,165 instructions identical, HALT reached; sound within 2 LSB of MAME's recording (`--audio`) | – | – |
 | Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Orchestra-90 (`--cart orch90`) | 1,179,871 / 1,179,795 / 1,172,651 / 1,172,651 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
-| Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Multi-Pak (`--cart multi`) | 1,198,373 / 1,198,295 / 1,179,297 / 1,179,297 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
+| Color Computer / CoCo 3 / Dragon 64 / Dragon 32 / Dragon 200-E + Multi-Pak (`--cart multi`) | 1,198,373 / 1,198,295 / 1,179,297 / 1,179,297 / 1,179,297 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
 | Color Computer + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 (see below) | – | – |
 | CoCo 2B + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 — the same trace as the CoCo, because this firmware reads only the CPU and the Pak, and the 2B differs from the CoCo 1/2 in the VDG and the keyboard matrix, which it never touches | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,157,487 instructions identical, HALT reached at 213,485 | – | – |
@@ -1894,7 +1969,7 @@ names it.
   (tanodr64, 6309) and 1,197,166 (dragon64, 6809), HALT reached in each. The CoCo-family NMI path is not exercised: the CoCo's cartridge NMI arrives through the
   Multi-Pak, which is a separate comparison.
 
-* `node tools/mame-diff/run.js <coco|coco3|dragon64|dragon32> --cart <setup> [--audio]` runs the cartridges
+* `node tools/mame-diff/run.js <coco|coco3|dragon64|dragon32|dragon200e> --cart <setup> [--audio]` runs the cartridges
   (`cart/`) with our own firmware as the cartridge ROM (`boot.asm` replaces the BASIC ROMs and jumps to it;
   on the CoCo 3 `boot3.asm` replaces its 32K ROM, first checks that a `$FF40` write does not reach the cartridge
   while the GIME's spare chip select is off (INIT0 bit 2, MAME `spare_chip_select_enabled`), then turns it on;
