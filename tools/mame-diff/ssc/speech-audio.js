@@ -66,6 +66,7 @@ function ours(profileId = 'coco', { seconds = SECONDS, pic = voicePic(), image =
   const g = pak.spGrid(), origin = BigInt(Math.round(m.powerOnTick()));
   const n = Math.floor(seconds * RATE);
   const out = new Int16Array(n);
+  const levels = new Float64Array(n);
   let e = 0, level = 0;
   for (let k = 0; k < n; k++) {
     const stamp = Number(origin + pak.spStart(BigInt(k) + 2n, g) / m.unitAttos);
@@ -86,8 +87,9 @@ function ours(profileId = 'coco', { seconds = SECONDS, pic = voicePic(), image =
     // The level -> recording conversion (the midpoint subtracted, times full scale) is dac-level.js's, shared with
     // audio.js, which needs the same one step once the DAC reports its mux-2 bias at the midpoint (0f08cea4).
     out[k] = levelToMame(level);
+    levels[k] = level;
   }
-  return { samples: out, loads };
+  return { samples: out, levels, loads };
 }
 
 function mame(profileId = 'coco', seconds = SECONDS) {
@@ -109,21 +111,29 @@ function mame(profileId = 'coco', seconds = SECONDS) {
   return { samples: w.channels[0], right: w.channels[1] };
 }
 
-// our samples against MAME's (ours k against MAME's k + 1), from the later of SKIP and the 6809's opening of the
-// sound mux (the first change of our level, the AY's idle level becoming heard) to the end of MAME's recording.
-// Before the mux opens the recording is the machine's own sound, which tools/mame-diff/sam/dac-sound.js compares
-// (on the CoCo 3 it differs here, -8,191 against 0, until the mux opens; the 6809 is in lockstep with MAME, so that
-// instant is the same on both sides).
-function compareSamples(o, M) {
+// our samples against MAME's (ours k against MAME's k + 1), from the later of SKIP and the opening of the sound
+// mux, to the end of MAME's recording. Before the mux opens the recording is the machine's own sound, which
+// tools/mame-diff/sam/dac-sound.js compares (on the CoCo 3 it differs here until the mux opens; the 6809 is in
+// lockstep with MAME, so that instant is the same on both sides).
+//
+// "The mux opening" is the first change of the machine's sound LEVEL (o.levels, before any conversion) - the doc's
+// definition, and the one this comparison has always used. It may NOT be read from the CONVERTED sample: level 0
+// converts to -16,643 LSB (the DAC midpoint is subtracted, dac-level.js), not to 0, so from 0f08cea4 a search for
+// "the first non-zero sample" stopped skipping the CoCo 3's pre-mux region (whose level is 0 there, while the other
+// models' is not) and the comparison failed on samples it does not judge. Reading the level keeps the window the
+// doc describes: from 190 on the CoCo, CoCo 2B and Dragon 64 (their machine already sounds), and from 757 on the
+// CoCo 3 (0 until its 6809 opens the mux).
+function compareSamples(o, samples, M) {
+  const lv = o.levels;
   let opened = 0;
-  while (opened < o.length && o[opened] === 0) opened++;
+  if (lv) while (opened < lv.length && lv[opened] === 0) opened++;
   // + 4: the sample the mux opens on is gated by MAME when it mixes and by us when the sample is made (one sample
   // apart on the CoCo 3, measured)
   const from = Math.max(SKIP, opened + 4);
   let compared = 0, worst = 0, over = 0, firstBad = -1, clipped = 0;
-  for (let k = from; k + 1 < M.length && k < o.length; k++) {
-    const d = Math.abs(o[k] - M[k + 1]);
+  for (let k = from; k + 1 < M.length && k < samples.length; k++) {
     compared++;
+    const d = Math.abs(samples[k] - M[k + 1]);
     if (d > worst) worst = d;
     if (d > TOLERANCE) { over++; if (firstBad < 0) firstBad = k; }
     if (Math.abs(M[k + 1]) >= 32767) clipped++;
@@ -136,7 +146,8 @@ function compare({ profileId = 'coco' } = {}) {
   if (!PROFILES.includes(profileId)) throw new Error(`the speech sound comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
   const tag = `[${profileId} ssc speech sound]`;
   const M = mame(profileId), O = ours(profileId);
-  const r = compareSamples(O.samples, M.samples);
+  // O and its samples both: the opening test reads O.levels (the raw level) while the loop compares O.samples
+  const r = compareSamples(O, O.samples, M.samples);
   const sameRight = M.samples.every((v, i) => v === M.right[i]);
   const expected = tests().length;
   const ok = r.over === 0 && r.compared > 15000 && r.clipped === 0 && r.distinct > 1000 && O.loads === expected && sameRight;
