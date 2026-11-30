@@ -195,13 +195,20 @@ NDIMS   RMB     1               ; the subscripts of an array reference
 INTVAL  RMB     2               ; an integer operand
 NXRET   RMB     2               ; NEXT: its return address
 GCTOP   RMB     2               ; the garbage collector
-GCLIM   RMB     2
-GCBEST  RMB     2
-GCADR   RMB     2
-GCDONE  RMB     1
-SBSTRT  RMB     1               ; LEFT$, RIGHT$, MID$: the start and the count
-SBCNT   RMB     1
-FRACNZ  RMB     1               ; FTRUNC: a fraction was dropped; the sign
+* The collector runs inside GETSPA, outside the numerical product/divide routines.
+GCLIM   EQU     PROD
+GCBEST  EQU     PROD+2
+GCADR   EQU     PROD+4
+GCDONE  EQU     PROD+6
+CBTYP   RMB     1               ; $7C block type
+CBLEN   RMB     1               ; $7D payload length
+CBPTR   RMB     2               ; $7E machine-code caller's data pointer
+CSUM    RMB     1               ; $80 calculated checksum
+CRSUM   RMB     1               ; $81 checksum from tape
+CBCNT   RMB     1
+CBYTE   RMB     1
+CCNT    RMB     1
+CLEAD   RMB     1
 TRSGN   RMB     1
 FPK2    RMB     1
 LOGE    EQU     FPK2            ; LOG's power of 2 (LOG, SIN and ATN each finish before another starts:
@@ -214,7 +221,7 @@ ATINV   RMB     1
 ATADD   RMB     1
 PWSGN   RMB     1               ; ^: the result's sign, a base below 0 to an odd power
 LSTCNT  RMB     1               ; LIST: the characters of the line's text shown so far
-CLEAD   RMB     1               ; alternating windows left before the cassette letter blinks
+FRACNZ  RMB     1               ; FTRUNC dropped a fraction
 DPR6    RMB     0               ; (at or below BLINK)
         ORG     BLINK+1
 INPKND  RMB     1               ; INPUT 1, LINE INPUT 0
@@ -274,12 +281,9 @@ FRMSP   RMB     2               ; the stack and the text at the start of the sta
 STMTXT  RMB     2
 GMENT   RMB     2               ; graphics (gfx.inc): the current mode's GMTAB entry and its start page's
 GBEG    RMB     2               ; address (GCOLB, the colour byte the plot routine writes, is with FONINE)
-CBTYP   RMB     1               ; a block's type and length (CBLEN must follow CBTYP)
-CBLEN   RMB     1
-CBCNT   RMB     1               ; the bytes still to read
-CSUM    RMB     1               ; the checksum
-CBYTE   RMB     1               ; the byte being read
-CCNT    RMB     1               ; its bits still to read
+SBSTRT  RMB     1               ; LEFT$, RIGHT$, MID$: the start and count
+SBCNT   RMB     1
+        RMB     4               ; spare direct page below ZTRAMP
 DPEND   RMB     0
 
 * Two-byte calls: a JMP to each of the ROM's busiest routines at the top of the direct page, just below the RAM

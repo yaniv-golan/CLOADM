@@ -34,6 +34,11 @@ const word = (a) => at(a) * 256 + at(a + 1);
   }
 }
 
+// Tape directory cells used by machine-code callers and BASIC share the direct page.
+for (const [i, label] of ['CBTYP', 'CBLEN', 'CBPTR', null, 'CSUM', 'CRSUM', 'CBCNT', 'CBYTE', 'CCNT', 'CLEAD'].entries()) {
+  if (label) check(label + ' in the published cassette workspace', symbols.get(label) === 0x7C + i);
+}
+
 // ---- the layout ----
 // [address, our routine or null] from the manual's pages 4-5
 const JUMPS = [[0x8006, 'KEYIN'], [0x8009, null], [0x800C, 'CHRSCN'], [0x800F, 'PRTOUT'], [0x8012, null], [0x8015, 'RLYON'],
