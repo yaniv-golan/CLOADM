@@ -128,7 +128,9 @@ PRINT "F";USR5(7.5);USR(-2)`);
     assert.ok(lines.includes(expected), lines.join('\n'));
 }
 
-// Watch the bus, so a temporary overwrite followed by a restore also fails.
+// Watch the bus, so a temporary overwrite followed by a restore also fails. A hook stays installed at $A8 for the
+// whole run, a counter of its calls at $7101: no statement and no warm reset writes the fetch code ($9F-$A5, $A8-$AA;
+// $A6-$A7 is the text pointer, which every fetch moves), and the hook is still called after the reset.
 {
   const b = boot();
   for (const cmd of ['NEW', 'CLEAR', 'RUN']) {
@@ -136,8 +138,25 @@ PRINT "F";USR5(7.5);USR(-2)`);
     assert.equal(word(b.m.ram, 0xB0), 0x0134, cmd);
   }
   type(b, 'POKE 176,112:POKE 177,32');
+  const hook = Emu.assemble(`        ORG $7000
+        LDX <$A9
+        STX TAIL+1
+        LDX #HOOK
+        STX <$A9
+        RTS
+HOOK    INC $7101
+TAIL    JMP >0`, '6809');
+  assert.ok(hook.ok, JSON.stringify(hook.errors));
+  hook.segments[0].data.forEach((v, i) => { b.m.ram[0x7000 + i] = v; });
+  b.m.ram[0x7101] = 0;
+  type(b, 'EXEC &H7000');
+  const hooked = [...b.m.ram.subarray(0x9F, 0xAB)];
+  assert.equal(word(b.m.ram, 0xA9), hook.symbols.get('HOOK'));
+  assert.ok(b.m.ram[0x7101] > 0, 'the hook is called once installed');
   const writes = [];
   b.m.busTaps.addWriteTap({ start: 0xB0, end: 0xB1 }, (a, v) => writes.push([a, v]));
+  b.m.busTaps.addWriteTap({ start: 0x9F, end: 0xA5 }, (a, v) => writes.push([a, v]));
+  b.m.busTaps.addWriteTap({ start: 0xA8, end: 0xAA }, (a, v) => writes.push([a, v]));
   for (const cmd of ['NEW', 'CLEAR', '10 ON 1 GOTO 30', '20 END', '30 PRINT "ON OK"', 'RUN',
     'RENUM 100,10,10', 'RUN', 'PRINT USING "##";42', 'PMODE 4,1', 'DRAW "BM8,8R4"',
     'DIM A(8)', 'GET(8,8)-(15,15),A,G', 'PUT(24,24)-(31,31),A,PSET']) type(b, cmd);
@@ -145,6 +164,11 @@ PRINT "F";USR5(7.5);USR(-2)`);
   assert.ok(b.waitOk({ limit: 150, stable: 3 }));
   assert.deepEqual(writes, []);
   assert.equal(word(b.m.ram, 0xB0), 0x7020);
+  const now = [...b.m.ram.subarray(0x9F, 0xAB)];
+  assert.deepEqual([...now.slice(0, 7), ...now.slice(9)], [...hooked.slice(0, 7), ...hooked.slice(9)], 'the fetch code and the hook kept');
+  const calls = b.m.ram[0x7101];
+  type(b, 'PRINT 1');
+  assert.ok(b.m.ram[0x7101] !== calls, 'the hook still called after a warm reset');
   const lines = run(`POKE 176,112:POKE 177,32
 #tape three-progs
 CLOAD "ONE"

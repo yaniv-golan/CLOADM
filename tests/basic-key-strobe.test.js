@@ -133,7 +133,7 @@ const shortDebounce = buildBasic({ edit: (f, s) => {
 } }).rom;
 {
   const got = keyinCycles(shortDebounce, 'new');
-  check('mutant "the debounce a pass short" (LDX #299): a new key no longer takes 3130 cycles', !got || got.first !== KEYIN_WANT.new.first, JSON.stringify(got));
+  check('mutant "the debounce a pass short" (LDX #299): a new key no longer takes 3130 cycles', got !== null && got.first !== KEYIN_WANT.new.first, JSON.stringify(got));   // (the run must reach its three marks)
 }
 
 console.log(`\n${n - fail}/${n} passed`);

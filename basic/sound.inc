@@ -54,7 +54,9 @@ SOUND   JSR     <ZGETBYT
         PSHS    B,X
 * 224 cycles before the gate: 42 five-cycle passes plus call overhead.
 * With the RAM character fetch, bb2 snd-sound matches at 35, 40, 45 and
-* 50 passes; 30 loses t200's opening and 55 splits t255.
+* 50 passes; 30 loses t200's opening and 55 splits t255. The fetch is faster, so the statement reaches this delay at a
+* different point of the field than before, and the delay that puts the gate where the record has it is shorter: the
+* window measured with the old fetch (41 to 70 passes, 55 its middle) no longer applies, and 42 is inside the new one.
         LDB     #42
         BSR     SD1
         LDY     TIMER
