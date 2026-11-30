@@ -4,6 +4,8 @@ import { SessionError, tapeFileKind } from '../session.js';
 import { createFeedback, currentView } from './feedback.js';
 
 export const $ = (id) => document.getElementById(id);
+// an element with its text (none when null) and its class
+export const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 // Write a property, an inline style or a class only when it changes. Parts refreshed per frame or per poll (the slots
 // row, the cassette panel, the tape HUD) use these, so an unchanged value costs no DOM write: setting even the same
 // textContent, hidden or title is a mutation the browser has to process.

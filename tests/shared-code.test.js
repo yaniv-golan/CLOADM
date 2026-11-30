@@ -59,7 +59,8 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check('both directory stores are DirectoryMediaStores, and neither keeps its own listing, stat, read, rename or remove',
       new FsaMediaStore(flaky()) instanceof DirectoryMediaStore && opfs(flaky()) instanceof DirectoryMediaStore
       && ['_listing', 'stat', 'read', 'write', 'rename', 'remove', 'clear'].every((m) => !Object.hasOwn(FsaMediaStore.prototype, m) && !Object.hasOwn(OpfsMediaStore.prototype, m)));
-    const listed = (await opfs(flaky()).list('')).map((f) => f.name);
+    let listed;
+    try { listed = (await opfs(flaky()).list('')).map((f) => f.name); } catch (e) { listed = [`threw ${e.code}: ${e.message}`]; }
     let fsaList = null;
     try { await fsa(flaky()).list(''); } catch (e) { fsaList = e; }
     check('OPFS leaves out a file that vanished during the listing; the folder store fails the listing (io), as each did before',
@@ -67,6 +68,16 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const codes = [];
     for (const s of [fsa(refusing), opfs(refusing)]) { try { await s.read('a/B.BIN'); codes.push('read'); } catch (e) { codes.push(e.code); } }
     check('a refused permission is "unsupported" for the folder the user picked, "io" for the page\'s own storage', J(codes) === J(['unsupported', 'io']), J(codes));
+  }
+
+  // ---------------- small helpers: el (js/ui/page.js), schema and int (js/claude/readtools.js) ----------------
+  {
+    const uiFiles = fs.readdirSync(path.join(ROOT, 'js', 'ui')).filter((f) => f.endsWith('.js')).map((f) => `js/ui/${f}`);
+    const elCopies = uiFiles.filter((f) => /const el = \(tag, text, cls\) =>/.test(read(f)));
+    check('one el(tag, text, cls), in js/ui/page.js, and no copy in another js/ui module', J(elCopies) === J(['js/ui/page.js']) && /^export const el = /m.test(read('js/ui/page.js')), J(elCopies));
+    const { schema, int } = await import('../js/claude/readtools.js');
+    check('schema and int: an object schema of the properties, an integer from min to max', J(schema({ a: int('d', 1, 9) }, ['a'])) === J({ type: 'object', properties: { a: { type: 'integer', minimum: 1, maximum: 9, description: 'd' } }, required: ['a'] }));
+    check('js/claude/chat.js takes schema and int from readtools.js, with no copy', /schema, int \} from '\.\/readtools\.js'/.test(read('js/claude/chat.js')) && !/const (schema|int) = /.test(read('js/claude/chat.js')));
   }
 
   console.log(`\n${n - fail}/${n} passed`);

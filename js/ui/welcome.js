@@ -20,7 +20,7 @@
  *  - Sound: browsers only allow it after a click or key press, so a hint shows until then; the welcome
  *    program's tune plays once it is unlocked.
  */
-import { $, ESC, touchPanel } from './page.js';
+import { $, ESC, touchPanel, el } from './page.js';
 import { profiles } from '../machines/profiles.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { gameKey, WELCOME } from '../session.js';
@@ -53,7 +53,6 @@ export const LIZA_KEY = WELCOME.events.indexOf('liza') + 1;
 export const HINT_MS = 4000;
 // the machine question: one button per family people are likely to have had
 const ASK = [['dragon64', 'Dragon 32 / 64'], ['coco', 'CoCo 1 / 2'], ['coco3', 'CoCo 3'], ['mc10', 'MC-10']];
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 // ask: the machine menu's question box for another question (js/ui/machine-panel.js ask)
 export function setupWelcome(page, { showRoms, openClaude, ask }) {

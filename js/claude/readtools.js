@@ -23,6 +23,9 @@ import { TOOL_CODES, ToolError, checkedInt } from './toolerrors.js';
 import { disassemble } from '../asm/disassembler.js';
 import { codeDisassembly } from '../debugger.js';
 import { GIME } from '../chips/gime.js';
+// a tool's input schema: an object of these properties, and an integer from min to max
+export const schema = (props, required) => ({ type: 'object', properties: props, required });
+export const int = (description, min, max) => ({ type: 'integer', minimum: min, maximum: max, description });
 
 // The names of the tools that only read. The Session's consent gate keys on the ACTING set
 // (ACTING_TOOL_NAMES), not on this one: this is the split's other half, and the two must together name every
@@ -45,8 +48,6 @@ export const DISASSEMBLE_DEFAULT_COUNT = 8;
 // units in the description: a model reads the schema, and a schema that says "number" or omits the range invites
 // a fraction or an address it cannot use.
 export function readOnlyTools() {
-  const schema = (props, required) => ({ type: 'object', properties: props, required });
-  const int = (description, min, max) => ({ type: 'integer', minimum: min, maximum: max, description });
   return [
     { name: 'machine_info', description: "The machine: model, RAM in KB, CPU (6809, 6803 or 6309), the video mode, whether it is at the BASIC prompt (null when it cannot be told), and the program counter as a decimal address in the 0-65535 range. Takes no parameters.", input_schema: schema({}, []) },
     { name: 'screen_text', description: SCREEN_TEXT_DESCRIPTION, input_schema: schema({}, []) },
