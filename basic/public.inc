@@ -18,13 +18,3 @@ PUBWAIT STB     PIA0B
 PUBSEND JSR     CHROUT
         PULS    D,X,PC
 
-* Preserve the parsed line number through each RUN hook. The numbered
-* form of RUN looks up the updated D after closing the cassette.
-RUNHKS  LDD     <BINVAL
-        JSR     $0173
-        JSR     $0176
-        JSR     $0194
-        STD     <BINVAL
-        JMP     CLO1
-
-FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX

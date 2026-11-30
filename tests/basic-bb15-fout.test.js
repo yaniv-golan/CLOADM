@@ -22,7 +22,7 @@ console.log('ok   num-tiny-print reproduces the full bb15 transcript');
 // witnesses distinguish it, one FIN result and one product with last printed digit 2.
 const repeat = buildBasic({ edit(file, source) {
   if (file !== 'fpconv.inc') return source;
-  const compare = '        JSR     FCMPP\n        BLE     FOFIX\n        LDB     #9\n        JSR     FMULP';
+  const compare = '        JSR     FCMPP\n        BLE     FOFIX\n        LDB     #P_E9\n        JSR     FMULP';
   const start = source.indexOf(compare);
   const end = source.indexOf('\nFOFIX\n', start) + 1;
   assert.ok(start >= 0 && end > start && source.slice(start, end).includes('JSR     E10ADJ'), 'large-step path');

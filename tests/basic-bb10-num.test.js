@@ -10,8 +10,8 @@ const { run, tally } = require('./basic/basic-bb10-num-lib.js');
 
 run(['num-print-big', 'rnd-args', 'using-exp-edge'], [
   [['num-print-big', 'rnd-args'], 'FOUT takes steps of 1E9 from 1E17 down, as before bb10', 'fpconv.inc',
-    '        LDB     #9\n        BSR     FCMPP\n        BLE     FOFIX           ; 1E9 and up',
-    'MUT1    LDB     #17\n        JSR     FCMPP\n        BGT     MUT2\n        LDB     #9\n        JSR     FDIVP\n        LDB     #9\n        JSR     E10ADJ\n        BRA     MUT1\nMUT2    LDB     #9\n        JSR     FCMPP\n        BLE     FOFIX'],
+    '        LDB     #P_E9\n        BSR     FCMPP\n        BLE     FOFIX           ; 1E9 and up',
+    '        BRA     MUT1\nMUT17   FCB     $B9,$31,$A2,$BC,$2F\nMUT1    LDX     #MUT17\n        JSR     FCMPM\n        BGT     MUT2\n        LDB     #P_E9\n        JSR     FDIVP\n        LDB     #9\n        JSR     E10ADJ\n        BRA     MUT1\nMUT2    LDB     #P_E9\n        JSR     FCMPP\n        BLE     FOFIX'],
   [['using-exp-edge', 'num-print-big'], 'PRINT USING of 1E9 and up as any number', 'using.inc', '        BLE     UMOV2', '        BRN     UMOV2'],
   [['using-exp-edge'], 'a carry out with a sign of the field\'s own renormalises', 'using.inc', '        DEC     ,S              ;', '        BRA     UME5            ;'],
   [['using-exp-edge'], 'a carry out with a sign of the field\'s own fits the field', 'using.inc', '        INC     <USNB           ; the field', '        INC     <USW\n        INC     <USNB           ; the field'],

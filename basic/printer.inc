@@ -57,16 +57,3 @@ PRO3    DECB                    ; original's [BB bb14 time-printer: 300 bytes th
         BNE     PRO3            ; there, 4 here without it]
         PULS    D,X,PC
 
-* MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
-* is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings]. (Here, after the
-* pinned entries, so that nothing before them moves.)
-MSNAME  LDA     ,X
-        CMPA    #'A'
-        LBHS    PTRGET
-        JMP     <ZFCERR
-
-* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
-* US6). Here, after the pinned entries, so that nothing before them moves.
-USEOL   TST     <USANY
-        LBNE    CRLF
-        RTS

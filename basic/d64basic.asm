@@ -372,8 +372,7 @@ PYTAB   FCB     'O'
         FCB     0
         FDB     PYLN
 
-* FLOG's final addition (placed here to keep the published table and the other entry addresses fixed; LOGONE, its
-* other one, is at the end, before ROMEND). Then PAINT's PNENDS, moved here to balance the bytes below $A000.
+* FLOG's final addition (LOGONE below handles exponent 1). Then PAINT's PNENDS, moved here to balance the bytes below $A000.
 LOGADD  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
 PNRTS   RTS
@@ -386,6 +385,24 @@ PNENDS  LDA     <PFIRST
         ADDD    #61
         TFR     D,X
         JMP     DELAYX
+* FLOG's final addition at exponent 1 (LOGADD's companion, moved here from beside it). At exponent 1, [BB bb10,
+* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
+* rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+
+* Preserve the parsed line number through each RUN hook. The numbered
+* form of RUN looks up the updated D after closing the cassette.
+RUNHKS  LDD     <BINVAL
+        JSR     $0173
+        JSR     $0176
+        JSR     $0194
+        STD     <BINVAL
+        JMP     CLO1
+
+        INCLUDE "funcds.inc"
+
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"
@@ -400,7 +417,18 @@ GFXROOM RMB     0
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "using.inc"
-* These 51 bytes occupy the space released by the PRINT USING formatter.
+* These routines precede cassette.inc to hold its published jump operands fixed.
+* Z marks an edge on return. Only crossing a byte needs an address check.
+PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
+PRIGHT  LSRA
+        LSRA
+        BNE     PNRET
+        LEAX    1,X
+        TFR     X,D
+        LDA     <PFIRST
+        BITB    <PWIDE
+PNRET   RTS
+
 * PEEK(address)
 PEEK    JSR     GETADR
         TFR     D,X
@@ -455,23 +483,21 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
         BLO     FORDEC
         JMP     FO3
 
-* Z marks an edge on return. Only crossing a byte needs an address check.
-PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
-PRIGHT  LSRA
-        LSRA
-        BNE     PNRET
-        LEAX    1,X
-        TFR     X,D
-        LDA     <PFIRST
-        BITB    <PWIDE
-PNRET   RTS
+FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
-* FLOG's final addition at exponent 1 (LOGADD's companion, moved here from beside it). At exponent 1, [BB bb10,
-* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
-* rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
+* US6). Here, after the pinned entries, so that nothing before them moves.
+USEOL   TST     <USANY
+        LBNE    CRLF
         RTS
+
+* MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
+* is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings]. (Here, after the
+* pinned entries, so that nothing before them moves.)
+MSNAME  LDA     ,X
+        CMPA    #'A'
+        LBHS    PTRGET
+        JMP     <ZFCERR
 
 ROMEND  RMB     0
 

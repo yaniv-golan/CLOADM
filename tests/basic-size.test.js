@@ -51,7 +51,9 @@ const pl = b.listing.filter((l) => l.file === 'play.inc');
 const at = pl.findIndex((l) => /^PLD5\b/.test(l.src));
 const byHand = pl.slice(at).reduce((s, l) => s + (l.bytes ? l.bytes.length : 0), 0);
 check('PLD5, play.inc\'s last routine, holds play.inc\'s last bytes only', at >= 0 && size(rs, 'PLD5') === byHand && byHand < 16, `${size(rs, 'PLD5')} (by the listing ${byHand})`);
-for (const t of ['KWSTMT', 'KWFUNC', 'STMTDS', 'FUNCDS']) check(`tokens.inc's ${t} is a routine of its own`, rs.some((r) => r.name === t && r.file === 'tokens.inc' && r.size > 0));
+for (const [t, file] of [['KWSTMT', 'tokens.inc'], ['KWFUNC', 'tokens.inc'], ['STMTDS', 'tokens.inc'], ['FUNCDS', 'funcds.inc']]) {
+  check(`${file}'s ${t} is a routine of its own`, rs.some((r) => r.name === t && r.file === file && r.size > 0));
+}
 // no routine crosses a module: its bytes are its module's lines from its label to the next label
 const inRom = b.listing.filter((l) => l.bytes && l.bytes.length && l.addr >= 0x8000 && l.addr < 0xC000);
 const romBytes = inRom.reduce((s, l) => s + l.bytes.length, 0);
