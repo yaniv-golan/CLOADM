@@ -140,6 +140,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **`disassemble` names labels, as `--disasm` does**, in the page, the side panel and over MCP: `label` on an
+  instruction that has one and `targetLabel` where its operand points at one, from the program assembled or the symbol
+  map loaded. The command line added them on its own before; now the one disassembler does.
 - **`printout` and `--printout` count the same `bytes`**: the bytes the machine sent to the printer
   (`Session.printoutReport`), the ones the text leaves out (control codes, bytes from $80 up) included. Each counted
   the text before, in its own way.

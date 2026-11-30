@@ -1189,17 +1189,8 @@ class Runner {
     return this.record(step, Object.assign(file ? { file } : { text }, { lines, bytes }));
   }
   async disasm(step, { address: a, count }, s) {
-    const r = Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count });
-    // the session's labels (from --asm or --symbols): `label` on an instruction that has one, `targetLabel` where its operand points at one
-    if (s.labels && s.labels.size) {
-      const names = new Map();
-      for (const [name, at] of s.labels) if (!names.has(at)) names.set(at, name);
-      for (const i of r.instructions) {
-        if (names.has(i.address)) i.label = names.get(i.address);
-        if (i.target != null && names.has(i.target)) i.targetLabel = names.get(i.target);
-      }
-    }
-    return this.record(step, r);
+    // the page's disassemble, which names the session's labels (from --asm or --symbols), as MCP's does
+    return this.record(step, Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count }));
   }
   async stepInstructions(step, n, s) {
     const d = s.debug;

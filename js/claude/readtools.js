@@ -603,6 +603,10 @@ export function disassembleTool(target, input) {
   const list = [];
   let at = addr;
   let reachedEnd = false;
+  // the labels of the program in use (an assembly's, or a symbol map's): `label` on an instruction that has one,
+  // `targetLabel` where its operand points at one; the first name given an address is the one shown
+  const names = new Map();
+  for (const [name, a] of (target.labels && target.labels()) || []) if (Number.isInteger(a) && !names.has(a)) names.set(a, name);
   while (list.length < asked) {
     // disassemble() throws only for a CPU with no decoder, and the CPU here comes from the machine, which has
     // one; illegal bytes decode with illegal:true rather than throwing, so there is no per-instruction failure
@@ -615,6 +619,8 @@ export function disassembleTool(target, input) {
       // own dp; `text` keeps the symbolic form ($10 in `LDA <$10`), so this is the only place the address shows
       ...(ins.target != null ? { target: ins.target } : {}),
       ...(ins.illegal ? { illegal: true } : {}),
+      ...(names.has(ins.addr) ? { label: names.get(ins.addr) } : {}),
+      ...(ins.target != null && names.has(ins.target) ? { targetLabel: names.get(ins.target) } : {}),
     });
     const next = (at + ins.size) & 0xFFFF;
     // the listing runs up the address space and does not wrap: stopping at $FFFF is said, not silent, so a

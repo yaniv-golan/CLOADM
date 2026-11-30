@@ -107,6 +107,12 @@ const D = { machine_id: 'm1' };
     fs.writeFileSync(path.join(TMP, 'bad.map'), 'this is not a map\n');
     const bad = await tb.call('load_symbols', Object.assign({ path: 'bad.map' }, D));
     check('load_symbols with a file that is not a map: bad-media, naming the line', !bad.ok && bad.error.code === 'bad-media' && /bad\.map: /.test(bad.error.detail), J(bad.error));
+    // disassemble names them as --disasm does (one function: the page's disassembleTool reads the session's labels)
+    const dm = await tb.call('disassemble', Object.assign({ address: '$3040', count: 12 }, D));
+    const dc = cli(['-m', 'coco', '--load', path.join(TMP, 'f.bin'), '--symbols', path.join(TMP, 'f.map'), '--disasm', '0x3040:12']);
+    const ins = dm.ok ? dm.data.machine_output.instructions : [];
+    check('disassemble names labels as --disasm does: label on TICK, targetLabel where an operand points at one', ins.some((i) => i.label === 'TICK') && ins.some((i) => i.targetLabel === 'NOKEY')
+      && J(ins) === J(step(dc, 'disasm').instructions), J([ins.filter((i) => i.label || i.targetLabel), step(dc, 'disasm') && step(dc, 'disasm').instructions.filter((i) => i.label || i.targetLabel)]));
   }
 
   // ---------------- the trace: up to 1024 ----------------
