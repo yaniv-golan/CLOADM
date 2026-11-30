@@ -51,7 +51,7 @@ const ERROR_CODES = Object.freeze({
 // from this table, through its apply (a row without one, --mcp and --serve, is main()'s: it starts a server before the
 // steps are parsed)
 const MODE_FLAGS = [
-  ['script', 'FILE', 'read steps from FILE, one per line: "name argument" (# comments)', (o, file) => { o.steps.push(...readScript(file)); }],
+  ['script', 'FILE', 'read steps from FILE (a .cloadmscript), one per line: "name argument" (# comments)', (o, file) => { o.steps.push(...readScript(file)); }],
   ['json', null, 'print one JSON object with every step\'s result instead of text', (o) => { o.json = true; }],
   ['describe', null, 'the whole interface as JSON: steps, the --assemble and server options, exit and error codes', (o) => { o.describe = true; }],
   ['mcp', null, 'a Model Context Protocol server on stdio for coding agents (docs/mcp.md)', null],
@@ -470,9 +470,16 @@ function makeStep(name, text, where) {
 }
 // A script: one step per line, `name argument` (the rest of the line), # comments and blank lines skipped. A step
 // whose argument starts and ends with a double quote has the quotes taken off (to keep leading or trailing spaces).
+// A script is a .cloadmscript file; .cloadm is a snapshot's name and nothing else. A snapshot given to --script (by its
+// name, or by what it holds: gzip, or a snapshot's JSON, whatever it is called) is refused with what to do instead,
+// rather than read as lines of steps.
+const SCRIPT_EXT = '.cloadmscript';
 function readScript(file) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
+  let bytes;
+  try { bytes = fs.readFileSync(file); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
+  const snapshot = file.toLowerCase().endsWith(Emu.SNAPSHOT_EXT) || Emu.snapshotContent(new Uint8Array(bytes)) !== null;
+  if (snapshot) throw media(`${file} is a CLOADM snapshot, not a script: open it with --load-snapshot ${file}. A script of steps is a ${SCRIPT_EXT} file.`, 'bad-media');
+  const text = bytes.toString('utf8');
   const out = [];
   text.split(/\r?\n/).forEach((line, i) => {
     const t = line.trim();
@@ -673,7 +680,7 @@ class Runner {
       config[key] = v;
     }
     const files = roms.flatMap(romFiles);   // read before anything is built: a missing file changes nothing
-    const s = new Emu.Session({ welcomeMenu: false });
+    const s = new Emu.Session({ welcomeMenu: false, library: null });   // (the command line has no Library a person sees)
     s.fastTape = false;   // tape time is emulated time: no wall-clock pacing (see the header)
     s.turbo = false;
     s.fastCas = fastCas;
@@ -1329,7 +1336,7 @@ function describe() {
     modes: {
       'command line': 'steps as options, run in order; --json prints one object { ok, exit, machine, steps, roms?, error? }',
       assemble: '--assemble FILE --out FILE: assemble to a file and stop; no machine is built (--asm assembles and runs). --cpu or --machine gives the CPU; --format dragondos, decb or raw, or a tape: cas or wav (default from --machine: Dragons dragondos, CoCos decb); --name and --square shape the tape; --map FILE writes "NAME $ADDR" lines; --json prints { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }. Its options: assembleOptions',
-      script: '--script FILE: one step per line, "name argument" (the rest of the line; one surrounding pair of double quotes is taken off), # comments',
+      script: '--script FILE: a .cloadmscript file, one step per line, "name argument" (the rest of the line; one surrounding pair of double quotes is taken off), # comments; a snapshot (.cloadm) is refused: --load-snapshot opens it',
       mcp: '--mcp: a Model Context Protocol server on stdio; its tools and their schemas come from tools/list (docs/mcp.md)',
       serve: '--serve: the MCP tools over JSON lines: { id, tool, arguments } in, { id, ok, result | error } out (docs/mcp.md)',
     },

@@ -114,6 +114,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A command-line script is a `.cloadmscript` file; `.cloadm` is only a snapshot.** Scripts of steps for
+  `cli/cloadm.js --script` (the starter game's `examples/starter-game/catch.cloadmscript`, the examples in
+  docs/automation.md and docs/game-development.md) take the new extension. `--script` refuses a snapshot, by its name
+  (`.cloadm`) or by what it holds (gzip, or a snapshot's JSON, whatever it is called), with exit 3 (`bad-media`) and
+  says to open it with `--load-snapshot`. The page decides that a dropped file is a snapshot by what it holds as well
+  as its name: a gzip of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said
+  to be one in name only. (`cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`)
+
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
@@ -276,6 +284,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
   (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
   only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12). (`tests/consistency.test.js`)
+
+- **The command line and the MCP server no longer speak of the page's Library.** A disk stored but refused by the
+  drive said it "was saved to your Library" there, where there is none to see; it now says it "was not put in drive
+  N" (the page keeps its words). A snapshot from a newer CLOADM says to open it with a newer CLOADM (reload the page, or
+  update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
+  CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,

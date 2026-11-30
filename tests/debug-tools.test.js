@@ -364,12 +364,12 @@ HELD    FCB     0
   // hex digits with a letter get the same; anything else keeps the plain message.
   const SAID = (t) => `"${t}" looks like an address whose $ the shell removed (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.`;
   // in a script nothing shell-parses the line: there it is plain bare hex, with the forms to use
-  fs.writeFileSync(tmp('bare.cloadm'), `asm ${tmp('fw.asm')}\npeek D24\n`);
-  fs.writeFileSync(tmp('barepc.cloadm'), `asm ${tmp('fw.asm')}\nwait-for pc:D24\n`);
-  const sc = cli(['--script', tmp('bare.cloadm'), '--json']), scp = cli(['--script', tmp('barepc.cloadm'), '--json']);
+  fs.writeFileSync(tmp('bare.cloadmscript'), `asm ${tmp('fw.asm')}\npeek D24\n`);
+  fs.writeFileSync(tmp('barepc.cloadmscript'), `asm ${tmp('fw.asm')}\nwait-for pc:D24\n`);
+  const sc = cli(['--script', tmp('bare.cloadmscript'), '--json']), scp = cli(['--script', tmp('barepc.cloadmscript'), '--json']);
   check('in a script, bare hex says so, with no shell in it: "D24" is bare hex: write $D24 or 0xD24. (peek and wait-for pc:)',
-    sc.code === 2 && sc.json.error.message === `${tmp('bare.cloadm')}:2: "D24" is bare hex: write $D24 or 0xD24.`
-    && scp.code === 2 && scp.json.error.message === `${tmp('barepc.cloadm')}:2: wait-for pc:D24: "D24" is bare hex: write $D24 or 0xD24.`, JSON.stringify([sc.json.error, scp.json.error]));
+    sc.code === 2 && sc.json.error.message === `${tmp('bare.cloadmscript')}:2: "D24" is bare hex: write $D24 or 0xD24.`
+    && scp.code === 2 && scp.json.error.message === `${tmp('barepc.cloadmscript')}:2: wait-for pc:D24: "D24" is bare hex: write $D24 or 0xD24.`, JSON.stringify([sc.json.error, scp.json.error]));
   const refusals = [['--watch', 'write:D24'], ['--peek', 'D24'], ['--poke', 'D24=1'], ['--wait-for', 'mem:D24=1'], ['--stop-on', 's-below:D24'],
     ['--stop-on', 'pc-outside:3000-D24'], ['--expect-mem', 'D24=1'], ['--disasm', 'D24:2']].map((a) => cli(['--asm', tmp('fw.asm'), ...a, '--json']));
   check('a stripped address (D24) in watch, peek, poke, wait-for mem:, stop-on, expect-mem and disasm: exit 2, the shell message exactly',

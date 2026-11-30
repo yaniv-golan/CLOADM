@@ -327,7 +327,7 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
 
 // ---------------- script mode ----------------
 {
-  fs.writeFileSync(tmp('liza.cloadm'), [
+  fs.writeFileSync(tmp('liza.cloadmscript'), [
     '# LIZA on the CoCo, as a CI test',
     'machine coco',
     'option ram=32',
@@ -341,20 +341,20 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
     'screenshot ' + tmp('script.png'),
     'screen',
   ].join('\n'));
-  const r = cli(['--json', '--script', tmp('liza.cloadm')]);
+  const r = cli(['--json', '--script', tmp('liza.cloadmscript')]);
   const f = cli(['--json', '-m', 'coco', '-o', 'ram=32', '--program', 'liza', '--wait-for', 'text:/^> ?$/m', '--type', 'I need a holiday\\n', '--wait-for', 'text:WHY DO YOU NEED',
     '--expect-screen', 'HOLIDAY', '--peek', '$0400:4', '--screenshot', tmp('flags.png'), '--screen']);
   const strip = (j) => JSON.stringify(j).replace(/(script|flags)\.png/g, '').replace(/"where":"[^"]*",?/g, '');
   check('a script runs the same steps as the same flags: same JSON, same picture', r.code === 0 && strip(r.json) === strip(f.json)
     && fs.readFileSync(tmp('script.png')).equals(fs.readFileSync(tmp('flags.png'))), r.err + strip(r.json).slice(0, 300));
-  fs.writeFileSync(tmp('bad.cloadm'), 'machine coco\n\n# fine so far\nwait-for screen:OK\n');
-  const b = cli(['--script', tmp('bad.cloadm')]);
-  check('a script error names the file and line, exit 2', b.code === 2 && b.err.includes('bad.cloadm:4: ') && /a wait-for condition is/.test(b.err), b.err);
-  fs.writeFileSync(tmp('fail.cloadm'), 'machine coco\nprogram liza\nseconds 1\nexpect-screen GOODBYE\n');
-  const c = cli(['--script', tmp('fail.cloadm')]);
-  check('a failing expect in a script: exit 1, names the line', c.code === 1 && c.err.includes('fail.cloadm:4: the screen does not match /GOODBYE/'), c.err);
-  fs.writeFileSync(tmp('nest.cloadm'), 'script other.cloadm\n');
-  const d = cli(['--script', tmp('nest.cloadm')]);
+  fs.writeFileSync(tmp('bad.cloadmscript'), 'machine coco\n\n# fine so far\nwait-for screen:OK\n');
+  const b = cli(['--script', tmp('bad.cloadmscript')]);
+  check('a script error names the file and line, exit 2', b.code === 2 && b.err.includes('bad.cloadmscript:4: ') && /a wait-for condition is/.test(b.err), b.err);
+  fs.writeFileSync(tmp('fail.cloadmscript'), 'machine coco\nprogram liza\nseconds 1\nexpect-screen GOODBYE\n');
+  const c = cli(['--script', tmp('fail.cloadmscript')]);
+  check('a failing expect in a script: exit 1, names the line', c.code === 1 && c.err.includes('fail.cloadmscript:4: the screen does not match /GOODBYE/'), c.err);
+  fs.writeFileSync(tmp('nest.cloadmscript'), 'script other.cloadmscript\n');
+  const d = cli(['--script', tmp('nest.cloadmscript')]);
   check('a script cannot include a script', d.code === 2 && /cannot include another script/.test(d.err), d.err);
 }
 
@@ -370,7 +370,7 @@ for (const [id, frames] of [['coco', 50], ['mc10', 50], ['coco3', 40]]) {
       const r = spawnSync(process.execPath, ['--input-type=module', '-'], { cwd: ROOT, input: b.code, encoding: 'utf8', env: ENV });
       check(`docs example ${b.name} runs and its checks pass`, r.status === 0 && /^example passed$/m.test(r.stdout), r.stderr + r.stdout);
     } else {
-      const file = tmp(`${b.name}.cloadm`);
+      const file = tmp(`${b.name}.cloadmscript`);
       fs.writeFileSync(file, b.code);
       const r = cli(['--script', file], { cwd: TMP });
       check(`docs script example ${b.name} exits 0`, r.code === 0, r.err + r.out);

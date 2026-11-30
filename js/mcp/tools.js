@@ -444,7 +444,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       config[k] = val;
     }
     if (args.roms != null && typeof args.roms !== 'boolean') throw fail('bad-argument', 'roms must be true or false');
-    const s = into || new Session({ welcomeMenu: false });
+    const s = into || new Session({ welcomeMenu: false, library: null });   // (no Library the agent's person sees)
     if (!into) s.fastTape = false;   // tape time is emulated time
     s.switchMachine(model, config, { menu: false });
     const files = host.roms();
