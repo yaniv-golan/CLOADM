@@ -149,16 +149,21 @@ export function setupScreen(page, { loadPrograms, roms }) {
     if (held !== shownHeld) showHeld(held);
     if (held) { fps = null; fpsFrames = 0; fpsTime = now; }
     else if (now - fpsTime >= (fps == null ? 250 : 1000)) { fps = fpsFrames * 1000 / (now - fpsTime); fpsFrames = 0; fpsTime = now; }
-    const s = session.statusLine(fps, paused);
+    // (a link's moment waiting for Run is paused too, as its PAUSED chip says: the status says it, the Pause button stays
+    // the person's own -- Run, on the arrival card, is the way on)
+    const linkHeld = session.linkHeld;
+    document.body.classList.toggle('linkheld', linkHeld);
+    const s = session.statusLine(fps, paused || linkHeld);
     // Running (the green dot): the dot alone, its words ("49 fps · 98%") its title and its name for a screen reader.
     // Held (Paused, Stopped in the Debugger: an orange dot): the words show beside it. (A touch layout shows the words
     // as before: play/index.html.)
-    if (s !== lastStatus || held !== lastHeld) {
+    const still = held || linkHeld;
+    if (s !== lastStatus || still !== lastHeld) {
       const el = $('status');
       el.textContent = s; el.title = s;
-      el.classList.toggle('dot-only', !held);
-      if (held) { el.removeAttribute('role'); el.removeAttribute('aria-label'); } else { el.setAttribute('role', 'img'); el.setAttribute('aria-label', s); }
-      lastStatus = s; lastHeld = held;
+      el.classList.toggle('dot-only', !still);
+      if (still) { el.removeAttribute('role'); el.removeAttribute('aria-label'); } else { el.setAttribute('role', 'img'); el.setAttribute('aria-label', s); }
+      lastStatus = s; lastHeld = still;
     }
   }
   requestAnimationFrame(tick);

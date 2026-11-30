@@ -20735,6 +20735,7 @@ async function arrivalCardState(p) {
       problem: a.classList.contains('problem'), buttons, minor, overlap: ix * iy, below: c.top >= tube.bottom - 0.5, aboveMonitor: c.bottom <= mon.top + 0.5,
       toast: !!toast && !toast.hidden && toast.checkVisibility() ? document.getElementById('toastText').textContent : null, chip: !!chip && chip.checkVisibility(),
       paused: !!paused && paused.checkVisibility(), focusInCard: a.contains(document.activeElement), state: window.emu.session.arrivedFromLink,
+      status: document.getElementById('status').textContent,
       question: !document.getElementById('switchConfirm').hidden ? document.getElementById('switchConfirm').textContent.replace(/\s+/g, ' ').trim() : null,
       width: c.width, vw: innerWidth };
   });
@@ -20817,8 +20818,8 @@ async function arrivalChecks(browser, base, check) {
     const still = (await frameNow(p)) === f0;
     if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-moment-${label}.png`) });
     const phone = size.isMobile;
-    check(`arrival (${label}): a long link's moment arrives paused (no frame runs) with the card ${phone ? 'under the screen' : 'above the monitor'}, never over the tube, in the design's sizes, the PAUSED chip on the screen, no toast and no sound chip`,
-      cardRulesOk(c) && (phone ? c.below : c.aboveMonitor) && still && c.paused && !c.focusInCard, JSON.stringify(c));
+    check(`arrival (${label}): a long link's moment arrives paused (no frame runs) with the card ${phone ? 'under the screen' : 'above the monitor'}, never over the tube, in the design's sizes, the PAUSED chip on the screen and "Paused" in the status, no toast and no sound chip`,
+      cardRulesOk(c) && (phone ? c.below : c.aboveMonitor) && still && c.paused && /^Paused/.test(c.status) && !c.focusInCard, JSON.stringify(c));
     check(`arrival (${label}): its words: "Someone sent you 2048 on a Dragon 64" / the moment's sentence; ▶ Run first, then Start from the beginning; no Report on a long link`,
       c.head === 'Someone sent you 2048 on a Dragon 64' && c.text === MOMENT_BODY && buttonLabels(c) === '*Run | Start from the beginning' && c.buttons[0].glyph && !c.minor.length
       && c.state && c.state.kind === 'long' && c.state.id === null && c.state.program === '2048' && c.state.run === 'waiting', JSON.stringify(c));
@@ -20829,7 +20830,7 @@ async function arrivalChecks(browser, base, check) {
       const f1 = await frameNow(p);
       const runs = await waitFor(p, (f) => window.emu.session.shownMachine.frameCount > f + 5, f1);
       const c2 = await card(p);
-      check('arrival: Run resumes it: the machine runs on, the card and the PAUSED chip go, and no snapshot toast comes up', ran && runs && !c2.shown && !c2.paused && c2.toast === null, JSON.stringify(c2));
+      check('arrival: Run resumes it: the machine runs on, the card and the PAUSED chip go (the status says it runs), and no snapshot toast comes up', ran && runs && !c2.shown && !c2.paused && !/Paused/.test(c2.status) && c2.toast === null, JSON.stringify(c2));
     }
     await closeCtx(ctx);
   }

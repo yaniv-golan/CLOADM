@@ -75,7 +75,7 @@
   #machineBtn .spec { font: 400 14px var(--font-mono); color: var(--muted); }
   #status { font: 14px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
   #status::before { content: '●'; color: var(--phosphor); margin-right: 6px; }
-  body.paused #status::before { color: var(--orange); }
+  body:is(.paused, .linkheld) #status::before { color: var(--orange); }
   /* running (the green dot) on a desktop: the dot alone, its words in its tooltip and its name (js/ui/screen.js) */
   body:not(:is(.touch-keys, .touch-hidden)) #status.dot-only { font-size: 0; }
   body:not(:is(.touch-keys, .touch-hidden)) #status.dot-only::before { font-size: 14px; margin-right: 0; }
