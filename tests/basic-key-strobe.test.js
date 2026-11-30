@@ -74,9 +74,9 @@ check('mutant "the columns left high after a key": $FF00 no longer reads the hel
 
 const keptNone = buildBasic({ edit: (f, s) => {
   if (f !== 'keyboard.inc') return s;
-  const from = 'KINONE  LDB     #0\n';
+  const from = 'KINONE  CLRB';
   if (!s.includes(from)) throw new Error('mutant source not found');
-  return s.replace(from, 'KINONE  LDB     #$FF\n');
+  return s.replace(from, 'KINONE  LDB     #$FF');
 } }).rom;
 check('mutant "the columns left high when no key is new": $FF00 no longer reads the held key', row0(keptNone, 0x8006, true) !== ' 0  0', JSON.stringify(row0(keptNone, 0x8006, true)));
 

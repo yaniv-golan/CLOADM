@@ -86,8 +86,7 @@ KI6     LDX     #BITTAB
 KI7     LDA     <KEYTMP
         EORA    B,U
         BMI     KINONE          ; the unassigned contacts decode with bit 7 set
-        CMPA    #0              ; SHIFT-0 toggles case (CMPA #0, not TSTA: the same 2 cycles and flags, and the byte
-*                                 more keeps a routine starting at $A000, section 3)
+        TSTA                    ; SHIFT-0 toggles case (C, which TSTA clears, is not read after: KI8 compares again)
         BNE     KI8
         COM     CASEFL
         BRA     KINONE
@@ -104,7 +103,7 @@ KIOK    LDB     #0              ; every column left low, as the original leaves 
         STB     PIA0B
         TSTA
         PULS    B,X,U,PC
-KINONE  LDB     #0
+KINONE  CLRB                    ; (2 cycles, as LDB #0; CLRA below sets every flag again)
         STB     PIA0B
         CLRA
         PULS    B,X,U,PC

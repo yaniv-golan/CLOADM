@@ -6,9 +6,8 @@
 
 
         INCLUDE "mathconst.inc"
-FPM1    FCB     $81,$80,$00,$00,$00     ; -1
-* (FPM1, FPHALF and POWTAB follow FPCON's block: tests/basic-fp.test.js checks each against exact values)
-FPHALF  FCB     $80,$00,$00,$00,$00     ; 0.5
+* (FPM1 and FPHALF end FPCON's block, then EXP2TAB, whose last coefficient, 1, is POWTAB's first entry: POWTAB must
+* follow the generated block directly; tests/basic-fp.test.js checks FPM1, FPHALF and POWTAB against exact values)
 * POWTAB: 10^0 to 10^17, rounded to nearest (exact up to 10^13)
 POWTAB  FCB     $81,$00,$00,$00,$00
 FPTEN   FCB     $84,$20,$00,$00,$00

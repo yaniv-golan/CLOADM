@@ -175,7 +175,7 @@ SK2     TST     ,X              ; a variable's string: the empty one is kept, a 
         BEQ     SKKEEP
         BSR     INPROG
         BCS     SKKEEP
-SKCOPY  LDB     ,X
+SKCOPY  LDB     <<0,X           ; (a 5-bit offset: a cycle more, which BSR CPYSS below gives back)
         PSHS    X
         JSR     GETSPA
         PULS    U
@@ -184,7 +184,7 @@ SKCOPY  LDB     ,X
         STX     <DSCTMP+2
         CLR     <DSCTMP+4
         LDU     2,U             ; (read after GETSPA: the string may have moved)
-        JSR     CPYSS
+        BSR     CPYSS
         LDX     #DSCTMP
 SKKEEP  RTS
 * INPROG: C set if the string of the descriptor at X is in a running program's text. Keeps X.

@@ -365,15 +365,20 @@ PYTAB   FCB     'O'
         FCB     0
         FDB     PYLN
 
-* FLOG's final additions (placed here to keep the published table and the other entry
-* addresses fixed). At exponent 1, [BB bb10, bb13c] captures cancellation at one's
-* place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
-        RTS
+* FLOG's final addition (placed here to keep the published table and the other entry addresses fixed; LOGONE, its
+* other one, is at the end, before ROMEND). Then PAINT's PNENDS, moved here to balance the bytes below $A000.
 LOGADD  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
-        RTS
+PNRTS   RTS
+* A bounded run on a two-colour page has a width-dependent finishing cost.
+* The loop uses the width minus one saved while painting.
+PNENDS  LDA     <PFIRST
+        ASLA
+        BMI     PNRTS           ; in two-colour modes the shift leaves A zero (LOGADD's RTS: the same cycles)
+        LDB     <PLEN
+        ADDD    #61
+        TFR     D,X
+        JMP     DELAYX
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"
@@ -459,15 +464,12 @@ PRIGHT  LSRA
         BITB    <PWIDE
 PNRET   RTS
 
-* A bounded run on a two-colour page has a width-dependent finishing cost.
-* The loop uses the width minus one saved while painting.
-PNENDS  LDA     <PFIRST
-        ASLA
-        BMI     PNRET           ; in two-colour modes the shift leaves A zero
-        LDB     <PLEN
-        ADDD    #61
-        TFR     D,X
-        JMP     DELAYX
+* FLOG's final addition at exponent 1 (LOGADD's companion, moved here from beside it). At exponent 1, [BB bb10,
+* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
+* rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
 
 ROMEND  RMB     0
 

@@ -20,14 +20,18 @@ function mathConstsInc() {
   const val = (b) => (b[0]===0?0:((b[1]&0x80)?-1:1)*Number(((BigInt(b[1]|0x80)<<24n)|(BigInt(b[2])<<16n)|(BigInt(b[3])<<8n)|BigInt(b[4])))*2**(b[0]-160));
   const fcb = (name, b, c) => `${name.padEnd(8)}FCB     ${b.map(x=>'$'+x.toString(16).toUpperCase().padStart(2,'0')).join(',')}   ; ${c}`;
   const PI='3.14159265358979323846264338327950288', LN2='0.69314718055994530941723212145817657', SQ3='1.73205080756887729352772935274463415', SQRH='0.70710678118654752440084436210484904';
-  const out=[];
+  const out=[], expOut=[];
   // On [0,1], fit (2^f - 1)/f as a degree-six polynomial at 128 Chebyshev points.
   // Retain the fit's linear coefficient in 2^f. Adjust the six higher coefficients
   // within the intervals left by the rounded BB results (section 5). The constant is 1.
-  out.push('EXP2TAB');
+  // Emitted last (below), so that its final coefficient, 1, is not stored twice: it is POWTAB's first entry (FPONE,
+  // basic/mathfn.inc), which follows the generated block.
+  expOut.push('EXP2TAB');
   const exp2 = [[113,52,110,81,110], [116,22,127,102,250], [119,47,235,114,217], [122,29,132,233,152],
     [124,99,89,49,128], [126,117,253,234,241], [128,49,114,23,249], [129,0,0,0,0]];
-  for (const b of exp2) out.push(fcb('', b, `${val(b)}`));
+  if (exp2[exp2.length - 1].join() !== '129,0,0,0,0') throw new Error('basic-consts: EXP2TAB must end in 1 (shared with POWTAB)');
+  for (const b of exp2.slice(0, -1)) expOut.push(fcb('', b, `${val(b)}`));
+  expOut.push('* (and 1: POWTAB\'s first entry, FPONE, right after this block)');
   // SIN's series, sin(pi v) = v (c1 + c3 v^2 + ... + c11 v^10) for v (half turns) from -1/2 to 1/2: our own
   // least-squares fit of sin(2 pi u) / u in u^2 at 400 Chebyshev points of u in [0, 1/4] (relative weight), six
   // terms, the coefficients rounded to the format and scaled to half turns (an exact power of two each). Then the
@@ -65,8 +69,11 @@ function mathConstsInc() {
   out.push(fcb('SQRT2', packed(sh.num*2n,sh.den), 'sqrt 2'));
   out.push(fcb('EXPMAX', packed(l.num*127n, l.den), '127 ln 2: above it EXP overflows'));
   out.push(fcb('EXPMIN', packed(-l.num*129n, l.den), '-129 ln 2: below it EXP is 0'));
-  return out.join('\n') + '\n';
-  
+  // FPRUN's -1 and 1/2, after FPCON's block (numbered from it: basic/mathfn.inc's K_M1, K_HALF)
+  out.push(fcb('FPM1', packed(-1n, 1n), '-1'));
+  out.push(fcb('FPHALF', packed(1n, 2n), '0.5'));
+  return [...out, ...expOut].join('\n') + '\n';
+
 }
 // CIRCLE's quarter-wave sine table (basic/circle.inc, docs/clean-room-basic-p2.md section 5): sin(k/64 turn) for k =
 // 0-15 as 16-bit fractions, rounded down (a radius times one, rounded down, is the original's corner offset: the
