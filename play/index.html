@@ -781,12 +781,13 @@
   #share figcaption { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
   #share figcaption span { font-size: 14px; color: var(--muted); }
   /* the caption is one line, and nothing wraps: the prefix is never cut (its own span, which does not shrink); the name
-     after it ends in "…" instead. The browser check measures the prefix span's own box. */
+     after it ends in "…" instead when even alone it does not fit. Where the row is too tight for the name and the time
+     both, fitCaption() hides the time first (js/ui/share.js), so the name is never cut to show it. */
   #share figcaption strong { display: flex; min-width: 0; flex: 0 1 auto; font-size: inherit; color: inherit; }
   #share figcaption #sharePrefix, #share figcaption #shareName { font-size: inherit; color: inherit; }
   #share figcaption #sharePrefix { flex: none; white-space: nowrap; margin-right: .3em; }
   #share figcaption #shareName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #share figcaption #sharePrefix[hidden] { display: none; }
+  #share figcaption #sharePrefix[hidden], #share figcaption #shareWhen[hidden] { display: none; }
   #share .linkrow { display: flex; gap: 8px; }
   #share .linkrow input { flex: 1; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-10);
     padding: 12px; font: 14px var(--font-mono); }

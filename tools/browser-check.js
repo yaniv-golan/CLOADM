@@ -20574,6 +20574,69 @@ async function shareLayoutChecks(browser, base, check) {
         first.sideBySide && first.previewOfWidth <= (h < 300 ? 0.3 : 0.4) + 0.005 && first.captionUnder && first.captionOneLine && first.sideScrolls && !first.pageScrolls
         && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
       check(`share layout (${label}): the caption reads "This moment · Dragon 64" whole, with ROMs or without, not truncated`, /^This moment · Dragon 64\b/.test(first.capText) && !first.capCut, JSON.stringify({ cap: first.capText, cut: first.capCut }));
+      // The caption's fit, on names chosen so no one font's metrics decide it: the shortest and the LONGEST a profile
+      // carries, in a moment's prefix and in program mode's. Each step is checked with the others put back, so what is
+      // under test is the step itself and not the page's last decision:
+      //   1. the time is hidden exactly when it does not fit WHOLE (never shown cut);
+      //   2. the prefix is dropped only where the time is already hidden AND the name still does not fit;
+      //   3. the name is ellipsized only where neither is left and it still does not fit.
+      // The ORDER of steps 1 and 2 is NOT asserted, because it cannot be observed: both read the same test (the name's
+      // text against its box) and, over 80 cases and 8 widths from 700 to 1200 with three name lengths, there is no
+      // width where the time fits whole while the name still needs the prefix's room. A page that dropped the prefix
+      // before the time reaches the same final state in every case, so a mutant of the order passes -- and asserting
+      // the page's own bookkeeping instead would fail on a harmless refactor without proving anything about the layout.
+      // What is asserted is what a person sees and hears: the name whole wherever it can be, the time whole or absent,
+      // the prefix gone only where the name needed its room, and the accessible name always the full words (prefix,
+      // name, time) the screen means to say -- hiding a part for the layout must not change what a screen reader
+      // reads out.
+      const fit = await page.evaluate(async () => {
+        const pre = document.getElementById('sharePrefix'), nm = document.getElementById('shareName'), when = document.getElementById('shareWhen');
+        const t = document.getElementById('shareTitle');
+        const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+        // the element's OWN laid-out text beside its box: the test fitCaption() makes. A clone laid out elsewhere
+        // resolves a different font and measured 176px for text this row lays at 188px, so it is not used.
+        const own = (el) => ({ text: el.scrollWidth, box: Math.round(el.getBoundingClientRect().width) });
+        const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        const out = [];
+        for (const [name, prefix] of [['Dragon 64', 'This moment ·'], ['Dragon Professional (Alpha)', 'This moment ·'], ['LIST', "What they'll see first ·"], ['Dragon Professional (Alpha)', "What they'll see first ·"]]) {
+          pre.textContent = prefix; nm.textContent = name; when.textContent = 'captured 12 minutes ago';
+          window.dispatchEvent(new Event('resize'));    // the page's own decision
+          await frame();
+          const decided = { prefixShown: shown(pre), whenShown: shown(when) };
+          const nameAsDecided = own(nm);
+          // (1) The time is judged with the prefix the screen names and the time shown: does it fit WHOLE then?
+          // The stylesheet hides it outright under 300px of landscape height (a rule of its own, not JavaScript's
+          // `hidden`), and there it cannot show at all, so the question is only asked where it can.
+          pre.hidden = false; when.hidden = false; await frame();
+          const whenCSS = getComputedStyle(when).display === 'none';   // hidden by the stylesheet, not by `hidden`
+          const whenFit = whenCSS ? { text: 0, box: 0, possible: false } : Object.assign(own(when), { possible: true });
+          // (2) The state fitCaption judges the prefix in: the prefix SHOWN and the time gone. If the name is whole
+          // there the prefix had no need to go; this must be measured with the prefix restored, because the page may
+          // already have dropped it, and its box then is the roomy one the prefix would have taken back.
+          pre.hidden = false; when.hidden = true; await frame();
+          const nameNoTime = own(nm);
+          // (3) both gone: the name's own room, the only state in which it may ellipsize
+          pre.hidden = true; await frame();
+          const nameAlone = own(nm);
+          pre.hidden = !decided.prefixShown; when.hidden = !decided.whenShown; await frame();   // the page as it was
+          out.push({ name, prefix, decided, nameAsDecided, whenFit, nameNoTime, nameAlone, label: t.getAttribute('aria-label'),
+            // shown exactly when it fits whole (where the stylesheet lets it show at all)
+            whenWhole: !whenFit.possible ? !decided.whenShown : decided.whenShown === (whenFit.text <= whenFit.box + 0.5),
+            // the prefix may be gone only if the time is gone and the name needed its room
+            prefixOrderOK: decided.prefixShown || (!decided.whenShown && nameNoTime.text > nameNoTime.box + 0.5),
+            // the name is cut only where it does not fit even with both gone
+            nameOrderOK: nameAsDecided.text <= nameAsDecided.box + 0.5 || nameAlone.text > nameAlone.box + 0.5,
+            fullWords: [prefix, name, 'captured 12 minutes ago'].join(' ') });
+        }
+        return out;
+      });
+      for (const f of fit) {
+        check(`share layout (${label}): the caption's name ${JSON.stringify(f.name)} is whole, and the time and the prefix give way in that order (the time only when it does not fit whole; the prefix only with the time gone and the name needing its room; the ellipsis only with both gone)`,
+          f.whenWhole && f.prefixOrderOK && f.nameOrderOK, JSON.stringify(f));
+        // a prefix the screen hides is not part of what it says; every other word is, hidden for layout or not
+        check(`share layout (${label}): the caption's accessible name is its full words ${JSON.stringify(f.fullWords)}, whatever the layout hides`,
+          f.label === f.fullWords, JSON.stringify({ label: f.label, want: f.fullWords }));
+      }
     } else check(`share layout (${label}): an upright phone keeps one column, Picture and Clip under SAVE A FILE`, !first.sideBySide && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
     // the right column's order on a short landscape screen
     if (first.short) {
