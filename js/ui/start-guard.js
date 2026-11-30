@@ -16,12 +16,14 @@
 //   'load'  served, and the scripts did not load (a fetch or parse error before the graph loaded): reload, or open the
 //           page in the device's own browser. Before it is shown the page reloads by itself ONCE (a first visit asks
 //           for some 200 files at once, and an app's own browser has been seen to lose one): the address, link and all,
-//           is kept. The page that this reload starts shows the box if it fails too, however long that takes: it is
-//           known by its own start (performance.timeOrigin), within RETRY_GAP_MS of the reload being asked, never by
-//           when it failed. So there is one automatic reload per load the person asked for, never a loop. A slow load is
-//           never a failure: nothing here counts how long a load takes. What says the scripts did not arrive: the
-//           script's error event, or (Chromium, which fires none for a module that does not parse, such as one cut short
-//           on the way) a window error from one of this page's own js/ files before the graph loaded.
+//           is kept. An automatic reload leaves a mark in session storage; a page that fails and finds the mark shows
+//           the box (and clears it) instead of reloading again, however long it took to fail. No clock and no
+//           navigation type is read, so nothing a browser reports can make it loop: never more than one automatic
+//           reload until a load works (start-mark.js clears the mark) or the box clears it, so the person's own
+//           Reload from the box gets its one retry. A slow load is never a failure: nothing here counts how long a
+//           load takes. What says the scripts did not arrive: the script's error event, or (Chromium, which fires
+//           none for a module that does not parse, such as one cut short on the way) a window error from one of this
+//           page's own js/ files before the graph loaded.
 //   'start' the scripts loaded and the start-up failed before its end: the same advice, and the error's text
 (function (root) {
   'use strict';
@@ -32,7 +34,7 @@
     },
     load: {
       title: "CLOADM didn't finish loading",
-      why: "Some of the emulator's files didn't arrive. Reload the page. If that doesn't help, open the link in your device's own browser (Safari, Chrome, Firefox) rather than inside the app it was sent in.",
+      why: "Some of the emulator's files didn't arrive, or this browser couldn't run them. Reload the page. If that doesn't help, open the link in your device's own browser (Safari, Chrome, Firefox) rather than inside the app it was sent in.",
     },
     start: {
       title: "CLOADM couldn't start",
@@ -44,24 +46,15 @@
     if (!s.scriptError || s.ran) return null;
     return s.loaded ? 'start' : 'load';
   }
-  var RETRY_KEY = 'cloadm.startRetry', RETRY_GAP_MS = 10000;
-  // this page is the automatic reload when it started within RETRY_GAP_MS after that reload was asked for (the time kept
-  // in RETRY_KEY); with no clock to tell, it is taken to be one, so the box is shown rather than risking a loop
-  function isTheRetry(asked, started) {
-    if (!asked) return false;
-    if (typeof started !== 'number' || !isFinite(started)) return true;
-    return started - asked > -50 && started - asked < RETRY_GAP_MS;   // (the same clock: a few ms of rounding)
-  }
-  // the one automatic reload: true when it was asked for (the page is going away); false when this page is that reload
-  // already, or this browser keeps no session storage (then a reload could loop: the box is shown instead)
+  var RETRY_KEY = 'cloadm.startRetry';
   var retrying = false;
   function retryOnce() {
     if (retrying) return true;   // (a second report of the same failure while the reload is under way)
     try {
-      var store = root.sessionStorage, asked = Number(store.getItem(RETRY_KEY));
-      var started = root.performance && root.performance.timeOrigin;
-      if (isTheRetry(asked, started)) { store.removeItem(RETRY_KEY); return false; }
-      store.setItem(RETRY_KEY, String(Date.now()));
+      var store = root.sessionStorage;
+      // the automatic reload was made already: the box, never a second one
+      if (store.getItem(RETRY_KEY) !== null) { store.removeItem(RETRY_KEY); return false; }
+      store.setItem(RETRY_KEY, '1');
       retrying = true;
       root.location.reload();
       return true;
@@ -95,7 +88,7 @@
     return kind;
   }
   var guard = {
-    TEXT: TEXT, RETRY_KEY: RETRY_KEY, RETRY_GAP_MS: RETRY_GAP_MS, isTheRetry: isTheRetry, ownScript: ownScript,
+    TEXT: TEXT, RETRY_KEY: RETRY_KEY, ownScript: ownScript,
     startProblem: startProblem,
     state: state,
     // js/ui/start-mark.js: the module graph is in (every module fetched and linked)

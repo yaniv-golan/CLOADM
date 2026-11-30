@@ -14,7 +14,7 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const SRC = fs.readFileSync(path.join(__dirname, '../js/ui/start-guard.js'), 'utf8');
 
 // a page with the box's elements and two others the box must hide; the guard run in it
-function pageWith(protocol, { storage = new Map(), noStorage = false, started = Date.now(), noClock = false } = {}) {
+function pageWith(protocol, { storage = new Map(), noStorage = false, started = Date.now(), navType = 'navigate' } = {}) {
   const el = (id, hidden = false) => ({ id, hidden, textContent: '', style: {} });
   const els = { startError: el('startError', true), startErrorTitle: el('startErrorTitle'), startErrorWhy: el('startErrorWhy'),
     startErrorDetail: el('startErrorDetail', true), startErrorServe: el('startErrorServe'), startErrorReload: el('startErrorReload', true) };
@@ -28,7 +28,8 @@ function pageWith(protocol, { storage = new Map(), noStorage = false, started = 
   const reloads = [];
   const sessionStorage = { getItem: (k) => (storage.has(k) ? storage.get(k) : null), setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) };
   const ctx = { location: { protocol, reload: () => reloads.push(1) }, document, URL, addEventListener: (t, fn) => { listeners[t] = fn; },
-    performance: noClock ? undefined : { timeOrigin: started } };
+    // (the guard reads neither: a skewed clock or any navigation type must make no difference)
+    performance: { timeOrigin: started, getEntriesByType: (t) => (t === 'navigation' ? [{ type: navType }] : []) } };
   if (noStorage) Object.defineProperty(ctx, 'sessionStorage', { get() { throw new Error('SecurityError'); } });
   else ctx.sessionStorage = sessionStorage;
   vm.createContext(ctx);
@@ -63,45 +64,45 @@ const shownBox = (p) => ({ shown: !p.els.startError.hidden, title: p.els.startEr
   }
 
   // ---------------- https: the scripts did not load: one reload by itself, then the box ----------------
-  // The page the automatic reload starts is known by its own start (performance.timeOrigin), within RETRY_GAP_MS of the
-  // reload being asked for; when it fails does not matter, so a load that takes minutes to fail cannot loop.
+  // An automatic reload leaves a mark; a failing page that finds it shows the box. No clock or navigation type is read.
   {
-    const { g } = pageWith('https:');
-    check('retry: the gap is 10 s from the reload being asked to the reloaded page starting', g.RETRY_GAP_MS === 10000);
     const storage = new Map();
-    const p = pageWith('https:', { storage, started: Date.now() - 5000 });
+    const p = pageWith('https:', { storage });
     check('https: nothing shown before anything fails', !shownBox(p).shown && p.g.shown() === null);
     const first = p.g.scriptError();
-    const asked = Number(storage.get(p.g.RETRY_KEY));
-    check('https, a script that did not load the first time: the page reloads itself once (address kept), and shows no box', first === 'retry' && p.reloads.length === 1 && !shownBox(p).shown && asked > 0);
+    check('https, a script that did not load the first time: the page reloads itself once (address kept), and shows no box', first === 'retry' && p.reloads.length === 1 && !shownBox(p).shown && storage.has(p.g.RETRY_KEY));
     check('https, the same failure reported again on that page (its error event and a window error): no second reload, still no box', p.g.scriptError() === 'retry' && p.reloads.length === 1 && !shownBox(p).shown);
-    // the reloaded page started 30 ms after the reload was asked for, and fails now, 70 s after that (a slow network):
-    // still the retry, so the box (measured from the failure, it would reload again, once a minute, for ever)
-    const longAgo = Date.now() - 70000;
-    storage.set(p.g.RETRY_KEY, String(longAgo));
-    const again = pageWith('https:', { storage, started: longAgo + 30 });
+    const again = pageWith('https:', { storage, navType: 'reload' });
     const kind = again.g.scriptError();
     const b = shownBox(again);
-    check('https, the reloaded page fails too, however long after its start: the visitor\'s box ("didn\'t finish loading": reload, or the device\'s own browser), a Reload button, no server instructions, no second automatic reload',
+    check('https, the reloaded page fails too: the visitor\'s box ("didn\'t finish loading": the files didn\'t arrive or this browser couldn\'t run them; reload, or the device\'s own browser), a Reload button, no server instructions, no second automatic reload',
       kind === 'load' && again.reloads.length === 0 && b.shown && !b.serve && b.reload && b.title === "CLOADM didn't finish loading"
-      && b.why === "Some of the emulator's files didn't arrive. Reload the page. If that doesn't help, open the link in your device's own browser (Safari, Chrome, Firefox) rather than inside the app it was sent in."
+      && b.why === "Some of the emulator's files didn't arrive, or this browser couldn't run them. Reload the page. If that doesn't help, open the link in your device's own browser (Safari, Chrome, Firefox) rather than inside the app it was sent in."
       && !/server|python|localhost/i.test(b.why + b.title) && b.othersHidden && !storage.has(again.g.RETRY_KEY), JSON.stringify(b));
-    // the person's own Reload after the box (or any later load in the tab): one automatic reload again, never more
-    const theirs = pageWith('https:', { storage, started: longAgo + 61000 });
-    check('https, the person\'s own reload (61 s later) fails: it gets its one automatic reload, then the box', theirs.g.scriptError() === 'retry' && theirs.reloads.length === 1);
-    const theirsAgain = pageWith('https:', { storage, started: Number(storage.get(theirs.g.RETRY_KEY)) + 40 });
-    check('https, ... and that reload failing shows the box', theirsAgain.g.scriptError() === 'load' && theirsAgain.reloads.length === 0);
-    // a stale mark from a reload asked long before this page started (a tab left open) does not stop this page's retry
-    const stale = pageWith('https:', { storage: new Map([[p.g.RETRY_KEY, String(Date.now() - 61000)]]), started: Date.now() });
-    check('https, a reload mark 61 s older than this page\'s start is not this page: it reloads once', stale.g.scriptError() === 'retry' && stale.reloads.length === 1);
-    const ok = pageWith('https:', { storage: new Map([[p.g.RETRY_KEY, String(Date.now())]]) });
+    const ok = pageWith('https:', { storage: new Map([[p.g.RETRY_KEY, '1']]) });
     ok.g.loaded();
-    check('https, the reload loaded: the automatic reload is forgotten', !ok.storage.has(ok.g.RETRY_KEY));
+    check('https, the reload loaded: the mark is cleared, so a later failure gets its own reload', !ok.storage.has(ok.g.RETRY_KEY));
     const none = pageWith('https:', { noStorage: true });
     check('https, no session storage (a reload could loop): the box at once, no reload', none.g.scriptError() === 'load' && none.reloads.length === 0 && shownBox(none).shown);
-    const noClock = pageWith('https:', { storage: new Map([[p.g.RETRY_KEY, String(Date.now() - 600000)]]), noClock: true });
-    check('https, a reload was asked for and the page cannot tell when it started: the box, not a possible loop', noClock.g.scriptError() === 'load' && noClock.reloads.length === 0);
-    check('retry: isTheRetry by the start alone', p.g.isTheRetry(1000, 1030) && p.g.isTheRetry(1000, 10999) && !p.g.isTheRetry(1000, 11000) && !p.g.isTheRetry(1000, 900) && !p.g.isTheRetry(0, 1030));
+  }
+  // A page that keeps failing, ten loads in a row, under every clock and every navigation type a browser might report
+  // (the automatic reload's own type among them, which some browsers may give as 'navigate'): exactly one automatic
+  // reload, then the box; the person's Reload from the box (load 3) again exactly one, then the box; and so on.
+  {
+    let all = true;
+    const runs = [];
+    for (const skew of [-60000, 0, 60000]) for (const navType of ['reload', 'navigate', 'back_forward', undefined]) {
+      const storage = new Map();
+      const seq = [];
+      for (let load = 0; load < 10; load++) {
+        const pg = pageWith('https:', { storage, started: Date.now() + skew + load * 70000, navType });
+        const kind = pg.g.scriptError();
+        seq.push(kind === 'retry' ? `R${pg.reloads.length}` : shownBox(pg).shown ? 'B' : '?');
+      }
+      const want = 'R1,B,R1,B,R1,B,R1,B,R1,B';
+      if (seq.join() !== want) { all = false; runs.push(`${skew}/${navType}: ${seq.join()}`); }
+    }
+    check('https, a page that keeps failing, clock skewed -60 s / 0 / +60 s, any navigation type: one automatic reload, then the box, every time (never a loop)', all, runs.join(' | '));
   }
 
   // ---------------- a module that arrived but does not parse (Chromium: a window error only) ----------------

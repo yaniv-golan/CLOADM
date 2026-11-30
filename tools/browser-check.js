@@ -14884,7 +14884,7 @@ async function uiCopyChecks(browser, base, check) {
       await page.waitForSelector('#startError', { state: 'visible', timeout: 15000 }).catch(() => {});
       const b = await box(page);
       check('start-up box, served page whose scripts did not load (after its one automatic reload): "CLOADM didn\'t finish loading", reload or the device\'s own browser, a Reload button; no server instructions',
-        b.shown && !b.serve && b.reload && !b.app && b.title === "CLOADM didn't finish loading" && b.why === `Some of the emulator's files didn't arrive. ${ADVICE}` && !b.detail, JSON.stringify(b));
+        b.shown && !b.serve && b.reload && !b.app && b.title === "CLOADM didn't finish loading" && b.why === `Some of the emulator's files didn't arrive, or this browser couldn't run them. ${ADVICE}` && !b.detail, JSON.stringify(b));
       await shot(page, 'start-load');
       await closeCtx(ctx);
     }

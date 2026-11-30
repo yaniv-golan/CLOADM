@@ -282,8 +282,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   (`js/ui/start-guard.js`) from what really happened: only a page opened from `file://` gets the server instructions.
   A served page whose scripts did not arrive (or arrived cut short: Chromium reports a module that does not parse only
   as a window error, and such a page used to stay blank) reloads itself once, keeping its address and link; if that
-  reload fails too, however long it took, it says "CLOADM didn't finish loading", to reload (a Reload button) or to
-  open the link in the device's own browser: one automatic reload for each load the person asks for, never a loop. A
+  reload fails too it says "CLOADM didn't finish loading" (its files didn't arrive, or this browser couldn't run them),
+  to reload (a Reload button) or to open the link in the device's own browser. The reload leaves a mark in session
+  storage and reads no clock, so it is never more than one automatic reload until a load works or the box is shown:
+  never a loop, whatever the device's clock or browser does. A
   start-up that failed after the scripts loaded says so and names the error, and once the start-up has run nothing
   replaces the page. A slow load is never a failure: nothing counts time. A link is read after the start-up, so a
   damaged, cut short, older or newer link always gets its own message with the emulator running, and a link reader
