@@ -1258,6 +1258,13 @@ Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encod
 The Share screen's links carry one of two payloads after `#z=` (base64url, in the fragment, which browsers never send to
 a server). Byte 0 says which, and is the format's version:
 
+A link an app changed on the way is put back before any reader sees it (`repairLinkAddress` in `js/config.js`): a `#`
+sent as `%23` (the fragment is then in the query), a percent-encoded share-link fragment (`#z%3D…`; a share link's own
+characters are never escaped) and `&amp;` between settings. `%26` is left as it is (a setting's value may hold one); the
+fragment still opens and the page names the setting it could not use. Anything else that changed or cut the link is the
+reader's to refuse, in its own words, with the emulator running: the page's start-up box ("The emulator needs to be
+opened through a web server", "CLOADM didn't finish loading" or "CLOADM couldn't start") never answers a link (`js/ui/start-guard.js`).
+
 | Byte 0 | Payload | Made by | Read by |
 |---|---|---|---|
 | `1` | a moment: deflate-raw of the snapshot's skeleton and its byte arrays (`js/media/snapshot.js` `encodeLongLink`) | `snapshotLink(base)` | `readSnapshotLink(hash)`, then `openSnapshot(snap)` |

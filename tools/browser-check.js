@@ -13196,6 +13196,74 @@ async function urlChecks(browser, base, check) {
     !!seeded && JSON.parse(seeded).glow === 17 && after.stored === seeded && !after.record && after.d.integer === false && after.d.glow === 17 && after.d.curvature === 5, JSON.stringify({ seeded, after }));
   check('links: no page errors', !errors.length, errors.join('; '));
   await closeCtx(ctx);
+
+  // a long moment link as an app may hand it over (a phone app's own browser was seen showing the "needs a web server"
+  // box for one; js/ui/start-guard.js): cut at 2,047 characters (where iOS cut external URLs in the simulator) and at
+  // other lengths, a 4k+1 base64url boundary among them; its '#' sent as %23; '&' as &amp; or %26; the query dropped;
+  // the fragment percent-encoded. Every one ends with the emulator running and the link's own answer - the moment, or
+  // the link reader's words - and never the start-up box. The link is made on the page (a Dragon 64 with the query the
+  // reported link had), as Share makes it.
+  {
+    const arrive = async (url) => {
+      const c = await browser.newContext({ serviceWorkers: 'block' });
+      const p = await c.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await p.addInitScript(() => { window.__said = []; addEventListener('DOMContentLoaded', () => {
+        const t = document.getElementById('toastText');
+        if (t) new MutationObserver(() => { if (t.textContent) window.__said.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true });
+      }); });
+      await p.goto(url);
+      const done = await waitFor(p, () => (window.emu && window.emu.linkDone === true) || !document.getElementById('startError').hidden, null, 20000);
+      const r = await p.evaluate(() => ({ box: !document.getElementById('startError').hidden, started: !!(window.emu && window.emu.started), said: window.__said.slice(),
+        shared: !!(window.emu && window.emu.session.sharedMoment), hash: location.hash.slice(0, 12), machine: window.emu && window.emu.machine && window.emu.machine.profile.id }));
+      return { c, p, r: { done, ...r }, errs };
+    };
+    const made = await arrive(`${base}?machine=dragon64&cpu=6809&ram=64&ssc=none`);
+    await waitFor(made.p, () => window.emu.session.welcomeRunning, null, 15000);
+    const link = await made.p.evaluate(() => window.emu.session.snapshotLink(location.href));
+    await closeCtx(made.c);
+    const at = link.indexOf('#'), pre = link.slice(0, at), frag = link.slice(at + 1);
+    check('arrival: the long moment link made for the cases is longer than 2,047 characters, with the reported query', link.length > 2200 && /\?machine=dragon64&cpu=6809&ram=64&ssc=none#z=/.test(link), `${link.length}`);
+    const DAMAGED = "This link's snapshot is damaged: it was cut short or changed on the way.";
+    const opened = (r) => r.shared && r.said.some((m) => /^Snapshot opened: Dragon 64/.test(m));
+    const refused = (r) => r.said.includes(DAMAGED) && !r.shared && r.hash === '';
+    const cut4k1 = at + 3 + 4 * Math.floor((link.length - at - 3) / 8) + 1;   // 4k+1 base64url characters: no whole byte
+    for (const [what, url, ok, want] of [
+      ['(a) cut at 2,047 characters', link.slice(0, 2047), refused, 'the reader\'s "damaged" message'],
+      ['(b) cut at 2,048', link.slice(0, 2048), refused, 'the reader\'s "damaged" message'],
+      ['(b) cut at 4k+1 base64url characters', link.slice(0, cut4k1), refused, 'the reader\'s "damaged" message'],
+      ['(b) cut one character short', link.slice(0, -1), refused, 'the reader\'s "damaged" message'],
+      ['(b) cut right after #z=', link.slice(0, at + 3), refused, 'the reader\'s "damaged" message'],
+      ['(c) its # sent as %23', `${pre}%23${frag}`, opened, 'the moment (the fragment put back)'],
+      ['(c) its # sent as %23, then cut at 2,047', `${pre}%23${frag}`.slice(0, 2047), refused, 'the reader\'s "damaged" message'],
+      ['(d) & sent as &amp;', link.replace(/&/g, '&amp;'), opened, 'the moment'],
+      ['(d) & sent as %26', `${pre.replace(/&/g, '%26')}#${frag}`, (r) => r.shared && r.said.some((m) => /^This link has a setting CLOADM can't use: machine=/.test(m)), 'the moment, and the setting it could not use named'],
+      ['(e) the query dropped', `${pre.split('?')[0]}#${frag}`, opened, 'the moment'],
+      ['(x) the fragment percent-encoded', `${pre}#${encodeURIComponent(frag).replace(/-/g, '%2D')}`, opened, 'the moment (the fragment decoded)'],
+    ]) {
+      const { c, r, errs } = await arrive(url);
+      check(`arrival, a long moment link ${what}: the emulator runs and says ${want}; never the start-up box`, r.done && !r.box && r.started && r.machine === 'dragon64' && ok(r) && !errs.length,
+        JSON.stringify({ ...r, errs }));
+      await closeCtx(c);
+    }
+    // a reader that throws something other than its own refusal (a fault, not the link's) still ends in words: the link
+    // is refused, the fragment leaves the address, the emulator runs, and the fault goes to the console, not the page
+    {
+      const c = await browser.newContext({ serviceWorkers: 'block' });
+      const p = await c.newPage();
+      const errs = [], logged = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      p.on('console', (m) => { if (m.type() === 'error') logged.push(m.text()); });
+      await p.addInitScript(() => { const t = setInterval(() => { const s = window.emu && window.emu.session; if (!s) return; clearInterval(t); s.readSnapshotLink = async () => { throw new TypeError('a reader fault'); }; }, 0); });
+      await p.goto(link);
+      const done = await waitFor(p, () => window.emu && window.emu.linkDone === true, null, 20000);
+      const r = await p.evaluate(() => ({ box: !document.getElementById('startError').hidden, started: window.emu.started, said: document.getElementById('toastText').textContent, hash: location.hash, running: !window.emu.session.paused }));
+      check('arrival: a reader fault (not a refusal) -> "This share link couldn\'t be read.", the fragment gone, the emulator running, the fault on the console',
+        done && !r.box && r.started && r.said === "This share link couldn't be read." && r.hash === '' && logged.some((l) => /a reader fault/.test(l)) && !errs.length, JSON.stringify({ r, errs, logged }));
+      await closeCtx(c);
+    }
+  }
 }
 
 // the embed API: a page on another origin puts /play/?embed=1 in an iframe and drives it with embed/cloadm.js
@@ -14760,6 +14828,95 @@ async function uiCopyChecks(browser, base, check) {
     check('chat key: the key is in no machine memory, no settings export and not drawn on the chat screen', !leak.ram && !leak.settings && !leak.screen, JSON.stringify(leak));
     check('chat key: no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);  }
+
+  // the start-up box (js/ui/start-guard.js), its exact words. Only a page opened from file:// gets the server
+  // instructions; a served page whose scripts did not load gets the visitor's advice; one whose start-up failed after
+  // its scripts loaded (WebKit fires main.js's error event for that too: simulated here, as Chromium does not) gets its
+  // own; an error event after the start-up ran shows nothing. The old rule, "an error event and not file://", showed
+  // the server box for every one of them.
+  {
+    const box = (page) => page.evaluate(() => { const g = (id) => document.getElementById(id);
+      return { shown: !g('startError').hidden, title: g('startErrorTitle').textContent, why: g('startErrorWhy').textContent,
+        detail: g('startErrorDetail').hidden ? '' : g('startErrorDetail').textContent, serve: g('startErrorServe').checkVisibility(), reload: g('startErrorReload').checkVisibility(), app: !!document.querySelector('.appbar') && document.querySelector('.appbar').checkVisibility() }; });
+    const ADVICE = "Reload the page. If that doesn't help, open the link in your device's own browser (Safari, Chrome, Firefox) rather than inside the app it was sent in.";
+    const local = await browser.newPage();
+    await local.goto('file://' + path.join(ROOT, 'play/index.html'));
+    await local.waitForSelector('#startError', { state: 'visible', timeout: 10000 }).catch(() => {});
+    const f = await box(local);
+    check('start-up box, file://: "needs to be opened through a web server", why, and the server instructions (no Reload)', f.shown && f.serve && !f.reload && !f.app
+      && f.title === 'The emulator needs to be opened through a web server' && f.why === "Browsers don't run this page's scripts when it is opened straight from a file.", JSON.stringify(f));
+    await shot(local, 'start-file');
+    await local.close();
+    {
+      const ctx = await browser.newContext({ viewport: SE, serviceWorkers: 'block' });
+      await ctx.route(/\/js\/version\.js$/, (r) => r.abort());
+      const page = await ctx.newPage();
+      await page.goto(`${base}?machine=dragon64#z=AAAA`);
+      await page.waitForSelector('#startError', { state: 'visible', timeout: 15000 }).catch(() => {});
+      const b = await box(page);
+      check('start-up box, served page whose scripts did not load (after its one automatic reload): "CLOADM didn\'t finish loading", reload or the device\'s own browser, a Reload button; no server instructions',
+        b.shown && !b.serve && b.reload && !b.app && b.title === "CLOADM didn't finish loading" && b.why === `Some of the emulator's files didn't arrive. ${ADVICE}` && !b.detail, JSON.stringify(b));
+      await shot(page, 'start-load');
+      await closeCtx(ctx);
+    }
+    // a first visit that loses a script on the way (an app's own browser was seen to): the page reloads itself once, with
+    // its link, and starts; the link then gets its own answer. Every request for the module fails on the first load
+    // (its preload and the import both), none on the second.
+    {
+      const ctx = await browser.newContext({ viewport: SE, serviceWorkers: 'block' });
+      let loads = 0;
+      ctx.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame()) loads++; });
+      await ctx.route(/\/js\/version\.js$/, (r) => (loads <= 1 ? r.abort() : r.continue()));
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`${base}?machine=dragon64#z=AAAA`);
+      const done = await waitFor(page, () => window.emu && window.emu.linkDone === true, null, 20000);
+      const r = await page.evaluate(() => ({ box: !document.getElementById('startError').hidden, started: !!(window.emu && window.emu.started), said: document.getElementById('toastText').textContent, kept: sessionStorage.getItem('cloadm.startRetry') }));
+      check('start-up, a script lost on the first load only: the page reloads itself once, starts, and the link gets its own answer (no box)',
+        done && loads === 2 && !r.box && r.started && r.said === "This link's snapshot is damaged: it was cut short or changed on the way." && r.kept === null && !errors.length, JSON.stringify({ loads, r, errors }));
+      await closeCtx(ctx);
+    }
+    // a slow first load is never a failure: a module 8 s late, and the page starts, with no box and no reload
+    {
+      const ctx = await browser.newContext({ viewport: SE, serviceWorkers: 'block' });
+      let loads = 0;
+      ctx.on('request', (r) => { if (r.isNavigationRequest()) loads++; });
+      await ctx.route(/\/js\/session\.js$/, async (r) => { await new Promise((ok) => setTimeout(ok, 8000)); await r.continue().catch(() => {}); });
+      const page = await ctx.newPage();
+      await page.goto(`${base}?machine=dragon64`);
+      const done = await waitFor(page, () => window.emu && window.emu.linkDone === true, null, 40000);
+      const box = await page.evaluate(() => !document.getElementById('startError').hidden);
+      check('start-up, a module 8 s slow: the page starts, no box and no reload', done && !box && loads === 1, JSON.stringify({ done, box, loads }));
+      await closeCtx(ctx);
+    }
+    {
+      const { ctx, page, errors } = await open(SE, '?machine=dragon64', { init: () => {
+        // WebKit's error event for a start-up that threw once the graph loaded: dispatched right after start-mark.js ran
+        Object.defineProperty(window, 'cloadmStart', { configurable: true, get: () => undefined, set: (g) => {
+          Object.defineProperty(window, 'cloadmStart', { value: g, writable: true, configurable: true });
+          const loaded = g.loaded;
+          g.loaded = () => { loaded(); window.dispatchEvent(new ErrorEvent('error', { message: 'TypeError: a start-up fault' })); document.getElementById('mainScript').dispatchEvent(new Event('error')); };
+        } });
+      } });
+      await page.waitForSelector('#startError', { state: 'visible', timeout: 15000 }).catch(() => {});
+      const b = await box(page);
+      check('start-up box, scripts loaded and the start-up failed: "CLOADM couldn\'t start", stopped while starting, the error named; no server instructions',
+        b.shown && !b.serve && b.reload && b.title === "CLOADM couldn't start" && b.why === `The emulator stopped while starting. ${ADVICE}` && b.detail === 'The error: TypeError: a start-up fault', JSON.stringify({ b, errors }));
+      await shot(page, 'start-failed');
+      await closeCtx(ctx);
+    }
+    {
+      const { ctx, page, errors } = await open({ width: 1280, height: 720 }, '?machine=dragon64');
+      await started(page);
+      await waitFor(page, () => window.emu.linkDone === true, null, 15000);
+      await page.evaluate(() => document.getElementById('mainScript').dispatchEvent(new Event('error')));
+      const b = await box(page);
+      check('start-up box: an error event on main.js after the start-up ran shows no box; the emulator stays', !b.shown && b.app && await page.evaluate(() => window.emu.started), JSON.stringify(b));
+      check('start-up box: no page errors', !errors.length, errors.join('; '));
+      await closeCtx(ctx);
+    }
+  }
 
   // deep links: a short toast, naming what happened
   {

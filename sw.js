@@ -268,6 +268,8 @@ const FILES = [
   'js/ui/share.js',
   'js/ui/slots-panel.js',
   'js/ui/snapshot-panel.js',
+  'js/ui/start-guard.js',
+  'js/ui/start-mark.js',
   'js/ui/tape-panel.js',
   'js/ui/terminal-text.js',
   'js/ui/touch-keys.js',

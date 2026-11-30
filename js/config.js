@@ -213,6 +213,28 @@ export function buildUrl(base, cfg) {
   return u.toString();
 }
 
+// A link's address as an app may hand it over, put back as it was written -> { search, hash }, or null when it needs
+// nothing. Only changes that leave no doubt what the link was are undone, so the share link reaches its own reader
+// (which answers a damaged, cut short, older or newer link in its own words) rather than being read as a setting:
+//  * the fragment's '#' sent as %23 (the whole share link then sits in the query, inside the last setting's value):
+//    from the first %23 that starts a share-link fragment (#<name>=), the rest is the fragment again;
+//  * a share-link fragment percent-encoded ('#z%3D...'): decoded. A share link's own characters (base64url, '.', '=')
+//    are never escaped, so a '%' in one is always the app's;
+//  * '&' written as the HTML entity '&amp;' between settings (a link copied out of a web page's source): '&' again.
+// '&' sent as %26 is left alone: a setting's value (a ROM's URL) may hold a %26 of its own. The fragment is untouched
+// by that change, so its link still opens, and the page names the setting it could not use.
+export function repairLinkAddress(search, hash) {
+  let s = search || '', h = hash || '';
+  const shape = /^#[A-Za-z][A-Za-z0-9_-]*(?:=|%3D)/i;
+  if (h.length <= 1) {
+    const m = /%23([A-Za-z][A-Za-z0-9_-]*(?:=|%3D).*)$/i.exec(s);
+    if (m) { s = s.slice(0, m.index); h = `#${m[1]}`; }
+  }
+  if (shape.test(h) && /%[0-9A-Fa-f]{2}/.test(h)) { try { h = decodeURIComponent(h); } catch (e) { /* not decodable: the reader refuses it */ } }
+  s = s.replace(/&amp;(?=[A-Za-z])/g, '&');
+  return s === (search || '') && h === (hash || '') ? null : { search: s, hash: h };
+}
+
 // Whether the in-page Claude chat may be offered. A page shown inside someone else's page is not the person's own visit:
 // the chat puts an API key card on screen, and the page around it would see and drive that. So the chat needs BOTH a
 // top-level page and no embed flag. `framed` is the page's answer to "is this shown inside another page" (in a browser:
