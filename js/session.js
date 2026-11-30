@@ -31,7 +31,7 @@ import { Profiler } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
-import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav } from './media/cassette.js';
+import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav, WAV_RATE } from './media/cassette.js';
 import { FAMILY_NAMES, detectMedia } from './media/detect.js';
 import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library.js';
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
@@ -112,7 +112,7 @@ import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
-import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
+import { BASIC_LINE_MAX, DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
@@ -244,7 +244,7 @@ export function checkListing(text) {
     const m = /^\s*(\d+)/.exec(line);
     if (!m) { out.push(`line ${i + 1} has no line number`); return; }
     const n = Number(m[1]);
-    if (n > 63999) out.push(`${n} is past the last line number BASIC takes (63999)`);
+    if (n > BASIC_LINE_MAX) out.push(`${n} is past the last line number BASIC takes (${BASIC_LINE_MAX})`);
     if (n <= last) out.push(`${n} comes after ${last}`);
     last = n;
   });
@@ -3951,7 +3951,7 @@ export class Session {
       : 'Recording. Without BASIC there\'s no CSAVE here: only a program that writes to tape fills it.';
   }
   // -> { cas, wav, blocks, badBlocks, seconds }: .CAS bytes decoded from what was written, and the signal itself
-  stopTapeRecording(sampleRate = 44100) {
+  stopTapeRecording(sampleRate = WAV_RATE) {
     const m = this.personMachine, events = m.deck.stopRecording(), p = m.profile.tape || {};
     const samples = recordingToSamples(events, m.tickHz, sampleRate);
     const r = samplesToCas(samples, sampleRate, { zeroHz: p.zeroHz, oneHz: p.oneHz });
