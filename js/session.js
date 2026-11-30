@@ -1107,6 +1107,9 @@ export class Session {
   // and CR LF end lines. Control characters and bytes from $80 up (printer-specific codes and graphics; a Dragon's
   // reset sends $FF, see sam.js) are left out; the raw file (printoutFile) has them
   printoutText() { return printoutText(this.shownMachine.printed).text; }
+  // what has been printed, for a front end's result (the command line's --printout, MCP's printout): the text, its
+  // lines, and the bytes the machine sent to the printer
+  printoutReport() { return { text: this.printoutText(), lines: this.printoutLines(), bytes: this.shownMachine.printed.length }; }
   // its lines as shown; 0 when it has nothing to see (nothing printed, or only bytes that are not text: a NUL, a $FF)
   printoutLines() { return printoutLines(this.printoutText()); }
   clearPrintout() { this.shownMachine.printed.length = 0; this.checkPrinter(); }

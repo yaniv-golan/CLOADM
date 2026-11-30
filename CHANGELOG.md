@@ -140,6 +140,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **`printout` and `--printout` count the same `bytes`**: the bytes the machine sent to the printer
+  (`Session.printoutReport`), the ones the text leaves out (control codes, bytes from $80 up) included. Each counted
+  the text before, in its own way.
 - **Registers are set one way** (`Debugger.setRegisters`), by `--set-registers` and the MCP server's `set_registers`:
   a value is read as an address is, so `set_registers` reads `"100"` as 100 (it read every string as hex, 256), and
   hex with no prefix is refused. A value wider than its register, or a register the CPU lacks, sets nothing; on the

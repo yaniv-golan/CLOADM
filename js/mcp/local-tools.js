@@ -425,12 +425,12 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
   });
   add('printout', {
     title: 'Read what was printed',
-    description: 'What the machine has printed so far through its printer port, as text (the page\'s Printer box; the command line\'s --printout). Returns {text, lines, bytes}.',
+    description: 'What the machine has printed so far through its printer port, as text (the page\'s Printer box; the command line\'s --printout). Returns {text, lines, bytes}: bytes is how many the machine sent to the printer.',
     inputSchema: withMachine(objectSchema({})),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true, untrustedOut: true,
     handler: (args) => {
-      const m = get(args), s = m.session, text = s.printoutText();
-      return Object.assign(untrusted({ text }), { lines: s.printoutLines(), bytes: text.length });
+      const { text, lines, bytes } = get(args).session.printoutReport();
+      return Object.assign(untrusted({ text }), { lines, bytes });
     },
   });
   // ---- --asm's fresh start: Session.runAssembled, the one path the command line's --asm and the page's assembler take ----

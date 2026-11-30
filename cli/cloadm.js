@@ -1184,9 +1184,9 @@ class Runner {
     return this.record(step, Object.assign({ pattern: Emu.patternText(pattern), from, to }, r));
   }
   async printout(step, file, s) {
-    const text = s.printoutText();
+    const { text, lines, bytes } = s.printoutReport();
     if (file) writeFile(file, text);
-    return this.record(step, Object.assign(file ? { file } : { text }, { lines: s.printoutLines(), bytes: Buffer.byteLength(text) }));
+    return this.record(step, Object.assign(file ? { file } : { text }, { lines, bytes }));
   }
   async disasm(step, { address: a, count }, s) {
     const r = Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count });

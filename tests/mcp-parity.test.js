@@ -57,7 +57,9 @@ const D = { machine_id: 'm1' };
 
   // ---------------- printout ----------------
   {
-    const src = fs.readFileSync(path.join(__dirname, 'stub-printer.test.js'), 'utf8').match(/const PRINT_OK = `([\s\S]*?)`;/)[1];
+    // "OK" and then a BEL ($07): a byte the printout's text leaves out, so bytes (what the machine sent) is 3
+    const src = fs.readFileSync(path.join(__dirname, 'stub-printer.test.js'), 'utf8').match(/const PRINT_OK = `([\s\S]*?)`;/)[1]
+      .replace("        LDA     #$FF\n", "        LDA     #$07\n        BSR     SEND\n        LDA     #$FF\n");
     fs.writeFileSync(path.join(TMP, 'print.asm'), src);
     fs.writeFileSync(path.join(TMP, 'print.bin'), Emu.toBinary(Emu.assemble(src, '6809'), { format: 'decb' }));
     const c = cli(['-m', 'coco', '--load', path.join(TMP, 'print.bin'), '--wait-for', 'mem:0x3100=255', '--printout']);
@@ -66,6 +68,7 @@ const D = { machine_id: 'm1' };
     await tb.call('run_frames', Object.assign({ until: { address: '$3100', value: 255 }, frames: 600 }, D));
     const p = await tb.call('printout', D);
     check('printout: what the program printed, as --printout gives it', p.ok && p.data.machine_output.text === 'OK' && p.data.lines === 1 && step(c, 'printout').text === p.data.machine_output.text, J([p.data, step(c, 'printout')]));
+    check('printout and --printout count the same bytes: what the machine sent, the BEL the text leaves out too', p.data.bytes === step(c, 'printout').bytes && p.data.bytes === 3 && p.data.machine_output.text === 'OK', J([p.data.bytes, step(c, 'printout').bytes]));
   }
 
   // ---------------- profile ----------------
