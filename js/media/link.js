@@ -13,7 +13,8 @@
  *   bytes 5-8  u32 LE, the CRC-32 (ISO-HDLC, js/util.js crc32) of those P bytes
  *              Both are checked BEFORE anything is inflated. A link with fewer bytes than 9 + P was CUT SHORT (an app
  *              in between truncated it: iOS cuts a URL opened from another app to 2,047 characters, with no error):
- *              it is refused as LinkError 'truncated', LINK_CUT_TEXT, naming how much arrived and how much was sent.
+ *              it is refused as LinkError 'truncated', LINK_CUT_TEXT, naming how many characters arrived and (once
+ *              bytes 1-4 are there) how many were sent. A link that arrives as text goes through decodeLinkText
  *              More bytes than that, or a CRC that doesn't match, is a corrupted link: 'damaged'
  *   bytes 9…   deflate-raw (RFC 1951) of the container, unpacking to at most UNPACK_MAX (counted while it inflates, so
  *              a small link can't make the page allocate gigabytes):
@@ -69,7 +70,7 @@ import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/
 import { profiles } from '../machines/profiles.js';
 import { encodeSnapshot, decodeSnapshot, isPostcardLine } from './snapshot.js';
 import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
-import { crc32 } from '../util.js';
+import { crc32, fromBase64Url } from '../util.js';
 import { diskProgram } from '../file-share.js';
 
 export const LINK_FORMAT = 6;
@@ -534,24 +535,37 @@ export function linkFormatOf(bytes) {
 
 // the link's bytes -> the packed container, after its length and CRC-32 are checked; LinkError 'truncated' (it arrived
 // shorter than it was sent: LINK_CUT_TEXT) or 'damaged'
-export function linkPayload(bytes) {
+// received: how many characters of #z= text arrived (decodeLinkText gives it), else worked out from the bytes
+export function linkPayload(bytes, { received = null } = {}) {
   linkFormatOf(bytes);
   const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
-  if (bytes.length < LINK_HEAD) throw new LinkError(LINK_CUT_TEXT(linkChars(bytes.length), null), 'truncated', `${bytes.length} bytes, no length yet`);
+  const got = received !== null ? received : linkChars(bytes.length);
+  // from byte 5 on the length is there, so how much was sent can be said
+  if (bytes.length < 5) throw new LinkError(LINK_CUT_TEXT(got, null), 'truncated', `${bytes.length} bytes, no length yet`);
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const P = dv.getUint32(1, true);
   if (P > LINK_MAX) throw damaged('longer than a link can be');
   const have = bytes.length - LINK_HEAD;
-  if (have < P) throw new LinkError(LINK_CUT_TEXT(linkChars(bytes.length), linkChars(LINK_HEAD + P)), 'truncated', `${have} of ${P} packed bytes`);
+  if (have < P) throw new LinkError(LINK_CUT_TEXT(got, linkChars(LINK_HEAD + P)), 'truncated', `${Math.max(have, 0)} of ${P} packed bytes`);
   if (have > P) throw damaged('longer than its length says');
   const packed = bytes.subarray(LINK_HEAD);
   if (crcOf(packed) !== dv.getUint32(5, true)) throw damaged('its CRC-32 doesn\'t match: corrupted');
   return packed;
 }
 
-// the link's bytes -> the link in memory; LinkError: 'old', 'newer', 'truncated' or 'damaged'
-export async function decodeLink(bytes) {
-  const packed = linkPayload(bytes);
+// the link's #z= text (base64url) -> the link in memory: THE way in for a link that arrived as text (a page's fragment,
+// a CLI argument), so a cut is reported in the characters that arrived. A cut can leave one character over a whole
+// group of four (base64url never ends so): it is dropped before decoding, and still counted. LinkError as decodeLink.
+export async function decodeLinkText(z) {
+  if (typeof z !== 'string' || !/^[A-Za-z0-9_-]*$/.test(z)) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'not base64url');
+  const whole = z.length % 4 === 1 ? z.slice(0, -1) : z;
+  if (!whole.length && z.length) throw new LinkError(LINK_CUT_TEXT(z.length, null), 'truncated', 'not one byte yet');
+  return decodeLink(fromBase64Url(whole), { received: z.length });
+}
+
+// the link's bytes -> the link in memory; LinkError: 'old', 'newer', 'truncated' or 'damaged'. received: as linkPayload
+export async function decodeLink(bytes, { received = null } = {}) {
+  const packed = linkPayload(bytes, { received });
   const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
   let box;
   try { box = await inflateAtMost(packed, UNPACK_MAX); } catch (e) { throw damaged('not deflate-raw'); }

@@ -172,19 +172,42 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
       // every length short of the whole: right after byte 0, inside the length and CRC, inside the packed header, in each blob
       for (let n = 1; n < bytes.length; n++) {
         const e = await rejects(L.decodeLink(bytes.subarray(0, n)));
-        if (!cutOK(e, L.linkChars(n), n < 9 ? null : total)) bad.push(`${n}: ${e && e.message}`);
+        if (!cutOK(e, L.linkChars(n), n < 5 ? null : total)) bad.push(`${n}: ${e && e.message}`);
       }
       check(`${name}: cut at every one of its ${bytes.length - 1} shorter lengths, each refused as cut short, naming got N of ${total}`, !bad.length, bad.slice(0, 2).join(' | '));
       check(`${name}: (its packed header is ${H} bytes unpacked and its blobs ${u.header.blobs.length}, so the cuts fell inside each)`, H > 0);
     }
+    // the TEXT cut at every length, as it arrives in a fragment (a 4k+1 cut leaves a character base64url never ends
+    // with): through decodeLinkText each says exactly how many characters came, and of how many
+    for (const name of ['l6v1-tape.json', 'l6v1-moment.json']) {
+      const z = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/links', name), 'utf8')).z;
+      const bad = [];
+      let fourK1 = 0;
+      for (let n = 1; n < z.length; n++) {
+        const e = await rejects(L.decodeLinkText(z.slice(0, n)));
+        if (n % 4 === 1) fourK1++;
+        // M is known once bytes 1-4 have arrived: 5 bytes, 7 characters (5 x 8 / 6, rounded up)
+        if (!cutOK(e, n, n < 7 ? null : z.length)) bad.push(`${n}: ${e && e.message}`);
+      }
+      check(`${name}: its #z= text cut at every one of its ${z.length - 1} shorter lengths (${fourK1} of them 4k+1): "got <characters> of ${z.length}" each`, !bad.length, bad.slice(0, 2).join(' | '));
+      check(`${name}: the whole text opens through decodeLinkText`, (await L.decodeLinkText(z)).v === 1);
+    }
+    check('decodeLinkText: text that is not base64url is damaged, not cut', (await rejects(L.decodeLinkText('Bg+/'))).reason === 'damaged' && (await rejects(L.decodeLinkText(null))).reason === 'damaged');
     // the fragment cut where iOS cuts it: the whole URL at 2,047 characters
     const BASE = 'https://cloadm.dev/play/#z=';
     const big = Object.assign(SHAPES.tape(), { open: L.startOpening({ files: [{ name: 'N.CAS', type: 'cas', data: new Uint8Array(require('crypto').randomBytes(3000)), put: 'deck' }] }) });
     const bigBytes = await L.encodeLink(big), url = BASE + Buffer.from(bigBytes).toString('base64url');
-    const cutUrl = url.slice(0, 2047), z = cutUrl.slice(BASE.length);
-    const ez = await rejects(L.decodeLink(new Uint8Array(Buffer.from(z, 'base64url'))));
-    check(`a ${url.length}-character link cut to 2,047 characters (as iOS cuts one opened from another app): cut short, got about ${z.length} of ${url.length - BASE.length}`,
-      ez && ez.reason === 'truncated' && ez.message.includes(`of ${url.length - BASE.length} characters`) && /got 20\d\d/.test(ez.message), ez && ez.message);
+    // (with this page's address the fragment is then 2,020 characters, a multiple of four; a longer or shorter address
+    // leaves 1, 2 or 3 over: each is cut here too)
+    const seen = new Set();
+    for (const cutAt of [2047, 2048, 2049, 2050]) {
+      const z = url.slice(0, cutAt).slice(BASE.length);
+      seen.add(z.length % 4);
+      const ez = await rejects(L.decodeLinkText(z));
+      check(`a ${url.length}-character link cut to ${cutAt} characters${cutAt === 2047 ? ' (as iOS cuts one opened from another app)' : ''}: its fragment ${z.length} characters (${z.length % 4} past a group of four), refused as cut short, got ${z.length} of ${url.length - BASE.length}`,
+        ez && ez.reason === 'truncated' && ez.message.includes(`got ${z.length} of ${url.length - BASE.length} characters`), ez && ez.message);
+    }
+    check('(those cuts left 0, 1, 2 and 3 characters past a group of four)', seen.size === 4);
     // the same characters dropped from the middle are not a cut: the CRC refuses it as corrupted
     const flip = Uint8Array.from(fx('l6v1-tape.json')); flip[flip.length >> 1] ^= 0x10;
     const ef = await rejects(L.decodeLink(flip));
@@ -449,6 +472,14 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     check('... and such a link read by a page: damaged', eh && eh.reason === 'damaged' && /no machine-code program/.test(eh.detail), eh && eh.detail);
     const withTape = await rejects(L.encodeLink(onBuiltin('coco', noProgram, [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }])));
     check('the same disk beside a tape: made (Run starts the tape: cartridge, then memory, then the deck, then a disk)', withTape === null && L.builtinRunStart(onBuiltin('coco', noProgram, [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }])).from === 'deck');
+    // the lowest drive's disk is the one Run starts
+    const blank = noProgram;
+    const twoDisks = (d0, d1) => start('coco', {}, 'builtin', { files: [{ name: 'D1.DSK', type: 'dsk', data: d1, put: 'drive', drive: 1 }, { name: 'D0.DSK', type: 'dsk', data: d0, put: 'drive', drive: 0 }] });
+    const e01 = await rejects(L.encodeLink(twoDisks(blank, cocoDisk)));
+    check('a program-less disk in drive 0 and a program disk in drive 1: refused (Run starts drive 0\'s)', e01 instanceof L.LinkError && /D0\.DSK holds no machine-code program/.test(e01.message), e01 && e01.message);
+    const ok10 = twoDisks(cocoDisk, blank);
+    const r10 = L.builtinRunStart(ok10);
+    check('the reverse (the program disk in drive 0): made, and Run starts drive 0 at $7000', (await rejects(L.encodeLink(ok10))) === null && r10.drive === 0 && r10.name === 'D0.DSK' && r10.exec === 0x7000, JSON.stringify(r10));
     check('builtinRunStart: a cartridge before a binary before a tape', L.builtinRunStart(start('coco', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }, { name: 'B.BIN', type: 'bin', data: FILL, put: 'memory' }, { name: 'P.ROM', type: 'rom', data: PAK, put: 'cart' }], cart: { board: 'auto' } })).from === 'cart'
       && L.builtinRunStart(start('coco', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }, { name: 'B.BIN', type: 'bin', data: FILL, put: 'memory' }] })).from === 'memory');
     check('builtinRunStart: null on the ROMs, for LIZA and for a source', L.builtinRunStart(SHAPES.tape()) === null && L.builtinRunStart(SHAPES.postcard()) === null && L.builtinRunStart(SHAPES.source()) === null);

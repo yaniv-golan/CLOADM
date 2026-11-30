@@ -1191,7 +1191,7 @@ its files placed, steps typed on Run). The long link is `#z=` + base64url of the
 
 The length and CRC-32 are checked before anything is inflated. A link with fewer bytes than its length says was **cut
 short** on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word): it is refused
-with its own message, "This link was cut short (got N of M characters). Links this long can be shortened by the app
+with its own message (N is the characters that arrived, M those sent, shown once the length field is there), "This link was cut short (got N of M characters). Links this long can be shortened by the app
 they were sent through: ask the sender for a short link." (`LinkError` reason `truncated`). A CRC that doesn't match,
 or bytes past the length, is a corrupted link (`damaged`).
 
@@ -1242,7 +1242,7 @@ doesn't offer is refused, and a variant's `null` clears the card's key, so no nu
 reads one (resolve(name) gives a file's bytes) and returns `{ link, card, catalog, variant }`.
 `tests/fixtures/cards/liza.json` is the golden one.
 
-Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`,
+Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLinkText(z)` (the `#z=` text: the way in for a link that arrived as text), `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`,
 `truncated` or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
 `openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
 `cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `builtinRunStart(link)`, `uploadBody(machine, sealed, png)`.
