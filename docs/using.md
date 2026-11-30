@@ -878,24 +878,29 @@ a paste): a toast says "The machine is stopped: press Resume, then type." once p
 
 ## ROM self-test
 
-The Dragon ROMs aren't distributed with the emulator. Anyone who has them can verify the emulator against them:
+No ROMs are distributed with the emulator. Anyone who has a model's ROMs can verify the emulator against them, on
+any model:
 
-1. Load the ROMs with **Choose files…**, or open `play/?rom=URL1&rom=URL2&selftest=1`. The server hosting the ROMs must allow CORS.
-2. Click **ROM self-test**.
+1. Open **Add ROMs…** and add the machine's ROMs (**Choose files…**, or drop them), or open
+   `play/?machine=coco&rom=URL1&rom=URL2&selftest=1`. The server hosting the ROMs must allow CORS.
+2. Click **ROM self-test**, under the machine's ROMs (the link's `selftest=1` runs it for you).
 
-The self-test boots the ROMs on a hidden machine and drives BASIC through the emulated keyboard. It checks these things:
+The self-test boots the ROMs on a hidden machine of the model you have open and drives BASIC through the emulated
+keyboard. It checks these things, as far as the model's BASIC has them:
 
-* booting to `OK`
+* booting to `OK` (if that fails, nothing else is checked)
 * arithmetic
 * every shifted symbol on the keyboard
-* the field-sync interrupt, via `TIMER`
+* the field-sync interrupt, via `TIMER` (Extended BASIC: not with the CoCo's Color BASIC alone, nor on the MC-10 or Alice)
 * `CLOADM`/`EXEC` and ASCII `CLOAD` from generated tapes
-* `JOYSTK`
+* `JOYSTK` (not on the MC-10 or Alice, which have no joystick port)
 * `SOUND`
-* `PMODE 4` graphics
-* BREAK
+* `PMODE 4` graphics and BREAK back to text (Extended BASIC, as for `TIMER`)
 * `MEM`
-* switching to Dragon 64 64K mode with `EXEC`
+* switching to 64K mode with `EXEC` (the Dragon 64, 200, 200-E, Tano and 64 Plus, with their 64K-mode ROM)
+
+When a check fails, the report shows the screen it saw. The result is `passed/checked`; the ASCII `CLOAD` and `MEM`
+checks only inform (a different BASIC may answer them differently), so they never count as a pass when they differ.
 
 The report contains no ROM data, only sizes, CRC32s (matched against known-good dumps) and results, so it can be shared freely.
 
