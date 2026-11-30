@@ -22,6 +22,7 @@ PIAI    LDD     ,X++
 
 * the reset button with BASIC already running: keep the program and the variables
 WARM    LDS     <STRBOT
+        JSR     $018B           ; reset enters the expression service before returning to direct mode
         CLR     <TRCFLG
         JSR     CLS
 RDYJ    JMP     TXREADY

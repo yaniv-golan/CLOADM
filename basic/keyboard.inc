@@ -200,6 +200,3 @@ BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor do
         STA     ROLLTB+2
 BRKYES  ORCC    #1
         BRA     BRKX
-
-* Unused bytes below the fixed indirect-call table.
-HOOKROOM RMB    3

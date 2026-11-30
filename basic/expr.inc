@@ -6,14 +6,13 @@
 * its own operation (the FCB $8C before that, CMPX #, skips the two-byte call on the way in).
 
 * EVAL: an expression of either type
-EVAL    LEAX    -48,S           ; (CHKSP, inline)
+EVAL    JSR     $018B           ; an expression starts at TXTPTR
+        LEAX    -48,S           ; (CHKSP, inline)
         CMPX    <ARYEND
         LBLO    OMERR
         JSR     <ZCHRGOT
 * OR
 EVOR    BSR     EVAND
-        FCB     $8C
-EO0     JSR     <ZCHRGOT
 EO1     CMPA    #T_OR
         BNE     EVRTS
         JSR     PSHINT
@@ -23,11 +22,10 @@ EO1     CMPA    #T_OR
         ORA     <INTVAL
         ORB     <INTVAL+1
         JSR     GIVABF
-        BRA     EO0
+        JSR     <ZCHRGOT
+        BRA     EO1
 * AND
 EVAND   BSR     EVNOT
-        FCB     $8C
-EA0     JSR     <ZCHRGOT
 EA1     CMPA    #T_AND
         BNE     EVRTS
         JSR     PSHINT
@@ -40,7 +38,8 @@ EA2     DECB
         ANDA    <INTVAL
         ANDB    <INTVAL+1
         JSR     GIVABF
-        BRA     EA0
+        JSR     <ZCHRGOT
+        BRA     EA1
 EVRTS   RTS
 * NOT: applies to a relation; also an operand (EVATOM)
 EVNOT   CMPA    #T_NOT
@@ -54,8 +53,6 @@ EVNOT   CMPA    #T_NOT
         JMP     <ZCHRGOT
 * relations: one or more of < = > make the operator; the result is -1 (true) or 0 (false)
 EVREL   BSR     EVADD
-        FCB     $8C
-ER0     JSR     <ZCHRGOT
 ER1     CLRB
 ER2     CMPA    #T_GT           ; >, = and < are three tokens in a row
         BLO     ER6
@@ -92,7 +89,8 @@ ER10    CLR     <VALTYP         ; -1 (true) or 0, from the constants
         BNE     ER11
         LDX     #ZEROV
 ER11    JSR     MOVFM
-        BRA     ER0
+        JSR     <ZCHRGOT
+        BRA     ER1
 * + and -; + also joins strings
 ANDDLY  EQU     83
 DIVDLY  EQU     27
