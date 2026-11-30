@@ -106,7 +106,7 @@ async function say(s, calls, line, want) {
     const ops = new Set(log.map((l) => l[0]));
     check(`${id}: the server saw the DriveWire transactions of the specification (DWINIT, SERINIT, SERREADM)`,
       ['DWINIT', 'SERINIT', 'SERREADM'].every((o) => ops.has(o)), [...ops].join(','));
-    // a reply longer than the firmware's 256-byte ring and one SERREADM (255): several reads, nothing lost
+    // a reply longer than the firmware's 256-byte ring and one SERREADM (at most 255 bytes): several reads, nothing lost
     log.length = 0;
     await say(s, calls, 'Again', 2);
     for (let i = 0; i < 400; i++) { await frames(s, 2); if (s.chatServer.channels[14].queue.length === 0 && !s.chat.busy) break; }

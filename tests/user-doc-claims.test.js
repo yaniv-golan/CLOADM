@@ -61,14 +61,16 @@ check(`docs/automation.md's "Setup detection" says it is on its way exactly whil
   setup !== null && ON_ITS_WAY.test(setup) === (callers.length === 0), setup === null ? 'no such section' : (setup.match(/.{0,40}being introduced.{0,60}/i) || ['(not said)'])[0]);
 // the command line and the MCP server make or read share links only once something under cli/ or js/mcp/ imports
 // js/media/link.js; until then no doc says they do (a clause naming them with make or read, and no "no", "not",
-// "never" or "yet" in it)
+// "never" or "yet" in it). The docs read: docs/automation.md's two link sections, docs/mcp.md, and the user docs
+// (docs/using.md and README.md, where a reader looks for what the command line and Claude can do)
 const linkUsers = [...tree('cli', (n) => n.endsWith('.js')), ...tree('js/mcp', (n) => n.endsWith('.js'))].filter((f) => /from ['"][./]*(?:js\/)?media\/link\.js['"]|require\(['"][./]*(?:js\/)?media\/link\.js['"]\)/.test(read(f)));
-const linkText = [section('docs/automation.md', '### Link format (0.4.3)'), section('docs/automation.md', '### Share links: what each one holds'), read('docs/mcp.md')].join('\n');
+const linkText = [section('docs/automation.md', '### Link format (0.4.3)'), section('docs/automation.md', '### Share links: what each one holds'), read('docs/mcp.md'),
+  read('docs/using.md'), read('README.md')].join('\n');
 // clause by clause (split at . ; , and parentheses), so a "no" elsewhere in the sentence ("links made before 0.4.3 no
 // longer open") does not excuse the clause that names them
 const cliClaims = linkText.replace(/\n/g, ' ').split(/[.;,()]\s*/).filter((t) => /\b(command line|command-line tool|CLI|MCP server|MCP tools?)\b/.test(t)
   && /\b(makes?|reads?|opens?)\b[^.]*\b(links?|this format|only this)\b|\b(makes?|reads?)\b[^.]*\bonly this\b/i.test(t) && !/\b(no|not|never|yet)\b/i.test(t));
-check(`no doc says the command line or the MCP server makes or reads share links while nothing under cli/ or js/mcp/ imports js/media/link.js (${linkUsers.length ? linkUsers.join(', ') : 'none does'})`,
+check(`no doc (automation.md's link sections, mcp.md, using.md, README.md) says the command line or the MCP server makes or reads share links while nothing under cli/ or js/mcp/ imports js/media/link.js (${linkUsers.length ? linkUsers.join(', ') : 'none does'})`,
   linkUsers.length > 0 || cliClaims.length === 0, cliClaims.map((t) => `"${t.slice(0, 140)}"`).join('; '));
 // a long link is the format byte, the packed length and its CRC, then deflate of a header and blobs: never "a version
 // byte, then the snapshot packed with deflate" (the layout before 0.4.3)

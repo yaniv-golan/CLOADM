@@ -187,13 +187,13 @@ const VOICED = [0x10, 0x72, 0x08, 0x0A, 0x00];
 
 // ---------------------------------------------------------------- the output (stage 3)
 // The coefficient table's breakpoints, from the SP0250 Applications Manual's quantization: steps of 8 to 297 (code
-// 37), of 4 to 425 (69), of 2 to 481 (97), of 1 to 511 (127). A clear sign bit gives a negative multiplier of the
+// 37), of 4 to 425 (69), of 2 to 481 (97), of 1 to 511 (code 127). A clear sign bit gives a negative multiplier of the
 // code's magnitude; a set one, the positive magnitude of the code's two's complement negation.
 {
   const { coefficient } = require('../js/chips/sp0256.js');
   is('coefficients at the breakpoints, sign clear (negative)', [0, 1, 37, 38, 69, 70, 97, 98, 127].map(coefficient),
     [-0, -9, -297, -301, -425, -427, -481, -482, -511]);
-  // 0xFF negates to 1 (9), 0x81 to 127 (511), 0x80 to 0 (0), 0xDB to 37 (297)
+  // 0xFF negates to 1 (coefficient 9), 0x81 to 127 (coefficient 511), 0x80 to 0 (coefficient 0), 0xDB to 37 (coefficient 297)
   is('coefficients with the sign bit set (positive)', [0xFF, 0x81, 0x80, 0xDB].map(coefficient), [9, 511, 0, 297]);
 }
 // The filter, worked by hand: v = x; for each stage v += (B x older) >> 9, v += (F x newer) >> 8, then the stage's
