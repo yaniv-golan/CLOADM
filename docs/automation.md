@@ -1256,11 +1256,11 @@ so), `likely` (a good guess, pre-filled) or `ask` (the sheet asks; `value` is on
 a rule. When two rules give a field different values it drops to `ask`, with every reason and the values in `options`
 (the first the default). The fields: `lineage`, `machine` (only `coco3`, for Super Extended BASIC), `firmware`, `dos`,
 `cart` (`{ board }`), `files` (`{ name, type, put, drive? }` each), `steps` (assuming `firmware: roms`), `builtinStart`
-(the file Run starts on the built-in firmware: the first binary with a start address), `hints.fastLoad`,
-`hints.input.keys`, `controls`, `ram` (the least RAM in K the files need, a bound for `config.ram`), `monitor` (`cmp` |
-`rgb`: the CoCo 3 monitor the program sets with `PALETTE CMP` or `RGB`; named `monitor`, not `view`, because
-`hints.display.view` is the page's `crt` | `sharp`), `loader`, `skipped` (files of no kind a link carries) and `refused`
-(a reason).
+(what Run starts on the built-in firmware: `builtinRunStart` asked of a link with these files, the one rule; `ask` when
+more than one file could be started), `hints.fastLoad`, `hints.input.keys`, `controls`, `ram` (the least RAM in K the
+files need, a bound for `config.ram`), `monitor` (`cmp` | `rgb`: the CoCo 3 monitor the program sets with `PALETTE CMP`
+or `RGB`; named `monitor`, not `view`, because `hints.display.view` is the page's `crt` | `sharp`), `loader`, `skipped`
+(files of no kind a link carries) and `refused` (a reason).
 
 * **Tapes:** the first file's type gives the steps (`CLOAD`, `RUN` for BASIC; `CLOADM`, `EXEC` for machine code; none
   for a data file, which a program reads); BASIC needs the ROMs; load and exec addresses bound the RAM (above `$7FFF`:

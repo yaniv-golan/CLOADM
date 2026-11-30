@@ -18,8 +18,11 @@
  *   files            [{ name, type, put, drive? }]: each file's link type and where it goes (header.open.start.files,
  *                    without its data)
  *   steps            the commands typed on Run (header.open.start.steps; each passes checkLinkStep), for firmware 'roms'
- *   builtinStart     on the built-in firmware (no steps), the file Run starts: today's rule, the first binary with a
- *                    start address (js/file-share.js diskProgram for a disk) -> { file, part? } or null
+ *   builtinStart     on the built-in firmware (no steps), what Run starts: link.js builtinRunStart's answer for these
+ *                    files (the one rule: the cartridge, else the binary in memory, else the tape, else the lowest
+ *                    drive's first machine-code file with a start address) -> { from, name, drive?, exec? } or null;
+ *                    'ask' when more than one file could be started, since a made link has decided and detection
+ *                    has not
  *   hints.fastLoad   whether a tape may be put straight into memory (header.hints.fastLoad)
  *   hints.input.keys 'positional' when a BASIC program reads the keyboard's matrix itself (PEEK(65280))
  *   controls         { joystick: true } when a BASIC program reads the joysticks (JOYSTK)
@@ -40,8 +43,7 @@ import { detectMedia } from './detect.js';
 import { diskSectors, readDragonDos, readRsDos, DosError } from './dos.js';
 import { inspectOs9Disk } from './os9.js';
 import { DIALECTS, parseProgram } from './basic.js';
-import { checkLinkStep, LINK_FILE_TYPES } from './link.js';
-import { diskProgram } from '../file-share.js';
+import { checkLinkStep, builtinRunStart, LINK_FILE_TYPES } from './link.js';
 import { profiles, cartridgeRoms } from '../machines/profiles.js';
 import { autoCartBoard, ORCH90_CRC } from '../machines/carts.js';
 import { crc32, hex } from '../util.js';
@@ -353,9 +355,6 @@ function tapeRules(P, name, d, lineage, out) {
     const top = Math.max((f.load + Math.max(f.data.length, 1) - 1) & 0xFFFF, f.exec);
     addRam(P, lineage, top, `${name}'s ${label(f)} (loaded at ${hex(f.load)}, ${f.data.length} bytes, started at ${hex(f.exec)})`);
   }
-  const code = files.find((f) => f.fileType === 2);
-  P.add('builtinStart', code ? { file: name, part: code.name } : null, code ? 'sure' : 'likely',
-    code ? `on the built-in firmware Run starts ${name}'s first machine-code file, "${code.name}", at ${hex(code.exec)}` : `${name} has no machine-code file for the built-in firmware to start`);
   const why = nonStandard(d.bytes);
   if (why) P.add('hints.fastLoad', false, 'sure', `${name} is not all standard blocks (${why}): a custom loader reads it, at the tape's real speed`);
   else if (!first.ascii || first.fileType !== 0) P.add('hints.fastLoad', true, 'likely', `${name} is all standard blocks: it can be put straight into memory`);
@@ -372,7 +371,6 @@ function binaryRules(P, name, d, out) {
   out.files.push({ name, type: 'bin', put: 'memory' });
   P.add('steps', d.exec != null ? ['EXEC'] : [], 'sure', `${name} is put in memory${d.exec != null ? `; EXEC starts it at ${hex(d.exec)}` : ', with no start address'}`);
   P.add('firmware', 'roms', 'ask', `${name} is machine code: it may run on the built-in firmware, or call BASIC's ROMs`);
-  P.add('builtinStart', d.exec != null ? { file: name } : null, 'sure', d.exec != null ? `on the built-in firmware Run starts ${name} at ${hex(d.exec)}` : `${name} has no start address`);
   let top = d.exec ?? 0;
   for (const s of d.segments) top = Math.max(top, (s.addr + Math.max(s.data.length, 1) - 1) & 0xFFFF);
   addRam(P, lineage, top, name);
@@ -410,10 +408,6 @@ function diskRules(P, name, bytes, media, index, out) {
     P.add('steps', ['DIR'], 'ask', `${name}'s directory can't be read (${e.message})`);
     return;
   }
-  const prog = diskProgram(bytes, name, media.family);
-  P.add('builtinStart', prog ? { file: name, part: prog.ext ? `${prog.name}.${prog.ext}` : prog.name } : null, 'sure',
-    prog ? `on the built-in firmware Run starts the first machine-code file with a start address, ${prog.name}${prog.ext ? `.${prog.ext}` : ''}` : `${name} holds no machine-code file with a start address`);
-
   const cite = (rule) => (rule.source ? ` (${rule.source})` : ' (no primary source settles this rule, so it is asked)');
   // a boot track: RS-DOS's DOS command boots track 34 when it starts "OS"; DragonDOS's BOOT, track 0 from sector 3
   const os = (at) => raw.length >= at + 2 && raw[at] === 0x4F && raw[at + 1] === 0x53;
@@ -478,7 +472,6 @@ function cartRules(P, name, bytes, out) {
   else P.add('lineage', 'dragon', 'ask', `${name} fits a Dragon's cartridge port and a CoCo's alike`);
   P.add('steps', [], 'sure', `a cartridge starts itself from the port: nothing is typed`);
   P.add('firmware', 'roms', 'ask', `${name} may run on the built-in firmware, or call BASIC's ROMs`);
-  P.add('builtinStart', { file: name }, 'sure', `on the built-in firmware Run starts ${name} from the port`);
   // a cartridge never sits beside a DOS in a v1 link (both need the port)
   P.add('dos', null, 'sure', `${name} takes the cartridge port, where a DOS's controller would go`);
 }
@@ -531,5 +524,26 @@ export function detectSetup(files) {
     if (!P.has('dos')) P.add('dos', null, 'sure', 'no file here needs a disk');
     if (!P.has('cart')) P.add('cart', null, 'sure', 'no cartridge here');
   }
-  return P.result();
+  const r = P.result();
+  if (out.files.length) r.builtinStart = builtinStart(out.files, files, r.lineage ? r.lineage.value : null);
+  return r;
+}
+
+// What Run starts on the built-in firmware: link.js builtinRunStart, the one rule, asked of a link holding these files.
+// The model only matters for a disk, whose directory is read as its lineage's DOS would; detection then asks when more
+// than one placed file could be started (builtinRunStart decides by its order; the person may want another).
+const LINEAGE_MODEL = { dragon: 'dragon64', coco: 'coco', mc10: 'mc10' };
+function builtinStart(placed, inputs, lineage) {
+  const bytes = new Map();
+  for (const f of inputs) if (!bytes.has(f.name)) bytes.set(f.name, f.bytes);
+  const files = placed.map((f) => Object.assign({}, f, { data: bytes.get(f.name) }));
+  const value = builtinRunStart({ firmware: 'builtin', machine: LINEAGE_MODEL[lineage] || 'dragon64',
+    open: { start: { program: null, build: null, files } } });
+  const runnable = placed.filter((f) => ['cart', 'memory', 'deck', 'drive'].includes(f.put));
+  if (!value) return { value: null, level: 'sure', why: ['nothing here is one the built-in firmware starts (a BASIC listing needs BASIC)'] };
+  const what = `on the built-in firmware Run starts ${value.name}${value.from === 'drive' ? (value.exec != null ? `'s first machine-code file, at ${hex(value.exec)}` : ', which holds no machine-code file with a start address') : ''}`;
+  if (runnable.length > 1) {
+    return { value, level: 'ask', why: [`${what}: the cartridge comes first, then the binary in memory, the tape and the lowest drive (builtinRunStart); ${runnable.filter((f) => f.name !== value.name).map((f) => f.name).join(', ')} could be started instead`] };
+  }
+  return { value, level: 'sure', why: [what] };
 }

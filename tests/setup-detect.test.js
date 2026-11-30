@@ -14,7 +14,7 @@ const { buildCas } = require('../js/media/cassette.js');
 const { parseProgram, buildProgram } = require('../js/media/basic.js');
 const { writeDragonDos, writeDecb } = require('../js/media/formats.js');
 const { dragonDosDisk, rsDosDisk, toVdk, toJvc } = require('../js/media/dos.js');
-const { checkLinkStep } = require('../js/media/link.js');
+const { checkLinkStep, builtinRunStart } = require('../js/media/link.js');
 const { crc32 } = require('../js/util.js');
 
 let fail = 0;
@@ -57,7 +57,7 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
   is('tokenised BASIC tape', r, 'files', [{ name: 'game.cas', type: 'cas', put: 'deck' }], 'sure');
   is('tokenised BASIC tape', r, 'dos', null, 'sure');
   is('tokenised BASIC tape', r, 'cart', null, 'sure');
-  is('tokenised BASIC tape', r, 'builtinStart', null, 'likely');
+  is('tokenised BASIC tape', r, 'builtinStart', { from: 'deck', name: 'game.cas' }, 'sure');
   absent('tokenised BASIC tape', r, 'ram');
   absent('tokenised BASIC tape', r, 'machine');
 }
@@ -79,7 +79,7 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
   is('machine-code tape', r, 'steps', ['CLOADM', 'EXEC'], 'sure');
   is('machine-code tape', r, 'firmware', 'roms', 'ask');
   is('machine-code tape', r, 'ram', 16, 'sure');                         // $3000-$30FF: above 4K, under 16K
-  is('machine-code tape', r, 'builtinStart', { file: 'm.cas', part: 'MC' }, 'sure');
+  is('machine-code tape', r, 'builtinStart', { from: 'deck', name: 'm.cas' }, 'sure');
   is('machine-code tape', r, 'hints.fastLoad', true, 'likely');
   const hi = run('machine code above $7FFF', [casFile('h.cas', buildCas([{ name: 'HI', type: 'binary', load: 0x8000, exec: 0x8000, data: code(0x10) }]))]);
   is('machine code above $7FFF', hi, 'ram', 64, 'likely');
@@ -114,7 +114,7 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
   is('BASIC loader', r, 'loader', true, 'likely');
   is('BASIC loader', r, 'ram', 32, 'sure');                               // $6000-$61FF; the CLEAR's $2FFF gives only 16K
   check('BASIC loader: both RAM reasons kept', r.ram.why.length === 2, JSON.stringify(r.ram.why));
-  is('BASIC loader', r, 'builtinStart', { file: 'l.cas', part: 'CODE' }, 'sure');
+  is('BASIC loader', r, 'builtinStart', { from: 'deck', name: 'l.cas' }, 'sure');
   is('BASIC loader', r, 'hints.fastLoad', true, 'likely');
 }
 {
@@ -210,7 +210,7 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
   is('DragonDOS binary', r, 'lineage', 'dragon', 'sure');
   is('DragonDOS binary', r, 'files', [{ name: 'g.bin', type: 'bin', put: 'memory' }], 'sure');
   is('DragonDOS binary', r, 'steps', ['EXEC'], 'sure');
-  is('DragonDOS binary', r, 'builtinStart', { file: 'g.bin' }, 'sure');
+  is('DragonDOS binary', r, 'builtinStart', { from: 'memory', name: 'g.bin' }, 'sure');
   is('DragonDOS binary', r, 'ram', 16, 'sure');
   const decb = writeDecb([{ addr: 0x0E00, data: code(0x10) }, { addr: 0x9000, data: code(0x10, 2) }], 0x0E00);
   const c = run('DECB binary', [casFile('c.bin', decb)]);
@@ -230,7 +230,7 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
     const r = run(file, [casFile(file, bytes)]);
     is(file, r, 'lineage', 'dragon', 'sure');
     is(file, r, 'steps', ['EXEC'], 'sure');
-    is(file, r, 'builtinStart', { file }, 'sure');
+    is(file, r, 'builtinStart', { from: 'memory', name: file }, 'sure');
     is(file, r, 'ram', ram, 'sure');   // 2048 ends at $41D4, past 16K; minesweeper at $3FE6
   }
 }
@@ -248,11 +248,11 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   is('RS-DOS, one BASIC program', r, 'steps', ['RUN"HELLO"'], 'sure');
   whyHas('RS-DOS, one BASIC program', r, 'steps', /Disk System.*p\.89/);
   is('RS-DOS, one BASIC program', r, 'firmware', 'roms', 'likely');
-  is('RS-DOS, one BASIC program', r, 'builtinStart', null, 'sure');
+  is('RS-DOS, one BASIC program', r, 'builtinStart', { from: 'drive', name: 'one.dsk', drive: 0, exec: null }, 'sure');
   const b = run('RS-DOS, one binary', [casFile('bin.dsk', rsDisk([decbFile('GAME')]))]);
   is('RS-DOS, one binary', b, 'steps', ['LOADM"GAME":EXEC'], 'sure');
   whyHas('RS-DOS, one binary', b, 'steps', /Disk System.*p\.87.*Extended Color BASIC.*p\.261/);
-  is('RS-DOS, one binary', b, 'builtinStart', { file: 'bin.dsk', part: 'GAME.BIN' }, 'sure');
+  is('RS-DOS, one binary', b, 'builtinStart', { from: 'drive', name: 'bin.dsk', drive: 0, exec: 0x3000 }, 'sure');
   // AUTOEXEC, BOOT or MENU ranks first, whatever the directory order
   const m = run('RS-DOS, a MENU', [casFile('menu.dsk', rsDisk([decbFile('ALPHA'), rsBasic('MENU'), decbFile('BETA')]))]);
   // a ranked pick among several programs is this project's heuristic: likely
@@ -284,7 +284,7 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   // LOAD sets the default EXEC address and does not run it (An Introduction to DragonDOS, p.46): LOAD, then EXEC
   is('DragonDOS, one binary', r, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'sure');
   whyHas('DragonDOS, one binary', r, 'steps', /Introduction to DragonDOS, p\.46/);
-  is('DragonDOS, one binary', r, 'builtinStart', { file: 'g.vdk', part: 'GAME.BIN' }, 'sure');
+  is('DragonDOS, one binary', r, 'builtinStart', { from: 'drive', name: 'g.vdk', drive: 0, exec: 0x3000 }, 'sure');
   const b = run('DragonDOS, one BASIC program', [casFile('b.vdk', ddDisk([ddBas('HELLO')]))]);
   is('DragonDOS, one BASIC program', b, 'steps', ['RUN"HELLO.BAS"'], 'sure');
   const auto = run('DragonDOS, AUTOEXEC', [casFile('a.vdk', ddDisk([ddBin('GAME'), ddBas('AUTOEXEC')]))]);
@@ -356,7 +356,7 @@ function withCrc(data, target) {
   is('8K .ccc', r, 'files', [{ name: 'game.ccc', type: 'ccc', put: 'cart' }], 'sure');
   is('8K .ccc', r, 'steps', [], 'sure');
   is('8K .ccc', r, 'dos', null, 'sure');
-  is('8K .ccc', r, 'builtinStart', { file: 'game.ccc' }, 'sure');
+  is('8K .ccc', r, 'builtinStart', { from: 'cart', name: 'game.ccc' }, 'sure');
   const d = run('.dgn', [casFile('game.dgn', code(0x2000))]);
   is('.dgn', d, 'lineage', 'dragon', 'likely');
   is('.dgn', d, 'files', [{ name: 'game.dgn', type: 'rom', put: 'cart' }], 'sure');
@@ -375,6 +375,48 @@ function withCrc(data, target) {
   const both = run('cartridge and disk', [casFile('game.ccc', code(0x2000)), casFile('one.dsk', rsDisk([rsBasic('HELLO')]))]);
   is('cartridge and disk', both, 'dos', null, 'ask');
   check('cartridge and disk: both reasons', both.dos.why.some((w) => /cartridge port/.test(w)) && both.dos.why.some((w) => /RS-DOS directory/.test(w)), JSON.stringify(both.dos));
+}
+
+// ---------------- builtinStart is link.js builtinRunStart, the one rule ----------------
+{
+  // each set of media through both: detectSetup's builtinStart must be what builtinRunStart says of a link holding the
+  // same files (written here by hand: where each goes, which drive), and is asked exactly when more than one could start
+  const tape = buildCas([{ name: 'T', type: 'binary', load: 0x3000, exec: 0x3000, data: code(8) }]);
+  const bin = writeDragonDos([{ addr: 0x3000, data: code(8) }], 0x3000);
+  const cart = code(0x2000);
+  const coco = rsDisk([decbFile('GAME', 0x4000)]), coco2 = rsDisk([decbFile('OTHER', 0x5000)]);
+  const dragon = ddDisk([{ name: 'X', ext: 'BIN', data: writeDragonDos([{ addr: 0x2800, data: code(8) }], 0x2800) }]);
+  const F = (name, bytes, put, drive) => ({ name, bytes, put, drive });
+  const sets = [
+    ['a tape', 'coco', [F('t.cas', tape, 'deck')]],
+    ['a binary', 'dragon', [F('b.bin', bin, 'memory')]],
+    ['a cartridge', 'coco', [F('c.ccc', cart, 'cart')]],
+    ['a CoCo disk', 'coco', [F('d.dsk', coco, 'drive', 0)]],
+    ['a Dragon disk', 'dragon', [F('d.vdk', dragon, 'drive', 0)]],
+    ['a cartridge and a tape', 'coco', [F('t.cas', tape, 'deck'), F('c.ccc', cart, 'cart')]],
+    ['a tape and a binary', 'dragon', [F('t.cas', tape, 'deck'), F('b.bin', bin, 'memory')]],
+    ['a tape and a disk', 'coco', [F('d.dsk', coco, 'drive', 0), F('t.cas', tape, 'deck')]],
+    ['two disks', 'coco', [F('a.dsk', coco, 'drive', 0), F('b.dsk', coco2, 'drive', 1)]],
+    ['two tapes', 'coco', [F('one.cas', tape, 'deck'), F('two.cas', tape, 'deck')]],
+    ['a BASIC listing', 'coco', [F('p.bas', enc('10 PRINT 1\n'), 'program')]],
+  ];
+  const model = { dragon: 'dragon64', coco: 'coco' };
+  for (const [what, lineage, set] of sets) {
+    const r = run(`builtinStart: ${what}`, set.map((f) => casFile(f.name, f.bytes)));
+    const link = { firmware: 'builtin', machine: model[lineage],
+      open: { start: { program: null, build: null, files: set.map((f) => Object.assign({ name: f.name, put: f.put, data: f.bytes }, f.drive !== undefined ? { drive: f.drive } : {})) } } };
+    const want = builtinRunStart(link);
+    const runnable = set.filter((f) => f.put !== 'program').length;
+    check(`builtinStart: ${what}: builtinRunStart's answer`, r.builtinStart && same(r.builtinStart.value, want), `${JSON.stringify(r.builtinStart)} vs ${JSON.stringify(want)}`);
+    check(`builtinStart: ${what}: asked exactly when more than one could start`, r.builtinStart && (r.builtinStart.level === 'ask') === (runnable > 1), JSON.stringify(r.builtinStart));
+  }
+  // the order, written by hand: the cartridge before the tape, memory before the deck, the deck before a drive
+  const ct = run('order', [casFile('t.cas', tape), casFile('c.ccc', cart)]);
+  is('order: cartridge first', ct, 'builtinStart', { from: 'cart', name: 'c.ccc' }, 'ask');
+  whyHas('order: cartridge first', ct, 'builtinStart', /t\.cas could be started instead/);
+  is('order: memory before the deck', run('order', [casFile('t.cas', tape), casFile('b.bin', bin)]), 'builtinStart', { from: 'memory', name: 'b.bin' }, 'ask');
+  is('order: the deck before a drive', run('order', [casFile('d.dsk', coco), casFile('t.cas', tape)]), 'builtinStart', { from: 'deck', name: 't.cas' }, 'ask');
+  is('a BASIC listing: nothing', run('listing', [casFile('p.bas', enc('10 PRINT 1\n'))]), 'builtinStart', null, 'sure');
 }
 
 // ---------------- more than one rule on one field ----------------
