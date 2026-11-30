@@ -203,8 +203,9 @@ const shape = (link) => JSON.parse(JSON.stringify(link, (k, v) => (ArrayBuffer.i
       && t.files[0].name === 'FILL' && t.files[0].fileType === 2 && t.files[0].load === 0x7000 && t.files[0].exec === 0x7000 && Array.from(t.files[0].data).join() === FILL.join(), String(cas.length));
     const s = fresh();
     await s.fileShares.open({ machine: link.machine, config: link.config, basic: 'builtin', name: 'FILL.CAS', type: 'cas', autorun: true, bytes: cas });
+    s.runLink();
     s.runFrames(5);
-    check(`${name}: on a fresh Dragon 64 without ROMs it loads, runs, and fills the screen`, s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom && screenA(s) && s.shownMachine.cpu.pc === 0x700C, s.shownMachine.cpu.pc.toString(16));
+    check(`${name}: on a fresh Dragon 64 without ROMs, Run loads it, runs it, and it fills the screen`, s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom && screenA(s) && s.shownMachine.cpu.pc === 0x700C, s.shownMachine.cpu.pc.toString(16));
   }
   // the disk
   {

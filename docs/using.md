@@ -702,23 +702,29 @@ differently in this CLOADM, so it won't run here. The code is in the Assembler t
 offers **Share your program file…** (on the Dragons and the CoCos). Its sheet starts with the rights line, "Only share
 programs you have the right to share: your own, or ones whose author lets them be passed on." (for a cartridge: "Only
 share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial
-cartridge."), then the file (its name, tape, disk, program or cartridge, its size and the machine), **Start it when the
-link opens** (on; only when you run it on your ROMs: on the built-in firmware, and for a cartridge, it always starts, as
+cartridge."), then the file (its name, tape, disk, program or cartridge, its size and the machine), **Start it when they
+press Run** (on; only when you run it on your ROMs: on the built-in firmware, and for a cartridge, Run always starts it, as
 there is no BASIC there to type CLOADM into) and **Copy program link**. On the built-in firmware a disk is offered only
 when it holds a program to start. The file lives in the link's fragment (after `#`), which browsers never send
 to a server: the file is never uploaded, and it is always a long link (the note under the button gives its length and
-says that a long link is the only kind for files). A file that would make a link of over 64 KB
+says that a long link is the only kind for files; over 2,000 characters it adds that some apps cut links that long, so to
+send it where links arrive whole). A file that would make a link of over 64 KB
 packed (about 87,000 characters) gets none: "This file makes a link of N characters, too long for most posts. Share the
 file itself instead." The link opens on your machine and your BASIC: the built-in firmware, or, if you ran it on your
 ROMs, the recipient's own ROMs ("This program runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs."
-**Add ROMs…**, and the card stays until they are added). Whoever opens it gets a fresh machine with the file loaded:
-"Someone sent you &lt;NAME&gt; (a tape). It's running." or, if you ran it on your ROMs and turned the switch off, "It's in the deck: type
-CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC."; a disk that waits for DIR where there is no disk ROM says "This disk runs on
+**Add ROMs…**, and the card stays until they are added; adding them never starts it by itself). Whoever opens it gets a
+fresh machine with the file placed and nothing running until **Run**: "Someone sent you &lt;NAME&gt; (a tape). It's in the
+deck. Run starts it." on the built-in firmware (in drive 1, loaded at $XXXX, in the cartridge port), or on your ROMs "It's
+in the deck. Run will type: CLOADM, then EXEC." with **Skip** (placed, nothing typed); after Run, "Someone sent you
+&lt;NAME&gt; (a tape). It's running.". If you ran it on your ROMs and turned the switch off, it says "It's in the deck: type
+CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC.". A
+link's disk goes into its drive from memory: it is never written to the recipient's Library, and what the program writes
+changes only that copy. A disk that waits for DIR where there is no disk ROM says "This disk runs on
 DragonDOS, so it needs the DragonDOS ROM." (on a CoCo: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk
 BASIC ROM."), and with the machine's ROMs missing too "...so it needs the &lt;machine&gt; ROMs and the DragonDOS ROM.";
-one **Add ROMs…** opens the ROM screen at the first one missing. A disk that starts runs the first machine-code file in
-its directory, read off the disk (no disk ROM needed). **Start from the beginning** loads the
-file again from the link on a fresh machine. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
+one **Add ROMs…** opens the ROM screen at the first one missing. On the built-in firmware, Run on a disk runs the first
+machine-code file in its directory, read off the disk (no disk ROM needed). **Start from the beginning** places the
+file again from the link on a fresh machine, waiting for Run again. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
 the link: **.CAS** and **.WAV** for a tape, **.VDK** and **.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS)
 or **.DSK** (RS-DOS) for a program, **.ROM** for a cartridge. The link's format: [Share
 links](automation.md#share-links-what-each-one-holds).
@@ -742,12 +748,15 @@ Someone who opens a shared moment that runs without ROMs arrives on that moment,
 of the way while they look at it, and comes back once they leave it (**Reset** back to the menu, **Switch off and on**,
 or another machine).
 
-Whoever opens a shared moment (a long or a short link) sees a card at the foot of the screen while the machine runs
-above it: "Someone sent you this Dragon 64, exactly as they left it. It's running now. It's your copy: nothing you do
-changes theirs." **Start from the beginning** starts the program the moment is of (2048, LIZA, Minesweeper) from its
+Whoever opens a shared moment (a long or a short link) finds it paused on its last frame, with a card at the foot of
+the screen: "Someone sent you this Dragon 64, exactly as they left it. Run resumes it. It's your copy: nothing you do
+changes theirs." and **Run**. Nothing runs or plays until Run (a key on the machine doesn't start it), the rule for every
+link: nothing a link holds runs, types or plays before Run, and a page address that carries a share link never fetches
+the files or ROMs its query names (`load=`, `rom=` and the rest are refused beside `#z=` or `#l=`). After Run the card
+says "It's running now." in its place, with **Start from the beginning** starts the program the moment is of (2048, LIZA, Minesweeper) from its
 beginning, or switches the same machine off and on; **Send it back** opens the Share screen on the moment as it is now
 (nothing is uploaded until you tap Copy). A short link's card ends with a small **Report this link**. The card covers at
-most 40% of the screen and goes at your first key, a load or a machine switch. A program page (`cloadm.dev/2048/`)
+most 40% of the screen and goes, after Run, at your first key; a load or a machine switch takes it down at any time. A program page (`cloadm.dev/2048/`)
 opens the program, not a moment, so it has no card. Opening any snapshot (a file, a snapshot slot, a link) says so on a
 toast with **Start over**, which does the same as Start from the beginning.
 

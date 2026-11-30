@@ -60,7 +60,7 @@
  */
 import { profiles } from '../machines/profiles.js';
 import { buildUrl } from '../config.js';
-import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText } from '../share-text.js';
+import { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, programText, TEXT_FORMATS, fileSizeText, longLinkRisk } from '../share-text.js';
 import { gifFromFrames } from '../media/gif.js';
 import { CanvasPresenter } from '../video/canvas.js';
 import { textScreenFrame } from '../chips/mc6847.js';
@@ -499,6 +499,11 @@ export function setupShare(page, { linkStore }) {
       : sourceMode ? (captured.source && captured.source.refusal) || fallbackWhy || (why === 'offline' ? OFFLINE_LONG : why || '')
       : programMode || postcardMode ? fallbackWhy || (why === 'offline' ? OFFLINE_LONG : '')
       : captured && captured.refusal ? captured.refusal : fallbackWhy || (nothingToCopy ? 'This moment can\'t be put in a link.' : why === 'offline' ? OFFLINE_LONG : why && why !== 'Not for this moment.' ? why : '');
+    // the long link given (the person's "Always use long links", or no short link to be had) over LINK_CUT_RISK
+    // characters: the note says some apps cut it, and, where a short link could be made, what avoids it (share-text.js
+    // longLinkRisk). The switch stays the person's: the page never changes it.
+    const risk = mode === 'long' && !mixed ? longLinkRisk(($('shareLink').value || '').length, alwaysLong() && !shortWhy()) : '';
+    if (risk) { const note = $('primaryNote').textContent; $('primaryNote').textContent = `${note ? `${note} ` : ''}${risk}`; }
     $('shortTerms').hidden = mode !== 'short' || !!fallbackWhy;
     $('previewSwitch').hidden = mode !== 'short' || !!fallbackWhy;
     syncMore();
@@ -925,7 +930,7 @@ export function setupShare(page, { linkStore }) {
 
   // ---------------- share your program file ----------------
   // The tape, disk, binary or cartridge image the person loaded, as the file itself in a long link (js/file-share.js):
-  // the rights line first (the cartridge variant for a cartridge), the file, "Start it when the link opens" (not for a
+  // the rights line first (the cartridge variant for a cartridge), the file, "Start it when they press Run" (not for a
   // cartridge: it always starts), and Copy program link, with the note that the link uploads nothing. A file whose link
   // would be over the cap gets no link: the orange line says so and Copy stays dark. Nothing here touches the network.
   const fileSheet = $('fileShare');

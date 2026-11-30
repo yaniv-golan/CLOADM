@@ -219,6 +219,10 @@ const ROWS = [
   ['open a snapshot', () => {}, async (s) => { const snap = await s.readSnapshot((await s.snapshotFile()).bytes); return s.openSnapshot(snap); }, 'closes-chat'],
   // a shared BASIC program arrives on a fresh machine of its model (switchMachine), as a switch does
   ['open a shared BASIC program', () => {}, (s) => s.openSharedProgram({ machine: 'dragon64', config: {}, text: '10 PRINT "HI"' }), 'closes-chat'],
+  // Run and Skip on a link's arrival act on the machine the link opened (the person's: opening it switched machine,
+  // which closes the chat); with the chat open there is no arrival waiting, and each is a no-op that touches neither
+  ['press Run on a link\'s arrival (none waiting)', () => {}, (s) => s.runLink()],
+  ['press Skip on a link\'s arrival (none waiting)', () => {}, (s) => s.skipLink()],
   // keepSnapshotDisk is for a disk that came WITH a snapshot (not linked to the Library): unlink the imported one so
   // the row reaches the save, then assert the drive is linked to the Library afterwards.
   // a disk that came WITH a snapshot is not in the Library at all (no stored image, no link): remove the import from
@@ -728,8 +732,9 @@ const REQUIRED = require.main !== module;
     // both default to the person's machine and read only its own sockets: nothing of the chat machine's
     'romsReadyButOff', 'machinesVerified',
     // sharedMoment: the person arrived on a shared moment and has not left it (a flag, no machine); arrivedFromLink: they
-    // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine)
-    'sharedMoment', 'arrivedFromLink',
+    // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine);
+    // linkHeld: that arrival still waits for Run on the person's machine (a flag read from them; nothing of the chat's)
+    'sharedMoment', 'arrivedFromLink', 'linkHeld',
     // lastRunOn, welcome: the machine a program last started on and the welcome menu's machine, which the touch panel
     // only compares with shownMachine (js/ui/touch-keys.js: is what runs a program of the person's, and which); nothing
     // of either machine is read through them

@@ -151,6 +151,7 @@
     "keyqueue.test.js": 1.7,
     "library-case.test.js": 5.5,
     "library-move-message.test.js": 0.1,
+    "link-consent.test.js": 3.6,
     "link-format.test.js": 0.6,
     "link-freeze.test.js": 1,
     "link-grammar.test.js": 0.2,

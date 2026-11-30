@@ -18,7 +18,7 @@ const OURS = fs.readFileSync(path.join(__dirname, '../examples/liza.bin'));
 const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0; i < size; i++) b[i] = OURS[(i * 5 + seed) % OURS.length] ^ (i >> 8) & 0xFF; return b; };
 
 (async () => {
-  const { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, forumDescription, programText, fileSizeText } = await import('../js/share-text.js');
+  const { romLines, shortRomNote, SHORT_ROM_TEXT, forumText, forumDescription, programText, fileSizeText, longLinkRisk } = await import('../js/share-text.js');
 
   // without ROMs: the built-in firmware, nothing needed, no line
   const bare = new Emu.Session({ store: Emu.memoryStore() });
@@ -129,6 +129,18 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
     /gifBtn\.disabled = off; why\('shareGifWhy', off \? reason : ''\)/.test(share)
     && /gifBtn\.onclick = \(\) => \{\n    if \(session\.romCodeIn\(session\.shownMachine\) === 'userdata'\)/.test(share)
     && /freedoom \? `Recorded in CLOADM\. WYRMFIRE \$\{WYRM_TEXT\.level\}`/.test(share) && !/recordingGuard/.test(share));
+  // a long link over LINK_CUT_RISK (2,000 characters) is warned of; at 2,000 it is not. The fix (the short link, with
+  // the switch off) is named only when a short link could be made; the page never changes the switch itself
+  check('longLinkRisk: nothing at 2,000 characters (the threshold is "over")', Emu.LINK_CUT_RISK === 2000 && longLinkRisk(2000) === '' && longLinkRisk(2000, true) === '');
+  check('longLinkRisk: at 2,001 the risk, word for word, with no fix named when no short link could be made',
+    longLinkRisk(2001) === 'It is 2,001 characters, and some apps cut links over 2,000.', longLinkRisk(2001));
+  check('longLinkRisk: at 2,001 with a short link possible (Always use long links is why), the fix named',
+    longLinkRisk(2001, true) === 'It is 2,001 characters, and some apps cut links over 2,000: the short link avoids that (switch off Always use long links).', longLinkRisk(2001, true));
+  check('js/ui/share.js: the note comes from longLinkRisk, its fix only when the switch is why and a short link could be made (shortWhy null)',
+    /longLinkRisk\(\(\$\('shareLink'\)\.value \|\| ''\)\.length, alwaysLong\(\) && !shortWhy\(\)\)/.test(share));
+  check('js/ui/share.js: the page never changes "Always use long links": the only writer is the switch\'s own change handler',
+    (share.match(/setAlwaysLong\(/g) || []).length === 1 && /const setAlwaysLong = \(on\) =>/.test(share) && /\$\('shareAlwaysLong'\)\.onchange = \(\) => \{ setAlwaysLong\(\$\('shareAlwaysLong'\)\.checked\)/.test(share)
+    && (share.match(/localStorage\.(setItem|removeItem)\(ALWAYS_LONG/g) || []).length === 2);
   process.exitCode = fail ? 1 : 0;
   console.log(fail ? `${fail} FAILED` : 'all passed');
 })();

@@ -77,7 +77,7 @@ const LINK_UNREAD = "This share link couldn't be read.";
   if (fixed) history.replaceState(history.state, '', location.pathname + fixed.search + fixed.hash);
 }
 const settings = localStore();
-const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64');
+const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64', { hash: location.hash });
 const choice = link.storage || settings.get('storage');
 let mediaStore = null, storageProblem = null, reconnect = null;
 try {

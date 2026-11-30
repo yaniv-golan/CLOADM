@@ -1281,8 +1281,14 @@ export class Session {
   // game played is one), or the switch would take something out
   // (takenOut). A page just opened, on its welcome menu or a fresh BASIC, holds neither: a link's moment opens on its own
   // machine without the switch question (js/ui/snapshot-panel.js).
+  // While a program file's arrival from a link stands (the person has not acted on it: their first input ends it) and
+  // nothing of it has been started (Run makes its state 'running': what it wrote to its disk may matter), the file the
+  // link placed -- its disk (from memory, never stored), tape or cartridge -- is the link's, not theirs: the link brings
+  // it back, so taking it out loses nothing (another link opened over it is not a switch question).
   switchLoses(id, config = this.savedConfig(id)) {
-    return this.touches() > 0 || this.touches(this.personMachine) > 0 || this.takenOut(id, config).length > 0;
+    const a = this.arrivedFromLink, linkFile = a && a.file && a.file.state !== 'running' ? a.file.name : null;
+    const theirs = (x) => !(linkFile && x.name === linkFile && (x.kind !== 'disk' || !x.stored));
+    return this.touches() > 0 || this.touches(this.personMachine) > 0 || this.takenOut(id, config).some(theirs);
   }
   // the file name of the cartridge in machine m's port as the Library shows it, or null when it came without one (a
   // snapshot's, a Multi-Pak's): the Share screen names it to whoever opens a link that needs the same cartridge
@@ -1883,6 +1889,38 @@ export class Session {
   // The person leaves a shared moment they arrived on (openSnapshot's sharedMoment, and arrivedFromLink): a Reset, a
   // power cycle (Start over) or a machine switch. 'arrival' tells the page to show its no-ROM card and pill again, and
   // to take its arrival card down.
+  // The consent rule (docs/automation.md, "Share links"): nothing a link holds runs, types or plays before Run. While
+  // an arrival waits for it (arrivedFromLink.run 'waiting': a moment, or a program file with something for Run to do)
+  // the machine it opened is held: the page's clock (advance) runs no frame of it, so it stays on its last frame and
+  // makes no sound, and a key on it neither runs it nor ends the arrival (personInput); text typed at it is dropped, not
+  // kept for after Run (typeText). The hold is the PERSON's machine's, wherever it is shown: beside a full-screen chat
+  // it runs no frame either (runBeside). Session.runFrames is a script's own explicit run, and runs it all the same.
+  #startingLink = false;
+  held(m) { const a = this.arrivedFromLink; return !!a && a.run === 'waiting' && m === this.personMachine; }
+  get linkHeld() { return this.held(this.shownMachine); }
+  // Run: the arrival goes on. A moment resumes where it was; a program file starts (FileShares.run: what
+  // builtinRunStart names on the built-in firmware, or the link's steps typed into BASIC). -> the file's arrival info
+  // after it, or null (a moment, or nothing waiting)
+  runLink() {
+    const a = this.arrivedFromLink;
+    if (!a || a.run !== 'waiting') return null;
+    // (what the start loads is the link's own, not the person's choice: it ends nothing)
+    this.#startingLink = true;
+    let r;
+    try { r = a.file ? this.fileShares.run(a.file) : null; } finally { this.#startingLink = false; }
+    a.run = 'done';
+    this.emit('arrival');
+    return r;
+  }
+  // Skip (a program file whose Run would type steps): everything stays placed, nothing is typed, and the machine is the
+  // person's from here on
+  skipLink() {
+    const a = this.arrivedFromLink;
+    if (!a || a.run !== 'waiting') return;
+    a.run = 'done';
+    if (a.file) this.fileShares.skip(a.file);
+    this.emit('arrival');
+  }
   leaveSharedMoment() {
     if (!this.sharedMoment && !this.arrivedFromLink) return;
     this.sharedMoment = false;
@@ -1894,7 +1932,7 @@ export class Session {
   // A shared program still waiting for its BASIC ROM is not settled by a key on the machine (it runs without ROMs, and
   // the card holding the listing is what the person came for): only the ROMs, a switch, a Reset or a power cycle end it.
   settleArrival(m) {
-    if (!this.arrivedFromLink || m !== this.personMachine) return;
+    if (!this.arrivedFromLink || m !== this.personMachine || this.#startingLink) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
     if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
     if (this.typeIns.pendingOn(m)) return;   // (a type-in still typing: the person's input skips it, js/typein-share.js)
@@ -2752,14 +2790,19 @@ export class Session {
     let m;
     try { m = restoreSnapshot(snap, Object.fromEntries(p.roms.map((x) => [x.id, roms[x.id] || null]))); }
     catch (e) { throw new SessionError(`This snapshot can't be opened: ${e.message}.`); }
+    // a moment from a link waits for Run without running a frame, and a link leaves the picture out (momentOpening):
+    // the screen it waits on is drawn by a copy restored aside and run for one frame, silently and with nothing
+    // attached, and only its picture kept. The machine itself runs nothing until Run.
+    if (link) Session.#pictureAside(m, snap, roms, p);
     this.endWyrmfire();
     this.adopt(m);
     // (set before the events below, so the page's first look at this machine already knows)
     this.sharedMoment = shared && !Object.keys(roms).length;
     if (program) this.#openedProgram.set(m, program);
     const was = this.arrivedFromLink;
+    // (run: a moment from a link opens paused on its last frame until the person presses Run: runLink)
     this.arrivedFromLink = link ? { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null,
-      machine: m.profile.name, program } : null;
+      machine: m.profile.name, program, run: 'waiting' } : null;
     if (was || this.arrivedFromLink) this.emit('arrival');
     for (const p of this.profiles) p.clear();      // a profile counts what ran from the moment opened
     // remembered as the model's config: only its own options, as a link carries them (shareConfig: never mameCompat or
@@ -2779,6 +2822,16 @@ export class Session {
     this.emit('restored');
     const n9 = this.nitros9Loader(m);
     return `Snapshot opened: ${m.profile.name}${n9 === 'drivewire' ? ', NitrOS-9 (on the image in DriveWire drive 0 now)' : n9 ? ', NitrOS-9' : Object.keys(roms).length ? '' : ', without ROMs'}`;
+  }
+  // the picture of a held moment (openSnapshot): restore a copy of snap aside (its own arrays: structuredClone, so
+  // nothing it runs touches m's), run it one frame and put its picture on m. A copy that fails leaves m's picture as
+  // the link left it (blank): what runs is the same either way.
+  static #pictureAside(m, snap, roms, p) {
+    try {
+      const aside = restoreSnapshot(structuredClone(snap), Object.fromEntries(p.roms.map((x) => [x.id, roms[x.id] || null])));
+      aside.runFrame();
+      m.snapshotPicture().data.set(aside.snapshotPicture().data);
+    } catch (e) { /* the blank picture stays */ }
   }
   // quick-save slots 1..SNAPSHOT_SLOTS in the media store: [{ n, empty } | { n, machine, name, taken, size } | { n, error, size }]
   async listSlots() {
@@ -3389,6 +3442,7 @@ export class Session {
   typeText(text, m = this.shownMachine) {
     if (this.refuseTyping(m)) return 0;   // (nothing is queued behind a Debugger stop)
     if (this.typeInTakesKey(m)) return 0;   // (a type-in still typing: the person's text is its skip, not more lines)
+    if (this.held(m)) return 0;   // (a link's arrival waiting for Run: nothing is typed now, nor kept to type after Run)
     this.personInput(m);
     return this.queueText(text, m);
   }
@@ -3401,6 +3455,9 @@ export class Session {
   // A type-in still to finish on m (js/typein-share.js) hears the person's input as Skip to the end, and the arrival
   // stays (settleArrival waits for it), as a key on the page's keyboard does (js/ui/arrival.js).
   personInput(m = this.shownMachine) {
+    // (a link's arrival waiting for Run: the machine is held, and a key on it neither runs it nor ends the arrival --
+    // Run is the way on; a load, a switch, a Reset or a message still end it, as they end any arrival)
+    if (this.held(m)) return false;
     if (this.typeIns.pendingOn(m)) this.typeIns.skip();
     this.touch(m);
     if (!this.chat || !(this.claudeBusyActing || this.claudeCall) || this.consent.paused || m !== this.chatTarget().machine) return false;
@@ -4708,6 +4765,8 @@ export class Session {
     if (m.stall) return 0;
     // a debugger has stopped the machine: it stays exactly where it is until resumed or stepped
     if (this.paused) { this.acc = 0; return 0; }
+    // a link's arrival waits for Run (linkHeld): no frame of it runs
+    if (this.linkHeld) { this.acc = 0; return 0; }
     // with a breakpoint or watchpoint set, frames run through the debugger, which can stop part way; a stop
     // emits 'debug' and leaves the machine where it stopped
     const d = this.debugger && this.debugger.armed ? this.debugger : null;
@@ -4788,9 +4847,10 @@ export class Session {
   }
   // A machine stopped by a watchWrites 'stop' while beside a full-screen chat (pendingStop) is frozen: it does not
   // run until the person comes back to it, while the chat machine goes on. A frame a 'stop' ends part way stays open.
+  // A link's arrival waiting for Run holds the person's machine here too (held): the chat runs, the moment does not.
   runBeside() {
     const o = this.besideMachine();
-    if (!o || o.stall || (this.pendingStop && this.pendingStop.machine === o)) return;
+    if (!o || o.stall || this.held(o) || (this.pendingStop && this.pendingStop.machine === o)) return;
     if (o.runFrame(this.watchedRun(o))) this.pumpChat(o);
   }
   // A watchWrites callback returned 'stop' on m, the person's machine, right after the writing instruction (info:

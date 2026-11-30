@@ -10,10 +10,12 @@
  *    the recipient adds), and whether it starts when opened: on the built-in firmware it always does; on the model's
  *    ROMs the link's steps say so (startSteps: what BASIC would be typed to start it). A link over FILE_POST_MAX packed
  *    is never offered (too long for most posts).
- *  - the recipient: a fresh machine of the sender's model and options, on the same BASIC, the file loaded from the
- *    link's bytes and started as the sender chose (or put in the deck, in drive 1, or in memory, waiting to be
- *    typed for). Start from the beginning does that again from the link's bytes; never a bare power cycle. The files
- *    for a real machine (.CAS, .WAV, .VDK, .DSK, .ROM) are made here from the link's bytes.
+ *  - the recipient: a fresh machine of the sender's model and options, on the same BASIC, the file placed from the
+ *    link's bytes (in the deck, in its drive, in memory or in the cartridge port) and NOTHING started (the consent
+ *    rule: Session.runLink). Run starts it: on the built-in firmware what builtinRunStart (js/media/link.js) names;
+ *    on the model's ROMs the link's steps, typed into BASIC. A disk is mounted from memory (Drives.mountTransient),
+ *    never written to the Library. Start from the beginning opens it again from the link's bytes; never a bare power
+ *    cycle. The files for a real machine (.CAS, .WAV, .VDK, .DSK, .ROM) are made here from the link's bytes.
  * Browser-free: the page hands in nothing; downloads are { name, bytes, type } for it to save.
  */
 import { SessionError } from './errors.js';
@@ -22,7 +24,7 @@ import { detectMedia } from './media/detect.js';
 import { formats } from './media/formats.js';
 import { buildCas, casToWav } from './media/cassette.js';
 import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError, diskProgram, dragonBootable } from './media/dos.js';
-import { encodeLink, startOpening, checkLinkStep, linkChars, LinkError, LINK_PUT_FOR, LINK_HEAD } from './media/link.js';
+import { encodeLink, startOpening, checkLinkStep, builtinRunStart, linkChars, LinkError, LINK_PUT_FOR, LINK_HEAD, LINK_CUT_RISK } from './media/link.js';
 import { buildUrl } from './config.js';
 import { toBase64Url } from './util.js';
 
@@ -41,12 +43,14 @@ export const FILE_TEXT = Object.freeze({
   title: 'Share your program file',
   rights: 'Only share programs you have the right to share: your own, or ones whose author lets them be passed on.',
   rightsCartridge: 'Only share cartridges you have the right to share: your own, or ones whose author lets them be passed on. Never a commercial cartridge.',
-  autorun: 'Start it when the link opens',
+  autorun: 'Start it when they press Run',
   copy: 'Copy program link',
   line: (name, kind, size, machine) => `${name} · ${kind} · ${size} · ${machine}`,
-  note: (n) => `The file goes inside the link. Nothing is uploaded: this is a long link (${n} characters), and that's the only kind for files.`,
+  note: (n) => `The file goes inside the link. Nothing is uploaded: this is a long link (${n} characters), and that's the only kind for files.${n > LINK_CUT_RISK ? ` Some apps cut links over ${LINK_CUT_RISK.toLocaleString('en-US')} characters, so send it where links arrive whole (email, a forum post).` : ''}`,
   tooBig: (n) => `This file makes a link of ${n} characters, too long for most posts. Share the file itself instead.`,
   running: (name, kind) => `Someone sent you ${name} (${A_KIND[kind]}). It's running.`,
+  // placed, waiting for Run: where it is, and what Run does (starts it on the built-in firmware; types the steps)
+  ready: (name, kind, where, steps) => `Someone sent you ${name} (${A_KIND[kind]}). ${where}. ${steps.length ? `Run will type: ${steps.join(', then ')}.` : 'Run starts it.'}`,
   tape: (name) => `Someone sent you ${name} (a tape). It's in the deck: type CLOADM.`,
   // the first drive, by its DOS's number: DragonDOS counts drives from 1, RS-DOS (the CoCos) from 0
   disk: (name, family) => `Someone sent you ${name} (a disk). It's in drive ${family === 'coco' ? 0 : 1}: type DIR.`,
@@ -66,11 +70,19 @@ export function fileArrivalText(f) {
   if (f.state === 'needs-dos') return FILE_TEXT.needsDos(f.dos, f.dosRom);
   if (f.state === 'needs-both') return FILE_TEXT.needsBoth(f.dos, f.machineName, f.dosRom);
   if (f.state === 'running') return FILE_TEXT.running(f.name, f.kind);
+  if (f.state === 'ready') return FILE_TEXT.ready(f.name, f.kind, placeOf(f), f.steps);
   if (f.kind === 'tape') return FILE_TEXT.tape(f.name);
   if (f.kind === 'disk') return FILE_TEXT.disk(f.name, f.family);
   return FILE_TEXT.program(f.name, f.at);
 }
 
+// where a placed file is, as the card says it (a drive by its DOS's number: DragonDOS counts from 1, RS-DOS from 0)
+function placeOf(f) {
+  if (f.kind === 'tape') return "It's in the deck";
+  if (f.kind === 'disk') return `It's in drive ${(f.drive || 0) + (f.family === 'coco' ? 0 : 1)}`;
+  if (f.kind === 'cartridge') return "It's in the cartridge port";
+  return `It's loaded at $${hex4(f.at)}`;
+}
 // the file type of a file the person loaded, or null when it is not one a program file link holds
 export function fileTypeOf(name, bytes) {
   const media = detectMedia(name, bytes), ext = (/\.([^.]+)$/.exec(name) || [])[1]?.toLowerCase() || '';
@@ -177,11 +189,14 @@ export class FileShares {
   }
   // a link (js/media/link.js, labelled program files) -> the card the recipient opens: its one file, started when the
   // link is for the built-in firmware, holds a cartridge, or has steps
+  // (item by item as the link says them: its steps, the DOS, where the file goes and which drive)
   fromLink(link) {
     const st = link.open.start, f = st.files[0];
-    if (st.files.length !== 1 || !FILE_KINDS[f.type]) throw new SessionError('This link holds more than one program file, which this version of CLOADM doesn\'t open yet.');
+    if (st.files.length > 1) throw new SessionError('This link holds more than one program file, which this version of CLOADM doesn\'t open yet.');
+    if (!f || !FILE_KINDS[f.type]) throw new SessionError(`This link holds ${f ? f.name : 'no file'}, a file this version of CLOADM doesn't open from a program file link yet.`);
     return this.checked({ machine: link.machine, config: link.config, basic: link.firmware === 'roms' ? 'microsoft' : 'builtin', name: f.name, type: f.type,
-      autorun: link.firmware === 'builtin' || FILE_KINDS[f.type] === 'cartridge' || st.steps.length > 0, bytes: f.data });
+      autorun: link.firmware === 'builtin' || FILE_KINDS[f.type] === 'cartridge' || st.steps.length > 0, bytes: f.data,
+      steps: st.steps.slice(), dos: st.dos, put: f.put, drive: f.put === 'drive' ? f.drive : null });
   }
 
   // ---------------- the recipient ----------------
@@ -199,21 +214,30 @@ export class FileShares {
   async open(link0, link = { kind: 'long' }) {
     this.checked(link0);
     const card = Object.assign({}, link0, { autorun: link0.autorun || link0.basic === 'builtin' || FILE_KINDS[link0.type] === 'cartridge' });
-    const s = this.s, id = card.machine, p = profiles[id], kind = FILE_KINDS[card.type];
+    const s = this.s, id = card.machine, p = profiles[id], kind = FILE_KINDS[card.type], gen = ++this.#gen;
+    // what Run types on the model's ROMs: the link's steps (a card of the sender's own, not yet a link, works them out)
+    const steps = card.basic !== 'microsoft' || kind === 'cartridge' ? [] : card.steps ? card.steps.slice() : card.autorun ? this.startSteps(card) || [] : [];
     const config = Object.keys(card.config).length ? Object.assign(s.savedConfig(id), card.config) : undefined;
     const roms = card.basic === 'microsoft' && !this.needsRoms(card);
     if (roms) s.stubChosen.delete(id); else s.stubChosen.add(id);
     const m = s.switchMachine(id, config, { menu: false });
     if (!roms && m.hasRom) s.runWithoutRoms({ menu: false });
-    const info = { name: card.name, type: card.type, kind, family: p.lineage, machineName: p.name.replace(/^Tandy /, ''), state: 'waiting', at: null };
+    const drive = kind === 'disk' ? (Number.isInteger(card.drive) ? card.drive : 0) : null;
+    const info = { name: card.name, type: card.type, kind, family: p.lineage, machineName: p.name.replace(/^Tandy /, ''), state: 'waiting', at: null, drive, steps, basic: card.basic };
+    // An open that a later one replaced, or whose machine the person left, while it ran (the events it emits -- 'disks'
+    // as the disk goes in, 'roms' -- can start another open, or a switch): it ends as 'left', and decides nothing
+    const superseded = () => gen !== this.#gen || s.personMachine !== m;
     const arrived = () => {
-      s.arrivedFromLink = { kind: link && link.kind === 'short' ? 'short' : 'long', id: null, machine: m.profile.name, program: null, file: info };
+      if (superseded()) { info.state = 'left'; return info; }
+      // (run: waiting while Run has something to do -- nothing of the link's runs before it, Session.runLink)
+      s.arrivedFromLink = { kind: link && link.kind === 'short' ? 'short' : 'long', id: null, machine: m.profile.name, program: null, file: info,
+        run: info.state === 'ready' ? 'waiting' : 'done' };
+      this.#placed = { info, card, machine: m };
       s.emit('arrival');
       return info;
     };
-    // the disk ROM a disk to DIR needs, when none is stored for this machine (a disk that starts runs its program
-    // read off the disk, and needs none)
-    const dosMissing = kind === 'disk' && card.basic === 'microsoft' && !(card.autorun && diskProgram(card.bytes, card.name, info.family)) && !this.diskRomReady();
+    // the disk ROM a disk on Microsoft BASIC needs (its DOS reads it), when none is stored for this machine
+    const dosMissing = kind === 'disk' && card.basic === 'microsoft' && !this.diskRomReady();
     if (dosMissing) Object.assign(info, this.dosNames());
     if (card.basic === 'microsoft' && !roms) { info.state = dosMissing ? 'needs-both' : 'needs-roms'; return arrived(); }
     if (m.hasRom) {
@@ -221,37 +245,54 @@ export class FileShares {
       for (let i = 0; i < 5 * m.fps && s._bootStatusOf(m).state !== 'ok' && m.runFrame(); i++);
     }
     const bytes = card.bytes.slice();
-    // A disk's open waits on the store (its import into the library). A switch meanwhile leaves this link's arrival,
-    // as any switch does (Session.leaveSharedMoment): the open ends there, quietly, as 'left' - no card, no error,
-    // and nothing of the link's put into the machine switched to (the import stops: js/drives.js SwitchedAway).
-    const target = s.personMachine, left = () => s.personMachine !== target;
     try {
+      // placed, nothing started: a disk mounted from memory (never the Library), a cartridge in its port (held, with the
+      // machine, until Run), a tape in the deck, a binary in memory
       if (kind === 'disk') {
-        await this.openDisk(card, bytes, info, m, target);
-        if (left()) { info.state = 'left'; return info; }
-        // waiting for DIR on Microsoft BASIC with no disk ROM here (the bare controller went in): it says which ROM
+        s.drives.mountTransient(drive, card.name, bytes);
+        if (superseded()) return arrived();
         const st = s.drives.status();
-        if (info.state === 'waiting' && card.basic === 'microsoft' && st.dos && st.dos.bare) Object.assign(info, { state: 'needs-dos' }, this.dosNames());
-      }
-      else if (kind === 'cartridge' || card.autorun) { this.loadAs(card, bytes); info.state = 'running'; }
+        if (card.basic === 'microsoft' && st.dos && st.dos.bare) { Object.assign(info, { state: 'needs-dos' }, this.dosNames()); return arrived(); }
+      } else if (kind === 'cartridge') this.loadAs(card, bytes);
       else if (kind === 'tape') s.insertTape(card.name, bytes);
       else {
         const d = formats.identify(card.name, bytes);
-        if (d.kind !== 'binary' || d.basic) { this.loadAs(card, bytes); info.state = 'running'; }
-        else {
-          s.inject(d.segments, null, m);
-          info.at = d.segments[0].addr;
-          // BASIC's EXEC with no address runs from the last one CLOADM or LOADM set ($9D-$9E in Color BASIC and the
-          // Dragon's: [CBU p.A1]): set it, so EXEC alone starts the program
-          if (m.hasRom && d.exec != null) { m.poke(0x9D, d.exec >> 8); m.poke(0x9E, d.exec & 0xFF); }
-        }
+        if (d.kind !== 'binary' || d.basic) throw new SessionError('it is not a machine-code binary');
+        s.inject(d.segments, null, m);
+        info.at = d.segments[0].addr;
+        // BASIC's EXEC with no address runs from the last one CLOADM or LOADM set ($9D-$9E in Color BASIC and the
+        // Dragon's: [CBU p.A1]): set it, so EXEC alone starts the program
+        if (m.hasRom && d.exec != null) { m.poke(0x9D, d.exec >> 8); m.poke(0x9E, d.exec & 0xFF); }
       }
     } catch (e) {
-      if (left()) { info.state = 'left'; return info; }
       throw e instanceof SessionError ? new SessionError(`${card.name} couldn't be opened here: ${e.message}`) : e;
     }
+    // Run has something to do: start it (the built-in firmware, a cartridge), or type the link's steps
+    if (card.basic === 'builtin' || kind === 'cartridge' || steps.length) info.state = 'ready';
     return arrived();
   }
+  #placed = null;
+  #gen = 0;
+  // Run (Session.runLink) for the program file that arrived: on the built-in firmware, which has no BASIC, what
+  // builtinRunStart (js/media/link.js) says Run starts -- the rule lives there, and this follows it; on the model's
+  // ROMs the link's steps typed into BASIC, each with its Enter. -> its arrival info, now 'running'
+  run(info) {
+    const pl = this.#placed;
+    if (!pl || pl.info !== info) return info;
+    const s = this.s, { card, machine: m } = pl, bytes = card.bytes.slice();
+    if (info.steps.length) s.queueText(info.steps.map((x) => `${x}\n`).join(''), m);
+    else if (card.basic === 'builtin') {
+      const at = builtinRunStart(this.linkOf(card));
+      if (at && at.from === 'memory') { const d = formats.identify(card.name, bytes); s.inject(d.segments, d.exec, m); }
+      else if (at && at.from === 'deck') this.loadAs(card, bytes);
+      else if (at && at.from === 'drive') { const prog = diskProgram(bytes, card.name, info.family); if (prog) s.inject(prog.segments, prog.exec, m); }
+      // ('cart': it is in the port, and starts as the held machine runs on)
+    }
+    info.state = 'running';
+    return info;
+  }
+  // Skip: everything stays placed and nothing is typed; the card says what to type
+  skip(info) { if (this.#placed && this.#placed.info === info) info.state = 'waiting'; }
   // the file loaded as a dropped one is (Session.load), on the link's BASIC: on the built-in firmware a tape goes
   // straight into memory (the fast load), never through ROMs this browser happens to have stored for the model
   loadAs(card, bytes) {
@@ -268,17 +309,6 @@ export class FileShares {
     const c = this.s.drives.bareChoice(), dos = (c ? c.name : 'a disk ROM').replace(/ cartridge$/, '');
     return { dos, dosRom: dos.replace(/ \([^)]*\)$/, '') };
   }
-  // a disk: into the first drive (drive 1 to DragonDOS, drive 0 to RS-DOS), and, when it is to start, its program
-  // (diskProgram) loaded and run
-  async openDisk(card, bytes, info, m, onto) {
-    await this.s.drives.importImage(card.name, bytes, 0, { note: false, onto });
-    if (!card.autorun) return;
-    const prog = diskProgram(bytes, card.name, info.family);
-    if (!prog) return;
-    this.s.inject(prog.segments, prog.exec, m);
-    info.state = 'running';
-  }
-
   // ---------------- the files for a real machine ----------------
   // the buttons the card offers for this link (its type and the model's family): ['.CAS', '.WAV'] and so on
   downloads(card) {

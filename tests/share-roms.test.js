@@ -208,6 +208,23 @@ function withRoms(id, roms, config) {
     const snap = await readMoment(s, new URL(await s.snapshotLink('https://cloadm.dev/play/')).hash);
     check('stub: a moment without ROMs names nothing and needs nothing', snap.share.images.length === 0 && snap.share.refs.length === 0);
   }
+  // only an OPTIONAL socket filled (the Dragon 64's 64K-mode BASIC, a stand-in; the required BASIC absent): the machine
+  // runs the built-in firmware, so its moment's link says 'builtin' (Machine.hasRom), not 'roms' (any stored CRC), and
+  // a page opens it
+  {
+    const s = new Emu.Session({ store: Emu.memoryStore() });
+    s.roms.put('dragon64', 'basic64', standIn(0x4000, 138), 'basic64.rom');
+    s.switchMachine('dragon64', undefined, { menu: false });
+    const m = s.shownMachine;
+    for (let i = 0; i < 10; i++) m.runFrame();
+    const link = await s.snapshotLink('https://cloadm.dev/play/');
+    const { header } = linkContents(link);
+    const r = new Emu.Session({ store: Emu.memoryStore() });
+    r.roms.put('dragon64', 'basic64', standIn(0x4000, 138), 'basic64.rom');
+    const got = await r.readLink(new URL(link).hash).catch((e) => e);
+    check('only an optional ROM socket filled (no required BASIC): the machine runs the built-in firmware, its link says \'builtin\', and a page reads it',
+      !m.hasRom && !!m.roms.basic64 && header.firmware === 'builtin' && got && got.what === 'moment', `${m.hasRom} ${header.firmware} ${got && (got.message || got.what)}`);
+  }
   console.log(sizes.join('\n'));
   console.log(`${n - fail}/${n} share-with-ROMs checks passed`);
   process.exitCode = fail ? 1 : 0;

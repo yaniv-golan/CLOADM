@@ -97,11 +97,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
   Dragon or a CoCo), the Share screen's "More ways to share" offers **Share your program file…**: the rights line first,
-  the file, **Start it when the link opens**, and **Copy program link**. The file goes inside a long link's fragment,
+  the file, **Start it when they press Run**, and **Copy program link**. The file goes inside a long link's fragment,
   which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
   gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
-  ROMs), the file loaded and running (or, on their ROMs with the switch off, in the deck, the first drive or memory,
-  waiting for CLOADM, DIR or EXEC; on the built-in firmware it always starts), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
+  ROMs), the file in the deck, its drive, memory or the cartridge port, and nothing running until **Run** (on the
+  built-in firmware Run starts it; on their ROMs Run types what loads and runs it, "Run will type: CLOADM, then EXEC.",
+  and **Skip** leaves it placed; with the switch off it waits for CLOADM, DIR or EXEC), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
   link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is one of the new link format's
   (labelled program files: the file in its place, and on your ROMs the BASIC that starts it); older pages say it was
   made by a newer CLOADM, and its golden links are `tests/fixtures/links/l6v1-tape.json`, `l6v1-disk.json` and
@@ -249,6 +250,29 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **`press_keys` is `hold`.** The MCP tool that holds keys or the joystick has the command line's name, and takes an
   `until` as `--hold` does: the keys are held until it holds (`frames` is then the most, default 60), and the result's
   `status` says `met` or `not-yet`. The keys are let go before the frame that shows what the condition saw.
+
+- **Nothing a link holds runs before you press Run.** A shared moment now opens paused on its last frame, with
+  "Someone sent you this Dragon 64, exactly as they left it. Run resumes it. …" and **Run**: no frame runs and no sound
+  plays until then, and a key on the machine neither runs it nor takes the card away (a load, a switch, a Reset or a
+  message to Claude still do). It waits beside a full-screen Claude chat too (`?app=claude` with a link): the chat runs,
+  the machine the link brought does not. Text typed at it while it waits is dropped, not typed once you press Run. A
+  program file is placed (in the deck, its drive, memory or the cartridge port) and
+  nothing starts: the card says where it is and what **Run** does ("Run starts it.", or "Run will type: CLOADM, then
+  EXEC." on the model's ROMs, with **Skip**). A link's disk goes into its drive from memory: it is never written to your
+  Library (before, opening a disk link stored the disk there, and could replace a disk of the same name), and what the
+  program writes changes only that copy; until it is started, the file a link placed is the link's, so another link
+  opened over it asks no switch question. A moment waiting for Run shows its screen. And a page address that carries a share link (`#z=`, `#l=`) no longer fetches
+  the files or ROMs its query names (`load=`, `tape=`, `disk=`, `cart=`, `rom=`): they are refused, with "load=, tape=,
+  disk=, cart= and rom= are not used beside a share link: it opens only what it holds". (`Session.runLink`,
+  `Session.linkHeld`, `Session.held`, `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`,
+  `js/ui/arrival.js`; `tests/link-consent.test.js`, the browser check's `share`, `fileLink` and `claude` groups)
+
+- **A long link over 2,000 characters says so.** Some apps cut a link that long on the way (iOS cuts a URL opened from
+  another app to 2,047 characters without a word). When the Share screen gives the long link (Always use long links, or
+  no short link to be had) and it is over 2,000 characters, the note under Copy says so, and, with Always use long
+  links on, that the short link avoids it. The program-file sheet says it too, and where to send such a link.
+  (`js/ui/share.js`, `js/share-text.js` `longLinkRisk`, `js/media/link.js` `LINK_CUT_RISK`)
+
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
   postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
   starts with its length and a CRC-32 of what it holds, so a link that was cut short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
