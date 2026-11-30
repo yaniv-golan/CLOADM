@@ -1,0 +1,39 @@
+# bb-only: PAINT timing, the insides of circle outlines (docs/clean-room-basic-p2.md section 5): N circles,
+# each drawn and filled inside one TIMER span. PMODE 4 (1 up to 1) and PMODE 3, set 0 (3 up to 4). Field count,
+# then picture.
+#timeout 400
+100 PMODE 4,1:SCREEN 1,1:PCLS
+110 P=1:B=1
+120 T=TIMER
+130 FOR K=0 TO 19
+140 X=20+(K AND 3)*30:Y=24+(K/4)*46
+150 CIRCLE(X AND 255,Y AND 255),12
+160 PAINT(X AND 255,Y AND 255),P,B
+170 NEXT
+180 F=TIMER-T
+190 PRINT "T";F
+200 POKE 1534,81:POKE 1535,113
+210 GOTO 210
+300 PMODE 3,1:SCREEN 1,0:COLOR 4,1:PCLS
+310 P=3:B=4
+320 T=TIMER
+330 FOR K=0 TO 19
+340 X=20+(K AND 3)*30:Y=24+(K/4)*46
+350 CIRCLE(X AND 255,Y AND 255),12
+360 PAINT(X AND 255,Y AND 255),P,B
+370 NEXT
+380 F=TIMER-T
+390 PRINT "T";F
+400 POKE 1534,83:POKE 1535,113
+410 GOTO 410
+#nowait
+RUN 100
+#wait-text Q1$|ERROR IN 1\d\d
+#screenshot paint-time-circle-4
+#break
+#nowait
+RUN 300
+#wait-text S1$|ERROR IN 3\d\d
+#screenshot paint-time-circle-3
+#break
+SCREEN 0,0
