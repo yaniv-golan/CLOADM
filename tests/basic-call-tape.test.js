@@ -1,0 +1,37 @@
+// Machine-code calls run through the public words, with the PIA and the tape clock live.
+const assert = require('node:assert/strict');
+const { Basic, Emu } = require('./basic/harness.js');
+const { buildBasic } = require('../tools/build-basic.js');
+const { rom } = buildBasic();
+const start = 0x6000;
+
+function machine() {
+  const b = new Basic(rom);
+  assert.ok(b.waitOk({ limit: 600 }));
+  return b.m;
+}
+function call(m, entry, frames = 200) {
+  // Preserve the return flags with a BRA * immediately after the indirect JSR.
+  m.ram.set([0xAD, 0x9F, entry >> 8, entry & 255, 0x20, 0xFE], start);
+  m.cpu.s = 0x7000;
+  m.cpu.cc |= 0x50;
+  m.cpu.jump(start);
+  for (let i = 0; i < frames && m.cpu.pc !== start + 4; i++) m.runFrame();
+  return m.cpu.pc === start + 4;
+}
+function insert(m, data) {
+  m.deck.insert(new Emu.Tape(Uint8Array.from(data), m.tickHz, 'test', m.profile.tape));
+}
+const leader = Array(256).fill(0x55);
+{
+  const m = machine();
+  assert.equal(call(m, 0xA004, 90), false);
+  assert.equal(m.read(0xFF21) & 8, 8);
+}
+{
+  const m = machine();
+  insert(m, leader);
+  assert.ok(call(m, 0xA004));
+  assert.deepEqual([m.cpu.a, m.cpu.b, m.cpu.cc & 5], [0, 11, 5]);
+}
+console.log('2/2 passed');

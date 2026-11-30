@@ -60,7 +60,12 @@ const first = buildBasic().listing.find((l) => l.file === 'boot.inc' && l.bytes 
 check('the code starts at $802A, just after the last published jump', first && first.addr === 0x802A, first && hex(first.addr));
 check('$A000: the keyboard poll, KEYIN', word(0xA000) === symbols.get('KEYIN'), hex(word(0xA000)));
 check('$A002: CHROUT, the output CMOC programs call through (not on the page: [BB 561], tests/basic-output-entries.test.js)', word(0xA002) === symbols.get('CHROUT'), hex(word(0xA002)));
-check('$A004-$A00D: $FF (no routine of ours does those jobs, or nothing is published)', [...rom.subarray(0x2004, 0x200E)].every((x) => x === 0xFF));
+// Machine-code call words and the reserved slots that remain.
+check('$A004 calls CSRDON', word(0xA004) === symbols.get('CSRDON'));
+check('$A006 reserved', word(0xA006) === 0xFFFF);
+check('$A008 reserved', word(0xA008) === 0xFFFF);
+check('$A00A reserved', word(0xA00A) === 0xFFFF);
+check('$A00C reserved', word(0xA00C) === 0xFFFF);
 
 check('the ROM as built: the table costs no byte (a routine starts at $A000)', buildBasic().gap === 0, String(buildBasic().gap));
 // A mutant's build (tests only) moves the table when the code before it grows or shrinks: still at $A000, after an

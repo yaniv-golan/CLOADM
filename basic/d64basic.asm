@@ -435,6 +435,7 @@ CLRT1   CLR     ,X+
         INCLUDE "sound.inc"
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
+        INCLUDE "public.inc"
         INCLUDE "tokens.inc"
 * E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
 E10INC  LDB     #1
