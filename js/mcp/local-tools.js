@@ -176,7 +176,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   // PNG, or needs exact pixel positions; the CLI's --screen-gfx
   add('screen_pixels', {
     title: 'Read the screen\'s pixels',
-    description: `The picture on the screen as text, read from the same frame screenshot sends (mid_frame as there): for a graphics screen, which screen_text cannot read, or when you need exact pixel positions and colours. text holds a header (the mode, e.g. "RG6 256x192 2-colour (PMODE 4)", the picture's size in its own pixels, and a one-character legend of each colour as #RRGGBB with a name and its pixel count; the most common colour is "."), a ruler of x every 8 columns, and every row with its y; colours, rows and the sizes come as fields too. One character a pixel of the screen's mode; a picture wider than ${PIXELS_COLS_MAX} is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. region {x, y, width, height} (in the picture's pixels) shows that part a pixel a character; scale sets the block (${PIXELS_SCALES.join(', ')}).`,
+    description: `The picture on the screen as text, read from the same frame screenshot sends (mid_frame as there): for a graphics screen, which screen_text cannot read, or when you need exact pixel positions and colours. text holds a header (the mode, e.g. "RG6 256x192 2-colour (PMODE 4)", the picture's size in its own pixels, and a one-character legend of each colour as #RRGGBB with a name and its pixel count; the most common colour is "."), a ruler of x every 8 columns, and every row with its y; colours and the sizes come as fields too (rows: true adds the picture as rows too). One character a pixel of the screen's mode; a picture wider than ${PIXELS_COLS_MAX} is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. region {x, y, width, height} (in the picture's pixels) shows that part a pixel a character; scale sets the block (${PIXELS_SCALES.join(', ')}).`,
     inputSchema: withMachine(objectSchema({
       region: {
         type: 'object', additionalProperties: false, required: ['x', 'y', 'width', 'height'], description: 'the part to show, in the picture\'s own pixels (default: all of it)',
@@ -184,16 +184,20 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       },
       scale: { type: 'integer', enum: [...PIXELS_SCALES], description: 'pixels a character across and down (default: 1 for a region, else the least that fits)' },
       picture: PICTURE,
+      rows: { type: 'boolean', description: 'true: also the picture as rows, one string a row (default: only text, the picture once)' },
     })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
+      if (args.rows != null && typeof args.rows !== 'boolean') throw fail('bad-argument', 'rows is true or false');
       const r = args.region;
       if (r != null && (typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !['x', 'y', 'width', 'height'].includes(k)))) throw fail('bad-argument', 'region is { x, y, width, height }');
       const { frame, midFrame: mid } = m.session.picture({ drawing: pictureOf(args) });
       let out;
       try { out = screenPixels(m.session.shownMachine, frame, { region: r, scale: args.scale }); } catch (e) { if (e instanceof PixelsError) throw fail('bad-argument', e.message); throw e; }
+      // the picture once: text (rows, the same picture again, only when asked)
+      if (args.rows !== true) delete out.rows;
       return Object.assign({ mid_frame: mid }, out);
     },
   }, 'screenshot');

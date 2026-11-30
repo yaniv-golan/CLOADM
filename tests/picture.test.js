@@ -55,7 +55,7 @@ fs.writeFileSync(at('still.asm'), STILL);
     const D2 = await fresh(SRC);
     await tb.call('run_frames', Object.assign({ frames: 3 }, D2));
     await tb.call('step', Object.assign({ count: 700 }, D2));
-    const px = await tb.call('screen_pixels', Object.assign({ region: { x: 0, y: 0, width: 16, height: 8 } }, D2));
+    const px = await tb.call('screen_pixels', Object.assign({ region: { x: 0, y: 0, width: 16, height: 8 }, rows: true }, D2));
     check('--screen-gfx and screen_pixels read the same whole frame, mid_frame true on both', gfx.code === 0 && px.ok && steps(gfx, 'screen-gfx')[0].mid_frame === true && px.data.mid_frame === true
       && J(steps(gfx, 'screen-gfx')[0].rows) === J(px.data.rows), J([steps(gfx, 'screen-gfx')[0] && steps(gfx, 'screen-gfx')[0].mid_frame, px.data && px.data.mid_frame]));
   }

@@ -310,6 +310,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **Smaller answers on the MCP server**: `screen_pixels` gives the picture once, as `text` (`rows: true` adds the rows
+  too); `screen_text`'s description is its short form (about 1 KB, from 3.7 KB), every case in full in
+  [docs/mcp.md](docs/mcp.md) ("screen_text in full").
 - **One code for a file a tool does not take**: `load` and `insert_disk` answer `bad-media`, as `insert_tape` and
   `restore_snapshot` did (they said `rejected`), with one remedy naming what each takes. A file to write into a folder
   that is not there says so (it said `ENOENT`); an unknown tool is `unknown-tool`, naming the tools there are (it was
