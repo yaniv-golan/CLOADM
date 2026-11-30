@@ -115,7 +115,7 @@ const AREAS = [
   { paths: ['js/ui/share.js', 'js/share-text.js'], suites: ['share-roms', 'share-card', 'basic-share', 'share-text', 'program-tape', 'source-share', 'file-link'], groups: ['share', 'basicShare', 'postcard', 'programTape', 'sourceShare', 'fileLink'] },
   // the arrival card: a shared moment's (the share group's arrival checks, and the visits a link starts and returns to)
   // and a shared BASIC program's (basicShare; the share screen's program mode is js/ui/share.js)
-  { paths: ['js/ui/arrival.js'], suites: ['shared-moment', 'link-consent', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
+  { paths: ['js/ui/arrival.js', 'js/arrival-text.js'], suites: ['arrival-text', 'shared-moment', 'link-consent', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'uiCopy', 'ask', 'snapshot', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
   { paths: ['js/bugreport.js', 'js/ui/bug-report.js'], suites: ['bugreport'], groups: ['commands'] },
   { paths: ['js/media/gif.js', 'tools/capture-gif.js'], suites: ['gif', 'share-text'], groups: ['share'] },
   { paths: ['js/version.js', 'js/ui/version-stamp.js', 'tools/version.js'], suites: ['version'], groups: ['reading', 'settings'] },

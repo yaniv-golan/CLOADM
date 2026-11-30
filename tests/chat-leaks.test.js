@@ -219,10 +219,12 @@ const ROWS = [
   ['open a snapshot', () => {}, async (s) => { const snap = await s.readSnapshot((await s.snapshotFile()).bytes); return s.openSnapshot(snap); }, 'closes-chat'],
   // a shared BASIC program arrives on a fresh machine of its model (switchMachine), as a switch does
   ['open a shared BASIC program', () => {}, (s) => s.openSharedProgram({ machine: 'dragon64', config: {}, text: '10 PRINT "HI"' }), 'closes-chat'],
-  // Run and Skip on a link's arrival act on the machine the link opened (the person's: opening it switched machine,
+  // Run and Not now on a link's arrival act on the machine the link opened (the person's: opening it switched machine,
   // which closes the chat); with the chat open there is no arrival waiting, and each is a no-op that touches neither
   ['press Run on a link\'s arrival (none waiting)', () => {}, (s) => s.runLink()],
-  ['press Skip on a link\'s arrival (none waiting)', () => {}, (s) => s.skipLink()],
+  ['press Not now on a link\'s arrival (none waiting)', () => {}, (s) => s.dismissArrival()],
+  // Run on a listed program's card types RUN into the person's machine (js/ui/arrival.js), as their own keys would
+  ['press Run on a listed program\'s card (types RUN)', () => {}, (s) => s.typeTextPaced('RUN\n', s.personMachine)],
   // keepSnapshotDisk is for a disk that came WITH a snapshot (not linked to the Library): unlink the imported one so
   // the row reaches the save, then assert the drive is linked to the Library afterwards.
   // a disk that came WITH a snapshot is not in the Library at all (no stored image, no link): remove the import from

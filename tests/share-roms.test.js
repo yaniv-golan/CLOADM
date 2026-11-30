@@ -114,12 +114,12 @@ function withRoms(id, roms, config) {
     check(`${id}: with the same ROMs it opens exactly (the whole snapshot but the picture is equal)`, momentText(r.shownMachine) === momentText(m));
     check(`${id}: and both run on identically`, run(r.shownMachine, 30) === run(m, 30));
 
-    // no ROMs: the needs-ROMs message names them
+    // no ROMs: the needs-ROMs message names the machine's ROMs (not its sockets), as the arrival card does
     const none = new Emu.Session({ store: Emu.memoryStore() });
     none.switchMachine(id, config);
     const needs = (() => { try { none.openSnapshot(snap); return null; } catch (e) { return e; } })();
-    check(`${id}: without the ROMs, the needs-ROMs message names them and nothing opens`, needs instanceof Emu.SnapshotRomsError
-      && profile.roms.every((x) => needs.message.includes(x.label)) && none.shownMachine.id === id && !none.shownMachine.hasRom, needs && needs.message);
+    check(`${id}: without the ROMs, the needs-ROMs message names the ${profile.name} ROMs and nothing opens`, needs instanceof Emu.SnapshotRomsError && needs.kind === 'missing'
+      && needs.message === `This snapshot needs the ${profile.name} ROMs. Add them once and it opens right here.` && none.shownMachine.id === id && !none.shownMachine.hasRom, needs && needs.message);
 
     // another version of a ROM: refused, not loaded
     const other = Object.assign({}, roms, { [profile.roms[0].id]: standIn(profile.roms[0].size || 0x4000, 999) });

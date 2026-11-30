@@ -315,31 +315,33 @@
   #needsBasic[hidden], #bootHelp[hidden] { display: none; }
   /* one attention card at a time (js/ui/needs-basic.js): needs-BASIC, then the boot help, then the no-ROM card */
   body.card-needs #bootHelp, body:is(.card-needs, .card-boot) #welcome { display: none !important; }
-  /* the arrival card (js/ui/arrival.js): docked at the foot of the tube, never more than 40% of it, the machine running
-     above it; what does not fit scrolls inside it */
-  #arrival { position: absolute; left: 4%; right: 4%; bottom: 4%; max-height: 40%; overflow: auto; box-sizing: border-box; z-index: 2;
-    background: var(--panel); color: var(--text); border: 1px solid var(--phosphor); border-radius: var(--r-14); padding: 10px 14px; font-size: 15px; }
-  #arrival[hidden] { display: none; }
-  /* a shared BASIC program: docked at the top instead (the listing is below it); without the machine's BASIC ROM it holds
-     the listing itself and may take most of the screen (the stub shows nothing) */
-  #arrival.basic { top: 4%; bottom: auto; }
-  /* a LIZA postcard: at the top too, clear of the chat, which grows from the foot */
-  #arrival.postcard { top: 4%; bottom: auto; }
-  #arrival.file { top: 4%; bottom: auto; }
-  #arrival.needs { max-height: 92%; }
-  #arrival [hidden] { display: none; }
-  #arrival pre { margin: 8px 0; padding: 8px; max-height: 40vh; overflow: auto; background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-8);
-    font: 13px/1.4 var(--font-mono); white-space: pre; }
-  #arrival p { margin: 0; }
-  #arrival .bar { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
-  #arrival button { border-radius: var(--pill); }
-  #arrivalReport { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--text-2); }
-  #arrivalReport[hidden] { display: none; }
-  @media (max-width: 700px), (max-height: 520px) {
-    #arrival { padding: 6px 10px; font-size: 13px; border-radius: var(--r-8); }
-    #arrival .bar { margin-top: 6px; }
-    #arrival button { min-height: 0; padding: 4px 10px; font-size: 13px; }
-  }
+  /* the arrival card (js/ui/arrival.js, its words js/arrival-text.js): beside the screen, never over it -- above the
+     monitor from 701 px up (first in the column), under it on a phone (between the screen and the on-screen keys; the
+     touch panel's measure counts it, so the screen fits the rest). The monitor's width; a headline (17 px / 650), one
+     sentence (15 px, --text-2, at most 62ch), the one primary first, secondaries outlined in --line-strong, every button
+     at least 44 px tall with a 15 px label; minor links on a 14 px line. A link that can't open: the warning panel. */
+  .layout > main > #arrival { order: -1; max-width: min(900px, max(320px, calc((100vh - 260px) * 1.2))); }
+  @media (max-width: 700px) { .layout > main > #arrival { order: 0; max-width: none; } }
+  #arrival { box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--phosphor); border-radius: var(--r-14);
+    padding: 14px 16px; }
+  #arrival[hidden], #arrival [hidden] { display: none; }
+  #arrival.problem { background: var(--warn-panel); border-color: var(--orange); }
+  #arrivalHead { margin: 0; font: 650 17px/1.3 var(--font-ui); color: var(--text); letter-spacing: 0; text-transform: none; }
+  #arrivalText { margin: 4px 0 0; font: 400 15px/1.45 var(--font-ui); color: var(--text-2); max-width: 62ch; }
+  #arrival pre { margin: 10px 0 0; padding: 8px; max-height: 30vh; overflow: auto; background: var(--panel-deep); border: 1px solid var(--line); border-radius: var(--r-8);
+    font: 14px/1.4 var(--font-mono); white-space: pre; }
+  #arrival .bar { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 12px; }
+  #arrival .bar:empty { display: none; }
+  #arrival .bar button { border-radius: var(--pill); min-height: 44px; min-width: 112px; padding: 10px 18px; font-size: 15px; }
+  #arrival .bar button:not(.primary) { border-color: var(--line-strong); }
+  #arrival .bar button .glyph { margin-right: 8px; font-size: .8em; }
+  #arrivalMinor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 10px 0 0; font-size: 14px; color: var(--text-2); }
+  #arrivalMinor a, #arrivalMinor button { font: 14px var(--font-ui); color: var(--link); }
+  #arrivalMinor button { min-height: 0; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+  /* a link's moment waiting for Run: the screen says it is paused, in its corner (the header's "Paused" says it too) */
+  #pausedChip { position: absolute; top: 10px; right: 10px; z-index: 3; pointer-events: none; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line-strong); border-radius: var(--pill); padding: 3px 10px; font: 700 12px/1.3 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; }
+  #pausedChip[hidden] { display: none; }
 
   .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   /* the media slots: one row that wraps, cassette 280px, drives 260px and
@@ -2362,7 +2364,9 @@ npx serve -l 8000 .</pre>
             <button id="btnHudDeck" type="button" aria-controls="tapeCard">Deck</button></div>
           <div id="fsClaude" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="fsClaudeText"></span><button id="btnFsResume" hidden>Resume</button><button id="btnFsStop">Stop</button></div>
           <!-- an embed whose snippet asks for it (askclaude=1): the "Ask Claude ↗" chip, js/ui/ask-popout.js -->
-          <a id="embedAsk">Ask Claude ↗</a></div>
+          <a id="embedAsk">Ask Claude ↗</a>
+          <!-- a link's moment waiting for Run (Session.linkHeld): the screen says it is paused (js/ui/arrival.js) -->
+          <span id="pausedChip" hidden>Paused</span></div>
         <!-- Claude acting on the machine: a pulsing ring on the screen and this pill with Stop -->
         <div id="askActing" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="askActingText">Claude is typing…</span><button id="btnAskResume" hidden>Resume</button><button id="btnAskStop">Stop</button></div>
         <div id="bootHelp" hidden role="status"><strong id="bootHelpTitle"></strong><span id="bootHelpText"></span>
@@ -2373,22 +2377,6 @@ npx serve -l 8000 .</pre>
         <div id="needsBasic" hidden role="status" data-state="needs"><strong id="needsBasicLead"></strong><span id="needsBasicBody"></span>
           <div class="bar"><details id="needsBasicMore"><summary>Details</summary><span id="needsBasicDetails"></span></details>
             <button id="btnNeedsRoms" class="primary">Add ROMs</button><button id="btnNeedsAgain" class="primary" hidden></button><button id="btnNeedsDismiss">Dismiss</button></div></div>
-        <!-- arriving on a shared moment or a shared BASIC program (a #z= or short link): js/ui/arrival.js. The program's
-             parts (the listing and its ROM line, without the machine's BASIC ROM) are used only for a program -->
-        <div id="arrival" role="status" hidden><p id="arrivalText"></p>
-          <pre id="arrivalListing" hidden></pre>
-          <div id="arrivalRoms" hidden><p id="arrivalNeed"></p>
-            <div class="bar"><button id="btnArrivalRoms" type="button" class="primary">Add ROMs</button><button id="btnArrivalCopy" type="button">Copy the listing</button></div></div>
-          <div class="bar" id="arrivalRun" hidden><button id="btnArrivalRun" type="button" class="primary">Run</button><button id="btnArrivalSkip" type="button" hidden>Skip</button></div>
-          <div class="bar" id="arrivalSource" hidden><button id="btnSourceRun" type="button" class="primary">Run</button><button id="btnSourceShow" type="button">Show source</button></div>
-          <div class="bar" id="arrivalTypeIn" hidden><button id="btnTypeInPlay" type="button" class="primary">Type it in</button><button id="btnTypeInSkip" type="button">Skip to the end</button></div>
-          <div class="bar" id="arrivalPostcard" hidden><button id="btnPostcardReplay" type="button" class="primary">Replay</button><button id="btnPostcardSkip" type="button">Skip to the end</button></div>
-          <!-- a program file (js/file-share.js): Add ROMs… while it waits for them; Start from the beginning; the files for a real machine -->
-          <div class="bar" id="arrivalFileRoms" hidden><button id="btnFileRoms" type="button" class="primary">Add ROMs…</button></div>
-          <div class="bar" id="arrivalFile" hidden><button id="btnFileStart" type="button">Start from the beginning</button></div>
-          <div class="bar" id="arrivalFileReal" hidden><span id="arrivalFileRealText"></span></div>
-          <div class="bar" id="arrivalMoment"><button id="btnArrivalStart" type="button">Start from the beginning</button><button id="btnArrivalBack" type="button" class="primary">Send it back</button></div>
-          <a id="arrivalReport" target="_blank" rel="noopener noreferrer" hidden>Report this link</a></div>
       </div>
       <!-- touch screens only (js/ui/welcome.js): a state cue on the bezel until sound runs; a tap anywhere unlocks it. After the
            screen in the page, so a reading mode starts with the screen's text; the cue is for the eyes, not read out -->
@@ -2411,6 +2399,14 @@ npx serve -l 8000 .</pre>
         <button id="btnPipClose" aria-label="Hide your BASIC session">×</button></div>
       <div id="claudePipActing" role="status" hidden><span id="claudePipActingText">Claude is typing in your BASIC session</span><button id="btnPipStop">Stop</button></div>
     </div>
+    <!-- the arrival card (js/ui/arrival.js, its words js/arrival-text.js): what a link brought, beside the screen and never
+         over it -- under the monitor on a phone, above it from 700 px up (CSS order). A headline, one sentence, the one
+         primary first, then the secondaries; a 14 px line of minor links. A link that can't open uses it too, in the
+         warning colours. The buttons are made from the card's spec, with stable ids (btnArrival<Action>) -->
+    <section id="arrival" aria-labelledby="arrivalHead" hidden><h2 id="arrivalHead"></h2><p id="arrivalText"></p>
+      <pre id="arrivalListing" hidden></pre>
+      <div class="bar" id="arrivalActions"></div>
+      <p id="arrivalMinor" hidden></p></section>
     <!-- WYRMFIRE (js/ui/wyrmfire.js): getting the game (Cancel until the switch), then the credits while it plays -->
     <div id="wyrmStrip" role="region" aria-label="WYRMFIRE" aria-live="polite" hidden>
       <!-- a phone held upright, while it plays: this one line, and Details opens the whole card below as a sheet -->
@@ -3158,6 +3154,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/host/link-store.js">
 <link rel="modulepreload" href="js/selftest.js">
 <link rel="modulepreload" href="js/media/qr.js">
+<link rel="modulepreload" href="js/arrival-text.js">
 <link rel="modulepreload" href="js/emu.js">
 <link rel="modulepreload" href="js/host/storage.js">
 <link rel="modulepreload" href="js/host/media-store-directory.js">

@@ -1,136 +1,126 @@
 /*
- * The arrival card: someone opened a shared moment (a long link, #z=, or a short link, #l=; js/ui/snapshot-panel.js
- * opens it with its `link`). While the Session says the person has just arrived (Session.arrivedFromLink), a card
- * docked at the foot of the screen says, in these exact words:
- *   "Someone sent you this <machine>, exactly as they left it. Run resumes it. It's your copy: nothing you do
- *    changes theirs." [Run]
- * The moment opened paused on its last frame (the consent rule: nothing a link holds runs, types or plays before Run;
- * Session.linkHeld), and a key on the machine does not run it. After Run it says "It's running now." in place of
- * "Run resumes it.", with [Start from the beginning] (startOver: the bundled program the moment is of, from its beginning; else a power
- * cycle into the same machine) and [Send it back] (the Share screen on the recipient's moment as it is now, exactly as
- * Share opens it: nothing is uploaded until they tap Copy). A short link's card ends with a small "Report this link"
- * (reportUrl: the short-link Worker's report page, GET /api/report/<id>, in a new tab; no key in it). The card never takes the focus: the machine keeps running and the first key goes to it, which ends the
- * arrival (Session.touch), as a load, a switch, a Reset or a power cycle do; the card goes with it ('arrival').
- * A program page (?start=) opens no moment, so it never shows the card.
+ * The arrival card: what a link brought (a moment, a BASIC program, a type-in, a LIZA postcard, a program with its
+ * source, a program file), said once, beside the screen and never over it: under the monitor on a phone, above it
+ * from 701 px up (play/index.html #arrival). Its words are js/arrival-text.js's (arrivalCard: the approved
+ * copy, pinned by tests/arrival-text.test.js); this module renders them and wires the actions.
  *
- * A shared BASIC program ("Share your program", js/ui/share.js) arrives on the same card (openProgram: a program link,
- * #z= whose payload is the program link, or a short link holding one; Session.openSharedProgram loads it on a fresh
- * machine of the sender's model and types LIST). It is docked at the top then, the listing below it:
- *   "Someone sent you a BASIC program (N lines). It's listed below; type RUN to start it."
- * and, like a moment's card, it goes at the first key (typing RUN). Without the machine's BASIC ROM in this browser it
- * shows the listing as text, with "To run it, this <machine> needs its BASIC ROM. [Add ROMs] [Copy the listing]", and
- * stays (Session.settleArrival) until the ROMs are added, when the program loads and is listed, or the person leaves.
- * A short link's program card ends with Report this link too. Start from the beginning and Send it back are a
- * moment's: a program's card has neither.
+ * One card at a time: a headline, one sentence, exactly one primary action first (▶ Run wherever something can start),
+ * outlined secondaries, and a 14 px line of minor links (Report this link for a short link, What are ROMs?, a real
+ * machine's files). Nothing a link holds runs before Run (the consent rule: Session.linkHeld; a PAUSED chip sits in the
+ * screen's corner meanwhile, and the snapshot's toast and the sound chip stay quiet while the card shows: Run is a
+ * gesture, so it starts the sound too). A moment's or a program file's card goes on Run (the machine speaks for itself
+ * after); a BASIC program's Run types RUN, which ends its arrival as the person's first key does (Session.touch). The
+ * card never takes the focus: the first key goes to the machine.
  *
- * A type-in (a program link of format version 2 with typeIn: js/typein-share.js) is not loaded: BASIC waits at its prompt,
- * the card docked at the top:
- *   "A type-in from <source> · N lines" [Type it in] [Skip to the end]      ("A type-in · N lines" with no source)
- *   "Typing line i of N… A key on the machine types the rest at once." [Skip to the end]
- *   "All N lines are in. Type RUN to start it."  (it goes at their first key, typing RUN)
- * A program link with a source but not a type-in names it: "Someone sent you a BASIC program from <source> (N lines).
- * It's listed below; type RUN to start it." (js/typein-share.js programArrivalText). A source is only ever set
- * as text (textContent), never as markup.
+ * The same card says what isn't an arrival yet (`notice`): a link that can't open (cut short or damaged, a short link
+ * that's gone, from a newer or an older CLOADM: js/arrival-text.js problemCard, in the warning colours, one button), and
+ * a link's moment that needs ROMs this browser doesn't have (momentRomsCard, raised by js/ui/snapshot-panel.js).
  *
- * A LIZA postcard (js/postcard.js: a #z= whose payload is the postcard link, or a short link holding one) starts LIZA
- * afresh on the sender's model and waits, the card docked at the top:
- *   "A postcard from LIZA · N lines" [Replay] [Skip to the end]
- * Replay types the lines at about 25 characters a second, each once LIZA asks for it; a key on the machine (or Skip
- * to the end) types the rest at once. Then the card says "Your turn: type to LIZA." and goes at their first key.
- *
- * A program file (js/file-share.js: a #z= link labelled program files; the page makes no short one) opens
- * a fresh machine of the sender's model on the sender's BASIC and places the file from the link's bytes, starting
- * nothing:
- *   "Someone sent you <NAME> (a tape). It's in the deck. Run starts it." [Run]  (the built-in firmware)
- *   "Someone sent you <NAME> (a tape). It's in the deck. Run will type: CLOADM, then EXEC." [Run] [Skip]  (the ROMs)
- * then, after Run, "Someone sent you <NAME> (a tape). It's running." (after Skip, or with no steps: "It's in the deck:
- * type CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC."),
- * with [Start from the beginning] (the file opened again from the link's bytes on a fresh machine) and "Got a real
- * Dragon?" (CoCo) with the files for a real machine, made here: .CAS .WAV for a tape, .VDK .DSK for a disk, .CAS .WAV
- * and .VDK (Dragon) or .DSK (CoCo) for a binary, .ROM for a cartridge. One that runs on Microsoft BASIC without the
- * model's ROMs here says "This program runs on Microsoft BASIC, so it needs the <machine> ROMs." [Add ROMs…] and stays
- * until they are added. No Send it back and no Report: it is a long link.
- *
- * A program shared with its source (js/source-share.js: a #z= whose payload is the source link, or a short link holding
- * one) opens a fresh machine of the sender's model, puts the source in the Assembler and runs NOTHING:
- *   "Someone sent you a program with its source: <name>, N lines. It's open in the Assembler; press Run to build and
- *    start it." [Run] [Show source]
- * Run builds it (INCLUDE from examples/ only) and starts it, only when it builds to the link's crc; otherwise the card
- * says "This source builds differently in this CLOADM, so it won't run here. The code is in the Assembler to read."
- * with Show source alone.
+ * The openers (a program, a postcard, a source, a program file; a moment through js/ui/snapshot-panel.js) ask the
+ * switch question first when the page holds something of the person's (Session.switchLoses), as below.
  */
 import { SessionError } from '../session.js';
 import { profiles } from '../machines/profiles.js';
 import { $ } from './page.js';
-import { POSTCARD_TEXT } from '../postcard.js';
-import { TYPEIN_TEXT, programArrivalText } from '../typein-share.js';
-import { SOURCE_TEXT } from '../source-share.js';
-import { FILE_TEXT, fileArrivalText } from '../file-share.js';
+import { arrivalCard, problemCard } from '../arrival-text.js';
 
-// (waiting: it opened paused on its last frame, and Run resumes it: the consent rule, Session.linkHeld)
-export const arrivalText = (machine, waiting = false) => `Someone sent you this ${machine}, exactly as they left it. ${waiting ? 'Run resumes it.' : "It's running now."} It's your copy: nothing you do changes theirs.`;
+// the id an action's button has: btnArrival<Action> (btnArrivalRun, btnArrivalStart, btnArrivalRoms, ...)
+export const arrivalButtonId = (id) => `btnArrival${id[0].toUpperCase()}${id.slice(1)}`;
 
-// openShare: the Share screen's open (js/ui/share.js); startOver(program): as the snapshot toast's Start over;
-// reportUrl(id): the address "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
-export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, confirmSwitch, openMoment }) {
+// startOver(program): a moment from its beginning (as the snapshot toast's Start over); reportUrl(id): the address
+// "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
+export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwitch, openMoment }) {
   const { session } = page;
-  const card = $('arrival'), report = $('arrivalReport');
+  const card = $('arrival');
+  // a card that is not an arrival's (a link that can't open, a moment waiting for ROMs): { spec, on: { [action]: fn } }
+  let notice = null;
+  const attempt = (fn) => { try { fn(); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } };
+  function render(spec) {
+    card.hidden = !spec;
+    $('pausedChip').hidden = !session.linkHeld;
+    if (!spec) return;
+    $('soundChip').hidden = true;   // (js/ui/welcome.js keeps it down while the card shows)
+    card.classList.toggle('problem', spec.tone === 'problem');
+    $('arrivalHead').textContent = spec.head;
+    $('arrivalText').textContent = spec.body;
+    const a = session.arrivedFromLink, b = a && a.basic, listing = !!b && !b.listed;
+    $('arrivalListing').textContent = listing ? b.text : '';
+    $('arrivalListing').hidden = !listing;
+    const bar = $('arrivalActions');
+    bar.replaceChildren(...[spec.primary, ...spec.secondary].filter(Boolean).map((act, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.id = arrivalButtonId(act.id);
+      if (i === 0 && act === spec.primary) btn.className = 'primary';
+      if (act.id === 'run' && act.label === 'Run') { const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true'); g.textContent = '▶'; btn.append(g); }
+      btn.append(act.label);
+      btn.onclick = () => act_(act.id);
+      return btn;
+    }));
+    const minor = $('arrivalMinor');
+    minor.replaceChildren(...spec.minor.map((m) => {
+      if (m.text) { const t = document.createElement('span'); t.textContent = m.label; return t; }
+      if (m.id === 'report' || m.id === 'whatRoms') {
+        const l = document.createElement('a');
+        l.id = m.id === 'report' ? 'arrivalReport' : 'arrivalWhatRoms';
+        l.textContent = m.label; l.target = '_blank'; l.rel = 'noopener noreferrer';
+        l.href = m.id === 'report' ? reportUrl(a.id) : 'help/#roms';
+        return l;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = m.label; btn.dataset.ext = m.label;
+      btn.onclick = () => act_(m.id);
+      return btn;
+    }));
+    minor.hidden = !spec.minor.length;
+  }
   function show() {
     const a = session.arrivedFromLink;
-    card.hidden = !a;
-    if (!a) return;
-    const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null, fl = a.file || null, ti = a.typeIn || null;
-    const flRoms = !!fl && /^needs-/.test(fl.state);   // (waiting for the machine's ROMs, a disk ROM, or both)
-    card.classList.toggle('basic', !!b || !!ti);
-    card.classList.toggle('needs', needs || flRoms);
-    card.classList.toggle('postcard', !!pc);
-    card.classList.toggle('file', !!fl);
-    $('arrivalText').textContent = fl ? fileArrivalText(fl) : src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
-      : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines))
-      : ti ? (ti.state === 'done' ? TYPEIN_TEXT.done(ti.lines) : ti.state === 'typing' ? TYPEIN_TEXT.typing(ti.line, ti.lines) : TYPEIN_TEXT.arrival(ti.source, ti.lines))
-      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine, a.run === 'waiting');
-    // waiting for Run (a moment, or a program file Run starts or types for): Run, and Skip where Run would type steps
-    const waiting = a.run === 'waiting';
-    $('arrivalRun').hidden = !waiting;
-    $('btnArrivalSkip').hidden = !waiting || !fl || !fl.steps || !fl.steps.length;
-    $('arrivalMoment').hidden = waiting || !!b || !!pc || !!src || !!fl || !!ti;
-    $('arrivalTypeIn').hidden = !ti || ti.state === 'done';
-    $('btnTypeInPlay').hidden = !ti || ti.state !== 'ready';
-    // a program file: Add ROMs… while it waits for them; else Start from the beginning and the files for a real machine
-    $('arrivalFileRoms').hidden = !flRoms;
-    $('arrivalFile').hidden = !fl || flRoms || waiting;
-    const exts = fl && !flRoms && fileCard ? session.fileShares.downloads(fileCard) : [];
-    const real = $('arrivalFileReal');
-    real.hidden = !exts.length;
-    $('arrivalFileRealText').textContent = exts.length ? FILE_TEXT.real(fl.family) : '';
-    for (const old of real.querySelectorAll('button')) old.remove();
-    for (const ext of exts) {
-      const btn = document.createElement('button');
-      btn.type = 'button'; btn.textContent = ext; btn.dataset.ext = ext;
-      btn.onclick = () => {
-        if (!fileCard) return;
-        try { const f = session.fileShares.download(fileCard, ext); page.download(f.name, f.bytes, f.type); page.toast(`Saved ${f.name}`); }
-        catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); }
-      };
-      real.append(btn);
-    }
-    $('arrivalSource').hidden = !src;
-    $('btnSourceRun').hidden = !src || src.state === 'mismatch';
-    $('arrivalPostcard').hidden = !pc || pc.state === 'done';
-    $('btnPostcardReplay').hidden = !pc || pc.state !== 'ready';
-    $('arrivalListing').textContent = needs ? b.text : '';
-    $('arrivalListing').hidden = !needs;
-    $('arrivalRoms').hidden = !needs;
-    $('arrivalNeed').textContent = needs ? `To run it, this ${b.name} needs its BASIC ROM.` : '';
-    const href = a.kind === 'short' && a.id ? reportUrl(a.id) : null;
-    report.hidden = !href;
-    if (href) report.href = href; else report.removeAttribute('href');
+    if (a) notice = null;   // (an arrival replaces any notice: the link opened after all, or another one did)
+    const exts = a && a.file && a.file.state === 'ready' && fileCard ? session.fileShares.downloads(fileCard) : [];
+    // (a report link only where the page has a short-link service to report to)
+    const spec = a ? arrivalCard(a.kind === 'short' && a.id && !reportUrl(a.id) ? Object.assign({}, a, { id: null }) : a, { exts }) : notice ? notice.spec : null;
+    render(spec);
   }
-  // Run: the arrival goes on (a moment resumes, a program file starts or its steps are typed); Skip: placed, nothing typed
-  $('btnArrivalRun').onclick = () => { try { session.runLink(); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } };
-  $('btnArrivalSkip').onclick = () => session.skipLink();
-  $('btnArrivalStart').onclick = () => { const a = session.arrivedFromLink; startOver(a ? a.program : null); };
-  $('btnArrivalBack').onclick = () => openShare();
+  // a card that is not an arrival's: shown until an action of it, or an arrival, takes it down
+  function showNotice(spec, on = {}) { notice = { spec, on }; show(); }
+  function clearNotice() { notice = null; show(); }
+
+  // what each action does (the card's spec names them: js/arrival-text.js)
+  function act_(id) {
+    if (notice && !session.arrivedFromLink) {
+      const fn = notice.on[id];
+      if (id === 'ok' || id === 'notNow') clearNotice();
+      if (id === 'reload') { location.reload(); return; }
+      if (fn) attempt(fn);
+      return;
+    }
+    const a = session.arrivedFromLink;
+    if (!a) return;
+    if (id === 'run') {
+      if (a.source) { runSource(); return; }
+      // a listed BASIC program, or a type-in all typed in: Run types RUN (the person's input: the card goes with it)
+      if (a.basic || a.typeIn) { attempt(() => session.typeTextPaced('RUN\n', session.personMachine)); page.focus(); return; }
+      attempt(() => session.runLink());
+      page.focus();
+    } else if (id === 'start') startOver(a.program);
+    else if (id === 'roms') openRoms(a.file && a.file.state === 'needs-dos' ? { to: 'disk' } : undefined);
+    else if (id === 'notNow') { fileWaiting = null; waiting = null; session.dismissArrival(); page.focus(); }
+    else if (id === 'copyListing') copyListing();
+    else if (id === 'typeIn') { session.typeIns.play(); page.focus(); }
+    else if (id === 'allAtOnce') { session.typeIns.skip(); page.focus(); }
+    else if (id === 'replay') { session.postcards.play(); page.focus(); }
+    else if (id === 'skipEnd') { session.postcards.skip(); page.focus(); }
+    else if (id === 'showSource') { page.openView('#debugger'); $('asmSource').focus(); }
+    else if (id.startsWith('real:')) {
+      if (!fileCard) return;
+      attempt(() => { const f = session.fileShares.download(fileCard, id.slice(5)); page.download(f.name, f.bytes, f.type); page.toast(`Saved ${f.name}`); });
+    }
+  }
+  async function copyListing() {
+    const text = $('arrivalListing').textContent;
+    try { await navigator.clipboard.writeText(text); page.toast('Listing copied'); }
+    catch (e) { getSelection().selectAllChildren($('arrivalListing')); page.toast('Press Ctrl+C to copy the listing'); }
+  }
 
   // ---------------- the switch question a link's machine change asks ----------------
   // A link's program, postcard or source opens on a fresh machine of the sender's model. On a page that holds
@@ -215,10 +205,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     // the person is answering, and a key typed during that fetch is seen - the case the brief names)
     openOrAsk(postcardSwitch(pc), thenOpen(() => { heldHash = null; session.postcards.open(pc, link, bytes); }), relink);
   }
-  $('btnPostcardReplay').onclick = () => { session.postcards.play(); page.focus(); };
-  $('btnPostcardSkip').onclick = () => { session.postcards.skip(); page.focus(); };
-  $('btnTypeInPlay').onclick = () => { session.typeIns.play(); page.focus(); };
-  $('btnTypeInSkip').onclick = () => { session.typeIns.skip(); page.focus(); };
   // while a postcard or a type-in still has lines to type, a key on the machine is not typed into it: it skips to the
   // end (the window's capture phase, ahead of js/ui/screen.js's keyboard)
   const replaying = () => (session.postcards.pending ? session.postcards : session.typeIns.pending ? session.typeIns : null);
@@ -244,14 +230,14 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
       sourceCard = card;
     }), relink);
   }
-  $('btnSourceRun').onclick = async () => {
+  // Run on a source's card: built again (INCLUDE from examples/ only) and started, only when it builds to the link's crc
+  async function runSource() {
     if (!sourceCard) return;
     const card = sourceCard;
     try { page.status(session.sources.run(card, await page.assembler.includesFor(card.source))); }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); show(); return; }
     page.focus();
   };
-  $('btnSourceShow').onclick = () => { page.openView('#debugger'); $('asmSource').focus(); };
 
   // ---------------- a program file ----------------
   let fileCard = null;       // the program file that arrived (Start from the beginning opens it again from its bytes)
@@ -301,11 +287,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   function openFile(card, link = { kind: 'long' }) {
     openOrAsk(programSwitch(card), () => { heldHash = null; doFile(card, link); }, relink);
   }
-  // Start from the beginning: a fresh machine again, and the file loaded again from the link's bytes, started as the
-  // link did (never a power cycle of the machine as it is)
-  $('btnFileStart').onclick = () => { if (fileCard) doFile(fileCard, { kind: 'long' }); };
-  // Add ROMs…: the ROM sockets at the first one missing (the machine's BASIC, else the disk ROM)
-  $('btnFileRoms').onclick = () => { const a = session.arrivedFromLink, st = a && a.file ? a.file.state : null; openRoms(st === 'needs-dos' ? { to: 'disk' } : undefined); };
   // ROMs added while a program file waits for them: it opens now
   session.on((ev) => {
     if (fileOpening) { if (ev === 'roms') fileRomsMeanwhile = true; return; }   // (doFile looks at them once it settles)
@@ -316,12 +297,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     else if (ev === 'machine' && session.shownMachine.id !== w.machine) fileWaiting = null;
   });
 
-  $('btnArrivalRoms').onclick = () => openRoms();
-  $('btnArrivalCopy').onclick = async () => {
-    const text = $('arrivalListing').textContent;
-    try { await navigator.clipboard.writeText(text); page.toast('Listing copied'); }
-    catch (e) { getSelection().selectAllChildren($('arrivalListing')); page.toast('Press Ctrl+C to copy the listing'); }
-  };
   session.on((ev) => {
     if (ev === 'arrival') show();
     if (opening || !waiting) return;
@@ -345,7 +320,15 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
   async function takeLink(hash, store) {
     let got;
     try { got = await session.readLink(hash, store); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
+    catch (e) {
+      if (!(e instanceof SessionError)) throw e;
+      history.replaceState(null, '', location.pathname + location.search);
+      // a link that can't open says why on the card, in the warning colours (cut short, damaged, gone, from a newer or an
+      // older CLOADM); any other failure (a network error) as a status
+      const problem = problemCard(e.linkReason);
+      if (problem) showNotice(problem); else page.status(e.message, true);
+      return true;
+    }
     if (!got) return false;
     history.replaceState(null, '', location.pathname + location.search);
     const link = got.link.kind === 'short' ? { kind: 'short', id: got.link.id } : { kind: 'long' };
@@ -358,5 +341,5 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     return true;
   }
 
-  return { show, openProgram, openPostcard, openSource, openFile, takeLink };
+  return { show, showNotice, clearNotice, openProgram, openPostcard, openSource, openFile, takeLink };
 }

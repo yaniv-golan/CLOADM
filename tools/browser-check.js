@@ -5465,7 +5465,7 @@ async function snapshotChecks(browser, base, check) {
     await dropFiles(page, [['d32.cloadm', romSnap]]);
     await waitFor(page, () => !document.getElementById('snapNeeds').hidden);
     check('snapshot: needing ROMs this browser hasn\'t got shows the card, and nothing changes', await page.isVisible('#snapNeeds')
-      && (await page.textContent('#snapNeedsText')) === 'This snapshot needs Dragon 32 BASIC. Add ROMs once and it opens right here.'
+      && (await page.textContent('#snapNeedsText')) === 'This snapshot needs the Dragon 32 ROMs. Add them once and it opens right here.'
       && (await page.textContent('#btnSnapLook')) === 'Look around the Dragon 32 without them' && await page.evaluate(() => window.emu.machine.id) === 'dragon64');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'snapshot-needs-roms.png') });
     await dropFiles(page, [['d32.rom', d32]]);                          // the ROM is added: the moment opens (after the switch question)
@@ -20698,15 +20698,51 @@ async function shareChecks(browser, base, site, check) {
   await shareLayoutChecks(browser, base, check);
 }
 
-// The arrival card (js/ui/arrival.js): a shared moment opened from a long link (#z=) or a short link (#l=, its server
-// mocked here with route.fulfill) arrives PAUSED on its last frame (the consent rule: nothing a link holds runs before
-// Run), with a card docked at the foot of the screen, in its exact words ("Run resumes it."), and Run; "Report this
-// link" for a short link only. It covers at most 40% of the tube at 393x659, 653x280 and 1280x800, and no frame runs
-// under it; a key does not run it. Run resumes it: the card says "It's running now." with "Start from the beginning"
-// and "Send it back", and the first key, a load or a switch takes it down, and the Session's arrivedFromLink with it.
-// (The program pages open no moment: the visit group checks they show no card.)
-const ARRIVAL_WAITING = "Someone sent you this Dragon 64, exactly as they left it. Run resumes it. It's your copy: nothing you do changes theirs.";
-const ARRIVAL_TEXT = "Someone sent you this Dragon 64, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.";
+// The arrival card (js/ui/arrival.js, its words js/arrival-text.js): what a link brought, said once, beside the screen
+// and never over it (under the monitor on a phone, above it from 701 px up). arrivalCardState reads it as a person
+// sees it -- headline, sentence, buttons in order (which is primary, each one's height and label size), the minor
+// line, where it sits against the tube and the monitor -- and what else speaks meanwhile (a toast, the sound chip,
+// the PAUSED chip). cardRulesOk is the design's rules, checked on every card the checks open: shown; no pixel over the
+// tube; exactly one primary, and it is the first button; every button at least 44 px tall with a 15 px label; the
+// headline 17 px and the sentence 15 px; no toast and no sound chip while it shows. (These replace the old "at most
+// 40% of the tube, inside it" rule: the card moved out of the tube.)
+async function arrivalCardState(p) {
+  return p.evaluate(() => {
+    const a = document.getElementById('arrival'), tube = document.querySelector('#monitor .tube').getBoundingClientRect();
+    const mon = document.getElementById('monitor').getBoundingClientRect(), c = a.getBoundingClientRect();
+    const ix = Math.max(0, Math.min(c.right, tube.right) - Math.max(c.left, tube.left)), iy = Math.max(0, Math.min(c.bottom, tube.bottom) - Math.max(c.top, tube.top));
+    const px = (el) => parseFloat(getComputedStyle(el).fontSize);
+    const buttons = [...document.querySelectorAll('#arrivalActions button')].filter((b) => b.checkVisibility()).map((b) => ({ id: b.id, label: b.textContent.replace('▶', '').trim(),
+      primary: b.classList.contains('primary'), h: b.getBoundingClientRect().height, fs: px(b), glyph: !!b.querySelector('.glyph') }));
+    const minor = [...document.querySelectorAll('#arrivalMinor > *')].map((x) => ({ tag: x.tagName, id: x.id, text: x.textContent, href: x.getAttribute('href'), target: x.target || null, fs: px(x) }));
+    const toast = document.getElementById('toast'), chip = document.getElementById('soundChip'), paused = document.getElementById('pausedChip');
+    return { shown: a.checkVisibility(), head: document.getElementById('arrivalHead').textContent, text: document.getElementById('arrivalText').textContent,
+      headFs: px(document.getElementById('arrivalHead')), headWeight: getComputedStyle(document.getElementById('arrivalHead')).fontWeight, bodyFs: px(document.getElementById('arrivalText')),
+      problem: a.classList.contains('problem'), buttons, minor, overlap: ix * iy, below: c.top >= tube.bottom - 0.5, aboveMonitor: c.bottom <= mon.top + 0.5,
+      toast: !!toast && !toast.hidden && toast.checkVisibility() ? document.getElementById('toastText').textContent : null, chip: !!chip && chip.checkVisibility(),
+      paused: !!paused && paused.checkVisibility(), focusInCard: a.contains(document.activeElement), state: window.emu.session.arrivedFromLink,
+      question: !document.getElementById('switchConfirm').hidden ? document.getElementById('switchConfirm').textContent.replace(/\s+/g, ' ').trim() : null,
+      width: c.width, vw: innerWidth };
+  });
+}
+// (one primary where the card has an action to take; none while a type-in types or once a postcard is done, as the
+// copy table has them)
+const cardRulesOk = (c) => c.shown && c.overlap === 0 && c.buttons.filter((b) => b.primary).length <= 1 && c.buttons.every((b, i) => !b.primary || i === 0)
+  && c.buttons.every((b) => b.h >= 44 && b.fs >= 15) && c.headFs >= 17 && c.bodyFs >= 15 && c.minor.every((m) => m.fs >= 14) && c.toast === null && !c.chip;
+// the review's three sizes: two iPhones (390x844 and 430x932 at 2x, touch) and a 1280x800 desktop
+const ARRIVAL_SIZES = [
+  ['iphone390', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }],
+  ['iphone430', { viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }],
+  ['desktop', { viewport: { width: 1280, height: 800 } }],
+];
+const buttonLabels = (c) => c.buttons.map((b) => `${b.primary ? '*' : ''}${b.label}`).join(' | ');
+const MOMENT_BODY = "It's paused exactly where they left it. It's your copy: nothing you do here changes theirs.";
+// The moments: a shared moment opened from a long link (#z=) or a short link (#l=, its server mocked here with
+// route.fulfill) arrives PAUSED on its last frame (the consent rule: nothing a link holds runs before Run), the card
+// beside the screen in its exact words, "▶ Run" first and "Start from the beginning"; "Report this link" on the minor
+// line for a short link only; the PAUSED chip on the screen; no toast and no sound chip. A key does not run it. Run
+// resumes it and the card goes; the first key, a load or a switch end the arrival. (The program pages open no moment:
+// the visit group checks they show no card.)
 async function arrivalChecks(browser, base, check) {
   const errors = [];
   // the moments: 2048, played (a bundled program's moment), the welcome menu (no program), each as a long link; and a
@@ -20734,9 +20770,10 @@ async function arrivalChecks(browser, base, check) {
   check('arrival: a played 2048 moment records its program (the moment\'s `program`), and both links are long links', game.program === '2048' && /#z=/.test(game.link) && /#z=/.test(menuLink), game.program);
 
   // a recipient: the link opened in a fresh profile, every request to s.cloadm.dev recorded (and the short link's
-  // moment served from the sealed bytes made above)
-  const open = async (url, viewport = { width: 1280, height: 800 }) => {
-    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  // moment served from the sealed bytes made above). size: a viewport, or a device ({ viewport, deviceScaleFactor,
+  // isMobile, hasTouch })
+  const open = async (url, size = { viewport: { width: 1280, height: 800 } }) => {
+    const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, size.viewport ? size : { viewport: size }));
     const asked = [];
     await ctx.route('https://s.cloadm.dev/**', (route) => {
       const u = new URL(route.request().url());
@@ -20750,99 +20787,63 @@ async function arrivalChecks(browser, base, check) {
     await linkIn(p);
     return { ctx, p, asked };
   };
-  const card = (p) => p.evaluate(() => {
-    const a = document.getElementById('arrival'), t = document.querySelector('#monitor .tube').getBoundingClientRect(), c = a.getBoundingClientRect();
-    const ix = Math.max(0, Math.min(c.right, t.right) - Math.max(c.left, t.left)), iy = Math.max(0, Math.min(c.bottom, t.bottom) - Math.max(c.top, t.top));
-    return { shown: a.checkVisibility(), text: document.getElementById('arrivalText').textContent, state: window.emu.session.arrivedFromLink,
-      area: (ix * iy) / (t.width * t.height), height: iy / t.height, inside: c.left >= t.left - 0.5 && c.right <= t.right + 0.5 && c.top >= t.top - 0.5 && c.bottom <= t.bottom + 0.5,
-      report: document.getElementById('arrivalReport').checkVisibility(), reportHref: document.getElementById('arrivalReport').getAttribute('href'),
-      reportTarget: document.getElementById('arrivalReport').target, focusInCard: a.contains(document.activeElement),
-      run: document.getElementById('btnArrivalRun').checkVisibility() ? document.getElementById('btnArrivalRun').textContent : null,
-      skip: document.getElementById('btnArrivalSkip').checkVisibility(),
-      start: document.getElementById('btnArrivalStart').checkVisibility() ? document.getElementById('btnArrivalStart').textContent : null,
-      back: document.getElementById('btnArrivalBack').checkVisibility() ? document.getElementById('btnArrivalBack').textContent : null };
-  });
+  const card = (p) => arrivalCardState(p);
   const gone = (p) => waitFor(p, () => document.getElementById('arrival').hidden && window.emu.session.arrivedFromLink === null, null, 10000);
-  // Run, clicked; then the machine runs on and the card says so
-  const run = async (p) => { await p.click('#btnArrivalRun'); return waitFor(p, () => window.emu.session.arrivedFromLink && window.emu.session.arrivedFromLink.run === 'done', null, 5000); };
+  // Run, clicked: the card goes and the machine runs on
+  const run = async (p) => { await p.click('#btnArrivalRun'); return waitFor(p, () => window.emu.session.arrivedFromLink && window.emu.session.arrivedFromLink.run === 'done' && document.getElementById('arrival').hidden, null, 5000); };
   const frameNow = (p) => p.evaluate(() => window.emu.session.shownMachine.frameCount);
 
-  // the long link: the card, its words, no Report; within 40% at three sizes; paused under it until Run
-  for (const [w, h] of [[1280, 800], [393, 659], [653, 280]]) {
-    const { ctx, p } = await open(game.link, { width: w, height: h });
+  // the long link at the review's three sizes: the card beside the screen (under it on a phone, above the monitor on a
+  // desktop), its words, ▶ Run first, no Report; paused under the PAUSED chip until Run; no toast, no sound chip
+  for (const [label, size] of ARRIVAL_SIZES) {
+    const { ctx, p } = await open(game.link, size);
     const c = await card(p);
     const f0 = await frameNow(p);
     await p.waitForTimeout(1000);
     const still = (await frameNow(p)) === f0;
-    if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-long-${w}x${h}.png`) });
-    check(`arrival (${w}x${h}): a long link's moment arrives with the card, at most 40% of the tube, inside it, paused (no frame runs) until Run`,
-      c.shown && c.inside && c.area <= 0.40 && c.height <= 0.40 && still && !c.focusInCard && c.run === 'Run' && !c.skip && c.start === null && c.back === null, JSON.stringify(c));
-    if (w === 1280) {
-      check('arrival: the card\'s exact words before Run ("Run resumes it."), Run alone, and no "Report this link" on a long link', c.text === ARRIVAL_WAITING
-        && !c.report && c.state && c.state.kind === 'long' && c.state.id === null && c.state.machine === 'Dragon 64' && c.state.program === '2048' && c.state.run === 'waiting', JSON.stringify(c));
-      // the snapshot's toast offers Start over too (while it is up: before the key and Run)
-      check('arrival: the toast says the snapshot opened and offers "Start over"', await waitFor(p, () => /Snapshot opened: Dragon 64/.test(document.getElementById('toastText').textContent)
-        && document.getElementById('toast').textContent.includes('Start over')));
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-moment-${label}.png`) });
+    const phone = size.isMobile;
+    check(`arrival (${label}): a long link's moment arrives paused (no frame runs) with the card ${phone ? 'under the screen' : 'above the monitor'}, never over the tube, in the design's sizes, the PAUSED chip on the screen, no toast and no sound chip`,
+      cardRulesOk(c) && (phone ? c.below : c.aboveMonitor) && still && c.paused && !c.focusInCard, JSON.stringify(c));
+    check(`arrival (${label}): its words: "Someone sent you 2048 on a Dragon 64" / the moment's sentence; ▶ Run first, then Start from the beginning; no Report on a long link`,
+      c.head === 'Someone sent you 2048 on a Dragon 64' && c.text === MOMENT_BODY && buttonLabels(c) === '*Run | Start from the beginning' && c.buttons[0].glyph && !c.minor.length
+      && c.state && c.state.kind === 'long' && c.state.id === null && c.state.program === '2048' && c.state.run === 'waiting', JSON.stringify(c));
+    if (label === 'desktop') {
       await p.focus('#screen'); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(500);
       check('arrival: a key before Run neither runs the moment nor takes the card down', (await frameNow(p)) === f0 && (await card(p)).shown);
       const ran = await run(p);
       const f1 = await frameNow(p);
       const runs = await waitFor(p, (f) => window.emu.session.shownMachine.frameCount > f + 5, f1);
       const c2 = await card(p);
-      check('arrival: Run resumes it: the machine runs on, and the card says "It\'s running now." with its two buttons', ran && runs && c2.shown && c2.text === ARRIVAL_TEXT
-        && c2.run === null && c2.start === 'Start from the beginning' && c2.back === 'Send it back', JSON.stringify(c2));
+      check('arrival: Run resumes it: the machine runs on, the card and the PAUSED chip go, and no snapshot toast comes up', ran && runs && !c2.shown && !c2.paused && c2.toast === null, JSON.stringify(c2));
     }
     await closeCtx(ctx);
   }
 
-  // Send it back: the Share screen on the moment as it is now (a byte changed after arriving is in its link), and
-  // nothing uploaded: no request to s.cloadm.dev at all
-  {
-    const { ctx, p, asked } = await open(game.link);
-    await run(p);
-    await p.evaluate(() => window.emu.machine.poke(0x7F00, 0x5A));
-    await p.click('#btnArrivalBack');
-    await p.waitForSelector('#share', { state: 'visible' });
-    await waitFor(p, () => !!document.getElementById('shareLink').value);
-    await p.waitForTimeout(1500);   // an upload would have started by now
-    const back = await p.evaluate(async () => {
-      const snap = (await window.emu.session.readLink(new URL(document.getElementById('shareLink').value).hash)).value;
-      return { view: location.hash, marker: snap.state.memory[0x7F00], program: snap.program, made: !document.getElementById('shortMade').hidden };
-    });
-    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'arrival-send-back.png') });
-    check('arrival: "Send it back" opens the Share screen on the recipient\'s moment as it is now, and uploads nothing',
-      back.view === '#share' && back.marker === 0x5A && !back.made && asked.length === 0, JSON.stringify({ back, asked }));
-    check('arrival: the moment sent back is still a moment of 2048 (its `program`), so its Start from the beginning starts 2048 again', back.program === '2048', String(back.program));
-    await closeCtx(ctx);
-  }
-
-  // Start from the beginning on a bundled program's moment: that program again, fresh (untouched since its start)
+  // Start from the beginning (before Run) on a bundled program's moment: that program again, fresh
   {
     const { ctx, p } = await open(game.link);
-    await run(p);
     await p.click('#btnArrivalStart');
     const fresh = await waitFor(p, () => window.emu.session.gameRunning && !!window.emu.session.untouchedBundledProgram(`${location.origin}/play/`), null, 30000);
     check('arrival: "Start from the beginning" on a 2048 moment starts 2048 again from its beginning, and the card goes', fresh && await gone(p),
       JSON.stringify(await p.evaluate(() => ({ game: window.emu.session.gameRunning, state: window.emu.session.arrivedFromLink }))));
     await closeCtx(ctx);
   }
-  // ...and on any other moment: a power cycle into the same machine
+  // ...and on any other moment: a power cycle into the same machine; its card says "Someone sent you a Dragon 64"
   {
     const { ctx, p } = await open(menuLink);
     const c = await card(p);
-    await run(p);
     await p.evaluate(() => { window.__ev = []; window.emu.session.on((e) => window.__ev.push(e)); });
     await p.click('#btnArrivalStart');
     const cycled = await waitFor(p, () => window.__ev.includes('firmware'), null, 10000);
     const after = await p.evaluate(() => ({ ev: window.__ev, machine: window.emu.session.shownMachine.id, program: window.emu.session.momentProgram() }));
-    check('arrival: "Start from the beginning" on a moment of no bundled program power cycles the same machine, and the card goes',
-      c.shown && c.state.program === null && cycled && after.machine === 'dragon64' && !after.ev.includes('program') && await gone(p), JSON.stringify({ c: c.state, after }));
+    check('arrival: a moment of no bundled program: "Someone sent you a Dragon 64"; "Start from the beginning" power cycles the same machine, and the card goes',
+      c.shown && c.head === 'Someone sent you a Dragon 64' && c.state.program === null && cycled && after.machine === 'dragon64' && !after.ev.includes('program') && await gone(p), JSON.stringify({ c: c.state, after }));
     await closeCtx(ctx);
   }
 
-  // what ends an arrival: the first key, a load, a switch (each in a fresh arrival)
-  // ...and the card never takes the focus: a second after arriving the focus is on the screen, not in the card, and a
-  // key pressed with no focus set by this check goes to the machine and takes the card down
+  // what ends an arrival: after Run, the first key; a load, a switch (each in a fresh arrival)
+  // ...and the card never takes the focus: a second after arriving the focus is on the screen, not in the card
   {
     const { ctx, p } = await open(game.link);
     await p.waitForTimeout(1000);
@@ -20852,7 +20853,7 @@ async function arrivalChecks(browser, base, check) {
     await run(p);
     await p.focus('#screen');
     await p.keyboard.press('ArrowUp');
-    check('arrival: after Run, the first key takes the card down, and Session.arrivedFromLink with it', await gone(p));
+    check('arrival: after Run, the first key ends the arrival (Session.arrivedFromLink)', await gone(p));
     await closeCtx(ctx);
   }
   {
@@ -20879,13 +20880,155 @@ async function arrivalChecks(browser, base, check) {
     check('arrival: a short link\'s moment without ROMs is a shared moment: the arrival card, and no side card or "Add ROMs…"',
       c.shown && quiet.shared && !quiet.pill && !quiet.noRomCard && !quiet.roms, JSON.stringify(quiet));
     if (shotDir) await p.screenshot({ path: path.join(shotDir, 'arrival-short-1280x800.png') });
-    check('arrival: a short link\'s moment arrives with the same card (paused until Run), and only a short link\'s card ends with "Report this link": the Worker\'s report page (/api/report/<id>, no key, a new tab)',
-      c.shown && c.text === ARRIVAL_WAITING && c.run === 'Run' && c.state && c.state.kind === 'short' && c.state.id === game.id && c.report && c.area <= 0.40
-      && c.reportHref === `https://s.cloadm.dev/api/report/${game.id}` && !c.reportHref.includes('#') && c.reportTarget === '_blank'
+    const rep = c.minor.find((m) => m.id === 'arrivalReport');
+    check('arrival: a short link\'s moment arrives with the same card (paused until Run), and only a short link\'s card has "Report this link" on its minor line: the Worker\'s report page (/api/report/<id>, no key, a new tab)',
+      cardRulesOk(c) && c.text === MOMENT_BODY && buttonLabels(c) === '*Run | Start from the beginning' && c.state && c.state.kind === 'short' && c.state.id === game.id && !!rep
+      && rep.text === 'Report this link' && rep.href === `https://s.cloadm.dev/api/report/${game.id}` && !rep.href.includes('#') && rep.target === '_blank'
       && JSON.stringify(asked) === JSON.stringify([`GET /${game.id}.bin`]), JSON.stringify({ c, asked }));
     await closeCtx(ctx);
   }
   check('arrival: no page errors', !errors.length, errors.join('; '));
+}
+
+// Every other arrival card variant, at the review's three sizes (two iPhones at 2x with touch, a 1280x800 desktop):
+// its exact words (js/arrival-text.js, the approved copy table), the design's rules (cardRulesOk: beside the screen,
+// never over the tube; one primary, first; buttons at least 44 px with 15 px labels; no toast or sound chip), and a
+// screenshot of each (arrival-<variant>-<size>.png). The variants are opened through the page's own openers
+// (window.emu.arrival) on a fresh page each: a program listed and waiting for its BASIC ROM, a type-in, a LIZA
+// postcard, a program with its source, program files (a tape, a disk, a binary, a cartridge; one that needs ROMs), a
+// link's moment that needs ROMs, and the links that can't open (damaged, a short link that's gone, from a newer
+// CLOADM). The stand-in BASIC (tools/mame-diff/tape/standin.asm, written for CLOADM) plays the ROMs; none is real.
+// And the card's edge against the page: at least 3:1 (WCAG 1.4.11, a component's boundary), for both tones.
+async function arrivalCardsChecks(browser, base, check) {
+  const errors = [];
+  // the BASIC stand-in a program loads into (tests/fixtures/basic-standin.js: our own firmware, its pointers where
+  // Dragon BASIC keeps them), stored in this browser before the link arrives, as in a visit that has its ROMs
+  const Emu = require('../tests/load')();
+  const { build } = require('../tests/fixtures/basic-standin');
+  const basicRoms = Object.fromEntries(Object.entries(build(Emu, 'dragon64')).map(([k, v]) => [k, [...v]]));
+  const withBasic = async (p) => {
+    await p.evaluate(async (roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); await s.index.settled(); }, basicRoms);
+    await p.goto(`${base}?machine=dragon64`);
+    await linkIn(p);
+    await waitFor(p, () => window.emu.session.machineRoms('dragon64').bootable && window.emu.machine.hasRom, null, 15000);
+  };
+  const standin = `async () => {
+    const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+    const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+    const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+    const img = new Uint8Array(hi - lo).fill(0x12);
+    for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+    s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+  }`;
+  // a moment made on the stand-in ROMs (its link carries their CRCs, not their code), for the needs-ROMs variant
+  const mctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const mp = await mctx.newPage();
+  await mp.goto(`${base}?machine=dragon64`);
+  await linkIn(mp);
+  await mp.evaluate(`(${standin})()`);
+  await waitFor(mp, () => window.emu.machine.hasRom, null, 15000);
+  await mp.evaluate(() => window.emu.session.runFrames(20));
+  const romMoment = await mp.evaluate(() => window.emu.session.snapshotLink(`${location.origin}/play/`));
+  await closeCtx(mctx);
+  // FILL: our own few bytes (the screen all "A"), as a tape, a binary, a disk; and a cartridge that fills it with "C"
+  const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
+  const SRC = '        ORG $7000\nSTART   LDX #$0400\n        LDA #$41\nLOOP    STA ,X+\n        CMPX #$0600\n        BNE LOOP\nDONE    BRA DONE\n        END START\n';
+  const fileCard = (type) => `(() => {
+    const E = window.emu.Emu, FILL = Uint8Array.from(${JSON.stringify(FILL)});
+    const bin = E.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
+    const bytes = ${JSON.stringify(type)} === 'cas' ? E.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL }], { family: 'dragon' })
+      : ${JSON.stringify(type)} === 'bin' ? bin : ${JSON.stringify(type)} === 'vdk' ? E.toVdk(E.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: bin }]), 40, 1)
+      : (() => { const c = new Uint8Array(0x2000).fill(0x12); c.set([0x8E, 0x04, 0x00, 0x86, 0x43, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]); return c; })();
+    return bytes;
+  })()`;
+  const gone404 = '{ load: async () => { throw Object.assign(new Error(\'This short link was removed, or never existed.\'), { status: 404 }); } }';
+  // [variant, setup (page code), expected head, body, buttons ('*' = primary), minor line]
+  const VARIANTS = [
+    ['moment-needs-roms', `window.emu.arrival.takeLink(${JSON.stringify(new URL(romMoment).hash)})`, 'Someone sent you a Dragon 64',
+      "It was made with the Dragon 64's BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here, paused where they left it.", '*Add ROMs… | Not now', 'What are ROMs?'],
+    ['program-needs-roms', 'window.emu.arrival.openProgram({ machine: \'dragon64\', config: {}, text: \'10 PRINT "HELLO"\\n20 GOTO 10\' })', 'Someone sent you a BASIC program',
+      '2 lines. To run it, this Dragon 64 needs its BASIC ROM; here is the listing meanwhile.', '*Add ROMs… | Copy the listing', 'What are ROMs?'],
+    ['program-listed', withBasic, `window.emu.arrival.openProgram({ machine: 'dragon64', config: {}, text: '10 PRINT "HELLO"\\n20 GOTO 10', source: 'Dragon User, June 1983, p. 34' })`,
+      'Someone sent you a BASIC program from Dragon User, June 1983, p. 34', "2 lines, listed on the screen. It isn't running yet.", '*Run', ''],
+    ['typein-ready', withBasic, `window.emu.arrival.openProgram({ machine: 'dragon64', config: {}, text: '10 PRINT "HELLO"\\n20 GOTO 10', source: 'Dragon User, June 1983, p. 34', typeIn: true })`,
+      'A type-in from Dragon User, June 1983, p. 34', '2 lines, ready to be typed in for you, line by line, as from the magazine.', '*Type it in | All at once', ''],
+    ['postcard-ready', 'window.emu.arrival.openPostcard({ machine: \'dragon64\', lines: [\'HELLO\', \'I MISS MY DRAGON\'] })', 'A postcard from LIZA',
+      "Someone's chat with LIZA, 2 lines. Watch it again, then carry on the conversation.", '*Replay | Skip to the end', ''],
+    ['source-ready', `import(new URL('js/asm/assembler.js', document.baseURI).href).then(({ assemble }) => { const src = ${JSON.stringify(SRC)}; const s = window.emu.session;
+      return window.emu.arrival.openSource(s.sources.card({ source: src, name: 'fill.asm', res: assemble(src, '6809') })); })`, 'Someone sent you a program with its source',
+      'fill.asm, 9 lines, is open in the Assembler. Nothing runs until you press Run.', '*Run | Show source', ''],
+    ['file-tape', `window.emu.arrival.openFile({ machine: 'dragon64', config: {}, basic: 'builtin', name: 'ESCAPE.CAS', type: 'cas', autorun: true, bytes: ${fileCard('cas')} })`,
+      'Someone sent you ESCAPE.CAS, a tape', "It's in the tape deck, not started. Press Run to load and start it.", '*Run', 'For a real Dragon: | .CAS | .WAV'],
+    ['file-disk', `window.emu.arrival.openFile({ machine: 'dragon64', config: {}, basic: 'builtin', name: 'FILL.VDK', type: 'vdk', autorun: true, bytes: ${fileCard('vdk')} })`,
+      'Someone sent you FILL.VDK, a disk', "It's in drive 1 for this visit only. It isn't added to your Library.", '*Run', 'For a real Dragon: | .VDK | .DSK'],
+    ['file-binary', `window.emu.arrival.openFile({ machine: 'dragon64', config: {}, basic: 'builtin', name: 'FILL.BIN', type: 'bin', autorun: true, bytes: ${fileCard('bin')} })`,
+      'Someone sent you FILL.BIN, a program', "It's loaded at $7000, not started.", '*Run', 'For a real Dragon: | .CAS | .WAV | .VDK'],
+    ['file-cartridge', `window.emu.arrival.openFile({ machine: 'dragon64', config: {}, basic: 'builtin', name: 'GAME.ROM', type: 'rom', autorun: true, bytes: ${fileCard('rom')} })`,
+      'Someone sent you GAME.ROM, a cartridge', "It's in the cartridge port, not started.", '*Run', 'For a real Dragon: | .ROM'],
+    ['file-needs-roms', `window.emu.arrival.openFile({ machine: 'dragon64', config: {}, basic: 'microsoft', name: 'ESCAPE.CAS', type: 'cas', autorun: true, bytes: ${fileCard('cas')} })`,
+      'Someone sent you ESCAPE.CAS, a tape', 'It runs on Microsoft BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here.', '*Add ROMs… | Not now', 'What are ROMs?'],
+    ['damaged-link', `window.emu.arrival.takeLink('#z=${'A'.repeat(48)}')`, "This link didn't arrive whole",
+      'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', '*OK', ''],
+    ['short-link-gone', `window.emu.arrival.takeLink('#l=abcdEFGH.key', ${gone404})`, 'This short link no longer works',
+      'The sender removed it, or it never existed. Ask them to share it again.', '*OK', ''],
+    ['newer-link', `window.emu.arrival.takeLink('#z=${Buffer.from([9, 2, 3, 4, 5, 6, 7, 8]).toString('base64url')}')`, 'This link was made by a newer CLOADM',
+      'Reload to update CLOADM, and it opens.', '*Reload', ''],
+  ];
+  const minorLine = (c) => c.minor.map((m) => m.text).join(' | ');
+  const only = process.env.ARRIVAL_VARIANTS ? process.env.ARRIVAL_VARIANTS.split(',') : null;
+  for (const [variant, ...rest] of VARIANTS.filter(([v]) => !only || only.includes(v))) {
+    // (a variant may first prepare the page from here: [variant, prepare(p), setup, ...])
+    const [prepare, setup, head, body, buttons, minor] = typeof rest[0] === 'function' ? rest : [null, ...rest];
+    for (const [label, size] of ARRIVAL_SIZES) {
+      const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, size));
+      const p = await ctx.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await p.goto(`${base}?machine=dragon64`);
+      await linkIn(p);
+      if (prepare) await prepare(p);
+      await p.evaluate(`Promise.resolve(${setup}).then(() => true)`).catch((e) => errs.push(String(e.message || e)));
+      const shown = await waitFor(p, () => !document.getElementById('arrival').hidden, null, 15000);
+      await p.waitForTimeout(300);
+      const c = await arrivalCardState(p);
+      if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-${variant}-${label}.png`) });
+      check(`arrival card ${variant} (${label}): its exact words, its buttons (the one primary first), its minor line`, shown && c.head === head && c.text === body && buttonLabels(c) === buttons && minorLine(c) === minor,
+        JSON.stringify({ head: c.head, text: c.text, buttons: buttonLabels(c), minor: minorLine(c), question: c.question, state: c.state, errs }));
+      check(`arrival card ${variant} (${label}): beside the screen and never over the tube; buttons ≥ 44 px with 15 px labels; headline 17 px, sentence 15 px; no toast and no sound chip; ${/-link|link-/.test(variant) ? 'the warning panel' : 'the panel'}`,
+        cardRulesOk(c) && c.problem === /-link|link-/.test(variant) && (size.isMobile ? c.below : c.aboveMonitor) && !errs.length, JSON.stringify(Object.assign({}, c, { state: undefined, errs })));
+      await closeCtx(ctx);
+    }
+  }
+
+  // the card's edge against the page behind it, for both tones: at least 3:1 (a component's boundary, WCAG 1.4.11),
+  // from the computed colours (the phosphor edge on the panel's page, the orange edge of the warning card)
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    await p.goto(`${base}?machine=dragon64`);
+    await linkIn(p);
+    const ratio = () => p.evaluate(() => {
+      const rgb = (v) => v.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const edge = lum(rgb(getComputedStyle(document.getElementById('arrival')).borderTopColor));
+      // the page behind the card: the first ancestor with a background of its own
+      let el = document.getElementById('arrival').parentElement, bg = 'rgb(0, 0, 0)';
+      for (; el; el = el.parentElement) { const b = getComputedStyle(el).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { bg = b; break; } }
+      const back = lum(rgb(bg));
+      return (Math.max(edge, back) + 0.05) / (Math.min(edge, back) + 0.05);
+    });
+    await p.evaluate(() => window.emu.arrival.takeLink(`#z=${'A'.repeat(48)}`));
+    await waitFor(p, () => !document.getElementById('arrival').hidden, null, 15000);
+    const problem = await ratio();
+    await p.click('#btnArrivalOk');
+    await p.evaluate(() => window.emu.arrival.openPostcard({ machine: 'dragon64', lines: ['HELLO'] }));
+    await waitFor(p, () => !document.getElementById('arrival').hidden, null, 15000);
+    const arrival = await ratio();
+    check('arrival card: its edge stands out from the page behind it, at least 3:1, on both tones (the phosphor edge; the warning card\'s orange)', arrival >= 3 && problem >= 3,
+      `arrival ${arrival.toFixed(2)}:1, problem ${problem.toFixed(2)}:1`);
+    await closeCtx(ctx);
+  }
+  check('arrival cards: no page errors', !errors.length, errors.join('; '));
 }
 
 // the keyboard belongs to the page unless the screen has focus: Tab moves focus, Enter and Space press the
@@ -29294,6 +29437,7 @@ const GROUPS = (base, site) => [
   ['chatScreen', async (b) => { await chatScreenChecks(b, base, check); await chatLongLineChecks(b, base, check); await chatMarkdownChecks(b, base, check); await chatRamChecks(b, base, check); }],
   ['phoneChat', (b) => phoneChatChecks(b, base, check)],
   ['share', (b) => shareChecks(b, base, site, check)],
+  ['arrivalCards', (b) => arrivalCardsChecks(b, base, check)],
   ['shortLink', (b) => shortLinkChecks(b, base, site, check)],
   // (type-ins are shared programs: their checks run with the group's)
   ['basicShare', async (b) => { await basicShareChecks(b, base, site, check); await typeInChecks(b, base, site, check); }],

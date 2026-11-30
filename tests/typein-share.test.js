@@ -159,17 +159,18 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
 
   // ---- 4. the arrival ----
   {
-    check('the card\'s words, exactly', TI.TYPEIN_TEXT.arrival(SOURCE, 3) === 'A type-in from Dragon User, June 1983, p. 34 · 3 lines' && TI.TYPEIN_TEXT.arrival(null, 3) === 'A type-in · 3 lines'
-      && TI.TYPEIN_TEXT.typing(2, 3) === 'Typing line 2 of 3… A key on the machine types the rest at once.' && TI.TYPEIN_TEXT.done(3) === 'All 3 lines are in. Type RUN to start it.'
-      && TI.TYPEIN_TEXT.arrival(SOURCE, 1) === 'A type-in from Dragon User, June 1983, p. 34 · 1 line', TI.TYPEIN_TEXT.arrival(SOURCE, 3));
-    check('the one-line forms, exactly', TI.TYPEIN_TEXT.arrival(null, 1) === 'A type-in · 1 line' && TI.TYPEIN_TEXT.typing(1, 1) === 'Typing line 1 of 1… A key on the machine types the rest at once.'
-      && TI.TYPEIN_TEXT.done(1) === 'The line is in. Type RUN to start it.', TI.TYPEIN_TEXT.done(1));
-    check('a plain program\'s card with a source, exactly (and one line: "(1 line)"); without one, as before',
-      TI.programArrivalText(3, true, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (3 lines). It\'s listed below; type RUN to start it.'
-      && TI.programArrivalText(1, true, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (1 line). It\'s listed below; type RUN to start it.'
-      && TI.programArrivalText(3, true) === 'Someone sent you a BASIC program (3 lines). It\'s listed below; type RUN to start it.'
-      && TI.programArrivalText(1, true, null) === 'Someone sent you a BASIC program (1 line). It\'s listed below; type RUN to start it.'
-      && TI.programArrivalText(3, false, SOURCE) === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34 (3 lines).', TI.programArrivalText(1, true, SOURCE));
+    // (the card's words are js/arrival-text.js's, pinned in tests/arrival-text.test.js; here, through it, a type-in and a
+    // plain program with a source, at three lines and at one)
+    const ti = (t) => Emu.arrivalCard({ kind: 'long', id: null, machine: 'Dragon 64', program: null, run: 'done', typeIn: Object.assign({ source: SOURCE, lines: 3, line: 0, state: 'ready' }, t) });
+    check('the type-in card\'s words, exactly', ti({}).head === 'A type-in from Dragon User, June 1983, p. 34' && ti({ source: null }).head === 'A type-in, sent to you'
+      && ti({}).body === '3 lines, ready to be typed in for you, line by line, as from the magazine.' && ti({ lines: 1 }).body === '1 line, ready to be typed in for you, line by line, as from the magazine.'
+      && ti({ state: 'typing', line: 2 }).body === 'Typing line 2 of 3… A key on the machine types the rest at once.' && ti({ state: 'done' }).body === 'All 3 lines are in.'
+      && ti({ state: 'done', lines: 1 }).body === 'The line is in.', JSON.stringify(ti({})));
+    const prog = (b) => Emu.arrivalCard({ kind: 'long', id: null, machine: 'Dragon 64', program: null, run: 'done', basic: Object.assign({ lines: 3, listed: true, source: SOURCE, name: 'Dragon 64', text: '' }, b) });
+    check('a plain program\'s card with a source, exactly (and one line: "1 line"); without one, no "from"',
+      prog({}).head === 'Someone sent you a BASIC program from Dragon User, June 1983, p. 34' && prog({}).body === '3 lines, listed on the screen. It isn\'t running yet.'
+      && prog({ lines: 1 }).body === '1 line, listed on the screen. It isn\'t running yet.' && prog({ source: null }).head === 'Someone sent you a BASIC program'
+      && prog({ listed: false }).body === '3 lines. To run it, this Dragon 64 needs its BASIC ROM; here is the listing meanwhile.', JSON.stringify(prog({})));
     const s = standinSession();
     const states = [];
     s.on((ev) => { if (ev !== 'arrival') return; const a = s.arrivedFromLink; if (a && a.typeIn) states.push(`${a.typeIn.state}:${a.typeIn.line}`); });
@@ -338,14 +339,14 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     // one line: its card counts one line, and ends "The line is in."
     const one = standinSession();
     one.openSharedProgram({ machine: 'dragon64', config: {}, text: '10 END', typeIn: true }, { kind: 'long' });
-    const oneCard = () => { const t = one.arrivedFromLink.typeIn; return t.state === 'done' ? TI.TYPEIN_TEXT.done(t.lines) : t.state === 'typing' ? TI.TYPEIN_TEXT.typing(t.line, t.lines) : TI.TYPEIN_TEXT.arrival(t.source, t.lines); };
+    const oneCard = () => Emu.arrivalCard(one.arrivedFromLink).body;
     const seen = [oneCard()];
     one.typeIns.play();
     seen.push(oneCard());
     for (let i = 0; i < 2000 && one.arrivedFromLink.typeIn.state !== 'done'; i++) one.runFrames(1);
     seen.push(oneCard());
-    check('a one-line type-in: "A type-in · 1 line", "Typing line 1 of 1…", "The line is in. Type RUN to start it."',
-      JSON.stringify(seen) === JSON.stringify(['A type-in · 1 line', 'Typing line 1 of 1… A key on the machine types the rest at once.', 'The line is in. Type RUN to start it.']), JSON.stringify(seen));
+    check('a one-line type-in: "1 line, ready…", "Typing line 1 of 1…", "The line is in."',
+      JSON.stringify(seen) === JSON.stringify(['1 line, ready to be typed in for you, line by line, as from the magazine.', 'Typing line 1 of 1… A key on the machine types the rest at once.', 'The line is in.']), JSON.stringify(seen));
 
     // without the BASIC ROM: it waits as any program does, then is a type-in once the ROMs are there
     const nr = new Emu.Session({ store: Emu.memoryStore() });

@@ -10,29 +10,43 @@
 import { Session, SessionError, SnapshotRomsError } from '../session.js';
 import { looksLikeSnapshot, holdsSnapshot, snapshotContent, NOT_A_SNAPSHOT_TEXT, SNAPSHOT_EXT } from '../media/snapshot.js';
 import { $, ESC } from './page.js';
+import { momentRomsCard } from '../arrival-text.js';
 
-export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver }) {
+export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver, arrival }) {
   const { session } = page;
   let waiting = null;    // a snapshot waiting for its ROMs
   let waitingOpts = {};  // and how it came (open's options: a link's moment is still one when its ROMs arrive)
 
   // ---------------- opening a snapshot ----------------
   const card = $('snapNeeds');
+  // a link's moment: the arrival card says it (one card, one slot: js/arrival-text.js momentRomsCard), with Add ROMs…,
+  // and Not now, or "Use the <machine> without ROMs" when it is another machine than the one on screen
+  const look = (snap) => { if (snap.machine !== session.shownMachine.id) session.switchMachine(snap.machine, snap.config); page.focus(); };
   function needsRoms(snap, e, opts) {
     waiting = snap; waitingOpts = opts;
+    if (opts.link) {
+      const differs = snap.machine !== session.shownMachine.id;
+      arrival.showNotice(momentRomsCard(e.machineName, differs, e.kind === 'missing' ? null : e.message), {
+        roms: () => openRoms(),
+        notNow: () => { waiting = null; page.focus(); },
+        useWithout: () => { waiting = null; arrival.clearNotice(); look(snap); },
+      });
+      return;
+    }
     $('snapNeedsText').textContent = e.message;
     $('btnSnapLook').textContent = `Look around the ${e.machineName} without them`;
     card.hidden = false;
     $('btnSnapRoms').focus();
   }
   // the snapshot opened, said on a toast with "Start over" (the moment's own program from its beginning, or a power
-  // cycle); an error is said as page.attempt says one. -> whether it opened
+  // cycle) -- unless it came from a link, whose arrival card says it (nothing else speaks while the card shows); an
+  // error is said as page.attempt says one. -> whether it opened
   function opened(snap, opts, said = '') {
     let msg;
     try { msg = session.openSnapshot(snap, opts) + said; }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
     const program = Session.momentProgramId(snap.program);
-    page.toast(msg, { action: { label: 'Start over', run: () => startOver(program) } });
+    if (!opts.link) page.toast(msg, { action: { label: 'Start over', run: () => startOver(program) } });
     return true;
   }
   // shared: from a share link (takeLink): one that runs without ROMs arrives quietly (Session.sharedMoment)
@@ -40,6 +54,7 @@ export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver })
   function open(snap, opts = {}) {
     const { shared = false, link = null } = opts;
     card.hidden = true; waiting = null; waitingOpts = {};
+    if (link) arrival.clearNotice();
     try { session.snapshotRoms(snap); }
     catch (e) { if (e instanceof SnapshotRomsError) { needsRoms(snap, e, opts); return; } throw e; }
     const sw = session.snapshotSwitch(snap);
@@ -76,12 +91,7 @@ export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver })
     return true;
   }
   $('btnSnapRoms').onclick = () => openRoms();
-  $('btnSnapLook').onclick = () => {
-    const snap = waiting;
-    card.hidden = true; waiting = null;
-    if (snap.machine !== session.shownMachine.id) session.switchMachine(snap.machine, snap.config);
-    page.focus();
-  };
+  $('btnSnapLook').onclick = () => { const snap = waiting; card.hidden = true; waiting = null; look(snap); };
   $('btnSnapDismiss').onclick = () => { card.hidden = true; waiting = null; page.focus(); };
   page.onEscape(ESC.card, () => !card.hidden, () => $('btnSnapDismiss').click());
   // ROMs added while a snapshot waits for them: it opens now

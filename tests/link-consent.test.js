@@ -111,22 +111,24 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
     const q = s.queueText.bind(s);
     s.queueText = (t, ...a) => { typed.push(t); return q(t, ...a); };
     const info = await s.fileShares.open(c);
-    check('on the ROMs, a tape with steps: in the deck, waiting for Run, and the card shows what Run will type', info.state === 'ready' && s.linkHeld && !!s.shownMachine.deck.tape
-      && Emu.fileArrivalText(info) === 'Someone sent you FILL.CAS (a tape). It\'s in the deck. Run will type: CLOADM, then EXEC.', Emu.fileArrivalText(info));
+    const cardOf = (x) => Emu.arrivalCard(x.arrivedFromLink);
+    check('on the ROMs, a tape with steps: in the deck, waiting for Run, and the card says so, with Run (no command to type)', info.state === 'ready' && s.linkHeld && !!s.shownMachine.deck.tape
+      && cardOf(s).head === 'Someone sent you FILL.CAS, a tape' && cardOf(s).body === 'It\'s in the tape deck, not started. Press Run to load and start it.' && cardOf(s).primary.id === 'run', JSON.stringify(cardOf(s)));
     second(s);
     check('... nothing is typed before Run', typed.length === 0, JSON.stringify(typed));
     s.runLink();
-    check('... Run types the steps, each as written with its Enter, in order', typed.join('') === 'CLOADM\nEXEC\n' && !s.linkHeld, JSON.stringify(typed));
-    // Skip: everything stays placed, nothing is typed
+    check('... Run types the steps, each as written with its Enter, in order; the card goes', typed.join('') === 'CLOADM\nEXEC\n' && !s.linkHeld && cardOf(s) === null, JSON.stringify(typed));
+    // a link whose sender chose not to start it (no steps): still placed and held, and Run types the load alone (no card
+    // asks the person to type it)
     const k = fresh('coco3');
     for (const [kk, v] of Object.entries(build(Emu, 'dragon64'))) k.roms.put('dragon64', kk, v, `${kk}.rom`);
     const typed2 = [];
     const q2 = k.queueText.bind(k);
     k.queueText = (t, ...a) => { typed2.push(t); return q2(t, ...a); };
-    await k.fileShares.open(await viaLink(k, Object.assign({}, D64, { basic: 'microsoft', autorun: true, name: 'FILL.CAS', type: 'cas', bytes: cas() })));
-    k.skipLink();
-    check('Skip: the tape stays in the deck, nothing is typed, and the machine is the person\'s (not held)', !!k.shownMachine.deck.tape && typed2.length === 0 && !k.linkHeld && second(k) > 0
-      && Emu.fileArrivalText(k.arrivedFromLink.file) === 'Someone sent you FILL.CAS (a tape). It\'s in the deck: type CLOADM.', JSON.stringify(typed2));
+    await k.fileShares.open(await viaLink(k, Object.assign({}, D64, { basic: 'microsoft', autorun: false, name: 'FILL.CAS', type: 'cas', bytes: cas() })));
+    check('autorun off: the tape in the deck, held for Run, nothing typed', !!k.shownMachine.deck.tape && k.linkHeld && typed2.length === 0 && second(k) === 0, JSON.stringify(typed2));
+    k.runLink();
+    check('... Run types the load alone (CLOADM: the sender chose not to start it)', typed2.join('') === 'CLOADM\n' && !k.linkHeld, JSON.stringify(typed2));
   }
 
   // item 6: an unsupported single file is refused for what it is, not as "more than one"
