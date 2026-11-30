@@ -43,7 +43,7 @@ import { detectMedia } from './detect.js';
 import { diskSectors, readDragonDos, readRsDos, DosError } from './dos.js';
 import { inspectOs9Disk } from './os9.js';
 import { DIALECTS, parseProgram } from './basic.js';
-import { checkLinkStep, builtinRunStart, LINK_FILE_TYPES } from './link.js';
+import { checkLinkStep, builtinRunStart, LINK_FILE_TYPES, LinkError } from './link.js';
 import { profiles, cartridgeRoms } from '../machines/profiles.js';
 import { autoCartBoard, ORCH90_CRC } from '../machines/carts.js';
 import { crc32, hex } from '../util.js';
@@ -71,8 +71,7 @@ export const DISK_RULES = Object.freeze({
   // p.2-2). That the boot track is track 34 and starts "OS" is the design's rule, which no manual states: 'likely'.
   rsdosBoot: { level: 'likely', source: 'Disk BASIC Quick Reference Guide (Tandy, 1987), p.3 (DOS)' },
   // The DragonDOS rules below cite Dragon Data, "An Introduction to DragonDOS" by printed page. RUN"NAME" for a BASIC
-  // program is the design's rule;
-  // Inside the Dragon (Smeed and Sommerville) p.353 says RUN "now relate[s] to the DOS".
+  // program is settled by Inside the Dragon (Smeed and Sommerville) p.353: with DragonDOS, RUN "now relate[s] to the DOS".
   dragondosBasic: { level: 'sure', source: 'Inside the Dragon (Smeed and Sommerville), p.353 (RUN relates to the DOS)' },
   // p.46, LOAD: 'LOAD"CODE.BIN" will load the binary code ... into the same area of memory from which it was originally
   // saved, and will set the default EXEC address to the entry point specified when the file was saved' (pp.8-9: SAVE
@@ -352,7 +351,7 @@ function tapeRules(P, name, d, lineage, out) {
   }
   for (const f of files) {
     if (f.fileType !== 2) continue;
-    const top = Math.max((f.load + Math.max(f.data.length, 1) - 1) & 0xFFFF, f.exec);
+    const top = Math.max(Math.min(f.load + Math.max(f.data.length, 1) - 1, 0xFFFF), f.exec);   // a segment past $FFFF needs all 64K, it doesn't wrap
     addRam(P, lineage, top, `${name}'s ${label(f)} (loaded at ${hex(f.load)}, ${f.data.length} bytes, started at ${hex(f.exec)})`);
   }
   const why = nonStandard(d.bytes);
@@ -372,7 +371,7 @@ function binaryRules(P, name, d, out) {
   P.add('steps', d.exec != null ? ['EXEC'] : [], 'sure', `${name} is put in memory${d.exec != null ? `; EXEC starts it at ${hex(d.exec)}` : ', with no start address'}`);
   P.add('firmware', 'roms', 'ask', `${name} is machine code: it may run on the built-in firmware, or call BASIC's ROMs`);
   let top = d.exec ?? 0;
-  for (const s of d.segments) top = Math.max(top, (s.addr + Math.max(s.data.length, 1) - 1) & 0xFFFF);
+  for (const s of d.segments) top = Math.max(top, Math.min(s.addr + Math.max(s.data.length, 1) - 1, 0xFFFF));
   addRam(P, lineage, top, name);
 }
 
@@ -409,16 +408,6 @@ function diskRules(P, name, bytes, media, index, out) {
     return;
   }
   const cite = (rule) => (rule.source ? ` (${rule.source})` : ' (no primary source settles this rule, so it is asked)');
-  // a boot track: RS-DOS's DOS command boots track 34 when it starts "OS"; DragonDOS's BOOT, track 0 from sector 3
-  const os = (at) => raw.length >= at + 2 && raw[at] === 0x4F && raw[at + 1] === 0x53;
-  if (layout === 'rsdos' && os(34 * 18 * 256)) {
-    P.add('steps', ['DOS'], DISK_RULES.rsdosBoot.level, `${name}'s track 34 starts "OS": a boot track, which DOS starts${cite(DISK_RULES.rsdosBoot)}`);
-    return;
-  }
-  if (layout === 'dragondos' && os(2 * 256)) {
-    P.add('steps', DISK_RULES.dragondosBoot.steps, DISK_RULES.dragondosBoot.level, `${name}'s track 0 sector 3 starts "OS": a boot disk, which BOOT loads and starts by itself${cite(DISK_RULES.dragondosBoot)}`);
-    return;
-  }
   // the programs on it: BASIC and machine code (RS-DOS by file type; DragonDOS by the header of each file)
   const kind = (f) => {
     if (layout === 'rsdos') return f.type === 'basic' ? 'basic' : f.type === 'binary' ? 'binary' : null;
@@ -426,27 +415,59 @@ function diskRules(P, name, bytes, media, index, out) {
     return d ? (d.basic ? 'basic' : 'binary') : null;
   };
   const progs = files.map((f) => ({ f, kind: kind(f), full: f.ext ? `${f.name}.${f.ext}` : f.name })).filter((p) => p.kind);
+  // a boot track: RS-DOS's DOS command boots track 34 when it starts "OS"; DragonDOS's BOOT, track 0 from sector 3
+  const os = (at) => raw.length >= at + 2 && raw[at] === 0x4F && raw[at + 1] === 0x53;
+  if (layout === 'rsdos' && os(34 * 18 * 256)) {
+    P.add('steps', ['DOS'], DISK_RULES.rsdosBoot.level, `${name}'s track 34 starts "OS": a boot track, which DOS starts${cite(DISK_RULES.rsdosBoot)}`);
+    return;
+  }
+  let bootToo = null;
+  if (layout === 'dragondos' && os(2 * 256)) {
+    const why = `${name}'s track 0 sector 3 starts "OS": a boot disk, which BOOT loads and starts by itself${cite(DISK_RULES.dragondosBoot)}`;
+    // the sector may be a file's data that happens to start "OS", or the disk may hold programs as well: then it's asked
+    const owner = files.find((f) => f.sectors && f.sectors.includes(2));
+    if (!owner && !progs.length) { P.add('steps', DISK_RULES.dragondosBoot.steps, DISK_RULES.dragondosBoot.level, why); return; }
+    bootToo = `${why}; but ${owner ? `that sector is ${owner.ext ? `${owner.name}.${owner.ext}` : owner.name}'s data` : `${name} lists programs too`}, so which to start is asked`;
+    P.add('steps', DISK_RULES.dragondosBoot.steps, 'ask', bootToo);
+  }
   if (!progs.length) { P.add('steps', ['DIR'], 'ask', `${name} holds no BASIC or machine-code file to start`); return; }
+  // the command for a program, or why a link can't type one: RS-DOS's RUN and LOADM add BAS and BIN to a name without an
+  // extension [p.87], so another extension is typed in full, and a file with none can't be named
   const stepsFor = (p) => {
-    if (layout === 'rsdos') {
-      const r = p.kind === 'basic' ? DISK_RULES.rsdosBasic : DISK_RULES.rsdosBinary;
-      return { steps: p.kind === 'basic' ? [`RUN"${p.f.name}"`] : [`LOADM"${p.f.name}":EXEC`], rule: r };
+    const r = layout === 'rsdos' ? (p.kind === 'basic' ? DISK_RULES.rsdosBasic : DISK_RULES.rsdosBinary)
+      : p.kind === 'basic' ? DISK_RULES.dragondosBasic : DISK_RULES.dragondosBinary;
+    if (!p.f.ext) return { no: `${p.full} has no extension, which the DOS would add` };
+    const n = layout === 'rsdos' && p.f.ext === (p.kind === 'basic' ? 'BAS' : 'BIN') ? p.f.name : p.full;
+    const steps = p.kind === 'basic' ? [`RUN"${n}"`] : layout === 'rsdos' ? [`LOADM"${n}":EXEC`] : r.steps(n);
+    try {
+      for (const s of steps) checkLinkStep(s);   // never propose a step a link can't type
+    } catch (e) {
+      if (!(e instanceof LinkError)) throw e;
+      return { no: `${JSON.stringify(p.full)} can't be typed by a link (${e.detail})` };
     }
-    const r = p.kind === 'basic' ? DISK_RULES.dragondosBasic : DISK_RULES.dragondosBinary;
-    return { steps: p.kind === 'basic' ? [`RUN"${p.full}"`] : r.steps(p.full), rule: r };
+    return { steps, rule: r };
   };
-  const ranked = RANKED.map((n) => progs.find((p) => p.f.name === n)).find(Boolean);
-  const pick = ranked || progs[0];
-  const { steps, rule } = stepsFor(pick);
-  for (const s of steps) checkLinkStep(s);   // never propose a step a link can't type
-  // one program: the rule's level; a ranked pick among several: our heuristic, at most likely; several unranked: asked
-  const level = progs.length === 1 ? rule.level : RANK[rule.level] > RANK.likely ? rule.level : ranked ? 'likely' : 'ask';
-  const why = ranked ? `${name}'s ${pick.full} ranks first (a file named ${pick.f.name})`
+  // AUTOEXEC, BOOT, MENU first (this project's heuristic), then the directory's order; the first a link can type
+  const ranked = RANKED.map((n) => progs.find((p) => p.f.name === n)).filter(Boolean);
+  const order = [...ranked, ...progs.filter((p) => !ranked.includes(p))], untyped = [];
+  let pick = null, made = null;
+  for (const p of order) {
+    made = stepsFor(p);
+    if (!made.no) { pick = p; break; }
+    untyped.push(made.no);
+  }
+  const notes = untyped.length ? `; ${untyped.join('; ')}` : '';
+  if (!pick) { P.add('steps', ['DIR'], 'ask', `${name}'s programs can't be started by a link${notes}`); return; }
+  const { steps, rule } = made;
+  // one program: the rule's level; a ranked pick among several: our heuristic, at most likely; else asked
+  const top = pick === ranked[0];
+  const level = progs.length === 1 ? rule.level : RANK[rule.level] > RANK.likely ? rule.level : top ? 'likely' : 'ask';
+  const why = top ? `${name}'s ${pick.full} ranks first (a file named ${pick.f.name})`
     : progs.length === 1 ? `${name} holds one ${pick.kind === 'basic' ? 'BASIC program' : 'machine-code file'}, ${pick.full}`
-      : `${name} holds ${progs.length} programs (${progs.slice(0, 4).map((p) => p.full).join(', ')}); the first is the default`;
+      : `${name} holds ${progs.length} programs (${progs.slice(0, 4).map((p) => p.full).join(', ')}); ${pick.full} is the default`;
   // DragonDOS runs nothing at power-up, AUTOEXEC.BAS included: the link types its RUN
   const noAuto = layout === 'dragondos' && pick.f.name === 'AUTOEXEC' ? `; DragonDOS runs nothing by itself at power-up (${DISK_RULES.dragondosNoAutorun.source})` : '';
-  P.add('steps', steps, level, `${why}: ${steps.join(', ')}${cite(rule)}${noAuto}`);
+  P.add('steps', steps, bootToo ? 'ask' : level, `${why}: ${steps.join(', ')}${cite(rule)}${noAuto}${notes}`);
 }
 
 // ---------------- cartridges (5.4) ----------------
@@ -484,7 +505,7 @@ export function detectSetup(files) {
   }
   const P = new Proposals(), out = { files: [], extraDisks: [] };
   const skip = (name, why) => P.add('skipped', [name], 'sure', why);
-  // the media's own lineages first, so a BASIC program on a CoCo disk is read as CoCo BASIC
+  // each file by its kind, in the order given; a disk's BASIC programs are only named (RUN"NAME"), never read for a dialect
   let disks = 0;
   for (const { name, bytes } of files) {
     if (!bytes.length) { skip(name, `${name} is empty`); continue; }

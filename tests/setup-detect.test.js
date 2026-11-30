@@ -90,6 +90,9 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
   // the exec address counts too: loaded low, started high
   const ex = run('exec above the load', [casFile('x.cas', buildCas([{ name: 'X', type: 'binary', load: 0x0E00, exec: 0x5000, data: code(0x10) }]))]);
   is('exec above the load', ex, 'ram', 32, 'sure');
+  // a file that runs past $FFFF needs all 64K: its end doesn't wrap to the bottom of memory
+  const wrap = run('machine code past $FFFF', [casFile('w.cas', buildCas([{ name: 'W', type: 'binary', load: 0xFFF0, exec: 0x0E00, data: code(0x40) }]))]);
+  is('machine code past $FFFF', wrap, 'ram', 64, 'likely');
 }
 {
   const r = run('data tape', [casFile('d.cas', buildCas([{ name: 'SCORES', type: 'data', data: enc('1,2,3\r') }]))]);
@@ -216,6 +219,9 @@ const run = (name, files) => { const r = detectSetup(files); wellFormed(name, r)
   const c = run('DECB binary', [casFile('c.bin', decb)]);
   is('DECB binary', c, 'lineage', 'coco', 'sure');
   is('DECB binary', c, 'ram', 64, 'likely');
+  // by hand, as the writer refuses it: $00, length $0040, address $FFF0, the bytes; then $FF $0000 and the start $0E00
+  const wrapBin = run('DECB segment past $FFFF', [casFile('w.bin', Uint8Array.from([0x00, 0x00, 0x40, 0xFF, 0xF0, ...code(0x40), 0xFF, 0x00, 0x00, 0x0E, 0x00]))]);
+  is('DECB segment past $FFFF', wrapBin, 'ram', 64, 'likely');
   // both at once: the two sure answers disagree, so the lineage is asked, with both reasons
   const both = run('Dragon and CoCo binaries', [casFile('g.bin', dd), casFile('c.bin', decb)]);
   is('Dragon and CoCo binaries', both, 'lineage', 'dragon', 'ask');
@@ -260,6 +266,16 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   whyHas('RS-DOS, a MENU', m, 'steps', /ranks first/);
   const a = run('RS-DOS, AUTOEXEC before MENU', [casFile('a.dsk', rsDisk([rsBasic('MENU'), decbFile('AUTOEXEC')]))]);
   is('RS-DOS, AUTOEXEC before MENU', a, 'steps', ['LOADM"AUTOEXEC":EXEC'], 'likely');
+  // the ranked order is AUTOEXEC, BOOT, MENU, whatever order the directory holds them in
+  const all3 = run('RS-DOS, MENU BOOT AUTOEXEC', [casFile('r.dsk', rsDisk([rsBasic('MENU'), rsBasic('BOOT'), rsBasic('AUTOEXEC')]))]);
+  is('RS-DOS, MENU BOOT AUTOEXEC', all3, 'steps', ['RUN"AUTOEXEC"'], 'likely');
+  const bm = run('RS-DOS, MENU then BOOT', [casFile('r.dsk', rsDisk([rsBasic('MENU'), rsBasic('BOOT')]))]);
+  is('RS-DOS, MENU then BOOT', bm, 'steps', ['RUN"BOOT"'], 'likely');
+  // RUN and LOADM add .BAS and .BIN to a bare name (Disk System manual, p.87): any other extension is typed in full
+  const exe = run('RS-DOS, GAME.EXE', [casFile('e.dsk', rsDisk([{ name: 'GAME', ext: 'EXE', type: 'binary', ascii: false, data: writeDecb([{ addr: 0x3000, data: code(0x40) }], 0x3000) }]))]);
+  is('RS-DOS, GAME.EXE', exe, 'steps', ['LOADM"GAME.EXE":EXEC'], 'sure');
+  const bas = run('RS-DOS, HELLO.PRG', [casFile('p.dsk', rsDisk([Object.assign(rsBasic('HELLO'), { ext: 'PRG' })]))]);
+  is('RS-DOS, HELLO.PRG', bas, 'steps', ['RUN"HELLO.PRG"'], 'sure');
   // one program named MENU: the rule's own level
   is('RS-DOS, only a MENU', run('RS-DOS, only a MENU', [casFile('m1.dsk', rsDisk([rsBasic('MENU')]))]), 'steps', ['RUN"MENU"'], 'sure');
   // two programs, none ranked: asked, the first the default
@@ -293,15 +309,69 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   whyHas('DragonDOS, AUTOEXEC', auto, 'steps', /runs nothing by itself at power-up.*p\.4/);
   // a boot disk: track 0 sector 3 starting exactly "OS" (measured on DragonDOS 1.0): BOOT, which jumps to $2602 by
   // itself, so no EXEC follows
-  const bootDisk = (sig) => { const raw = dragonDosDisk([ddBin('GAME')]); raw.set(sig, 2 * 256); return toVdk(raw, 40, 1); };
-  const boot = run('DragonDOS boot track', [casFile('boot.vdk', bootDisk([0x4F, 0x53]))]);
+  const bootDisk = (sig, files = [ddBin('GAME')]) => { const raw = dragonDosDisk(files); raw.set(sig, 2 * 256); return toVdk(raw, 40, 1); };
+  const boot = run('DragonDOS boot track', [casFile('boot.vdk', bootDisk([0x4F, 0x53], []))]);
   is('DragonDOS boot track', boot, 'steps', ['BOOT'], 'sure');
   whyHas('DragonDOS boot track', boot, 'steps', /measured on DragonDOS 1\.0/);
+  // a boot sector on a disk that lists programs too: which to start is asked, BOOT the default, the program the other
+  const both = run('DragonDOS boot track and a program', [casFile('boot.vdk', bootDisk([0x4F, 0x53]))]);
+  is('DragonDOS boot track and a program', both, 'steps', ['BOOT'], 'ask');
+  check('DragonDOS boot track and a program: options', same(both.steps.options, [['BOOT'], ['LOAD"GAME.BIN"', 'EXEC']]), JSON.stringify(both.steps));
+  whyHas('DragonDOS boot track and a program', both, 'steps', /lists programs too/);
+  // track 0 sector 3 is a data file's, and that file starts "OS": not a boot sector for sure
+  {
+    const raw = dragonDosDisk([{ name: 'NOTES', ext: 'DAT', data: enc('OS is the start of this note') }]);
+    const e = 20 * 18 * 256 + 2 * 256, from = ((raw[e + 12] << 8) | raw[e + 13]) * 256;
+    raw.set(raw.subarray(from, from + 256), 2 * 256);
+    raw.set([0, 2, 1], e + 12);   // its one block: LSN 2, one sector
+    const r = run('DragonDOS "OS" in a file', [casFile('d.vdk', toVdk(raw, 40, 1))]);
+    is('DragonDOS "OS" in a file', r, 'steps', ['BOOT'], 'ask');
+    check('DragonDOS "OS" in a file: options', same(r.steps.options, [['BOOT'], ['DIR']]), JSON.stringify(r.steps));
+    whyHas('DragonDOS "OS" in a file', r, 'steps', /NOTES\.DAT's data/);
+  }
+  // the ranked order on DragonDOS too
+  const all3 = run('DragonDOS, MENU BOOT AUTOEXEC', [casFile('r.vdk', ddDisk([ddBas('MENU'), ddBin('BOOT'), ddBas('AUTOEXEC')]))]);
+  is('DragonDOS, MENU BOOT AUTOEXEC', all3, 'steps', ['RUN"AUTOEXEC.BAS"'], 'likely');
+  const bm = run('DragonDOS, MENU then BOOT', [casFile('r.vdk', ddDisk([ddBas('MENU'), ddBin('BOOT')]))]);
+  is('DragonDOS, MENU then BOOT', bm, 'steps', ['LOAD"BOOT.BIN"', 'EXEC'], 'likely');
   // the near misses BOOT refuses with ?BT ERROR are not boot disks: the disk's program is started instead
   for (const [what, sig] of [['os', [0x6F, 0x73]], ['XOS', [0x58, 0x4F, 0x53]], ['OX', [0x4F, 0x58]], ['XY', [0x58, 0x59]]]) {
     const r = run(`DragonDOS "${what}" at track 0 sector 3`, [casFile('nb.vdk', bootDisk(sig))]);
     is(`DragonDOS "${what}" at track 0 sector 3`, r, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'sure');
   }
+}
+{
+  // names a link can't type (a space, lower case, * or "): never thrown; the next program that can be typed, else DIR
+  const rsNamed = (bytes8, more = []) => {
+    const raw = rsDosDisk([decbFile('XXXXXXXX'), ...more]);
+    raw.set(bytes8, (17 * 18 + 2) * 256);   // the first entry's name, 8 bytes padded with spaces
+    return casFile('n.dsk', toJvc(raw, 35, 1));
+  };
+  const ddNamed = (bytes8, more = []) => {
+    const raw = dragonDosDisk([{ name: 'XXXXXXXX', ext: 'BIN', data: writeDragonDos([{ addr: 0x3000, data: code(0x40) }], 0x3000) }, ...more]);
+    raw.set(bytes8, 20 * 18 * 256 + 2 * 256 + 1);   // the first entry's name, 8 bytes padded with zeros
+    return casFile('n.vdk', toVdk(raw, 40, 1));
+  };
+  const pad = (t, n, c) => [...enc(t), ...Array(n - t.length).fill(c)];
+  for (const name of ['MY GAME', 'game', 'G*ME', 'G"ME']) {
+    let r;
+    try { r = run(`RS-DOS name ${JSON.stringify(name)}`, [rsNamed(pad(name, 8, 0x20))]); } catch (e) { check(`RS-DOS name ${JSON.stringify(name)}: no throw`, false, e.message); continue; }
+    is(`RS-DOS name ${JSON.stringify(name)}`, r, 'steps', ['DIR'], 'ask');
+    whyHas(`RS-DOS name ${JSON.stringify(name)}`, r, 'steps', /can't be typed by a link/);
+  }
+  for (const name of ['G ME', 'game', 'G*ME', 'G"ME']) {
+    let r;
+    try { r = run(`DragonDOS name ${JSON.stringify(name)}`, [ddNamed(pad(name, 8, 0))]); } catch (e) { check(`DragonDOS name ${JSON.stringify(name)}: no throw`, false, e.message); continue; }
+    is(`DragonDOS name ${JSON.stringify(name)}`, r, 'steps', ['DIR'], 'ask');
+    whyHas(`DragonDOS name ${JSON.stringify(name)}`, r, 'steps', /can't be typed by a link/);
+  }
+  // one a link can't type and one it can: the second is started, and the first is named in the reason
+  const rs2 = run('RS-DOS, an untypeable name and GAME', [rsNamed(pad('MY GAME', 8, 0x20), [decbFile('GAME')])]);
+  is('RS-DOS, an untypeable name and GAME', rs2, 'steps', ['LOADM"GAME":EXEC'], 'ask');
+  whyHas('RS-DOS, an untypeable name and GAME', rs2, 'steps', /"MY GAME\.BIN" can't be typed by a link/);
+  const dd2 = run('DragonDOS, an untypeable name and GAME', [ddNamed(pad('G ME', 8, 0), [{ name: 'GAME', ext: 'BIN', data: writeDragonDos([{ addr: 0x3000, data: code(0x40) }], 0x3000) }])]);
+  is('DragonDOS, an untypeable name and GAME', dd2, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'ask');
+  whyHas('DragonDOS, an untypeable name and GAME', dd2, 'steps', /"G ME\.BIN" can't be typed by a link/);
 }
 {
   // more than one disk: which drive is asked, the first in drive 0 by default; the steps are the first disk's
