@@ -182,6 +182,24 @@ const refused = (fn) => { try { fn(); return null; } catch (e) { return e.code |
   check('parseArgs: a step is taken only through its STEPS entry', gone === 'unknown-step' && cli.parseArgs(['--frames', '1']).steps.length === 1, gone);
 }
 
+// ...structurally: neither parser compares a flag's name with a literal of its own (so no hard-coded branch can stand
+// beside the tables), and every short form maps to a step or a mode and is documented in --help and automation.md
+{
+  const literals = (fn) => (fn.toString().match(/===\s*'[^']*'/g) || []);
+  check('parseArgs and parseServerArgs compare no flag name with a literal of their own (the tables, and MODE_FLAGS\' server rows, decide)',
+    literals(cli.parseArgs).length === 0 && literals(cli.parseServerArgs).length === 0, J([literals(cli.parseArgs), literals(cli.parseServerArgs)]));
+  const helpOut = run(['--help']).stdout, automation = fs.readFileSync(path.join(ROOT, 'docs', 'automation.md'), 'utf8');
+  const bad = Object.entries(cli.ALIASES).filter(([a, nm]) => !(Object.hasOwn(cli.STEPS, nm) || cli.MODE_FLAGS.some((f) => f[0] === nm && f[3]))
+    || !helpOut.includes(`-${a} is --${nm}`) || !automation.includes(`\`-${a}\``));
+  check('every short form (ALIASES) is a step or a mode, said in --help ("-m is --machine") and in docs/automation.md', Object.keys(cli.ALIASES).length >= 3 && bad.length === 0, J(bad));
+  // every row of the three tables shows its own text in --help, and no row shows code
+  const texts = [...cli.MODE_FLAGS.map((f) => f[2]), ...cli.SERVER_FLAGS.map((f) => f[2]), ...cli.ASSEMBLE_FLAGS.map((f) => f[3])];
+  const missing = texts.filter((t) => !helpOut.includes(t)), code = helpOut.split('\n').filter((l) => /=>|\snull$/.test(l));
+  check('--help shows each mode, server and --assemble row\'s text, and no code', missing.length === 0 && code.length === 0, J({ missing, code }));
+  const needs = run(['--serve', '--media-root']);
+  check('a server flag with no value says what it needs, by its row (--media-root needs DIR)', needs.status === 2 && /--media-root needs DIR/.test(needs.stderr), needs.stderr);
+}
+
 // ---- docs/game-development.md says what the assembler does ----
 const game = fs.readFileSync(path.join(ROOT, 'docs', 'game-development.md'), 'utf8');
 check('game-development.md does not say the assembler picks the file format from the code',

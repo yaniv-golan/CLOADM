@@ -105,7 +105,7 @@ e.g. --hold ENTER:10`.
 
 And outside the steps: `--describe` prints the whole interface as JSON (every step with its command-line form, help
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
-`--help` prints the summary.
+`--help` (`-h`) prints the summary.
 
 Addresses and values are `0xhex`, `$hex` or decimal. The examples here write `0x4D24`: on a command line `$4D24`
 unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike). Quoted

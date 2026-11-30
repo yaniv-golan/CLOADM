@@ -59,6 +59,8 @@ const MODE_FLAGS = [
   ['list-machines', null, 'list the models and their options (with --json: as JSON)', (o) => { o.listMachines = true; }],
   ['help', null, 'this text', (o) => { o.help = true; }],
 ];
+// the modes that start a server (main() runs them before any step is parsed): the rows with no apply
+const SERVERS = MODE_FLAGS.filter((f) => !f[3]).map((f) => f[0]);
 // --assemble FILE --out FILE [...]: assemble to a file and stop. [flag, argument or null (a switch), what it needs when
 // the value is missing, what it does]
 const ASSEMBLE_FORMATS = ['dragondos', 'decb', 'raw', 'cas', 'wav'];
@@ -1348,22 +1350,24 @@ function describe() {
 }
 function helpText() {
   const rows = Object.entries(STEPS).map(([n, d]) => helpRow(flagLabel('  ', n, d.arg, d.optionalArg), d.help));
-  const table = (flags, indent) => flags.map(([n, a, ...rest]) => helpRow(flagLabel(indent, n, a), rest[rest.length - 1])).join('\n');
+  // a table's rows and the index of each row's text in them (ASSEMBLE_FLAGS has what a missing value needs before it)
+  const table = (flags, at) => flags.map((f) => helpRow(flagLabel('  ', f[0], f[1]), f[at])).join('\n');
   return `cloadm: run a Dragon, Tandy CoCo or MC-10 headless, for CI and coding agents
 
 Usage: ${USAGE.join('\n       ')}
 
 Steps run in the order given; machine, option, roms, no-roms and fast-cas come first.
 ${rows.join('\n')}
+Short forms: ${Object.entries(ALIASES).map(([a, n]) => `-${a} is --${n}`).join(', ')}.
 
 Modes:
-${table(MODE_FLAGS, '  ')}
+${table(MODE_FLAGS, 2)}
 
 Assemble to a file (--assemble FILE --out FILE; builds no machine):
-${table(ASSEMBLE_FLAGS, '  ')}
+${table(ASSEMBLE_FLAGS, 3)}
 
 The servers (--mcp or --serve):
-${table(SERVER_FLAGS, '  ')}
+${table(SERVER_FLAGS, 2)}
 
 Addresses and values are 0xhex, $hex or decimal: write 0x4D24, or quote '$4D24' (a shell reads $4 as a variable).
 Time is emulated time; nothing depends on the wall clock.
@@ -1393,9 +1397,12 @@ function parseServerArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(argv[i]);
     // --roms=VALUE or --roms VALUE; a value that says nothing counts as not given; --roms with nothing after it is an error
-    const name = m && m[1], value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs a path`); return unset(v) ? null : v; };
+    const name = m && m[1];
     const flag = m && SERVER_FLAGS.find((f) => f[0] === name);
-    if (name === 'mcp' || name === 'serve') { if (o.mode) throw usage('--mcp or --serve, not both'); o.mode = name; }
+    const value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs ${flag[1]}`); return unset(v) ? null : v; };
+    // the two servers are the MODE_FLAGS rows main() runs itself (no apply)
+    const server = m && MODE_FLAGS.find((f) => f[0] === name && !f[3]);
+    if (server) { if (o.mode) throw usage(`${SERVERS.map((n) => `--${n}`).join(' or ')}, not both`); o.mode = name; }
     else if (flag && flag[1]) flag[3](o, value());
     else if (flag && m[2] == null) flag[3](o);
     else throw usage(`--${o.mode || 'mcp'} takes ${SERVER_FLAGS.map(([n, a]) => `--${n}${a ? ` ${a}` : ''}`).join(', ').replace(/, ([^,]*)$/, ' and $1')}, not ${argv[i]}`, 'unknown-step');
@@ -1549,7 +1556,7 @@ function assembleRun(argv) {
 // ---------------- main ----------------
 // recordLimit: the AVI size limit (tests set a small one to reach it quickly)
 async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (t) => process.stderr.write(t + '\n'), input = process.stdin, recordLimit = RECORD_LIMIT } = {}) {
-  if (argv.includes('--mcp') || argv.includes('--serve')) {
+  if (SERVERS.some((n) => argv.includes(`--${n}`))) {
     // stdout is the protocol's: an error starting the server goes to stderr only
     try { return await server(argv, { input, out, err }); } catch (e) { const error = asCliError(e); err(`cloadm: ${error.message}`); return EXIT[error.kind]; }
   }
@@ -1629,5 +1636,5 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
   }
 }
 
-module.exports = { main, parseArgs, parseServerArgs, framePng, decodePng, describe, helpText, EXIT, ERROR_CODES, STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS };
+module.exports = { main, parseArgs, parseServerArgs, ALIASES, framePng, decodePng, describe, helpText, EXIT, ERROR_CODES, STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
