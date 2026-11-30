@@ -20575,13 +20575,20 @@ async function shareLayoutChecks(browser, base, check) {
         && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
       check(`share layout (${label}): the caption reads "This moment · Dragon 64" whole, with ROMs or without, not truncated`, /^This moment · Dragon 64\b/.test(first.capText) && !first.capCut, JSON.stringify({ cap: first.capText, cut: first.capCut }));
       // The caption's fit, on names chosen so no one font's metrics decide it: the shortest and the LONGEST a profile
-      // carries, in a moment's prefix and in program mode's. Each step is checked with the OTHERS put back, so its order
-      // is what is under test, not the page's last decision:
+      // carries, in a moment's prefix and in program mode's. Each step is checked with the others put back, so what is
+      // under test is the step itself and not the page's last decision:
       //   1. the time is hidden exactly when it does not fit WHOLE (never shown cut);
       //   2. the prefix is dropped only where the time is already hidden AND the name still does not fit;
       //   3. the name is ellipsized only where neither is left and it still does not fit.
-      // And the caption's accessible name is the full words (prefix, name, time) the screen means to say, whatever it
-      // hides for the layout -- hiding a part must not change what a screen reader reads out.
+      // The ORDER of steps 1 and 2 is NOT asserted, because it cannot be observed: both read the same test (the name's
+      // text against its box) and, over 80 cases and 8 widths from 700 to 1200 with three name lengths, there is no
+      // width where the time fits whole while the name still needs the prefix's room. A page that dropped the prefix
+      // before the time reaches the same final state in every case, so a mutant of the order passes -- and asserting
+      // the page's own bookkeeping instead would fail on a harmless refactor without proving anything about the layout.
+      // What is asserted is what a person sees and hears: the name whole wherever it can be, the time whole or absent,
+      // the prefix gone only where the name needed its room, and the accessible name always the full words (prefix,
+      // name, time) the screen means to say -- hiding a part for the layout must not change what a screen reader
+      // reads out.
       const fit = await page.evaluate(async () => {
         const pre = document.getElementById('sharePrefix'), nm = document.getElementById('shareName'), when = document.getElementById('shareWhen');
         const t = document.getElementById('shareTitle');
