@@ -2,11 +2,8 @@
 
 ## Wording decisions (my recommendation first)
 
-1. **"Moment" in public text.** The page says "this moment"; the release notes use it unexplained. Recommend keeping
-   it (it is the page's word) and adding "(a snapshot of the running machine)" once, in the intro, if you think new
-   readers will see the notes.
-2. **How loud to be about old links.** Recommend the intro says it in one sentence and "Before you upgrade" puts it
-   first, in bold, as drafted. Alternative: a separate "Breaking change" heading.
+1. **"Moment" in public text.** DECIDED (owner): keep "moment", explained once at first use: "a moment: a copy of the running machine, as it is now". Applied in both drafts.
+2. **How loud to be about old links.** DECIDED (owner): a "Breaking changes" heading, not only the intro. Applied in both drafts.
 3. **"Deleted" vs "removed" for old short links.** Recommend "deleted" (what the purge does; docs/shortlink-deploy.md
    says "deleted"). Say *when* only if the deploy date is fixed; the draft says "when 0.4.3 goes live".
 4. **Should the release notes mention MCP `.cloadm-state` → `.cloadm`?** Recommend yes, one clause (it breaks agents'

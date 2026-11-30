@@ -1,6 +1,6 @@
 # What keeps working in 0.4.3
 
-0.4.3 changes how share links are made. Snapshot files are not affected.
+0.4.3 changes how share links are made, and links made before it stop opening (see "Breaking changes"). Snapshot files are not affected.
 
 ## Keeps working
 
@@ -10,13 +10,13 @@
 - **Quick-save slots** stored in your browser keep opening, as snapshot files do.
 - **Program pages** (cloadm.dev/2048/, /liza/, /minesweeper/) are unchanged.
 
-## Stops working
+## Breaking changes: links made before 0.4.3
 
 - **Share links made before 0.4.3 no longer open**, long (`#z=`) or short (`s.cloadm.dev/…`). The page says: "This link
   was made by an older CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new one."
 - **Short links made before 0.4.3 are deleted from the server** when 0.4.3 goes live. A copy cached on the way may still
   answer for up to a day, and then says the same.
-- **The moments in those old links are not converted for you.** The project keeps them only as its own test files, to
+- **The moments in those old links are not converted for you** (a moment: a copy of the running machine, as it is now). The project keeps them only as its own test files, to
   prove snapshots stay readable. To share a moment again, its owner shares it again from 0.4.3.
 - **Making short links needs 0.4.3.** An older page or plugin that tries to upload a short link is refused, with a
   message to update CLOADM.
