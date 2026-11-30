@@ -158,7 +158,7 @@ const brk = (rom) => {
 const dn = (rom) => { const x = runCase(rom, '#printer-ready\nPRINT #-23,1\n'); return { ok: x.transcript.includes('?DN ERROR') && !x.printer, t: x.transcript }; };
 {
   check('PRINT #-23,1: ?DN ERROR, nothing printed', dn(built.rom).ok, JSON.stringify(dn(built.rom).t));
-  const m = dn(mutant('printer.inc', '        LBNE    DNERR           ; (not -1)\n', ''));
+  const m = dn(mutant('printer.inc', '        LBNE    DNERR           ; invalid device\n', ''));
   check('mutant "a device other than -1 and -2 not refused": no longer ?DN ERROR', !m.ok, JSON.stringify(m.t));
 }
 // The device is an expression, as for -1: D=-2:PRINT #D and PRINT # -2 (a space) both print [OWN]
@@ -170,7 +170,7 @@ const expr = (rom) => {
 {
   const g = expr(built.rom);
   check('D=-2:PRINT #D,"A"; and PRINT # -2,"B": "AB" and a CR to the printer', g.ok, JSON.stringify(g.t));
-  const m = expr(mutant('printer.inc', '        ADDD    #1\n        BEQ     PRD2            ; (-2)\n', '        ADDD    #1\n        BRA     PRD2X\nPRD2X\n'));
+  const m = expr(mutant('printer.inc', '        BEQ     PRDTAPE\n        ADDD    #1\n', '        BEQ     PRDTAPE\n        ADDD    #2\n'));
   check('mutant "-2 not taken from the expression": no longer printed', !m.ok, JSON.stringify(m.t));
 }
 

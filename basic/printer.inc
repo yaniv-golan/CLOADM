@@ -6,14 +6,9 @@
 * PRTDEV: from PRINT #: the device, an expression as for any device (DEVAR0). -1 as before (A = $FF, the file
 * checked, FILCHK); -2 [UM]: A = $FE with the output on the printer until PRINT clears DEVNUM; PRINT #-2 alone prints a carriage return [BB bb11 stmt-printer2]; any other device ?DN ERROR.
 PRTDEV  JSR     DEVAR0          ; D = the device + 1
+        BEQ     PRDTAPE
         ADDD    #1
-        BEQ     PRD2            ; (-2)
-        CMPD    #1
-        LBNE    DNERR           ; (not -1)
-        LDA     #$FE            ; (open for output)
-        JSR     FILCHK          ; (A stays)
-        INCA
-        RTS
+        LBNE    DNERR           ; invalid device
 PRD2    JSR     <ZCHRGOT
         BEQ     PRD3
         LDA     #$FE            ; PRINT selects this device and clears it at statement end
@@ -21,13 +16,21 @@ PRD2    JSR     <ZCHRGOT
 PRD3    LEAS    2,S             ; PRINT #-2 alone: a carriage return, and PRINT's statement is done
         LDA     #13
         BRA     PRTOUT
+PRDTAPE LDA     #$FE            ; (open for output)
+        JSR     FILCHK          ; (A stays)
+        INCA
+        RTS
 * LLIST [range]: the normal output router reads DEVNUM for every character.
 LLIST   LDA     #$FE
         STA     <DEVNUM
         JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
 * PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
 PRTEND  CLR     <DEVNUM
-        JMP     PRTOFF
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS
 * PRTOUT: A to the printer, once it is not busy (PIA 1 PB0, the printer's BUSY input, high) [DOC: Dragon Data Ltd,
 * "Dragon 32 Information for Machine Code Users!", the $FF22 entry]: the byte on PIA 0 port B, then the strobe, PIA 1
 * PA1, high then low [OWNER-SPEC step 3b], the DAC's bits as they are [HW]. Keeps every register. Entry

@@ -395,10 +395,7 @@ CLLINE  CLR     ,U
         PSHS    B,X
         LDX     #CLNDLY
         JSR     DELAYX
-        JSR     CRUNCH
-        LDX     #CRNBUF-1
-        STX     <TXTPTR
-        JSR     <ZCHRGET
+        BSR     TOKLINE
         BEQ     CLL1
         BCS     CLL0
         CLR     <CLDBAS         ; no number: ?DS ERROR at the next line
@@ -407,6 +404,12 @@ CLL0    JSR     <ZLINGET
         JSR     EDLINE
 CLL1    LDU     #LINBUF
         PULS    B,X,PC
+
+* Tokenize an entered line or an ASCII program line. Keep the parser flags.
+TOKLINE JSR     CRUNCH
+        LDX     #CRNBUF-1
+        STX     <TXTPTR
+        JMP     <ZCHRGET
 
 * CLOADM ["NAME"][,offset]: a machine-code file to its load address plus the offset; EXEC with no address then
 * runs it from its exec address, plus the offset too [UM; the offset on the exec address, and EXECAD at $9D: BB bb8

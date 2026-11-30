@@ -18,7 +18,13 @@ PIAI    LDD     ,X++
         STA     SAMM1S
         LDA     <WARMFL
         CMPA    #$55
-        BEQ     WARM
+        BNE     COLD
+
+* the reset button with BASIC already running: keep the program and the variables
+WARM    LDS     <STRBOT
+        CLR     <TRCFLG
+        JSR     CLS
+RDYJ    JMP     READY
 
 COLD    LBSR    CLRTOP          ; 9 cycles: preserve cold field phase while seeding USR
 COLD1   STD     ,X++
@@ -32,7 +38,12 @@ COLD2   LDA     #$7E            ; a JMP to each address of the list
         STD     ,U++
         CMPX    #ZINITE
         BNE     COLD2
-        JSR     HOOKINI         ; X points at the character-fetch template
+        LDU     #HOOKS
+        LDD     #$394B          ; RTS, 75 slots/bytes to fill
+HKFILL  STA     ,U+
+        DECB
+        BNE     HKFILL
+        LDU     #ZCHRGET
 CGCOPY  LDD     ,X++
         STD     ,U++
         CMPX    #CGIMEND
@@ -69,13 +80,7 @@ USRSEED STD     ,X++
         JSR     CLS
         LDX     #BANNER
         JSR     PRTSTR
-        BRA     RDYJ
-
-* the reset button with BASIC already running: keep the program and the variables
-WARM    LDS     <STRBOT
-        CLR     <TRCFLG
-        JSR     CLS
-RDYJ    JMP     READY
+        JMP     READY
 
 * the two-byte calls' targets (d64basic.asm, ZTRAMP, in its order), then the RAM vectors' handlers: an address
 * each, and COLD2 writes the JMP in front of it

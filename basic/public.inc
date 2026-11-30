@@ -1,14 +1,3 @@
-* The low RAM clear and vector installation are complete. Warm reset
-* bypasses this initialization. Keep X for the character-fetch copy.
-HOOKINI LDU     #HOOKS
-        LDD     #$394B          ; RTS, 75 slots/bytes to fill
-HKFILL  STA     ,U+
-        DECB
-        BNE     HKFILL
-        LDU     #ZCHRGET
-        RTS
-
-
 * Indirect CHROUT keeps the machine caller's registers. Only a transition
 * into printer output primes the PIA. Keyboard hooks see the character.
 PUBOUT  PSHS    D,X
@@ -28,5 +17,14 @@ PUBWAIT STB     PIA0B
         JSR     SD1             ; five cycles per pass after the last port write
 PUBSEND JSR     CHROUT
         PULS    D,X,PC
+
+* Preserve the parsed line number through each RUN hook. The numbered
+* form of RUN looks up the updated D after closing the cassette.
+RUNHKS  LDD     <BINVAL
+        JSR     $0173
+        JSR     $0176
+        JSR     $0194
+        STD     <BINVAL
+        JMP     CLO1
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX

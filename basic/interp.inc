@@ -15,10 +15,8 @@ MAIN    LDS     <BASESP
         BCS     MAIN            ; BREAK: the line is dropped
 MAINLN  LDD     #$FFFF          ; (EDIT's line comes in here)
         STD     <CURLIN
-        JSR     CRUNCH          ; LINBUF -> CRNBUF; B = its length with the 0
-        LDX     #CRNBUF-1
-        STX     <TXTPTR
-        JSR     <ZCHRGET
+        JSR     TOKLINE          ; tokenize and position the input pointer
+        NOP                     ; keep the fixed entry layout
         BEQ     MAIN            ; an empty line
         BCC     DIRECT
         JSR     <ZLINGET          ; a line number: BINVAL
@@ -347,12 +345,12 @@ FORSIZ  EQU     17
 RUN     BEQ     RUN1
         BCC     GOSN
         JSR     <ZLINGET          ; RUN n
-        JSR     CLO1
+        JSR     RUNHKS
         JSR     CLRVAR
         LDS     <STRBOT
         BSR     JUMPTO
         JMP     NEWJMP
-RUN1    JSR     CLO1
+RUN1    JSR     RUNHKS
         LDX     <TXTTAB
         LEAX    -1,X            ; the 0 before the program: NEWSTT takes the first line
         STX     <TXTPTR

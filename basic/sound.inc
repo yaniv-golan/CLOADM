@@ -124,7 +124,7 @@ JOYIN   LDX     #12
         BNE     JYWAIT
         INC     <JYSEEN
         LDX     #1018
-        BRN     JYWAIT          ; three cycles on the initial settling path
+        ABX                     ; B=0 on the initial settling path, three cycles
 JYWAIT  LBSR    DELAYX
 JYAGAIN LDU     #PIA0CA
         LDA     PIA1CB

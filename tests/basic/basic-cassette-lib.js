@@ -264,7 +264,7 @@ const MUTANTS = [
   ['OPEN "O" with the printer\'s device is ?DN ERROR', 'cassette.inc', '        CMPD    #-1\n        BNE     OPNDN', '        CMPD    #-3\n        BNE     OPNDN', 'errors'],
   ['?AO ERROR closes the file', 'cassette.inc', 'GETNAO  TST     <CLDBAS\n        BPL     GETNAM\n        LDB     #ERR_AO', 'GETNAO  TST     <CLDBAS\n        BPL     GETNAM\n        CLR     <CLDBAS\n        LDB     #ERR_AO', 'errors'],
   ['CLOAD refuses with a file open', 'cassette.inc', 'GETNAM  CLR     <CLDBAS', 'GETNAM  TST     <CLDBAS\n        LBMI    GETNAO\n        CLR     <CLDBAS', 'errors'],
-  ['RUN leaves a file open', 'interp.inc', 'RUN1    JSR     CLO1', 'RUN1    NOP\n        NOP\n        NOP', 'across'],
+  ['RUN leaves a file open', 'interp.inc', 'RUN1    JSR     RUNHKS', 'RUN1    NOP\n        NOP\n        NOP', 'across'],
   ['OPEN "O" writes exec and load 0', 'cassette.inc', 'CWHEAD  LDB     #11', 'CWHEAD  LDB     #15', 'across'],
   ['EOF(-1) never true', 'cassette.inc', '        TFR     CC,B            ; C set (data): 0; clear (the end): -1', '        ORCC    #1', 'read'],
   ['the file type written as 0', 'cassette.inc', 'OPOUT   LDA     #1              ; a data file, ASCII, gaps', 'OPOUT   CLRA', 'write'],
