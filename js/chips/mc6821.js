@@ -43,7 +43,8 @@ class Port {
   // for the sound mux and SNDEN (coco.h:198-200), but the cassette motor follows the PIN: coco.cpp pia1_ca2_w is
   // called from set_out_ca2 (a latch change) AND, on device_reset (:167), with 1, and the motor's handler only sees
   // the pin's level. A CA2 with CRA5 clear is an input and reads high, so the motor is ON after reset and after a
-  // control write takes CA2 from output to input -- where the latch stays wherever it last was.
+  // control write takes CA2 from output to input -- where the latch stays wherever it last was (control_a_w :761-766
+  // then tells the handler 1, `else if (ca2_was_output) m_ca2_handler(1);`, so the handler re-reads the pin as high).
   pin() { return this.outC2 || !(this.cr & 0x20); }
   irq() { return (this.irq1 && (this.cr & 0x01) !== 0) || (this.irq2 && (this.cr & 0x28) === 0x08); }
 }
@@ -123,7 +124,8 @@ class MC6821 {
       // control_b_w (778-807): the CB2 latch is loaded on EVERY write, whatever bit 5 says -- bit 3 in set/reset
       // mode (bit 4), 1 in strobe mode.
       // control_a_w (730-777): the CA2 latch is loaded only WHILE it is an output (bit 5); a write that makes it an
-      // input leaves the latch alone and merely tells the handler 1. The two sides really differ here, and one
+      // input leaves the latch alone and tells the handler 1 only when it was an output before it
+      // (`else if (ca2_was_output) m_ca2_handler(1);`, :761-766). The two sides really differ here, and one
       // recording tells them apart (sam/cb2-crb.asm's w26 and w32).
       if ((reg & 2) || (s.cr & 0x20)) s.outC2 = (s.cr & 0x10) ? !!(s.cr & 0x08) : true;
       this.notifyIrq();

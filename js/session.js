@@ -4360,7 +4360,8 @@ export class Session {
   // burn frames (tests/session.test.js's pacing check, tests/chat-leaks.test.js). A real load makes CA2 an OUTPUT
   // driving the motor (CRA5 set, the DOS/BASIC motor-on write), so the accelerator keys on that: motor on AND CA2 an
   // output. (The physical tape still advances under the reset-default motor, as MAME's would; only the flat-out run is
-  // gated, because only a program reads it.)
+  // gated, because only a program reads it. So a program that leaves CA2 as an input reads tape with the motor on
+  // (the pin pulled up) but gets no fast tape.)
   get tapeRunning() {
     const p1 = this.personMachine.pia1;
     // a machine with no PIA1 (the MC-10 family: a 6803, and its cassette has no motor relay -- deck.motorless) has no
