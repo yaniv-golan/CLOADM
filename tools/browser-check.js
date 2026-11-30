@@ -20584,19 +20584,11 @@ async function shareLayoutChecks(browser, base, check) {
       // hides for the layout -- hiding a part must not change what a screen reader reads out.
       const fit = await page.evaluate(async () => {
         const pre = document.getElementById('sharePrefix'), nm = document.getElementById('shareName'), when = document.getElementById('shareWhen');
-        const t = document.getElementById('shareTitle'), fc = document.querySelector('#share figcaption');
-        // a text's own laid-out width, measured on a clone appended to the caption, so the same font and size apply
-        const textW = (el) => {
-          const holder = document.createElement('span');
-          Object.assign(holder.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', width: 'auto', overflow: 'visible', textOverflow: 'clip', flex: 'none', left: '0', top: '0' });
-          const c = el.cloneNode(true);
-          c.hidden = false;
-          Object.assign(c.style, { width: 'auto', minWidth: '0', maxWidth: 'none', overflow: 'visible', textOverflow: 'clip', flex: 'none' });
-          holder.appendChild(c); fc.appendChild(holder);
-          const w = c.getBoundingClientRect().width; holder.remove();
-          return { text: Math.ceil(w), box: Math.round(el.getBoundingClientRect().width) };
-        };
+        const t = document.getElementById('shareTitle');
         const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+        // the element's OWN laid-out text beside its box: the test fitCaption() makes. A clone laid out elsewhere
+        // resolves a different font and measured 176px for text this row lays at 188px, so it is not used.
+        const own = (el) => ({ text: el.scrollWidth, box: Math.round(el.getBoundingClientRect().width) });
         const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
         const out = [];
         for (const [name, prefix] of [['Dragon 64', 'This moment ·'], ['Dragon Professional (Alpha)', 'This moment ·'], ['LIST', "What they'll see first ·"], ['Dragon Professional (Alpha)', "What they'll see first ·"]]) {
@@ -20604,21 +20596,21 @@ async function shareLayoutChecks(browser, base, check) {
           window.dispatchEvent(new Event('resize'));    // the page's own decision
           await frame();
           const decided = { prefixShown: shown(pre), whenShown: shown(when) };
-          const nameAsDecided = textW(nm);
+          const nameAsDecided = own(nm);
           // (1) The time is judged with the prefix the screen names and the time shown: does it fit WHOLE then?
           // The stylesheet hides it outright under 300px of landscape height (a rule of its own, not JavaScript's
           // `hidden`), and there it cannot show at all, so the question is only asked where it can.
           pre.hidden = false; when.hidden = false; await frame();
           const whenCSS = getComputedStyle(when).display === 'none';   // hidden by the stylesheet, not by `hidden`
-          const whenFit = whenCSS ? { text: 0, box: 0, possible: false } : Object.assign(textW(when), { possible: true });
+          const whenFit = whenCSS ? { text: 0, box: 0, possible: false } : Object.assign(own(when), { possible: true });
           // (2) The state fitCaption judges the prefix in: the prefix SHOWN and the time gone. If the name is whole
           // there the prefix had no need to go; this must be measured with the prefix restored, because the page may
           // already have dropped it, and its box then is the roomy one the prefix would have taken back.
           pre.hidden = false; when.hidden = true; await frame();
-          const nameNoTime = textW(nm);
+          const nameNoTime = own(nm);
           // (3) both gone: the name's own room, the only state in which it may ellipsize
           pre.hidden = true; await frame();
-          const nameAlone = textW(nm);
+          const nameAlone = own(nm);
           pre.hidden = !decided.prefixShown; when.hidden = !decided.whenShown; await frame();   // the page as it was
           out.push({ name, prefix, decided, nameAsDecided, whenFit, nameNoTime, nameAlone, label: t.getAttribute('aria-label'),
             // shown exactly when it fits whole (where the stylesheet lets it show at all)
