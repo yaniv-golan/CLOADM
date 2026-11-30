@@ -448,7 +448,7 @@ export function setupShare(page, { linkStore }) {
     $('btnWhatA').textContent = a; $('btnWhatB').textContent = b;
     $('btnWhatA').setAttribute('aria-checked', String(!onB)); $('btnWhatB').setAttribute('aria-checked', String(onB));
   }
-  // "More ways to share" gains "Link to <program> from the start" when a bundled program that HAS been played is on
+  // Link options gains "Link to <program> from the start" when a bundled program that HAS been played is on
   // screen: the primary shares it as a moment, and this offers its page as it was on the program card.
   function syncMore() {
     const p = captured && !captured.untouched ? session.bundledProgram(location.href) : null;
@@ -738,7 +738,7 @@ export function setupShare(page, { linkStore }) {
     if (name.scrollWidth > name.clientWidth + 0.5) prefix.hidden = true;
   }
   // The program card (only with a BASIC program in memory) and what program mode changes: the heading, the picture
-  // (the first lines LIST shows, in the machine's font), the long link's field, and "More ways to share". One owner for
+  // (the first lines LIST shows, in the machine's font), the long link's field, and SAVE A FILE's program files. One owner for
   // all of it, so a capture and the switch cannot leave the screen half in one mode.
   function syncProgram() {
     const p = captured && captured.program, on = !!p && programMode;
@@ -950,7 +950,7 @@ export function setupShare(page, { linkStore }) {
       if (captured && captured.postcard) choose(true);
       page.openView('#share');
     },
-    // "Save program as .CAS/.WAV" (the command box): the Share screen in program mode, "More ways to share" open at
+    // "Save program as .CAS/.WAV" (the command box): the Share screen in program mode, SAVE A FILE at
     // the tape's name
     async openProgramTape() {
       try { await capture(); } catch (e) { page.status(e.message, true); return; }

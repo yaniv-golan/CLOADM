@@ -952,6 +952,8 @@
   .bprow .mark.exec { color: var(--phosphor); } .bprow .mark.write { color: var(--orange); } .bprow .mark.read { color: #2BD8D8; }
   .bprow .x { margin-left: auto; min-height: 28px; padding: 0 10px; }
   #dbgAddBp input { width: 160px; }
+  #dbgConds input.mono { width: 120px; }
+  #dbgRamChanges .chg { display: block; text-align: left; }
   .memrow { display: flex; gap: 12px; white-space: pre; font-size: 14px; line-height: 1.7; overflow-x: auto; }
   .memrow .addr { color: #8A968C; }
   .memrow .cells { display: flex; gap: 4px; }
@@ -2087,26 +2089,23 @@
 </style>
 </head>
 <body>
-<!-- Shown when the page can't start: opened straight from disk (browsers don't load ES modules from file://)
-     or the scripts failed to load. Plain HTML and a classic script, so it works where modules don't. -->
+<!-- Shown when the page can't start (js/ui/start-guard.js decides which box): opened straight from disk (browsers don't
+     load ES modules from file://), the only case that gets the server instructions; or served, and the scripts did not
+     load or the start-up failed, which says to reload or open the page in the device's own browser. A link, damaged or
+     not, never brings it up. Plain HTML and a classic script, so it works where modules don't. -->
 <div id="startError" hidden style="max-width:720px;margin:48px auto;padding:20px 24px;border:1px solid #c55;border-radius:8px;background:#2a1414;color:#fdd;font:15px/1.5 system-ui,sans-serif">
-  <h2 style="margin-top:0">The emulator needs to be opened through a web server</h2>
+  <h2 id="startErrorTitle" style="margin-top:0">The emulator needs to be opened through a web server</h2>
   <p id="startErrorWhy">Browsers don't run this page's scripts when it is opened straight from a file.</p>
+  <p id="startErrorDetail" hidden></p>
+  <p><button type="button" id="startErrorReload" hidden onclick="location.reload()" style="font:inherit;padding:8px 18px;border-radius:6px;border:1px solid #fdd;background:#fdd;color:#2a1414">Reload</button></p>
+  <div id="startErrorServe">
   <p>From the folder that holds CLOADM (with <code style="color:#fff">index.html</code> and <code style="color:#fff">play/</code>), run one of these, then open
      <a href="http://localhost:8000/play/" style="color:#fff">http://localhost:8000/play/</a>:</p>
   <pre style="background:#000;padding:8px 12px;border-radius:4px">python3 -m http.server 8000
 npx serve -l 8000 .</pre>
+  </div>
 </div>
-<script>
-  // classic script: runs even from file://, where the module below is blocked
-  function showStartError(why) {
-    var box = document.getElementById('startError');
-    if (why) document.getElementById('startErrorWhy').textContent = why;
-    box.hidden = false;
-    document.querySelectorAll('body > :not(#startError):not(script)').forEach(function (el) { el.style.display = 'none'; });
-  }
-  if (location.protocol === 'file:') document.addEventListener('DOMContentLoaded', function () { showStartError(); });
-</script>
+<script src="js/ui/start-guard.js"></script>
 
 <header class="appbar" id="appbar">
   <a href="./" class="logo" aria-label="CLOADM home"><span></span><span></span><span></span><span></span></a>
@@ -2792,12 +2791,23 @@ npx serve -l 8000 .</pre>
       <form id="dbgAddBp" class="bar"><input id="dbgBpAddr" class="mono" placeholder="$3000 or LABEL" aria-label="Address or label">
         <select id="dbgBpKind" aria-label="Kind"><option value="exec">exec</option><option value="write">write</option><option value="read">read</option><option value="rw">read/write</option></select>
         <button>Add</button></form>
+      <div class="panehead"><span>Stop when</span><span>A program that goes wrong, with no address to stop at</span></div>
+      <form id="dbgConds" class="bar conds">
+        <label>the PC leaves <input id="dbgPcLo" class="mono" placeholder="$3000 or LABEL" aria-label="The PC stays from (address or label)"></label>
+        <label>to <input id="dbgPcHi" class="mono" placeholder="$3FFF" aria-label="The PC stays up to (address or label)"></label>
+        <label>S goes below <input id="dbgSBelow" class="mono" placeholder="$0400" aria-label="Stop when S goes below (address or label)"></label>
+        <label><input type="checkbox" id="dbgIllegal"> an undefined opcode is next</label>
+        <button>Set</button><button type="button" id="dbgCondsClear">Clear</button></form>
+      <div id="dbgCondsNow" class="mono muted"></div>
     </section>
     <section class="pane wide" aria-label="Memory">
       <div class="panehead"><label>Memory at <input id="dbgMemAddr" class="mono" value="$0400" aria-label="Memory address"></label><span>Click a byte to edit or watch it</span></div>
       <div id="dbgMem" class="mono"></div>
       <div id="dbgByte" class="bar" hidden><span class="mono" id="dbgByteAddr"></span><input id="dbgByteValue" class="mono" aria-label="Byte value (hex)" maxlength="3">
         <button id="dbgByteSet">Set</button><button id="dbgByteWatch">Watch writes</button><button id="dbgByteWatchRead">Watch reads</button></div>
+      <div class="panehead"><span>Memory changes</span><span>Save memory, run, then compare</span></div>
+      <div class="bar"><button id="dbgRamSave">Save memory</button><button id="dbgRamDiff" disabled>Compare with now</button><span id="dbgRamSaved" class="muted"></span></div>
+      <div id="dbgRamChanges" class="mono"></div>
       <div class="panehead">Trace · the last instructions the debugger ran</div>
       <div id="dbgTrace" class="mono"></div>
     </section>
@@ -3033,6 +3043,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/asm/dis6309.js">
 <link rel="modulepreload" href="js/asm/disassembler.js">
 <link rel="modulepreload" href="js/errors.js">
+<link rel="modulepreload" href="js/address.js">
 <link rel="modulepreload" href="js/debugger.js">
 <link rel="modulepreload" href="js/machines/profiles.js">
 <link rel="modulepreload" href="js/chips/sp0256.js">
@@ -3041,6 +3052,12 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/hooks.js">
 <link rel="modulepreload" href="js/writewatch.js">
 <link rel="modulepreload" href="js/profiler.js">
+<link rel="modulepreload" href="js/asm/symbols.js">
+<link rel="modulepreload" href="js/host/audio-worklet.js">
+<link rel="modulepreload" href="js/host/tape-sound.js">
+<link rel="modulepreload" href="js/host/audio.js">
+<link rel="modulepreload" href="js/media/avi.js">
+<link rel="modulepreload" href="js/media/recording.js">
 <link rel="modulepreload" href="js/media/detect.js">
 <link rel="modulepreload" href="js/host/media-store.js">
 <link rel="modulepreload" href="js/media/library.js">
@@ -3068,8 +3085,8 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/printout.js">
 <link rel="modulepreload" href="js/claude/backend.js">
 <link rel="modulepreload" href="js/claude/suggest.js">
-<link rel="modulepreload" href="js/roms.js">
 <link rel="modulepreload" href="js/media/zip.js">
+<link rel="modulepreload" href="js/roms.js">
 <link rel="modulepreload" href="js/program-pages.js">
 <link rel="modulepreload" href="js/media/snapshot.js">
 <link rel="modulepreload" href="js/media/link-crypto.js">
@@ -3088,14 +3105,12 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/wyrmfire/pin.js">
 <link rel="modulepreload" href="js/share-text.js">
 <link rel="modulepreload" href="js/session.js">
-<link rel="modulepreload" href="js/media/avi.js">
+<link rel="modulepreload" href="js/media/picture-diff.js">
 <link rel="modulepreload" href="js/host/input.js">
-<link rel="modulepreload" href="js/host/audio-worklet.js">
-<link rel="modulepreload" href="js/host/tape-sound.js">
-<link rel="modulepreload" href="js/host/audio.js">
+<link rel="modulepreload" href="js/conditions.js">
+<link rel="modulepreload" href="js/condition-text.js">
 <link rel="modulepreload" href="js/embed-api.js">
 <link rel="modulepreload" href="js/chips/ym2413.js">
-<link rel="modulepreload" href="js/asm/symbols.js">
 <link rel="modulepreload" href="js/claude/brief.js">
 <link rel="modulepreload" href="js/claude/prompts.js">
 <link rel="modulepreload" href="js/host/example-reader.js">
@@ -3206,6 +3221,6 @@ npx serve -l 8000 .</pre>
 <dialog id="sheetPorts" class="sheet" hidden aria-labelledby="sheetPortsTitle"><div class="sheethead"><h2 id="sheetPortsTitle">Tape, disks and cartridge</h2><button type="button" class="sheetdone">Done</button></div><div class="sheetbody">
   <div role="tablist" aria-label="Tape, disks and cartridge" id="portTabs"><button role="tab" type="button" id="portTabTape" aria-controls="portPanelTape" data-sheet="sheetTape">Tape</button><button role="tab" type="button" id="portTabDisks" aria-controls="portPanelDisks" data-sheet="sheetDisks">Disks</button><button role="tab" type="button" id="portTabCart" aria-controls="portPanelCart" data-sheet="sheetCart">Cartridge</button></div>
   <div role="tabpanel" id="portPanelTape" aria-labelledby="portTabTape"></div><div role="tabpanel" id="portPanelDisks" aria-labelledby="portTabDisks" hidden></div><div role="tabpanel" id="portPanelCart" aria-labelledby="portTabCart" hidden></div></div></dialog>
-<script type="module" src="js/ui/main.js" onerror="if (location.protocol !== 'file:') showStartError('The emulator\'s scripts could not be loaded from this server.')"></script>
+<script type="module" src="js/ui/main.js" id="mainScript" onerror="window.cloadmStart && cloadmStart.scriptError()"></script>
 </body>
 </html>

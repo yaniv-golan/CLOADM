@@ -10,6 +10,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
 const cli = require('../cli/cloadm.js');
+require('./home.js').isolateHome('cli-help');   // the server must not read the person's own CLOADM settings (tests/home.js)
 
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };

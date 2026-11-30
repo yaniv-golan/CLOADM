@@ -2,8 +2,7 @@
  * Symbol maps: a program's names and addresses as text, and back.
  *   formatSymbols(symbols) -> "NAME $ADDR" lines, one per symbol, sorted by address (then name)
  *   parseSymbols(text)     -> Map name -> address, from that format or from a linker's map
- *   lookupSymbol(map, name) -> the address, or undefined (the assembler upper-cases its labels; a name matches case-insensitively when
- *                              exactly one symbol does)
+ * (A name is looked up in such a map by lookupSymbol, in js/address.js: the reader every address goes through.)
  *
  * What parseSymbols reads, one symbol a line (blank lines and lines starting with *, ; or # are skipped):
  *   NAME $ADDR   NAME 0xADDR   NAME ADDR   NAME = ADDR   NAME: ADDR     this project's own format (written with $), and the
@@ -46,9 +45,3 @@ export function formatSymbols(symbols) {
   return entries.map(([name, a]) => `${name} $${a.toString(16).toUpperCase().padStart(4, '0')}\n`).join('');
 }
 
-export function lookupSymbol(symbols, name) {
-  if (!symbols) return undefined;
-  if (symbols.has(name)) return symbols.get(name);
-  const up = name.toUpperCase(), hits = [...symbols].filter(([k]) => k.toUpperCase() === up);
-  return hits.length === 1 ? hits[0][1] : undefined;
-}

@@ -416,7 +416,7 @@ emulator.
   says `truncated` when it cut a request short; a read whose
   bytes would run past `$FFFF` is a `past-end` error, because reads do not wrap. `disassemble` decodes up to 64
   instructions in the machine's own instruction set (6809, 6803 or 6309, taken from the machine, never from the
-  request) through the same side-effect-free peek, and returns each instruction's bytes (in hex, `"31 3F"`) with its text. Both read whatever the machine has mapped at the
+  request) through the same side-effect-free peek, and returns each instruction's bytes (in hex, `"31 3F"`) with its text, and the labels of the program in use (`label`, `targetLabel`). Both read whatever the machine has mapped at the
   address, ROM areas included, and what they return is sent to Anthropic as part of your conversation, like everything else Claude reads. CLOADM
   itself never uploads your ROMs, and never puts them in share links or exported settings.
   `screen_text` returns the screen's rows as text, trailing spaces trimmed and trailing blank rows left out. The
@@ -662,7 +662,7 @@ emulator.
 
   | Code | Remedy the model is given |
   |---|---|
-  | `bad-address` | use an address from 0 to 65535 |
+  | `bad-address` | use an address 0-65535: a number or decimal digits, hex with its prefix ("$3000" or "0x3000"), or a label of the assembled program |
   | `not-ram` | that address is ROM or I/O on this machine's memory map: write to RAM |
   | `too-large` | send less: the limit for this parameter is given in detail |
   | `bad-length` | use a length from 1 to 65536 bytes: 65536 is the whole address space, and a read over 256 bytes is truncated |
@@ -680,7 +680,7 @@ emulator.
   | `assembly-failed` | fix the errors named in detail (line numbers are those of your source) and call again; nothing was written |
   | `org-conflict` | drop the org argument, or remove the ORG line from the source |
   | `no-basic` | this needs the BASIC ROMs, which this machine does not have: for run, pass an address to jump to instead; for a program, write it in assembler with assemble_and_load |
-  | `bad-target` | pass an address 0-65535 (a decimal integer, or hex text like "$3000") or "RUN" |
+  | `bad-target` | pass an address 0-65535 (a number or decimal digits, hex text with its prefix like "$3000", or a label) or "RUN" |
   | `not-consumed` | the machine did not read the keyboard while the keys were held (detail says how far it got; the rest was not typed or pressed): read the screen with screen_text and machine_info to see what is running; if a program is running that reads the keyboard, press_break may stop it; a program that never reads it ignores keys, so say so. Then type only what is missing, or offer load_basic for a long program |
   | `bad-line-number` | start every line with a line number from 0 to 63999 (detail names the line); nothing was loaded |
   | `line-too-long` | split the line named in detail: it is longer than this BASIC accepts (the limit is in detail); nothing was loaded |

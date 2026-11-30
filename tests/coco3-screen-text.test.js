@@ -266,7 +266,9 @@ for (const id of ['mc10', 'dragon32', 'dragon64', 'coco', 'coco2b']) {
 
 // ---- 8. the description Claude sees names the machines and modes ----
 {
-  const d = Emu.readOnlyTools().find((t) => t.name === 'screen_text').description;
+  // (every case is in docs/mcp.md's "screen_text in full"; the tool's description is its short form)
+  const docs = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'mcp.md'), 'utf8');
+  const d = docs.slice(docs.indexOf('### screen_text in full'), docs.indexOf('### Addresses'));
   check('description: names the CoCo 3 GIME text modes, 32/40/64/80 columns, with or without attributes, 6809 or 6309',
     /CoCo 3 GIME text mode/.test(d) && /32, 40, 64 or 80 columns/.test(d) && /with or without attribute bytes/.test(d) && /6809 or 6309/.test(d), d);
   check('description: names the VDG machines', /MC-10/.test(d) && /Dragon/.test(d) && /CoCo 1\/2/.test(d) && /CoCo-compatible mode/.test(d), d);

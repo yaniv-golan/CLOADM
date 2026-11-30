@@ -604,6 +604,9 @@ const REQUIRED = require.main !== module;
     'uniqueName', 'recordingName',
     // romFiles lists the stored ROM images; romsStillRunning reads which removed ones the PERSON's machine still runs
     'romFiles', 'romsStillRunning',
+    // saveRam / diffRam keep and compare copies of the memory of the machine the Debugger shows (the shown one, as
+    // session.debug is): they change nothing on it
+    'saveRam', 'diffRam',
     // (main 1dd66fa: all four are reads/pure. indexWriteError formats a stored-write error; tapeRunning reads the
     // PERSON's deck motor flag; screenAlternative describes the SHOWN screen's text; welcomeGenNow reads the ticket)
     // isLastRun compares a recent-list entry with the stored last run (name and bytes): a read of the store, no machine

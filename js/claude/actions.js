@@ -38,19 +38,19 @@ const hex4 = (n) => (Number.isInteger(n) && n >= 0 && n <= 0xFFFF ? `$${n.toStri
 const lines = (s) => String(s || '').split('\n').filter((l) => l.trim());
 const bytes = (n) => `${n} byte${n === 1 ? '' : 's'}`;
 
-// what the call was asked to do, kept small (never a whole program or listing)
-function what(tool, input) {
-  const i = input || {};
+// what the call was asked to do, kept small (never a whole program or listing). An address is the one the tool used
+// (its result's), as text can be read several ways ("3000" is decimal, a label is a name); refused, it is as given.
+function what(tool, input, result) {
+  const i = input || {}, used = (k) => (result && Number.isInteger(result[k]) ? result[k] : null);
   switch (tool) {
     case 'type_text': { const l = lines(i.text); return l.length === 1 ? { line: l[0].trim() } : { lines: l.length }; }
-    case 'poke': return { address: i.address, count: Array.isArray(i.bytes) ? i.bytes.length : 0 };
+    case 'poke': return { address: used('address') ?? (typeof i.address === 'number' ? i.address : null), ...(typeof i.address === 'string' ? { text: i.address } : {}), count: Array.isArray(i.bytes) ? i.bytes.length : 0 };
     case 'load_basic': return { lines: lines(i.program).length };
     case 'assemble_and_load': return i.org != null ? { org: Number(i.org) } : {};
     case 'run': {
       const t = i.target == null ? 'RUN' : i.target;
       if (typeof t === 'string' && t.trim().toUpperCase() === 'RUN') return { run: true };
-      const m = typeof t === 'string' ? /^(?:\$|0x)?([0-9A-F]+)$/i.exec(t.trim()) : null;
-      return { address: typeof t === 'number' ? t : m ? parseInt(m[1], 16) : null, text: String(t) };
+      return { address: used('target') ?? (typeof t === 'number' ? t : null), text: String(t) };
     }
     default: return {};
   }
@@ -58,7 +58,7 @@ function what(tool, input) {
 
 // one acting call's record. err: the ToolError it threw (null on success); result: what it returned
 export function actionRecord(tool, input, { result = null, err = null, time = Date.now(), seq = 0 } = {}) {
-  const rec = { seq, tool, what: what(tool, input), time, outcome: 'done' };
+  const rec = { seq, tool, what: what(tool, input, result), time, outcome: 'done' };
   if (err) {
     const code = err.code || (err.tool && err.tool.code);
     if (code === TOOL_CODES.CONSENT_DECLINED || code === TOOL_CODES.LOAD_DECLINED) rec.outcome = 'declined';
@@ -86,7 +86,7 @@ function object(rec) {
   switch (rec.tool) {
     case 'type_text': return w.line != null ? `"${w.line}"` : `${w.lines} lines`;
     case 'press_break': return 'BREAK';
-    case 'poke': return `${bytes(w.count)} at ${hex4(w.address)}`;
+    case 'poke': return `${bytes(w.count)} at ${w.address != null ? hex4(w.address) : w.text}`;
     case 'load_basic': return 'the program';
     case 'assemble_and_load': return w.org != null ? `the code at ${hex4(w.org)}` : 'the code';
     case 'run': return w.run ? 'RUN' : w.address != null ? hex4(w.address) : w.text;
@@ -120,7 +120,7 @@ export function actionLine(rec) {
       break;
     case 'partial':
       glyph = '✓';
-      text = rec.tool === 'poke' ? `poked ${rec.written} of ${bytes(rec.count)} at ${hex4(rec.what.address)}`
+      text = rec.tool === 'poke' ? `poked ${rec.written} of ${bytes(rec.count)} at ${rec.what.address != null ? hex4(rec.what.address) : rec.what.text}`
         : `loaded ${rec.written} of ${bytes(rec.count)}${rec.at != null ? ` at ${hex4(rec.at)}` : ''} (${rec.count - rec.written} not taken)`;
       break;
     case 'declined': glyph = '–'; text = `didn't ${base} ${obj}: you said no`; break;

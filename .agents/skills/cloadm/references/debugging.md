@@ -19,7 +19,7 @@ and disassemble at the PC to see what is next. After stepping, the video frame i
 the last whole frame (`mid_frame: true`); run 2 frames to see a whole frame drawn after it.
 
 The side panel has no Debugger. If a tool fails with `machine-stopped` the machine is stopped anyway (the detail says
-where): `step` still steps and leaves it stopped where it ended, but `run_frames`, `type_text`, `press_keys`,
+where): `step` still steps and leaves it stopped where it ended, but `run_frames`, `type_text`, `hold`,
 `press_break` and `run` fail until something releases the stop (`load`, `reset`, `power_cycle`, `boot`). Read the
 registers and memory meanwhile, and ask the person before releasing it.
 
@@ -39,8 +39,8 @@ stepping thousands of instructions or polling memory frame by frame.
 - Read around the stop with `registers`, `peek` and `disassemble`; the machine stays stopped. The next `run_frames`
   continues from the stop, so call it again to see the next hit. `set_watchpoints` with `[]` and `set_stop_conditions`
   with `null`/`false` turn them off.
-- `trace` gives up to 64 of the last instructions at any time while one of these is set (or with
-  `set_stop_conditions` `trace: true`).
+- `trace` gives the last instructions (64 by default) at any time while one of these is set; `set_stop_conditions`
+  `trace: N` keeps up to 1024 recording (then `trace` `count: N` reads them), with nothing else set too.
 - `memory_diff`: `save: "before"`, act (press a key, run frames), then `against: "before"` lists the ranges that
   changed with their old and new bytes. Use it to find where a game keeps its score, lives or position, then watch
   that address.
@@ -105,7 +105,7 @@ selects the column (the zero bit), and the `ANDA`/`BITA` mask after the read sel
 keyboard matrix in `references/hardware.md` (the Dragon and the CoCo wire rows differently). A program that uses
 POLCAT gets ASCII codes instead: look for `CMPA #<code>` after the `JSR [$A000]`.
 
-Confirm by experiment: save a snapshot (on this computer), `press_keys` the key you think it reads for a few frames, check the effect
+Confirm by experiment: save a snapshot (on this computer), `hold` the key you think it reads for a few frames, check the effect
 (screen, memory, PC), restore, and try the next.
 
 ## Registers

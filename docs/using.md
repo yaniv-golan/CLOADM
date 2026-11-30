@@ -129,7 +129,7 @@ The [README](../README.md#what-works) has the short version of this table.
 | **Printer, serial, DriveWire** | Printer (Dragon parallel, CoCo/MC-10 serial), in Settings → Machine: the printout as text with its line count, saved as a `.txt`; the bit-banger and the 6551 ACIA (Dragon 64, 200, 200-E, Tano and 64 Plus) with a terminal or loopback plug; DriveWire 4 over the CoCo's Becker port, served in the browser: drives 0-3 from images in the browser's storage, printing, virtual serial channels to WebSockets; [booting NitrOS-9](#booting-nitros-9) Level 2 on the CoCo 3 from your own DriveWire image, with CLOADM's own loader instead of a ROM; serving a real CoCo over Web Serial (untested on hardware) | the full screens |
 | **Games** | 2048 and Minesweeper, written for CLOADM, on every 6809 model with 32K or more, with or without ROMs ([details](#games)); WYRMFIRE, a GPL 3D game for the Dragon 64 with the Freedoom level, or E1M1 of your own DOOM WAD converted in the browser ([details](#wyrmfire)) | |
 | **Input** | Keyboard in two modes (translated: the character typed; positional: the physical key), keyboard joystick, gamepads (two joysticks, dead zone), the Tandy and CoCo Max 3 Hi-Res interfaces, the CoCo 3 "The Rat" mouse, mouse as the right joystick; an on-screen keyboard on phones and tablets (split for the thumbs when held sideways), Arrows and a touch joystick (an 8-way D-pad or an analogue stick, FIRE, either port), a pad with an 8-way thumb stick for WYRMFIRE, a tappable welcome menu | |
-| **Tools** | Assembler, Debugger, snapshots, POKE book; a command line, MCP server and Node API for CI and agents, with watchpoints, stop conditions, the instruction trace, memory diffs and a graphics screen as text ([Automation](automation.md), [MCP](mcp.md)) | Step back (rewind) |
+| **Tools** | Assembler, Debugger (breakpoints, watchpoints, stop conditions, memory changes), snapshots, POKE book; a command line, MCP server and Node API for CI and agents, with watchpoints, stop conditions, the instruction trace, memory diffs and a graphics screen as text ([Automation](automation.md), [MCP](mcp.md)) | Step back (rewind) |
 | **Links, embedding, offline** | Every setting as a URL parameter (machine, RAM, CPU, a program, tape, cartridge or disk to load, display, input); the Share screen's one **Copy link**: an untouched bundled program gives its page (`cloadm.dev/2048/`), otherwise a short link (`s.cloadm.dev/<id>#<key>`, about 50 characters, sealed in your browser, with a QR code and an optional public preview picture; online, and on your own ROMs or a cartridge too once a check in your browser finds none of their code in the moment), or the long link where a short one can't be made; with a BASIC program in memory, **What to share**: the program (its text only, listed, not run, on a fresh machine for whoever opens it, with where it's from if you say; or as a type-in, typed into BASIC line by line for them; or as a **.CAS / .WAV** tape); from the Debugger's Assembler, **Share…** sends a program as its source (built and run only when they press Run); with LIZA running, the chat as a postcard (only the lines you typed, which LIZA replays for whoever opens it, with a **Replay** card); **Share your program file…** puts the tape, disk, .bin or cartridge image you loaded in a long link, never uploaded, with the files for a real machine on the arrival card; one line saying which link a tap gives, and an orange warning with **Use a short link** for a long link over 2,000 characters; **Link options** (folded): the preview picture switch, the long link, "Always use long links"; **Save a file**: **Picture** (the share card: the true-pixel picture in a CRT monitor with its name and cloadm.dev), **Clip** (6 or 30 seconds, with Stop), **GIF** (6 seconds, looping, the machine's own pixels at 2x) and **Snapshot** (the file); **Copy as text** (Plain text, BBCode or Markdown; it never uploads: the short link once Copy link has made one, else the program's page or the long link); **Copy bug report** (a preview first, never your key or ROMs); the FAQ and About pages; a phone held sideways gets a two-column Share screen; plus the embed code for a blog post; whoever opens a shared moment gets an arrival card (Start from the beginning, Send it back); embed mode with a JavaScript API; works offline once visited; **Install CLOADM…** in the app bar's **More ▾** (behind **Menu** on a phone), runs the browser's own prompt where there is one and shows the steps elsewhere, with a one-time offer once a program has run a minute; settings export and import (never ROMs) | A touch keyboard in embeds |
 
 ### Games
@@ -600,10 +600,13 @@ moment is checked, on your ROMs or not (a program can load a copy of a ROM or ca
 code is on the screen itself the link goes without its preview picture, which is public. Where ROM code is mixed into
 memory in a way that can't be taken out (a copy spread out one byte in every few), the tap gives the long link, its line
 says "Long link. ROM code is mixed into this moment, so it stays off our server.", and nothing is sent. While NitrOS-9 runs
-the link starts NitrOS-9 fresh instead (no snapshot file). The link there, the long link, carries the moment itself (the snapshot rides in the
-fragment after `#z=`, which browsers never send to a server: a version byte, then the snapshot packed with deflate,
-its byte arrays raw rather than in base64, and without the rendered picture, which the machine draws again on the first
-frame after it opens; about 2 to 8 KB, LIZA's about 5 KB). `#z=` is the only long-link form: saved `.cloadm` files are unchanged, and a link made by v0.2.0 or earlier (which wrote the snapshot file itself after `#s=`) gets the page's clear "This share link couldn't be read." refusal. The embed builder writes the iframe and script for the machine, program and options you pick.
+the link starts NitrOS-9 fresh instead (no snapshot file). The long link carries the moment itself, in the fragment after `#z=`, which browsers never send to a server: a
+format byte, the packed length and its CRC-32, then deflate of a small header (the machine, its options, what the link
+opens) and the snapshot's byte arrays, raw rather than in base64, without the rendered picture, which the machine draws
+again on the first frame after it opens. A short link seals exactly those bytes. The format is in
+[Link format (0.4.3)](automation.md#link-format-043); saved `.cloadm` files are unchanged, and a link made before
+0.4.3 says "This link was made by an older CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new
+one." The embed builder writes the iframe and script for the machine, program and options you pick.
 
 **One link.** The Share screen offers one **Copy link** (with **Share…** beside it where the browser has a share sheet).
 What a tap gives depends on what is on screen:
@@ -624,8 +627,10 @@ What a tap gives depends on what is on screen:
   addresses and nothing about who made or opened a link: totals only (links made, opened and removed), at
   s.cloadm.dev/stats/. **Delete this link** removes it (the browser that made it keeps its delete token); copies cached on
   the way may still open for up to a day.
-* **The long link where a short one can't be made**: offline, a moment on your ROMs, a cartridge or NitrOS-9, or the
-  short-link server unavailable. The tap copies the long link instead, and the link line says so ("Long link (you're
+* **The long link where a short one can't be made**: offline, a NitrOS-9 moment or one with your own WAD's level
+  loaded, a moment whose memory holds ROM code mixed in so that it can't be taken out, one too large for a short
+  link (over its 64 KB sealed), or the short-link server unavailable (a moment on your own ROMs or a cartridge gets a
+  short link, as above). The tap copies the long link instead, and the link line says so ("Long link (you're
   offline). …"; the server's unavailability is said under the buttons). A bundled program that has been played keeps the
   moment's short link, and **Link options** adds
   **Link to &lt;program&gt; from the start** for its page. **Copy never leaves you with nothing**: if the browser refuses
@@ -690,8 +695,9 @@ typing or skipping. Loading a tape, a disk or a program while it types ends the 
 refused, a file CLOADM can't open, changes nothing). Then "All N lines are in." ("The line is in." for one) with
 **▶ Run**, which types RUN; the card goes then, or at your first key. A program shared with a source but not as a
 type-in arrives listed as before, its card saying "Someone sent you a BASIC program from &lt;source&gt;". The source is
-only ever shown as text. A link with neither is the same link as before, which every CLOADM opens; one with either opens
-only in CLOADM 0.4.3 or later (an older page says it was made by a newer CLOADM). A type-in needs the machine's BASIC
+only ever shown as text. A link with either or neither opens in CLOADM 0.4.3 or later: the source is `about.credit` and
+a type-in is `type` in the link ([Link format (0.4.3)](automation.md#link-format-043)), and a page from before 0.4.3
+says the link was made by a newer CLOADM. A type-in needs the machine's BASIC
 ROM, as any shared program does.
 
 **Share your program and its source.** In the Debugger's Assembler, **Share…** comes on once the source has assembled
@@ -886,6 +892,14 @@ a 16-bit address or offset past 64K), a division by zero, a label defined twice 
 `ORG` or `RMB` whose value is defined only later in the source (it would move every label after it) are errors
 with the line. `FCC`, `FCS` and `FCN` take `"text"` or text between two of the same delimiter, one of `/`, `!`, `|`, `:`, `^`, `~`, `?`, `\` or a backtick
 (`FCC /a,b/`).
+
+**Stop when** and **Memory changes**, in the Debugger, find a program that goes wrong with no address to stop
+at. **Stop when** stops the running machine when the PC leaves a range (before the first instruction outside it,
+saying where it jumped from), when S goes below an address (a stack running over), or before an undefined opcode;
+**Set** sets the three at once, **Clear** clears them. **Save memory** keeps a copy of the 64K the CPU sees;
+**Compare with now** lists what changed since, each range with its old and new bytes (click one to see it in the
+memory view). They are the command line's `--stop-on`, `--save-ram` and `--diff-ram`, and the MCP server's
+`set_stop_conditions` and `memory_diff`, through the same Debugger and Session functions.
 
 Writing a game: [Game development](game-development.md) covers the memory map, the keyboard matrix, the VDG and SAM
 modes, DAC sound and frame timing, with a starter game (`examples/starter-game/catch.asm`, which runs with no ROMs)

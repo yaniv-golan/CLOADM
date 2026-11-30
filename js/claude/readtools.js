@@ -19,7 +19,7 @@
  * result that echoes the request, and coded failures from js/claude/toolerrors.js.
  */
 import { MC6847 } from '../chips/mc6847.js';
-import { TOOL_CODES, ToolError, checkedInt } from './toolerrors.js';
+import { TOOL_CODES, ToolError, checkedAddress, checkedInt } from './toolerrors.js';
 import { disassemble } from '../asm/disassembler.js';
 import { codeDisassembly } from '../debugger.js';
 import { GIME } from '../chips/gime.js';
@@ -42,6 +42,8 @@ export const DISASSEMBLE_MIN = 1;                        // instructions per cal
 // the promise in the description and the behaviour cannot drift.
 export const PEEK_DEFAULT_LENGTH = 16;
 export const DISASSEMBLE_DEFAULT_COUNT = 8;
+// an address parameter, as every tool takes one (js/address.js reads it): a number, or text
+export const addressSchema = (what) => ({ anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string', minLength: 1 }], description: `${what}: 0-65535, as a number or decimal digits, "$3000" / "0x3000" hex (hex needs the prefix), or a label` });
 
 // The API tool array for the read-only tools. Kept in step with READ_ONLY_TOOLS by a test.
 // Every integer parameter is typed "integer" (not "number") and carries the range the code enforces, with the
@@ -55,7 +57,7 @@ export function readOnlyTools() {
       name: 'peek',
       description: 'Read bytes of memory, as the machine sees them (RAM, ROM, cartridge). Reads only; nothing is changed. Returns {address,length,hex,truncated}: hex is the bytes as rows of up to 16, each "$0400: 4C 49 5A ..." (the row address, then the bytes in hex).',
       input_schema: schema({
-        address: int('the first address, 0 to 65535 ($0000-$FFFF)', ADDRESS_MIN, ADDRESS_MAX),
+        address: addressSchema('the first address'),
         length: int(`how many bytes, ${PEEK_LENGTH_MIN} to ${PEEK_LENGTH_MAX}; at most ${PEEK_MAX} are returned and the result says when it truncated; omit for ${PEEK_DEFAULT_LENGTH}`, PEEK_LENGTH_MIN, PEEK_LENGTH_MAX),
       }, ['address']),
     },
@@ -63,7 +65,7 @@ export function readOnlyTools() {
       name: 'disassemble',
       description: "Decode the instructions at an address, in this machine's own CPU instruction set (6809, 6803 or 6309), as the CPU would read them. Reads only; nothing is changed.",
       input_schema: schema({
-        address: int('the address to decode from, 0 to 65535 ($0000-$FFFF)', ADDRESS_MIN, ADDRESS_MAX),
+        address: addressSchema('the address to decode from'),
         count: int(`how many instructions, ${DISASSEMBLE_MIN} to ${DISASSEMBLE_MAX}; omit for ${DISASSEMBLE_DEFAULT_COUNT}`, DISASSEMBLE_MIN, DISASSEMBLE_MAX),
       }, ['address']),
     },
@@ -88,7 +90,9 @@ export function readOnlyTools() {
 const CELL_COLS = 32;
 // The description Claude sees. It names the machines and modes the reader covers, and how non-ASCII characters and
 // attributes come back, so a model knows what to expect before it calls.
-export const SCREEN_TEXT_DESCRIPTION = "The text on the machine's screen, one string per row with trailing spaces trimmed (trailing blank rows are left out, so `rows` counts the rows returned, not the rows the screen has). Reads the MC6847 VDG 32x16 text screen (MC-10, Dragon 32/64/200, CoCo 1/2, and the CoCo 3 in its CoCo-compatible mode), from the page the VDG shows (on the Dragon and CoCo 1/2 the SAM's display offset, so a page a program has moved is read where it is) and every CoCo 3 GIME text mode, 6809 or 6309: 32, 40, 64 or 80 columns, with or without attribute bytes (as NitrOS-9 and BASIC's WIDTH 40/80 use); on a GIME text mode `screenRows` is how many rows the screen shows. GIME characters $20-$7E are ASCII; the GIME's international characters $00-$1F come back as the Unicode letters they show (Ç ü é â ä à å ç ê ë è ï î ß Ä Å ó æ Æ ô ö ø û ù Ø Ö Ü § £ ± ° ƒ) and $7F as ▒. Attribute bytes are never shown as characters: with attributes on, `attributes` gives each row's runs of fg, bg, underline and blink, where fg and bg are palette slots, not colours (the foreground is palette register 8+fg, the background palette register bg). On the VDG's text screen a cell with bit 7 set is a semigraphics block: it reads as a space, and `semigraphics` counts those cells (with a `note`), so a picture made of blocks is not mistaken for an empty screen - leaving out the cursor's own block (the cell the machine's cursor variable names, where a program printing through CHROUT sits), so a screen whose only block is the cursor has no `note` at all; screenshot shows it. Returned with the mode's name, `cols`, and where the screen was read from: `base`, the CPU address of the whole screen, given only when the memory map shows all of it to the CPU in one contiguous run (otherwise null: an MMU that splits or hides it, or 256-byte virtual rows), and on a CoCo 3 `physicalBase`, its address in the CoCo 3's physical RAM. The CoCo 3's compatibility-mode page is read where the display reads it, in physical RAM (`physicalBase`), also when the memory map (MMU) shows it to the CPU elsewhere or not at all (`base` is then that other address, or null). Declined with text:false and a reason: a graphics mode; on the Dragon and CoCo 1/2, the VDG's INT/EXT input high (semigraphics-6 and the unfitted external characters: only the alphanumeric / semigraphics-4 mode is read as text; the CoCo 2B's MC6847T1 takes that bit as GM0, its lowercase enable, and is read); a GIME text mode whose rows are too short to show a character (1 or 2 scanlines per row) or that shows no rows ($FF99 lines per field 2); and, on the Dragon 64 Plus's 80-column screen, a 6845 set-up the board cannot show whole (no rows or columns, R1 or R6 not less than the totals R0+1 or R4+1, wider than 80 columns or taller than the 264-line picture, fewer than 10 raster lines a row, an interlace mode, R8's display skew set to non-output). The Dragon 64 Plus's 80-column screen (its HD6845S, while the Display tab shows it) is read from the board's 2K video RAM as the CRTC walks it (start address R12/R13 as `startAddress`, R1 columns, R6 rows as `screenRows`, the 2K wrapping), as the next frame draws it; codes $20-$7E are read as ASCII (P. Mooney's IC22 EPROM dump and the Dragon Archive's Compusense character ROM dump both put 'A' at offset $0410, so code c's glyph is at c*16); the board's other codes ($00-$1F other symbols, $7F a solid block, $80-$FF mostly underlined forms of $00-$7F) are not mapped to characters here: such a cell reads as a space and `unknown` counts them (with a `note`); `base` is its CPU address only while $FFE2 maps the video RAM over $0000-$07FF and the screen does not wrap. Takes no parameters.";
+// what Claude reads; every case in full is in docs/mcp.md ("screen_text in full"), which tests/coco3-screen-text and
+// tests/d64plus-screen-text check
+export const SCREEN_TEXT_DESCRIPTION = "The text on the machine's screen: one string per row, trailing spaces trimmed and trailing blank rows left out (`rows` counts the rows returned). Reads every text screen: the MC6847 VDG's 32x16 (MC-10, Dragon, CoCo 1/2, and the CoCo 3 in its CoCo-compatible mode), every CoCo 3 GIME text mode (32, 40, 64 or 80 columns, with or without attribute bytes, 6809 or 6309; `screenRows`), and the Dragon 64 Plus's 80-column screen. A VDG semigraphics cell reads as a space, counted in `semigraphics` (the cursor's own block left out); GIME attributes come in `attributes` as palette slots, never as characters, and its codes $00-$1F as the Unicode letters they show; a 6845 code it cannot map reads as a space, counted in `unknown`. Returns the mode, `cols` and `base` (the screen's CPU address when the CPU sees all of it, else null; a CoCo 3 also gives `physicalBase`). A graphics mode, or a text mode that shows no rows it can read, is declined with text:false and a reason: take a screenshot then. Takes no parameters.";
 
 // Whether screen_text can read the screen faithfully, and if not, why. ONE rule, used by screen_text to decide
 // what to answer and by machine_info to report `video.readable`, so the two cannot disagree: `readable === false`
@@ -566,7 +570,7 @@ export const PEEK_MAX = 256;
 const PEEK_ROW = 16;
 export function peekTool(target, input) {
   if (!toolMachine(target)) throw new ToolError(TOOL_CODES.NO_MACHINE);
-  const addr = checkedInt(input ? input.address : undefined, { min: ADDRESS_MIN, max: ADDRESS_MAX, code: TOOL_CODES.BAD_ADDRESS });
+  const addr = checkedAddress(input ? input.address : undefined, target.labels ? target.labels() : null);
   const asked = input && input.length != null ? checkedInt(input.length, { min: PEEK_LENGTH_MIN, max: PEEK_LENGTH_MAX, code: TOOL_CODES.BAD_LENGTH }) : PEEK_DEFAULT_LENGTH;
   // the check is on the bytes actually read, not on the bytes asked for: an asked-for 4096 at $F800 is
   // completed by the 256-byte read it truncates to, so refusing it would contradict the remedy
@@ -595,13 +599,17 @@ export function disassembleTool(target, input) {
   const m = toolMachine(target);
   if (!m) throw new ToolError(TOOL_CODES.NO_MACHINE);
   const { cpu, dp } = codeDisassembly(m);
-  const addr = checkedInt(input ? input.address : undefined, { min: ADDRESS_MIN, max: ADDRESS_MAX, code: TOOL_CODES.BAD_ADDRESS });
+  const addr = checkedAddress(input ? input.address : undefined, target.labels ? target.labels() : null);
   // the cap is the bound checkedInt enforces, so there is ONE rejection path and one detail format: a count of 0
   // or above the cap is bad-count, and asking for more is refused rather than silently truncated to the cap
   const asked = input && input.count != null ? checkedInt(input.count, { min: DISASSEMBLE_MIN, max: DISASSEMBLE_MAX, code: TOOL_CODES.BAD_COUNT }) : DISASSEMBLE_DEFAULT_COUNT;
   const list = [];
   let at = addr;
   let reachedEnd = false;
+  // the labels of the program in use (an assembly's, or a symbol map's): `label` on an instruction that has one,
+  // `targetLabel` where its operand points at one; the first name given an address is the one shown
+  const names = new Map();
+  for (const [name, a] of (target.labels && target.labels()) || []) if (Number.isInteger(a) && !names.has(a)) names.set(a, name);
   while (list.length < asked) {
     // disassemble() throws only for a CPU with no decoder, and the CPU here comes from the machine, which has
     // one; illegal bytes decode with illegal:true rather than throwing, so there is no per-instruction failure
@@ -614,6 +622,8 @@ export function disassembleTool(target, input) {
       // own dp; `text` keeps the symbolic form ($10 in `LDA <$10`), so this is the only place the address shows
       ...(ins.target != null ? { target: ins.target } : {}),
       ...(ins.illegal ? { illegal: true } : {}),
+      ...(names.has(ins.addr) ? { label: names.get(ins.addr) } : {}),
+      ...(ins.target != null && names.has(ins.target) ? { targetLabel: names.get(ins.target) } : {}),
     });
     const next = (at + ins.size) & 0xFFFF;
     // the listing runs up the address space and does not wrap: stopping at $FFFF is said, not silent, so a

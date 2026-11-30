@@ -75,7 +75,10 @@ async function agentRun(c, arm, k) {
   if (arm === 'with_skill') fs.cpSync(path.join(ROOT, 'skills', 'cloadm'), path.join(proj, '.claude', 'skills', 'cloadm'), { recursive: true });
   const mcp = path.join(runDir, 'mcp.json');
   const serverArgs = c.server === 'panel' ? [path.join(HERE, 'panel-server.mjs'), ...(c.panelState ? [`--${c.panelState}`] : [])] : [path.join(ROOT, 'cli', 'cloadm.js'), '--mcp', '--media-root', media];
-  fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { cloadm: { command: process.execPath, args: serverArgs } } }));
+  // the server gets a HOME of its own (tests/home.js says why; claude itself keeps the real one, for its login)
+  const home = path.join(runDir, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { cloadm: { command: process.execPath, args: serverArgs, env: { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), XDG_CONFIG_HOME: path.join(home, '.config') } } } }));
   const prompt = c.server === 'panel' ? c.prompt : `${c.prompt}\n\n(The emulator's media folder is ${media}.)`;
   const r = await run('claude', ['-p', prompt, '--model', MODEL, '--output-format', 'stream-json', '--verbose',
     '--mcp-config', mcp, '--strict-mcp-config', '--setting-sources', 'project',

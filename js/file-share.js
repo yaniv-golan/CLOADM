@@ -1,5 +1,5 @@
 /*
- * "Share your program file" (the Share screen's More ways to share, js/ui/share.js; the arrival card, js/ui/arrival.js):
+ * "Share your program file" (the Share screen's Send a link, js/ui/share.js; the arrival card, js/ui/arrival.js):
  * the tape, disk, binary or cartridge image the person loaded from their own device, shared as the file itself, in a
  * LONG link only (js/media/link.js, a start opening with the one file: the short link's label 5, which the page doesn't
  * offer in 0.4.3). The file lives in the link's fragment, which browsers never send to a server: nothing is uploaded.

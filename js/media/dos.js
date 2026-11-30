@@ -132,8 +132,8 @@ export function dragonDosDisk(files) {
   raw.set(dir, DD_BACKUP * SPT * SECTOR);
   return raw;
 }
-// the sectors of a DragonDOS disk -> [{ name, ext, data }], its files in directory order; DosError when the directory
-// track is not DragonDOS's or an entry points off the disk
+// the sectors of a DragonDOS disk -> [{ name, ext, data, sectors }] (sectors: the file's LSNs, in order), its files in
+// directory order; DosError when the directory track is not DragonDOS's or an entry points off the disk
 export function readDragonDos(raw) {
   const dir = raw.subarray(DD_DIR * SPT * SECTOR, (DD_DIR + 1) * SPT * SECTOR);
   if (dir.length < SPT * SECTOR) throw new DosError('no DragonDOS directory track');
@@ -161,7 +161,7 @@ export function readDragonDos(raw) {
     if (!sectors.length) continue;
     const size = (sectors.length - 1) * SECTOR + (last || SECTOR), data = new Uint8Array(size);
     sectors.forEach((l, j) => data.set(ddSector(raw, l).subarray(0, Math.min(SECTOR, size - j * SECTOR)), j * SECTOR));
-    out.push({ name: unpad(e.subarray(1, 9), 0), ext: unpad(e.subarray(9, 12), 0), data });
+    out.push({ name: unpad(e.subarray(1, 9), 0), ext: unpad(e.subarray(9, 12), 0), data, sectors });
   }
   return out;
 }

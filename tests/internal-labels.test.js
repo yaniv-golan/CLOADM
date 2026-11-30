@@ -25,8 +25,9 @@ const J = (...parts) => parts.join('');
 //    "address" and "startAddress" R12-R15, "cursor" R10, R11, R14 and R15, "screenRows" R6; after it, "columns" and
 //    "codes" R1, "rows" R4, R6 and R9, "skew" R8, "read-back" R12-R17, "start address" R12 and R13.
 // Pattern 13 (finding IDs such as M1) is not applied in REGISTER_FILES, where M1/M0 are the SAM's memory size bits.
+// (docs/mcp.md: its "screen_text in full" names the 6845's registers, as screen_text's description in readtools.js did)
 const REGISTER_FILES = new RegExp('^(?:' + [
-  'js/chips/mc6845\\.js', 'js/machines/(?:d64plus|sam|cocopia)\\.js', 'js/claude/readtools\\.js',
+  'js/chips/mc6845\\.js', 'js/machines/(?:d64plus|sam|cocopia)\\.js', 'js/claude/readtools\\.js', 'docs/mcp\\.md',
   'tools/mame-diff/d64plus/[^/]+', 'tools/mame-diff/ssc/gen-(?:ay|speak)\\.js', 'tools/mame-diff/sam/(?:fastvid\\.asm|run-fastvid\\.js)', 'tools/mame-diff/coco3/gen-diag\\.js',
   'tests/(?:mc6845|ay8910|tms7000-core|d64plus|d64plus-screen-text|screen-text-readers|samrate|sammem|models|machine)\\.test\\.js',
 ].join('|') + ')$');

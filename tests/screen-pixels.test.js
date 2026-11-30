@@ -383,16 +383,18 @@ cases.forEach((c, i) => {
   check('--screen-gfx with a malformed region: exit 2 before anything runs', usage.status === 2 && /screen-gfx is \[X,Y,WIDTH,HEIGHT\]\[\/N\]/.test(JSON.parse(usage.stdout).error.message));
 }
 (async () => {
-  const T = await import(url.pathToFileURL(path.join(ROOT, 'js', 'mcp', 'tools.js')).href);
+  const LT = await import(url.pathToFileURL(path.join(ROOT, 'js', 'mcp', 'local-tools.js')).href);
   const own = new Emu.Session({ welcomeMenu: false }), c = cases[0];
   own.switchMachine('dragon64', {}, { menu: false });
   own.runAssembled(Emu.assemble(c.source, '6809'));
   own.runFrames(15);
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => null, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
-  const tb = T.createToolbox(host, { session: own }), id = 'm1';
-  const r = await tb.call('screen_pixels', { machine_id: id, region: { x: 36, y: 96, width: 16, height: 16 } });
+  const tb = LT.createLocalToolbox(host, { session: own }), id = 'm1';
+  const r = await tb.call('screen_pixels', { machine_id: id, rows: true, region: { x: 36, y: 96, width: 16, height: 16 } });
+  const plain = await tb.call('screen_pixels', { machine_id: id, region: { x: 36, y: 96, width: 16, height: 16 } });
+  check('MCP screen_pixels by default: the picture once, as text, no rows', plain.ok && !('rows' in plain.data) && typeof plain.data.text === 'string' && plain.data.text.length > 0, JSON.stringify(Object.keys(plain.data || {})));
   check('MCP screen_pixels: the region as the renderer gives it, mid_frame false', r.ok && JSON.stringify(r.data.rows) === JSON.stringify(expectedRows(c.pic, c.chars, c.rgb, { x: 36, y: 96, width: 16, height: 16 }).rows) && r.data.mid_frame === false && typeof r.data.text === 'string', JSON.stringify(r).slice(0, 300));
-  const bad = await tb.call('screen_pixels', { machine_id: id, region: { x: 0, y: 0, width: 300, height: 1 } });
+  const bad = await tb.call('screen_pixels', { machine_id: id, rows: true, region: { x: 0, y: 0, width: 300, height: 1 } });
   check('MCP screen_pixels: a region past the picture is bad-argument', !bad.ok && bad.error.code === 'bad-argument' && /runs past the picture/.test(bad.error.detail), JSON.stringify(bad));
   for (const [what, args, want] of [['scale 3', { scale: 3 }, /scale is 1, 2, 4, 8, not 3/], ['scale "2"', { scale: '2' }, /scale is 1, 2, 4, 8, not "2"/],
     ['a region as an array', { region: [0, 0, 8, 8] }, /region is \{ x, y, width, height \}/], ['a region with an extra key', { region: { x: 0, y: 0, width: 8, height: 8, z: 1 } }, /region is \{ x, y, width, height \}/],
@@ -400,11 +402,11 @@ cases.forEach((c, i) => {
     const e = await tb.call('screen_pixels', Object.assign({ machine_id: id }, args));
     check(`MCP screen_pixels refuses ${what}: bad-argument, the detail quoting it`, !e.ok && e.error.code === 'bad-argument' && want.test(e.error.detail), JSON.stringify(e.error));
   }
-  const scale = await tb.call('screen_pixels', { machine_id: id, scale: 4 });
+  const scale = await tb.call('screen_pixels', { machine_id: id, rows: true, scale: 4 });
   check('MCP screen_pixels: scale 4 gives 64x48 characters', scale.ok && scale.data.rows.length === 48 && scale.data.rows[0].length === 64);
   // stopped inside a frame (step), it reads the last whole frame, as screenshot does
   await tb.call('step', { machine_id: id, count: 3 });
-  const mid = await tb.call('screen_pixels', { machine_id: id, region: { x: 36, y: 96, width: 16, height: 16 } });
+  const mid = await tb.call('screen_pixels', { machine_id: id, rows: true, region: { x: 36, y: 96, width: 16, height: 16 } });
   check('MCP screen_pixels inside a frame: mid_frame true, the last whole frame\'s picture', mid.ok && mid.data.mid_frame === true && JSON.stringify(mid.data.rows) === JSON.stringify(r.data.rows), JSON.stringify(mid).slice(0, 200));
 
   // ---------------- mutants of the renderer: each must turn a case red ----------------

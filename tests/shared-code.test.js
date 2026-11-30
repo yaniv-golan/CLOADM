@@ -122,6 +122,17 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
       && (read('js/ui/rom-panel.js').match(/detectMedia\(f\.name, f\.bytes\)/g) || []).length === 1);
   }
 
+  // ---------------- the clock option is a factory, refused at construction otherwise ----------------
+  {
+    const { Session } = await import('../js/session.js');
+    const made = (clock) => { try { new Session({ welcomeMenu: false, clock }); return 'built'; } catch (e) { return `${e.constructor.name}: ${e.message}`; } };
+    const notFactory = made(() => new Date()), notFn = made(new Date()), returnsNull = made(() => null), fine = made(() => () => new Date());
+    check('clock: a clock passed itself (() => new Date()) is refused when the Session is built, saying it gave a Date and how to pass one',
+      /^TypeError: Session: clock is a factory, \(session\) => clock\(\), that gives the clock; this one gave Date \(for a fixed time pass \(session\) => \(\) => new Date/.test(notFactory), notFactory);
+    check('...a non-function and a factory that gives null are refused too; a factory that gives a clock is taken',
+      /^TypeError: Session: clock is \(session\) => clock\(\), or null/.test(notFn) && /^TypeError: .*this one gave null/.test(returnsNull) && fine === 'built', J({ notFn, returnsNull, fine }));
+  }
+
   // ---------------- DriveWire's TIME without the wall clock: Session's clock, emulatedClock ----------------
   {
     const { spawnSync } = require('child_process');

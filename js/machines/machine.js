@@ -704,11 +704,16 @@ class Machine {
   injectAndRun(segments, exec) {
     if (this.useStub) {
       this.reset(true);
-      while (this.framesSinceReset < 2 && this.runFrame());
+      this.warmUp();
     } else this.ensureBooted();
     for (const seg of segments) for (let i = 0; i < seg.data.length; i++) this.poke((seg.addr + i) & 0xFFFF, seg.data[i]);
     if (exec != null) this.jump(exec);
   }
+  // The built-in firmware's start: its first frames, in which it sets up the PIAs (a port's data register selected
+  // rather than its direction register, the field sync's edge), the SAM and the screen. A program written into a
+  // machine that has run none finds them as reset left them: framecount.asm's read of $FF02 then reads PIA0's
+  // direction register and never clears the field-sync flag. injectAndRun, and a machine an MCP boot gives, run it.
+  warmUp() { while (this.framesSinceReset < 2 && this.runFrame()); }
   // start executing at addr, from outside the program (a tool, a loader)
   jump(addr) { this.cpu.jump(addr); this.cpuRedirected(); }
   // The CPU's registers were changed from outside: by a jump or the debugger. A family that keeps an instruction under

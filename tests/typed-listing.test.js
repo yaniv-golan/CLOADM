@@ -38,6 +38,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync, spawn } = require('child_process');
 const Emu = require('./load')();
+require('./home.js').isolateHome('typed-listing');   // the server must not read the person's own CLOADM settings (tests/home.js)
 const firmware = require('./typing-firmware');
 
 let fail = 0;
@@ -345,10 +346,17 @@ async function mcp() {
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       let msg; try { msg = JSON.parse(line); } catch (e) { continue; }
-      if (msg.id != null && waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); }
+      if (msg.id != null && waiting.has(msg.id)) { waiting.get(msg.id).resolve(msg); waiting.delete(msg.id); }
     }
   });
-  const request = (method, params) => new Promise((resolve) => { const rid = ++id; waiting.set(rid, resolve); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: rid, method, params }) + '\n'); });
+  // a server that exits fails what was waiting on it (otherwise the suite would end with nothing pending, and pass)
+  let stderr = '', gone = null;
+  p.stderr.on('data', (d) => { stderr += d; });
+  p.on('exit', (code) => { gone = new Error(`the server exited (${code}): ${stderr.trim().slice(0, 300)}`); for (const w of waiting.values()) w.reject(gone); waiting.clear(); });
+  const request = (method, params) => new Promise((resolve, reject) => {
+    if (gone) return reject(gone);
+    const rid = ++id; waiting.set(rid, { resolve, reject }); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: rid, method, params }) + '\n');
+  });
   const call = async (name, args) => { const r = await request('tools/call', { name, arguments: args }); return r.result ? JSON.parse(r.result.content[0].text) : { rpcError: r.error }; };
   try {
     await request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'typed-listing.test', version: '1' } });
@@ -373,6 +381,7 @@ async function mcp() {
   } finally { p.stdin.end(); p.kill(); }
 }
 
+process.exitCode = 1;   // until the end below says otherwise: a suite that stops early never passes
 mcp().catch((e) => { fail++; console.log(`FAIL MCP load: ${e.stack}`); }).finally(() => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
   console.log(fail ? `${fail} FAILED` : 'all passed');
