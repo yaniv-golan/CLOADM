@@ -242,12 +242,15 @@ cases.push(['trace coco multifdc', () => traceHash(spec('fdc').trace('coco', { c
 // own interleave and gaps, and a headerless save. Its own key, so a change to the OS-9 path moves this and nothing else
 cases.push(['trace coco cocofdc-os9', () => traceHash(spec('fdc').trace('coco', { controller: 'cocofdc-os9', regenerate: false }))]);
 // Dragon Professional (Alpha): the SAM diagnostic through our boot pager (run.js dgnalpha), the VDG modes
-// (--video), the Alpha's own hardware (--board), its disk interface (--fdc alphafdc) and its sound (--sound,
-// against MAME's -wavwrite within the tolerances in alpha/sound-compare.js)
+// (--video), the Alpha's own hardware (--board), its disk interface (--fdc alphafdc), its sound (--sound,
+// against MAME's -wavwrite within the tolerances in alpha/sound-compare.js) and the SAM CPU rate firmware
+// (--rate: every rate entered and left with the controller's timers armed, where the exact-time clock the
+// disk drives keep must stay whole - run.js dgnalpha --rate)
 cases.push(['trace dgnalpha', () => traceHash(spec('alpha').trace('dgnalpha', { regenerate: false }))]);
 cases.push(['video dgnalpha', () => videoHash(spec('alpha').video('dgnalpha'))]);
 cases.push(['trace dgnalpha board', () => traceHash(spec('alpha').board('dgnalpha'))]);
 cases.push(['trace dgnalpha alphafdc', () => traceHash(spec('fdc').trace('dgnalpha', { controller: 'alphafdc', regenerate: false }))]);
+cases.push(['trace dgnalpha rate.asm', () => traceHash(spec('alpha').rate('dgnalpha'))]);
 cases.push(['sound dgnalpha', () => soundHash({ machine: spec('alpha').sound('dgnalpha').machine, frames: 240 })]);
 // cartridges: the cart/ firmware as the cartridge ROM (run.js coco --cart <setup> [--audio])
 // on the CoCo, the CoCo 3 and the Dragon 64 (run.js coco3 / dragon64 / dragon32 --cart; the Dragons have no banked board)
