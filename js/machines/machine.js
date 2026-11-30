@@ -634,17 +634,23 @@ class Machine {
   }
   // Restores a snapshot of this very machine: same model, config and ROM set (the same sockets filled, with
   // the same CRCs). Anything else throws: state taken with other firmware would run differently.
-  restore(snap) {
+  // fresh: this machine was just built and has never run (restoreSnapshot), so its fields hold their power-on values
+  restore(snap, { fresh = false } = {}) {
     this.checkSnapshot(snap);
-    this.loadSnapshotState(snap);
+    this.loadSnapshotState(snap, { fresh });
     this.restored = true;   // this run began as a loaded moment: the Session's boot watchdog leaves it alone
   }
   // loads a snapshot's state in the layout of the file's version, without restore()'s checks (call checkSnapshot
   // first); a loader that reads a key newer files have can tell an older file's absence of it by restoringVersion
-  loadSnapshotState(snap) {
+  // A machine that has run (an undo, a restore point) holds values of other kinds than at power-on (a timer set since,
+  // a tape in the deck), and state.load checks kinds against the fields as they are: so the snapshot is restored into
+  // a fresh twin first, whose fields are the power-on values, and then onto this machine with the kinds taken as
+  // checked (the ranges are checked again either way).
+  loadSnapshotState(snap, { fresh = false } = {}) {
+    if (!fresh) { const twin = new this.constructor(this.profile, this.config); twin.setRoms(this.roms); twin.loadSnapshotState(snap, { fresh: true }); }
     this.restoringVersion = snap.version;
     // (anything else a damaged state throws is said as damage too)
-    try { this.loadState(snap.state); this.checkRestored(); } catch (e) { throw /^snapshot/.test(e.message) ? e : new Error(`snapshot: damaged (${e.message})`); }
+    try { state.kindsChecked(!fresh, () => { this.loadState(snap.state); this.checkRestored(); }); } catch (e) { throw /^snapshot/.test(e.message) ? e : new Error(`snapshot: damaged (${e.message})`); }
     finally { this.restoringVersion = SNAPSHOT_VERSION; }
   }
   // restore()'s checks alone: throws why `snap` can't be restored here, and changes nothing

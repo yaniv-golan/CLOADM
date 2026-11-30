@@ -150,14 +150,19 @@ function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, now = 
     // ("mediaRoot": ".") can hold, by its name or through a link
     checkWritable: (p) => { writable(p); },
     // written whole or not at all (writeFileAtomic): a write that fails part way leaves the file as it was, never a
-    // truncated snapshot or disk image. A name that is there and is not a file (a folder, a device) is refused.
+    // truncated snapshot or disk image. A name that is there and is not a file (a folder, a device) is refused, and so
+    // is a file this process may not write (as when it was opened for writing); a file that is there keeps its
+    // permission bits. The name gets a new file: another hard link to the old one keeps the old contents.
     writeMedia(p, bytes) {
       const real = writable(p);
       let st = null;
       try { st = fs.lstatSync(real); } catch (e) { if (e.code !== 'ENOENT') throw new T.McpToolError('cannot-write', `${p}: ${e.code || e.message}`); }
       if (st && st.isSymbolicLink()) throw new T.McpToolError('outside-media-root', p);   // a link put there since resolve
       if (st && !st.isFile()) throw new T.McpToolError('cannot-write', `${p}: not a file`);
-      try { writeFileAtomic(real, bytes); } catch (e) { throw new T.McpToolError('cannot-write', `${p}: ${e.code || e.message}`); }
+      try {
+        if (st) fs.accessSync(real, fs.constants.W_OK);
+        writeFileAtomic(real, bytes, { mode: st ? st.mode & 0o7777 : null });
+      } catch (e) { throw new T.McpToolError('cannot-write', `${p}: ${e.code || e.message}`); }
     },
     // assemble_and_load's INCLUDE reader: files under the media root only, by readMedia's rules; none without a root
     // (the page's rule: no reader, no INCLUDE)

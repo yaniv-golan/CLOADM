@@ -2402,8 +2402,10 @@ entry for a full last sector (we write 256, as MAME's writer does; we read 0 as 
 
 No MAME oracle: this is input checking (AGENTS.md 4.6). A snapshot is untrusted input, so `state.load` (js/util.js)
 refuses a value of another kind than the field holds at power-on (a string for a number, null for a record, NaN, an
-infinite number for a finite field, a list whose items are of another kind), and the components check the range of
-what drives a loop or an index (Machine.checkTimes: the frame and event times, the event names against the handlers;
+infinite number for a finite field, a list whose items are of another kind; a snapshot put back onto a machine that has
+run, an undo or a restore point, is checked on a fresh twin of it first, as a running machine's fields can hold other
+kinds by then), and the components check the range of
+what drives a loop or an index (Machine.checkRestored: the frame and event times, the event names against the handlers;
 the 6803's timer; the SAM's MAME slice clock; a cartridge slot's lines; the AY's channels; the Alpha's ROM bank).
 `tests/snapshot-fuzz.test.js` takes real snapshots (every model on the built-in firmware, and the diagnostic firmware
 mid-activity: the 6551 shifting a byte, disk transfers on both controllers, a Multi-Pak, the Orchestra-90, the CoCo

@@ -27,18 +27,29 @@ function sources(Emu) {
     out.push([id, () => {
       const s = new Emu.Session({ store: Emu.memoryStore() });
       s.switchMachine(id, undefined, { menu: false });
-      s.runFrames(20);
-      return { snap: s.shownMachine.snapshot(), session: true };
+      s.runFrames(1);
+      const early = s.shownMachine.snapshot();
+      s.runFrames(19);
+      return { snap: s.shownMachine.snapshot(), session: true, m: s.shownMachine, early };
     }]);
   }
-  const frames = (make, n) => () => { const m = make(); for (let f = 0; f < n; f++) m.runFrame(); return { snap: m.snapshot(), roms: m.roms }; };
+  // (early: a point at the first frame, before the firmware has set anything up, for the cross-load check)
+  const frames = (make, n) => () => {
+    const m = make();
+    m.runFrame();
+    const early = m.snapshot();
+    for (let f = 1; f < n; f++) m.runFrame();
+    return { snap: m.snapshot(), roms: m.roms, m, early };
+  };
   const until = (make, cond, limit = 400000) => () => {
     const m = make();
+    m.runFrame();
+    const early = m.snapshot();
     for (let i = 0; i < limit && !cond(m); i++) m.runCycles(m.cycle + 1);
     if (!cond(m)) throw new Error('the source never reached its moment');
     // back onto the frame grid, so the snapshot is one a person could have taken
     while (m.cycle >= m.frameBase + m.frameCycles) m.frameBase += m.frameCycles;
-    return { snap: m.snapshot(), roms: m.roms };
+    return { snap: m.snapshot(), roms: m.roms, m, early };
   };
   out.push(['dragon64 6551 mid-byte', until(() => spec('sam').serial('dragon64').machine(),
     (m) => m.acia.chip.txState === 1 && m.acia.chip.txBits >= 3 && m.acia.chip.rxState === 1)]);
@@ -51,6 +62,14 @@ function sources(Emu) {
   out.push(['dgnalpha AY', frames(() => spec('alpha').sound('dgnalpha').machine(), 60)]);
   out.push(['mc10 diag', frames(() => spec('mc10').trace('mc10', { regenerate: false }).machine(), 31)]);
   out.push(['coco speech/sound pak', frames(sscMachine, 40)]);
+  // a debugging setup travels in the snapshot: a breakpoint and a watchpoint where the built-in firmware never goes
+  out.push(['dragon64 debugger', frames(() => {
+    const m = Emu.createMachine('dragon64');
+    m.debugger = new Emu.Debugger(m);
+    m.debugger.addBreakpoint(0x7F00);
+    m.debugger.addWatchpoint(0x7E00, 16);
+    return m;
+  }, 5)]);
   out.push(['coco hi-res', until(() => spec('sam').hires('coco', { kind: 'tandy' }).machine(),
     (m) => m.hires.jet.armed && m.hires.jet.due > m.cycle)]);
   return out;
@@ -74,10 +93,14 @@ const KINDS = {
   object: {}, array: [], proto: '__proto__', zero: 0, delete: undefined,
 };
 const KIND_NAMES = Object.keys(KINDS);
-// the audit's own cases, run every time whatever the rotation picks: the four that hung and the one that threw
+// cases run every time whatever the rotation picks: the audit's own (the four that hung and the one that threw), and
+// one for each range check the rotation does not reach by itself (a kind 'value:JSON' sets that exact value)
 const NAMED = [
   ['dragon64', ['frameBase'], 'huge'], ['coco3', ['frameBase'], 'huge'], ['dragon64 6551 mid-byte', ['acia', 'chip', 'wordlength'], 'negative'],
   ['coco3', ['gime', 'body'], 'null'], ['dragon64', ['cpu', 'pc'], 'string'],
+  ['dragon64 6551 mid-byte', ['acia', 'half'], 'value:"1"'],
+  ['dragon64 debugger', ['debugger', 'watchpoints', '0', 'size'], 'value:1000000000'], ['dragon64 debugger', ['debugger', 'breakpoints', '0'], 'value:"x"'],
+  ['mc10', ['cpu', 'totalCycles'], 'huge'], ['dragon64 6551 mid-byte', ['cpu', 'totalCycles'], 'huge'], ['coco speech/sound pak', ['cpu', 'totalCycles'], 'huge'],
 ];
 // the leaves of a snapshot's state: [path (array of keys), collapsed path ('queue.*.at')], one per collapsed path
 function leaves(stateObj) {
@@ -100,6 +123,7 @@ function mutate(Emu, snap, p, kind) {
   for (const k of p.slice(0, -1)) o = o[k];
   const last = p[p.length - 1];
   if (kind === 'delete') { if (Array.isArray(o)) o.splice(Number(last), 1); else delete o[last]; }
+  else if (kind.startsWith('value:')) o[last] = JSON.parse(kind.slice(6));
   else o[last] = typeof KINDS[kind] === 'object' && KINDS[kind] !== null ? (Array.isArray(KINDS[kind]) ? [] : {}) : KINDS[kind];
   // (what a JSON file can carry: non-finite numbers go through $num, as files and links write them)
   return Emu.state.fromJSON(Emu.state.toJSON(s));
@@ -146,15 +170,51 @@ const onlyAt = args.indexOf('--only');
 const only = onlyAt >= 0 ? args[onlyAt + 1].split(',') : null;
 const Emu = require('./load')();
 
+// A snapshot put back onto the machine that made it, after it has run on (an undo, a restore point: Machine.loadSnapshotState
+// on a live machine): the fields hold values of other kinds by then (a timer started, a disk turning), and the point
+// must still load, and run on exactly as the same snapshot opened on a fresh machine does.
+const crossed = [];
+function crossLoad(name, { snap, roms, m, early }) {
+  // points at the snapshot's moment, at the first frame, and 10, 25 and 60 frames on; then each is put back onto the machine as it stands,
+  // later points onto earlier states and earlier onto later (N onto M both ways), and run 3 frames beside the same
+  // point opened on a fresh machine
+  const points = [clone(Emu, snap), clone(Emu, early)];
+  let problem = null;
+  try {
+    for (const n of [10, 15, 35]) { for (let f = 0; f < n; f++) m.runFrame(); points.push(clone(Emu, m.snapshot())); }
+    if (m.cpu.totalCycles === snap.state.cpu.totalCycles) problem = 'the machine did not run on';
+    for (const i of [1, 4, 0, 2, 1, 3, 0]) {
+      m.loadSnapshotState(clone(Emu, points[i]));
+      const fresh = Emu.restoreSnapshot(clone(Emu, points[i]), roms || m.roms);
+      for (let f = 0; f < 3; f++) { m.runFrame(); fresh.runFrame(); }
+      if (!problem && (m.cpu.pc !== fresh.cpu.pc || m.cpu.totalCycles !== fresh.cpu.totalCycles)) problem = `point ${i} runs on differently (pc ${m.cpu.pc} vs ${fresh.cpu.pc})`;
+      for (let f = 0; f < 7; f++) m.runFrame();   // (on, so the next point goes onto yet another state)
+    }
+  } catch (e) { problem = `refused: ${e.message}`; }
+  crossed.push([name, problem]);
+}
+// (the first check on its own: the CoCo 3 point taken before its GIME timer was started, as an undo puts it back)
+function gimeTimerPoint() {
+  const m = Emu.createMachine('coco3');
+  for (let f = 0; f < 5; f++) m.runFrame();
+  const point = clone(Emu, m.snapshot()), was = m.gime.timerDue;
+  m.write(0xFF95, 0x40); m.write(0xFF94, 0x01);   // the GIME's timer: a value, which starts it
+  for (let f = 0; f < 2; f++) m.runFrame();
+  const started = m.gime.timerDue;
+  try { m.loadSnapshotState(point); } catch (e) { return `refused: ${e.message}`; }
+  return was === Infinity && Number.isFinite(started) && m.gime.timerDue === Infinity ? null : `timerDue ${was} -> ${started} -> ${m.gime.timerDue}`;
+}
+
 const plan = [];
 const srcList = sources(Emu).filter(([name]) => !only || only.includes(name));
 srcList.forEach(([name, make], si) => {
-  const { snap } = make();
+  const built = make(), { snap } = built;
+  crossLoad(name, built);
   leaves(snap.state).forEach((leaf, li) => {
     const kinds = ALL ? KIND_NAMES : [KIND_NAMES[(li * 7 + si * 3) % KIND_NAMES.length]];
     for (const kind of kinds) plan.push({ i: plan.length, source: name, path: leaf.path, collapsed: leaf.collapsed, kind });
   });
-  for (const [src, p, kind] of NAMED) if (src === name) plan.push({ i: plan.length, source: name, path: p, collapsed: p.join('.') + ' (the audit\'s case)', kind });
+  for (const [src, p, kind] of NAMED) if (src === name) plan.push({ i: plan.length, source: name, path: p, collapsed: p.join('.') + ' (a named case)', kind });
 });
 
 const WORKERS = Math.max(1, Math.min(4, require('os').cpus().length - 1));
@@ -226,8 +286,14 @@ function runSlice(cases) {
       !bad.length, bad.map(([what, v, got]) => `${what} <- ${String(v)}: ${got}`).join('; '));
   }
   check('every model is a source', only || Object.keys(Emu.profiles).every((id) => srcList.some(([n]) => n === id)));
-  const named = plan.filter((c) => /audit/.test(c.collapsed));
-  check('the audit\'s cases are refused when opened', named.length === NAMED.filter(([src]) => srcList.some(([n]) => n === src)).length && named.every((c) => results[c.i] && results[c.i].result === 'refused'),
+  check('a point put back onto its own machine after it has run on loads and runs as on a fresh machine, every source',
+    crossed.length === srcList.length && crossed.every(([, p]) => !p), crossed.filter(([, p]) => p).map(([n, p]) => `${n}: ${p}`).join('; '));
+  {
+    const p = gimeTimerPoint();
+    check('a CoCo 3 restore point taken before its GIME timer was started goes back onto the machine once it has', !p, p || '');
+  }
+  const named = plan.filter((c) => /a named case/.test(c.collapsed));
+  check('the named cases (the audit\'s, and one per range check the rotation misses) are refused when opened', named.length === NAMED.filter(([src]) => srcList.some(([n]) => n === src)).length && named.every((c) => results[c.i] && results[c.i].result === 'refused'),
     named.map((c) => `${c.source} ${c.collapsed}: ${results[c.i] && results[c.i].result}`).join('; '));
   check('some mutants are refused and some run', !!tally.refused && !!tally.ran, JSON.stringify(tally));
   // A snapshot as written, not changed: one of a machine that has run for a while opens as fast as one that has not.

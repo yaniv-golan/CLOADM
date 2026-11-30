@@ -227,7 +227,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
   ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
   was a string). Every field is now checked as it is restored: a value of another kind than the field holds at power-on
-  (a string for a number, null for a record, NaN, an infinite number for a finite field) is refused, and the values that
+  (a string for a number, null for a record, NaN, an infinite number for a finite field) is refused (a point put back
+  onto the running machine, as an undo does, is checked on a fresh copy of the machine first, so a timer started since
+  the point is no reason to refuse it), and the values that
   drive a loop or an index are checked for their range (the frame and event times, the CPU's cycle count, the 6803
   timer, the SAM's MAME slice clock, a cartridge slot's lines, the AY's channels, the Alpha's ROM bank). The snapshot
   then does not open, with the field named ("This snapshot can't be opened: snapshot: "frameBase" is out of range"), and
@@ -252,8 +254,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   it), and is logged on stderr. A second `tools/call` under an id that is still queued or running is refused at once
   (`-32600`; `--serve`: `bad-argument`), so a cancellation always reaches the request it names.
 
-- **Writing a file through the MCP server is whole or not at all.** `save_snapshot` used to truncate the file first, so a write that failed part way (a full disk) left a truncated snapshot; now the
-  bytes go to a new file that replaces the old one when it is complete (the ROM store's write, shared). And `add_roms`
+- **Writing a file through the MCP server is whole or not at all.** `save_snapshot` used to truncate the file first, so a
+  write that failed part way (a full disk) left a truncated snapshot; now the bytes go to a new file that replaces the
+  old one when it is complete (the ROM store's write, shared), with the old file's permissions, and a file the server
+  may not write is still refused. And `add_roms`
   on a folder holding one it cannot read says `cannot-read` with that path, not `tool-failed`.
 
 - **A link's file has a size limit.** `?load=`, `?tape=`, `?disk=` and `?cart=` downloads (and the page's own) stop

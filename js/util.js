@@ -66,8 +66,11 @@ export async function readAtMost(stream, max) {
   for (const v of parts) { out.set(v, n); n += v.length; }
   return out;
 }
+let kindsChecked = false;   // state.kindsChecked: a load whose kinds a fresh twin has checked already
 export const state = {
   copy,
+  // fn() with state.load's kind checks off when `checked` (Machine.loadSnapshotState, onto a machine that has run)
+  kindsChecked(checked, fn) { const was = kindsChecked; kindsChecked = checked; try { fn(); } finally { kindsChecked = was; } },
   // a snapshot value that must be an integer (int) or a number (num) in [lo, hi] -> it
   int: (v, name, lo, hi) => state.num(Number.isInteger(v) ? v : NaN, name, lo, hi),
   num(v, name, lo, hi) { if (typeof v !== 'number' || !(v >= lo && v <= hi)) throw new Error(`snapshot: "${name}" is out of range`); return v; },
@@ -82,7 +85,7 @@ export const state = {
     if (!data || typeof data !== 'object') throw new Error('snapshot: a part of the state is missing');
     for (const k of keys) {
       if (!Object.hasOwn(data, k)) throw new Error(`snapshot: missing "${k}"`);
-      const bad = shapeProblem(obj[k], data[k], k);
+      const bad = !kindsChecked && shapeProblem(obj[k], data[k], k);
       if (bad) throw new Error(`snapshot: ${bad}`);
     }
     for (const k of keys) if (ArrayBuffer.isView(obj[k])) obj[k].set(data[k]); else obj[k] = copy(data[k]);

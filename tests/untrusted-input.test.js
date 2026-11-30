@@ -217,6 +217,21 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check('writeMedia: a write that fails is cannot-write, with the reason', e && e.code === 'cannot-write' && /ENOSPC/.test(e.message), e && `${e.code}: ${e.message}`);
     check('writeMedia: and leaves the old file whole (not truncated)', fs.readFileSync(path.join(root, 'moment.cloadm'), 'utf8') === 'a new snapshot, longer');
     check('writeMedia: and no temporary file', fs.readdirSync(root).join() === 'moment.cloadm', fs.readdirSync(root).join());
+    // the file keeps its permission bits, and a file this process may not write is refused as before
+    fs.chmodSync(path.join(root, 'moment.cloadm'), 0o600);
+    host.writeMedia('moment.cloadm', new Uint8Array([1, 2, 3]));
+    const mode = fs.statSync(path.join(root, 'moment.cloadm')).mode & 0o777;
+    check('writeMedia: a file that is there keeps its mode (0600 stays 0600)', mode === 0o600, mode.toString(8));
+    fs.writeFileSync(path.join(root, 'locked.cloadm'), 'keep me');
+    fs.chmodSync(path.join(root, 'locked.cloadm'), 0o444);
+    // (root may write a read-only file, so the refusal the system gives others is given here by a stand-in access)
+    const asRoot = process.getuid && process.getuid() === 0, realAccess = fs.accessSync;
+    if (asRoot) fs.accessSync = (f, m) => { if (String(f).endsWith('locked.cloadm') && m & fs.constants.W_OK) { const x = new Error('denied'); x.code = 'EACCES'; throw x; } return realAccess(f, m); };
+    e = null;
+    try { host.writeMedia('locked.cloadm', new Uint8Array([9])); } catch (x) { e = x; } finally { fs.accessSync = realAccess; }
+    check(`writeMedia: a read-only file is refused (cannot-write, EACCES) and left as it was${asRoot ? ' (as root: a stand-in access answers for the system)' : ''}`,
+      e && e.code === 'cannot-write' && /EACCES/.test(e.message) && fs.readFileSync(path.join(root, 'locked.cloadm'), 'utf8') === 'keep me', e && e.message);
+    fs.chmodSync(path.join(root, 'locked.cloadm'), 0o644); fs.rmSync(path.join(root, 'locked.cloadm'));
     fs.mkdirSync(path.join(root, 'adir'));
     e = null;
     try { host.writeMedia('adir', new Uint8Array(4)); } catch (x) { e = x; }

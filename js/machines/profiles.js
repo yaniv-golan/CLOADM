@@ -237,6 +237,6 @@ export const restoreSnapshot = (snap, roms) => {
   // a snapshot that carried a debugging setup gets a debugger to hold it, in place before the restore so the
   // machine's loadState hands the state straight to it
   if (snap.state && snap.state.debugger) m.debugger = new Debugger(m);
-  m.restore(snap);
+  m.restore(snap, { fresh: true });
   return m;
 };
