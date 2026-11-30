@@ -114,6 +114,26 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **Opening a WAV tape is faster: it is decoded once, not up to five times.** The page asked what the file was
+  several times before loading it, and each time decoded the whole recording; a 2 MB WAV now opens in 266 ms instead
+  of 681 ms. A ROM drop asks each file's kind once.
+
+- **For contributors: code that existed twice is in one place.** The folder and OPFS media stores share
+  `js/host/media-store-directory.js`; the page's on-screen keys and the connector's view share one arm, commit and
+  cancel (`armedKey`, `js/ui/touch-layout.js`); the no-ROM stub's PIA setup and vectors are `stubPias` and
+  `stubVectors`, for the Dragons, the CoCo 1/2 and the CoCo 3; the GIME's row tables are exported from
+  `js/chips/gime.js`; one `el()` serves eight panels and one `schema()` and `int()` both Claude tool sets;
+  `js/media/png.js` gains `pngRows`, PNG rows with their filters undone; literals use their named constants
+  (`WAV_RATE`, `BASIC_LINE_MAX`, `DMK_TRACK`). Behaviour and the regression hashes are unchanged.
+  (`tests/shared-code.test.js`)
+
+- **For contributors: the core reads no browser globals.** The Session takes the WebSocket class and Web Serial from
+  `js/host/`, and the self-test is told the browser's name by the page; `tests/browser-free.test.js` holds every
+  module outside `js/host/`, `js/ui/` and `js/video/canvas.js` to AGENTS.md rule 1.6. A Session can be given a
+  `clock` for DriveWire's TIME, and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the emulated time, in UTC;
+  docs/automation.md names TIME as the one request that answers the host's clock until the command line and the MCP
+  server pass it.
+
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
