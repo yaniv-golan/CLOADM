@@ -1,7 +1,7 @@
 // tools/browser-check-lib.js: the browser check's bookkeeping, tested with fake groups and fake pages (no browser).
 // Each hole it closes is shown failing the way it used to pass: an unknown --only group, a group that throws, a
 // wait that times out, a skipped check.
-const { parseOnly, makeRun, makeWaits, callSite, bounded, reportClose, leftOpen } = require('../tools/browser-check-lib.js');
+const { parseOnly, makeRun, makeWaits, callSite, bounded, reportClose, leftOpen, opened } = require('../tools/browser-check-lib.js');
 
 let fail = 0;
 const check = (name, cond, detail = '') => { detail = String(detail).replace(/\n/g, ' | '); if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -225,21 +225,36 @@ check('--only twice: an error', /more than once/.test(parseOnly(['--only', 'shar
     }
     clearTimeout(hold);
   }
-  // ---- leftOpen: what a group left in the browser after its cleanup, from Playwright and from Chromium's own lists.
-  // The shapes are CDP's (Target.getBrowserContexts' browserContextIds, Target.getTargets' targetInfos).
+  // ---- leftOpen: what is open in the browser, from Playwright and from Chromium's own lists; opened(): what a group
+  // left of its own. The shapes are CDP's (Target.getBrowserContexts' browserContextIds, Target.getTargets' targetInfos).
   {
+    const whats = (l) => l.map((e) => e.what);
     check('leftOpen: a browser as a group found it (no context, no target) is nothing open',
       leftOpen({ contexts: 0, contextIds: [], targets: [] }).length === 0);
     const all = leftOpen({ contexts: 2, contextIds: ['CTX1'],
-      targets: [{ type: 'page', url: 'http://127.0.0.1:1/play/', browserContextId: 'CTX1' }, { type: 'worker', url: 'blob:x', browserContextId: 'CTX1' },
-        { type: 'service_worker', url: 'http://127.0.0.1:1/sw.js' }] });
+      targets: [{ targetId: 'T1', type: 'page', url: 'http://127.0.0.1:1/play/', browserContextId: 'CTX1' }, { targetId: 'T2', type: 'worker', url: 'blob:x', browserContextId: 'CTX1' },
+        { targetId: 'T3', type: 'service_worker', url: 'http://127.0.0.1:1/sw.js' }] });
     check('leftOpen: every context, browser context and target is a line, a closed context\'s service worker said so',
-      JSON.stringify(all) === JSON.stringify(['2 contexts still open in Playwright', 'browser context CTX1', 'page http://127.0.0.1:1/play/',
-        'worker blob:x', 'service_worker http://127.0.0.1:1/sw.js (its context already closed)']), JSON.stringify(all));
+      JSON.stringify(whats(all)) === JSON.stringify(['2 contexts still open in Playwright', 'browser context CTX1', 'page http://127.0.0.1:1/play/',
+        'worker blob:x', 'service_worker http://127.0.0.1:1/sw.js (its context already closed)']), JSON.stringify(whats(all)));
+    check('leftOpen: each entry is keyed by Chromium\'s own id (a context id, a targetId)',
+      JSON.stringify(all.slice(1).map((e) => e.id)) === '["context CTX1","target T1","target T2","target T3"]', JSON.stringify(all.map((e) => e.id)));
     const hidden = leftOpen({ contexts: 0, contextIds: ['RAW'], targets: [] });
     check('leftOpen: a browser context Playwright does not know about (made over CDP) is still open',
-      JSON.stringify(hidden) === '["browser context RAW"]', JSON.stringify(hidden));
-    check('leftOpen: one context reads as one', leftOpen({ contexts: 1, contextIds: [], targets: [] })[0] === '1 context still open in Playwright');
+      JSON.stringify(whats(hidden)) === '["browser context RAW"]', JSON.stringify(whats(hidden)));
+    check('leftOpen: one context reads as one', leftOpen({ contexts: 1, contextIds: [], targets: [] })[0].what === '1 context still open in Playwright');
+    // ONE LEAK FAILS ONCE. Group A leaks a context and its page; group B, run after it, opens and closes its own
+    // page cleanly. B is not blamed for A's leak (it is carried, a note); B's own leftover would still be fresh.
+    const leak = leftOpen({ contexts: 0, contextIds: ['LEAK'], targets: [{ targetId: 'PA', type: 'page', url: 'about:blank', browserContextId: 'LEAK' }] });
+    const bClean = opened(leak, leftOpen({ contexts: 0, contextIds: ['LEAK'], targets: [{ targetId: 'PA', type: 'page', url: 'about:blank', browserContextId: 'LEAK' }] }));
+    check('opened: what was open before the group ran is carried, not the group\'s own (an earlier leak fails once)',
+      bClean.fresh.length === 0 && JSON.stringify(whats(bClean.carried)) === '["browser context LEAK","page about:blank"]', JSON.stringify(bClean));
+    const bLeaks = opened(leak, leftOpen({ contexts: 0, contextIds: ['LEAK'], targets: [{ targetId: 'PA', type: 'page', url: 'about:blank', browserContextId: 'LEAK' },
+      { targetId: 'PB', type: 'page', url: 'about:blank', browserContextId: 'LEAK' }] }));
+    check('opened: a new thing is the group\'s own even when it reads the same as one carried (same url, new targetId)',
+      JSON.stringify(whats(bLeaks.fresh)) === '["page about:blank"]' && bLeaks.fresh[0].id === 'target PB' && bLeaks.carried.length === 2, JSON.stringify(bLeaks));
+    check('opened: with nothing open before, everything left is the group\'s own',
+      opened([], leak).fresh.length === 2 && opened([], leak).carried.length === 0);
   }
   // ---- reportClose: the outcome of bounded() on a close, reported into the group that owns the close.
   // A close that settles is silent; a close that rejected or timed out is that group's FAIL, by name.

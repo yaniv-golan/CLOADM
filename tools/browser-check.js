@@ -29264,17 +29264,29 @@ const GROUPS = (base, site) => [
       browser = await chromium.launch();
       // the browser's own CDP session, for what Playwright cannot list (lib.leftOpen); not a target, so it is not in it
       let cdp = await browser.newBrowserCDPSession();
-      const whatIsOpen = async () => lib.leftOpen({ contexts: browser.contexts().length,
+      // (contexts: only the ones a group opened; one open before it is not closed by its cleanup, and is not its own)
+      const whatIsOpen = async (ours) => lib.leftOpen({ contexts: browser.contexts().filter(ours).length,
         contextIds: (await cdp.send('Target.getBrowserContexts')).browserContextIds, targets: (await cdp.send('Target.getTargets')).targetInfos });
-      const stillOpen = async () => {
-        let left = await whatIsOpen();
-        for (const t0 = Date.now(); left.length && Date.now() - t0 < LEFT_OPEN_MS;) { await new Promise((r) => setTimeout(r, 100)); left = await whatIsOpen(); }
+      // what the group left of its own, asked again for up to LEFT_OPEN_MS while some of it is still going away
+      const stillOpen = async (wasOpen, ours) => {
+        let left = lib.opened(wasOpen, await whatIsOpen(ours));
+        for (const t0 = Date.now(); left.fresh.length && Date.now() - t0 < LEFT_OPEN_MS;) {
+          await new Promise((r) => setTimeout(r, 100));
+          left = lib.opened(wasOpen, await whatIsOpen(ours));
+        }
         return left;
       };
       for (const [name, fn] of GROUPS(base, site)) {
         if (sel.only && !sel.only.includes(name)) continue;
-        const before = new Set(browser.contexts());
-        await run.group(name, () => fn(browser), async () => {
+        const before = new Set(browser.contexts()), ours = (c) => !before.has(c);
+        let wasOpen = [];
+        await run.group(name, async () => {
+          // what is open before the group runs (an earlier group's leak, a closing service worker): not the group's own
+          const was = await bounded(whatIsOpen(ours), CLOSE_MS);
+          if (was.outcome === 'settled') wasOpen = was.value;
+          else lib.reportClose(run.check, `${name}: the browser says what is open before it runs`, was, CLOSE_MS);
+          await fn(browser);
+        }, async () => {
           // what the group left open (all of it, when it threw part-way) is closed, so it can't run on into the next
           // group; a browser that went away is started again for the next group
           if (!browser.isConnected()) { browser = await chromium.launch(); cdp = await browser.newBrowserCDPSession(); return; }
@@ -29292,9 +29304,14 @@ const GROUPS = (base, site) => [
           // context, no page, no worker, no service worker (lib.leftOpen, read from Chromium itself). Whatever is still
           // there runs on through every later group and into the final browser.close(), whose 15 s bound would then
           // name only the end of the run; this names the group. Bounded like the closes above, and a FAIL if it is not.
-          const left = await bounded(stillOpen(), CLOSE_MS);
-          if (left.outcome === 'settled') run.check(`${name}: nothing it opened is still open after its cleanup`, !left.value.length, left.value.join(', '));
-          else lib.reportClose(run.check, `${name}: the browser says what is still open after its cleanup`, left, CLOSE_MS);
+          // Only what the GROUP opened counts (lib.opened, against what was open before it ran): an earlier group's leak
+          // is that group's FAIL, and here only a note, so one leak fails once rather than in every group after it.
+          const left = await bounded(stillOpen(wasOpen, ours), CLOSE_MS);
+          if (left.outcome === 'settled') {
+            const { fresh, carried } = left.value;
+            run.check(`${name}: nothing it opened is still open after its cleanup`, !fresh.length, fresh.map((e) => e.what).join(', '));
+            if (carried.length) run.log(`note ${name}: still open from before it ran (not its own): ${carried.map((e) => e.what).join(', ')}`);
+          } else lib.reportClose(run.check, `${name}: the browser says what is still open after its cleanup`, left, CLOSE_MS);
         });
       }
       await run.group('missing files', async () => check('no request in the whole run asked for a missing file', !missing.size, [...missing].join(', ')));
