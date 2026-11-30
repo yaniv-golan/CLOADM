@@ -430,7 +430,7 @@ const STEPS = {
     arg: 'NAME[:WITH]', help: `the bytes that changed since save-ram NAME (or between it and save-ram WITH), as ranges with their old and new bytes (at most ${Emu.DEBUG_LIMITS.diffRanges} ranges listed, a range over ${Emu.DEBUG_LIMITS.diffBytes} bytes shown by its first and last ${Emu.DEBUG_LIMITS.diffBytes / 2}; the MCP server's memory_diff)`, example: '--diff-ram before',
     parse: (t) => { const [name, w, extra] = t.split(':'); if (extra != null) throw usage(`diff-ram is NAME or NAME:WITH, not "${t}"`); return { name: ramName(name), with: w == null ? null : ramName(w) }; },
   },
-  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm', parse: (t) => t },
+  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too): FILE ends .cloadm, and a file already there is replaced only if it is a snapshot', example: '--save-snapshot mid.cloadm', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
 // --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
@@ -1207,6 +1207,15 @@ class Runner {
     // SOURCE_DATE_EPOCH (seconds), the reproducible-builds convention, fixes the time the file records
     const epoch = process.env.SOURCE_DATE_EPOCH;
     const when = epoch && /^\d+$/.test(epoch) ? new Date(Number(epoch) * 1000) : new Date();
+    // the MCP server's save_snapshot rule (Session.checkSnapshotSave): a name ending .cloadm, and a file already
+    // there replaced only if it is a snapshot
+    let old = null;
+    try { old = fs.readFileSync(file); } catch (e) { if (e.code !== 'ENOENT') throw media(`${step.where}: cannot read ${file} to check it: ${e.code || e.message}`, 'cannot-read'); }
+    try { await s.checkSnapshotSave(file, old); } catch (e) {
+      if (!(e instanceof Emu.SnapshotSaveError)) throw e;
+      if (e.code === 'bad-name') throw usage(`${step.where}: ${e.message.replace(/^path: /, '')}`, 'bad-argument');
+      throw media(`${step.where}: ${e.message}`, 'cannot-write');
+    }
     const { bytes } = await s.snapshotFile(when);
     writeFile(file, bytes);
     return this.record(step, { file, size: bytes.length });

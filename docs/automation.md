@@ -87,7 +87,7 @@ Then, in any order:
 | `--peek ADDR[:LEN]` | memory as the CPU sees it, with no side effects |
 | `--poke ADDR=V[,V…]` | write through the memory map (ROM and I/O take nothing) |
 | `--poke-word ADDR=W[,W…]` | write 16-bit values (0-65535) high byte first, as the 6809 and 6803 store them: `0x3100=0x1234` writes `$12` at `$3100` and `$34` at `$3101`; the result gives `words`, `bytes` and how many `landed` |
-| `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too |
+| `--save-snapshot FILE` | the machine as a snapshot file, which the page opens too. FILE ends `.cloadm` (another name is exit 2, `bad-argument`; a `.cloadm-state` name says to rename it), and a file already there is replaced only if it is a snapshot (otherwise exit 3, `cannot-write`, and the file is left as it was), as the MCP server's `save_snapshot` does |
 | `--info` | the machine, its options, ROMs or firmware, frame count and PC |
 | `--registers` | the CPU's registers (the 6309's extra ones too) |
 | `--set-registers NAME=VALUE[,NAME=VALUE…]` | set registers, e.g. `pc=0x3000,s=0x7F00`: values read as addresses are, up to the register's width (a wider one, or a register the CPU lacks, is exit 2, and none is set); the MCP server's `set_registers`, through the same `Debugger.setRegisters` |

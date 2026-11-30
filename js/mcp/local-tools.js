@@ -9,18 +9,13 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX } from './tools.js';
-import { MemoryCopyError, RECORD_RATE, RecordingError, RomFilesError, SymbolMapError, assembledSummary, romFilesFrom, romFilesToAdd, romOwners } from '../session.js';
+import { MemoryCopyError, RECORD_RATE, RecordingError, RomFilesError, SNAPSHOT_EXT, SnapshotSaveError, SymbolMapError, assembledSummary, romFilesFrom, romFilesToAdd, romOwners, snapshotNameError } from '../session.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
-import { SNAPSHOT_EXT } from '../media/snapshot.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
-
-// a snapshot file's name ends .cloadm; one from before 0.4.3 ends .cloadm-state, with the same contents
-const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
-  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
 
 export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, own }) {
   // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
@@ -284,17 +279,14 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
       const m = get(args), path = str(args.path, 'path');
-      // only snapshots: a snapshot's name, and never over a file that is something else (a config file, a program,
-      // a shell's start-up file in a broad media root)
-      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', snapshotNameError(path));
+      // the command line's --save-snapshot rule (Session.checkSnapshotSave): a snapshot's name, and never over a
+      // file that is something else (a config file, a program, a shell's start-up file in a broad media root)
+      const refused = (e) => { if (e instanceof SnapshotSaveError) return fail(e.code === 'bad-name' ? 'bad-argument' : 'cannot-write', e.message); return e; };
+      try { await m.session.checkSnapshotSave(path, null); } catch (e) { throw refused(e); }
       if (host.checkWritable) host.checkWritable(path);
       let old = null;
       try { old = host.readMedia(path); } catch (e) { if (!e.missing) throw e; }
-      if (old) {
-        let isSnapshot = true;
-        try { await m.session.readSnapshot(old.bytes); } catch (e) { isSnapshot = false; }
-        if (!isSnapshot) throw fail('cannot-write', `${path} is there and is not a snapshot; it is not replaced`);
-      }
+      try { await m.session.checkSnapshotSave(path, old && old.bytes); } catch (e) { throw refused(e); }
       const { bytes } = await m.session.snapshotFile(host.date());
       host.writeMedia(path, bytes);
       return { saved: path, size: bytes.length };

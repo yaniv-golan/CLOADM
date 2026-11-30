@@ -198,6 +198,13 @@ export function checkedHold(m, { keys = [], joystick = null } = {}) {
 export class RecordingStoppedError extends SessionError {
   constructor(cause, recording) { super(cause.message); this.code = cause.code; this.cause = cause; this.recording = recording; }
 }
+export { SNAPSHOT_EXT };   // (the snapshot file's name ends this: checkSnapshotSave, the MCP server's restore_snapshot)
+// A snapshot file's name ends .cloadm (SNAPSHOT_EXT); one from before 0.4.3 ends .cloadm-state, with the same contents
+export const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
+  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
+// a snapshot file Session.checkSnapshotSave will not write: code 'bad-name' (not .cloadm), 'not-a-snapshot' (a file of
+// that name is there and holds no snapshot)
+export class SnapshotSaveError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
 // a symbol map Session.loadSymbols cannot read (its message names the line)
 export class SymbolMapError extends SessionError {}
 // a refusal of Session.saveRam or diffRam (a name, a copy that is not there, too many)
@@ -2634,6 +2641,15 @@ export class Session {
     return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(now)}${SNAPSHOT_EXT}`, bytes, saved };
   }
   // file bytes -> the snapshot; SessionError when it isn't one this version reads
+  // The rule for writing a snapshot file (the command line's --save-snapshot, the MCP server's save_snapshot): its name
+  // ends .cloadm, and a file already there is replaced only if it is a snapshot, never one that is something else (a
+  // config file, a program, a shell's start-up file). old: the bytes there now, or null for none. A refusal is a
+  // SnapshotSaveError, before anything is written.
+  async checkSnapshotSave(path, old) {
+    if (!String(path).endsWith(SNAPSHOT_EXT)) throw new SnapshotSaveError('bad-name', snapshotNameError(path));
+    if (old == null) return;
+    try { await this.readSnapshot(old); } catch (e) { throw new SnapshotSaveError('not-a-snapshot', `${path} is there and is not a snapshot; it is not replaced`); }
+  }
   async readSnapshot(bytes) {
     let snap;
     try { snap = await decodeSnapshot(bytes); }

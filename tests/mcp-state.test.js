@@ -121,12 +121,12 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
 
   // ---------------- the command line: --save-ram, then --load-snapshot, then --diff-ram ----------------
   {
-    const made = cli(['-m', 'dragon64', '--frames', '5', '--save-snapshot', at('a.snap')]);
-    const c = cli(['-m', 'dragon64', '--frames', '5', '--save-ram', 'before', '--load-snapshot', at('a.snap'), '--diff-ram', 'before']);
+    const made = cli(['-m', 'dragon64', '--frames', '5', '--save-snapshot', at('a.cloadm')]);
+    const c = cli(['-m', 'dragon64', '--frames', '5', '--save-ram', 'before', '--load-snapshot', at('a.cloadm'), '--diff-ram', 'before']);
     const st = c.json && (c.json.steps || []).find((x) => x.step === 'diff-ram');
     check('--save-ram before, --load-snapshot (same model), --diff-ram before: compares ("0 byte(s) changed"), not "no memory copy"',
       made.code === 0 && c.code === 0 && st && st.changed === 0, J(c.json && (c.json.error || st)));
-    const o = cli(['-m', 'coco', '--frames', '5', '--save-ram', 'before', '--load-snapshot', at('a.snap'), '--diff-ram', 'before']);
+    const o = cli(['-m', 'coco', '--frames', '5', '--save-ram', 'before', '--load-snapshot', at('a.cloadm'), '--diff-ram', 'before']);
     check('--load-snapshot of another model drops the copy: --diff-ram says there is none', o.code === 2 && /no memory copy "before"/.test(o.json && o.json.error && o.json.error.message), J([o.code, o.json && o.json.error]));
   }
 
