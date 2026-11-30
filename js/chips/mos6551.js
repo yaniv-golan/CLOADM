@@ -283,7 +283,8 @@ export class MOS6551 {
   loadState(s) {
     state.load(this, s, MOS6551.STATE);
     for (const [keys, lo, hi] of RANGES) for (const k of keys.split(' ')) state.int(this[k], `acia.${k}`, lo, hi);
-    if (this.divide && this.divide !== 16) throw new Error('snapshot: "acia.divide" is out of range');   // (0: never reset)
+    // (divide and wordlength are 0 together, in a chip never reset, or neither)
+    if (this.divide !== (this.wordlength && 16)) throw new Error('snapshot: "acia.divide" is out of range');
   }
 }
 const RANGES = [['wordlength', 0, 8], ['rxState txState txOutput', 0, 2], ['rxBits txBits', 0, 10], ['rxCounter txCounter', 0, 34]];

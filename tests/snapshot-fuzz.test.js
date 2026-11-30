@@ -100,6 +100,7 @@ const NAMED = [
   ['coco3', ['gime', 'body'], 'null'], ['dragon64', ['cpu', 'pc'], 'string'],
   ['dragon64 6551 mid-byte', ['acia', 'half'], 'value:"1"'],
   ['dragon64 debugger', ['debugger', 'watchpoints', '0', 'size'], 'value:1000000000'], ['dragon64 debugger', ['debugger', 'breakpoints', '0'], 'value:"x"'],
+  ['dragon64 6551 mid-byte', ['acia', 'chip', 'divide'], 'value:8'],
   ['mc10', ['cpu', 'totalCycles'], 'huge'], ['dragon64 6551 mid-byte', ['cpu', 'totalCycles'], 'huge'], ['coco speech/sound pak', ['cpu', 'totalCycles'], 'huge'],
 ];
 // the leaves of a snapshot's state: [path (array of keys), collapsed path ('queue.*.at')], one per collapsed path
@@ -192,6 +193,48 @@ function crossLoad(name, { snap, roms, m, early }) {
     }
   } catch (e) { problem = `refused: ${e.message}`; }
   crossed.push([name, problem]);
+}
+// A damaged point put back onto a machine that has run is refused by the fresh twin (Machine.loadSnapshotState), and
+// the machine is left exactly as it was: directly, and through the Session's undo (DiskDrives.restorePoint). After a
+// good undo, a damaged snapshot opened from outside is still refused: the kind checks are back on.
+function livePoints() {
+  const bad = [];
+  for (const [id, fields] of [['dragon64', [['cpu', 'pc', 'x'], ['cpu', 'a', '1']]], ['coco3', [['cpu', 'pc', 'x'], ['cpu', 'a', '1'], ['gime', 'body', null]]]]) {
+    const s = new Emu.Session({ store: Emu.memoryStore() });
+    s.switchMachine(id, undefined, { menu: false });
+    s.runFrames(10);
+    const m = s.shownMachine, point = clone(Emu, m.snapshot());
+    s.runFrames(10);
+    for (const [part, key, value] of fields) {
+      const damaged = clone(Emu, point);
+      damaged.state[part][key] = value;
+      const before = Emu.state.toJSON(m.snapshot());
+      let direct = null, undo = null;
+      try { m.loadSnapshotState(clone(Emu, damaged)); } catch (e) { direct = e; }
+      const afterDirect = Emu.state.toJSON(m.snapshot());
+      try { s.drives.restorePoint(m, clone(Emu, damaged)); } catch (e) { undo = e; }
+      const afterUndo = Emu.state.toJSON(m.snapshot());
+      const what = `${id} ${part}.${key} = ${JSON.stringify(value)}`;
+      if (!direct || !/^snapshot: /.test(direct.message)) bad.push(`${what}: loadSnapshotState ${direct ? direct.message : 'accepted it'}`);
+      if (afterDirect !== before) bad.push(`${what}: loadSnapshotState changed the machine`);
+      if (!(undo instanceof Emu.SessionError)) bad.push(`${what}: restorePoint ${undo ? undo.message : 'accepted it'}`);
+      if (afterUndo !== before) bad.push(`${what}: restorePoint did not leave the machine as it was`);
+    }
+    // a good undo, then a damaged snapshot opened as a file is: refused
+    let e = null;
+    try { s.drives.restorePoint(m, clone(Emu, point)); } catch (x) { e = x; }
+    if (e) bad.push(`${id}: the good point was refused: ${e.message}`);
+    // straight after it, any other load (a component's state read on its own) checks kinds again: nothing left off
+    e = null;
+    try { Emu.state.load({ n: 1 }, { n: 'x' }, ['n']); } catch (x) { e = x; }
+    if (!e) bad.push(`${id}: after an undo, state.load took a string for a number`);
+    const damaged = clone(Emu, point);
+    damaged.state[id === 'coco3' ? 'gime' : 'sam'][id === 'coco3' ? 'body' : 'reg'] = id === 'coco3' ? null : 'x';
+    e = null;
+    try { s.openSnapshot(damaged); } catch (x) { e = x; }
+    if (!(e instanceof Emu.SessionError)) bad.push(`${id}: after an undo, a damaged snapshot opened from outside was ${e ? e.message : 'accepted'}`);
+  }
+  return bad;
 }
 // (the first check on its own: the CoCo 3 point taken before its GIME timer was started, as an undo puts it back)
 function gimeTimerPoint() {
@@ -288,6 +331,11 @@ function runSlice(cases) {
   check('every model is a source', only || Object.keys(Emu.profiles).every((id) => srcList.some(([n]) => n === id)));
   check('a point put back onto its own machine after it has run on loads and runs as on a fresh machine, every source',
     crossed.length === srcList.length && crossed.every(([, p]) => !p), crossed.filter(([, p]) => p).map(([n, p]) => `${n}: ${p}`).join('; '));
+  {
+    const bad = livePoints();
+    check('a damaged point put back onto a machine that has run is refused and leaves it as it was (directly and as an undo); after an undo a damaged file is still refused',
+      !bad.length, bad.join('; '));
+  }
   {
     const p = gimeTimerPoint();
     check('a CoCo 3 restore point taken before its GIME timer was started goes back onto the machine once it has', !p, p || '');

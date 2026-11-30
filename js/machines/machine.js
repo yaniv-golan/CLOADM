@@ -614,7 +614,7 @@ class Machine {
       if (!this.handlers[e.name]) throw new Error('snapshot: an event has no handler');
     }
     for (const b of this.printed) state.int(b, 'printed', 0, 255);
-    for (const k of 'a b e f dp cc md x y u s v pc'.split(' ')) if (typeof cpu[k] === 'number') state.int(cpu[k], k, 0, k < 'g' || k === 'md' ? 255 : 65535);
+    for (const k of 'a b e f dp cc md x y u s v pc'.split(' ')) if (k in cpu) state.int(cpu[k], k, 0, k < 'g' || k === 'md' ? 255 : 65535);
     for (const c of this.clocks) { const t = c.mismatchedTimer(4 * this.frameCycles); if (t) throw new Error(`snapshot: timer ${t} is out of range`); }
     this.cartPort?.checkRestored?.();
   }
