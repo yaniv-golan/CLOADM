@@ -10,7 +10,9 @@
  */
 export const SERIAL_DW_BAUDS = [38400, 57600, 115200, 230400];
 
-export const webSerialAvailable = (serial = globalThis.navigator && globalThis.navigator.serial) => !!serial;
+// the browser's Web Serial (navigator.serial), undefined where there is none (Node, Firefox, Safari)
+export const hostWebSerial = () => globalThis.navigator && globalThis.navigator.serial;
+export const webSerialAvailable = (serial = hostWebSerial()) => !!serial;
 
 export class SerialDriveWireLink {
   constructor(server, { serial = globalThis.navigator && globalThis.navigator.serial, onState = null } = {}) {

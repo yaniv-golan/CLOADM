@@ -37,8 +37,8 @@ import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
 import { DiskDrives, WYRMFIRE_USER_DISK } from './drives.js';
 import { DriveWireServer, CHANNELS as DW_CHANNELS, WINDOW_BASE as DW_WINDOW_BASE, WINDOW_COUNT as DW_WINDOW_COUNT } from './drivewire/server.js';
-import { DriveWireSocket } from './host/drivewire-ws.js';
-import { SerialDriveWireLink, webSerialAvailable } from './host/web-serial.js';
+import { DriveWireSocket, hostWebSocket } from './host/drivewire-ws.js';
+import { SerialDriveWireLink, hostWebSerial, webSerialAvailable } from './host/web-serial.js';
 import { MemoryMediaStore } from './host/media-store-memory.js';
 import { MemoryKeyStore } from './host/key-store.js';
 import { ChatSession, CHAT_STATE } from './claude/chat.js';
@@ -778,8 +778,8 @@ export class Session {
     // machine's Becker port when it has one. Channels: WebSockets (DriveWireSocket) by channel number.
     this.drivewire = this.newDriveWireServer({ store: media });
     this.dwSockets = new Map();
-    this.WebSocket = globalThis.WebSocket;
-    this.webSerial = globalThis.navigator && globalThis.navigator.serial;   // Web Serial (a mock in tests)
+    this.WebSocket = hostWebSocket();   // (js/host/drivewire-ws.js; a fake in tests)
+    this.webSerial = hostWebSerial();   // Web Serial (js/host/web-serial.js; a mock in tests)
     this.serialLink = null;
     // a machine's DriveWire prints go to ITS printout, whichever machine is on screen (the shown machine is
     // swapped by install and showChat while both machines run); the chat machine's server (startChat) gets its
