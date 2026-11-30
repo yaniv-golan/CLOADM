@@ -112,9 +112,12 @@ const PATTERNS = [
   // or an index's argument ("Array(256)", "rotate(270)", "x[1](128)", "$(100)"), and not a pair of coordinates or a
   // thousands group ("(255,191)", "(208,335)": no space after the comma). A number that is a value says what it
   // counts ("(512 bytes)", "(120 lines)", "(2026)" is four digits, "($FF00)" an address), so only a number with
-  // nothing beside it inside the brackets is read, and it is excused (excusedNumber) only as an HTTP status, the
-  // same value written another way right after it ("$8C (140)", "127 (511)") or a colour's pixel count in the
-  // screen-pixels output ("#0A0A0A black (368)", js/screen-pixels.js). A leading zero ("(008)") is never a value.
+  // nothing beside it inside the brackets is read, and it is excused (excusedNumber) only as an HTTP status, a hex
+  // value's decimal right after it, equal to it ("$8C (140)", "0x8C (140)"; "$A2 (542)" is not), or a colour's pixel
+  // count in the screen-pixels output ("#0A0A0A black (368)", js/screen-pixels.js). A decimal number before it excuses
+  // nothing ("0.4.3 (542)", "rows 2-5 (542)"). A leading zero ("(008)") is never a value.
+  // Known misses, accepted: a number in emphasis ("_(542)_"), a range or an unspaced list ("(542-580)", "(542,580)",
+  // read as a thousands group), and a work item numbered like an HTTP status ("(404)").
   { id: 19, re: /(?<![\w$#.)\]\\])\(\d{3}(?:(?:,\s+|\/)\d{3})*\)/, number: true },
   // a worker's private scratch directory ("/tmp/w1-share", "/tmp/w12/"), which means nothing outside that session
   { id: 20, re: /\/tmp\/w\d+(?:[-_/.]|\b)/ },
@@ -127,9 +130,9 @@ const HTTP_STATUS = new Set([200, 201, 202, 204, 206, 301, 302, 303, 304, 307, 3
 function excusedNumber(line, start, m) {
   const nums = m.slice(1, -1).split(/,\s+|\//);
   if (nums.some((n) => n[0] === '0')) return false;
-  const before = line.slice(0, start);
+  const before = line.slice(0, start), hexBefore = /(?:\$|\b0x)([0-9A-Fa-f]+) $/.exec(before);
   return nums.every((n) => HTTP_STATUS.has(Number(n)))
-    || /(?:\$[0-9A-Fa-f]+|\b0x[0-9A-Fa-f]+|\b\d+) $/.test(before)
+    || (nums.length === 1 && hexBefore !== null && parseInt(hexBefore[1], 16) === Number(nums[0]))
     || /#[0-9A-Fa-f]{6} [a-z][a-z -]* $/.test(before);
 }
 
@@ -224,7 +227,8 @@ const POSITIVE = {
     'the launch (B4) releases the stop', '(B4) Reset', 'as UX (b4) said', '// TODO (b4): the stop', 'see the NOTE (b4) above', 'FIXME (c2)', 'the CPU (b4) path', 'the bits (b4) set the mode', 'its value (c2) decides', 'the two bytes (e1) hold it', 'a XYZ (a3) case', 'the TST (b4) step', 'the STA (b1) rule', 'said in COM (c2)', 'in that case (b4) wins', 'see (B1, C3) above', 'the strip (A2) shows', 'the button (b4), too', 'later (e5) too'],
   18: ['fixed in PR-4', 'see PR #12', 'as issue #3 says', 'see #40 for why', 'a race (#123) in the mount', 'ticket #7'],
   19: ['// the toast stays (542)', 'nor the page (008)`', 'the card goes (542, 580)', '(580) the strip', 'see (542/580)', '* the band (100) moves',
-    'refused (042)', 'the reload (580): a fresh page', '# the kill switch (999)', 'the colour #0A0A0A (542)'],
+    'refused (042)', 'the reload (580): a fresh page', '# the kill switch (999)', 'the colour #0A0A0A (542)',
+    '// the toast is fixed in 0.4.3 (542)', '// R8 = $A2 (542) for the band', '// see rows 2-5 (542)', '0x8C (141)', 'to 127 (511)'],
   20: ['written to /tmp/w1-share/a.png', 'cd /tmp/w12/CLOADM', 'see /tmp/w3_probe.txt', '(/tmp/w7)'],
 };
 const NEGATIVE = {
@@ -252,7 +256,7 @@ const NEGATIVE = {
     'the hex digits (a5) are the low byte', 'a register pair (d1) holds it', 'case (b4): the button',  ],
   18: ['"trs/coco: raster timing (#16698)" (Oct 2026)', 'color: #000;', 'PR1     STA', '#C42B23', 'the issue is', 'press #'],
   19: ['new Uint8Array(256)', 'rotate(270)', 'LINE(0,0)-(255,191),PSET', 'count (208,335) and', 'refused (400): bad body', 'no file missing (404)',
-    'overloaded (529)', 'GET (405), bad bodies', 'tone A low = $8C (140)', '0x81 to 127 (511)', '#0A0A0A black (368), G #30D200 green (16)',
+    'overloaded (529)', 'GET (405), bad bodies', 'tone A low = $8C (140)', 'the byte 0x8C (140)', '$1FF (511)', '#0A0A0A black (368), G #30D200 green (16)',
     'the smallest ROM (512 bytes)', '(120 lines)', '(2026)', '($FF00)', '(0x3000)', 'x[1](128)', 'p(100)', '(12)', '(1234)', 'GF(256)', '$(100)'],
   20: ['/tmp/mame-diff', '/tmp/cloadm-nitros9', '/tmp/race.txt', '/tmp/work', 'a /tmp/ws dir'],
 };

@@ -435,10 +435,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **For contributors: the internal-label scan also catches bare work-item numbers and worker scratch paths; the
   share-link claim scan reads the user docs; the daily whole browser check runs on the current stage.**
   `tests/internal-labels.test.js` catches a bare 3-digit number in brackets used as a work-item reference (one, or
-  several separated by a comma and a space or a slash), excusing an HTTP status, the same value written another way
-  right after it (`$8C (140)`) and a colour's pixel count in the screen-pixels output; a number that is a value says
-  what it counts (`(512 bytes)`), and one with a leading zero is never excused. It also catches a worker's scratch
-  directory under `/tmp`. Four test names in the browser check lost such a number, and seven comments and doc lines
+  several separated by a comma and a space or a slash), excusing an HTTP status, a hex value's equal decimal right
+  after it (`$8C (140)`) and a colour's pixel count in the screen-pixels output; a number that is a value says what it
+  counts (`(512 bytes)`), and one with a leading zero is never excused. It also catches a worker's scratch
+  directory under `/tmp`. Four test names in the browser check lost such a number, and ten comments and doc lines
   that gave a bare count now name its unit.
   `tests/user-doc-claims.test.js` holds docs/using.md and README.md, too, to saying the command line or the MCP server
   makes or reads share links only once they do. `browser-daily.yml` runs on `claude/v0.4.3-stage` and `main` (it ran

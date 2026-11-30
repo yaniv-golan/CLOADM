@@ -181,7 +181,7 @@ for (const [name, start, first] of [['80 columns from $0000', 0x0000, 0], ['scro
   check(`Plus ${name}: mode, 80 columns, 22 rows, startAddress`,
     got.mode === 'HD6845S text (the Dragon Plus), 80 columns, 22 rows' && got.cols === 80 && got.screenRows === 22 && got.startAddress === start,
     J({ mode: got.mode, cols: got.cols, screenRows: got.screenRows, startAddress: got.startAddress }));
-  // the codes on screen with no character, counted from the data written: $00-$1F and $7F-$FF of rows 2-5 (161), less
+  // the codes on screen with no character, counted from the data written: $00-$1F and $7F-$FF of rows 2-5 (161 codes), less
   // row 2's 32 ($00-$1F) when the start has scrolled it off
   const unknown = first === 0 ? 161 : 129;
   check(`Plus ${name}: the ${unknown} cells with no known character are counted, with a note`,
