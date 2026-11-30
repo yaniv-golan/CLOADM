@@ -20611,8 +20611,10 @@ async function shareLayoutChecks(browser, base, check) {
           pre.hidden = false; when.hidden = false; await frame();
           const whenCSS = getComputedStyle(when).display === 'none';   // hidden by the stylesheet, not by `hidden`
           const whenFit = whenCSS ? { text: 0, box: 0, possible: false } : Object.assign(textW(when), { possible: true });
-          // (2) name with the prefix as decided and the time gone: if it is whole here the prefix had no need to go
-          pre.hidden = !decided.prefixShown; when.hidden = true; await frame();
+          // (2) The state fitCaption judges the prefix in: the prefix SHOWN and the time gone. If the name is whole
+          // there the prefix had no need to go; this must be measured with the prefix restored, because the page may
+          // already have dropped it, and its box then is the roomy one the prefix would have taken back.
+          pre.hidden = false; when.hidden = true; await frame();
           const nameNoTime = textW(nm);
           // (3) both gone: the name's own room, the only state in which it may ellipsize
           pre.hidden = true; await frame();
