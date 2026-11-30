@@ -144,5 +144,5 @@ const shownBox = (p) => ({ shown: !p.els.startError.hidden, title: p.els.startEr
   }
 
   console.log(fail ? `\n${fail} FAILED` : '\nall passed');
-  process.exit(fail ? 1 : 0);
-})();
+  process.exitCode = fail ? 1 : 0;
+})().catch((e) => { console.log('FAIL the suite threw:', e.stack); process.exitCode = 1; });
