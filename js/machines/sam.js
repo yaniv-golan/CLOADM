@@ -542,9 +542,11 @@ class SamMachine extends Machine {
       // re-arms a timer every few ms). Machine.clockUnits' contract counts WHOLE units up to the current bus
       // access, so at the fast rate the access is anchored at the tick containing it: the last whole tick.
       // At the slow rate ioTime() is whole and this is exactly Machine's ioTime()+1, bit for bit; the
-      // machine's own time (cycle, ioTime) keeps its fractions - the anchor is the device clock's, and an
-      // AttoClock's arithmetic (expire = anchor x unit + delay, tickOf back from the current anchor) does not
-      // depend on which anchor within the delay it was set from.
+      // machine's own time (cycle, ioTime) keeps its fractions - the anchor is the device clock's. Converting
+      // an exact time to a tick and back (AttoClock.tickOf, timeAt) goes through the CURRENT anchor, so those
+      // round trips do not depend on which anchor within the delay a timer was set from; Timer.adjust, though,
+      // sets expire = now()+delay, so an expiry armed at the fast rate moves with the anchor by under one
+      // tick against a slow-rate arming of the same delay.
       return Math.floor(this.ioTime()) + 1;
     }
     return (this.inStep ? this.stepCycles + this.cpu.cycleCount : this.cpu.totalCycles) + this.resetOffset;

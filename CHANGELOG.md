@@ -242,9 +242,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   machine's own time keeps its fractions, `mameCompat` is unchanged (its units are MAME's whole CPU cycles),
   and at the slow rate every value is exactly what it was, bit for bit (the unit itself never changed).
   `tests/alpha.test.js` runs the repro: 60 frames at the fast rate, the WD2797's timers running through them,
-  and the rate left again. The sam/rate firmware also runs on the Alpha now
-  (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`), where the controller's timers stay armed
-  through every rate change.
+  and the rate left again. At the fast rate the stamps of everything else that keeps exact time move with the
+  anchor too, by under one tick: the Orchestra-90's DAC samples (`js/machines/carts.js`) and the tick a
+  detached cartridge's sound settles at (`js/machines/bus.js`), on every SAM machine. The sam/rate firmware
+  also runs on the Alpha now (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`); that comparison
+  runs under `mameCompat`, whose exact-time clock is MAME's whole CPU cycles and unchanged by the fix, so what
+  it shows is that the mameCompat model is untouched at every rate - the fix itself is covered by the
+  hardware-model rate trace in the regression gate (`trace dgnalpha rate.asm hardware`) and by
+  `tests/alpha.test.js`'s fast-rate checks.
 - **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
   `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
   `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the

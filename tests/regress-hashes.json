@@ -1036,5 +1036,10 @@
     "hash": "f391d82a",
     "instructions": 403786,
     "halted": true
+  },
+  "trace dgnalpha rate.asm hardware": {
+    "hash": "4e1ab5ae",
+    "instructions": 400735,
+    "halted": true
   }
 }

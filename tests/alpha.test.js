@@ -134,12 +134,46 @@ check('raising CA2 while INTRQ is already high does not raise NMI (only INTRQ ed
   check('ioTime is fractional at the fast rate (the stretched cycles are real hardware)', fm.ioTime() % 1 !== 0, `ioTime ${fm.ioTime()}`);
   check('clockUnits is a whole number (anchored at the last whole tick)', Number.isInteger(fm.clockUnits()), `clockUnits ${fm.clockUnits()}`);
   check('now() is integral attoseconds', fm.fdc.clock.now() % 1n === 0n);
+  // the anchor's VALUE, not just that it is whole: exactly the last whole tick + 1, and tickAt(0) the same
+  // point. floor, not ceil or round: ceil would put a timer armed at an access inside a stretched cycle up
+  // to 15/16 of a tick LATE (past the tick the access is in), round the same for fractions over 1/2 - and
+  // an unanchored tickAt would schedule fast-rate timers off the fraction while clockUnits floors it.
+  {
+    // over a run of frames, so the assertion sees ioTime at every phase of a tick's fraction (round and
+    // ceil agree with floor while the fraction is under 1/2: one moment is not enough to tell them apart)
+    let okFloor = true, okTickAt = true, sawHigh = false, sawLow = false, worst = '';
+    for (let i = 0; i < 12; i++) {
+      const ioT = fm.ioTime();
+      const frac = ioT - Math.floor(ioT);
+      if (frac > 0.5) sawHigh = true; else if (frac > 0) sawLow = true;
+      if (fm.clockUnits() !== Math.floor(ioT) + 1) { okFloor = false; worst = `clockUnits ${fm.clockUnits()}, ioTime ${ioT}`; }
+      if (fm.tickAt(0) !== fm.clockUnits()) { okTickAt = false; worst = worst || `tickAt(0) ${fm.tickAt(0)}, clockUnits ${fm.clockUnits()}`; }
+      fm.runFrame();
+    }
+    check('clockUnits is exactly floor(ioTime())+1 at the fast rate, every frame', okFloor, worst);
+    check('...and the sweep saw the fraction above 1/2 (round would differ)', sawHigh, sawHigh ? '' : `only fractions <= 1/2 seen (low ${sawLow})`);
+    check('tickAt(0) is the same anchor as clockUnits, every frame', okTickAt, worst);
+    // an armed timer's machine event sits at its own expiry: pending.at is the tick tickOf computed from the
+    // same anchor, so reschedule() must have placed it where tickAt says
+    const wd = fm.fdc.wd;
+    const armed = wd.tGen.enabled() || wd.tCmd.enabled() || wd.tSector.enabled() || wd.tTrack.enabled();
+    const pending = fm.fdc.clock.pending;
+    check('an armed timer has a machine event pending', armed && pending !== null,
+      armed ? (pending === null ? 'no pending event' : `at ${pending.at}`) : 'no timer armed');
+    if (armed && pending) {
+      // the earliest timer's expiry, converted to a tick from the CURRENT anchor, is the pending event's at
+      const e = fm.fdc.clock.earliest();
+      const want = fm.fdc.clock.tickOf(e.expire);
+      check('the pending event is at the earliest timer expiry, tickOf-converted from the same anchor',
+        Math.abs(pending.at - want) < 1e-6, `pending.at ${pending.at}, tickOf(expire) ${want}`);
+    }
+  }
   // the WD2797's power-on RESTORE has its timers armed (it re-arms them every few ms: the machinery that
   // crashed); they must have RUN at the fast rate. A drive is not selected at reset (the AY's port A is
   // $FF: drive 3, not fitted), so the RESTORE stays busy against no floppy - as on the real machine; its
   // settling with a drive is compared against MAME (run.js dgnalpha --fdc alphafdc).
   const armed = fm.fdc.wd.tGen.enabled() || fm.fdc.wd.tCmd.enabled();
-  check('the WD2797 timers stayed armed and ran through the fast rate', armed, 'no timer running after 60 frames');
+  check('the WD2797 timers stayed armed and ran through the fast rate', armed, armed ? '' : 'no timer running after 60 frames');
   // leaving the rate: R1 clear, the clock integral again, more frames run
   fm.write(0xFFD8, 0);
   let after = null;

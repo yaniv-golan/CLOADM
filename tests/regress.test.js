@@ -251,6 +251,10 @@ cases.push(['video dgnalpha', () => videoHash(spec('alpha').video('dgnalpha'))])
 cases.push(['trace dgnalpha board', () => traceHash(spec('alpha').board('dgnalpha'))]);
 cases.push(['trace dgnalpha alphafdc', () => traceHash(spec('fdc').trace('dgnalpha', { controller: 'alphafdc', regenerate: false }))]);
 cases.push(['trace dgnalpha rate.asm', () => traceHash(spec('alpha').rate('dgnalpha'))]);
+// the same firmware on the hardware model, where 610's crash was: the machine's time reaches fractional
+// ticks at a non-zero rate and the exact-time clock the WD2797 keeps must stay whole (js/machines/sam.js
+// clockUnits' whole-tick anchor; the mameCompat run above cannot cover it - its units are whole CPU cycles)
+cases.push(['trace dgnalpha rate.asm hardware', () => traceHash(spec('alpha').rate('dgnalpha', { config: { mameCompat: false } }))]);
 cases.push(['sound dgnalpha', () => soundHash({ machine: spec('alpha').sound('dgnalpha').machine, frames: 240 })]);
 // cartridges: the cart/ firmware as the cartridge ROM (run.js coco --cart <setup> [--audio])
 // on the CoCo, the CoCo 3 and the Dragon 64 (run.js coco3 / dragon64 / dragon32 --cart; the Dragons have no banked board)

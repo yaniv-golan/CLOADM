@@ -58,9 +58,12 @@ module.exports = {
     };
   },
   // the SAM CPU rate firmware on the Alpha (run.js dgnalpha --rate): sam/rate.asm in the BASIC socket behind
-  // the pager, as trace() runs sam/diag.asm there. The Alpha's WD2797 keeps its timers running through the
-  // whole comparison, so the firmware's rate changes exercise the exact-time clock the disk drives keep
-  // (js/chips/attoclock.js) at every rate - the crash 610 fixed.
+  // the pager, as trace() runs sam/diag.asm there. The comparison runs under config.mameCompat (this spec's
+  // machine, as every lockstep does), whose exact-time clock is MAME's whole CPU cycles and lies outside the
+  // fix: what it shows is that the mameCompat model is UNCHANGED by it, at every rate. It is the only
+  // fast-rate Alpha trace; the hardware model's rate.asm run, where 610's crash was, is in the gate as
+  // 'trace dgnalpha rate.asm hardware' (tests/regress.test.js) and in tests/alpha.test.js's fast-rate
+  // checks.
   rate(profileId, { config = {}, work = workDir(`${profileId}-rate`), file = 'rate.asm' } = {}) {
     const Emu = loadEmu(), profile = Emu.profiles[profileId];
     const resolved = Emu.resolveConfig(profileId, Object.assign({ mameCompat: true }, config));
