@@ -674,9 +674,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `cannot-read` with that path, not `tool-failed`.
 
 - **Names that are built-in object keys are unknown names.** An option, tool or resource named `constructor`,
-  `__proto__` or `toString` is refused like any unknown name: on the command line a usage error (exit 2), not an
-  internal error; on the MCP server `bad-option` (or an unknown tool on a `--read-only` server); and in the embed API,
-  a URL parameter and the connector.
+  `__proto__` or `toString` is refused like any unknown name: on the command line's `--option` a usage error (exit 2),
+  not an internal error; on the MCP server `bad-option` (or an unknown tool on a `--read-only` server); and in the
+  embed API, a URL parameter and the connector's `resources/read` (an unknown resource, not an empty one).
 
 - **The embed API does what the command line and the MCP server do**: its `poke` writes as the page writes and answers
   the bytes that landed (ROM and I/O take none; it answered how many it was given), its `switchMachine` checks options
@@ -726,17 +726,18 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   SAM's MAME slice clock, a cartridge slot's lines, the AY's channels and the Alpha's ROM bank; a point put back onto
   the running machine, as an undo does, is checked on a fresh copy first. The SuperSprite FM+ card checks its own state
   as it restores (`js/machines/ssfm.js` `checkRestored`): its two next-sample times (`fmNext:"-1e23"` made
-  `audioUntil` loop billions of times), its scanline timer, its levels and its screen, and a restored VDP command
+  `audioUntil` loop billions of times), its scanline timer, its levels and its screen (`main` or `v9958`), and a restored VDP command
   against the card's own command set; no other machine's timer or clock is bounded, so every snapshot written before
   keeps opening as it did. Options a file lacks: `js/machines/config.js`, `Machine.checkSnapshot`,
   `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open in `tests/snapshot-config-defaults.test.js` and
   `tests/link-freeze.test.js`. Speech/Sound Pak snapshots: the card's timer was re-armed from before the CPU's cycle
   count came back; the restored card now keeps the timer the snapshot holds. Disk links: `js/ui/arrival.js`,
   `js/file-share.js`, `js/drives.js`; the browser check's `fileLink` group. Phone chat: `js/ui/claude.js`. Take
-  snapshot: `js/ui/command-box.js`, `help/index.html`. `?touch=pad`: `js/config.js`. Model options are now a registry,
+  snapshot: `js/ui/command-box.js`, `help/index.html`. `?touch=pad`: `js/config.js` (`?touch=` took only `joystick` and `keys`, though the code's own description promised
+  `pad`). Model options are now a registry,
   as the models, devices and CPUs are. The embed API: `Session.pokeBytes`, `checkedConfig`, `machineSummary`. ROM
   ZIPs: `romFilesFrom` in `js/roms.js`. The first-visit guard: `js/ui/start-guard.js`, a small classic script that
-  decides from what really happened (Chromium reports a module that does not parse only as a window error, and such a
+  decides from what really happened, not from any `error` event on the page's main script (Chromium reports a module that does not parse only as a window error, and such a
   page used to stay blank); the reload leaves a mark in session storage and reads no clock, and once the start-up has
   run nothing replaces the page. The share docs: `tests/user-doc-claims.test.js` holds each claim to the code that
   makes it true, and finds a command-line script given the snapshot's extension, or what `.cloadm` means told in more
@@ -812,7 +813,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   and writes only a short leader of `$55` bytes before the block; reading, it waits the same half second, so on a tape
   the two line up. A .CAS file keeps the bytes but not that silence (and a recording put in the deck is turned into
   one); the deck now puts a full leader in front of every block of a file whose header says it is written with gaps.
-  Snapshots moved to format version 5 for this. (`js/media/cassette.js` `tapeGaps`, `js/media/tape.js`; our own
+  The case that showed it: `FOR I=1 TO 100: PRINT#-1,I`. Snapshots moved to
+  format version 5 for this. (`js/media/cassette.js` `tapeGaps`, `js/media/tape.js`; our own
   firmware `tools/mame-diff/tape/gapwrite.asm` and `gapread.asm`, run against MAME 0.264 by `run-tape.js`;
   `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
 
