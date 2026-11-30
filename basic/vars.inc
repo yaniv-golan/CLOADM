@@ -293,6 +293,7 @@ DIM     INC     <DIMFLG
         INC     <VARCRE
         JSR     PTRGET
         CLR     <DIMFLG
+        CLR     <VARCRE
         JSR     <ZCHKCOM
         BNE     EVRTS           ; (expr.inc's RTS, shared)
         JSR     <ZCHRGET

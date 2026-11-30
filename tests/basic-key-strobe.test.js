@@ -66,7 +66,7 @@ for (const entry of [0x8006, 0xBBE5]) {
 check('a second poll with \'1\' still held: no new key (A = 0), and $FF00 reads it low', row0(rom, 0x8006, true) === ' 0  0', JSON.stringify(row0(rom, 0x8006, true)));
 const kept = buildBasic({ edit: (f, s) => {
   if (f !== 'keyboard.inc') return s;
-  const from = 'KIOK    LDB     #0 ';
+  const from = 'KIOK    CLRB ';
   if (!s.includes(from)) throw new Error('mutant source not found');
   return s.replace(from, 'KIOK    LDB     #$FF ');
 } }).rom;

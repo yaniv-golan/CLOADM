@@ -165,7 +165,7 @@ FTR5    PULS    A
         STA     ,X
 FTR9    RTS
 INTB1   EQU     19
-RNDDLY  EQU     25
+RNDDLY  EQU     19              ; 500 calls with the statement and expression hooks in place
 * FTRW: a wait of A x 19 cycles (A not 0). Keeps B.
 FTRW    PSHS    D
         PULS    D

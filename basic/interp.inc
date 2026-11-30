@@ -2,6 +2,8 @@
 
 * READY: print OK and take lines
 READY   JSR     $01A3           ; direct completion, including a tape load
+        CLR     <DIMFLG         ; also clear interrupted variable lookups after an error
+        CLR     <VARCRE
         LDS     <BASESP         ; (above it: the FOR and GOSUB frames CONT needs, or nothing)
         JSR     RSTTMP
         JSR     NEWLIN
@@ -16,7 +18,6 @@ MAIN    LDS     <BASESP
 MAINLN  LDD     #$FFFF          ; (EDIT's line comes in here)
         STD     <CURLIN
         JSR     TOKLINE          ; tokenize and position the input pointer
-        NOP                     ; keep the fixed entry layout
         BEQ     MAIN            ; an empty line
         BCC     DIRECT
         JSR     <ZLINGET          ; a line number: BINVAL
@@ -55,8 +56,6 @@ NEWST1  JSR     $01A3           ; a following colon or numbered line
         JMP     STOPBK
 NEWST2  LDX     #TMPDSC         ; RSTTMP
         STX     <TEMPPT
-        CLR     <DIMFLG
-        CLR     <VARCRE
         STS     <FRMSP          ; the stack and the text where this statement starts (BREAK in INPUT)
         LDX     <TXTPTR
         STX     <STMTXT
@@ -79,6 +78,7 @@ TRCPRT  LDA     #'['
 
 * EXECST: run the statement starting with A (CHRGET's flags)
 EXECST  BEQ     EXRTS           ; an empty statement
+        JSR     $019A           ; the next statement
         JSR     $0197           ; an actual statement, including one following a text load
         TSTA
         BPL     EXLET           ; a variable: LET
@@ -141,15 +141,23 @@ DIRCHK  LDD     <CURLIN
 
 * LINGET: a line number at the text pointer into BINVAL (and D); ?SN ERROR at 64000 and over [UM].
 * Leaves the text pointer on the first character after it, with CHRGOT's flags.
-LINGET  CLR     <BINVAL
-        CLR     <BINVAL+1
+LINGET  CLRA
+        CLRB
+        STD     <BINVAL
         JSR     <ZCHRGOT
-LG1     BCC     LG2
-        SUBA    #'0'
-        PSHS    A
+        BRA     LGMORE
+LG1     SUBA    #'0'
+        BSR     LGDIG
+        JSR     <ZCHRGET
+LGMORE  BCS     LG1
+LG2     LDD     <BINVAL
+        RTS
+
+* Append one decimal digit in A to BINVAL, rejecting line numbers above 63999.
+LGDIG   STA     <RNLEN
         LDD     <BINVAL
-        CMPD    #6399           ; another digit would reach 64000 or more
-        BHI     SYNERR
+        CMPA    #25             ; $1900 * 10 = 64000
+        BHS     SYNERR
         ASLB                    ; x 10
         ROLA
         ASLB
@@ -157,12 +165,9 @@ LG1     BCC     LG2
         ADDD    <BINVAL
         ASLB
         ROLA
-        ADDB    ,S+
+        ADDB    <RNLEN
         ADCA    #0
         STD     <BINVAL
-        JSR     <ZCHRGET
-        BRA     LG1
-LG2     LDD     <BINVAL
         RTS
 
 * ---------------- END, STOP, CONT, REM, TRON, TROFF ----------------

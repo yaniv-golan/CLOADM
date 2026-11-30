@@ -6,7 +6,8 @@
 * gfx-text-return: a picture goes at PRINT and INPUT, not in an INKEY$ loop] (and so at the OK prompt and an error).
 * DEVNUM $FF: to the tape instead (CSAVE ,A: cassette.inc); $FE: to the printer, a POKE 111,254 too [BB bb13a
 * famous-pokes: "TO THE PRINTER" and its carriage return on the printer, nothing on the screen].
-CHROUT  PSHS    D,X
+CHROUT  JSR     $0179           ; use the returned character for this device
+        PSHS    D,X
         LDB     <DEVNUM
         BNE     CHRDEV
 CHRS1   JSR     TXTSCR

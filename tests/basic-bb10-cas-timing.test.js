@@ -9,7 +9,7 @@ const { identical, mutants, tally } = require('./basic/basic-bb10-lib.js');
 identical(['cas-timing']);
 mutants([
   ['no wait after the motor starts to read', 'cassette.inc', 'CRBLK   BSR     CMSTD', 'CRBLK   JSR     CASON', 'cas-timing'],
-  ['a character to the tape at the old pace', 'cassette.inc', 'CTDLY   EQU     9  ', 'CTDLY   EQU     34 ', 'cas-timing'],
+  ['a character to the tape at the old pace', 'cassette.inc', 'CTDLY   EQU     7  ', 'CTDLY   EQU     34 ', 'cas-timing'],
   ['a record read with no wait', 'cassette.inc', 'CRDDLY  EQU     245 ', 'CRDDLY  EQU     1 ', 'cas-timing'],
 ]);
 const total = tally();

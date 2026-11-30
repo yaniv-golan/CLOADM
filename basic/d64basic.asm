@@ -420,7 +420,7 @@ POKE    JSR     EVADR
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
 * Align the visible prompt cursor with the reference field after normal line output.
-CLRTOP  LDX     #700
+CLRTOP  LDX     #691
         JSR     DELAYX          ; X returns zero for the clear
         EXG     X,X             ; eight cycles before D is cleared
         CLRA

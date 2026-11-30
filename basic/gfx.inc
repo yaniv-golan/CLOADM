@@ -374,14 +374,7 @@ GSHOW   LDX     <GMENT
         ANDB    #7
         PSHS    B
         LDB     <GBEG
-        BRA     SHOW
-* TXTSCR: back to the text screen at $0400 (A/G low, CSS 0, V 0) [HW]; also at the OK prompt and after an error
-* (decision 7)
-TXTSCR  CLRA
-        CLRB
-        PSHS    B
-        LDB     #SCREEN/256
-SHOW    PSHS    A
+        PSHS    A
         LDA     PIA1B
         ANDA    #7
         ORA     ,S+
@@ -393,7 +386,16 @@ SHOW    PSHS    A
         ASLB
         ROLA
         ORB     ,S+
-        LDX     #$FFC0
+        BRA     SETSAM
+* Text mode always has V=0 and the display address $0400.
+TXTSCR  LDA     PIA1B
+        ANDA    #7
+        STA     PIA1B
+        MUL                     ; settle before the first SAM write
+        NOP
+        MUL
+        LDD     #SCREEN/64
+SETSAM  LDX     #$FFC0
 SAM1     LSRA
         RORB
         BCC     SAM2

@@ -52,7 +52,7 @@ PRO1    LDB     2,X             ; (PIA1B)
         CMPA    #13
         BNE     PRO2
         CLR     <PCOL
-PRO2    LDB     #14             ; a wait of 122 cycles a byte, so that the printer's bytes are no faster than the
+PRO2    LDB     #11             ; include the output hook in the inter-byte wait
 PRO3    DECB                    ; original's [BB bb14 time-printer: 300 bytes through PRINT #-2 take 6 fields
         BNE     PRO3            ; there, 4 here without it]
         PULS    D,X,PC

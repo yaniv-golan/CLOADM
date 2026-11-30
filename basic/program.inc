@@ -461,20 +461,7 @@ RNR1    LDA     ,X
         CMPA    #9
         BHI     RNR2
         LEAX    1,X
-        PSHS    A
-        LDD     <BINVAL         ; x 10 + the digit; 64000 and more: ?SN ERROR, as a line number typed [BB bb15
-        CMPD    #6399           ; renum-wrap: GOTO 65541, 65536, 65535 and 99999]
-        LBHI    SYNERR
-        LSLB
-        ROLA
-        LSLB
-        ROLA
-        ADDD    <BINVAL
-        LSLB
-        ROLA
-        ADDB    ,S+
-        ADCA    #0
-        STD     <BINVAL
+        JSR     LGDIG
         BRA     RNR1
 RNR2    TFR     X,D
         SUBD    ,S              ; the old digits' length

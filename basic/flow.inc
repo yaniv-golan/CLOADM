@@ -10,9 +10,9 @@ IFST    JSR     <ZEVNUM         ; (leaves the character after the expression in 
         JSR     SYNCHR
 IF1     TST     <FACEXP
         BEQ     IFNO
-IFYES   JSR     CGREST          ; A already holds the fetched byte; restore Z and C after testing FAC
-        LBCC    EXECST
-IFLINE  JMP     GOTO1
+IFYES   LBCS    GOTO1           ; TST leaves carry from the digit test intact
+        JSR     CGREST          ; restore the token flags before dispatch
+        JMP     EXECST
 * false: look for this IF's ELSE
 IFNO    LDX     <TXTPTR
         CLRB                    ; IFs met since

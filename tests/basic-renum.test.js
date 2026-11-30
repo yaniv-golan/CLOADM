@@ -70,8 +70,12 @@ const lateOk = (rom2) => ['RENUM 20', 'RENUM 100'].every((c) => unchanged(rom2, 
 // 200 digits: more than 127, and a change in length of -198, below -128
 const LONG = ['5 GOTO ' + '0'.repeat(198) + '10', '10 REM'];
 const longOk = (rom2) => JSON.stringify(after(rom2, LONG, 'RENUM')) === JSON.stringify(['OK', 'LIST', '10 GOTO 20', '20 REM', 'OK']);
-const mutant = (from, to) => buildBasic({ edit: (f, t) => {
-  if (f !== 'program.inc') return t;
+// LINGET and RENUM now share the digit accumulator. These test mutations
+// replace its equivalent high-byte guard with a 16-bit off-by-one limit.
+const digitGuard = '        CMPA    #25             ; $1900 * 10 = 64000\n        BHS     SYNERR';
+const limitAt = max => '        CMPD    #' + max + '\n        BHI     SYNERR';
+const mutant = (from, to, file = 'program.inc') => buildBasic({ edit: (f, t) => {
+  if (f !== file) return t;
   if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`);
   return t.replace(from, to);
 } }).rom;
@@ -83,13 +87,13 @@ assert.ok(omOk(rom), 'references growing past the memory left: ?OM ERROR, the pr
 assert.ok(peakOk(rom), 'references growing past the memory left, then shrinking below it: ?OM ERROR, the program as it was'); n++;
 assert.ok(lateOk(rom), 'a reference of 64000 after one renumbered (RENUM 20 and 100): ?SN ERROR, the program as it was'); n++;
 assert.ok(longOk(rom), 'a reference of 200 digits: renumbered'); n++;
-for (const [what, from, to, fails] of [
+for (const [what, from, to, fails, file] of [
   ['RNCOUNT counts by 2', 'RNCOUNT LEAY    1,Y', 'RNCOUNT LEAY    2,Y', (r) => JSON.stringify(after(r, CHECKS[1][1], CHECKS[1][2])) !== JSON.stringify(CHECKS[1][3])],
   ['63999 itself refused (BLO)', '        BLS     RNB0', '        BLO     RNB0', (r) => JSON.stringify(after(r, CHECKS[0][1], CHECKS[0][2])) !== JSON.stringify(CHECKS[0][3])],
   ['a line before old equal to new allowed (BHI)', '        BHS     RNFC\n        BRA     RNW3', '        BHI     RNFC\n        BRA     RNW3', (r) => JSON.stringify(after(r, CHECKS[2][1], CHECKS[2][2])) !== JSON.stringify(CHECKS[2][3])],
   ['the addition\'s carry ignored', '        BCS     RNFC', '        BRN     RNFC', (r) => JSON.stringify(after(r, CHECKS[5][1], CHECKS[5][2])) !== JSON.stringify(CHECKS[5][3])],
-  ['64000 taken as a reference (6400)', '        CMPD    #6399           ; renum-wrap', '        CMPD    #6400           ; renum-wrap', (r) => JSON.stringify(after(r, CHECKS[3][1], CHECKS[3][2])) !== JSON.stringify(CHECKS[3][3])],
-  ['63999 refused as a reference (6398)', '        CMPD    #6399           ; renum-wrap', '        CMPD    #6398           ; renum-wrap', (r) => JSON.stringify(after(r, CHECKS[4][1], CHECKS[4][2])) !== JSON.stringify(CHECKS[4][3])],
+  ['64000 taken as a reference (6400)', digitGuard, limitAt(6400), (r) => JSON.stringify(after(r, CHECKS[3][1], CHECKS[3][2])) !== JSON.stringify(CHECKS[3][3]), 'interp.inc'],
+  ['63999 refused as a reference (6398)', digitGuard, limitAt(6398), (r) => JSON.stringify(after(r, CHECKS[4][1], CHECKS[4][2])) !== JSON.stringify(CHECKS[4][3]), 'interp.inc'],
   ['no room check as references grow', '        JSR     ROOMCK', '        NOP\n        NOP\n        NOP', (r) => !omOk(r)],
   ['no checking pass (RNTOP cleared)', '        STD     <RNTOP          ;', '        CLR     <RNTOP          ;', (r) => !omOk(r) && !lateOk(r)],
   ['each growth checked alone, not added up (RNTOP kept)', '        STD     <RNTOP\n        PULS    U', '        NOP\n        NOP\n        PULS    U', (r) => !peakOk(r)],
@@ -97,7 +101,7 @@ for (const [what, from, to, fails] of [
   ['the old digits\' count signed', '        LEAU    D,U             ; source', '        LEAU    B,U             ; source', (r) => !longOk(r)],
   ['the change in length from B alone', '        SBCA    #0', '        SEX\n        NOP', (r) => !longOk(r)],
 ]) {
-  assert.ok(fails(mutant(from, to)), `mutant "${what}" must fail its check`); n++;
+  assert.ok(fails(mutant(from, to, file)), `mutant "${what}" must fail its check`); n++;
 }
 
 // the records renum (bb2), renum-errors and renum-wrap (bb15), replayed whole
@@ -111,7 +115,7 @@ for (const [file, name] of [['bb2', 'renum'], ['bb15', 'renum-errors'], ['bb15',
   const cmp = same(rom, file, name);
   assert.equal(cmp.same, 1, `${file} ${name}: ours identical to the original's record: ${cmp.report.slice(0, 3).join(' | ')}`); n++;
 }
-assert.equal(same(mutant('        CMPD    #6399           ; renum-wrap', '        CMPD    #65535          ; renum-wrap'), 'bb15', 'renum-wrap').same, 0,
+assert.equal(same(mutant(digitGuard, limitAt(65535), 'interp.inc'), 'bb15', 'renum-wrap').same, 0,
   'mutant "a reference of 64000 and more taken": renum-wrap no longer identical'); n++;
 assert.equal(same(mutant('        BCS     RNFC', '        BRN     RNFC'), 'bb15', 'renum-errors').same, 0,
   'mutant "the last number\'s carry ignored": renum-errors no longer identical'); n++;

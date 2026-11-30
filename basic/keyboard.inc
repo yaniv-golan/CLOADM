@@ -99,7 +99,7 @@ KI8     CMPA    #'A'
         TST     CASEFL          ; (0: lower case; 255, or anything else, upper case [BB bb6; OWN])
         BNE     KIOK
         ORA     #$20
-KIOK    LDB     #0              ; every column left low, as the original leaves $FF02 [BB 561]
+KIOK    CLRB                    ; every column left low, as the original leaves $FF02 [BB 561]
         STB     PIA0B
         TSTA
         PULS    B,X,U,PC

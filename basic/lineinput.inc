@@ -40,8 +40,10 @@ LIEND   PSHS    A
         JSR     CRLF
         TFR     X,D
         SUBD    #LINBUF
+        JSR     $0182           ; the hook can shorten the input through B
         LDX     #LINBUF
-        JSR     $0182           ; B is the editable line length
+        CLRA                    ; index with unsigned B, including lengths over 127
+        CLR     D,X
         PULS    A
         CMPA    #13             ; (C set for BREAK, 3)
         RTS

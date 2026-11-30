@@ -23,7 +23,7 @@ CLNDLY  EQU     130             ; a text line going in: the original's time a li
 *                                 never fewer, [BB bb8 cas-multi: the motor's stops between LONG's blocks])
 CRDDLY  EQU     245             ; INPUT #-1, LINE INPUT #-1: a record about 0.11 field slower, the original's pace
 *                                 [BB bb10 cas-timing data-read: the motor's stops between the blocks]
-CTDLY   EQU     9               ; a character to the tape: about 100 cycles more, and a line of CSAVE ,A about 6,600
+CTDLY   EQU     7               ; the per-character wait includes the output hook, and a line of CSAVE ,A about 6,600
 LSDLY   EQU     825             ; more (program.inc, LSTLIN), the original's pace [BB bb10 cas-timing data-write,
 *                                 cas-close-pending open-l-m, cas-ascii-save; bb4 cas-files, cas-save-load csave-a,
 *                                 bb8 cas-data2: the motor's stop between the namefile and the data, or between blocks]

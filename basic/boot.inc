@@ -22,6 +22,9 @@ PIAI    LDD     ,X++
 
 * the reset button with BASIC already running: keep the program and the variables
 WARM    LDS     <STRBOT
+        CLRB                    ; no characters have been read after reset
+        JSR     $0182
+        JSR     $019A           ; the next statement after reset
         JSR     $018B           ; reset enters the expression service before returning to direct mode
         CLR     <TRCFLG
         JSR     CLS

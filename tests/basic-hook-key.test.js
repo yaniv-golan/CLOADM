@@ -47,4 +47,19 @@ for (const opcode of [0x7E, 0xBD, 0x16]) {
   assert.ok(b.until(() => b.m.cpu.pc === target + 2, { limit: 50 }));
   assert.equal(b.m.cpu.b, 7);
 }
-console.log('10/10 passed');
+// A returning line-read hook shortens the command before tokenization.
+// Changing A and X must leave the unsigned length in B effective.
+for (const spaces of [0, 130]) {
+  const b = new Basic(rom);
+  assert.ok(b.waitOk());
+  const prefix = 'PRINT 63' + ' '.repeat(spaces);
+  b.type(prefix + ':PRINT 91');
+  b.m.ram.set([0x7E, 0x62, 0], 0x182);
+  b.m.ram.set([0x86, 0x81, 0x8E, 0x65, 0, 0xC6, prefix.length, 0x39], 0x6200);
+  b.type('\n');
+  assert.ok(b.waitOk());
+  const output = b.screen().map(line => line.trim());
+  assert.ok(output.includes('63'));
+  assert.ok(!output.includes('91'));
+}
+console.log('12/12 passed');

@@ -24,7 +24,7 @@ for (const name of ['time-print-num', 'time-printer']) {
 for (const [what, name, file, from, to, faster] of [
   ['a whole number\'s wait 200 steps shorter', 'time-print-num', 'fpconv.inc', 'FOPAD   EQU     5861', 'FOPAD   EQU     5661', true],
   ['a whole number\'s wait without its slope', 'time-print-num', 'fpconv.inc', 'FOSLP   EQU     38', 'FOSLP   EQU     0', false],
-  ['a printer\'s byte without its wait', 'time-printer', 'printer.inc', 'PRO2    LDB     #14             ;', 'PRO2    LDB     #1              ;', true],
+  ['a printer\'s byte without its wait', 'time-printer', 'printer.inc', 'PRO2    LDB     #11             ;', 'PRO2    LDB     #1              ;', true],
   ['a line of LLIST without its wait', 'time-printer', 'program.inc', '        LDX     #830            ;', '        LDX     #1              ;', true],
 ]) {
   const r = judge(mutant(file, from, to), name);
