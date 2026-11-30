@@ -84,6 +84,9 @@ const timingsFile = (() => { const i = process.argv.indexOf('--timings'); return
 // here: a context close may take a moment, the browser itself, longer.
 const CLOSE_MS = 10000;
 const BROWSER_CLOSE_MS = 15000;
+// how long a group's cleanup waits for what it closed to be gone from the browser (lib.leftOpen: a closed context's
+// service worker goes on its own within 200 ms, measured), then the rest is that group's FAIL
+const LEFT_OPEN_MS = 2000;
 const bounded = lib.bounded;
 // links (js/media/link.js) as the page makes and reads them: a card made into a link by the page's own maker
 // (Session.programLinkOf; postcards, sources and fileShares' linkOf) as #z= text; a fragment read the page's way
@@ -29619,13 +29622,34 @@ const GROUPS = (base, site) => [
     let browser = null;
     try {
       browser = await chromium.launch();
+      // the browser's own CDP session, for what Playwright cannot list (lib.leftOpen); not a target, so it is not in it
+      let cdp = await browser.newBrowserCDPSession();
+      // (contexts: only the ones a group opened; one open before it is not closed by its cleanup, and is not its own)
+      const whatIsOpen = async (ours) => lib.leftOpen({ contexts: browser.contexts().filter(ours).length,
+        contextIds: (await cdp.send('Target.getBrowserContexts')).browserContextIds, targets: (await cdp.send('Target.getTargets')).targetInfos });
+      // what the group left of its own, asked again for up to LEFT_OPEN_MS while some of it is still going away
+      const stillOpen = async (wasOpen, ours) => {
+        let left = lib.opened(wasOpen, await whatIsOpen(ours));
+        for (const t0 = Date.now(); left.fresh.length && Date.now() - t0 < LEFT_OPEN_MS;) {
+          await new Promise((r) => setTimeout(r, 100));
+          left = lib.opened(wasOpen, await whatIsOpen(ours));
+        }
+        return left;
+      };
       for (const [name, fn] of GROUPS(base, site)) {
         if (sel.only && !sel.only.includes(name)) continue;
-        const before = new Set(browser.contexts());
-        await run.group(name, () => fn(browser), async () => {
+        const before = new Set(browser.contexts()), ours = (c) => !before.has(c);
+        let wasOpen = [];
+        await run.group(name, async () => {
+          // what is open before the group runs (an earlier group's leak, a closing service worker): not the group's own
+          const was = await bounded(whatIsOpen(ours), CLOSE_MS);
+          if (was.outcome === 'settled') wasOpen = was.value;
+          else lib.reportClose(run.check, `${name}: the browser says what is open before it runs`, was, CLOSE_MS);
+          await fn(browser);
+        }, async () => {
           // what the group left open (all of it, when it threw part-way) is closed, so it can't run on into the next
           // group; a browser that went away is started again for the next group
-          if (!browser.isConnected()) { browser = await chromium.launch(); return; }
+          if (!browser.isConnected()) { browser = await chromium.launch(); cdp = await browser.newBrowserCDPSession(); return; }
           // BOUNDED, AND LOUD. A group can leave a page spinning in an abandoned evaluate (a diagnostic that was raced
           // and given up on), and Playwright's close waits for the page: racing it keeps the group cleanup - and so the
           // run and the final browser.close() in the finally - from being held open by that page. A close that loses
@@ -29636,6 +29660,18 @@ const GROUPS = (base, site) => [
             if (before.has(c)) continue;
             lib.reportClose(run.check, `${name}: its context closes`, await bounded(c.close(), CLOSE_MS), CLOSE_MS, 'left to browser.close()');
           }
+          // EVERY GROUP ENDS WITH NOTHING OPEN. Closing its contexts should leave the browser as the group found it: no
+          // context, no page, no worker, no service worker (lib.leftOpen, read from Chromium itself). Whatever is still
+          // there runs on through every later group and into the final browser.close(), whose 15 s bound would then
+          // name only the end of the run; this names the group. Bounded like the closes above, and a FAIL if it is not.
+          // Only what the GROUP opened counts (lib.opened, against what was open before it ran): an earlier group's leak
+          // is that group's FAIL, and here only a note, so one leak fails once rather than in every group after it.
+          const left = await bounded(stillOpen(wasOpen, ours), CLOSE_MS);
+          if (left.outcome === 'settled') {
+            const { fresh, carried } = left.value;
+            run.check(`${name}: nothing it opened is still open after its cleanup`, !fresh.length, fresh.map((e) => e.what).join(', '));
+            if (carried.length) run.log(`note ${name}: still open from before it ran (not its own): ${carried.map((e) => e.what).join(', ')}`);
+          } else lib.reportClose(run.check, `${name}: the browser says what is still open after its cleanup`, left, CLOSE_MS);
         });
       }
       await run.group('missing files', async () => check('no request in the whole run asked for a missing file', !missing.size, [...missing].join(', ')));

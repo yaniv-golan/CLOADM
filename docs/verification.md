@@ -1496,6 +1496,29 @@ timer that is unref'd holds nothing open; Node 25.2.1 does not even list an unre
 branch; every caller awaits the race once). Both stay in the helper as defense-in-depth behind the observable
 property, and their mutants staying green is by design, not a hole.
 
+**Every group ends with nothing open.** After a group's cleanup has closed the contexts it left, the run asks Chromium
+itself what is still there (`Target.getBrowserContexts` and `Target.getTargets` over the browser's own CDP session,
+plus Playwright's `browser.contexts()`; `leftOpen()` in `tools/browser-check-lib.js`) and FAILs
+`"<group>: nothing it opened is still open after its cleanup"` with the list: a browser context, a page, a worker, a
+service worker. Whatever a group leaves runs on through every later group and into the final `browser.close()`, whose
+15 s bound (`"the browser closes at the end of the run"`) can only name the end of the run; this names the group. Only
+what the group opened counts: the same lists are read before the group runs, and an entry is matched by Chromium's
+own id (a context id, a targetId; `opened()`), so a leak FAILs once, in the group that made it, and each later group
+gets only a `note <group>: still open from before it ran (not its own)` line, not a second FAIL. A closed context's
+service worker is still listed for a moment, detached and with no context (measured: gone within 200 ms), so the check
+asks again for up to 2 s before it reports; the reads are bounded (10 s) like the closes. Planted leaks: a group that
+makes a browser context and a page over CDP, which Playwright does not know about and so never closes, FAILs by name
+(`browser context <id>, page about:blank`); the same leak planted in `design`, run as `--only design,focus`, FAILs
+`design` and leaves `focus` green with the note. With the 2 s wait removed, `pwa` FAILs on its own service worker, which
+shows the check sees service workers; that mutant depends on timing (the worker may already be gone at the first
+read), so it is red most of the time, not every time: 8 of 8 runs here, 5 of 6 in review. Why it was added: a whole run on the 0.4.3 release
+candidate once FAILed only the final close (still open after 15 s). Two whole runs in one process on the same stage
+afterwards, with every group's leftovers listed, did not reproduce it: 110 groups, 0 FAIL, the close settled in 45 ms
+and 43 ms, and after every group's cleanup there were 0 contexts, no target except a closing service worker (at most
+2, gone by the next group), 6 Chromium processes, 400-630 MB, and no Chromium process busy at the end. If it happens
+again, this check names the group that left something open; if no group did, the slow close is Chromium's own
+shutdown and not a leak.
+
 Still unbounded, honestly: a page wedged in **synchronous** JavaScript cannot be bounded from the host at all - a
 `Promise.race` bounds the wait, not the work - so that case still ends by the caller's timeout (the CI job's
 `timeout-minutes`, or whatever runs the check locally). The same is true of a hung close of the RUN's own browser

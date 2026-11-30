@@ -165,6 +165,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   through the converters for the CoCo 3's held instruction and the tape's layout. No release wrote version 5, so it
   has none.
 
+- **For contributors: the browser check names a group that leaves something open.** After each group's cleanup, the
+  run asks Chromium what is still open (browser contexts, pages, workers, service workers; a closed context's service
+  worker gets 2 s to stop, as it does on its own) and FAILs `<group>: nothing it opened is still open after its
+  cleanup` with the list. Something a group leaves open used to show only at the end, as a final `browser.close()`
+  that ran out of its 15 s. (`tools/browser-check.js`, `tools/browser-check-lib.js`, `tests/browser-check-lib.test.js`;
+  docs/verification.md)
+
 #### Changed
 
 - **`--hold` holds a key 2 frames by default, as the MCP server's `hold` does** (it held 1): a program that reads the
