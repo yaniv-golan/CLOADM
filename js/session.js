@@ -653,8 +653,11 @@ export class Session {
   // Session never asks for the welcome menu (power-on, reset, a switch, leaving LIZA); the bare stub stays
   // mediaMoveWaitMs: how long the library's moveMedia waits for the Library operations under way
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
-  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null } = {}) {
+  // library: the words for where an opened file is kept, as the person knows it: the page's "your Library"; null where
+  // there is none they see (the command line, the MCP server), and messages then leave it out
+  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, library = 'your Library' } = {}) {
     this.welcomeMenu = welcomeMenu;
+    this.libraryWords = library;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -800,7 +803,7 @@ export class Session {
   // memory is loaded in the constructor, and this resolves at once.
   async ready() {
     if (!this.index.ready) await this.index.load();
-    // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout) (the localStorage migration, js/media/library.js)
+    // (the localStorage migration, js/media/library.js: a reader of what browsers saved before the first release, kept)
     const migrated = await migrateLocalStorage(this.store, this.media);
     if (migrated.migrated) await this.index.load();   // what the migration wrote, now in memory
     await this.index.flush();
@@ -1284,7 +1287,7 @@ export class Session {
   // the boot of an image addAndBootNitros9 has just stored: a refusal from here on (a move begun since the save,
   // a drive in use) leaves the image in the Library, and says so, as drives.importImage does for its mount
   async bootSaved(name, store) {
-    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(`${name} was saved to your Library but not booted: ${e.message}`); }
+    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(this.libraryWords ? `${name} was saved to ${this.libraryWords} but not booted: ${e.message}` : `${name} was not booted: ${e.message}`); }
   }
   // Boot NitrOS-9 from the stored image `name` in `store` ('drivewire' or 'disk'; null: whichever has it,
   // DriveWire first) -> message. The machine in use must be a CoCo 3; it is remade with the HD6309 for a 6309
@@ -1395,7 +1398,7 @@ export class Session {
   get display() {
     if (!this.displayCache) {
       // the page before the Display tab kept only 'crt' or 'sharp' under 'display': carried over once, then removed
-      // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout)
+      // (a reader of a setting saved before the first release, kept as the localStorage migration is: js/media/library.js)
       const old = this.store.get('display');
       if (old !== null) {
         if ((old === 'crt' || old === 'sharp') && this.store.get('display.settings') === null) this.store.set('display.settings', JSON.stringify({ view: old }));
@@ -4353,7 +4356,22 @@ export class Session {
   }
 
   // ---------------- real time ----------------
-  get tapeRunning() { return this.fastTape && this.personMachine.deck.playing; }
+  // Fast tape runs flat out while a tape is actually being LOADED, not merely while the motor is on. The motor is on
+  // from reset too: MAME's 6821pia device_reset tells PIA1's CA2 handler 1 (coco.cpp pia1_ca2_w -> the motor), and while
+  // CA2 is an INPUT (CRA5 clear) the pin reads high (ca2_output_z), so the deck's motor is enabled from power-on with
+  // no program's help. A tape in the deck then is not being consumed -- no reader -- and running flat out for it would
+  // burn frames (tests/session.test.js's pacing check, tests/chat-leaks.test.js). A real load makes CA2 an OUTPUT
+  // driving the motor (CRA5 set, the DOS/BASIC motor-on write), so the accelerator keys on that: motor on AND CA2 an
+  // output. (The physical tape still advances under the reset-default motor, as MAME's would; only the flat-out run is
+  // gated, because only a program reads it. So a program that leaves CA2 as an input reads tape with the motor on
+  // (the pin pulled up) but gets no fast tape.)
+  get tapeRunning() {
+    const p1 = this.personMachine.pia1;
+    // a machine with no PIA1 (the MC-10 family: a 6803, and its cassette has no motor relay -- deck.motorless) has no
+    // CA2 to key on, so it keys on the deck's playing alone
+    if (!p1) return this.fastTape && this.personMachine.deck.playing;
+    return this.fastTape && this.personMachine.deck.playing && (p1.a.cr & 0x20) !== 0;
+  }
   // run the frames due after `ms` of real time; onFrame(machine) after each paced frame (audio).
   // Flat out (turbo, fast tape) runs for at most `budgetMs`. Returns the number of frames run.
   advance(ms, { onFrame = null, budgetMs = 14, now = () => Date.now() } = {}) {

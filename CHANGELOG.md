@@ -114,6 +114,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A command-line script is a `.cloadmscript` file; `.cloadm` is only a snapshot.** Scripts of steps for
+  `cli/cloadm.js --script` (the starter game's `examples/starter-game/catch.cloadmscript`, the examples in
+  docs/automation.md and docs/game-development.md) take the new extension. `--script` refuses a snapshot, by its name
+  (`.cloadm`) or by what it holds (gzip, or a snapshot's JSON, whatever it is called), with exit 3 (`bad-media`) and
+  says to open it with `--load-snapshot`. The page decides that a dropped file is a snapshot by what it holds as well
+  as its name: a gzip of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said
+  to be one in name only. (`cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`)
+
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
   Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
@@ -237,6 +245,74 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   and the rate left again. The sam/rate firmware also runs on the Alpha now
   (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`), where the controller's timers stay armed
   through every rate change.
+- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
+  `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
+  `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
+  modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
+  `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
+  error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
+  an error code is left out of `--help`, `--describe` or the docs. Every parser takes its flags from the same tables
+  (the modes, the steps, `--assemble`'s and the servers' options), so a flag cannot be accepted without being listed;
+  a test adds and removes table rows to show it, and finds no flag name compared by hand in either parser. `--help`
+  lists the short forms (`-m`, `-o`, `-h`), and a server flag with no value says what it needs (`--media-root needs
+  DIR`). docs/automation.md names the `cas` size in `--assemble --json`'s
+  `tape` object. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+
+- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
+  the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or
+  CoCo format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
+  `assemble(..., { defines })` passes any; `--asm`, `--assemble` and the page pass none).
+  (`tests/user-doc-claims.test.js`)
+
+- **The ROM self-test is tested, and says what it is.** It had no test of its own, and the page check accepted any
+  count, even nothing passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven
+  checks must fail: 1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check, as does
+  a BASIC that prints BREAK but stays in PMODE 4, or returns to text without printing it), and
+  the page check requires 1/8 with each check's verdict. docs/using.md no longer calls it a Dragon self-test (it runs
+  on every model), says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the
+  ROMs first" now names **Add ROMs…**, not a "ROMs…" button the page no longer has. (`tests/selftest.test.js`,
+  `tools/selftest/ok-rom.js`)
+
+- **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
+  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with `trace: true`,
+  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md and the agent skill say to run one
+  frame after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
+  the next frame.
+
+- **One name for a snapshot file: `.cloadm`.** The MCP tools `save_snapshot` and `restore_snapshot` took names ending
+  `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only (another name is `bad-argument`), and
+  the command line's examples, docs/mcp.md, the agent skill and its evals use it. The file's contents are unchanged:
+  rename existing `.cloadm-state` files to `.cloadm`, as the refusal of a `.cloadm-state` name now says.
+
+- **"Take snapshot" means the same everywhere.** Ctrl+K's **Take snapshot** saved a file while the phone's Menu
+  **Take snapshot** fills a quick-save slot. Ctrl+K now has both, in the page's own words: **Take snapshot** (a slot,
+  as Menu's) and **Download snapshot** (the file, as the Share screen's). The help page's command list gains
+  **WYRMFIRE**, which it lacked, and a test holds it to the command box's. (`js/ui/command-box.js`, `help/index.html`)
+
+- **`?touch=pad` works.** The on-screen panel's third mode, Arrows, could not be chosen by a link (`?touch=` took only
+  `joystick` and `keys`, though the code's own description promised `pad`). (`js/config.js`)
+
+- **`?demo=1` no longer brings up "This link has a setting CLOADM can't use".** The page reads it (no warm-up
+  picture), so the link check now knows it.
+
+- **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
+  (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
+  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12). (`tests/consistency.test.js`)
+
+- **The command line and the MCP server no longer speak of the page's Library.** A disk stored but refused by the
+  drive said it "was saved to your Library" there, where there is none to see; it now says it "was not put in drive
+  N" (the page keeps its words). A snapshot from a newer CLOADM says to open it with a newer CLOADM (reload the page, or
+  update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
+  CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
+
+- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Stage
+  commit `0f08cea4` (the DAC's level held while sound is off) made the machine report the cartridge's mux-2 bias at
+  the 6-bit DAC's midpoint (32/63) instead of 0, as the hardware holds it. The AY audio comparison
+  (`tools/mame-diff/ssc/audio.js`) still centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once
+  the bias was held and reported `differs` on every model; the SP0256 comparison already carried the midpoint
+  conversion, so it was unaffected. Both now share one helper (`tools/mame-diff/ssc/dac-level.js`), and the three
+  models this comparison covers are identical again (0 LSB).
+
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
   one after the other: a burst of load on the clean leg could lift it past the bar (missed 1 of 8 runs beside a
@@ -263,6 +339,37 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   them to "the page's Debugger"; the panel has none. They now say where the machine stopped and ask how to go on, and
   docs/mcp.md lists the tools the panel leaves out for its 8 KB tool list. The automation guide's step table renders
   whole again (a paragraph had split it, so the rows from `--wav` on showed as plain text), and a test keeps it whole.
+
+- **A cartridge's sound keeps playing after a program turns it off by clearing the PIA's control register.** The
+  PIA's C2 lines are an output latch, not a value read back out of the control byte (MAME 0.264's 6821pia.cpp:
+  `control_b_w` loads the latch on every write, bit 3 in set/reset mode and 1 in strobe mode, whatever bit 5 says).
+  The emulator recomputed the line from the control byte instead, so a program that wrote a control byte with bit 5
+  clear (`CLR $FF23`, a common "sound off") was read as "the line is low" for as long as the byte stayed clear,
+  while the machine that byte really sets - CB2 high, sound on - kept playing. The latch is now kept for all four
+  lines (both PIAs), a port B write or read moves it as MAME's `port_b_w`/`port_b_r` do, and CA2's control write
+  loads it only while CA2 is an output, as `control_a_w` does. The four lines drive SNDEN and the sound mux's two
+  select lines on every Dragon and CoCo, and the cassette motor on PIA1 CA2. Existing sound/mux regression hashes
+  for the cartridges moved (nine, all `cart ...` sound runs, listed in the commit). (`js/chips/mc6821.js`,
+  `js/machines/cocopia.js`; the comparison `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js
+  <dragon64|coco|coco3> --cb2-crb` against MAME 0.264: all 35 windows on all three models)
+
+- **The PIA's CA1 edges restore its C2 latch, a read that moves the latch tells the machine, and the cassette motor
+  follows the pin.** Three of MAME 0.264's `6821pia.cpp` rules the latch work above left out. A CA1 edge, with CA2 an
+  output in strobe mode, the CRA3 restore bit clear and the latch at 0, sets the latch to 1 (`ca1_w` :915-917; CB1 has
+  no such branch) - PIA0's CA1 is HSYNC, so this runs once a line. A port A/B read that moves a C2 latch now calls the
+  machine's change hook, as MAME's `port_a_r`/`port_b_r` reach their handler (the sound, mux and motor were stale until
+  the next write otherwise). The cassette motor follows CA2's PIN, not its latch (`coco.cpp` `pia1_ca2_w`; a CA2 that
+  is an input reads high, so the motor is ON after reset and off once a control write drives CA2 low), and the
+  fast-tape accelerator runs only while that output is driven, so a reset-default motor no longer flat-runs the
+  emulator. The gate covers each: three source-rule tests and a `--cb2-crb` window for the CA1 restore that fails
+  without it (MAME agrees, 0.0000 on all three models), and a read-moves-`onChange` test. Machine snapshots taken with
+  the reset-default motor on move by the one `deck.motor` boolean, and those goldens are re-recorded. (The MC-10 has no
+  PIA1 or motor relay, so nothing changes there.)
+
+- **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
+  file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
+  level its machine was left at. `SNAPSHOT_OLDEST` is unchanged. The fixtures that embed the snapshot version are
+  re-recorded, and the golden version 7 moment link is `tests/fixtures/links/z1-v7-moment.json`.
 
 - **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
   here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can

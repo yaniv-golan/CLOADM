@@ -10,7 +10,7 @@
  *     the WD2797's DRQ; IRQA/IRQB to FIRQ; CA2 gates the disk NMI.
  *   - an AY-3-8912 at 1 MHz (js/chips/ay8910.js): three channels mixed into the speaker as MAME mixes them
  *     against the DAC (MAME_UNIT below); its port A is the disk latch (js/machines/fdc.js AlphaFdc).
- *   - a WD2797 at 1 MHz with four 3.5" drives, registers reversed at $FF2C-$FF2F (data, sector, track,
+ *   - a WD2797 at 1 MHz with two 3.5" drives (0 and 1, as MAME fits them; fdc.js `fitted: 2`), registers reversed at $FF2C-$FF2F (data, sector, track,
  *     status/command); INTRQ raises NMI when PIA2 CA2 is high (or an input, pulled up) as INTRQ rises, and
  *     drops it when INTRQ falls (fdc_intrq_w); NMI merges with the cartridge's.
  *   - a modem at $FF28-$FF2B: reads $FF, writes ignored (MAME emulates nothing more).

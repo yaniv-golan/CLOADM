@@ -108,7 +108,7 @@ function wireCocoPias(m, { noTapeHigh = false, pb1Input, onChange = null, hires 
   p1.a.input = () => ((noTapeHigh && !m.deck.tape) || m.deck.level() ? 0x01 : 0x00) | 0xFE;   // PA0: cassette in
   p1.b.input = pb1Input;
   const changed = () => {
-    m.deck.setMotor(p1.a.c2());
+    m.deck.setMotor(p1.a.pin());   // the motor follows CA2's PIN, not its latch (MAME coco.cpp pia1_ca2_w)
     m.deck.output((p1.a.outValue() >> 2) / 63);   // the DAC drives the cassette output too
     updateSound(m);
     if (hiresPort >= 0 && hiresKind !== 'rat') hiresUpdate();
@@ -159,4 +159,12 @@ function updateSound(m) {
   m.setSoundLevel(lvl);
 }
 
-export { wireCocoPias, dacLevelFor, deriveDacLevel };
+// the C2 latch a version 1 to 6 file's build answered from the control byte (js/chips/mc6821.js's c2() before this
+// build): bit 5 set is an output, set/reset (bit 4) takes bit 3, strobe idles high, and a bit 5 of 0 read as low. That
+// build kept no latch, so this is exactly the level its machine saw, and it is what the restored one now holds.
+function deriveC2(side, d) {
+  if (!(d.cr & 0x20)) return false;
+  if (d.cr & 0x10) return !!(d.cr & 0x08);
+  return true;
+}
+export { wireCocoPias, dacLevelFor, deriveDacLevel, deriveC2 };

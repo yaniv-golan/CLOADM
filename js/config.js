@@ -32,8 +32,8 @@
  *   display=crt|sharp, phase=1|2, aspect=4:3|fill, integer=1|0, curvature=0..100, glow=0..100
  *                           the Display tab's settings, for this visit only (never stored)
  *   joy=mouse|off           the mouse as the right joystick
- *   touch=joystick|keys     the on-screen panel's mode on a touch screen (joystick: the touch stick, keys: the
- *                           keyboard alone); not for embeds (a page the site puts in an iframe has no touch panel)
+ *   touch=joystick|pad|keys the on-screen panel's mode on a touch screen (joystick: the touch stick, pad: Arrows, the
+ *                           D-pad, keys: the keyboard alone); not for embeds (a page the site puts in an iframe has no touch panel)
  *   sound=1|0, fasttape=1|0, turbo=1|0
  *   embed=1                 embed mode: the screen only, driven by the page around it (js/embed-api.js)
  *   askclaude=1             with embed=1: draw a small "Ask Claude ↗" chip in the screen's corner, a link that opens
@@ -59,12 +59,14 @@ export const DISPLAY_PARAMS = {
 const FLAGS = { sound: 'sound', fasttape: 'fastTape', turbo: 'turbo', embed: 'embed', selftest: 'selftest', askclaude: 'askClaude', record: 'record' };
 const MEDIA = ['load', 'tape', 'cart', 'disk'];
 export const URL_PARAMS = ['machine', 'start', 'app', 'nitros9', ...MEDIA, 'autorun', 'rom', ...Object.keys(DISPLAY_PARAMS), 'joy', 'touch', ...Object.keys(FLAGS), 'storage'];
+// parameters the page reads itself, not settings: no error for them here. demo=1 (js/ui/main.js: no warm-up picture)
+export const PAGE_PARAMS = ['demo'];
 const STORAGE = ['opfs', 'fsa', 'fallback'];
 const STARTS = ['welcome', 'liza', '2048', 'minesweeper', 'wyrmfire'];
 // the one machine start=wyrmfire runs on (js/wyrmfire/pin.js names it too; tests/wyrmfire-config.test.js holds them equal)
 export const WYRMFIRE_MACHINE = 'dragon64';
 const APPS = ['claude'];
-const TOUCH_MODES = ['joystick', 'keys'];
+const TOUCH_MODES = ['joystick', 'pad', 'keys'];
 
 // '' (present without a value), 1/0, true/false -> boolean; anything else -> null
 const flag = (v) => (v === '' || v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : null);
@@ -97,7 +99,7 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
   }
   // known parameters that aren't options of this model
   for (const k of new Set(p.keys())) {
-    if (URL_PARAMS.includes(k) || options[k]) continue;
+    if (URL_PARAMS.includes(k) || PAGE_PARAMS.includes(k) || options[k]) continue;
     const other = Object.values(profiles).some((pr) => pr.options && pr.options[k]);
     errors.push(other ? `${k}: the ${profile.name} has no such option` : `${k}: not a CLOADM setting (ignored)`);
   }
@@ -149,7 +151,7 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
   // machine), so a link that embeds is told it does not apply rather than silently carrying a setting nothing reads.
   if (p.has('touch')) {
     const t = p.get('touch');
-    if (!TOUCH_MODES.includes(t)) errors.push(`touch=${t}: joystick or keys`);
+    if (!TOUCH_MODES.includes(t)) errors.push(`touch=${t}: joystick, pad or keys`);
     else if (flag(p.get('embed')) === true) errors.push(`touch=${t}: an embedded page has no on-screen panel`);
     else cfg.touch = t;
   }
