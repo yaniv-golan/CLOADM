@@ -33,20 +33,19 @@ open: see "Breaking changes" below.
 ## Breaking changes
 
 - **Share links made before 0.4.3, long or short, no longer open.** The page says they were made by an older CLOADM. Ask the sender to share again.
-- **Old short links are deleted** from the server when 0.4.3 goes live.
 
 ## Before you upgrade
 
 - **Snapshot files (.cloadm) from every version still open.** Keep them: they carry a moment across versions.
 - **Command-line scripts are now .cloadmscript files**, and MCP snapshot files end .cloadm (rename any .cloadm-state file).
 
-More: [what keeps working](COMPATIBILITY-0.4.3.md) and the full [CHANGELOG](../../CHANGELOG.md).
+More: [Compatibility](../../docs/using.md#compatibility) in the user guide and the full [CHANGELOG](../../CHANGELOG.md).
 
 ---
 
 ## Sources (for the reviewer; not part of the release text)
 
-Word count of the text above the line: 382 (wc -w, Markdown included).
+Word count of the text above the line: 371 (wc -w, Markdown included).
 
 - One link format, cut/damaged messages: CHANGELOG.md:116-126; `js/media/link.js:557` (byte 0 = 1-5 → old), docs/automation.md:1190-1200.
 - Short links on own ROMs/cartridge: CHANGELOG.md:172-187; README.md:140.
@@ -58,4 +57,4 @@ Word count of the text above the line: 382 (wc -w, Markdown included).
 - Agent tools: CHANGELOG.md:13-39 (graphics screen as text 13-22, debugging 27-39).
 - Fixes: CHANGELOG.md:277-289 (damaged snapshots), 463-504 (typing), 521-532 (tape blocks).
 - Breaking changes and Before you upgrade: see COMPATIBILITY-0.4.3.md's Sources.
-- Owner decisions applied: "moment" glossed at first use (QUESTIONS 1); old-links break under "Breaking changes" (QUESTIONS 2).
+- Owner decisions applied: "moment" glossed at first use (QUESTIONS 1); old-links break under "Breaking changes" (QUESTIONS 2); no mention of old short links being deleted (owner answer 3); MCP rename kept as one clause (owner answer 4); the link goes to docs/using.md's Compatibility section, proposed in using-compatibility.patch (owner answer 5).

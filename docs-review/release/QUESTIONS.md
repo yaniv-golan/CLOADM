@@ -4,16 +4,12 @@
 
 1. **"Moment" in public text.** DECIDED (owner): keep "moment", explained once at first use: "a moment: a copy of the running machine, as it is now". Applied in both drafts.
 2. **How loud to be about old links.** DECIDED (owner): a "Breaking changes" heading, not only the intro. Applied in both drafts.
-3. **"Deleted" vs "removed" for old short links.** Recommend "deleted" (what the purge does; docs/shortlink-deploy.md
-   says "deleted"). Say *when* only if the deploy date is fixed; the draft says "when 0.4.3 goes live".
-4. **Should the release notes mention MCP `.cloadm-state` → `.cloadm`?** Recommend yes, one clause (it breaks agents'
-   saved paths). The inherited-key names (`constructor`) fix is in COMPATIBILITY only; recommend leaving it out of the
-   release notes.
+3. **Old short links being deleted.** DECIDED (owner): no one has old short links, so neither draft mentions their deletion. "Share links made before 0.4.3 no longer open" stays.
+4. **MCP `.cloadm-state` → `.cloadm` in the release notes.** DECIDED (owner): yes, one clause, as drafted.
 5. **Pending items.** Three bullets are marked "[pending: lands before release]". If any slips, delete its bullet; if
    "a link never starts a program by itself" lands, the program-file entry in CHANGELOG ("Start it when the link opens",
    "on the built-in firmware it always starts", CHANGELOG.md:53-64) must change too, or the two will contradict.
-6. **Link to COMPATIBILITY-0.4.3.md.** It lives under docs-review/ for now. Recommend folding its text into a
-   "Compatibility" section of docs/using.md and pointing the release notes there before publishing.
+6. **Where the compatibility text lives.** DECIDED (owner, sent as "answer 5"): a "Compatibility" section of docs/using.md, linked from the release notes. Proposed as `using-compatibility.patch`; the real edit lands with the release.
 
 ## Claims I could not fully back
 
@@ -21,8 +17,7 @@
    `SNAPSHOT_OLDEST = 1`), but golden snapshot files exist only for versions 4, 6 and 7
    (tests/fixtures/snapshots/). Versions 1, 2, 3 and 5 have no committed file proving they open. Recommend either
    adding golden files for them (if any old ones exist) or softening to "snapshot files keep opening" without "every".
-8. **"Old short links are deleted when 0.4.3 goes live"** is a manual deploy step (docs/shortlink-deploy.md:116-148),
-   not code that runs by itself. Fine to promise only if you will run it.
+8. ~~Old short links deleted at deploy~~: moot, the drafts no longer mention it (owner answer 3).
 
 ## [Unreleased] entries that look wrong, duplicated or too internal
 

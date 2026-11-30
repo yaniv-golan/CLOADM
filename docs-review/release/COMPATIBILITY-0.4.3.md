@@ -1,5 +1,7 @@
 # What keeps working in 0.4.3
 
+<!-- Draft source for the proposed "Compatibility" section of docs/using.md: see using-compatibility.patch. -->
+
 0.4.3 changes how share links are made, and links made before it stop opening (see "Breaking changes"). Snapshot files are not affected.
 
 ## Keeps working
@@ -14,8 +16,6 @@
 
 - **Share links made before 0.4.3 no longer open**, long (`#z=`) or short (`s.cloadm.dev/…`). The page says: "This link
   was made by an older CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new one."
-- **Short links made before 0.4.3 are deleted from the server** when 0.4.3 goes live. A copy cached on the way may still
-  answer for up to a day, and then says the same.
 - **The moments in those old links are not converted for you** (a moment: a copy of the running machine, as it is now). The project keeps them only as its own test files, to
   prove snapshots stay readable. To share a moment again, its owner shares it again from 0.4.3.
 - **Making short links needs 0.4.3.** An older page or plugin that tries to upload a short link is refused, with a
@@ -54,8 +54,6 @@
 - The "older CLOADM" message: `js/media/link.js:104` (`LINK_OLD_TEXT`), refused at `js/media/link.js:557`; short links
   `js/media/link-crypto.js:40-46`.
 - Old uploads refused, "update CLOADM": `shortlink/worker.js:221`, `shortlink/worker.js:234`.
-- Old short links deleted at the 0.4.3 deploy, cache up to a day: docs/shortlink-deploy.md:116-148,
-  `shortlink/purge-pre-043.js:7,18`.
 - Snapshots from every version: `js/machines/machine.js:664` (reads SNAPSHOT_OLDEST..SNAPSHOT_VERSION),
   `js/machines/machine.js:728-735` (converters, OLDEST never rises), `:780-781` (VERSION 7, OLDEST 1);
   CHANGELOG.md:450-454; tests/snapshot-freeze.test.js:11-15,52-58 (golden files of versions 4, 6, 7).
