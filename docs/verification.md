@@ -58,7 +58,7 @@ edge placement described below, not the priming. **Part E**: 8 of 384,000 sample
 sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
 three samples (the rule `ssc/audio.js` uses, `node tools/mame-diff/ssfm/steady.js dragon64 --part=A`) it is
 **4,075 of 210,959**; scored that way with our render read one output sample later
-(`… --shift=1`) it is **17 of 213,416**. (`--multi` gives the same picture: part A 317,174 over of 384,000 both channels,
+(`… --shift=1`) it is **17 of 213,416**. (`--multi` gives the same picture: part A 317,180 over of 384,000 both channels,
 B/C/D 0, E 8.)
 
 The cause of the residual is **sample placement, and it is measured, not an envelope or hold defect**:
