@@ -18013,9 +18013,10 @@ async function askPromptsChecks(browser, base, check) {
     check(`${L}: arrived from a link: the link's questions, three of them, under "You could ask:"`, await setIs(page, 'link')
       && JSON.stringify(await chips(page)) === JSON.stringify(['What am I looking at?', 'What can I do here?', 'How do I start this from the beginning?'])
       && await page.isVisible('#askSuggestLabel') && await page.textContent('#askSuggestLabel') === 'You could ask:', JSON.stringify(await chips(page)));
-    // the person's first key ends the arrival; then the welcome menu (no ROMs here) starts
-    await run(page, () => window.emu.session.personInput());
-    check(`${L}: the first key ends the arrival`, await waitFor(page, () => !window.emu.session.arrivedFromLink && document.getElementById('askSuggest').dataset.set !== 'link', null, 15000), await set(page));
+    // Run (a link's moment waits for it: a key before it ends nothing), then the person's first key ends the arrival;
+    // then the welcome menu (no ROMs here) starts
+    await run(page, () => { window.emu.session.runLink(); window.emu.session.personInput(); });
+    check(`${L}: after Run, the first key ends the arrival`, await waitFor(page, () => !window.emu.session.arrivedFromLink && document.getElementById('askSuggest').dataset.set !== 'link', null, 15000), await set(page));
     await run(page, async () => { const s = window.emu.session; s.startWelcome(new Uint8Array(await (await fetch(`examples/${s.welcomeFile}`)).arrayBuffer())); });
     check(`${L}: the welcome menu without ROMs`, await setIs(page, 'welcome-norom')
       && (await chips(page)).includes('How do I add my ROMs?'), await set(page));
@@ -18194,6 +18195,7 @@ async function askPromptsChecks(browser, base, check) {
   {
     const L = 'ask prompts (no chat: embed)';
     const { ctx, page, requests, errors } = await open({ width: 1024, height: 768 }, { url: '?embed=1&machine=dragon64' });
+    await run(page, () => window.emu.session.runLink());   // (the moment it arrived on waits for Run: nothing runs before it)
     await emuFrames(page, 60);
     check(`${L}: no chips anywhere and nothing asked of the API`, await run(page, () => document.body.classList.contains('no-claude') && !document.querySelectorAll('#askSuggest button').length)
       && requests.length === 0);
