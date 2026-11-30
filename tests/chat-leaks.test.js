@@ -591,7 +591,7 @@ const REQUIRED = require.main !== module;
     'driveWireImages', 'gameFile', 'inspect', 'unopenable', 'drives.list', 'listMedia', 'listSlots', 'lizaNeeds', 'machineRoms',
     'machineTicket', 'machinesWithRoms', 'nitros9Images', 'nitros9Loader', 'nitros9On', 'printoutFile', 'printoutText', 'printoutLines',
     'printoutTextFile',
-    'readSlot', 'readSnapshot', 'readSnapshotLink', 'recentMedia', 'sameName', 'savedConfig', 'screenText',
+    'readSlot', 'readSnapshot', 'recentMedia', 'sameName', 'savedConfig', 'screenText',
     'shareFile', 'shareUrl', 'slotBytes', 'snapshotLink', 'snapshotRoms', 'snapshotSwitch', 'sscRoms', 'statusLine',
     'takenOut', 'switchLoses', 'tapeStatus', 'welcomeFile', 'welcomeRunning', 'drives.preferredDos', 'storedRoms',
     // uniqueName lists the library to find a free name (it writes nothing); recordingName names .CAS bytes (pure)
@@ -638,16 +638,17 @@ const REQUIRED = require.main !== module;
     'bundledProgram', 'untouchedBundledProgram', 'touches',
     // longLinkRefusal and shortLinkRefusal read the SHOWN machine (what the Share screen shares) and change nothing;
     // shortLink reads it the same way (shareFile) and sends sealed bytes to the store it is given, changing no machine;
-    // readShortLink fetches and decodes a snapshot, which openSnapshot (classified on its own) then opens;
+    // readLink decodes a fragment (a long link, or a short one it fetches from the store it is given) into what it
+    // holds, each checked as its opener needs, and opens nothing: the openers (openSnapshot, openSharedProgram, the
+    // postcards', sources' and fileShares' open) are classified on their own;
     // shortLinkFile strips the moment shareFile captured again, against every stored image (shareImages reads the
     // ROM store and the Library), and changes no machine; romOnScreen and shareNeedsNames only read
-    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'romOnScreen', 'shareNeedsNames', 'readShortLink',
+    'longLinkRefusal', 'shortLinkRefusal', 'shortLink', 'shortLinkFile', 'shareImages', 'romOnScreen', 'shareNeedsNames', 'readLink',
     // cartridgeName reads the file name the SHOWN machine's cartridge came from (the Share screen's ROM line names it)
     'cartridgeName',
     // "Share your program": sharedProgram reads the SHOWN machine's BASIC program (readByte); programLink and
-    // programShortLink encode it (the short one sends sealed bytes to the store it is given); readProgramLink decodes a
-    // fragment. None changes a machine: openSharedProgram, which does, has its own row
-    'sharedProgram', 'programLink', 'programShortLink', 'readProgramLink',
+    // programShortLink encode it (the short one sends sealed bytes to the store it is given). Neither changes a machine: openSharedProgram, which does, has its own row
+    'sharedProgram', 'programLink', 'programShortLink',
     // LIZA postcards (js/postcard.js): current, link, shortLink, read, replayFrame and fileFor read the SHOWN machine's
     // chat (never the chat machine's: current() refuses it) or replay in a Session of their own; open, play and skip
     // start LIZA afresh on a postcard's model, as openSharedProgram does a program, for an arrival from a link

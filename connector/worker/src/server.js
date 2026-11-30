@@ -117,7 +117,7 @@ export function createServer(views) {
       // asked for skills, and the others keep the list they always had
       case 'resources/list': return reply({ resources: Object.entries(RES).map(([uri, r]) => ({ uri, name: r.name, mimeType: MIME })).concat(modern ? skills.resources() : []), ...cache(modern) });
       case 'resources/read': {
-        const r = RES[p.uri];
+        const r = Object.hasOwn(RES, p.uri) ? RES[p.uri] : null;   // (an inherited name such as "constructor" is no resource)
         if (r) return reply({ contents: [{ uri: p.uri, mimeType: MIME, text: r.text, _meta: r.meta }], ...cache(modern) });
         const s = skills.read(p.uri);
         if (!s) return fail(-32602, 'unknown resource');

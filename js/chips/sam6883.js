@@ -17,6 +17,8 @@
  */
 
 // bytes fetched per scanline, and the carry divisions, per V mode (0-7)
+import { state } from '../util.js';
+
 const BPL = [32, 16, 32, 16, 32, 16, 32, 32];
 const XDIV = [1, 3, 1, 2, 1, 1, 1, 1];    // carries out of bit 3 needed to toggle bit 4
 const YDIV = [12, 1, 3, 1, 2, 1, 1, 1];   // carries out of bit 4 needed to advance the row
@@ -25,7 +27,10 @@ class SAM6883 {
   constructor() { this.reg = 0; this.counter = 0; this.xdiv = 0; this.ydiv = 0; }
   reset() { this.reg = 0; this.counter = 0; this.xdiv = 0; this.ydiv = 0; }
   saveState() { return { reg: this.reg, counter: this.counter, xdiv: this.xdiv, ydiv: this.ydiv }; }
-  loadState(s) { this.reg = s.reg; this.counter = s.counter; this.xdiv = s.xdiv; this.ydiv = s.ydiv; }
+  loadState(s) {
+    state.load(this, s, ['reg', 'counter', 'xdiv', 'ydiv']);
+    state.int(this.reg, 'sam.reg', 0, 0xFFFF);
+  }
 
   // The VDG's field sync reloads the counter from the display offset (the F bits).
   resetVideoCounter() { this.counter = this.displayBase; this.xdiv = 0; this.ydiv = 0; }

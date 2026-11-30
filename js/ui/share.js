@@ -49,14 +49,14 @@
  * program mode: the heading "Share your program", the preview the first lines LIST shows in the machine's font
  * (js/chips/mc6847.js textScreenFrame), captioned "What they'll see first · LIST", and the switch "Share the whole moment
  * instead" back. The one link is the program's: the short link holds only the program's text, sealed
- * (Session.programShortLink), the long link carries it (Session.programLink; both are js/media/snapshot.js's program
- * link). "More ways to share" then offers "Copy as text" (the listing as plain text, a [code] block or a ``` block, then
+ * (Session.programShortLink), the long link carries it (Session.programLink; both are a link labelled a BASIC
+ * program, js/media/link.js). "More ways to share" then offers "Copy as text" (the listing as plain text, a [code] block or a ``` block, then
  * the link: js/share-text.js programText), "Download
  * .bas" and the long link. A program that can't be shared as text (over load_basic's limit, or bytes that don't type
  * back the same) says so in the card, with the switch back, and Copy stays dark.
  * In program mode, under Copy (as the moment's picture switch is), "Where it's from (optional)" (at most 80 characters, $20-$7E: "Use plain letters,
  * digits and punctuation." otherwise, and Copy stays dark) and "Open it as a type-in (typed in line by line)"
- * (js/typein-share.js): the program link carries them (its format version 2); with neither it stays version 1.
+ * (js/typein-share.js): the program link carries them (the source as its credit, a type-in as lines typed into BASIC).
  */
 import { profiles } from '../machines/profiles.js';
 import { buildUrl } from '../config.js';

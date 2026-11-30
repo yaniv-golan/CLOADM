@@ -681,9 +681,12 @@ export class Debugger {
   saveState() {
     return { breakpoints: this.breakpoints(), watchpoints: this.watchpoints() };
   }
+  // (breakpoints addresses, watchpoints ranges in memory, as addWatchpoint takes)
   loadState(s) {
-    this.bps = new Set((s.breakpoints || []).map((a) => a & 0xFFFF));
-    this.wps = (s.watchpoints || []).map((w) => ({ start: w.start & 0xFFFF, size: w.size, read: !!w.read, write: !!w.write }));
+    const bps = s.breakpoints || [], wps = s.watchpoints || [];
+    if (!bps.every(isAddr) || !wps.every((w) => isAddr(w.start) && Number.isInteger(w.size) && w.size > 0 && isAddr(w.start + w.size - 1))) throw new Error('snapshot: bad debugger');
+    this.bps = new Set(bps);
+    this.wps = wps.map((w) => ({ start: w.start, size: w.size, read: !!w.read, write: !!w.write }));
     this._syncTaps();
     this.stopped = false; this.stopReason = null; this.skipBp = null; this.untilPc = null; this.untilS = null; this.hit = null;
     this.checkedPc = null; this.last = null;

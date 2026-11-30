@@ -153,8 +153,9 @@ setupNeedsBasic(page, romSockets);
 let library = null;
 // the arrival card (a shared moment, or a shared BASIC program, which it opens): before the snapshots, which hand it a
 // program's short link
-const arrival = setupArrival(page, { openShare: () => share.open(), startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: (opts) => romSockets.reveal(opts), confirmSwitch: machinePanel.confirmSwitch });
-const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program), openProgram: arrival.openProgram, openPostcard: arrival.openPostcard, openSource: arrival.openSource });
+const arrival = setupArrival(page, { openShare: () => share.open(), startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: (opts) => romSockets.reveal(opts), confirmSwitch: machinePanel.confirmSwitch,
+  openMoment: (snap, opts) => snapshots.open(snap, opts) });
+const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program) });
 window.emu.arrival = arrival;   // (the browser check: a program arriving while the focus is elsewhere)
 const disks = setupDrives(page, { openRoms: () => romSockets.reveal({ to: 'disk' }) });
 const slots = setupSlotsPanel(page, { snapshots });
@@ -441,13 +442,10 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
     } catch (e) { page.status(`Could not load ${kind}=${url}: ${linkFetchError(e)}`, true); }
   }
   await starting;
-  // a share link's moment (#z=, Share screen): opened like a dropped snapshot, once the visit has started
-  // (a BASIC program's link, Share your program, is a #z= too: its payload says which, js/ui/arrival.js)
-  // (and so are a LIZA postcard, js/postcard.js, and a program's source, js/source-share.js)
-  if (/^#z=/.test(location.hash)) { if (!await arrival.takeProgramLink(location.hash) && !await arrival.takePostcardLink(location.hash) && !await arrival.takeSourceLink(location.hash) && !await arrival.takeFileLink(location.hash)) await snapshots.takeLink(location.hash); }
-  // a short link's moment (#l=<id>.<key>: its arrival page on s.cloadm.dev sends the visitor here): fetched, opened
-  // with its key in this browser, then opened like the rest
-  else if (/^#l=/.test(location.hash)) await snapshots.takeShortLink(location.hash, linkStore);
+  // a share link (#z=, or a short link's #l=<id>.<key>, where its arrival page on s.cloadm.dev sends the visitor), once
+  // the visit has started: read in this browser (one format for every link) and opened by what it holds
+  // (js/ui/arrival.js takeLink)
+  if (/^#[zl]=/.test(location.hash)) await arrival.takeLink(location.hash, linkStore);
   // ?nitros9=: NitrOS-9 boots from the user's own DriveWire image (never one in the link)
   if (link.nitros9) await nitros9.fromLink(link.nitros9);
   // ?app=claude: the chat opens once the link's ROMs are in (the BASIC session kept beside it uses them). Not in an

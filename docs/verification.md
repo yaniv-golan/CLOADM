@@ -260,6 +260,12 @@ Pak's `'single'` network at `AY8913_GAIN` 2.0, 32767 full scale, steps by 52 LSB
 three channels at the same volume 0-15, steps by at least 153 LSB, so 30 LSB is the smallest step of all four.
 Two different settings can also meet at the same level (one sweep's last value against the next sweep's first,
 2 x `aySingleLevel` equal to the last bit), so the floor is 30 LSB across a sweep, not between any two levels.
+**The units.** Our level runs 0..1 over the 6-bit DAC's range; MAME's recording is centred on the DAC's midpoint
+(code 32 of 63), which is silence, so the comparison converts with `level - 32/63` x 32767 (`tools/mame-diff/ssc/dac-level.js`,
+shared with the SP0256 comparison). Since stage commit `0f08cea4` the machine reports the cartridge's mux-2 bias AT
+that midpoint (32/63) instead of 0, as the hardware holds it; without this conversion the AY comparison would be
+16,644 LSB (32/63 x 32767) off at every sample once the bias is held, which is the failure the bisect traced to that
+commit. The speech comparison already carried the same conversion, so it was unaffected; both now call the one helper.
 **Transitions are not part of the result**: at every level change MAME's recording is one output sample (1/48000 s)
 later than the resampler port puts ours, on every model. With that delay every sample matches within 1 LSB (the
 run reports it on its own line), and it is the same constant `cart/audio.js` measured for the cartridges, but its
@@ -534,6 +540,45 @@ SNDEN high) fails windows 13 and 18.
 the emulation's hashes: the hold changes no verified trace or sound hash, because every existing firmware leaves sound
 on. Programs that turn sound off to read the joysticks (the case `update_sound()`'s comment names: Tandy's Popcorn,
 Sock Master's Donkey Kong) are the ones the hold is for.
+
+**The PIA's four control lines** (`run.js <dragon64|coco|coco3> --cb2-crb`, `tools/mame-diff/sam/cb2-crb.js`):
+our firmware (`sam/cb2-crb.asm`, in place of BASIC) walks PIA1's CRB -- and, in its last windows, PIA0's CRA and CRB --
+through the values whose C2 behaviour the chip has to get right, with a port-B data write and a port-B read between
+some of them. Every test window is a PAIR: a prime that leaves mux 0 with SNDEN high at DAC 63, then the value under
+test with the DAC moved to 0, so a line left ON takes the new level and a line left OFF holds the old one -- one window
+alone cannot tell those apart when the DAC has not moved. Each window's expected level is a prediction of MAME 0.264's
+source, not a fit: `6821pia.cpp` `control_b_w` loads CB2's latch on EVERY write (bit 3 in set/reset mode, 1 in strobe
+mode, whatever bit 5 says); `control_a_w` loads CA2's only WHILE it is an output, and a write that makes it an input
+merely tells the handler 1; `port_b_w` in strobe mode drives CB2 to bit 3; `port_b_r` drives it high only when it
+clears an active CB1 flag with the CB1-restore bit clear; `cb2_output()`/`ca2_output()` return the latch, and `coco.h`
+`snden()`/`sel1()`/`sel2()` read it. `coco.cpp`'s `update_sound()` gives the level: with SNDEN high, mux 0 the DAC,
+mux 1 and 2 the 0x20 biases, mux 3 zero.
+All 35 windows match on the Dragon 64, the CoCo and the CoCo 3 with MAME's `-wavwrite` (spread 0.0000 in every
+window). Before the fix the emulator recomputed the lines from the control byte instead of keeping a latch, and
+failed 7 windows on each model: a control byte with bit 5 clear read as a low line where the latch says high (w2, w4,
+w8), a port B data write in strobe mode moved nothing (w12), a CRB written with bit 5 clear left SEL2 low where the
+latch says high (w28), and a line's latch did not hold when it became an input (w32, w35) -- the paths that drive
+SNDEN and the two mux selects on all three machines.
+`tests/regress.test.js` hashes the emulation: nine `sound <machine> cart <pak>` hashes moved (the cartridges' audio
+gate reads the mux selects, and each run has two more level events), and no trace, video, FDC or DriveWire hash moved.
+
+Two more of the chip's C2 rules are compared the same way, each a discriminating window (it fails when the rule is
+removed). **A CA1 edge restores the latch** (`6821pia.cpp` `ca1_w` :915-917: with CA2 an output in strobe mode, the
+CRA3 restore bit clear and the latch at 0, the edge sets the latch to 1; `cb1_w` has no such branch). PIA0 CA1 is HSYNC,
+so an edge arrives every line on its own; the only way to the latch-at-0 this needs is a port A READ under CRA `$24`
+(CA2 output, strobe) -- a control write with bit 5 set loads 1. The window drives it to 0 (`LDA $FF00`), then a HSYNC
+edge restores SEL1: without the restore the window reads DAC 63's 0.2422, with it the cassette bias 0.0000, and MAME's
+`-wavwrite` gives 0.0000 on all three machines. **A read that moves a latch tells the machine** (MAME's `port_a_r` /
+`port_b_r` reach their handler via `set_out_ca2` / `set_out_cb2`, which `coco.cpp` routes to `update_sound` and the
+motor); a PIA read that moves a C2 latch now calls `onChange`, and one that moves nothing does not.
+
+**The cassette motor follows CA2's PIN, not its latch** (`coco.cpp` :472-477 `pia1_ca2_w` is called from
+`set_out_ca2`, and `device_reset` :167 tells the CA2 handler 1). While CA2 is an INPUT its pin reads high
+(`ca2_output_z`: `m_out_ca2 | c2_input`), so after reset -- both control bytes 0 -- the motor is ON, and it goes off
+once a control write makes CA2 an output driving it low (`CRA $34`). The deck's motor now reads `Port.pin()`. This
+is a state change, so the snapshots move with it: the recorded fixtures that hash a machine left with the reset-default
+motor (the session and halt-replay goldens) each differ by the one `deck.motor` boolean, regenerated here (the
+decompressed snapshots differ in no other field). The MC-10 has no PIA1 and no motor relay, so nothing there changes.
 
 **The sound mux on the cassette input** (`run.js <dragon64|dragon32|coco> --cass-sound`, `tools/mame-diff/sam/cass-sound.js`):
 our firmware (`sam/cass-sound.asm`, in place of BASIC) selects the mux's sources while a tape we build (a $55 leader)
@@ -2311,17 +2356,16 @@ width with the picture centred.
 
 ## Long links (`#z=`) and the program pages
 
-No MAME oracle: a link is a container, not hardware. `tests/long-link.test.js` decodes a link built byte by byte
-here (a deflate stored block, RFC 1951 3.2.4, around a hand-written skeleton and arrays) and checks the encoder's
-unpacked container against bytes written out by hand; it opens a `#z=` link made on every model in a fresh Session and
-runs it on identically to the original (instructions, cycles, memory, frames after the first), and refuses damaged,
-cut, oversized and newer links with a message. A pre-launch `#s=` link (base64url of the `.cloadm` file) is no
-snapshot now: the page answers it with its "This share link couldn't be read." refusal, as it does any hash of that
-shape that no reader claims. `tests/state.test.js`
+No MAME oracle: a link is a container, not hardware. The format itself (js/media/link.js) is held by
+`tests/link-format.test.js` and `tests/link-grammar.test.js`. `tests/long-link.test.js` opens a moment's `#z=` link made
+on every model in a fresh Session and runs it on identically to the original (instructions, cycles, memory, frames
+after the first), and refuses damaged, cut and newer links with a message; a link from before 0.4.3 (byte 0 = 1 to 5)
+is refused as made by an older CLOADM, and a pre-launch `#s=` link is no link at all: the page answers it with its
+"This share link couldn't be read." refusal, as it does any hash of that shape that no reader claims. `tests/state.test.js`
 (section 4.5) takes the moment mid-frame on the Dragon 64, CoCo 3 and MC-10: from the link the machine runs on with the
 same trace, sound and frames, and its first frame is the file's picture except the rows the beam had already drawn,
-still cleared. `tests/share-roms.test.js` decodes the link itself with Node's zlib and finds no 16-byte window of any
-ROM stand-in in it. The browser check (`share`) opens a `#z=` link in another profile, and its deep-link cases put
+still cleared. `tests/share-roms.test.js` inflates the link's container itself with Node's zlib (after its 9-byte head) and
+finds no 16-byte window of any ROM stand-in in it. The browser check (`share`) opens a `#z=` link in another profile, and its deep-link cases put
 `#s=junk` and `#share=junk` beside `#z=junk` (each answered with the refusal and cleared) and check that `#share`,
 `#library`, `#add-roms` and `#debugger` each still open their own view.
 
@@ -2337,19 +2381,19 @@ OK on the screen). `tests/basic-share.test.js` checks the card's condition (`Ses
 program, pointers that describe none), the LIST round trip on the Dragon 64, the CoCo, the CoCo 3 and the MC-10 against
 listings written by hand (the sender's bytes and the recipient's are the same, LIST is typed and RUN never is), the
 short link (no picture stored, the text never in the clear), the arrival without ROMs and after them, the limits (over
-65536 characters, a graphics byte in a string, lower case outside a string) and the link format (byte 0 = 2, a moment's
-reader refusing it, a newer program format, damaged ones). The preview's pixels are checked against the VDG's own glyphs
+65536 characters, a graphics byte in a string, lower case outside a string) and the link (js/media/link.js: the
+program as `PROGRAM.BAS` on the model's ROMs with `RUN` typed on Run; a newer link, damaged ones). The preview's pixels are checked against the VDG's own glyphs
 by hand. The browser check (`basicShare`) drives the card, program mode (the preview pixel for pixel), the short link
 through the Worker, the forum text and the `.bas` file, the refusal, the 653x280 layout, and both arrivals (no ROM, then
 the ROM dropped; a short link with the ROM stored). What real BASIC does with LIST and RUN after the load is load_basic's
 own behaviour (docs/claude.md).
 
-Type-ins (0.4.3, `js/typein-share.js`: the program link's format version 2, with `source` and `typeIn`). No MAME oracle: a
-link is a container and the typing is the page's (AGENTS.md 4.6). `tests/typein-share.test.js` checks the format (a plain
-program still version 1; version 2 round-trips through the long and the short link, the sealed object still version 1,
-kind 2; sources over 80 characters, with control characters, `$7F` or beyond `$7E`, a version 1 with either key and a
-version 2 with neither are damaged; version 3 is a newer CLOADM's), that the released 0.4.2 decoder (read from the
-`v0.4.2` tag) still opens a plain link and refuses a version 2 as made by a newer CLOADM, the sender's field
+Type-ins (0.4.3, `js/typein-share.js`: a program link whose lines are typed into BASIC, `type: { lines, into: 'basic' }`,
+where it is from its `about.credit`). No MAME oracle: a link is a container and the typing is the page's (AGENTS.md
+4.6). `tests/typein-share.test.js` checks the link (a plain program and a type-in each round-trip through the long and
+the short link, the sealed object version 2, label 2; a credit over 80 characters or with a character outside `$20`-`$7E`
+and a line that is not a numbered program line are damaged), that the released 0.4.2 decoders (read from the
+`v0.4.2` tag) refuse this version's long and short links as made by a newer CLOADM, the sender's field
 (`sourceFromField`) and the copy, and the arrival on the stand-in BASIC in its keyboard-reading form
 (`basic-standin.js` with `{ scan: true }`: its idle loop reads the PIA's rows, as BASIC at its prompt does): nothing
 loaded or typed until Type it in, every line typed with its Enter, every key a paced key (`Typist.typePaced`: held
@@ -2362,7 +2406,7 @@ load_basic not), the card's states in order, Skip, the wait for ROMs, a plain li
 source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
 built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
 own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`
-checks) drives the sender's field and switch (the error, the version 1 and 2 links, the short link through the Worker)
+checks) drives the sender's field and switch (the error, the links with and without them, the short link through the Worker)
 and the arrival: the card's words at each step, a pace never above 25 a second, a key typing the rest (and not itself),
 RUN ending the card, on a phone an on-screen key skipping to the end without being typed or ending the card, a source of markup shown as its characters with no element made and nothing run, no source, and a
 plain link with a source. Not verified automatically: that BASIC stores the typed lines and RUN runs them, which needs a
@@ -2370,15 +2414,16 @@ ROM-free BASIC (CLOADM's clean-room BASIC, not yet in the tree); the stand-in st
 
 ## Share your program file (a program file link and its downloads)
 
-No MAME oracle for the link: it is a container (AGENTS.md 4.6), a long link only (byte 0 = 5), never sealed or
-uploaded. `tests/file-link.test.js` checks the format (a round trip per type, the container laid out by hand, the 64 KB
-cap, a newer version and the reserved `basic: 'cloadm'` refused as newer, an unknown header key ignored, damaged links
-in their exact words, the sealer refusing kind 5), that the 0.4.2 release (its own `js/`, from its git tag) refuses a
-kind-5 link as made by a newer CLOADM, the sender's rules and the recipient's states with the card's exact words, and
-the downloads. The browser check (`fileLink`) drives the sheet (the rights line first, no network request at all), the
-arrival, Start from the beginning, each download loaded again in a fresh context, CLOADM and EXEC on our stand-in BASIC,
-the ROM cases and the cap. No ROM is involved: the programs are our own bytes, BASIC is our stand-in and a disk ROM is
-synthetic bytes.
+No MAME oracle for the link: it is a container (AGENTS.md 4.6), labelled program files, and a long link only (the
+page makes no short one). `tests/file-link.test.js` checks the link (a round trip per type through `FileShares.linkOf`,
+`encodeLink`, `decodeLink` and `FileShares.fromLink`, each file in its place; on the model's ROMs the DOS a disk runs on
+and the BASIC typed to start it, worked out by hand; the 64 KB cap; a link cut short, changed on the way or holding two
+files, and an option the model doesn't take, in their exact words), that the 0.4.2 release (its own `js/`, from its git
+tag) refuses such a link as made by a newer CLOADM through every reader its page tries, the sender's rules and the
+recipient's states with the card's exact words, and the downloads. The browser check (`fileLink`) drives the sheet (the
+rights line first, no network request at all), the arrival, Start from the beginning, each download loaded again in a
+fresh context, CLOADM and EXEC on our stand-in BASIC, the ROM cases and the cap. No ROM is involved: the programs are
+our own bytes, BASIC is our stand-in and a disk ROM is synthetic bytes.
 
 The downloads are format conversions, checked against the formats' own descriptions and back through our readers
 (`formats.identify`, `wavToCas`, `readDragonDos`, `readRsDos`, and `detectMedia`'s directory-track test):
@@ -2398,39 +2443,55 @@ Not verified: our .VDK and .DSK opened in MAME with real DragonDOS and Disk BASI
 `mame coco -ext coco_fdc -flop1 FILL.DSK`, then `DIR` and `LOADM"FILL":EXEC`), and what Disk BASIC itself writes in an
 entry for a full last sector (we write 256, as MAME's writer does; we read 0 as 256 too).
 
+## Damaged snapshots and untrusted names
+
+No MAME oracle: this is input checking (AGENTS.md 4.6). A snapshot is untrusted input, so `state.load` (js/util.js)
+refuses a value of another kind than the field holds at power-on (a string for a number, null for a record, NaN, an
+infinite number for a finite field, a list whose items are of another kind; a snapshot put back onto a machine that has
+run, an undo or a restore point, is checked on a fresh twin of it first, as a running machine's fields can hold other
+kinds by then), and the components check the range of
+what drives a loop or an index (Machine.checkRestored: the frame and event times, the event names against the handlers;
+the 6803's timer; the SAM's MAME slice clock; a cartridge slot's lines; the AY's channels; the Alpha's ROM bank).
+`tests/snapshot-fuzz.test.js` takes real snapshots (every model on the built-in firmware, and the diagnostic firmware
+mid-activity: the 6551 shifting a byte, disk transfers on both controllers, a Multi-Pak, the Orchestra-90, the CoCo
+3's GIME and a Games Master, the Alpha's AY, the MC-10, the Speech/Sound Pak, a Hi-Res interface's one-shot), changes one field to a value
+it could never hold, and requires each mutant to be refused or to run 3 frames inside 3 s, in worker threads with a
+watchdog so a hang is a FAIL naming the field. By default every distinct field of every source is changed once (the
+kind of change rotating), with the audit's own five cases always; `--all` tries all 13 kinds on every field (65,707
+mutants; one fails, a fault that is not the snapshot's: the Dragon Alpha throws on every frame once its SAM runs at a fast
+rate, which a program can set, so `rate.runningFast = true` reaches it). Valid snapshots of every version still open:
+every state, snapshot and link-freeze suite passes unchanged. `tests/untrusted-input.test.js` covers names that are
+inherited object keys (options, tools, resources), the stdio server after a failure, and the size limits.
+
 ## The frozen link formats (golden links)
 
-No MAME oracle: a link is a container (AGENTS.md 4.6). Since 0.3.0 every link and sealed object ever written must keep
-opening (AGENTS.md rule 7). `tests/fixtures/links/` holds one golden link per format version, written once by
-`tools/gen-link-fixtures.js` and never regenerated: a long link holding a moment (`#z=`, byte 0 = 1), one holding a
-BASIC program (byte 0 = 2), one holding a LIZA postcard (byte 0 = 3) and one holding a program's source (byte 0 = 4),
-a program file (byte 0 = 5, 0.4.3: `FILL.CAS`, the fill below as a tape, for the built-in firmware, started when opened;
-a program file is never sealed, so it has no sealed fixture), and a short link's sealed object of each kind (version 1,
-kinds 1 to 4, each with its key), and (0.4.3) the BASIC program in the program format's version 2, with its source and
-as a type-in, as a long link and a sealed object: eleven files, `z1-moment`, `z2-program`, `z2-program-v2`,
-`z3-postcard`, `z4-source`, `z5-file` and `sealed1-moment`, `sealed1-program`, `sealed1-program-v2`,
-`sealed1-postcard`, `sealed1-source`.
-`tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each in a fresh Session
-and checks it against values worked out by hand from what made it: the moment is a Dragon 64 on the built-in firmware
-whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the program,
-opened on our stand-in BASIC, lists as written (and its version 2 opens there as a type-in of 3 lines with nothing
-loaded, its card naming the source); the postcard (a 0.4 kind) replays its three lines on a Dragon 64, each
-answered on screen; and the source (also 0.4) is `fill.asm`, 9 lines, which runs nothing when opened and, on Run, builds
-to its recorded CRC and fills the screen with `A`. Its check that the generator never overwrites runs the generator on a
-temporary copy of the fixtures (`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files
-whatever state that guard is in, and it checks the committed files are untouched as well. No ROM is involved.
+No MAME oracle: a link is a container (AGENTS.md 4.6). The link formats before 0.4.3 were retired before 0.4.3 was
+released; from 0.4.3 every link and sealed object written must keep opening (AGENTS.md rule 7). `tests/fixtures/links/`
+holds golden links in the 0.4.3 format, written once by `tools/gen-link-fixtures.js` and never regenerated: long links
+(`l6v1-*`: byte 0 = 6, header `v` 1) holding a moment, a BASIC program, a type-in, a LIZA postcard, a program's source,
+a tape, a disk and a cartridge, and sealed objects (`sealed2-*`: version 2) of a moment, a postcard and a tape, each with
+its key. `tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each through
+`Session.readLink` (long, and sealed through a store) and checks every header field against values written out in the
+test and each file against what it holds, worked out by hand (a tape's blocks, a disk's directory, a source's CRC),
+then runs it on a fresh machine without ROMs or on our stand-in BASIC: the moment is a Dragon 64 on the built-in
+firmware whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the
+program lists as written and the type-in waits with nothing loaded; the postcard replays its three lines, each answered
+on screen; the source builds to its recorded CRC and fills the screen on Run; the tape and the cartridge fill the
+screen. Its check that the generator never overwrites runs the generator on a temporary copy of the fixtures
+(`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files, and it checks the committed files are
+untouched as well. `tests/fixtures/old-links/` keeps one link of each retired number (byte 0 = 1 to 5, sealed version 1),
+which a page only recognises, to say the link was made by an older CLOADM. The moments those retired links held are kept
+as snapshot files in `tests/fixtures/snapshots/`, opened by `tests/snapshot-freeze.test.js` (snapshots stay frozen
+since 0.3.0), which also holds the snapshot config rule (`Session.checkedSnapshot`). No ROM is involved.
 
 What holds the freeze is the committed SHA-256 of each fixture, and the decoded content (what a link opens to), never a
 byte-for-byte regeneration. Deflate output is not guaranteed stable across zlib or platform versions, and a sealed
-object carries a random IV, so fresh output differing from a fixture is no evidence of a broken format; and fresh
-output matching it proves nothing either (measured 2026-11-25: Node 22 regenerates the two long links byte-identically
-to the committed files, Node 25 regenerates neither of them, and both decode to the same snapshots). The generator is
-run only for its overwrite guard, and never to reproduce a fixture.
+object carries a random IV, so fresh output differing from a fixture is no evidence of a broken format, and fresh output
+matching it proves nothing either. The generator is run only for its overwrite guard, and never to reproduce a fixture.
 
-The sealed object's layout (version, kind, IV,
-ciphertext with the header as AES-GCM additional data) is checked byte by byte in `tests/short-link.test.js`, the
-Worker's reading of it (body version 2, the kind kept, the arrival page's wording per kind, refusals) in
-`tests/shortlink-worker.test.js`, and the snapshot config rule (`Session.checkedSnapshot`) in `tests/link-freeze.test.js`.
+The sealed object's layout (version, label, IV, ciphertext with bytes 0-1 as AES-GCM additional data) is checked byte by
+byte in `tests/short-link.test.js`, and the Worker's reading of it (upload body version 3, the label kept, the arrival
+page's wording per label, refusals of older bodies and sealed version 1) in `tests/shortlink-worker.test.js`.
 
 ## NitrOS-9 boot test
 

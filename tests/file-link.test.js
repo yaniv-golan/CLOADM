@@ -1,15 +1,14 @@
 // Run: node tests/file-link.test.js
 //
-// "Share your program file" (js/file-share.js; js/media/snapshot.js, the program file link: a long link's byte 0 = 5;
-// js/media/dos.js, the disks the downloads make). No ROMs: the programs are our own few bytes, built here (a 14-byte
-// screen fill, as tests/link-freeze.test.js's), the cartridge is synthetic bytes, BASIC is the project's stand-ins.
-//  * the format: a round trip for each type (cas, bin, vdk, dsk, ccc, rom); the 64 KB cap (encodeFileLink refuses a
-//    link over it, the decoder refuses one, the Session gives no link and says how long it would be); a header of
-//    version 2 and a link naming basic 'cloadm' (reserved) are "made by a newer CLOADM"; a link cut short, or with its
-//    header changed, is damaged in exactly the brief's words; the sealer refuses kind 5, and a sealed object that says
-//    kind 5 is a newer CLOADM's;
-//  * older pages: the 0.4.2 release (its own js/, from the git tag) reads a kind-5 link as "made by a newer CLOADM"
-//    through every reader the page tries, and this page's moment reader says it holds a program file;
+// "Share your program file" (js/file-share.js; js/media/link.js, a link labelled program files; js/media/dos.js, the
+// disks the downloads make). No ROMs: the programs are our own few bytes, built here (a 14-byte screen fill), the
+// cartridge is synthetic bytes, BASIC is the project's stand-ins.
+//  * the format: a round trip for each type (cas, bin, vdk, dsk, ccc, rom) through FileShares.linkOf, encodeLink,
+//    decodeLink and FileShares.fromLink (byte 0 = 6, the file in its place, the built-in firmware or the ROMs with the
+//    DOS and the BASIC typed to start it); the 64 KB cap (no link, and how long it would be); what the Session says of
+//    a link cut short, changed on the way, holding two files, or with an option the model doesn't take;
+//  * older pages: the 0.4.2 release (its own js/, from the git tag) reads a 0.4.3 program-file link as "made by a newer
+//    CLOADM" through every reader its page tries;
 //  * the downloads, against the formats' own descriptions (offsets worked out by hand from the DragonDOS and RS-DOS
 //    layouts cited in js/media/dos.js) and back through the readers: the cassette reader (formats.identify, wavToCas),
 //    readDragonDos and readRsDos, and detectMedia's directory-track test;
@@ -38,93 +37,85 @@ const dsk = Emu.toJvc(Emu.rsDosDisk([{ name: 'FILL', ext: 'BIN', type: 'binary',
 const header = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, basic: 'builtin', autorun: true };
 const fresh = (id = 'dragon64') => { const s = new Emu.Session({ store: Emu.memoryStore() }); s.switchMachine(id, undefined, { menu: false }); return s; };
 const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 + i)).every((b) => b === v);
-// a container written by hand, as the format describes it: u32 LE header length, the JSON, the file
-const container = async (json, file) => {
-  const h = Buffer.from(JSON.stringify(json)), box = Buffer.alloc(4 + h.length + file.length);
-  box.writeUInt32LE(h.length, 0); h.copy(box, 4); Buffer.from(file).copy(box, 4 + h.length);
-  const packed = require('zlib').deflateRawSync(box);
-  return Uint8Array.from([5, ...packed]);
-};
-
 (async () => {
   // ---------------- 1. the format ----------------
+  // the card as a link (FileShares.linkOf), through encodeLink and back (decodeLink, FileShares.fromLink), as a
+  // recipient's page reads it
+  const fs0 = fresh().fileShares;
+  const linkFor = (card) => Emu.encodeLink(fs0.linkOf(card));
+  const viaLink = async (s, card) => s.fileShares.fromLink(await Emu.decodeLink(await Emu.encodeLink(s.fileShares.linkOf(card))));
+  const hashOf = (bytes) => `#z=${Buffer.from(bytes).toString('base64url')}`;
+  const PUT = { cas: 'deck', bin: 'memory', vdk: 'drive', dsk: 'drive', ccc: 'cart', rom: 'cart' };
   for (const [type, name, bytes] of [['cas', 'FILL.CAS', cas()], ['bin', 'fill.bin', dragonBin], ['vdk', 'fill.vdk', vdk], ['dsk', 'fill.dsk', dsk], ['ccc', 'game.ccc', cart], ['rom', 'game.rom', cart]]) {
-    const link = await Emu.encodeFileLink(Object.assign({}, header, { name, type, bytes }));
-    const back = await Emu.decodeFileLink(link);
-    check(`round trip ${type}: byte 0 is 5, and the header and the file's bytes come back exactly`, link[0] === 5 && back.type === type && back.name === name && back.machine === 'dragon64'
-      && back.basic === 'builtin' && back.autorun === true && JSON.stringify(back.config) === JSON.stringify(header.config) && same(back.bytes, bytes), JSON.stringify(Object.assign({}, back, { bytes: back.bytes.length })));
-    check(`round trip ${type}: the container is the one the format describes (deflate-raw of u32 LE length, JSON header, the file)`, (() => {
-      const box = require('zlib').inflateRawSync(Buffer.from(link.subarray(1))), j = box.readUInt32LE(0), h = JSON.parse(box.subarray(4, 4 + j).toString('utf8'));
-      return h.format === 'cloadm-file' && h.version === 1 && Object.keys(h).join() === 'format,version,machine,config,basic,name,type,autorun' && same(box.subarray(4 + j), bytes);
-    })());
+    const card = Object.assign({}, header, type === 'dsk' ? { machine: 'coco', config: {} } : {}, { name, type, bytes });   // an RS-DOS disk starts on a CoCo
+    const link = await linkFor(card), decoded = await Emu.decodeLink(link), st = decoded.open.start, f = st.files[0];
+    check(`round trip ${type}: byte 0 is 6, labelled program files, on the built-in firmware, the one file in its place`, link[0] === 6 && Emu.labelOf(decoded) === Emu.LINK_LABEL.files
+      && decoded.firmware === 'builtin' && st.files.length === 1 && f.name === name && f.type === type && f.put === PUT[type] && (PUT[type] === 'drive' ? f.drive === 0 : true)
+      && (PUT[type] === 'cart' ? st.cart && st.cart.board === 'auto' : st.cart === null) && st.dos === null && st.steps.length === 0, JSON.stringify(Object.assign({}, st, { files: st.files.map((x) => Object.assign({}, x, { data: x.data.length })) })));
+    const back = fs0.fromLink(decoded);
+    check(`round trip ${type}: the card and the file's bytes come back exactly`, back.type === type && back.name === name && back.machine === card.machine && back.basic === 'builtin'
+      && back.autorun === true && JSON.stringify(back.config) === JSON.stringify(card.config) && same(back.bytes, bytes), JSON.stringify(Object.assign({}, back, { bytes: back.bytes.length })));
   }
-  // a hand-written container opens too (the decoder reads the format, not only our encoder's output)
-  const hand = await container({ format: 'cloadm-file', version: 1, machine: 'coco', config: {}, basic: 'microsoft', name: 'x.bin', type: 'bin', autorun: false }, decbBin);
-  const hb = await Emu.decodeFileLink(hand);
-  check('a container written by hand from the format\'s description opens', hb.machine === 'coco' && hb.basic === 'microsoft' && hb.autorun === false && same(hb.bytes, decbBin));
-  // forward compatibility: version 1 readers ignore header keys they don't know (a change older pages must not silently
-  // ignore raises `version`)
-  const extra = await Emu.decodeFileLink(await container({ format: 'cloadm-file', version: 1, machine: 'dragon64', config: {}, basic: 'builtin', name: 'f.cas', type: 'cas', autorun: true, later: { any: 'thing' } }, cas()));
-  check('a version-1 header carrying a key this page doesn\'t know opens (the key is ignored)', extra.name === 'f.cas' && same(extra.bytes, cas()) && !('later' in extra));
-  // writing refuses what it may not write: 'cloadm' (reserved), an unknown type, a bad name, no bytes
-  for (const [what, bad] of [['basic cloadm (reserved, never written yet)', { basic: 'cloadm' }], ['type wav', { type: 'wav' }], ['a name with /', { name: 'a/b.cas' }], ['no bytes', { bytes: new Uint8Array(0) }], ['autorun not a boolean', { autorun: 1 }]]) {
-    const e = await rejects(Emu.packFileLink(Object.assign({}, header, { name: 'f.cas', type: 'cas', bytes: cas() }, bad)));
-    check(`the writer refuses ${what}`, e instanceof Emu.SnapshotError, e && e.message);
+  // on the model's ROMs: the DOS a disk runs on, and the BASIC typed to start it (worked out by hand: a CAS whose
+  // first file is machine code is CLOADM then EXEC; a binary EXEC; DragonDOS LOAD"FILL.BIN" then EXEC; RS-DOS
+  // LOADM"FILL":EXEC); a file that waits has no steps, and a cartridge needs none
+  const ms = Object.assign({}, header, { basic: 'microsoft' });
+  // a DragonDOS disk with a boot sector: track 0 sector 3 (byte 512 of the raw sectors, after the VDK's 12-byte header)
+  // starting "OS" (DragonDOS BOOT's signature), and the same disk with "OX" there
+  const withBoot = (sig) => { const raw = Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: dragonBin }]); raw.set(sig, 512); return Emu.toVdk(raw, 40, 1); };
+  const bootVdk = withBoot([0x4F, 0x53, 0x86, 0x42]), noSigVdk = withBoot([0x4F, 0x58, 0x86, 0x42]);
+  const lowerVdk = withBoot([0x6F, 0x73, 0x86, 0x42]), swappedVdk = withBoot([0x53, 0x4F, 0x86, 0x42]);   // "os", "SO"
+  for (const [what, card, dos, steps] of [
+    ['a machine-code tape that starts', Object.assign({}, ms, { name: 'FILL.CAS', type: 'cas', autorun: true, bytes: cas() }), null, ['CLOADM', 'EXEC']],
+    ['a tape that waits', Object.assign({}, ms, { name: 'FILL.CAS', type: 'cas', autorun: false, bytes: cas() }), null, []],
+    ['a binary that starts', Object.assign({}, ms, { name: 'fill.bin', type: 'bin', autorun: true, bytes: dragonBin }), null, ['EXEC']],
+    ['a DragonDOS disk that starts', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: vdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
+    ['a DragonDOS disk that waits', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }), 'dragondos', []],
+    ['a DragonDOS disk whose boot sector (track 0 sector 3) starts "OS": BOOT alone', Object.assign({}, ms, { name: 'boot.vdk', type: 'vdk', autorun: true, bytes: bootVdk }), 'dragondos', ['BOOT']],
+    ['the same disk without the "OS" signature: its program loaded and run', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: noSigVdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
+    ['a boot sector starting "os" (lower case, not the signature): LOAD and EXEC, not BOOT', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: lowerVdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
+    ['a boot sector starting "SO" (the signature reversed): LOAD and EXEC, not BOOT', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: swappedVdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
+    ['an RS-DOS disk that starts', { machine: 'coco', config: {}, basic: 'microsoft', name: 'fill.dsk', type: 'dsk', autorun: true, bytes: dsk }, 'rsdos', ['LOADM"FILL":EXEC']],
+    ['a cartridge', Object.assign({}, ms, { name: 'game.rom', type: 'rom', autorun: true, bytes: cart }), null, []]]) {
+    const decoded = await Emu.decodeLink(await linkFor(card)), st = decoded.open.start, back = fs0.fromLink(decoded);
+    check(`on the ROMs, ${what}: firmware roms, dos ${dos}, steps ${JSON.stringify(steps)}, and the card back as sent`, decoded.firmware === 'roms' && st.dos === dos && JSON.stringify(st.steps) === JSON.stringify(steps)
+      && back.basic === 'microsoft' && back.autorun === (card.autorun || card.type === 'rom') && same(back.bytes, card.bytes), `${decoded.firmware} ${st.dos} ${JSON.stringify(st.steps)} ${back.autorun}`);
   }
 
-  // the cap: 64 KB of packed payload
-  check('the cap is 64 KB of packed payload', Emu.FILE_LINK_MAX === 65536);
+  // the cap: 64 KB of packed payload (the sheet's policy for a link put in a message)
+  check('the cap is 64 KB of packed payload', Emu.FILE_POST_MAX === 65536);
   // bytes that do not compress (SHA-256 in counter mode: the same every run)
   const noise = new Uint8Array(70016);
   for (let i = 0; i < noise.length / 32; i++) noise.set(require('crypto').createHash('sha256').update(`cloadm ${i}`).digest(), i * 32);
   const big = Object.assign({}, header, { name: 'big.bin', type: 'bin', bytes: Uint8Array.from([0x55, 2, 0x10, 0, 0x11, 0x70, 0x10, 0, 0xAA, ...noise.subarray(0, 70000 - 9)]) });
-  const packedBig = await Emu.packFileLink(big);
-  const over = await rejects(Emu.encodeFileLink(big));
-  check('a file that packs to more than 64 KB: no link is made', packedBig.length - 1 > 65536 && Emu.fileLinkTooBig(packedBig) && over instanceof Emu.SnapshotError, over && over.message);
-  check('... and a link over the cap is not read either (damaged)', ((await rejects(Emu.decodeFileLink(packedBig))) || {}).message === Emu.FILE_DAMAGED);
-  // just under the cap, a link is made
+  const bigLink = await fresh().fileShares.link('https://cloadm.dev/play/', big);
+  check('a file that packs to more than 64 KB: no link is made, and how long it would be', bigLink.tooBig && bigLink.url === '' && bigLink.chars > 87000, `${bigLink.tooBig} ${bigLink.chars}`);
+  // just under the cap, a link is made, and it opens
   const under = Object.assign({}, big, { bytes: big.bytes.subarray(0, 60000) });
-  check('a file that packs to just under 64 KB: a link is made and opens', same((await Emu.decodeFileLink(await Emu.encodeFileLink(under))).bytes, under.bytes));
+  const underLink = await fresh().fileShares.link('https://cloadm.dev/play/', under);
+  const underRead = await fresh().readLink(`#${underLink.url.split('#')[1]}`);
+  check('a file that packs to just under 64 KB: a link is made and opens', !underLink.tooBig && underRead.what === 'file' && same(underRead.value.bytes, under.bytes));
   // a big disk that compresses well makes a link
   const blank = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: dragonBin }]), 40, 1);
-  check('a 184 KB disk that packs small makes a short-enough link', (await Emu.encodeFileLink(Object.assign({}, header, { name: 'd.vdk', type: 'vdk', bytes: blank }))).length < 4096);
+  check('a 184 KB disk that packs small makes a short-enough link', (await linkFor(Object.assign({}, header, { name: 'd.vdk', type: 'vdk', bytes: blank }))).length < 4096);
 
-  // newer, damaged
-  const newer = (e) => e instanceof Emu.SnapshotError && /made by a newer CLOADM|needs a newer CLOADM/.test(e.message);
-  const v2 = await rejects(Emu.decodeFileLink(await container({ format: 'cloadm-file', version: 2, machine: 'dragon64', config: {}, basic: 'builtin', name: 'f.cas', type: 'cas', autorun: true, more: 1 }, cas())));
-  check('a header of version 2: "made by a newer CLOADM"', newer(v2) && /made by a newer CLOADM/.test(v2.message), v2 && v2.message);
-  const cl = await rejects(Emu.decodeFileLink(await container({ format: 'cloadm-file', version: 1, machine: 'dragon64', config: {}, basic: 'cloadm', name: 'f.cas', type: 'cas', autorun: true }, cas())));
-  check('basic \'cloadm\' (reserved for CLOADM\'s own BASIC): the link needs a newer CLOADM', newer(cl), cl && cl.message);
-  const good = await Emu.encodeFileLink(Object.assign({}, header, { name: 'FILL.CAS', type: 'cas', bytes: cas() }));
-  const DAMAGED = 'This link\'s program file is damaged: it was cut short or changed on the way.';
-  for (const [what, bytes] of [['cut short', good.subarray(0, good.length - 6)], ['cut to its first byte', good.subarray(0, 1)], ['a byte changed in the middle', (() => { const b = good.slice(); b[Math.floor(b.length / 2)] ^= 0x5A; return b; })()],
-    ['a header of another format', await container({ format: 'cloadm-basic', version: 1 }, cas())], ['a header that is not JSON', Uint8Array.from([5, ...require('zlib').deflateRawSync(Buffer.from([3, 0, 0, 0, 0x7B, 0x7B, 0x7B, 1]))])],
-    ['no file after the header', await container({ format: 'cloadm-file', version: 1, machine: 'dragon64', config: {}, basic: 'builtin', name: 'f.cas', type: 'cas', autorun: true }, new Uint8Array(0))],
-    ['an unknown type', await container({ format: 'cloadm-file', version: 1, machine: 'dragon64', config: {}, basic: 'builtin', name: 'f.wav', type: 'wav', autorun: true }, cas())],
-    ['a BASIC that is none of the three', await container({ format: 'cloadm-file', version: 1, machine: 'dragon64', config: {}, basic: 'tandy', name: 'f.cas', type: 'cas', autorun: true }, cas())]]) {
-    const e = await rejects(Emu.decodeFileLink(bytes));
-    check(`${what}: damaged, in those words`, e instanceof Emu.SnapshotError && e.message === DAMAGED, e && e.message);
-  }
-  // through the Session: a SessionError with the same words; a machine this CLOADM lacks, or a config it doesn't take
+  // through the Session: what the recipient's page is told
   const sr = fresh();
-  const viaHash = async (bytes) => rejects(sr.fileShares.read(`#z=${Buffer.from(bytes).toString('base64url')}`));
-  check('the Session says a cut link is damaged, in those words', ((await viaHash(good.subarray(0, good.length - 6))) || {}).message === DAMAGED);
-  check('the Session says a version-2 link is from a newer CLOADM', /made by a newer CLOADM/.test(((await viaHash(await container({ format: 'cloadm-file', version: 2 }, cas()))) || {}).message || ''));
-  check('a machine CLOADM doesn\'t have: refused', /machine this CLOADM doesn't have/.test(((await viaHash(await Emu.encodeFileLink(Object.assign({}, header, { machine: 'zx81', name: 'f.cas', type: 'cas', bytes: cas() })))) || {}).message || ''));
-  check('an option the model doesn\'t take: damaged', ((await viaHash(await Emu.encodeFileLink(Object.assign({}, header, { config: { ram: 48 }, name: 'f.cas', type: 'cas', bytes: cas() })))) || {}).message === DAMAGED);
-  check('a moment\'s link is not a program file (read gives null)', (await sr.fileShares.read(`#z=${Buffer.from(Uint8Array.from([1, 2, 3])).toString('base64url')}`)) === null);
-
-  // never sealed
-  const sealErr = await rejects(Emu.sealMoment(good, 5));
-  check('the sealer refuses kind 5, in its words: a program file is never put in a short link', sealErr instanceof Emu.LinkCryptoError
-    && sealErr.message === 'A program file is never put in a short link: it goes only in a long link, and is never uploaded.' && Emu.NEVER_SEALED.includes(5), sealErr && sealErr.message);
-  check('SEALED_KIND has no 5', !Object.values(Emu.SEALED_KIND).includes(5));
-  const fakeSealed = Uint8Array.from([1, 5, ...new Array(40).fill(0)]);
-  const headErr = (() => { try { Emu.sealedHead(fakeSealed); return null; } catch (e) { return e; } })();
-  check('a sealed object that says kind 5 is read as a newer CLOADM\'s (sealed kinds 5-31 stay reserved)', headErr && /newer CLOADM/.test(headErr.message), headErr && headErr.message);
-  // this page's moment reader, given a program file link
-  const asMoment = await rejects(Emu.decodeLongLink(good));
-  check('this page\'s moment reader says the link holds a program file', asMoment && asMoment.message === 'This link holds a program file, not a moment.', asMoment && asMoment.message);
+  const good = await linkFor(Object.assign({}, header, { name: 'FILL.CAS', type: 'cas', bytes: cas() }));
+  const goodText = Buffer.from(good).toString('base64url');
+  const cut = await rejects(sr.readLink(`#z=${goodText.slice(0, goodText.length - 12)}`));
+  check('a link cut short: the Session says so, with the characters it got and the ones it should have', cut instanceof Emu.SessionError && cut.message === Emu.LINK_CUT_TEXT(goodText.length - 12, Emu.linkChars(good.length)), cut && cut.message);
+  const flipped = good.slice(); flipped[flipped.length - 3] ^= 0x5A;
+  const dm = await rejects(sr.readLink(hashOf(flipped)));
+  check('a byte changed on the way: damaged, in the link\'s words', dm instanceof Emu.SessionError && dm.message === Emu.LINK_DAMAGED_TEXT, dm && dm.message);
+  const two = fs0.linkOf(Object.assign({}, header, { name: 'FILL.CAS', type: 'cas', bytes: cas() }));
+  two.open.start.files.push({ name: 'fill.bin', type: 'bin', data: dragonBin, put: 'memory' });
+  const twoErr = await rejects(sr.readLink(hashOf(await Emu.encodeLink(two))));
+  check('a link with two program files: "...which this version of CLOADM doesn\'t open yet"', twoErr instanceof Emu.SessionError && /more than one program file, which this version of CLOADM doesn't open yet/.test(twoErr.message), twoErr && twoErr.message);
+  const optErr = await rejects(linkFor(Object.assign({}, header, { config: { ram: 48 }, name: 'f.cas', type: 'cas', bytes: cas() })));
+  check('an option the model doesn\'t take: no link is made', optErr instanceof Emu.LinkError && /ram is not one of its values/.test(optErr.message), optErr && optErr.message);
+  const asFile = await sr.readLink(hashOf(good));
+  check('the Session reads it as a program file, from a long link', asFile.what === 'file' && asFile.link.kind === 'long' && asFile.value.name === 'FILL.CAS' && same(asFile.value.bytes, cas()));
 
   // ---------------- 2. older pages ----------------
   {
@@ -139,14 +130,12 @@ const container = async (json, file) => {
         const Old = await import(pathToFileURL(path.join(tmp, 'js/emu.js')).href);
         const o = new Old.Session({ store: Old.memoryStore() });
         o.switchMachine('dragon64', undefined, { menu: false });
-        const hash = `#z=${Buffer.from(good).toString('base64url')}`;
+        const hash = hashOf(good);
         // the order 0.4.2's page tries them (js/ui/main.js): program, postcard, source, then the moment
         const prog = await o.readProgramLink(hash), pc = await o.postcards.read(hash), src = await o.sources.read(hash);
         const snapErr = await rejects(o.readSnapshotLink(hash));
-        check('0.4.2 (from its tag): no program, postcard or source reader takes a kind-5 link', prog === null && pc === null && src === null);
-        check('0.4.2: its moment reader says the link was made by a newer CLOADM', snapErr instanceof Old.SessionError && /This link was made by a newer CLOADM \(link format 5; this page reads 1\)/.test(snapErr.message), snapErr && snapErr.message);
-        const oldShort = await rejects(Old.sealMoment(good, 5));
-        check('0.4.2: had nothing to seal a kind 5 with either', !!oldShort);
+        check('0.4.2 (from its tag): no program, postcard or source reader takes a 0.4.3 program-file link', prog === null && pc === null && src === null);
+        check('0.4.2: its moment reader says the link was made by a newer CLOADM', snapErr instanceof Old.SessionError && /This link was made by a newer CLOADM \(link format 6; this page reads 1\)/.test(snapErr.message), snapErr && snapErr.message);
       } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     }
   }
@@ -256,8 +245,8 @@ const container = async (json, file) => {
     check('its card: the machine, its options, builtin BASIC (no ROMs), the name and type; it always starts (asked not to)', f.alwaysStarts === true && card.machine === 'dragon64' && card.basic === 'builtin'
       && card.type === 'cas' && card.name === 'ESCAPE.cas' && card.autorun === true && same(card.bytes, cas()), JSON.stringify(Object.assign({}, card, { bytes: undefined })));
     const l = await s.fileShares.link('https://cloadm.dev/play/', card);
-    check('its link: a long link (#z=) whose byte 0 is 5, its length counted', /^https:\/\/cloadm\.dev\/play\/\?machine=dragon64.*#z=/.test(l.url) && !l.tooBig && l.chars === l.url.length
-      && Buffer.from(l.url.split('#z=')[1], 'base64url')[0] === 5);
+    check('its link: a long link (#z=) whose byte 0 is 6, its length counted', /^https:\/\/cloadm\.dev\/play\/\?machine=dragon64.*#z=/.test(l.url) && !l.tooBig && l.chars === l.url.length
+      && Buffer.from(l.url.split('#z=')[1], 'base64url')[0] === 6);
     // one of our own programs loaded after it: not offered
     s.load('2048.bin', dragonBin, { remember: false, ours: true });
     check('one of the project\'s own programs loaded after it: nothing offered', s.fileShares.shareable() === null);
@@ -297,7 +286,7 @@ const container = async (json, file) => {
 
   // ---------------- 5. the recipient ----------------
   {
-    const open = async (card, s = fresh('coco3')) => ({ s, info: await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(card))) });
+    const open = async (card, s = fresh('coco3')) => ({ s, info: await s.fileShares.open(await viaLink(s, (card))) });
     const base = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, basic: 'builtin' };
     let { s, info } = await open(Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }));
     s.runFrames(5);
@@ -308,7 +297,7 @@ const container = async (json, file) => {
     const before = s.shownMachine;
     for (let i = 0; i < 0x200; i++) s.shownMachine.poke(0x400 + i, 0x20);
     s.shownMachine.poke(0x7004, 0x5A);   // (the program now writes "Z")
-    await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
+    await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
     s.runFrames(5);
     check('starting again: a new machine, the program read again from the link (A again, not the changed Z)', s.shownMachine !== before && screenAll(s, 0x41) && s.readByte(0x7004) === 0x41);
     // a built-in-firmware link that says it does not start (hand-made: this page never writes one) starts all the same:
@@ -338,61 +327,61 @@ const container = async (json, file) => {
     check('... and a key on the machine does not take the card away', !!s.arrivedFromLink && s.arrivedFromLink.file.state === 'needs-roms');
     // with the stand-in ROMs stored, the same link opens on them: the tape loads through BASIC (CLOADM typed)
     for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) s.roms.put('dragon64', k, v, `${k}.rom`);
-    info = await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: false, bytes: cas() }))));
+    info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: false, bytes: cas() }))));
     check('... with the ROMs added it opens on them: in the deck, waiting for CLOADM', info.state === 'waiting' && s.shownMachine.hasRom && !!s.shownMachine.deck.tape);
     check('... "It\'s in the deck: type CLOADM."', Emu.fileArrivalText(info) === 'Someone sent you ESCAPE.cas (a tape). It\'s in the deck: type CLOADM.', Emu.fileArrivalText(info));
     // a builtin link opens without the ROMs the recipient has
-    info = await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
+    info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }))));
     check('a built-in-firmware link opens on the built-in firmware even where the model\'s ROMs are stored', !s.shownMachine.hasRom && info.state === 'running', `${s.shownMachine.hasRom} ${info.state}`);
     // a binary that waits, on ROMs: in memory, not run, and EXEC's address is set to the program's start
-    info = await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(Object.assign({}, base, { basic: 'microsoft', name: 'fill.bin', type: 'bin', autorun: false, bytes: dragonBin }))));
+    info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'fill.bin', type: 'bin', autorun: false, bytes: dragonBin }))));
     s.runFrames(3);
     check('a binary that waits on BASIC: at $7000, not run, EXEC\'s address ($9D-$9E) its start; "It\'s loaded at $7000: type EXEC."', info.state === 'waiting' && s.readByte(0x7000) === 0x8E
       && !screenAll(s, 0x41) && s.readByte(0x9D) === 0x70 && s.readByte(0x9E) === 0x00 && Emu.fileArrivalText(info) === 'Someone sent you fill.bin (a program). It\'s loaded at $7000: type EXEC.', Emu.fileArrivalText(info));
     // a disk that waits on BASIC, with no disk ROM here: the card names the disk ROM it needs, and stays
-    info = await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }))));
+    info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }))));
     check('a Dragon disk that waits, with no disk ROM here: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."', info.state === 'needs-dos' && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk')
       && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', Emu.fileArrivalText(info));
     s.touch(s.personMachine);
     check('... and a key on the machine does not take that card away', !!s.arrivedFromLink && s.arrivedFromLink.file.state === 'needs-dos');
     // with a disk ROM (synthetic bytes standing in for the person's own: nothing here runs it) the disk waits for DIR
     s.roms.put('dragondos', 'rom', new Uint8Array(0x2000).fill(0x12), 'ddos.rom');
-    info = await s.fileShares.open(await s.fileShares.fromBytes(await Emu.encodeFileLink(Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }))));
+    info = await s.fileShares.open(await viaLink(s, (Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }))));
     check('a Dragon disk that waits, with a disk ROM: in the first drive; "It\'s in drive 1: type DIR." (DragonDOS numbers it 1)', info.state === 'waiting'
       && s.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.vdk') && Emu.fileArrivalText(info) === 'Someone sent you fill.vdk (a disk). It\'s in drive 1: type DIR.', Emu.fileArrivalText(info));
     // the same on a CoCo (the stand-in BASIC and a synthetic disk ROM): RS-DOS counts its first drive as 0
     const c = fresh('coco3');
     for (const [k, v] of Object.entries(build(Emu, 'coco'))) c.roms.put('coco', k, v, `${k}.rom`);
     const cocoDisk = { machine: 'coco', config: {}, basic: 'microsoft', name: 'fill.dsk', type: 'dsk', autorun: false, bytes: dsk };
-    info = await c.fileShares.open(await c.fileShares.fromBytes(await Emu.encodeFileLink(cocoDisk)));
+    info = await c.fileShares.open(await viaLink(c, (cocoDisk)));
     check('a CoCo disk that waits, with no disk ROM here: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM."', info.state === 'needs-dos'
       && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the Disk BASIC ROM.', Emu.fileArrivalText(info));
     // nothing here at all: the card names both what the disk and the machine need (never half of it); synthetic bytes
     // stand in for the person's own ROMs below, and nothing here runs them
     const dragonDisk = Object.assign({}, base, { basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk });
     const both = fresh('coco3');
-    info = await both.fileShares.open(await both.fileShares.fromBytes(await Emu.encodeFileLink(dragonDisk)));
+    info = await both.fileShares.open(await viaLink(both, (dragonDisk)));
     check('a Dragon disk on Microsoft BASIC, no ROMs at all here: "This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM."', info.state === 'needs-both'
       && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM.', Emu.fileArrivalText(info));
     both.touch(both.personMachine);
     check('... and a key on the machine does not take that card away', !!both.arrivedFromLink && both.arrivedFromLink.file.state === 'needs-both');
     // the BASIC ROMs added: what is left is the disk ROM
     for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) both.roms.put('dragon64', k, v, `${k}.rom`);
-    info = await both.fileShares.open(await both.fileShares.fromBytes(await Emu.encodeFileLink(dragonDisk)));
+    info = await both.fileShares.open(await viaLink(both, (dragonDisk)));
     check('... the BASIC ROMs added, the card names what is left: "...so it needs the DragonDOS ROM."', info.state === 'needs-dos'
       && Emu.fileArrivalText(info) === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', Emu.fileArrivalText(info));
     // only the BASIC ROMs missing (a disk ROM stored): the program card's own words
     const basicOnly = fresh('coco3');
     basicOnly.roms.put('dragondos', 'rom', new Uint8Array(0x2000).fill(0x12), 'ddos.rom');
-    info = await basicOnly.fileShares.open(await basicOnly.fileShares.fromBytes(await Emu.encodeFileLink(dragonDisk)));
+    info = await basicOnly.fileShares.open(await viaLink(basicOnly, (dragonDisk)));
     check('a Dragon disk with a disk ROM but no BASIC ROMs here: "This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs."', info.state === 'needs-roms'
       && Emu.fileArrivalText(info) === 'This program runs on Microsoft BASIC, so it needs the Dragon 64 ROMs.', Emu.fileArrivalText(info));
     const bothCoco = fresh('dragon64');
-    info = await bothCoco.fileShares.open(await bothCoco.fileShares.fromBytes(await Emu.encodeFileLink(cocoDisk)));
+    info = await bothCoco.fileShares.open(await viaLink(bothCoco, (cocoDisk)));
     check('a CoCo disk on Microsoft BASIC, no ROMs at all here: "This disk runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM."', info.state === 'needs-both'
       && Emu.fileArrivalText(info) === 'This disk runs on Disk BASIC (RS-DOS), so it needs the CoCo 1/2 ROMs and the Disk BASIC ROM.', Emu.fileArrivalText(info));
     c.roms.put('rsdos', 'rom', new Uint8Array(0x2000).fill(0x12), 'disk11.rom');
-    info = await c.fileShares.open(await c.fileShares.fromBytes(await Emu.encodeFileLink(cocoDisk)));
+    info = await c.fileShares.open(await viaLink(c, (cocoDisk)));
     check('a CoCo disk that waits, with a disk ROM: in the first drive; "It\'s in drive 0: type DIR." (RS-DOS numbers it 0)', info.state === 'waiting' && c.shownMachine.id === 'coco'
       && c.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.dsk') && Emu.fileArrivalText(info) === 'Someone sent you fill.dsk (a disk). It\'s in drive 0: type DIR.', Emu.fileArrivalText(info));
   }
@@ -409,7 +398,7 @@ const container = async (json, file) => {
     for (const [when, to] of [['at once', 'coco'], ['write', 'coco'], ['readRange', 'coco'], ['readRange', 'mc10']]) {
       const s = fresh('coco3');
       for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) s.roms.put('dragon64', k, v, `${k}.rom`);
-      const link = await s.fileShares.fromBytes(await Emu.encodeFileLink(card));
+      const link = await viaLink(s, (card));
       let switched = false;
       if (when !== 'at once') {
         const media = s.media, orig = media[when];

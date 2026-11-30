@@ -14,7 +14,7 @@
 import { CanvasPresenter } from '../video/canvas.js';
 import { REGISTER_ORDER, REGISTER_DIGITS, FLAGS } from '../debugger.js';
 import { lookupSymbol } from '../address.js';
-import { $, showView } from './page.js';
+import { $, showView, el } from './page.js';
 
 const hex2 = (v) => '$' + (v & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 const hex4 = (v) => '$' + (v & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
@@ -25,7 +25,6 @@ const bare2 = (v) => (v & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 const DIS_LINES = 16, MEM_ROWS = 8, TRACE_LINES = 12;
 // a byte as the VDG shows it on the text screen (the memory view's right-hand column)
 const vdgChar = (v) => { if (v & 0x80) return '▒'; const c = v & 0x3F; return String.fromCharCode(c < 32 ? c + 64 : c); };
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function setupDebuggerPanel(page) {
   const { session } = page;

@@ -38,7 +38,7 @@ import { profiles } from '../machines/profiles.js';
 import { ChatSession, actingTools } from '../claude/chat.js';
 import { readOnlyTools, runReadOnlyTool, addressSchema, ADDRESS_MAX } from '../claude/readtools.js';
 import { TOOL_CODES, TOOL_ERRORS, ToolError, asToolError } from '../claude/toolerrors.js';
-import { crc32, hex as hexAddr } from '../util.js';
+import { crc32, hex as hexAddr, registry } from '../util.js';
 import { DEBUG_LIMITS, REGISTER_VALUE_DIGITS, bytePattern, findBytes, patternText } from '../debugger.js';
 
 export const MAX_MACHINES = 8;
@@ -442,7 +442,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   }
   if (own) register(own);   // m1, for good
 
-  const T = {};   // name -> tool
+  const T = registry({});   // name -> tool (a registry: a caller's tool name such as "constructor" is no tool)
   // after: the tool this one is listed right after (a local tool among the toolbox's own, js/mcp/local-tools.js)
   const add = (name, def, after = null) => { T[name] = Object.assign({ name }, def, after ? { after } : {}); };
 

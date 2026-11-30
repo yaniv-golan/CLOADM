@@ -525,7 +525,12 @@ the server's identity in its `_meta`, `tools/list` carries `ttlMs` and `cacheSco
 only protocol messages; the server's start-up line goes to stderr; it exits when its input closes. Each message is
 one line of at most 8 MB (room for an `add_roms` upload) (a longer line is refused with `-32600` and not read); a JSON-RPC batch (an array of
 messages) is refused with `-32600` too, as no revision it speaks has batches. A cancellation also reaches a call still
-waiting behind another: it is then never run, and never answered.
+waiting behind another: it is then never run, and never answered. An id belongs to one request until it is answered:
+a `tools/call` under an id that is still queued or running is refused at once with `-32600`, so a cancellation never
+reaches the wrong call. The error answers the second request (it carries the same id); the first goes on and is
+answered as usual. A `tools/call` sent as a notification (no id) is not run, as nothing could answer it; the
+server says so on stderr. A request whose handling fails inside the server (a bug) is answered with `-32603` and
+the server goes on with the next message.
 
 On stdio the server serves no MCP Apps view (`ui://`); the [side panel](#claude-on-the-web-side-panel) is where the
 same tools run in one.
@@ -684,7 +689,11 @@ The same tools for any program: one JSON object per line on stdin, one reply per
 
 A reply is `{ "id", "ok": true, "result" }` or `{ "id", "ok": false, "error": { code, remedy, detail } }`; a
 screenshot's PNG comes as base64 in `result.png`. `{ "cancel": id }` stops a request that is running or still queued
-(it then replies with `cancelled`).
+(it then replies with `cancelled`). A request whose id is still queued or running is refused with `bad-argument`
+(requests without an id are not: they cannot be cancelled apart); the refusal answers that second request, and the
+first goes on. A file a tool writes (`save_snapshot`) is written whole or not at all: a new file that replaces the old
+one once it is complete. A file that is there keeps its permission bits, and one the server may not write is refused
+(`cannot-write`); another hard link to the old file keeps the old contents.
 
 ---
 

@@ -159,7 +159,13 @@ for (const id of ['mc10', 'alice']) {
   m.deck.startRecording();
   for (let f = 0; f < 50 * 20 && m.cpu.pc !== w.haltPc; f++) m.runFrame();
   const ev = m.deck.stopRecording();
-  check('the recording marks the motor stops (namefile pause, end)', ev.filter((e) => e[1] === null).length === 2 && ev[ev.length - 1][1] === null);
+  // Three stops, not two: at reset CA2 is an INPUT and its pin reads high, and MAME's device_reset tells the CA2
+  // handler 1 (6821pia.cpp :167), so the deck's motor is ON from reset; the firmware's first control write makes CA2
+  // an output driving it low, and that is the stop at frame 0. The other two are the writer's own: the pause between
+  // the namefile and the data block, and the end. (Before the pin model the motor started off, which hid the first.)
+  const at = ev.filter((e) => e[1] === null).map((e) => e[0]);
+  check('the recording marks the motor stops (reset, namefile pause, end)',
+    at.length === 3 && at[0] < m.tickHz / 50 && ev[ev.length - 1][1] === null, `stops at ${at.join(', ')}`);
   check('nothing is recorded when not armed', m.deck.recording === null && m.deck.stopRecording().length === 0);
 }
 // MC-10: a 6803 writer toggling P20 (port 2 bit 0) a full square cycle per bit; no motor relay

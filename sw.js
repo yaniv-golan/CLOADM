@@ -154,6 +154,7 @@ const FILES = [
   'js/host/input.js',
   'js/host/key-store.js',
   'js/host/link-store.js',
+  'js/host/media-store-directory.js',
   'js/host/media-store-fallback.js',
   'js/host/media-store-fsa.js',
   'js/host/media-store-memory.js',

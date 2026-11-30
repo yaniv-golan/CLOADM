@@ -1,6 +1,6 @@
 // Run: node tests/liza-postcard.test.js
 //
-// LIZA postcards (js/postcard.js; the link: js/media/snapshot.js, byte 0 = 3; sealed kind 3, js/media/link-crypto.js):
+// LIZA postcards (js/postcard.js; the link: js/media/link.js, labelled a postcard, sealed with label 3):
 //  * LIZA's addresses the Session listens at are the assembled sources' symbols, in both builds;
 //  * hearing a chat: each line LIZA answers, as READLN kept it (upper case); BYE is not a line; a Reset that runs LIZA
 //    again, a LIZA opened from a moment, the Claude chat and another program give no postcard; after BYE the chat can
@@ -124,64 +124,60 @@ const MISS = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'I MISS MY DRAGON', 'Y
 
   // ---- the link ----
   const card = { machine: 'dragon64', lines: ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC'] };
+  const zlib = require('zlib');
+  const headerOf = (bytes) => { const box = zlib.inflateRawSync(Buffer.from(bytes.subarray(9))); return JSON.parse(box.subarray(4, 4 + box.readUInt32LE(0)).toString()); };
   {
-    const bytes = await Emu.encodePostcardLink(card);
-    check('the link\'s byte 0 is 3 (a postcard)', bytes[0] === 3 && Emu.POSTCARD_LINK_VERSION === 3);
-    const back = await Emu.decodePostcardLink(bytes);
+    const q = new Emu.Session({ welcomeMenu: false });
+    const bytes = await q.postcards.bytes(card);
+    check('the link: byte 0 = 6, labelled a postcard (3)', bytes[0] === 6 && Emu.labelOf(await Emu.decodeLink(bytes)) === 3);
+    const back = await q.postcards.fromBytes(bytes);
     check('round trip: the machine and the lines', JSON.stringify(back) === JSON.stringify(card), JSON.stringify(back));
-    const raw = JSON.parse(require('zlib').inflateRawSync(Buffer.from(bytes.subarray(1))).toString());
-    check('what it holds: format cloadm-liza, version 1, the machine and the lines, nothing else', JSON.stringify(Object.keys(raw)) === '["format","version","machine","lines"]'
-      && raw.format === 'cloadm-liza' && raw.version === 1, JSON.stringify(raw));
+    const h = headerOf(bytes);
+    check('what it holds: LIZA started afresh on the built-in firmware, the lines typed into it, nothing else', JSON.stringify(h) === JSON.stringify({ v: 1, machine: 'dragon64', config: {}, firmware: 'builtin',
+      open: { start: { program: 'liza', files: [], dos: null, cart: null, steps: [], type: { lines: card.lines, into: 'liza' }, build: null } }, blobs: [] }), JSON.stringify(h));
     const s = liza();
     say(s, card.lines);
     const url = await s.postcards.link(BASE);
     check('the long link: the machine\'s address with the postcard in #z=', /^https:\/\/cloadm\.dev\/play\/\?machine=dragon64#z=[A-Za-z0-9_-]+$/.test(url), url);
     const r = new Emu.Session({ welcomeMenu: false });
-    check('... read back as the postcard', JSON.stringify(await r.postcards.read(url.slice(url.indexOf('#')))) === JSON.stringify(card));
-    check('... and a moment\'s reader says it is a postcard, not a moment', /postcard from LIZA, not a moment/.test((await rejects(Emu.decodeLongLink(bytes))).message));
-    check('... a program\'s reader passes it on (null)', await r.readProgramLink(url.slice(url.indexOf('#'))) === null);
+    const read = await r.readLink(url.slice(url.indexOf('#')));
+    check('... read back as the postcard', read.what === 'postcard' && JSON.stringify(read.value) === JSON.stringify(card));
     const store = new Emu.MemoryShortLinkStore();
     const short = await s.postcards.shortLink(store);
     const id = short.url.split('/').pop().split('#')[0], key = short.url.split('#')[1];
     const kept = store.links.get(id);
-    check('the short link: sealed (version 1, kind 3), no picture', !!kept && kept.sealed[0] === 1 && kept.sealed[1] === 3 && kept.png === null && kept.machine === 'dragon64', short.url);
-    const got = await r.readShortLink(`#l=${id}.${key}`, store);
-    check('... opened with its key: the postcard', !!got.postcard && !got.snap && !got.program && JSON.stringify(got.postcard) === JSON.stringify(card) && got.id === id);
+    check('the short link: sealed (version 2, label 3), no picture', !!kept && kept.sealed[0] === 2 && kept.sealed[1] === 3 && kept.png === null && kept.machine === 'dragon64', short.url);
+    const got = await r.readLink(`#l=${id}.${key}`, store);
+    check('... opened with its key: the postcard', got.what === 'postcard' && JSON.stringify(got.value) === JSON.stringify(card) && got.link.id === id);
   }
   {
     const r = new Emu.Session({ welcomeMenu: false });
-    const z = async (v, byte0 = 3) => {
-      const packed = require('zlib').deflateRawSync(Buffer.from(JSON.stringify(v)));
-      return `#z=${Buffer.concat([Buffer.from([byte0]), packed]).toString('base64url')}`;
+    // a postcard link built by hand from its header (an encoder never writes a bad one)
+    const z = (lines, machine = 'dragon64', extra = {}) => {
+      const h = Object.assign({ v: 1, machine, config: {}, firmware: 'builtin', open: Emu.startOpening({ program: 'liza', type: { lines, into: 'liza' } }), blobs: [] }, extra);
+      const json = Buffer.from(JSON.stringify(h)), u32 = Buffer.alloc(4); u32.writeUInt32LE(json.length);
+      const packed = zlib.deflateRawSync(Buffer.concat([u32, json]));
+      const head = Buffer.alloc(9); head[0] = 6; head.writeUInt32LE(packed.length, 1); head.writeUInt32LE(zlib.crc32(packed), 5);
+      return `#z=${Buffer.concat([head, packed]).toString('base64url')}`;
     };
-    const good = { format: 'cloadm-liza', version: 1, machine: 'dragon64', lines: ['HELLO'] };
-    const err = async (v, re, name) => { const e = await rejects(r.postcards.read(await z(v))); check(`refused: ${name}`, e instanceof Emu.SessionError && re.test(e.message), e && e.message); };
-    check('a good one reads', JSON.stringify(await r.postcards.read(await z(good))) === '{"machine":"dragon64","lines":["HELLO"]}');
-    await err(Object.assign({}, good, { version: 2 }), /newer CLOADM \(postcard format 2; this page reads 1\)/, 'a newer postcard format (version 2): "made by a newer CLOADM"');
-    await err(Object.assign({}, good, { lines: ['hello'] }), /postcard is damaged/, 'a line in lower case (READLN keeps none)');
-    await err(Object.assign({}, good, { lines: ['A'.repeat(61)] }), /postcard is damaged/, 'a line of 61 characters (READLN keeps 60)');
-    await err(Object.assign({}, good, { lines: ['HI\u0007'] }), /postcard is damaged/, 'a control character');
-    await err(Object.assign({}, good, { lines: Array(21).fill('HI') }), /postcard is damaged/, '21 lines (a postcard holds 20)');
-    await err(Object.assign({}, good, { lines: [] }), /postcard is damaged/, 'no lines');
-    await err(Object.assign({}, good, { lines: [3] }), /postcard is damaged/, 'a line that is not text');
-    await err(Object.assign({}, good, { format: 'cloadm-basic' }), /postcard is damaged/, 'another format');
-    await err(Object.assign({}, good, { machine: 'zx81' }), /machine this CLOADM doesn't have/, 'a machine CLOADM lacks');
-    check('a line of 60 characters and 20 lines read', !!(await r.postcards.read(await z(Object.assign({}, good, { lines: Array(20).fill('B'.repeat(60)) })))));
-    const cut = (await z(good)).slice(0, 22);
-    check('refused: a link cut short', (await rejects(r.postcards.read(cut))) instanceof Emu.SessionError);
+    const err = async (hash, re, name) => { const e = await rejects(r.readLink(hash)); check(`refused: ${name}`, e instanceof Emu.SessionError && re.test(e.message), e && e.message); };
+    check('a good one reads', JSON.stringify((await r.readLink(z(['HELLO']))).value) === '{"machine":"dragon64","lines":["HELLO"]}');
+    await err(z(['HELLO'], 'dragon64', { v: 2 }), /newer CLOADM \(header version 2; this version reads 1\)/, 'a newer header (version 2): "made by a newer CLOADM"');
+    await err(z(['hello']), /link is damaged/, 'a line in lower case (READLN keeps none)');
+    await err(z(['A'.repeat(61)]), /link is damaged/, 'a line of 61 characters (READLN keeps 60)');
+    await err(z(['HI\u0007']), /link is damaged/, 'a control character');
+    await err(z(Array(21).fill('HI')), /link is damaged/, '21 lines (a postcard holds 20)');
+    await err(z([]), /link is damaged/, 'no lines');
+    await err(z([3]), /link is damaged/, 'a line that is not text');
+    await err(z(['HELLO'], 'zx81'), /link is damaged/, 'a machine CLOADM lacks');
+    await err(z(['HELLO'], 'dragon64', { firmware: 'roms' }), /link is damaged/, 'LIZA on the model\'s ROMs');
+    check('a line of 60 characters and 20 lines read', !!(await r.readLink(z(Array(20).fill('B'.repeat(60))))));
+    const cut = z(['HELLO']).slice(0, 22);
+    check('refused: a link cut short, saying so', /cut short/.test((await rejects(r.readLink(cut))).message));
     check('a model without LIZA is refused (a LIZA table without the Alice\'s build)', PC.lizaFileFor({ '6809': 'liza.bin', '6803': {} }, 'alice') === null
       && PC.lizaFileFor(Emu.Session.LIZA, 'alice') === 'liza6803-alice.bin' && PC.lizaFileFor(Emu.Session.LIZA, 'zx81') === null);
-    // a newer CLOADM's: a byte 0 past ours (the long link), a kind past ours (the sealed object)
-    // (6: the first byte 0 kept for later; 5 is a program file since 0.4.3, which tests/file-link.test.js covers)
-    const newer = await rejects(Emu.decodeLongLink(Uint8Array.from([6, 1, 2, 3])));
-    check('a long link of byte 0 = 6: "made by a newer CLOADM"', /newer CLOADM \(link format 6/.test(newer.message), newer.message);
-    const sealed = (await Emu.sealMoment(Uint8Array.of(1, 2, 3), Emu.SEALED_KIND.postcard)).sealed;
-    check('Emu.SEALED_KIND.postcard is 3', Emu.SEALED_KIND.postcard === 3 && sealed[1] === 3);
-    sealed[1] = 5;
-    const nk = (() => { try { Emu.sealedHead(sealed); return null; } catch (e) { return e; } })();
-    check('a sealed object of kind 5: "made by a newer CLOADM"', nk && /newer CLOADM/.test(nk.message), nk && nk.message);
-    check('the encoder refuses what a reader would', (await rejects(Emu.encodePostcardLink({ machine: 'dragon64', lines: ['lower'] }))) instanceof Emu.SnapshotError
-      && (await rejects(Emu.encodePostcardLink({ machine: 'dragon64', lines: Array(21).fill('X') }))) instanceof Emu.SnapshotError);
+    check('the encoder refuses what a reader would', (await rejects(r.postcards.bytes({ machine: 'dragon64', lines: ['lower'] }))) instanceof Emu.SessionError
+      && (await rejects(r.postcards.bytes({ machine: 'dragon64', lines: Array(21).fill('X') }))) instanceof Emu.SessionError);
   }
 
   // ---- the replay: the same screen ----

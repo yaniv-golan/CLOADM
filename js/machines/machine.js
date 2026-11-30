@@ -38,7 +38,7 @@ import { devices } from './bus.js';
 import { keyboards } from './keyboards.js';
 import { Typist } from './typist.js';
 import { CassetteDeck } from '../media/deck.js';
-import { crc32, state } from '../util.js';
+import { crc32, registry, state } from '../util.js';
 
 class Machine {
   constructor(profile, config, t) {
@@ -112,10 +112,11 @@ class Machine {
     this.queue = [];
     this.attoNow = null;      // the exact time of the timer an AttoClock is running (js/chips/attoclock.js), else null
     this.seq = 0;
-    this.handlers = {};
+    this.handlers = registry({});
     this.timelineStarted = false;
 
     this.cartPort = null;     // device in the cartridge port (families with a port)
+    this.clocks = new Set();  // attached AttoClocks; not state
     this.diskTraces = [];     // (kind, data, at, controller) => void: the disk controller's observers (addDiskTrace); not state
     // the printer: the bytes it has received (a Dragon's parallel port; a serial printer on the bit-banger
     // output of the other machines, through this.bitBanger)
@@ -560,6 +561,11 @@ class Machine {
     // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
     // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
     this._deriveDacLevel = this.restoringVersion < 6 && !('dacLevel' in s);
+    // a file before version 7 has no C2 latch (js/chips/mc6821.js outC2): its latch is DERIVED from the saved
+    // control byte once the PIAs are loaded (deriveC2, js/machines/cocopia.js; machine.js's version note, "7:").
+    // The version is the boundary, as for dacLevel above and for the same reason: a file of version 7 or later that
+    // lacks a latch is malformed, not old.
+    this._deriveC2 = this.restoringVersion < 7;
     if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
@@ -587,7 +593,7 @@ class Machine {
     this.interrupts.loadState(s.interrupts);
     this.cpu.loadState(s.cpu);
     // restore the picture (see saveState): the frame the snapshot was taken in the middle of. A share link leaves it
-    // out (null: js/media/snapshot.js encodeLongLink): the picture is cleared and the beam draws it again, all of
+    // out (null: js/media/link.js momentOpening): the picture is cleared and the beam draws it again, all of
     // it by the end of the next frame. Only the picture: what runs is the same either way.
     const pic = this.snapshotPicture().data;
     if (s.frame === null) pic.fill(0);
@@ -600,6 +606,24 @@ class Machine {
     this.clearKeys();
     this.typist.clear(); this.stubKeys = [];
   }
+  // A restored snapshot's times, events, registers and clocks in range (not a 10^15-tick frame or a handler-less
+  // event); run once everything is loaded.
+  checkRestored() {
+    const M = Number.MAX_SAFE_INTEGER, cpu = this.cpu;
+    state.num(this.cycle, 'cycle', 0, M);
+    state.num(this.frameBase, 'frameBase', 0, this.cycle + this.frameCycles);
+    for (const k of ['frameCount', 'framesSinceReset', 'seq']) state.int(this[k], k, 0, M);
+    state.int(cpu.totalCycles, 'cpu.totalCycles', 0, M);
+    for (const e of this.queue) {
+      for (const k of ['at', 'pri', 'seq']) state.num(e && e[k], `queue.${k}`, -M, M);
+      if (!this.handlers[e.name]) throw new Error('snapshot: an event has no handler');
+    }
+    for (const b of this.printed) state.int(b, 'printed', 0, 255);
+    for (const k of 'a b e f dp cc md x y u s v pc'.split(' ')) if (k in cpu) state.int(cpu[k], k, 0, k < 'g' || k === 'md' ? 255 : 65535);
+    for (const c of this.clocks) { const t = c.mismatchedTimer(4 * this.frameCycles); if (t) throw new Error(`snapshot: timer ${t} is out of range`); }
+    this.cartPort?.checkRestored?.();
+  }
+
   romCrcs() {
     const out = {};
     for (const sl of this.profile.roms) if (this.roms[sl.id]) out[sl.id] = crc32(this.roms[sl.id]);
@@ -615,16 +639,24 @@ class Machine {
   }
   // Restores a snapshot of this very machine: same model, config and ROM set (the same sockets filled, with
   // the same CRCs). Anything else throws: state taken with other firmware would run differently.
-  restore(snap) {
+  // fresh: this machine was just built and has never run (restoreSnapshot), so its fields hold their power-on values
+  restore(snap, { fresh = false } = {}) {
     this.checkSnapshot(snap);
-    this.loadSnapshotState(snap);
+    this.loadSnapshotState(snap, { fresh });
     this.restored = true;   // this run began as a loaded moment: the Session's boot watchdog leaves it alone
   }
   // loads a snapshot's state in the layout of the file's version, without restore()'s checks (call checkSnapshot
   // first); a loader that reads a key newer files have can tell an older file's absence of it by restoringVersion
-  loadSnapshotState(snap) {
+  // A machine that has run (an undo, a restore point) holds values of other kinds than at power-on (a timer set since,
+  // a tape in the deck), and state.load checks kinds against the fields as they are: so the snapshot is restored into
+  // a fresh twin first, whose fields are the power-on values, and then onto this machine with the kinds taken as
+  // checked (the ranges are checked again either way).
+  loadSnapshotState(snap, { fresh = false } = {}) {
+    if (!fresh) { const twin = new this.constructor(this.profile, this.config); twin.setRoms(this.roms); twin.loadSnapshotState(snap, { fresh: true }); }
     this.restoringVersion = snap.version;
-    try { this.loadState(snap.state); } finally { this.restoringVersion = SNAPSHOT_VERSION; }
+    // (anything else a damaged state throws is said as damage too)
+    try { state.kindsChecked(!fresh, () => { this.loadState(snap.state); this.checkRestored(); }); } catch (e) { throw /^snapshot/.test(e.message) ? e : new Error(`snapshot: damaged (${e.message})`); }
+    finally { this.restoringVersion = SNAPSHOT_VERSION; }
   }
   // restore()'s checks alone: throws why `snap` can't be restored here, and changes nothing
   checkSnapshot(snap) {
@@ -697,15 +729,16 @@ class Machine {
 }
 
 // The snapshot layout. Bump SNAPSHOT_VERSION whenever any saveState() changes what it writes, and record here what
-// changed. FROZEN since 0.3.0 (AGENTS.md, "Formats are frozen"): files, slots and share links in people's hands must
-// keep opening, so a page reads every version from SNAPSHOT_OLDEST to SNAPSHOT_VERSION, and SNAPSHOT_OLDEST NEVER
+// changed. FROZEN since 0.3.0 (AGENTS.md, "Formats are frozen"): files, slots and the moments in share links in
+// people's hands must keep opening, so a page reads every version from SNAPSHOT_OLDEST to SNAPSHOT_VERSION, and SNAPSHOT_OLDEST NEVER
 // rises:
 //   * a bump that only ADDS state: a key an older file lacks keeps the restored machine's power-on value. restore()
 //     records the file's version (restoringVersion), the loader of the new key takes its absence in an older file as
 //     that value, and a test shows an older file restoring while the same file at the current version is refused;
 //   * a bump that renames, removes or changes the meaning of state ships a CONVERTER from every older version to the
 //     new layout (restore() runs it on an older file before loadState), with a test per older version; it never
-//     raises SNAPSHOT_OLDEST instead. tests/link-freeze.test.js opens the committed golden links of every version.
+//     raises SNAPSHOT_OLDEST instead. tests/snapshot-freeze.test.js opens the committed snapshots of older versions
+//     (tests/fixtures/snapshots/), and tests/link-freeze.test.js the golden links of every link format since 0.4.3.
 //   * the config is state too: Session.checkedSnapshot refuses a snapshot whose config has a key or value its model's
 //     options (js/machines/profiles.js) don't have, so removing an option or one of its values needs a converter for the
 //     snapshots that hold it. ADDING an option is compatible: a file that lacks the key opens on the model's power-on
@@ -741,8 +774,15 @@ class Machine {
 //      except that in mux 2 with SNDEN high it now gives the 32-step cart bias, which is what MAME does and what this
 //      build's output is; the old build's 0 there was the bug this version fixes, so a file saved in that state
 //      restores at the corrected level rather than at the old (wrong) one.
+//   7: a PIA's C2 line adds `outC2`, its OUTPUT LATCH (js/chips/mc6821.js; MAME 0.264 6821pia.cpp keeps
+//      m_out_ca2/m_out_cb2 and cb2_output()/ca2_output() return them). The latch is not a function of the control
+//      byte: a control write loads it whatever bit 5 says (1 in strobe mode), a port B data write in strobe mode
+//      drives CB2 to bit 3, and a port read can too -- so it has to be saved. A version 1 to 6 file has no `outC2`,
+//      and its latch restores to what that build's c2() answered from the saved control byte (deriveC2,
+//      js/machines/cocopia.js), which is the level its machine was left at: bit 5 clear read as low, bit 4 clear as
+//      high, otherwise bit 3. That build had no latch for a port write to move, so nothing else can have been meant.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB
