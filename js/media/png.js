@@ -65,6 +65,28 @@ export async function encodeIndexedPng({ width, height, pixels, palette }) {
   return out;
 }
 
+// The rows of inflated PNG image data (a filter byte, then `stride` bytes, per row) with their filters undone: yields
+// [y, row] in order, `row` a Uint8Array of the row's bytes, valid until the next one (it is reused). The filters work on
+// bytes, a pixel's bytes apart (at least 1: samples under 8 bits are packed, high bits first). A filter PNG does not have
+// (above 4) is a PngError with `row` and `filter` set, thrown when its row is reached. The caller checks raw's length.
+export function* pngRows(raw, width, height, bitsPerPixel) {
+  const stride = Math.ceil(width * bitsPerPixel / 8), unit = Math.max(1, bitsPerPixel >> 3);
+  let prev = new Uint8Array(stride), line = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const o = y * (stride + 1), f = raw[o];
+    if (f > 4) throw Object.assign(new PngError(`row ${y} has a filter PNG does not have (${f})`), { row: y, filter: f });
+    for (let i = 0; i < stride; i++) {
+      const x = raw[o + 1 + i], a = i >= unit ? line[i - unit] : 0, b = prev[i], c = i >= unit ? prev[i - unit] : 0;
+      let p = 0;
+      if (f === 1) p = a; else if (f === 2) p = b; else if (f === 3) p = (a + b) >> 1;
+      else if (f === 4) { const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c); p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      line[i] = (x + p) & 0xFF;
+    }
+    yield [y, line];
+    [prev, line] = [line, prev];
+  }
+}
+
 // bytes -> { width, height, depth, colourType, compression, filter, interlace, palette: [[r, g, b], ...] or null,
 // chunks: [type, ...], idat: [the IDAT chunks' data, in order] }; PngError when they are not a well-formed PNG
 // (signature, chunk lengths and CRCs, IHDR first, PLTE before any IDAT, the IDATs together, IEND last)
