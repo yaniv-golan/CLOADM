@@ -1259,11 +1259,12 @@ a rule. When two rules give a field different values it drops to `ask`, with eve
   AUTOEXEC, BOOT or MENU (in that order): `RUN"NAME"` or `LOADM"NAME":EXEC` on RS-DOS (the Tandy Disk System manual, pp.
   61, 87, 89; EXEC with no address, Getting Started with Extended Color BASIC p.261, which names CLOADM); a boot track
   (track 34 starting "OS"): `DOS`. On DragonDOS a BASIC program is `RUN"NAME.BAS"` and a binary `LOAD"NAME.BIN"`, `EXEC`
-  (Dragon Data's "An Introduction to DragonDOS" p.46: LOAD sets the EXEC address and does not run it); DragonDOS runs
-  nothing at power-up (p.4), AUTOEXEC.BAS included, so the link types its RUN. A disk with "OS" at track 0 sector 3 is
-  asked as a boot disk, `BOOT`, `EXEC 9730` (p.27; no source says what marks one). A file named AUTOEXEC, BOOT or MENU
-  among several programs is taken first as a likely guess; several others: asked, the first the default. Two disks or
-  more: which drive is asked, in order from drive 0 by default; the steps are the first disk's.
+  (Dragon Data's "An Introduction to DragonDOS" p.46, and measured on DragonDOS 1.0: LOAD sets the EXEC address and does
+  not run it); DragonDOS runs nothing at power-up (p.4, and measured), AUTOEXEC.BAS included, so the link types its RUN.
+  A disk whose track 0 sector 3 starts with exactly "OS" is a boot disk: `BOOT`, which loads sectors 3-18 to $2600 and
+  jumps to $2602 by itself (measured on DragonDOS 1.0; "os", "XOS" or a blank sector give ?BT ERROR). A file named
+  AUTOEXEC, BOOT or MENU among several programs is taken first as a likely guess; several others: asked, the first the
+  default. Two disks or more: which drive is asked, in order from drive 0 by default; the steps are the first disk's.
 * **Cartridges:** the board from the CRC (the Orchestra-90, sure) and the size (likely); `.dgn` / `.ccc` the lineage
   (likely), else asked. An image whose CRC is a system ROM's (any listed in `js/machines/profiles.js`) is refused.
 * **BASIC** (a tape's program, a `.bas` listing): a tokenised program is read in each dialect and taken as the one it

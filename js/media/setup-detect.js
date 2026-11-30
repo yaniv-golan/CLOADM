@@ -74,16 +74,20 @@ export const DISK_RULES = Object.freeze({
   dragondosBasic: { level: 'sure', source: 'Inside the Dragon (Smeed and Sommerville), p.353 (RUN relates to the DOS)' },
   // p.46, LOAD: 'LOAD"CODE.BIN" will load the binary code ... into the same area of memory from which it was originally
   // saved, and will set the default EXEC address to the entry point specified when the file was saved' (pp.8-9: SAVE
-  // start,end,entry, the entry being that default). So LOAD does not run it: EXEC does.
-  dragondosBinary: { level: 'sure', source: 'Dragon Data, An Introduction to DragonDOS, p.46 (LOAD) and pp.8-9', steps: (n) => [`LOAD"${n}"`, 'EXEC'] },
+  // start,end,entry, the entry being that default). So LOAD does not run it: EXEC does. Measured on DragonDOS 1.0 as
+  // well: LOAD"X.BIN" runs nothing, and a bare EXEC enters at the saved entry.
+  dragondosBinary: { level: 'sure', source: 'Dragon Data, An Introduction to DragonDOS, p.46 (LOAD) and pp.8-9; measured on DragonDOS 1.0', steps: (n) => [`LOAD"${n}"`, 'EXEC'] },
   // p.4, power-up: the copyright messages and one that the disk drive is attached, "followed by OK and the usual cursor";
   // the booklet never names AUTOEXEC. DragonDOS runs nothing by itself, so the link types the RUN. Taking a file named
-  // AUTOEXEC, BOOT or MENU first is this project's heuristic (RANKED), so a pick among several is 'likely'.
-  dragondosNoAutorun: { level: 'sure', source: 'Dragon Data, An Introduction to DragonDOS, p.4 (power-up)' },
-  // p.27, BOOT: it "loads an operating system from a disk into memory, starting at 9728 ... The system is executed
-  // using EXEC9730" (also p.22). So the steps are BOOT then EXEC 9730 ($2602). The booklet names no track, sector or
-  // signature, so telling a boot disk by "OS" at track 0 sector 3 has no source: asked.
-  dragondosBoot: { level: 'ask', source: 'Dragon Data, An Introduction to DragonDOS, p.27 (BOOT, EXEC9730)', steps: ['BOOT', 'EXEC 9730'] },
+  // AUTOEXEC, BOOT or MENU first is this project's heuristic (RANKED), so a pick among several is 'likely'. Measured on
+  // DragonDOS 1.0: power-on with a bootable disk holding AUTOEXEC.BAS gives OK and reads no sector.
+  dragondosNoAutorun: { level: 'sure', source: 'Dragon Data, An Introduction to DragonDOS, p.4 (power-up); measured on DragonDOS 1.0' },
+  // p.27, BOOT: it "loads an operating system from a disk into memory, starting at 9728" (also p.22), which agrees with
+  // the measurement on the address only. Measured on DragonDOS 1.0: BOOT reads track 0 sector 3 first, and that sector
+  // must start with exactly "OS" in bytes 0-1 ("XY", "OX", "os", "XOS" and a blank sector each give ?BT ERROR); it loads
+  // sectors 3 to 18 to $2600-$35FF and jumps to $2602 by itself. So the step is BOOT alone (the booklet's EXEC9730 is not
+  // needed), and a disk whose track 0 sector 3 starts "OS" is a boot disk.
+  dragondosBoot: { level: 'sure', source: 'measured on DragonDOS 1.0; Dragon Data, An Introduction to DragonDOS, p.27 (BOOT)', steps: ['BOOT'] },
 });
 
 // ---------------- proposals and how they settle ----------------
@@ -418,7 +422,7 @@ function diskRules(P, name, bytes, media, index, out) {
     return;
   }
   if (layout === 'dragondos' && os(2 * 256)) {
-    P.add('steps', DISK_RULES.dragondosBoot.steps, DISK_RULES.dragondosBoot.level, `${name}'s track 0 sector 3 starts "OS": it may be a boot disk, which BOOT loads and EXEC 9730 starts${cite(DISK_RULES.dragondosBoot)}; no source says what marks one, so it is asked`);
+    P.add('steps', DISK_RULES.dragondosBoot.steps, DISK_RULES.dragondosBoot.level, `${name}'s track 0 sector 3 starts "OS": a boot disk, which BOOT loads and starts by itself${cite(DISK_RULES.dragondosBoot)}`);
     return;
   }
   // the programs on it: BASIC and machine code (RS-DOS by file type; DragonDOS by the header of each file)

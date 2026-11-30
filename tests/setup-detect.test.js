@@ -291,12 +291,17 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   // ranked first among two (likely); DragonDOS runs nothing at power-up (p.4), so the link types the RUN
   is('DragonDOS, AUTOEXEC', auto, 'steps', ['RUN"AUTOEXEC.BAS"'], 'likely');
   whyHas('DragonDOS, AUTOEXEC', auto, 'steps', /runs nothing by itself at power-up.*p\.4/);
-  // a boot disk: track 0 sector 3 starting "OS": BOOT then EXEC 9730 (p.27), asked (no source says what marks one)
-  const raw = dragonDosDisk([ddBin('GAME')]);
-  raw.set([0x4F, 0x53], 2 * 256);
-  const boot = run('DragonDOS boot track', [casFile('boot.vdk', toVdk(raw, 40, 1))]);
-  is('DragonDOS boot track', boot, 'steps', ['BOOT', 'EXEC 9730'], 'ask');
-  whyHas('DragonDOS boot track', boot, 'steps', /p\.27/);
+  // a boot disk: track 0 sector 3 starting exactly "OS" (measured on DragonDOS 1.0): BOOT, which jumps to $2602 by
+  // itself, so no EXEC follows
+  const bootDisk = (sig) => { const raw = dragonDosDisk([ddBin('GAME')]); raw.set(sig, 2 * 256); return toVdk(raw, 40, 1); };
+  const boot = run('DragonDOS boot track', [casFile('boot.vdk', bootDisk([0x4F, 0x53]))]);
+  is('DragonDOS boot track', boot, 'steps', ['BOOT'], 'sure');
+  whyHas('DragonDOS boot track', boot, 'steps', /measured on DragonDOS 1\.0/);
+  // the near misses BOOT refuses with ?BT ERROR are not boot disks: the disk's program is started instead
+  for (const [what, sig] of [['os', [0x6F, 0x73]], ['XOS', [0x58, 0x4F, 0x53]], ['OX', [0x4F, 0x58]], ['XY', [0x58, 0x59]]]) {
+    const r = run(`DragonDOS "${what}" at track 0 sector 3`, [casFile('nb.vdk', bootDisk(sig))]);
+    is(`DragonDOS "${what}" at track 0 sector 3`, r, 'steps', ['LOAD"GAME.BIN"', 'EXEC'], 'sure');
+  }
 }
 {
   // more than one disk: which drive is asked, the first in drive 0 by default; the steps are the first disk's
