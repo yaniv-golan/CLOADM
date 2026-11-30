@@ -276,6 +276,10 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   is('RS-DOS, GAME.EXE', exe, 'steps', ['LOADM"GAME.EXE":EXEC'], 'sure');
   const bas = run('RS-DOS, HELLO.PRG', [casFile('p.dsk', rsDisk([Object.assign(rsBasic('HELLO'), { ext: 'PRG' })]))]);
   is('RS-DOS, HELLO.PRG', bas, 'steps', ['RUN"HELLO.PRG"'], 'sure');
+  // a binary with no extension: RUN and LOADM would add .BIN to the name (p.87), so no step can name it, and the link
+  // falls back to DIR, asked
+  const bare = run('RS-DOS, GAME with no extension', [casFile('x.dsk', rsDisk([{ name: 'GAME', ext: '', type: 'binary', ascii: false, data: writeDecb([{ addr: 0x3000, data: code(0x40) }], 0x3000) }]))]);
+  is('RS-DOS, GAME with no extension', bare, 'steps', ['DIR'], 'ask');
   // one program named MENU: the rule's own level
   is('RS-DOS, only a MENU', run('RS-DOS, only a MENU', [casFile('m1.dsk', rsDisk([rsBasic('MENU')]))]), 'steps', ['RUN"MENU"'], 'sure');
   // two programs, none ranked: asked, the first the default
