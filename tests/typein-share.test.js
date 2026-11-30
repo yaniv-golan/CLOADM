@@ -1,12 +1,12 @@
 // Run: node tests/typein-share.test.js
 //
-// Type-ins (0.4.3; js/typein-share.js, js/media/snapshot.js program link format version 2, js/ui/arrival.js):
-//  1. the format: version 2 adds `source` (1-80 characters, $20-$7E) and `typeIn` (a boolean); a plain program is
-//     still written as version 1; version 2 round-trips through the long link and the short link (whose sealed format
-//     is unchanged: version 1, kind 2); a source over 80 characters or with a character outside $20-$7E, a version 1
-//     with either key, a version 2 with neither, a typeIn that is not a boolean: damaged;
-//  2. a page that reads only version 1 (the released 0.4.2's decoder, taken from its git tag) refuses a version 2 as
-//     "made by a newer CLOADM";
+// Type-ins (0.4.3; js/typein-share.js, js/media/link.js, js/ui/arrival.js):
+//  1. the link: a type-in is its lines typed into BASIC (type: { lines, into: 'basic' }) on the model's ROMs, where it
+//     is from its credit (1-80 characters, $20-$7E); a plain program is its listing (PROGRAM.BAS); both round-trip
+//     through the long link and the short link (sealed version 2, label 2); a credit over 80 characters or with a
+//     character outside $20-$7E, a line that is not a numbered program line: damaged;
+//  2. a page of 0.4.2 (its decoders, taken from the git tag) refuses this version's links as "made by a newer CLOADM",
+//     long and short, never misreading one;
 //  3. the sender: "Where it's from" as typed (sourceFromField: trimmed, empty = none, "Use plain letters, digits and
 //     punctuation." otherwise) and the type-in switch reach the link through Session.programLink / programShortLink;
 //  4. the arrival: a type-in opens on BASIC (our stand-in, tests/fixtures/basic-standin.js, its idle loop reading the
@@ -32,9 +32,17 @@ const rejects = async (p) => { try { await p; return null; } catch (e) { return 
 const BASE = 'https://cloadm.dev/play/';
 const SOURCE = 'Dragon User, June 1983, p. 34';
 const TEXT = '10 PRINT "HELLO"\n20 GOTO 10\n30 END';
-// the payload's JSON, unpacked by hand (deflate-raw after byte 0)
-const unpack = async (bytes) => JSON.parse(new TextDecoder().decode(new Uint8Array(await new Response(new Blob([bytes.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())));
-const pack = async (v) => { const p = new Uint8Array(await new Response(new Blob([new TextEncoder().encode(JSON.stringify(v))]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); const o = new Uint8Array(p.length + 1); o[0] = 2; o.set(p, 1); return o; };
+const zlib = require('zlib');
+// a link's header, unpacked by hand (byte 0, the 9-byte head, deflate-raw of [u32 H][header][blobs])
+const unpack = (bytes) => { const box = zlib.inflateRawSync(Buffer.from(bytes.subarray(9))); return JSON.parse(box.subarray(4, 4 + box.readUInt32LE(0)).toString()); };
+// a link built by hand from a header with no blobs (a type-in has none)
+const pack = (h) => {
+  const json = Buffer.from(JSON.stringify(Object.assign({ blobs: [] }, h))), u32 = Buffer.alloc(4); u32.writeUInt32LE(json.length);
+  const packed = zlib.deflateRawSync(Buffer.concat([u32, json]));
+  const head = Buffer.alloc(9); head[0] = 6; head.writeUInt32LE(packed.length, 1); head.writeUInt32LE(zlib.crc32(packed), 5);
+  return new Uint8Array(Buffer.concat([head, packed]));
+};
+const LINES = TEXT.split('\n');
 // a Session on the stand-in BASIC (for the machines given), the machine on screen another one
 function standinSession(ids = ['dragon64'], { scan = true } = {}) {
   const s = new Emu.Session({ store: Emu.memoryStore() });
@@ -44,71 +52,69 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
 }
 
 (async () => {
-  // ---- 1. the format ----
+  // ---- 1. the link ----
   {
-    const plain = await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT });
-    check('a plain program (no source, not a type-in) is written as version 1, with neither key',
-      JSON.stringify(await unpack(plain)) === JSON.stringify({ format: 'cloadm-basic', version: 1, machine: 'dragon64', config: {}, text: TEXT }));
-    const v2 = await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: SOURCE, typeIn: true });
-    check('with a source and as a type-in: version 2, byte 0 still 2', v2[0] === 2 && JSON.stringify(await unpack(v2)) === JSON.stringify({ format: 'cloadm-basic', version: 2, machine: 'dragon64', config: {}, text: TEXT, source: SOURCE, typeIn: true }));
-    const onlySource = await unpack(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: SOURCE }));
-    check('a source alone: version 2 with the source and no typeIn key', onlySource.version === 2 && onlySource.source === SOURCE && !('typeIn' in onlySource), JSON.stringify(onlySource));
-    const onlyTypeIn = await unpack(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, typeIn: true }));
-    check('a type-in alone: version 2 with typeIn and no source key', onlyTypeIn.version === 2 && onlyTypeIn.typeIn === true && !('source' in onlyTypeIn), JSON.stringify(onlyTypeIn));
-    const back = await Emu.decodeProgramLink(v2);
-    check('version 2 round-trips', back.machine === 'dragon64' && back.text === TEXT && back.source === SOURCE && back.typeIn === true, JSON.stringify(back));
-    const back1 = await Emu.decodeProgramLink(plain);
-    check('version 1 reads with no source and not a type-in', back1.source === null && back1.typeIn === false && back1.text === TEXT, JSON.stringify(back1));
+    const s0 = new Emu.Session({ store: Emu.memoryStore() });
+    const plain = unpack(await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: null, typeIn: false })));
+    check('a plain program: its listing as PROGRAM.BAS, RUN on Run, no credit', plain.open.start.files[0].name === 'PROGRAM.BAS' && JSON.stringify(plain.open.start.steps) === '["RUN"]' && !plain.about && plain.open.start.type === null);
+    const typeIn = unpack(await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: SOURCE, typeIn: true })));
+    check('a type-in with a source: its lines typed into BASIC, on the model\'s ROMs, no file, the source as the credit', JSON.stringify(typeIn.open.start.type) === JSON.stringify({ lines: LINES, into: 'basic' })
+      && typeIn.open.start.files.length === 0 && typeIn.firmware === 'roms' && typeIn.about.credit === SOURCE && typeIn.blobs.length === 0, JSON.stringify(typeIn));
+    const back = s0.programOf(await Emu.decodeLink(await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: SOURCE, typeIn: true }))));
+    check('a type-in round-trips', back.machine === 'dragon64' && back.text === TEXT && back.source === SOURCE && back.typeIn === true, JSON.stringify(back));
+    const back1 = s0.programOf(await Emu.decodeLink(await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: null, typeIn: false }))));
+    check('a plain program reads with no source and not a type-in', back1.source === null && back1.typeIn === false && back1.text === TEXT, JSON.stringify(back1));
     const edge = '~ !"#$%&\'()*+,-./0123456789:;<=>?@AZ[\\]^_`az{|}'.padEnd(80, 'x');
     check('(the edge source is 80 characters, $20 to $7E)', edge.length === 80);
-    const e80 = await Emu.decodeProgramLink(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: edge }));
+    const e80 = s0.programOf(await Emu.decodeLink(await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: edge, typeIn: false }))));
     check('80 characters of $20-$7E round-trip as they are', e80.source === edge);
-    const tooLong = await rejects(Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: 'x'.repeat(81) }));
-    check('the encoder refuses a source of 81 characters: "The source is too long: at most 80 characters (this one has 81)."', tooLong instanceof Emu.SnapshotError && tooLong.message === 'The source is too long: at most 80 characters (this one has 81).', tooLong && tooLong.message);
-    const ctl = await rejects(Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: 'a\tb' }));
-    check('... and one with a control character: "The source can only use plain letters, digits and punctuation."', ctl instanceof Emu.SnapshotError && ctl.message === 'The source can only use plain letters, digits and punctuation.', ctl && ctl.message);
+    const tooLong = await rejects(Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: 'x'.repeat(81), typeIn: false })));
+    check('the encoder refuses a credit of 81 characters', tooLong instanceof Emu.LinkError && /credit is 1 to 80/.test(tooLong.detail), tooLong && tooLong.detail);
     const s = new Emu.Session({ store: Emu.memoryStore() });
-    const read = (bytes) => rejects(s.readProgramLink(`#z=${Buffer.from(bytes).toString('base64url')}`));
-    const damaged = (e) => e instanceof Emu.SessionError && /program is damaged/.test(e.message);
-    const v = (extra, version = 2) => pack(Object.assign({ format: 'cloadm-basic', version, machine: 'dragon64', config: {}, text: TEXT }, extra));
-    check('a source of 81 characters: damaged', damaged(await read(await v({ source: 'x'.repeat(81) }))));
-    check('a source with a control character (a tab): damaged', damaged(await read(await v({ source: 'a\tb' }))));
-    check('a source with a newline: damaged', damaged(await read(await v({ source: 'a\nb' }))));
-    check('a source with $7F: damaged', damaged(await read(await v({ source: 'a\x7Fb' }))));
-    check('a source past $7E (é): damaged', damaged(await read(await v({ source: 'café' }))));
-    check('an empty source: damaged', damaged(await read(await v({ source: '' }))));
-    check('a source that is not a string: damaged', damaged(await read(await v({ source: 42 }))));
-    check('a typeIn that is not a boolean: damaged', damaged(await read(await v({ typeIn: 'yes' }))));
-    check('a version 2 with neither key: damaged (a plain one is written as version 1)', damaged(await read(await v({}))));
-    check('a version 1 with a source: damaged', damaged(await read(await v({ source: SOURCE }, 1))));
-    check('a version 1 with typeIn: damaged', damaged(await read(await v({ typeIn: true }, 1))));
-    const newer = await read(await v({}, 3));
-    check('a version 3 is a newer CLOADM\'s', newer instanceof Emu.SessionError && /newer CLOADM \(program format 3; this page reads 2\)/.test(newer.message), newer && newer.message);
+    const read = (bytes) => rejects(s.readLink(`#z=${Buffer.from(bytes).toString('base64url')}`));
+    const damaged = (e) => e instanceof Emu.SessionError && e.message === Emu.LINK_DAMAGED_TEXT;
+    const v = (about, lines = LINES) => pack(Object.assign({ v: 1, machine: 'dragon64', config: {}, firmware: 'roms', open: Emu.startOpening({ type: { lines, into: 'basic' } }) }, about === undefined ? {} : { about }));
+    check('(the hand-built type-in opens)', (await s.readLink(`#z=${Buffer.from(v({ credit: SOURCE })).toString('base64url')}`)).value.source === SOURCE);
+    check('a credit of 81 characters: damaged', damaged(await read(v({ credit: 'x'.repeat(81) }))));
+    check('a credit with a control character (a tab): damaged', damaged(await read(v({ credit: 'a\tb' }))));
+    check('a credit with a newline: damaged', damaged(await read(v({ credit: 'a\nb' }))));
+    check('a credit with $7F: damaged', damaged(await read(v({ credit: 'a\x7Fb' }))));
+    check('a credit past $7E (é): damaged', damaged(await read(v({ credit: 'café' }))));
+    check('an empty credit: damaged', damaged(await read(v({ credit: '' }))));
+    check('a credit that is not a string: damaged', damaged(await read(v({ credit: 42 }))));
+    check('a line that is not a numbered program line (a command): damaged', damaged(await read(v(undefined, ['10 PRINT', 'RUN']))));
+    const newer = await read(pack({ v: 2, machine: 'dragon64' }));
+    check('a header version 2 is a newer CLOADM\'s', newer instanceof Emu.SessionError && /newer CLOADM \(header version 2; this version reads 1\)/.test(newer.message), newer && newer.message);
     const html = '<script>alert(1)</script>';
-    const h = await Emu.decodeProgramLink(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT, source: html }));
-    check('a source that looks like markup is plain $20-$7E text: it round-trips as those characters', h.source === html);
+    const h = s0.programOf(await Emu.decodeLink(await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: html, typeIn: false }))));
+    check('a credit that looks like markup is plain $20-$7E text: it round-trips as those characters', h.source === html);
   }
 
-  // ---- 2. a page that reads only version 1 refuses version 2 as newer ----
+  // ---- 2. a page of 0.4.2 refuses this version's links as newer ----
   {
-    // the released 0.4.2 page's js/media/snapshot.js, its imports pointed at this tree's modules (which it shares)
-    let old = null;
-    try { old = cp.execFileSync('git', ['show', 'refs/tags/v0.4.2:js/media/snapshot.js'], { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { old = null; }
-    if (old === null) console.log('SKIP the 0.4.2 decoder: tag v0.4.2 was not found here (git fetch --tags)');
+    // the released 0.4.2 page's js/media/snapshot.js and link-crypto.js, their imports pointed at this tree's modules
+    const show = (f) => { try { return cp.execFileSync('git', ['show', `refs/tags/v0.4.2:${f}`], { cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return null; } };
+    const old = show('js/media/snapshot.js'), oldCrypto = show('js/media/link-crypto.js');
+    if (old === null || oldCrypto === null) console.log('SKIP the 0.4.2 decoders: tag v0.4.2 was not found here (git fetch --tags)');
     else {
       const js = (f) => pathToFileURL(path.join(__dirname, '../js', f)).href;
       const src = old.replace("from '../util.js'", `from '${js('util.js')}'`).replace("from '../machines/machine.js'", `from '${js('machines/machine.js')}'`).replace("from '../machines/profiles.js'", `from '${js('machines/profiles.js')}'`);
-      check('(the 0.4.2 decoder reads program format 1 only)', /export const PROGRAM_FORMAT_VERSION = 1;/.test(src) && !/from '\.\.?\//.test(src));
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-v1page-'));
+      const csrc = oldCrypto.replace("from '../util.js'", `from '${js('util.js')}'`);
+      check('(the 0.4.2 decoders: long link byte 0 = 1-5, sealed version 1)', /export const LONG_LINK_VERSION = 1;/.test(src) && /export const SEALED_VERSION = 1;/.test(csrc) && !/from '\.\.?\//.test(src + csrc));
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-v042page-'));
       try {
         fs.writeFileSync(path.join(tmp, 'snapshot.mjs'), src);
-        const v1page = await import(pathToFileURL(path.join(tmp, 'snapshot.mjs')).href);
-        const plain = await v1page.decodeProgramLink(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text: TEXT }));
-        check('0.4.2 still opens what this page writes for a plain program (version 1)', plain.text === TEXT);
-        for (const [what, extra] of [['a source', { source: SOURCE }], ['a type-in', { typeIn: true }], ['both', { source: SOURCE, typeIn: true }]]) {
-          const e = await rejects(v1page.decodeProgramLink(await Emu.encodeProgramLink(Object.assign({ machine: 'dragon64', config: {}, text: TEXT }, extra))));
-          check(`0.4.2 refuses ${what} (version 2) as made by a newer CLOADM`, e && /made by a newer CLOADM \(program format 2; this page reads 1\)/.test(e.message), e && e.message);
-        }
+        fs.writeFileSync(path.join(tmp, 'link-crypto.mjs'), csrc);
+        const v042 = await import(pathToFileURL(path.join(tmp, 'snapshot.mjs')).href), c042 = await import(pathToFileURL(path.join(tmp, 'link-crypto.mjs')).href);
+        const s0 = new Emu.Session({ store: Emu.memoryStore() });
+        const bytes = await Emu.encodeLink(s0.programLinkOf({ machine: 'dragon64', config: {}, text: TEXT, source: SOURCE, typeIn: true }));
+        // the 0.4.2 page tries its program reader (byte 0 = 2 only) and then its moment reader on a #z= link
+        check('0.4.2\'s program reader does not take it (byte 0 is not 2)', !v042.isProgramLink(bytes));
+        const e = await rejects(v042.decodeLongLink(bytes));
+        check('0.4.2\'s moment reader refuses it as made by a newer CLOADM (link format 6)', e && /made by a newer CLOADM \(link format 6; this page reads 1\)/.test(e.message), e && e.message);
+        const sealed = await Emu.sealLink(bytes, 2);
+        const se = (() => { try { c042.sealedHead(sealed.sealed); return null; } catch (x) { return x; } })();
+        check('0.4.2 refuses its short link as made by a newer CLOADM (sealed format 2)', se && /made by a newer CLOADM \(sealed format 2; this page reads 1\)/.test(se.message), se && se.message);
       } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     }
   }
@@ -134,20 +140,20 @@ function standinSession(ids = ['dragon64'], { scan = true } = {}) {
     const prog = s.sharedProgram();
     check('(the sender has the 3-line program in memory)', prog && prog.lines === 3 && prog.text === TEXT, JSON.stringify(prog));
     const plainUrl = await s.programLink(BASE, prog);
-    const plainJson = await unpack(Buffer.from(plainUrl.split('#z=')[1], 'base64url'));
-    check('no source and not a type-in: the long link is version 1, as before', plainJson.version === 1 && !('source' in plainJson) && !('typeIn' in plainJson));
-    check('an empty field and the switch off: still version 1', (await unpack(Buffer.from((await s.programLink(BASE, prog, { source: '  ', typeIn: false })).split('#z=')[1], 'base64url'))).version === 1);
+    const plainJson = unpack(Buffer.from(plainUrl.split('#z=')[1], 'base64url'));
+    check('no source and not a type-in: the long link is the listing, with no credit', !plainJson.about && plainJson.open.start.files.length === 1 && plainJson.open.start.type === null);
+    check('an empty field and the switch off: the same', !unpack(Buffer.from((await s.programLink(BASE, prog, { source: '  ', typeIn: false })).split('#z=')[1], 'base64url')).about);
     const url = await s.programLink(BASE, prog, { source: ` ${SOURCE} `, typeIn: true });
-    const opened = await standinSession().readProgramLink(url.slice(url.indexOf('#')));
+    const opened = (await standinSession().readLink(url.slice(url.indexOf('#')))).value;
     check('the long link carries the source (trimmed) and the type-in', opened.source === SOURCE && opened.typeIn === true && opened.text === TEXT, JSON.stringify(opened));
     const bad = await rejects(s.programLink(BASE, prog, { source: 'café', typeIn: true }));
     check('a source with é: no link, the field\'s message', bad instanceof Emu.SessionError && bad.message === 'Use plain letters, digits and punctuation.', bad && bad.message);
     const store = new Emu.MemoryShortLinkStore();
     const short = await s.programShortLink(store, prog, { source: SOURCE, typeIn: true });
     const kept = store.links.get(short.id);
-    check('the short link\'s sealed object: version 1, kind 2 (unchanged), the source never in the clear', kept.sealed[0] === 1 && kept.sealed[1] === 2 && !Buffer.from(kept.sealed).toString('latin1').includes('Dragon User'));
-    const got = await standinSession().readShortLink(`#l=${short.id}.${short.url.split('#')[1]}`, store);
-    check('the short link opens with the source and the type-in', got.program && got.program.source === SOURCE && got.program.typeIn === true && got.program.text === TEXT, JSON.stringify(got.program));
+    check('the short link\'s sealed object: version 2, label 2 (a BASIC program), the source never in the clear', kept.sealed[0] === 2 && kept.sealed[1] === 2 && !Buffer.from(kept.sealed).toString('latin1').includes('Dragon User'));
+    const got = await standinSession().readLink(`#l=${short.id}.${short.url.split('#')[1]}`, store);
+    check('the short link opens with the source and the type-in', got.what === 'program' && got.value.source === SOURCE && got.value.typeIn === true && got.value.text === TEXT, JSON.stringify(got.value));
     check('a short link with a bad source: refused, nothing stored', (await rejects(s.programShortLink(store, prog, { source: 'a\tb' }))) instanceof Emu.SessionError && store.links.size === 1);
   }
 

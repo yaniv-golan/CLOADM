@@ -1,14 +1,15 @@
 /*
  * "Share your program file" (the Share screen's More ways to share, js/ui/share.js; the arrival card, js/ui/arrival.js):
  * the tape, disk, binary or cartridge image the person loaded from their own device, shared as the file itself, in a
- * LONG link only (js/media/snapshot.js, the program file link: byte 0 = 5). The file lives in the link's fragment,
- * which browsers never send to a server: nothing is uploaded, and it is never sealed or put in a short link
- * (js/media/link-crypto.js refuses kind 5).
+ * LONG link only (js/media/link.js, a start opening with the one file: the short link's label 5, which the page doesn't
+ * offer in 0.4.3). The file lives in the link's fragment, which browsers never send to a server: nothing is uploaded.
  *  - the sender: offered only when the machine on screen's last load came from a file on the person's device (a tape,
  *    a disk, a binary or a cartridge image, on a Dragon or a CoCo) and that file is still in its drive or port, or
  *    known (a tape or a binary: its bytes are kept). The link holds the file, its name and kind, the machine and its
  *    options, the BASIC it ran on ('builtin': CLOADM's built-in firmware; 'microsoft': the machine's own ROMs, which
- *    the recipient adds), and whether it starts when opened. A link over FILE_LINK_MAX packed is never made.
+ *    the recipient adds), and whether it starts when opened: on the built-in firmware it always does; on the model's
+ *    ROMs the link's steps say so (startSteps: what BASIC would be typed to start it). A link over FILE_POST_MAX packed
+ *    is never offered (too long for most posts).
  *  - the recipient: a fresh machine of the sender's model and options, on the same BASIC, the file loaded from the
  *    link's bytes and started as the sender chose (or put in the deck, in drive 1, or in memory, waiting to be
  *    typed for). Start from the beginning does that again from the link's bytes; never a bare power cycle. The files
@@ -20,11 +21,14 @@ import { profiles } from './machines/profiles.js';
 import { detectMedia } from './media/detect.js';
 import { formats } from './media/formats.js';
 import { buildCas, casToWav } from './media/cassette.js';
-import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError } from './media/dos.js';
-import { SnapshotError, packFileLink, fileLinkTooBig, decodeFileLink, isFileLink } from './media/snapshot.js';
+import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError, diskProgram, dragonBootable } from './media/dos.js';
+import { encodeLink, startOpening, checkLinkStep, linkChars, LinkError, LINK_PUT_FOR, LINK_HEAD } from './media/link.js';
 import { buildUrl } from './config.js';
-import { fromBase64Url, toBase64Url } from './util.js';
+import { toBase64Url } from './util.js';
 
+// the most a program file's link packs to before the sheet says to share the file itself: about 87,000 characters,
+// too long for most posts already (the format takes more: js/media/link.js LINK_MAX)
+export const FILE_POST_MAX = 65536;
 // what each file type is, as the person reads it
 export const FILE_KINDS = Object.freeze({ cas: 'tape', bin: 'program', vdk: 'disk', dsk: 'disk', ccc: 'cartridge', rom: 'cartridge' });
 const A_KIND = { tape: 'a tape', disk: 'a disk', program: 'a program', cartridge: 'a cartridge' };
@@ -80,22 +84,6 @@ export function fileTypeOf(name, bytes) {
   return null;
 }
 const FAMILIES = ['dragon', 'coco'];
-// The program a disk starts with when its link opens: the first machine-code file in its directory (DragonDOS: any
-// binary; RS-DOS: a file of type 2) that has a start address, read off the disk here as its DOS would load it, so no
-// DOS ROM is needed. A heuristic: a disk whose loader is not its first binary starts the wrong one. -> { segments,
-// exec } or null
-export function diskProgram(bytes, name, family) {
-  let files = [];
-  try {
-    const { raw } = diskSectors(bytes, name);
-    files = family === 'coco' ? readRsDos(raw).filter((f) => f.type === 'binary') : readDragonDos(raw);
-  } catch (e) { if (!(e instanceof DosError)) throw e; }
-  for (const f of files) {
-    const d = formats.identify(`${f.name}.BIN`, f.data);
-    if (d.kind === 'binary' && !d.basic && d.exec != null) return { segments: d.segments, exec: d.exec };
-  }
-  return null;
-}
 
 export class FileShares {
   constructor(session) {
@@ -134,12 +122,49 @@ export class FileShares {
     return { machine: m.id, config: this.s.shareConfig(m), basic: m.hasRom ? 'microsoft' : 'builtin', name: f.name, type: f.type,
       autorun: f.alwaysStarts ? true : !!autorun, bytes: f.bytes };
   }
+  // What BASIC would be typed to start the card's file on the model's ROMs, as link steps (js/media/link.js
+  // checkLinkStep), or null when none can be written: a tape by its first file's type (CLOAD, RUN for BASIC; CLOADM, EXEC
+  // for machine code), a binary EXEC (the open sets $9D-$9E), a disk its first program's load and EXEC (RS-DOS
+  // LOADM"NAME":EXEC, DragonDOS LOAD"NAME.BIN" then EXEC), or BOOT alone for a DragonDOS disk whose boot sector (track
+  // 0 sector 3) starts "OS" (dragonBootable); DragonDOS runs nothing at power-up, so the step is always written; a
+  // cartridge starts itself.
+  startSteps(card) {
+    const kind = FILE_KINDS[card.type];
+    let steps = null;
+    if (kind === 'tape') {
+      const t = formats.identify(card.name, card.bytes), f = t.kind === 'cas' && t.files[0];
+      steps = !f ? null : f.fileType === 0 ? ['CLOAD', 'RUN'] : f.fileType === 2 ? ['CLOADM', 'EXEC'] : null;
+    } else if (kind === 'program') steps = ['EXEC'];
+    else if (kind === 'disk' && profiles[card.machine].lineage === 'dragon' && dragonBootable(card.bytes, card.name)) steps = ['BOOT'];
+    else if (kind === 'disk') {
+      const p = diskProgram(card.bytes, card.name, profiles[card.machine].lineage);
+      if (p) steps = profiles[card.machine].lineage === 'coco' ? [`LOADM"${p.ext && p.ext !== 'BIN' ? `${p.name}/${p.ext}` : p.name}":EXEC`] : [`LOAD"${p.name}.${p.ext || 'BIN'}"`, 'EXEC'];
+    }
+    if (!steps) return null;
+    try { steps.forEach(checkLinkStep); } catch (e) { if (e instanceof LinkError) return null; throw e; }
+    return steps;
+  }
+  // the card as a link (in memory): its one file in its place, on the built-in firmware or the model's ROMs, which
+  // carry the DOS a disk runs on and, when it starts, its steps
+  linkOf(card) {
+    const kind = FILE_KINDS[card.type], roms = card.basic === 'microsoft', lineage = profiles[card.machine].lineage;
+    const file = Object.assign({ name: card.name, type: card.type, data: card.bytes, put: LINK_PUT_FOR[card.type] }, kind === 'disk' ? { drive: 0 } : {});
+    return { v: 1, machine: card.machine, config: card.config, firmware: roms ? 'roms' : 'builtin', open: startOpening({
+      files: [file], dos: roms && kind === 'disk' ? (lineage === 'coco' ? 'rsdos' : 'dragondos') : null, cart: kind === 'cartridge' ? { board: 'auto' } : null,
+      steps: roms && card.autorun && kind !== 'cartridge' ? this.startSteps(card) || [] : [],
+    }) };
+  }
   // the long link: the machine's address with the file in the fragment (#z=; nothing is uploaded) -> { url, chars,
-  // tooBig: over FILE_LINK_MAX packed, when no link is given (url '') }
+  // tooBig: over FILE_POST_MAX packed, when no link is given (url '') }
   async link(base, card) {
-    const bytes = await packFileLink(card);
-    const url = `${buildUrl(base, { machine: card.machine, config: card.config }).split('#')[0]}#z=${toBase64Url(bytes)}`;
-    const tooBig = fileLinkTooBig(bytes);
+    const head = `${buildUrl(base, { machine: card.machine, config: card.config }).split('#')[0]}#z=`;
+    let bytes;
+    try { bytes = await encodeLink(this.linkOf(card)); }
+    catch (e) {
+      if (e instanceof LinkError && e.reason === 'big') return { url: '', chars: head.length + linkChars(LINK_HEAD + e.packed), tooBig: true };
+      throw e instanceof LinkError ? new SessionError(e.message) : e;
+    }
+    const url = head + toBase64Url(bytes), tooBig = bytes.length - LINK_HEAD > FILE_POST_MAX;
     return { url: tooBig ? '' : url, chars: url.length, tooBig };
   }
 
@@ -150,20 +175,13 @@ export class FileShares {
     this.s.checkedProgram({ machine: card.machine, config: card.config, text: '' });
     return card;
   }
-  async fromBytes(bytes) {
-    let card;
-    try { card = await decodeFileLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-    try { return this.checked(card); }
-    catch (e) { throw new SessionError(/doesn't have/.test(e.message) ? e.message : 'This link\'s program file is damaged: it was cut short or changed on the way.'); }
-  }
-  // a URL's fragment -> the program file a #z= link holds, null when it holds none
-  async read(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { return null; }
-    return isFileLink(bytes) ? this.fromBytes(bytes) : null;
+  // a link (js/media/link.js, labelled program files) -> the card the recipient opens: its one file, started when the
+  // link is for the built-in firmware, holds a cartridge, or has steps
+  fromLink(link) {
+    const st = link.open.start, f = st.files[0];
+    if (st.files.length !== 1 || !FILE_KINDS[f.type]) throw new SessionError('This link holds more than one program file, which this version of CLOADM doesn\'t open yet.');
+    return this.checked({ machine: link.machine, config: link.config, basic: link.firmware === 'roms' ? 'microsoft' : 'builtin', name: f.name, type: f.type,
+      autorun: link.firmware === 'builtin' || FILE_KINDS[f.type] === 'cartridge' || st.steps.length > 0, bytes: f.data });
   }
 
   // ---------------- the recipient ----------------

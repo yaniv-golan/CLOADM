@@ -1,7 +1,7 @@
 /*
  * "Share your program and its source" (the Assembler's Share…, js/ui/share.js's Source mode; the arrival card,
  * js/ui/arrival.js): an assembly program shared as its SOURCE, never as the bytes it builds to (js/media/snapshot.js, the
- * source link: byte 0 = 4; a short link's sealed kind 4).
+ * a start opening with the source in the Assembler and the crc it builds to, js/media/link.js; a short link's label 4).
  *  - the sender: the source as the Assembler holds it, its file name, the machine and its options, and `crc`, the CRC-32
  *    of what it built to here (sourceCrc: the segments and the start address). Refused: a source over SOURCE_LINK_MAX, a
  *    build that holds a run of the machine's ROMs or a cartridge's ("Not shared: the built program contains bytes of
@@ -16,10 +16,9 @@ import { SessionError } from './errors.js';
 import { assemble } from './asm/assembler.js';
 import { profiles } from './machines/profiles.js';
 import { romWindowIn } from './media/romrefs.js';
-import { SOURCE_LINK_MAX, SnapshotError, encodeSourceLink, decodeSourceLink, isSourceLink, sourceCrc } from './media/snapshot.js';
-import { SEALED_KIND, sealMoment } from './media/link-crypto.js';
+import { LINK_SOURCE_MAX as SOURCE_LINK_MAX, LINK_FILE_NAME_MAX, encodeLink, startOpening, sourceCrc, LinkError } from './media/link.js';
+import { SEAL_OVERHEAD } from './media/link-crypto.js';
 import { buildUrl } from './config.js';
-import { fromBase64Url, toBase64Url } from './util.js';
 
 export const SOURCE_TEXT = Object.freeze({
   heading: 'Share your program and its source',
@@ -52,52 +51,34 @@ export class SourceShares {
     if (!res || !res.ok) throw new SessionError('Assemble the source first: only a source that builds can be shared.');
     const why = this.refusal({ source, res }, m);
     if (why) throw new SessionError(why);
-    const clean = String(name || 'program.asm').replace(/[/\\\x00-\x1F]/g, '').slice(0, 64) || 'program.asm';
-    return { machine: m.id, config: this.s.shareConfig(m), name: clean, source, crc: sourceCrc(res.segments, res.exec) };
+    const clean = String(name || 'program.asm').replace(/[/\\\x00-\x1F\x7F]/g, '').slice(0, LINK_FILE_NAME_MAX).replace(/^\.\.?$/, '') || 'program.asm';
+    return { machine: m.id, config: this.s.shareConfig(m), firmware: m.hasRom ? 'roms' : 'builtin', name: clean, source, crc: sourceCrc(res.segments, res.exec) };
   }
-  bytes(card) { return encodeSourceLink(card); }
-  // the long link: the machine's address with the source in the fragment (#z=; nothing is uploaded)
-  async link(base, card) {
-    return `${buildUrl(base, { machine: card.machine, config: card.config }).split('#')[0]}#z=${toBase64Url(await this.bytes(card))}`;
+  // the source as a link (in memory, js/media/link.js): the file in the Assembler and what it builds to, on the
+  // firmware the sender built it on
+  linkOf(card) {
+    return { v: 1, machine: card.machine, config: card.config, firmware: card.firmware || 'builtin', open: startOpening({
+      files: [{ name: card.name, type: 'asm', data: new TextEncoder().encode(card.source), put: 'assembler' }], build: { crc: card.crc } }) };
   }
-  // would its short link be too large? (the page then gives the long link, saying so)
-  async tooBigForShort(card) { return (await this.bytes(card)).length + 30 > this.s.constructor.SHORT_SEALED_MAX; }
-  // the short link: the same bytes sealed here and stored by `store`, no preview picture
-  async shortLink(store, card) {
-    const { key, sealed } = await sealMoment(await this.bytes(card), SEALED_KIND.source);
-    if (sealed.length > this.s.constructor.SHORT_SEALED_MAX) throw new SessionError(SOURCE_TEXT.shortTooBig);
-    let r;
-    try { r = await store.create({ machine: card.machine, sealed, png: null }); }
-    catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken };
+  async bytes(card) {
+    try { return await encodeLink(this.linkOf(card)); } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
   }
+  async link(base, card) { return this.s.linkUrl(buildUrl(base, { machine: card.machine, config: card.config }).split('#')[0], this.linkOf(card)); }
+  // would its sealed object be over the short link's size (Session.SHORT_SEALED_MAX)?
+  async tooBigForShort(card) { return (await this.bytes(card)).length + SEAL_OVERHEAD > this.s.constructor.SHORT_SEALED_MAX; }
+  async shortLink(store, card) { return this.s.storeLink(store, this.linkOf(card), { tooLarge: SOURCE_TEXT.shortTooBig }); }
 
-  // ---------------- reading one ----------------
-  // the machine and its options must be ones this CLOADM has (the program link's rule, Session.checkedProgram)
   checked(card) {
     if (!card || !Object.hasOwn(profiles, card.machine)) throw new SessionError('This source is for a machine this CLOADM doesn\'t have.');
     this.s.checkedProgram({ machine: card.machine, config: card.config, text: '' });
     return card;
   }
-  async fromBytes(bytes) {
-    let card;
-    try { card = await decodeSourceLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-    try { return this.checked(card); }
-    catch (e) { throw new SessionError(/doesn't have/.test(e.message) ? e.message : 'This link\'s source is damaged: it was cut short or changed on the way.'); }
-  }
-  // a URL's fragment -> the source a #z= link holds, null when it holds none
-  async read(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { return null; }
-    return isSourceLink(bytes) ? this.fromBytes(bytes) : null;
+  // a link (in memory) labelled a source -> { machine, config, firmware, name, source, crc }
+  fromLink(link) {
+    const f = link.open.start.files[0];
+    return this.checked({ machine: link.machine, config: link.config, firmware: link.firmware, name: f.name, source: new TextDecoder().decode(f.data), crc: link.open.start.build.crc });
   }
 
-  // ---------------- the recipient ----------------
-  // the source built here: include(name) -> text | null (examples/ only) -> { ok, res, crc, same }; `same` only when it
-  // assembled and built to the link's crc
   build(card, include = () => null) {
     const cpu = this.s.personMachine.config.cpu;
     const res = assemble(card.source, cpu, { include });

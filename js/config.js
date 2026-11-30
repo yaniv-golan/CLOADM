@@ -215,22 +215,25 @@ export function buildUrl(base, cfg) {
 
 // A link's address as an app may hand it over, put back as it was written -> { search, hash }, or null when it needs
 // nothing. Only changes that leave no doubt what the link was are undone, so the share link reaches its own reader
-// (which answers a damaged, cut short, older or newer link in its own words) rather than being read as a setting:
+// (which answers a damaged, cut short, older or newer link in its own words) rather than being read as a setting. A
+// share link's fragment is '#z=' (a long link) or '#l=' (a short link's, from its arrival page); nothing else is moved:
 //  * the fragment's '#' sent as %23 (the whole share link then sits in the query, inside the last setting's value):
-//    from the first %23 that starts a share-link fragment (#<name>=), the rest is the fragment again;
+//    from the first %23 followed by z= or l= (either '=' sent as %3D too), the rest is the fragment again. A %23 in a
+//    setting's own value (a ROM's URL, ?rom=https://x.org/a%23s%3D1) is followed by neither and stays where it is;
 //  * a share-link fragment percent-encoded ('#z%3D...'): decoded. A share link's own characters (base64url, '.', '=')
 //    are never escaped, so a '%' in one is always the app's;
-//  * '&' written as the HTML entity '&amp;' between settings (a link copied out of a web page's source): '&' again.
+//  * '&' written as the HTML entity '&amp;' between settings (a link copied out of a web page's source): '&' again,
+//    where a setting's name (a letter) follows it.
 // '&' sent as %26 is left alone: a setting's value (a ROM's URL) may hold a %26 of its own. The fragment is untouched
 // by that change, so its link still opens, and the page names the setting it could not use.
 export function repairLinkAddress(search, hash) {
   let s = search || '', h = hash || '';
-  const shape = /^#[A-Za-z][A-Za-z0-9_-]*(?:=|%3D)/i;
+  const shareLink = /^#[zl](?:=|%3[Dd])/;
   if (h.length <= 1) {
-    const m = /%23([A-Za-z][A-Za-z0-9_-]*(?:=|%3D).*)$/i.exec(s);
+    const m = /%23([zl](?:=|%3[Dd]).*)$/.exec(s);
     if (m) { s = s.slice(0, m.index); h = `#${m[1]}`; }
   }
-  if (shape.test(h) && /%[0-9A-Fa-f]{2}/.test(h)) { try { h = decodeURIComponent(h); } catch (e) { /* not decodable: the reader refuses it */ } }
+  if (shareLink.test(h) && /%[0-9A-Fa-f]{2}/.test(h)) { try { h = decodeURIComponent(h); } catch (e) { /* not decodable: the reader refuses it */ } }
   s = s.replace(/&amp;(?=[A-Za-z])/g, '&');
   return s === (search || '') && h === (hash || '') ? null : { search: s, hash: h };
 }

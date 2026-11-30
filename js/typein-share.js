@@ -1,5 +1,5 @@
 /*
- * Type-ins: a shared BASIC program (the program link, js/media/snapshot.js, format version 2) that opens "as a
+ * Type-ins: a shared BASIC program (a link whose lines are typed into BASIC: js/media/link.js, type.into 'basic') that opens "as a
  * type-in": instead of being loaded at once (Session.openSharedProgram's load_basic and LIST), it is typed into BASIC
  * line by line, the way a listing from a magazine was, with where it is from on its arrival card (js/ui/arrival.js):
  *   "A type-in from <source> · N lines" [Type it in] [Skip to the end]      ("A type-in · N lines" without a source)
@@ -26,7 +26,7 @@
 import { SessionError } from './errors.js';
 import { PACE } from './machines/typist.js';
 import { POSTCARD_CPS } from './postcard.js';
-import { PROGRAM_SOURCE_MAX, isProgramSource, sourceTooLong } from './media/snapshot.js';
+import { LINK_CREDIT_MAX as PROGRAM_SOURCE_MAX, isLinkCredit } from './media/link.js';
 
 // what the page says (fixed wordings, UX-approved)
 export const TYPEIN_TEXT = Object.freeze({
@@ -50,8 +50,8 @@ export function sourceFromField(value) {
   const v = String(value == null ? '' : value).trim();
   if (!v) return null;
   // (the field's maxlength keeps a person under the limit: the longer case is only an API caller's)
-  if (v.length > PROGRAM_SOURCE_MAX) throw new SessionError(sourceTooLong(v.length));
-  if (!isProgramSource(v)) throw new SessionError(TYPEIN_TEXT.badSource);
+  if (v.length > PROGRAM_SOURCE_MAX) throw new SessionError(`The source is too long: at most ${PROGRAM_SOURCE_MAX} characters (this one has ${v.length}).`);
+  if (!isLinkCredit(v)) throw new SessionError(TYPEIN_TEXT.badSource);
   return v;
 }
 

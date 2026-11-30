@@ -1,9 +1,0 @@
-{
- "what": "a long link (#z=) holding a BASIC program with its source, as a type-in (program format 2)",
- "format": {
-  "linkByte0": 2,
-  "programFormat": 2
- },
- "machine": "dragon64",
- "z": "Ah3O0UrDMBQG4Fc5_NdR0naU7Yh3q7OijZQKXvQmZtks2JOStKKMvbvUJ_i-C04hjnYGw30FexxvPmwaHBS-fUxDEHCuMFr3OYgH4xjtOUi5gYILchrO4AvctIBRbvUOCtGO4HKjkJIDQ4J4XBVm_7Mimaa2eqGDed5XTS-5pgfTUn2fUWeo4Ne2bjrq8Tj0uKu5qd67XgpNB9MZyjUUUliiWyf7_wm9JR8VPS3iKdttC0XTLRVrb_6dfC3gOS7--gc"
-}
