@@ -111,6 +111,13 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
+- **For contributors: the browser check names a group that leaves something open.** After each group's cleanup, the
+  run asks Chromium what is still open (browser contexts, pages, workers, service workers; a closed context's service
+  worker gets 2 s to stop, as it does on its own) and FAILs `<group>: nothing it opened is still open after its
+  cleanup` with the list. Something a group leaves open used to show only at the end, as a final `browser.close()`
+  that ran out of its 15 s. (`tools/browser-check.js`, `tools/browser-check-lib.js`, `tests/browser-check-lib.test.js`;
+  docs/verification.md)
+
 #### Changed
 
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA

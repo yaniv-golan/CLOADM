@@ -260,4 +260,19 @@ function reportClose(check, label, b, ms, after = '') {
   else check(label, false, `still open after ${ms} ms${after ? ` (${after})` : ''}`);
 }
 
-module.exports = { parseOnly, makeRun, makeWaits, callSite, pageGone, bounded, reportClose };
+// What a group left open in the browser after its cleanup closed the contexts it opened (tools/browser-check.js), as
+// one line per thing, empty when nothing is: the contexts Playwright still holds, every browser context Chromium still
+// has (Target.getBrowserContexts, which also sees one Playwright does not know about), and every target Chromium still
+// lists (Target.getTargets: a page, a worker, a service worker). Anything here outlives its group and runs on into the
+// next ones and into the final browser.close(), so the group that left it is named, not the end of the run. A closed
+// context's service worker is listed for a moment after the close, detached and with no browserContextId (measured:
+// gone within 200 ms), so the caller asks again for a short while before it reports.
+function leftOpen({ contexts, contextIds, targets }) {
+  const out = [];
+  if (contexts) out.push(`${contexts} context${contexts > 1 ? 's' : ''} still open in Playwright`);
+  for (const id of contextIds) out.push(`browser context ${id}`);
+  for (const t of targets) out.push(`${t.type} ${t.url}${t.browserContextId ? '' : ' (its context already closed)'}`);
+  return out;
+}
+
+module.exports = { parseOnly, makeRun, makeWaits, callSite, pageGone, bounded, reportClose, leftOpen };

@@ -1,7 +1,7 @@
 // tools/browser-check-lib.js: the browser check's bookkeeping, tested with fake groups and fake pages (no browser).
 // Each hole it closes is shown failing the way it used to pass: an unknown --only group, a group that throws, a
 // wait that times out, a skipped check.
-const { parseOnly, makeRun, makeWaits, callSite, bounded, reportClose } = require('../tools/browser-check-lib.js');
+const { parseOnly, makeRun, makeWaits, callSite, bounded, reportClose, leftOpen } = require('../tools/browser-check-lib.js');
 
 let fail = 0;
 const check = (name, cond, detail = '') => { detail = String(detail).replace(/\n/g, ' | '); if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -224,6 +224,22 @@ check('--only twice: an error', /more than once/.test(parseOnly(['--only', 'shar
         `first=${JSON.stringify(first)} again=${JSON.stringify(again)}`);
     }
     clearTimeout(hold);
+  }
+  // ---- leftOpen: what a group left in the browser after its cleanup, from Playwright and from Chromium's own lists.
+  // The shapes are CDP's (Target.getBrowserContexts' browserContextIds, Target.getTargets' targetInfos).
+  {
+    check('leftOpen: a browser as a group found it (no context, no target) is nothing open',
+      leftOpen({ contexts: 0, contextIds: [], targets: [] }).length === 0);
+    const all = leftOpen({ contexts: 2, contextIds: ['CTX1'],
+      targets: [{ type: 'page', url: 'http://127.0.0.1:1/play/', browserContextId: 'CTX1' }, { type: 'worker', url: 'blob:x', browserContextId: 'CTX1' },
+        { type: 'service_worker', url: 'http://127.0.0.1:1/sw.js' }] });
+    check('leftOpen: every context, browser context and target is a line, a closed context\'s service worker said so',
+      JSON.stringify(all) === JSON.stringify(['2 contexts still open in Playwright', 'browser context CTX1', 'page http://127.0.0.1:1/play/',
+        'worker blob:x', 'service_worker http://127.0.0.1:1/sw.js (its context already closed)']), JSON.stringify(all));
+    const hidden = leftOpen({ contexts: 0, contextIds: ['RAW'], targets: [] });
+    check('leftOpen: a browser context Playwright does not know about (made over CDP) is still open',
+      JSON.stringify(hidden) === '["browser context RAW"]', JSON.stringify(hidden));
+    check('leftOpen: one context reads as one', leftOpen({ contexts: 1, contextIds: [], targets: [] })[0] === '1 context still open in Playwright');
   }
   // ---- reportClose: the outcome of bounded() on a close, reported into the group that owns the close.
   // A close that settles is silent; a close that rejected or timed out is that group's FAIL, by name.
