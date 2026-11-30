@@ -5,7 +5,8 @@
 // docs/verification.md are reproducible.
 //
 // The model reproduces src/emu/sound.cpp (tag mame0264) for each chip stream: the stream runs faster than 48 kHz (FM
-// 49,715 Hz, step 1.036; PSG 223,721 Hz, step 4.66), so resampler_sound_update takes the OVERSAMPLED branch, "sum the
+// 49,715 Hz, step 1.036; PSG 223,721 Hz, step 4.66 - both read from the card's own sample periods below, not
+// hard-coded), so resampler_sound_update takes the OVERSAMPLED branch, "sum the
 // energy" (:1028-1051, output.put at :1049) - a box average of the input samples over each output period - after a
 // fixed `1 + floor(step)` input-sample delay (:974, applied at :994). Each output sample averages the chip's held level
 // over its own period on an ABSOLUTE 48 kHz grid that never resets per frame. The card's two chip streams and the
@@ -14,8 +15,16 @@
 //
 // Two rules are printed: the every-sample rule (|d| > 2 PCM LSB, as ssfm/compare.js scores) and the steady rule
 // (ssc/audio.js: both sides hold one value over three samples). They measure disjoint sets: the steady rule skips every
-// transition, which is where the every-sample differences are. The output is the evidence that no output-stage model
-// closes the residual. No ROM is read: the firmware is the diagnostic tools/mame-diff/ssfm/gen-diag.js builds.
+// transition, which is where the every-sample differences are. The output is the evidence that a faithful model of
+// MAME's own output stage does not close the residual. No ROM is read: the firmware is the diagnostic
+// tools/mame-diff/ssfm/gen-diag.js builds.
+//
+// Two modelling assumptions, stated because they are not sourced:
+//  - the motherboard's DAC level is box-averaged with NO delay (MAME generates the machine's own sound at the output
+//    rate via update_sound, not through this resampler; the delay hardly matters on part A, where the machine's level
+//    is static through the sound activity);
+//  - the value before a stream's first breakpoint is HELD (MAME's buffer is primed with 0; only the first samples of
+//    each stream are affected, and this comparison skips the first samples anyway).
 const path = require('path');
 const { runMame } = require('../lib/mame');
 const { readWav } = require('../cart/audio');
@@ -29,7 +38,6 @@ const multi = flags.includes('--multi');
 const rate = 48000, seconds = 8, n = rate * seconds, TOL = 2;
 const MAP_A = 63 / 16 * 0.125, MAP_B = -0.25;             // MAME_UNIT and MAME's floor (ssfm/compare.js)
 const tot = (lv) => Math.trunc(Math.max(-1, Math.min(1, MAP_A * lv + MAP_B)) * 32767);
-const FM_RATE = 49715, PSG_RATE = 223721;                 // the card's chip stream rates (ssfm spec)
 
 const t = trace(id, { multi, part });
 t.install();
@@ -39,6 +47,8 @@ const ref = readWav(wav);
 
 // tap each chip's per-sample output (its value and the exact time it starts) and the machine's own level
 const E = loadEmu(), m = t.machine(), card = m.screenCard;
+// the card's chip stream rates, read from its own sample periods (attoseconds), not hard-coded
+const FM_RATE = Math.round(1e18 / Number(card.fmPeriod)), PSG_RATE = Math.round(1e18 / Number(card.psgPeriod));
 const fmS = [], psgS = [], mach = [];
 const fmStep = card.fm.step.bind(card.fm), psgStep = card.psg.step.bind(card.psg);
 card.fm.step = () => { const at = Number(card.fmNext) / 1e18; const o = fmStep(); fmS.push([at, o[0] + o[1]]); return o; };

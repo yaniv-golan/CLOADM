@@ -55,8 +55,8 @@ two, which are MAME's resampler priming (`src/emu/sound.cpp` at tag `mame0264`: 
 delay computed at :974 and applied at :994, `read_stream_view rebased(input, output_start - latency)` — 2 input samples
 for the FM stream, 5 for the PSG — filled with 0 in the :985-988 loop before the first real level, which is under two
 output samples, so MAME's recording opens `0 0` and its first level is at sample 2). The first real
-difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples — the same
-edge placement described below, not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
+difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples (a
+residual transition, below) — not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
 sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
 three samples (the rule `ssc/audio.js` uses, `node tools/mame-diff/ssfm/steady.js dragon64 --part=A`) it is
 **4,075 of 210,959**; scored that way with our render read one output sample later
@@ -73,8 +73,10 @@ the host sample grid:
   own rate box-averaged over each output period (`src/emu/sound.cpp:1028-1051`, the oversampled "sum the energy"
   branch, `output.put` at :1049) with its fixed `1 + floor(step)` delay, on an **absolute** 48 kHz grid that never
   resets per frame — and scoring it (`tools/mame-diff/ssfm/transitions.js`, run through MAME 0.264) still leaves
-  **125,158 of 384,000 per channel on the every-sample rule** and about **20** on the steady rule, all at transitions.
-  So no output-stage mode explains or closes the residual; the two rules measure disjoint sample sets — the steady rule
+  **125,158 of 383,988 per channel on the every-sample rule** (the first 6 and last 6 samples are skipped) and
+  **21** (shift 0) or **27** (shift 1) on the steady rule, all at transitions.
+  A faithful model of MAME's own output stage (box average, its delay, an absolute 48 kHz grid) does not close it; the
+  two rules measure disjoint sample sets — the steady rule
   skips every transition (it examines 224,967 of 383,800 samples), which is where the 125k live.
 * The write times themselves are identical: 214 register writes on part A, order/register/value the same on both sides,
   and after removing the constant origin the per-write time differs by at most 1.15e-5 ns.
