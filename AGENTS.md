@@ -89,7 +89,7 @@ Which proof levels apply to your kind of change: [section 4, "Which levels apply
 | Front-end logic without a DOM | `js/session.js` | Testable in Node |
 | Page UI | `js/ui/<panel>.js`, one module per panel | Thin; calls the Session |
 | Browser services (storage, Web Serial, gamepads, audio) | `js/host/` | Behind a small interface the core can be tested without |
-| An MCP tool | `js/mcp/tools.js` (transport-neutral), served by `cli/cloadm.js --mcp` (`cli/mcp.js`) | Documented in `docs/mcp.md`; tested in `tests/mcp.test.js` |
+| An MCP tool | `js/mcp/tools.js` (transport-neutral), served by `cli/cloadm.js --mcp` (`cli/mcp.js`) | Documented in `docs/mcp.md`; tested in `tests/mcp.test.js`. A capability is implemented once, in Session or core, and the CLI, MCP and page are thin adapters over it (`tests/one-impl.test.js`) |
 | The agent skill | `skills/cloadm/`, copied byte for byte to `.agents/skills/cloadm/` | Names every tool by what it does; `tests/skill.test.js`; evals in `tests/skill-evals/` |
 | Plugin and extension manifests | `.claude-plugin/`, `mcpb/manifest.json` | One version, from CHANGELOG.md's "Next version" line; `tests/plugin.test.js` |
 

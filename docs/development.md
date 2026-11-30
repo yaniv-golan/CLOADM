@@ -21,6 +21,19 @@ MCP server for coding agents ([mcp.md](mcp.md)): the tools in `js/mcp/tools.js`,
 by `cli/mcp.js`.
 [automation.md](automation.md) is the guide, with the Node API under it and what of it is stable.
 
+### One implementation
+
+A capability is implemented once, in `js/session.js` (or the Debugger, or a core module such as `js/address.js`,
+`js/conditions.js`, `js/media/picture-diff.js`), and the command line, the MCP server and the page are thin adapters
+over it: they read their own arguments, call the one function, and shape its answer for their own output. Two front
+ends that do the same thing do it through the same function, so they cannot drift (`--asm` and `assemble_and_run`
+both call `Session.runAssembled`; `--set-registers` and `set_registers` both call `Debugger.setRegisters`).
+What is a front end's own stays there: the command line's shell advice and exit codes, the MCP server's error codes,
+wall-time limit and media-root confinement, the page's controls. `tests/one-impl.test.js` is the guard: the front
+ends may not reach the core internals a Session function should stand in front of (media identification, ZIPs, ROM
+identification, symbol maps, recordings, memory diffs, frame hashes); the ones still reached are listed there with
+the move that ends each, and the list only shrinks.
+
 ## The fast loop
 
 The full gates are slow (`node tests/all.js` about 5-6 minutes, the whole browser check 15-20), so while you work run the
@@ -46,7 +59,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
 | The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
+| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,assemble-and-run,one-impl,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
