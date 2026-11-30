@@ -121,7 +121,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   nothing starts: the card says where it is and what **Run** does ("Run starts it.", or "Run will type: CLOADM, then
   EXEC." on the model's ROMs, with **Skip**). A link's disk goes into its drive from memory: it is never written to your
   Library (before, opening a disk link stored the disk there, and could replace a disk of the same name), and what the
-  program writes changes only that copy. And a page address that carries a share link (`#z=`, `#l=`) no longer fetches
+  program writes changes only that copy; until it is started, the file a link placed is the link's, so another link
+  opened over it asks no switch question. A moment waiting for Run shows its screen. And a page address that carries a share link (`#z=`, `#l=`) no longer fetches
   the files or ROMs its query names (`load=`, `tape=`, `disk=`, `cart=`, `rom=`): they are refused, with "load=, tape=,
   disk=, cart= and rom= are not used beside a share link: it opens only what it holds". (`Session.runLink`,
   `Session.linkHeld`, `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`,

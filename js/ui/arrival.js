@@ -271,14 +271,17 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     return fileWaiting.state === 'needs-dos' ? dosReady() : fileWaiting.state === 'needs-both' ? dosReady() || basicReady() : basicReady();
   }
   // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
-  async function doFile(card, link) {
+  // (again: the reopens one open has led to, at most one, so a decision that keeps disagreeing with fileReady can't loop)
+  async function doFile(card, link, again = 0) {
     const gen = ++fileGen;
     fileCard = card; fileOpening = true; fileWaiting = null;
     let info;
     try {
-      const opening = session.fileShares.open(card, link);
-      fileRomsMeanwhile = false;   // (from here: the open's own switch, before its first await, emits 'roms' too)
-      info = await opening;
+      // (cleared before the open, which may run to its end before it returns: a ROM added inside it -- at the disk's
+      // mount, in a 'disks' listener -- counts. The open's own switch emits 'roms' too: that costs at most a reopen
+      // whose result was stale anyway)
+      fileRomsMeanwhile = false;
+      info = await session.fileShares.open(card, link);
     }
     catch (e) { if (gen === fileGen) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } return; }
     finally { if (gen === fileGen) fileOpening = false; }
@@ -288,7 +291,10 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     // ROMs added while it was opening (a disk's import into the library takes seconds): the open may have decided what
     // is missing before they came - a disk ROM added after the mount put the bare controller in - and the listener
     // below let them pass while it ran. If they are what it waits for, it opens again now, with them.
-    if (fileWaiting && fileRomsMeanwhile && fileReady()) { doFile(card, link); return; }
+    // (only while this arrival still stands on its machine: a person who left it, or another link over it, is not
+    // pulled back)
+    const stands = session.arrivedFromLink && session.arrivedFromLink.file === info && session.personMachine.id === card.machine;
+    if (fileWaiting && fileRomsMeanwhile && fileReady() && stands && again < 1) { doFile(card, link, again + 1); return; }
     show();
     page.focus();
   }

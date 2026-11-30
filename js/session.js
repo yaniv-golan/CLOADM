@@ -1038,8 +1038,14 @@ export class Session {
   // game played is one), or the switch would take something out
   // (takenOut). A page just opened, on its welcome menu or a fresh BASIC, holds neither: a link's moment opens on its own
   // machine without the switch question (js/ui/snapshot-panel.js).
+  // While a program file's arrival from a link stands (the person has not acted on it: their first input ends it) and
+  // nothing of it has been started (Run makes its state 'running': what it wrote to its disk may matter), the file the
+  // link placed -- its disk (from memory, never stored), tape or cartridge -- is the link's, not theirs: the link brings
+  // it back, so taking it out loses nothing (another link opened over it is not a switch question).
   switchLoses(id, config = this.savedConfig(id)) {
-    return this.touches() > 0 || this.touches(this.personMachine) > 0 || this.takenOut(id, config).length > 0;
+    const a = this.arrivedFromLink, linkFile = a && a.file && a.file.state !== 'running' ? a.file.name : null;
+    const theirs = (x) => !(linkFile && x.name === linkFile && (x.kind !== 'disk' || !x.stored));
+    return this.touches() > 0 || this.touches(this.personMachine) > 0 || this.takenOut(id, config).some(theirs);
   }
   // the file name of the cartridge in machine m's port as the Library shows it, or null when it came without one (a
   // snapshot's, a Multi-Pak's): the Share screen names it to whoever opens a link that needs the same cartridge

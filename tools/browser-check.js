@@ -20778,6 +20778,9 @@ async function arrivalChecks(browser, base, check) {
     if (w === 1280) {
       check('arrival: the card\'s exact words before Run ("Run resumes it."), Run alone, and no "Report this link" on a long link', c.text === ARRIVAL_WAITING
         && !c.report && c.state && c.state.kind === 'long' && c.state.id === null && c.state.machine === 'Dragon 64' && c.state.program === '2048' && c.state.run === 'waiting', JSON.stringify(c));
+      // the snapshot's toast offers Start over too (while it is up: before the key and Run)
+      check('arrival: the toast says the snapshot opened and offers "Start over"', await waitFor(p, () => /Snapshot opened: Dragon 64/.test(document.getElementById('toastText').textContent)
+        && document.getElementById('toast').textContent.includes('Start over')));
       await p.focus('#screen'); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(500);
       check('arrival: a key before Run neither runs the moment nor takes the card down', (await frameNow(p)) === f0 && (await card(p)).shown);
       const ran = await run(p);
@@ -20786,9 +20789,6 @@ async function arrivalChecks(browser, base, check) {
       const c2 = await card(p);
       check('arrival: Run resumes it: the machine runs on, and the card says "It\'s running now." with its two buttons', ran && runs && c2.shown && c2.text === ARRIVAL_TEXT
         && c2.run === null && c2.start === 'Start from the beginning' && c2.back === 'Send it back', JSON.stringify(c2));
-      // the snapshot's toast offers Start over too
-      check('arrival: the toast says the snapshot opened and offers "Start over"', await waitFor(p, () => /Snapshot opened: Dragon 64/.test(document.getElementById('toastText').textContent)
-        && document.getElementById('toast').textContent.includes('Start over')));
     }
     await closeCtx(ctx);
   }
@@ -29059,14 +29059,16 @@ async function fileLinkChecks(browser, base, check) {
       shares.open = function (...a) { const p = open.apply(this, a); opens.push(p); return p; };
       const PENDING = {};
       try {
-        s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
-        const during = opens.length;   // (the BASIC ROMs' reopen, now at its first await)
+        // (the listener first: the reopen runs to its mount inside addRoms, and the disk ROM goes in there, in the
+        // 'disks' event, before the open has decided anything)
         let atMount = false;
         const off = s.on((ev) => {
           if (ev !== 'disks' || atMount) return;
           atMount = true; off();
           s.addRoms([{ name: 'ddos10.rom', bytes: new Uint8Array(0x2000).fill(0x39) }]);
         });
+        s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+        const during = opens.length;   // (the BASIC ROMs' reopen; the disk ROM added at its mount starts no open of its own)
         for (let done = 0; done < opens.length; done++) {
           try { if (await Promise.race([opens[done], new Promise((r) => setTimeout(() => r(PENDING), 120000))]) === PENDING) return { pending: true, opens: opens.length }; }
           catch (e) { return { error: String(e && e.message), opens: opens.length }; }

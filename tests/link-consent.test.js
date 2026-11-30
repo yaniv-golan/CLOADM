@@ -148,7 +148,12 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
     const st = s.drives.status().drives.find((d) => d.drive === 0);
     check('a link\'s disk: in drive 0, not linked to the Library (stored false), and the media store never written', !!st && st.stored === false
       && writes.slice(writesBefore).every((n) => !/^disks\//.test(n)) && !lib.some((f) => /fill\.vdk$/i.test(f.name)), JSON.stringify({ st, writes: writes.slice(writesBefore), lib }));
+    // nothing of the person's on it yet: the link's own disk, before Run, is not a switch question (another link opened
+    // over it, a switch); once Run has started its program (it may write the disk), it is
+    check('... before Run, switching away loses nothing of the person\'s: the link\'s own disk is not counted (Session.switchLoses)',
+      s.takenOut('dragon64').some((x) => x.kind === 'disk') && s.switchLoses('dragon64') === false);
     s.runLink();
+    check('... after Run (its program started), the disk counts: switching away asks', s.switchLoses('dragon64') === true);
     for (let i = 0; i < 4; i++) second(s);
     await s.drives.writesDone();
     check('... after Run too: the program\'s disk is still only in memory', !(await s.drives.list()).some((f) => /fill\.vdk$/i.test(f.name)) && writes.slice(writesBefore).every((n) => !/^disks\//.test(n)));
