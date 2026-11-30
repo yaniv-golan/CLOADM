@@ -681,6 +681,10 @@ export class Session {
     this.libraryWords = library;
     if (clock !== null && typeof clock !== 'function') throw new TypeError('Session: clock is (session) => clock(), or null');
     this.clock = clock ? clock(this) : null;
+    // a clock passed itself (() => new Date()) instead of a factory gives a Date here: refused now, not at the first TIME
+    if (clock && typeof this.clock !== 'function') {
+      throw new TypeError(`Session: clock is a factory, (session) => clock(), that gives the clock; this one gave ${this.clock === null ? 'null' : typeof this.clock === 'object' ? (this.clock.constructor && this.clock.constructor.name) || 'an object' : typeof this.clock} (for a fixed time pass (session) => () => new Date(...))`);
+    }
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
