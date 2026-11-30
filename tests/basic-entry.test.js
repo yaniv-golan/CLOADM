@@ -19,6 +19,21 @@ const { rom, symbols } = buildBasic();
 const at = (a) => rom[a - 0x8000];
 const word = (a) => at(a) * 256 + at(a + 1);
 
+// The six hardware vectors dispatch through independently writable RAM jumps.
+{
+  const b = new Basic(rom);
+  if (!b.waitOk({ limit: 600 })) throw new Error('no prompt');
+  for (const [hardware, slot, handler] of [
+    [0xFFF2, 0x0100, 'NMISRV'], [0xFFF4, 0x0103, 'NMISRV'],
+    [0xFFFA, 0x0106, 'NMISRV'], [0xFFFC, 0x0109, 'NMISRV'],
+    [0xFFF8, 0x010C, 'IRQSRV'], [0xFFF6, 0x010F, 'FIRQSV'],
+  ]) {
+    check(`${hex(hardware)} dispatches via ${hex(slot)}`, b.m.read(hardware) * 256 + b.m.read(hardware + 1) === slot);
+    const r = b.m.ram;
+    check(`${hex(slot)} jumps to ${handler}`, r[slot] === 0x7E && r[slot + 1] * 256 + r[slot + 2] === symbols.get(handler));
+  }
+}
+
 // ---- the layout ----
 // [address, our routine or null] from the manual's pages 4-5
 const JUMPS = [[0x8006, 'KEYIN'], [0x8009, null], [0x800C, 'CHRSCN'], [0x800F, 'PRTOUT'], [0x8012, null], [0x8015, 'RLYON'],

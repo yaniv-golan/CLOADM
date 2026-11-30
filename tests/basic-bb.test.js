@@ -224,10 +224,10 @@ check('build: $8000, where nothing is published, holds a JMP to the keyboard pol
 // ---- the run-time guard: code the case wrote must never run ----
 {
   const { runCase } = require('./basic/harness.js');
-  // points the IRQ vector's JMP ($0100 in our ROM) at an RTI it POKEd: the guard stops it whatever the lint says.
+  // points the IRQ vector's JMP ($010C) at an RTI it POKEd: the guard stops it whatever the lint says.
   // The RTI goes at $4E00 + the vector's low byte, so one POKE (the high byte) switches the vector: no field
   // interrupt can fall between two halves of it
-  const hook = 'POKE 19968+PEEK(258),59:POKE 257,78\nPRINT "STILL HERE"\n';
+  const hook = 'POKE 19968+PEEK(270),59:POKE 269,78\nPRINT "STILL HERE"\n';
   check('guard: the lint refuses the hooking case too (POKE into BASIC\'s own memory)', lintCase(hook).length > 0);
   const r = runCase(built.rom, hook);
   check('guard: a case that runs code it wrote is refused, nothing recorded', r.status === 'refused' && r.transcript.length === 0 && /\$4E[0-9A-F]{2}\b/.test(r.why), `${r.status} ${r.why}`);

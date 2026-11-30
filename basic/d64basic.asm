@@ -46,12 +46,12 @@ SEED    EQU     $0116           ; RND's seed, high byte first, as on the origina
 CASEFL  EQU     $0149           ; lower case (SHIFT-0): 255 upper case, 0 lower case [BB bb6 famous-pokes]
         ORG     $0100
 * RAM jump vectors: each a JMP to the handler, so a program can take over an interrupt
+VSWI3   RMB     3
+VSWI2   RMB     3
+VSWI    RMB     3
+VNMI    RMB     3
 VIRQ    RMB     3
 VFIRQ   RMB     3
-VNMI    RMB     3
-VSWI    RMB     3
-VSWI2   RMB     3
-VSWI3   RMB     3
 TIMER   RMB     2               ; counts fields (50 Hz): $0112, as on the original [BB bb3 ram-pointers, bb6]
 PCOL    RMB     1               ; the printer's column: characters since its last carriage return (printer.inc) [OWN]
 SYSR0   RMB     0               ; (at or below RNDX)
