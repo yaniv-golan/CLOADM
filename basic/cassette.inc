@@ -460,8 +460,7 @@ GN1     STA     ,X+
         BEQ     GN3
         CMPA    #','
         BEQ     GN3
-        JSR     EVSTR
-        JSR     FRESTR
+        JSR     EVFREE
         CMPB    #8
         BLS     GN2
         LDB     #8
@@ -702,8 +701,7 @@ OPENFMT JMP     CLFM
 * OPEN "mode",[#]device,"name": the mode I or O (?FM ERROR otherwise), a name ("" for the next file); the device -1,
 * or 0 (the screen) or -2 (the printer), for which nothing is opened [BB bb8 cas-data-errors: no error, no block]; any
 * other is ?DN ERROR [OWN]
-OPEN    JSR     EVSTR
-        JSR     FRESTR
+OPEN    JSR     EVFREE
         LDA     ,X              ; (the mode's first letter)
         CMPA    #'O'
         BEQ     OP0

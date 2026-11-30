@@ -439,7 +439,7 @@ RNB10   LDU     #RNPUT
         LDY     <RNNEW
         BSR     RNWALK
 RNEND   JSR     CLRVAR
-        JMP     READY
+        JMP     TXREADY
 RNPUT   STY     2,X
 RNSTEP  LDD     <RNINC
         LEAY    D,Y

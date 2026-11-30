@@ -73,7 +73,7 @@ check('the ROM as built: the table costs no byte (a routine starts at $A000)', b
 for (const [name, edit] of [
   // (and without EDIT, so that the code after the table has room for the 3: the ROM as built has 3 bytes free)
   ['3 bytes more before it', (f, t) => (f === 'screen.inc' ? t.replace('CHROUT  PSHS    D,X\n', 'CHROUT  PSHS    D,X\n        NOP\n        NOP\n        NOP\n')
-    : f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\n') : t)],
+    : f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\nTXREADY JSR     $0197\n        JMP     READY\n') : t)],
   ['2 bytes fewer before it', (f, t) => (f === 'screen.inc' ? t.replace('        JSR     TXTSCR\n        LDA     ,S\n', '        JSR     TXTSCR\n') : t)],
   ['4 bytes fewer before it', (f, t) => (f === 'screen.inc' ? t.replace('        CMPA    #8\n        BEQ     CHRBS\n', '') : t)],
 ]) {

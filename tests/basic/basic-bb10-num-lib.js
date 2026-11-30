@@ -18,7 +18,7 @@ function replay(rom, c) {
 }
 // A mutant is built without EDIT (the cases here type no EDIT): some add code (TAN as SIN/COS, 41 bytes; FOUT's old
 // steps, 19), more than the ROM as built has free, and EDIT's room lets them assemble with the rest of the ROM as is.
-const noEdit = (f, t) => (f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\n') : t);
+const noEdit = (f, t) => (f === 'd64basic.asm' ? t.replace('        INCLUDE "edit.inc"\n', 'EDIT    EQU     UNIMPL\nTXREADY JSR     $0197\n        JMP     READY\n') : t);
 const mutant = (file, from, to) => buildBasic({ edit: (f, t) => {
   t = noEdit(f, t);
   if (f !== file) return t;

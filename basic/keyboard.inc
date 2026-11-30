@@ -169,9 +169,8 @@ KWUSR   JSR     KEYIN
         BEQ     KW1
         BRA     KWKEY
 
-* BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. Keeps A, X.
-BRKTST  PSHS    A
-        LDA     #$FB            ; column 2: BREAK is row 6
+* BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
+BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
         STA     PIA0B
         LDA     PIA0A
         BITA    #$40
@@ -195,9 +194,12 @@ BRKP1   JSR     KEYIN           ; wait for SHIFT-@ to be let go and another key 
 BRKNO   ANDCC   #$FE
 BRKX    LDA     #$FF            ; (the keyboard's columns back up; LDA and STA leave C as it is)
         STA     PIA0B
-        PULS    A,PC
+        RTS
 BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor does not see it again
         ORA     #$40
         STA     ROLLTB+2
 BRKYES  ORCC    #1
         BRA     BRKX
+
+* Unused bytes below the fixed indirect-call table.
+HOOKROOM RMB    3

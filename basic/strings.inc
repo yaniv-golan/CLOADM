@@ -42,6 +42,7 @@ FT1     PULS    A
         LDX     2,X
         RTS
 * FRESTR: the string value just evaluated (?TM ERROR if it is a number): X, B as FRETMP
+EVFREE  JSR     EVSTR           ; evaluate, then release the temporary string
 FRESTR  JSR     CHKSTR
         LDX     <STRPTR
         BRA     FRETMP

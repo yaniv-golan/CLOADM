@@ -100,7 +100,9 @@ EDBS    CMPX    <TMPPT2         ; LEFT: the character before the cursor out (non
 EDENT   BSR     EDREST
 EDEND   JSR     <ZCRLF            ; (E: the rest not shown)
         JMP     MAINLN
-EDQUIT  JMP     READY           ; Q: OK on a line of its own, the line as it was
+EDQUIT
+TXREADY JSR     $0197           ; text load, warm reset or leaving the line editor
+        JMP     READY           ; Q: OK on a line of its own, the line as it was
 EDAGIN  LEAS    2,S             ; A: all again, from the line as stored
         JSR     <ZCRLF
         LBRA    EDIT1

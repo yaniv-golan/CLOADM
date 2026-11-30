@@ -24,7 +24,7 @@ PIAI    LDD     ,X++
 WARM    LDS     <STRBOT
         CLR     <TRCFLG
         JSR     CLS
-RDYJ    JMP     READY
+RDYJ    JMP     TXREADY
 
 COLD    LBSR    CLRTOP          ; 9 cycles: preserve cold field phase while seeding USR
 COLD1   STD     ,X++

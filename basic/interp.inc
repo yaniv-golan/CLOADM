@@ -47,7 +47,8 @@ NEWEOL  JSR     DIRCHK
         STD     <CURLIN
         LEAX    4,X
         STX     <TXTPTR
-        BSR     TRCLIN
+NEWTRC  TST     <TRCFLG
+        BNE     TRCPRT
 NEWST1  JSR     $01A3           ; a following colon or numbered line
         JSR     BRKTST
         BCC     NEWST2
@@ -64,41 +65,39 @@ NEWST2  LDX     #TMPDSC         ; RSTTMP
         TST     <JMPFLG
         BEQ     NEWSTT
 NEWJMP  CLR     <JMPFLG
-        BSR     TRCLIN
-        BRA     NEWST1
+        BRA     NEWTRC
 DIREND  JMP     READY
 PRGEND  JSR     END1            ; the end of the program is an END: CONT there ends again [BB bb1 flow-cont]
 * TRON: each line's number in brackets as it starts [UM]
-TRCLIN  TST     <TRCFLG
-        BEQ     TRC1
-        LDA     #'['
+TRCPRT  LDA     #'['
         JSR     <ZCHROUT
         LDD     <CURLIN
         JSR     LINPRT
         LDA     #']'
         JSR     <ZCHROUT
-TRC1    RTS
+        BRA     NEWST1
 
 * EXECST: run the statement starting with A (CHRGET's flags)
 EXECST  BEQ     EXRTS           ; an empty statement
+        JSR     $0197           ; an actual statement, including one following a text load
         TSTA
         BPL     EXLET           ; a variable: LET
-        CMPA    #$FF
-        BEQ     EXFUNC
         CMPA    #T_SLAST        ; the words that are not statements (TO, THEN, the operators): ?SN ERROR
-        BHI     EXSN
+        BHI     EXEXT
         ASLA                    ; (the token's bit 7 goes: twice its place in the table)
         LDX     #STMTDS
         LDX     A,X
         JSR     <ZCHRGET        ; past the token
         JMP     ,X
+EXSN    JMP     <ZSNERR
 EXLET   JMP     LET
+EXEXT   CMPA    #$FF
+        BNE     EXSN
 EXFUNC  JSR     <ZCHRGET        ; a function name as a statement: TIMER = n
         CMPA    #T_TIMERF
         BNE     EXSN
         JSR     <ZCHRGET
         JMP     TIMERS
-EXSN    JMP     <ZSNERR
 EXRTS   RTS
 
 
