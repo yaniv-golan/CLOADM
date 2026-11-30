@@ -80,6 +80,14 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check('js/claude/chat.js takes schema and int from readtools.js, with no copy', /schema, int \} from '\.\/readtools\.js'/.test(read('js/claude/chat.js')) && !/const (schema|int) = /.test(read('js/claude/chat.js')));
   }
 
+  // ---------------- an on-screen key's touch: js/ui/touch-layout.js armedKey ----------------
+  {
+    const both = ['js/ui/touch-keys.js', 'connector/view/touch.js'];
+    const own = both.filter((f) => /Math\.hypot\(e\.clientX - armed\.x/.test(read(f)) || /let armed = null/.test(read(f)));
+    check('the page\'s on-screen keys and the connector\'s view arm, commit and cancel a key through armedKey, with no copy of their own',
+      own.length === 0 && both.every((f) => /armedKey\(b, \{/.test(read(f))) && /^export function armedKey\(/m.test(read('js/ui/touch-layout.js')), own.join(', '));
+  }
+
   console.log(`\n${n - fail}/${n} passed`);
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.log('FAIL', e.stack); process.exitCode = 1; });
