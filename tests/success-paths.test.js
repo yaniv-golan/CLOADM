@@ -80,7 +80,8 @@ function serve(args) {
     const hexOf = (r) => r.machine_output.hex.join(' ').replace(/\$[0-9A-F]{4}:/g, '').trim().split(/\s+/).map((h) => parseInt(h, 16));
     // Plugging in the controller switches the machine off and on, and that restart takes effect on the next frame: a
     // program loaded and started before any frame has run is restarted away (an open issue of insert_disk's, outside
-    // what this test is for), so each insertion is followed by a frame before the guest is loaded.
+    // what this test is for), so each insertion is followed by a frame before the guest is loaded, as docs/mcp.md's
+    // insert_disk row tells agents to do.
     const settle = () => s.call('run_frames', Object.assign({ frames: 1 }, M));
     const ins0 = await s.call('insert_disk', Object.assign({ path: 'zero.vdk' }, M));
     await settle();
