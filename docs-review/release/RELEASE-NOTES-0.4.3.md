@@ -1,38 +1,37 @@
 # CLOADM 0.4.3
 
-CLOADM 0.4.3 gives everything you share one link format, built to keep opening in every later version. It also brings
-the Speech/Sound Pak to more machines, debugging tools for agents, and many fixes. Links made before 0.4.3 no longer
-open: see "Breaking changes" below.
+CLOADM 0.4.3 gives everything you share one link format, built to keep opening in later versions, and nothing a link
+brings runs until you press Run. It also adds the SuperSprite FM+ cartridge, tools for agents, and many fixes. Links
+made before 0.4.3 no longer open: see "Breaking changes".
 
 ## What's new
 
 ### Sharing
 
-- One link for moments (a moment: a copy of the running machine, as it is now), BASIC programs, LIZA postcards, sources and program files, which says so if it was cut short or changed on the way.
+- One link for moments (a moment: a copy of the running machine, as it is now), programs, postcards and files. A link cut short on the way says so.
+- A shared moment opens paused, and a shared program waits in its place, until you press Run.
+- A new arrival card says what someone sent you; the redesigned Share screen says what a link does in one sentence.
 - Short links now work for moments on your own ROMs or a cartridge: your browser takes the ROM code out first.
-- Share the tape, disk or cartridge image you loaded, in a link that is never uploaded.
-- Share a BASIC program as a type-in, typed into BASIC line by line for whoever opens it.
-- [pending: lands before release] A shared moment opens paused until you press Run, and a link never starts a program by itself.
-- [pending: lands before release] New arrival and Share screens.
 
 ### Machines and accuracy
 
-- The Speech/Sound Pak is offered on more Dragons, the CoCo clones and the PAL CoCo 3.
+- The SuperSprite FM+ cartridge, on the Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B.
+- The Speech/Sound Pak on more Dragons, the CoCo clones and the PAL CoCo 3.
 - Cartridge sound and the cassette motor follow the hardware more closely.
 
 ### Tools for agents
 
-- The command line and the MCP server can stop a run at a memory access or a stray jump, show the last instructions, compare memory, and read a graphics screen as text.
+- Stop a run at a memory access or a stray jump, compare memory, read a graphics screen as text, and manage disks.
 
 ### Fixes
 
 - A damaged snapshot or link is refused with a message instead of hanging the page.
 - Fast typing, and typing just after power-on, no longer drop keys.
-- Data files saved to tape in several blocks read back again.
 
 ## Breaking changes
 
 - **Share links made before 0.4.3, long or short, no longer open.** The page says they were made by an older CLOADM. Ask the sender to share again.
+- **For agents:** the MCP tool `press_keys` is now `hold`, and bare digits in an address are decimal.
 
 ## Before you upgrade
 
@@ -45,16 +44,20 @@ More: [Compatibility](../../docs/using.md#compatibility) in the user guide and t
 
 ## Sources (for the reviewer; not part of the release text)
 
-Word count of the text above the line: 371 (wc -w, Markdown included).
+Word count of the text above the line: 350 (wc -w, Markdown included).
 
-- One link format, cut/damaged messages: CHANGELOG.md:116-126; `js/media/link.js:557` (byte 0 = 1-5 → old), docs/automation.md:1190-1200.
-- Short links on own ROMs/cartridge: CHANGELOG.md:172-187; README.md:140.
-- Program-file links, never uploaded: CHANGELOG.md:53-64; `js/file-share.js:44`.
-- Type-ins: CHANGELOG.md:66-80; docs/using.md:664-681.
-- Pending items: not on the stage. `js/file-share.js:106,197` still starts a program-file link by itself on the built-in firmware (and offers "Start it when the link opens"); `js/ui/arrival.js` has no paused-until-Run arrival for moments.
-- Speech/Sound Pak models: CHANGELOG.md:88-112 (the Dragon Alpha is held back).
-- PIA latch / motor: CHANGELOG.md:424-448.
-- Agent tools: CHANGELOG.md:13-39 (graphics screen as text 13-22, debugging 27-39).
-- Fixes: CHANGELOG.md:277-289 (damaged snapshots), 463-504 (typing), 521-532 (tape blocks).
-- Breaking changes and Before you upgrade: see COMPATIBILITY-0.4.3.md's Sources.
-- Owner decisions applied: "moment" glossed at first use (QUESTIONS 1); old-links break under "Breaking changes" (QUESTIONS 2); no mention of old short links being deleted (answer 3); MCP rename kept as one clause (answer 4); the link goes to docs/using.md's Compatibility section, proposed in using-compatibility.patch (answer 5).
+Checked against the stage at 509de7b. CHANGELOG references are to entries by their bold title in [Unreleased].
+
+- One link format, cut short: Changed "One link format for everything you share"; the page's words `js/arrival-text.js:76-79`.
+- Nothing runs before Run: Changed "Nothing a link holds runs before you press Run".
+- Arrival card, Share screen: Changed "The arrival card…", "The Share screen, redesigned…".
+- Short links on own ROMs/cartridge: Changed "Short links for moments on your own ROMs or a cartridge".
+- SuperSprite FM+: Added, first entry. Speech/Sound Pak: Added "The Speech/Sound Pak on more machines" (the Alpha still not offered).
+- PIA latch and motor: Fixed "A cartridge's sound keeps playing…", "The cassette motor follows the hardware".
+- Agent tools: Added "Debugging tools for agents…", "Disks on the command line and the MCP server", "A graphics screen as text".
+- Fixes: Fixed "A damaged snapshot or share link is refused…", the two typing entries.
+- Old links: Removed "Breaking change: share links made before 0.4.3 no longer open"; `js/arrival-text.js:84-85`, `js/media/link.js:557`.
+- `press_keys` is `hold`; decimal addresses: Changed "`press_keys` is `hold`", "One way to write an address…"; `js/mcp/tools.js:579`, `js/address.js:37`.
+- Snapshots from every version: `js/machines/machine.js` (SNAPSHOT_OLDEST 1); tests/fixtures/snapshots/ has versions 1, 2, 3, 4, 6, 7 (no release wrote 5).
+- `.cloadmscript`, `.cloadm-state`: Changed "`.cloadm` is only a snapshot…".
+- Decisions applied: "moment" explained once; the old-links break under "Breaking changes"; no mention of old short links being deleted; the MCP rename as one clause; no short-link privacy note; all [pending] items landed and are written as landed.

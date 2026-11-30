@@ -10,300 +10,206 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
-- SuperSprite FM+ cartridge, on the Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B (the models checked against
+- **The SuperSprite FM+ cartridge**, on the Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B (the models checked against
   MAME). Display > Screen follows the card's video switch: Dragon or CoCo video, or SuperSprite FM+ (V9958).
-- **The Dragon 200-E takes a Multi-Pak.** It was left out although its driver is the Dragon 64's; its
-  `run.js dragon200e --cart multi` now runs the Multi-Pak firmware matched to MAME 0.264 instruction for instruction
-  to HALT (1,179,297 compared, HALT at 36,289), so the Cartridge port offers it like the Dragon 64 and Dragon 32.
-- **Setup detection for the 0.4.3 links (Node API, no page yet).** `detectSetup(files)` (`js/media/setup-detect.js`)
-  reads tapes, binaries, disks, cartridges and BASIC listings and says what a link's header should hold for them (the
-  lineage, the firmware, the DOS, the cartridge board, each file's place, the steps typed on Run, fast load, the RAM
-  needed, the controls and the CoCo 3 monitor), each answer `sure`, `likely` or `ask` with its reasons; two rules that
-  disagree make the answer `ask`, with both reasons. OS-9 disks and images of system ROMs are refused. The disk rules cite
-  Tandy's manuals and Dragon Data's "An Introduction to DragonDOS" by page, and behaviour measured on DragonDOS 1.0 (a
-  boot disk starts "OS" at track 0 sector 3, and BOOT starts it by itself). docs/automation.md, "Setup detection".
+
+- **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
+  Dragon or a CoCo), the Share screen's Send a link offers **Share your program file…**: a note on your rights to share
+  it, the file, **Start it when they press Run**, and **Copy program link**. The file travels inside the link itself,
+  in the part browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB
+  (packed) gets no link. Whoever opens it gets a fresh machine of your model, on your BASIC (the built-in firmware, or
+  their own ROMs), with the file in the deck, its drive, memory or the cartridge port, and nothing running until they
+  press **Run**. On the built-in firmware Run starts it; on their own ROMs Run types what loads and runs it; with the
+  switch off it types only the load, or lists a disk (**List the disk**). The card also offers "For a real Dragon:" /
+  "For a real CoCo:" with files for a real machine made from the link: .CAS and .WAV, .VDK and .DSK (DragonDOS or
+  RS-DOS), or .ROM. Pages older than 0.4.3 say such a link was made by a newer CLOADM.
+
+- **Type-ins.** When you share a BASIC program you can add **Where it's from (optional)** (for example "Dragon User,
+  June 1983, p. 34"; at most 80 plain characters) and tick **Open it as a type-in (typed in line by line)**. Whoever
+  opens a type-in sees "A type-in from <source> · N lines" with **Type it in** and **Skip to the end**. BASIC waits at
+  its prompt; Type it in types the program a line at a time, at most 25 characters a second, each key held until BASIC
+  has read it and each line once BASIC is ready for it ("Typing line i of N… A key on the machine types the rest at
+  once."), until "All N lines are in. Type RUN to start it." ("The line is in." for one line). A key on the machine,
+  an on-screen key or a gamepad skips to the end (that key is not typed). If BASIC stops taking keys, Skip gives up and
+  the card goes; loading a tape, disk or program also ends it. A program shared with a source but not as a type-in
+  arrives listed as before, its card saying "Someone sent you a BASIC program from <source> (N lines). It's listed
+  below; type RUN to start it." The source is only ever shown as text. Like any shared BASIC program, a type-in needs
+  the machine's BASIC ROM.
+
+- **The Speech/Sound Pak on more machines.** The cartridge port's board menu now offers the Pak on the Dragon 32,
+  Dragon 200, Dragon 200-E, Dragon 64 Plus and Tano Dragon 64, the Dynacom MX-1600, LZ Color64, Codimex CD-6809 and
+  Prológica CP-400, and the PAL CoCo 3, as it already did on the CoCos and the Dragon 64. Their music plays and, with
+  your own SP0256-AL2 allophone ROM, their speech. It is still not offered on the Dragon Professional (Alpha).
+
+- **The Dragon 200-E takes a Multi-Pak.** It was left out although it is built like the Dragon 64; the Cartridge port
+  now offers it, as on the Dragon 64 and Dragon 32.
+
+- **Stop conditions and memory changes in the page's Debugger.** **Stop when** stops the machine when the PC leaves
+  a range, S goes below an address or an undefined opcode is next, and the status says where it went from;
+  **Save memory** then **Compare with now** lists what a program changed, each range with its old and new bytes.
+  Address fields take a label, as every address field does.
+
+- **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
+  found without writing scripts. `--watch read|write|rw:LO-HI` stops the run at an access to a range of memory and says
+  which instruction made it, the address and the value. `--stop-on pc-outside:LO-HI` stops before the first
+  instruction outside a range (the jump out, and where it came from), `--stop-on s-below:ADDR` after the instruction
+  that takes the stack below an address, and `--stop-on illegal-opcode` before an undefined opcode runs. A stop ends
+  the step that was running; the next step continues from it. `--trace-ring N` shows the last N instructions, with
+  their registers, at every stop and in a failed run's error. `--hold KEYS:until=COND` holds keys until a `--wait-for`
+  condition holds (the frame count its cap), and `--save-ram NAME` / `--diff-ram NAME` list where memory changed, old
+  bytes and new. The MCP server has the same as `set_watchpoints`, `set_stop_conditions`, `trace` and `memory_diff`,
+  and `run_frames` and `step` end with status `stopped` on them. The side panel leaves these out.
 
 - **Disks on the command line and the MCP server**: a new empty disk (`--new-disk`, `new_disk`), write-protection
   (`--write-protect`, `write_protect`, `--disk FILE:wp`, `insert_disk`'s `write_protected`), taking one out (`--eject`,
-  `eject_disk`) and saving one to a file as the machine left it (`--save-disk`, `save_disk`), through the same Session
-  drives the page uses. A program written and started straight after `insert_disk` runs (no frame to wait for first):
-  the machine `boot` gives has run its firmware's start.
-- **Stop conditions and memory changes in the page's Debugger.** **Stop when** stops the machine when the PC leaves
-  a range, S goes below an address or an undefined opcode is next, and the status says where it went from;
-  **Save memory** then **Compare with now** lists what a program changed, each range with its old and new bytes. The
-  same Debugger conditions and Session memory copies (`Session.saveRam` / `diffRam`) the command line's
-  `--stop-on`, `--save-ram` and `--diff-ram` and the MCP server's `set_stop_conditions` and `memory_diff` use.
-  Address fields read a label as every address reader does.
+  `eject_disk`) and saving one to a file as the machine left it (`--save-disk`, `save_disk`), with the same drives the
+  page uses. A program written and started straight after `insert_disk` runs, with no frame to wait for first: the
+  machine `boot` gives has run its firmware's start.
+
 - **`assemble_and_run` on the MCP server: the command line's `--asm`.** It assembles source as `assemble_and_load`
-  does, then starts it the way `--asm` and the page's assembler do, through the same `Session.runAssembled`: the
-  built-in firmware restarts and runs its first two frames (with ROMs, BASIC is booted), then the program is written and
-  jumped to. The two give the same machine, instruction for instruction. `--asm` now assembles for the machine's own
-  CPU, as the page and `assemble_and_load` do, so a 6309 machine takes the 6309's instructions (it assembled 6809 only).
+  does, then starts it the way `--asm` and the page's assembler do: the built-in firmware restarts and runs its first
+  two frames (with ROMs, BASIC is booted), then the program is written and jumped to. The two give the same machine,
+  instruction for instruction. `--asm` now assembles for the machine's own CPU, as the page and `assemble_and_load`
+  do, so a 6309 machine takes the 6309's instructions (it assembled 6809 only).
+
 - **Recording and picture checks on the MCP server.** `record` writes the sound (a `.wav`) or a clip (an `.avi`) of
-  every frame run until `stop`, and `compare_screenshot` checks the frame against a reference PNG (with a picture of the
-  differences), byte for byte what the command line's `--wav`, `--record` and `--expect-screenshot` write: both use
-  `js/media/recording.js` and `js/media/picture-diff.js`. The local server's own tools now include `add_roms` and
-  `remove_roms` (`js/mcp/local-tools.js`), which Claude's side panel never offered.
+  every frame run until `stop`, and `compare_screenshot` checks the frame against a reference PNG (with a picture of
+  the differences), byte for byte what the command line's `--wav`, `--record` and `--expect-screenshot` write. The
+  local server's own tools now include `add_roms` and `remove_roms`, which Claude's side panel never offered.
 
 - **The MCP server catches up with the command line.** `set_registers` (several at once, as `--set-registers`),
   `printout` (what the machine printed, as `--printout`), `profile` (`start`, then `stop` for the busiest rows by label,
   as `--profile`), `load_symbols` (a symbol map's labels for `until.pc` and `profile`, as `--symbols`), `boot`'s
   `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`), and a trace of up to 1024 instructions
-  (`set_stop_conditions` `trace: N`, `trace` `count` up to 1024), as `--trace-ring`. The tools only the local server
-  offers live in `js/mcp/local-tools.js`, which Claude's side panel does not carry (its view has a size limit); the
-  panel lists none of them, nor `fast_cas`.
+  (`set_stop_conditions` `trace: N`, `trace` `count` up to 1024), as `--trace-ring`. Claude's side panel lists none of
+  the tools only the local server offers, nor `fast_cas` (its view has a size limit).
 
 - **The command line catches up with the MCP server.** `--hold` sets the joystick as `hold` does (`joy=X,Y` and
   `fire` for the right stick, `ljoy=` and `lfire` for the left, joined to the keys with `+`; centred and let go after);
   `--find PATTERN[:LO-HI]` searches memory as `find_bytes` does (hex bytes, `??` for any); `--printout [FILE]` gives what
   the machine printed, as the page's Printer box shows it; `--diff-ram NAME:WITH` compares two saved copies, as
-  `memory_diff`'s `with`; `--watch none` removes the watchpoints. Both surfaces share their limits (`DEBUG_LIMITS` in
-  `js/debugger.js`): 16 watchpoints, 8 saved memory copies, 64 matches of a 32-byte pattern, 64 diff ranges.
+  `memory_diff`'s `with`; `--watch none` removes the watchpoints. Both share their limits: 16 watchpoints, 8 saved
+  memory copies, 64 matches of a 32-byte pattern, 64 diff ranges.
 
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
-  text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
-  2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own
-  pixels and a one-character legend of its colours (`#RRGGBB`, a name, a count), then a character a pixel with x every
-  8 columns and y on every row. It is read from the frame the screenshot comes from, so it shows what a person sees.
-  A picture wider than 160 pixels comes in 2x2 (or larger) blocks, each showing its rarest colour so a thin line
-  stays (a hole in a line does not, so the header says to check lines with a region), and `X,Y,W,H` (`region`) shows a
-  part a pixel a character. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite
-  monitor) a note says the colours are what a TV shows, not the pixels' values. The side panel leaves the tool out (its listing has
-  no room; Claude there sees the screenshot).
+  text, for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (for example `RG6
+  256x192 2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size
+  and a one-character legend of its colours (`#RRGGBB`, a name, a count), then one character a pixel, with x marked
+  every 8 columns and y on every row. It shows what a person sees. A picture wider than 160 pixels comes in 2x2 (or
+  larger) blocks, each showing its rarest colour so a thin line stays visible (a gap in a line can be hidden, so the
+  header says to check lines with a region); `X,Y,W,H` (`region`) shows part of the screen one pixel a character.
+  With composite colours on (NTSC artifact colours, PAL blending, the CoCo 3's composite monitor) a note says the
+  colours are what a TV shows, not the pixels' values. The side panel leaves the tool out (its listing has no room;
+  Claude there sees the screenshot).
 
 - **16-bit pokes.** `--poke-word ADDR=W[,W...]` and the MCP tool `poke_words` write values high byte first, as the
   6809 and 6803 store a word (`0x3100=0x1234` puts `$12` at `$3100` and `$34` at `$3101`).
 
-- **Debugging tools for agents, on the command line and the MCP server.** A crash in someone else's program can now be
-  found without scripts on the CPU's trace hook. `--watch read|write|rw:LO-HI` stops the run at an access to a range
-  and says which instruction made it, the address and the value; `--stop-on pc-outside:LO-HI` stops before the first
-  instruction outside a range (the jump out, and where it came from), `--stop-on s-below:ADDR` after the instruction
-  that takes the stack below an address, and `--stop-on illegal-opcode` before an undefined opcode runs. A stop ends
-  the step that was running, and the next one continues from it. `--trace-ring N` gives the last N instructions, with
-  their registers, at every stop and in a failed run's error. `--hold KEYS:until=COND` holds keys until a `--wait-for`
-  condition holds (the frame count its cap), and `--save-ram NAME` / `--diff-ram NAME` list the ranges memory changed
-  in, old bytes and new. The MCP server has the same as `set_watchpoints`, `set_stop_conditions`, `trace` and
-  `memory_diff`, and `run_frames` and `step` end with status `stopped` on them (the side panel leaves them out: it has
-  the page's Debugger). The stop conditions live in the debugger core beside its breakpoints (`setConditions`,
-  `traceTail`, `memoryDiff`); no emulation changed, and each stop is checked against a free run's instruction trace
-  (`tests/debug-tools.test.js`).
-
 - **A frozen screen is flagged.** A `--screen` or `--screenshot` (and the MCP `screenshot`) whose picture is exactly
-  the last one's, frames later, says `unchanged` with how many frames, so a run of screenshots of a game that stopped
-  no longer looks like a run of successes. A `--type` the program never takes (a game reading the keyboard matrix
+  the last one's, frames later, says `unchanged` and for how many frames, so a run of screenshots of a game that has
+  stopped no longer looks like a run of successes. A `--type` the program never takes (a game that reads the keyboard
   itself) now suggests `--hold KEY:10` in its `keys-not-taken` error.
 
-- **Addresses a shell ate are named.** Unquoted on a command line, `$4D24` is the shell variable `$4` and then `D24`,
-  so `--watch write:$4D24` used to reach the emulator as `write:D24` and fail as an unreadable number (or, as
-  `pc:D24`, an unknown label). Every address option now says `"D24" looks like an address whose $ the shell removed
-  (with its first digit): quote it ('$' plus the full address) or write 0x plus the full address.` (in a script, where
-  no shell is involved: `"D24" is bare hex: write $D24 or 0xD24.`), and the examples in `--help`, `--describe`, the automation and game guides,
-  the skill and its evals write `0x4D24`. `$4D24` is still accepted, quoted, and in scripts.
+- **Addresses a shell ate are named.** Unquoted on a command line, `$4D24` is the shell variable `$4` followed by
+  `D24`, so `--watch write:$4D24` reached CLOADM as `write:D24` and failed as an unreadable number (or, as `pc:D24`,
+  an unknown label). Every address option now says `"D24" looks like an address whose $ the shell removed (with its
+  first digit): quote it ('$' plus the full address) or write 0x plus the full address.` (in a script, where no shell
+  is involved: `"D24" is bare hex: write $D24 or 0xD24.`). The examples in `--help`, `--describe`, the automation and
+  game guides, the skill and its evals write `0x4D24`. `$4D24` is still accepted when quoted, and in scripts.
 
-- **Share your program file.** When the last thing you loaded was your own tape, disk, .bin or cartridge image (on a
-  Dragon or a CoCo), the Share screen's Send a link offers **Share your program file…**: the rights line first,
-  the file, **Start it when they press Run**, and **Copy program link**. The file goes inside a long link's fragment,
-  which browsers never send to a server: nothing is uploaded, it is never a short link, and a file over 64 KB packed
-  gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
-  ROMs), the file in the deck, its drive, memory or the cartridge port, and nothing running until **Run** (on the
-  built-in firmware Run starts it; on their ROMs Run types what loads and runs it; with the switch off it types only the
-  load, or lists a disk: **List the disk**), and "For a real Dragon:" / "For a real CoCo:" with the files for a real machine made from the
-  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is one of the new link format's
-  (labelled program files: the file in its place, and on your ROMs the BASIC that starts it); older pages say it was
-  made by a newer CLOADM, and its golden links are `tests/fixtures/links/l6v1-tape.json`, `l6v1-disk.json` and
-  `l6v1-cart.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/link.js`,
-  `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
+##### For contributors
 
-- **Type-ins.** Sharing a BASIC program now offers **Where it's from (optional)** (say "Dragon User, June 1983, p. 34";
-  at most 80 plain characters) and **Open it as a type-in (typed in line by line)**. Whoever opens a type-in sees "A
-  type-in from <source> · N lines" with **Type it in** and **Skip to the end**: BASIC waits at its prompt, and Type it
-  in types the program a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a second ("Typing
-  line i of N… A key on the machine types the rest at once."), until "All N lines are in. Type RUN to start it." ("The line is in." for one). A
-  program shared with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC
-  program from <source> (N lines). It's listed below; type RUN to start it." A key on the machine, an on-screen key or
-  a gamepad while it types skips to the end (the key itself is not typed); if BASIC stops taking keys, Skip gives up
-  and the card goes; loading a tape, disk or program ends it. The
-  source is only ever shown as text. The link carries the source as its credit and a type-in as its lines typed into
-  BASIC (golden links `tests/fixtures/links/l6v1-basic.json` and `l6v1-typein.json`). Needs the machine's BASIC ROM, as
-  any shared program does; that RUN runs the typed program is not checked automatically yet (it needs a ROM-free
-  BASIC). (`js/typein-share.js`, `js/media/link.js`,
-  `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
-  group)
+- **Setup detection for the 0.4.3 links (Node API, no page yet).** `detectSetup(files)` (`js/media/setup-detect.js`)
+  reads tapes, binaries, disks, cartridges and BASIC listings and says what a link's header should hold for them (the
+  lineage, the firmware, the DOS, the cartridge board, each file's place, the steps typed on Run, fast load, the RAM
+  needed, the controls and the CoCo 3 monitor), each answer `sure`, `likely` or `ask` with its reasons; two rules that
+  disagree make the answer `ask`, with both reasons. OS-9 disks and images of system ROMs are refused. The disk rules
+  cite Tandy's manuals and Dragon Data's "An Introduction to DragonDOS" by page, and behaviour measured on DragonDOS
+  1.0 (a boot disk starts "OS" at track 0 sector 3, and BOOT starts it by itself). docs/automation.md, "Setup
+  detection".
 
-- **Standalone YM2413 FM synthesis and a YM2149 mode for the sound generator**, the two chips behind the SuperSprite
-  FM+ cartridge: the cores on their own, bit-exact against stock ymfm, with their own tests.
+- **The SuperSprite FM+ chips as cores of their own.** Standalone YM2413 FM synthesis and a YM2149 mode for the sound
+  generator, bit-exact against stock ymfm, with their own tests; and a standalone Yamaha V9958 core with scanline RGB
+  output, both sprite modes, the bitmap command engine and restorable video state.
 
-- **A standalone Yamaha V9958 core** with scanline RGB output, both sprite modes, the bitmap command engine and restorable video state.
+- **The new Speech/Sound Pak and Multi-Pak models, as verified.** Each is offered because its instruction lockstep
+  matches MAME 0.264 to HALT, identical in every register and cycle count. Speech/Sound Pak (`run.js <model> --ssc`):
+  the Dragon 32, Dragon 200 and Tano Dragon 64 reach HALT at instruction 195,913, the Dragon 64's trace (the four
+  Dragons share the SAM cartridge port's `$FF7D`/`$FF7E` decode); their interrupt case (`compare.js`) has not been run
+  and is not claimed. The four NTSC clones fold into the CoCo 1/2's trace (HALT at 195,913; 1,164,214 instructions
+  compared) and the PAL CoCo 3 into the CoCo 3's (HALT at 213,485), the same SAM/GIME frame construction the Dragon
+  64's comparison documents. The MX-1600's AY sound was also compared with MAME's recording, identical (187 of 187
+  writes, 0 LSB); the other clones' AY and every SP0256 comparison for these five are not run, and the AY and SP0256
+  comparisons' own set stays the CoCo 1/2, 2B, 3 and the Dragon 64 (the tools' PROFILES). Dragon 200-E: 1,156,994
+  compared, HALT at 195,913; Dragon 64 Plus: 1,145,138 compared, HALT at 195,913; both interrupt cases matched device
+  write for device write with identical work RAM. The Dragon Professional (Alpha)'s masked lockstep matched too, but
+  it is held back: its interrupt run shows MAME resetting its own Alpha mid-run (measured with no Pak in the slot, and
+  with firmware already in its HALT loop). The gate pins each new model's masked trace (`trace <model> ssc masked`).
+  Multi-Pak on the Dragon 200-E (`run.js dragon200e --cart multi`): 1,179,297 instructions compared, HALT at 36,289.
 
-- **The Speech/Sound Pak on the Dragon 32, Dragon 200 and Tano Dragon 64.** The cartridge port's board menu now offers
-  the Pak on these three Dragons as it already did on the Dragon 64, so their music plays and, with your own SP0256-AL2
-  allophone ROM, their speech. Each is offered because its Pak instruction lockstep (`run.js <dragon32|dragon200|tanodr64>
-  --ssc`) matches MAME 0.264 to HALT: identical in every register and cycle count, reaching HALT at instruction 195,913,
-  the Dragon 64's trace (the four Dragons share the SAM cartridge port's `$FF7D`/`$FF7E` decode). The masked case is
-  pinned in the gate per model (`trace <profile> ssc masked`); the interrupt case (`compare.js`) has not been run for
-  these three and is not claimed.
+- **Where the new tools live.** The Debugger's stop conditions and memory copies are the ones the command line and
+  the MCP server use (the debugger core's `setConditions`, `traceTail`, `memoryDiff`; `Session.saveRam` /
+  `diffRam`); no emulation changed, and each stop is checked against a free run's instruction trace
+  (`tests/debug-tools.test.js`). Disks: the Session's drives. `assemble_and_run` and `--asm`: `Session.runAssembled`.
+  Recordings and picture checks: `js/media/recording.js` and `js/media/picture-diff.js`. The tools only the local
+  server offers: `js/mcp/local-tools.js`. The shared limits: `DEBUG_LIMITS` in `js/debugger.js`.
 
-- **The Speech/Sound Pak on the CoCo clones and the PAL CoCo 3.** The Dynacom MX-1600, LZ Color64, Codimex CD-6809,
-  Prológica CP-400 and CoCo 3 (PAL) now offer the Pak in the cartridge port's board menu, as the CoCos and the
-  Dragon 64 already did. Each is offered because its Pak instruction lockstep (`run.js <model> --ssc`) matches
-  MAME 0.264 to HALT: identical in every register and cycle count. The four NTSC clones fold into the CoCo 1/2's
-  own trace (HALT at 195,913; 1,164,214 instructions compared) and the PAL CoCo 3 into the CoCo 3's (HALT at
-  213,485), the same SAM/GIME frame construction the Dragon 64's comparison documents. The MX-1600's AY sound was
-  also compared with MAME's recording, identical (187 of 187 writes, 0 LSB); the other four's, and every one of
-  the five's SP0256 comparisons, are not run. The AY and SP0256 comparisons' own set stays the CoCo 1/2, 2B, 3 and
-  the Dragon 64 (the tools' PROFILES). A regression-gate key (`trace <model> ssc masked`) pins each new model's
-  masked trace.
+- **Program-file and type-in links.** A program-file link is one of the new link format's (labelled program files:
+  the file in its place, and on the person's ROMs the BASIC that starts it); golden links
+  `tests/fixtures/links/l6v1-tape.json`, `l6v1-disk.json` and `l6v1-cart.json` (`js/file-share.js`,
+  `js/media/dos.js`, `js/media/link.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser
+  check's `fileLink` group). A type-in link carries the source as its credit and a type-in as its lines typed into
+  BASIC (golden links `tests/fixtures/links/l6v1-basic.json` and `l6v1-typein.json`). That RUN runs the typed program
+  is not checked automatically yet (it needs a ROM-free BASIC). (`js/typein-share.js`, `js/media/link.js`,
+  `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's
+  `basicShare` group)
 
-- **The Speech/Sound Pak is offered on the Dragon 200-E and the Dragon 64 Plus.** Their `run.js <profile> --ssc` runs
-  matched MAME 0.264 instruction for instruction to HALT (Dragon 200-E: 1,156,994 compared, HALT at 195,913; Dragon 64
-  Plus: 1,145,138 compared, HALT at 195,913), and their interrupt cases matched device write for device write with
-  identical work RAM. The offer rests on the masked lockstep to HALT, and the Dragon Professional (Alpha)'s matched
-  too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
-  its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
+- **Snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.** `tests/fixtures/snapshots/` gains a Dragon
+  64 moment (`v1-moment.cloadm`, `v2-`, `v3-`) and a CoCo 3 with a tape playing (`coco3-tape-v1.cloadm`, `-v2`, `-v3`)
+  for each, saved once by the last tag that wrote that version (v0.1.1-pre, v0.1.6-pre, v0.1.7-pre) with its own code.
+  `tests/snapshot-freeze.test.js` opens each to its machine, its version, the screen and the loop it was saved in, and
+  the CoCo 3's tape at the byte of the image it was at, through the converters for the CoCo 3's held instruction and
+  the tape's layout. No release wrote version 5, so it has none.
 
-- **For contributors: snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.**
-  `tests/fixtures/snapshots/` gains a Dragon 64 moment (`v1-moment.cloadm`, `v2-`, `v3-`) and a CoCo 3 with a tape
-  playing (`coco3-tape-v1.cloadm`, `-v2`, `-v3`) for each, saved once by the last tag that wrote that version
-  (v0.1.1-pre, v0.1.6-pre, v0.1.7-pre) with its own code. `tests/snapshot-freeze.test.js` opens each to its machine,
-  its version, the screen and the loop it was saved in, and the CoCo 3's tape at the byte of the image it was at,
-  through the converters for the CoCo 3's held instruction and the tape's layout. No release wrote version 5, so it
-  has none.
-
-- **For contributors: the browser check names a group that leaves something open.** After each group's cleanup, the
-  run asks Chromium what is still open (browser contexts, pages, workers, service workers; a closed context's service
-  worker gets 2 s to stop, as it does on its own) and FAILs `<group>: nothing it opened is still open after its
-  cleanup` with the list. Something a group leaves open used to show only at the end, as a final `browser.close()`
-  that ran out of its 15 s. (`tools/browser-check.js`, `tools/browser-check-lib.js`, `tests/browser-check-lib.test.js`;
-  docs/verification.md)
+- **The browser check names a group that leaves something open.** After each group's cleanup, the run asks Chromium
+  what is still open (browser contexts, pages, workers, service workers; a closed context's service worker gets 2 s to
+  stop, as it does on its own) and FAILs `<group>: nothing it opened is still open after its cleanup` with the list.
+  Something a group leaves open used to show only at the end, as a final `browser.close()` that ran out of its 15 s.
+  (`tools/browser-check.js`, `tools/browser-check-lib.js`, `tests/browser-check-lib.test.js`; docs/verification.md)
 
 #### Changed
 
-- **For contributors: the Speech/Sound Pak's sound comparison judges from the mux opening again.** `tools/mame-diff/
-  ssc/speech-audio.js` starts its window at the first change of the machine's sound *level*; since sound began to be
-  held with sound off, asking the converted sample for that start found a non-zero one at sample 0 on the
-  CoCo 3 as well, so it compared 566 samples of the machine's own sound before the 6809 opens the mux and reported a
-  failure. The raw level gives the documented window on every model: 18,380 samples from 190 on the CoCo 1/2, 2B and
-  Dragon 64, 17,813 from 757 on the CoCo 3, each within 1 LSB. `tests/ssc.test.js` now holds MAME's CoCo 3 recording
-  too (`tests/fixtures/ssc/voice-mame.json`, our own speech image and PIC program), so CI sees that model.
-- **`--hold` holds a key 2 frames by default, as the MCP server's `hold` does** (it held 1): a program that reads the
-  keyboard once a frame got one read, and a hold started inside a frame (after a step) ran only to that frame's end.
-  Both are one hold now (`Session.holdKeys`), with one check: `--hold` too takes at most 8 keys, and each stick given
-  is put back as it was after, a stick not given left as it is. The starter game's reference sound
-  (`tests/fixtures/starter-game/catch-sound.wav`) is recorded again: its run holds LEFT one frame longer, which moves
-  180 of its 10590 samples, each on an edge of the square wave; the notes and their lengths are the same.
-- **`--profile` with no labels says so as `labels`, as the MCP server's `profile` does**: in the step result and the
-  JSON file (they said it as `note` and `symbols`), and as the table's last line, `labels: none: ...`. One report for
-  both (`profileReport`, through `Session.stopProfile`), one sentence, each naming its own way to labels.
-- **A file of a kind a step does not take is `bad-media` on the command line, as on the MCP server**: `--load` of no
-  format it knows (it was `rejected`, "unknown format"), `--disk` of no disk image (`rejected`), with the MCP server's
-  words; `--tape` and `--cart` as before. One reading of the file for both (`Session.loadFile`, `insertTape`'s strict
-  check, the drives' `FileLoadError`); the page still puts a .cas with no block in it in the deck.
-- **`--save-snapshot` writes as `save_snapshot` does** (`Session.checkSnapshotSave`): only a name ending `.cloadm`
-  (another is exit 2, `bad-argument`, in the MCP server's words), and over a file already there only if it is a
-  snapshot (exit 3, `cannot-write`, leaving it as it was), where it wrote any name over any file. The name is
-  `.cloadm` in any letter case (`MID.CLOADM` too), the one rule the page and `--script` use to tell a snapshot by its
-  name (`hasSnapshotName`); `save_snapshot` and `restore_snapshot` took only lower case.
-- **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
-  `run` give `resumed`, the stop they continued from.
-- **A trace keeps exactly what it is asked to**: after `set_stop_conditions` `trace: N`, `trace` lists at most the last
-  N instructions and says `kept: N` (an N under 64 kept 64, so `trace` listed up to 64 and said `kept: 64`, even
-  straight after the call). `--trace-ring N` sets the same size.
-- **The page's Debugger refuses a register value wider than the register**, as `--set-registers` and `set_registers`
-  do (`Debugger.setRegisters`): 1234 typed into A says so and leaves A as it was, where it set A to $34. The field
-  still reads hex first, and takes a label.
-- **New refusals for memory copies, the same on every surface** (`Session.saveRam` / `diffRam`): the command line's
-  `--diff-ram` says `no memory copy "X"` (with the names saved, or "none saved yet") and `--save-ram` says `at most 8
-  memory copies` (naming them); the MCP server's `memory_diff` says `a memory copy's name is 1 to 32 letters, digits,
-  _ . or -` for a name it does not take.
-- **`close_machine` during a recording finishes it and writes its file first** (`recording` in the result), where the
-  recording was lost. A file it cannot write is said (`recording.error`), and the machine is closed all the same. `compare_screenshot` says it may write a file (`destructiveHint`), as its `diff` does.
-- **Claude's activity log names the address a tool used**: `run` and `poke` given text such as `"3000"` (decimal, so
-  `$0BB8`) or a label logged it read as hex.
-- **One picture for every screenshot** (`Session.picture`): the command line's `--screenshot`, `--screen-gfx` and
-  `--expect-screenshot` now give the last whole frame when the machine stopped inside one, as the MCP server's
-  `screenshot` did, with `mid_frame` on both; `compare_screenshot` takes it too. `--picture drawing` and
-  `picture: "drawing"` ask for the frame being drawn instead (the side panel does not list `picture`). The same
-  picture frames later is `unchanged: { frames, since_frame }` on both (the command line said `since`); `--screen`
-  notes the same picture the screenshots do, the frame being drawn under `--picture drawing` too.
-- **`compare_screenshot` and `--expect-screenshot` compare one way** (`pictureCompare`): a reference of another size
-  does not match, with both sizes (`reference: {width, height}`, where the command line said `referenceWidth` and
-  `referenceHeight`), and the tolerance has one limit on both.
-- **`step` and `--step` step one way** (`Debugger.stepN`): every instruction after the first is checked for a
-  stop before it runs, also a breakpoint of the person's (MCP checked only while the agent had set some). A CPU held
-  by HALT is `stopped: "halted"` on both (MCP said `halted: true`).
-- **`disassemble` names labels, as `--disasm` does**, in the page, the side panel and over MCP: `label` on an
-  instruction that has one and `targetLabel` where its operand points at one, from the program assembled or the symbol
-  map loaded. The command line added them on its own before; now the one disassembler does.
-- **`printout` and `--printout` count the same `bytes`**: the bytes the machine sent to the printer
-  (`Session.printoutReport`), the ones the text leaves out (control codes, bytes from $80 up) included. Each counted
-  the text before, in its own way.
-- **Registers are set one way** (`Debugger.setRegisters`), by `--set-registers` and the MCP server's `set_registers`:
-  a value is read as an address is, so `set_registers` reads `"100"` as 100 (it read every string as hex, 256), and
-  hex with no prefix is refused. A value wider than its register, or a register the CPU lacks, sets nothing; on the
-  command line both are now exit 2 (a register the CPU lacks was exit 3).
-- **One way to write an address, on the command line and the MCP server alike** (`js/address.js`): a number, `$hex`
-  or `0xhex`, decimal digits, or a label of the program assembled (`--asm`, `assemble_and_load`) or of a symbol map
-  (`--symbols`, `load_symbols`), in any letter case. Bare digits are now **decimal** everywhere: the MCP server and
-  the `run` tool read `"3000"` as hex before, and it is 3000 now, as on the command line. Hex digits with no prefix
-  (`"C000"`) are refused on both, naming `$C000` and `0xC000`, where `run` took them as hex. A label wins over every
-  other reading (`BEEF` is the label when one is loaded). Every address flag of the command line (`--peek`, `--poke`,
-  `--poke-word`, `--find`, `--disasm`, `--watch`, `--stop-on`, `--expect-mem`, `--wait-for mem:`) now takes a label,
-  read when its step runs; every MCP tool that takes an address takes one too, Claude's own `peek`, `poke` and
-  `disassemble` included (in the page and the side panel as well), which took only a number before.
-- **`set_stop_conditions` `trace` is a number**: the instructions to keep recording (0 to 1024; 0 stops), where it
-  was `true` or `false`.
-
-- **`--set-register` is `--set-registers`**, and sets several at once (`pc=0x3000,s=0x7F00`), as the MCP server's
-  `set_registers` does.
-
-- **One set of wait conditions, the same on the command line and the MCP server.** `--wait-for`, `--hold
-  KEYS:until=` (and a script's `wait-for`) and the MCP server's `run_frames` and `hold` `until` take the same conditions,
-  read by the same code (`js/conditions.js`): text on the screen, a byte in memory, the PC at an address or a label, the
-  tape stopped or at its end, the screen changed. On the command line they are `text:TEXT`, `text/i:TEXT`,
-  `mem:ADDR=VALUE`, `pc:ADDR` or `pc:LABEL`, `tape:stopped`, `tape:end` and `screen:changed` (the last three are new
-  there); `until.pc` takes a label from `assemble_and_load`'s source (new on the MCP server), and a loaded label wins over
-  bare hex on both. `--wait-for text:` is now a plain substring, as `until.text` was, not a regular expression: a pattern
-  tested on every frame can backtrack for seconds. `\n` in it is a newline (`text:\n>` is a row starting with `>`, where
-  `text:/^> ?$/m` was written before); `--expect-screen`, tested once, still takes a regular expression.
-- **`press_keys` is `hold`.** The MCP tool that holds keys or the joystick has the command line's name, and takes an
-  `until` as `--hold` does: the keys are held until it holds (`frames` is then the most, default 60), and the result's
-  `status` says `met` or `not-yet`. The keys are let go before the frame that shows what the condition saw.
-
-- **Nothing a link holds runs before you press Run.** A shared moment now opens paused on its last frame, with **Run**
-  on its card: no frame runs and no sound plays until then, and a key on the machine neither runs it nor takes the card
-  away (a load, a switch, a Reset or a message to Claude still do). It waits beside a full-screen Claude chat too
-  (`?app=claude` with a link): the chat runs, the machine the link brought does not. Text typed at it while it waits is
-  dropped, not typed once you press Run. A program file is placed (in the deck, its drive,
-  memory or the cartridge port) and nothing starts: the card says where it is, and **Run** starts it, or types what
-  loads it on the model's ROMs. A link's disk goes into its drive from memory: it is never written to your
-  Library (before, opening a disk link stored the disk there, and could replace a disk of the same name), and what the
-  program writes changes only that copy; until it is started, the file a link placed is the link's, so another link
-  opened over it asks no switch question. A moment waiting for Run shows its screen. And a page address that carries a share link (`#z=`, `#l=`) no longer fetches
-  the files or ROMs its query names (`load=`, `tape=`, `disk=`, `cart=`, `rom=`): they are refused, with "load=, tape=,
-  disk=, cart= and rom= are not used beside a share link: it opens only what it holds". (`Session.runLink`,
-  `Session.linkHeld`, `Session.held`, `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`,
-  `js/ui/arrival.js`; `tests/link-consent.test.js`, the browser check's `share`, `fileLink` and `claude` groups)
+- **Nothing a link holds runs before you press Run.** A shared moment (a moment: a copy of the running machine, as it
+  is now) opens paused on its last frame, with **Run** on its card: no frame runs and no sound plays until then, and a
+  key on the machine neither runs it nor takes the card away (a load, a switch, a Reset or a message to Claude still
+  do). It waits beside a full-screen Claude chat too (`?app=claude` with a link): the chat runs, the machine the link
+  brought does not. Text typed at it while it waits is dropped, not typed once you press Run. A program file is placed
+  (in the deck, its drive, memory or the cartridge port) and nothing starts: the card says where it is, and **Run**
+  starts it, or types what loads it on the model's ROMs. A link's disk goes into its drive from memory: it is never
+  written to your Library (before, opening a disk link stored the disk there, and could replace a disk of the same
+  name), and what the program writes changes only that copy; until it is started, the file a link placed is the
+  link's, so another link opened over it asks no switch question. A moment waiting for Run shows its screen. And a
+  page address that carries a share link (`#z=`, `#l=`) no longer fetches the files or ROMs its query names (`load=`,
+  `tape=`, `disk=`, `cart=`, `rom=`): they are refused, with "load=, tape=, disk=, cart= and rom= are not used beside a
+  share link: it opens only what it holds".
 
 - **The arrival card: one card, beside the screen, in plain words.** What a link brought (a moment, a BASIC program,
   a type-in, a LIZA postcard, a program with its source, a program file) is now said on one card that sits beside the
   screen and never over it: under the screen on a phone, above it on a larger window, left of it on a phone held
   sideways (the screen moves to the right edge; the on-screen keys give way while a link waits for Run, and a card with
-  nothing to press gives way to them instead). It has a headline ("Someone sent
-  you a Dragon 64", "Someone sent you 2048 on a Dragon 64", "Someone sent you ESCAPE.CAS, a tape"), one sentence ("It's
-  paused exactly where they left it. It's your copy: nothing you do here changes theirs."), and one green button first,
-  **▶ Run** wherever something can start, in 15 px type with buttons at least 44 px tall. "Send it back" is gone (it
-  sent nothing back: Share does what it did), and so are Skip and every "type RUN", "type CLOADM", "type DIR" and "type
-  EXEC": Run does it (a program's Run types RUN; a disk with no program to start has **List the disk**). A moment
-  waiting for Run has a PAUSED mark in the screen's corner, and no "Snapshot opened" toast or "Tap for sound" chip
-  speaks over the card (Run starts the sound). A moment that needs ROMs uses the same card ("It was made with the Dragon
-  64's BASIC, so it needs the Dragon 64 ROMs." with **Add ROMs…**, **Not now** and **What are ROMs?**), and so does a link
-  that can't open, in orange with one button: "This link didn't arrive whole" (a link cut short: "The app it came
-  through cut it short, so part of it is missing. Ask the sender for a short link, or to send the file instead."; a
-  damaged one says so in its own sentence), "This short link no longer works", "This
-  link was made by a newer CLOADM" (**Reload**), "...by an older CLOADM". The needs-ROMs message of a snapshot file
-  names the machine too ("This snapshot needs the Dragon 64 ROMs."). (`js/arrival-text.js`, `js/ui/arrival.js`,
-  `Session.readLink`'s `linkReason`, `Session.dismissArrival`, `FileShares.placedSteps`; `tests/arrival-text.test.js`,
-  the browser check's `arrivalCards` group)
+  nothing to press gives way to them instead). It has a headline ("Someone sent you a Dragon 64", "Someone sent you
+  2048 on a Dragon 64", "Someone sent you ESCAPE.CAS, a tape"), one sentence ("It's paused exactly where they left it.
+  It's your copy: nothing you do here changes theirs."), and one green button first, **▶ Run** wherever something can
+  start, in 15 px type with buttons at least 44 px tall. "Send it back" is gone (it sent nothing back: Share does what
+  it did), and so are Skip and every "type RUN", "type CLOADM", "type DIR" and "type EXEC": Run does it (a program's
+  Run types RUN; a disk with no program to start has **List the disk**). A moment waiting for Run has a PAUSED mark in
+  the screen's corner, and no "Snapshot opened" toast or "Tap for sound" chip speaks over the card (Run starts the
+  sound). A moment that needs ROMs uses the same card ("It was made with the Dragon 64's BASIC, so it needs the Dragon
+  64 ROMs." with **Add ROMs…**, **Not now** and **What are ROMs?**), and so does a link that can't open, in orange with
+  one button: "This link didn't arrive whole" (a link cut short: "The app it came through cut it short, so part of it
+  is missing. Ask the sender for a short link, or to send the file instead."; a damaged one says so in its own
+  sentence), "This short link no longer works", "This link was made by a newer CLOADM" (**Reload**), "...by an older
+  CLOADM". The needs-ROMs message of a snapshot file names the machine too ("This snapshot needs the Dragon 64 ROMs.").
 
 - **The Share screen, redesigned: one heading, one sentence, two sections.** The screen opens with what the link
   does, as a heading and one sentence ("Share this moment" / "Opens a copy of this Dragon 64 exactly as it is now,
@@ -314,15 +220,20 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   **Send a link** has Share… (where the browser has a share sheet) and Copy link, then one line saying which link a tap
   gives ("Short link. Stored sealed on cloadm.dev: only people with the link can open it.", "Long link. Everything is
   inside it; nothing is uploaded.", the offline or ROM-code-mixed-in long link, or the program page's), and under it
-  the short link a tap made, with its Copy; then **Link options**, folded: the preview picture switch ("Preview picture in chat apps (public)"), the long link and its Copy,
-  Always use long links, a program's source and type-in fields, the made short link's QR code and Delete, and **How short
-  links work** (Help, where the short link's other terms now are). **Save a file** is on the screen, unfolded:
-  Picture, Clip (6 s · 30 s), GIF, Snapshot (n KB), and in program mode .bas, .CAS, .WAV and Copy as text. Copy as text
-  and Embed stay folded below. "More ways to share" is gone. The type follows one scale: a 30px heading (26px on a
-  phone), a 16px sentence, 13px capitals for the two section labels, nothing else under 14px, and buttons at least 44px
-  tall with 15px labels. (`js/share-text.js` `SHARE_TEXT`, `LINK_LINE`, `needsPhrase`; `js/ui/share.js`;
-  `play/index.html`; `tests/share-text.test.js`, the browser check's `share`, `uiCopy`, `shortLink`, `basicShare`,
-  `typeIn`, `postcard`, `sourceShare`, `programTape` and `fileLink` groups)
+  the short link a tap made, with its Copy; then **Link options**, folded: the preview picture switch ("Preview picture
+  in chat apps (public)"), the long link and its Copy, Always use long links, a program's source and type-in fields, the
+  made short link's QR code and Delete, and **How short links work** (Help, where the short link's other terms now
+  are). **Save a file** is on the screen, unfolded: Picture, Clip (6 s · 30 s), GIF, Snapshot (n KB), and in program
+  mode .bas, .CAS, .WAV and Copy as text. Copy as text and Embed stay folded below. "More ways to share" is gone. The
+  type follows one scale: a 30px heading (26px on a phone), a 16px sentence, 13px capitals for the two section labels,
+  nothing else under 14px, and buttons at least 44px tall with 15px labels.
+
+- **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
+  postcard, a program's source, a program file) now uses one format. A long link carries its own length and a
+  checksum, so a link cut short on the way says so instead of opening half or saying it is damaged; a link changed on
+  the way says it is damaged, and a link from a newer CLOADM says to reload the page, or update the command-line tool
+  or plugin. Links made from 0.4.3 on keep opening in every later version. Links made before 0.4.3 no longer open (see
+  Removed).
 
 - **A long link over 2,000 characters warns, and offers a short link for this share.** Some apps cut a link that long
   on the way (iOS cuts a URL opened from another app to 2,047 characters without a word). When the Share screen gives
@@ -330,37 +241,252 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   under the link line says "This link is 2,345 characters. Some apps cut long links short." with **Use a short link**,
   which makes a short link for this share only and leaves Always use long links as it was. With no short link to be
   had there is no button, and it adds "If it doesn't open for them, send the snapshot file instead." A program file's
-  sheet says its link's length on its link line. (`js/share-text.js` `longWarning`, `js/media/link.js` `LINK_CUT_RISK`)
+  sheet says its link's length on its link line.
 
-- **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
-  postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
-  starts with its length and a CRC-32 of what it holds, so a link that was cut short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
-  "This link was cut short (got N of M characters)… ask the sender for a short link.", instead of opening half or
-  saying it is damaged; a link changed on the way says "This link is damaged: it was changed on the way."; a newer
-  one says to reload the page, or update the command-line tool or plugin. Short links seal the same bytes (sealed
-  version 2, labelled with what they open) and are uploaded in upload body version 3. The format, and every number in
-  it, is frozen from 0.4.3 (AGENTS.md rule 7; docs/automation.md, "Link format (0.4.3)" and "Share links"); its golden
-  links are `tests/fixtures/links/l6v1-*.json` and `sealed2-*.json`. (`js/media/link.js`, `js/media/link-crypto.js`,
-  `js/host/link-store.js`, `js/session.js` `readLink`, `js/ui/arrival.js` `takeLink`, `shortlink/worker.js`;
-  `tests/link-format.test.js`, `tests/link-freeze.test.js`)
+- **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments too.
+  On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every cartridge in
+  the Library, and takes out the copies of their code it finds; the link holds references in their place. The button
+  says "Checking for ROM code…" while that takes a while, and the Share screen's sentence says what whoever opens it
+  needs: "They'll need their own Dragon 64 ROMs; yours are left out." (or the same cartridge, named as the Library
+  names it, or both), said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one
+  byte in every two, three or four) gets the long link instead, "Long link. ROM code is mixed into this moment, so it
+  stays off our server.", and nothing is sent to the server. The check can only look for the images this browser
+  holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or spread out more
+  than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of any image you
+  hold. When ROM code is on the screen itself, the link goes without its public preview picture. This changes what the
+  short-link server stores: sealed moments taken on your own ROMs, with the copies the check found taken out, plus the
+  optional public preview picture. NitrOS-9 and your own WAD still get no short link.
 
 - **`.cloadm` is only a snapshot; a command-line script is a `.cloadmscript` file.** The MCP tools `save_snapshot`
   and `restore_snapshot` took names ending `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only
-  (another name is `bad-argument`), and the command line's examples, docs/mcp.md, the agent skill and its evals use it.
-  The file's contents are unchanged: rename existing `.cloadm-state` files to `.cloadm`, as the refusal of a
-  `.cloadm-state` name now says. Scripts of steps for
-  `cli/cloadm.js --script` (the starter game's `examples/starter-game/catch.cloadmscript`, the examples in
-  docs/automation.md and docs/game-development.md) take the new extension. `--script` refuses a snapshot, by its name
-  (`.cloadm`) or by what it holds (gzip, or a snapshot's JSON, whatever it is called), with exit 3 (`bad-media`) and
-  says to open it with `--load-snapshot`. The page decides that a dropped file is a snapshot by what it holds as well
-  as its name: a gzip of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said
-  to be one in name only. (`cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`)
+  (another name is `bad-argument`). The file's contents are unchanged: rename existing `.cloadm-state` files to
+  `.cloadm`, as the refusal says. Scripts of steps for `cli/cloadm.js --script` take the new extension (the starter
+  game's `examples/starter-game/catch.cloadmscript` and the examples in the automation and game guides do).
+  `--script` refuses a snapshot, by its name (`.cloadm`) or by what it holds, with exit 3 (`bad-media`) and says to
+  open it with `--load-snapshot`. The page tells a snapshot by what a dropped file holds as well as its name: a gzip
+  of anything else goes to the other loaders, and a `.cloadm` file that holds no snapshot is said to be one in name
+  only.
 
-- **Opening a WAV tape is faster: it is decoded once, not up to five times.** The page asked what the file was
-  several times before loading it, and each time decoded the whole recording; a 2 MB WAV now opens in 266 ms instead
-  of 681 ms. A ROM drop asks each file's kind once.
+- **Copy as text has Plain text.** The Share screen's "Copy as text" (was "Copy as text for a forum") offers Plain
+  text, BBCode and Markdown, Plain text first and chosen by default, and remembers your choice. Plain text is the line
+  saying what the link opens, then the link on its own line, so Facebook, WhatsApp and email show its preview. Program
+  mode's "Copy as text" offers the same three; its Plain text is the listing, a blank line, then the link.
 
-- **For contributors: code that existed twice is in one place.** The folder and OPFS media stores share
+- **Save clip records 6 or 30 seconds, and Stop saves what you have.** A "Clip length" choice (6 s or 30 s) sits beside
+  Save clip, remembered in this browser. While it records the button counts down, "Recording… 24 s · Stop", and a tap
+  stops it and saves what was recorded. The status names the clip's real length and size: "Saved
+  Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips
+  record at 2 Mbit/s. The GIF stays 6 seconds, and says so while 30 s is chosen.
+
+- **Phone game controls: Keys · Arrows · Joystick, one layout for both game modes.** The on-screen panel's Controls
+  switch reads `Keys · Arrows · Joystick` (stored values and `?touch=` unchanged). Arrows and Joystick share one
+  layout: a D-pad on the left; SPACE, ENTER, the program's own keys and ABC in the middle; a round button on the right.
+  Upright, the panel is no taller than Arrows was, so the screen keeps the page's width. The D-pad is one 8-way surface
+  (slide to change direction). In Arrows it holds the arrow keys and the round button is SPACE; in Joystick it pushes
+  the joystick all the way and the round button is an orange **FIRE (joystick button)**. The old red stick and FIRE,
+  and the strip's 1, 2, Y, N and BREAK, are gone (ABC covers them). **Right joystick · D-pad ▾** under the D-pad sets
+  the port (right, as most games use, or left), the shape (the D-pad, or an analogue stick: "Drag from anywhere here")
+  and FIRE on the left, remembered per program and machine. With a Hi-Res interface in the right port the on-screen
+  joystick is the left one, and says so. Joystick is no longer offered for 2048 and LIZA, which never read one. A
+  program that reads the joystick while the panel is on Keys or Arrows gets "This program reads the joystick." with
+  Use the joystick, once per program (never a switch by itself). A gamepad taking the right joystick says "Your gamepad
+  is the right joystick now. Disconnect it to use the on-screen one." Input tab → "Vibrate when you press the game
+  controls" (on; in a settings export): a short buzz on FIRE and on each D-pad direction change, on Android.
+
+- **One cassette card: Load loads and starts, Insert only puts the tape in the deck.** The slot card and the cassette
+  deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a tape…** (loads and starts
+  the first program on it, as **Open…** does), **Insert only (I'll type CLOAD)…** and **Record**; Rewind, Eject and
+  Save .WAV are hidden until a tape is in. With a tape in it shows the tape's name (and "File 2 of 3" on a tape of
+  several files), what the deck is doing in plain words ("In the deck", "Loading · block 2 of 3", "Loaded and
+  started", "At the end · block 3 of 3", "Read error at block 2"), a progress bar, and **Load** (**Load again** once
+  loaded), **Rewind**, **Eject** and **Save .WAV** (with no tape, **Save last recording (.WAV)** once something was
+  recorded). A read error offers **Rewind and try again**; recording with no tape says "Recording to a new tape". The
+  reels turn while the tape moves, and stand still where the system asks for reduced motion. **Deck details** folds
+  the block, counter and motor, **Fast tape loading** (which replaces the "Real speed" switch) and **Tape sound**. The
+  tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card. A tape put in with Insert
+  only says what to type from its first file ("ESCAPE is a machine-code tape: type CLOADM, or press Load.", "HELLO is
+  a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck for the program that reads
+  it."), says so when there is no BASIC to type into, and offers **Add ROMs…** when BASIC needs ROMs the machine
+  doesn't have ("HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs."). Loads say what happened ("ESCAPE
+  loaded and started.", "HELLO loaded. Type RUN to start it.", "Loading ESCAPE through BASIC (CLOADM). The machine was
+  switched off and on first."), and before a load loses a BASIC program in memory the page asks first (**Load
+  anyway**, **Cancel**). Ctrl+K has **Load a program, tape, disk or cartridge…** and **Insert a tape without
+  loading…**. The Media tab's "Load .CAS straight into memory" is now "Load tapes into memory directly (skip BASIC's
+  CLOAD)". Recording says "Recording: type CSAVE or CSAVEM, then press Stop and save."
+
+- **Ask Claude is less cluttered, and Claude's replies are formatted.** Before your first message a card, "What Claude
+  sees", says that Claude reads only the emulated machine, that nothing is sent until you send a message, and that
+  then your message, the machine's facts and the chat so far go to Anthropic with your API key, with the screen and any
+  memory (ROM areas included). After that a short line under the message box says "Sent to Anthropic with your key."
+  and **What's shared** shows the full text again. The "Claude can read" bar, the two notes by the message box and the
+  Ctrl K line are gone. "Let Claude use the emulator" and the API key's Change and Forget move behind a gear (**Chat
+  settings**) at the top of the panel, with **Full screen** beside it. Claude's replies now show bold, italic, lists
+  and code blocks instead of the raw `**` and ``` marks, and look different from your messages. Anything in a reply
+  that looks like HTML or a link stays plain text. On a phone the sheet grows when the first reply arrives, and held
+  sideways the message box no longer runs off the bottom of the window. In the full-screen chat the marks are taken out
+  before the reply reaches the chat screen, which now keeps the spaces at the start of a line, so indented code shows
+  indented. The full screen's bar is simpler, and its side column is one settings card that also says what is sent.
+
+- **Opening a WAV tape is faster.** It is decoded once, not up to five times: a 2 MB WAV now opens in 266 ms instead of
+  681 ms.
+
+- **One way to write an address, on the command line and the MCP server alike**: a number, `$hex` or `0xhex`, decimal
+  digits, or a label of the program assembled (`--asm`, `assemble_and_load`) or of a symbol map (`--symbols`,
+  `load_symbols`), in any letter case. Bare digits are now **decimal** everywhere: the MCP server and the `run` tool
+  read `"3000"` as hex before, and it is 3000 now, as on the command line. Hex digits with no prefix (`"C000"`) are
+  refused on both, naming `$C000` and `0xC000`, where `run` took them as hex. A label wins over every other reading
+  (`BEEF` is the label when one is loaded). Every address flag of the command line (`--peek`, `--poke`, `--poke-word`,
+  `--find`, `--disasm`, `--watch`, `--stop-on`, `--expect-mem`, `--wait-for mem:`) now takes a label, read when its
+  step runs; every MCP tool that takes an address takes one too, Claude's own `peek`, `poke` and `disassemble`
+  included (in the page and the side panel as well), which took only a number before.
+
+- **One set of wait conditions, the same on the command line and the MCP server.** `--wait-for`, `--hold
+  KEYS:until=` (and a script's `wait-for`) and the MCP server's `run_frames` and `hold` `until` take the same
+  conditions: text on the screen, a byte in memory, the PC at an address or a label, the tape stopped or at its end,
+  the screen changed. On the command line they are `text:TEXT`, `text/i:TEXT`, `mem:ADDR=VALUE`, `pc:ADDR` or
+  `pc:LABEL`, `tape:stopped`, `tape:end` and `screen:changed` (the last three are new there); `until.pc` takes a label
+  from `assemble_and_load`'s source (new on the MCP server), and a loaded label wins over bare hex on both.
+  `--wait-for text:` is now a plain substring, as `until.text` was, not a regular expression: a pattern tested on
+  every frame can backtrack for seconds. `\n` in it is a newline (`text:\n>` is a row starting with `>`, where
+  `text:/^> ?$/m` was written before); `--expect-screen`, tested once, still takes a regular expression.
+
+- **`press_keys` is `hold`.** The MCP tool that holds keys or the joystick has the command line's name, and takes an
+  `until` as `--hold` does: the keys are held until it holds (`frames` is then the most, default 60), and the result's
+  `status` says `met` or `not-yet`. The keys are let go before the frame that shows what the condition saw.
+
+- **`--set-register` is `--set-registers`**, and sets several at once (`pc=0x3000,s=0x7F00`), as the MCP server's
+  `set_registers` does.
+
+- **Registers are set one way**, by `--set-registers` and the MCP server's `set_registers`: a value is read as an
+  address is, so `set_registers` reads `"100"` as 100 (it read every string as hex, 256), and hex with no prefix is
+  refused. A value wider than its register, or a register the CPU lacks, sets nothing; on the command line both are now
+  exit 2 (a register the CPU lacks was exit 3). The page's Debugger refuses a value wider than the register too: 1234
+  typed into A says so and leaves A as it was, where it set A to $34. The field still reads hex first, and takes a
+  label.
+
+- **`set_stop_conditions` `trace` is a number**: the instructions to keep recording (0 to 1024; 0 stops), where it was
+  `true` or `false`. A trace keeps exactly what it is asked to: after `trace: N`, `trace` lists at most the last N
+  instructions and says `kept: N` (an N under 64 kept 64). `--trace-ring N` sets the same size.
+
+- **`--hold` holds a key 2 frames by default, as the MCP server's `hold` does** (it held 1): a program that reads the
+  keyboard once a frame got one read, and a hold started inside a frame (after a step) ran only to that frame's end.
+  `--hold` too takes at most 8 keys, and each stick given is put back as it was after, a stick not given left as it is.
+
+- **`--save-snapshot` writes as `save_snapshot` does**: only a name ending `.cloadm` (another is exit 2,
+  `bad-argument`), and over a file already there only if it is a snapshot (exit 3, `cannot-write`, leaving it as it
+  was), where it wrote any name over any file. The name is `.cloadm` in any letter case (`MID.CLOADM` too), the one
+  rule the page and `--script` use to tell a snapshot by its name; `save_snapshot` and `restore_snapshot` took only
+  lower case.
+
+- **A file of a kind a step does not take is `bad-media` on the command line, as on the MCP server**: `--load` of no
+  format it knows (it was `rejected`, "unknown format"), `--disk` of no disk image (`rejected`), with the MCP server's
+  words; `--tape` and `--cart` as before. The page still puts a .cas with no block in it in the deck.
+
+- **One picture for every screenshot**: the command line's `--screenshot`, `--screen-gfx` and `--expect-screenshot`
+  now give the last whole frame when the machine stopped inside one, as the MCP server's `screenshot` did, with
+  `mid_frame` on both; `compare_screenshot` takes it too. `--picture drawing` and `picture: "drawing"` ask for the
+  frame being drawn instead (the side panel does not list `picture`). The same picture frames later is `unchanged: {
+  frames, since_frame }` on both (the command line said `since`); `--screen` notes the same picture the screenshots
+  do, the frame being drawn under `--picture drawing` too.
+
+- **`compare_screenshot` and `--expect-screenshot` compare one way**: a reference of another size does not match, with
+  both sizes (`reference: {width, height}`, where the command line said `referenceWidth` and `referenceHeight`), and
+  the tolerance has one limit on both.
+
+- **`step` and `--step` step one way**: every instruction after the first is checked for a stop before it runs, also a
+  breakpoint of the person's (MCP checked only while the agent had set some). A CPU held by HALT is `stopped:
+  "halted"` on both (MCP said `halted: true`).
+
+- **`disassemble` names labels, as `--disasm` does**, in the page, the side panel and over MCP: `label` on an
+  instruction that has one and `targetLabel` where its operand points at one, from the program assembled or the symbol
+  map loaded.
+
+- **`printout` and `--printout` count the same `bytes`**: the bytes the machine sent to the printer, the ones the text
+  leaves out (control codes, bytes from $80 up) included. Each counted the text before, in its own way.
+
+- **`--profile` with no labels says so as `labels`, as the MCP server's `profile` does**: in the step result and the
+  JSON file (they said it as `note` and `symbols`), and as the table's last line, `labels: none: ...`, each naming its
+  own way to labels.
+
+- **New refusals for memory copies, the same on every surface**: the command line's `--diff-ram` says `no memory copy
+  "X"` (with the names saved, or "none saved yet") and `--save-ram` says `at most 8 memory copies` (naming them); the
+  MCP server's `memory_diff` says `a memory copy's name is 1 to 32 letters, digits, _ . or -` for a name it does not
+  take.
+
+- **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
+  `run` give `resumed`, the stop they continued from.
+
+- **`close_machine` during a recording finishes it and writes its file first** (`recording` in the result), where the
+  recording was lost. A file it cannot write is said (`recording.error`), and the machine is closed all the same.
+  `compare_screenshot` says it may write a file (`destructiveHint`), as its `diff` does.
+
+- **Claude's activity log names the address a tool used**: `run` and `poke` given text such as `"3000"` (decimal, so
+  `$0BB8`) or a label logged it read as hex.
+
+- **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
+  did, but a time-out reported the machine's frame since power-on beside it, which read as "not reproducible"). Its
+  result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both ("timed
+  out after 2 s: 100 frames from the wait's start at machine frame 152").
+
+- **Did the keys land?** `--hold` and the MCP `hold` report `seen`, the keyboard scans that saw each held key, and
+  `read`, whether every key was seen; a key no scan saw is reported on stderr.
+
+- **A script that loads nothing says so.** A `.cloadmscript` script with no `load`, `program`, `asm`, `cart`, `tape`,
+  `disk` or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
+  stderr and in `--json`'s `warnings`.
+
+- **A profile without symbols says its rows are pages.** `--profile` with no `--asm` or `--symbols` ends its table with
+  a line saying the names need `--symbols` (its totals are right either way), and says so on stderr.
+
+##### For contributors
+
+- **The link format's internals.** A long link starts with its length and a CRC-32 of what it holds; the reader's
+  own messages are "This link was cut short (got N of M characters)… ask the sender for a short link." and "This link
+  is damaged: it was changed on the way." Short links seal the same bytes (sealed version 2, labelled with what they
+  open) and are uploaded in upload body version 3. The format, and every number in it, is frozen from 0.4.3 (AGENTS.md
+  rule 7; docs/automation.md, "Link format (0.4.3)" and "Share links"); its golden links are
+  `tests/fixtures/links/l6v1-*.json` and `sealed2-*.json`. (`js/media/link.js`, `js/media/link-crypto.js`,
+  `js/host/link-store.js`, `js/session.js` `readLink`, `js/ui/arrival.js` `takeLink`, `shortlink/worker.js`;
+  `tests/link-format.test.js`, `tests/link-freeze.test.js`)
+
+- **Where the sharing changes live.** Run before anything: `Session.runLink`, `Session.linkHeld`, `Session.held`,
+  `js/file-share.js` `run`, `js/drives.js` `mountTransient`, `js/config.js` `LINK_QUERY_REFUSAL`, `js/ui/arrival.js`;
+  `tests/link-consent.test.js`, the browser check's `share`, `fileLink` and `claude` groups. The arrival card:
+  `js/arrival-text.js`, `js/ui/arrival.js`, `Session.readLink`'s `linkReason`, `Session.dismissArrival`,
+  `FileShares.placedSteps`; `tests/arrival-text.test.js`, the browser check's `arrivalCards` group. The Share screen:
+  `js/share-text.js` `SHARE_TEXT`, `LINK_LINE`, `needsPhrase`; `js/ui/share.js`; `play/index.html`;
+  `tests/share-text.test.js`, the browser check's `share`, `uiCopy`, `shortLink`, `basicShare`, `typeIn`, `postcard`,
+  `sourceShare`, `programTape` and `fileLink` groups. The long-link warning: `js/share-text.js` `longWarning`,
+  `js/media/link.js` `LINK_CUT_RISK`. Short links on your ROMs: `Session.shortLinkFile`, `Session.shareImages`,
+  `js/media/romrefs.js`; `tests/short-link-roms.test.js`. Copy as text: `js/share-text.js`. `.cloadmscript`:
+  `cli/cloadm.js`, `js/media/snapshot.js` `holdsSnapshot`, `tests/script-extension.test.js`.
+
+- **Where the page changes live.** Phone controls: `js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
+  `js/host/input.js`, `js/machines/cocopia.js` (counts the joystick reads), `play/index.html`; a 20% D-pad dead zone,
+  the joystick at 0, 32 or 63, FIRE 112 px upright and 150 sideways, a 10 ms buzz. Cassette card: `js/session.js`,
+  `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`, `play/index.html`;
+  `Session.skipTape` is gone, and Load is Open…'s loader (`Session.deckTapeFile`, `tapeOffer`, `tapeLoadLoses`,
+  `tapeSays`). The WAV change also asks each file's kind once on a ROM drop.
+
+- **Where the command-line and MCP changes live.** Addresses: `js/address.js`. Wait conditions: `js/conditions.js`.
+  Holds: `Session.holdKeys`; the starter game's reference sound (`tests/fixtures/starter-game/catch-sound.wav`) is
+  recorded again, as its run holds LEFT one frame longer, which moves 180 of its 10590 samples, each on an edge of the
+  square wave (the notes and their lengths are the same). Registers: `Debugger.setRegisters`. Stepping:
+  `Debugger.stepN`. Snapshot names: `Session.checkSnapshotSave`, `hasSnapshotName`. Files a step does not take:
+  `Session.loadFile`, `insertTape`'s strict check, the drives' `FileLoadError`. Pictures: `Session.picture`,
+  `pictureCompare`. Printouts: `Session.printoutReport`. Profiles: `profileReport`, through `Session.stopProfile`.
+  Memory copies: `Session.saveRam` / `diffRam`. `disassemble`'s labels: the command line added them on its own before;
+  now the one disassembler does.
+
+- **The Speech/Sound Pak's sound comparison judges from the mux opening again.** `tools/mame-diff/ssc/speech-audio.js`
+  starts its window at the first change of the machine's sound *level*; since sound began to be held with sound off,
+  asking the converted sample for that start found a non-zero one at sample 0 on the CoCo 3 as well, so it compared
+  566 samples of the machine's own sound before the 6809 opens the mux and reported a failure. The raw level gives the
+  documented window on every model: 18,380 samples from 190 on the CoCo 1/2, 2B and Dragon 64, 17,813 from 757 on the
+  CoCo 3, each within 1 LSB. `tests/ssc.test.js` now holds MAME's CoCo 3 recording too
+  (`tests/fixtures/ssc/voice-mame.json`, our own speech image and PIC program), so CI sees that model.
+
+- **Code that existed twice is in one place.** The folder and OPFS media stores share
   `js/host/media-store-directory.js`; the page's on-screen keys and the connector's view share one arm, commit and
   cancel (`armedKey`, `js/ui/touch-layout.js`); the no-ROM stub's PIA setup and vectors are `stubPias` and
   `stubVectors`, for the Dragons, the CoCo 1/2 and the CoCo 3; the GIME's row tables are exported from
@@ -369,408 +495,286 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   (`WAV_RATE`, `BASIC_LINE_MAX`, `DMK_TRACK`). Behaviour and the regression hashes are unchanged.
   (`tests/shared-code.test.js`)
 
-- **For contributors: the core reads no browser globals.** The Session takes the WebSocket class and Web Serial from
-  `js/host/`, and the self-test is told the browser's name by the page; `tests/browser-free.test.js` holds every
-  module outside `js/host/`, `js/ui/` and `js/video/canvas.js` to AGENTS.md rule 1.6. A Session can be given a
-  `clock` for DriveWire's TIME (`clock: (session) => emulatedClock(session, epoch)`, which reaches its own DriveWire
-  server too), and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the person's machine's emulated time, in UTC;
-  docs/automation.md names TIME as the one request that answers the host's clock until the command line and the MCP
-  server pass it.
+- **The core reads no browser globals.** The Session takes the WebSocket class and Web Serial from `js/host/`, and the
+  self-test is told the browser's name by the page; `tests/browser-free.test.js` holds every module outside
+  `js/host/`, `js/ui/` and `js/video/canvas.js` to AGENTS.md rule 1.6. A Session can be given a `clock` for
+  DriveWire's TIME (`clock: (session) => emulatedClock(session, epoch)`, which reaches its own DriveWire server too),
+  and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the machine's emulated time, in UTC; docs/automation.md
+  names TIME as the one request that answers the host's clock until the command line and the MCP server pass it.
 
-- **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
-  did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
-  Its result now gives `from`, the frame the wait started at, beside its own `frames`, and a time-out says both
-  ("timed out after 2 s: 100 frames from the wait's start at machine frame 152").
-
-- **Did the keys land?** `--hold` and the MCP `hold` report `seen`, the keyboard scans that saw each held key,
-  and `read`, whether every key was seen; a key no scan saw is said on stderr, as the press did not land.
-
-- **A script that loads nothing says so.** A `.cloadmscript` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
-  or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
-  stderr and in `--json`'s `warnings`.
-
-- **A profile without symbols says its rows are pages.** `--profile` with no `--asm` or `--symbols` ends its table with
-  a line saying the names need `--symbols` (its totals are right either way), and says so on stderr.
-
-- **Short links for moments on your own ROMs or a cartridge.** Copy link now makes a short link for these moments
-  too. On the tap, your browser checks the moment against every ROM stored in it (for every machine) and every
-  cartridge in the Library, and takes out the copies of their code it finds: the sealed moment holds references by CRC in
-  their place. The button says "Checking for ROM code…" when that takes a while, and the Share screen's sentence says
-  what whoever opens it needs: "They'll need their own Dragon 64 ROMs; yours are left out." (or the same cartridge,
-  named as the Library names it, or both), said once. A moment whose memory holds ROM code the check can't take out (a copy spread out one byte in
-  every two, three or four) gets the long link instead, "Long link. ROM code is mixed into this moment, so it stays off
-  our server.", and nothing is sent to the server: a copy interleaved with
-  other bytes can't be turned into references, so it never reaches the server. The check can only look for the images
-  this browser holds; it does not catch a copy changed every few bytes, XORed, compressed or otherwise encoded, or
-  spread out more than 4 bytes apart. Every moment is checked, on your ROMs or not, since a program can load a copy of
-  any image you hold. When ROM code is on the screen itself, the link goes without its public preview picture. This
-  changes what the short-link server stores: sealed moments taken on your own
-  ROMs, with the copies the check found taken out, plus the optional public preview picture. NitrOS-9 and your own WAD keep their
-  refusals. (`Session.shortLinkFile`, `Session.shareImages`, `js/media/romrefs.js`; `tests/short-link-roms.test.js`)
-
-- **Copy as text has Plain text.** The Share screen's "Copy as text" (was "Copy as text for a forum") offers Plain
-  text, BBCode and Markdown, Plain text first and chosen by default, and remembers your choice. Plain text is the line
-  saying what the link opens, then the link on a line of its own, so Facebook, WhatsApp and email show its preview.
-  Program mode's "Copy as text" offers the same three: its Plain text is the listing, a blank line, then the link.
-  (`js/share-text.js`)
-
-- **Save clip records 6 or 30 seconds, and Stop saves what you have.** A "Clip length" choice (6 s or 30 s) sits beside
-  Save clip, and this browser remembers it. While it records, the button counts down, "Recording… 24 s · Stop", and a
-  tap stops it and saves what has been recorded. The status names the clip's real length and size, "Saved
-  Dragon64-moment.webm: 30 seconds of the screen, 7.8 MB." (whole KB under 1 MB, "under 1 KB" below that). Clips record at 2 Mbit/s. The GIF stays 6 seconds, and
-  says so while 30 s is chosen.
-
-- **Phone game controls: Keys · Arrows · Joystick, one layout for both game modes.** The on-screen panel's switch (its
-  group named Controls) reads `Keys · Arrows · Joystick` (stored values and `?touch=` unchanged). Arrows and Joystick
-  share one layout: a D-pad left, SPACE, ENTER, the program's own keys and ABC between, a round button right, and upright the
-  panel is no taller than Arrows, so the screen keeps the page's width. The D-pad is one 8-way surface (a 20% dead zone;
-  slide to change direction); in Arrows it holds the arrow keys and the round button is SPACE, in Joystick it pushes the
-  joystick all the way (0, 32 or 63) and the round button is an orange **FIRE (joystick button)**, 112 px upright and
-  150 sideways (the old red stick and FIRE, and the strip's 1, 2, Y, N and BREAK, are gone: ABC covers them).
-  **Right joystick · D-pad ▾** under the D-pad sets the port (right, most games', or left), the shape (the D-pad, or an
-  analogue stick: "Drag from anywhere here", no centred knob) and FIRE on the left, remembered per program and machine.
-  With a Hi-Res interface in the right port the on-screen joystick is the left one, and says so. Joystick is no longer
-  offered for 2048 and LIZA, which never read one. A program you load that reads the joystick while the panel is on Keys
-  or Arrows gets "This program reads the joystick." with Use the joystick, once per program (never a switch by itself),
-  and a gamepad taking the right joystick says "Your gamepad is the right joystick now. Disconnect it to use the
-  on-screen one." Input tab → "Vibrate when you press the game controls" (on; in a settings export): a 10 ms buzz on
-  FIRE and on each D-pad direction change, on Android. (`js/ui/touch-keys.js`, `js/ui/touch-layout.js`,
-  `js/host/input.js`, `js/machines/cocopia.js` counts the joystick reads, `play/index.html`)
-
-- **One cassette card, and one verb per outcome: Load loads and starts, Insert only puts the tape in the deck.** The
-  slot card and the cassette deck panel under the screen are now one card. Empty, it says "Empty" and offers **Load a
-  tape…** (loads and starts the first program on it, as **Open…** does) and **Insert only (I'll type CLOAD)…**, then
-  **Record**; Rewind, Eject and Save .WAV are hidden, not disabled, until a tape is in. With a tape in it shows the tape's
-  name (and "File 2 of 3" on a tape of several files), what the deck is doing in the words the tape line on the screen's border also uses ("In the deck", "Loading ·
-  block 2 of 3", "Loaded and started", "At the end · block 3 of 3", "Read error at block 2"; no percentages or
-  addresses), a progress bar and **Load** (**Load again** once it is loaded and started), **Rewind**, **Eject**, **Save
-  .WAV** (with no tape, **Save last recording (.WAV)** once something was recorded); a read error is a row of its own
-  with **Rewind and try again**; recording with no tape says "Recording to a new tape". The deck's reels turn while the
-  tape moves, and stand still where the system asks for reduced motion. **Deck details** folds the block, counter and
-  motor, **Fast tape loading** (the Media tab's own setting, which replaces the "Real speed" switch) and **Tape sound**.
-  The tape line's **Deck** brings the card into view; the phone's Tape sheet is the same card, its **Load a tape…** 48 px
-  tall. A tape put in with Insert only names its command from its first file: "ESCAPE is a machine-code tape: type
-  CLOADM, or press Load.", "HELLO is a BASIC tape: type CLOAD, or press Load.", "SCORES is a data file. It's in the deck
-  for the program that reads it."; without BASIC, "ESCAPE is in the deck. Without BASIC there's no CLOADM to type: press
-  Load.", a BASIC tape whose stored ROMs can still run it (the welcome menu on screen, or BASIC not at OK yet) "HELLO is
-  a BASIC tape: press Load to run it through BASIC.", and a BASIC tape the machine has no ROMs for, "HELLO is a BASIC tape, and BASIC needs the Dragon 32 ROMs." with
-  **Add ROMs…** instead of a Load that would fail. Loads say "ESCAPE loaded and started." (the addresses under
-  **Details**), "HELLO loaded. Type RUN to start it." and "Loading ESCAPE through BASIC (CLOADM). The machine was switched
-  off and on first.", with the name on the tape; and before a load loses a BASIC program in memory, the page asks
-  (**Load anyway**, **Cancel**): "Loading ESCAPE switches the machine off and on, and the BASIC program in memory is
-  lost." through BASIC, or "Loading HELLO replaces the BASIC program in memory (12 lines)." for a BASIC tape loaded into
-  memory directly. Ctrl+K: **Load a program, tape, disk or cartridge…** ("loads and starts it")
-  and **Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself"). The Media tab's "Load .CAS straight into
-  memory" is now "Load tapes into memory directly (skip BASIC's CLOAD)", with a hint. Recording says "Recording: type CSAVE
-  or CSAVEM, then press Stop and save.", or without BASIC that only a program that writes to tape fills it.
-  `Session.skipTape` is gone: Load is Open…'s loader (`Session.deckTapeFile`, `tapeOffer`, `tapeLoadLoses`, `tapeSays`).
-  (`js/session.js`, `js/ui/tape-panel.js`, `js/ui/media-panel.js`, `js/ui/page.js`, `js/ui/command-box.js`,
-  `play/index.html`)
-
-- **Ask Claude is less cluttered, and Claude's replies are formatted.** The panel says what is sent in one place:
-  before your first message a card, "What Claude sees", says that Claude reads only the emulated machine, that
-  nothing is sent until you send a message, and that then your message, the machine's facts and the chat so far go
-  to Anthropic with your API key, with the screen and any memory (ROM areas included). After that a short line under
-  the message box says "Sent to Anthropic with your key." and **What's shared** shows the full text again. The
-  "Claude can read" bar, the two notes by the message box and the Ctrl K line are gone. The switch "Let Claude use
-  the emulator" and the API key's Change and Forget move behind a gear (**Chat settings**) at the top of the panel,
-  and **Full screen** is an icon button there. Claude's replies now show bold, italic, lists and code blocks instead
-  of the raw `**` and ``` marks, and look different from your messages (yours on the right in a bubble, Claude's
-  under a "Claude" label). Anything in a reply that looks like HTML or a link stays plain text. On a phone the sheet
-  grows when the first reply arrives, and held sideways the message box no longer runs off the bottom of the window.
-  In the full-screen chat the marks are taken out before the reply reaches the chat screen, and the chat screen now
-  keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
-  conversation in both views" and the firmware line, and the side column is one settings card that also says what is
-  sent to Anthropic.
-
-- **For contributors: the internal-label scan also catches bare work-item numbers and worker scratch paths; the
-  share-link claim scan reads the user docs; the daily whole browser check runs on the current stage.**
-  `tests/internal-labels.test.js` catches a bare 3-digit number in brackets used as a work-item reference (one, or
-  several separated by a comma and a space or a slash), excusing an HTTP status, a hex value's equal decimal right
-  after it (`$8C (140)`) and a colour's pixel count in the screen-pixels output; a number that is a value says what it
-  counts (`(512 bytes)`), and one with a leading zero is never excused. It also catches a worker's scratch
-  directory under `/tmp`. Four test names in the browser check lost such a number, and ten comments and doc lines
-  that gave a bare count now name its unit.
+- **The internal-label scan also catches bare work-item numbers and worker scratch paths; the share-link claim scan
+  reads the user docs; the daily whole browser check runs on the current stage.** `tests/internal-labels.test.js`
+  catches a bare 3-digit number in brackets used as a work-item reference (one, or several separated by a comma and a
+  space or a slash), excusing an HTTP status, a hex value's equal decimal right after it (`$8C (140)`) and a colour's
+  pixel count in the screen-pixels output; a number that is a value says what it counts (`(512 bytes)`), and one with a
+  leading zero is never excused. It also catches a worker's scratch directory under `/tmp`. Four test names in the
+  browser check lost such a number, and ten comments and doc lines that gave a bare count now name its unit.
   `tests/user-doc-claims.test.js` holds docs/using.md and README.md, too, to saying the command line or the MCP server
   makes or reads share links only once they do. `browser-daily.yml` runs on `claude/v0.4.3-stage` and `main` (it ran
   on `claude/v0.2-stage`).
 
 #### Removed
 
-- **Links made before 0.4.3.** The link formats of 0.4.2 and the 0.4.3 builds before it (a long link whose first byte
-  is 1 to 5, a sealed object of version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: the page now
-  says "This link was made by an older CLOADM, before 0.4.3, and doesn't open
-  any more. Ask the sender for a new one.", and the short-link server refuses the old upload bodies ("older CLOADM:
-  update CLOADM…"). The moments those links held stay frozen as snapshot files (`tests/fixtures/snapshots/`,
-  `tests/snapshot-freeze.test.js`), and one link of each retired number is kept only to be recognised
-  (`tests/fixtures/old-links/`). (`js/media/snapshot.js`'s link code, `Session.readSnapshotLink`, `readProgramLink`,
-  `readShortLink`, `postcards.read`, `sources.read`, `fileShares.read`, the arrival's four take…Link readers)
+- **Breaking change: share links made before 0.4.3 no longer open.** That is every link, long or short, made by 0.4.2
+  or earlier. The page says "This link was made by an older CLOADM" and "It's from before 0.4.3, and doesn't open any
+  more. Ask the sender for a new one." To share such a moment again, open it from its snapshot file (or load the
+  program again) and copy a new link. An older CLOADM can no longer make short links: the server answers "older
+  CLOADM: update CLOADM…". Snapshot files are not affected: every one keeps opening.
+
+##### For contributors
+
+- **The retired link formats.** The link formats of 0.4.2 and the 0.4.3 builds before it (a long link whose first byte
+  is 1 to 5, a sealed object of version 1, upload bodies 1 and 2) were retired before 0.4.3 was released. The moments
+  those links held stay frozen as snapshot files (`tests/fixtures/snapshots/`, `tests/snapshot-freeze.test.js`), and
+  one link of each retired number is kept only to be recognised (`tests/fixtures/old-links/`). Removed:
+  `js/media/snapshot.js`'s link code, `Session.readSnapshotLink`, `readProgramLink`, `readShortLink`,
+  `postcards.read`, `sources.read`, `fileShares.read` and the arrival's four take…Link readers.
 
 #### Fixed
-
-- **A damaged SuperSprite FM+ snapshot is refused, never a hung tab.** The card's own state was restored without a
-  range check: a next-sample time far in the past (`fmNext:"-1e23"`, a damaged file or link) made `audioUntil` loop
-  billions of times and hang the page; a level that was not a finite number, or a screen that was neither `main` nor
-  `v9958`, was accepted. The card now checks them as it restores (`js/machines/ssfm.js` `checkRestored`) — its two
-  next-sample times, its scanline timer, its levels and its screen — and a restored VDP command is checked against the
-  card's own command set (`tests/snapshot-fuzz.test.js` opens a SuperSprite snapshot with each field damaged). All of
-  it is the card's own state: no other machine's timer or clock is bounded, so every snapshot written before this keeps
-  opening as it did.
-- **The share and file-name docs say what 0.4.3 does.** docs/automation.md no longer calls the link format "being
-  introduced": the page makes and reads only it. docs/using.md gives the long link's layout from 0.4.3 (a format byte,
-  the packed length and CRC-32, then deflate of a header and blobs), no longer lists a moment on your own ROMs or a
-  cartridge among those that get the long link (they get a short link), and no longer says a program link is one
-  "every CLOADM opens". `tests/user-doc-claims.test.js` holds each of these to the code that makes it true, and finds
-  a command-line script given the snapshot's extension, or what `.cloadm` means told in more than one entry here.
-
-- **A program that sets the SAM's fast rate no longer stops a Dragon Alpha at the first frame.** On the
-  hardware model (`config.mameCompat` off) a speed-change cycle lasts 15, 17 or 25 of the 16 crystal clocks a
-  tick holds (the data sheet's stretched cycles), so the machine's time reaches fractional ticks - and the
-  exact-time clock the disk drives and the Speech/Sound Pak keep (`js/chips/attoclock.js`) counted its units
-  as whole ticks, so the Alpha's WD2797, whose power-on RESTORE re-arms a timer every few milliseconds,
-  crashed every frame with "cannot be converted to a BigInt" the moment a program set R1 or R0 (`STA $FFD7`).
-  `clockUnits`' contract counts whole units up to the current bus access, so on the SAM machines' hardware
-  model the access is now anchored at the last whole tick (`js/machines/sam.js`): whole at any rate. The
-  machine's own time keeps its fractions, `mameCompat` is unchanged (its units are MAME's whole CPU cycles),
-  and at the slow rate every value is exactly what it was, bit for bit (the unit itself never changed).
-  `tests/alpha.test.js` runs the repro: 60 frames at the fast rate, the WD2797's timers running through them,
-  and the rate left again. At the fast rate the stamps of everything else that keeps exact time move with the
-  anchor too, by under one tick: the Orchestra-90's DAC samples (`js/machines/carts.js`) and the tick a
-  detached cartridge's sound settles at (`js/machines/bus.js`), on every SAM machine. The sam/rate firmware
-  also runs on the Alpha now (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`); that comparison
-  runs under `mameCompat`, whose exact-time clock is MAME's whole CPU cycles and unchanged by the fix, so what
-  it shows is that the mameCompat model is untouched at every rate - the fix itself is covered by the
-  hardware-model rate trace in the regression gate (`trace dgnalpha rate.asm hardware`) and by
-  `tests/alpha.test.js`'s fast-rate checks.
-
-- **For contributors: the suite no longer reads your own CLOADM settings.** The suites that start the command line's
-  server without a HOME of their own (success-paths, cli-help, typed-listing) now get an empty one (`tests/home.js`),
-  so a `~/.config/cloadm/config.json` that names a ROM file that is gone no longer fails `success-paths` on that
-  machine alone. `tests/user-config.test.js` holds every file under `tests/` that starts a server (suites, the helpers
-  they require, the skill-eval runner) to it, or to a HOME set in the spawn's own env, and runs success-paths and
-  typed-listing with HOME at a config that names a missing ROM file and at one that is not JSON. The skill-eval
-  runner gives its server a HOME of its own too, and typed-listing no longer passes when its MCP server dies at start
-  (it ended with nothing pending and exit code 0). A Session's `clock` option that is a clock instead of a factory (`() => new Date()`)
-  is refused when the Session is built, not at the first DriveWire TIME; and the built-in firmware's start-up
-  condition codes (FIRQ masked, IRQ enabled) are pinned by `tests/stub-start.test.js`, from the 6809's CC bits and
-  the stub's own interrupt set-up.
-
-- **The embed API is a thin front end too**: its `poke` writes through the page's own write (`Session.pokeBytes`) and
-  answers the bytes that landed (ROM and I/O take none; it answered how many it was given), its `switchMachine` checks
-  options as the command line and the MCP server do (`checkedConfig`: a value compared as text, `"512"` is 512), and its
-  `info` is their machine summary (`machineSummary`, which adds `pc`).
-- **Smaller answers on the MCP server**: `screen_pixels` gives the picture once, as `text` (`rows: true` adds the rows
-  too); `screen_text`'s description is its short form (about 1 KB, from 3.7 KB), every case in full in
-  [docs/mcp.md](docs/mcp.md) ("screen_text in full").
-- **One code for a file a tool does not take**: `load` and `insert_disk` answer `bad-media`, as `insert_tape` and
-  `restore_snapshot` did (they said `rejected`), with one remedy naming what each takes. A file to write into a folder
-  that is not there says so (it said `ENOENT`); an unknown tool is `unknown-tool`, naming the tools there are (it was
-  `bad-argument`).
-- **`--roms` and the config's `"roms"` read a ZIP of ROMs** (they read none from it), and a ROM pack: one reader
-  (`romFilesFrom` in `js/roms.js`) for them and the MCP server's `add_roms`. `add_roms` counts only the files that are
-  ROMs against its limit of 64; any more are listed in `skipped`, to add in another call.
-- **A restored snapshot no longer leaves the MCP server's machine stopped for good.** Its watchpoints are the agent's
-  (`set_watchpoints []` clears them), its breakpoints, which no tool removes, are cleared and named; `boot`,
-  `switch_machine` and a restore start without the agent's watchpoints or stop. `machine_info` says what
-  the agent has set (`debug`). Memory copies (`memory_diff`, `--save-ram`) stay across a restore or `--load-snapshot`
-  of the same model and options, as they did before, and go when the model or options change, so two different
-  machines are never compared.
-- **The agent's own stop is continued from by every tool that runs the machine** (`hold`, `type_text`, `press_break`,
-  `run`, as `run_frames` did), and `type_text` stopped part-way by it answers `status: "stopped"` with the stop and
-  how far it typed, where it said `time-limit`. `hold` refuses more than its 8 keys, and says it puts the stick back as
-  it was.
-- **A program written over MCP straight after `boot` on the built-in firmware runs as it does from `--asm`.** `boot`
-  gave a machine that had run no frame, so its PIAs were as reset leaves them, with the direction registers
-  selected: `docs/examples/framecount.asm`, written with `assemble_and_load` and started with `run`, never cleared
-  the field-sync flag and counted its frames wrongly. `boot`, and the command line's machine, now run the built-in
-  firmware's start first (its first two frames, as `--asm` and `load` always did), so the PIAs and the SAM are set
-  up; the command line's frame count includes those two frames.
 
 - **A first visit that loses a file on the way reloads by itself, and never says the emulator needs a web server.** A
   long moment link tapped in a phone app's own browser (Telegram on an iPhone), on that browser's first visit, showed
   "The emulator needs to be opened through a web server" with instructions to run a server; the same link opened at
-  the second tap. That box was shown for any `error` event on the page's main script, which on a served page means one
-  of its 200 or so files did not arrive (or, in WebKit, did not parse). It is now decided by a small classic script
-  (`js/ui/start-guard.js`) from what really happened: only a page opened from `file://` gets the server instructions.
-  A served page whose scripts did not arrive (or arrived cut short: Chromium reports a module that does not parse only
-  as a window error, and such a page used to stay blank) reloads itself once, keeping its address and link; if that
-  reload fails too it says "CLOADM didn't finish loading" (its files didn't arrive, or this browser couldn't run them),
-  to reload (a Reload button) or to open the link in the device's own browser. The reload leaves a mark in session
-  storage and reads no clock, so it is never more than one automatic reload until a load works or the box is shown:
-  never a loop, whatever the device's clock or browser does. A
-  start-up that failed after the scripts loaded says so and names the error, and once the start-up has run nothing
-  replaces the page. A slow load is never a failure: nothing counts time. A link is read after the start-up, so a
-  damaged, cut short, older or newer link always gets its own message with the emulator running, and a link reader
-  that fails in an unexpected way says "This share link couldn't be read." instead of leaving the page half started.
-  A link an app changed on the way is put back before it is read: its `#` sent as `%23` before `z=` or `l=` (the whole
-  moment used to be reported as an unusable setting), a
-  percent-encoded fragment (`#z%3D…`, which used to be ignored without a word) and `&amp;` between settings.
+  the second tap. Only a page opened from `file://` gets the server instructions now. A served page whose scripts did
+  not arrive (or arrived cut short) reloads itself once, keeping its address and link; if that reload fails too it
+  says "CLOADM didn't finish loading" (its files didn't arrive, or this browser couldn't run them), to reload (a Reload
+  button) or to open the link in the device's own browser. It is never more than one automatic reload, whatever the
+  device's clock or browser does, and a slow load is never a failure. A start-up that failed after the scripts loaded
+  says so and names the error. A damaged, cut short, older or newer link always gets its own message with the emulator
+  running, and a link reader that fails in an unexpected way says "This share link couldn't be read." instead of
+  leaving the page half started. A link an app changed on the way is put back before it is read: its `#` sent as `%23`
+  before `z=` or `l=`, a percent-encoded fragment (`#z%3D…`) and `&amp;` between settings.
 
-- **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
-  sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
-  ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
-  was a string). Every field is now checked as it is restored: a value of another kind than the field holds at power-on
-  (a string for a number, null for a record, NaN, an infinite number for a finite field) is refused (a point put back
-  onto the running machine, as an undo does, is checked on a fresh copy of the machine first, so a timer started since
-  the point is no reason to refuse it), and the values that
-  drive a loop or an index are checked for their range (the frame and event times, the CPU's cycle count, the 6803
-  timer, the SAM's MAME slice clock, a cartridge slot's lines, the AY's channels, the Alpha's ROM bank). The snapshot
-  then does not open, with the field named ("This snapshot can't be opened: snapshot: "frameBase" is out of range"), and
-  the machine in use is kept. Every snapshot CLOADM writes, and every older one, opens as before
-  (`tests/snapshot-fuzz.test.js` opens single-field mutants of real snapshots of every model, each refused or running
-  inside a time budget).
+- **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot can come from anywhere (a file
+  someone sent, a slot, a link), and one changed value could hang the page for good or throw on every frame. Every
+  value is now checked as it is restored: one of the wrong kind, or out of range where it drives a loop or an index,
+  is refused, with the field named ("This snapshot can't be opened: snapshot: "frameBase" is out of range"), and the
+  machine in use is kept. The same holds for a SuperSprite FM+ card's own state. Every snapshot CLOADM writes, and
+  every older one, opens as before.
 
-- **A Speech/Sound Pak snapshot opens at once, however long the machine had run.** The card's timer was armed again
-  as the snapshot was restored, reckoned from before the CPU's cycle count came back, so it fell due the machine's
-  whole age ago and ran tick by tick to catch up: a snapshot of a CoCo that had run for 40 seconds took 22 seconds to
-  open, and one of a long session froze the page for minutes. The restored card now keeps the timer the snapshot holds.
+- **An older snapshot or share link opens on a model that has gained an option since.** Adding an option to a released
+  model (this version adds the Speech/Sound Pak to ten more models) made every snapshot and link taken before it on
+  those models refuse to open. A setting the file doesn't have is now taken as the model's power-on default; a machine
+  set to another value, or a setting the model doesn't have, is still refused. Opening such a file on the same model no
+  longer asks to restart the machine. A refusal names the value it assumed ("snapshot predates the ssc option (assumed
+  none); this machine has ssc = music").
 
-- **Names that are inherited object keys are unknown names.** An option, tool or resource named `constructor`,
-  `__proto__` or `toString` is refused like any unknown one: the CLI's `--option` (a usage error, not an internal
-  error), the MCP server's `boot` options (`bad-option`) and a `--read-only` server's tools (unknown, not "read-only"),
-  the embed API's `switchMachine`, a URL parameter, and the connector's `resources/read` (unknown resource, not an empty
-  one). A model's options are a registry now, as the models, devices and CPUs are.
+- **A Speech/Sound Pak snapshot opens at once, however long the machine had run.** A snapshot of a CoCo that had run
+  for 40 seconds took 22 seconds to open, and one of a long session froze the page for minutes.
 
-- **The MCP server keeps going when a request fails inside it.** A request whose handling threw (a bug) left the stdio
-  server answering nothing more; now that request is answered with an internal error (`--serve`: `tool-failed`) and
-  the next is handled as usual. A `tools/call` sent as a notification (no id) is not run (JSON-RPC: nothing answers
-  it), and is logged on stderr. A second `tools/call` under an id that is still queued or running is refused at once
-  (`-32600`; `--serve`: `bad-argument`), so a cancellation always reaches the request it names.
+- **A program that sets the SAM's fast rate no longer stops a Dragon Alpha at the first frame.** The Alpha's disk
+  controller crashed every frame ("cannot be converted to a BigInt") as soon as a program set the fast rate.
 
-- **Writing a file through the MCP server is whole or not at all.** `save_snapshot` used to truncate the file first, so a
-  write that failed part way (a full disk) left a truncated snapshot; now the bytes go to a new file that replaces the
-  old one when it is complete (the ROM store's write, shared), with the old file's permissions, and a file the server
-  may not write is still refused. And `add_roms`
-  on a folder holding one it cannot read says `cannot-read` with that path, not `tool-failed`.
+- **A cartridge's sound keeps playing after a program turns it off by clearing the PIA's control register.** A program
+  that wrote `CLR $FF23` (a common "sound off") was treated as switching sound off for as long as the byte stayed
+  clear, while the real machine keeps it on. This affects sound and the sound mux on every Dragon and CoCo.
 
-- **A link's file has a size limit.** `?load=`, `?tape=`, `?disk=` and `?cart=` downloads (and the page's own) stop
-  at 64 MB, the limit every file CLOADM opens has, counted as the file arrives: a larger one is refused with a
-  message instead of filling the browser's memory. The short-link service counts an upload the same way when it
-  comes without a length.
+- **The cassette motor follows the hardware.** The motor is on after reset and off once a program switches it off, as
+  on the real machine, and fast tape loading runs only while a program drives the motor.
 
-- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
-  `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
-  `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
-  modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
-  `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
-  error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
-  an error code is left out of `--help`, `--describe` or the docs. Every parser takes its flags from the same tables
-  (the modes, the steps, `--assemble`'s and the servers' options), so a flag cannot be accepted without being listed;
-  a test adds and removes table rows to show it, and finds no flag name compared by hand in either parser. `--help`
-  lists the short forms (`-m`, `-o`, `-h`), and a server flag with no value says what it needs (`--media-root needs
-  DIR`). docs/automation.md names the `cas` size in `--assemble --json`'s
-  `tape` object. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+- **A DAC write made while sound is switched off no longer sounds wrong.** Programs that turn sound off to read the
+  joysticks through the DAC, and back on later, played the wrong level: the machine fell to silence instead of holding
+  the last level, as a capacitor holds it on the real machine. The level is now held while sound is off, and follows
+  every sound source while it is on.
 
-- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
-  the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or
-  CoCo format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
-  `assemble(..., { defines })` passes any; `--asm`, `--assemble` and the page pass none).
-  (`tests/user-doc-claims.test.js`)
+- **The Dragon Alpha's AY envelope plays at the right levels.** Its envelope volumes were slightly wrong.
 
-- **The ROM self-test is tested, and says what it is.** It had no test of its own, and the page check accepted any
-  count, even nothing passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven
-  checks must fail: 1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check, as does
-  a BASIC that prints BREAK but stays in PMODE 4, or returns to text without printing it), and
-  the page check requires 1/8 with each check's verdict. docs/using.md no longer calls it a Dragon self-test (it runs
-  on every model), says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the
-  ROMs first" now names **Add ROMs…**, not a "ROMs…" button the page no longer has. (`tests/selftest.test.js`,
-  `tools/selftest/ok-rom.js`)
+- **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
+  previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D, and a space typed that way was sometimes lost
+  too. In the default keyboard mode a typed character that rolls in from the one before now reaches the machine
+  alone, a frame after the earlier key comes up, even when you let the earlier key go up to 12 frames later (about
+  240 ms on a Dragon, 200 ms on a CoCo). A key held longer than that, as in a game, still goes down together with the
+  next one, so a game that chords two letter keys (or a letter and Space) in the default mode waits up to those 12
+  frames before both are down. The arrows (an arrow held with Space fires at once), Break, Shift, the keyboard
+  joystick and positional mode stay instant.
 
-- **For contributors: success paths that had only failure tests.** `tests/success-paths.test.js` checks what
-  `insert_disk` (drives 0 and 1, read back sector by sector by a guest), `set_stop_conditions` with a `trace`,
-  `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work.
+- **The first key typed just after the machine is switched on is no longer lost.** Typing in the first second or so
+  after power-on or a reset lost its first key: `CLOAD "SPACEDEF"` went in as `LOAD "SPACEDEF"`. Typing now waits
+  until the machine reads the keyboard. A `--type` that starts with the key the one before ended with (Enter after
+  Enter, `{BREAK}` after `{BREAK}`) now types it as a press of its own, and `{BREAK}` is held until the machine reads
+  it.
+
+- **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm
+  --load`, dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library or pasted could
+  lose the first keys of the line after a long one: on a Dragon 64, "1710 RETURN" became "10 RETURN" and replaced line
+  10. Each key is now held until the machine has read it, however long BASIC takes.
+
+- **A BASIC tape loaded through `CLOAD` now gets its `RUN` every time, and only once the load is over.** A listing
+  saved as text could get `RUN` typed in the middle of its load, and lose it. `RUN` is now typed once the tape has
+  played to the program's end and stopped, and not at all if the tape stops before the end.
+
+- **A data file saved to tape in several blocks reads back again.** A file written with `OPEN "O",#-1` and `PRINT#-1`
+  (more than about 250 bytes) failed with ?IO (or ?IE) at the first block boundary when read back with `INPUT#-1`,
+  from the saved .CAS or the .WAV. The deck, and a .WAV made from a .CAS, now put the gap BASIC expects in front of
+  every block of such a file. A snapshot taken with such a tape in the deck by an earlier version opens at the same
+  place on the tape.
+
+- **A disk link no longer asks for the disk ROM you have just added.** Adding the DragonDOS or Disk BASIC ROM while a
+  disk link was still opening left the card saying "This disk runs on DragonDOS, so it needs the DragonDOS ROM." ROMs
+  added while a link's file opens now count, and the card says what is next.
+
+- **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A switch
+  while a disk link was opening put the link's disk into the machine you switched to, or ended in an error; now the
+  switch ends that link's arrival. A second link opened while the first was still opening now wins, and ROMs added
+  meanwhile count for it.
+
+- **A phone's full-screen chat no longer leaves its screen under the chat bar after you add an API key.**
 
 - **"Take snapshot" means the same everywhere.** Ctrl+K's **Take snapshot** saved a file while the phone's Menu
-  **Take snapshot** fills a quick-save slot. Ctrl+K now has both, in the page's own words: **Take snapshot** (a slot,
-  as Menu's) and **Download snapshot** (the file, as the Share screen's). The help page's command list gains
-  **WYRMFIRE**, which it lacked, and a test holds it to the command box's. (`js/ui/command-box.js`, `help/index.html`)
+  **Take snapshot** fills a quick-save slot. Ctrl+K now has both: **Take snapshot** (a slot) and **Download snapshot**
+  (the file). The help page's command list gains **WYRMFIRE**.
 
-- **`?touch=pad` works.** The on-screen panel's third mode, Arrows, could not be chosen by a link (`?touch=` took only
-  `joystick` and `keys`, though the code's own description promised `pad`). (`js/config.js`)
+- **`?touch=pad` works.** The on-screen panel's Arrows mode could not be chosen by a link.
 
-- **`?demo=1` no longer brings up "This link has a setting CLOADM can't use".** The page reads it (no warm-up
-  picture), so the link check now knows it.
+- **`?demo=1` no longer brings up "This link has a setting CLOADM can't use".**
 
-- **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
-  (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
-  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12). (`tests/consistency.test.js`)
+- **A link's file has a size limit.** `?load=`, `?tape=`, `?disk=` and `?cart=` downloads stop at 64 MB, the limit
+  every file CLOADM opens has, counted as the file arrives: a larger one is refused with a message instead of filling
+  the browser's memory. The short-link service counts an upload the same way.
+
+- **A program written over MCP straight after `boot` on the built-in firmware runs as it does from `--asm`.** `boot`
+  gave a machine that had run no frame: `docs/examples/framecount.asm`, written with `assemble_and_load` and started
+  with `run`, never cleared the field-sync flag and counted its frames wrongly. `boot`, and the command line's machine,
+  now run the built-in firmware's start first (its first two frames, as `--asm` and `load` always did); the command
+  line's frame count includes those two frames.
+
+- **A restored snapshot no longer leaves the MCP server's machine stopped for good.** Its watchpoints are the agent's
+  (`set_watchpoints []` clears them), its breakpoints, which no tool removes, are cleared and named; `boot`,
+  `switch_machine` and a restore start without the agent's watchpoints or stop. `machine_info` says what the agent has
+  set (`debug`). Memory copies (`memory_diff`, `--save-ram`) stay across a restore or `--load-snapshot` of the same
+  model and options, and go when the model or options change, so two different machines are never compared.
+
+- **The agent's own stop is continued from by every tool that runs the machine** (`hold`, `type_text`, `press_break`,
+  `run`, as `run_frames` did), and `type_text` stopped part-way by it answers `status: "stopped"` with the stop and how
+  far it typed, where it said `time-limit`. `hold` refuses more than its 8 keys, and says it puts the stick back as it
+  was.
+
+- **One code for a file a tool does not take**: `load` and `insert_disk` answer `bad-media`, as `insert_tape` and
+  `restore_snapshot` did (they said `rejected`), with one remedy naming what each takes. A file to write into a folder
+  that is not there says so (it said `ENOENT`); an unknown tool is `unknown-tool`, naming the tools there are (it was
+  `bad-argument`).
+
+- **`--roms` and the config's `"roms"` read a ZIP of ROMs** (they read none from it), and a ROM pack, as the MCP
+  server's `add_roms` does. `add_roms` counts only the files that are ROMs against its limit of 64; any more are listed
+  in `skipped`, to add in another call.
+
+- **Smaller answers on the MCP server**: `screen_pixels` gives the picture once, as `text` (`rows: true` adds the rows
+  too); `screen_text`'s description is its short form (about 1 KB, from 3.7 KB), every case in full in
+  [docs/mcp.md](docs/mcp.md) ("screen_text in full").
+
+- **The MCP server keeps going when a request fails inside it.** A request whose handling hit a bug left the server
+  answering nothing more; now that request gets an internal error (`--serve`: `tool-failed`) and the next is handled
+  as usual. A `tools/call` sent as a notification (no id) is not run, and is logged on stderr. A second `tools/call`
+  under an id that is still queued or running is refused at once (`-32600`; `--serve`: `bad-argument`), so a
+  cancellation always reaches the request it names.
+
+- **Writing a file through the MCP server is whole or not at all.** `save_snapshot` used to truncate the file first,
+  so a write that failed part way (a full disk) left a truncated snapshot; now the old file is replaced only when the
+  new one is complete, keeping its permissions. `add_roms` on a folder holding a file it cannot read says
+  `cannot-read` with that path, not `tool-failed`.
+
+- **Names that are built-in object keys are unknown names.** An option, tool or resource named `constructor`,
+  `__proto__` or `toString` is refused like any unknown name: on the command line a usage error (exit 2), not an
+  internal error; on the MCP server `bad-option` (or an unknown tool on a `--read-only` server); and in the embed API,
+  a URL parameter and the connector.
+
+- **The embed API does what the command line and the MCP server do**: its `poke` writes as the page writes and answers
+  the bytes that landed (ROM and I/O take none; it answered how many it was given), its `switchMachine` checks options
+  as the command line and the MCP server do (a value compared as text, `"512"` is 512), and its `info` is their
+  machine summary (which adds `pc`).
+
+- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
+  `--square`) were missing from both, and five long flags ran into their text. `--help` now has sections for the modes,
+  `--assemble`'s options and the servers' options, lists the short forms (`-m`, `-o`, `-h`) and every error code.
+  `--describe` gains `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged).
+  A server flag with no value says what it needs (`--media-root needs DIR`). The automation guide's error table gains
+  `record-too-big` and `record-size-changed`, and names the `cas` size in `--assemble --json`'s `tape` object.
 
 - **The command line and the MCP server no longer speak of the page's Library.** A disk stored but refused by the
-  drive said it "was saved to your Library" there, where there is none to see; it now says it "was not put in drive
-  N" (the page keeps its words). A snapshot from a newer CLOADM says to open it with a newer CLOADM (reload the page, or
-  update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
-  CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
+  drive now says it "was not put in drive N". A snapshot from a newer CLOADM says to open it with a newer CLOADM
+  (reload the page, or update the command-line tool or plugin). The MCP server's instructions name every CPU the
+  assembler takes (6809, 6309 or 6803).
 
-- **For contributors: the Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Holding
-  the DAC's level while sound is off made the machine report the cartridge's mux-2 bias at the 6-bit DAC's midpoint
-  (32/63) instead of 0, as the hardware holds it. The AY audio comparison (`tools/mame-diff/ssc/audio.js`) still
-  centred on 0, so it was 16,644 LSB (32/63 x 32767) off at every sample once the bias was held and reported `differs`
-  on every model; the SP0256 comparison already carried the midpoint conversion, so it was unaffected. Both now share
-  one helper (`tools/mame-diff/ssc/dac-level.js`), and the three models this comparison covers are identical
-  again (0 LSB).
+- **The side panel has no Debugger, and now says so.** The agent skill told the agent to ask you to press Resume in the
+  panel's Debugger, which the panel doesn't have. It now says where the machine stopped and asks how to go on, and
+  docs/mcp.md lists the tools the panel leaves out. The automation guide's step table renders whole again.
 
-- **For contributors: the regress-cost check no longer reads load as a regression.** `tools/measure-regress-cost.js`
-  times each case by its process's CPU time (bash's `times`), not the wall clock, which stretches with whatever else
-  runs; the check's delay mutant spends its 2 ms a frame as CPU, not a sleep. Its interleaved legs still caught a
-  burst in both zero-delay legs on a loaded CI runner (clean 1.617 ms vs zero-delay 2.659 ms a frame). Beside a bursty
-  CPU hog on the same two cores, 20 runs each: the wall clock gave 4 false alarms, a nine-leg interleaving still 1;
-  CPU time gave none, and missed none (the smallest margin 1.84 ms a frame over the 1 ms bar, the zero-delay tree
-  within 0.26 ms of clean). The shell runs in the C locale (a de_DE one writes `0m2,129s`), and a time the tool cannot
-  read fails the run (exit 1, naming it) instead of becoming a point. (`tools/measure-regress-cost.js`,
-  `tests/measure-regress-cost.test.js`)
+- **The share and file-name docs say what 0.4.3 does.** docs/automation.md no longer calls the link format "being
+  introduced": the page makes and reads only it. docs/using.md gives the long link's layout from 0.4.3, no longer lists
+  a moment on your own ROMs or a cartridge among those that get the long link (they get a short link), and no longer
+  says a program link is one "every CLOADM opens".
 
-- **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
-  measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
-  one after the other: a burst of load on the clean leg could lift it past the bar (missed 1 of 8 runs beside a
-  bursty CPU hog). The legs now run interleaved (clean, delayed, zero, zero, delayed, clean), each case at its fastest
-  over a tree's two legs, with the same 2 ms delay and 1 ms bar (none missed in 8 runs under the same load). The tool
-  prints every point it fits (`point SECONDS NAME`), and its fit now uses every pair of points whatever their order
-  (it kept only the pairs whose later point had the larger x, so its result depended on the order of the cases).
-  The browser check's type-in waits (basicShare) are bounded in machine frames instead of 20 s of wall clock: the
-  typing is the machine's pace, so a slow host (a CI shard running 2x slow) no longer runs out of time, and a type-in
-  that stalls still fails them. (`tools/measure-regress-cost.js`, `tools/browser-check.js`)
+- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
+  the Node API (or a snapshot holding one) can insert. The game guide said the assembler picks DragonDOS or CoCo
+  format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
+  `assemble(..., { defines })` passes any).
 
-- **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
-  link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
-  put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and
-  showed the link's card there, or ended in an error ("…the MC-10 has no cartridge port"); now the switch ends that
-  link's arrival, as a switch always does: no card, no error, and nothing of the link's put into your machine (a
-  disk already stored stays in your library). And a second link opened while the first one was still opening could find the first
-  one opening again over it when ROMs were added; now only the latest link's open decides the card, and ROMs added
-  while it opens count for it. (`js/ui/arrival.js`, `js/file-share.js`, `js/drives.js`; the browser check's `fileLink`
-  group)
+- **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
+  (the docs named three); the Dragon Alpha has two drives; the CP-400 disk ROM is stored only, as its disk cartridge
+  is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12).
 
-- **The side panel has no Debugger, and now says so.** The skill (and the connector instructions taken from it) told
-  the agent to ask the person to press Resume in the panel's Debugger, and the panel's refusal of a debugging tool sent
-  them to "the page's Debugger"; the panel has none. They now say where the machine stopped and ask how to go on, and
-  docs/mcp.md lists the tools the panel leaves out for its 8 KB tool list. The automation guide's step table renders
-  whole again (a paragraph had split it, so the rows from `--wav` on showed as plain text), and a test keeps it whole.
+- **The ROM self-test says what it is.** docs/using.md no longer calls it a Dragon self-test (it runs on every model),
+  says which checks need Extended BASIC or a joystick port, and names the page's buttons; "Load the ROMs first" now
+  names **Add ROMs…**.
 
-- **A cartridge's sound keeps playing after a program turns it off by clearing the PIA's control register.** The
-  PIA's C2 lines are an output latch, not a value read back out of the control byte (MAME 0.264's 6821pia.cpp:
-  `control_b_w` loads the latch on every write, bit 3 in set/reset mode and 1 in strobe mode, whatever bit 5 says).
-  The emulator recomputed the line from the control byte instead, so a program that wrote a control byte with bit 5
-  clear (`CLR $FF23`, a common "sound off") was read as "the line is low" for as long as the byte stayed clear,
-  while the machine that byte really sets - CB2 high, sound on - kept playing. The latch is now kept for all four
-  lines (both PIAs), a port B write or read moves it as MAME's `port_b_w`/`port_b_r` do, and CA2's control write
-  loads it only while CA2 is an output, as `control_a_w` does. The four lines drive SNDEN and the sound mux's two
-  select lines on every Dragon and CoCo, and the cassette motor on PIA1 CA2. Existing sound/mux regression hashes
-  for the cartridges moved (nine, all `cart ...` sound runs, listed in the commit). (`js/chips/mc6821.js`,
-  `js/machines/cocopia.js`; the comparison `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js
-  <dragon64|coco|coco3> --cb2-crb` against MAME 0.264: all 35 windows on all three models)
+##### For contributors
 
-- **The PIA's CA1 edges restore its C2 latch, a read that moves the latch tells the machine, and the cassette motor
-  follows the pin.** Three of MAME 0.264's `6821pia.cpp` rules the latch work above left out. A CA1 edge, with CA2 an
-  output in strobe mode, the CRA3 restore bit clear and the latch at 0, sets the latch to 1 (`ca1_w` :915-917; CB1 has
-  no such branch) - PIA0's CA1 is HSYNC, so this runs once a line. A port A/B read that moves a C2 latch now calls the
-  machine's change hook, as MAME's `port_a_r`/`port_b_r` reach their handler (the sound, mux and motor were stale until
-  the next write otherwise). The cassette motor follows CA2's PIN, not its latch (`coco.cpp` `pia1_ca2_w`; a CA2 that
-  is an input reads high, so the motor is ON after reset and off once a control write drives CA2 low), and the
-  fast-tape accelerator runs only while that output is driven, so a reset-default motor no longer flat-runs the
-  emulator. The gate covers each: three source-rule tests and a `--cb2-crb` window for the CA1 restore that fails
-  without it (MAME agrees, 0.0000 on all three models), and a read-moves-`onChange` test. Machine snapshots taken with
-  the reset-default motor on move by the one `deck.motor` boolean, and those goldens are re-recorded. (The MC-10 has no
-  PIA1 or motor relay, so nothing changes there.)
+- **Where the snapshot and link fixes live.** Damaged snapshots: `tests/snapshot-fuzz.test.js` opens single-field
+  mutants of real snapshots of every model, each refused or running inside a time budget. A value of another kind than
+  the field holds at power-on (a string for a number, null for a record, NaN, an infinite number for a finite field) is
+  refused, and the values checked for range are the frame and event times, the CPU's cycle count, the 6803 timer, the
+  SAM's MAME slice clock, a cartridge slot's lines, the AY's channels and the Alpha's ROM bank; a point put back onto
+  the running machine, as an undo does, is checked on a fresh copy first. The SuperSprite FM+ card checks its own state
+  as it restores (`js/machines/ssfm.js` `checkRestored`): its two next-sample times (`fmNext:"-1e23"` made
+  `audioUntil` loop billions of times), its scanline timer, its levels and its screen, and a restored VDP command
+  against the card's own command set; no other machine's timer or clock is bounded, so every snapshot written before
+  keeps opening as it did. Options a file lacks: `js/machines/config.js`, `Machine.checkSnapshot`,
+  `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open in `tests/snapshot-config-defaults.test.js` and
+  `tests/link-freeze.test.js`. Speech/Sound Pak snapshots: the card's timer was re-armed from before the CPU's cycle
+  count came back; the restored card now keeps the timer the snapshot holds. Disk links: `js/ui/arrival.js`,
+  `js/file-share.js`, `js/drives.js`; the browser check's `fileLink` group. Phone chat: `js/ui/claude.js`. Take
+  snapshot: `js/ui/command-box.js`, `help/index.html`. `?touch=pad`: `js/config.js`. Model options are now a registry,
+  as the models, devices and CPUs are. The embed API: `Session.pokeBytes`, `checkedConfig`, `machineSummary`. ROM
+  ZIPs: `romFilesFrom` in `js/roms.js`. The first-visit guard: `js/ui/start-guard.js`, a small classic script that
+  decides from what really happened (Chromium reports a module that does not parse only as a window error, and such a
+  page used to stay blank); the reload leaves a mark in session storage and reads no clock, and once the start-up has
+  run nothing replaces the page. The share docs: `tests/user-doc-claims.test.js` holds each claim to the code that
+  makes it true, and finds a command-line script given the snapshot's extension, or what `.cloadm` means told in more
+  than one entry here.
+
+- **The Alpha's fast rate.** On the hardware model (`config.mameCompat` off) a speed-change cycle lasts 15, 17 or 25 of
+  the 16 crystal clocks a tick holds (the data sheet's stretched cycles), so the machine's time reaches fractional
+  ticks, and the exact-time clock the disk drives and the Speech/Sound Pak keep (`js/chips/attoclock.js`) counted its
+  units as whole ticks, so the Alpha's WD2797, whose power-on RESTORE re-arms a timer every few milliseconds, crashed
+  every frame the moment a program set R1 or R0 (`STA $FFD7`). `clockUnits`' contract counts whole units up to the
+  current bus access, so on the SAM machines' hardware model the access is now anchored at the last whole tick
+  (`js/machines/sam.js`): whole at any rate. The machine's own time keeps its fractions, `mameCompat` is unchanged
+  (its units are MAME's whole CPU cycles), and at the slow rate every value is exactly what it was, bit for bit.
+  `tests/alpha.test.js` runs the repro: 60 frames at the fast rate, the WD2797's timers running through them, and the
+  rate left again. At the fast rate the stamps of everything else that keeps exact time move with the anchor too, by
+  under one tick: the Orchestra-90's DAC samples (`js/machines/carts.js`) and the tick a detached cartridge's sound
+  settles at (`js/machines/bus.js`), on every SAM machine. The sam/rate firmware also runs on the Alpha now
+  (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`); that comparison runs under `mameCompat`, so what it
+  shows is that the mameCompat model is untouched at every rate. The fix itself is covered by the hardware-model rate
+  trace in the regression gate (`trace dgnalpha rate.asm hardware`) and by `tests/alpha.test.js`'s fast-rate checks.
+
+- **The PIA's C2 latch, against MAME 0.264.** The PIA's C2 lines are an output latch, not a value read back out of the
+  control byte (MAME 0.264's 6821pia.cpp: `control_b_w` loads the latch on every write, bit 3 in set/reset mode and 1
+  in strobe mode, whatever bit 5 says). The latch is now kept for all four lines (both PIAs), a port B write or read
+  moves it as MAME's `port_b_w`/`port_b_r` do, and CA2's control write loads it only while CA2 is an output, as
+  `control_a_w` does. The four lines drive SNDEN and the sound mux's two select lines on every Dragon and CoCo, and the
+  cassette motor on PIA1 CA2. A CA1 edge, with CA2 an output in strobe mode, the CRA3 restore bit clear and the latch at
+  0, sets the latch to 1 (`ca1_w` :915-917; CB1 has no such branch); PIA0's CA1 is HSYNC, so this runs once a line. A
+  port A/B read that moves a C2 latch now calls the machine's change hook, as MAME's `port_a_r`/`port_b_r` reach their
+  handler (the sound, mux and motor were stale until the next write otherwise). The cassette motor follows CA2's pin,
+  not its latch (`coco.cpp` `pia1_ca2_w`; a CA2 that is an input reads high), and the fast-tape accelerator runs only
+  while that output is driven, so a reset-default motor no longer flat-runs the emulator. Nine `cart ...` sound
+  regression hashes moved (listed in the commit). (`js/chips/mc6821.js`, `js/machines/cocopia.js`;
+  `tools/mame-diff/sam/cb2-crb.js`, run with `node tools/mame-diff/run.js <dragon64|coco|coco3> --cb2-crb` against MAME
+  0.264: all 35 windows on all three models, plus a CA1-restore window that fails without it, 0.0000 on all three;
+  three source-rule tests and a read-moves-`onChange` test.) Machine snapshots taken with the reset-default motor on
+  move by the one `deck.motor` boolean, and those goldens are re-recorded. The MC-10 has no PIA1 or motor relay, so
+  nothing changes there.
 
 - **Snapshot version 7** adds each PIA's C2 output latch, which the version-6 layout did not save; a version 1 to 6
   file restores it from the saved control byte (what the old build answered from it), so an older file opens at the
@@ -778,88 +782,87 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   re-recorded, and the golden version 7 moment is `tests/fixtures/snapshots/v7-moment.cloadm`
   (`tests/snapshot-freeze.test.js`).
 
-- **A disk link no longer asks for the disk ROM you have just added.** A disk link opened on Microsoft BASIC with no ROMs
-  here waits for them, and adding the BASIC ROMs opens it again, which stores the disk in your library first and can
-  take a few seconds. A disk ROM added in that time (the DragonDOS or Disk BASIC ROM) was passed over: the card still
-  said "This disk runs on DragonDOS, so it needs the DragonDOS ROM." with the ROM already stored. ROMs added while a
-  link's file is opening now count once it has opened: the file opens again with them, and the card says what is next.
-  (`js/ui/arrival.js`; the browser check's `fileLink` group adds the ROM at the reopen's own disk mount)
+- **The DAC hold, against MAME 0.264.** The level is held while sound is off, as MAME 0.264's `update_sound()` holds
+  it, and applies at the next moment sound is on; while sound is on it is recomputed for every mux (the DAC, the
+  cassette's bias, the cartridge's bias, or zero), as MAME's guard (SNDEN alone) does. Checked against MAME's own
+  recording, window by window (`run.js <machine> --snden-hold`: 20 windows, every level exact, spread 0.0000).
 
-- **A long BASIC listing loaded as text no longer loses the start of some lines.** A `.bas` loaded with `cloadm --load`,
-  dropped or opened on the page, loaded through the MCP `load` tool, typed in from the Library's type-in card or pasted
-  was typed with each key held for a fixed time, and the line after a long one was typed while BASIC was still storing
-  the one before, so its first keys were never read: on a Dragon 64, "1710 RETURN" became "10 RETURN" and replaced line 10.
-  Each key is now held until the machine has read it, and the next one waits until the machine has seen it go up,
-  however long BASIC takes. Claude's typing and `--type` already waited this way. (`js/machines/typist.js`;
-  `tests/typed-listing.test.js`, with our own firmware that stays busy longer after every Enter)
+- **The Speech/Sound Pak's AY comparison matches MAME again after the sound-hold change.** Holding the DAC's level
+  while sound is off made the machine report the cartridge's mux-2 bias at the 6-bit DAC's midpoint (32/63) instead of
+  0, as the hardware holds it. The AY audio comparison (`tools/mame-diff/ssc/audio.js`) still centred on 0, so it was
+  16,644 LSB (32/63 x 32767) off at every sample once the bias was held and reported `differs` on every model; the
+  SP0256 comparison already carried the midpoint conversion, so it was unaffected. Both now share one helper
+  (`tools/mame-diff/ssc/dac-level.js`), and the three models this comparison covers are identical again (0 LSB).
 
-- **The first key typed just after the machine is switched on is no longer lost.** Typing that started in the first second
-  or so after power-on or a reset (`--type` as the first step, or within ~60 frames) pressed its first key while BASIC was
-  still starting, and BASIC took it as a key already held: `CLOAD "SPACEDEF"` went in as `LOAD "SPACEDEF"`, `XYZ` as `YZ`.
-  Typing now waits until the machine reads the keyboard. A `--type` that starts with the key the one before ended with
-  (Enter after Enter, a `{BREAK}` after a `{BREAK}`) now types it as a press of its own, and `{BREAK}` is held until the
-  machine reads it. (`js/machines/typist.js`; `tests/typed-listing.test.js`)
+- **The Alpha's AY envelope.** The envelope used the same table as the fixed volumes, which on the AY counts a level-0
+  step differently from MAME's envelope table (the two differ by up to half a hundredth of the range at the
+  intermediate levels). It now follows MAME 0.264's `m_env_table`, measured against MAME's own recording of a Dragon
+  Alpha playing an envelope. (`js/chips/ay8910.js`)
 
-- **A BASIC tape loaded through `CLOAD` now gets its `RUN` every time, and only once the load is over.** `RUN` followed
-  the cassette motor staying off for a second, so a listing saved as text, whose load stops the motor between blocks
-  while BASIC stores the lines, got `RUN` typed in the middle of the load: lost on some listings, not on others. `RUN` is
-  now typed once the tape has played to the program's end-of-file block and has stopped, as BASIC reads the keyboard
-  again, and not at all if the tape stops before the end. (`js/session.js`; `tests/typed-listing.test.js`)
+- **Typing.** Key rollover: in translated mode the characters held back are a letter, digit, symbol, Space, Enter or
+  Clear ("typing" lost its N with a shorter wait than 12 frames, and RUN lost its Enter); `js/machines/keyqueue.js`,
+  `js/host/input.js`; `tests/keyboard-rollover.test.js`, browser-check group `keyboardRollover`. Long listings and
+  the first key after power-on (`--type` as the first step, or within ~60 frames; `XYZ` went in as `YZ`):
+  `js/machines/typist.js`; `tests/typed-listing.test.js`, with our own firmware that stays busy longer after every
+  Enter. Claude's typing and `--type` already waited for each key. The `RUN` after `CLOAD` followed the cassette motor
+  staying off for a second; it now waits for the program's end-of-file block (`js/session.js`;
+  `tests/typed-listing.test.js`).
 
-- **A DAC write made while sound is switched off no longer sounds wrong, and the sound level follows the mux.** The
-  Color Computer's programs sometimes turn the sound off (PIA1 CB2 low) to use the DAC for reading the joysticks, and
-  the last level is meant to stay where it was, as a capacitor holds it on the real machine. The machine fell to
-  silence instead, so the write a program made during that window was lost, and programs that switch the sound back on
-  later played the wrong level. The level is now held while sound is off, as MAME 0.264's `update_sound()` holds it,
-  and applies at the next moment sound is on. And while sound is on, the level is recomputed for every mux (the DAC,
-  the cassette's bias, the cartridge's bias, or zero), as MAME's guard (SNDEN alone) does, rather than holding outside
-  the DAC's mux. Checked against MAME's own recording, window by window (`run.js <machine> --snden-hold`: 20 windows,
-  every level exact, spread 0.0000).
+- **Tape blocks with gaps.** BASIC writes such a file one block at a time: it starts the motor, waits half a second,
+  and writes only a short leader of `$55` bytes before the block; reading, it waits the same half second, so on a tape
+  the two line up. A .CAS file keeps the bytes but not that silence (and a recording put in the deck is turned into
+  one); the deck now puts a full leader in front of every block of a file whose header says it is written with gaps.
+  Snapshots moved to format version 5 for this. (`js/media/cassette.js` `tapeGaps`, `js/media/tape.js`; our own
+  firmware `tools/mame-diff/tape/gapwrite.asm` and `gapread.asm`, run against MAME 0.264 by `run-tape.js`;
+  `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
 
-- **Typing fast no longer drops a letter, a space or an Enter when you press the next key before letting go of the
-  previous one.** On a user's Dragon 32, CLOAD typed quickly lost its D (D went down while A was still held, and
-  BASIC ignored it), and a space typed that way was sometimes lost too. In translated mode a typed character (a
-  letter, digit, symbol, Space, Enter or Clear) that rolls in from the one before now reaches the machine alone, a
-  frame after the earlier key comes up, even when you let the earlier key go well after pressing the next (up to 12
-  frames: about 240 ms on a Dragon, 200 ms on a CoCo; "typing" lost its N with a shorter wait, and RUN lost its
-  Enter). A key you keep held for longer than that, as in a game, still goes down together with the next one, so a
-  game that chords two letter keys, or a letter and Space, in the default keyboard mode waits up to those 12 frames
-  before both are down. The arrows (an arrow held with Space fires at once), Break, Shift, the keyboard joystick and
-  positional mode stay instant. (`js/machines/keyqueue.js`, `js/host/input.js`; `tests/keyboard-rollover.test.js`,
-  browser-check group `keyboardRollover`)
+- **Command line and MCP checks.** `tests/cli-help.test.js` fails if a flag or an error code is left out of `--help`,
+  `--describe` or the docs; every parser takes its flags from the same tables (the modes, the steps, `--assemble`'s and
+  the servers' options), so a flag cannot be accepted without being listed, and a test adds and removes table rows to
+  show it, finding no flag name compared by hand in either parser. `tests/host-words.test.js` holds the command line
+  and the MCP server to their own words. `tests/user-doc-claims.test.js` and `tests/consistency.test.js` hold the docs
+  to the code.
 
-- **A phone's full-screen chat no longer leaves its screen under the chat bar after you add an API key.** Saving the key
-  focused the screen, and on a slow phone the page, still scrolled down to the key form, stopped with the screen's top
-  under the sticky bar. The page now goes back to the top first, where the screen belongs. (`js/ui/claude.js`)
+- **The suite no longer reads your own CLOADM settings.** The suites that start the command line's server without a
+  HOME of their own (success-paths, cli-help, typed-listing) now get an empty one (`tests/home.js`), so a
+  `~/.config/cloadm/config.json` that names a ROM file that is gone no longer fails `success-paths` on that machine
+  alone. `tests/user-config.test.js` holds every file under `tests/` that starts a server (suites, the helpers they
+  require, the skill-eval runner) to it, or to a HOME set in the spawn's own env, and runs success-paths and
+  typed-listing with HOME at a config that names a missing ROM file and at one that is not JSON. The skill-eval runner
+  gives its server a HOME of its own too, and typed-listing no longer passes when its MCP server dies at start (it
+  ended with nothing pending and exit code 0). A Session's `clock` option that is a clock instead of a factory (`() =>
+  new Date()`) is refused when the Session is built, not at the first DriveWire TIME; and the built-in firmware's
+  start-up condition codes (FIRQ masked, IRQ enabled) are pinned by `tests/stub-start.test.js`, from the 6809's CC
+  bits and the stub's own interrupt set-up.
 
-- **An older snapshot or share link opens on a model that has gained an option since.** Adding an option to a model
-  that has been released (this version adds the Speech/Sound Pak to ten more models) used to make every snapshot and
-  link taken before it on those models refuse to open: the file has no key for the option, and the config check read
-  that as a mismatch. A key the file lacks is now the model's power-on default for it, which is what opening the file
-  keeps; a machine set to another value is still refused, and a key the file names that the model does not have is
-  still refused, both as before. Opening such a file on the same model no longer asks to restart the machine, either.
-  A refusal names the value it assumed for the key the file lacks ("snapshot predates the ssc option (assumed none);
-  this machine has ssc = music") rather than only the machine's own.
-  (`js/machines/config.js`, `Machine.checkSnapshot`, `Session.snapshotSwitch`; golden fixtures taken on 0.4.2 open it
-  in `tests/snapshot-config-defaults.test.js` and `tests/link-freeze.test.js`.)
+- **Success paths that had only failure tests.** `tests/success-paths.test.js` checks what `insert_disk` (drives 0 and
+  1, read back sector by sector by a guest), `set_stop_conditions` with a `trace`, `--fast-cas`, `--cart`, `--tape`
+  and `--assemble --cpu 7000` do when they work.
 
-- **A data file saved to tape in several blocks reads back again.** A file written with `OPEN "O",#-1` and
-  `PRINT#-1` while recording (more than about 250 bytes: `FOR I=1 TO 100: PRINT#-1,I`) failed with ?IO (or ?IE) at the
-  first block boundary when read back with `INPUT#-1`, whether from the saved .CAS or the .WAV. BASIC writes such a
-  file one block at a time: it starts the motor, waits half a second, and writes only a short leader of `$55` bytes
-  before the block; reading, it waits the same half second after starting the motor, so on a tape the two line up. A
-  .CAS file keeps the bytes but not that silence (and a recording put in the deck is turned into one), and the deck
-  played the blocks of such a file straight after each other, so the reader's wait ran into the block. The deck, and a
-  .WAV made from a .CAS, now put a full leader in front of every block of a file saved this way (its header says it is
-  written with gaps), as they already did in front of its first blocks. Snapshots move to format version 5: a snapshot
-  taken with such a tape in the deck by an earlier version opens at the same place on the tape.
-  (`js/media/cassette.js` `tapeGaps`, `js/media/tape.js`; our own firmware `tools/mame-diff/tape/gapwrite.asm` and
-  `gapread.asm`, run against MAME 0.264 by `run-tape.js`; `tests/tape-gapped.test.js`, `tests/state-tape.test.js`)
+- **The ROM self-test is tested.** It had no test of its own, and the page check accepted any count, even nothing
+  passed. Now a test runs it on a ROM of ours that shows only `OK` (boot passes, the other seven checks must fail:
+  1/8) and on a scripted BASIC (all 11 pass, and each wrong answer fails exactly its own check, as does a BASIC that
+  prints BREAK but stays in PMODE 4, or returns to text without printing it), and the page check requires 1/8 with
+  each check's verdict. (`tests/selftest.test.js`, `tools/selftest/ok-rom.js`)
 
-- **The Dragon Alpha's AY envelope plays at the right levels.** The envelope used the same table as the fixed
-  volumes, which on the AY counts a level-0 step differently from MAME's envelope table (the two differ by up to
-  half a hundredth of the range at the intermediate levels). The envelope now follows MAME 0.264's `m_env_table`,
-  measured against MAME's own recording of a Dragon Alpha playing an envelope. (`js/chips/ay8910.js`)
+- **The regress-cost check no longer reads load as a regression.** `tools/measure-regress-cost.js` times each case by
+  its process's CPU time (bash's `times`), not the wall clock, which stretches with whatever else runs; the check's
+  delay mutant spends its 2 ms a frame as CPU, not a sleep. Its interleaved legs still caught a burst in both
+  zero-delay legs on a loaded CI runner (clean 1.617 ms vs zero-delay 2.659 ms a frame). Beside a bursty CPU hog on
+  the same two cores, 20 runs each: the wall clock gave 4 false alarms, a nine-leg interleaving still 1; CPU time gave
+  none, and missed none (the smallest margin 1.84 ms a frame over the 1 ms bar, the zero-delay tree within 0.26 ms of
+  clean). The shell runs in the C locale (a de_DE one writes `0m2,129s`), and a time the tool cannot read fails the
+  run (exit 1, naming it) instead of becoming a point. (`tests/measure-regress-cost.test.js`)
+
+- **Two checks no longer fail on a busy machine, and still catch what they are for.** The measurement tool's delay
+  mutant ran its clean and delayed legs once each, one after the other: a burst of load on the clean leg could lift it
+  past the bar (missed 1 of 8 runs beside a bursty CPU hog). The legs now run interleaved (clean, delayed, zero, zero,
+  delayed, clean), each case at its fastest over a tree's two legs, with the same 2 ms delay and 1 ms bar (none missed
+  in 8 runs under the same load). The tool prints every point it fits (`point SECONDS NAME`), and its fit uses every
+  pair of points whatever their order (it kept only the pairs whose later point had the larger x). The browser check's
+  type-in waits (`basicShare`) are bounded in machine frames instead of 20 s of wall clock, so a slow CI shard no longer
+  runs out of time, and a type-in that stalls still fails them. (`tools/measure-regress-cost.js`,
+  `tools/browser-check.js`)
 
 ### 0.4.2
 

@@ -804,6 +804,48 @@ with both CRCs, never loaded. A moment on the built-in firmware needs nothing. S
 ROMs in use: a Dragon 64 whose memory holds BASIC's 16K copy of itself shares in about 3 KB instead of about 21 KB.
 The references ride in the snapshot's `share` field, which only shared moments have. Snapshots you keep (the Snapshots panel and its slots) stay complete: they never leave your browser.
 
+## Compatibility
+
+What keeps working from one CLOADM version to the next, and what changed in 0.4.3.
+
+**Snapshot files keep opening.** A snapshot file (`.cloadm`) or quick-save slot from any CLOADM version opens in
+this one and in every later one, including one taken on a model that has since gained an option (such as the
+Speech/Sound Pak): the option is taken as it was before it existed. A damaged snapshot is refused with the field named,
+and the machine in use is kept. Keep your snapshot files: they are how a moment (a copy of the running machine, as it is
+now) moves from one version to the next.
+
+**Share links from 0.4.3 on keep opening.** Every link made in 0.4.3 or later (long `#z=` links and short
+`s.cloadm.dev` links) opens in every later version. A link made by a newer CLOADM than the page says so: reload the
+page, or update the command-line tool or plugin.
+
+**Breaking change: share links made before 0.4.3 no longer open.** That is every long or short link made by 0.4.2 or
+earlier. The page says "This link was made by an older CLOADM" and "It's from before 0.4.3, and doesn't open any
+more. Ask the sender for a new one." The moments in those links are not converted: to share one again, open it from
+its snapshot file (or load the program again) and press **Copy link**. An older page or plugin can no longer make
+short links; it is told to update CLOADM.
+
+**Command line and MCP server (0.4.3).**
+
+* A script of steps for `--script` is a `.cloadmscript` file; `.cloadm` is only ever a snapshot. `--script` refuses a
+  snapshot (by its name or by what it holds) with exit code 3 (`bad-media`) and says to open it with
+  `--load-snapshot`. Rename your scripts.
+* The MCP tools `save_snapshot` and `restore_snapshot` take names ending `.cloadm` (they took `.cloadm-state`).
+  Another name is `bad-argument`. The contents are the same, so renaming the file is all it needs.
+* An option, tool or resource named `constructor`, `__proto__` or `toString` is an unknown name: on the command line a
+  usage error (exit 2), not an internal error (exit 4).
+* Renamed: the MCP tool `press_keys` is `hold`, and the command line's `--set-register` is `--set-registers`.
+  `set_stop_conditions`' `trace` is a number of instructions (0 to 1024), not `true` or `false`.
+* Addresses: bare digits are decimal everywhere (the MCP server read `"3000"` as hex; it is 3000 now), and hex digits
+  with no prefix (`"C000"`) are refused: write `$C000` or `0xC000`.
+* `--wait-for text:` is a plain substring, not a regular expression (`\n` in it is a newline).
+* `--save-snapshot` takes only a name ending `.cloadm` (exit 2 otherwise) and writes over an existing file only if it
+  is a snapshot (exit 3).
+* Error codes: a file a step or tool does not take is `bad-media` on both surfaces (`--load`, `--disk`, `load` and
+  `insert_disk` said `rejected`); an unknown MCP tool is `unknown-tool` (it was `bad-argument`); a register value too
+  wide, or a register the CPU lacks, is exit 2 on the command line (a missing register was exit 3).
+* `boot` on the built-in firmware, and the command line's machine, run the firmware's first two frames before your
+  program, so a frame count includes them.
+
 ## Settings
 
 Machine tab → **Settings file** → **Export…** saves your settings (machines and their options, display,
