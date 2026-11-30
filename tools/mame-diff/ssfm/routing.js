@@ -22,7 +22,7 @@
 //
 // The firmware drives PIA0 CRA/CRB (the mux: CA2 = SEL1, CB2 = SEL2) and PIA1 CRB (CB2 = SNDEN) per case. Each run is
 // a fresh machine from reset, so the PIA control registers start at their power-on values.
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), os = require('os');
 const { runMame } = require('../lib/mame');
 const { loadEmu, romImage, writeProfileRoms, writeRoms } = require('../lib/firmware');
 const { workDir } = require('../lib/workdir');
@@ -153,7 +153,7 @@ function main() {
     const wav = path.join(t.work, `${c.id}.wav`);
     const run = runMame({ ...t, lua: '', args: [...t.args, '-nocompressor', '-samplerate', '48000', '-wavwrite', wav] });
     if (!fs.existsSync(wav)) throw new Error(`no WAV: ${run.output.slice(-600)}`);
-    const keep = process.env.ROUTING_KEEP || '/tmp/w1-572-wav'; const name = `${model}-${c.id}${note ? '' : '-silent'}${card ? '' : '-nocard'}${programFirst ? '-first' : ''}.wav`;
+    const keep = process.env.ROUTING_KEEP || path.join(os.tmpdir(), 'ssfm-routing-wav'); const name = `${model}-${c.id}${note ? '' : '-silent'}${card ? '' : '-nocard'}${programFirst ? '-first' : ''}.wav`;
     if (keep) fs.copyFileSync(wav, path.join(keep, name));
     const r = readWav(wav);
     const rate = r.rate;

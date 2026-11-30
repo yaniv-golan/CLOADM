@@ -2266,7 +2266,7 @@ export class Session {
   // the moment it opens is the same. Machine.snapshot omits the same key from a snapshot by the same rule. Both decide
   // what is WRITTEN; a file or link that lacks the key is accepted by that one configMismatch rule. What a reader does
   // with the omission is its own step: openSnapshot deletes the omitted keys from the config it remembers, so a
-  // non-default jumper from an earlier moment cannot outlive a moment that does not carry one (542).
+  // non-default jumper from an earlier moment cannot outlive a moment that does not carry one.
   shareConfig(m = this.shownMachine) {
     const config = {};
     for (const [k, v] of Object.entries(m.config)) if (!Session.SHARE_LOCAL.has(k) && m.profile.options[k]

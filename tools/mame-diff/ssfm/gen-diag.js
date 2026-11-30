@@ -95,7 +95,7 @@ function source(part = 'A', options = {}) {
     for (let ch=6;ch<9;ch++) { pair('OPLL',0x10+ch,0xa0); pair('OPLL',0x20+ch,7); pair('OPLL',0x30+ch,0x22); }
     pair('OPLL',14,0x3f); op('JSR NOTE'); pair('OPLL',14,0);
   } else {
-    // PIA1's directions and controls at reset, as real software sets them (580): PA2-PA7 the DAC, PB1 the 1-bit line,
+    // PIA1's directions and controls at reset, as real software sets them: PA2-PA7 the DAC, PB1 the 1-bit line,
     // the control registers on the data register, SNDEN low and mux 0. B, C and D use no DAC value, but a comparison
     // firmware must not depend on the power-on DDR either.
     op('LDA #$FC'); op('STA $FF20');
@@ -188,7 +188,7 @@ function source(part = 'A', options = {}) {
   if (part === 'E') {
     // A deterministic motherboard CG1 picture, SAM V=1, F=0. Its 1536 bytes end just before the results.
     op('LDX #0'); emit('HOSTPIX TFR X,D'); op('EORB #$A5'); op('STB ,X+'); op('CMPX #$0600'); op('BNE HOSTPIX');
-    // PIA1 DDRA first, as real software sets it (580): PA2-PA7 are the DAC, and MAME reads the OR latch, so the
+    // PIA1 DDRA first, as real software sets it: PA2-PA7 are the DAC, and MAME reads the OR latch, so the
     // data write below only means a DAC value once the pins are outputs.
     op('LDA #$FC'); op('STA $FF20');
     store('$FF23',0); store('$FF22',0xf8); store('$FF23',0x34); store('$FF22',0x80);
