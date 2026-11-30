@@ -229,7 +229,7 @@ const STEPS = {
   },
   tolerance: {
     arg: 'N', help: 'how many pixels each later expect-screenshot may find different (default 0)', example: '--tolerance 4',
-    parse: (t) => number(t, 'tolerance', 0xFFFFFFF),
+    parse: (t) => number(t, 'tolerance', Emu.TOLERANCE_MAX),
   },
   diff: {
     arg: 'FILE', help: 'each later expect-screenshot writes a picture of the differences here: differing pixels red, the rest the frame dimmed', example: '--diff diff.png',
@@ -952,18 +952,14 @@ class Runner {
   // the frame against a reference PNG, pixel for pixel (all four bytes of each)
   async expectScreenshot(step, { file }) {
     const ref = decodePng(readFile(file, 'reference PNG'), file);
-    const frame = this.m.render(), w = frame.width, h = frame.height, got = frameRgba(frame);
-    const r = { file, width: w, height: h, tolerance: this.tolerance };
-    if (ref.width !== w || ref.height !== h) {
-      throw this.failed('expect-failed', `${step.where}: the frame is ${w}x${h}, ${file} is ${ref.width}x${ref.height}`, { screenshot: Object.assign(r, { referenceWidth: ref.width, referenceHeight: ref.height }) });
-    }
-    const { differing, first, diff } = Emu.pictureDiff({ width: w, height: h, rgba: got }, ref, { diff: !!this.diffFile });
-    if (diff) { writeFile(this.diffFile, rgbaPng(w, h, Buffer.from(diff))); r.diff = this.diffFile; }
-    r.differing = differing;
-    if (first) r.first = first;
-    if (differing > this.tolerance) {
-      const at = `first at (${first.x},${first.y}): expected ${first.expected}, got ${first.actual}`;
-      throw this.failed('expect-failed', `${step.where}: ${differing} ${differing === 1 ? 'pixel differs' : 'pixels differ'} from ${file} (tolerance ${this.tolerance}); ${at}`, { screenshot: r });
+    // the comparison MCP's compare_screenshot makes (pictureCompare): a reference of another size does not match
+    const c = Emu.pictureCompare(this.m.render(), ref, { tolerance: this.tolerance, diff: !!this.diffFile });
+    const { diff, matches, ...r } = Object.assign({ file }, c);
+    if (diff) { writeFile(this.diffFile, rgbaPng(c.width, c.height, Buffer.from(diff))); r.diff = this.diffFile; }
+    if (c.reference) throw this.failed('expect-failed', `${step.where}: ${c.note.replace('the reference', file)}`, { screenshot: r });
+    if (!matches) {
+      const at = `first at (${c.first.x},${c.first.y}): expected ${c.first.expected}, got ${c.first.actual}`;
+      throw this.failed('expect-failed', `${step.where}: ${c.differing} ${c.differing === 1 ? 'pixel differs' : 'pixels differ'} from ${file} (tolerance ${this.tolerance}); ${at}`, { screenshot: r });
     }
     return this.record(step, Object.assign(r, { met: true }));
   }

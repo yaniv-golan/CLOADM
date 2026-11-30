@@ -140,6 +140,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **`compare_screenshot` and `--expect-screenshot` compare one way** (`pictureCompare`): a reference of another size
+  does not match, with both sizes (`reference: {width, height}`, where the command line said `referenceWidth` and
+  `referenceHeight`), and the tolerance has one limit on both.
 - **`step` and `--step` step one way** (`Debugger.stepN`): every instruction after the first is checked for a
   stop before it runs, also a breakpoint of the person's (MCP checked only while the agent had set some). A CPU held
   by HALT is `stopped: "halted"` on both (MCP said `halted: true`).

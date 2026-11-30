@@ -88,6 +88,17 @@ const D = { machine_id: 'm1' };
       && !notPng.ok && notPng.error.code === 'bad-media' && /not a PNG/.test(notPng.error.detail), J([both.error, none.error, kind.error, notPng.error]));
   }
 
+  // ---------------- a reference of another size: the same answer on both (pictureCompare) ----------------
+  {
+    await fresh();
+    fs.writeFileSync(at('small.png'), rgbaPng(2, 2, Buffer.alloc(16, 255)));
+    const m = await tb.call('compare_screenshot', Object.assign({ path: 'small.png' }, D));
+    const c = cli(['-m', 'coco', '--load', at('fc.bin'), '--frames', '1', '--expect-screenshot', at('small.png')]);
+    const cs = c.json && c.json.error && c.json.error.screenshot;
+    check('a reference of another size: matches false with both sizes on MCP; the CLI fails the expectation with the same fields', m.ok && m.data.matches === false && J(m.data.reference) === J({ width: 2, height: 2 }) && /small\.png is 2x2/.test(m.data.note)
+      && c.code === 1 && cs && J(cs.reference) === J(m.data.reference) && cs.width === m.data.width && cs.tolerance === 0, J([m.data, c.json && c.json.error]));
+  }
+
   // ---------------- not in the side panel ----------------
   {
     const panel = await import(path.join(ROOT, 'connector/view/tools.js'));

@@ -17,8 +17,7 @@ import { formats } from '../media/formats.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { SymbolsError, parseSymbols } from '../asm/symbols.js';
 import { RECORD_RATE, RecordingError, clipRecording, soundRecording } from '../media/recording.js';
-import { pictureDiff } from '../media/picture-diff.js';
-import { frameToRGBA } from '../video/frame.js';
+import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
 
@@ -530,17 +529,16 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
-      const tolerance = args.tolerance == null ? 0 : intIn(args.tolerance, 0, 1 << 24, 'tolerance');
+      const tolerance = args.tolerance == null ? 0 : intIn(args.tolerance, 0, TOLERANCE_MAX, 'tolerance');
       if (!host.decodePng) throw fail('tool-failed', 'this host reads no PNG files');
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
       let ref;
       try { ref = host.decodePng(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
-      const frame = m.session.shownMachine.render(), w = frame.width, h = frame.height;
-      if (ref.width !== w || ref.height !== h) return { matches: false, width: w, height: h, reference: { width: ref.width, height: ref.height }, note: `the frame is ${w}x${h}, ${name} is ${ref.width}x${ref.height}` };
-      const p = frameToRGBA(frame), got = new Uint8Array(p.buffer, p.byteOffset, p.byteLength);
-      const r = pictureDiff({ width: w, height: h, rgba: got }, ref, { diff: args.diff != null });
-      if (args.diff != null) host.writeMedia(str(args.diff, 'diff'), host.rgbaPng(w, h, r.diff));
-      return Object.assign({ matches: r.differing <= tolerance, differing: r.differing, tolerance, width: w, height: h }, r.first ? { first: r.first } : {}, args.diff != null ? { diff: args.diff } : {});
+      // the comparison the command line's --expect-screenshot makes (pictureCompare)
+      const { diff, ...r } = pictureCompare(m.session.shownMachine.render(), ref, { tolerance, diff: args.diff != null });
+      if (r.note) r.note = r.note.replace('the reference', name);
+      if (diff) { host.writeMedia(str(args.diff, 'diff'), host.rgbaPng(r.width, r.height, diff)); r.diff = args.diff; }
+      return r;
     },
   });
 }
