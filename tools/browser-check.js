@@ -20288,7 +20288,7 @@ async function shareChecks(browser, base, site, check) {
     const p2b = await ctx2.newPage();   // a link that differs only after # wouldn't reload the same page
     await p2b.goto(link.slice(0, link.length - 400));
     await linkIn(p2b);
-    check('share: a cut-short link says its snapshot is damaged', await waitFor(p2b, () => window.__said.some((m) => /damaged/.test(m)))
+    check('share: a cut-short link says it was cut short, with the characters it got and the ones sent', await waitFor(p2b, () => window.__said.some((m) => /^This link was cut short \(got \d+ of \d+ characters\)/.test(m)))
       && await p2b.evaluate(() => !window.__said.some((m) => /Snapshot opened/.test(m))), await said(p2b));
     await closeCtx(ctx2);
 
@@ -20544,12 +20544,13 @@ async function shareChecks(browser, base, site, check) {
     const W = 16, uni = (a, k) => a.slice(k, k + W).every((v) => v === a[k]);
     const romWindows = new Set();
     for (const r of Object.values(roms)) for (let k = 0; k + W <= r.length; k++) if (!uni(r, k)) romWindows.add(Buffer.from(r.slice(k, k + W)).toString('hex'));
-    // the #z= link unpacked here with Node's zlib (a version byte, then deflate-raw of: u32 skeleton length, the JSON
-    // skeleton, the arrays' bytes), each { $bin, o, n } back as its bytes
-    const zbytes = Buffer.from(new URL(shared.link).hash.slice(3), 'base64url'), zbox = zlib.inflateRawSync(zbytes.subarray(1));
-    const zj = zbox.readUInt32LE(0), zbin = zbox.subarray(4 + zj);
-    const decoded = JSON.parse(zbox.subarray(4, 4 + zj).toString('utf8'), (k, v) => (v && typeof v === 'object' && typeof v.$bin === 'string' ? new Uint8Array(zbin.subarray(v.o, v.o + v.n)) : v));
-    decoded.$whole = new Uint8Array(zbin);   // and every byte of the array area, whatever names it
+    // the #z= link unpacked here with Node's zlib (a 9-byte head, then deflate-raw of: u32 header length, the JSON
+    // header, the blobs end to end, their lengths in header.blobs), each { $b: i } back as its bytes; the moment's snapshot
+    const zbytes = Buffer.from(new URL(shared.link).hash.slice(3), 'base64url'), zbox = zlib.inflateRawSync(zbytes.subarray(9));
+    const zj = zbox.readUInt32LE(0), zbin = zbox.subarray(4 + zj), zhead = zbox.subarray(4, 4 + zj).toString('utf8');
+    const zat = JSON.parse(zhead).blobs.reduce((a, n) => a.concat(a[a.length - 1] + n), [0]);
+    const decoded = JSON.parse(zhead, (k, v) => (v && typeof v === 'object' && Number.isInteger(v.$b) ? new Uint8Array(zbin.subarray(zat[v.$b], zat[v.$b + 1])) : v)).open.moment.snapshot;
+    decoded.$whole = new Uint8Array(zbin);   // and every byte of the blob area, whatever names it
     const leaks = [];
     const scan = (v, at) => { if (ArrayBuffer.isView(v)) { const a = [...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)]; for (let k = 0; k + W <= a.length; k++) if (!uni(a, k) && romWindows.has(Buffer.from(a.slice(k, k + W)).toString('hex'))) { leaks.push(`${at}@${k}`); break; } }
       else if (v && typeof v === 'object') for (const [key, x] of Object.entries(v)) scan(x, `${at}.${key}`); };
@@ -26277,14 +26278,17 @@ async function shortLinkChecks(browser, base, site, check) {
     const winSet = new Set();
     for (const r of [...Object.values(d64), ...Object.values(coco)]) for (let k = 0; k + W2 <= r.length; k++) if (!uni2(r, k)) winSet.add(Buffer.from(r.slice(k, k + W2)).toString('hex'));
     const leaksIn = (bytes) => { for (let k = 0; k + W2 <= bytes.length; k++) if (!uni2(bytes, k) && winSet.has(Buffer.from(bytes.subarray(k, k + W2)).toString('hex'))) return k; return -1; };
-    // a POST /api/new body ([u8 2][u8 n][machine id][u32 LE length][sealed][png]) opened with the link's key -> the .cloadm's JSON
-    const unseal = (body, key) => {
+    const Emu = require('../tests/load')();
+    // a POST /api/new body ([u8 3][u8 n][machine id][u32 LE length][sealed][png]) opened with the link's key (Node's
+    // AES-GCM) -> { kind: its label, text: the link's container inflated by Node's zlib (its JSON header and blobs),
+    // snap: the moment's snapshot }
+    const unseal = async (body, key) => {
       const n = body[1], len = body.readUInt32LE(2 + n), sealed = body.subarray(6 + n, 6 + n + len);
       const d = crypto.createDecipheriv('aes-128-gcm', Buffer.from(key, 'base64url'), sealed.subarray(2, 14));
       d.setAAD(sealed.subarray(0, 2)); d.setAuthTag(sealed.subarray(sealed.length - 16));
-      return { kind: sealed[1], text: zlib.gunzipSync(Buffer.concat([d.update(sealed.subarray(14, sealed.length - 16)), d.final()])).toString('utf8') };
+      const plain = Buffer.concat([d.update(sealed.subarray(14, sealed.length - 16)), d.final()]);
+      return { kind: sealed[1], text: zlib.inflateRawSync(plain.subarray(Emu.LINK_HEAD)), snap: (await Emu.decodeLink(new Uint8Array(plain))).open.moment.snapshot };
     };
-    const Emu = require('../tests/load')();
     const byteArraysOf = (v, out = []) => { if (v instanceof Uint8Array) out.push(Buffer.from(v)); else if (Array.isArray(v) && v.length && v.every((x) => Number.isInteger(x) && x >= 0 && x <= 255)) out.push(Buffer.from(v));
       else if (v && typeof v === 'object') Object.values(v).forEach((x) => byteArraysOf(x, out)); return out; };
     const cr = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
@@ -26331,7 +26335,7 @@ async function shortLinkChecks(browser, base, site, check) {
     const posted = env.requests.slice(reqBefore).filter((q) => /\/api\/new$/.test(q.url));
     let sealedOk = false, detail = '';
     if (mr && posted.length === 1) {
-      const u = unseal(posted[0].body, mr[2]), snap = Emu.state.fromJSON(u.text), arrays = byteArraysOf(snap);
+      const u = await unseal(posted[0].body, mr[2]), snap = u.snap, arrays = byteArraysOf(snap);
       const left = arrays.map((a) => leaksIn(a)).filter((k) => k >= 0);
       sealedOk = u.kind === 1 && left.length === 0 && leaksIn(Buffer.from(u.text)) < 0 && snap.share.refs.some((r) => r.at === 0x6000 && r.len === 0x400);
       detail = `${arrays.length} arrays, left ${left.join(',')}, refs ${JSON.stringify(snap.share.refs.map((r) => [r.at, r.len]))}`;
@@ -26445,7 +26449,7 @@ async function shortLinkChecks(browser, base, site, check) {
       romShown: document.getElementById('shareRom').checkVisibility(), named: (document.getElementById('share').innerText.match(/CoCo 1\/2 ROMs/g) || []).length }));
     const ms = /#([A-Za-z0-9_-]{22})$/.exec(stubAfter.url || ''), postS = env.requests.slice(reqStub).filter((q) => /\/api\/new$/.test(q.url));
     let stubClean = false;
-    if (ms && postS.length === 1) { const snap = Emu.state.fromJSON(unseal(postS[0].body, ms[1]).text); stubClean = byteArraysOf(snap).every((a) => leaksIn(a) < 0) && snap.share.refs.some((r) => r.at === 0x3000 && r.len === 0x800); }
+    if (ms && postS.length === 1) { const snap = (await unseal(postS[0].body, ms[1])).snap; stubClean = byteArraysOf(snap).every((a) => leaksIn(a) < 0) && snap.share.refs.some((r) => r.at === 0x3000 && r.len === 0x800); }
     check('shortLink, built-in firmware holding a copy of a stored CoCo ROM: before the tap "Runs without ROMs" and no note; the tap makes the short link with the copy taken out, and the note names the CoCo 1/2 ROMs, once',
       stubPre.code === null && stubPre.note === '' && stubPre.romShown && stubPre.rom === 'Runs without ROMs, so it opens for anyone.' && madeS && stubClean
       && stubAfter.note === 'Short link. This browser took out the copies of your ROMs it found; whoever opens it adds their own CoCo 1/2 ROMs.' && !stubAfter.romShown && stubAfter.named === 1,
@@ -28965,7 +28969,7 @@ async function fileLinkChecks(browser, base, check) {
           // link B opens while A's reopen is importing (B's switch to a fresh machine ends A's open: it settles first,
           // its import waiting for nothing more); then the DragonDOS ROM is added at B's own mount, after A has
           // settled and while B is still opening, so it is B's, and B's card must come out of it
-          window.emu.arrival.openFile(await shares.read(hashB), { kind: 'long' });
+          window.emu.arrival.openFile((await s.readLink(hashB)).value, { kind: 'long' });
           if (opens.length !== 2) return { opens: opens.map((o) => o.name), why: 'link B did not open at once' };
           const settledA = await bounded(opens[0].p.then(() => 'ok', (e) => `error ${e && e.message}`));
           if (settledA === PENDING) return { pending: true };
