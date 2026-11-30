@@ -20574,6 +20574,43 @@ async function shareLayoutChecks(browser, base, check) {
         first.sideBySide && first.previewOfWidth <= (h < 300 ? 0.3 : 0.4) + 0.005 && first.captionUnder && first.captionOneLine && first.sideScrolls && !first.pageScrolls
         && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
       check(`share layout (${label}): the caption reads "This moment · Dragon 64" whole, with ROMs or without, not truncated`, /^This moment · Dragon 64\b/.test(first.capText) && !first.capCut, JSON.stringify({ cap: first.capText, cut: first.capCut }));
+      // The caption's fit, on names chosen so no one font's metrics decide it: the shortest and the LONGEST a profile
+      // carries, in a moment's prefix and in program mode's. The name is whole wherever the caption can hold it (the
+      // time hiding first, then the prefix), and #shareWhen is shown whole or not at all, never cut. Measured on the
+      // laid-out text, not on a box that an ellipsis would hide.
+      const fit = await page.evaluate(async () => {
+        const pre = document.getElementById('sharePrefix'), nm = document.getElementById('shareName'), when = document.getElementById('shareWhen');
+        const t = document.getElementById('shareTitle'), fc = document.querySelector('#share figcaption');
+        const textW = (el) => {
+          const holder = document.createElement('span');
+          Object.assign(holder.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', width: 'auto', overflow: 'visible', textOverflow: 'clip', flex: 'none', left: '0', top: '0' });
+          const c = el.cloneNode(true);
+          c.hidden = false;
+          Object.assign(c.style, { width: 'auto', minWidth: '0', maxWidth: 'none', overflow: 'visible', textOverflow: 'clip', flex: 'none' });
+          holder.appendChild(c); fc.appendChild(holder);
+          const w = c.getBoundingClientRect().width; holder.remove();
+          return { text: Math.ceil(w), box: Math.round(el.getBoundingClientRect().width) };
+        };
+        const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+        const out = [];
+        for (const [name, prefix] of [['Dragon 64', 'This moment ·'], ['Dragon Professional (Alpha)', 'This moment ·'], ['LIST', "What they'll see first ·"], ['Dragon Professional (Alpha)', "What they'll see first ·"]]) {
+          pre.textContent = prefix; pre.hidden = false; nm.textContent = name;
+          when.textContent = 'captured 12 minutes ago'; when.hidden = false;
+          window.dispatchEvent(new Event('resize'));   // the page's own rule runs on a layout change
+          await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+          const m = textW(nm), wm = shown(when) ? textW(when) : null;
+          when.hidden = true;   // the name's own room: it may ellipsize only when it does not fit even alone
+          await new Promise((res) => requestAnimationFrame(res));
+          const alone = textW(nm);
+          out.push({ name, nameText: m.text, nameBox: m.box, nameWhole: m.text <= m.box + 0.5, nameAloneText: alone.text, nameAloneBox: alone.box, nameFitAlone: alone.text <= alone.box + 0.5,
+            whenShown: shown(when), whenText: wm && wm.text, whenBox: wm && wm.box, whenWhole: !wm || wm.text <= wm.box + 0.5 });
+        }
+        return out;
+      });
+      for (const f of fit) {
+        check(`share layout (${label}): the caption's name ${JSON.stringify(f.name)} is whole (the time ${f.whenShown ? 'shown' : 'hidden'}, then the prefix), and the time is shown whole or not at all`,
+          (f.nameWhole || (!f.whenShown && f.nameFitAlone)) && f.whenWhole, JSON.stringify(f));
+      }
     } else check(`share layout (${label}): an upright phone keeps one column, Picture and Clip under SAVE A FILE`, !first.sideBySide && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
     // the right column's order on a short landscape screen
     if (first.short) {

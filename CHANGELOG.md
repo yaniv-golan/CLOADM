@@ -532,6 +532,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **The Share screen's caption no longer cuts the machine name on small landscape phones.** The caption under the
+  picture is one line; on a short landscape screen (a phone on its side) it now hides the capture time rather than cut
+  the machine name, and gives up its "This moment ·" prefix before the name as well, so the name is whole on any font.
+
 - **A first visit that loses a file on the way reloads by itself, and never says the emulator needs a web server.** A
   long moment link tapped in a phone app's own browser (Telegram on an iPhone), on that browser's first visit, showed
   "The emulator needs to be opened through a web server" with instructions to run a server; the same link opened at
