@@ -8,6 +8,12 @@
 //  * each opens, in a fresh Session, to what it was made from, checked against values worked out by hand from the
 //    program that made it (our own 14-byte fill at $7000 on the built-in firmware: the text screen $0400-$05FF all "A"
 //    ($41), the CPU looping at $700C):
+//      - v1-moment.cloadm, v2-moment.cloadm, v3-moment.cloadm: snapshot versions 1, 2 and 3, each saved by the
+//        RELEASED CLOADM that wrote that version, with its own code (Session.snapshotFile), on a Dragon 64: v1 by tag
+//        v0.1.1-pre (1751c190), v2 by v0.1.6-pre (5bab3a74), v3 by v0.1.7-pre (e1794d14), the last tag writing each
+//        (each made once, from a checkout of its tag: a Session switched to the Dragon 64 with no ROMs, 3 frames, the
+//        fill poked at $7000 and the PC set to it, 5 frames, then snapshotFile; never regenerated). Version 5 was never written by a release (v0.1.8-pre to v0.4.2
+//        write 4; 5, 6 and 7 came after), so it has no released fixture;
 //      - v6-moment.cloadm: snapshot version 6, the first with the DAC's held level (dacLevel), on a Dragon 64; its
 //        PIAs' C2 output latches (which version 6 lacks) are derived from the saved control bytes;
 //      - z1-moment.cloadm: the moment 0.4.2's golden long link (byte 0 = 1) held, snapshot version 4, on a Dragon 64;
@@ -28,6 +34,9 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const rejects = async (p) => { try { await p; return null; } catch (e) { return e; } };
 const DIR = path.join(__dirname, 'fixtures/snapshots');
 const GOLDEN = {
+  'v1-moment.cloadm': '2c9d99c3f83da20c52b73d87fb2df996e7c9213375eb14245c10c6ebd7f1221c',
+  'v2-moment.cloadm': '23d2c48344a9a2c17f1db41c552b32c8d7f1697bb103e2d49038352327006c27',
+  'v3-moment.cloadm': '3673964ddeb708a925900f47294a58518f2f708a39dd5443def5033ebf2c01b2',
   'v6-moment.cloadm': '1a8b0d98f9ead86e6c8ab235ae57e993d2208533245fe4a2e648fafbd75ab91b',
   'v7-moment.cloadm': '61f1b1ae170b9c8b73dd2fb9ae9ac218f6a9e4962412c3368cf44b99c64b5522',
   'z1-moment.cloadm': 'ad75dcef71a0aa46a8c7aaed7caf791fc358ba822b17ca162f50278459b45096',
@@ -49,13 +58,15 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
   }
 
   // ---- 2. each opens to what it was made from ----
-  for (const [name, id, version, extra] of [['v6-moment.cloadm', 'dragon64', 6, (snap) => 'dacLevel' in snap.state],
+  for (const [name, id, version, extra] of [
+    ...[1, 2, 3].map((v) => [`v${v}-moment.cloadm`, 'dragon64', v, (snap) => !('dacLevel' in snap.state) && !('outC2' in snap.state.pia1.b)]),
+    ['v6-moment.cloadm', 'dragon64', 6, (snap) => 'dacLevel' in snap.state],
     ['v7-moment.cloadm', 'dragon64', 7, (snap) => 'outC2' in snap.state.pia1.b && 'outC2' in snap.state.pia0.a],
     ['z1-moment.cloadm', 'dragon64', 4, (snap) => !('dacLevel' in snap.state)], ['sealed1-moment.cloadm', 'dragon64', 4, (snap) => !('dacLevel' in snap.state)],
     ['dragon32-v042-before-ssc.cloadm', 'dragon32', 4, (snap) => !Object.hasOwn(snap.config, 'ssc')], ['mx1600-v042-before-ssc.cloadm', 'mx1600', 4, (snap) => !Object.hasOwn(snap.config, 'ssc')]]) {
     const s = fresh(id === 'dragon64' ? 'coco3' : id);
     const snap = await s.readSnapshot(fs.readFileSync(path.join(DIR, name)));
-    check(`${name}: a ${id} moment in snapshot version ${version}${version === 6 ? ' with a dacLevel' : version === 7 ? ' with each PIA\'s C2 latch (outC2)' : id === 'dragon64' ? ' (no dacLevel: the converter\'s default)' : ', its config with no ssc key'}`, snap.machine === id && snap.version === version && extra(snap), `${snap.machine} ${snap.version} ${JSON.stringify(snap.config)}`);
+    check(`${name}: a ${id} moment in snapshot version ${version}${version === 6 ? ' with a dacLevel' : version === 7 ? ' with each PIA\'s C2 latch (outC2)' : version < 4 ? ' (no dacLevel, no C2 latch: the converters\' defaults)' : id === 'dragon64' ? ' (no dacLevel: the converter\'s default)' : ', its config with no ssc key'}`, snap.machine === id && snap.version === version && extra(snap), `${snap.machine} ${snap.version} ${JSON.stringify(snap.config)}`);
     s.openSnapshot(snap);
     const m = s.shownMachine;
     check(`${name}: a ${id} on the built-in firmware, the screen all "A", the 14 bytes at $7000`, m.id === id && !m.hasRom && screenA(s)

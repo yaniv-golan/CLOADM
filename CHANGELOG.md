@@ -125,7 +125,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `js/host/link-store.js`, `js/session.js` `readLink`, `js/ui/arrival.js` `takeLink`, `shortlink/worker.js`;
   `tests/link-format.test.js`, `tests/link-freeze.test.js`)
 
-- **A command-line script is a `.cloadmscript` file; `.cloadm` is only a snapshot.** Scripts of steps for
+- **`.cloadm` is only a snapshot; a command-line script is a `.cloadmscript` file.** The MCP tools `save_snapshot`
+  and `restore_snapshot` took names ending `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only
+  (another name is `bad-argument`), and the command line's examples, docs/mcp.md, the agent skill and its evals use it.
+  The file's contents are unchanged: rename existing `.cloadm-state` files to `.cloadm`, as the refusal of a
+  `.cloadm-state` name now says. Scripts of steps for
   `cli/cloadm.js --script` (the starter game's `examples/starter-game/catch.cloadmscript`, the examples in
   docs/automation.md and docs/game-development.md) take the new extension. `--script` refuses a snapshot, by its name
   (`.cloadm`) or by what it holds (gzip, or a snapshot's JSON, whatever it is called), with exit 3 (`bad-media`) and
@@ -162,7 +166,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **Did the keys land?** `--hold` and the MCP `press_keys` report `seen`, the keyboard scans that saw each held key,
   and `read`, whether every key was seen; a key no scan saw is said on stderr, as the press did not land.
 
-- **A script that loads nothing says so.** A `.cloadm` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
+- **A script that loads nothing says so.** A `.cloadmscript` script with no `load`, `program`, `asm`, `cart`, `tape`, `disk`
   or `load-snapshot` step (in it or on the command line) runs only the machine's firmware; it now warns once, on
   stderr and in `--json`'s `warnings`.
 
@@ -274,6 +278,19 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **The share and file-name docs say what 0.4.3 does.** docs/automation.md no longer calls the link format "being
+  introduced": the page makes and reads only it. docs/using.md gives the long link's layout from 0.4.3 (a format byte,
+  the packed length and CRC-32, then deflate of a header and blobs), no longer lists a moment on your own ROMs or a
+  cartridge among those that get the long link (they get a short link), and no longer says a program link is one
+  "every CLOADM opens". `tests/user-doc-claims.test.js` holds each of these to the code that makes it true, and finds
+  a script called a "`.cloadm` script" or `save_snapshot` said to take `.cloadm-state` files.
+
+- **For contributors: snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.**
+  `tests/fixtures/snapshots/v1-moment.cloadm`, `v2-` and `v3-` were each saved once by the last tag that wrote that
+  version (v0.1.1-pre, v0.1.6-pre, v0.1.7-pre) with its own code, a Dragon 64 on the built-in firmware;
+  `tests/snapshot-freeze.test.js` opens each to its machine, its version, the screen and the loop it was saved in.
+  No release wrote version 5, so it has none.
+
 - **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
   ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
@@ -349,11 +366,6 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   `--fast-cas`, `--cart`, `--tape` and `--assemble --cpu 7000` do when they work. docs/mcp.md and the agent skill say to run one
   frame after the first `insert_disk` before starting a program: plugging in the disk controller restarts the machine on
   the next frame.
-
-- **One name for a snapshot file: `.cloadm`.** The MCP tools `save_snapshot` and `restore_snapshot` took names ending
-  `.cloadm-state` while the page saves `.cloadm`; both now take `.cloadm` only (another name is `bad-argument`), and
-  the command line's examples, docs/mcp.md, the agent skill and its evals use it. The file's contents are unchanged:
-  rename existing `.cloadm-state` files to `.cloadm`, as the refusal of a `.cloadm-state` name now says.
 
 - **"Take snapshot" means the same everywhere.** Ctrl+K's **Take snapshot** saved a file while the phone's Menu
   **Take snapshot** fills a quick-save slot. Ctrl+K now has both, in the page's own words: **Take snapshot** (a slot,
@@ -2713,7 +2725,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   frames: for games), `find_bytes` (a hex pattern with `??` anywhere in memory), `step`, `registers`, `screenshot`
   (the only tool that returns an image; always a whole frame, `mid_frame` when the machine stopped inside one; `scale`
   up to 3), `reset`, `power_cycle`, `set_display`, `load` (a listing with or without RUN, saying what the keyboard
-  changed or dropped), `insert_tape`, `insert_disk`, `save_snapshot` (only `.cloadm-state` files, never over a file
+  changed or dropped), `insert_tape`, `insert_disk`, `save_snapshot` (only `.cloadm` files, never over a file
   that is not a snapshot or over the config file), `restore_snapshot`, `switch_machine`, `close_machine`,
   `list_machines` and `list_models`. A tape in the deck shows in every machine summary (motor, position, block, end);
   a machine booted without the user's ROMs says which files BASIC needs. When a condition on the screen is met,

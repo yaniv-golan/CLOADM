@@ -589,10 +589,13 @@ on your ROMs or not (a program can load a copy of a ROM or cartridge you hold in
 screen itself the link goes without its preview picture, which is public. Where ROM code is mixed into memory in a way that
 can't be taken out (a copy spread out one byte in every few), the tap gives the long link, says "Long link: ROM code is
 mixed into this moment's memory, so it stays off our server. The long link is never uploaded.", and sends nothing. While NitrOS-9 runs
-the link starts NitrOS-9 fresh instead (no snapshot file). The link there, the long link, carries the moment itself (the snapshot rides in the
-fragment after `#z=`, which browsers never send to a server: a version byte, then the snapshot packed with deflate,
-its byte arrays raw rather than in base64, and without the rendered picture, which the machine draws again on the first
-frame after it opens; about 2 to 8 KB, LIZA's about 5 KB). `#z=` is the only long-link form: saved `.cloadm` files are unchanged, and a link made by v0.2.0 or earlier (which wrote the snapshot file itself after `#s=`) gets the page's clear "This share link couldn't be read." refusal. The embed builder writes the iframe and script for the machine, program and options you pick.
+the link starts NitrOS-9 fresh instead (no snapshot file). The long link carries the moment itself, in the fragment after `#z=`, which browsers never send to a server: a
+format byte, the packed length and its CRC-32, then deflate of a small header (the machine, its options, what the link
+opens) and the snapshot's byte arrays, raw rather than in base64, without the rendered picture, which the machine draws
+again on the first frame after it opens. A short link seals exactly those bytes. The format is in
+[Link format (0.4.3)](automation.md#link-format-043); saved `.cloadm` files are unchanged, and a link made before
+0.4.3 says "This link was made by an older CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new
+one." The embed builder writes the iframe and script for the machine, program and options you pick.
 
 **One link.** The Share screen offers one **Copy link** (with **Share…** beside it where the browser has a share sheet).
 What a tap gives depends on what is on screen:
@@ -612,8 +615,9 @@ What a tap gives depends on what is on screen:
   addresses and nothing about who made or opened a link: totals only (links made, opened and removed), at
   s.cloadm.dev/stats/. **Delete this link** removes it (the browser that made it keeps its delete token); copies cached on
   the way may still open for up to a day.
-* **The long link where a short one can't be made**: offline, a moment on your ROMs, a cartridge or NitrOS-9, or the
-  short-link server unavailable. The tap copies the long link instead, and the note says why ("You're offline, so this is
+* **The long link where a short one can't be made**: offline, a NitrOS-9 moment or one with your own WAD's level
+  loaded, a moment whose memory holds ROM code mixed in so that it can't be taken out, or the short-link server
+  unavailable (a moment on your own ROMs or a cartridge gets a short link, as above). The tap copies the long link instead, and the note says why ("You're offline, so this is
   the long link…"). A bundled program that has been played keeps the moment's short link, and **More ways to share** adds
   **Link to &lt;program&gt; from the start** for its page. **Copy never leaves you with nothing**: if the browser refuses
   the clipboard, the link is shown selected with "Press Ctrl+C to copy the link".
@@ -676,8 +680,9 @@ typing or skipping. Loading a tape, a disk or a program while it types ends the 
 refused, a file CLOADM can't open, changes nothing). Then "All N lines are in. Type RUN to start it." ("The line is in. Type RUN to start it." for one), and the card goes at your first key. A program shared
 with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC program from
 &lt;source&gt; (N lines). It's listed below; type RUN to start it.". The source is
-only ever shown as text. A link with neither is the same link as before, which every CLOADM opens; one with either opens
-only in CLOADM 0.4.3 or later (an older page says it was made by a newer CLOADM). A type-in needs the machine's BASIC
+only ever shown as text. A link with either or neither opens in CLOADM 0.4.3 or later: the
+source is `about.credit` and a type-in is `type` in the link ([Link format (0.4.3)](automation.md#link-format-043)), and a
+page from before 0.4.3 says the link was made by a newer CLOADM. A type-in needs the machine's BASIC
 ROM, as any shared program does.
 
 **Share your program and its source.** In the Debugger's Assembler, **Share…** comes on once the source has assembled

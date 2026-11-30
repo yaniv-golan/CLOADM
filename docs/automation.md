@@ -1179,10 +1179,10 @@ as `CLOADM` loads it: a program in pieces more than 256 bytes apart is `bad-medi
 
 ### Link format (0.4.3)
 
-**Being introduced:** this is the one share-link format of 0.4.3. It is built (`js/media/link.js`, Node-only so far)
-beside the formats described in the next section; **the page switches to it in the next change**, which removes
-those, and links made before 0.4.3 then stop opening (a page says "made by an older CLOADM, before 0.4.3 … ask the
-sender for a new one"). From 0.4.3 the format is frozen: its numbers only ever gain values.
+This is the one share-link format, from 0.4.3: the page, the command line and the MCP server make and read only this
+(`js/media/link.js`), and links made before 0.4.3 no longer open (the page says "This link was made by an older
+CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new one.", `LINK_OLD_TEXT`). From 0.4.3 the
+format is frozen: its numbers only ever gain values.
 
 A link carries one header and one *opening*: a `moment` (a machine's state, resumed) or a `start` (a fresh machine,
 its files placed, steps typed on Run). The long link is `#z=` + base64url of these bytes:

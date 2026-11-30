@@ -3,6 +3,9 @@
 // snapshot that holds one: no page control, CLI step or MCP tool inserts it. So the user docs must not list it, until one
 // of those surfaces can (then this test says to document it). The CoCo Max 3 Hi-Res joystick interface (the `hires`
 // option) is a different thing and stays.
+// Also: statements about the share-link format and the file names that were true while a change was on its way and
+// wrong once it landed (the format "being introduced", the long link's old layout, the long link for a moment on your
+// ROMs, a ".cloadm script"), each tied to the code that makes it wrong.
 // Run: node tests/user-doc-claims.test.js
 const fs = require('fs'), path = require('path');
 
@@ -29,6 +32,41 @@ if (inserts.length) {
 check('docs/using.md still lists the Tandy and CoCo Max 3 Hi-Res interfaces', /the Tandy and CoCo Max 3 Hi-Res interfaces/.test(read('docs/using.md')));
 // and the module still exists for the Node API, so the claim was removed for the right reason
 check('the module is still in the Node API (Emu.CocoMax)', typeof require('./load')().CocoMax === 'function');
+
+// ---- the share-link format and the file names, as the code has them ----
+// Statements that were true while a change was on its way and wrong once it landed. Each is tied to the code that
+// makes it wrong, so the check says what to update if the code ever goes back.
+const docs = ['README.md', 'docs/using.md', 'docs/automation.md', 'docs/mcp.md', 'docs/game-development.md', 'docs/verification.md'];
+const said = (re) => docs.filter((f) => re.test(read(f))).map((f) => `${f}: "${read(f).match(new RegExp(`.{0,30}(?:${re.source}).{0,30}`, re.flags.replace('g', '')))[0].replace(/\n/g, ' ')}"`);
+const session = read('js/session.js'), link = read('js/media/link.js');
+// the page makes and reads the 0.4.3 format (the Session's one writer and one reader), so it is not "being introduced"
+const shipped = /import \{[^}]*\bencodeLink\b[^}]*\bdecodeLinkText\b[^}]*\} from '\.\/media\/link\.js'/.test(session) && /export const LINK_FORMAT = 6\b/.test(link);
+check('the page makes and reads the 0.4.3 link format (js/session.js imports encodeLink and decodeLinkText; LINK_FORMAT is 6)', shipped);
+check('...so no doc says that format is still on its way ("being introduced", "Node-only so far", "the page switches to it in the next change")',
+  !shipped || said(/being introduced|Node-only so far|switches to it in the next change/i).length === 0, said(/being introduced|Node-only so far|switches to it in the next change/i).join('; '));
+// a long link is the format byte, the packed length and its CRC, then deflate of a header and blobs: never "a version
+// byte, then the snapshot packed with deflate" (the layout before 0.4.3)
+check('no doc describes the long link as the layout before 0.4.3 ("a version byte, then the snapshot packed with deflate")',
+  said(/version byte, then the snapshot packed/i).length === 0, said(/version byte, then the snapshot packed/i).join('; '));
+// links made before 0.4.3 do not open (LINK_OLD_TEXT), so no link is one "every CLOADM opens"
+check('links from before 0.4.3 are refused (LINK_OLD_TEXT), so no doc says a link is one "every CLOADM opens"',
+  /doesn't open any more/.test(link.match(/LINK_OLD_TEXT = '.*'/)[0].replace(/\\'/g, "'")) && said(/which every CLOADM opens/i).length === 0, said(/which every CLOADM opens/i).join('; '));
+// a moment on the person's own ROMs or a cartridge has a short link (Session.shortLinkFile strips it against every image
+// the browser holds), so the list of when the long link is given must not name it
+const romShort = /\bshortLinkFile\(/.test(session) && /\bshareImages\(/.test(session);
+const longWhen = (read('docs/using.md').match(/\*\*The long link where a short one can't be made\*\*:[^.]*/) || [''])[0];
+check('a moment on your own ROMs or a cartridge has a short link (Session.shortLinkFile over shareImages)...', romShort);
+check('...so docs/using.md\'s list of when the long link is given does not name it', longWhen !== '' && !(romShort && /a moment on your ROMs, a cartridge|on your (own )?ROMs, a cartridge or/i.test(longWhen)), longWhen.slice(0, 160));
+// a command-line script is a .cloadmscript; .cloadm is a snapshot (--script refuses one): the CHANGELOG's coming
+// release and the docs never call a script a ".cloadm script"
+const unreleased = read('CHANGELOG.md').split(/^## \[/m).find((x) => x.startsWith('Unreleased]')) || '';
+check('--script refuses a snapshot (cli/cloadm.js), and neither the docs nor [Unreleased] call a script a `.cloadm` script',
+  /--load-snapshot/.test(read('cli/cloadm.js')) && !/`\.cloadm` script/.test(unreleased) && said(/`\.cloadm` script/).length === 0, said(/`\.cloadm` script/).join('; '));
+// one story, one entry: what .cloadm means (a snapshot, and .cloadm-state retired) is told in one [Unreleased] entry
+const entries = unreleased.split(/^- /m).slice(1);
+const cloadmState = entries.filter((e) => /\.cloadm-state/.test(e));
+check('[Unreleased] tells what `.cloadm` means (a snapshot; `.cloadm-state` retired; scripts are `.cloadmscript`) in one entry', cloadmState.length === 1 && /\.cloadmscript/.test(cloadmState[0]),
+  `${cloadmState.length} entries name .cloadm-state`);
 
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;
