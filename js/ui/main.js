@@ -69,7 +69,7 @@ import { setupInstall } from './install.js';
 // If opening or loading that store fails, the page still starts: it falls back to an in-memory library
 // for this visit and says why, rather than leaving a dead page.
 const settings = localStore();
-const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64');
+const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64', { hash: location.hash });
 const choice = link.storage || settings.get('storage');
 let mediaStore = null, storageProblem = null, reconnect = null;
 try {

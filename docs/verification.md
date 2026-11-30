@@ -2406,10 +2406,26 @@ RUN ending the card, on a phone an on-screen key skipping to the end without bei
 plain link with a source. Not verified automatically: that BASIC stores the typed lines and RUN runs them, which needs a
 ROM-free BASIC (CLOADM's clean-room BASIC, not yet in the tree); the stand-in stores nothing typed.
 
+## The consent rule (nothing before Run)
+
+No MAME oracle: when a link's contents may run is the page's rule, not hardware (AGENTS.md 4.6). `tests/link-consent.test.js`
+checks it on real Sessions with our own programs (no ROMs; BASIC is our stand-in): a moment from a link arrives waiting
+for Run and the page's clock (`Session.advance`) runs no frame of it, a key neither runs it nor ends the arrival, a
+load does, and Run resumes it; a moment from a file is not held; a program file on the built-in firmware is placed (the
+deck, memory, a drive, the cartridge port), nothing runs before Run, `builtinRunStart` names what is placed, and Run
+starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and Skip
+types nothing; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
+beside `#z=` and `#l=` are dropped and refused; and a share link's address carries none of the visit's query media.
+Each rule has a mutant that turns the suite red (the clock not held, a key ending the arrival, Run ignoring
+`builtinRunStart`'s answer, the disk imported into the Library, the file started on open, the query kept). The browser
+check's `share` group opens a moment's long and short link in Chromium: no frame runs for a second under the card, a key
+changes nothing, Run resumes it; the `fileLink` group opens a tape, a disk and a cartridge the same way, and checks that
+a link's disk asks the media store nothing.
+
 ## Share your program file (a program file link and its downloads)
 
 No MAME oracle for the link: it is a container (AGENTS.md 4.6), labelled program files, and a long link only (the
-page makes no short one). `tests/file-link.test.js` checks the link (a round trip per type through `FileShares.linkOf`,
+page makes no short one). The recipient's side follows the consent rule above. `tests/file-link.test.js` checks the link (a round trip per type through `FileShares.linkOf`,
 `encodeLink`, `decodeLink` and `FileShares.fromLink`, each file in its place; on the model's ROMs the DOS a disk runs on
 and the BASIC typed to start it, worked out by hand; the 64 KB cap; a link cut short, changed on the way or holding two
 files, and an option the model doesn't take, in their exact words), that the 0.4.2 release (its own `js/`, from its git

@@ -2,7 +2,7 @@
  * URL configuration: every setting a link can carry, read and checked here without a browser,
  * and written back the same way (share links, the embed snippet). Every link points at /play.
  *
- *   parseUrlConfig(search, fallbackMachine) -> { machine, config, display, media, autorun, roms, start, app, nitros9, embed,
+ *   parseUrlConfig(search, fallbackMachine, { hash }) -> { machine, config, display, media, autorun, roms, start, app, nitros9, embed,
  *                                                askClaude, sound, joy, fastTape, turbo, selftest, record, recordAspect, errors }
  *   buildUrl(base, cfg) -> the link for cfg (parseUrlConfig of it gives cfg back)
  *
@@ -72,7 +72,10 @@ const TOUCH_MODES = ['joystick', 'pad', 'keys'];
 const flag = (v) => (v === '' || v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : null);
 const isUrl = (v) => { try { return !!new URL(v, 'https://cloadm.dev/'); } catch (e) { return false; } };
 
-export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
+// The consent rule's part here: beside a share link's fragment (#z=, #l=) the query's media and ROMs never act (a link
+// opens only what it holds); they are dropped, and errors says so in these words.
+export const LINK_QUERY_REFUSAL = 'load=, tape=, disk=, cart= and rom= are not used beside a share link: it opens only what it holds';
+export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = '' } = {}) {
   const p = new URLSearchParams(search), errors = [];
   const cfg = { machine: null, config: {}, display: {}, media: [], autorun: false, roms: [], start: null, app: null, nitros9: null, joy: null, touch: null, storage: null, recordAspect: null, errors };
   for (const k of Object.values(FLAGS)) cfg[k] = null;
@@ -131,6 +134,11 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64') {
   cfg.media.sort((a, b) => (b.kind === 'disk') - (a.kind === 'disk'));
   if (p.has('autorun')) { const f = flag(p.get('autorun')); if (f === null) errors.push(`autorun=${p.get('autorun')}: 1 or 0`); else cfg.autorun = f; }
   for (const url of p.getAll('rom')) { if (url && isUrl(url)) cfg.roms.push(url); else errors.push(`rom=${url}: not a link to a file`); }
+  if (/^#[zl]=/.test(hash || '') && (MEDIA.some((k) => p.has(k)) || p.has('rom'))) {
+    cfg.media = []; cfg.roms = [];
+    for (let i = errors.length - 1; i >= 0; i--) if (/^(load|tape|disk|cart|rom)=/.test(errors[i])) errors.splice(i, 1);
+    errors.push(LINK_QUERY_REFUSAL);
+  }
 
   // record=1's frame: 4:3, or 16:9 with the picture pillarboxed (aspect=16:9, which only record=1 takes)
   const recording = flag(p.get('record')) === true;

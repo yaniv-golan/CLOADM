@@ -1268,6 +1268,19 @@ server), or that link sealed into a short link. Its label (`labelOf`) says what 
 gives `{ what, value, link: { kind, id } }`, checked as its opener needs, and opens nothing. A link from before 0.4.3
 (byte 0 = 1 to 5, a sealed object of version 1) is refused as made by an older CLOADM (`LINK_OLD_TEXT`).
 
+**The consent rule.** Nothing a link holds runs, types or plays before the person presses Run. A moment opened from a
+link (`openSnapshot(snap, { shared, link })`) arrives with `arrivedFromLink.run === 'waiting'`; while it waits,
+`linkHeld` is true and `advance()` runs no frame (it stays on its last frame, silent), and `personInput()` neither runs
+it nor ends the arrival (a load, a switch, a Reset or `settleArrival` still end it). `runLink()` goes on; `skipLink()`
+(a program file whose Run would type steps) leaves everything placed and types nothing. A program file
+(`fileShares.open(card, link)`) is placed, never started: `{ state: 'ready', steps }` when Run has something to do,
+`'waiting'` when the person types (no steps on the ROMs), `'needs-roms' | 'needs-dos' | 'needs-both'` as before. Run
+(`fileShares.run`, through `runLink`) starts on the built-in firmware what `builtinRunStart(link)` names (a cartridge,
+the binary, the tape, the disk's program), and on the ROMs types the link's steps. A link's disk is mounted from memory
+(`drives.mountTransient(drive, name, bytes)`: unlinked, `stored: false`; the media store is never written), so the
+Library never holds it. `parseUrlConfig(search, fallback, { hash })` drops the query's media and ROMs beside a `#z=` or
+`#l=` fragment, with `LINK_QUERY_REFUSAL` in its errors.
+
 A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same link sealed in the browser (`sealedLink`): a moment's
 (`shortLink(store)`, with its preview picture), a program's (`programShortLink(store, prog, { source, typeIn })`), a
 postcard's (`postcards.shortLink(store)`) and a source's (`sources.shortLink(store, card)`), the last three with no

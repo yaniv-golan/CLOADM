@@ -407,6 +407,31 @@ export class DiskDrives {
     if (fdc === this.bareController) return `${base} is in drive ${drive}${wp}, ${BARE_NOTE}`;
     return `${base} in drive ${drive}${wp}`;
   }
+  // A disk from a share link, mounted from memory (the consent rule: a link's disk is never written to the Library):
+  // the controller plugged in as mount does it, the image put in the drive unlinked (stored: false, as a snapshot's
+  // disk is), so what the program writes changes only this copy; keepSnapshot is how the person keeps it. No wait: it
+  // is in the drive when this returns. -> message
+  mountTransient(drive, name, bytes) {
+    this.checkDrive(drive);
+    const base = String(name).split(/[\\/]/).pop();
+    const format = detectDiskFormat(bytes, base);
+    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
+    let fdc = this.controller;
+    if (!fdc && this.targetMachine.cartPort instanceof MultiPak) throw new SessionError('The Multi-Pak has no disk controller: put one in one of its slots first (Multi-Pak…).');
+    if (!fdc) {
+      const dos = this.preferredDos(), bare = dos ? null : this.bareChoice();
+      if (!dos && !bare) throw new SessionError(`The ${this.targetMachine.profile.name} has no disk drives in CLOADM. Disks go in on the Dragons and the CoCos.`);
+      if (dos) this.insertDos(dos.id); else this.plugBareController(bare);
+      fdc = this.controller;
+    }
+    if (fdc.drives[drive].loaded) fdc.eject(drive);
+    try { fdc.mount(drive, { bytes: bytes.slice(), format, name: DISK_PREFIX + base, writeProtected: false, onWrite: null }); }
+    catch (e) { throw new SessionError(`${base}: ${e.message}`); }
+    this.checkLater(fdc.drives[drive]);
+    this.session.emit('disks');
+    return `${base} in drive ${drive}`;
+  }
   // A mounted drive works out whether a snapshot must carry its image as mounted (js/chips/floppy.js, get
   // mountBytes: a round trip through the disk format, about three times the cost of the mount) only when first
   // asked. Ask it here, in a task of its own once the mount has returned (setTimeout, so the Session stays

@@ -2,9 +2,11 @@
  * The arrival card: someone opened a shared moment (a long link, #z=, or a short link, #l=; js/ui/snapshot-panel.js
  * opens it with its `link`). While the Session says the person has just arrived (Session.arrivedFromLink), a card
  * docked at the foot of the screen says, in these exact words:
- *   "Someone sent you this <machine>, exactly as they left it. It's running now. It's your copy: nothing you do
- *    changes theirs."
- * with [Start from the beginning] (startOver: the bundled program the moment is of, from its beginning; else a power
+ *   "Someone sent you this <machine>, exactly as they left it. Run resumes it. It's your copy: nothing you do
+ *    changes theirs." [Run]
+ * The moment opened paused on its last frame (the consent rule: nothing a link holds runs, types or plays before Run;
+ * Session.linkHeld), and a key on the machine does not run it. After Run it says "It's running now." in place of
+ * "Run resumes it.", with [Start from the beginning] (startOver: the bundled program the moment is of, from its beginning; else a power
  * cycle into the same machine) and [Send it back] (the Share screen on the recipient's moment as it is now, exactly as
  * Share opens it: nothing is uploaded until they tap Copy). A short link's card ends with a small "Report this link"
  * (reportUrl: the short-link Worker's report page, GET /api/report/<id>, in a new tab; no key in it). The card never takes the focus: the machine keeps running and the first key goes to it, which ends the
@@ -37,9 +39,12 @@
  * to the end) types the rest at once. Then the card says "Your turn: type to LIZA." and goes at their first key.
  *
  * A program file (js/file-share.js: a #z= link labelled program files; the page makes no short one) opens
- * a fresh machine of the sender's model on the sender's BASIC and loads the file from the link's bytes:
- *   "Someone sent you <NAME> (a tape). It's running." (or, not started: "It's in the deck: type CLOADM.", "It's in
- *    drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC.")
+ * a fresh machine of the sender's model on the sender's BASIC and places the file from the link's bytes, starting
+ * nothing:
+ *   "Someone sent you <NAME> (a tape). It's in the deck. Run starts it." [Run]  (the built-in firmware)
+ *   "Someone sent you <NAME> (a tape). It's in the deck. Run will type: CLOADM, then EXEC." [Run] [Skip]  (the ROMs)
+ * then, after Run, "Someone sent you <NAME> (a tape). It's running." (after Skip, or with no steps: "It's in the deck:
+ * type CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC."),
  * with [Start from the beginning] (the file opened again from the link's bytes on a fresh machine) and "Got a real
  * Dragon?" (CoCo) with the files for a real machine, made here: .CAS .WAV for a tape, .VDK .DSK for a disk, .CAS .WAV
  * and .VDK (Dragon) or .DSK (CoCo) for a binary, .ROM for a cartridge. One that runs on Microsoft BASIC without the
@@ -62,7 +67,8 @@ import { TYPEIN_TEXT, programArrivalText } from '../typein-share.js';
 import { SOURCE_TEXT } from '../source-share.js';
 import { FILE_TEXT, fileArrivalText } from '../file-share.js';
 
-export const arrivalText = (machine) => `Someone sent you this ${machine}, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.`;
+// (waiting: it opened paused on its last frame, and Run resumes it: the consent rule, Session.linkHeld)
+export const arrivalText = (machine, waiting = false) => `Someone sent you this ${machine}, exactly as they left it. ${waiting ? 'Run resumes it.' : "It's running now."} It's your copy: nothing you do changes theirs.`;
 
 // openShare: the Share screen's open (js/ui/share.js); startOver(program): as the snapshot toast's Start over;
 // reportUrl(id): the address "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
@@ -82,13 +88,17 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     $('arrivalText').textContent = fl ? fileArrivalText(fl) : src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
       : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines))
       : ti ? (ti.state === 'done' ? TYPEIN_TEXT.done(ti.lines) : ti.state === 'typing' ? TYPEIN_TEXT.typing(ti.line, ti.lines) : TYPEIN_TEXT.arrival(ti.source, ti.lines))
-      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine);
-    $('arrivalMoment').hidden = !!b || !!pc || !!src || !!fl || !!ti;
+      : b ? programArrivalText(b.lines, b.listed, b.source) : arrivalText(a.machine, a.run === 'waiting');
+    // waiting for Run (a moment, or a program file Run starts or types for): Run, and Skip where Run would type steps
+    const waiting = a.run === 'waiting';
+    $('arrivalRun').hidden = !waiting;
+    $('btnArrivalSkip').hidden = !waiting || !fl || !fl.steps || !fl.steps.length;
+    $('arrivalMoment').hidden = waiting || !!b || !!pc || !!src || !!fl || !!ti;
     $('arrivalTypeIn').hidden = !ti || ti.state === 'done';
     $('btnTypeInPlay').hidden = !ti || ti.state !== 'ready';
     // a program file: Add ROMs… while it waits for them; else Start from the beginning and the files for a real machine
     $('arrivalFileRoms').hidden = !flRoms;
-    $('arrivalFile').hidden = !fl || flRoms;
+    $('arrivalFile').hidden = !fl || flRoms || waiting;
     const exts = fl && !flRoms && fileCard ? session.fileShares.downloads(fileCard) : [];
     const real = $('arrivalFileReal');
     real.hidden = !exts.length;
@@ -116,6 +126,9 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     report.hidden = !href;
     if (href) report.href = href; else report.removeAttribute('href');
   }
+  // Run: the arrival goes on (a moment resumes, a program file starts or its steps are typed); Skip: placed, nothing typed
+  $('btnArrivalRun').onclick = () => { try { session.runLink(); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } };
+  $('btnArrivalSkip').onclick = () => session.skipLink();
   $('btnArrivalStart').onclick = () => { const a = session.arrivedFromLink; startOver(a ? a.program : null); };
   $('btnArrivalBack').onclick = () => openShare();
 
