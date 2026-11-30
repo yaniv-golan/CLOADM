@@ -654,28 +654,30 @@ ROMs is not saved) and the long link. A program that can't be shared
 as text says "This program can't be shared as text: share the whole moment instead.", with the switch back: one whose
 listing is over load_basic's 65536 characters, or one with a byte that would not type back the same (a graphics
 character in a string, a control code, lower case outside a string). Whoever opens the link gets a fresh machine of the
-same model, the program loaded as Claude's load_basic loads it (nothing is typed) and listed, not run: the arrival card,
-docked at the top of the screen this time, says "Someone sent you a BASIC program (N lines). It's listed below; type RUN
-to start it." and goes at the first key, as a shared moment's does (a short link's ends with Report this link). Without that
-machine's BASIC ROM, the card shows the listing as text with "To run it, this &lt;machine&gt; needs its BASIC ROM.",
-**Add ROMs** and **Copy the listing**; once the ROMs are added, the program loads and is listed by itself. The link's
+same model, the program loaded as Claude's load_basic loads it (nothing is typed) and listed, not run: the arrival card
+(below) says "Someone sent you a BASIC program" / "N lines, listed on the screen. It isn't running yet." with **▶ Run**,
+which types RUN; it goes then, or at the first key (a short link's has Report this link). Without that machine's BASIC
+ROM, it says "N lines. To run it, this &lt;machine&gt; needs its BASIC ROM; here is the listing meanwhile." with the
+listing as text, **Add ROMs…** and **Copy the listing**; once the ROMs are added, the program loads and is listed by
+itself. The link's
 format: [Share links](automation.md#share-links-what-each-one-holds).
 
 **Type-ins.** In program mode, under Copy link, **Where it's from (optional)** (for example "Dragon User, June 1983,
 p. 34"; at most 80 characters, plain letters, digits and punctuation: anything else says "Use plain letters, digits and
 punctuation." and Copy link waits until it is fixed) and **Open it as a type-in (typed in line by line)** go into the
-link. A type-in is not loaded for whoever opens it: BASIC waits at its prompt, and the card at the top says "A type-in
-from &lt;source&gt; · N lines" ("A type-in · N lines" with no source) with **Type it in** and **Skip to the end**. Type
+link. A type-in is not loaded for whoever opens it: BASIC waits at its prompt, and the card says "A type-in from
+&lt;source&gt;" ("A type-in, sent to you" with no source) / "N lines, ready to be typed in for you, line by line, as from
+the magazine." with **Type it in** and **All at once**. Type
 it in types the program into BASIC a line at a time, each key held until BASIC has read it and each line once BASIC is ready for it, at most 25 characters a
 second (through the keyboard, as you would; a BASIC on its keyboard takes about 10 a second), saying "Typing line i of
 N… A key on the machine types the rest at once."; a key on the machine (on a phone, an on-screen key; a gamepad too),
-or Skip to the end, types the rest as fast as BASIC takes it, and that key is not typed itself. If BASIC stops reading
-the keyboard meanwhile (five or six seconds without taking a key), Skip to the end gives up and the card goes: nothing
+or All at once, types the rest as fast as BASIC takes it, and that key is not typed itself. If BASIC stops reading
+the keyboard meanwhile (five or six seconds without taking a key), All at once gives up and the card goes: nothing
 more is typed. After a line's Enter, BASIC that does not read the keyboard again within those five or six seconds ends it too,
 typing or skipping. Loading a tape, a disk or a program while it types ends the type-in the same way (one that is
-refused, a file CLOADM can't open, changes nothing). Then "All N lines are in. Type RUN to start it." ("The line is in. Type RUN to start it." for one), and the card goes at your first key. A program shared
-with a source but not as a type-in arrives listed as before, its card saying "Someone sent you a BASIC program from
-&lt;source&gt; (N lines). It's listed below; type RUN to start it.". The source is
+refused, a file CLOADM can't open, changes nothing). Then "All N lines are in." ("The line is in." for one) with
+**▶ Run**, which types RUN; the card goes then, or at your first key. A program shared with a source but not as a
+type-in arrives listed as before, its card saying "Someone sent you a BASIC program from &lt;source&gt;". The source is
 only ever shown as text. A link with neither is the same link as before, which every CLOADM opens; one with either opens
 only in CLOADM 0.4.3 or later (an older page says it was made by a newer CLOADM). A type-in needs the machine's BASIC
 ROM, as any shared program does.
@@ -687,10 +689,10 @@ says "They get the source and build it themselves; nothing runs until they press
 (64 KB at most), its name, the machine and what it builds to, never the built program; too large for a short link, it is
 the long link. A build that holds bytes of your ROMs is not shared ("Not shared: the built program contains bytes of
 your ROMs."). Whoever opens it gets a fresh machine of the same model with the source in the Assembler and a card:
-"Someone sent you a program with its source: &lt;name&gt;, N lines. It's open in the Assembler; press Run to build and
-start it." with **Run** and **Show source**. Nothing runs until Run, which builds it and starts it only if it builds to
-exactly what yours did (INCLUDE reads only CLOADM's own examples); otherwise the card says "This source builds
-differently in this CLOADM, so it won't run here. The code is in the Assembler to read."
+"Someone sent you a program with its source" / "&lt;name&gt;, N lines, is open in the Assembler. Nothing runs until you
+press Run." with **▶ Run** and **Show source**. Nothing runs until Run, which builds it and starts it only if it builds
+to exactly what yours did (INCLUDE reads only CLOADM's own examples); otherwise the card says "&lt;name&gt; builds
+differently in this version of CLOADM, so it can't run here. You can still read it." with Show source.
 
 **Share your program file.** When the last thing you loaded on this machine was a file of your own (a tape, a disk, a
 .bin or a cartridge image, opened or dropped from your device) and it is still in its drive or port, "More ways to share"
@@ -706,22 +708,22 @@ says that a long link is the only kind for files; over 2,000 characters it adds 
 send it where links arrive whole). A file that would make a link of over 64 KB
 packed (about 87,000 characters) gets none: "This file makes a link of N characters, too long for most posts. Share the
 file itself instead." The link opens on your machine and your BASIC: the built-in firmware, or, if you ran it on your
-ROMs, the recipient's own ROMs ("This program runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs."
-**Add ROMs…**, and the card stays until they are added; adding them never starts it by itself). Whoever opens it gets a
-fresh machine with the file placed and nothing running until **Run**: "Someone sent you &lt;NAME&gt; (a tape). It's in the
-deck. Run starts it." on the built-in firmware (in drive 1, loaded at $XXXX, in the cartridge port), or on your ROMs "It's
-in the deck. Run will type: CLOADM, then EXEC." with **Skip** (placed, nothing typed); after Run, "Someone sent you
-&lt;NAME&gt; (a tape). It's running.". If you ran it on your ROMs and turned the switch off, it says "It's in the deck: type
-CLOADM.", "It's in drive 1: type DIR." (drive 0 on a CoCo, as RS-DOS numbers it) or "It's loaded at $XXXX: type EXEC.". A
-link's disk goes into its drive from memory: it is never written to the recipient's Library, and what the program writes
-changes only that copy. A disk that waits for DIR where there is no disk ROM says "This disk runs on
-DragonDOS, so it needs the DragonDOS ROM." (on a CoCo: "This disk runs on Disk BASIC (RS-DOS), so it needs the Disk
-BASIC ROM."), and with the machine's ROMs missing too "...so it needs the &lt;machine&gt; ROMs and the DragonDOS ROM.";
-one **Add ROMs…** opens the ROM screen at the first one missing. On the built-in firmware, Run on a disk runs the first
-machine-code file in its directory, read off the disk (no disk ROM needed). **Start from the beginning** places the
-file again from the link on a fresh machine, waiting for Run again. **Got a real Dragon?** (or CoCo?) makes the files for a real machine from
-the link: **.CAS** and **.WAV** for a tape, **.VDK** and **.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS)
-or **.DSK** (RS-DOS) for a program, **.ROM** for a cartridge. The link's format: [Share
+ROMs, the recipient's own ROMs ("It runs on Microsoft BASIC, so it needs the &lt;machine&gt; ROMs. Add them once and it
+opens here." with **Add ROMs…** and **Not now**; adding them never starts it by itself). Whoever opens it gets a fresh
+machine with the file placed and nothing running until **▶ Run**: "Someone sent you &lt;NAME&gt;, a tape" / "It's in the
+tape deck, not started. Press Run to load and start it." (a disk: "It's in drive 1 for this visit only. It isn't added to
+your Library.", drive 0 on a CoCo, as RS-DOS numbers it; a program: "It's loaded at $XXXX, not started."; a cartridge:
+"It's in the cartridge port, not started."). Run starts it on the built-in firmware, or on your ROMs types what loads and
+runs it; if you turned the switch off, Run types only the load (CLOAD or CLOADM, EXEC for a program) and, for a disk,
+lists it (**List the disk** types DIR). The card goes on Run. A link's disk goes into its drive from memory: it is never
+written to the recipient's Library, and what the program writes changes only that copy. A disk with no disk ROM here says
+"It runs on DragonDOS, so it needs the DragonDOS ROM. Add it once and it opens here." (on a CoCo: Disk BASIC (RS-DOS),
+the Disk BASIC ROM), and with the machine's ROMs missing too "...so it needs the &lt;machine&gt; ROMs and the DragonDOS
+ROM."; one **Add ROMs…** opens the ROM screen at the first one missing. On the built-in firmware, Run on a disk runs the
+first machine-code file in its directory, read off the disk (no disk ROM needed). The card's last line, "For a real
+Dragon:" (or CoCo:), makes the files for a real machine from the link: **.CAS** and **.WAV** for a tape, **.VDK** and
+**.DSK** for a disk, **.CAS**, **.WAV** and **.VDK** (DragonDOS) or **.DSK** (RS-DOS) for a program, **.ROM** for a
+cartridge. The link's format: [Share
 links](automation.md#share-links-what-each-one-holds).
 
 **Send a postcard from LIZA.** While LIZA runs and you have typed at least one line to it, a card above Copy link says
@@ -734,26 +736,35 @@ you had: the picture shows what they will see). The picture is the postcard repl
 `liza-postcard.png`. **Copy postcard link** (on a phone, **Share postcard…**, then **Copy link**) follows the same rules
 as every link: a short link made on the tap, sealed in your browser, else the long link. After you type BYE (or press
 BREAK), the line under the screen offers "Send this chat as a postcard…" once (a toast on a phone). Never for the Claude
-chat. Whoever opens it gets LIZA, started afresh on the same model, and a card at the top: "A postcard from LIZA · N
-lines" with **Replay** (your lines typed at about 25 characters a second, LIZA answering each) and **Skip to the end**;
-any key during the replay skips to the end, and then the card says "Your turn: type to LIZA." until their first key. No
+chat. Whoever opens it gets LIZA, started afresh on the same model, and a card: "A postcard from LIZA" / "Someone's chat
+with LIZA, N lines. Watch it again, then carry on the conversation." with **Replay** (your lines typed at about 25
+characters a second, LIZA answering each) and **Skip to the end**; any key during the replay skips to the end, and then
+the card says "Your turn: type to LIZA." until their first key. No
 ROMs are needed on either side.
 
 Someone who opens a shared moment that runs without ROMs arrives on that moment, not on the setup: **Add ROMs…** stays out
 of the way while they look at it, and comes back once they leave it (**Reset** back to the menu, **Switch off and on**,
 or another machine).
 
-Whoever opens a shared moment (a long or a short link) finds it paused on its last frame, with a card at the foot of
-the screen: "Someone sent you this Dragon 64, exactly as they left it. Run resumes it. It's your copy: nothing you do
-changes theirs." and **Run**. Nothing runs or plays until Run (a key on the machine doesn't start it), the rule for every
-link: nothing a link holds runs, types or plays before Run, and a page address that carries a share link never fetches
-the files or ROMs its query names (`load=`, `rom=` and the rest are refused beside `#z=` or `#l=`). After Run the card
-says "It's running now." in its place, with **Start from the beginning** starts the program the moment is of (2048, LIZA, Minesweeper) from its
-beginning, or switches the same machine off and on; **Send it back** opens the Share screen on the moment as it is now
-(nothing is uploaded until you tap Copy). A short link's card ends with a small **Report this link**. The card covers at
-most 40% of the screen and goes, after Run, at your first key; a load or a machine switch takes it down at any time. A program page (`cloadm.dev/2048/`)
-opens the program, not a moment, so it has no card. Opening any snapshot (a file, a snapshot slot, a link) says so on a
-toast with **Start over**, which does the same as Start from the beginning.
+**The arrival card.** What a link brought is said on one card, beside the screen and never over it: under the screen
+on a phone, above it on a larger window. A headline says what arrived and that someone sent it, one sentence says its
+state, and one green button (first) does the thing to do, **▶ Run** wherever something can start; a short link's card
+has **Report this link** on its last line. A link that can't open says why on the same card in orange, with one button:
+"This link didn't arrive whole" (cut short or damaged on the way), "This short link no longer works", "This link was made
+by a newer CLOADM" (**Reload**) or "...by an older CLOADM".
+
+Whoever opens a shared moment (a long or a short link) finds it paused on its last frame, a PAUSED mark in the screen's
+corner, and the card: "Someone sent you a Dragon 64" ("Someone sent you 2048 on a Dragon 64" for a bundled program's) /
+"It's paused exactly where they left it. It's your copy: nothing you do here changes theirs." with **▶ Run** and **Start
+from the beginning** (the program the moment is of, 2048, LIZA, Minesweeper, from its beginning, or the same machine
+switched off and on). Nothing runs or plays until Run (a key on the machine doesn't start it), the rule for every link:
+nothing a link holds runs, types or plays before Run, and a page address that carries a share link never fetches the
+files or ROMs its query names (`load=`, `rom=` and the rest are refused beside `#z=` or `#l=`). Run starts the sound too,
+and the card goes; a load or a machine switch takes it down at any time. A moment made on ROMs this browser doesn't have
+says "It was made with the Dragon 64's BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here, paused where
+they left it." with **Add ROMs…** and **Not now** (or **Use the Dragon 64 without ROMs** from another machine), and
+**What are ROMs?**. A program page (`cloadm.dev/2048/`) opens the program, not a moment, so it has no card. Opening a
+snapshot file or a slot says so on a toast with **Start over**, which does the same as Start from the beginning.
 
 Pasted in a chat or a post, a link to cloadm.dev shows a preview: the welcome menu in a monitor, the name and one line
 (`img/og.png`, made by `tools/capture-og.js` from the welcome program with no ROMs).

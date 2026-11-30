@@ -2419,14 +2419,30 @@ checks it on real Sessions with our own programs (no ROMs; BASIC is our stand-in
 for Run and the page's clock (`Session.advance`) runs no frame of it, a key neither runs it nor ends the arrival, a
 load does, and Run resumes it; a moment from a file is not held; a program file on the built-in firmware is placed (the
 deck, memory, a drive, the cartridge port), nothing runs before Run, `builtinRunStart` names what is placed, and Run
-starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and Skip
-types nothing; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
+starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and a
+link whose sender chose not to start it is held for Run all the same, which types the load alone; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
 beside `#z=` and `#l=` are dropped and refused; and a share link's address carries none of the visit's query media.
 Each rule has a mutant that turns the suite red (the clock not held, a key ending the arrival, Run ignoring
 `builtinRunStart`'s answer, the disk imported into the Library, the file started on open, the query kept). The browser
 check's `share` group opens a moment's long and short link in Chromium: no frame runs for a second under the card, a key
 changes nothing, Run resumes it; the `fileLink` group opens a tape, a disk and a cartridge the same way, and checks that
 a link's disk asks the media store nothing.
+
+### The arrival card (0.4.3)
+
+No MAME oracle: the card is the page's words and layout (AGENTS.md 4.6). Its words are the approved copy table of the
+arrival review; `tests/arrival-text.test.js` pins every variant of `js/arrival-text.js` word for word, with the
+expected strings copied from the table, and its rules: exactly one primary and it is first, Run wherever something can
+start, no card asks the person to type a command, none offers to send a moment back; and that `Session.readLink` says
+which kind of link can't open (`linkReason`: cut short, damaged, from before 0.4.3, from a newer CLOADM, a short link
+that's gone; a network failure has none). The browser check's `arrivalCards` group opens every other variant through
+the page's own openers at the review's three sizes (390x844 and 430x932 at 2x with touch, 1280x800) and checks its
+exact words and the design's rules in Chromium: the card never covers a pixel of the tube (under it on a phone, above
+the monitor on a desktop), at most one primary and it is first, every button at least 44 px tall with a 15 px label,
+the headline 17 px and the sentence 15 px, no toast and no sound chip while it shows; and the card's edge against the
+page, at least 3:1 on both tones. The `share` group's arrival checks do the same for a moment's long and short link,
+with the PAUSED chip. The look itself has no automatic oracle: each variant's screenshot at the three sizes is reviewed
+by hand.
 
 ## Share your program file (a program file link and its downloads)
 

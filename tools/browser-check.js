@@ -14847,10 +14847,14 @@ async function uiCopyChecks(browser, base, check) {
       // the page's words for each: a hash no reader claimed ("This share link couldn't be read."), a damaged #z=
       // ("This link is damaged…"), and a #l= too short for its id.key ("This short link is damaged…": readLink's own
       // refusal, the generic rule never reached). So the wait names all three, not two.
-      await waitFor(page, () => window.emu.linkDone === true && /share link|short link|link is damaged/i.test(document.getElementById('toastText').textContent), null, 15000);
-      const t = await toastText(page);
-      check(`deep link: ${hash}: says the share link couldn't be read (never silent), and the junk leaves the address`,
-        /couldn't be read|is damaged/.test(t) && await page.evaluate(() => location.hash === ''), `${t} | ${await page.evaluate(() => location.hash)}`);
+      // (a damaged #z= or #l= says it on the arrival card, in the warning colours: "This link didn't arrive whole"; a
+      // hash no reader claims, on the status line)
+      const linkHash = /^#[zl]=/.test(hash);
+      await waitFor(page, (card) => window.emu.linkDone === true && (card ? document.getElementById('arrival').classList.contains('problem') && !document.getElementById('arrival').hidden
+        : /share link|short link|link is damaged/i.test(document.getElementById('toastText').textContent)), linkHash, 15000);
+      const t = linkHash ? await page.textContent('#arrivalHead') : await toastText(page);
+      check(`deep link: ${hash}: says the share link couldn't be read (never silent: ${linkHash ? 'the warning card' : 'the status line'}), and the junk leaves the address`,
+        (linkHash ? t === 'This link didn\'t arrive whole' : /couldn't be read|is damaged/.test(t)) && await page.evaluate(() => location.hash === ''), `${t} | ${await page.evaluate(() => location.hash)}`);
       check(`deep link: ${hash}: no page errors`, !errors.length, errors.join('; '));
       await closeCtx(ctx);    }
     for (const [hash, view] of [['#share', 'share'], ['#library', 'library'], ['#add-roms', 'romCard'], ['#debugger', 'debugView']]) {
@@ -18092,6 +18096,9 @@ async function askPromptsChecks(browser, base, check) {
   {
     const L = 'ask prompts (1280x720, no key)';
     const { ctx, page, requests, errors } = await open({ width: 1280, height: 720 }, { key: false });
+    // (Run first: while the arrival card shows it stands above the monitor and the page is taller than the window, as
+    // the design has it; after Run the card goes, the arrival and its questions stay, and the screen has its height)
+    await run(page, () => window.emu.session.runLink());
     const line = await waitFor(page, () => [...document.querySelectorAll('#askStripQs button')].some((b) => b.checkVisibility()) && document.getElementById('askSuggest').dataset.set === 'link', null, 15000)
       && await run(page, () => {
         const notes = document.getElementById('screenNotes').getBoundingClientRect(), lead = document.getElementById('askOpenLabel');
@@ -20383,8 +20390,10 @@ async function shareChecks(browser, base, site, check) {
     // a loaded machine (CI) can exceed a 10 s wall clock; the limit here only stops a page that hangs.
     await p2.goto(link);
     await linkIn(p2);
-    check('share: the link opens exactly that moment in another browser profile', await p2.evaluate(() => window.emu.machine.ram[1030] === 42 && location.hash === '')
-      && await waitFor(p2, () => window.__said.some((m) => /^Snapshot opened: Dragon 64/.test(m))) && await p2.evaluate(() => !window.__said.some((m) => /^ERROR /.test(m))),
+    // (the arrival card says it: "Someone sent you a Dragon 64"; the snapshot's own toast stays quiet while the card shows)
+    check('share: the link opens exactly that moment in another browser profile, on the arrival card (and no "Snapshot opened" toast)', await p2.evaluate(() => window.emu.machine.ram[1030] === 42 && location.hash === '')
+      && await waitFor(p2, () => !document.getElementById('arrival').hidden && document.getElementById('arrivalHead').textContent === 'Someone sent you a Dragon 64')
+      && await p2.evaluate(() => !window.__said.some((m) => /^ERROR |Snapshot opened/.test(m))),
       `${await said(p2)} · ram[1030] ${await p2.evaluate(() => window.emu.machine.ram[1030])}`);
     // arriving on that moment without ROMs (a first visit): no side card and no "Add ROMs…". "Add ROMs…" comes back
     // once the person leaves the moment: here by Reset (the menu again). (The link names the machine, so there is no
@@ -20400,8 +20409,9 @@ async function shareChecks(browser, base, site, check) {
     const p2b = await ctx2.newPage();   // a link that differs only after # wouldn't reload the same page
     await p2b.goto(link.slice(0, link.length - 400));
     await linkIn(p2b);
-    check('share: a cut-short link says it was cut short, with the characters it got and the ones sent', await waitFor(p2b, () => window.__said.some((m) => /This link was cut short \(got \d+ of \d+ characters\)/.test(m)))
-      && await p2b.evaluate(() => !window.__said.some((m) => /Snapshot opened/.test(m))), await said(p2b));
+    check('share: a cut-short link says so on the card, in the warning colours ("This link didn\'t arrive whole"), and nothing opens', await waitFor(p2b, () => !document.getElementById('arrival').hidden
+      && document.getElementById('arrival').classList.contains('problem') && document.getElementById('arrivalHead').textContent === 'This link didn\'t arrive whole')
+      && await p2b.evaluate(() => !window.__said.some((m) => /Snapshot opened/.test(m)) && !window.emu.session.arrivedFromLink), await said(p2b));
     await closeCtx(ctx2);
 
     // no ROMs in use: the screen is what it was. One ROM line, "Runs without ROMs, so it opens for anyone.", the caption
@@ -20678,15 +20688,19 @@ async function shareChecks(browser, base, site, check) {
       if (theirs) await putRoms(rp, theirs);
       await rp.goto(shared.link);   // (another query than the page's: a new page, not a hash change)
       await linkIn(rp);
-      const r = await rp.evaluate(() => ({ needs: !document.getElementById('snapNeeds').hidden ? document.getElementById('snapNeedsText').textContent : null,
+      // (a link's moment says it on the arrival card: what it needs, or that it arrived)
+      await waitFor(rp, () => !document.getElementById('arrival').hidden, null, 15000);
+      const r = await rp.evaluate(() => ({ head: document.getElementById('arrivalHead').textContent, needs: document.getElementById('arrivalText').textContent,
+        roms: !!document.getElementById('btnArrivalRoms'), arrived: !!window.emu.session.arrivedFromLink,
         msg: document.getElementById('toast').textContent, mem: window.emu.Emu.state.toJSON(window.emu.machine.snapshot().state.memory) }));
-      if (who === 'no ROMs') check('share link, recipient without ROMs: the needs-ROMs card names them, nothing opens', /This snapshot needs 32K-mode BASIC and 64K-mode BASIC/.test(r.needs || '') && r.mem !== held, r.needs || r.msg);
-      else if (who === 'another version') check('share link, recipient with another version: refused with a clear message, nothing opens', /another version of 32K-mode BASIC/.test(r.needs || r.msg) && r.mem !== held, r.needs || r.msg);
+      if (who === 'no ROMs') check('share link, recipient without ROMs: the card says it needs the Dragon 64 ROMs, with Add ROMs…; nothing opens', r.head === 'Someone sent you a Dragon 64'
+        && r.needs === "It was made with the Dragon 64's BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here, paused where they left it." && r.roms && !r.arrived && r.mem !== held, JSON.stringify(r));
+      else if (who === 'another version') check('share link, recipient with another version: refused with a clear message on the card, nothing opens', /another version of 32K-mode BASIC/.test(r.needs) && r.roms && !r.arrived && r.mem !== held, JSON.stringify(r));
       else {
         // the page opened it; and opened again through the Session, compared before a frame runs, it is the moment
         const exact = await rp.evaluate(async (link) => { const s = window.emu.session; s.openSnapshot((await s.readLink(new URL(link).hash)).value);
           return window.emu.Emu.state.toJSON(s.shownMachine.snapshot().state.memory); }, shared.link);
-        check('share link, recipient with the same ROMs: it opens, exactly the moment (memory rebuilt from their ROMs)', /Snapshot opened: Dragon 64/.test(r.msg) && exact === held, r.msg);
+        check('share link, recipient with the same ROMs: it opens on the arrival card, exactly the moment (memory rebuilt from their ROMs)', r.arrived && r.head === 'Someone sent you a Dragon 64' && exact === held, JSON.stringify(Object.assign({}, r, { mem: undefined })));
       }
       await closeCtx(rctx);
     }
@@ -26427,7 +26441,7 @@ async function shortLinkChecks(browser, base, site, check) {
   if (id) await p2.goto(r.url);
   await p2.waitForURL(/^https:\/\/cloadm\.dev\/play\//, { timeout: 15000 }).catch(() => {});
   await linkIn(p2);
-  const opened = await waitFor(p2, () => window.__said.some((x) => /^Snapshot opened: Dragon 64/.test(x)), null, 15000);
+  const opened = await waitFor(p2, () => !!window.emu.session.arrivedFromLink && !document.getElementById('arrival').hidden && /^Someone sent you /.test(document.getElementById('arrivalHead').textContent) && window.emu.machine.id.startsWith('dragon'), null, 15000);
   const seen = env.seen.slice(seenBefore);
   if (key) {
     const kb = Buffer.from(key, 'base64url'), forms = [key, kb.toString('hex'), kb.toString('base64'), kb.toString('base64').replace(/=+$/, '')];
@@ -26448,7 +26462,8 @@ async function shortLinkChecks(browser, base, site, check) {
   const p3 = await ctx2.newPage();
   if (id) await p3.goto(`https://cloadm.dev/play/#l=${id}.${key}`);
   await linkIn(p3);
-  check('shortLink: a deleted link, opened: "removed, or never existed", and the page runs', await waitFor(p3, () => window.__said.some((x) => /removed, or never existed/.test(x)), null, 15000)
+  check('shortLink: a deleted link, opened: the warning card "This short link no longer works", and the page runs', await waitFor(p3, () => document.getElementById('arrival').classList.contains('problem')
+    && document.getElementById('arrivalHead').textContent === 'This short link no longer works', null, 15000)
     && await p3.evaluate(() => location.hash === '' && !!window.emu.machine));
 
   // the switch off before a tap: no picture stored, and the page says so
@@ -26634,16 +26649,17 @@ async function shortLinkChecks(browser, base, site, check) {
       await pf.waitForURL(/^https:\/\/cloadm\.dev\/play\//, { timeout: 15000 }).catch(() => {});
       await linkIn(pf);
       if (withRoms) {
-        const ok = await waitFor(pf, () => window.__said.some((x) => /^Snapshot opened: Dragon 64/.test(x)), null, 15000);
+        const ok = await waitFor(pf, () => !!window.emu.session.arrivedFromLink && !document.getElementById('arrival').hidden && /^Someone sent you /.test(document.getElementById('arrivalHead').textContent) && window.emu.machine.id.startsWith('dragon'), null, 15000);
         const back = await pf.evaluate(() => { const m = window.emu.machine, f = m.render(); let h = 0; for (const v of f.data) h = (Math.imul(h, 31) + v) | 0;
           return { mem: window.emu.Emu.state.toJSON(m.snapshot().state.memory), frame: h }; });
         check('shortLink, own ROMs: opened in a fresh profile with the ROMs stored, the moment restores (memory rebuilt from their images) and its screen matches',
           ok && back.mem === moment.mem && back.frame === moment.frame, JSON.stringify({ ok, frame: [back.frame, moment.frame], same: back.mem === moment.mem, said: await pf.evaluate(() => window.__said),
             switchQ: await pf.evaluate(() => !document.getElementById('switchConfirm').hidden && document.getElementById('switchConfirm').textContent.replace(/\s+/g, ' ')) }));
       } else {
-        const needs = await waitFor(pf, () => !document.getElementById('snapNeeds').hidden, null, 15000);
-        const t = await pf.evaluate(() => document.getElementById('snapNeedsText').textContent);
-        check('shortLink, own ROMs: opened in a fresh profile without them, the needs-ROMs card names them', needs && /This snapshot needs 32K-mode BASIC and 64K-mode BASIC/.test(t), t);
+        const needs = await waitFor(pf, () => !document.getElementById('arrival').hidden && !!document.getElementById('btnArrivalRoms'), null, 15000);
+        const t = await pf.evaluate(() => document.getElementById('arrivalText').textContent);
+        check('shortLink, own ROMs: opened in a fresh profile without them, the arrival card says it needs the Dragon 64 ROMs, with Add ROMs…',
+          needs && t === "It was made with the Dragon 64's BASIC, so it needs the Dragon 64 ROMs. Add them once and it opens here, paused where they left it.", t);
       }
       await closeCtx(cf);
     }
@@ -26770,17 +26786,17 @@ async function shortLinkChecks(browser, base, site, check) {
       return { c, p };
     };
     const state = (p, at) => p.evaluate((a) => ({ id: window.emu.machine.id, byte: window.emu.machine.peek(a), asked: window.__asked, hash: location.hash,
-      opened: window.__said.filter((x) => /^Snapshot opened/.test(x)) }), at);
+      opened: document.getElementById('arrival').hidden ? null : document.getElementById('arrivalHead').textContent }), at);
     for (const { mid, name, at, short, long } of made) {
       for (const [kind, url] of [['short', short], ['long', long]]) {
         const { c, p } = await fresh();
         await p.goto(url);
         await p.waitForURL(/^https:\/\/cloadm\.dev\/play\//, { timeout: 15000 }).catch(() => {});
         await linkIn(p);
-        const ok = await waitFor(p, () => window.__said.some((x) => /^Snapshot opened/.test(x)), null, 15000);
+        const ok = await waitFor(p, () => !!window.emu.session.arrivedFromLink && !document.getElementById('arrival').hidden && /^Someone sent you /.test(document.getElementById('arrivalHead').textContent), null, 15000);
         const s = await state(p, at);
         check(`shortLink: a first visit opening a ${kind} link to a ${name} moment: no switch question, the moment opens on the ${name}`,
-          ok && (kind === 'short' ? /^https:\/\/s\.cloadm\.dev\/[A-Za-z0-9_-]{8}#/.test(url) : new URL(url).searchParams.get('machine') === mid && /#z=/.test(url)) && s.id === mid && s.byte === 0x4D && s.asked.length === 0 && s.hash === '' && s.opened.length === 1, JSON.stringify(Object.assign({ url: url.slice(0, 48) }, s)));
+          ok && (kind === 'short' ? /^https:\/\/s\.cloadm\.dev\/[A-Za-z0-9_-]{8}#/.test(url) : new URL(url).searchParams.get('machine') === mid && /#z=/.test(url)) && s.id === mid && s.byte === 0x4D && s.asked.length === 0 && s.hash === '' && s.opened === `Someone sent you ${/^(?:[AEIOU]|MC)/.test(name) ? 'an' : 'a'} ${name}`, JSON.stringify(Object.assign({ url: url.slice(0, 48) }, s)));
         await closeCtx(c);
       }
     }
@@ -26803,7 +26819,7 @@ async function shortLinkChecks(browser, base, site, check) {
       check(`shortLink: with the person's input on the page first, a link to a ${name} moment still asks before switching`,
         typed && asked && q.name === 'CoCo 1/2 (64K)' && q.from === 'Dragon 64' && q.id === 'dragon64', JSON.stringify(q));
       if (asked) await p.click('#btnSwitch');
-      const ok = asked && await waitFor(p, () => window.__said.some((x) => /^Snapshot opened/.test(x)), null, 15000);
+      const ok = asked && await waitFor(p, () => !!window.emu.session.arrivedFromLink && !document.getElementById('arrival').hidden && /^Someone sent you /.test(document.getElementById('arrivalHead').textContent), null, 15000);
       const s = await state(p, at);
       check(`shortLink: ...and Switch opens the ${name} moment`, ok && s.id === mid && s.byte === 0x4D, JSON.stringify(s));
       await closeCtx(c);
@@ -26825,7 +26841,7 @@ async function shortLinkChecks(browser, base, site, check) {
       release();
       const replaced = await waitFor(p, () => document.getElementById('switchName').textContent === 'CoCo 1/2 (64K)' && !document.getElementById('switchConfirm').hidden, null, 15000);
       if (replaced) await p.click('#btnSwitch');
-      const ok = replaced && await waitFor(p, () => window.__said.some((x) => /^Snapshot opened/.test(x)), null, 15000);
+      const ok = replaced && await waitFor(p, () => !!window.emu.session.arrivedFromLink && !document.getElementById('arrival').hidden && /^Someone sent you /.test(document.getElementById('arrivalHead').textContent), null, 15000);
       const s = await state(p, at);
       check(`shortLink: a switch question open when a ${name} moment arrives is replaced by the link's own, and Switch opens the moment`, mine && ok && s.id === mid && s.byte === 0x4D, JSON.stringify(s));
       await closeCtx(c);
@@ -26852,13 +26868,13 @@ async function shortLinkChecks(browser, base, site, check) {
 // The sender: program mode's "Where it's from (optional)" (placeholder, maxlength 80; a character outside $20-$7E says
 // "Use plain letters, digits and punctuation." and Copy goes dark) and "Open it as a type-in (typed in line by line)";
 // the long link is version 1 with neither and version 2 with them, and Copy's short link carries them sealed.
-// The recipient: the short link opens as "A type-in from <source> · 3 lines" [Type it in] [Skip to the end]; Type it
-// in says "Typing line i of 3… A key on the machine types the rest at once.", never faster than POSTCARD_CPS (25)
-// characters a second of the machine's time; a key on the machine types the rest (the key itself is not typed);
-// then "All 3 lines are in. Type RUN to start it.", and typing RUN ends the card. A source that looks like markup is
-// shown as its characters (no element made, no script run); no source: "A type-in · 3 lines"; a plain link with a
-// source: "Someone sent you a BASIC program from <source> (N lines). It's listed below; type RUN to start it." (and
-// "(1 line)" for one line).
+// The recipient (the arrival card, js/arrival-text.js): the short link opens as "A type-in from <source>" / "3 lines,
+// ready to be typed in for you, line by line, as from the magazine." [Type it in] [All at once]; Type it in says
+// "Typing line i of 3… A key on the machine types the rest at once.", never faster than POSTCARD_CPS (25) characters a
+// second of the machine's time; a key on the machine types the rest (the key itself is not typed); then "All 3 lines
+// are in." [Run], and typing RUN ends the card. A source that looks like markup is shown as its characters (no element
+// made, no script run); no source: "A type-in, sent to you"; a plain link with a source: "Someone sent you a BASIC
+// program from <source>" / "3 lines, listed on the screen. It isn't running yet." (and "1 line" for one line).
 // NOT covered here (no ROM-free BASIC yet): that the typed lines are stored and RUN runs them, and the 25 a second
 // itself (through the keyboard matrix the Typist's own rate, about 10 keys a second, is the cap; Node measures the
 // pace on the built-in firmware). Both wait for the clean-room BASIC.
@@ -26940,17 +26956,17 @@ async function typeInChecks(browser, base, site, check) {
   const spy = () => p2.evaluate(() => { const m = window.emu.session.personMachine; window.__typed = []; const tp = m.typist.typePaced.bind(m.typist);
     m.typist.typePaced = (t) => { const job = tp(t); window.__typed.push({ t: t.replace('\r', '\n'), f: m.frameCount, fps: m.fps, job }); return job; };
     window.__read = () => window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''); });
-  const card = () => p2.evaluate(() => { const vis = (id) => document.getElementById(id).checkVisibility();
-    return { shown: vis('arrival'), text: document.getElementById('arrivalText').textContent, kids: document.getElementById('arrivalText').children.length,
-      buttons: ['btnTypeInPlay', 'btnTypeInSkip', 'btnArrivalStart', 'btnArrivalBack', 'btnPostcardReplay'].filter(vis).map((id) => document.getElementById(id).textContent) }; });
+  const card = () => p2.evaluate(() => ({ shown: document.getElementById('arrival').checkVisibility(), head: document.getElementById('arrivalHead').textContent,
+    text: document.getElementById('arrivalText').textContent, kids: document.getElementById('arrivalHead').children.length + document.getElementById('arrivalText').children.length,
+    buttons: [...document.querySelectorAll('#arrivalActions button')].map((b) => b.textContent.replace('▶', '').trim()) }));
   await p2.goto(`${base}#l=${m[1]}.${m[2]}`);
   await linkIn(p2);
   await spy();
-  const want = `A type-in from ${SOURCE} · 3 lines`;
-  const c1 = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000) && await card();
+  const want = `A type-in from ${SOURCE}`, READY = '3 lines, ready to be typed in for you, line by line, as from the magazine.';
+  const c1 = await waitFor(p2, (t) => document.getElementById('arrivalHead').textContent === t, want, 15000) && await card();
   const empty = await p2.evaluate(() => { const s = window.emu.session, w = (a) => (s.readByte(a) << 8) | s.readByte(a + 1); return { id: s.shownMachine.id, empty: w(w(0x19)) === 0, typed: window.__typed.length }; });
-  check(`typeIn: the short link opens "${want}" [Type it in] [Skip to the end] on a fresh Dragon 64, nothing loaded or typed`,
-    c1 && c1.shown && c1.buttons.join() === 'Type it in,Skip to the end' && empty.id === 'dragon64' && empty.empty && empty.typed === 0, JSON.stringify([c1, empty]));
+  check(`typeIn: the short link opens "${want}" / "${READY}" [Type it in] [All at once] on a fresh Dragon 64, nothing loaded or typed`,
+    c1 && c1.shown && c1.text === READY && c1.buttons.join() === 'Type it in,All at once' && empty.id === 'dragon64' && empty.empty && empty.typed === 0, JSON.stringify([c1, empty]));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-arrival.png') });
   // The typing is paced by the MACHINE (js/typein-share.js: a key at a time as BASIC reads it, at most 25 a second of its
   // time), so each wait on it below is bounded in machine frames, not wall clock: a fixed 20 s was what failed on a CI
@@ -26961,10 +26977,10 @@ async function typeInChecks(browser, base, site, check) {
   const TYPEIN_LINE_FRAMES = 600, TYPEIN_REST_FRAMES = 900;
   const frameNow = (pg) => pg.evaluate(() => window.emu.session.personMachine.frameCount);
   const playAt = await frameNow(p2);
-  await p2.click('#btnTypeInPlay');
+  await p2.click('#btnArrivalTypeIn');
   const c2 = await card();
-  check('typeIn: Type it in: "Typing line 1 of 3… A key on the machine types the rest at once." [Skip to the end]',
-    c2.text === 'Typing line 1 of 3… A key on the machine types the rest at once.' && c2.buttons.join() === 'Skip to the end', JSON.stringify(c2));
+  check('typeIn: Type it in: "Typing line 1 of 3… A key on the machine types the rest at once." [All at once]',
+    c2.text === 'Typing line 1 of 3… A key on the machine types the rest at once.' && c2.buttons.join() === 'All at once', JSON.stringify(c2));
   const line2 = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'Typing line 2 of 3… A key on the machine types the rest at once.', null, TYPEIN_LINE_FRAMES);
   const pace = await p2.evaluate((t0) => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: window.__read(), frames: window.emu.session.personMachine.frameCount - t0 }; }, playAt);
   check('typeIn: line 1 typed, then "Typing line 2 of 3…"; never faster than 25 characters a second of the machine\'s time',
@@ -26973,11 +26989,11 @@ async function typeInChecks(browser, base, site, check) {
   await p2.focus('#screen');
   const keyAt = await frameNow(p2);
   await p2.keyboard.press('q');
-  const done = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, TYPEIN_REST_FRAMES);
+  const done = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in.', null, TYPEIN_REST_FRAMES);
   const c3 = await card();
   const all = await p2.evaluate(() => window.__read()), restFrames = (await frameNow(p2)) - keyAt;
-  check('typeIn: a key on the machine types the rest (not the key itself), every key read: "All 3 lines are in. Type RUN to start it.", with no buttons',
-    done && all === `${TEXT}\n` && c3.buttons.length === 0, JSON.stringify([c3, all, { frames: restFrames }]));
+  check('typeIn: a key on the machine types the rest (not the key itself), every key read: "All 3 lines are in." with Run (no "type RUN")',
+    done && all === `${TEXT}\n` && c3.buttons.join() === 'Run', JSON.stringify([c3, all, { frames: restFrames }]));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-done.png') });
   await p2.keyboard.type('RUN');
   await p2.keyboard.press('Enter');
@@ -26990,24 +27006,24 @@ async function typeInChecks(browser, base, site, check) {
   await p2.goto('about:blank');
   await p2.goto(`${base}#z=${await z({ source: HTML, typeIn: true })}`);
   await linkIn(p2);
-  const h = await waitFor(p2, () => /^A type-in from /.test(document.getElementById('arrivalText').textContent), null, 15000) && await card();
+  const h = await waitFor(p2, () => /^A type-in from /.test(document.getElementById('arrivalHead').textContent), null, 15000) && await card();
   const ran = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
-  check('typeIn: a source of markup is shown as its characters: no element made in the card, nothing run', h && h.text === `A type-in from ${HTML} · 3 lines` && h.kids === 0 && ran.els === 0 && ran.ran === null, JSON.stringify([h, ran]));
+  check('typeIn: a source of markup is shown as its characters: no element made in the card, nothing run', h && h.head === `A type-in from ${HTML}` && h.kids === 0 && ran.els === 0 && ran.ran === null, JSON.stringify([h, ran]));
   // no source
   await p2.goto('about:blank');
   await p2.goto(`${base}#z=${await z({ typeIn: true })}`);
   await linkIn(p2);
-  check('typeIn: no source: "A type-in · 3 lines"', await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines', null, 15000), (await card()).text);
+  check('typeIn: no source: "A type-in, sent to you"', await waitFor(p2, () => document.getElementById('arrivalHead').textContent === 'A type-in, sent to you', null, 15000), (await card()).head);
   // a plain link with a source: the listed card names it (3 lines, then one line); a source of markup is its characters
   for (const [what, text, src, want] of [
-    ['3 lines', TEXT, SOURCE, `Someone sent you a BASIC program from ${SOURCE} (3 lines). It's listed below; type RUN to start it.`],
-    ['one line', '10 END', SOURCE, `Someone sent you a BASIC program from ${SOURCE} (1 line). It's listed below; type RUN to start it.`],
-    ['a source of markup', TEXT, HTML, `Someone sent you a BASIC program from ${HTML} (3 lines). It's listed below; type RUN to start it.`],
+    ['3 lines', TEXT, SOURCE, `Someone sent you a BASIC program from ${SOURCE} / 3 lines, listed on the screen. It isn't running yet.`],
+    ['one line', '10 END', SOURCE, `Someone sent you a BASIC program from ${SOURCE} / 1 line, listed on the screen. It isn't running yet.`],
+    ['a source of markup', TEXT, HTML, `Someone sent you a BASIC program from ${HTML} / 3 lines, listed on the screen. It isn't running yet.`],
   ]) {
     await p2.goto('about:blank');
     await p2.goto(`${base}#z=${await linkZ(Emu, 'program', { machine: 'dragon64', config: {}, text, source: src })}`);
     await linkIn(p2);
-    const ok = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000);
+    const ok = await waitFor(p2, (t) => `${document.getElementById('arrivalHead').textContent} / ${document.getElementById('arrivalText').textContent}` === t, want, 15000);
     const c = await card(), r2 = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
     check(`typeIn: a plain link with a source (${what}): "${want}", as text`, ok && c.kids === 0 && r2.els === 0 && r2.ran === null, JSON.stringify([c, r2]));
   }
@@ -27022,20 +27038,20 @@ async function typeInChecks(browser, base, site, check) {
   await p3.goto('about:blank');
   await p3.goto(`${base}#z=${await z({ typeIn: true })}`);
   await linkIn(p3);
-  const phoneCard = await waitFor(p3, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines' && !document.getElementById('touchKeys').hidden, null, 15000);
+  const phoneCard = await waitFor(p3, () => document.getElementById('arrivalHead').textContent === 'A type-in, sent to you' && !document.getElementById('touchKeys').hidden, null, 15000);
   // (the program has no Q: a Q pressed on the machine's keyboard would be the person's key typed into a line)
   await p3.evaluate((n) => { const m = window.emu.session.personMachine; window.__typed = []; window.__lost = false; window.__q = 0; const tp = m.typist.typePaced.bind(m.typist);
     m.typist.typePaced = (t) => { const job = tp(t); window.__typed.push({ t: t.replace('\r', '\n'), job }); return job; };
     const sk = m.setKey.bind(m); m.setKey = (k, down) => { if (k === 'Q' && down) window.__q++; return sk(k, down); };
     // (the card must never go before every key of every line is in)
     const at = window.emu.session; at.on((ev) => { if (ev === 'arrival' && !at.arrivedFromLink && window.__typed.filter((x) => x.job.status === 'done').length < n) window.__lost = true; }); }, TEXT.length + 1);
-  await p3.locator('#btnTypeInPlay').tap();
+  await p3.locator('#btnArrivalTypeIn').tap();
   await waitFor(p3, () => /^Typing line 1 of 3/.test(document.getElementById('arrivalText').textContent), null, 10000);
   await p3.locator('#touchKeys [data-key="Q"]:visible').first().tap();
   const tapped = await p3.evaluate(() => window.emu.session.personMachine.frameCount);
   // (bounded in machine frames, as the desktop's waits above: this is the wait that timed out at 20 s, 2 of 3 lines in,
   // in CI run 46311542724)
-  const phoneDone = await waitForFrames(p3, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, TYPEIN_REST_FRAMES);
+  const phoneDone = await waitForFrames(p3, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in.', null, TYPEIN_REST_FRAMES);
   const phone = await p3.evaluate((t0) => ({ text: window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''), lost: window.__lost, q: window.__q,
     frames: window.emu.session.personMachine.frameCount - t0 }), tapped);
   check('typeIn: on a phone, an on-screen key while it types skips to the end (the card stays to "All 3 lines are in."), and is not itself typed',
@@ -27077,7 +27093,8 @@ async function basicShareChecks(browser, base, site, check) {
   const PROG = '10 rem shared\n20 for i=1 to 3:? "Hi";i:next\n30 if a=1 then 20 else 40\n40 x=peek(1024):gosub 60\n50 end\n60 return\n';
   const LISTED = '10 REM SHARED\n20 FOR I=1 TO 3:PRINT "Hi";I:NEXT\n30 IF A=1 THEN 20 ELSE 40\n40 X=PEEK(1024):GOSUB 60\n50 END\n60 RETURN';
   const REFUSED = 'This program can\'t be shared as text: share the whole moment instead.';
-  const ARRIVED = 'Someone sent you a BASIC program (6 lines). It\'s listed below; type RUN to start it.';
+  // the arrival card as "headline / sentence" (js/arrival-text.js)
+  const ARRIVED = 'Someone sent you a BASIC program / 6 lines, listed on the screen. It isn\'t running yet.';
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await serve(ctx);
@@ -27212,16 +27229,15 @@ async function basicShareChecks(browser, base, site, check) {
   const mcLink = `${base}?machine=mc10#z=${await linkZ(Emu, 'program', { machine: 'mc10', config: {}, text: MC })}`;
   await p2.goto(mcLink);
   await linkIn(p2);
-  const need = await waitFor(p2, () => !document.getElementById('arrival').hidden) && await p2.evaluate(() => ({ text: document.getElementById('arrivalText').textContent,
-    listing: document.getElementById('arrivalListing').textContent, shown: document.getElementById('arrivalListing').checkVisibility(), need: document.getElementById('arrivalNeed').textContent,
-    buttons: ['btnArrivalRoms', 'btnArrivalCopy'].map((id) => document.getElementById(id).checkVisibility() && document.getElementById(id).textContent), machine: window.emu.machine.id, hash: location.hash,
-    // one card for moments and programs (js/ui/arrival.js): a program's is docked at the top (the listing is below it), without a moment's buttons
-    one: document.querySelectorAll('[id^="progArrival"]').length === 0 && document.getElementById('arrival').classList.contains('basic') && !document.getElementById('arrivalMoment').checkVisibility()
-      && document.getElementById('arrival').getBoundingClientRect().top < document.getElementById('screenWrap').getBoundingClientRect().top + document.getElementById('screenWrap').getBoundingClientRect().height / 3 }));
-  check('basicShare: no BASIC ROM: the listing as text, "To run it, this MC-10 needs its BASIC ROM.", [Add ROMs] [Copy the listing], on an MC-10',
-    need && need.listing === MC && need.shown && need.need === 'To run it, this MC-10 needs its BASIC ROM.' && need.buttons.join() === 'Add ROMs,Copy the listing' && need.machine === 'mc10'
-    && need.text === 'Someone sent you a BASIC program (6 lines).' && need.hash === '', JSON.stringify(need));
-  check('basicShare: the program arrives on the one arrival card (#arrival), docked at the top, without Start from the beginning or Send it back', need && need.one, JSON.stringify(need));
+  const need = await waitFor(p2, () => !document.getElementById('arrival').hidden) && await p2.evaluate(() => ({ said: `${document.getElementById('arrivalHead').textContent} / ${document.getElementById('arrivalText').textContent}`,
+    listing: document.getElementById('arrivalListing').textContent, shown: document.getElementById('arrivalListing').checkVisibility(),
+    buttons: [...document.querySelectorAll('#arrivalActions button')].map((b) => `${b.classList.contains('primary') ? '*' : ''}${b.textContent}`), machine: window.emu.machine.id, hash: location.hash }));
+  const where = await arrivalCardState(p2);
+  check('basicShare: no BASIC ROM: "Someone sent you a BASIC program" / "6 lines. To run it, this MC-10 needs its BASIC ROM; here is the listing meanwhile.", the listing as text, [Add ROMs…] [Copy the listing], on an MC-10',
+    need && need.listing === MC && need.shown && need.said === 'Someone sent you a BASIC program / 6 lines. To run it, this MC-10 needs its BASIC ROM; here is the listing meanwhile.'
+    && need.buttons.join() === '*Add ROMs…,Copy the listing' && need.machine === 'mc10' && need.hash === '', JSON.stringify(need));
+  check('basicShare: the program arrives on the one arrival card (#arrival), beside the screen and never over it, without a moment\'s Start from the beginning',
+    cardRulesOk(where) && !where.buttons.some((b) => b.id === 'btnArrivalStart'), JSON.stringify(where));
   // a second on, the screen has the focus (the card never takes it), while it waits for ROMs as once listed
   await p2.waitForTimeout(1000);
   check('basicShare: a second after a program arrives waiting for ROMs, the focus is on the screen', await p2.evaluate(() => document.activeElement.id) === 'screen', await p2.evaluate(() => document.activeElement.id));
@@ -27236,7 +27252,7 @@ async function basicShareChecks(browser, base, site, check) {
   await p2.waitForTimeout(1000);
   check('basicShare: with the focus elsewhere (the Share button), a program arriving waiting for ROMs puts it on the screen', await p2.evaluate(() => document.activeElement.id) === 'screen',
     await p2.evaluate(() => document.activeElement.id));
-  await p2.click('#btnArrivalCopy');
+  await p2.click('#btnArrivalCopyListing');
   check('basicShare: "Copy the listing" copies it', await waitFor(p2, (t) => navigator.clipboard.readText().then((x) => x === t), MC, 5000));
   // the ROMs dropped (our stand-in's CRC as a known MC-10 dump, page memory only): it loads and is listed, on its own
   const mcRom = build(Emu, 'mc10').basic;
@@ -27245,10 +27261,10 @@ async function basicShareChecks(browser, base, site, check) {
     window.emu.profiles.mc10.roms[0].crcs.push(crc(b));
   }, [...mcRom]);
   await dropFiles(p2, [['mc10.rom', Buffer.from(mcRom)]]);
-  const listed = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, ARRIVED, 15000);
+  const listed = await waitFor(p2, (t) => `${document.getElementById('arrivalHead').textContent} / ${document.getElementById('arrivalText').textContent}` === t, ARRIVED, 15000);
   const after = await p2.evaluate(() => { const s = window.emu.session, m = s.shownMachine, w = (a) => (s.readByte(a) << 8) | s.readByte(a + 1);
-    return { list: window.emu.Emu.listProgram((a) => s.readByte(a), w(0x93), 'mc10'), id: m.id, rom: m.hasRom, listing: document.getElementById('arrivalListing').checkVisibility(), roms: document.getElementById('arrivalRoms').checkVisibility() }; });
-  check('basicShare: the ROMs added: the program loads (no typing) and the card says "Someone sent you a BASIC program (6 lines). It\'s listed below; type RUN to start it."',
+    return { list: window.emu.Emu.listProgram((a) => s.readByte(a), w(0x93), 'mc10'), id: m.id, rom: m.hasRom, listing: document.getElementById('arrivalListing').checkVisibility(), roms: !!document.getElementById('btnArrivalRoms') }; });
+  check('basicShare: the ROMs added: the program loads (no typing) and the card says "Someone sent you a BASIC program" / "6 lines, listed on the screen. It isn\'t running yet."',
     listed && after.list === MC && after.id === 'mc10' && after.rom && !after.listing && !after.roms, JSON.stringify(after));
   await p2.waitForTimeout(1000);
   check('basicShare: a second after the program is listed (the ROMs dropped), the focus is on the screen', await p2.evaluate(() => document.activeElement.id) === 'screen', await p2.evaluate(() => document.activeElement.id));
@@ -27260,10 +27276,10 @@ async function basicShareChecks(browser, base, site, check) {
   check('basicShare: (the Dragon 64\'s stand-in BASIC is stored in this browser)', await waitFor(p2, () => window.emu.session.machineRoms('dragon64').bootable, null, 10000));
   await p2.goto(`${base}#l=${m[1]}.${m[2]}`);
   await linkIn(p2);
-  const short = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, ARRIVED, 15000) && await p2.evaluate(() => {
-    const s = window.emu.session, w = (a) => (s.readByte(a) << 8) | s.readByte(a + 1);
+  const short = await waitFor(p2, (t) => `${document.getElementById('arrivalHead').textContent} / ${document.getElementById('arrivalText').textContent}` === t, ARRIVED, 15000) && await p2.evaluate(() => {
+    const s = window.emu.session, w = (a) => (s.readByte(a) << 8) | s.readByte(a + 1), rep = document.getElementById('arrivalReport');
     return { list: window.emu.Emu.listProgram((a) => s.readByte(a), w(0x19), 'dragon'), id: s.shownMachine.id, hash: location.hash,
-      report: document.getElementById('arrivalReport').checkVisibility() && /\/api\/report\//.test(document.getElementById('arrivalReport').href) };
+      report: !!rep && rep.checkVisibility() && /\/api\/report\//.test(rep.href) };
   });
   await p2.waitForTimeout(1000);
   check('basicShare: a second after a short link\'s program arrives listed, the focus is on the screen', await p2.evaluate(() => document.activeElement.id) === 'screen', await p2.evaluate(() => document.activeElement.id));
@@ -27467,24 +27483,26 @@ async function postcardChecks(browser, base, site, check) {
   await p2.goto(`${base}#l=${m[1]}.${m[2]}`);
   await linkIn(p2);
   const arr = await waitFor(p2, () => !document.getElementById('arrival').hidden, null, 15000) && await p2.evaluate(() => {
-    const vis = (id) => document.getElementById(id).checkVisibility();
-    const a = document.getElementById('arrival').getBoundingClientRect(), sc = document.getElementById('screenWrap').getBoundingClientRect();
-    return { text: document.getElementById('arrivalText').textContent, buttons: ['btnPostcardReplay', 'btnPostcardSkip', 'btnArrivalStart', 'btnArrivalBack'].filter(vis).map((id) => document.getElementById(id).textContent),
-      top: a.top < sc.top + sc.height / 3, report: vis('arrivalReport'), machine: window.emu.machine.id, liza: window.emu.session.bundledRunning, typed: window.emu.session.screenText().join('').includes('MISS'), hash: location.hash };
+    const rep = document.getElementById('arrivalReport');
+    return { head: document.getElementById('arrivalHead').textContent, text: document.getElementById('arrivalText').textContent,
+      buttons: [...document.querySelectorAll('#arrivalActions button')].map((b) => `${b.classList.contains('primary') ? '*' : ''}${b.textContent}`),
+      report: !!rep && rep.checkVisibility(), machine: window.emu.machine.id, liza: window.emu.session.bundledRunning, typed: window.emu.session.screenText().join('').includes('MISS'), hash: location.hash };
   });
-  check('postcard: the recipient: "A postcard from LIZA · 2 lines" [Replay] [Skip to the end], at the top, LIZA waiting on a Dragon 64, nothing typed yet',
-    arr && arr.text === 'A postcard from LIZA · 2 lines' && arr.buttons.join() === 'Replay,Skip to the end' && arr.top && arr.report && arr.machine === 'dragon64' && arr.liza === 'liza' && !arr.typed && arr.hash === '', JSON.stringify(arr));
+  const where = await arrivalCardState(p2);
+  check('postcard: the recipient: "A postcard from LIZA" / "Someone\'s chat with LIZA, 2 lines. …" [Replay] [Skip to the end], beside the screen, LIZA waiting on a Dragon 64, nothing typed yet',
+    arr && arr.head === 'A postcard from LIZA' && arr.text === 'Someone\'s chat with LIZA, 2 lines. Watch it again, then carry on the conversation.' && arr.buttons.join() === '*Replay,Skip to the end'
+    && cardRulesOk(where) && arr.report && arr.machine === 'dragon64' && arr.liza === 'liza' && !arr.typed && arr.hash === '', JSON.stringify([arr, where]));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'postcard-arrival.png') });
-  await p2.click('#btnPostcardReplay');
+  await p2.click('#btnArrivalReplay');
   const typing = await waitFor(p2, () => window.emu.session.screenText().join('').includes('I MIS'), null, 10000);
-  const mid = await p2.evaluate(() => ({ state: window.emu.session.arrivedFromLink.postcard.state, buttons: ['btnPostcardReplay', 'btnPostcardSkip'].filter((id) => document.getElementById(id).checkVisibility()),
+  const mid = await p2.evaluate(() => ({ state: window.emu.session.arrivedFromLink.postcard.state, buttons: [...document.querySelectorAll('#arrivalActions button')].map((b) => b.id),
     focus: document.activeElement.id }));
-  check('postcard: Replay types the lines (the card keeps Skip to the end; the screen has the focus)', typing && mid.state === 'replaying' && mid.buttons.join() === 'btnPostcardSkip' && mid.focus === 'screen', JSON.stringify(mid));
+  check('postcard: Replay types the lines (the card keeps Skip to the end; the screen has the focus)', typing && mid.state === 'replaying' && mid.buttons.join() === 'btnArrivalSkipEnd' && mid.focus === 'screen', JSON.stringify(mid));
   // a key skips to the end (it is not typed into LIZA)
   await p2.keyboard.press('q');
   const done = await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'Your turn: type to LIZA.', null, 10000);
   await p2.waitForTimeout(300);
-  const end = await p2.evaluate(() => ({ text: window.emu.session.screenText().join('\n'), buttons: document.getElementById('arrivalPostcard').checkVisibility() }));
+  const end = await p2.evaluate(() => ({ text: window.emu.session.screenText().join('\n'), buttons: document.querySelectorAll('#arrivalActions button').length > 0 }));
   check('postcard: a key skips to the end: "Your turn: type to LIZA.", both lines answered, and the key was not typed', done && !end.buttons && end.text.includes('> I MISS MY DRAGON') && end.text.includes('> BECAUSE IT WAS MAGIC')
     && !/> Q/.test(end.text), end.text.replace(/\s+/g, ' ').slice(-160));
   const want2 = Emu.frameToRGBA(replayed(LINES));
@@ -27498,12 +27516,13 @@ async function postcardChecks(browser, base, site, check) {
   const pcHeader = (h) => Object.assign({ v: 1, machine: 'dragon64', config: {}, firmware: 'builtin', open: Emu.startOpening({ program: 'liza', type: { lines: ['HI'], into: 'liza' } }), blobs: [] }, h);
   const z = (h) => `#z=${rawLinkZ(Emu, pcHeader(h))}`;
   // (a different address each time: a change of the fragment alone does not load the page again)
-  for (const [what, v, re, at] of [['a newer header (v 2)', { v: 2 }, /made by a newer CLOADM/, 'coco'],
-    ['a machine CLOADM lacks (a damaged link)', { machine: 'zx81' }, /This link is damaged/, 'dragon32']]) {
+  // (said on the arrival card, in the warning colours: js/arrival-text.js problemCard)
+  for (const [what, v, head, at] of [['a newer header (v 2)', { v: 2 }, 'This link was made by a newer CLOADM', 'coco'],
+    ['a machine CLOADM lacks (a damaged link)', { machine: 'zx81' }, 'This link didn\'t arrive whole', 'dragon32']]) {
     await p2.goto(`${base}?machine=${at}${z(v)}`);
     await linkIn(p2);
-    const said = await waitFor(p2, (r) => new RegExp(r).test(document.getElementById('toast').textContent), re.source, 10000);
-    check(`postcard: refused, said: ${what}`, said && await p2.evaluate(() => document.getElementById('arrival').hidden && location.hash === ''), await p2.textContent('#toast'));
+    const said = await waitFor(p2, (h) => document.getElementById('arrival').classList.contains('problem') && document.getElementById('arrivalHead').textContent === h, head, 10000);
+    check(`postcard: refused, said on the warning card: ${what}`, said && await p2.evaluate(() => !window.emu.session.arrivedFromLink && location.hash === ''), await p2.textContent('#arrivalHead'));
   }
 
   // a phone: "Share postcard…" (where the browser has a share sheet) then "Copy link"; BYE's offer is a toast
@@ -27903,7 +27922,8 @@ async function sourceShareChecks(browser, base, site, check) {
     return route.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'application/octet-stream' }, cors), body: Buffer.from(o.bytes) });
   });
   const FILL = '        ORG     $7000\nSTART   LDX     #$0400\n        LDA     #$41\nLOOP    STA     ,X+\n        CMPX    #$0600\n        BNE     LOOP\nDONE    BRA     DONE\n        END     START\n';
-  const ARRIVED = 'Someone sent you a program with its source: fill.asm, 9 lines. It\'s open in the Assembler; press Run to build and start it.';
+  // the arrival card as "headline / sentence" (js/arrival-text.js)
+  const ARRIVED = 'Someone sent you a program with its source / fill.asm, 9 lines, is open in the Assembler. Nothing runs until you press Run.';
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await serve(ctx);
@@ -27969,19 +27989,19 @@ async function sourceShareChecks(browser, base, site, check) {
   p2.on('pageerror', (e) => errors.push(e.message));
   await p2.goto(`${base}?machine=coco#l=${m[1]}.${m[2]}`);
   await linkIn(p2);
-  const arr = await waitFor(p2, () => !document.getElementById('arrival').hidden, null, 15000) && await p2.evaluate(() => ({ text: document.getElementById('arrivalText').textContent,
-    buttons: ['btnSourceRun', 'btnSourceShow', 'btnArrivalStart', 'btnArrivalBack', 'btnPostcardReplay'].filter((id) => document.getElementById(id).checkVisibility()).map((id) => document.getElementById(id).textContent),
+  const arr = await waitFor(p2, () => !document.getElementById('arrival').hidden, null, 15000) && await p2.evaluate(() => ({ text: `${document.getElementById('arrivalHead').textContent} / ${document.getElementById('arrivalText').textContent}`,
+    buttons: [...document.querySelectorAll('#arrivalActions button')].map((b) => b.textContent.replace('▶', '').trim()),
     machine: window.emu.machine.id, source: document.getElementById('asmSource').value, name: document.getElementById('asmName').textContent, hash: location.hash }));
   await p2.waitForTimeout(500);
   check('sourceShare: the recipient: the card (exact words), [Run] [Show source], a Dragon 64, the source in the Assembler', arr && arr.text === ARRIVED && arr.buttons.join() === 'Run,Show source'
     && arr.machine === 'dragon64' && arr.source === await Promise.resolve(arr.source) && arr.source.replace(/\r/g, '') === FILL && arr.name === 'fill.asm' && arr.hash === '', JSON.stringify(Object.assign({}, arr, { source: arr && arr.source.length })));
   check('sourceShare: nothing runs until Run', !await screenA(p2) && await p2.evaluate(() => window.emu.session.readByte(0x7000) !== 0x8E));
   if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'source-arrival.png') });
-  await p2.click('#btnSourceShow');
+  await p2.click('#btnArrivalShowSource');
   check('sourceShare: Show source opens the Assembler with it', await waitFor(p2, () => location.hash === '#debugger' && document.getElementById('asmSource').checkVisibility(), null, 5000));
   await p2.evaluate(() => history.back());
   await waitFor(p2, () => location.hash === '', null, 5000);
-  await p2.click('#btnSourceRun');
+  await p2.click('#btnArrivalRun');
   check('sourceShare: Run builds it and starts it: the screen fills; the card goes', await waitFor(p2, () => Array.from({ length: 0x200 }, (_, i) => window.emu.session.readByte(0x400 + i)).every((b) => b === 0x41)
     && document.getElementById('arrival').hidden, null, 10000));
   // a tampered link (the crc changed): never run
@@ -27989,14 +28009,15 @@ async function sourceShareChecks(browser, base, site, check) {
   await p2.goto(`${base}?machine=coco3#z=${await linkZ(Emu, 'source', tampered)}`);
   await linkIn(p2);
   const bad = await waitFor(p2, () => !document.getElementById('arrival').hidden, null, 15000) && await p2.evaluate(() => ({ text: document.getElementById('arrivalText').textContent,
-    buttons: ['btnSourceRun', 'btnSourceShow'].filter((id) => document.getElementById(id).checkVisibility()), source: document.getElementById('asmSource').value.length }));
-  check('sourceShare: a tampered link: "This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.", Show source alone',
-    bad && bad.text === 'This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.' && bad.buttons.join() === 'btnSourceShow' && bad.source === FILL.length && !await screenA(p2), JSON.stringify(bad));
+    buttons: [...document.querySelectorAll('#arrivalActions button')].map((b) => `${b.classList.contains('primary') ? '*' : ''}${b.id}`), source: document.getElementById('asmSource').value.length }));
+  check('sourceShare: a tampered link: "fill.asm builds differently in this version of CLOADM, so it can\'t run here. You can still read it.", Show source alone (the primary)',
+    bad && bad.text === 'fill.asm builds differently in this version of CLOADM, so it can\'t run here. You can still read it.' && bad.buttons.join() === '*btnArrivalShowSource' && bad.source === FILL.length && !await screenA(p2), JSON.stringify(bad));
   // a newer header (v 2): refused, said
   const z = `#z=${rawLinkZ(Emu, { v: 2, machine: 'dragon64', config: {}, firmware: 'builtin', open: Emu.startOpening({ files: [{ name: 'a.asm', type: 'asm', data: { $b: 0 }, put: 'assembler' }], build: { crc: 1 } }), blobs: [1] }, Buffer.from('X'))}`;
   await p2.goto(`${base}?machine=dragon32${z}`);
   await linkIn(p2);
-  check('sourceShare: a newer header: refused, "made by a newer CLOADM"', await waitFor(p2, () => /made by a newer CLOADM/.test(document.getElementById('toast').textContent), null, 10000));
+  check('sourceShare: a newer header: refused on the card, "This link was made by a newer CLOADM" [Reload]', await waitFor(p2, () => document.getElementById('arrivalHead').textContent === 'This link was made by a newer CLOADM'
+    && !!document.getElementById('btnArrivalReload'), null, 10000));
   // the source's Share screen with the person's ROMs stored (stand-ins built from this project's own programs, as the
   // shortLink group's are, never real ROMs) and the browser offline: the source holds no code of the ROMs, so the
   // moment's short-link note (shortRomNote: what whoever opens it needs) is not said, and the reason for the long link
@@ -28953,12 +28974,12 @@ const programsOk = (prog, id) => {
 //    body text is the rights line, exactly, in full-contrast text; the file line; the link's length in the note; and the
 //    whole flow (Share, the sheet, Copy) makes no network request at all (every request is routed to fail);
 //  * recipient (a fresh context): the tape placed and NOTHING running until Run (no frame), the card's exact words
-//    with Run; Run starts it, and the card says it is running; no Send it back or Report; Start from the beginning
-//    gives a NEW machine with the file placed again, waiting for Run, and Run runs it read again from the link (a
-//    changed byte comes back); each download (.CAS, .WAV) loads again in another fresh context and runs;
+//    (js/arrival-text.js) with ▶ Run alone and the real machine's files on its minor line; no Report; each download
+//    (.CAS, .WAV) loads again in another fresh context and runs; Run starts it, and the card goes;
 //  * on the built-in firmware the sheet has no switch (it always starts: no BASIC to type CLOADM into);
-//  * a link that does not start, on Microsoft BASIC: without ROMs the card says it needs them (Add ROMs…); with the
-//    stand-in BASIC added it opens, "It's in the deck: type CLOADM.", and typing CLOADM then EXEC runs the tape;
+//  * a link that does not start, on Microsoft BASIC: without ROMs the card says it needs them (Add ROMs…, Not now);
+//    with the stand-in BASIC added it opens in the deck with Run, which types CLOADM (no "type CLOADM" on the card),
+//    and EXEC then runs the tape;
 //  * a link's disk mounted from memory (the store asked nothing, the Library holds nothing), a second link after it
 //    deciding the card, and a switch after it ending the arrival cleanly;
 //  * a cartridge (synthetic bytes): the cartridge rights line, no autorun switch, in the port until Run, .ROM the only
@@ -28998,13 +29019,15 @@ async function fileLinkChecks(browser, base, check) {
       orange: (() => { const t = document.createElement('i'); t.style.color = 'var(--orange)'; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })() };
   });
   const RIGHTS = 'Only share programs you have the right to share: your own, or ones whose author lets them be passed on.';
-  const card = (p) => p.evaluate(() => ({ shown: !document.getElementById('arrival').hidden, text: document.getElementById('arrivalText').textContent,
-    real: document.getElementById('arrivalFileReal').checkVisibility() ? document.getElementById('arrivalFileRealText').textContent : null,
-    buttons: [...document.querySelectorAll('#arrivalFileReal button')].filter((b) => b.checkVisibility()).map((b) => b.textContent),
-    start: document.getElementById('btnFileStart').checkVisibility(), roms: document.getElementById('btnFileRoms').checkVisibility() ? document.getElementById('btnFileRoms').textContent : null,
-    run: document.getElementById('btnArrivalRun').checkVisibility(), skip: document.getElementById('btnArrivalSkip').checkVisibility(),
-    back: document.getElementById('btnArrivalBack').checkVisibility(), report: document.getElementById('arrivalReport').checkVisibility() }));
-  const runIt = async (p) => { await p.click('#btnArrivalRun'); return waitFor(p, () => window.emu.session.arrivedFromLink && window.emu.session.arrivedFromLink.run === 'done', null, 5000); };
+  // the arrival card (js/arrival-text.js): headline / sentence, its buttons ('*' = primary), the minor line's words and
+  // its files (the real machine's downloads)
+  const card = (p) => p.evaluate(() => ({ shown: !document.getElementById('arrival').hidden, said: `${document.getElementById('arrivalHead').textContent} / ${document.getElementById('arrivalText').textContent}`,
+    text: document.getElementById('arrivalText').textContent,
+    actions: [...document.querySelectorAll('#arrivalActions button')].map((b) => `${b.classList.contains('primary') ? '*' : ''}${b.textContent.replace('▶', '').trim()}`).join(' | '),
+    real: [...document.querySelectorAll('#arrivalMinor span')].map((x) => x.textContent).join() || null,
+    buttons: [...document.querySelectorAll('#arrivalMinor button')].map((b) => b.textContent),
+    report: !!document.getElementById('arrivalReport') }));
+  const runIt = async (p) => { await p.click('#btnArrivalRun'); return waitFor(p, () => window.emu.session.arrivedFromLink && window.emu.session.arrivedFromLink.run === 'done' && document.getElementById('arrival').hidden, null, 5000); };
 
   // ---------------- the sender ----------------
   const sctx = await browser.newContext(opts);
@@ -29048,18 +29071,13 @@ async function fileLinkChecks(browser, base, check) {
   await rp.waitForTimeout(1000);
   check(`${L}: the link opens a Dragon 64 on the built-in firmware, the tape in the deck and NOTHING running (no frame, the screen not filled) until Run`,
     await rp.evaluate((f) => { const s = window.emu.session, m = s.shownMachine; return m.id === 'dragon64' && !m.hasRom && !!m.deck.tape && m.frameCount === f && s.linkHeld; }, f0) && !(await rp.evaluate(() => Array.from({ length: 0x200 }, (_, i) => window.emu.session.readByte(0x400 + i)).every((b) => b === 0x41))));
-  check(`${L}: the card before Run: "Someone sent you ESCAPE.cas (a tape). It's in the deck. Run starts it." [Run], "Got a real Dragon?" .CAS .WAV; no Skip, no Start from the beginning yet, no Send it back, no Report`,
-    c0.shown && c0.text === 'Someone sent you ESCAPE.cas (a tape). It\'s in the deck. Run starts it.' && c0.run && !c0.skip && !c0.start && c0.real === 'Got a real Dragon?' && c0.buttons.join() === '.CAS,.WAV' && !c0.back && !c0.report && c0.roms === null, JSON.stringify(c0));
+  check(`${L}: the card before Run: "Someone sent you ESCAPE.cas, a tape" / "It's in the tape deck, not started. Press Run to load and start it." [▶ Run] alone; "For a real Dragon:" .CAS .WAV on its minor line; no Report`,
+    c0.shown && c0.said === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load and start it.' && c0.actions === '*Run' && c0.real === 'For a real Dragon:'
+    && c0.buttons.join() === '.CAS,.WAV' && !c0.report, JSON.stringify(c0));
   if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-arrival-ready.png') });
-  await runIt(rp);
-  check(`${L}: Run starts it: the program runs`, await screenA(rp));
-  const c1 = await card(rp);
-  check(`${L}: the card after Run: "Someone sent you ESCAPE.cas (a tape). It's running.", Start from the beginning, "Got a real Dragon?" .CAS .WAV; no Run, no Send it back, no Report`,
-    c1.shown && c1.text === 'Someone sent you ESCAPE.cas (a tape). It\'s running.' && c1.start && !c1.run && c1.real === 'Got a real Dragon?' && c1.buttons.join() === '.CAS,.WAV' && !c1.back && !c1.report && c1.roms === null, JSON.stringify(c1));
-  if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-arrival.png') });
-  // each download loads again, in a fresh context
+  // each download (offered before Run) loads again, in a fresh context
   for (const ext of ['.CAS', '.WAV']) {
-    const [dl] = await Promise.all([rp.waitForEvent('download'), rp.click(`#arrivalFileReal button[data-ext="${ext}"]`)]);
+    const [dl] = await Promise.all([rp.waitForEvent('download'), rp.click(`#arrivalMinor button[data-ext="${ext}"]`)]);
     const bytes = fs.readFileSync(await dl.path());
     const fctx = await browser.newContext(opts);
     const fp = await newPage(fctx);
@@ -29069,15 +29087,9 @@ async function fileLinkChecks(browser, base, check) {
     check(`${L}: ${ext}: ESCAPE${ext} loads in a fresh context and runs`, dl.suggestedFilename() === `ESCAPE${ext}` && await screenA(fp), dl.suggestedFilename());
     await closeCtx(fctx);
   }
-  // Start from the beginning: the screen and the program changed, then a NEW machine with the file read again
-  await rp.evaluate(() => { const m = window.emu.session.shownMachine; m.__before = true; for (let i = 0; i < 0x200; i++) m.poke(0x400 + i, 0x60); m.poke(0x7004, 0x5A); });
-  await rp.click('#btnFileStart');
-  const again = await waitFor(rp, () => { const s = window.emu.session; return !s.shownMachine.__before && s.arrivedFromLink && s.arrivedFromLink.run === 'waiting'; }, null, 15000);
-  const ready = (await card(rp)).text === 'Someone sent you ESCAPE.cas (a tape). It\'s in the deck. Run starts it.';
-  await runIt(rp);
-  check(`${L}: Start from the beginning: a new machine with the tape placed again, waiting for Run; Run runs the program read again from the link (its changed byte back)`,
-    again && ready && await waitFor(rp, () => window.emu.session.readByte(0x7004) === 0x41, null, 15000) && await screenA(rp)
-    && (await card(rp)).text === 'Someone sent you ESCAPE.cas (a tape). It\'s running.');
+  const ran = await runIt(rp);
+  check(`${L}: Run starts it: the program runs, and the card goes (the machine speaks for itself)`, ran && await screenA(rp) && !(await card(rp)).shown);
+  if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-arrival.png') });
   await closeCtx(rctx);
 
   // ---------------- not started, on Microsoft BASIC: needs ROMs, then CLOADM and EXEC ----------------
@@ -29091,8 +29103,8 @@ async function fileLinkChecks(browser, base, check) {
   await linkIn(mp);
   await waitFor(mp, () => !document.getElementById('arrival').hidden);
   const c2 = await card(mp);
-  check(`${L}: Microsoft BASIC and no ROMs here: "This program runs on Microsoft BASIC, so it needs the CoCo 1/2 ROMs." with Add ROMs…`,
-    c2.text === 'This program runs on Microsoft BASIC, so it needs the CoCo 1/2 ROMs.' && c2.roms === 'Add ROMs…' && !c2.start && c2.real === null, JSON.stringify(c2));
+  check(`${L}: Microsoft BASIC and no ROMs here: "It runs on Microsoft BASIC, so it needs the CoCo 1/2 ROMs. Add them once and it opens here." [Add ROMs…] [Not now]`,
+    c2.said === 'Someone sent you PLAIN.CAS, a tape / It runs on Microsoft BASIC, so it needs the CoCo 1/2 ROMs. Add them once and it opens here.' && c2.actions === '*Add ROMs… | Not now' && c2.real === null, JSON.stringify(c2));
   await mp.focus('#screen');
   await mp.keyboard.press('A');
   check(`${L}: ... a key on the machine does not take that card away`, (await card(mp)).shown);
@@ -29104,18 +29116,19 @@ async function fileLinkChecks(browser, base, check) {
     for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
     s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
   });
-  check(`${L}: with the (stand-in) ROMs added it opens on them: "Someone sent you PLAIN.CAS (a tape). It's in the deck: type CLOADM."`,
-    await waitFor(mp, () => document.getElementById('arrivalText').textContent === 'Someone sent you PLAIN.CAS (a tape). It\'s in the deck: type CLOADM.' && window.emu.session.shownMachine.hasRom && !!window.emu.session.shownMachine.deck.tape, null, 20000),
+  check(`${L}: with the (stand-in) ROMs added it opens on them: in the tape deck, with Run (and no "type CLOADM")`,
+    await waitFor(mp, () => document.getElementById('arrivalText').textContent === 'It\'s in the tape deck, not started. Press Run to load and start it.' && !!document.getElementById('btnArrivalRun')
+      && window.emu.session.shownMachine.hasRom && !!window.emu.session.shownMachine.deck.tape, null, 20000),
     await mp.textContent('#arrivalText'));
   const c3 = await card(mp);
-  check(`${L}: ... on a CoCo: "Got a real CoCo?" .CAS .WAV`, c3.real === 'Got a real CoCo?' && c3.buttons.join() === '.CAS,.WAV', JSON.stringify(c3));
-  await mp.focus('#screen');
-  await mp.keyboard.type('CLOADM');
-  await mp.keyboard.press('Enter');
+  check(`${L}: ... on a CoCo: "For a real CoCo:" .CAS .WAV`, c3.real === 'For a real CoCo:' && c3.buttons.join() === '.CAS,.WAV', JSON.stringify(c3));
+  // Run types the load (CLOADM: the sender chose not to start it), and EXEC then starts it
+  await mp.click('#btnArrivalRun');
   await waitFor(mp, () => window.emu.session.shownMachine.ram[0x80] === 0x50, null, 60000);   // ('P': at the prompt after CLOADM)
+  await mp.focus('#screen');
   await mp.keyboard.type('EXEC');
   await mp.keyboard.press('Enter');
-  check(`${L}: typing CLOADM then EXEC loads the tape and runs it ("ST" at $4000)`, await waitFor(mp, () => { const r = window.emu.session.shownMachine.ram; return r[0x4000] === 0x53 && r[0x4001] === 0x54; }, null, 30000),
+  check(`${L}: Run's CLOADM, then EXEC, loads the tape and runs it ("ST" at $4000)`, await waitFor(mp, () => { const r = window.emu.session.shownMachine.ram; return r[0x4000] === 0x53 && r[0x4001] === 0x54; }, null, 30000),
     await mp.evaluate(() => { const m = window.emu.session.shownMachine; return `stage ${String.fromCharCode(m.ram[0x80])}, motor ${m.deck.motor}, tape ${m.deck.tape && m.deck.tape.name}, paused ${document.body.classList.contains('paused')}`; }));
   await closeCtx(mctx);
 
@@ -29130,9 +29143,9 @@ async function fileLinkChecks(browser, base, check) {
     await linkIn(dp);
     await waitFor(dp, () => !document.getElementById('arrival').hidden);
     const d1 = await card(dp);
-    check(`${L}: a disk on Microsoft BASIC with no ROMs here: "This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM." with one Add ROMs…`,
-      d1.text === 'This disk runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM.' && d1.roms === 'Add ROMs…' && !d1.start, JSON.stringify(d1));
-    await dp.click('#btnFileRoms');
+    check(`${L}: a disk on Microsoft BASIC with no ROMs here: "It runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM. Add them once and it opens here." with one Add ROMs…`,
+      d1.text === 'It runs on DragonDOS, so it needs the Dragon 64 ROMs and the DragonDOS ROM. Add them once and it opens here.' && d1.actions === '*Add ROMs… | Not now', JSON.stringify(d1));
+    await dp.click('#btnArrivalRoms');
     check(`${L}: ... Add ROMs… opens the ROM sockets at the first missing one (the machine's, not the disk ROM's card)`,
       await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id !== 'romDiskCard'), await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
     await dp.evaluate(() => { history.back(); });
@@ -29168,9 +29181,9 @@ async function fileLinkChecks(browser, base, check) {
     });
     if (shotDir) await dp.screenshot({ path: path.join(shotDir, 'file-link-disk-roms-added.png') });
     check(`${L}: ... adding the BASIC ROMs opens the disk again, at once, and that reopen completes`, added.started && !added.pending && !added.error, JSON.stringify(added));
-    check(`${L}: ... with the BASIC ROMs added: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."`,
-      added.text === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.' && added.state === 'needs-dos', JSON.stringify(added));
-    await dp.click('#btnFileRoms');
+    check(`${L}: ... with the BASIC ROMs added: "It runs on DragonDOS, so it needs the DragonDOS ROM. Add it once and it opens here."`,
+      added.text === 'It runs on DragonDOS, so it needs the DragonDOS ROM. Add it once and it opens here.' && added.state === 'needs-dos', JSON.stringify(added));
+    await dp.click('#btnArrivalRoms');
     check(`${L}: ... Add ROMs… now lands on the disk ROM's card`, await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id === 'romDiskCard'),
       await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
     await closeCtx(dctx);
@@ -29225,9 +29238,9 @@ async function fileLinkChecks(browser, base, check) {
       } finally { shares.open = open; }
     });
     if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-disk-rom-during-reopen.png') });
-    check(`${L}: the DragonDOS ROM added while the BASIC ROMs' reopen is opening the disk (at its mount): once it settles, the card is re-evaluated: "Someone sent you fill.vdk (a disk). It's in drive 1: type DIR."`,
-      both.during === 1 && both.atMount && both.dosStored && !both.pending && !both.error && both.state === 'waiting'
-      && both.text === 'Someone sent you fill.vdk (a disk). It\'s in drive 1: type DIR.', JSON.stringify(both));
+    check(`${L}: the DragonDOS ROM added while the BASIC ROMs' reopen is opening the disk (at its mount): once it settles, the card is re-evaluated: "It's in drive 1 for this visit only."`,
+      both.during === 1 && both.atMount && both.dosStored && !both.pending && !both.error && both.state === 'ready'
+      && both.text === 'It\'s in drive 1 for this visit only. It isn\'t added to your Library.', JSON.stringify(both));
     await closeCtx(rctx);
   }
 
@@ -29272,7 +29285,7 @@ async function fileLinkChecks(browser, base, check) {
         const f = s.arrivedFromLink && s.arrivedFromLink.file;
         return { opens: opens.map((o) => o.name), errors, machine: s.shownMachine.id, diskAsked: asked.filter((x) => /disks\//.test(x)), library: (await s.drives.list()).map((x) => x.name),
           inDrive: s.drives.status().drives.filter((d) => d.file).map((d) => `${d.file}${d.stored ? ' (stored)' : ''}`), shown: !document.getElementById('arrival').hidden,
-          text: document.getElementById('arrivalText').textContent, file: f && f.name, state: f && f.state };
+          text: document.getElementById('arrivalText').textContent, head: document.getElementById('arrivalHead').textContent, file: f && f.name, state: f && f.state };
       } finally { shares.open = open; }
     }, { hashB, after });
     for (const after of ['link', 'coco', 'mc10']) {
@@ -29287,9 +29300,9 @@ async function fileLinkChecks(browser, base, check) {
       r.consoleErrors = consoleErrors.slice();
       if (shotDir) await xp.screenshot({ path: path.join(shotDir, `file-link-after-${after}.png`) });
       if (after === 'link') {
-        check(`${L}: a link's disk is mounted from memory (the store asked nothing, the Library holds neither disk), and a second link opened after it decides the card: "Someone sent you other.vdk (a disk). It's in drive 1: type DIR."`,
-          !r.pending && !r.why && r.errors.length === 0 && r.diskAsked.length === 0 && r.library.length === 0 && r.inDrive.join() === 'other.vdk' && r.file === 'other.vdk' && r.state === 'waiting'
-          && r.text === 'Someone sent you other.vdk (a disk). It\'s in drive 1: type DIR.' && !r.consoleErrors.length, JSON.stringify(r));
+        check(`${L}: a link's disk is mounted from memory (the store asked nothing, the Library holds neither disk), and a second link opened after it decides the card: other.vdk "in drive 1 for this visit only"`,
+          !r.pending && !r.why && r.errors.length === 0 && r.diskAsked.length === 0 && r.library.length === 0 && r.inDrive.join() === 'other.vdk' && r.file === 'other.vdk' && r.state === 'ready'
+          && r.text === 'It\'s in drive 1 for this visit only. It isn\'t added to your Library.' && r.head === 'Someone sent you other.vdk, a disk' && !r.consoleErrors.length, JSON.stringify(r));
       } else {
         check(`${L}: a switch to the ${after} after a link's disk opened ends that arrival cleanly: no error, no card, nothing of the link's in the new machine, and the Library never held the disk`,
           !r.pending && !r.why && r.errors.length === 0 && r.machine === after && !r.shown && r.file === null && r.inDrive.length === 0 && r.library.length === 0 && r.diskAsked.length === 0 && !r.consoleErrors.length, JSON.stringify(r));
@@ -29318,14 +29331,12 @@ async function fileLinkChecks(browser, base, check) {
   await linkIn(cpg);
   await waitFor(cpg, () => !document.getElementById('arrival').hidden);
   const c4a = await card(cpg);
-  check(`${L}: the cartridge's card before Run: "It's in the cartridge port. Run starts it." [Run]; .ROM the only download`, c4a.text === 'Someone sent you game.rom (a cartridge). It\'s in the cartridge port. Run starts it.'
-    && c4a.run && c4a.buttons.join() === '.ROM', JSON.stringify(c4a));
-  await runIt(cpg);
-  await screenA(cpg, 0x43);
-  const c4 = await card(cpg);
-  check(`${L}: the cartridge's card after Run: running; .ROM the only download`, c4.text === 'Someone sent you game.rom (a cartridge). It\'s running.' && c4.buttons.join() === '.ROM', JSON.stringify(c4));
-  const [rom] = await Promise.all([cpg.waitForEvent('download'), cpg.click('#arrivalFileReal button[data-ext=".ROM"]')]);
+  check(`${L}: the cartridge's card before Run: "Someone sent you game.rom, a cartridge" / "It's in the cartridge port, not started." [▶ Run]; .ROM the only download`,
+    c4a.said === 'Someone sent you game.rom, a cartridge / It\'s in the cartridge port, not started.' && c4a.actions === '*Run' && c4a.buttons.join() === '.ROM', JSON.stringify(c4a));
+  const [rom] = await Promise.all([cpg.waitForEvent('download'), cpg.click('#arrivalMinor button[data-ext=".ROM"]')]);
   check(`${L}: .ROM is game.ROM, the cartridge's bytes`, rom.suggestedFilename() === 'game.ROM' && fs.readFileSync(await rom.path()).equals(cart), rom.suggestedFilename());
+  const cartRan = await runIt(cpg);
+  check(`${L}: Run starts the cartridge, and the card goes`, cartRan && await screenA(cpg, 0x43) && !(await card(cpg)).shown);
   await closeCtx(cctx);
 
   // ---------------- over the cap ----------------

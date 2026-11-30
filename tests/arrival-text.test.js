@@ -1,5 +1,5 @@
 // The arrival card's words (js/arrival-text.js), every variant of the arrival review's approved copy table
-// (docs-review/REVIEW.md on claude/v043-ux-arrival-review), word for word, and its rules: exactly one primary, always
+// (0.4.3), word for word, and its rules: exactly one primary, always
 // first; Run (▶) wherever something can start; no card asks the person to type a command; none offers to send a moment
 // back. The expected strings are copied from the table, not produced by the code under test.
 // Run: node tests/arrival-text.test.js
@@ -26,6 +26,8 @@ is('moment, short link: Report this link on the minor line', arrivalCard(moment(
   "It's paused exactly where they left it. It's your copy: nothing you do here changes theirs.", 'Run | Start from the beginning', 'Report this link');
 is('moment of a bundled program', arrivalCard(moment({ program: '2048' })), 'Someone sent you 2048 on a Dragon 64',
   "It's paused exactly where they left it. It's your copy: nothing you do here changes theirs.", 'Run | Start from the beginning');
+check('moment of an MC-10: "an MC-10" (the article by how the name is said)', arrivalCard(moment({ machine: 'MC-10' })).head === 'Someone sent you an MC-10'
+  && arrivalCard(moment({ machine: 'MC-10', program: 'liza' })).head === 'Someone sent you LIZA on an MC-10' && momentRomsCard('MC-10', false).head === 'Someone sent you an MC-10');
 is('moment of LIZA', arrivalCard(moment({ program: 'liza', machine: 'CoCo 2' })), 'Someone sent you LIZA on a CoCo 2',
   "It's paused exactly where they left it. It's your copy: nothing you do here changes theirs.", 'Run | Start from the beginning');
 check('moment after Run: no card (the machine speaks for itself)', arrivalCard(moment({ run: 'done' })) === null);

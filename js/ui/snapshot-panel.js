@@ -1,11 +1,13 @@
 /*
  * Opening snapshots: a .cloadm file dropped on the screen or picked with Insert…, or the moment a share link carries
- * (js/ui/arrival.js takeLink reads every link and hands a moment to open). If it needs ROMs this browser doesn't
- * have, a card ("This moment needs Dragon 64 BASIC") offers Add ROMs
- * (and the moment opens as soon as they are added) or a look around that machine without them; if it is of
- * another model or config, the usual switch confirmation asks first (a link's moment only when the page holds something
- * of the person's to lose: Session.switchLoses). The toast that says a snapshot opened offers
- * "Start over" (startOver: the program the moment is of from its beginning, else a power cycle; js/ui/main.js).
+ * (js/ui/arrival.js takeLink reads every link and hands a moment to open). If it needs ROMs this browser doesn't have,
+ * it says so and offers Add ROMs (the moment opens as soon as they are added) or a look around that machine without
+ * them: a file's on the #snapNeeds card ("This snapshot needs the Dragon 64 ROMs."), a link's on the arrival card
+ * (js/arrival-text.js momentRomsCard: one card, one slot); if it is of another model or config, the usual switch
+ * confirmation asks first (a link's moment only when the page holds something of the person's to lose:
+ * Session.switchLoses). A file's opening is said on a toast with "Start over" (startOver: the program the moment is of
+ * from its beginning, else a power cycle; js/ui/main.js); a link's says itself on the arrival card, with nothing else
+ * speaking over it.
  */
 import { Session, SessionError, SnapshotRomsError } from '../session.js';
 import { looksLikeSnapshot, holdsSnapshot, snapshotContent, NOT_A_SNAPSHOT_TEXT, SNAPSHOT_EXT } from '../media/snapshot.js';

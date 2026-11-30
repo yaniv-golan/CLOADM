@@ -11,7 +11,7 @@
  * The action ids are the page's handlers (js/ui/arrival.js ACTIONS): run, start, roms, notNow, useWithout, copyListing,
  * typeIn, allAtOnce, replay, skipEnd, showSource, ok, reload, report, whatRoms, real:<ext>.
  *
- * The copy is the approved table of the arrival review (docs-review/REVIEW.md on claude/v043-ux-arrival-review):
+ * The copy is the approved copy table of the 0.4.3 arrival review:
  * no card asks the person to type a command (Run does it), none offers to send the moment back, and the snapshot's
  * own toast stays silent while a card shows.
  */
@@ -27,12 +27,14 @@ const hex4 = (v) => v.toString(16).toUpperCase().padStart(4, '0');
 const lines = (n) => `${n} line${n === 1 ? '' : 's'}`;
 const A_KIND = Object.freeze({ tape: 'a tape', disk: 'a disk', program: 'a program', cartridge: 'a cartridge' });
 const card = (head, body, primary = null, secondary = [], minor = [], tone = 'arrival') => ({ tone, head, body, primary, secondary, minor });
+// "a Dragon 64", "an MC-10": the article by how the name is said (a vowel sound: a vowel, or MC, "em-see")
+const aName = (machine) => `${/^(?:[AEIOU]|MC)/.test(machine) ? 'an' : 'a'} ${machine}`;
 
 // a bundled program's name, from the id a moment carries (Session.momentProgramId): LIZA, or a game's
 export const programName = (id) => (id === 'liza' ? 'LIZA' : id && Object.hasOwn(GAMES.list, id) ? GAMES.list[id].name : null);
 
 export const ARRIVAL_TEXT = Object.freeze({
-  momentHead: (machine, program = null) => (program ? `Someone sent you ${program} on a ${machine}` : `Someone sent you a ${machine}`),
+  momentHead: (machine, program = null) => (program ? `Someone sent you ${program} on ${aName(machine)}` : `Someone sent you ${aName(machine)}`),
   momentBody: "It's paused exactly where they left it. It's your copy: nothing you do here changes theirs.",
   momentRomsBody: (machine) => `It was made with the ${machine}'s BASIC, so it needs the ${machine} ROMs. Add them once and it opens here, paused where they left it.`,
   useWithout: (machine) => `Use the ${machine} without ROMs`,
