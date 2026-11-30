@@ -57,4 +57,4 @@ Word count of the text above the line: 371 (wc -w, Markdown included).
 - Agent tools: CHANGELOG.md:13-39 (graphics screen as text 13-22, debugging 27-39).
 - Fixes: CHANGELOG.md:277-289 (damaged snapshots), 463-504 (typing), 521-532 (tape blocks).
 - Breaking changes and Before you upgrade: see COMPATIBILITY-0.4.3.md's Sources.
-- Owner decisions applied: "moment" glossed at first use (QUESTIONS 1); old-links break under "Breaking changes" (QUESTIONS 2); no mention of old short links being deleted (owner answer 3); MCP rename kept as one clause (owner answer 4); the link goes to docs/using.md's Compatibility section, proposed in using-compatibility.patch (owner answer 5).
+- Owner decisions applied: "moment" glossed at first use (QUESTIONS 1); old-links break under "Breaking changes" (QUESTIONS 2); no mention of old short links being deleted (answer 3); MCP rename kept as one clause (answer 4); the link goes to docs/using.md's Compatibility section, proposed in using-compatibility.patch (answer 5).
