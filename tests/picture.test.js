@@ -6,7 +6,9 @@
 //    for byte; --picture drawing / picture: "drawing" gives the frame being drawn instead, the same on both, and not
 //    the whole one;
 //  - a frame that ends makes the frame on the screen the picture again (mid_frame false);
-//  - the same picture frames later says unchanged { frames, since_frame } on both.
+//  - the same picture frames later says unchanged { frames, since_frame } on both;
+//  - a step that crosses a frame's end makes the frame it closed the picture, the same on both;
+//  - --picture drawing --screen-gfx reads the rows screen_pixels picture "drawing" reads; --screen notes the drawing.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const M = require('../cli/mcp.js'), LT = require('../js/mcp/local-tools.js'), { framePng } = require('../cli/cloadm.js');
 
@@ -58,6 +60,43 @@ fs.writeFileSync(at('still.asm'), STILL);
     const px = await tb.call('screen_pixels', Object.assign({ region: { x: 0, y: 0, width: 16, height: 8 }, rows: true }, D2));
     check('--screen-gfx and screen_pixels read the same whole frame, mid_frame true on both', gfx.code === 0 && px.ok && steps(gfx, 'screen-gfx')[0].mid_frame === true && px.data.mid_frame === true
       && J(steps(gfx, 'screen-gfx')[0].rows) === J(px.data.rows), J([steps(gfx, 'screen-gfx')[0] && steps(gfx, 'screen-gfx')[0].mid_frame, px.data && px.data.mid_frame]));
+  }
+
+  // ---- a step that crosses a frame's end: the frame it closed is the picture (Session.frameClosed), on both ----
+  {
+    const c = cli(['-m', 'coco', '--asm', at('anim.asm'), '--frames', '3', '--step', '700', '--step', '3000', '--screenshot', at('crossed.png'), '--picture', 'drawing', '--screenshot', at('crossed-drawing.png')]);
+    const D = await fresh(SRC);
+    await tb.call('run_frames', Object.assign({ frames: 3 }, D));
+    await tb.call('step', Object.assign({ count: 700 }, D));
+    const st = await tb.call('step', Object.assign({ count: 3000 }, D));
+    const shot = await tb.call('screenshot', D), [cc, cd] = steps(c, 'screenshot'), cs = steps(c, 'step')[1];
+    check('--step crossing a frame end and MCP step: the same cycles and registers, the same picture (the frame it closed), mid_frame true on both, not the frame being drawn',
+      c.code === 0 && st.ok && shot.ok && cs && cs.cycles === st.data.cycles && cs.cycles > 14000 && J(cs.registers) === J(st.data.registers) && cc.mid_frame === true && shot.data.mid_frame === true
+      && same(shot.image, fs.readFileSync(at('crossed.png'))) && !same(fs.readFileSync(at('crossed.png')), fs.readFileSync(at('crossed-drawing.png'))) && cd.mid_frame === false,
+      J([c.json && c.json.error, cs && cs.cycles, st.data && st.data.cycles, cc && cc.mid_frame, shot.data && shot.data.mid_frame]));
+  }
+
+  // ---- --picture drawing: --screen-gfx and screen_pixels picture "drawing" read the same frame being drawn ----
+  {
+    const gfx = cli(['-m', 'coco', '--asm', at('anim.asm'), '--frames', '3', '--step', '700', '--picture', 'drawing', '--screen-gfx', '0,0,16,8', '--picture', 'whole', '--screen-gfx', '0,0,16,8']);
+    const D = await fresh(SRC);
+    await tb.call('run_frames', Object.assign({ frames: 3 }, D));
+    await tb.call('step', Object.assign({ count: 700 }, D));
+    const px = await tb.call('screen_pixels', Object.assign({ region: { x: 0, y: 0, width: 16, height: 8 }, rows: true, picture: 'drawing' }, D));
+    const [gd, gw] = steps(gfx, 'screen-gfx');
+    check('--picture drawing --screen-gfx and screen_pixels picture "drawing": the same rows, mid_frame false on both, not the whole frame\'s rows',
+      gfx.code === 0 && px.ok && gd && gd.mid_frame === false && px.data.mid_frame === false && J(gd.rows) === J(px.data.rows) && gw && gw.mid_frame === true && J(gw.rows) !== J(gd.rows),
+      J([gfx.json && gfx.json.error, gd && gd.mid_frame, px.data && px.data.mid_frame, px.error]));
+  }
+
+  // ---- --screen under --picture drawing notes the frame being drawn, as --screenshot then compares ----
+  {
+    // the top row poked after a whole frame, then a step inside the next frame past it: the frame being drawn shows the
+    // poke, the last whole frame does not. Five frames later the picture is the same as the one --screen saw.
+    const c = cli(['-m', 'coco', '--asm', at('still.asm'), '--frames', '5', '--picture', 'drawing', '--poke', '0x0400=0x41,0x41,0x41', '--step', '2000', '--screen', '--frames', '5', '--screenshot', at('noted.png')]);
+    const shot = steps(c, 'screenshot')[0];
+    check('--picture drawing: --screen notes the frame being drawn, so --screenshot 5 frames later says unchanged { frames: 5 }',
+      c.code === 0 && shot && shot.unchanged && shot.unchanged.frames === 5, J([c.json && c.json.error, shot && shot.unchanged]));
   }
 
   // ---- the same picture frames later ----

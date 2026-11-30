@@ -22,9 +22,9 @@ import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
 
-export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own }) {
+export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, own }) {
   // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
-  const { watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES, trace: TRACE_MAX } = DEBUG_LIMITS;
+  const { watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, trace: TRACE_MAX } = DEBUG_LIMITS;
 
   // the recording under way on a machine, finished and its file written -> { written, size, ... } (null: none)
   function endRecording(m) {
@@ -42,9 +42,17 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   if (!own) {
     add('close_machine', {
       title: 'Close a machine',
-      description: 'Switch a machine off and forget its machine_id. A recording under way is finished and its file written first (recording in the result).',
+      description: 'Switch a machine off and forget its machine_id. A recording under way is finished and its file written first (recording in the result; recording.error if it could not be written: the machine is closed all the same).',
       inputSchema: withMachine(objectSchema({})), annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
-      handler: (args) => { const m = get(args), recording = endRecording(m); machines.delete(m.id); return Object.assign({ closed: m.id }, recording ? { recording } : {}); },
+      handler: (args) => {
+        const m = get(args), path = m.recording ? m.recording.path : null;
+        let recording = null;
+        // the machine goes whatever happens to its recording; a recording that cannot be finished or written is said
+        try { recording = endRecording(m); }
+        catch (e) { recording = { written: null, path, error: e.tool ? e.tool.detail : e.message }; }
+        finally { machines.delete(m.id); }
+        return Object.assign({ closed: m.id }, recording ? { recording } : {});
+      },
     }, 'switch_machine');
   }
 
@@ -153,7 +161,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   }, 'set_stop_conditions');
   add('memory_diff', {
     title: 'Compare memory',
-    description: `Find what a program changed in memory: save copies the 64K the CPU sees now under a name (at most ${RAM_SLOTS_MAX} names per machine); against compares a saved copy with memory now, or with another saved copy given as with. Returns the changed ranges, the lowest first (at most ${DIFF_RANGES_MAX}; more says how many were left out), each with its old and new bytes as hex (a range over 16 bytes as its first and last 8).`,
+    description: `Find what a program changed in memory: save copies the 64K the CPU sees now under a name (at most ${RAM_SLOTS_MAX} names, kept across a restore_snapshot of the same model and options, dropped when they change); against compares a saved copy with memory now, or with another saved copy given as with. Returns the changed ranges, the lowest first (at most ${DIFF_RANGES_MAX}; more says how many were left out), each with its old and new bytes as hex (a range over 16 bytes as its first and last 8).`,
     inputSchema: withMachine(objectSchema({
       save: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'save memory now under this name' },
       against: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,32}$', description: 'the saved copy to compare' },

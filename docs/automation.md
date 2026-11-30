@@ -732,6 +732,9 @@ new.
 * **`--save-ram NAME` / `--diff-ram NAME`**: the ranges of consecutive changed bytes, the lowest first, at most 64 (the
   rest are counted), each with its old and new bytes; a range over 16 bytes shows its first and last 8 with `…`
   between. With `--json`: `{ name, changed, count, ranges: [{ start, end, length, old, new }], more }`.
+  The copies stay across `--load-snapshot` of a snapshot of the same model and options (`--save-ram before
+  --load-snapshot a.snap --diff-ram before` compares memory before the load with memory after it); a snapshot of another
+  model or options drops them, so two different machines are never compared.
 
 With `--json` a stop is the step's `stop` (`kind`: `watchpoint`, `pc-outside`, `s-below` or `illegal-opcode`, with
 the fields above) and `trace`, a list of `{ pc, bytes, text, cycles, a, b, x, y, u, s, dp, cc }`. The MCP server has

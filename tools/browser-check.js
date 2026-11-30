@@ -10345,6 +10345,19 @@ SUB     INCA
   check('debugger: a step runs one instruction', step.after > step.before && step.cycles > 0 && step.lastTrace.pc === step.before, JSON.stringify(step));
   check('debugger: the disassembly shows the program with its LOOP symbol', step.dis.some((t) => /LOOP/.test(t)) && step.dis[0] === 'LDA #$00',
     JSON.stringify(step.dis));
+  // a register field reads hex first and sets through Debugger.setRegisters, as --set-registers and set_registers do:
+  // 1234 into A is refused (it is wider than a byte), said, and A keeps its value; 7F sets A; 1234 into X is $1234
+  const regEdit = async (reg, text) => {
+    await page.evaluate(() => { const t = document.getElementById('toast'); t.classList.remove('error'); document.getElementById('toastText').textContent = ''; });
+    await page.fill(`[data-reg="${reg}"]`, text); await page.press(`[data-reg="${reg}"]`, 'Enter');
+    return page.evaluate((r) => ({ value: window.emu.session.debug.registers()[r], field: document.querySelector(`[data-reg="${r}"]`).value,
+      toast: document.getElementById('toastText').textContent, error: document.getElementById('toast').classList.contains('error') }), reg);
+  };
+  const aWas = await page.evaluate(() => { const d = window.emu.session.debug; if (!d.stopped) d.halt(); return d.registers().a; });
+  const wide = await regEdit('a', '1234'), fits = await regEdit('a', '7F'), word = await regEdit('x', '1234');
+  check('debugger: 1234 typed into A is refused (said, as --set-registers and set_registers refuse it) and A keeps its value, not $34',
+    wide.value === aWas && wide.error && /a: 4660 is not a value from 0 to 255/.test(wide.toast) && wide.field === '$' + aWas.toString(16).toUpperCase().padStart(2, '0'), JSON.stringify({ aWas, wide }));
+  check('debugger: a value that fits is set, hex first (7F into A is $7F, 1234 into X is $1234)', fits.value === 0x7F && !fits.error && word.value === 0x1234 && !word.error, JSON.stringify({ fits, word }));
   // a watchpoint on the store to $4000: restart, watch the store, run, and stop right after the STA
   const watch = await page.evaluate((start) => {
     const s = window.emu.session, d = s.debug;
@@ -10514,7 +10527,8 @@ SUB     INCA
   check('debugger screen 6309: typing a label into PC sets it from the program\'s symbols',
     labelSet.pc === labelSet.start && labelSet.start === 0x3000, JSON.stringify(labelSet));
   // A byte register takes a label too (it always has: an edit went through the address parser). DP holds a page
-  // NUMBER, so the label's address is masked to a byte like any other byte register: a label at $0046 gives DP $46.
+  // NUMBER: a label whose address fits a byte sets it (a label at $0046 gives DP $46; a wider one is refused, as any
+  // value wider than its register is).
   const dpLabel = await pS.evaluate(async () => {
     const s = window.emu.session, d = s.debug;
     s.labels = new Map([['PAGE', 0x0046]]);
