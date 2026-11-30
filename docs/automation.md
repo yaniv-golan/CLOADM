@@ -1273,7 +1273,10 @@ gives `{ what, value, link: { kind, id } }`, checked as its opener needs, and op
 **The consent rule.** Nothing a link holds runs, types or plays before the person presses Run. A moment opened from a
 link (`openSnapshot(snap, { shared, link })`) arrives with `arrivedFromLink.run === 'waiting'`; while it waits,
 `linkHeld` is true and `advance()` runs no frame (it stays on its last frame, silent), and `personInput()` neither runs
-it nor ends the arrival (a load, a switch, a Reset or `settleArrival` still end it). `runLink()` goes on; `skipLink()`
+it nor ends the arrival (a load, a switch, a Reset or `settleArrival` still end it). The hold is the person's machine's
+(`held(m)`), wherever it is shown: beside a full-screen Claude chat it runs no frame either. Text typed at it while it
+waits (`typeText`) is dropped, not kept to type after Run. `runFrames(n)` is a script's own explicit run and ignores the
+hold. `runLink()` goes on; `skipLink()`
 (a program file whose Run would type steps) leaves everything placed and types nothing. A program file
 (`fileShares.open(card, link)`) is placed, never started: `{ state: 'ready', steps }` when Run has something to do,
 `'waiting'` when the person types (no steps on the ROMs), `'needs-roms' | 'needs-dos' | 'needs-both'` as before. Run

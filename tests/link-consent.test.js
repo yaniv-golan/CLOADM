@@ -24,6 +24,8 @@ const rejects = async (p) => { try { await p; return null; } catch (e) { return 
 // the fill: LDX #$0400 / LDA #$41 / STA ,X+ / CMPX #$0600 / BNE / BRA * (the text screen all "A")
 const FILL = Uint8Array.from([0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]);
 const CFILL = Uint8Array.from([0x8E, 0x04, 0x00, 0x86, 0x43, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]);   // "C"
+const FIRMWARE = new Uint8Array(require('fs').readFileSync(require('path').join(__dirname, '..', 'examples/chat.bin')));
+const chatOn = (s) => s.startChat({ backend: new Emu.ClaudeBackend({ fetch: async () => null, apiKey: 'sk-ant-test' }), channel: new Emu.MemoryChannel(), firmware: FIRMWARE, brief: '', tools: false });
 const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 + i)).every((b) => b === v);
 const fresh = (id = 'coco3') => { const s = new Emu.Session({ store: Emu.memoryStore() }); s.switchMachine(id, undefined, { menu: false }); return s; };
 // the page's clock: a second of real time, frame by frame
@@ -78,6 +80,55 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
     c.openSnapshot(got.value, { shared: true, link: got.link });
     c.switchMachine('coco', undefined, { menu: false });
     check('a switch away from a waiting moment ends the hold with the arrival', !c.linkHeld && c.arrivedFromLink === null && second(c) > 0);
+  }
+
+  // ---------------- 1b. the hold is the PERSON's machine's, wherever it is shown ----------------
+  // A full-screen Claude chat runs its own machine on the page's clock, and the person's beside it (runBeside): a link's
+  // moment, or a program file placed, waiting for Run is held there too -- the chat runs, the link's machine does not --
+  // until Run. And text typed at a held machine is dropped, not kept to type once Run is pressed.
+  {
+    const a = fresh('dragon64');
+    a.inject([{ addr: 0x7000, data: FILL }], 0x7000);
+    a.runFrames(5);
+    const got = await a.readLink(new URL(await a.snapshotLink('https://cloadm.dev/play/')).hash);
+    const s = fresh('dragon64');
+    s.openSnapshot(got.value, { shared: true, link: got.link });
+    const m = s.personMachine, f0 = m.frameCount, cyc0 = m.cpu.cycles;
+    chatOn(s);
+    const chat = s.shownMachine, c0 = chat.frameCount;
+    const ran = second(s);
+    check('a link\'s moment beside a full-screen chat: the chat runs, and the held moment runs no frame (runBeside: Session.held)',
+      chat !== m && s.besideMachine() === m && ran > 0 && chat.frameCount > c0 && m.frameCount === f0 && m.cpu.cycles === cyc0 && s.arrivedFromLink.run === 'waiting',
+      `${ran} frames; chat +${chat.frameCount - c0}, moment +${m.frameCount - f0}`);
+    s.runLink();
+    second(s);
+    check('... and after Run it runs on beside the chat', m.frameCount > f0, `moment +${m.frameCount - f0}`);
+  }
+  {
+    const s = fresh('dragon64');
+    const card = Object.assign({}, D64, { basic: 'builtin', autorun: true, name: 'game.rom', type: 'rom', bytes: cart });
+    await s.fileShares.open(s.fileShares.fromLink(await Emu.decodeLink(await Emu.encodeLink(s.fileShares.linkOf(card)))));
+    const m = s.personMachine, f0 = m.frameCount;
+    const waiting = !!s.arrivedFromLink && s.arrivedFromLink.run === 'waiting' && !!m.cartPort;
+    chatOn(s);
+    const ran = second(s);
+    check('a link\'s cartridge placed, beside a full-screen chat: the chat runs, the held machine runs no frame', waiting && ran > 0 && m.frameCount === f0 && s.arrivedFromLink.run === 'waiting',
+      `${ran} frames; machine +${m.frameCount - f0}`);
+  }
+  {
+    // typed text while held: dropped (nothing queued), and none of it typed after Run
+    const a = fresh('dragon64');
+    a.runFrames(5);
+    const got = await a.readLink(new URL(await a.snapshotLink('https://cloadm.dev/play/')).hash);
+    const s = fresh('dragon64');
+    s.openSnapshot(got.value, { shared: true, link: got.link });
+    const queued = [];
+    const q = s.queueText.bind(s);
+    s.queueText = (t, ...r) => { queued.push(t); return q(t, ...r); };
+    const n = s.typeText('PRINT 1\n');
+    s.runLink();
+    second(s);
+    check('text typed at a held moment is dropped: typeText takes none of it, nothing is queued, nothing typed after Run', n === 0 && queued.length === 0, JSON.stringify({ n, queued }));
   }
 
   // ---------------- 2. a program file is placed, never started ----------------
@@ -157,6 +208,25 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
     for (let i = 0; i < 4; i++) second(s);
     await s.drives.writesDone();
     check('... after Run too: the program\'s disk is still only in memory', !(await s.drives.list()).some((f) => /fill\.vdk$/i.test(f.name)) && writes.slice(writesBefore).every((n) => !/^disks\//.test(n)));
+  }
+  // The person's OWN Library disk carrying the link file's name is theirs (Session.switchLoses: only the link's
+  // unstored disk is exempted). Every way the person puts a disk in is their input (a touch: it ends the arrival and is
+  // itself something to lose), so the state -- a held arrival, nothing touched, and their stored fill.vdk in the drive
+  // -- is put together here: the mount's own touch is set aside, so only the disk can make the switch ask.
+  {
+    const s = fresh('dragon64');
+    await s.drives.newDisk(1, { format: 'vdk', tracks: 40, heads: 1 }, { name: 'fill.vdk' });   // their own disk, in the Library
+    await s.fileShares.open(await viaLink(s, Object.assign({}, builtin, { name: 'fill.vdk', type: 'vdk', bytes: vdk })));
+    const held = s.arrivedFromLink;
+    check('the person\'s own Library disk: (the control) the link\'s held disk alone loses nothing', !!held && held.run === 'waiting' && s.switchLoses('coco') === false);
+    await s.drives.eject(0);
+    const touch = s.touch;
+    s.touch = () => 0;
+    try { await s.drives.mount(0, 'fill.vdk'); } finally { s.touch = touch; }   // their stored fill.vdk, where the link's was
+    const st = s.drives.status().drives.find((d) => d.drive === 0);
+    check('the person\'s own Library disk named as the link\'s file is NOT exempted: switching away asks (it is stored, theirs)',
+      !!st && st.stored === true && st.file === 'fill.vdk' && s.arrivedFromLink === held && held.run === 'waiting' && s.touches() === 0 && s.touches(s.personMachine) === 0
+      && s.switchLoses('coco') === true, JSON.stringify([st, s.touches()]));
   }
 
   // ---------------- 4. query media never act beside a link's fragment ----------------

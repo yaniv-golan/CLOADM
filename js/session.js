@@ -1644,9 +1644,12 @@ export class Session {
   // The consent rule (docs/automation.md, "Share links"): nothing a link holds runs, types or plays before Run. While
   // an arrival waits for it (arrivedFromLink.run 'waiting': a moment, or a program file with something for Run to do)
   // the machine it opened is held: the page's clock (advance) runs no frame of it, so it stays on its last frame and
-  // makes no sound, and a key on it neither runs it nor ends the arrival (personInput).
+  // makes no sound, and a key on it neither runs it nor ends the arrival (personInput); text typed at it is dropped, not
+  // kept for after Run (typeText). The hold is the PERSON's machine's, wherever it is shown: beside a full-screen chat
+  // it runs no frame either (runBeside). Session.runFrames is a script's own explicit run, and runs it all the same.
   #startingLink = false;
-  get linkHeld() { const a = this.arrivedFromLink; return !!a && a.run === 'waiting' && this.shownMachine === this.personMachine; }
+  held(m) { const a = this.arrivedFromLink; return !!a && a.run === 'waiting' && m === this.personMachine; }
+  get linkHeld() { return this.held(this.shownMachine); }
   // Run: the arrival goes on. A moment resumes where it was; a program file starts (FileShares.run: what
   // builtinRunStart names on the built-in firmware, or the link's steps typed into BASIC). -> the file's arrival info
   // after it, or null (a moment, or nothing waiting)
@@ -3181,6 +3184,7 @@ export class Session {
   typeText(text, m = this.shownMachine) {
     if (this.refuseTyping(m)) return 0;   // (nothing is queued behind a Debugger stop)
     if (this.typeInTakesKey(m)) return 0;   // (a type-in still typing: the person's text is its skip, not more lines)
+    if (this.held(m)) return 0;   // (a link's arrival waiting for Run: nothing is typed now, nor kept to type after Run)
     this.personInput(m);
     return this.queueText(text, m);
   }
@@ -3195,7 +3199,7 @@ export class Session {
   personInput(m = this.shownMachine) {
     // (a link's arrival waiting for Run: the machine is held, and a key on it neither runs it nor ends the arrival --
     // Run is the way on; a load, a switch, a Reset or a message still end it, as they end any arrival)
-    if (this.linkHeld && m === this.personMachine) return false;
+    if (this.held(m)) return false;
     if (this.typeIns.pendingOn(m)) this.typeIns.skip();
     this.touch(m);
     if (!this.chat || !(this.claudeBusyActing || this.claudeCall) || this.consent.paused || m !== this.chatTarget().machine) return false;
@@ -4554,9 +4558,10 @@ export class Session {
   }
   // A machine stopped by a watchWrites 'stop' while beside a full-screen chat (pendingStop) is frozen: it does not
   // run until the person comes back to it, while the chat machine goes on. A frame a 'stop' ends part way stays open.
+  // A link's arrival waiting for Run holds the person's machine here too (held): the chat runs, the moment does not.
   runBeside() {
     const o = this.besideMachine();
-    if (!o || o.stall || (this.pendingStop && this.pendingStop.machine === o)) return;
+    if (!o || o.stall || this.held(o) || (this.pendingStop && this.pendingStop.machine === o)) return;
     if (o.runFrame(this.watchedRun(o))) this.pumpChat(o);
   }
   // A watchWrites callback returned 'stop' on m, the person's machine, right after the writing instruction (info:
