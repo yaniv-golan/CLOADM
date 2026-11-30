@@ -30,9 +30,11 @@ ends that do the same thing do it through the same function, so they cannot drif
 both call `Session.runAssembled`; `--set-registers` and `set_registers` both call `Debugger.setRegisters`).
 What is a front end's own stays there: the command line's shell advice and exit codes, the MCP server's error codes,
 wall-time limit and media-root confinement, the page's controls. `tests/one-impl.test.js` is the guard: the front
-ends may not reach the core internals a Session function should stand in front of (media identification, ZIPs, ROM
-identification, symbol maps, recordings, memory diffs, frame hashes); the ones still reached are listed there with
-the move that ends each, and the list only shrinks.
+ends (the command line, the MCP server, the page's panels in `js/ui/` and the chat in `js/claude/`) may not reach the
+core internals a Session function should stand in front of (media identification, ZIPs, ROM identification, symbol
+maps, recordings, memory diffs, frame hashes), in any form: an import or re-export, `import()`, `require`, or a name
+through a namespace (`Emu.x`, `const { x } = Emu`). The ones still reached are listed there, per file, with the move
+that ends each, and the list only shrinks.
 
 ## The fast loop
 

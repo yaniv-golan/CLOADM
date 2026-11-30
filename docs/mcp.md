@@ -341,7 +341,7 @@ are open at once.
 | `set_watchpoints` | stop at a `read`, `write` or `rw` access to a range (`start`, `end` included; at most 16, replacing the ones it set before; `[]` clears them). The person's own Debugger watchpoints are left alone | allowed |
 | `set_stop_conditions` | stop when the PC leaves a range (`pc_outside`), S goes below an address (`s_below`) or an undefined opcode is next (`illegal_opcode`); `trace: N` keeps the last N instructions (at most 1024; 0 stops) recording with nothing else set | allowed |
 | `trace` | the last instructions run (`count`, default 64, at most 1024, as many as the trace keeps: 64 unless `set_stop_conditions` `trace` asks for up to 1024; oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
-| `memory_diff` | `save` the 64K the CPU sees under a name (8 per machine); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
+| `memory_diff` | `save` the 64K the CPU sees under a name (at most 8, kept across a restore on the same model); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
 | `screenshot` | the screen as a PNG image, a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame, as the command line's `--screenshot` gives it; `picture: "drawing"` gives the frame being drawn instead, not in the side panel; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it; `unchanged` (`frames`, `since_frame`) when the picture is exactly the last screenshot's, frames later: a program that may be stuck | yes |
 | `screen_pixels` | the picture as text (once: `rows: true` adds it as a list of rows too), from the frame `screenshot` sends: a header with the mode (`RG6 256x192 2-colour (PMODE 4)`, `GIME graphics, 320x192, 16 colours`, a text screen dot by dot), the picture's size in its own pixels and a one-character legend of each colour (`#RRGGBB`, a name, its pixel count; the most common is `.`), then a ruler of x every 8 columns and each row with its y. One character a pixel; a picture wider than 160 is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. A hole in a line (a pixel of the common colour missing) does not show in blocks: check lines with a `region` (`x`, `y`, `width`, `height` in the picture's pixels), shown a pixel a character; `scale` (1, 2, 4, 8) sets the block. `.` is the most common colour of each view. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite monitor) a `note` says so: the colours are what a TV shows, not the pixels' values; `peek` video memory for the bits. See [The picture as text](automation.md#the-picture-as-text) | yes |
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
@@ -453,7 +453,10 @@ watchpoint, a stop condition or a breakpoint set, `step`, or `set_stop_condition
 to 1024 instructions instead of 64), and `recording` says whether it does, `kept` how many it keeps. `memory_diff` lists the ranges of consecutive changed bytes, the lowest first (at most 64; `more`
 counts the rest), each with `old` and `new` as hex, a range over 16 bytes as its first and last 8 with `…` between.
 The stop conditions and saved copies belong to the server's run, not to the machine: a snapshot carries the
-watchpoints (as the page's Debugger does) but not the conditions.
+watchpoints (as the page's Debugger does) but not the conditions. The saved copies stay across `restore_snapshot` of a
+snapshot of the same model and options, so `memory_diff` compares memory before the restore with memory after it;
+`switch_machine`, `boot` of another model, or a restore of a snapshot of another model or options drops them, so two
+different machines are never compared.
 
 ### Results and errors
 

@@ -998,11 +998,6 @@ export class Session {
   // place of the one it has), and it is the machine's, so this reads it from there: one made on the machine
   // directly is the Session's from then on, and none is ever the Session's but not the machine's.
   get debugger() { const m = this.shownMachine; return (m && m.debugger) || null; }
-  // Memory copies, for what a program changed: the page's Debugger (Save memory, Compare), the command line's
-  // --save-ram / --diff-ram and the MCP server's memory_diff. saveRam(name) keeps the 64K the CPU sees now under a
-  // name (at most DEBUG_LIMITS.ramCopies names per machine; saving under a name again replaces it) -> { saved, bytes,
-  // slots }; diffRam(name, other) compares that copy with memory now, or with the copy named other -> memoryDiff's
-  // { changed, count, ranges, more } with { against, with }. Refusals are MemoryCopyError.
   // The picture on the screen, for the command line's --screenshot, --screen-gfx and --expect-screenshot and the MCP
   // server's screenshot, screen_pixels and compare_screenshot. The video chips draw each line as the beam passes it,
   // so a machine stopped part way through a frame (a step, a stop at an instruction) holds a frame half drawn.
@@ -1033,7 +1028,23 @@ export class Session {
     }
     return out;
   }
-  ramCopies(m = this.shownMachine) { return m.ramCopies || (m.ramCopies = new Map()); }
+  // Memory copies, for what a program changed: the page's Debugger (Save memory, Compare), the command line's
+  // --save-ram / --diff-ram and the MCP server's memory_diff. saveRam(name) keeps the 64K the CPU sees now under a
+  // name (at most DEBUG_LIMITS.ramCopies names; saving under a name again replaces it) -> { saved, bytes,
+  // slots }; diffRam(name, other) compares that copy with memory now, or with the copy named other -> memoryDiff's
+  // { changed, count, ranges, more } with { against, with }. Refusals are MemoryCopyError.
+  // The copies are the Session's, not a machine's: they survive a snapshot opened (or restored) on the same model
+  // and config, so a copy saved before the load compares with memory after it, and are dropped when the model or
+  // config changes (a switch, a boot of another model), so two different machines are never compared.
+  ramCopies(m = this.shownMachine) {
+    if (this.#ramCopies && this.ramCopiesFit(m)) return this.#ramCopies.slots;
+    this.#ramCopies = { machine: m.id, config: Object.assign({}, m.config), slots: new Map() };
+    return this.#ramCopies.slots;
+  }
+  ramCopiesFit(m) {
+    const held = this.#ramCopies;
+    return held.machine === m.id && !configMismatch(optionDefaults(m.profile.options), held.config, m.config);
+  }
   saveRam(name, m = this.shownMachine) {
     if (typeof name !== 'string' || !RAM_NAME.test(name)) throw new MemoryCopyError(`a memory copy's name is 1 to 32 letters, digits, _ . or -, not ${JSON.stringify(name)}`);
     const slots = this.ramCopies(m);
@@ -1276,6 +1287,8 @@ export class Session {
     // try) and their stub-restart records with them (the record of a Machine that is gone cannot come back)
     for (const [mm] of this.bootFailed) if (mm !== this.shownMachine && mm !== m) this.bootFailed.delete(mm);
     for (const [mm] of this.stubRuns) if (mm !== this.shownMachine && mm !== m) this.stubRuns.delete(mm);
+    // (the memory copies stay with a machine of the same model and config, a restored snapshot's; any other drops them)
+    if (this.#ramCopies && !this.ramCopiesFit(m)) this.#ramCopies = null;
     // (the "needs BASIC" detector watched the machine that goes)
     this.needsBasic.adopted(m);
     this.store.set('machine', m.id);
@@ -4409,6 +4422,7 @@ export class Session {
     if (w && w.m === m) return w.kind === 'game' ? Session.momentProgramId(w.game) : w.kind === 'liza' ? 'liza' : null;
     return (m && this.#openedProgram.get(m)) || null;
   }
+  #ramCopies = null;                // the memory copies (saveRam) and the model and config they were taken on
   #openedProgram = new WeakMap();   // machine -> the program of the snapshot opened on it, until something else runs
   forgetOpenedProgram(m) { if (m) this.#openedProgram.delete(m); }
   // the bundled program running now and what it is played with -> { id, input, extra, joystick }, or null (BASIC, a

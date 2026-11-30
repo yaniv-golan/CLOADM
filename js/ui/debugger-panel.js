@@ -106,10 +106,19 @@ export function setupDebuggerPanel(page) {
       input.value = hexOf(regs[r], digits);
       input.setAttribute('aria-label', `Register ${r.toUpperCase()}`);
       if (lastRegs && lastRegs[r] !== regs[r]) input.classList.add('changed');
-      // Every register but Q takes the same input it always has: an address, or a label of the assembled
-      // program (parseAddr). Q, the 6309's 32-bit accumulator, is not an address, so it takes a plain 8-digit
-      // value instead. (An edit in the Debugger is the person's input to the machine: Claude acting on it pauses first.)
-      input.onchange = () => { page.attempt(() => { const v = r === 'q' ? parseHex(input.value, 8) : parseAddr(input.value); session.personInput(); d.setRegister(r, v); }); refresh(); };
+      // Every register but Q takes the same input it always has: hex first, or a label of the assembled program
+      // (parseAddr). Q, the 6309's 32-bit accumulator, is not an address, so it takes a plain 8-digit value instead.
+      // The number is set through Debugger.setRegisters, the command line's --set-registers and MCP's set_registers:
+      // a value wider than the register (1234 into A) is refused with its message, never cut down to $34.
+      // (An edit in the Debugger is the person's input to the machine: Claude acting on it pauses first.)
+      input.onchange = () => {
+        page.attempt(() => {
+          const v = r === 'q' ? parseHex(input.value, 8) : parseAddr(input.value);
+          session.personInput();
+          d.setRegisters({ [r]: v });
+        });
+        refresh();
+      };
       cell.append(name, input);
       box.append(cell);
     }

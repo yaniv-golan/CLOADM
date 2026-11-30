@@ -305,7 +305,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const untrusted = (out) => ({ untrusted: UNTRUSTED_NOTE, machine_output: out });
   // The picture a screenshot shows: Session.picture, which keeps the last complete frame while the machine is stopped
   // inside the next (keepWholeFrame before anything that can stop inside a frame), as the command line's does
-  const midFrame = (m) => m.session.inMidFrame();
   // picture: "drawing" asks for the frame being drawn instead, as far as it got (the command line's --picture drawing)
   const pictureOf = (args) => { if (args.picture != null && args.picture !== 'whole' && args.picture !== 'drawing') throw fail('bad-argument', 'picture is "whole" or "drawing"'); return args.picture === 'drawing'; };
   const keepWhole = (m) => m.session.keepWholeFrame();
@@ -744,7 +743,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const withBasic = (st) => Object.keys(st).filter((id) => st[id].bootable);
   const baseName = (n) => String(n).split(/[\\/]/).pop();
   // more tools from the caller: the local server's own (js/mcp/local-tools.js), with what a tool is built from
-  if (extend) extend({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own });
+  if (extend) extend({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, own });
   const ordered = [];
   for (const t of Object.values(T)) {
     const at = t.after ? ordered.findIndex((x) => x.name === t.after) : -1;

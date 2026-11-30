@@ -166,17 +166,26 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   check, the drives' `FileLoadError`); the page still puts a .cas with no block in it in the deck.
 - **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
   `run` give `resumed`, the stop they continued from.
-- **A trace keeps exactly what it is asked to**: `set_stop_conditions` `trace: N` and `--trace-ring N` keep the last N
-  instructions (N under 64 kept 64 on MCP, and `--trace-ring` never lowered what was kept).
+- **A trace keeps exactly what it is asked to**: after `set_stop_conditions` `trace: N`, `trace` lists at most the last
+  N instructions and says `kept: N` (an N under 64 kept 64, so `trace` listed up to 64 and said `kept: 64`, even
+  straight after the call). `--trace-ring N` sets the same size.
+- **The page's Debugger refuses a register value wider than the register**, as `--set-registers` and `set_registers`
+  do (`Debugger.setRegisters`): 1234 typed into A says so and leaves A as it was, where it set A to $34. The field
+  still reads hex first, and takes a label.
+- **New refusals for memory copies, the same on every surface** (`Session.saveRam` / `diffRam`): the command line's
+  `--diff-ram` says `no memory copy "X"` (with the names saved, or "none saved yet") and `--save-ram` says `at most 8
+  memory copies` (naming them); the MCP server's `memory_diff` says `a memory copy's name is 1 to 32 letters, digits,
+  _ . or -` for a name it does not take.
 - **`close_machine` during a recording finishes it and writes its file first** (`recording` in the result), where the
-  recording was lost. `compare_screenshot` says it may write a file (`destructiveHint`), as its `diff` does.
+  recording was lost. A file it cannot write is said (`recording.error`), and the machine is closed all the same. `compare_screenshot` says it may write a file (`destructiveHint`), as its `diff` does.
 - **Claude's activity log names the address a tool used**: `run` and `poke` given text such as `"3000"` (decimal, so
   `$0BB8`) or a label logged it read as hex.
 - **One picture for every screenshot** (`Session.picture`): the command line's `--screenshot`, `--screen-gfx` and
   `--expect-screenshot` now give the last whole frame when the machine stopped inside one, as the MCP server's
   `screenshot` did, with `mid_frame` on both; `compare_screenshot` takes it too. `--picture drawing` and
   `picture: "drawing"` ask for the frame being drawn instead (the side panel does not list `picture`). The same
-  picture frames later is `unchanged: { frames, since_frame }` on both (the command line said `since`).
+  picture frames later is `unchanged: { frames, since_frame }` on both (the command line said `since`); `--screen`
+  notes the same picture the screenshots do, the frame being drawn under `--picture drawing` too.
 - **`compare_screenshot` and `--expect-screenshot` compare one way** (`pictureCompare`): a reference of another size
   does not match, with both sizes (`reference: {width, height}`, where the command line said `referenceWidth` and
   `referenceHeight`), and the tolerance has one limit on both.
@@ -346,8 +355,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   ROMs against its limit of 64; any more are listed in `skipped`, to add in another call.
 - **A restored snapshot no longer leaves the MCP server's machine stopped for good.** Its watchpoints are the agent's
   (`set_watchpoints []` clears them), its breakpoints, which no tool removes, are cleared and named; `boot`,
-  `switch_machine` and a restore start without the agent's watchpoints, stop or memory copies. `machine_info` says what
-  the agent has set (`debug`).
+  `switch_machine` and a restore start without the agent's watchpoints or stop. `machine_info` says what
+  the agent has set (`debug`). Memory copies (`memory_diff`, `--save-ram`) stay across a restore or `--load-snapshot`
+  of the same model and options, as they did before, and go when the model or options change, so two different
+  machines are never compared.
 - **The agent's own stop is continued from by every tool that runs the machine** (`hold`, `type_text`, `press_break`,
   `run`, as `run_frames` did), and `type_text` stopped part-way by it answers `status: "stopped"` with the stop and
   how far it typed, where it said `time-limit`. `hold` refuses more than its 8 keys, and says it puts the stick back as

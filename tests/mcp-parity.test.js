@@ -7,6 +7,7 @@
 //  - profile start/stop gives the busiest rows by label, as --profile's report, the same counts;
 //  - load_symbols reads a symbol map: until.pc reaches its labels and profile reports by them, as --symbols;
 //  - the trace keeps up to 1024 instructions (set_stop_conditions trace: N; trace count up to 1024), as --trace-ring;
+//    a smaller N gives at most N at once, before anything runs again;
 //  - boot fast_cas loads a .cas program into memory directly instead of through CLOAD, as --fast-cas;
 //  - the side panel lists none of them, nor boot's fast_cas.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
@@ -188,6 +189,18 @@ const D = { machine_id: 'm1' };
     const t10 = await tb.call('trace', D);
     check('trace: 10 keeps exactly 10, so trace gives 10 though it asks 64 by default', ten.ok && ten.data.trace === 10 && t10.ok && t10.data.kept === 10 && t10.data.instructions.length === 10, J([ten.data, t10.data && t10.data.kept]));
     const off = await tb.call('set_stop_conditions', Object.assign({ trace: 0 }, D)), over = await tb.call('trace', Object.assign({ count: 1025 }, D));
+    // a smaller size with the log already full: trace read straight after (nothing ran since) gives the new size
+    const t2 = await booted();
+    await t2.call('assemble_and_load', Object.assign({ source: SOURCE }, D));
+    await t2.call('run', Object.assign({ target: '$3000' }, D));
+    await t2.call('set_stop_conditions', Object.assign({ trace: 64 }, D));
+    await t2.call('run_frames', Object.assign({ frames: 1 }, D));
+    const full = await t2.call('trace', D);
+    await t2.call('set_stop_conditions', Object.assign({ trace: 5 }, D));
+    const five = await t2.call('trace', D);
+    check('trace: 5 on a full 64-entry log, then trace at once (nothing run since): 5 entries, the last 5 of the 64, kept 5',
+      full.ok && full.data.instructions.length === 64 && five.ok && five.data.kept === 5 && five.data.instructions.length === 5 && J(five.data.instructions) === J(full.data.instructions.slice(-5)),
+      J([full.data && full.data.instructions.length, five.data && five.data.instructions.length]));
     check('trace 0 stops it; a count over 1024 is bad-argument', off.ok && off.data.trace === 0 && !over.ok && over.error.code === 'bad-argument', J([off.data, over.error]));
   }
 

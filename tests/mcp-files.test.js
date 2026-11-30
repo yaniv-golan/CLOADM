@@ -114,6 +114,18 @@ const D = { machine_id: 'm1' };
     check('close_machine during a recording writes its file first and says so', c.ok && c.data.recording && c.data.recording.written === 'closing.wav' && fs.existsSync(at('closing.wav'))
       && fs.statSync(at('closing.wav')).size === c.data.recording.size, J(c.data));
   }
+  // a recording whose file cannot be written (its folder gone): the machine is closed all the same, the failure said
+  {
+    const b = await tb.call('boot', { model: 'coco', roms: false }), E = { machine_id: b.data.machine.machine_id };
+    fs.mkdirSync(at('gone'));
+    const rec = await tb.call('record', Object.assign({ sound: 'gone/closing.wav' }, E));
+    await tb.call('run_frames', Object.assign({ frames: 5 }, E));
+    fs.rmSync(at('gone'), { recursive: true, force: true });
+    const c = await tb.call('close_machine', E), after = await tb.call('machine_info', E);
+    check('close_machine whose recording cannot be written: closed all the same (no-machine after), recording.error says why, no throw',
+      rec.ok && c.ok && c.data.closed === E.machine_id && c.data.recording && c.data.recording.written === null && c.data.recording.path === 'gone/closing.wav'
+      && typeof c.data.recording.error === 'string' && c.data.recording.error.length > 0 && !after.ok && after.error.code === 'no-machine', J([rec.error, c.ok ? c.data : c.error, after.error]));
+  }
 
   // ---------------- not in the side panel ----------------
   {

@@ -1066,7 +1066,7 @@ class Runner {
     return pr.result;
   }
   // (unchanged: the same picture as the last screen or screenshot step saw, frames later; Session.picture)
-  async screenStep(step) { const { unchanged } = this.s.picture({ note: true }); return this.record(step, Object.assign(this.screen(), unchanged ? { unchanged } : {})); }
+  async screenStep(step) { const { unchanged } = this.s.picture({ note: true, drawing: this.drawing }); return this.record(step, Object.assign(this.screen(), unchanged ? { unchanged } : {})); }
   // the picture as text (js/screen-pixels.js), from the frame screenshot saves
   async screenGfx(step, { region, scale }) {
     const { frame, midFrame } = this.s.picture({ drawing: this.drawing });

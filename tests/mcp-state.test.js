@@ -8,7 +8,9 @@
 //  - the agent's own stop: type_text, hold, press_break and run continue from it, as run_frames does; type_text and
 //    hold stopped by the agent's watchpoint say status "stopped" with the stop, not time-limit;
 //  - one code for a file a tool does not take (bad-media), a missing folder said, an unknown tool named;
-//  - add_roms counts only the files that are ROMs; hold's keys and description agree with its code.
+//  - add_roms counts only the files that are ROMs; hold's keys and description agree with its code;
+//  - memory copies are the Session's: memory_diff and --diff-ram keep them across a restore or --load-snapshot on the
+//    same model and config, and drop them on another model or config.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const Emu = require('./load')();
 const M = require('../cli/mcp.js'), LT = require('../js/mcp/local-tools.js'), { framePng } = require('../cli/cloadm.js');
@@ -68,6 +70,64 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
     check('a snapshot that holds a breakpoint: cleared on restore (said), so run_frames runs', r2.ok && J(r2.data.debug && r2.data.debug.breakpoints_cleared) === J(['$3002']) && run2.ok && run2.data.frames_run === 3, J([r2.data && r2.data.debug, r2.error, run2.error]));
     const sw = await tb.call('switch_machine', Object.assign({ model: 'dragon64', roms: false }, D)), i2 = await tb.call('machine_info', D), mem = await tb.call('memory_diff', Object.assign({ against: 'x' }, D));
     check('switch_machine starts without the agent\'s debugging state: no debug in machine_info, no memory copies', sw.ok && i2.ok && !i2.data.debug && !mem.ok && /none saved yet/.test(mem.error.detail), J([i2.data && i2.data.debug, mem.error]));
+  }
+
+  // ---------------- memory copies are the Session's: kept across a restore on the same model, dropped on another ----------------
+  {
+    const D = await boot();
+    await tb.call('assemble_and_run', Object.assign({ source: ' ORG $3000\nGO ORCC #$50\nL INC $3100\n BRA L\n END GO\n' }, D));
+    await tb.call('save_snapshot', Object.assign({ path: 'mem.cloadm-state' }, D));
+    await tb.call('run_frames', Object.assign({ frames: 1 }, D));
+    const saved = await tb.call('memory_diff', Object.assign({ save: 'before' }, D));
+    const back = await tb.call('restore_snapshot', Object.assign({ path: 'mem.cloadm-state' }, D));
+    const d = await tb.call('memory_diff', Object.assign({ against: 'before' }, D));
+    check('memory_diff after restore_snapshot on the same model: the copy saved before the restore is still there and compares (the restored $3100 differs)',
+      saved.ok && back.ok && d.ok && d.data.changed >= 1 && d.data.ranges.some((r) => r.start === '$3100'), J(d.ok ? d.data : d.error));
+    // a snapshot of another model (a Dragon 64), restored into this machine_id: another machine, so the copies go
+    const s = new Emu.Session({ welcomeMenu: false });
+    s.switchMachine('dragon64', {}, { menu: false });
+    fs.writeFileSync(at('d64.cloadm-state'), (await s.snapshotFile(new Date(0))).bytes);
+    const other = await tb.call('restore_snapshot', Object.assign({ path: 'd64.cloadm-state' }, D));
+    const gone = await tb.call('memory_diff', Object.assign({ against: 'before' }, D));
+    check('restore_snapshot of another model drops the memory copies (two different machines are never compared)', other.ok && !gone.ok && /no memory copy "before" \(none saved yet\)/.test(gone.error.detail), J(gone.error));
+    // the same model with another config (the 6309): another machine too
+    await tb.call('memory_diff', Object.assign({ save: 'd64' }, D));
+    const sw = await tb.call('switch_machine', Object.assign({ model: 'dragon64', options: { cpu: '6309' }, roms: false }, D));
+    const gone2 = await tb.call('memory_diff', Object.assign({ against: 'd64' }, D));
+    check('switch_machine to the same model with another config drops the memory copies', sw.ok && !gone2.ok && /none saved yet/.test(gone2.error.detail), J([sw.error, gone2.error]));
+  }
+
+  // ---------------- the Session: kept on the same model and config, dropped on a switch (and not back again) ----------------
+  {
+    const s = new Emu.Session({ welcomeMenu: false });
+    s.switchMachine('dragon64', {}, { menu: false });
+    s.saveRam('a');
+    const snap = await s.readSnapshot((await s.snapshotFile(new Date(0))).bytes);
+    s.openSnapshot(snap);
+    let kept = { changed: null };
+    try { kept = s.diffRam('a'); } catch (e) { kept = { changed: e.message }; }
+    s.switchMachine('coco', {}, { menu: false });
+    s.switchMachine('dragon64', {}, { menu: false });
+    let err = null;
+    try { s.diffRam('a'); } catch (e) { err = e; }
+    check('Session.saveRam: kept across openSnapshot on the same model; a switch to another model drops it, even after switching back',
+      kept.changed === 0 && err instanceof Emu.MemoryCopyError && /none saved yet/.test(err.message), J([kept.changed, err && err.message]));
+    s.saveRam('b');
+    s.switchMachine('dragon64', { cpu: '6309' }, { menu: false });
+    let err2 = null;
+    try { s.diffRam('b'); } catch (e) { err2 = e; }
+    check('Session.saveRam: a switch to the same model with another config (the 6309) drops it', err2 instanceof Emu.MemoryCopyError && /none saved yet/.test(err2.message), J(err2 && err2.message));
+  }
+
+  // ---------------- the command line: --save-ram, then --load-snapshot, then --diff-ram ----------------
+  {
+    const made = cli(['-m', 'dragon64', '--frames', '5', '--save-snapshot', at('a.snap')]);
+    const c = cli(['-m', 'dragon64', '--frames', '5', '--save-ram', 'before', '--load-snapshot', at('a.snap'), '--diff-ram', 'before']);
+    const st = c.json && (c.json.steps || []).find((x) => x.step === 'diff-ram');
+    check('--save-ram before, --load-snapshot (same model), --diff-ram before: compares ("0 byte(s) changed"), not "no memory copy"',
+      made.code === 0 && c.code === 0 && st && st.changed === 0, J(c.json && (c.json.error || st)));
+    const o = cli(['-m', 'coco', '--frames', '5', '--save-ram', 'before', '--load-snapshot', at('a.snap'), '--diff-ram', 'before']);
+    check('--load-snapshot of another model drops the copy: --diff-ram says there is none', o.code === 2 && /no memory copy "before"/.test(o.json && o.json.error && o.json.error.message), J([o.code, o.json && o.json.error]));
   }
 
   // ---------------- the agent's own stop, during typing and holding, and after ----------------
