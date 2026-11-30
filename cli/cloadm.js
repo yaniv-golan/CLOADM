@@ -425,7 +425,7 @@ function pixelsSpec(t) {
   if (scale != null && !Emu.PIXELS_SCALES.includes(scale)) throw usage(`screen-gfx's block size /N is ${Emu.PIXELS_SCALES.join(', ')}, not ${m[5]}`);
   return { region: m[1] != null ? { x: +m[1], y: +m[2], width: +m[3], height: +m[4] } : null, scale };
 }
-function ramName(t) { if (!/^[A-Za-z0-9_.-]{1,32}$/.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
+function ramName(t) { if (!Emu.RAM_NAME.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
 // what a type step that timed out suggests: a program that reads the keyboard matrix itself (a game) never takes typed
 // keys, which go through the firmware's or BASIC's keyboard routine; --hold presses the first key in the matrix
 function holdHint(items) {
@@ -652,7 +652,6 @@ class Runner {
     this.prof = null;            // the profile under way: { file, p (Profiler), result }
     this.json = false;           // --json: a profile's file is JSON, else a text table
     this.traceRing = 0;          // trace-ring: the instructions given with a stop or a failure (0: none)
-    this.rams = new Map();       // save-ram: name -> the 64K as it was
     this.watches = [];           // the watchpoints --watch set (watch none removes them)
     this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
@@ -1210,20 +1209,16 @@ class Runner {
   }
   // the last trace-ring instructions (none when the debugger was never made)
   traceTail() { const d = this.s && this.s.debugger; return d ? d.traceTail(this.traceRing) : []; }
-  ram(s) { return Uint8Array.from({ length: 0x10000 }, (_, a) => s.readByte(a)); }
+  // the Session's memory copies (Session.saveRam / diffRam), the page's Debugger's and MCP's memory_diff's
   async saveRam(step, name, s) {
-    if (!this.rams.has(name) && this.rams.size >= Emu.DEBUG_LIMITS.ramCopies) throw usage(`${step.where}: at most ${Emu.DEBUG_LIMITS.ramCopies} save-ram names (saved: ${[...this.rams.keys()].join(', ')}); save over one of them`);
-    this.rams.set(name, this.ram(s));
+    try { s.saveRam(name); } catch (e) { if (e instanceof Emu.MemoryCopyError) throw usage(`${step.where}: ${e.message}`); throw e; }
     return this.record(step, { name, bytes: 0x10000 });
   }
   async diffRam(step, { name, with: other }, s) {
-    const saved = (n) => {
-      const r = this.rams.get(n);
-      if (!r) throw usage(`${step.where}: no save-ram ${n} (${this.rams.size ? `saved: ${[...this.rams.keys()].join(', ')}` : 'none saved yet'})`);
-      return r;
-    };
-    const was = saved(name), now = other == null ? this.ram(s) : saved(other);
-    return this.record(step, Object.assign({ name, with: other == null ? 'now' : other }, Emu.memoryDiff(was, now, { ranges: Emu.DEBUG_LIMITS.diffRanges, bytes: Emu.DEBUG_LIMITS.diffBytes })));
+    let r;
+    try { r = s.diffRam(name, other); } catch (e) { if (e instanceof Emu.MemoryCopyError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    const { against, ...rest } = r;
+    return this.record(step, Object.assign({ name: against }, rest));
   }
   async view(step, screen, s) {
     if (!s.hasTwoScreens) throw media(`${step.where}: the ${this.m.profile.name} has one screen; only the Dragon 64 Plus has a second (plus)`, 'rejected');

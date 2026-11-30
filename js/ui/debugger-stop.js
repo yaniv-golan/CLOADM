@@ -22,6 +22,9 @@ export function stopText(reason, pc) {
   if (r.kind === 'breakpoint') return `Stopped at breakpoint ${at}.`;
   if (r.kind === 'watchpoint') return `Stopped: the watchpoint on ${hex4(r.address)} was ${r.access === 'read' ? 'read' : 'written'} at ${at}.`;
   if (r.kind === 'limit') return `Stopped in the Debugger: the run limit was reached at ${at}.`;
+  if (r.kind === 'pc-outside') return `Stopped: the PC left ${hex4(r.start)}-${hex4(r.end)}, to ${at}.`;
+  if (r.kind === 's-below') return `Stopped: S went below ${hex4(r.limit)} at ${at}.`;
+  if (r.kind === 'illegal-opcode') return `Stopped before an undefined opcode at ${at}.`;
   return `Stopped in the Debugger at ${at}.`;   // Pause in the Debugger (halt), a step, and the rest
 }
 

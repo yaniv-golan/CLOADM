@@ -23,7 +23,6 @@ const PENDING = {
   'cli/cloadm.js': {
     formats: 'Session.loadFile and the tape kind check in Session.insertTape',
     detectMedia: 'Session.loadFile',
-    memoryDiff: 'Session.saveRam / diffRam',
     frameHash: 'Session.picture',
     frameToRGBA: 'Session.picture; the PNG encoder',
     parseSymbols: 'Session.loadSymbols',
@@ -48,7 +47,6 @@ const PENDING = {
     'media/formats.js': 'the tape kind check in Session.insertTape',
     'asm/symbols.js': 'Session.loadSymbols',
     'media/recording.js': 'Session.startRecording / stopRecording',
-    memoryDiff: 'Session.saveRam / diffRam',
   },
 };
 

@@ -23,7 +23,7 @@ import { cartridgeRoms, createMachine, profiles, resolveConfig, restoreSnapshot 
 import { optionDefaults, configMismatch } from './machines/config.js';
 import { cpuFamily } from './cpu/cpus.js';
 import { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
-import { Debugger, codeDisassembly } from './debugger.js';
+import { DEBUG_LIMITS, Debugger, codeDisassembly, memoryDiff } from './debugger.js';
 import { NeedsBasic } from './needs-basic.js';
 import { HostHooks } from './hooks.js';
 import { WriteWatch } from './writewatch.js';
@@ -139,6 +139,9 @@ export const assembledSummary = (res) => ({
   symbols: Object.fromEntries([...res.symbols].filter(([, a]) => Number.isInteger(a))),
   segments: res.segments.map((g) => ({ address: g.addr, length: g.data.length })),
 });
+// a refusal of Session.saveRam or diffRam (a name, a copy that is not there, too many)
+export class MemoryCopyError extends SessionError {}
+export const RAM_NAME = /^[A-Za-z0-9_.-]{1,32}$/;
 export const romOwners = () => Object.assign({}, profiles, cartridgeRoms, { ssc: SSC_ROM_PROFILE });
 
 // The welcome program: its fixed addresses, one entry per CPU family. Its choices (1-7) are posted in the `event`
@@ -905,6 +908,26 @@ export class Session {
   // place of the one it has), and it is the machine's, so this reads it from there: one made on the machine
   // directly is the Session's from then on, and none is ever the Session's but not the machine's.
   get debugger() { const m = this.shownMachine; return (m && m.debugger) || null; }
+  // Memory copies, for what a program changed: the page's Debugger (Save memory, Compare), the command line's
+  // --save-ram / --diff-ram and the MCP server's memory_diff. saveRam(name) keeps the 64K the CPU sees now under a
+  // name (at most DEBUG_LIMITS.ramCopies names per machine; saving under a name again replaces it) -> { saved, bytes,
+  // slots }; diffRam(name, other) compares that copy with memory now, or with the copy named other -> memoryDiff's
+  // { changed, count, ranges, more } with { against, with }. Refusals are MemoryCopyError.
+  ramCopies(m = this.shownMachine) { return m.ramCopies || (m.ramCopies = new Map()); }
+  saveRam(name, m = this.shownMachine) {
+    if (typeof name !== 'string' || !RAM_NAME.test(name)) throw new MemoryCopyError(`a memory copy's name is 1 to 32 letters, digits, _ . or -, not ${JSON.stringify(name)}`);
+    const slots = this.ramCopies(m);
+    if (!slots.has(name) && slots.size >= DEBUG_LIMITS.ramCopies) throw new MemoryCopyError(`at most ${DEBUG_LIMITS.ramCopies} memory copies (saved: ${[...slots.keys()].join(', ')}); save over one of them`);
+    slots.set(name, this.memoryNow(m));
+    return { saved: name, bytes: 0x10000, slots: [...slots.keys()] };
+  }
+  diffRam(name, other = null, m = this.shownMachine) {
+    const slots = this.ramCopies(m);
+    const copy = (n) => { if (!slots.has(n)) throw new MemoryCopyError(`no memory copy "${n}" (${slots.size ? `saved: ${[...slots.keys()].join(', ')}` : 'none saved yet'})`); return slots.get(n); };
+    const was = copy(name), now = other == null ? this.memoryNow(m) : copy(other);
+    return Object.assign({ against: name, with: other == null ? 'now' : other }, memoryDiff(was, now, { ranges: DEBUG_LIMITS.diffRanges, bytes: DEBUG_LIMITS.diffBytes }));
+  }
+  memoryNow(m = this.shownMachine) { return Uint8Array.from({ length: 0x10000 }, (_, a) => this.readByte(a, m)); }
   // a Map name -> address, or a function returning one, for the disassembly; null for plain addresses
   setLabels(symbols) {
     this.labels = symbols;

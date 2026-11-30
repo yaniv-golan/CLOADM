@@ -96,7 +96,7 @@ const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host);
     check('--diff-ram a:b compares two saved copies as memory_diff\'s with does: the same ranges', c.code === 0 && ab.with === 'b' && ab.changed === 2 && mab.ok && mab.data.changed === ab.changed
       && ab.ranges[0].old === mab.data.ranges[0].old && ab.ranges[0].new === '02 03' && an.with === 'now' && an.ranges[0].new === '09 03', J({ ab, an, mab: mab.data }));
     const nine = cli(['-m', 'coco', ...Array.from({ length: 9 }, (_, i) => ['--save-ram', `r${i}`]).flat()]);
-    check('at most 8 save-ram names, as memory_diff (saving over one is fine)', nine.code === 2 && /at most 8 save-ram names/.test(nine.json.error.message)
+    check('at most 8 save-ram names, as memory_diff (saving over one is fine)', nine.code === 2 && /at most 8 memory copies/.test(nine.json.error.message)
       && cli(['-m', 'coco', '--save-ram', 'x', '--save-ram', 'x']).code === 0, nine.code === 2 ? '' : nine.out.slice(-300));
   }
 

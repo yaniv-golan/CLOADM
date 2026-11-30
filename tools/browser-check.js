@@ -5649,6 +5649,58 @@ async function faviconChecks(browser, site, check) {
 // loop runs it through the debugger) with the status, registers, disassembly and trace showing where; Step,
 // Over and Run by button and key; a register edited; a byte edited through the memory view and a write
 // watchpoint set on it that stops the machine; breakpoints removed; the page at phone width.
+// The Debugger's stop conditions and memory changes, through the page: a breakpoint at LOOP, Save memory there, then
+// the PC leaving the program ($3000-$30FF, set in the Stop when form) stops the running machine, the status saying
+// where from; Compare with now lists the one byte the loop changed ($3100, $00 -> $40), and clicking it shows it in
+// the memory view; S below and an undefined opcode go into the conditions line; Clear clears them.
+async function debuggerCondsChecks(browser, base, check) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?machine=coco`);
+  await ready(page);
+  await openDebugger(page);
+  await page.fill('#asmSource', ' ORG $3000\nSTART ORCC #$50\n CLR $3100\nLOOP INC $3100\n LDA $3100\n CMPA #$40\n BNE LOOP\n JMP $8000\n END START\n');
+  await page.fill('#dbgBpAddr', '$3005');                            // LOOP, before it is assembled
+  await page.click('#dbgAddBp button');
+  await page.click('#btnAsmRun');
+  await waitFor(page, () => /^● Stopped at breakpoint · LOOP/.test(document.getElementById('dbgStatus').textContent), null, 6000);
+  await page.click('#dbgRamSave');
+  const saved = await page.textContent('#dbgRamSaved');
+  await page.click('#dbgBps button.x');                              // the breakpoint goes
+  await page.fill('#dbgPcLo', '$3000');
+  await page.fill('#dbgPcHi', '$30FF');
+  await page.click('#dbgConds button:not([type])');
+  const line = await page.textContent('#dbgCondsNow');
+  await page.click('#btnDbgRun');
+  const left = await waitFor(page, () => /^● Stopped: the PC left \$3000-\$30FF, from LOOP\+\$0A to \$8000/.test(document.getElementById('dbgStatus').textContent), null, 6000);
+  const status = await page.textContent('#dbgStatus');
+  await page.click('#dbgRamDiff');
+  const rows = await page.$$eval('#dbgRamChanges .chg', (els) => els.map((e) => e.textContent));
+  check('debugger conditions: Save memory at a breakpoint, then the PC leaving $3000-$30FF (set in the form) stops the running machine, saying where from; Compare lists the one byte the loop changed',
+    /^Saved at cycle [\d,]+\.$/.test(saved) && line === 'Stops when the PC leaves $3000-$30FF.' && left && rows.length === 1 && rows[0] === '$3100  00 → 40', JSON.stringify({ saved, line, status, rows }));
+  await page.click('#dbgRamChanges .chg');
+  const shown = await page.evaluate(() => ({ at: document.getElementById('dbgMemAddr').value, sel: document.querySelector('#dbgMem .byte.sel') && document.querySelector('#dbgMem .byte.sel').dataset.addr }));
+  check('debugger conditions: a changed range, clicked, shows its byte selected in the memory view', shown.at === '$3100' && shown.sel === String(0x3100), JSON.stringify(shown));
+  await page.fill('#dbgSBelow', '$0400');
+  await page.check('#dbgIllegal');
+  await page.click('#dbgConds button:not([type])');
+  const both = await page.textContent('#dbgCondsNow'), set = await page.evaluate(() => window.emu.session.debug.conditions);
+  await page.click('#dbgCondsClear');
+  const cleared = await page.textContent('#dbgCondsNow'), none = await page.evaluate(() => window.emu.session.debug.conditions);
+  check('debugger conditions: S below and an undefined opcode join the line; Clear clears all three in the Debugger',
+    both === 'Stops when the PC leaves $3000-$30FF · S goes below $0400 · an undefined opcode is next.' && set.sBelow === 0x400 && set.illegalOpcode === true
+    && cleared === 'No stop conditions set.' && none.pcOutside === null && none.sBelow === null && none.illegalOpcode === false, JSON.stringify({ both, cleared, none }));
+  await page.fill('#dbgPcLo', '$3000');
+  await page.click('#dbgConds button:not([type])');
+  const half = await page.evaluate(() => ({ cond: window.emu.session.debug.conditions.pcOutside, line: document.getElementById('dbgCondsNow').textContent }));
+  check('debugger conditions: a PC range with one end is refused, nothing set', half.cond === null && half.line === 'No stop conditions set.', JSON.stringify(half));
+  if (shotDir) await page.screenshot({ path: path.join(shotDir, 'debugger-conditions.png'), fullPage: true });
+  check('debugger conditions: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx);
+}
+
 async function debuggerScreenChecks(browser, base, check) {
   for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
     const ctx = await browser.newContext({ viewport });
@@ -29048,7 +29100,7 @@ const GROUPS = (base, site) => [
   ['feedback', (b) => feedbackChecks(b, base, check)],
   ['feedbackModel', (b) => feedbackModelChecks(b, base, check)],
   ['phone', (b) => phoneChecks(b, base, check)],
-  ['debuggerScreen', (b) => debuggerScreenChecks(b, base, check)],
+  ['debuggerScreen', async (b) => { await debuggerScreenChecks(b, base, check); await debuggerCondsChecks(b, base, check); }],
   ['library', (b) => libraryChecks(b, base, check)],
   ['libraryStorage', (b) => libraryStorageChecks(base, check)],
   ['librarySelect', (b) => librarySelectChecks(b, base, check)],

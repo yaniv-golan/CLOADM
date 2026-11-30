@@ -9,10 +9,10 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX, ROM_UNPACKED_MAX } from './tools.js';
-import { assembledSummary, romOwners } from '../session.js';
+import { MemoryCopyError, assembledSummary, romOwners } from '../session.js';
 import { identifyRoms, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
-import { DEBUG_LIMITS, RegisterError, memoryDiff } from '../debugger.js';
+import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { formats } from '../media/formats.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { SymbolsError, parseSymbols } from '../asm/symbols.js';
@@ -150,21 +150,14 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
-      const name = (v, k) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(v)) throw fail('bad-argument', `${k} is a name of 1 to 32 letters, digits, _ . or -`); return v; };
       if ((args.save == null) === (args.against == null)) throw fail('bad-argument', 'give save (to keep memory now) or against (to compare), one of them');
       if (args.with != null && args.against == null) throw fail('bad-argument', 'with goes with against');
-      const slots = m.rams || (m.rams = new Map());
-      const now = () => Uint8Array.from({ length: 0x10000 }, (_, a) => m.session.readByte(a));
-      if (args.save != null) {
-        const n = name(args.save, 'save');
-        if (!slots.has(n) && slots.size >= RAM_SLOTS_MAX) throw fail('bad-argument', `at most ${RAM_SLOTS_MAX} saved copies (saved: ${[...slots.keys()].join(', ')}); save over one of them`);
-        slots.set(n, now());
-        return { saved: n, bytes: 0x10000, slots: [...slots.keys()] };
-      }
-      const pick = (v, k) => { const n = name(v, k); if (!slots.has(n)) throw fail('bad-argument', `${k}: nothing saved as "${n}" (saved: ${[...slots.keys()].join(', ') || 'none'})`); return slots.get(n); };
-      const a = pick(args.against, 'against'), b = args.with != null ? pick(args.with, 'with') : now();
-      const r = memoryDiff(a, b, { ranges: DIFF_RANGES_MAX, bytes: DIFF_BYTES });
-      return { against: args.against, with: args.with != null ? args.with : 'now', changed: r.changed, count: r.count, ranges: r.ranges.map((g) => ({ start: hexAddr(g.start), end: hexAddr(g.end), length: g.length, old: g.old, new: g.new })), more: r.more };
+      // the Session's memory copies (Session.saveRam / diffRam), the page's Debugger's and the command line's
+      try {
+        if (args.save != null) return m.session.saveRam(args.save);
+        const r = m.session.diffRam(args.against, args.with == null ? null : args.with);
+        return Object.assign(r, { ranges: r.ranges.map((g) => ({ start: hexAddr(g.start), end: hexAddr(g.end), length: g.length, old: g.old, new: g.new })) });
+      } catch (e) { if (e instanceof MemoryCopyError) throw fail('bad-argument', e.message); throw e; }
     },
   }, 'trace');
   // the picture as text (js/screen-pixels.js), from the frame screenshot sends: for an agent that cannot look at the

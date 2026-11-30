@@ -10,6 +10,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Stop conditions and memory changes in the page's Debugger.** **Stop when** stops the machine when the PC leaves
+  a range, S goes below an address or an undefined opcode is next, and the status says where it went from;
+  **Save memory** then **Compare with now** lists what a program changed, each range with its old and new bytes. The
+  same Debugger conditions and Session memory copies (`Session.saveRam` / `diffRam`) the command line's
+  `--stop-on`, `--save-ram` and `--diff-ram` and the MCP server's `set_stop_conditions` and `memory_diff` use.
+  Address fields read a label as every address reader does.
 - **`assemble_and_run` on the MCP server: the command line's `--asm`.** It assembles source as `assemble_and_load`
   does, then starts it the way `--asm` and the page's assembler do, through the same `Session.runAssembled`: the
   built-in firmware restarts and runs its first two frames (with ROMs, BASIC is booted), then the program is written and

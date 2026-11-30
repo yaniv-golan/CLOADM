@@ -981,6 +981,8 @@
   .bprow .mark.exec { color: var(--phosphor); } .bprow .mark.write { color: var(--orange); } .bprow .mark.read { color: #2BD8D8; }
   .bprow .x { margin-left: auto; min-height: 28px; padding: 0 10px; }
   #dbgAddBp input { width: 160px; }
+  #dbgConds input.mono { width: 120px; }
+  #dbgRamChanges .chg { display: block; text-align: left; }
   .memrow { display: flex; gap: 12px; white-space: pre; font-size: 14px; line-height: 1.7; overflow-x: auto; }
   .memrow .addr { color: #8A968C; }
   .memrow .cells { display: flex; gap: 4px; }
@@ -2845,12 +2847,23 @@ npx serve -l 8000 .</pre>
       <form id="dbgAddBp" class="bar"><input id="dbgBpAddr" class="mono" placeholder="$3000 or LABEL" aria-label="Address or label">
         <select id="dbgBpKind" aria-label="Kind"><option value="exec">exec</option><option value="write">write</option><option value="read">read</option><option value="rw">read/write</option></select>
         <button>Add</button></form>
+      <div class="panehead"><span>Stop when</span><span>A program that goes wrong, with no address to stop at</span></div>
+      <form id="dbgConds" class="bar conds">
+        <label>the PC leaves <input id="dbgPcLo" class="mono" placeholder="$3000 or LABEL" aria-label="The PC stays from (address or label)"></label>
+        <label>to <input id="dbgPcHi" class="mono" placeholder="$3FFF" aria-label="The PC stays up to (address or label)"></label>
+        <label>S goes below <input id="dbgSBelow" class="mono" placeholder="$0400" aria-label="Stop when S goes below (address or label)"></label>
+        <label><input type="checkbox" id="dbgIllegal"> an undefined opcode is next</label>
+        <button>Set</button><button type="button" id="dbgCondsClear">Clear</button></form>
+      <div id="dbgCondsNow" class="mono muted"></div>
     </section>
     <section class="pane wide" aria-label="Memory">
       <div class="panehead"><label>Memory at <input id="dbgMemAddr" class="mono" value="$0400" aria-label="Memory address"></label><span>Click a byte to edit or watch it</span></div>
       <div id="dbgMem" class="mono"></div>
       <div id="dbgByte" class="bar" hidden><span class="mono" id="dbgByteAddr"></span><input id="dbgByteValue" class="mono" aria-label="Byte value (hex)" maxlength="3">
         <button id="dbgByteSet">Set</button><button id="dbgByteWatch">Watch writes</button><button id="dbgByteWatchRead">Watch reads</button></div>
+      <div class="panehead"><span>Memory changes</span><span>Save memory, run, then compare</span></div>
+      <div class="bar"><button id="dbgRamSave">Save memory</button><button id="dbgRamDiff" disabled>Compare with now</button><span id="dbgRamSaved" class="muted"></span></div>
+      <div id="dbgRamChanges" class="mono"></div>
       <div class="panehead">Trace · the last instructions the debugger ran</div>
       <div id="dbgTrace" class="mono"></div>
     </section>
