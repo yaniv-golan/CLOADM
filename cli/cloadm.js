@@ -1193,16 +1193,10 @@ class Runner {
     return this.record(step, Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count }));
   }
   async stepInstructions(step, n, s) {
-    const d = s.debug;
-    let ran = 0, cycles = 0, stop = null;
-    for (; ran < n; ran++) {
-      const c = d.step({ before: ran > 0 });
-      if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { stop = 'halted'; break; }
-      cycles += c;
-      if (d.stopped) { if (d.ranLast) ran++; break; }   // a watch or stop-on stop: it stays stopped there (the result's stop)
-    }
-    if (!d.stopped || stop) d.resume();
-    return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, stop ? { stopped: stop } : {}));
+    const d = s.debug, { ran, cycles, halted } = d.stepN(n);
+    // a watch or stop-on stop stays stopped there (the result's stop); otherwise the machine runs on
+    if (!d.stopped || halted) d.resume();
+    return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, halted ? { stopped: 'halted' } : {}));
   }
   async watch(step, { none, access, start, end }, s) {
     if (none) { for (const w of this.watches) s.debug.removeWatchpoint(w); this.watches = []; return this.record(step, { watchpoints: 0 }); }

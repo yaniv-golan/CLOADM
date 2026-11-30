@@ -526,6 +526,21 @@ export class Debugger {
   // run does; one that holds stops there with no instruction run (returns 0, ranLast false). A command stepping N
   // instructions passes it for each after the first, so the first always runs (it may be the one a stop is at). The
   // conditions after an instruction (a watchpoint hit, s-below) are always checked. ranLast: whether an instruction ran.
+  // N instructions, as the command line's --step and the MCP server's step run them: every instruction after the
+  // first is checked for a stop before it runs (a breakpoint, a stop condition), a watchpoint stops after the
+  // instruction that hit it. onStep() runs after each one. -> { ran, cycles, halted }: halted when the CPU is held
+  // (SYNC, CWAI or HALT) and cannot go on; a stop leaves this debugger stopped there, as step() does.
+  stepN(n, { onStep = null } = {}) {
+    let ran = 0, cycles = 0, halted = false;
+    for (; ran < n; ran++) {
+      const c = this.step({ before: ran > 0 });
+      if (this.stopped && this.stopReason && this.stopReason.kind === 'halted') { halted = true; break; }
+      cycles += c;
+      if (onStep) onStep();
+      if (this.stopped) { if (this.ranLast) ran++; break; }
+    }
+    return { ran, cycles, halted };
+  }
   step({ before = false } = {}) {
     this.commanding++;
     try { return this._step(before); } finally { this.commanding--; }

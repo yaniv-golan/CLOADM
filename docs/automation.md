@@ -87,7 +87,7 @@ Then, in any order:
 | `--registers` | the CPU's registers (the 6309's extra ones too) |
 | `--set-registers NAME=VALUE[,NAME=VALUE…]` | set registers, e.g. `pc=0x3000,s=0x7F00`: values read as addresses are, up to the register's width (a wider one, or a register the CPU lacks, is exit 2, and none is set); the MCP server's `set_registers`, through the same `Debugger.setRegisters` |
 | `--disasm [ADDR][:COUNT]` | disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine's own instruction set |
-| `--step N` | run exactly N instructions (at most 100000), then the registers |
+| `--step N` | run exactly N instructions (at most 100000), then the registers; a watch or stop-on ends the steps early, a CPU held by HALT gives `stopped: "halted"` (the MCP server's `step`, through the same `Debugger.stepN`) |
 | `--watch read\|write\|rw:LO[-HI]\|none` | from here on, stop at an access to LO-HI (at most 16; `none` removes them) (see [Finding where a program goes wrong](#finding-where-a-program-goes-wrong)) |
 | `--stop-on COND` | from here on, stop when the PC leaves a range (`pc-outside:LO-HI`), S goes below an address (`s-below:ADDR`) or an undefined opcode is next (`illegal-opcode`) |
 | `--trace-ring N` | from here on, keep the last N instructions (at most 1024) and give them with every stop and with a failed run's error |

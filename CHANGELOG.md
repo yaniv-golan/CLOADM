@@ -140,6 +140,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **`step` and `--step` step one way** (`Debugger.stepN`): every instruction after the first is checked for a
+  stop before it runs, also a breakpoint of the person's (MCP checked only while the agent had set some). A CPU held
+  by HALT is `stopped: "halted"` on both (MCP said `halted: true`).
 - **`disassemble` names labels, as `--disasm` does**, in the page, the side panel and over MCP: `label` on an
   instruction that has one and `targetLabel` where its operand points at one, from the program assembled or the symbol
   map loaded. The command line added them on its own before; now the one disassembler does.

@@ -115,6 +115,26 @@ const D = { machine_id: 'm1' };
       && J(ins) === J(step(dc, 'disasm').instructions), J([ins.filter((i) => i.label || i.targetLabel), step(dc, 'disasm') && step(dc, 'disasm').instructions.filter((i) => i.label || i.targetLabel)]));
   }
 
+  // ---------------- step N: one stepper (Debugger.stepN) ----------------
+  {
+    // three instructions, a jump out of $3000-$30FF, and CWAI with interrupts masked (stepping goes on through the wait)
+    const src = ' ORG $3000\nGO ORCC #$50\n LDA #1\n LDB #2\n JMP $3100\n ORG $3100\nOUT CWAI #$FF\n END GO\n';
+    fs.writeFileSync(path.join(TMP, 'st.asm'), src);
+    const viaCli = (extra) => { const r = cli(['-m', 'coco', '--asm', path.join(TMP, 'st.asm'), ...extra, '--step', '10']); return step(r, 'step'); };
+    const viaMcp = async (conds) => {
+      const tb = await booted();
+      await tb.call('assemble_and_run', Object.assign({ source: src }, D));
+      if (conds) await tb.call('set_stop_conditions', Object.assign(conds, D));
+      return (await tb.call('step', Object.assign({ count: 10 }, D))).data;
+    };
+    const ch = viaCli([]), mh = await viaMcp(null);
+    check('step 10 through a jump and a CWAI: the same instructions, cycles and registers on both', ch && mh && ch.stopped === mh.stopped
+      && ch.instructions === mh.instructions && ch.cycles === mh.cycles && J(ch.registers) === J(mh.registers), J([ch, mh]));
+    const co = viaCli(['--stop-on', 'pc-outside:0x3000-0x30FF']), mo = await viaMcp({ pc_outside: { start: '$3000', end: '$30FF' } });
+    check('step with pc_outside: both stop before the first instruction outside, after the same 4', co && mo && co.instructions === 4 && mo.instructions === 4 && co.stop.kind === 'pc-outside' && mo.stop.kind === 'pc-outside'
+      && J(co.registers) === J(mo.registers), J([co, mo]));
+  }
+
   // ---------------- the trace: up to 1024 ----------------
   {
     const tb = await booted();

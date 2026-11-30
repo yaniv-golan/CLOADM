@@ -635,29 +635,24 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const m = get(args);
       userDataGuard(m);
       const d = m.session.debug, n = args.count == null ? 1 : intIn(args.count, 1, STEP_MAX, 'count');
-      let ran = 0, cycles = 0, halted = false;
       // stepping is reading the machine an instruction at a time, as the Debugger's Step: it works on a machine the
       // Debugger has stopped, and leaves it stopped (where the steps ended) rather than resuming what the person
-      // stopped; a machine that was running runs on, as before
+      // stopped; a machine that was running runs on, as before. The steps are the command line's (Debugger.stepN).
       const wasStopped = d.stopped, wasOwn = wasStopped && !!m.ownStop && d.stopReason === m.ownStop;
       keepWhole(m);
       const mm = m.session.shownMachine;
-      for (; ran < n; ran++) {
-        const fc = mm.frameCount;
-        // every instruction after the first is checked for the agent's stop conditions before it runs, as run_frames does
-        const c = d.step({ before: ran > 0 && !!m.watching });
-        // a frame ended in this step (the debugger closes it right after the instruction that reaches its end, before
-        // the next frame draws a line): that frame is now the last complete one
-        if (mm.frameCount !== fc) { m.whole = null; keepWhole(m); }
-        if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { halted = true; break; }
-        cycles += c;
-        // a watchpoint or stop condition the agent set: the steps end after that instruction, stopped there
-        if (agentStop(m)) { if (d.ranLast) ran++; return Object.assign({ instructions: ran, cycles, registers: d.registers() }, stopInfo(d)); }
-      }
-      // (stopped before: it stays stopped, with the reason the steps gave - a watchpoint hit, the CPU held - or as a
-      // halt when they gave none; step() itself leaves the debugger running between instructions)
+      let fc = mm.frameCount;
+      // a frame ended in a step (the debugger closes it right after the instruction that reaches its end, before the
+      // next frame draws a line): that frame is now the last complete one
+      const { ran, cycles, halted } = d.stepN(n, { onStep: () => { if (mm.frameCount !== fc) { fc = mm.frameCount; m.whole = null; keepWhole(m); } } });
+      // a watchpoint or stop condition (the agent's, or a breakpoint of the person's): the steps ended after that
+      // instruction or before the next, stopped there
+      // (agentStop records an agent's stop as its own, so the next run_frames continues from it)
+      if (!halted && d.stopped) { if (!agentStop(m) && wasOwn) m.ownStop = d.stopReason; return Object.assign({ instructions: ran, cycles, registers: d.registers() }, stopInfo(d)); }
+      // (stopped before: it stays stopped, as a halt when the steps gave no reason; step() itself leaves the debugger
+      // running between instructions)
       if (wasStopped) { if (!d.stopped) d.halt(); if (wasOwn) m.ownStop = d.stopReason; } else d.resume();
-      return { instructions: ran, cycles, registers: d.registers(), ...(halted ? { halted: true } : {}) };
+      return { instructions: ran, cycles, registers: d.registers(), ...(halted ? { stopped: 'halted' } : {}) };
     },
   });
   add('registers', {
