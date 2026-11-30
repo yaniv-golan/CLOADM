@@ -105,7 +105,7 @@ e.g. --hold ENTER:10`.
 
 And outside the steps: `--describe` prints the whole interface as JSON (every step with its command-line form, help
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
-`--help` prints the summary.
+`--help` (`-h`) prints the summary.
 
 Addresses and values are `0xhex`, `$hex` or decimal. The examples here write `0x4D24`: on a command line `$4D24`
 unquoted is the shell variable `$4` followed by `D24`, so the step gets `D24` (zsh and bash alike). Quoted
@@ -284,10 +284,10 @@ node cli/cloadm.js --load game.bin --symbols game.map --wait-for pc:LOOP --expec
 | `--out FILE` | where the binary goes (required) |
 | `--cpu 6809\|6309\|6803\|7000` | the instruction set. With `--machine` it is the model's default (`--cpu` must be one the model has) |
 | `--machine ID` | the model, to take the CPU and the format from |
-| `--format dragondos\|decb\|raw\|cas\|wav` | **DragonDOS**: `$55 type load length exec $AA` and the data, one contiguous range (a gap between two pieces is zero-filled up to 256 bytes; a bigger one is `bad-media` with the hint `use --format decb`). **decb**: the segmented Color BASIC `LOADM` file, `$00 length address data` per piece and `$FF $00 $00 exec`. **raw**: the bytes of the one contiguous range with no header (the same gap rule). Without `--format` it follows `--machine`: the Dragons get `dragondos`, the CoCos `decb`; the MC-10 and Alice load `.c10` tapes, not binary files, so `--machine mc10` or `alice` is refused (exit 2: "The MC-10 loads .c10 tapes, not binary files: there is no file format to save a program in for it.") whatever `--format` says (the message adds that `--format cas` or `wav` writes a tape for it, which they do load); for a 6803 program as bytes use `--cpu 6803 --format raw` with no machine. **cas** and **wav** are a tape: see [A tape for a real Dragon or CoCo](#a-tape-for-a-real-dragon-or-coco). Without `--machine`, `--format` and `--cpu` are required |
+| `--format dragondos\|decb\|raw\|cas\|wav` | **DragonDOS**: `$55 type load length exec $AA` and the data, one contiguous range (a gap between two pieces is zero-filled up to 256 bytes; a bigger one is `bad-media` with the hint `use --format decb`). **decb**: the segmented Color BASIC `LOADM` file, `$00 length address data` per piece and `$FF $00 $00 exec`. **raw**: the bytes of the one contiguous range with no header (the same gap rule). Without `--format` it follows `--machine`: the Dragons get `dragondos`, the CoCos `decb`; the MC-10 and Alice load `.c10` tapes, not binary files, so `--machine mc10` or `alice` is refused unless `--format` is `cas` or `wav` (exit 2: "The MC-10 loads .c10 tapes, not binary files: there is no file format to save a program in for it.", and the message adds that `--format cas` or `wav` writes a tape for it, which they do load); for a 6803 program as bytes use `--cpu 6803 --format raw` with no machine. **cas** and **wav** are a tape: see [A tape for a real Dragon or CoCo](#a-tape-for-a-real-dragon-or-coco). Without `--machine`, `--format` and `--cpu` are required |
 | `--name NAME`, `--square` | for `--format cas` or `wav`: the file's name on the tape (up to 8 printable ASCII characters; default the source's file name, upper case) and, for `wav`, a square wave instead of a sine |
 | `--map FILE` | one `NAME $ADDR` line per symbol, sorted by address |
-| `--json` | `{ ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map } }`, or `error` as for any run |
+| `--json` | `{ ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }` (`tape`: `name`, `family`, `cas` (the tape's size in bytes as a .CAS) and, for a WAV, `wave`, `sampleRate` and `seconds`; `null` for a binary), or `error` as for any run |
 
 The errors are the ones every run has: an unreadable source is `cannot-read`, an assembly error or a gap is `bad-media` (exit 3,
 `errors` listing the lines), a file that cannot be written is `cannot-write`, a wrong or missing option is a usage error
@@ -354,6 +354,8 @@ Every error also has a `code`, stable across versions, so a caller can act on th
 | `cannot-write` | 3 | a file could not be written |
 | `bad-media` | 3 | a file is not what the step needs (format, kind, assembly errors) |
 | `missing-roms` | 3 | the ROMs given do not include what the model needs to boot |
+| `record-too-big` | 3 | a `--record` (AVI) recording reached the AVI 1.0 limit of 1 GiB (`--record-dir` has none) |
+| `record-size-changed` | 3 | the frame changed size during a recording (a CoCo 3 mode or monitor change) |
 | `rejected` | 3 | the machine refused the media or request (a BASIC program without BASIC, a disk on a machine with no drives, an unknown register) |
 | `timeout` | 1 | a `--wait-for` did not hold within its timeout |
 | `expect-failed` | 1 | an `--expect-*` did not hold |

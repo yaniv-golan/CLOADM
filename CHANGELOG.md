@@ -223,6 +223,25 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **`--help` and `--describe` list every option.** `--assemble`'s tape options (`--format cas|wav`, `--name`,
+  `--square`) were missing from both, and five long flags (`--hold`, `--profile`, `--screen-gfx`, `--watch`,
+  `--stop-on`) ran into their text. A long flag now puts its text on the next line. `--help` has sections for the
+  modes, `--assemble`'s options and the servers' options, and lists every error code. `--describe` gains
+  `modeOptions`, `assembleOptions` and `serverOptions` (added fields: `schemaVersion` is unchanged). docs/automation.md's
+  error table gains the two codes it lacked, `record-too-big` and `record-size-changed`. A test now fails if a flag or
+  an error code is left out of `--help`, `--describe` or the docs. Every parser takes its flags from the same tables
+  (the modes, the steps, `--assemble`'s and the servers' options), so a flag cannot be accepted without being listed;
+  a test adds and removes table rows to show it, and finds no flag name compared by hand in either parser. `--help`
+  lists the short forms (`-m`, `-o`, `-h`), and a server flag with no value says what it needs (`--media-root needs
+  DIR`). docs/automation.md names the `cas` size in `--assemble --json`'s
+  `tape` object. (`cli/cloadm.js`, `tests/cli-help.test.js`)
+
+- **The docs no longer promise what isn't there.** docs/using.md listed the CoCo Max Hi-Res input module, which only
+  the Node API (or a snapshot holding one) can insert. docs/game-development.md said the assembler picks DragonDOS or
+  CoCo format by itself (whoever writes the file chooses), and that `IF` symbols come from the build (only a script's
+  `assemble(..., { defines })` passes any; `--asm`, `--assemble` and the page pass none).
+  (`tests/user-doc-claims.test.js`)
+
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,
   one after the other: a burst of load on the clean leg could lift it past the bar (missed 1 of 8 runs beside a
