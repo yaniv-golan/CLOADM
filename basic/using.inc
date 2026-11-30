@@ -441,64 +441,54 @@ UMB4A   TSTB
         BEQ     UMB5
         JSR     CPYXU
 UMB5    LEAS    1,S
-UMOUT2  TFR     U,D
-        LEAX    4,S
-        PSHS    X
-        SUBD    ,S++
-* Form the field's leading characters in
-* the spare bytes immediately before it and keep any trailing sign on S.
-        STB     <USK
+* X and U delimit the completed field, with two prefix bytes available
+* before the digits. Even a 20-digit fixed body with commas, a point and a
+* trailing sign fits in the 40-byte field frame.
+UMOUT2  LEAX    4,S
         LDB     <USFLG
         BITB    #8
         BEQ     UMOP
         LDA     #'$'
         STA     ,-X
-        INC     <USK
 UMOP    BITB    #16
         BNE     UMOPL
         BITB    #32+64
         BNE     UMOT
         TST     <USNEG
-        BEQ     UMOT
+        BEQ     UMOWID
 UMOPL   LDA     #'+'
         BSR     USGSIGN
         STA     ,-X
-        INC     <USK
-UMOT    CLRA
-        BITB    #32+64
+UMOT    BITB    #32+64
         BEQ     UMOWID
         LDA     #'+'
         BITB    #64
         BEQ     UMOTS
         LDA     #' '
 UMOTS   BSR     USGSIGN
-UMOWID  PSHS    A
-        LDA     <USK
-        TST     ,S
-        BEQ     UMOCMP
-        INCA
-UMOCMP  SUBA    <USW
+        STA     ,U+
+UMOWID  PSHS    X
+        TFR     U,D
+        SUBD    ,S++
+        STB     <USK
+        SUBB    <USW
         BEQ     UMOBODY
         BLO     UMOFILL
         LDA     #'%'
         JSR     <ZCHROUT
         BRA     UMOBODY
-UMOFILL NEGA
-        PSHS    A
+UMOFILL NEGB
+        LDA     <USFLG
+        BITA    #4
+        BNE     UMOSTAR
         LDA     #' '
-        BITB    #4
-        BEQ     UMOLOOP
-        LDA     #'*'
+        FCB     $8C             ; CMPX immediate skips the star load
+UMOSTAR LDA     #'*'
 UMOLOOP JSR     <ZCHROUT
-        DEC     ,S
+        DECB
         BNE     UMOLOOP
-        LEAS    1,S
 UMOBODY LDB     <USK
-        JSR     PRTN
-        PULS    A
-        TSTA
-        BEQ     UMORET
-        JMP     <ZCHROUT
+        JMP     PRTN
 USGSIGN TST     <USNEG
         BEQ     UMORET
         LDA     #'-'
