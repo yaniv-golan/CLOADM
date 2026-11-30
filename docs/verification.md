@@ -260,6 +260,12 @@ Pak's `'single'` network at `AY8913_GAIN` 2.0, 32767 full scale, steps by 52 LSB
 three channels at the same volume 0-15, steps by at least 153 LSB, so 30 LSB is the smallest step of all four.
 Two different settings can also meet at the same level (one sweep's last value against the next sweep's first,
 2 x `aySingleLevel` equal to the last bit), so the floor is 30 LSB across a sweep, not between any two levels.
+**The units.** Our level runs 0..1 over the 6-bit DAC's range; MAME's recording is centred on the DAC's midpoint
+(code 32 of 63), which is silence, so the comparison converts with `level - 32/63` x 32767 (`tools/mame-diff/ssc/dac-level.js`,
+shared with the SP0256 comparison). Since stage commit `0f08cea4` the machine reports the cartridge's mux-2 bias AT
+that midpoint (32/63) instead of 0, as the hardware holds it; without this conversion the AY comparison would be
+16,644 LSB (32/63 x 32767) off at every sample once the bias is held, which is the failure the bisect traced to that
+commit. The speech comparison already carried the same conversion, so it was unaffected; both now call the one helper.
 **Transitions are not part of the result**: at every level change MAME's recording is one output sample (1/48000 s)
 later than the resampler port puts ours, on every model. With that delay every sample matches within 1 LSB (the
 run reports it on its own line), and it is the same constant `cart/audio.js` measured for the cartridges, but its
