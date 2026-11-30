@@ -122,7 +122,7 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
     ['gzip of something else', gz('hello'), /not a CLOADM snapshot/],
     ['damaged gzip', file.bytes.slice(0, 200), /damaged/],
     ['cut-off JSON', gz(JSON.stringify(base).slice(0, 300)), /damaged/],
-    ['newer version', gz(Object.assign({}, base, { version: Emu.SNAPSHOT_VERSION + 1 })), new RegExp(`newer CLOADM \\(format version ${Emu.SNAPSHOT_VERSION + 1}; this page reads version ${Emu.SNAPSHOT_VERSION}\\)`)],
+    ['newer version', gz(Object.assign({}, base, { version: Emu.SNAPSHOT_VERSION + 1 })), new RegExp(`newer CLOADM \\(format version ${Emu.SNAPSHOT_VERSION + 1}; this CLOADM reads version ${Emu.SNAPSHOT_VERSION}\\)\\. Open it with a newer CLOADM: reload the page, or update the command-line tool or plugin\\.`)],
     ['older version (0)', gz(Object.assign({}, base, { version: 0 })), /older CLOADM \(format version 0\)/],
     // pre-release builds wrote another layout under the identifier "cloadm-snapshot", up to version 19: refused by
     // the identifier, whatever the version (19 is above SNAPSHOT_VERSION and must not be called newer; 1 must not be read)

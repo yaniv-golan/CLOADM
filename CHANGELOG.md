@@ -231,6 +231,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **The command line and the MCP server no longer speak of the page's Library.** A disk stored but refused by the
+  drive said it "was saved to your Library" there, where there is none to see; it now says it "was not put in drive
+  N" (the page keeps its words). A snapshot from a newer CLOADM says to open it with a newer CLOADM (reload the page, or
+  update the command-line tool or plugin) instead of only "reload the page". The MCP server's instructions name every
+  CPU the assembler takes (6809, 6309 or 6803). (`tests/host-words.test.js`)
+
 - **Switching machine while a disk link opens, or opening a second link meanwhile, no longer mixes them up.** A disk
   link's file takes a few seconds to open (the disk is stored in your library first). A machine switch in that time
   put the link's disk into the machine you switched to (a Dragon disk into a CoCo's drive, with its disk cartridge) and

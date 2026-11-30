@@ -5424,7 +5424,7 @@ async function snapshotChecks(browser, base, check) {
       check('snapshot: a gzip file that holds no snapshot is not called one: the loaders\' "isn\'t a file CLOADM opens", never "damaged" or "not a CLOADM snapshot"',
         /^notes\.gz isn't a file CLOADM opens\./.test(said) && !/damaged|not a CLOADM snapshot|named as a CLOADM snapshot/i.test(said), said);
     }
-    await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this page reads version ${SNAPSHOT_VERSION}\\)`));
+    await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this CLOADM reads version ${SNAPSHOT_VERSION}\\)\\.[\\s\\S]*Open it with a newer CLOADM: reload the page`));
     await bad('cut.cloadm', snapBytes.subarray(0, 300), /damaged/);
     // a file a pre-release build saved (another layout, identifier "cloadm-snapshot", version up to 19): refused as such,
     // not as newer

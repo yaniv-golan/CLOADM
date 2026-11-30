@@ -639,7 +639,7 @@ class Runner {
       config[key] = v;
     }
     const files = roms.flatMap(romFiles);   // read before anything is built: a missing file changes nothing
-    const s = new Emu.Session({ welcomeMenu: false });
+    const s = new Emu.Session({ welcomeMenu: false, library: null });   // (the command line has no Library a person sees)
     s.fastTape = false;   // tape time is emulated time: no wall-clock pacing (see the header)
     s.turbo = false;
     s.fastCas = fastCas;

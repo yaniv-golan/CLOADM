@@ -115,7 +115,7 @@ export async function decodeSnapshot(bytes, { maxBytes = SNAPSHOT_MAX_BYTES } = 
 function checked(snap) {
   if (!snap || typeof snap !== 'object') throw new SnapshotError('This CLOADM snapshot is incomplete.');
   if (typeof snap.version !== 'number') throw new SnapshotError('This CLOADM snapshot has no format version.');
-  if (snap.version > SNAPSHOT_VERSION) throw new SnapshotError(`This snapshot was saved by a newer CLOADM (format version ${snap.version}; this page reads version ${SNAPSHOT_VERSION}). Reload the page to update it.`);
+  if (snap.version > SNAPSHOT_VERSION) throw new SnapshotError(`This snapshot was saved by a newer CLOADM (format version ${snap.version}; this CLOADM reads version ${SNAPSHOT_VERSION}). Open it with a newer CLOADM: reload the page, or update the command-line tool or plugin.`);
   // (SNAPSHOT_OLDEST never rises: js/machines/machine.js. This is for a file damaged into a version below 1.)
   if (snap.version < SNAPSHOT_OLDEST) throw new SnapshotError(`This snapshot was saved by an older CLOADM (format version ${snap.version}), which this version no longer reads.`);
   if (!profiles[snap.machine]) throw new SnapshotError(`This snapshot is of a machine this CLOADM doesn't have (${snap.machine}).`);
