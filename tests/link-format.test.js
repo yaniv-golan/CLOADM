@@ -147,7 +147,7 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
   }
   // an old link's real bytes (the committed 0.4.2-era fixtures) say the same, and nothing of them is decoded
   for (const f of ['z1-moment.json', 'z2-program.json', 'z3-postcard.json', 'z4-source.json', 'z5-file.json']) {
-    const z = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/links', f), 'utf8')).z;
+    const z = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'fixtures/old-links', f), 'utf8')).z;
     const e = await rejects(L.decodeLink(new Uint8Array(Buffer.from(z, 'base64url'))));
     check(`${f}: an old link is recognised as made before 0.4.3`, e && e.reason === 'old', e && e.message);
   }

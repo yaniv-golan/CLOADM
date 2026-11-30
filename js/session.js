@@ -104,17 +104,17 @@ export const CLAUDE_PAUSED_SHORT = 'Paused: you pressed a key · Esc stops Claud
 import { RomLibrary, identifyRoms, isBootable, isRomPack, looksLikeRom, makeRomPack, restoreRomPack, socketStatus } from './roms.js';
 import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
-import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
+import { encodeLink, decodeLinkText, momentOpening, startOpening, sealedLink, openSealedLink, labelOf, LINK_LABEL, LinkError } from './media/link.js';
 import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
-import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
+import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
 import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
-import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
+import { crc32, hex, registry, toBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
 // an error meant for the user (bad file, missing ROM, ...); shared with the parts the Session drives
@@ -1957,7 +1957,7 @@ export class Session {
       try { file = await this.shareFile(); } catch (e) { if (!(e instanceof SessionError)) throw e; }
     }
     if (!file) return { href: this.shareUrl(base, { app: 'claude', nitros9: null }), carried: false };
-    return { href: `${this.shareUrl(base, { app: 'claude' }).split('#')[0]}#z=${toBase64Url(await encodeLongLink(file.moment.snap, file.moment.meta))}`, carried: true };
+    return { href: await this.linkUrl(this.shareUrl(base, { app: 'claude' }).split('#')[0], this.momentLink(file)), carried: true };
   }
 
   // ---------------- snapshots ----------------
@@ -1965,13 +1965,71 @@ export class Session {
   // Opening one: readSnapshot (the file), snapshotSwitch (does the machine in use have to change? ask first),
   // openSnapshot (switches if needed, sets the same ROMs from this browser's or the stub, restores).
 
-  // the long link (Share): this machine's link with the moment in the fragment (#z=, base64url of
-  // js/media/snapshot.js encodeLongLink, so it never reaches a server). Opening it: readSnapshotLink,
-  // then the usual snapshot flow. The snapshot is the shared one (shareFile): no byte of a ROM or cartridge image, only
-  // references to them. file: a shareFile already made for this moment (the Share screen offers both), or made here
+  // ---------------- share links (js/media/link.js: one format for all of them) ----------------
+  // (head: the page's address up to the fragment, link: a link in memory) -> the long link, head + '#z=' + base64url of
+  // its bytes, which never reach a server. SessionError when the link can't be made (too long, or not one a page opens)
+  async linkUrl(head, link) {
+    try { return `${head}#z=${toBase64Url(await encodeLink(link))}`; }
+    catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+  }
+  // (store: js/host/link-store.js, link) -> { url, id, deleteToken }: the link's bytes sealed in this browser (its
+  // label naming what it opens), stored, the key only in the url. png: the preview picture or null; tooLarge: what to
+  // say when it is over the short link's size
+  async storeLink(store, link, { png = null, tooLarge = 'This is too large for a short link. The long link works.' } = {}) {
+    let s;
+    try { s = await sealedLink(link); }
+    catch (e) { if (e instanceof LinkError) throw new SessionError(e.reason === 'big' ? tooLarge : e.message); throw e; }
+    if (s.sealed.length > this.constructor.SHORT_SEALED_MAX) throw new SessionError(tooLarge);
+    let r;
+    try { r = await store.create({ machine: link.machine, sealed: s.sealed, png }); }
+    catch (e) { throw new SessionError(e.message); }
+    return { url: store.url(r.id, s.key), id: r.id, deleteToken: r.deleteToken };
+  }
+  // a shared moment (shareFile's or shortLinkFile's) as a link: its snapshot resumed, on the firmware it ran on
+  momentLink(f) {
+    return Object.assign({ v: 1, firmware: Object.keys(f.moment.snap.roms).length ? 'roms' : 'builtin' }, momentOpening(f.moment.snap, f.moment.meta.program || null));
+  }
+  // A URL's fragment -> what the link there opens, null when there is none (no #z= or #l=). The one reader of every
+  // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
+  // opened with its key here). -> { what: 'moment' | 'program' | 'postcard' | 'source' | 'file', value: what that kind's
+  // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id } }.
+  // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed.
+  async readLink(hash, store = null) {
+    const z = /^#?z=(.*)$/.exec(hash || ''), l = /^#?l=(.*)$/.exec(hash || '');
+    if (!z && !l) return null;
+    let link, at = { kind: 'long', id: null };
+    try {
+      if (z) link = await decodeLinkText(z[1]);
+      else {
+        const m = /^([A-Za-z0-9_-]{8})\.([A-Za-z0-9_-]+)$/.exec(l[1]);
+        if (!m) throw new SessionError('This short link is damaged: copy the whole link, with the part after #.');
+        if (!store) throw new SessionError('Short links can\'t be opened here.');
+        let sealed;
+        try { sealed = await store.load(m[1]); } catch (e) { throw new SessionError(e.message); }
+        ({ link } = await openSealedLink(sealed, m[2]));
+        at = { kind: 'short', id: m[1] };
+      }
+    } catch (e) { throw e instanceof LinkError ? new SessionError(e.message) : e; }
+    return Object.assign(this.linkContent(link), { link: at });
+  }
+  // a link (in memory) -> { what, value } as readLink gives them, each checked as its opener needs
+  linkContent(link) {
+    const label = labelOf(link);
+    if (label === LINK_LABEL.moment) {
+      const m = link.open.moment;
+      return { what: 'moment', value: this.checkedSnapshot(Object.assign({}, m.snapshot, m.program ? { program: m.program } : {}), { link: true }) };
+    }
+    if (label === LINK_LABEL.postcard) return { what: 'postcard', value: this.postcards.fromLink(link) };
+    if (label === LINK_LABEL.source) return { what: 'source', value: this.sources.fromLink(link) };
+    if (label === LINK_LABEL.basic) return { what: 'program', value: this.checkedProgram(this.programOf(link)) };
+    return { what: 'file', value: this.fileShares.fromLink(link) };
+  }
+  // the long link (Share): this machine's link with the moment in the fragment. The snapshot is the shared one
+  // (shareFile): no byte of a ROM or cartridge image, only references to them. file: a shareFile already made for this
+  // moment (the Share screen offers both), or made here
   async snapshotLink(base, file = null) {
     const f = file || await this.shareFile();
-    return `${this.shareUrl(base).split('#')[0]}#z=${toBase64Url(await encodeLongLink(f.moment.snap, f.moment.meta))}`;
+    return this.linkUrl(this.shareUrl(base).split('#')[0], this.momentLink(f));
   }
   // ---------------- short links ----------------
   // Why the moment on screen can't be put in a long link, or null when it can (the Share screen shows the reason beside
@@ -2021,48 +2079,14 @@ export class Session {
     const m = this.shownMachine, why = this.shortLinkRefusal(m);
     if (why) throw new SessionError(why);
     const f = await this.shortLinkFile(file || await this.shareFile(now), m);
-    const { key, sealed } = await sealMoment(f.bytes, SEALED_KIND.moment);
-    if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This moment is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
     // the preview is public and drawn from the live screen, not the stripped moment: none when ROM code is on screen
     // (romOnScreen), said with the plain "no picture" note (pictureNote null)
     const onScreen = preview ? await this.romOnScreen(f, m) : false;
     const png = preview && !onScreen ? await this.previewPicture(m, name) : null;
-    let r;
-    try { r = await store.create({ machine: m.id, sealed, png }); }
-    catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
+    const r = await this.storeLink(store, this.momentLink(f), { png, tooLarge: `This moment is too large for a short link (the most is ${Session.SHORT_SEALED_MAX / 1024} KB sealed). The long link works.` });
+    return { url: r.url, id: r.id, deleteToken: r.deleteToken, picture: !!png, needs: f.needs, checked: this.#checked.has(f),
       pictureNote: preview && !png && !onScreen ? 'This screen has too many colours for a preview picture, so the link has none.' : null };
   }
-  // a URL's fragment ('#l=<id>.<key>', where a short link's arrival page sends it) -> { snap, id } (or { program, id }
-  // for a program's short link: programShortLink; { postcard, id } for a LIZA postcard's, { source, id } for a source's), null when it has
-  // none; SessionError saying why it can't open (removed, damaged, not reachable)
-  async readShortLink(hash, store) {
-    const m = /^#?l=([A-Za-z0-9_-]{8})\.([A-Za-z0-9_-]+)$/.exec(hash || '');
-    if (!m) {
-      if (/^#?l=/.test(hash || '')) throw new SessionError('This short link is damaged: copy the whole link, with the part after #.');
-      return null;
-    }
-    let sealed, bytes;
-    try { sealed = await store.load(m[1]); } catch (e) { throw new SessionError(e.message); }
-    let kind;
-    try { ({ kind, bytes } = await openMoment(sealed, m[2])); }
-    catch (e) { throw new SessionError(/newer CLOADM/.test(e.message) ? e.message : `This short link can't be opened: ${e.message}`); }
-    // the sealed object says what it holds (js/media/link-crypto.js): a program's link bytes (programShortLink), or a
-    // moment's .cloadm file; what it holds must be that
-    // a LIZA postcard's link bytes (js/postcard.js)
-    if (kind === SEALED_KIND.postcard) return { postcard: await this.postcards.fromBytes(bytes), id: m[1] };
-    // a program's source (js/source-share.js)
-    if (kind === SEALED_KIND.source) return { source: await this.sources.fromBytes(bytes), id: m[1] };
-    if (kind === SEALED_KIND.program) {
-      if (!isProgramLink(bytes)) throw new SessionError('This link\'s program is damaged: it was cut short or changed on the way.');
-      let prog;
-      try { prog = await decodeProgramLink(bytes); }
-      catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-      return { program: this.checkedProgram(prog), id: m[1] };
-    }
-    return { snap: this.checkedSnapshot(await this.readSnapshot(bytes), { link: true }), id: m[1] };
-  }
-
   // ---------------- a BASIC program, shared as its text ----------------
   // The BASIC program in memory on the machine on screen, for "Share your program" (js/ui/share.js) -> null when there
   // is none (no BASIC ROM, a machine without a BASIC dialect, NitrOS-9, BASIC's pointers not describing a program, or
@@ -2133,15 +2157,13 @@ export class Session {
   // what the tape's note says: which BASIC it is for
   static programTapeNote(family) { return `For ${Session.TAPE_FAMILY_NAMES[family]} BASIC: CLOAD it in another emulator, or play the WAV into a real machine's cassette port.`; }
 
-  // The program as a long link (Share's program mode): this machine's link with the program in the fragment (#z=,
-  // js/media/snapshot.js encodeProgramLink: byte 0 is 2, the program link) -> the URL. prog: sharedProgram()'s.
-  // opts: { source: "Where it's from" as typed (js/typein-share.js sourceFromField: SessionError with the field's message
-  // when it can't travel), typeIn: open it as a type-in }. With neither, the link is the plain version 1 it always was.
+  // The program as a long link (Share's program mode): this machine's link with the program in the fragment -> the URL.
+  // prog: sharedProgram()'s. opts: { source: "Where it's from" as typed (js/typein-share.js sourceFromField:
+  // SessionError with the field's message when it can't travel), typeIn: open it as a type-in }.
   async programLink(base, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const bytes = await encodeProgramLink(this.#programPayload(m, prog, opts));
-    return `${buildUrl(base, { machine: m.id, config: this.shareConfig(m) }).split('#')[0]}#z=${toBase64Url(bytes)}`;
+    return this.linkUrl(buildUrl(base, { machine: m.id, config: this.shareConfig(m) }).split('#')[0], this.programLinkOf(this.#programPayload(m, prog, opts)));
   }
   // The program as a short link: the same bytes as the long link's, sealed here (js/media/link-crypto.js) and stored by
   // `store`, with no preview picture: the link holds the program's text and nothing else. A program holds no ROM code,
@@ -2149,29 +2171,25 @@ export class Session {
   async programShortLink(store, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const { key, sealed } = await sealMoment(await encodeProgramLink(this.#programPayload(m, prog, opts)), SEALED_KIND.program);
-    if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This program is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
-    let r;
-    try { r = await store.create({ machine: m.id, sealed, png: null }); }
-    catch (e) { throw new SessionError(e.message); }
-    return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken };
+    return this.storeLink(store, this.programLinkOf(this.#programPayload(m, prog, opts)), { tooLarge: `This program is too large for a short link (the most is ${Session.SHORT_SEALED_MAX / 1024} KB sealed). The long link works.` });
+  }
+  // a program ({ machine, config, text, source, typeIn }) as a link (in memory): on the model's ROMs, the listing as the
+  // program (loaded, and RUN typed on Run) or, as a type-in, its lines typed into BASIC; where it is from as the credit
+  programLinkOf(prog) {
+    const start = prog.typeIn ? { type: { lines: prog.text.split('\n'), into: 'basic' } }
+      : { files: [{ name: 'PROGRAM.BAS', type: 'bas', data: new TextEncoder().encode(prog.text), put: 'program' }], steps: ['RUN'] };
+    return Object.assign({ v: 1, machine: prog.machine, config: prog.config, firmware: 'roms' }, prog.source ? { about: { credit: prog.source } } : {}, { open: startOpening(start) });
+  }
+  // a link (in memory) labelled a BASIC program -> { machine, config, text, source, typeIn }
+  programOf(link) {
+    const st = link.open.start, source = link.about && link.about.credit ? link.about.credit : null;
+    if (st.type) return { machine: link.machine, config: link.config, text: st.type.lines.join('\n'), source, typeIn: true };
+    const f = st.files.find((x) => x.put === 'program');
+    return { machine: link.machine, config: link.config, text: new TextDecoder().decode(f.data), source, typeIn: false };
   }
   // what a program link holds: the machine, its config, the text, and the source and type-in when given
   #programPayload(m, prog, { source = null, typeIn = false } = {}) {
     return { machine: m.id, config: this.shareConfig(m), text: prog.text, source: sourceFromField(source), typeIn: !!typeIn };
-  }
-  // a URL's fragment -> the program a program link (#z= whose byte 0 is 2) carries, { machine, config, text, source, typeIn }; null
-  // when it holds no program (no #z=, or a moment's); SessionError when it is damaged or from a newer CLOADM
-  async readProgramLink(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { return null; }   // (readSnapshotLink says it is damaged)
-    if (!isProgramLink(bytes)) return null;
-    let prog;
-    try { prog = await decodeProgramLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError ? new SessionError(e.message) : e; }
-    return this.checkedProgram(prog);
   }
   // A shared program arrives: a fresh machine of the sender's model, and the program loaded as load_basic loads it
   // (no typing), then LIST typed. -> { state: 'listed', lines } or, when this browser has no BASIC ROM for the
@@ -2352,19 +2370,6 @@ export class Session {
     if (Object.keys(m.romCrcs()).length) return 'roms';
     if (m.cartPort) return 'cartridge';
     return null;
-  }
-  // a URL's fragment -> the snapshot, null when it has none; SessionError when it is damaged. '#z=' is the link form
-  // snapshotLink writes (js/media/snapshot.js decodeLongLink; its picture is drawn again on the next frame).
-  async readSnapshotLink(hash) {
-    const m = /^#?z=(.*)$/.exec(hash || '');
-    if (!m) return null;
-    const damaged = new SessionError('This link\'s snapshot is damaged: it was cut short or changed on the way.');
-    let bytes;
-    try { bytes = fromBase64Url(m[1]); } catch (e) { throw damaged; }
-    let snap;
-    try { snap = await decodeLongLink(bytes); }
-    catch (e) { throw e instanceof SnapshotError && /newer CLOADM/.test(e.message) ? new SessionError(e.message) : damaged; }
-    return this.checkedSnapshot(snap, { link: true });
   }
   // A snapshot's machine and config, before anything opens it or remembers it (the same rule for files, slots and links;
   // checkedProgram is a program link's): a model CLOADM has, and a config of the keys that model takes (its options and

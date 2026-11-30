@@ -58,24 +58,27 @@ Which proof levels apply to your kind of change: [section 4, "Which levels apply
    meaningful change, not only at the end.
 6. Keep the browser-free core browser-free: nothing under `js/` except `js/host/`, `js/ui/` and `js/video/canvas.js`
    may touch `window`, `document` or other DOM APIs. `js/emu.js` must still load in Node.
-7. **Formats are frozen (since 0.3.0).** Snapshot files, slots and share links are in people's hands, so every one ever
-   written keeps opening:
+7. **Formats are frozen.** Snapshot files and slots (since 0.3.0) and share links (since 0.4.3) are in people's hands,
+   so every one written since then keeps opening:
    * `SNAPSHOT_OLDEST` never rises. A snapshot change that renames, removes or changes the meaning of state ships a
      converter from every older version (`js/machines/machine.js`, its versioning comment). That includes a model's
      options: a snapshot's config is checked against them (`Session.checkedSnapshot`), so an option key or value is
      never removed without a converter for the snapshots that hold it. A NEW option's default must reproduce the
      behaviour before the option existed; otherwise it needs a converter.
-   * No link or envelope decoder is ever dropped: a long link's byte 0 (1 = a moment, 2 = a BASIC program, 3 = a LIZA
-     postcard, 4 = a program's source, 5 = a program file, 6-31 reserved), a short link's sealed object version and kind
-     (kind 1 to 4, the same numbers; sealed kind 5 is never used, as a program file is never sealed; 6-31 reserved for
-     later kinds under the same version), and the short-link upload body's version
-     (`docs/automation.md`, "Share links"). A changed layout takes a new number, with its decoder beside the old ones,
-     and an unknown number is refused as "made by a newer CLOADM".
+   * No link or envelope decoder written since 0.4.3 is ever dropped (`docs/automation.md`, "Link format (0.4.3)" and
+     "Share links"): a long link's byte 0 (6, the container with its length and CRC-32 head; 7-31 reserved
+     for later containers), its header's `v` (1), a short link's sealed object version (2) and label (1 a moment, 2 a
+     BASIC program, 3 a LIZA postcard, 4 a program's source, 5 program files; 6-31 reserved for later labels), and the
+     short-link upload body's version (3). A changed layout takes a new number, with its decoder beside the old ones,
+     and an unknown number is refused as "made by a newer CLOADM". The link formats before 0.4.3 (byte 0 = 1-5, sealed
+     version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: a page only recognises them, to say the
+     link was made by an older CLOADM.
    * Every format version has a golden fixture in `tests/fixtures/links/` (`tools/gen-link-fixtures.js`, run once per
      new version; an existing fixture is never regenerated), opened by `tests/link-freeze.test.js`, which also fails if a
      fixture's bytes change. The freeze is held by those committed bytes and by what each link opens to; never
      regenerate to reproduce a fixture, as deflate output is not guaranteed stable across zlib or platform versions
-     and a sealed object's IV is random, so matching or differing fresh output proves nothing.
+     and a sealed object's IV is random, so matching or differing fresh output proves nothing. The snapshots the
+     retired links held are kept as files in `tests/fixtures/snapshots/` (`tests/snapshot-freeze.test.js`).
 
 ## 2. Where things go
 

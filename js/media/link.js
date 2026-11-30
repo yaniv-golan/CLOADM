@@ -2,9 +2,9 @@
  * The share link (0.4.3): ONE format for everything a CLOADM link carries, a moment or a program from the start, long
  * (in the page's fragment, #z=) or short (sealed, js/media/link-crypto.js sealLink). Browser-free.
  *
- * BEING INTRODUCED: in 0.4.3's first branch this module exists beside the older link code (js/media/snapshot.js,
- * byte 0 = 1-5) and nothing on the page uses it yet; the page switches to it in the next branch, which removes the
- * older code. docs/automation.md, "Link format (0.4.3)".
+ * Every share link the page, the command-line tool and the MCP server make or read is one of these; the formats before
+ * 0.4.3 (byte 0 = 1-5, sealed version 1) were retired before 0.4.3 was released and are only recognised, to say so.
+ * docs/automation.md, "Link format (0.4.3)" and "Share links".
  *
  * The link's bytes:
  *   byte 0     LINK_FORMAT (6): this container. 1-5 were the links before 0.4.3 (recognised only to say so: LINK_OLD_TEXT);
@@ -68,10 +68,10 @@
  */
 import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/machine.js';
 import { profiles } from '../machines/profiles.js';
-import { encodeSnapshot, decodeSnapshot, isPostcardLine } from './snapshot.js';
+import { encodeSnapshot, decodeSnapshot } from './snapshot.js';
 import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
 import { crc32, fromBase64Url } from '../util.js';
-import { diskProgram } from '../file-share.js';
+import { diskProgram } from './dos.js';
 
 export const LINK_FORMAT = 6;
 export const LINK_V = 1;
@@ -160,9 +160,31 @@ export function checkLinkStep(step) {
   no('it is not one of the commands a link may type');
 }
 
+// a LIZA postcard's line, as LIZA's READLN keeps one: printable, its lower case made upper (so none of $61-$7A), at
+// most LINK_POSTCARD_LINE_MAX characters (examples/liza.asm MAXIN)
+export const LINK_POSTCARD_LINE_MAX = 60;
+export const isPostcardLine = (line) => typeof line === 'string' && line.length <= LINK_POSTCARD_LINE_MAX && /^[\x20-\x60\x7B-\x7E]*$/.test(line);
+// what a source builds to, as a source link's build.crc: the CRC-32 (js/util.js crc32) of, for each segment in order,
+// its address and its length (16 bits each, big-endian) then its bytes; last the start address (16 bits, big-endian)
+// and a 1, or FF FF 0 for a program with none
+export function sourceCrc(segments, exec) {
+  const parts = [];
+  for (const sg of segments) {
+    const n = sg.data.length;
+    parts.push(sg.addr >> 8 & 0xFF, sg.addr & 0xFF, n >> 8 & 0xFF, n & 0xFF, ...sg.data);
+  }
+  const has = Number.isInteger(exec);
+  parts.push(has ? exec >> 8 & 0xFF : 0xFF, has ? exec & 0xFF : 0xFF, has ? 1 : 0);
+  return parseInt(crc32(Uint8Array.from(parts)), 16);
+}
+// where a program is from, as about.credit: 1 to LINK_CREDIT_MAX printable characters
+export const isLinkCredit = (v) => typeof v === 'string' && v.length >= 1 && v.length <= LINK_CREDIT_MAX && /^[\x20-\x7E]+$/.test(v);
+
 // a type-in's line: a BASIC program line, "NUMBER TEXT" (0-63999), printable ASCII: it can't be a command
 const PROGRAM_LINE = /^(\d{1,5}) [\x20-\x7E]*$/;
 export const isTypeInLine = (line) => typeof line === 'string' && line.length <= 255 && PROGRAM_LINE.test(line) && Number(PROGRAM_LINE.exec(line)[1]) <= 63999;
+// a BASIC listing's line (a bas file, loaded as load_basic loads it, never typed): numbered the same way, any length
+export const isListingLine = (line) => typeof line === 'string' && PROGRAM_LINE.test(line) && Number(PROGRAM_LINE.exec(line)[1]) <= 63999;
 
 // ---------------- checking a header ----------------
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !ArrayBuffer.isView(v);
@@ -253,8 +275,8 @@ function checkFileBytes(f, b) {
   if (!b.length) bad(`${f.name} is empty`);
   if (b.length > LINK_FILE_MAX[f.type]) bad(`${f.name} is larger than a ${f.type} file can be`);
   if (f.type === 'bas') {
-    const t = String.fromCharCode(...b.subarray(0, Math.min(b.length, LINK_LISTING_MAX)));
-    if (/[^\x20-\x7E\n]/.test(t) || !t.split('\n').every(isTypeInLine)) bad(`${f.name} is not a BASIC listing (numbered lines of printable ASCII)`);
+    const t = new TextDecoder('latin1').decode(b);
+    if (/[^\x20-\x7E\n]/.test(t) || !t.split('\n').every(isListingLine)) bad(`${f.name} is not a BASIC listing (numbered lines of printable ASCII)`);
   }
   if (f.type === 'asm') { try { utf8.decode(b); } catch (e) { bad(`${f.name} is not UTF-8 text`); } }
 }
@@ -279,9 +301,10 @@ function checkStart(h, p, ctx) {
     const i = blobRef(f.data, ctx, `${f.name}'s data`);
     if (ctx.bytes) checkFileBytes(f, ctx.bytes(i));
   }
-  // a binary goes straight into memory and a source into the Assembler on any model (CLOADM's own programs run so on
-  // the MC-10 too); tapes, disks, cartridges and BASIC listings are Dragon and CoCo media
-  if (s.files.some((f) => !['bin', 'asm'].includes(f.type)) && !['dragon', 'coco'].includes(p.lineage)) bad(`the ${p.name} doesn't take Dragon or CoCo media`);
+  // a binary goes straight into memory, a source into the Assembler and a BASIC listing into BASIC on any model
+  // (CLOADM's own programs run so on the MC-10 too, and its BASIC takes a listing); tapes, disks and cartridges are
+  // Dragon and CoCo media
+  if (s.files.some((f) => !['bin', 'asm', 'bas'].includes(f.type)) && !['dragon', 'coco'].includes(p.lineage)) bad(`the ${p.name} doesn't take Dragon or CoCo media`);
   if (s.dos !== null) {
     oneOf(s.dos, Object.keys(LINK_DOSES), 'the DOS');
     if (LINK_DOSES[s.dos] !== p.lineage) bad(`${s.dos} is not a DOS for the ${p.name}`);
@@ -337,7 +360,7 @@ function checkStart(h, p, ctx) {
 
 // What Run starts on the built-in firmware, which has no BASIC and no DOS: the cartridge, else the binary in memory,
 // else the tape's file, else the disk in the lowest drive, whose first machine-code file with a start address it loads
-// as its DOS would (js/file-share.js diskProgram: today's rule). (start, profile, bytesOf(file)) -> { from: 'cart' |
+// as its DOS would (js/media/dos.js diskProgram: today's rule). (start, profile, bytesOf(file)) -> { from: 'cart' |
 // 'memory' | 'deck' | 'drive', name, drive?, exec?: the disk program's start, null when it has none } or null (nothing)
 function builtinStartOf(s, p, bytesOf) {
   for (const from of ['cart', 'memory', 'deck']) {
@@ -514,7 +537,7 @@ export async function encodeLink(link) {
   let o = 4 + json.length;
   for (const b of blobs) { box.set(b, o); o += b.length; }
   const packed = await pipe(box, new CompressionStream('deflate-raw'));
-  if (packed.length > LINK_MAX) throw new LinkError(`This link would be over ${LINK_MAX / 1024} KB packed: too long to share.`, 'big', 'packed');
+  if (packed.length > LINK_MAX) throw Object.assign(new LinkError(`This link would be over ${LINK_MAX / 1024} KB packed: too long to share.`, 'big', 'packed'), { packed: packed.length });
   const out = new Uint8Array(LINK_HEAD + packed.length);
   out[0] = LINK_FORMAT;
   const dv = new DataView(out.buffer);

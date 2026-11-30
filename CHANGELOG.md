@@ -57,10 +57,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   gets no link. Whoever opens it gets a fresh machine of your model on your BASIC (the built-in firmware, or their own
   ROMs), the file loaded and running (or, on their ROMs with the switch off, in the deck, the first drive or memory,
   waiting for CLOADM, DIR or EXEC; on the built-in firmware it always starts), **Start from the beginning**, and **Got a real Dragon?** / **Got a real CoCo?** with the files for a real machine made from the
-  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is a new long-link kind (byte 0 = 5, its
-  header `{ format: 'cloadm-file', version: 1, … }`; `basic: 'cloadm'` is reserved for CLOADM's own BASIC, and read as
-  needing a newer CLOADM until then); older pages say it was made by a newer CLOADM, and its golden link is
-  `tests/fixtures/links/z5-file.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/snapshot.js`,
+  link: .CAS and .WAV, .VDK and .DSK (DragonDOS or RS-DOS), or .ROM. The link is one of the new link format's
+  (labelled program files: the file in its place, and on your ROMs the BASIC that starts it); older pages say it was
+  made by a newer CLOADM, and its golden links are `tests/fixtures/links/l6v1-tape.json`, `l6v1-disk.json` and
+  `l6v1-cart.json`. (`js/file-share.js`, `js/media/dos.js`, `js/media/link.js`,
   `js/ui/share.js`, `js/ui/arrival.js`; `tests/file-link.test.js`, the browser check's `fileLink` group)
 
 - **Type-ins.** Sharing a BASIC program now offers **Where it's from (optional)** (say "Dragon User, June 1983, p. 34";
@@ -72,11 +72,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   program from <source> (N lines). It's listed below; type RUN to start it." A key on the machine, an on-screen key or
   a gamepad while it types skips to the end (the key itself is not typed); if BASIC stops taking keys, Skip gives up
   and the card goes; loading a tape, disk or program ends it. The
-  source is only ever shown as text. The program link's JSON gains version 2 (`source`, `typeIn`), written only when
-  either is set: a plain program's link is still version 1, and pages before 0.4.3 say a version 2 was made by a newer
-  CLOADM. Short links carry it sealed, their format unchanged. Golden links `tests/fixtures/links/z2-program-v2.json`
-  and `sealed1-program-v2.json`. Needs the machine's BASIC ROM, as any shared program does; that RUN runs the typed
-  program is not checked automatically yet (it needs a ROM-free BASIC). (`js/typein-share.js`, `js/media/snapshot.js`,
+  source is only ever shown as text. The link carries the source as its credit and a type-in as its lines typed into
+  BASIC (golden links `tests/fixtures/links/l6v1-basic.json` and `l6v1-typein.json`). Needs the machine's BASIC ROM, as
+  any shared program does; that RUN runs the typed program is not checked automatically yet (it needs a ROM-free
+  BASIC). (`js/typein-share.js`, `js/media/link.js`,
   `js/session.js`, `js/ui/share.js`, `js/ui/arrival.js`; `tests/typein-share.test.js`, the browser check's `basicShare`
   group)
 
@@ -113,6 +112,19 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
 #### Changed
+
+- **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
+  postcard, a program's source, a program file) is now one format, read by one reader on the page, the command-line
+  tool and the MCP server: a long link starts with its length and a CRC-32 of what it holds, so a link that was cut
+  short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
+  "This link was cut short (got N of M characters)… ask the sender for a short link.", instead of opening half or
+  saying it is damaged; a link changed on the way says "This link is damaged: it was changed on the way."; a newer
+  one says to reload the page, or update the command-line tool or plugin. Short links seal the same bytes (sealed
+  version 2, labelled with what they open) and are uploaded in upload body version 3. The format, and every number in
+  it, is frozen from 0.4.3 (AGENTS.md rule 7; docs/automation.md, "Link format (0.4.3)" and "Share links"); its golden
+  links are `tests/fixtures/links/l6v1-*.json` and `sealed2-*.json`. (`js/media/link.js`, `js/media/link-crypto.js`,
+  `js/host/link-store.js`, `js/session.js` `readLink`, `js/ui/arrival.js` `takeLink`, `shortlink/worker.js`;
+  `tests/link-format.test.js`, `tests/link-freeze.test.js`)
 
 - **A wait's budget is its own, and says so.** A `--wait-for`'s timeout counts from the start of that wait (it always
   did; a run that timed out reported the machine's frame since power-on beside it, and read as "not reproducible").
@@ -220,6 +232,17 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   keeps the spaces at the start of a line, so indented code shows indented. The full screen's bar loses "Same
   conversation in both views" and the firmware line, and the side column is one settings card that also says what is
   sent to Anthropic.
+
+#### Removed
+
+- **Links made before 0.4.3.** The link formats of 0.4.2 and the 0.4.3 builds before it (a long link whose first byte
+  is 1 to 5, a sealed object of version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: a page, the
+  command-line tool and the MCP server now say "This link was made by an older CLOADM, before 0.4.3, and doesn't open
+  any more. Ask the sender for a new one.", and the short-link server refuses the old upload bodies ("older CLOADM:
+  update CLOADM…"). The moments those links held stay frozen as snapshot files (`tests/fixtures/snapshots/`,
+  `tests/snapshot-freeze.test.js`), and one link of each retired number is kept only to be recognised
+  (`tests/fixtures/old-links/`). (`js/media/snapshot.js`'s link code, `Session.readSnapshotLink`, `readProgramLink`,
+  `readShortLink`, `postcards.read`, `sources.read`, `fileShares.read`, the arrival's four take…Link readers)
 
 #### Fixed
 

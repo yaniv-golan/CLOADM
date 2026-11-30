@@ -81,7 +81,7 @@ const AREAS = [
   { paths: ['js/config.js'], suites: ['config'], groups: ['url'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
-  { paths: ['js/media/snapshot.js'], suites: ['long-link', 'share-roms', 'basic-share', 'typein-share', 'link-freeze', 'liza-postcard', 'source-share', 'file-link'], groups: ['share', 'askPopout', 'basicShare', 'postcard', 'sourceShare', 'fileLink'] },
+  { paths: ['js/media/snapshot.js'], suites: ['snapshot', 'snapshot-freeze', 'long-link', 'share-roms', 'state'], groups: ['snapshot', 'share'] },
   // LIZA postcards: the chat heard, the replay, the recipient (the Share screen's postcard mode and the card: share.js, arrival.js)
   { paths: ['js/postcard.js', 'examples/liza.asm', 'examples/liza6803.asm'], suites: ['liza-postcard', 'link-freeze'], groups: ['postcard'] },
   // a program shared with its source: the link, the build check, the recipient (the Share screen's source mode, the card)
@@ -91,9 +91,11 @@ const AREAS = [
   // a program file shared as the file (a long link only), the disks its downloads make, the recipient's card
   { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze'], groups: ['fileLink'] },
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)
-  { paths: ['tests/fixtures/links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'short-link'], groups: [] },
-  // the one link format of 0.4.3 (being introduced: nothing on the page uses it yet), its fixtures and the Worker it uploads to
-  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'program-card', 'short-link', 'shortlink-worker'], groups: [] },
+  { paths: ['tests/fixtures/links/', 'tests/fixtures/old-links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'long-link', 'short-link'], groups: [] },
+  // the moments the retired link formats held, kept as snapshot files (snapshots stay frozen since 0.3.0)
+  { paths: ['tests/fixtures/snapshots/'], suites: ['snapshot-freeze'], groups: [] },
+  // the one link format (0.4.3): every Share link the page makes and reads, its fixtures and the Worker it uploads to
+  { paths: ['js/media/link.js'], suites: ['link-format', 'link-grammar', 'link-freeze', 'program-card', 'short-link', 'shortlink-worker', 'long-link', 'share-roms', 'basic-share', 'typein-share', 'liza-postcard', 'source-share', 'file-link', 'state'], groups: ['share', 'askPopout', 'basicShare', 'postcard', 'sourceShare', 'fileLink', 'switchLoses'] },
   { paths: ['tests/fixtures/cards/'], suites: ['link-freeze', 'program-card'], groups: [] },
   { paths: ['shortlink/'], suites: ['shortlink-worker'], groups: [] },
   // the share card: Save picture and a short link's preview picture (one renderer)

@@ -18,23 +18,9 @@ export class ShortLinkError extends Error { constructor(message, status = 0) { s
 export const SHORT_LINK_BASE = 'https://s.cloadm.dev/';
 const ID = /^[A-Za-z0-9_-]{8}$/;
 
-// the /api/new body (shortlink/worker.js readNewLink): [u8 NEW_LINK_VERSION][u8 n][machine id][u32 LE sealed length]
-// [sealed][png]. Version 2: the sealed object starts with its own version and kind (js/media/link-crypto.js), which the
-// Worker reads; version 1 (a sealed object without them) was never deployed and is not read.
-export const NEW_LINK_VERSION = 2;
-export function newLinkBody(machine, sealed, png = null) {
-  const m = new TextEncoder().encode(machine);
-  if (m.length > 255) throw new ShortLinkError('Not a machine.');
-  const out = new Uint8Array(2 + m.length + 4 + sealed.length + (png ? png.length : 0));
-  out[0] = NEW_LINK_VERSION; out[1] = m.length; out.set(m, 2);
-  new DataView(out.buffer).setUint32(2 + m.length, sealed.length, true);
-  out.set(sealed, 6 + m.length);
-  if (png) out.set(png, 6 + m.length + sealed.length);
-  return out;
-}
-
-// The upload body of 0.4.3 (being introduced: the page moves to it in the next branch): the same layout with version 3,
-// its sealed object the 0.4.3 one (js/media/link-crypto.js sealLink: byte 0 = 2). Versions 1-2 are from before 0.4.3.
+// the /api/new body (shortlink/worker.js readNewLink): [u8 UPLOAD_VERSION][u8 n][machine id][u32 LE sealed length]
+// [sealed][png]. Version 3 (0.4.3): its sealed object is js/media/link-crypto.js sealLink's (byte 0 = 2, then the
+// label, which the Worker reads). Versions 1-2 were before 0.4.3, and the Worker no longer takes them.
 export const UPLOAD_VERSION = 3;
 export function uploadBody(machine, sealed, png = null) {
   const m = new TextEncoder().encode(machine);
@@ -64,7 +50,7 @@ export class ShortLinkStore {
     return res;
   }
   async create({ machine, sealed, png = null }) {
-    const res = await this.call('api/new', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: newLinkBody(machine, sealed, png) }, 'make a short link');
+    const res = await this.call('api/new', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: uploadBody(machine, sealed, png) }, 'make a short link');
     let out;
     try { out = await res.json(); } catch (e) { out = null; }
     if (!out || !ID.test(out.id) || typeof out.deleteToken !== 'string') throw new ShortLinkError('The short-link server gave an answer CLOADM does not understand.');
