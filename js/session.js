@@ -31,14 +31,14 @@ import { Profiler } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
-import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav } from './media/cassette.js';
+import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav, WAV_RATE } from './media/cassette.js';
 import { FAMILY_NAMES, detectMedia } from './media/detect.js';
 import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library.js';
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
 import { DiskDrives, WYRMFIRE_USER_DISK } from './drives.js';
 import { DriveWireServer, CHANNELS as DW_CHANNELS, WINDOW_BASE as DW_WINDOW_BASE, WINDOW_COUNT as DW_WINDOW_COUNT } from './drivewire/server.js';
-import { DriveWireSocket } from './host/drivewire-ws.js';
-import { SerialDriveWireLink, webSerialAvailable } from './host/web-serial.js';
+import { DriveWireSocket, hostWebSocket } from './host/drivewire-ws.js';
+import { SerialDriveWireLink, hostWebSerial, webSerialAvailable } from './host/web-serial.js';
 import { MemoryMediaStore } from './host/media-store-memory.js';
 import { MemoryKeyStore } from './host/key-store.js';
 import { ChatSession, CHAT_STATE } from './claude/chat.js';
@@ -112,7 +112,7 @@ import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
-import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
+import { BASIC_LINE_MAX, DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
@@ -244,7 +244,7 @@ export function checkListing(text) {
     const m = /^\s*(\d+)/.exec(line);
     if (!m) { out.push(`line ${i + 1} has no line number`); return; }
     const n = Number(m[1]);
-    if (n > 63999) out.push(`${n} is past the last line number BASIC takes (63999)`);
+    if (n > BASIC_LINE_MAX) out.push(`${n} is past the last line number BASIC takes (${BASIC_LINE_MAX})`);
     if (n <= last) out.push(`${n} comes after ${last}`);
     last = n;
   });
@@ -645,6 +645,23 @@ export class DiskTrace {
   events() { return this.ring.slice(this.head).concat(this.ring.slice(0, this.head)).map((e) => Object.assign({}, e)); }
 }
 
+// A clock for a Session that reads no wall clock (the command line, the MCP server): `epoch` seconds since 1970 (the
+// reproducible-builds SOURCE_DATE_EPOCH; 0 when none is given) plus the emulated time of the PERSON's machine
+// (session.personMachine: its frames at its frame rate; a switch of machine starts that count again), answered in UTC
+// whatever the host's time zone, so the same run answers DriveWire's TIME the same on every machine. A Session takes it
+// as its `clock` option: clock: (session) => emulatedClock(session, epoch). An epoch that is not a whole number of
+// seconds of 0 or more is a RangeError, not a NaN date.
+export function emulatedClock(session, epoch = 0) {
+  const e = typeof epoch === 'string' && /^\d+$/.test(epoch) ? Number(epoch) : epoch;
+  if (!Number.isSafeInteger(e) || e < 0) throw new RangeError(`emulatedClock: the epoch is whole seconds since 1970, not ${JSON.stringify(epoch)}`);
+  return () => {
+    const m = session.personMachine, ms = e * 1000 + Math.floor((m ? m.frameCount / m.fps : 0) * 1000);
+    const d = new Date(ms);
+    return { getFullYear: () => d.getUTCFullYear(), getMonth: () => d.getUTCMonth(), getDate: () => d.getUTCDate(),
+      getHours: () => d.getUTCHours(), getMinutes: () => d.getUTCMinutes(), getSeconds: () => d.getUTCSeconds() };
+  };
+}
+
 export class Session {
   // store: small settings (localStorage in the page). media: a MediaStore (js/host/media-store.js) for
   // ROMs, recent programs, the library and the quick-save slots; default an in-memory one, so Node tests and
@@ -655,9 +672,15 @@ export class Session {
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
   // library: the words for where an opened file is kept, as the person knows it: the page's "your Library"; null where
   // there is none they see (the command line, the MCP server), and messages then leave it out
-  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, library = 'your Library' } = {}) {
+  // clock: (session) => clock(), what DriveWire's TIME answers (a Date, whose local fields are read), for every server
+  // the Session builds, its own included; it is given the Session it is for, before any server is built. null for the
+  // host's own time (the page). The command line and the MCP server, which read no wall clock, pass
+  // (session) => emulatedClock(session, SOURCE_DATE_EPOCH)
+  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, library = 'your Library', clock = null } = {}) {
     this.welcomeMenu = welcomeMenu;
     this.libraryWords = library;
+    if (clock !== null && typeof clock !== 'function') throw new TypeError('Session: clock is (session) => clock(), or null');
+    this.clock = clock ? clock(this) : null;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -764,8 +787,8 @@ export class Session {
     // machine's Becker port when it has one. Channels: WebSockets (DriveWireSocket) by channel number.
     this.drivewire = this.newDriveWireServer({ store: media });
     this.dwSockets = new Map();
-    this.WebSocket = globalThis.WebSocket;
-    this.webSerial = globalThis.navigator && globalThis.navigator.serial;   // Web Serial (a mock in tests)
+    this.WebSocket = hostWebSocket();   // (js/host/drivewire-ws.js; a fake in tests)
+    this.webSerial = hostWebSerial();   // Web Serial (js/host/web-serial.js; a mock in tests)
     this.serialLink = null;
     // a machine's DriveWire prints go to ITS printout, whichever machine is on screen (the shown machine is
     // swapped by install and showChat while both machines run); the chat machine's server (startChat) gets its
@@ -821,7 +844,7 @@ export class Session {
   // cannot begin mid-copy. A server built without them (serveRealCoco's, before this) let a real CoCo's CREATE write
   // into the store a move was copying, out of the move's sight.
   newDriveWireServer(opts = {}) {
-    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, opts));
+    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, this.clock ? { clock: this.clock } : {}, opts));
     server.mayWrite = () => !this.library.movingMedia;
     server.openLibraryOp = (run) => this.library.libraryOp(run);
     return server;
@@ -2803,7 +2826,7 @@ export class Session {
   // as a cartridge (.rom is also a cartridge's extension): BASIC in the cartridge slot autostarts into itself and never
   // prints OK. It is a ROM to add (addRoms; the page's Open… and a drop on the screen send it there).
   load(name, bytes, { askAddresses = null, remember = true, run = true, ours = false, noRoms = false } = {}) {
-    if (detectMedia(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
+    if (this.detect(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
       throw new SessionError(`${name} is a ROM image for a machine or a disk controller, not a cartridge: add it as a ROM (Add ROMs on the page, \`add_roms\` for the MCP server, --roms for the command line).`);
     }
     this.loadStarted = true;
@@ -2886,7 +2909,7 @@ export class Session {
     this.endWyrmfire(m);    // anything loaded over WYRMFIRE ends it (startWyrmfire sets it again after its own load)
     this.setStubRun(m);     // the load starts something on THIS machine; the other machine's record is untouched
     this.forgetOpenedProgram(m);   // (an opened moment's program: something else runs now)
-    const media = detectMedia(name, bytes);
+    const media = this.detect(name, bytes);
     if (media.kind === 'disk') {
       throw new SessionError(`${name}: ${media.format}${media.family ? ` for a ${FAMILY_NAMES[media.family]}` : ''}. Disk images go in a disk drive, not into memory.`);
     }
@@ -2894,7 +2917,7 @@ export class Session {
     // own refusals, so a refused file - a .wav with no tape in it, BASIC with no ROM - leaves a Debugger stop and the
     // page's Pause as they were. A restart through BASIC is a power cycle, which launches by itself.)
     const go = () => this.launch(m);
-    const d = formats.identify(name, bytes);
+    const d = this.identify(name, bytes);
     switch (d.kind) {
       case 'binary':
         if (d.basic) {
@@ -3065,14 +3088,26 @@ export class Session {
   // cartridge port this machine doesn't have).
   // A file that is none of the kinds CLOADM opens (OPENS_TEXT): { text, details } for the page to say, or null when it
   // opens (or may be a raw memory dump: loadMedia asks where it goes)
+  // formats.identify, remembered for the last WAV recording: one file opened on the page is identified in turn by
+  // inspect, unopenable, tapeLoadLoses, load and loadMedia, and decoding a WAV (seconds of audio) is the one slow
+  // identification. Only a WAV's answer is kept: its tape is a new array (formats.js), so nothing the deck writes can
+  // make it stale, and the next file identified replaces it.
+  identify(name, bytes) {
+    const last = this.lastIdentified;
+    if (last && last.bytes === bytes && last.name === name) return last.d;
+    const d = formats.identify(name, bytes);
+    this.lastIdentified = d.wav || d.kind === 'wav' ? { name, bytes, d } : null;
+    return d;
+  }
+  detect(name, bytes) { return detectMedia(name, bytes, (n, b) => this.identify(n, b)); }
   unopenable(name, bytes) {
-    if (detectMedia(name, bytes).kind !== 'raw') return null;
+    if (this.detect(name, bytes).kind !== 'raw') return null;
     const ext = (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
     if (RAW_EXTENSIONS.includes(ext) || OPENS_EXTENSIONS.includes(ext)) return null;
     return { text: `${name} isn't a file CLOADM opens.`, details: OPENS_TEXT };
   }
   inspect(name, bytes) {
-    const media = detectMedia(name, bytes), m = this.shownMachine;
+    const media = this.detect(name, bytes), m = this.shownMachine;
     let family = media.family;
     if (media.kind === 'cart' && !m.hasCartridgePort && !family) family = 'coco';
     if (!family || family === m.profile.lineage) return Object.assign(media, { mismatch: null });
@@ -3858,7 +3893,7 @@ export class Session {
   // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
   // the MCP tool have no such button.)
   insertTape(name, bytes) {
-    const m = this.personMachine, d = formats.identify(name, bytes);
+    const m = this.personMachine, d = this.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
@@ -3919,7 +3954,7 @@ export class Session {
   // name on the tape or null, file: the file's name, restart: whether the machine is switched off and on, lines: the
   // program's lines, as sharedProgram counts them (the Programs list's question counts the same) }
   tapeLoadLoses(name, bytes) {
-    const m = this.loadTarget().m, d = formats.identify(name, bytes);
+    const m = this.loadTarget().m, d = this.identify(name, bytes);
     if (d.kind !== 'cas' || !d.files.length) return null;
     const first = d.files[0];
     if (first.fileType !== 0 && first.fileType !== 2) return null;
@@ -3954,7 +3989,7 @@ export class Session {
       : 'Recording. Without BASIC there\'s no CSAVE here: only a program that writes to tape fills it.';
   }
   // -> { cas, wav, blocks, badBlocks, seconds }: .CAS bytes decoded from what was written, and the signal itself
-  stopTapeRecording(sampleRate = 44100) {
+  stopTapeRecording(sampleRate = WAV_RATE) {
     const m = this.personMachine, events = m.deck.stopRecording(), p = m.profile.tape || {};
     const samples = recordingToSamples(events, m.tickHz, sampleRate);
     const r = samplesToCas(samples, sampleRate, { zeroHz: p.zeroHz, oneHz: p.oneHz });

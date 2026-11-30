@@ -686,7 +686,7 @@ function bitsToDmkTrack(bits, length) {
   return out;
 }
 function saveDmk(image, tracks, heads, options) {
-  const length = options.trackLength || 0x80 + 6250;
+  const length = options.trackLength || DMK_TRACK;
   const cells = (length - 0x80) * 16;
   const cellSize = Math.floor(REVOLUTION / cells);
   const out = new Uint8Array(16 + tracks * heads * length);

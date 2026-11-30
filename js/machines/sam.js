@@ -28,10 +28,10 @@ import { MC6847 } from '../chips/mc6847.js';
 import { SAM6883 } from '../chips/sam6883.js';
 import { cpus } from '../cpu/cpus.js';
 import { Acia6551, InterruptHub } from './bus.js';
-import { wireCocoPias, deriveDacLevel, deriveC2 } from './cocopia.js';
+import { wireCocoPias, stubPias, deriveDacLevel, deriveC2 } from './cocopia.js';
 import { SerialPort } from './rs232.js';
 import { Machine } from './machine.js';
-import { TextConsole, banner, stubRom, basicCursor } from './stub.js';
+import { TextConsole, banner, stubRom, basicCursor, stubVectors } from './stub.js';
 import { state } from '../util.js';
 
 const CLOCKS_PER_TICK = 4;  // this machine's tick is one CPU cycle = 4 VDG clocks
@@ -752,32 +752,13 @@ class SamMachine extends Machine {
   stubActive() { return (this.sam.reg & 0xC000) !== 0xC000; }
   stubInit() {
     const w = (a, v) => this.write(a, v);
-    w(0xFF01, 0x00); w(0xFF00, 0x00); w(0xFF01, 0x34);
-    w(0xFF03, 0x00); w(0xFF02, 0xFF); w(0xFF03, 0x35);   // FS IRQ enabled
-    // PIA1 port A. On a CoCo, PA1 is the RS-232 out to the serial printer: mark (high) goes into the output register
-    // BEFORE the DDR makes PA1 an output, as a printer routine leaves the line between characters. Made an output with
-    // 0 there, the line dropped to space and the 600-baud printer read the drop as a start bit and printed a NUL at
-    // every start (MAME 0.264 too: tools/mame-diff/sam/printer-stubinit.asm, run.js coco --printer --stub-init). A
-    // Dragon's port A is its parallel printer's: the stub's setup leaves PA1 low and never pulses it, so it prints
-    // nothing (under config.mameCompat, nothing past the byte every reset prints: tools/mame-diff/sam/spec.js printer,
-    // atReset).
-    const coco = this.profile.lineage === 'coco', pa = coco ? 0x82 : 0x80;
-    if (coco) { w(0xFF21, 0x34); w(0xFF20, pa); }
-    w(0xFF21, 0x00); w(0xFF20, 0xFE); w(0xFF21, 0x34);   // motor off
-    w(0xFF23, 0x00); w(0xFF22, 0xFE); w(0xFF23, 0x3C);   // sound enabled
-    w(0xFF20, pa); w(0xFF22, 0x04);                      // DAC mid (and on a CoCo the RS-232 out still at mark), text mode
+    stubPias(w, { rs232Mark: this.profile.lineage === 'coco' });   // js/machines/cocopia.js
     // text at $0400, map type 0, and the memory size the fitted RAM needs, as BASIC sets it at power-on: M=01 for
     // 16K, M=10 for 32K and 64K (MC6883 data sheet p. 4-645, "Memory Size"). M sizes the video counter
     // (js/chips/sam6883.js counterMask), so at M=00 a screen above $0FFF would show the first 4K again.
     const k = this.config.ram, m = k >= 32 ? 2 : k >= 16 ? 1 : 0;
     this.sam.reg = (0x0002 << 3) | (m << 13);
-    const ram = this.ram;
-    for (const a of [0x100, 0x103, 0x106, 0x109]) ram[a] = 0x3B;  // RTI
-    const irq = STUB.symbols.get('IRQ'), firq = STUB.symbols.get('FIRQ');
-    ram.set([0x7E, irq >> 8, irq & 0xFF], 0x10C);
-    ram.set([0x7E, firq >> 8, firq & 0xFF], 0x10F);
-    this.cpu.s = 0x03D0; this.cpu.nmiArmed = true;
-    this.cpu.cc = 0x40;                                   // FIRQ masked, IRQ enabled
+    stubVectors(this.ram, this.cpu, STUB);
     this.stubConsole.print('\f' + banner(this.profile.name, 'DROP A BINARY (.BIN .CAS .ROM)'));
   }
 }

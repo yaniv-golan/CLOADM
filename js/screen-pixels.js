@@ -25,16 +25,13 @@
  * rare, the one later in the legend), so a line one pixel wide is not lost in its background.
  */
 import { MC6847 } from './chips/mc6847.js';
-import { GIME } from './chips/gime.js';
+import { GIME, GIME_LPR, HRES_BYTES } from './chips/gime.js';   // the GIME's lines a row ($FF98) and bytes a row ($FF99)
 
 // the widest picture shown a pixel a character: a wider one is shown in blocks of 2x2, 4x4 or 8x8 pixels
 export const PIXELS_COLS_MAX = 160;
 export const PIXELS_SCALES = Object.freeze([1, 2, 4, 8]);
 // the PMODE that selects a VDG graphics mode, by the data sheet's name (BASIC's PMODE 0-4)
 const PMODE = { RG2: 0, CG3: 1, RG3: 2, CG6: 3, RG6: 4 };
-// the GIME's lines a row ($FF98 bits 0-2) and bytes a row ($FF99 bits 2-4), as js/chips/gime.js draws them
-const GIME_LPR = [1, 1, 2, 8, 9, 10, 11, 0x10000];
-const HRES_BYTES = [16, 20, 32, 40, 64, 80, 128, 160];
 
 export class PixelsError extends Error {}
 

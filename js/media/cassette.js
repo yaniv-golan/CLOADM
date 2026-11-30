@@ -67,6 +67,9 @@ export function parseWav(bytes) {
   return { sampleRate, channels, bits, samples: out };
 }
 
+// the sample rate CLOADM writes a tape's WAV at, unless told another
+export const WAV_RATE = 44100;
+
 export function writeWav(samples, sampleRate) {
   const n = samples.length, b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer);
   v.setUint32(0, RIFF, true); v.setUint32(4, 36 + n * 2, true); v.setUint32(8, WAVE, true);
@@ -181,8 +184,8 @@ export function tapeGaps(bytes, { pad = true, gappedBlocks = true } = {}) {
 // The signal of a .CAS image: one cycle per bit, LSB first, starting upwards, a sine (default) or a square wave.
 //   family: dragon | coco | mc10 (default dragon) gives zeroHz, oneHz and pad (below); each can be given to override
 //   gaps: 'player' (default) puts in the silence and leader a player does (tapeGaps), 'none' plays the bytes as they are
-//   wave: 'sine' | 'square'; amplitude 0..1 (default 0.75); sampleRate (default 44100)
-export function casToSamples(cas, { family = 'dragon', sampleRate = 44100, zeroHz, oneHz, pad, amplitude = 0.75, wave = 'sine', gaps = 'player' } = {}) {
+//   wave: 'sine' | 'square'; amplitude 0..1 (default 0.75); sampleRate (default WAV_RATE, 44100)
+export function casToSamples(cas, { family = 'dragon', sampleRate = WAV_RATE, zeroHz, oneHz, pad, amplitude = 0.75, wave = 'sine', gaps = 'player' } = {}) {
   const fam = TAPE_FAMILIES[family];
   if (!fam) throw new TypeError(`family is dragon, coco or mc10, not ${JSON.stringify(family)}`);
   if (wave !== 'sine' && wave !== 'square') throw new TypeError(`wave is sine or square, not ${JSON.stringify(wave)}`);
@@ -213,7 +216,7 @@ export function casToSamples(cas, { family = 'dragon', sampleRate = 44100, zeroH
   return out;
 }
 
-export const casToWav = (cas, opts = {}) => writeWav(casToSamples(cas, opts), opts.sampleRate || 44100);
+export const casToWav = (cas, opts = {}) => writeWav(casToSamples(cas, opts), opts.sampleRate || WAV_RATE);
 
 // ---------------- decoding ----------------
 
@@ -376,7 +379,7 @@ export function wavToCas(wavBytes, opts = {}) {
 // ---------------- what a machine wrote ----------------
 // A recording from the cassette deck: [tick, level] pairs (level 0..1, null when the motor stopped) over
 // tickHz ticks a second -> samples at sampleRate (silence while the motor is off)
-export function recordingToSamples(events, tickHz, sampleRate = 44100) {
+export function recordingToSamples(events, tickHz, sampleRate = WAV_RATE) {
   if (!events.length) return new Float32Array(0);
   const t0 = events[0][0], t1 = events[events.length - 1][0];
   const n = Math.ceil((t1 - t0) / tickHz * sampleRate) + 1;
