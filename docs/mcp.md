@@ -606,7 +606,9 @@ Errors the panel adds to the [ones above](#results-and-errors):
 first.") is a small view whose emulator code comes from cloadm.dev (`_meta.ui.csp` declares `https://cloadm.dev` and
 nothing else, and the site sends `Access-Control-Allow-Origin: *`). **Open CLOADM (offline copy)**
 (`open_emulator_inline`, "Only if Open CLOADM showed a blank or blocked panel: opens a larger copy that doesn't need to
-reach cloadm.dev.") carries all of the emulator's code, about 1 MiB, and loads nothing from anywhere.
+reach cloadm.dev.") carries all of the emulator's code, about 1.3 MB, and loads nothing from anywhere. It is held to
+at most 1,523,312 bytes (`tests/connector.test.js`), the largest inline view claude.ai's web client was seen to accept
+(a test connector, 2026-11-29); the desktop and iOS clients were not tested with a view that large.
 
 The small view watches its own load. It counts as blocked when the host's `ui/initialize` answer has
 `hostCapabilities.sandbox.csp` without cloadm.dev in its `resourceDomains` (written with or without the scheme or a
