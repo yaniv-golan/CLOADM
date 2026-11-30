@@ -16,6 +16,7 @@
 //    lines it took back " · undone at HH:MM" and leaves the earlier ones alone; the newest point is then the previous.
 const Emu = require('./load')();
 
+const J = JSON.stringify;
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
 const frames = (s, k) => { for (let i = 0; i < k; i++) s.advance(1000 / s.shownMachine.fps + 0.01); };
@@ -111,6 +112,11 @@ process.exitCode = 1;
     const unread = Emu.actionLine(Emu.actionRecord('type_text', { text: 'DIR\n' }, { err: new Emu.ToolError(Emu.TOOL_CODES.NOT_CONSUMED) })).full;
     check('load_basic: ✓ loaded a 12-line BASIC program (the lines stored), – didn\'t load the program: you said no', ok === '✓ loaded a 12-line BASIC program' && no === '– didn\'t load the program: you said no', `${ok} | ${no}`);
     check('run "RUN": ✓ ran RUN; keys not read: – typed "DIR", but the machine didn\'t read the keys', ran === '✓ ran RUN' && unread === '– typed "DIR", but the machine didn\'t read the keys', `${ran} | ${unread}`);
+    // the address the tool used, from its result: "4096" and "3000" are decimal ($1000, $0BB8), "$3000" hex, a label a name
+    const used = [['4096', 4096], ['3000', 3000], ['$3000', 0x3000], ['LOOP', 0x3005]].map(([t, at]) => Emu.actionLine(Emu.actionRecord('run', { target: t }, { result: { how: 'jump', target: at } })).full);
+    const poked = Emu.actionLine(Emu.actionRecord('poke', { address: '3000', bytes: [1, 2] }, { result: { address: 3000, length: 2, written: 2, skipped: 0, not_taken: [] } })).full;
+    check('run and poke log the address the tool used: "4096" $1000, "3000" $0BB8, "$3000" $3000, a label its address', /\$1000/.test(used[0]) && /\$0BB8/.test(used[1]) && /\$3000/.test(used[2]) && /\$3005/.test(used[3])
+      && /\$0BB8/.test(poked) && !/\$4096|\$3000/.test(used[0] + used[1] + poked), J([...used, poked]));
     const few = Emu.actionBlock([Emu.actionRecord('press_break', {}, { result: {} }), Emu.actionRecord('press_break', {}, { result: {} })], { screen_text: 1 });
     check('three acting calls or fewer never fold', few.summary === null && few.lines.every((l) => !l.folded));
   }

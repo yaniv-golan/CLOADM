@@ -146,6 +146,12 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A trace keeps exactly what it is asked to**: `set_stop_conditions` `trace: N` and `--trace-ring N` keep the last N
+  instructions (N under 64 kept 64 on MCP, and `--trace-ring` never lowered what was kept).
+- **`close_machine` during a recording finishes it and writes its file first** (`recording` in the result), where the
+  recording was lost. `compare_screenshot` says it may write a file (`destructiveHint`), as its `diff` does.
+- **Claude's activity log names the address a tool used**: `run` and `poke` given text such as `"3000"` (decimal, so
+  `$0BB8`) or a label logged it read as hex.
 - **One picture for every screenshot** (`Session.picture`): the command line's `--screenshot`, `--screen-gfx` and
   `--expect-screenshot` now give the last whole frame when the machine stopped inside one, as the MCP server's
   `screenshot` did, with `mid_frame` on both; `compare_screenshot` takes it too. `--picture drawing` and
@@ -180,7 +186,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   was `true` or `false`.
 
 - **`--set-register` is `--set-registers`**, and sets several at once (`pc=0x3000,s=0x7F00`), as the MCP server's
-  `set_registers` will.
+  `set_registers` does.
 
 - **One set of wait conditions, the same on the command line and the MCP server.** `--wait-for`, `--hold
   KEYS:until=` (and a script's `wait-for`) and the MCP server's `run_frames` and `hold` `until` take the same conditions,

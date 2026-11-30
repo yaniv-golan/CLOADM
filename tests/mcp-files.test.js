@@ -73,6 +73,12 @@ const D = { machine_id: 'm1' };
     check('pictureDiff: pixel (0,0) differing is the first; the alpha byte counts; the diff picture is red there and a third elsewhere',
       r.differing === 2 && J(r.first) === J({ x: 0, y: 0, expected: '#000000FF', actual: '#FF0000FF' })
       && J(Array.from(r.diff)) === J([255, 0, 0, 255, 3, 6, 10, 255, 0, 0, 1, 255, 255, 0, 0, 255]), J([r.differing, r.first, r.diff && Array.from(r.diff)]));
+    // 3x3, only pixel 7 differs: x 1, y 2 (a row counted as width + 1 would put it at y 1)
+    const grey = (n) => Array.from({ length: n }, () => [50, 50, 50, 255]);
+    const ref3 = { width: 3, height: 3, rgba: Uint8Array.from(grey(9).flat()) }, got3 = { width: 3, height: 3, rgba: Uint8Array.from(grey(9).flat()) };
+    got3.rgba[7 * 4] = 51;
+    const r3 = Emu.pictureDiff(got3, ref3);
+    check('pictureDiff: the first differing pixel away from the corner is at x 1, y 2', r3.differing === 1 && J(r3.first) === J({ x: 1, y: 2, expected: '#323232FF', actual: '#333232FF' }), J(r3.first));
   }
 
   // ---------------- refusals ----------------
@@ -97,6 +103,16 @@ const D = { machine_id: 'm1' };
     const cs = c.json && c.json.error && c.json.error.screenshot;
     check('a reference of another size: matches false with both sizes on MCP; the CLI fails the expectation with the same fields', m.ok && m.data.matches === false && J(m.data.reference) === J({ width: 2, height: 2 }) && /small\.png is 2x2/.test(m.data.note)
       && c.code === 1 && cs && J(cs.reference) === J(m.data.reference) && cs.width === m.data.width && cs.tolerance === 0, J([m.data, c.json && c.json.error]));
+  }
+
+  // ---------------- close_machine during a recording: finished and written, and said (the last use of m1) ----------------
+  {
+    await fresh();
+    await tb.call('record', Object.assign({ sound: 'closing.wav' }, D));
+    await tb.call('run_frames', Object.assign({ frames: 5 }, D));
+    const c = await tb.call('close_machine', D);
+    check('close_machine during a recording writes its file first and says so', c.ok && c.data.recording && c.data.recording.written === 'closing.wav' && fs.existsSync(at('closing.wav'))
+      && fs.statSync(at('closing.wav')).size === c.data.recording.size, J(c.data));
   }
 
   // ---------------- not in the side panel ----------------

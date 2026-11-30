@@ -428,7 +428,7 @@ export class Debugger {
     // dp too: a direct-mode operand is resolved against the dp the instruction ran with, not the one now
     for (const r of TRACE_REGS[this.cpu]) e[r] = before[r];
     this.log.push(e);
-    if (this.log.length > this.traceSize) this.log.shift();
+    if (this.log.length > this.traceSize) this.log.splice(0, this.log.length - this.traceSize);   // (a smaller size set since: down to it)
   }
   // an entry's disassembly from the bytes copied when it ran, against the dp it ran with and the current labels
   // (so trace() says what disassembling the entry now would say)
@@ -621,7 +621,7 @@ export class Debugger {
   // the last n entries of the trace (default all), oldest first, as plain data for a front end that prints or sends
   // them: { pc, bytes (hex text), text, cycles, then the registers as they were before the instruction ran }
   traceTail(n = this.traceSize) {
-    const all = this.trace(), from = Math.max(0, all.length - Math.max(0, n | 0));
+    const all = this.trace(), from = Math.max(0, all.length - Math.min(this.traceSize, Math.max(0, n | 0)));   // never more than it keeps
     return all.slice(from).map((e) => {
       const out = { pc: e.pc, bytes: e.bytes.map(hex2).join(' '), text: e.text, cycles: e.cycles };
       for (const r of TRACE_REGS[this.cpu]) out[r] = e[r];

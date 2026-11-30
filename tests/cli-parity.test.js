@@ -49,6 +49,13 @@ const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host);
     check('a machine without a joystick port refuses it (exit 3, rejected)', mc.code === 3 && mc.json.error.code === 'rejected' && /has no joystick port/.test(mc.json.error.message), mc.code === 3 ? '' : mc.out.slice(-300));
     const both = cli(['-m', 'coco', '--hold', 'ljoy=63,0+lfire+joy=5,6:2']);
     check('ljoy and lfire for the left stick, beside the right one; no keys needed', both.code === 0 && J(step(both, 'hold').joystick) === J({ left: { x: 63, y: 0, fire: true }, right: { x: 5, y: 6 } }) && before.length > 0, both.code ? both.out.slice(-300) : '');
+    // through the machine: a program (tests/fixtures/joystick-ports.asm) reads the comparator for each stick's x at the
+    // middle and the fire bits, and sets $3102 only when the left stick is high, the right one low and left fire down
+    const JP = path.join(__dirname, 'fixtures', 'joystick-ports.asm');
+    const ports = cli(['-m', 'coco', '--asm', JP, '--frames', '2', '--hold', 'ljoy=63,0+lfire+joy=5,6:20:until=mem:0x3102=1']);
+    const right = cli(['-m', 'coco', '--asm', JP, '--frames', '2', '--hold', 'joy=63,6+fire:20:until=mem:0x3102=1']);
+    check('the machine sees each stick on its own port: ljoy and lfire move the left one, joy the right (the program\'s flag set); the right stick alone does not set it',
+      ports.code === 0 && right.code === 1, J([ports.code, ports.json && ports.json.error, right.code]));
     const bad = cli(['--hold', 'joy=64,0']);
     check('joy= out of range is a usage error', bad.code === 2 && /joy=X,Y takes X and Y from 0 to 63/.test(bad.json.error.message), bad.code === 2 ? '' : bad.out.slice(-300));
   }
@@ -68,6 +75,10 @@ const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host);
       J({ cli: f1 && f1.matches.slice(0, 4), mcp: m1.data && m1.data.matches.slice(0, 4) }));
     check('a pattern that starts with ??: the same matches, each one byte before a $BD', f3.matches.length > 0 && J(f3.matches.map((a) => Emu.hex(a))) === J(m3.data.matches) && J(f3.matches) === J(f1.matches.filter((a) => a > 0x3000).map((a) => a - 1)), J({ f3: f3.matches.length, m3: m3.data.matches.length }));
     check('both stop at 64 matches and say so', f2.matches.length === Emu.DEBUG_LIMITS.findMatches && f2.truncated && m2.data.matches.length === 64 && m2.data.truncated);
+    // LO is a bound: the JSR matches LIZA has from $3000 up, searched from just past the first, leave the first out
+    const all = f1.matches, lo = all[0] + 1, from = cli(['-m', 'coco', '--program', 'liza', '--frames', '5', '--find', `BD ?? ??:${lo}-0x3FFF`]);
+    const fl = step(from, 'find');
+    check('--find from LO: no match below LO, the ones from LO on as the whole search found them', fl && fl.from === lo && fl.matches.every((a) => a >= lo) && J(fl.matches) === J(all.filter((a) => a >= lo)) && fl.matches.length === all.length - 1, J([lo, fl && fl.matches.slice(0, 3)]));
     const bad = cli(['--find', 'XY']);
     check('--find with a pattern that is not hex: usage error, the pattern rules said', bad.code === 2 && /a byte pattern is 1 to 32 bytes in hex, \?\? for any byte/.test(bad.json.error.message), bad.code === 2 ? '' : bad.out.slice(-300));
   }

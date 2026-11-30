@@ -47,9 +47,9 @@ const D = { machine_id: 'm1' };
       return [c2.code === 0 ? step(c2, 'registers').registers.x : `exit ${c2.code}`, r2.ok ? r2.data.registers.x : r2.error.code];
     };
     const seen = {};
-    for (const v of ['100', '$100', '0x100', 'C0', '70000']) seen[v] = await both(v);
-    check('set_registers and --set-registers read a value the same way: "100" is 100, "$100" and "0x100" are 256, "C0" and a value too wide are refused',
-      J(seen) === J({ 100: [100, 100], $100: [256, 256], '0x100': [256, 256], C0: ['exit 2', 'bad-argument'], 70000: ['exit 2', 'bad-argument'] }), J(seen));
+    for (const v of ['100', '3000', '$100', '0x100', 'C0', 'C000', '70000']) seen[v] = await both(v);
+    check('set_registers and --set-registers read a value the same way: "100" is 100, "3000" is 3000, "$100" and "0x100" are 256, "C0", "C000" and a value too wide are refused',
+      J(seen) === J({ 100: [100, 100], 3000: [3000, 3000], $100: [256, 256], '0x100': [256, 256], C0: ['exit 2', 'bad-argument'], C000: ['exit 2', 'bad-argument'], 70000: ['exit 2', 'bad-argument'] }), J(seen));
     const t3 = await booted(), before = (await t3.call('registers', D)).data.registers;
     const half = await t3.call('set_registers', Object.assign({ registers: { a: 1, b: 300 } }, D)), after = (await t3.call('registers', D)).data.registers;
     check('a refusal sets nothing: a stays as it was when b is too wide', !half.ok && after.a === before.a, J([half.error, before.a, after.a]));
@@ -146,6 +146,10 @@ const D = { machine_id: 'm1' };
     const c = cli(['-m', 'coco', '--asm', FRAMECOUNT, '--trace-ring', '1024', '--stop-on', 's-below:0', '--frames', '3']);
     check('set_stop_conditions trace: 1024 keeps 1024 instructions; trace gives them (64 by default), as --trace-ring 1024 keeps', set.ok && set.data.trace === 1024 && t.ok && t.data.instructions.length === 1024 && t.data.kept === 1024
       && t64.data.instructions.length === 64 && J(t64.data.instructions) === J(t.data.instructions.slice(-64)) && c.code === 0, J([set.data, t.data && t.data.instructions.length, t64.data && t64.data.instructions.length]));
+    const ten = await tb.call('set_stop_conditions', Object.assign({ trace: 10 }, D));
+    await tb.call('run_frames', Object.assign({ frames: 1 }, D));
+    const t10 = await tb.call('trace', D);
+    check('trace: 10 keeps exactly 10, so trace gives 10 though it asks 64 by default', ten.ok && ten.data.trace === 10 && t10.ok && t10.data.kept === 10 && t10.data.instructions.length === 10, J([ten.data, t10.data && t10.data.kept]));
     const off = await tb.call('set_stop_conditions', Object.assign({ trace: 0 }, D)), over = await tb.call('trace', Object.assign({ count: 1025 }, D));
     check('trace 0 stops it; a count over 1024 is bad-argument', off.ok && off.data.trace === 0 && !over.ok && over.error.code === 'bad-argument', J([off.data, over.error]));
   }

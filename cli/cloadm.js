@@ -1208,7 +1208,7 @@ class Runner {
   async traceRingStep(step, n, s) {
     const d = s.debug;
     this.traceRing = n;
-    d.traceSize = Math.max(d.traceSize, n);
+    d.traceSize = n;   // exactly N kept, as set_stop_conditions trace: N keeps
     d.tracing = true;
     return this.record(step, { instructions: n });
   }

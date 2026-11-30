@@ -25,13 +25,25 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
   // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
   const { watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES, trace: TRACE_MAX } = DEBUG_LIMITS;
 
+  // the recording under way on a machine, finished and its file written -> { written, size, ... } (null: none)
+  function endRecording(m) {
+    const r = m.recording;
+    if (!r) return null;
+    m.recording = null;
+    let out;
+    try { out = r.rec.finish(); } catch (e) { if (e instanceof RecordingError) throw fail('rejected', `${r.path}: ${e.message}`); throw e; }
+    host.writeMedia(r.path, out.bytes);
+    const { bytes, ...rest } = out;
+    return Object.assign({ written: r.path, size: bytes.length }, rest);
+  }
+
   // a machine of the server's own: a host's machine (own) stays on
   if (!own) {
     add('close_machine', {
       title: 'Close a machine',
-      description: 'Switch a machine off and forget its machine_id.',
+      description: 'Switch a machine off and forget its machine_id. A recording under way is finished and its file written first (recording in the result).',
       inputSchema: withMachine(objectSchema({})), annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
-      handler: (args) => { const m = get(args); machines.delete(m.id); return { closed: m.id }; },
+      handler: (args) => { const m = get(args), recording = endRecording(m); machines.delete(m.id); return Object.assign({ closed: m.id }, recording ? { recording } : {}); },
     }, 'switch_machine');
   }
 
@@ -105,7 +117,7 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
       pc_outside: { anyOf: [RANGE('the range the PC must stay in'), { type: 'null' }], description: 'stop when the PC leaves this range ({ start, end }), or null to turn it off' },
       s_below: { anyOf: [ADDR('the lowest S may go'), { type: 'null' }], description: 'stop when S goes below this address, or null to turn it off' },
       illegal_opcode: { type: 'boolean', description: 'stop before an undefined opcode runs' },
-      trace: { type: 'integer', minimum: 0, maximum: TRACE_MAX, description: `keep the last N instructions recording (0 stops; ${TRACE_DEFAULT} are kept whenever a watchpoint or condition is set)` },
+      trace: { type: 'integer', minimum: 0, maximum: TRACE_MAX, description: `keep exactly the last N instructions recording (0 stops; ${TRACE_DEFAULT} are kept until this sets another number)` },
     })),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
@@ -118,7 +130,7 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
       const ring = 'trace' in args ? intIn(args.trace, 0, TRACE_MAX, 'trace') : null;
       if ('illegal_opcode' in args) c.illegalOpcode = args.illegal_opcode;
       const d = m.session.debug;
-      if (ring !== null) { d.tracing = ring > 0; d.traceSize = Math.max(ring, TRACE_DEFAULT); }
+      if (ring !== null) { d.tracing = ring > 0; if (ring > 0) d.traceSize = ring; }   // exactly N kept (0 stops it, the size kept)
       const now = d.setConditions(c);
       m.watching = true;
       // addresses as hex text, as the stops give them
@@ -127,7 +139,7 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
   }, 'set_watchpoints');
   add('trace', {
     title: 'Read the instruction trace',
-    description: `The last instructions the CPU ran (count, default ${TRACE_DEFAULT}, at most ${TRACE_MAX}: the trace keeps ${TRACE_DEFAULT} unless set_stop_conditions trace asks for more), oldest first: each one's address, bytes, disassembly, cycles and the registers before it ran. The trace records only while the machine runs under the Debugger: while a watchpoint, stop condition or breakpoint is set, during step, or with set_stop_conditions trace: N. recording says whether it does now, and kept how many it keeps.`,
+    description: `The last instructions the CPU ran (count, default ${TRACE_DEFAULT}, at most ${TRACE_MAX}: the trace keeps ${TRACE_DEFAULT} unless set_stop_conditions trace sets another number), oldest first: each one's address, bytes, disassembly, cycles and the registers before it ran. The trace records only while the machine runs under the Debugger: while a watchpoint, stop condition or breakpoint is set, during step, or with set_stop_conditions trace: N. recording says whether it does now, and kept how many it keeps.`,
     inputSchema: withMachine(objectSchema({ count: { type: 'integer', minimum: 1, maximum: TRACE_MAX, description: `instructions (default ${TRACE_DEFAULT})` } })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
@@ -476,16 +488,7 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
       userDataGuard(m);
       const given = ['sound', 'video', 'stop'].filter((k) => args[k] != null);
       if (given.length !== 1) throw fail('bad-argument', 'give sound (a .wav), video (an .avi) or stop: true, one of them');
-      const end = () => {
-        const r = m.recording;
-        if (!r) return null;
-        m.recording = null;
-        let out;
-        try { out = r.rec.finish(); } catch (e) { if (e instanceof RecordingError) throw fail('rejected', `${r.path}: ${e.message}`); throw e; }
-        host.writeMedia(r.path, out.bytes);
-        const { bytes, ...rest } = out;
-        return Object.assign({ written: r.path, size: bytes.length }, rest);
-      };
+      const end = () => endRecording(m);
       if (args.stop != null) {
         if (args.stop !== true) throw fail('bad-argument', 'stop is true');
         if (!m.recording) throw fail('bad-argument', 'no recording under way (start one with sound or video)');
@@ -520,7 +523,7 @@ export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn,
       diff: { type: 'string', pattern: '\\.[pP][nN][gG]$', description: 'write a picture of the differences to this .png (media root)' },
       picture: PICTURE,
     }, ['path'])),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);

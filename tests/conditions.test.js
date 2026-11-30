@@ -76,6 +76,14 @@ const attempt = (fn) => { try { fn(); return null; } catch (e) { return e; } };
   const bare = attempt(() => Emu.resolveCondition({ kind: 'mem', ref: 'C000', name: 'until.address', value: 1 }, labels));
   check('mem: hex digits with no prefix (and no such label) are refused, naming $C000 and 0xC000', bare instanceof Emu.ConditionError && bare.addressError.bareHex === 'C000' && /until\.address: .*\$C000 or 0xC000/.test(bare.message), bare && bare.message);
 
+  // ---------------- hold until, with no frames: RUN_FRAMES_DEFAULT, as run_frames ----------------
+  {
+    const tb = LT.createLocalToolbox({ roms: () => [], png: () => new Uint8Array(0), program: () => null, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) });
+    await tb.call('boot', { model: 'coco', roms: false });
+    const r = await tb.call('hold', { machine_id: 'm1', keys: ['SPACE'], until: { text: 'NEVER ON THIS SCREEN' } });
+    check(`hold until a condition never met, no frames given: runs ${T.RUN_FRAMES_DEFAULT} frames (run_frames' default), not-yet`, r.ok && r.data.status === 'not-yet' && r.data.frames_run === T.RUN_FRAMES_DEFAULT && T.RUN_FRAMES_DEFAULT === 60, J(r.data));
+  }
+
   // ---------------- the CLI and MCP, on the same program ----------------
   const source = fs.readFileSync(FRAMECOUNT, 'utf8');
   const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),

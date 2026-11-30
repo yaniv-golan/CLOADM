@@ -384,7 +384,7 @@ clock.
 
 **Waiting for text.** `until.text` is a plain substring: `{"text": "OK"}` stops when OK is on the screen (the rows as
 `screen_text` reads them, each with its trailing spaces trimmed, joined by `\n`, so `"\n>"` is a `>` at the start of a
-row), and `"ignore_case": true` matches whatever the case. There are no pattern waits: a regular expression tested on
+row after the first, a prompt with text typed after it too; a `text` or `screen` condition met runs one more frame, so a screenshot then shows what it saw whole, and `frames_run` counts that frame: the command line's `--wait-for` does not, so its `frames` is one less), and `"ignore_case": true` matches whatever the case. There are no pattern waits: a regular expression tested on
 every frame can backtrack for seconds on one screen, and limiting the patterns did not close that. A later version may
 offer them again, run in a worker with a timeout. The command line's `--wait-for` and `--hold ...:until=` take the same
 conditions written as text (`text:OK`, `text/i:ok`, `mem:ADDR=VALUE`, `pc:ADDR` or `pc:LABEL`, `tape:stopped`,
