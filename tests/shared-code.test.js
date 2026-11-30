@@ -41,6 +41,34 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check('js/screen-pixels.js imports them and keeps no copy', /import \{ GIME, GIME_LPR, HRES_BYTES \} from '\.\/chips\/gime\.js'/.test(sp) && !/const (GIME_LPR|HRES_BYTES) =/.test(sp));
   }
 
+  // ---------------- the directory media stores: js/host/media-store-directory.js ----------------
+  {
+    const { DirectoryMediaStore } = await import('../js/host/media-store-directory.js');
+    const { FsaMediaStore } = await import('../js/host/media-store-fsa.js');
+    const { OpfsMediaStore } = await import('../js/host/media-store-opfs.js');
+    const err = (name) => Object.assign(new Error(name), { name });
+    // a directory of two files, one of which is gone by the time it is read; and a directory that refuses permission
+    const file = (bytes, gone = false) => ({ kind: 'file', getFile: async () => { if (gone) throw err('NotFoundError'); return { size: bytes, lastModified: 1 }; } });
+    const dir = (entries) => ({ kind: 'directory', async* entries() { yield* Object.entries(entries); },
+      getDirectoryHandle: async (n) => { if (entries[n] && entries[n].kind === 'directory') return entries[n]; throw err('NotFoundError'); },
+      getFileHandle: async (n) => { if (entries[n]) return entries[n]; throw err('NotFoundError'); } });
+    const flaky = () => dir({ 'STAYS.BIN': file(3), 'GONE.BIN': file(5, true) });
+    const refusing = { kind: 'directory', getDirectoryHandle: async () => { throw err('NotAllowedError'); }, getFileHandle: async () => { throw err('NotAllowedError'); }, async* entries() { throw err('NotAllowedError'); } };
+    const opfs = (root) => { const s = new OpfsMediaStore({ root }); s.caseInsensitive = false; s._case = async () => false; return s; };
+    const fsa = (root) => { const s = new FsaMediaStore(root); s._case = async () => false; return s; };
+    check('both directory stores are DirectoryMediaStores, and neither keeps its own listing, stat, read, rename or remove',
+      new FsaMediaStore(flaky()) instanceof DirectoryMediaStore && opfs(flaky()) instanceof DirectoryMediaStore
+      && ['_listing', 'stat', 'read', 'write', 'rename', 'remove', 'clear'].every((m) => !Object.hasOwn(FsaMediaStore.prototype, m) && !Object.hasOwn(OpfsMediaStore.prototype, m)));
+    const listed = (await opfs(flaky()).list('')).map((f) => f.name);
+    let fsaList = null;
+    try { await fsa(flaky()).list(''); } catch (e) { fsaList = e; }
+    check('OPFS leaves out a file that vanished during the listing; the folder store fails the listing (io), as each did before',
+      J(listed) === J(['STAYS.BIN']) && fsaList && fsaList.code === 'io', J({ listed, fsa: fsaList && [fsaList.code, fsaList.message] }));
+    const codes = [];
+    for (const s of [fsa(refusing), opfs(refusing)]) { try { await s.read('a/B.BIN'); codes.push('read'); } catch (e) { codes.push(e.code); } }
+    check('a refused permission is "unsupported" for the folder the user picked, "io" for the page\'s own storage', J(codes) === J(['unsupported', 'io']), J(codes));
+  }
+
   console.log(`\n${n - fail}/${n} passed`);
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.log('FAIL', e.stack); process.exitCode = 1; });
