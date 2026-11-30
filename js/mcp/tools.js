@@ -37,9 +37,6 @@ import { readOnlyTools, runReadOnlyTool, ADDRESS_MIN, ADDRESS_MAX } from '../cla
 import { TOOL_CODES, TOOL_ERRORS, ToolError, asToolError } from '../claude/toolerrors.js';
 import { detectMedia } from '../media/detect.js';
 import { SNAPSHOT_EXT } from '../media/snapshot.js';
-// a snapshot file's name ends .cloadm; one from before 0.4.3 ends .cloadm-state, with the same contents
-const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
-  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
 import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js';
@@ -47,6 +44,9 @@ import { isZip, readZip } from '../media/zip.js';
 import { crc32, hex as hexAddr } from '../util.js';
 import { memoryDiff, frameHash } from '../debugger.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
+// a snapshot file's name ends .cloadm; one from before 0.4.3 ends .cloadm-state, with the same contents
+const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
+  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time

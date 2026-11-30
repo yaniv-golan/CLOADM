@@ -94,7 +94,7 @@ function generate() {
   out.push('Disk BASIC lives in the disk cartridge, not in the computer. CLOADM recognises these ROMs and',
     'plugs them into the disk cartridge when a disk is mounted; they never make a machine bootable. The CP-400 disk ROM is',
     'only stored: its disk cartridge is not emulated yet, so the CP-400 takes disks through the CoCo\'s Disk BASIC (RS-DOS)',
-    'cartridge, with its own Disk BASIC ROM (disk11.rom).', '');
+    'cartridge, with its own Disk BASIC ROM (disk11.rom, or disk10/disk12).', '');
   for (const c of Object.values(Emu.cartridgeRoms)) {
     out.push(`### ${c.name} (${c.for})`, '');
     out.push(socketTable(c.roms), '');

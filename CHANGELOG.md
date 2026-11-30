@@ -241,7 +241,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **The docs agree with the machines.** The 6551 ACIA's serial port is on the Dragon 64, 200, 200-E, Tano and 64 Plus
   (the docs named three); the Dragon Alpha has two drives (a code comment said four); the CP-400 disk ROM is stored
-  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom). (`tests/consistency.test.js`)
+  only, as its disk cartridge is not emulated (the CP-400 takes the RS-DOS cartridge, with its own Disk BASIC ROM, disk11.rom or disk10/disk12). (`tests/consistency.test.js`)
 
 - **For contributors: two checks no longer fail on a busy machine, and still catch what they are for.** The
   measurement tool's delay mutant (`tests/measure-regress-cost.test.js`) ran its clean and delayed legs once each,

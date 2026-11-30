@@ -63,8 +63,9 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   check('the CP-400 disk ROM is the one stored only (no controller takes it), and the CP-400 is a CoCo (it takes RS-DOS)', J(stored.map((c) => c.id)) === J(['cp400dsk']) && Emu.profiles.cp400.lineage === 'coco');
   const roms = read('docs/roms.md');
   check('docs/roms.md says the CP-400 disk ROM is only stored, and no longer that the model does not exist', /The CP-400 disk ROM is\s+only stored/.test(roms) && !/until that model exists/.test(roms));
-  check('docs/roms.md names the ROM the CP-400 takes disks with: the CoCo Disk BASIC cartridge\'s own (disk11.rom)',
-    /through the CoCo's Disk BASIC \(RS-DOS\)\s+cartridge, with its own Disk BASIC ROM \(disk11\.rom\)\./.test(roms) && Emu.cartridgeRoms.rsdos.roms[0].files.includes('disk11.rom'), J(Emu.cartridgeRoms.rsdos.roms[0].files));
+  check('docs/roms.md names the ROM the CP-400 takes disks with: the CoCo Disk BASIC cartridge\'s own (disk11.rom, or disk10/disk12)',
+    /through the CoCo's Disk BASIC \(RS-DOS\)\s+cartridge, with its own Disk BASIC ROM \(disk11\.rom, or disk10\/disk12\)\./.test(roms) && Emu.cartridgeRoms.rsdos.roms[0].files.includes('disk11.rom')
+      && ['disk10.rom', 'disk12.rom'].every((a) => Emu.cartridgeRoms.rsdos.roms[0].aliases.includes(a)), J(Emu.cartridgeRoms.rsdos.roms[0]));
   check('profiles.js no longer says the disk cartridges will add their sockets (three already work)', !/which will add their sockets/.test(read('js/machines/profiles.js')));
 
   // ---------------- the help page's command lists ----------------
