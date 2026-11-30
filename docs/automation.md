@@ -1253,6 +1253,51 @@ Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encod
 `openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
 `cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `builtinRunStart(link)`, `uploadBody(machine, sealed, png)`.
 
+#### Setup detection
+
+**Being introduced** with the link format; the page's setup sheet uses it in a later change. `detectSetup(files)`
+(`js/media/setup-detect.js`, Node and browser alike, no machine or ROM) reads a set of files (`[{ name, bytes }]`) and
+says what a link's header should hold for them: `{ field: { value, level, why } }`, `level` being `sure` (the file says
+so), `likely` (a good guess, pre-filled) or `ask` (the sheet asks; `value` is only the default), `why` the reasons, one
+a rule. When two rules give a field different values it drops to `ask`, with every reason and the values in `options`
+(the first the default). The fields: `lineage`, `machine` (only `coco3`, for Super Extended BASIC), `firmware`, `dos`,
+`cart` (`{ board }`), `files` (`{ name, type, put, drive? }` each), `steps` (assuming `firmware: roms`), `builtinStart`
+(what Run starts on the built-in firmware: `builtinRunStart` asked of a link with these files, the one rule; `ask` when
+more than one file could be started), `hints.fastLoad`, `hints.input.keys`, `controls`, `ram` (the least RAM in K the
+files need, a bound for `config.ram`), `monitor` (`cmp` | `rgb`: the CoCo 3 monitor the program sets with `PALETTE CMP`
+or `RGB`; named `monitor`, not `view`, because `hints.display.view` is the page's `crt` | `sharp`), `loader`, `skipped`
+(files of no kind a link carries) and `refused` (a reason).
+
+* **Tapes:** the first file's type gives the steps (`CLOAD`, `RUN` for BASIC; `CLOADM`, `EXEC` for machine code; none
+  for a data file, which a program reads); BASIC needs the ROMs; load and exec addresses bound the RAM (above `$7FFF`:
+  64K, likely); `hints.fastLoad` only when every block is standard (any other byte, a bad checksum, an unknown block:
+  a custom loader, real speed); a BASIC program holding `CLOADM` is a loader.
+* **Binaries:** a DragonDOS header is a Dragon's, DECB segments a CoCo's (both sure); in memory, `EXEC`.
+* **Disks:** the directory track gives the lineage and DOS (sure); an OS-9 disk is refused. One program, or one named
+  AUTOEXEC, BOOT or MENU (in that order): `RUN"NAME"` or `LOADM"NAME":EXEC` on RS-DOS (the Tandy Disk System manual, pp.
+  61, 87, 89; EXEC with no address, Getting Started with Extended Color BASIC p.261, which names CLOADM). RUN and LOADM
+  add `.BAS` and `.BIN` to a bare name (p.87), so any other extension is typed in full (`LOADM"GAME.EXE":EXEC`). A boot
+  track (track 34 starting "OS"): `DOS`. On DragonDOS a BASIC program is `RUN"NAME.BAS"` and a binary `LOAD"NAME.BIN"`, `EXEC`
+  (Dragon Data's "An Introduction to DragonDOS" p.46, and measured on DragonDOS 1.0: LOAD sets the EXEC address and does
+  not run it); DragonDOS runs nothing at power-up (p.4, and measured), AUTOEXEC.BAS included, so the link types its RUN.
+  A disk whose track 0 sector 3 starts with exactly "OS" (`dragonBootable`, `js/media/dos.js`) is a boot disk: `BOOT`, which loads sectors 3-18 to $2600 and
+  jumps to $2602 by itself (measured on DragonDOS 1.0; "os", "XOS" or a blank sector give ?BT ERROR). When that sector is
+  a listed file's data, or the disk lists programs as well, which to start is asked (`BOOT` the default, the program or
+  `DIR` the other). A file named AUTOEXEC, BOOT or MENU among several programs is taken first as a likely guess;
+  several others: asked, the first the default. A program whose name a link can't type (a space, lower case, `*`, `"`,
+  no extension) is passed over for the next one, named in the reason; when none can be typed, the steps are `DIR`,
+  asked. Two disks or more: which drive is asked, in order from drive 0 by default; the steps are the first disk's.
+* **Cartridges:** the board from the CRC (the Orchestra-90, sure) and the size (likely); `.dgn` / `.ccc` the lineage
+  (likely), else asked. An image whose CRC is a system ROM's (any listed in `js/machines/profiles.js`) is refused.
+* **BASIC** (a tape's program, a `.bas` listing): a tokenised program is read in each dialect and taken as the one it
+  reads as (likely; alike: asked, and only what both readings say is kept); a listing is crunched in each, and a keyword
+  only one has names it. Super Extended keywords: a CoCo 3; `CMP` / `RGB`: the monitor; disk keywords: the dialect's
+  DOS; `JOYSTK`: the joysticks; `PEEK(65280)`: keys by position; `CLEAR n,addr` and `PCLEAR 5` or more: the RAM.
+
+A DragonDOS-header binary is taken as a Dragon's, though this project's own MC-10 builds (`liza6803-mc10.bin`) use the
+header too: a program card (`mergeSetup`) says otherwise for them.
+
+
 ### Share links: what each one holds
 
 Every Share link is a link in the format above, `#z=` + base64url in the fragment (which browsers never send to a

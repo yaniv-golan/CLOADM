@@ -276,12 +276,14 @@ const CART_BOARDS = registry({
   ssc: { name: 'Speech/Sound Pak', max: 0, imageRuns: false },
 });
 const ORCH90_CRC = '15FB39AF';               // crc32() gives upper-case hex
+// the board 'auto' puts an image on (non-empty bytes) -> 'orch90' | 'banked' | 'pak'
+function autoCartBoard(bytes) { return crc32(bytes) === ORCH90_CRC ? 'orch90' : bytes.length > 0x4000 ? 'banked' : 'pak'; }
 function cartridgeFor(bytes, board = 'auto') {
   if (!CART_BOARDS[board]) throw new Error(`unknown cartridge board "${board}" (have: ${Object.keys(CART_BOARDS).join(', ')})`);
   const b0 = CART_BOARDS[board];
   if (b0.imageRuns === false) throw new Error(`${b0.name}: this board takes no cartridge image. It runs its own firmware, which you add through the ROM panel, then insert the board.`);
   if (!bytes || !bytes.length) throw new Error('the cartridge image is empty');
-  if (board === 'auto') board = crc32(bytes) === ORCH90_CRC ? 'orch90' : bytes.length > 0x4000 ? 'banked' : 'pak';
+  if (board === 'auto') board = autoCartBoard(bytes);
   const b = CART_BOARDS[board];
   if (bytes.length > b.max) throw new Error(`${b.name}: the image is ${bytes.length} bytes; this board holds up to ${b.max / 1024}K`);
   return board === 'pak' ? new devices.rom(Uint8Array.from(bytes)) : new devices[board](bytes);
@@ -292,4 +294,4 @@ devices.gmc = GamesMaster;
 devices.orch90 = Orchestra90;
 devices.multi = MultiPak;
 
-export { BankedRomCartridge, GamesMaster, Orchestra90, MultiPak, Stream, CART_BOARDS, cartridgeFor };
+export { BankedRomCartridge, GamesMaster, Orchestra90, MultiPak, Stream, CART_BOARDS, ORCH90_CRC, autoCartBoard, cartridgeFor };

@@ -10,6 +10,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Setup detection for the 0.4.3 links (Node API, no page yet).** `detectSetup(files)` (`js/media/setup-detect.js`)
+  reads tapes, binaries, disks, cartridges and BASIC listings and says what a link's header should hold for them (the
+  lineage, the firmware, the DOS, the cartridge board, each file's place, the steps typed on Run, fast load, the RAM
+  needed, the controls and the CoCo 3 monitor), each answer `sure`, `likely` or `ask` with its reasons; two rules that
+  disagree make the answer `ask`, with both reasons. OS-9 disks and images of system ROMs are refused. The disk rules cite
+  Tandy's manuals and Dragon Data's "An Introduction to DragonDOS" by page, and behaviour measured on DragonDOS 1.0 (a
+  boot disk starts "OS" at track 0 sector 3, and BOOT starts it by itself). docs/automation.md, "Setup detection".
+
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
   text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
   2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own
@@ -283,13 +291,46 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the packed length and CRC-32, then deflate of a header and blobs), no longer lists a moment on your own ROMs or a
   cartridge among those that get the long link (they get a short link), and no longer says a program link is one
   "every CLOADM opens". `tests/user-doc-claims.test.js` holds each of these to the code that makes it true, and finds
-  a command-line script given the snapshot's extension, or what `.cloadm` means told in more than one entry here.
+  a command-line script given the snapshot's extension, or what `.cloadm` means told in more than one entry here. Setup detection may be "being introduced"
+  only while nothing beyond its own module calls `detectSetup`.
 
 - **For contributors: snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.**
   `tests/fixtures/snapshots/v1-moment.cloadm`, `v2-` and `v3-` were each saved once by the last tag that wrote that
   version (v0.1.1-pre, v0.1.6-pre, v0.1.7-pre) with its own code, a Dragon 64 on the built-in firmware;
   `tests/snapshot-freeze.test.js` opens each to its machine, its version, the screen and the loop it was saved in.
   No release wrote version 5, so it has none.
+
+- **A program that sets the SAM's fast rate no longer stops a Dragon Alpha at the first frame.** On the
+  hardware model (`config.mameCompat` off) a speed-change cycle lasts 15, 17 or 25 of the 16 crystal clocks a
+  tick holds (the data sheet's stretched cycles), so the machine's time reaches fractional ticks - and the
+  exact-time clock the disk drives and the Speech/Sound Pak keep (`js/chips/attoclock.js`) counted its units
+  as whole ticks, so the Alpha's WD2797, whose power-on RESTORE re-arms a timer every few milliseconds,
+  crashed every frame with "cannot be converted to a BigInt" the moment a program set R1 or R0 (`STA $FFD7`).
+  `clockUnits`' contract counts whole units up to the current bus access, so on the SAM machines' hardware
+  model the access is now anchored at the last whole tick (`js/machines/sam.js`): whole at any rate. The
+  machine's own time keeps its fractions, `mameCompat` is unchanged (its units are MAME's whole CPU cycles),
+  and at the slow rate every value is exactly what it was, bit for bit (the unit itself never changed).
+  `tests/alpha.test.js` runs the repro: 60 frames at the fast rate, the WD2797's timers running through them,
+  and the rate left again. At the fast rate the stamps of everything else that keeps exact time move with the
+  anchor too, by under one tick: the Orchestra-90's DAC samples (`js/machines/carts.js`) and the tick a
+  detached cartridge's sound settles at (`js/machines/bus.js`), on every SAM machine. The sam/rate firmware
+  also runs on the Alpha now (`tools/mame-diff/alpha/spec.js`: `run.js dgnalpha --rate`); that comparison
+  runs under `mameCompat`, whose exact-time clock is MAME's whole CPU cycles and unchanged by the fix, so what
+  it shows is that the mameCompat model is untouched at every rate - the fix itself is covered by the
+  hardware-model rate trace in the regression gate (`trace dgnalpha rate.asm hardware`) and by
+  `tests/alpha.test.js`'s fast-rate checks.
+
+- **For contributors: the suite no longer reads your own CLOADM settings.** The suites that start the command line's
+  server without a HOME of their own (success-paths, cli-help, typed-listing) now get an empty one (`tests/home.js`),
+  so a `~/.config/cloadm/config.json` that names a ROM file that is gone no longer fails `success-paths` on that
+  machine alone. `tests/user-config.test.js` holds every file under `tests/` that starts a server (suites, the helpers
+  they require, the skill-eval runner) to it, or to a HOME set in the spawn's own env, and runs success-paths and
+  typed-listing with HOME at a config that names a missing ROM file and at one that is not JSON. The skill-eval
+  runner gives its server a HOME of its own too, and typed-listing no longer passes when its MCP server dies at start
+  (it ended with nothing pending and exit code 0). A Session's `clock` option that is a clock instead of a factory (`() => new Date()`)
+  is refused when the Session is built, not at the first DriveWire TIME; and the built-in firmware's start-up
+  condition codes (FIRQ masked, IRQ enabled) are pinned by `tests/stub-start.test.js`, from the 6809's CC bits and
+  the stub's own interrupt set-up.
 
 - **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15

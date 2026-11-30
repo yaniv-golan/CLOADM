@@ -42,8 +42,20 @@ const session = read('js/session.js'), link = read('js/media/link.js');
 // the page makes and reads the 0.4.3 format (the Session's one writer and one reader), so it is not "being introduced"
 const shipped = /import \{[^}]*\bencodeLink\b[^}]*\bdecodeLinkText\b[^}]*\} from '\.\/media\/link\.js'/.test(session) && /export const LINK_FORMAT = 6\b/.test(link);
 check('the page makes and reads the 0.4.3 link format (js/session.js imports encodeLink and decodeLinkText; LINK_FORMAT is 6)', shipped);
-check('...so no doc says that format is still on its way ("being introduced", "Node-only so far", "the page switches to it in the next change")',
-  !shipped || said(/being introduced|Node-only so far|switches to it in the next change/i).length === 0, said(/being introduced|Node-only so far|switches to it in the next change/i).join('; '));
+// a section's own text: from its heading to the next heading (a subsection, such as Link format's Setup detection, is
+// its own section and says its own state)
+const section = (f, heading) => { const t = read(f), at = t.indexOf(heading); if (at < 0) return null;
+  const rest = t.slice(at + heading.length), end = rest.search(/^#+ /m); return end < 0 ? rest : rest.slice(0, end); };
+const ON_ITS_WAY = /being introduced|Node-only so far|switches to it in the next change|uses it in a later change/i;
+const linkFormat = section('docs/automation.md', '### Link format (0.4.3)');
+check('...so docs/automation.md\'s "Link format (0.4.3)" does not say it is still on its way ("being introduced", "Node-only so far", "the page switches to it in the next change")',
+  linkFormat !== null && !(shipped && ON_ITS_WAY.test(linkFormat)), linkFormat === null ? 'no such section' : (linkFormat.match(/.{0,40}(?:being introduced|Node-only so far|next change).{0,40}/i) || [''])[0]);
+// setup detection (js/media/setup-detect.js) is on its way until something beyond its own module calls detectSetup
+// (the page's setup sheet, the Session, the command line or the MCP tools); from then its section says so no more
+const callers = [...surfaces, ...files('js/media').filter((f) => f !== 'js/media/setup-detect.js')].filter((f) => /\bdetectSetup\(/.test(read(f)));
+const setup = section('docs/automation.md', '#### Setup detection');
+check(`docs/automation.md's "Setup detection" says it is on its way exactly while nothing calls detectSetup (${callers.length ? callers.join(', ') : 'no caller yet'})`,
+  setup !== null && ON_ITS_WAY.test(setup) === (callers.length === 0), setup === null ? 'no such section' : (setup.match(/.{0,40}being introduced.{0,60}/i) || ['(not said)'])[0]);
 // a long link is the format byte, the packed length and its CRC, then deflate of a header and blobs: never "a version
 // byte, then the snapshot packed with deflate" (the layout before 0.4.3)
 check('no doc describes the long link as the layout before 0.4.3 ("a version byte, then the snapshot packed with deflate")',
