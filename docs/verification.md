@@ -48,12 +48,13 @@ settled V9958 pictures at 544 × 568 in each of the twelve modes, the switch to 
 active area, and the return to the V9958. Each compares MAME's selected render-target view index and every RGB pixel
 (`node tools/mame-diff/run.js <model> --ssfm --video`, `[--multi]`).
 
-**Audio: parts B, C and D pass; parts A and E are a known red, sample placement, not claimed.**
+**Audio: parts B, C and D pass; parts A and E are a known red — residual at waveform transitions, cause open, not claimed.**
 `node tools/mame-diff/run.js dragon64 --ssfm --audio` runs five parts; B, C and D compare sample by sample at 0 LSB
 (384,000 samples per channel). The comparison counts every sample of each channel (`|d| > 2` PCM LSB), except the first
-two, which are MAME's resampler priming (`src/emu/sound.cpp:974,992-993`: its fixed `1 + floor(step)` input samples —
-2 for the FM stream, 5 for the PSG — are filled with 0 before the first real level, which is under two output samples,
-so MAME's recording opens `0 0` and its first level is at sample 2). The first real
+two, which are MAME's resampler priming (`src/emu/sound.cpp` at tag `mame0264`: the fixed `1 + floor(step)` input-sample
+delay computed at :974 and applied at :994, `read_stream_view rebased(input, output_start - latency)` — 2 input samples
+for the FM stream, 5 for the PSG — filled with 0 in the :985-988 loop before the first real level, which is under two
+output samples, so MAME's recording opens `0 0` and its first level is at sample 2). The first real
 difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples — the same
 edge placement described below, not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
 sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
@@ -62,40 +63,34 @@ three samples (the rule `ssc/audio.js` uses, `node tools/mame-diff/ssfm/steady.j
 (`… --shift=1`) it is **17 of 213,416**. (`--multi` gives the same picture: part A 317,180 over of 384,000 both channels,
 B/C/D 0, E 8.)
 
-The cause of the residual is **sample placement, and it is measured, not an envelope or hold defect**:
-* Our output stage builds its samples **per frame** — `AudioOutput.count()` emits `floor(rate/fps)` = 960.62 samples a
-  frame, carrying the fraction (`js/host/audio.js:210-221`), and `boxAverage` splits each frame into that many equal
-  windows from the frame's start (`js/host/tape-sound.js:75-95`). The sample grid's phase against absolute time
-  therefore **wanders by up to one sample** over a run.
-* MAME 0.264 resamples the card's two streams **up** to 48 kHz: both run faster than the output (FM 49,715 Hz, step
-  49,715/48,000 = 1.036; PSG 223,721 Hz, step 4.66), so `default_resampler_stream::resampler_sound_update` takes the
-  **oversampled branch, "sum the energy"** (`src/emu/sound.cpp:1052-1075`) — a **box average of the input samples over
-  each output period**, not the linear blend (that is the undersampled branch at :1010-1034, which these streams never
-  run). For a two-level square wave the box average gives the switching point's fraction of the period, which is why a
-  change landing mid-sample shows as a fractional level. MAME also delays the stream by a **fixed `1 + floor(step)`
-  input samples** (:974 `latency_samples = 1 + ((step < 1.0) ? 0 : s32(step))`, applied at :992-993): FM 2 input
-  samples = 1.93 output samples, PSG 5 = 1.07. That delay is a direct candidate for the one-sample shift, alongside our
-  own per-frame sample grid (above).
-* On 5,584 edges read from MAME's own recording and matched to our exact level changes, our sample and MAME's differ
-  by 0 or +1, and the split is exactly at **half an output sample**: edges at fraction < 0.5 of their sample land in
-  the same sample on both sides (p50 0.248), edges at fraction > 0.5 land one sample later in MAME (p50 0.757). No
-  scatter inside either band.
-* The 17 residuals under the steady + one-sample rule (`steady.js … --shift=1`) are all in the one region where the PSG square alternates near
-  the output rate; each is +-16,383 LSB (one full PSG half-swing) or a smaller intermediate, the same square with its
-  transitions placed one sample apart. At the first big residual (sample 130,383) our envelope state is shape 11 at its
-  hold-high step (`step=0, holding=1, volume=31`), observed on our side; the amplitude span over the burst is
-  **ours/MAME = 1.005** (both hold the same plateaus), so there is **no tenfold amplitude gap and no envelope/hold
-  defect** — the earlier "+20,486 vs +2,000" comparison pitted our raw card level against MAME's post-map level, apples
-  to oranges.
+The residual is **at waveform transitions, and its cause is open** — it is not an envelope or hold defect, and it is not
+the host sample grid:
 
-**This is not confirmed by an end-to-end re-render on an absolute grid**, so it stays a known red, not a pass. Every
-component upstream was checked against MAME 0.264's source and matches: the machine's DAC, mux and sound-enable; the
-AY noise LFSR (`ay8910.h:266-287`), clock divider (`ay8910.cpp:1360-1367`), tone (`ay8910.cpp:1083-1095`) and
-envelope set_shape/advance (`ay8910.h:246`, `ay8910.cpp:1129`); the card's two chip gains (both 1.0,
-`dragon_msx2.cpp:120-121`); and the two sample rates (`ymfm_fm.h:402-410`). The write times themselves are identical:
-214 register writes on part A, order/register/value the same on both sides, and after removing the constant origin the
-per-write time differs by at most 1.15e-5 ns. The residual is the sample grid alone; the `mameCompat` fix for it (an
-absolute-time grid and MAME's interpolation in the output stage) is **not implemented** and is a separate decision.
+* The differences are all where the card's waveform **changes level**. On part A, 202 of 216,836 samples that MAME holds
+  flat over five samples are out of tolerance (0.1%, its plateaus agree with ours to the LSB); the 124,956 that remain
+  out of 167,156 are the transition samples.
+* **A per-stream model of MAME's resampler does not close them.** Reproducing MAME's chain — each chip stream at its
+  own rate box-averaged over each output period (`src/emu/sound.cpp:1028-1051`, the oversampled "sum the energy"
+  branch, `output.put` at :1049) with its fixed `1 + floor(step)` delay, on an **absolute** 48 kHz grid that never
+  resets per frame — and scoring it (`tools/mame-diff/ssfm/transitions.js`, run through MAME 0.264) still leaves
+  **125,158 of 384,000 per channel on the every-sample rule** and about **20** on the steady rule, all at transitions.
+  So no output-stage mode explains or closes the residual; the two rules measure disjoint sample sets — the steady rule
+  skips every transition (it examines 224,967 of 383,800 samples), which is where the 125k live.
+* The write times themselves are identical: 214 register writes on part A, order/register/value the same on both sides,
+  and after removing the constant origin the per-write time differs by at most 1.15e-5 ns.
+* Everything upstream of the sample grid was checked against MAME 0.264's source and matches: the machine's DAC, mux and
+  sound-enable; the AY noise LFSR (`ay8910.h:266-287`), clock divider (`ay8910.cpp:1360-1367`), tone
+  (`ay8910.cpp:1083-1095`) and envelope set_shape/advance (`ay8910.h:246`, `ay8910.cpp:1129`); the card's two chip
+  gains (both 1.0, `dragon_msx2.cpp:120-121`); and the two sample rates (`ymfm_fm.h:402-410`).
+
+**Where it points:** between the identical write times and the per-stream output — the chips' own sample-level
+transitions (a chip's sample values, or the instant of a change within a chip sample), or the intermediate stream rates
+— not at the host grid, which the model above rules out. That is the open lead; the cause is not known.
+
+No envelope/hold defect is shown: at the first big residual (sample 130,383) our envelope state is shape 11 at its
+hold-high step (`step=0, holding=1, volume=31`) on our side, and the amplitude span over the burst is **ours/MAME =
+1.005** (both hold the same plateaus), so there is no tenfold amplitude gap — the earlier "+20,486 vs +2,000"
+comparison pitted our raw card level against MAME's post-map level, apples to oranges.
 
 **CoCo 3: not offered.** Its trace diverges at the field sync, so its profile has no jumper options and it refuses
 the card like any model without it; the comparison stays in the tree for when that is understood.

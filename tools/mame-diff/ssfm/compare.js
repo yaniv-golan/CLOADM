@@ -123,14 +123,14 @@ function audio(t) {
   fs.writeFileSync(path.join(t.work, 'cloadm.wav'), E.writeWav(pcm, rate));
 
   // ---- MAME's recording, and the settled samples compared ----
-  // MAME's resampler emits the first output samples before it has a source sample to interpolate from: its start is a
-  // fixed `1 + floor(step)` input samples (src/emu/sound.cpp:974 `latency_samples = 1 + ((step < 1.0) ? 0 : s32(step))`,
-  // applied at :992-993), and while the latency reaches past the output start the stream puts 0 there
-  // (`output.put(dstindex++, 0)` at :985-988). At the card's chip rates (49,715 Hz FM, step 1.04 -> 2 input samples =
-  // 1.93 output samples; 223,721 Hz PSG, step 4.66 -> 5 input samples = 1.07) that delay is under two output samples,
-  // so the recording opens with exactly TWO zeros, 0 and 1, before its first real level (measured: 0 0 -20479 ...,
-  // and from sample 2 on it agrees with ours to the LSB - probe-start.cjs reproduced this and a no-skip comparison over
-  // 1,200 samples showed only samples 0 and 1 differ). Those two are MAME's own
+  // MAME's resampler primes before it has a source sample to read: it delays the stream by a fixed `1 + floor(step)`
+  // input samples (src/emu/sound.cpp:974 `latency_samples = 1 + ((step < 1.0) ? 0 : s32(step))`, applied at :994
+  // `read_stream_view rebased(input, output_start - latency)`), and while that latency reaches past the output start
+  // it puts 0 there (`output.put(dstindex++, 0)` in the loop at :985-988). At the card's chip rates (49,715 Hz FM,
+  // step 1.04 -> 2 input samples = 1.93 output samples; 223,721 Hz PSG, step 4.66 -> 5 input samples = 1.07) the delay
+  // is under two output samples, so the recording opens with exactly TWO zeros, 0 and 1, before its first real level
+  // (measured: 0 0 -20479 ..., and from sample 2 on it agrees with ours to the LSB - a no-skip comparison over 1,200
+  // samples showed only samples 0 and 1 differ). Those two are MAME's own
   // priming, not a level the machine played; the comparison therefore starts at sample 2 and COUNTs any sample before
   // it that is out of tolerance, so a run that failed there stays visible.
   const PRIMED = 2;
@@ -168,7 +168,7 @@ function audio(t) {
     console.log(`[${t.label}] residual after the map (median over the run): ${d[d.length>>1]} LSB`); }
   console.log(`[${t.label}] ${n} samples/channel, ${ref.channels.length} channels, ${different} outside ${TOL} PCM LSB, ` +
     `peak error ${max}, first at ${firstBad >= 0 ? `${firstBad} (${(firstBad / rate).toFixed(4)} s)` : '-'}` +
-    `; the first ${PRIMED} samples of each channel are MAME's resampler priming (sound.cpp:971-992), ${primedOut} of them out of tolerance`);
+    `; the first ${PRIMED} samples of each channel are MAME's resampler priming (sound.cpp:974,994), ${primedOut} of them out of tolerance`);
   if (perSecond.size) console.log(`[${t.label}] over the tolerance by second: ` + [...perSecond.entries()].sort((a, b) => a[0] - b[0]).map(([s, c]) => `${s}s:${c}`).join(' '));
   console.log(`[${t.label}] our machine's own level: ` + levels.map(([at, v]) => `${(at / m.tickHz).toFixed(3)}s ${v.toFixed(4)}`).join(', '));
   keepWorkDir(t.work, 'paired WAV recordings');
