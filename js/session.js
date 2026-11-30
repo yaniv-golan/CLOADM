@@ -1990,7 +1990,7 @@ export class Session {
   }
   // a shared moment (shareFile's or shortLinkFile's) as a link: its snapshot resumed, on the firmware it ran on
   momentLink(f) {
-    return Object.assign({ v: 1, firmware: Object.keys(f.moment.snap.roms).length ? 'roms' : 'builtin' }, momentOpening(f.moment.snap, f.moment.meta.program || null));
+    return Object.assign({ v: 1, firmware: f.moment.firmware }, momentOpening(f.moment.snap, f.moment.meta.program || null));
   }
   // A URL's fragment -> what the link there opens, null when there is none (no #z= or #l=). The one reader of every
   // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
@@ -2266,7 +2266,9 @@ export class Session {
   async #momentFile(m, snap, meta) {
     const bytes = await encodeSnapshot(snap, meta);
     // moment: what the file holds, for snapshotLink to write the same moment in the link's form
-    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(new Date(meta.taken))}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped, moment: { snap, meta } };
+    // (firmware: what a link of it says it runs on, the model's ROMs exactly when its required BASIC sockets are filled)
+    return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(new Date(meta.taken))}${SNAPSHOT_EXT}`, bytes, needs: snap.share.images, dropped: snap.share.dropped,
+      moment: { snap, meta, firmware: m.hasRom ? 'roms' : 'builtin' } };
   }
   // shareFile's moment before its ROM code was taken out (never handed out: shortLinkFile strips it again, wider)
   #rawMoment = new WeakMap();

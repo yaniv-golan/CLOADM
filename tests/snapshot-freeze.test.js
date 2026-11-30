@@ -10,6 +10,8 @@
 //    ($41), the CPU looping at $700C):
 //      - v6-moment.cloadm: snapshot version 6, the first with the DAC's held level (dacLevel), on a Dragon 64; its
 //        PIAs' C2 output latches (which version 6 lacks) are derived from the saved control bytes;
+//      - z1-moment.cloadm: the moment 0.4.2's golden long link (byte 0 = 1) held, snapshot version 4, on a Dragon 64;
+//      - sealed1-moment.cloadm: the .cloadm 0.4.2's golden short link sealed, its decrypted bytes verbatim (version 4);
 //      - v7-moment.cloadm: snapshot version 7, the first with each PIA's C2 output latch (outC2): the latches are the
 //        file's own;
 //      - dragon32-v042-before-ssc.cloadm: a Dragon 32 moment of 0.4.2, its config without ssc (the model gained the
@@ -28,6 +30,8 @@ const DIR = path.join(__dirname, 'fixtures/snapshots');
 const GOLDEN = {
   'v6-moment.cloadm': '1a8b0d98f9ead86e6c8ab235ae57e993d2208533245fe4a2e648fafbd75ab91b',
   'v7-moment.cloadm': '61f1b1ae170b9c8b73dd2fb9ae9ac218f6a9e4962412c3368cf44b99c64b5522',
+  'z1-moment.cloadm': 'ad75dcef71a0aa46a8c7aaed7caf791fc358ba822b17ca162f50278459b45096',
+  'sealed1-moment.cloadm': '6c421128835ab3ac7ab5790167d464f26d7a65ca41506107ef5e45a1679ade48',
   'dragon32-v042-before-ssc.cloadm': 'c58770dd250ce994b56fb183be4a57ee73b496fa199df39f369c68ee68aedb12',
   'mx1600-v042-before-ssc.cloadm': '4ea474e55338b8a88f3af0c5c54293618124c30393e2a466dc036c1947c165ba',
 };
@@ -47,15 +51,16 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
   // ---- 2. each opens to what it was made from ----
   for (const [name, id, version, extra] of [['v6-moment.cloadm', 'dragon64', 6, (snap) => 'dacLevel' in snap.state],
     ['v7-moment.cloadm', 'dragon64', 7, (snap) => 'outC2' in snap.state.pia1.b && 'outC2' in snap.state.pia0.a],
+    ['z1-moment.cloadm', 'dragon64', 4, (snap) => !('dacLevel' in snap.state)], ['sealed1-moment.cloadm', 'dragon64', 4, (snap) => !('dacLevel' in snap.state)],
     ['dragon32-v042-before-ssc.cloadm', 'dragon32', 4, (snap) => !Object.hasOwn(snap.config, 'ssc')], ['mx1600-v042-before-ssc.cloadm', 'mx1600', 4, (snap) => !Object.hasOwn(snap.config, 'ssc')]]) {
     const s = fresh(id === 'dragon64' ? 'coco3' : id);
     const snap = await s.readSnapshot(fs.readFileSync(path.join(DIR, name)));
-    check(`${name}: a ${id} moment in snapshot version ${version}${version === 6 ? ' with a dacLevel' : version === 7 ? ' with each PIA\'s C2 latch (outC2)' : ', its config with no ssc key'}`, snap.machine === id && snap.version === version && extra(snap), `${snap.machine} ${snap.version} ${JSON.stringify(snap.config)}`);
+    check(`${name}: a ${id} moment in snapshot version ${version}${version === 6 ? ' with a dacLevel' : version === 7 ? ' with each PIA\'s C2 latch (outC2)' : id === 'dragon64' ? ' (no dacLevel: the converter\'s default)' : ', its config with no ssc key'}`, snap.machine === id && snap.version === version && extra(snap), `${snap.machine} ${snap.version} ${JSON.stringify(snap.config)}`);
     s.openSnapshot(snap);
     const m = s.shownMachine;
     check(`${name}: a ${id} on the built-in firmware, the screen all "A", the 14 bytes at $7000`, m.id === id && !m.hasRom && screenA(s)
       && Array.from({ length: 14 }, (_, i) => s.readByte(0x7000 + i)).join() === FILL.join(), m.id);
-    if (version === 4) check(`${name}: ssc reads its power-on default`, m.config.ssc === 'none', String(m.config.ssc));
+    if (version === 4 && id !== 'dragon64') check(`${name}: ssc reads its power-on default`, m.config.ssc === 'none', String(m.config.ssc));
     // version 1 to 6 has no C2 latch: it is DERIVED from the saved control bytes (deriveC2); the fill left the PIAs as
     // the firmware found them (SNDEN on, the mux on the DAC), so each latch is its control byte's own
     if (version === 6) check(`${name}: its C2 latches are derived from the saved control bytes (version 1 to 6 files have none)`,

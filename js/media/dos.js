@@ -232,17 +232,18 @@ export function readRsDos(raw) {
   return out;
 }
 
-// The program a disk starts with on the built-in firmware (and when a program file's link starts it): the first
-// machine-code file in its directory (DragonDOS: any binary; RS-DOS: a file of type 2) that has a start address, read
-// off the disk here as its DOS would load it, so no DOS ROM is needed. A heuristic: a disk whose loader is not its first
-// binary starts the wrong one. -> { segments, exec, name, ext } (the file's directory name) or null
 // Does DragonDOS BOOT this disk? BOOT reads track 0 sector 3 (the boot sector) and runs it only when it starts with
-// "OS" (DragonDOS 1.2, BOOT: the boot sector's signature). -> boolean; false for a disk that isn't 18 sectors of 256
+// "OS", exactly those two bytes ($4F $53; DragonDOS 1.2, BOOT: the boot sector's signature). The ONE home of this
+// rule. -> boolean; false for a disk that isn't 18 sectors of 256
 export function dragonBootable(bytes, name) {
   let raw;
   try { ({ raw } = diskSectors(bytes, name)); } catch (e) { if (e instanceof DosError) return false; throw e; }
   return raw.length >= 3 * SECTOR && raw[2 * SECTOR] === 0x4F && raw[2 * SECTOR + 1] === 0x53;
 }
+// The program a disk starts with on the built-in firmware (and when a program file's link starts it): the first
+// machine-code file in its directory (DragonDOS: any binary; RS-DOS: a file of type 2) that has a start address, read
+// off the disk here as its DOS would load it, so no DOS ROM is needed. A heuristic: a disk whose loader is not its first
+// binary starts the wrong one. -> { segments, exec, name, ext } (the file's directory name) or null
 export function diskProgram(bytes, name, family) {
   let files = [];
   try {

@@ -65,7 +65,7 @@ function linkContents(link) {
     }
   };
   walk(header);
-  return { text, arrays };
+  return { text, arrays, header };
 }
 const snapText = (m) => Emu.state.toJSON(m.snapshot());
 // the snapshot but its picture, which a link leaves out (the machine draws it again: tests/long-link.test.js)
@@ -97,7 +97,8 @@ function withRoms(id, roms, config) {
     const link = await s.snapshotLink('https://cloadm.dev/play/');
     sizes.push(`${id}: snapshot file ${full} bytes, share link ${link.length} characters`);
     const set = windows(Object.values(roms));
-    const { text, arrays } = linkContents(link);
+    const { text, arrays, header } = linkContents(link);
+    check(`${id}: a moment on the model's own ROMs says so: the link's firmware is 'roms'`, header.firmware === 'roms', header.firmware);
     const inArrays = arrays.map((a) => firstWindow(a, set)).filter((i) => i >= 0);
     check(`${id}: the link holds no 16-byte window of any ROM, in any byte array or the JSON text`, inArrays.length === 0 && firstWindow(text, set) < 0,
       `${arrays.length} byte arrays, ${text.length} bytes of JSON`);
@@ -139,7 +140,8 @@ function withRoms(id, roms, config) {
     for (let i = 0; i < 10; i++) s.shownMachine.runFrame();
     s.shownMachine.ram.set(pak.subarray(0x100, 0x500), 0x2000);   // a copy of part of it in RAM
     const link = await s.snapshotLink('https://cloadm.dev/play/');
-    const { text, arrays } = linkContents(link);
+    const { text, arrays, header } = linkContents(link);
+    check('cartridge: a moment on the built-in firmware with a cartridge plugged in says \'builtin\' (a cartridge is not the BASIC the firmware names)', header.firmware === 'builtin', header.firmware);
     const set = windows([pak]);
     check('cartridge: the link holds no 16-byte window of its image', arrays.every((a) => firstWindow(a, set) < 0) && firstWindow(text, set) < 0);
     const snap = await readMoment(s, new URL(link).hash);

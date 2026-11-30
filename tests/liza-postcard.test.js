@@ -1,6 +1,6 @@
 // Run: node tests/liza-postcard.test.js
 //
-// LIZA postcards (js/postcard.js; the link: js/media/snapshot.js, byte 0 = 3; sealed kind 3, js/media/link-crypto.js):
+// LIZA postcards (js/postcard.js; the link: js/media/link.js, labelled a postcard, sealed with label 3):
 //  * LIZA's addresses the Session listens at are the assembled sources' symbols, in both builds;
 //  * hearing a chat: each line LIZA answers, as READLN kept it (upper case); BYE is not a line; a Reset that runs LIZA
 //    again, a LIZA opened from a moment, the Claude chat and another program give no postcard; after BYE the chat can

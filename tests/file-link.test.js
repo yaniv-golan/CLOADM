@@ -64,6 +64,7 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
   // starting "OS" (DragonDOS BOOT's signature), and the same disk with "OX" there
   const withBoot = (sig) => { const raw = Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: dragonBin }]); raw.set(sig, 512); return Emu.toVdk(raw, 40, 1); };
   const bootVdk = withBoot([0x4F, 0x53, 0x86, 0x42]), noSigVdk = withBoot([0x4F, 0x58, 0x86, 0x42]);
+  const lowerVdk = withBoot([0x6F, 0x73, 0x86, 0x42]), swappedVdk = withBoot([0x53, 0x4F, 0x86, 0x42]);   // "os", "SO"
   for (const [what, card, dos, steps] of [
     ['a machine-code tape that starts', Object.assign({}, ms, { name: 'FILL.CAS', type: 'cas', autorun: true, bytes: cas() }), null, ['CLOADM', 'EXEC']],
     ['a tape that waits', Object.assign({}, ms, { name: 'FILL.CAS', type: 'cas', autorun: false, bytes: cas() }), null, []],
@@ -72,6 +73,8 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     ['a DragonDOS disk that waits', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk }), 'dragondos', []],
     ['a DragonDOS disk whose boot sector (track 0 sector 3) starts "OS": BOOT alone', Object.assign({}, ms, { name: 'boot.vdk', type: 'vdk', autorun: true, bytes: bootVdk }), 'dragondos', ['BOOT']],
     ['the same disk without the "OS" signature: its program loaded and run', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: noSigVdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
+    ['a boot sector starting "os" (lower case, not the signature): LOAD and EXEC, not BOOT', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: lowerVdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
+    ['a boot sector starting "SO" (the signature reversed): LOAD and EXEC, not BOOT', Object.assign({}, ms, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: swappedVdk }), 'dragondos', ['LOAD"FILL.BIN"', 'EXEC']],
     ['an RS-DOS disk that starts', { machine: 'coco', config: {}, basic: 'microsoft', name: 'fill.dsk', type: 'dsk', autorun: true, bytes: dsk }, 'rsdos', ['LOADM"FILL":EXEC']],
     ['a cartridge', Object.assign({}, ms, { name: 'game.rom', type: 'rom', autorun: true, bytes: cart }), null, []]]) {
     const decoded = await Emu.decodeLink(await linkFor(card)), st = decoded.open.start, back = fs0.fromLink(decoded);

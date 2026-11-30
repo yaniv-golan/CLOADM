@@ -1,6 +1,6 @@
 /*
  * Where short links are kept: the short-link Worker at https://s.cloadm.dev/ (shortlink/worker.js), behind a small
- * interface the Session uses without knowing it is a server (Session.shortLink, Session.readShortLink).
+ * interface the Session uses without knowing it is a server (Session.storeLink makes one, Session.readLink opens one).
  *
  *   create({ machine, sealed, png }) -> { id, deleteToken }   sealed: the sealed object, encrypted in this browser
  *                                                             (js/media/link-crypto.js); png: the preview or null

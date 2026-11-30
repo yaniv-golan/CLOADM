@@ -74,6 +74,18 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
   const PROBES = { u16: Uint16Array.of(1, 0xFFFF, 0x1234), i32: Int32Array.of(-5, 7), f64: Float64Array.of(0.5, -2.25), f32: Float32Array.of(1.5) };
   const withProbes = () => { const l = SHAPES.moment(); l.open.moment.snapshot.state = Object.assign({}, l.open.moment.snapshot.state, { probes: PROBES }); return l; };
   LABELS.moment = 1;
+  // the moment's firmware is what its snapshot ran on: 'roms' exactly when every required BASIC socket names a ROM
+  {
+    const asRoms = Object.assign(SHAPES.moment(), { firmware: 'roms' });
+    const e1 = await rejects(L.encodeLink(asRoms));
+    check('a moment on the built-in firmware that says firmware \'roms\': no link is made', e1 instanceof L.LinkError && /firmware is roms/.test(e1.message), e1 && e1.message);
+    const onRoms = SHAPES.moment(), snap = onRoms.open.moment.snapshot;
+    snap.roms = Object.fromEntries(Emu.profiles.dragon64.roms.filter((r) => r.required).map((r) => [r.id, '12345678']));
+    const e2 = await rejects(L.encodeLink(onRoms));
+    check('a moment whose snapshot names the required ROMs but says firmware \'builtin\': no link is made', e2 instanceof L.LinkError && /firmware is builtin/.test(e2.message), e2 && e2.message);
+    onRoms.firmware = 'roms';
+    check('... and with firmware \'roms\' it is made', (await rejects(L.encodeLink(onRoms))) === null);
+  }
 
   // ---------------- every shape: bytes and back ----------------
   for (const [name, make] of Object.entries(SHAPES)) {

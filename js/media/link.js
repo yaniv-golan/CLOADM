@@ -2,7 +2,7 @@
  * The share link (0.4.3): ONE format for everything a CLOADM link carries, a moment or a program from the start, long
  * (in the page's fragment, #z=) or short (sealed, js/media/link-crypto.js sealLink). Browser-free.
  *
- * Every share link the page, the command-line tool and the MCP server make or read is one of these; the formats before
+ * Every share link the page makes or reads is one of these (the command-line tool and the MCP server read none yet); the formats before
  * 0.4.3 (byte 0 = 1-5, sealed version 1) were retired before 0.4.3 was released and are only recognised, to say so.
  * docs/automation.md, "Link format (0.4.3)" and "Share links".
  *
@@ -107,7 +107,7 @@ export const LINK_DAMAGED_TEXT = 'This link is damaged: it was changed on the wa
 export const linkChars = (bytes) => Math.ceil(bytes * 4 / 3);
 export const LINK_CUT_TEXT = (got, of) => `This link was cut short (got ${got}${of ? ` of ${of}` : ''} characters). Links this long can be shortened by the app they were sent through: ask the sender for a short link.`;
 const crcOf = (bytes) => parseInt(crc32(bytes), 16) >>> 0;
-// host-neutral: the page, the command-line tool, the MCP server and the plugin all read links
+// host-neutral words, so that a refusal reads right wherever a link is read (today only the page reads one)
 export const LINK_UPDATE_HINT = 'reload the page, or update the command-line tool or plugin';
 const newerText = (what) => `This link was made by a newer CLOADM (${what}): ${LINK_UPDATE_HINT}.`;
 
@@ -405,6 +405,9 @@ function checkMoment(h, p, ctx) {
   }
   if (!sameConfig(h.config, momentConfig(s.config))) bad('the config is not the snapshot\'s');
   if (!isObj(s.roms) || Object.values(s.roms).some((v) => typeof v !== 'string')) bad('the snapshot\'s ROMs are not CRCs');
+  // the firmware is the model's own exactly when the snapshot names a ROM in every required socket (Machine.hasRom)
+  const onRoms = p.roms.filter((r) => r.required).every((r) => Object.hasOwn(s.roms, r.id));
+  if ((h.firmware === 'roms') !== onRoms) bad(`the firmware is ${h.firmware}, but the snapshot ${onRoms ? 'ran on the model\'s ROMs' : 'didn\'t run on the model\'s ROMs'}`);
   if (!isObj(s.state)) bad('the snapshot has no state');
   if (Object.hasOwn(s, 'share') && !isObj(s.share)) bad('the snapshot\'s share is not an object');
   // the markers, wherever they are inside it

@@ -114,9 +114,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 #### Changed
 
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
-  postcard, a program's source, a program file) is now one format, read by one reader on the page, the command-line
-  tool and the MCP server: a long link starts with its length and a CRC-32 of what it holds, so a link that was cut
-  short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
+  postcard, a program's source, a program file) is now one format, read by one reader on the page: a long link
+  starts with its length and a CRC-32 of what it holds, so a link that was cut short on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word) says so,
   "This link was cut short (got N of M characters)… ask the sender for a short link.", instead of opening half or
   saying it is damaged; a link changed on the way says "This link is damaged: it was changed on the way."; a newer
   one says to reload the page, or update the command-line tool or plugin. Short links seal the same bytes (sealed
@@ -244,8 +243,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 #### Removed
 
 - **Links made before 0.4.3.** The link formats of 0.4.2 and the 0.4.3 builds before it (a long link whose first byte
-  is 1 to 5, a sealed object of version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: a page, the
-  command-line tool and the MCP server now say "This link was made by an older CLOADM, before 0.4.3, and doesn't open
+  is 1 to 5, a sealed object of version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: the page now
+  says "This link was made by an older CLOADM, before 0.4.3, and doesn't open
   any more. Ask the sender for a new one.", and the short-link server refuses the old upload bodies ("older CLOADM:
   update CLOADM…"). The moments those links held stay frozen as snapshot files (`tests/fixtures/snapshots/`,
   `tests/snapshot-freeze.test.js`), and one link of each retired number is kept only to be recognised

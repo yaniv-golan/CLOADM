@@ -492,7 +492,7 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
     b.openSnapshot(snap);
     check('share link: read back in a fresh Session, the same machine, config and memory', b.shownMachine.id === 'coco3' && b.shownMachine.config.ram === 128
       && run(b.shownMachine, 0) === ref && b.shownMachine.peek(0x2000) === 0x5A);
-    // a pre-launch #s= link is no snapshot now: readSnapshotLink reads #z= only, and gives null for anything else.
+    // a pre-launch #s= link is no snapshot now: readLink reads #z= and #l= only, and gives null for anything else.
     // The link's own bytes go in, so a restored reader would open it: resolving to null and throwing must not look
     // alike (rejects collapses both), or the check passes while the reader is back.
     const preLaunch = await outcome(readMoment(b, '#s=' + Buffer.from('hello').toString('base64url')));

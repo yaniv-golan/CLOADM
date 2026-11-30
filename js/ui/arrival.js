@@ -36,7 +36,7 @@
  * Replay types the lines at about 25 characters a second, each once LIZA asks for it; a key on the machine (or Skip
  * to the end) types the rest at once. Then the card says "Your turn: type to LIZA." and goes at their first key.
  *
- * A program file (js/file-share.js: a #z= whose payload is the program file link, byte 0 = 5; never a short link) opens
+ * A program file (js/file-share.js: a #z= link labelled program files; the page makes no short one) opens
  * a fresh machine of the sender's model on the sender's BASIC and loads the file from the link's bytes:
  *   "Someone sent you <NAME> (a tape). It's running." (or, not started: "It's in the deck: type CLOADM.", "It's in
  *    drive 1: type DIR." (drive 0 on a CoCo), "It's loaded at $XXXX: type EXEC.")
