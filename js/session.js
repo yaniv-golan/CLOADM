@@ -2523,6 +2523,10 @@ export class Session {
     let m;
     try { m = restoreSnapshot(snap, Object.fromEntries(p.roms.map((x) => [x.id, roms[x.id] || null]))); }
     catch (e) { throw new SessionError(`This snapshot can't be opened: ${e.message}.`); }
+    // a moment from a link waits for Run without running a frame, and a link leaves the picture out (momentOpening):
+    // the screen it waits on is drawn by a copy restored aside and run for one frame, silently and with nothing
+    // attached, and only its picture kept. The machine itself runs nothing until Run.
+    if (link) Session.#pictureAside(m, snap, roms, p);
     this.endWyrmfire();
     this.adopt(m);
     // (set before the events below, so the page's first look at this machine already knows)
@@ -2551,6 +2555,16 @@ export class Session {
     this.emit('restored');
     const n9 = this.nitros9Loader(m);
     return `Snapshot opened: ${m.profile.name}${n9 === 'drivewire' ? ', NitrOS-9 (on the image in DriveWire drive 0 now)' : n9 ? ', NitrOS-9' : Object.keys(roms).length ? '' : ', without ROMs'}`;
+  }
+  // the picture of a held moment (openSnapshot): restore a copy of snap aside (its own arrays: structuredClone, so
+  // nothing it runs touches m's), run it one frame and put its picture on m. A copy that fails leaves m's picture as
+  // the link left it (blank): what runs is the same either way.
+  static #pictureAside(m, snap, roms, p) {
+    try {
+      const aside = restoreSnapshot(structuredClone(snap), Object.fromEntries(p.roms.map((x) => [x.id, roms[x.id] || null])));
+      aside.runFrame();
+      m.snapshotPicture().data.set(aside.snapshotPicture().data);
+    } catch (e) { /* the blank picture stays */ }
   }
   // quick-save slots 1..SNAPSHOT_SLOTS in the media store: [{ n, empty } | { n, machine, name, taken, size } | { n, error, size }]
   async listSlots() {

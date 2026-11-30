@@ -52,6 +52,12 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
     check('a moment from a link arrives waiting for Run (arrivedFromLink.run, Session.linkHeld)', s.arrivedFromLink && s.arrivedFromLink.run === 'waiting' && s.linkHeld === true, JSON.stringify(s.arrivedFromLink));
     const ran = second(s);
     check('... and the page\'s clock runs no frame of it while it waits: paused on its last frame', ran === 0 && m.frameCount === f0 && m.cpu.cycles === cyc0 && m.cpu.pc === pc0, `${ran} frames, ${m.frameCount - f0}`);
+    // the picture it waits on: a link leaves the picture out, so it is drawn by a copy run aside for a frame -- the
+    // sender's screen (static: the fill's "A"s), never a blank one, and the copy touched none of the machine's memory
+    const pic = Array.from(m.render().data), sent = Array.from(a.shownMachine.render().data);
+    const memSame = Array.from(m.memoryArray()).every((v, i) => v === a.shownMachine.memoryArray()[i]);
+    check('... its screen shows the moment, not a blank picture (drawn by a copy run aside: Session.openSnapshot)',
+      pic.some((v) => v !== pic[0]) && pic.every((v, i) => v === sent[i]) && memSame, `${pic.some((v) => v !== pic[0])} ${pic.every((v, i) => v === sent[i])} ${memSame}`);
     s.personInput(s.personMachine);
     check('... a key on the machine neither runs it nor ends the arrival (Run is the way on)', s.arrivedFromLink && s.arrivedFromLink.run === 'waiting' && second(s) === 0 && m.frameCount === f0);
     s.runLink();

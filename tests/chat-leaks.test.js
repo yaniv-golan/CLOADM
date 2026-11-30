@@ -729,8 +729,9 @@ const REQUIRED = require.main !== module;
     // both default to the person's machine and read only its own sockets: nothing of the chat machine's
     'romsReadyButOff', 'machinesVerified',
     // sharedMoment: the person arrived on a shared moment and has not left it (a flag, no machine); arrivedFromLink: they
-    // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine)
-    'sharedMoment', 'arrivedFromLink',
+    // arrived from a link and have not acted yet (plain data: the kind, an id, a name, a program id; no machine);
+    // linkHeld: that arrival still waits for Run on the person's machine (a flag read from them; nothing of the chat's)
+    'sharedMoment', 'arrivedFromLink', 'linkHeld',
     // lastRunOn, welcome: the machine a program last started on and the welcome menu's machine, which the touch panel
     // only compares with shownMachine (js/ui/touch-keys.js: is what runs a program of the person's, and which); nothing
     // of either machine is read through them
