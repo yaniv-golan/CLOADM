@@ -430,7 +430,9 @@ const STEPS = {
     arg: 'NAME[:WITH]', help: `the bytes that changed since save-ram NAME (or between it and save-ram WITH), as ranges with their old and new bytes (at most ${Emu.DEBUG_LIMITS.diffRanges} ranges listed, a range over ${Emu.DEBUG_LIMITS.diffBytes} bytes shown by its first and last ${Emu.DEBUG_LIMITS.diffBytes / 2}; the MCP server's memory_diff)`, example: '--diff-ram before',
     parse: (t) => { const [name, w, extra] = t.split(':'); if (extra != null) throw usage(`diff-ram is NAME or NAME:WITH, not "${t}"`); return { name: ramName(name), with: w == null ? null : ramName(w) }; },
   },
-  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too): FILE ends .cloadm, and a file already there is replaced only if it is a snapshot', example: '--save-snapshot mid.cloadm', parse: (t) => t },
+  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too): FILE ends .cloadm, and a file already there is replaced only if it is a snapshot', example: '--save-snapshot mid.cloadm',
+    // the name refused when the arguments are read, so nothing runs first (Session.checkSnapshotSave's rule)
+    parse: (t) => { if (!t.endsWith(Emu.SNAPSHOT_EXT)) throw usage(Emu.snapshotNameError(t).replace(/^path: /, ''), 'bad-argument'); return t; } },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
 // --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
@@ -807,7 +809,9 @@ class Runner {
   // save_disk use them; a refusal is the machine's (exit 3)
   async disk(step, { drive, file, writeProtected }, s) {
     const message = await this.drives(step, () => s.drives.importImage(path.basename(file), readFile(file, 'disk image'), drive, { writeProtected }));
-    return this.record(step, Object.assign({ file, drive, message }, writeProtected ? { writeProtected } : {}, diskNote(message)));
+    // (the drive's own state, as the MCP server's insert_disk reports it: Drives.isWriteProtected)
+    const wp = s.drives.isWriteProtected(drive);
+    return this.record(step, Object.assign({ file, drive, message }, wp ? { writeProtected: true } : {}, diskNote(message)));
   }
   async newDisk(step, { drive, format, tracks, heads }, s) {
     const size = Emu.newDiskSize(s.drives, format, tracks, heads);
@@ -816,7 +820,7 @@ class Runner {
   }
   async writeProtect(step, { drive, on }, s) {
     await this.drives(step, () => s.drives.setWriteProtect(drive, on));
-    return this.record(step, { drive, writeProtected: on });
+    return this.record(step, { drive, writeProtected: s.drives.isWriteProtected(drive) });   // (the drive's own state)
   }
   async eject(step, drive, s) {
     await this.drives(step, () => s.drives.eject(drive));
@@ -1211,10 +1215,10 @@ class Runner {
     // there replaced only if it is a snapshot
     let old = null;
     try { old = fs.readFileSync(file); } catch (e) { if (e.code !== 'ENOENT') throw media(`${step.where}: cannot read ${file} to check it: ${e.code || e.message}`, 'cannot-read'); }
+    // (its name was checked when the arguments were read: what is left is a file there that is no snapshot)
     try { await s.checkSnapshotSave(file, old); } catch (e) {
-      if (!(e instanceof Emu.SnapshotSaveError)) throw e;
-      if (e.code === 'bad-name') throw usage(`${step.where}: ${e.message.replace(/^path: /, '')}`, 'bad-argument');
-      throw media(`${step.where}: ${e.message}`, 'cannot-write');
+      if (e instanceof Emu.SnapshotSaveError) throw media(`${step.where}: ${e.message}`, 'cannot-write');
+      throw e;
     }
     const { bytes } = await s.snapshotFile(when);
     writeFile(file, bytes);

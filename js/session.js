@@ -2640,7 +2640,6 @@ export class Session {
     const saved = m !== this.shownMachine ? 'your BASIC session' : null;
     return { name: `${m.profile.name.replace(/[^A-Za-z0-9]+/g, '')}-${stamp(now)}${SNAPSHOT_EXT}`, bytes, saved };
   }
-  // file bytes -> the snapshot; SessionError when it isn't one this version reads
   // The rule for writing a snapshot file (the command line's --save-snapshot, the MCP server's save_snapshot): its name
   // ends .cloadm, and a file already there is replaced only if it is a snapshot, never one that is something else (a
   // config file, a program, a shell's start-up file). old: the bytes there now, or null for none. A refusal is a
@@ -2650,6 +2649,7 @@ export class Session {
     if (old == null) return;
     try { await this.readSnapshot(old); } catch (e) { throw new SnapshotSaveError('not-a-snapshot', `${path} is there and is not a snapshot; it is not replaced`); }
   }
+  // file bytes -> the snapshot; SessionError when it isn't one this version reads
   async readSnapshot(bytes) {
     let snap;
     try { snap = await decodeSnapshot(bytes); }

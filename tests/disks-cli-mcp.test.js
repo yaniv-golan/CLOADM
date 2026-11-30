@@ -54,7 +54,7 @@ const same = (a, b) => fs.existsSync(at(a)) && fs.existsSync(at(b)) && Buffer.co
   // ---- write-protected, and taken out ----
   {
     const c = cli(['-m', 'dragon64', '--disk', `${at('blank.vdk')}:wp`, '--write-protect', '0:off', '--write-protect', '0', '--eject', '0', '--save-disk', at('none.vdk')]);
-    check('--disk FILE:wp, --write-protect 0:off and 0, --eject 0, then --save-disk of the empty drive: exit 3, the drive is empty', c.code === 3 && step(c, 'disk').writeProtected === true
+    check('--disk FILE:wp, --write-protect 0:off and 0 (each reporting the drive\'s own state, Drives.isWriteProtected), --eject 0, then --save-disk of the empty drive: exit 3, the drive is empty', c.code === 3 && step(c, 'disk').writeProtected === true
       && J(c.json.steps.filter((x) => x.step === 'write-protect').map((x) => x.writeProtected)) === J([false, true]) && step(c, 'eject').drive === 0 && /Drive 0 is empty/.test(c.json.error.message), J(c.json && (c.json.error || c.json.steps)));
     const D = await boot();
     const ins = await tb.call('insert_disk', Object.assign({ path: 'blank.vdk', write_protected: true }, D));

@@ -34,7 +34,11 @@ ends (the command line, the MCP server, the page's panels in `js/ui/` and the ch
 core internals a Session function should stand in front of (media identification, ZIPs, ROM identification, symbol
 maps, recordings, memory diffs, frame hashes), in any form: an import or re-export, `import()`, `require`, or a name
 through a namespace (`Emu.x`, `const { x } = Emu`). The ones still reached are listed there, per file, with the move
-that ends each, and the list only shrinks.
+that ends each, and the list only shrinks. The guard catches a reach into an internal, not logic copied: a front end
+that writes its own version of what a Session function does reaches nothing it lists. The defence there is the
+behaviour-parity suites, which run the command line and the MCP server on the same inputs and compare what each does
+(`cli-parity`, `mcp-parity`, `hold-parity`, `recording-parity`, `loadfile-parity`, `snapshot-save`, `picture`,
+`disks-cli-mcp`).
 
 ## The fast loop
 

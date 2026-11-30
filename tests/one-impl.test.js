@@ -7,6 +7,10 @@
 // shrink: a front end reaching an internal not listed fails, and so does a listed one no longer reached (take it
 // off the list). The front ends: the command line, the MCP server, every page panel (js/ui) and the chat (js/claude);
 // a reach is any import, re-export, import(), require or name through a namespace (Emu included).
+// What it catches is a reach into an internal, not logic copied: a front end that writes its own version of what a
+// Session function does reaches nothing listed here. The behaviour-parity suites (the CLI against the MCP server on
+// the same inputs: cli-parity, mcp-parity, hold-parity, recording-parity, loadfile-parity, snapshot-save, picture,
+// disks-cli-mcp) are the defence there.
 const fs = require('fs'), path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -17,7 +21,7 @@ const J = JSON.stringify;
 // the internals: names (as js/emu.js exports them) and modules a front end should reach through the Session
 const INTERNAL_NAMES = ['formats', 'detectMedia', 'memoryDiff', 'frameHash', 'frameToRGBA', 'parseSymbols', 'readZip', 'isZip', 'identifyRoms', 'isBootable',
   'isRomPack', 'restoreRomPack', 'soundRecording', 'clipRecording', 'soundStage', 'profileText', 'cpuFamily', 'pictureDiff', 'disassemble', 'disassembleBlock'];
-const INTERNAL_MODULES = ['media/detect.js', 'media/formats.js', 'media/zip.js', 'roms.js', 'asm/symbols.js', 'media/recording.js', 'profiler.js', 'cpu/cpus.js', 'video/frame.js', 'asm/disassembler.js'];
+const INTERNAL_MODULES = ['media/detect.js', 'media/formats.js', 'media/zip.js', 'roms.js', 'asm/symbols.js', 'media/recording.js', 'profiler.js', 'cpu/cpus.js', 'video/frame.js', 'asm/disassembler.js', 'media/snapshot.js'];
 
 // still reached, each with the move that ends it (the audit's list; docs/development.md, "One implementation")
 const PENDING = {
@@ -38,7 +42,9 @@ const PENDING = {
   'js/ui/rom-panel.js': {
     'media/zip.js': 'romFilesFrom in js/roms.js',
     'media/detect.js': 'romFilesFrom in js/roms.js (what is a ROM, what opens as media)',
+    'media/snapshot.js': 'Session.loadFile telling a snapshot from a ROM (looksLikeSnapshot behind it)',
   },
+  'js/ui/snapshot-panel.js': { 'media/snapshot.js': 'Session.readSnapshot and checkSnapshotSave (what is a snapshot file, and its name)' },
   'js/ui/welcome.js': { 'cpu/cpus.js': 'the CPU family in Session.machineSummary' },
   // the chat's modules
   'js/claude/prompts.js': { 'cpu/cpus.js': 'the CPU family in Session.machineSummary' },

@@ -227,7 +227,9 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       const m = get(args), drive = driveOf(args);
       if (args.write_protected != null && typeof args.write_protected !== 'boolean') throw fail('bad-argument', 'write_protected is true or false');
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
-      return Object.assign({ inserted: name, drive, message: await m.session.drives.importImage(name, bytes, drive, { writeProtected: args.write_protected === true }) }, args.write_protected ? { write_protected: true } : {});
+      const message = await m.session.drives.importImage(name, bytes, drive, { writeProtected: args.write_protected === true });
+      // (the drive's own state, as the command line's --disk reports it: Drives.isWriteProtected)
+      return Object.assign({ inserted: name, drive, message }, m.session.drives.isWriteProtected(drive) ? { write_protected: true } : {});
     },
   }, 'insert_tape');
   add('new_disk', {
@@ -249,7 +251,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       const m = get(args), drive = driveOf(args);
       if (args.on != null && typeof args.on !== 'boolean') throw fail('bad-argument', 'on is true or false');
       m.session.drives.setWriteProtect(drive, args.on !== false);
-      return { drive, write_protected: args.on !== false };
+      return { drive, write_protected: m.session.drives.isWriteProtected(drive) };   // (the drive's own state)
     },
   }, 'new_disk');
   add('eject_disk', {

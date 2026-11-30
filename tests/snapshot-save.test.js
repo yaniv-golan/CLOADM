@@ -3,7 +3,7 @@
 // One rule for writing a snapshot file (Session.checkSnapshotSave), on the command line's --save-snapshot and the MCP
 // server's save_snapshot:
 //  - the name ends .cloadm: another is refused, exit 2 bad-argument and bad-argument, the same words (a .cloadm-state
-//    name says to rename the file), and nothing is written;
+//    name says to rename the file), and nothing is written (the command line refuses it as it reads its arguments);
 //  - a file of that name that is there and is no snapshot is not replaced: exit 3 cannot-write and cannot-write, the
 //    same words, the file as it was;
 //  - a snapshot already there is replaced, on both.
@@ -30,6 +30,9 @@ const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, '
       && c.json.error.message === `--save-snapshot: ${Emu.snapshotNameError(at(name)).replace(/^path: /, '')}` && t.error.detail === Emu.snapshotNameError(name)
       && /a snapshot's name ends \.cloadm/.test(t.error.detail) && !fs.existsSync(at(name)), J([c.json && c.json.error, t.error]));
   }
+  // refused when the arguments are read: no step runs, so a --wav before it writes nothing either
+  const early = cli(['--wav', at('w.wav'), '--frames', '5', '--save-snapshot', at('w.snap')]);
+  check('a bad --save-snapshot name is refused before anything runs: no steps, the --wav before it not written', early.code === 2 && early.json.steps.length === 0 && !fs.existsSync(at('w.wav')) && !fs.existsSync(at('w.snap')), J(early.json && [early.json.error, early.json.steps.length]));
   const stale = await tb.call('save_snapshot', Object.assign({ path: 'old.cloadm-state' }, D));
   check('a .cloadm-state name says to rename the file', /rename the file to end \.cloadm/.test(stale.error.detail), stale.error.detail);
 

@@ -592,6 +592,13 @@ export class DiskDrives {
   // drives with a disk; stored: false for a disk that came with a snapshot (not linked to the store); unsaved:
   // why the store refused this image's last write (its changes are only in the drive until a write succeeds)
   // count: the drives there are (or will be once a cartridge goes in)
+  // whether the disk in a drive is write-protected, as the drive has it (status's listing): true or false, null for an
+  // empty drive. What the command line and the MCP server report after --disk FILE:wp, --write-protect, insert_disk
+  // and write_protect, rather than what they asked for.
+  isWriteProtected(drive) {
+    const d = this.status().drives.find((x) => x.drive === drive);
+    return d ? d.writeProtected : null;
+  }
   status() {
     const fdc = this.targetMachine && this.controller;
     if (!fdc) return { dos: null, count: 4, drives: [] };
