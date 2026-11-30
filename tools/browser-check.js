@@ -13322,6 +13322,9 @@ async function urlChecks(browser, base, check) {
       const r = await p.evaluate(() => ({ box: !document.getElementById('startError').hidden, started: !!(window.emu && window.emu.started), said: window.__said.slice(),
         shared: !!(window.emu && window.emu.session.sharedMoment), hash: location.hash.slice(0, 12), machine: window.emu && window.emu.machine && window.emu.machine.profile.id,
         full: [document.getElementById('toastText').textContent, document.getElementById('toastDetails').textContent].filter(Boolean).join(' '),
+        // the arrival card (js/arrival-text.js): what a link brought, or why it can't open, in the warning colours
+        card: document.getElementById('arrival').hidden ? null : { head: document.getElementById('arrivalHead').textContent, text: document.getElementById('arrivalText').textContent,
+          problem: document.getElementById('arrival').classList.contains('problem') },
         ssc: window.emu && window.emu.machine && window.emu.machine.config.ssc }));
       return { c, p, r: { done, ...r }, errs };
     };
@@ -13335,26 +13338,31 @@ async function urlChecks(browser, base, check) {
     // (the base64url characters after #z=, M from the length field at its start), and asks for a short link
     const { LINK_CUT_TEXT, LINK_DAMAGED_TEXT } = await import(pathToFileURL(path.join(ROOT, 'js/media/link.js')).href);
     const sent = frag.length - 2;
-    const opened = (r) => r.shared && r.said.some((m) => /^Snapshot opened: Dragon 64/.test(m));
+    // Moved from the toast to the arrival card (the 0.4.3 arrival design): a moment as "Someone sent you a Dragon 64"
+    // (the snapshot's own toast stays quiet while the card shows), a link that can't open as the warning card "This link
+    // didn't arrive whole" -- a link cut short with the reader's own words as its sentence, "This link was cut short
+    // (got N of M characters)…", the numbers asserted; a damaged one with the card's sentence
+    const DAMAGED_CARD = { head: "This link didn't arrive whole", text: 'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', problem: true };
+    const opened = (r) => r.shared && !!r.card && r.card.head === 'Someone sent you a Dragon 64' && !r.card.problem && !r.said.some((m) => /^Snapshot opened/.test(m));
     // a link put back before anything read it: the moment, and not a word about a setting (the query's own settings,
     // ssc=none among them, read as they were sent)
     const putBack = (r) => opened(r) && !r.said.some((m) => /can't use/.test(m)) && r.ssc === 'none';
     const gone = (r) => !r.shared && r.hash === '';
-    const cut = (got) => (r) => gone(r) && r.full === LINK_CUT_TEXT(got, sent);
-    const damaged = (r) => gone(r) && r.full === LINK_DAMAGED_TEXT;
+    const cut = (got) => (r) => gone(r) && JSON.stringify(r.card) === JSON.stringify({ head: DAMAGED_CARD.head, text: LINK_CUT_TEXT(got, sent), problem: true });
+    const damaged = (r) => gone(r) && JSON.stringify(r.card) === JSON.stringify(DAMAGED_CARD) && !!LINK_DAMAGED_TEXT;
     const cut4k1 = at + 3 + 4 * Math.floor((link.length - at - 3) / 8) + 1;   // 4k+1 base64url characters: no whole byte
     for (const [what, url, ok, want] of [
-      ['(a) cut at 2,047 characters', link.slice(0, 2047), cut(2047 - at - 3), '"cut short (got N of M characters)… ask the sender for a short link"'],
-      ['(b) cut at 2,048', link.slice(0, 2048), cut(2048 - at - 3), '"cut short (got N of M characters)…"'],
-      ['(b) cut at 4k+1 base64url characters', link.slice(0, cut4k1), cut(cut4k1 - at - 3), '"cut short (got N of M characters)…"'],
-      ['(b) cut one character short', link.slice(0, -1), cut(sent - 1), '"cut short (got N of M characters)…"'],
-      ['(b) cut right after #z=', link.slice(0, at + 3), damaged, 'the reader\'s "damaged" message'],
-      ['(c) its # sent as %23', `${pre}%23${frag}`, putBack, 'the moment (the fragment put back)'],
-      ['(c) its # sent as %23, then cut at 2,047', `${pre}%23${frag}`.slice(0, 2047), cut(2047 - at - 5), '"cut short (got N of M characters)…" (the fragment put back first)'],
+      ['(a) cut at 2,047 characters', link.slice(0, 2047), cut(2047 - at - 3), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)… ask the sender for a short link."'],
+      ['(b) cut at 2,048', link.slice(0, 2048), cut(2048 - at - 3), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…"'],
+      ['(b) cut at 4k+1 base64url characters', link.slice(0, cut4k1), cut(cut4k1 - at - 3), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…"'],
+      ['(b) cut one character short', link.slice(0, -1), cut(sent - 1), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…"'],
+      ['(b) cut right after #z=', link.slice(0, at + 3), damaged, 'the card "This link didn\'t arrive whole" / its sentence (a damaged link)'],
+      ['(c) its # sent as %23', `${pre}%23${frag}`, putBack, 'the moment on its card (the fragment put back)'],
+      ['(c) its # sent as %23, then cut at 2,047', `${pre}%23${frag}`.slice(0, 2047), cut(2047 - at - 5), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…" (the fragment put back first)'],
       ['(d) & sent as &amp;', link.replace(/&/g, '&amp;'), putBack, 'the moment, and no setting it could not use'],
       ['(d) & sent as %26', `${pre.replace(/&/g, '%26')}#${frag}`, (r) => r.shared && r.said.some((m) => /^This link has a setting CLOADM can't use: machine=/.test(m)), 'the moment, and the setting it could not use named'],
-      ['(e) the query dropped', `${pre.split('?')[0]}#${frag}`, opened, 'the moment'],
-      ['(x) the fragment percent-encoded', `${pre}#${encodeURIComponent(frag).replace(/-/g, '%2D')}`, putBack, 'the moment (the fragment decoded)'],
+      ['(e) the query dropped', `${pre.split('?')[0]}#${frag}`, opened, 'the moment on its card'],
+      ['(x) the fragment percent-encoded', `${pre}#${encodeURIComponent(frag).replace(/-/g, '%2D')}`, putBack, 'the moment on its card (the fragment decoded)'],
     ]) {
       const { c, r, errs } = await arrive(url);
       check(`arrival, a long moment link ${what}: the emulator runs and says ${want}; never the start-up box`, r.done && !r.box && r.started && r.machine === 'dragon64' && ok(r) && !errs.length,
@@ -14868,6 +14876,8 @@ async function uiCopyChecks(browser, base, check) {
     const notes = (page) => page.evaluate(() => ({ line: document.getElementById('primaryNote').textContent, kind: document.getElementById('linkKind').textContent,
       warn: document.getElementById('longWarn').checkVisibility() ? document.getElementById('longWarnText').textContent : null,
       edge: getComputedStyle(document.getElementById('longWarn')).borderTopColor, button: document.getElementById('btnUseShort').checkVisibility(),
+      // its first sentences in bold (what the warning is), the advice after them not
+      bold: [...document.querySelectorAll('#longWarnText strong')].map((b) => b.textContent).join('|'),
       n: (document.getElementById('shareLink').value || '').length, on: document.getElementById('shareAlwaysLong').checked, stored: localStorage.getItem('cloadm.alwaysLongLinks') }));
     const ready = async (page) => { await started(page); await waitFor(page, () => !!document.getElementById('shareLink').value, null, 30000); };
     const fmt = (n) => n.toLocaleString('en-US');
@@ -14878,14 +14888,22 @@ async function uiCopyChecks(browser, base, check) {
       const g = await notes(page);
       check('long-link warning (Always use long links on): the link line "Long link. Everything is inside it; nothing is uploaded.", the panel word for word, and "Use a short link"',
         g.n > 2000 && g.line === 'Long link. Everything is inside it; nothing is uploaded.' && g.kind === 'Long link.' && g.warn === `This link is ${fmt(g.n)} characters. Some apps cut long links short.`
-        && g.button && g.edge === 'rgb(255, 154, 46)' && g.on && g.stored === '1' && !errors.length, JSON.stringify(g) + errors.join('; '));
+        && g.button && g.edge === 'rgb(255, 154, 46)' && g.on && g.stored === '1' && g.bold === `This link is ${fmt(g.n)} characters. Some apps cut long links short.` && !errors.length, JSON.stringify(g) + errors.join('; '));
       await shot(page, 'long-link-risk');
-      // Use a short link: for this share only. (No short-link server answers here: the tap falls back to the long link;
-      // what is checked is that the setting is untouched, before and after)
+      // Use a short link: for this share only. A short-link store answers here (route.fulfill, as the share layouts' is):
+      // the tap really makes the short link -- its field shown under the link line, the line "Short link.", the warning
+      // gone -- while Always use long links stays as it was (the switch on, the stored setting "1")
+      await ctx.route('https://s.cloadm.dev/**', (route) => {
+        const u = new URL(route.request().url()), cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+        if (u.pathname === '/api/new') return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ id: 'Us3Sh0rt', deleteToken: 'token' }) });
+        return route.fulfill({ status: 404, headers: cors, body: '{}' });
+      });
       await page.click('#btnUseShort');
-      await page.waitForTimeout(800);
-      const after = await notes(page);
-      check('long-link warning: "Use a short link" leaves Always use long links as it was (the switch on, the stored setting "1")', after.on && after.stored === '1', JSON.stringify(after));
+      const madeShort = await waitFor(page, () => !document.getElementById('shortMade').hidden, null, 15000);
+      const after = Object.assign(await notes(page), await page.evaluate(() => ({ made: document.getElementById('shortMade').checkVisibility(), url: document.getElementById('shareShort').value })));
+      check('long-link warning: "Use a short link" makes the short link for this share (its field shown, the line "Short link.", the warning gone) and leaves Always use long links as it was (the switch on, the stored setting "1")',
+        madeShort && after.made && /^https:\/\/s\.cloadm\.dev\/Us3Sh0rt#[A-Za-z0-9_-]{22}$/.test(after.url) && after.kind === 'Short link.' && after.warn === null && after.on && after.stored === '1',
+        JSON.stringify(after));
       await closeCtx(ctx);
     }
     {
@@ -14895,7 +14913,7 @@ async function uiCopyChecks(browser, base, check) {
       const g = await notes(page);
       check('long-link warning (no short link to be had: offline): the offline link line, the panel with what to send instead, no button, and the switch left off',
         g.n > 2000 && g.line === 'Long link (you\'re offline). Everything is inside it; nothing is uploaded.'
-        && g.warn === `This link is ${fmt(g.n)} characters. Some apps cut long links short. If it doesn't open for them, send the snapshot file instead.` && !g.button
+        && g.warn === `This link is ${fmt(g.n)} characters. Some apps cut long links short. If it doesn't open for them, send the snapshot file instead.` && g.bold === `This link is ${fmt(g.n)} characters. Some apps cut long links short.` && !g.button
         && !g.on && g.stored === null && !errors.length, JSON.stringify(g) + errors.join('; '));
       await closeCtx(ctx);
     }
@@ -15024,9 +15042,11 @@ async function uiCopyChecks(browser, base, check) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`${base}?machine=dragon64#z=AAAA`);
       const done = await waitFor(page, () => window.emu && window.emu.linkDone === true, null, 20000);
-      const r = await page.evaluate(() => ({ box: !document.getElementById('startError').hidden, started: !!(window.emu && window.emu.started), said: document.getElementById('toastText').textContent, kept: sessionStorage.getItem('cloadm.startRetry') }));
-      check('start-up, a script lost on the first load only: the page reloads itself once, starts, and the link gets its own answer (no box)',
-        done && loads === 2 && !r.box && r.started && r.said === 'This link is damaged: it was changed on the way.' && r.kept === null && !errors.length, JSON.stringify({ loads, r, errors }));
+      // (its answer is the arrival card's: a link that can't open says so on the warning card, 0.4.3)
+      const r = await page.evaluate(() => ({ box: !document.getElementById('startError').hidden, started: !!(window.emu && window.emu.started), kept: sessionStorage.getItem('cloadm.startRetry'),
+        card: document.getElementById('arrival').hidden ? null : `${document.getElementById('arrival').classList.contains('problem') ? 'problem: ' : ''}${document.getElementById('arrivalHead').textContent}` }));
+      check('start-up, a script lost on the first load only: the page reloads itself once, starts, and the link gets its own answer (the card "This link didn\'t arrive whole"; no box)',
+        done && loads === 2 && !r.box && r.started && r.card === "problem: This link didn't arrive whole" && r.kept === null && !errors.length, JSON.stringify({ loads, r, errors }));
       await closeCtx(ctx);
     }
     // a module that arrives cut short (it does not parse: Chromium fires no error event on main.js for that, only a
@@ -21129,6 +21149,8 @@ async function arrivalCardState(p) {
     return { shown: a.checkVisibility(), head: document.getElementById('arrivalHead').textContent, text: document.getElementById('arrivalText').textContent,
       headFs: px(document.getElementById('arrivalHead')), headWeight: getComputedStyle(document.getElementById('arrivalHead')).fontWeight, bodyFs: px(document.getElementById('arrivalText')),
       problem: a.classList.contains('problem'), buttons, minor, overlap: ix * iy, below: c.top >= tube.bottom - 0.5, aboveMonitor: c.bottom <= mon.top + 0.5,
+      // (a phone on its side: the card left of the monitor, the screen moved to the right edge)
+      leftOfMonitor: c.right <= mon.left + 0.5,
       toast: !!toast && !toast.hidden && toast.checkVisibility() ? document.getElementById('toastText').textContent : null, chip: !!chip && chip.checkVisibility(),
       paused: !!paused && paused.checkVisibility(), focusInCard: a.contains(document.activeElement), state: window.emu.session.arrivedFromLink,
       status: document.getElementById('status').textContent,
@@ -21138,7 +21160,9 @@ async function arrivalCardState(p) {
 }
 // (one primary where the card has an action to take; none while a type-in types or once a postcard is done, as the
 // copy table has them)
-const cardRulesOk = (c) => c.shown && c.overlap === 0 && c.buttons.filter((b) => b.primary).length <= 1 && c.buttons.every((b, i) => !b.primary || i === 0)
+// primaries: how many primary buttons the card's table entry has (js/arrival-text.js: one wherever there is a primary,
+// none on a card that only reports, as a type-in typing or a postcard at its end): exactly that many, and first
+const cardRulesOk = (c, primaries = 1) => c.shown && c.overlap === 0 && c.buttons.filter((b) => b.primary).length === primaries && c.buttons.every((b, i) => !b.primary || i === 0)
   && c.buttons.every((b) => b.h >= 44 && b.fs >= 15) && c.headFs >= 17 && c.bodyFs >= 15 && c.minor.every((m) => m.fs >= 14) && c.toast === null && !c.chip;
 // the review's three sizes: two iPhones (390x844 and 430x932 at 2x, touch) and a 1280x800 desktop
 const ARRIVAL_SIZES = [
@@ -21204,22 +21228,27 @@ async function arrivalChecks(browser, base, check) {
   const run = async (p) => { await p.click('#btnArrivalRun'); return waitFor(p, () => window.emu.session.arrivedFromLink && window.emu.session.arrivedFromLink.run === 'done' && document.getElementById('arrival').hidden, null, 5000); };
   const frameNow = (p) => p.evaluate(() => window.emu.session.shownMachine.frameCount);
 
-  // the long link at the review's three sizes: the card beside the screen (under it on a phone, above the monitor on a
-  // desktop), its words, ▶ Run first, no Report; paused under the PAUSED chip until Run; no toast, no sound chip
-  for (const [label, size] of ARRIVAL_SIZES) {
+  // the long link at the review's three sizes and a phone on its side (653x280): the card beside the screen (under it on
+  // a phone, above the monitor on a desktop), its words, ▶ Run first, no Report; paused under the PAUSED chip until Run;
+  // no toast, no sound chip
+  for (const [label, size] of [...ARRIVAL_SIZES, ['landscape653x280', { viewport: { width: 653, height: 280 }, isMobile: true, hasTouch: true }]]) {
     const { ctx, p } = await open(game.link, size);
     const c = await card(p);
     const f0 = await frameNow(p);
     await p.waitForTimeout(1000);
     const still = (await frameNow(p)) === f0;
     if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-moment-${label}.png`) });
-    const phone = size.isMobile;
-    check(`arrival (${label}): a long link's moment arrives paused (no frame runs) with the card ${phone ? 'under the screen' : 'above the monitor'}, never over the tube, in the design's sizes, the PAUSED chip on the screen and "Paused" in the status, no toast and no sound chip`,
-      cardRulesOk(c) && (phone ? c.below : c.aboveMonitor) && still && c.paused && /^Paused/.test(c.status) && !c.focusInCard, JSON.stringify(c));
+    const phone = size.isMobile, sideways = /^landscape/.test(label);
+    check(`arrival (${label}): a long link's moment arrives paused (no frame runs) with the card ${sideways ? 'left of the screen' : phone ? 'under the screen' : 'above the monitor'}, never over the tube, in the design's sizes, the PAUSED chip on the screen and "Paused" in the status, no toast and no sound chip`,
+      cardRulesOk(c) && (sideways ? c.leftOfMonitor : phone ? c.below : c.aboveMonitor) && still && c.paused && /^Paused/.test(c.status) && !c.focusInCard, JSON.stringify(c));
     check(`arrival (${label}): its words: "Someone sent you 2048 on a Dragon 64" / the moment's sentence; ▶ Run first, then Start from the beginning; no Report on a long link`,
       c.head === 'Someone sent you 2048 on a Dragon 64' && c.text === MOMENT_BODY && buttonLabels(c) === '*Run | Start from the beginning' && c.buttons[0].glyph && !c.minor.length
       && c.state && c.state.kind === 'long' && c.state.id === null && c.state.program === '2048' && c.state.run === 'waiting', JSON.stringify(c));
     if (label === 'desktop') {
+      // a screen reader hears the card (its sentence is a polite live region) while the focus stays on the machine; and
+      // the "Click or press a key for sound" hint gives way to the card, as the chip does
+      const a11y = await p.evaluate(() => ({ live: document.getElementById('arrivalText').getAttribute('aria-live'), hint: document.getElementById('soundHint').checkVisibility() }));
+      check('arrival: the card\'s sentence is announced (aria-live="polite"), and the sound hint does not show while the card does', a11y.live === 'polite' && !a11y.hint, JSON.stringify(a11y));
       await p.focus('#screen'); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(500);
       check('arrival: a key before Run neither runs the moment nor takes the card down', (await frameNow(p)) === f0 && (await card(p)).shown);
       const ran = await run(p);
@@ -21412,9 +21441,35 @@ async function arrivalCardsChecks(browser, base, check) {
       check(`arrival card ${variant} (${label}): its exact words, its buttons (the one primary first), its minor line`, shown && c.head === head && c.text === body && buttonLabels(c) === buttons && minorLine(c) === minor,
         JSON.stringify({ head: c.head, text: c.text, buttons: buttonLabels(c), minor: minorLine(c), question: c.question, state: c.state, errs }));
       check(`arrival card ${variant} (${label}): beside the screen and never over the tube; buttons ≥ 44 px with 15 px labels; headline 17 px, sentence 15 px; no toast and no sound chip; ${/-link|link-/.test(variant) ? 'the warning panel' : 'the panel'}`,
-        cardRulesOk(c) && c.problem === /-link|link-/.test(variant) && (size.isMobile ? c.below : c.aboveMonitor) && !errs.length, JSON.stringify(Object.assign({}, c, { state: undefined, errs })));
+        cardRulesOk(c, (buttons.match(/\*/g) || []).length) && c.problem === /-link|link-/.test(variant) && (size.isMobile ? c.below : c.aboveMonitor) && !errs.length, JSON.stringify(Object.assign({}, c, { state: undefined, errs })));
       await closeCtx(ctx);
     }
+  }
+
+  // Not now starts nothing: on the moment that needs ROMs and the file that needs ROMs, the click takes the card away,
+  // and the link's moment is not opened, the file not loaded, nothing typed (every queued text counted from the click)
+  for (const variant of ['moment-needs-roms', 'file-needs-roms']) {
+    const [, setup] = VARIANTS.find(([v]) => v === variant);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=dragon64`);
+    await linkIn(p);
+    await p.evaluate(`Promise.resolve(${setup}).then(() => true)`).catch((e) => errs.push(String(e.message || e)));
+    const shown = await waitFor(p, () => !document.getElementById('arrival').hidden && !!document.getElementById('btnArrivalNotNow'), null, 15000);
+    const before = await p.evaluate(() => { const s = window.emu.session; window.__typed = [];
+      const q = s.queueText.bind(s); s.queueText = (t, ...r) => { window.__typed.push(t); return q(t, ...r); };
+      return { shared: s.sharedMoment, tape: !!s.personMachine.deck.tape, machine: s.personMachine.id }; });
+    await p.click('#btnArrivalNotNow');
+    const closed = await waitFor(p, () => document.getElementById('arrival').hidden, null, 5000);
+    await p.waitForTimeout(1500);
+    const after = await p.evaluate(() => { const s = window.emu.session; return { arrived: s.arrivedFromLink, shared: s.sharedMoment, tape: !!s.personMachine.deck.tape, machine: s.personMachine.id,
+      typed: window.__typed, running: s.arrivedFromLink && s.arrivedFromLink.file && s.arrivedFromLink.file.state }; });
+    check(`arrival card ${variant}: Not now takes the card away and starts nothing (the link's ${variant.startsWith('file') ? 'file not loaded' : 'moment not opened'}, nothing typed)`,
+      shown && closed && after.arrived === null && !after.shared && after.tape === before.tape && !after.tape && after.machine === before.machine && after.typed.length === 0 && !errs.length,
+      JSON.stringify({ before, after, errs }));
+    await closeCtx(ctx);
   }
 
   // the card's edge against the page behind it, for both tones: at least 3:1 (a component's boundary, WCAG 1.4.11),

@@ -395,8 +395,9 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
   let unlocked = false;   // sound has been running: the chip does not come back
   const showHint = () => {
     if (audio.running) unlocked = true;
-    hint.hidden = audio.running || !audio.enabled;
-    // (and not while the arrival card shows: one thing speaks at a time, and its Run starts the sound anyway)
+    // (neither the hint nor the chip while the arrival card shows: one thing speaks at a time, and its Run starts the
+    // sound anyway)
+    hint.hidden = audio.running || !audio.enabled || !$('arrival').hidden;
     chip.hidden = unlocked || !touch.matches || !audio.enabled || !$('arrival').hidden;
   };
   session.on((ev) => { if (ev === 'arrival') showHint(); });

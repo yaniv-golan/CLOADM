@@ -1166,6 +1166,13 @@
     body.touch-keys .tube { border-radius: var(--r-8); height: calc(100vh - 68px - var(--safe-t) - var(--safe-b));
       height: calc(100dvh - 68px - var(--safe-t) - var(--safe-b)); aspect-ratio: auto; }
     body.touch-keys #screenWrap { inset: 0; }
+    /* a link's arrival card (js/ui/arrival.js), beside the screen and never over it: the screen moves to the right edge
+       and the card takes the left, above the row under them; the keyboard halves and the pad give way while it shows
+       (nothing they type reaches a machine waiting for Run, Session.held) */
+    body.touch-keys:has(#arrival:not([hidden])) .layout > main > .monitor { left: auto; right: calc(16px + var(--safe-r)); transform: none; }
+    body.touch-keys:has(#arrival:not([hidden])) #touchKeys > :is(.tkhalf, #touchPad) { visibility: hidden; }
+    body.touch-keys .layout > main > #arrival { position: fixed; z-index: 7; top: calc(8px + var(--safe-t)); left: calc(16px + var(--safe-l));
+      right: calc(min(280px, 34vw) + 32px + var(--safe-r)); bottom: calc(60px + var(--safe-b)); width: auto; max-width: none; margin: 0; overflow: auto; }
     body.touch-keys #touchKeys { position: fixed; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 100vh; height: 100dvh; z-index: 5; display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, min(280px, 34vw)) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 8px;
       padding: calc(8px + var(--safe-t)) calc(16px + var(--safe-r)) calc(8px + var(--safe-b)) calc(16px + var(--safe-l));
@@ -2352,7 +2359,7 @@ npx serve -l 8000 .</pre>
          over it -- under the monitor on a phone, above it from 700 px up (CSS order). A headline, one sentence, the one
          primary first, then the secondaries; a 14 px line of minor links. A link that can't open uses it too, in the
          warning colours. The buttons are made from the card's spec, with stable ids (btnArrival<Action>) -->
-    <section id="arrival" aria-labelledby="arrivalHead" hidden><h2 id="arrivalHead"></h2><p id="arrivalText"></p>
+    <section id="arrival" aria-labelledby="arrivalHead" hidden><h2 id="arrivalHead"></h2><p id="arrivalText" aria-live="polite"></p>
       <pre id="arrivalListing" hidden></pre>
       <div class="bar" id="arrivalActions"></div>
       <p id="arrivalMinor" hidden></p></section>

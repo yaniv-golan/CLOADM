@@ -85,7 +85,15 @@ is('file, needs both (the machine\'s ROMs and the disk ROM named)', arrivalCard(
 
 // ---------------- links that can't open ----------------
 is('damaged', problemCard('damaged'), "This link didn't arrive whole", 'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', 'OK', '', 'problem');
-is('cut short: the same card', problemCard('truncated'), "This link didn't arrive whole", 'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', 'OK', '', 'problem');
+// a link cut short on the way: the same card, its sentence the reader's own words, so how much arrived is said
+{
+  const words = Emu.LINK_CUT_TEXT(2044, 4100);
+  check('(the reader\'s words name both numbers)', /^This link was cut short \(got 2044 of 4100 characters\)\./.test(words), words);
+  is('cut short, with the reader\'s words: "This link was cut short (got N of M characters)…"', problemCard('truncated', words), "This link didn't arrive whole", words, 'OK', '', 'problem');
+  is('damaged, its message aside: the card\'s own sentence', problemCard('damaged', 'This link is damaged: it was changed on the way.'), "This link didn't arrive whole",
+    'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', 'OK', '', 'problem');
+}
+is('cut short, no words given: the same card', problemCard('truncated'), "This link didn't arrive whole", 'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', 'OK', '', 'problem');
 is('short link gone', problemCard('gone'), 'This short link no longer works', 'The sender removed it, or it never existed. Ask them to share it again.', 'OK', '', 'problem');
 is('newer CLOADM', problemCard('newer'), 'This link was made by a newer CLOADM', 'Reload to update CLOADM, and it opens.', 'Reload', '', 'problem');
 is('older CLOADM', problemCard('old'), 'This link was made by an older CLOADM', "It's from before 0.4.3, and doesn't open any more. Ask the sender for a new one.", 'OK', '', 'problem');

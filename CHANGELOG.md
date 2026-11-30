@@ -275,7 +275,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **The arrival card: one card, beside the screen, in plain words.** What a link brought (a moment, a BASIC program,
   a type-in, a LIZA postcard, a program with its source, a program file) is now said on one card that sits beside the
-  screen and never over it: under the screen on a phone, above it on a larger window. It has a headline ("Someone sent
+  screen and never over it: under the screen on a phone, above it on a larger window, left of it on a phone held
+  sideways (the screen moves to the right edge and the on-screen keys give way meanwhile). It has a headline ("Someone sent
   you a Dragon 64", "Someone sent you 2048 on a Dragon 64", "Someone sent you ESCAPE.CAS, a tape"), one sentence ("It's
   paused exactly where they left it. It's your copy: nothing you do here changes theirs."), and one green button first,
   **▶ Run** wherever something can start, in 15 px type with buttons at least 44 px tall. "Send it back" is gone (it
@@ -284,7 +285,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   waiting for Run has a PAUSED mark in the screen's corner, and no "Snapshot opened" toast or "Tap for sound" chip
   speaks over the card (Run starts the sound). A moment that needs ROMs uses the same card ("It was made with the Dragon
   64's BASIC, so it needs the Dragon 64 ROMs." with **Add ROMs…**, **Not now** and **What are ROMs?**), and so does a link
-  that can't open, in orange with one button: "This link didn't arrive whole", "This short link no longer works", "This
+  that can't open, in orange with one button: "This link didn't arrive whole" (a link cut short says how much arrived:
+  "This link was cut short (got N of M characters). …"), "This short link no longer works", "This
   link was made by a newer CLOADM" (**Reload**), "...by an older CLOADM". The needs-ROMs message of a snapshot file
   names the machine too ("This snapshot needs the Dragon 64 ROMs."). (`js/arrival-text.js`, `js/ui/arrival.js`,
   `Session.readLink`'s `linkReason`, `Session.dismissArrival`, `FileShares.placedSteps`; `tests/arrival-text.test.js`,

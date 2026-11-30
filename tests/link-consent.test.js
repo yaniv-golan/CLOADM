@@ -82,6 +82,36 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
     check('a switch away from a waiting moment ends the hold with the arrival', !c.linkHeld && c.arrivedFromLink === null && second(c) > 0);
   }
 
+  // ---------------- 1a. Not now starts nothing ----------------
+  // dismissArrival (the card's Not now) on a link held for Run is a no-op: still held, nothing typed, no frame run; on a
+  // file waiting for its ROMs it takes the card away and runs or types nothing
+  {
+    const a = fresh('dragon64');
+    a.inject([{ addr: 0x7000, data: FILL }], 0x7000);
+    a.runFrames(5);
+    const got = await a.readLink(new URL(await a.snapshotLink('https://cloadm.dev/play/')).hash);
+    const s = fresh('coco3');
+    s.openSnapshot(got.value, { shared: true, link: got.link });
+    const typed = [], q = s.queueText.bind(s);
+    s.queueText = (t, ...r) => { typed.push(t); return q(t, ...r); };
+    const m = s.personMachine, f0 = m.frameCount, cyc0 = m.cpu.cycles;
+    s.dismissArrival();
+    const ran = second(s);
+    check('Not now (dismissArrival) on a link held for Run: a no-op -- still held, nothing typed, no frame run',
+      !!s.arrivedFromLink && s.arrivedFromLink.run === 'waiting' && s.linkHeld && typed.length === 0 && ran === 0 && m.frameCount === f0 && m.cpu.cycles === cyc0,
+      JSON.stringify({ arrived: s.arrivedFromLink && s.arrivedFromLink.run, typed, ran }));
+    const k = fresh('coco3');
+    const typed2 = [], q2 = k.queueText.bind(k);
+    k.queueText = (t, ...r) => { typed2.push(t); return q2(t, ...r); };
+    await k.fileShares.open(k.fileShares.fromLink(await Emu.decodeLink(await Emu.encodeLink(k.fileShares.linkOf(Object.assign({}, D64, { basic: 'microsoft', autorun: true, name: 'FILL.CAS', type: 'cas', bytes: cas() }))))));
+    const needs = k.arrivedFromLink && k.arrivedFromLink.file && k.arrivedFromLink.file.state;
+    const pc0 = k.personMachine.cpu.pc, tape0 = !!k.personMachine.deck.tape;
+    k.dismissArrival();
+    check('Not now on a file waiting for its ROMs: the card goes, and nothing is typed, loaded or started (the machine as it was)',
+      needs === 'needs-roms' && k.arrivedFromLink === null && typed2.length === 0 && !!k.personMachine.deck.tape === tape0 && k.personMachine.cpu.pc === pc0,
+      JSON.stringify({ needs, typed2, tape0 }));
+  }
+
   // ---------------- 1b. the hold is the PERSON's machine's, wherever it is shown ----------------
   // A full-screen Claude chat runs its own machine on the page's clock, and the person's beside it (runBeside): a link's
   // moment, or a program file placed, waiting for Run is held there too -- the chat runs, the link's machine does not --

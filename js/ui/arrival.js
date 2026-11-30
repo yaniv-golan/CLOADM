@@ -10,7 +10,8 @@
  * screen's corner meanwhile, and the snapshot's toast and the sound chip stay quiet while the card shows: Run is a
  * gesture, so it starts the sound too). A moment's or a program file's card goes on Run (the machine speaks for itself
  * after); a BASIC program's Run types RUN, which ends its arrival as the person's first key does (Session.touch). The
- * card never takes the focus: the first key goes to the machine.
+ * card never takes the focus: the first key goes to the machine. A screen reader hears it all the same: its sentence
+ * (#arrivalText) is aria-live="polite", so each card is announced as it changes, without moving the focus.
  *
  * The same card says what isn't an arrival yet (`notice`): a link that can't open (cut short or damaged, a short link
  * that's gone, from a newer or an older CLOADM: js/arrival-text.js problemCard, in the warning colours, one button), and
@@ -325,7 +326,7 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
       history.replaceState(null, '', location.pathname + location.search);
       // a link that can't open says why on the card, in the warning colours (cut short, damaged, gone, from a newer or an
       // older CLOADM); any other failure (a network error) as a status
-      const problem = problemCard(e.linkReason);
+      const problem = problemCard(e.linkReason, e.message);
       if (problem) showNotice(problem); else page.status(e.message, true);
       return true;
     }

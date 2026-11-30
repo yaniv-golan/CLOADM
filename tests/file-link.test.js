@@ -296,11 +296,11 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     const said = (info) => { const c = Emu.arrivalCard({ kind: 'long', id: null, machine: info.machineName, program: null, file: info, run: info.state === 'ready' ? 'waiting' : 'done' }); return c ? `${c.head} / ${c.body}` : null; };
     const primary = (info) => Emu.arrivalCard({ kind: 'long', id: null, machine: info.machineName, program: null, file: info, run: 'waiting' }).primary.label;
     let { s, info } = await open(Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }));
-    check('a tape on the built-in firmware: a fresh Dragon 64 without ROMs, in the deck, waiting for Run; "It\'s in the deck. Run starts it."', s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom
+    check('a tape on the built-in firmware: a fresh Dragon 64 without ROMs, in the deck, waiting for Run; "It\'s in the tape deck, not started. Press Run to load and start it."', s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom
       && info.state === 'ready' && s.linkHeld && said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load and start it.', said(info));
     go(s);
     check('... Run starts it: the program ran', info.state === 'running' && screenAll(s, 0x41));
-    check('... the card: "Someone sent you ESCAPE.cas (a tape). It\'s running."', said(s.arrivedFromLink.file) === null);
+    check('... and after Run the card goes (no card says it is running)', said(s.arrivedFromLink.file) === null);
     check('... and the recipient has nothing of theirs to share from it', s.fileShares.shareable() === null);
     // Start from the beginning: the program's screen changed, then a fresh machine from the link's bytes
     const before = s.shownMachine;
@@ -320,22 +320,22 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     ({ s, info } = await open(Object.assign({}, base, { name: 'fill.bin', type: 'bin', autorun: true, bytes: dragonBin })));
     const binText = said(info);
     go(s);
-    check('a binary: in memory, "It\'s loaded at $7000. Run starts it."; Run runs it; "(a program). It\'s running."', binText === 'Someone sent you fill.bin, a program / It\'s loaded at $7000, not started.'
+    check('a binary: in memory, "It\'s loaded at $7000, not started."; Run runs it, and the card goes', binText === 'Someone sent you fill.bin, a program / It\'s loaded at $7000, not started.'
       && info.state === 'running' && screenAll(s, 0x41) && said(info) === null, binText);
     ({ s, info } = await open(Object.assign({}, base, { name: 'fill.vdk', type: 'vdk', autorun: true, bytes: vdk })));
     const diskText = said(info);
     go(s);
-    check('a disk: in drive 1 (DragonDOS\'s number), "Run starts it."; Run reads its program off the disk and runs it', diskText === 'Someone sent you fill.vdk, a disk / It\'s in drive 1 for this visit only. It isn\'t added to your Library.'
+    check('a disk: in drive 1 (DragonDOS\'s number), for this visit only; Run reads its program off the disk and runs it', diskText === 'Someone sent you fill.vdk, a disk / It\'s in drive 1 for this visit only. It isn\'t added to your Library.'
       && info.state === 'running' && screenAll(s, 0x41) && said(info) === null, diskText);
     ({ s, info } = await open({ machine: 'coco', config: {}, basic: 'builtin', name: 'fill.dsk', type: 'dsk', autorun: true, bytes: dsk }));
     const dskText = said(info);
     go(s);
-    check('an RS-DOS disk on a CoCo: "It\'s in drive 0. Run starts it."; Run runs its program', s.shownMachine.id === 'coco' && dskText === 'Someone sent you fill.dsk, a disk / It\'s in drive 0 for this visit only. It isn\'t added to your Library.'
+    check('an RS-DOS disk on a CoCo: in drive 0 (RS-DOS\'s number); Run runs its program', s.shownMachine.id === 'coco' && dskText === 'Someone sent you fill.dsk, a disk / It\'s in drive 0 for this visit only. It isn\'t added to your Library.'
       && info.state === 'running' && screenAll(s, 0x41), dskText);
     ({ s, info } = await open(Object.assign({}, base, { name: 'game.rom', type: 'rom', autorun: true, bytes: cart })));
     const cartText = said(info);
     go(s);
-    check('a cartridge: in the port, "It\'s in the cartridge port. Run starts it."; Run starts it; "(a cartridge). It\'s running."', cartText === 'Someone sent you game.rom, a cartridge / It\'s in the cartridge port, not started.'
+    check('a cartridge: in the port, "It\'s in the cartridge port, not started."; Run starts it, and the card goes', cartText === 'Someone sent you game.rom, a cartridge / It\'s in the cartridge port, not started.'
       && info.state === 'running' && screenAll(s, 0x43) && said(info) === null, cartText);
     // Microsoft BASIC with no ROMs here: the card waits
     ({ s, info } = await open(Object.assign({}, base, { basic: 'microsoft', name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() })));

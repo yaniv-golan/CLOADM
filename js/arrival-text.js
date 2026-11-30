@@ -135,9 +135,12 @@ export function momentRomsCard(machine, differs, other = null) {
 }
 
 // A link that can't open, by its reason (Session.readLink's SessionError `linkReason`): the warning card with its one
-// button, or null for a reason with no card of its own (said as a status, as before)
-export function problemCard(reason) {
+// button, or null for a reason with no card of its own (said as a status, as before). detail: the reader's own words
+// (the error's message); a link cut short on the way says them as its sentence, "This link was cut short (got N of M
+// characters). …", so how much of it arrived is said, not lost
+export function problemCard(reason, detail = null) {
   const ok = { id: 'ok', label: T.ok };
+  if (reason === 'truncated' && detail) return card(T.damagedHead, detail, ok, [], [], 'problem');
   if (reason === 'truncated' || reason === 'damaged') return card(T.damagedHead, T.damagedBody, ok, [], [], 'problem');
   if (reason === 'gone') return card(T.goneHead, T.goneBody, ok, [], [], 'problem');
   if (reason === 'newer') return card(T.newerHead, T.newerBody, { id: 'reload', label: T.reload }, [], [], 'problem');

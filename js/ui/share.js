@@ -427,7 +427,9 @@ export function setupShare(page, { linkStore }) {
     const shortPossible = mode === 'long' && !fallbackWhy && !shortWhy();
     const warn = mode === 'long' && !nothingToCopy ? longWarning(($('shareLink').value || '').length, shortPossible) : '';
     $('longWarn').hidden = !warn;
-    $('longWarnText').textContent = warn;
+    // its first sentences in bold (what the warning is), the advice after them in the panel's own weight
+    const cut = warn.indexOf(' If it');
+    $('longWarnText').replaceChildren(...(warn ? [Object.assign(document.createElement('strong'), { textContent: cut < 0 ? warn : warn.slice(0, cut) }), cut < 0 ? '' : warn.slice(cut)] : []));
     $('btnUseShort').hidden = !shortPossible;
     $('previewSwitch').hidden = mode !== 'short' || !!fallbackWhy;
     syncWhat();
