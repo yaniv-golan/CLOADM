@@ -5,7 +5,7 @@ import { SlotDevice, devices } from './bus.js';
 import { V9958 } from '../chips/v9958.js';
 import { YM2413 } from '../chips/ym2413.js';
 import { AY8910 } from '../chips/ay8910.js';
-import { hzToAttos } from '../chips/attotime.js';
+import { hzToAttos, NEVER } from '../chips/attotime.js';
 import { MAME_UNIT } from './alpha.js';
 
 const XTAL = 21477272;
@@ -148,6 +148,11 @@ export class SuperSpriteFM extends SlotDevice {
       if (typeof t !== 'bigint') throw new Error(`snapshot: "${name}" is not a time`);
       const late = now - t;                        // > 0: the next sample starts before the present
       if (late > frame || t - now > frame) throw new Error(`snapshot: "${name}" is out of range`);
+    }
+    // the card's own scanline timer (its only timer): due one line from now, never far in the past or ahead
+    if (this.scan.expire < NEVER) {
+      const early = now - this.scan.expire, ahead = this.scan.expire - now;
+      if (early > LINE || ahead > 2n * LINE) throw new Error('snapshot: the scanline timer is out of range');
     }
     for (const [k, max] of [['fmLevel', 16], ['psgLevel', 16]]) {     // 16 OPLL channels + 3 SSG at -1..1
       if (!Number.isFinite(this[k])) throw new Error(`snapshot: "${k}" is not a finite level`);

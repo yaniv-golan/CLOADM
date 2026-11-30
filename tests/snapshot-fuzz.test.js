@@ -112,6 +112,8 @@ const NAMED = [
   ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'fmLevel'], 'string'],
   ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'psgLevel'], 'infinity'],
   ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'view'], 'value:"bogus"'],
+  // the card's own scanline timer, far in the past (the card checks it, ssfm.js checkRestored)
+  ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'clock', 'timers', 'scan', 'expire'], 'value:"1000"'],
 ];
 // the leaves of a snapshot's state: [path (array of keys), collapsed path ('queue.*.at')], one per collapsed path
 function leaves(stateObj) {
