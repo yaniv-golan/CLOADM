@@ -1166,11 +1166,14 @@
     body.touch-keys .tube { border-radius: var(--r-8); height: calc(100vh - 68px - var(--safe-t) - var(--safe-b));
       height: calc(100dvh - 68px - var(--safe-t) - var(--safe-b)); aspect-ratio: auto; }
     body.touch-keys #screenWrap { inset: 0; }
-    /* a link's arrival card (js/ui/arrival.js), beside the screen and never over it: the screen moves to the right edge
-       and the card takes the left, above the row under them; the keyboard halves and the pad give way while it shows
-       (nothing they type reaches a machine waiting for Run, Session.held) */
-    body.touch-keys:has(#arrival:not([hidden])) .layout > main > .monitor { left: auto; right: calc(16px + var(--safe-r)); transform: none; }
-    body.touch-keys:has(#arrival:not([hidden])) #touchKeys > :is(.tkhalf, #touchPad) { visibility: hidden; }
+    /* a link's arrival card (js/ui/arrival.js), beside the screen and never over it: a card with something to press
+       (Run, Add ROMs…, Replay, OK) moves the screen to the right edge and takes the left, above the row under them. The
+       keyboard halves and the pad give way only while the link is held for Run (body.linkheld: nothing they type
+       reaches a machine waiting for Run, Session.held). A card with nothing to press (a postcard at its end, "Your
+       turn: type to LIZA.") only says what the keys are for: here it gives way to them, and the first key ends it */
+    body.touch-keys:has(#arrival:not([hidden]) #arrivalActions button) .layout > main > .monitor { left: auto; right: calc(16px + var(--safe-r)); transform: none; }
+    body.touch-keys.linkheld #touchKeys > :is(.tkhalf, #touchPad) { visibility: hidden; }
+    body.touch-keys .layout > main > #arrival:not(:has(#arrivalActions button)) { display: none; }
     body.touch-keys .layout > main > #arrival { position: fixed; z-index: 7; top: calc(8px + var(--safe-t)); left: calc(16px + var(--safe-l));
       right: calc(min(280px, 34vw) + 32px + var(--safe-r)); bottom: calc(60px + var(--safe-b)); width: auto; max-width: none; margin: 0; overflow: auto; }
     body.touch-keys #touchKeys { position: fixed; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 100vh; height: 100dvh; z-index: 5; display: grid;

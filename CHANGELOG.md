@@ -276,7 +276,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **The arrival card: one card, beside the screen, in plain words.** What a link brought (a moment, a BASIC program,
   a type-in, a LIZA postcard, a program with its source, a program file) is now said on one card that sits beside the
   screen and never over it: under the screen on a phone, above it on a larger window, left of it on a phone held
-  sideways (the screen moves to the right edge and the on-screen keys give way meanwhile). It has a headline ("Someone sent
+  sideways (the screen moves to the right edge; the on-screen keys give way while a link waits for Run, and a card with
+  nothing to press gives way to them instead). It has a headline ("Someone sent
   you a Dragon 64", "Someone sent you 2048 on a Dragon 64", "Someone sent you ESCAPE.CAS, a tape"), one sentence ("It's
   paused exactly where they left it. It's your copy: nothing you do here changes theirs."), and one green button first,
   **▶ Run** wherever something can start, in 15 px type with buttons at least 44 px tall. "Send it back" is gone (it

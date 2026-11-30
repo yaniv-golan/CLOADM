@@ -764,8 +764,9 @@ of the way while they look at it, and comes back once they leave it (**Reset** b
 or another machine).
 
 **The arrival card.** What a link brought is said on one card, beside the screen and never over it: under the screen
-on a phone, above it on a larger window, and left of it on a phone held sideways (the screen moves to the right edge, and
-the on-screen keys give way until the card goes). A screen reader hears each card as it changes; the focus stays on the
+on a phone, above it on a larger window, and left of it on a phone held sideways (the screen moves to the right edge; the
+on-screen keys give way while a link waits for Run, and a card with nothing to press, such as a postcard's "Your turn:
+type to LIZA.", gives way to them instead). A screen reader hears each card as it changes; the focus stays on the
 machine. A headline says what arrived and that someone sent it, one sentence says its
 state, and one green button (first) does the thing to do, **▶ Run** wherever something can start; a short link's card
 has **Report this link** on its last line. A link that can't open says why on the same card in orange, with one button:

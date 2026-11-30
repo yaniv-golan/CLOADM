@@ -21472,6 +21472,55 @@ async function arrivalCardsChecks(browser, base, check) {
     await closeCtx(ctx);
   }
 
+  // A phone on its side (653x280, the split keyboard and the screen between its halves): a card with something to press
+  // sits left of the screen, the screen at the right edge, never over the tube (some of the variants above, again here);
+  // a card with nothing to press (a postcard at its end, "Your turn: type to LIZA.") gives way to the keys, and a key
+  // typed on them ends it
+  {
+    const SIDEWAYS = { viewport: { width: 653, height: 280 }, isMobile: true, hasTouch: true };
+    for (const variant of ['moment-needs-roms', 'file-tape', 'postcard-ready', 'damaged-link']) {
+      const [, ...rest] = VARIANTS.find(([v]) => v === variant);
+      const [prepare, setup, , , buttons] = typeof rest[0] === 'function' ? rest : [null, ...rest];
+      const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, SIDEWAYS));
+      const p = await ctx.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await p.goto(`${base}?machine=dragon64`);
+      await linkIn(p);
+      if (prepare) await prepare(p);
+      await p.evaluate(`Promise.resolve(${setup}).then(() => true)`).catch((e) => errs.push(String(e.message || e)));
+      const shown = await waitFor(p, () => !document.getElementById('arrival').hidden, null, 15000);
+      await p.waitForTimeout(300);
+      const c = await arrivalCardState(p);
+      if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-${variant}-sideways653x280.png`) });
+      check(`arrival card ${variant} (a phone on its side, 653x280): left of the screen, never over the tube, its buttons 44 px+ with 15 px labels`,
+        shown && cardRulesOk(c, (buttons.match(/\*/g) || []).length) && c.leftOfMonitor && !errs.length, JSON.stringify(Object.assign({}, c, { state: undefined, errs })));
+      await closeCtx(ctx);
+    }
+    const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, SIDEWAYS));
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=dragon64`);
+    await linkIn(p);
+    await p.evaluate(() => window.emu.arrival.openPostcard({ machine: 'dragon64', lines: ['HELLO', 'I MISS MY DRAGON'] }));
+    await waitFor(p, () => !!document.getElementById('btnArrivalSkipEnd'), null, 20000);
+    await p.click('#btnArrivalSkipEnd');
+    const done = await waitFor(p, () => document.getElementById('arrivalText').textContent === 'Your turn: type to LIZA.', null, 30000);
+    await p.waitForTimeout(300);
+    // a letter key of the split keyboard: shown, and what a tap on its middle lands on (nothing over it)
+    const key = await p.evaluate(() => { const k = [...document.querySelectorAll('#touchKeys .tkhalf [data-key="H"]')].find((x) => x.checkVisibility());
+      if (!k) return null; const b = k.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, onTop: !!hit && (hit === k || k.contains(hit)), visible: getComputedStyle(k).visibility }; });
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'arrival-postcard-done-sideways653x280.png') });
+    check('arrival (a phone on its side, 653x280): the postcard at its end ("Your turn: type to LIZA.") leaves the letter keys shown and pressable',
+      done && !!key && key.onTop && key.visible === 'visible', JSON.stringify(key));
+    if (key) await p.touchscreen.tap(key.x, key.y);
+    check('arrival (a phone on its side): ... and a key typed on them ends the arrival (the card goes)',
+      await waitFor(p, () => window.emu.session.arrivedFromLink === null && document.getElementById('arrival').hidden, null, 5000) && !errs.length, errs.join('; '));
+    await closeCtx(ctx);
+  }
+
   // the card's edge against the page behind it, for both tones: at least 3:1 (a component's boundary, WCAG 1.4.11),
   // from the computed colours (the phosphor edge on the panel's page, the orange edge of the warning card)
   {
