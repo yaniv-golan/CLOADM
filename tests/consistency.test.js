@@ -3,7 +3,8 @@
 //  * the 6551 ACIA: the docs name every model the profiles give the chip with its RS-232 port (the Dragon 64, 200,
 //    200-E, Tano and 64 Plus), and say the Alpha has the chip with no port;
 //  * the Dragon Alpha has two drives (fdc.js fits 2), and js/machines/alpha.js and docs/machines.md say so;
-//  * the CP-400 disk ROM is stored only (no controller takes it), and docs/roms.md says so.
+//  * the CP-400 disk ROM is stored only (no controller takes it), and docs/roms.md says so, and which ROM it uses instead;
+//  * the help page lists the command box's commands, group by group, in the box's order (js/ui/command-box.js).
 // Run: node tests/consistency.test.js
 const fs = require('fs'), path = require('path');
 const Emu = require('./load')();
@@ -62,7 +63,22 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   check('the CP-400 disk ROM is the one stored only (no controller takes it), and the CP-400 is a CoCo (it takes RS-DOS)', J(stored.map((c) => c.id)) === J(['cp400dsk']) && Emu.profiles.cp400.lineage === 'coco');
   const roms = read('docs/roms.md');
   check('docs/roms.md says the CP-400 disk ROM is only stored, and no longer that the model does not exist', /The CP-400 disk ROM is\s+only stored/.test(roms) && !/until that model exists/.test(roms));
+  check('docs/roms.md names the ROM the CP-400 takes disks with: the CoCo Disk BASIC cartridge\'s own (disk11.rom)',
+    /through the CoCo's Disk BASIC \(RS-DOS\)\s+cartridge, with its own Disk BASIC ROM \(disk11\.rom\)\./.test(roms) && Emu.cartridgeRoms.rsdos.roms[0].files.includes('disk11.rom'), J(Emu.cartridgeRoms.rsdos.roms[0].files));
   check('profiles.js no longer says the disk cartridges will add their sockets (three already work)', !/which will add their sockets/.test(read('js/machines/profiles.js')));
+
+  // ---------------- the help page's command lists ----------------
+  const { COMMANDS, GROUPS } = await import('../js/ui/command-box.js');
+  const help = read('help/index.html');
+  const section = help.slice(help.indexOf('<h2 id="commands">'), help.indexOf('<h3>Shortcuts</h3>'));
+  const listed = {};
+  for (const [, group, items] of section.matchAll(/<h3>([^<]+)<\/h3>\s*<ul>([\s\S]*?)<\/ul>/g)) {
+    // an item's words in brackets say more about it ("Switch machine… (and, when you type a model's name, …)")
+    listed[group] = [...items.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, t]) => t.replace(/\s+\(.*\)$/s, '').trim());
+  }
+  const want = Object.fromEntries(GROUPS.map((g) => [g, COMMANDS.filter((c) => c[4] === g).map((c) => c[0])]));
+  check('help/index.html lists the groups of the command box, in its order', J(Object.keys(listed)) === J(GROUPS), J(Object.keys(listed)));
+  for (const g of GROUPS) check(`help/index.html's ${g} commands are the command box's, in its order`, J(listed[g]) === J(want[g]), J({ help: listed[g], box: want[g] }));
 
   console.log(`\n${n - fail}/${n} passed`);
   process.exitCode = fail ? 1 : 0;

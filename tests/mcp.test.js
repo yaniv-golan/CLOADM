@@ -189,6 +189,10 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('every tool refuses an argument it does not take, naming it', !refused.length, refused.slice(0, 4).join('; '));
   }
   check('tools/list: every schema an object root, closed, required inside properties; names, titles; all four hints on every tool (read-only ones idempotent, not destructive; openWorldHint only on add_roms, which fetches a URL); machine_id required', !badSchema.length, badSchema.map((t) => t.name).join());
+  // a snapshot's path is a .cloadm name in the schema an agent reads, on the save and on the restore
+  const snapPattern = ['save_snapshot', 'restore_snapshot'].map((nm) => { const t = list.find((x) => x.name === nm); return t && t.inputSchema.properties.path.pattern; });
+  check('tools/list: save_snapshot and restore_snapshot both give path the pattern \\.cloadm$', J(snapPattern) === J(['\\.cloadm$', '\\.cloadm$'])
+    && snapPattern.every((pt) => new RegExp(pt).test('a.cloadm') && !new RegExp(pt).test('a.cloadm-state')), J(snapPattern));
   const pageSchemaSame = [...Emu.readOnlyTools(), ...Emu.actingTools()].every((p) => {
     const t = list.find((x) => x.name === p.name), props = Object.assign({}, t.inputSchema.properties);
     delete props.machine_id;
@@ -369,6 +373,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('restore_snapshot and save_snapshot take only names ending .cloadm (not .cloadm-state, not anything else): bad-argument',
     otherNames.every((e) => e && e.code === 'bad-argument' && /a snapshot's name ends \.cloadm, not/.test(e.detail)) && oldSave.error && oldSave.error.code === 'bad-argument'
     && !fs.existsSync(tmp('media', 'new.cloadm-state')), J([otherNames, oldSave.error]));
+  const rename = /rename the file to end \.cloadm \(a \.cloadm-state file's contents are unchanged\)/;
+  check('...a .cloadm-state name is told to rename the file to .cloadm (contents unchanged), on restore and on save; another name is not',
+    rename.test(otherNames[1].detail) && rename.test(oldSave.error.detail) && !rename.test(otherNames[0].detail), J([otherNames, oldSave.error]));
 
   // ---- a BASIC listing (m2 runs our firmware in the BASIC socket, so it counts as having ROMs) ----
   {

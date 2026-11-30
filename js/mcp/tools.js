@@ -37,6 +37,9 @@ import { readOnlyTools, runReadOnlyTool, ADDRESS_MIN, ADDRESS_MAX } from '../cla
 import { TOOL_CODES, TOOL_ERRORS, ToolError, asToolError } from '../claude/toolerrors.js';
 import { detectMedia } from '../media/detect.js';
 import { SNAPSHOT_EXT } from '../media/snapshot.js';
+// a snapshot file's name ends .cloadm; one from before 0.4.3 ends .cloadm-state, with the same contents
+const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
+  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
 import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable, isRomPack, restoreRomPack } from '../roms.js';
@@ -974,7 +977,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const m = get(args), path = str(args.path, 'path');
       // only snapshots: a snapshot's name, and never over a file that is something else (a config file, a program,
       // a shell's start-up file in a broad media root)
-      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`);
+      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', snapshotNameError(path));
       if (host.checkWritable) host.checkWritable(path);
       let old = null;
       try { old = host.readMedia(path); } catch (e) { if (!e.missing) throw e; }
@@ -995,7 +998,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
       const m = get(args), path = str(args.path, 'path');
-      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`);
+      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', snapshotNameError(path));
       const { name, bytes } = host.readMedia(path);
       let snap;
       try { snap = await m.session.readSnapshot(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
