@@ -30,7 +30,7 @@
  * open another. Both hosts read all of the machine's memory, ROM areas included. mcpResult() is the MCP content both
  * hosts send for a call's result.
  */
-import { BUNDLED_PROGRAMS, HOLD_FRAMES_DEFAULT, HOLD_KEYS_MAX, HoldError, MachineConfigError, RecordingStoppedError, Session, GAMES, checkedConfig, checkedHold, machineSummary, romOwners } from '../session.js';
+import { BUNDLED_PROGRAMS, HOLD_FRAMES_DEFAULT, HOLD_KEYS_MAX, HoldError, MachineConfigError, ROM_LIMITS, RecordingStoppedError, Session, GAMES, checkedConfig, checkedHold, machineSummary, romOwners, romStatus } from '../session.js';
 import { FileLoadError, SessionError } from '../errors.js';
 import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolveCondition } from '../conditions.js';
 import { AddressError, readAddress } from '../address.js';
@@ -38,7 +38,6 @@ import { profiles } from '../machines/profiles.js';
 import { ChatSession, actingTools } from '../claude/chat.js';
 import { readOnlyTools, runReadOnlyTool, addressSchema, ADDRESS_MAX } from '../claude/readtools.js';
 import { TOOL_CODES, TOOL_ERRORS, ToolError, asToolError } from '../claude/toolerrors.js';
-import { ROM_LIMITS, identifyRoms, isBootable } from '../roms.js';
 import { crc32, hex as hexAddr } from '../util.js';
 import { DEBUG_LIMITS, REGISTER_VALUE_DIGITS, bytePattern, findBytes, patternText } from '../debugger.js';
 
@@ -741,19 +740,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     },
   });
   // ---- the user's ROMs: add_roms, remove_roms ----
-  // Which socket of each model the files fill, as boot fills them (Session.addRoms, with that model in use: a file of
-  // the right size for a free socket counts too; a socket holds the last file put in it) -> { model: { bootable, held } }
-  function romStatus(files) {
-    const owners = romOwners(), out = {};
-    for (const p of Object.values(profiles)) {
-      const held = {};
-      identifyRoms(files, owners, p.id).files.forEach((r, i) => {
-        for (const t of r.targets) if (t.machine === p.id) held[t.socket] = { file: r.name, source: files[i].source || 'host' };
-      });
-      out[p.id] = { bootable: isBootable(p, held), held };
-    }
-    return out;
-  }
+  // (which socket of each model the files fill: romStatus, js/session.js)
   const withBasic = (st) => Object.keys(st).filter((id) => st[id].bootable);
   const baseName = (n) => String(n).split(/[\\/]/).pop();
   // more tools from the caller: the local server's own (js/mcp/local-tools.js), with what a tool is built from

@@ -24,10 +24,8 @@ const PENDING = {
     frameToRGBA: 'the PNG encoder (js/media/png.js)',
   },
   'js/mcp/tools.js': {
-    'roms.js': 'Session.romStatus',
   },
   'js/mcp/local-tools.js': {
-    'roms.js': 'romFilesFrom in js/roms.js',
   },
 };
 

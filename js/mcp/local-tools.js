@@ -9,8 +9,7 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX } from './tools.js';
-import { MemoryCopyError, RECORD_RATE, RecordingError, SymbolMapError, assembledSummary, romOwners } from '../session.js';
-import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
+import { MemoryCopyError, RECORD_RATE, RecordingError, RomFilesError, SymbolMapError, assembledSummary, romFilesFrom, romFilesToAdd, romOwners } from '../session.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
@@ -370,13 +369,9 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       const owners = romOwners();
       let files, skipped;
       try { ({ files, skipped } = romFilesFrom(items, owners)); } catch (e) { if (e instanceof RomFilesError) throw fail('too-large', e.message); throw e; }
-      const added = [];
-      identifyRoms(files, owners, null).files.forEach((r, i) => {
-        if (!r.targets.length) skipped.push({ name: r.name, why: 'not-a-rom', detail: r.message });
-        // at most ROM_FILES_MAX ROMs in one call: the rest are skipped, to be added in another
-        else if (added.length >= ROM_FILES_MAX) skipped.push({ name: r.name, why: 'too-many', detail: `at most ${ROM_FILES_MAX} ROMs in one add_roms: add this one in another call` });
-        else added.push({ file: files[i], r });
-      });
+      // at most ROM_FILES_MAX ROMs in one call: the rest are skipped, to be added in another (romFilesToAdd)
+      const sorted = romFilesToAdd(files, { max: ROM_FILES_MAX }), added = sorted.added.map(({ file, targets }) => ({ file, r: { targets } }));
+      skipped.push(...sorted.skipped);
       if (!added.length) {
         const code = skipped.length && skipped.every((x) => x.why === 'too-large') ? 'too-large' : 'not-a-rom';
         throw fail(code, (skipped.map((x) => x.detail).join('; ') || 'no files').slice(0, 600));

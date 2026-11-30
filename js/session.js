@@ -204,6 +204,33 @@ export class SymbolMapError extends SessionError {}
 export class MemoryCopyError extends SessionError {}
 export const RAM_NAME = /^[A-Za-z0-9_.-]{1,32}$/;
 export const romOwners = () => Object.assign({}, profiles, cartridgeRoms, { ssc: SSC_ROM_PROFILE });
+// (what a front end reads ROM files with: the limits, and the command line's --roms and the MCP server's add_roms reader)
+export { ROM_LIMITS, RomFilesError, romFilesFrom } from './roms.js';
+// Which socket of each model ROM files fill, as boot fills them (Session.addRoms, with that model in use: a file of the
+// right size for a free socket counts too; a socket holds the last file put in it): the MCP server's add_roms,
+// remove_roms and list_models -> { model: { bootable, held: { socket: { file, source } } } }
+export function romStatus(files) {
+  const owners = romOwners(), out = {};
+  for (const p of Object.values(profiles)) {
+    const held = {};
+    identifyRoms(files, owners, p.id).files.forEach((r, i) => {
+      for (const t of r.targets) if (t.machine === p.id) held[t.socket] = { file: r.name, source: files[i].source || 'host' };
+    });
+    out[p.id] = { bootable: isBootable(p, held), held };
+  }
+  return out;
+}
+// ROM files offered to be kept (the MCP server's add_roms), at most `max` -> { added: [{ file, targets }], skipped:
+// [{ name, why: 'not-a-rom' | 'too-many', detail }] }: a file that fills no socket of any machine or cartridge is not a ROM
+export function romFilesToAdd(files, { max }) {
+  const added = [], skipped = [];
+  identifyRoms(files, romOwners(), null).files.forEach((r, i) => {
+    if (!r.targets.length) skipped.push({ name: r.name, why: 'not-a-rom', detail: r.message });
+    else if (added.length >= max) skipped.push({ name: r.name, why: 'too-many', detail: `at most ${max} ROMs in one add_roms: add this one in another call` });
+    else added.push({ file: files[i], targets: r.targets });
+  });
+  return { added, skipped };
+}
 
 // The welcome program: its fixed addresses, one entry per CPU family. Its choices (1-7) are posted in the `event`
 // mailbox, which the Session reads and clears after every frame (a mailbox rather than PC hooks: the

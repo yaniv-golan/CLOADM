@@ -478,6 +478,15 @@ fs.writeFileSync(tmp('media', 'pack.zip'), zipOf(Emu.makeRomPack({ sockets: () =
   check('no ROM bytes in any tool result (base64 or hex) of this run', results.length > 50 && !leaked.length, `${results.length} results; ${J(leaked.slice(0, 2))}`);
   check('no ROM bytes in the server\'s stderr', stderrs.length >= 5 && stderrs.every((e) => !leaks(e).length), J(stderrs.map((e) => e.slice(0, 200))));
 
+  // add_roms' limit (romFilesToAdd, js/session.js): ROMs past it are skipped as too-many, in order; a file that is no
+  // ROM is skipped as not-a-rom and does not count against it
+  {
+    const f = (name, size) => ({ name, bytes: new Uint8Array(size).fill(0x12) });
+    const r = Emu.romFilesToAdd([f('notes.txt', 10), f('d64_1.rom', 0x4000), f('bas13.rom', 0x2000)], { max: 1 });
+    check('at most max ROMs added, in order: the next is too-many, naming the limit; a file that is no ROM does not count', J(r.added.map((x) => x.file.name)) === J(['d64_1.rom'])
+      && J(r.skipped.map((x) => [x.name, x.why])) === J([['notes.txt', 'not-a-rom'], ['bas13.rom', 'too-many']]) && /at most 1 ROMs in one add_roms/.test(r.skipped[1].detail), J(r));
+  }
+
   srv.closeAllConnections();
   srv.close();
   console.log(`\n${n - fail}/${n} passed`);
