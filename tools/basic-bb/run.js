@@ -14,7 +14,7 @@
 // frame at which the clean start's OK held, after its CLS: the frames below are counted from power-on, so two ROMs'
 // are compared from their starts), frames,
 // transcript (the lines that reached the screen, in order), flags, and shots (each #screenshot: the picture as a PNG
-// and the SHA-256 of its pixels), and sounds (each #wav ... #wav-stop: measures only, tests/basic/harness.js
+// and the SHA-256 of its pixels), graphicsPages (each #graphics-page, the four cold-start graphics pages), and sounds (each #wav ... #wav-stop: measures only, tests/basic/harness.js
 // soundMeasures), and tapes (each #tape-blocks: the blocks written, a data block's SHA-256 in place of its bytes, and
 // the motor's runs), and printer (only when the case printed: the bytes the printer port received, { length, hex }:
 // what the case's own LLIST and PRINT #-2 sent) }. Nothing of the ROM but its CRC is written, no sound but its

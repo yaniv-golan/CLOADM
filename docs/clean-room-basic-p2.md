@@ -277,7 +277,8 @@ they showed, which the bullets here now describe.
 * The original bb18 PNGs show the text display after PRINT or an error. The companion records in
   `tests/basic/bb/bb18-pages-real.jsonl` hold the 6,144 graphics bytes observed at each checkpoint [BB].
   `tests/basic-timing-paint.test.js` checks both pages for every workload, the error transcript, and the
-  project's one-sided TIMER bounds.
+  project's one-sided TIMER bounds. A second suite places TIMER reads immediately around PAINT on freshly
+  drawn PMODE 4 shapes. The measured box and comb costs depend on the spans that end at an interior border.
 
 ### Aligned with the black-box pictures
 

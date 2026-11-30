@@ -377,7 +377,7 @@ LOGADD  JSR     <ZFPRUN
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
 * A routine can use this space without moving the published cassette jump operands.
-GFXROOM RMB     8
+GFXROOM RMB     5
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"
@@ -446,15 +446,25 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
         JMP     FO3
 
 * Z marks an edge on return. Only crossing a byte needs an address check.
-PNMONO  BRA     PNR1
+PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
 PRIGHT  LSRA
-PNR1    LSRA
+        LSRA
         BNE     PNRET
         LEAX    1,X
         TFR     X,D
         LDA     <PFIRST
         BITB    <PWIDE
 PNRET   RTS
+
+* A bounded run on a two-colour page has a width-dependent finishing cost.
+* The loop uses the width minus one saved while painting.
+PNENDS  LDA     <PFIRST
+        ASLA
+        BMI     PNRET           ; in two-colour modes the shift leaves A zero
+        LDB     <PLEN
+        ADDD    #61
+        TFR     D,X
+        JMP     DELAYX
 
 ROMEND  RMB     0
 

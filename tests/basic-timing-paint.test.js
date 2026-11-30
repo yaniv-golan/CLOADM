@@ -37,7 +37,7 @@ for (const record of records) {
     compare(pageRecord(reference.graphicsPages), pageRecord(pages)).same === 1);
 }
 const name = 'paint-time-one';
-const slow = mutant('paint.inc', 'LDX     #344', 'LDX     #1800');
+const slow = mutant('paint.inc', 'LDX     #270', 'LDX     #1800');
 const delayed = runCase(slow, fs.readFileSync(path.join(dir, 'cases', name + '.bas'), 'utf8'));
 const limits = fields(records.find(r => r.case === name).transcript);
 const measured = fields(delayed.transcript);

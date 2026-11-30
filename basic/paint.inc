@@ -33,7 +33,7 @@ PAINT   JSR     GXYRP
         LDB     <GXY+3
         JSR     GPIXAD
         PSHS    A,X
-        LDX     #344            ; fixed PAINT setup cost, calibrated with bb18
+        LDX     #270            ; fixed PAINT setup cost, calibrated with bb18
         JSR     DELAYX
         LDX     <GMENT
         LDA     1,X
@@ -53,7 +53,7 @@ PAINT   JSR     GXYRP
         LDU     #PNMONO
         ASLA
         BPL     PNMODE
-        LEAU    2,U            ; skip the two-byte branch for two-bit pixels
+        LEAU    1,U            ; enter at the first of two shifts for two-bit pixels
 PNMODE  CLR     <PSTOP
         PULS    A,X
         CLRB
@@ -124,6 +124,7 @@ PNPIX   JSR     PLOTM
         BEQ     PNFULL
         BSR     PHORIZ
         BNE     PNPIX
+        JSR     PNENDS
 PNFULL  LDX     <PLBASE
         LDB     <PWIDTH
         NEGB
