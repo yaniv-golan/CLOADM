@@ -9,8 +9,15 @@
  * The link's bytes:
  *   byte 0     LINK_FORMAT (6): this container. 1-5 were the links before 0.4.3 (recognised only to say so: LINK_OLD_TEXT);
  *              7-31 are kept for later containers (a page says "made by a newer CLOADM"); anything else is damaged
- *   bytes 1…   deflate-raw (RFC 1951) of the container, at most LINK_MAX bytes, unpacking to at most UNPACK_MAX
- *              (counted while it inflates, so a small link can't make the page allocate gigabytes):
+ *   bytes 1-4  u32 LE, the packed length P (the bytes after byte 8), at most LINK_MAX
+ *   bytes 5-8  u32 LE, the CRC-32 (ISO-HDLC, js/util.js crc32) of those P bytes
+ *              Both are checked BEFORE anything is inflated. A link with fewer bytes than 9 + P was CUT SHORT (an app
+ *              in between truncated it: iOS cuts a URL opened from another app to 2,047 characters, with no error):
+ *              it is refused as LinkError 'truncated', LINK_CUT_TEXT, naming how many characters arrived and (once
+ *              bytes 1-4 are there) how many were sent. A link that arrives as text goes through decodeLinkText
+ *              More bytes than that, or a CRC that doesn't match, is a corrupted link: 'damaged'
+ *   bytes 9…   deflate-raw (RFC 1951) of the container, unpacking to at most UNPACK_MAX (counted while it inflates, so
+ *              a small link can't make the page allocate gigabytes):
  *     u32 LE   H, the header's length (at most HEADER_MAX)
  *     H bytes  the header: UTF-8 JSON (below)
  *     blobs    byte strings, end to end; header.blobs gives their lengths, which add up to exactly the rest
@@ -63,6 +70,8 @@ import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/
 import { profiles } from '../machines/profiles.js';
 import { encodeSnapshot, decodeSnapshot, isPostcardLine } from './snapshot.js';
 import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
+import { crc32, fromBase64Url } from '../util.js';
+import { diskProgram } from '../file-share.js';
 
 export const LINK_FORMAT = 6;
 export const LINK_V = 1;
@@ -70,7 +79,8 @@ export const LINK_MAX = 512 * 1024;              // packed bytes after byte 0: a
 export const UNPACK_MAX = 8 * 1024 * 1024;       // what a container may unpack to
 export const HEADER_MAX = 16 * 1024;
 export const LINK_SEALED_MAX = 64 * 1024;             // a short link's sealed object (shortlink/worker.js MAX_SEALED)
-export const LINK_SHORT_MAX = LINK_SEALED_MAX - SEAL_OVERHEAD - 1;   // packed bytes after byte 0, so that the sealed object fits
+export const LINK_HEAD = 9;                      // byte 0, the packed length, the CRC-32
+export const LINK_SHORT_MAX = LINK_SEALED_MAX - SEAL_OVERHEAD - LINK_HEAD;   // packed bytes, so that the sealed object fits
 export const LINK_FILES_MAX = 6, LINK_STEPS_MAX = 6, LINK_STEP_MAX = 64;
 export const LINK_TITLE_MAX = 60, LINK_DESCRIPTION_MAX = 280, LINK_CREDIT_MAX = 80, LINK_NOTES_MAX = 280;
 export const LINK_LISTING_MAX = 65536, LINK_SOURCE_MAX = 65536;      // a BASIC listing's characters, a source's bytes of UTF-8
@@ -92,10 +102,17 @@ export const LINK_LABEL = Object.freeze({ moment: 1, basic: 2, postcard: 3, sour
 const TYPED_NAMES = new Set(['Uint8Array', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array', 'Int32Array', 'Float32Array', 'Float64Array']);
 
 export const LINK_OLD_TEXT = 'This link was made by an older CLOADM, before 0.4.3, and doesn\'t open any more. Ask the sender for a new one.';
-export const LINK_DAMAGED_TEXT = 'This link is damaged: it was cut short or changed on the way.';
-const newerText = (what) => `This link was made by a newer CLOADM (${what}). Reload the page to update it.`;
+export const LINK_DAMAGED_TEXT = 'This link is damaged: it was changed on the way.';
+// a long link that arrived shorter than it was sent (in characters of its #z= text: base64url, 4 per 3 bytes)
+export const linkChars = (bytes) => Math.ceil(bytes * 4 / 3);
+export const LINK_CUT_TEXT = (got, of) => `This link was cut short (got ${got}${of ? ` of ${of}` : ''} characters). Links this long can be shortened by the app they were sent through: ask the sender for a short link.`;
+const crcOf = (bytes) => parseInt(crc32(bytes), 16) >>> 0;
+// host-neutral: the page, the command-line tool, the MCP server and the plugin all read links
+export const LINK_UPDATE_HINT = 'reload the page, or update the command-line tool or plugin';
+const newerText = (what) => `This link was made by a newer CLOADM (${what}): ${LINK_UPDATE_HINT}.`;
 
-// reason: 'damaged' | 'newer' | 'old' (made before 0.4.3) | 'big' (too long to make) | 'invalid' (not a link to make);
+// reason: 'damaged' | 'truncated' (cut short on the way) | 'newer' | 'old' (made before 0.4.3) | 'big' (too long to
+// make) | 'invalid' (not a link to make);
 // detail: which rule refused it (for tests and the CLI; the message is for people)
 export class LinkError extends Error {
   constructor(message, reason, detail = '') { super(message); this.reason = reason; this.detail = detail; }
@@ -108,10 +125,10 @@ const bad = (detail) => { throw new Bad(detail); };
 // ---------------- the step grammar ----------------
 // The commands a link may type on Run (docs/automation.md, "Link format (0.4.3)"). Each is one of these, exactly as
 // written (upper case, no spaces but the one shown, nothing after):
-//   CLOAD  CLOAD"NAME"  CLOADM  CLOADM"NAME"  EXEC  EXEC addr  RUN  RUN"NAME"
+//   CLOAD  CLOAD"NAME"  CLOADM  CLOADM"NAME"  EXEC  EXEC addr  RUN  RUN"NAME" (with a DOS)
 //   LOADM"NAME"  LOADM"NAME":EXEC  (RS-DOS)    LOAD"NAME"  (DragonDOS or Delta DOS)
 //   DIR  DRIVE n (0-3)  DOS (RS-DOS)  BOOT (DragonDOS or Delta DOS)
-//   PCLEAR n (1-8)  CLEAR n  CLEAR n,addr  WIDTH 32|40|80 (CoCo 3)
+//   PCLEAR n (1-8; Dragon and CoCo)  CLEAR n  CLEAR n,addr  WIDTH 32|40|80 (CoCo 3)
 // NAME is 1 to 12 of A-Z 0-9 . / _ -; a number is decimal or &H hex, at most 65535. Everything else is refused
 // (CSAVE, KILL, POKE, a program line, lower case, control codes, …): a link can't type them.
 const NAME = '([A-Z0-9./_-]{1,12})';
@@ -120,13 +137,14 @@ const num = (t) => (t.startsWith('&H') ? parseInt(t.slice(2), 16) : Number(t));
 const STEP_FORMS = [
   [/^CLOAD$/, null], [new RegExp(`^CLOAD"${NAME}"$`), null], [/^CLOADM$/, null], [new RegExp(`^CLOADM"${NAME}"$`), null],
   [/^EXEC$/, null], [new RegExp(`^EXEC ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
-  [/^RUN$/, null], [new RegExp(`^RUN"${NAME}"$`), null],
+  [/^RUN$/, null], [new RegExp(`^RUN"${NAME}"$`), 'dos'],
   [new RegExp(`^LOADM"${NAME}"$`), 'rsdos'], [new RegExp(`^LOADM"${NAME}":EXEC$`), 'rsdos'], [new RegExp(`^LOAD"${NAME}"$`), 'dragondos'],
   [/^DIR$/, 'dos'], [/^DRIVE ([0-3])$/, 'dos'], [/^DOS$/, 'rsdos'], [/^BOOT$/, 'dragondos'],
-  [/^PCLEAR ([1-8])$/, null], [new RegExp(`^CLEAR ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
+  [/^PCLEAR ([1-8])$/, 'dragoncoco'], [new RegExp(`^CLEAR ${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF],
   [new RegExp(`^CLEAR ${NUM},${NUM}$`), null, (m) => num(m[1]) <= 0xFFFF && num(m[2]) <= 0xFFFF], [/^WIDTH (32|40|80)$/, 'coco3'],
 ];
-// step -> { needs: null | 'dos' (any DOS) | 'rsdos' | 'dragondos' (DragonDOS or Delta DOS) | 'coco3' }, or a LinkError
+// step -> { needs: null | 'dos' (any DOS) | 'rsdos' | 'dragondos' (DragonDOS or Delta DOS) | 'coco3' | 'dragoncoco' (a
+// Dragon's or a CoCo's BASIC, not the MC-10's) }, or a LinkError
 // ('invalid') saying why it is refused
 export function checkLinkStep(step) {
   const no = (why) => { throw new LinkError(`A link can't type ${JSON.stringify(step)}: ${why}.`, 'invalid', why); };
@@ -175,17 +193,20 @@ function blobRef(v, ctx, what, typed = false) {
 // the header -> nothing, or Bad / Newer. ctx: { blobs, used, bytes?: (i) -> the blob, when they are there to check }
 function checkHeader(h, ctx) {
   if (!isObj(h)) bad('the header is not an object');
-  if (typeof h.v === 'number' && Number.isInteger(h.v) && h.v > LINK_V) throw new Newer(`header version ${h.v}; this page reads ${LINK_V}`);
+  if (typeof h.v === 'number' && Number.isInteger(h.v) && h.v > LINK_V) throw new Newer(`header version ${h.v}; this version reads ${LINK_V}`);
   keys(h, 'the header', ['v', 'machine', 'config', 'firmware', 'open', 'blobs'], ['about', 'hints']);
   if (h.v !== LINK_V) bad('the header version is not one CLOADM wrote');
   const p = typeof h.machine === 'string' && Object.hasOwn(profiles, h.machine) ? profiles[h.machine] : null;
   if (!p) bad('the machine is not one CLOADM has');
   if (!isObj(h.config)) bad('the config is not an object');
   for (const [k, v] of Object.entries(h.config)) {
+    // (hires names a device in a joystick port, not the model: a link never sets it, as Session.SHARE_LOCAL; a
+    // moment keeps its own inside the snapshot)
+    if (k === 'hires') bad('the config names the joystick-port device (hires), which a link never sets');
     if (!Object.hasOwn(p.options, k)) bad(`the config has an option the ${p.name} doesn't: ${k}`);
     if (!p.options[k].values.includes(v)) bad(`the config's ${k} is not one of its values`);
   }
-  if (h.firmware === 'cloadm') throw new Newer('it runs on CLOADM\'s own BASIC, which this page doesn\'t have yet');
+  if (h.firmware === 'cloadm') throw new Newer('it runs on CLOADM\'s own BASIC, which this version doesn\'t have yet');
   oneOf(h.firmware, ['roms', 'builtin'], 'the firmware');
   if (!Array.isArray(h.blobs) || h.blobs.some((n) => !Number.isInteger(n) || n < 0 || n > UNPACK_MAX)) bad('the blobs are not a list of lengths');
   if (Object.hasOwn(h, 'about')) {
@@ -282,6 +303,7 @@ function checkStart(h, p, ctx) {
     if (r.needs === 'rsdos' && s.dos !== 'rsdos') bad(`${step} is RS-DOS's`);
     if (r.needs === 'dragondos' && !['dragondos', 'deltados'].includes(s.dos)) bad(`${step} is DragonDOS's`);
     if (r.needs === 'coco3' && p.family !== 'coco3') bad(`${step} is the CoCo 3's`);
+    if (r.needs === 'dragoncoco' && !['dragon', 'coco'].includes(p.lineage)) bad(`${step} is the Dragon's and the CoCo's BASIC`);
   }
   if (s.type !== null) {
     keys(s.type, 'type', ['lines', 'into']);
@@ -307,11 +329,40 @@ function checkStart(h, p, ctx) {
   if (s.files.some((f) => f.put === 'program') && h.firmware !== 'roms') bad('a BASIC program runs on the model\'s own ROMs');
   if (s.program === 'liza' && (s.files.length || s.steps.length || h.firmware !== 'builtin')) bad('LIZA runs alone, on the built-in firmware');
   if (s.program === null && !s.files.length && s.type === null) bad('start opens nothing');
+  if (h.firmware === 'builtin' && s.program === null && s.build === null && ctx.bytes) {
+    const at = builtinStartOf(s, p, (f) => ctx.bytes(f.data.$b));
+    if (at && at.from === 'drive' && at.exec === null) bad(`${at.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS)`);
+  }
+}
+
+// What Run starts on the built-in firmware, which has no BASIC and no DOS: the cartridge, else the binary in memory,
+// else the tape's file, else the disk in the lowest drive, whose first machine-code file with a start address it loads
+// as its DOS would (js/file-share.js diskProgram: today's rule). (start, profile, bytesOf(file)) -> { from: 'cart' |
+// 'memory' | 'deck' | 'drive', name, drive?, exec?: the disk program's start, null when it has none } or null (nothing)
+function builtinStartOf(s, p, bytesOf) {
+  for (const from of ['cart', 'memory', 'deck']) {
+    const f = s.files.find((x) => x.put === from);
+    if (f) return { from, name: f.name };
+  }
+  const disks = s.files.filter((f) => f.put === 'drive').sort((a, b) => a.drive - b.drive);
+  if (!disks.length) return null;
+  const f = disks[0];
+  let prog = null;
+  try { prog = diskProgram(bytesOf(f), f.name, p.lineage); } catch (e) { prog = null; }
+  return { from: 'drive', name: f.name, drive: f.drive, exec: prog ? prog.exec : null };
+}
+// a link (in memory) on the built-in firmware -> what its Run starts (builtinStartOf), or null when it is on the
+// model's ROMs, a moment, LIZA or a source (their Run is their own)
+export function builtinRunStart(link) {
+  if (link.firmware !== 'builtin' || !link.open.start) return null;
+  const s = link.open.start;
+  if (s.program !== null || s.build !== null) return null;
+  return builtinStartOf(s, profiles[link.machine], (f) => f.data);
 }
 
 const sameConfig = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => Object.hasOwn(b, k) && b[k] === v);
-// a moment's header config: its snapshot's, without mameCompat
-const momentConfig = (config) => Object.fromEntries(Object.entries(config).filter(([k]) => k !== 'mameCompat'));
+// a moment's header config: its snapshot's, without mameCompat and hires (which stay in the snapshot)
+const momentConfig = (config) => Object.fromEntries(Object.entries(config).filter(([k]) => k !== 'mameCompat' && k !== 'hires'));
 
 function checkMoment(h, p, ctx) {
   const m = h.open.moment;
@@ -321,7 +372,7 @@ function checkMoment(h, p, ctx) {
   keys(s, 'the snapshot', ['format', 'version', 'machine', 'config', 'roms', 'state'], ['share']);
   if (s.format !== SNAPSHOT_FORMAT) bad('the snapshot is not a CLOADM snapshot');
   if (!Number.isInteger(s.version)) bad('the snapshot has no version');
-  if (s.version > SNAPSHOT_VERSION) throw new Newer(`snapshot version ${s.version}; this page reads ${SNAPSHOT_VERSION}`);
+  if (s.version > SNAPSHOT_VERSION) throw new Newer(`snapshot version ${s.version}; this version reads ${SNAPSHOT_VERSION}`);
   if (s.version < SNAPSHOT_OLDEST) bad('the snapshot\'s version is not one CLOADM wrote');
   if (s.machine !== h.machine) bad('the snapshot is of another machine');
   if (!isObj(s.config) || s.config.mameCompat) bad('the snapshot\'s config is not one a link carries');
@@ -464,28 +515,60 @@ export async function encodeLink(link) {
   for (const b of blobs) { box.set(b, o); o += b.length; }
   const packed = await pipe(box, new CompressionStream('deflate-raw'));
   if (packed.length > LINK_MAX) throw new LinkError(`This link would be over ${LINK_MAX / 1024} KB packed: too long to share.`, 'big', 'packed');
-  const out = new Uint8Array(1 + packed.length);
+  const out = new Uint8Array(LINK_HEAD + packed.length);
   out[0] = LINK_FORMAT;
-  out.set(packed, 1);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(1, packed.length, true);
+  dv.setUint32(5, crcOf(packed), true);
+  out.set(packed, LINK_HEAD);
   return out;
 }
 
 // what byte 0 says -> nothing for this container; LinkError for the rest (a page recognises 1-5 only to say so)
 export function linkFormatOf(bytes) {
-  if (!bytes || bytes.length < 2) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'too short');
+  if (!bytes || !bytes.length) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'empty');
   const b = bytes[0];
   if (b >= 1 && b <= 5) throw new LinkError(LINK_OLD_TEXT, 'old', `byte 0 = ${b}`);
-  if (b > LINK_FORMAT && b < 32) throw new LinkError(newerText(`link format ${b}; this page reads ${LINK_FORMAT}`), 'newer', `byte 0 = ${b}`);
+  if (b > LINK_FORMAT && b < 32) throw new LinkError(newerText(`link format ${b}; this version reads ${LINK_FORMAT}`), 'newer', `byte 0 = ${b}`);
   if (b !== LINK_FORMAT) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', `byte 0 = ${b}`);
 }
 
-// the link's bytes -> the link in memory; LinkError: 'old', 'newer' or 'damaged'
-export async function decodeLink(bytes) {
+// the link's bytes -> the packed container, after its length and CRC-32 are checked; LinkError 'truncated' (it arrived
+// shorter than it was sent: LINK_CUT_TEXT) or 'damaged'
+// received: how many characters of #z= text arrived (decodeLinkText gives it), else worked out from the bytes
+export function linkPayload(bytes, { received = null } = {}) {
   linkFormatOf(bytes);
   const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
-  if (bytes.length - 1 > LINK_MAX) throw damaged('longer than a link can be');
+  const got = received !== null ? received : linkChars(bytes.length);
+  // from byte 5 on the length is there, so how much was sent can be said
+  if (bytes.length < 5) throw new LinkError(LINK_CUT_TEXT(got, null), 'truncated', `${bytes.length} bytes, no length yet`);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const P = dv.getUint32(1, true);
+  if (P > LINK_MAX) throw damaged('longer than a link can be');
+  const have = bytes.length - LINK_HEAD;
+  if (have < P) throw new LinkError(LINK_CUT_TEXT(got, linkChars(LINK_HEAD + P)), 'truncated', `${Math.max(have, 0)} of ${P} packed bytes`);
+  if (have > P) throw damaged('longer than its length says');
+  const packed = bytes.subarray(LINK_HEAD);
+  if (crcOf(packed) !== dv.getUint32(5, true)) throw damaged('its CRC-32 doesn\'t match: corrupted');
+  return packed;
+}
+
+// the link's #z= text (base64url) -> the link in memory: THE way in for a link that arrived as text (a page's fragment,
+// a CLI argument), so a cut is reported in the characters that arrived. A cut can leave one character over a whole
+// group of four (base64url never ends so): it is dropped before decoding, and still counted. LinkError as decodeLink.
+export async function decodeLinkText(z) {
+  if (typeof z !== 'string' || !/^[A-Za-z0-9_-]*$/.test(z)) throw new LinkError(LINK_DAMAGED_TEXT, 'damaged', 'not base64url');
+  const whole = z.length % 4 === 1 ? z.slice(0, -1) : z;
+  if (!whole.length && z.length) throw new LinkError(LINK_CUT_TEXT(z.length, null), 'truncated', 'not one byte yet');
+  return decodeLink(fromBase64Url(whole), { received: z.length });
+}
+
+// the link's bytes -> the link in memory; LinkError: 'old', 'newer', 'truncated' or 'damaged'. received: as linkPayload
+export async function decodeLink(bytes, { received = null } = {}) {
+  const packed = linkPayload(bytes, { received });
+  const damaged = (detail) => new LinkError(LINK_DAMAGED_TEXT, 'damaged', detail);
   let box;
-  try { box = await inflateAtMost(bytes.subarray(1), UNPACK_MAX); } catch (e) { throw damaged('not deflate-raw'); }
+  try { box = await inflateAtMost(packed, UNPACK_MAX); } catch (e) { throw damaged('not deflate-raw'); }
   if (!box) throw damaged(`unpacks to over ${UNPACK_MAX >> 20} MB`);
   if (box.length < 4) throw damaged('no header');
   const H = new DataView(box.buffer, box.byteOffset, box.byteLength).getUint32(0, true);
@@ -494,7 +577,7 @@ export async function decodeLink(bytes) {
   let header;
   try { header = JSON.parse(utf8.decode(box.subarray(4, 4 + H))); } catch (e) { throw damaged('the header is not UTF-8 JSON'); }
   if (!isObj(header)) throw damaged('the header is not an object');
-  if (typeof header.v === 'number' && Number.isInteger(header.v) && header.v > LINK_V) throw new LinkError(newerText(`header version ${header.v}; this page reads ${LINK_V}`), 'newer', 'v');
+  if (typeof header.v === 'number' && Number.isInteger(header.v) && header.v > LINK_V) throw new LinkError(newerText(`header version ${header.v}; this version reads ${LINK_V}`), 'newer', 'v');
   if (!Array.isArray(header.blobs) || header.blobs.some((n) => !Number.isInteger(n) || n < 0)) throw damaged('the blobs are not a list of lengths');
   const sum = header.blobs.reduce((n, b) => n + b, 0);
   if (sum !== box.length - 4 - H) throw damaged('the blobs don\'t add up to the rest');
@@ -532,7 +615,7 @@ export function labelOf(link) {
 // the sealed object would be over LINK_SEALED_MAX
 export async function sealedLink(link) {
   const bytes = await encodeLink(link);
-  if (bytes.length - 1 > LINK_SHORT_MAX) throw new LinkError(`This link is over ${Math.floor(LINK_SHORT_MAX / 1024)} KB packed: too long for a short link. The long link still works.`, 'big', 'short');
+  if (bytes.length - LINK_HEAD > LINK_SHORT_MAX) throw new LinkError(`This link is over ${Math.floor(LINK_SHORT_MAX / 1024)} KB packed: too long for a short link. The long link still works.`, 'big', 'short');
   const label = labelOf(link);
   return Object.assign(await sealLink(bytes, label), { label });
 }
@@ -639,6 +722,13 @@ export function mergeSetup(...layers) {
   return out;
 }
 
+// a merged setup without the keys a null cleared (and an object left empty by them) -> it, or undefined
+function withoutNulls(v) {
+  if (!isObj(v)) return v === null ? undefined : v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) { const y = withoutNulls(x); if (y !== undefined) out[k] = y; }
+  return Object.keys(out).length ? out : undefined;
+}
 const variantMatches = (when, machine, cpu) => (!when.machines || when.machines.includes(machine)) && (!when.lineages || when.lineages.includes(profiles[machine].lineage))
   && (!when.cpus || when.cpus.includes(cpu));
 function checkVariant(v, i) {
@@ -665,7 +755,7 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
   let card = json;
   if (typeof json === 'string') { try { card = JSON.parse(json); } catch (e) { throw cardError('it is not JSON'); } }
   if (!isObj(card)) throw cardError('it is not an object');
-  if (typeof card.v === 'number' && Number.isInteger(card.v) && card.v > LINK_V) throw new LinkError(newerText(`program card version ${card.v}; this page reads ${LINK_V}`), 'newer', 'v');
+  if (typeof card.v === 'number' && Number.isInteger(card.v) && card.v > LINK_V) throw new LinkError(newerText(`program card version ${card.v}; this version reads ${LINK_V}`), 'newer', 'v');
   let concrete, catalog = {}, variant = null;
   try {
     if (Object.hasOwn(card, 'catalog')) {
@@ -680,11 +770,18 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
       card.variants.forEach(checkVariant);
       if (typeof machine !== 'string' || !Object.hasOwn(profiles, machine)) bad('a card with variants needs the machine in use');
       const p = profiles[machine], cpu = isObj(config) && config.cpu !== undefined ? config.cpu : p.options.cpu.default;
+      if (!p.options.cpu.values.includes(cpu)) throw new LinkError(`The ${p.name} has no ${cpu} (it takes ${p.options.cpu.values.join(' or ')}).`, 'invalid', 'cpu');
       variant = card.variants.findIndex((v) => variantMatches(v.when, machine, cpu));
       if (variant < 0) throw new LinkError(`This program has no version for the ${p.name}${p.options.cpu.values.length > 1 ? ` with the ${cpu}` : ''}.`, 'invalid', 'no variant matches');
       const v = card.variants[variant];
-      const hints = mergeSetup(v.hints, card.hints);
-      concrete = Object.assign({ v: card.v, machine, config: Object.assign({}, v.config || {}), firmware: v.firmware !== undefined ? v.firmware : card.firmware },
+      // (a variant's null clears the card's key: no null reaches the link)
+      const hints = withoutNulls(mergeSetup(v.hints, card.hints));
+      // the link carries the CPU the variant was chosen for, unless it is the model's default
+      if (isObj(v.config) && v.config.cpu !== undefined && v.config.cpu !== cpu) bad(`variant ${variant + 1}'s config names another CPU than the one it was chosen for`);
+      const vconfig = Object.assign({}, v.config || {});
+      delete vconfig.cpu;
+      if (cpu !== p.options.cpu.default) vconfig.cpu = cpu;
+      concrete = Object.assign({ v: card.v, machine, config: vconfig, firmware: v.firmware !== undefined ? v.firmware : card.firmware },
         card.about ? { about: card.about } : {}, hints ? { hints } : {}, { open: v.open });
     } else concrete = rest;
   } catch (e) { if (e instanceof Bad) throw cardError(e.message); throw e; }

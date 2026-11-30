@@ -15,10 +15,10 @@ const step = (s) => { try { return L.checkLinkStep(s); } catch (e) { return e; }
 // ---- every allowed form, with what it needs ----
 const ALLOWED = [
   ['CLOAD', null], ['CLOAD"GAME"', null], ['CLOADM', null], ['CLOADM"ZAXXON"', null], ['EXEC', null], ['EXEC 49152', null], ['EXEC &HBF49', null],
-  ['EXEC 65535', null], ['EXEC &HFFFF', null], ['RUN', null], ['RUN"HELLO"', null], ['RUN"HELLO.BAS"', null], ['RUN"A"', null], ['RUN"ABCDEFGH.BAS"', null],
-  ['RUN"DIR/A_B-1"', null], ['LOADM"GAME"', 'rsdos'], ['LOADM"GAME":EXEC', 'rsdos'], ['LOAD"MENU.BAS"', 'dragondos'],
+  ['EXEC 65535', null], ['EXEC &HFFFF', null], ['RUN', null], ['RUN"HELLO"', 'dos'], ['RUN"HELLO.BAS"', 'dos'], ['RUN"A"', 'dos'], ['RUN"ABCDEFGH.BAS"', 'dos'],
+  ['RUN"DIR/A_B-1"', 'dos'], ['LOADM"GAME"', 'rsdos'], ['LOADM"GAME":EXEC', 'rsdos'], ['LOAD"MENU.BAS"', 'dragondos'],
   ['DIR', 'dos'], ['DRIVE 0', 'dos'], ['DRIVE 3', 'dos'], ['DOS', 'rsdos'], ['BOOT', 'dragondos'],
-  ['PCLEAR 1', null], ['PCLEAR 8', null], ['CLEAR 200', null], ['CLEAR 200,&H7FFF', null], ['CLEAR 1000,32767', null],
+  ['PCLEAR 1', 'dragoncoco'], ['PCLEAR 8', 'dragoncoco'], ['CLEAR 200', null], ['CLEAR 200,&H7FFF', null], ['CLEAR 1000,32767', null],
   ['WIDTH 32', 'coco3'], ['WIDTH 40', 'coco3'], ['WIDTH 80', 'coco3'],
 ];
 for (const [s, needs] of ALLOWED) {
@@ -68,7 +68,11 @@ check('lower case is refused as such', /upper case/.test(step('run').message));
     ['DIR and DRIVE 1 on DragonDOS', onDisk('dragon64', 'dragondos', ['DRIVE 1', 'DIR']), true],
     ['LOADM on DragonDOS', onDisk('dragon64', 'dragondos', ['LOADM"HELLO"']), false], ['BOOT on RS-DOS', onDisk('coco', 'rsdos', ['BOOT']), false],
     ['DOS on DragonDOS', onDisk('dragon64', 'dragondos', ['DOS']), false], ['DIR without a DOS', tape(['DIR']), false],
-    ['WIDTH 80 on a CoCo 3', onDisk('coco3', 'rsdos', ['WIDTH 80', 'RUN"HELLO"']), true], ['WIDTH 80 on a CoCo 2', onDisk('coco', 'rsdos', ['WIDTH 80']), false]]) {
+    ['WIDTH 80 on a CoCo 3', onDisk('coco3', 'rsdos', ['WIDTH 80', 'RUN"HELLO"']), true], ['WIDTH 80 on a CoCo 2', onDisk('coco', 'rsdos', ['WIDTH 80']), false],
+    ['RUN"HELLO" with a DOS', onDisk('dragon64', 'dragondos', ['RUN"HELLO"']), true], ['RUN"HELLO" from a tape, without a DOS', tape(['CLOAD', 'RUN"HELLO"']), false],
+    ['PCLEAR 4 on a Dragon 64', tape(['PCLEAR 4', 'CLOADM', 'EXEC']), true], ['PCLEAR 4 on a CoCo', link('coco', { files: [{ name: 'FILL.CAS', type: 'cas', data: cas, put: 'deck' }], steps: ['PCLEAR 4'] }), true],
+    ['PCLEAR on an MC-10 (its BASIC has none)', link('mc10', { files: [{ name: 'P.BIN', type: 'bin', data: Uint8Array.of(0x55, 2, 0x50, 0, 0, 1, 0x50, 0, 0xAA, 0x39), put: 'memory' }], steps: ['PCLEAR 4'] }), false],
+    ['PCLEAR on an Alice', link('alice', { files: [{ name: 'P.BIN', type: 'bin', data: Uint8Array.of(0x55, 2, 0x50, 0, 0, 1, 0x50, 0, 0xAA, 0x39), put: 'memory' }], steps: ['PCLEAR 4'] }), false]]) {
     const r = await makes(l);
     check(`${what}: ${ok ? 'made' : 'refused'}`, ok ? r instanceof Uint8Array : r instanceof L.LinkError, r instanceof Error ? r.detail : '');
   }
