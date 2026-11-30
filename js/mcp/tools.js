@@ -30,7 +30,7 @@
  * open another. Both hosts read all of the machine's memory, ROM areas included. mcpResult() is the MCP content both
  * hosts send for a call's result.
  */
-import { MachineConfigError, Session, GAMES, checkedConfig, machineSummary, romOwners } from '../session.js';
+import { HOLD_FRAMES_DEFAULT, HOLD_KEYS_MAX, HoldError, MachineConfigError, Session, GAMES, checkedConfig, checkedHold, machineSummary, romOwners } from '../session.js';
 import { SessionError } from '../errors.js';
 import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolveCondition } from '../conditions.js';
 import { AddressError, readAddress } from '../address.js';
@@ -50,8 +50,6 @@ export const WALL_MS = 25000;            // the longest one call may run the mac
 export const RUN_FRAMES_MAX = 3000;      // frames one run_frames may run (a minute at 50 Hz)
 export const RUN_FRAMES_DEFAULT = 60;
 export const SCREENSHOT_SCALE_MAX = 3;
-export const PRESS_FRAMES_DEFAULT = 2;
-export const HOLD_KEYS_MAX = 8;          // keys one hold holds together
 // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
 const { findMatches: FIND_MATCHES_MAX, findPattern: FIND_PATTERN_MAX } = DEBUG_LIMITS;
 export const STEP_MAX = 100000;          // instructions one step may run
@@ -227,7 +225,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // (and screenshot of screen_pixels, which the panel does not offer either)
   const DEBUG_NOTE = route === 'panel' ? { run: '', step: '', pixels: '' } : {
     pixels: '; screen_pixels gives the picture as text, pixel by pixel, with exact positions',
-    run: ', or "stopped" (a watchpoint or stop condition you set stopped it: stop says why and where, trace the instructions before it; the next run_frames continues from there)',
+    run: ', or "stopped" (a watchpoint or stop condition you set stopped it: stop says why and where, trace the instructions before it; the next run_frames continues from there, and says so in resumed)',
     step: ' A watchpoint or stop condition you set ends the steps early, where run_frames would stop (stop and trace say which).',
   };
   const get = (args) => {
@@ -321,10 +319,21 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // A stop the agent's own watchpoints or stop conditions made (agentStop recorded it): the next call that runs the
   // machine continues from it (run_frames, hold, and the page's type_text, press_break and run), as the agent would
   // press Resume; a stop of anyone else's stays, and those calls refuse with machine-stopped
+  // -> { resumed: the stop it continued from (as a stop is reported) } or {} (nothing to continue from), for the result
   const resumeOwn = (m) => {
     const d = m.session.debugger;
-    if (m.ownStop && d && d.stopped && d.stopReason === m.ownStop) d.resume();
+    let out = {};
+    if (m.ownStop && d && d.stopped && d.stopReason === m.ownStop) { out = { resumed: hexStop(Object.assign({}, d.stopReason, { pc: d.pc })) }; d.resume(); }
     m.ownStop = null;
+    return out;
+  };
+  // hold's keys and stick, checked (checkedHold) -> its answer; a refusal is the tool's: a key or value bad-argument,
+  // no joystick port rejected
+  const holdOf = (mm, hold) => {
+    try { return checkedHold(mm, hold); } catch (e) {
+      if (e instanceof HoldError) throw fail(e.code === 'no-joystick' ? 'rejected' : 'bad-argument', e.message);
+      throw e;
+    }
   };
   const notStopped = (m) => {
     const at = m.session.stoppedOn(m.session.shownMachine);
@@ -528,14 +537,14 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       delete input.machine_id;
       // every page tool reads the machine except machine_info, which the refusal's own remedy names as still working
       if (spec.name !== 'machine_info') userDataGuard(m);
-      if (!ro) resumeOwn(m);   // an acting tool continues from the agent's own stop, as run_frames does
+      const resumed = ro ? {} : resumeOwn(m);   // an acting tool continues from the agent's own stop, as run_frames does
       m.chat.controller = new AbortController();
       if (signal) { if (signal.aborted) m.chat.controller.abort(); else signal.addEventListener('abort', () => m.chat.controller.abort(), { once: true }); }
       let out;
       try { out = await settle(m, m.chat.callTool(spec.name, input), signal); } catch (e) { throw withPressKeys(e); }
       // the page's answer, the deck, and the route these tools are on
       if (spec.name === 'machine_info') { const t = tape(m), dbg = debugState(m); out = Object.assign({}, out, t ? { tape: t } : {}, dbg ? { debug: dbg } : {}, { route }); }
-      return untrustedOut ? untrusted(out) : out;
+      return Object.assign({}, resumed, untrustedOut ? untrusted(out) : out);
     },
   });
   for (const spec of readOnlyTools()) pageTool(spec, { readOnly: true, untrustedOut: spec.name !== 'machine_info' });
@@ -569,59 +578,37 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // reads them when it likes.
   add('hold', {
     title: 'Hold keys or the joystick',
-    description: `Hold keys (together) and/or set the joystick for \`frames\` frames (default ${PRESS_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, or until \`until\` holds (as run_frames'; \`frames\` then the most, default ${RUN_FRAMES_DEFAULT}), then let go and put the stick back as it was: for games and programs that read them directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). seen: the keyboard scans that saw each key; read: every key seen (0: the program never looked). LIZA and the welcome screen take keys through the built-in firmware instead: use type_text. Refused with machine-stopped while the Debugger has it stopped. Returns {status (with until: "met" or "not-yet"), keys, seen, read, joystick, frames_run, machine}.`,
+    description: `Hold keys (together) and/or set the joystick for \`frames\` frames (default ${HOLD_FRAMES_DEFAULT}, at most ${RUN_FRAMES_MAX}) while the machine runs, or until \`until\` holds (as run_frames'; \`frames\` then the most, default ${RUN_FRAMES_DEFAULT}), then let go and put the stick back as it was: for games and programs that read them directly. Key names as on the machine's keyboard: A-Z, 0-9, LEFT, RIGHT, UP, DOWN, ENTER, SPACE, CLEAR, BREAK, SHIFT, @ : ; , - . / (the CoCo 3 also ALT, CTRL, F1, F2; the MC-10 has no arrows or CLEAR). seen: the keyboard scans that saw each key; read: every key seen (0: the program never looked); resumed: the stop of yours it continued from. LIZA and the welcome screen take keys through the built-in firmware instead: use type_text. Refused with machine-stopped while the Debugger has it stopped. Returns {status (with until: "met" or "not-yet"), keys, seen, read, joystick, frames_run, machine}.`,
     inputSchema: withMachine(objectSchema({
       keys: { type: 'array', items: { type: 'string', minLength: 1 }, maxItems: HOLD_KEYS_MAX, description: 'key names held together, e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case' },
       joystick: {
         type: 'object', additionalProperties: false, description: 'the joystick while the keys are held: x and y 0-63 (32 is the middle), fire pressed or not',
         properties: { port: { type: 'string', enum: ['right', 'left'], description: 'which joystick (default right)' }, x: { type: 'integer', minimum: 0, maximum: 63 }, y: { type: 'integer', minimum: 0, maximum: 63 }, fire: { type: 'boolean' } },
       },
-      frames: { type: 'integer', minimum: 1, maximum: RUN_FRAMES_MAX, description: `frames to hold them (default ${PRESS_FRAMES_DEFAULT}); with until, the most (default ${RUN_FRAMES_DEFAULT})` },
+      frames: { type: 'integer', minimum: 1, maximum: RUN_FRAMES_MAX, description: `frames to hold them (default ${HOLD_FRAMES_DEFAULT}); with until, the most (default ${RUN_FRAMES_DEFAULT})` },
       until: UNTIL,
     })),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args, { signal, progress }) => {
       const m = get(args), mm = m.session.shownMachine;
-      resumeOwn(m);
+      const resumed = resumeOwn(m);
       notStopped(m);
-      const frames = args.frames == null ? (args.until == null ? PRESS_FRAMES_DEFAULT : RUN_FRAMES_DEFAULT) : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
-      if (args.keys != null && (!Array.isArray(args.keys) || args.keys.length > HOLD_KEYS_MAX)) throw fail('bad-argument', `keys is a list of at most ${HOLD_KEYS_MAX} key names, e.g. ["LEFT"]`);
-      const keys = (args.keys || []).map((k) => String(k).replace(/^\{(.+)\}$/, '$1').toUpperCase());
-      const missing = keys.filter((k) => !mm.keyPos[k]);
-      if (missing.length) throw fail('bad-argument', `the ${mm.profile.name}'s keyboard has no ${missing.join(', ')} key (it has ${Object.keys(mm.keyPos).join(' ')})`);
+      const frames = args.frames == null ? (args.until == null ? HOLD_FRAMES_DEFAULT : RUN_FRAMES_DEFAULT) : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
       const j = args.joystick;
       if (j != null) {
         if (typeof j !== 'object' || Array.isArray(j)) throw fail('bad-argument', 'joystick is an object: { "x": 0-63, "y": 0-63, "fire": true }');
         const extra = Object.keys(j).filter((k) => !['port', 'x', 'y', 'fire'].includes(k));
         if (extra.length) throw fail('bad-argument', `joystick has no ${extra.join(', ')} (it takes port, x, y, fire)`);
         if (j.port != null && j.port !== 'right' && j.port !== 'left') throw fail('bad-argument', `joystick.port is "right" or "left", not ${JSON.stringify(j.port)}`);
-        if (j.x != null) intIn(j.x, 0, 63, 'joystick.x');
-        if (j.y != null) intIn(j.y, 0, 63, 'joystick.y');
-        if (j.fire != null && typeof j.fire !== 'boolean') throw fail('bad-argument', 'joystick.fire is true or false');
-        if (!mm.hasJoystick) throw fail('rejected', `the ${mm.profile.name} has no joystick port`);
       }
-      if (!keys.length && j == null) throw fail('bad-argument', 'nothing to press: give keys, joystick or both');
+      // the keys and the stick: the command line's check and hold (checkedHold, Session.holdKeys)
+      const hold = { keys: args.keys == null ? [] : args.keys, joystick: j == null ? null : { [j.port || 'right']: { x: j.x, y: j.y, fire: j.fire } } };
+      const held = holdOf(mm, hold);
       const cond = untilOf(m, args.until);   // (read before anything is pressed: a bad condition presses nothing)
-      // port 0 is the right joystick, 1 the left (Machine.joy / Machine.fire)
-      const port = j && j.port === 'left' ? 1 : 0;
-      const before = { joy: mm.joy[port].slice(), fire: mm.fire[port] };
-      // the keyboard scans that see each key while it is held (Machine.scanKeys counts the reads per column)
-      const scans = () => keys.map((k) => mm.colScans[mm.keyPos[k][1]]), was = scans();
-      for (const k of keys) mm.setKey(k, true);
-      if (j) {
-        if (j.x != null) mm.joy[port][0] = j.x;
-        if (j.y != null) mm.joy[port][1] = j.y;
-        if (j.fire != null) mm.fire[port] = j.fire;
-      }
-      let r;
-      try { r = await runUntil(m, cond, { frames, signal, progress }); } finally {
-        for (const k of keys) mm.setKey(k, false);
-        if (j) { mm.joy[port][0] = before.joy[0]; mm.joy[port][1] = before.joy[1]; mm.fire[port] = before.fire; }
-      }
-      const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));   // (the scans while held)
+      const h = await m.session.holdKeys(hold, () => runUntil(m, cond, { frames, signal, progress }), mm), r = h.result;
       await drawn(m, cond, r, signal);
-      if (r.why === 'stopped') return Object.assign({ status: 'stopped', keys, frames_run: r.frames }, stopInfo(m.session.debugger), { machine: info(m) });
-      return { ...(cond ? { status: cond.holds() ? 'met' : 'not-yet' } : {}), keys, ...(keys.length ? { seen, read: keys.every((k) => seen[k] > 0) } : {}), ...(j ? { joystick: Object.assign({ port: port ? 'left' : 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      if (r.why === 'stopped') return Object.assign({ status: 'stopped', keys: held.keys, frames_run: r.frames }, resumed, stopInfo(m.session.debugger), { machine: info(m) });
+      return { ...(cond ? { status: cond.holds() ? 'met' : 'not-yet' } : {}), ...resumed, keys: h.keys, ...(h.keys.length ? { seen: h.seen, read: h.read } : {}), ...(j ? { joystick: Object.assign({ port: j.port || 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
     },
   });
 
@@ -633,15 +620,15 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, readOnlyOk: true, untrustedOut: true,
     handler: async (args, { signal, progress }) => {
       const m = get(args), s = m.session;
-      resumeOwn(m);   // a stop the agent's own watchpoints or stop conditions made: this call continues from it
+      const resumed = resumeOwn(m);   // a stop the agent's own watchpoints or stop conditions made: this call continues from it
       notStopped(m);
       const frames = args.frames == null ? RUN_FRAMES_DEFAULT : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
       const cond = untilOf(m, args.until);
       const r = await runUntil(m, cond, { frames, signal, progress });
       await drawn(m, cond, r, signal);
-      if (r.why === 'stopped') return Object.assign({ status: 'stopped', frames_run: r.frames }, stopInfo(s.debugger), { machine: info(m) });
+      if (r.why === 'stopped') return Object.assign({ status: 'stopped', frames_run: r.frames }, resumed, stopInfo(s.debugger), { machine: info(m) });
       const status = !cond ? (r.frames >= frames ? 'done' : 'not-yet') : cond.holds() ? 'met' : 'not-yet';
-      const out = { status, frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      const out = { status, ...resumed, frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
       return cond || status === 'not-yet' ? Object.assign(out, untrusted({ screen: screen(m.chat.target) })) : out;
     },
   });

@@ -163,6 +163,32 @@ export function machineSummary(m) {
   for (const [k, v] of Object.entries(m.config)) if (m.profile.options[k]) config[k] = v;
   return { machine: m.id, name: m.profile.name, config, roms: m.hasRom, frame: m.frameCount, pc: m.cpu.pc };
 }
+// Keys held in the keyboard matrix and the joysticks set, as a finger and a hand would (the command line's --hold, the
+// MCP server's hold): ONE check and ONE hold (Session.holdKeys). Two frames by default: the programs that read the
+// matrix themselves (the 6809 firmware, the starter game) read it once a frame, so one frame gives them exactly one
+// read, and none at all for a hold started inside a frame (after a step, it runs only to that frame's end).
+export const HOLD_FRAMES_DEFAULT = 2;
+export const HOLD_KEYS_MAX = 8;          // keys one hold holds together
+// a refusal of checkedHold: 'bad-key' (no such key, too many), 'bad-joystick' (a value out of range), 'no-joystick'
+export class HoldError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
+// { keys: names ({ENTER} and any case taken), joystick: { right?, left? } of { x?, y? 0-63, fire? } } on machine m ->
+// { keys (as the matrix names them), sticks: [{ port (0 the right stick, 1 the left), x?, y?, fire? }] }
+export function checkedHold(m, { keys = [], joystick = null } = {}) {
+  if (!Array.isArray(keys) || keys.length > HOLD_KEYS_MAX) throw new HoldError('bad-key', `keys is a list of at most ${HOLD_KEYS_MAX} key names, e.g. ["LEFT"]`);
+  const names = keys.map((k) => String(k).replace(/^\{(.+)\}$/, '$1').toUpperCase());
+  const missing = names.filter((k) => !m.keyPos[k]);
+  if (missing.length) throw new HoldError('bad-key', `the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (it has ${Object.keys(m.keyPos).join(' ')})`);
+  const sticks = [];
+  for (const [side, v] of Object.entries(joystick || {})) {
+    if (side !== 'right' && side !== 'left') throw new HoldError('bad-joystick', `a joystick is "right" or "left", not ${JSON.stringify(side)}`);
+    for (const a of ['x', 'y']) if (v[a] != null && !(Number.isInteger(v[a]) && v[a] >= 0 && v[a] <= 63)) throw new HoldError('bad-joystick', `the ${side} joystick's ${a} is 0-63 (32 is the middle), not ${v[a]}`);
+    if (v.fire != null && typeof v.fire !== 'boolean') throw new HoldError('bad-joystick', `the ${side} joystick's fire is true or false`);
+    sticks.push({ port: side === 'left' ? 1 : 0, x: v.x, y: v.y, fire: v.fire });
+  }
+  if (sticks.length && !m.hasJoystick) throw new HoldError('no-joystick', `the ${m.profile.name} has no joystick port`);
+  if (!names.length && !sticks.length) throw new HoldError('bad-key', 'nothing to press: give keys, a joystick or both');
+  return { keys: names, sticks };
+}
 // a refusal of Session.saveRam or diffRam (a name, a copy that is not there, too many)
 export class MemoryCopyError extends SessionError {}
 export const RAM_NAME = /^[A-Za-z0-9_.-]{1,32}$/;
@@ -3246,6 +3272,25 @@ export class Session {
   // a side-effect-free byte read for the peek tool: RAM and ROM as the debugger's disassembly sees them
   readByte(addr, m = this.shownMachine) {
     return typeof m.peek === 'function' ? m.peek(addr & 0xFFFF) : m.ram[addr & 0xFFFF];
+  }
+  // Hold keys and set joysticks on machine m while run() runs it (the caller's run loop), then let the keys go and put
+  // each stick given back as it was (a stick not given is left as it is), even when run throws. hold is checkedHold's
+  // input. -> { keys, seen: { KEY: the keyboard scans that saw it }, read: every key seen, result: what run returned }
+  async holdKeys(hold, run, m) {
+    if (m == null) throw new SessionError('holdKeys needs the machine to hold keys on: pass it explicitly.');
+    const { keys, sticks } = checkedHold(m, hold);
+    // the scans that see each key: the CPU's reads of the rows with the key's column driven low (Machine.scanKeys)
+    const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();
+    const before = sticks.map(({ port }) => ({ port, joy: m.joy[port].slice(), fire: m.fire[port] }));
+    for (const k of keys) m.setKey(k, true);
+    for (const v of sticks) { if (v.x != null) m.joy[v.port][0] = v.x; if (v.y != null) m.joy[v.port][1] = v.y; if (v.fire != null) m.fire[v.port] = v.fire; }
+    let result;
+    try { result = await run(); } finally {
+      for (const k of keys) m.setKey(k, false);
+      for (const b of before) { m.joy[b.port][0] = b.joy[0]; m.joy[b.port][1] = b.joy[1]; m.fire[b.port] = b.fire; }
+    }
+    const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]]));
+    return { keys, seen, read: keys.every((k) => seen[k] > 0), result };
   }
   // write bytes for the poke tool, through the machine's memory map (machine.poke, not a raw RAM poke)
   // Returns how many bytes landed (Machine.poke says whether each did): ROM, I/O and RAM the machine does not have

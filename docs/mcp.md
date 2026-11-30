@@ -432,8 +432,9 @@ so is a name that is no loaded label (`no label X`).
 For finding where a program goes wrong without writing scripts on the CPU's trace hook. `set_watchpoints` and
 `set_stop_conditions` arm the machine's Debugger; from then on `run_frames` (and `step`) ends as soon as one fires, with
 `"status": "stopped"`, `stop` (why and where) and `trace` (the 8 instructions before the stop, oldest first). The next
-`run_frames` continues from there; these stops are the agent's own, so unlike a stop the person makes in the Debugger
-they do not make `run_frames` refuse. `step` works from them as from any stop, and stops where a run would: on a
+`run_frames` continues from there (so do `hold`, `type_text`, `press_break` and `run`), and says so: its result has
+`resumed`, the stop it continued from, as `stop` gave it. These stops are the agent's own, so unlike a stop the person
+makes in the Debugger they do not make `run_frames` refuse. `step` works from them as from any stop, and stops where a run would: on a
 watchpoint or `s_below` after the instruction, on `pc_outside` or `illegal_opcode` before it (the first instruction of a
 `step` call always runs). In `stop`, in each `trace` entry and in what `set_watchpoints` and `set_stop_conditions`
 return, addresses and registers are hex text, as `find_bytes` and `memory_diff` give them (`"$3029"`, a byte `"$2A"`; the

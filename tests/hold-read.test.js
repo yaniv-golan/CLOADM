@@ -2,8 +2,8 @@
 // each key while it was held (the CPU's reads of the keyboard rows with the key's column driven low: Machine.scanKeys
 // counts them per column), and `read`, true when every key was seen. The guest, docs/examples/framecount.asm, reads
 // the matrix once a video field with only SPACE's column (7) driven low, so by construction SPACE held for N fields
-// is seen N times and A (column 1) never. Mutants that
-// count every keyboard read, whatever its column, must fail, in the CLI and in the MCP tool.
+// is seen N times and A (column 1) never. A mutant of the one hold (Session.holdKeys) that counts every keyboard read,
+// whatever its column, must fail, through the CLI and through the MCP tool.
 // Run: node tests/hold-read.test.js
 const fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
 const { spawnSync } = require('child_process');
@@ -14,6 +14,7 @@ let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name}`); };
 const ROOT = path.join(__dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-holdread-'));
+const SESSION_MUTANT = mutantModule(TMP, 'js/session.js', 'const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();', 'const scans = () => keys.map(() => m.keyScans), was = scans();');
 const GUEST = path.join(ROOT, 'docs', 'examples', 'framecount.asm');
 const run = (cli, args, json = true) => {
   const r = spawnSync(process.execPath, [cli, ...(json ? ['--json'] : []), ...args], { encoding: 'utf8' });
@@ -36,14 +37,17 @@ check('--hold: seen counts the scans of each key\'s column while held (SPACE 5 o
   const r = run(cli, ['--asm', GUEST, '--frames', '3', '--hold', 'A:4', '--hold', 'SPACE:2'], false);
   const lines = r.err.split('\n').filter((l) => /no keyboard scan saw/.test(l));
   check('without --json, a key no scan saw is said on stderr, once, naming it; a key that was seen says nothing', r.code === 0 && lines.length === 1 && lines[0] === 'cloadm: --hold: no keyboard scan saw A while it was held: the program did not read that key', r.err);
-  const mutant = mutantCli(TMP, 'const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();', 'const scans = () => keys.map(() => m.keyScans), was = scans();');
-  check('mutant (every keyboard read counted, whatever its column) is in the CLI', !!mutant);
-  if (mutant) check('mutant: the CLI counting every keyboard read fails these checks', cliChecks(mutant).length > 0);
+  // the hold is the Session's (Session.holdKeys), the MCP server's too: its mutant, called by a copy of the CLI
+  const mutant = SESSION_MUTANT && mutantCli(TMP, 'await this.s.holdKeys(', `await (await import(${JSON.stringify(url.pathToFileURL(SESSION_MUTANT).href)})).Session.prototype.holdKeys.call(this.s, `);
+  check('mutant (every keyboard read counted, whatever its column) is in Session.holdKeys, and the CLI holds through it', !!mutant);
+  if (mutant) check('mutant: the CLI\'s hold counting every keyboard read fails these checks', cliChecks(mutant).length > 0);
 }
 // ---------------- MCP hold ----------------
-async function mcpChecks(modFile) {
-  const T = await import(url.pathToFileURL(modFile).href), bad = [];
+async function mcpChecks(sessionFile) {
+  const T = await import(url.pathToFileURL(path.join(ROOT, 'js', 'mcp', 'tools.js')).href), bad = [];
   const own = new Emu.Session({ welcomeMenu: false });
+  // (a mutant Session's hold, on this Session: the one the tools call)
+  if (sessionFile) own.holdKeys = (await import(url.pathToFileURL(sessionFile).href)).Session.prototype.holdKeys;
   own.switchMachine('dragon64', {}, { menu: false });
   own.runAssembled(Emu.assemble(fs.readFileSync(GUEST, 'utf8'), '6809'));
   own.runFrames(8);
@@ -57,11 +61,9 @@ async function mcpChecks(modFile) {
   return bad;
 }
 (async () => {
-  const bad = await mcpChecks(path.join(ROOT, 'js', 'mcp', 'tools.js'));
+  const bad = await mcpChecks(null);
   check('MCP hold: seen per key (SPACE 5, A 0) and read; a joystick-only press has neither', !bad.length, bad.join('\n'));
-  const mutant = mutantModule(TMP, 'js/mcp/tools.js', 'const scans = () => keys.map((k) => mm.colScans[mm.keyPos[k][1]]), was = scans();', 'const scans = () => keys.map(() => mm.keyScans), was = scans();');
-  check('mutant (every keyboard read counted) is in tools.js', !!mutant);
-  if (mutant) check('mutant: hold counting every keyboard read fails', (await mcpChecks(mutant)).length > 0);
+  if (SESSION_MUTANT) check('mutant: the MCP server\'s hold counting every keyboard read fails', (await mcpChecks(SESSION_MUTANT)).length > 0);
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fail ? `${fail} FAILED` : `${n}/${n} hold-read checks passed`);
   process.exitCode = fail ? 1 : 0;

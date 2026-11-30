@@ -262,7 +262,7 @@ const STEPS = {
     parse: (t) => t,
   },
   hold: {
-    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +; the joystick too, joy=X,Y (0-63, 32 the middle) and fire for the right one, ljoy= and lfire for the left, centred and let go after. With until=COND (a wait-for condition) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
+    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default ${Emu.HOLD_FRAMES_DEFAULT}, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, at most ${Emu.HOLD_KEYS_MAX} joined with +; the joystick too, joy=X,Y (0-63, 32 the middle) and fire for the right one, ljoy= and lfire for the left, put back as they were after (a stick not given is left as it is). With until=COND (a wait-for condition) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
     parse: holdKeys,
   },
   wav: {
@@ -414,7 +414,7 @@ function holdKeys(t) {
     else keys.push(term.toUpperCase());
   }
   const until = m[3] != null ? condition(m[3]) : null;
-  const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : until ? null : 1;
+  const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : until ? null : Emu.HOLD_FRAMES_DEFAULT;
   if (frames > HOLD_LIMIT) throw usage(`hold runs at most ${HOLD_LIMIT} frames`);
   return { keys, joystick: Object.keys(sticks).length ? sticks : null, frames, until };
 }
@@ -1015,29 +1015,22 @@ class Runner {
   // keys held down in the matrix (as a finger would) for some frames, then let go
   // (with until: held until the condition holds, at most `frames` frames, else exit 1 as a wait-for that timed out)
   async hold(step, { keys, joystick, frames, until }, s) {
-    const m = this.m, missing = keys.filter((k) => !m.keyPos[k]);
-    if (missing.length) throw usage(`${step.where}: the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (names: ${Object.keys(m.keyPos).join(' ')})`, 'untypable');
-    if (joystick && !m.hasJoystick) throw media(`${step.where}: the ${m.profile.name} has no joystick port`, 'rejected');
+    // the keys and the sticks: the MCP server's check and hold (Emu.checkedHold, Session.holdKeys), which let them go
+    // and put each stick given back as it was after
+    const m = this.m, hold = { keys, joystick };
+    try { Emu.checkedHold(m, hold); } catch (e) {
+      if (!(e instanceof Emu.HoldError)) throw e;
+      if (e.code === 'no-joystick') throw media(`${step.where}: ${e.message}`, 'rejected');
+      throw usage(`${step.where}: ${e.message}`, e.code === 'bad-key' ? 'untypable' : 'usage');
+    }
     const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
     const c = until && this.resolved(until, s, what, step.where);
     const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
-    // the keyboard scans that saw each key: the CPU's reads of the rows with the key's column driven low (Machine.scanKeys)
-    const scans = () => keys.map((k) => m.colScans[m.keyPos[k][1]]), was = scans();
-    // the joystick as the MCP server's hold sets it: port 0 the right stick, 1 the left (Machine.joy / Machine.fire); put
-    // back as it was after
-    const ports = joystick ? Object.entries(joystick).map(([side, v]) => ({ port: side === 'left' ? 1 : 0, v })) : [];
-    const before = ports.map(({ port }) => ({ port, joy: m.joy[port].slice(), fire: m.fire[port] }));
-    for (const k of keys) m.setKey(k, true);
-    for (const { port, v } of ports) { if (v.x != null) m.joy[port][0] = v.x; if (v.y != null) m.joy[port][1] = v.y; if (v.fire) m.fire[port] = true; }
-    let r;
-    try { r = c ? await this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }; } finally {
-      for (const k of keys) m.setKey(k, false);
-      for (const b of before) { m.joy[b.port][0] = b.joy[0]; m.joy[b.port][1] = b.joy[1]; m.fire[b.port] = b.fire; }
-    }
-    const now = scans(), seen = Object.fromEntries(keys.map((k, i) => [k, now[i] - was[i]])), read = Object.values(seen).every((n) => n > 0);
-    const held = Object.assign({ keys }, keys.length ? { seen, read } : {}, joystick ? { joystick } : {});
+    const h = await this.s.holdKeys(hold, async () => (c ? this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }), m);
+    const r = h.result, read = h.read;
+    const held = Object.assign({ keys: h.keys }, h.keys.length ? { seen: h.seen, read } : {}, joystick ? { joystick } : {});
     if (!c) return this.record(step, Object.assign(held, { frames: r.frames }));
-    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames${read ? '' : ` (${unreadKeys(seen)})`}`);
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames${read ? '' : ` (${unreadKeys(h.seen)})`}`);
     return this.record(step, Object.assign(held, { frames: r.frames, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes

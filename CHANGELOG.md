@@ -151,6 +151,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **`--hold` holds a key 2 frames by default, as the MCP server's `hold` does** (it held 1): a program that reads the
+  keyboard once a frame got one read, and a hold started inside a frame (after a step) ran only to that frame's end.
+  Both are one hold now (`Session.holdKeys`), with one check: `--hold` too takes at most 8 keys, and each stick given
+  is put back as it was after, a stick not given left as it is. The starter game's reference sound
+  (`tests/fixtures/starter-game/catch-sound.wav`) is recorded again: its run holds LEFT one frame longer, which moves
+  180 of its 10590 samples, each on an edge of the square wave; the notes and their lengths are the same.
+- **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
+  `run` give `resumed`, the stop they continued from.
 - **A trace keeps exactly what it is asked to**: `set_stop_conditions` `trace: N` and `--trace-ring N` keep the last N
   instructions (N under 64 kept 64 on MCP, and `--trace-ring` never lowered what was kept).
 - **`close_machine` during a recording finishes it and writes its file first** (`recording` in the result), where the
