@@ -118,7 +118,8 @@ function mame(profileId = 'coco', seconds = SECONDS) {
 //
 // "The mux opening" is the first change of the machine's sound LEVEL (o.levels, before any conversion) - the doc's
 // definition, and the one this comparison has always used. It may NOT be read from the CONVERTED sample: level 0
-// converts to -16,643 LSB (the DAC midpoint is subtracted, dac-level.js), not to 0, so from 0f08cea4 a search for
+// converts to -16,643 LSB (the DAC midpoint is subtracted, dac-level.js), not to 0, so once sound began to be held
+// with sound off a search for
 // "the first non-zero sample" stopped skipping the CoCo 3's pre-mux region (whose level is 0 there, while the other
 // models' is not) and the comparison failed on samples it does not judge. Reading the level keeps the window the
 // doc describes: from 190 on the CoCo, CoCo 2B and Dragon 64 (their machine already sounds), and from 757 on the

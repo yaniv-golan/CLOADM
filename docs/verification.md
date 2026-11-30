@@ -368,14 +368,14 @@ the machine's own sound already begins at the first sample, so the window starts
 machine's level is 0 until its 6809 opens the mux at sample 753, and the window starts at 757. The opening is read
 from that raw sound level, never from the recorded sample: the recording converts a level by subtracting the DAC
 midpoint (`dac-level.js`), so a level of 0 is -16,643 LSB and a recorded 0 is the silence level 32/63. Keying the
-window on a recorded 0 instead (as it once did) mis-measured the CoCo 3 from 0f08cea4 on, when the mux-2 bias began
-to report the midpoint; the level test keeps each model's window as the table gives it. The 1 LSB tolerance covers float
-rounding: MAME resamples the AY's idle level (heard, since the mux is open) from its 1.79 MHz stream with 32-bit
-float sums, which moves the sum by an ulp at some samples; measured, 1 sample in 18,564 differs, by 1. The test
-image's levels are chosen to stay inside what the recording can hold (`gen-voice.js` runs our chip to choose the
-INPUTS; the expected output is MAME's recording), so two parts of the model cannot be seen in it: the 14-bit hold and
-the 16-bit wrap. Both only act beyond full scale, where the recording clips; `tests/sp0256.test.js` pins them with
-values worked by hand from MAME's model.
+window on a recorded 0 instead (as it once did) mis-measured the CoCo 3 from the day sound began to be held with
+sound off, when the mux-2 bias began to report the midpoint; the level test keeps each model's window as the table
+gives it. The 1 LSB tolerance covers float rounding: MAME resamples the AY's idle level (heard, since the mux is
+open) from its 1.79 MHz stream with 32-bit float sums, which moves the sum by an ulp at some samples; measured, 1
+sample in 18,564 differs, by 1. The test image's levels are chosen to stay inside what the recording can hold
+(`gen-voice.js` runs our chip to choose the INPUTS; the expected output is MAME's recording), so two parts of the
+model cannot be seen in it: the 14-bit hold and the 16-bit wrap. Both only act beyond full scale, where the
+recording clips; `tests/sp0256.test.js` pins them with values worked by hand from MAME's model.
 
 The CI has no MAME, so `tests/ssc.test.js` holds MAME's recording on the CoCo 1/2 and the Dragon 64
 (`tests/fixtures/ssc/voice-mame.json`, with the speech image and PIC program MAME ran) and requires the same, every

@@ -176,7 +176,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **For contributors: the Speech/Sound Pak's sound comparison judges from the mux opening again.** `tools/mame-diff/
   ssc/speech-audio.js` starts its window at the first change of the machine's sound *level*; since sound began to be
-  held with sound off (0f08cea4), asking the converted sample for that start found a non-zero one at sample 0 on the
+  held with sound off, asking the converted sample for that start found a non-zero one at sample 0 on the
   CoCo 3 as well, so it compared 566 samples of the machine's own sound before the 6809 opens the mux and reported a
   failure. The raw level gives the documented window on every model: 18,380 samples from 190 on the CoCo 1/2, 2B and
   Dragon 64, 17,813 from 757 on the CoCo 3, each within 1 LSB. `tests/ssc.test.js` now holds MAME's CoCo 3 recording
