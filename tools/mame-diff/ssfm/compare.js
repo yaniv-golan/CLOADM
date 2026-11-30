@@ -123,13 +123,14 @@ function audio(t) {
   fs.writeFileSync(path.join(t.work, 'cloadm.wav'), E.writeWav(pcm, rate));
 
   // ---- MAME's recording, and the settled samples compared ----
-  // MAME's resampler emits the first output samples before it has a source sample to interpolate from: its start is
-  // `latency = 1 + step` input samples (src/emu/sound.cpp:971-992, `latency_samples = 1 + step`), and until the first
-  // source sample covers an output window the stream puts 0 there (`output.put(dstindex++, 0)` at :985-988, the while
-  // loop that skips the latency). At the card's chip rates (a 49,715 Hz / a 223,721 Hz input into 48,000 Hz) that is
-  // less than one output sample, so the recording opens with exactly TWO zeros, 0 and 1, before its first real level
-  // (measured: 0 0 -20479 ..., and from sample 2 on it agrees with ours to the LSB - probe-start.cjs reproduced this
-  // and a no-skip comparison over 1,200 samples showed only samples 0 and 1 differ). Those two are MAME's own
+  // MAME's resampler emits the first output samples before it has a source sample to interpolate from: its start is a
+  // fixed `1 + floor(step)` input samples (src/emu/sound.cpp:974 `latency_samples = 1 + ((step < 1.0) ? 0 : s32(step))`,
+  // applied at :992-993), and while the latency reaches past the output start the stream puts 0 there
+  // (`output.put(dstindex++, 0)` at :985-988). At the card's chip rates (49,715 Hz FM, step 1.04 -> 2 input samples =
+  // 1.93 output samples; 223,721 Hz PSG, step 4.66 -> 5 input samples = 1.07) that delay is under two output samples,
+  // so the recording opens with exactly TWO zeros, 0 and 1, before its first real level (measured: 0 0 -20479 ...,
+  // and from sample 2 on it agrees with ours to the LSB - probe-start.cjs reproduced this and a no-skip comparison over
+  // 1,200 samples showed only samples 0 and 1 differ). Those two are MAME's own
   // priming, not a level the machine played; the comparison therefore starts at sample 2 and COUNTs any sample before
   // it that is out of tolerance, so a run that failed there stays visible.
   const PRIMED = 2;

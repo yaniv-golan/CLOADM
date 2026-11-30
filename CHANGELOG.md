@@ -12,6 +12,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 - SuperSprite FM+ cartridge, on the Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B (the models checked against
   MAME). Display > Screen follows the card's video switch: Dragon or CoCo video, or SuperSprite FM+ (V9958).
+- **The Dragon 200-E takes a Multi-Pak.** It was left out although its driver is the Dragon 64's; its
+  `run.js dragon200e --cart multi` now runs the Multi-Pak firmware matched to MAME 0.264 instruction for instruction
+  to HALT (1,179,297 compared, HALT at 36,289), so the Cartridge port offers it like the Dragon 64 and Dragon 32.
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
   text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
   2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own

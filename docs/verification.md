@@ -51,8 +51,9 @@ active area, and the return to the V9958. Each compares MAME's selected render-t
 **Audio: parts B, C and D pass; parts A and E are a known red, sample placement, not claimed.**
 `node tools/mame-diff/run.js dragon64 --ssfm --audio` runs five parts; B, C and D compare sample by sample at 0 LSB
 (384,000 samples per channel). The comparison counts every sample of each channel (`|d| > 2` PCM LSB), except the first
-two, which are MAME's resampler priming (`src/emu/sound.cpp:971-992`: its `latency = 1 + step` input samples are filled
-with 0 before the first real level; MAME's recording opens `0 0` then its first level at sample 2). The first real
+two, which are MAME's resampler priming (`src/emu/sound.cpp:974,992-993`: its fixed `1 + floor(step)` input samples —
+2 for the FM stream, 5 for the PSG — are filled with 0 before the first real level, which is under two output samples,
+so MAME's recording opens `0 0` and its first level is at sample 2). The first real
 difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples — the same
 edge placement described below, not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
 sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
@@ -66,11 +67,15 @@ The cause of the residual is **sample placement, and it is measured, not an enve
   frame, carrying the fraction (`js/host/audio.js:210-221`), and `boxAverage` splits each frame into that many equal
   windows from the frame's start (`js/host/tape-sound.js:75-95`). The sample grid's phase against absolute time
   therefore **wanders by up to one sample** over a run.
-* MAME 0.264 resamples its 223,721 Hz (PSG) and 49,715 Hz (FM) streams to 48 kHz by **linear interpolation at the
-  nearest input sample** (`src/emu/sound.cpp:947-1075`, `default_resampler_stream::resampler_sound_update`: the
-  undersampled branch blends `stepinv * (prevsample * (step - srcpos) + srcpos * cursample)` at :1050; the oversampled
-  branch sums the energy over the output period at :1052-1075). For a two-level square wave that produces a
-  half-sample blend at every edge.
+* MAME 0.264 resamples the card's two streams **up** to 48 kHz: both run faster than the output (FM 49,715 Hz, step
+  49,715/48,000 = 1.036; PSG 223,721 Hz, step 4.66), so `default_resampler_stream::resampler_sound_update` takes the
+  **oversampled branch, "sum the energy"** (`src/emu/sound.cpp:1052-1075`) — a **box average of the input samples over
+  each output period**, not the linear blend (that is the undersampled branch at :1010-1034, which these streams never
+  run). For a two-level square wave the box average gives the switching point's fraction of the period, which is why a
+  change landing mid-sample shows as a fractional level. MAME also delays the stream by a **fixed `1 + floor(step)`
+  input samples** (:974 `latency_samples = 1 + ((step < 1.0) ? 0 : s32(step))`, applied at :992-993): FM 2 input
+  samples = 1.93 output samples, PSG 5 = 1.07. That delay is a direct candidate for the one-sample shift, alongside our
+  own per-frame sample grid (above).
 * On 5,584 edges read from MAME's own recording and matched to our exact level changes, our sample and MAME's differ
   by 0 or +1, and the split is exactly at **half an output sample**: edges at fraction < 0.5 of their sample land in
   the same sample on both sides (p50 0.248), edges at fraction > 0.5 land one sample later in MAME (p50 0.757). No
