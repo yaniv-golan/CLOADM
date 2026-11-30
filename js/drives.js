@@ -28,6 +28,14 @@ const DISK_DOS = { dragon: ['dragondos', 'deltados'], coco: ['rsdos'] };
 export const WYRMFIRE_USER_DISK = 'This disk is converted from your own WAD: it stays in this browser\'s "Your game files" and is not saved or downloaded anywhere else.';
 export const BARE_NOTE = 'on the disk controller only (no disk ROM). Programs that read the disk directly can use it; DIR and other disk commands need your disk ROM.';
 
+// An import or mount made for one machine (opts.onto) finds the person on another: they switched while it waited on
+// the store. It stops there, before any drive or disk cartridge of the machine switched to is touched (the image may
+// already be in the library). A SessionError, so the importers' wrapping hands it on; js/file-share.js reads the
+// switch itself and ends that link's arrival quietly.
+export class SwitchedAway extends SessionError {
+  constructor(base) { super(`${base} was not put in a drive: the machine was switched while it was being stored.`); }
+}
+
 export class DiskDrives {
   #held;
   // session: the Session it belongs to. held: the Session's key for a mount made inside a Library operation of its
@@ -263,8 +271,9 @@ export class DiskDrives {
   // The whole check-and-mount is one creation, so an import of a name a new disk is making waits for that disk and
   // then meets it in its drive instead of replacing its bytes.
   // note: false for a disk that is not the person's own file (a program file link's: js/file-share.js), which "Share
-  // your program file" then does not offer as theirs
-  async importImage(name, bytes, drive = 0, { writeProtected = false, note = true } = {}) {
+  // your program file" then does not offer as theirs. onto: the machine it is for (a link's, opened on it): if the
+  // person is on another one when a wait on the store ends, it stops there (SwitchedAway), touching no drive of theirs.
+  async importImage(name, bytes, drive = 0, { writeProtected = false, note = true, onto = null } = {}) {
     this.checkDrive(drive);
     this.session.library.checkNotMoving();
     const full = this.storeName(name), base = full.slice(DISK_PREFIX.length);
@@ -272,14 +281,15 @@ export class DiskDrives {
     if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
     const m = this.targetMachine;
-    const msg = await this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt)));
+    const msg = await this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt, onto)));
     if (note) this.session.fileShares.noteLoad(m, name, bytes, { stored: full });
     return msg;
   }
   // the stored part of importImage, run as one creation. askedAt: the landing count when this creation was asked
   // for (see createExclusive), which tells a second creation of one name from a deliberate replace.
-  async importStored(full, base, bytes, drive, writeProtected, askedAt = 0) {
+  async importStored(full, base, bytes, drive, writeProtected, askedAt = 0, onto = null) {
     this.session.library.checkNotMoving();
+    this.stillOn(onto, base);   // (it waited for the creations asked before it)
     // a creation of this name landed after this one was asked for: it is a second creation of one name, and must
     // refuse rather than replace. This is also the same-drive case the holder checks below cannot see -- they
     // look for the image in a drive, and a creation's image may have been put in this very drive (the eject below
@@ -292,6 +302,7 @@ export class DiskDrives {
     if (holder) throw new SessionError(`${holder.name} is in drive ${holder.drive}${holder.where}; eject it there first.`);
     if (this.status().drives.some((d) => this.session.library.sameName(d.name, full))) await this.eject(drive);
     await this.writesDone();
+    this.stillOn(onto, base);
     // checked again with nothing left to wait for: a mount of this name that went in meanwhile keeps its file
     const again = this.holder(full);
     if (again) throw new SessionError(`${again.name} is in drive ${again.drive}${again.where}; eject it there first.`);
@@ -304,9 +315,10 @@ export class DiskDrives {
     // count as a replace and take the name.
     try {
       await this.session.library.refreshCase();   // the store has a name now: it can put its case rule to the test
+      this.stillOn(onto, base);
       // stored by now: a mount that fails says so, rather than that the import did not happen
-      try { return await this.mount(drive, full, { writeProtected }); }
-      catch (e) { throw new SessionError(`${base} was saved to your Library but not put in drive ${drive}: ${e.message}`); }
+      try { return await this.mount(drive, full, { writeProtected, onto }); }
+      catch (e) { const w = this.session.libraryWords; throw e instanceof SwitchedAway ? e : new SessionError(w ? `${base} was saved to ${w} but not put in drive ${drive}: ${e.message}` : `${base} was not put in drive ${drive}: ${e.message}`); }
     } catch (e) {
       // What is left here (the case probe, above all) is reported as this creation's own error, named the way
       // importMedia names it (`base`, the stored name without its prefix), so both callers of this creation --
@@ -317,6 +329,8 @@ export class DiskDrives {
       throw this.session.library.mediaError(e, base, full);
     } finally { this.session.library.creationLanded(full); }
   }
+  // the person is still on the machine an import or mount is for (null: whichever is on screen) - after each wait
+  stillOn(onto, base) { if (onto && this.targetMachine !== onto) throw new SwitchedAway(base); }
   // a stored disk image into a drive (plugging in the disk cartridge if none is) -> message
   // opts[<the Session's key>]: as for mountDriveWire (the caller's Library operation is what the move waits for)
   async mount(drive, name, opts = {}) {
@@ -363,7 +377,9 @@ export class DiskDrives {
       if (++reads > MOUNT_READ_RETRIES) throw new SessionError(`${base}: the drives kept writing while it was read; try again.`);
     }
     // from here on nothing waits, so what is checked is what the mount finds: another mount that went in meanwhile
-    // (into another drive, or into this one) is seen
+    // (into another drive, or into this one) is seen; and a mount for one machine (opts.onto) the person switched
+    // away from while the store was read stops here
+    this.stillOn(opts.onto, base);
     const again = this.holder(full, { machine: this.targetMachine, drive });
     if (again) throw new SessionError(`${base} is already in drive ${again.drive}${again.where}.`);
     if (!held) this.session.library.checkNotMoving();
@@ -381,6 +397,7 @@ export class DiskDrives {
       fdc.mount(drive, { bytes, format, name: full, writeProtected, onWrite: this.link(full) });
     } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
     this.checkLater(fdc.drives[drive]);
+    this.session.endTypeIn(this.targetMachine);   // (once it is in: a type-in still typing there ends, js/typein-share.js)
     this.session.emit('disks');
     // A disk the person puts in - from a drop, Open, the Library, a drive's menu - is a launch, once it is in
     // (a mount that is refused leaves a Debugger stop and the page's Pause as they were). A held mount is the

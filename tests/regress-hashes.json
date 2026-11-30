@@ -378,19 +378,19 @@
     "halted": true
   },
   "sound coco cart gmc": {
-    "hash": "770ec276",
+    "hash": "32ea7d07",
     "frames": 360,
-    "events": 31568
+    "events": 31570
   },
   "sound coco cart orch90": {
-    "hash": "cc64f70f",
+    "hash": "102e4ada",
     "frames": 240,
-    "events": 1785
+    "events": 1787
   },
   "sound coco cart multi": {
-    "hash": "443421c0",
+    "hash": "42cb1a55",
     "frames": 120,
-    "events": 612
+    "events": 614
   },
   "trace coco3 cart banked": {
     "hash": "ff1ea29c",
@@ -418,19 +418,19 @@
     "halted": true
   },
   "sound coco3 cart gmc": {
-    "hash": "11ec0433",
+    "hash": "2966ef27",
     "frames": 360,
-    "events": 31570
+    "events": 31572
   },
   "sound coco3 cart orch90": {
-    "hash": "2909bd31",
+    "hash": "77636bb5",
     "frames": 240,
-    "events": 1785
+    "events": 1787
   },
   "sound coco3 cart multi": {
-    "hash": "551e17f4",
+    "hash": "4100baa0",
     "frames": 120,
-    "events": 612
+    "events": 614
   },
   "trace dragon64 cart gmc": {
     "hash": "953a7f8f",
@@ -448,19 +448,19 @@
     "halted": true
   },
   "sound dragon64 cart gmc": {
-    "hash": "a8a6a656",
+    "hash": "5f1acf0b",
     "frames": 360,
-    "events": 32142
+    "events": 32144
   },
   "sound dragon64 cart orch90": {
-    "hash": "9de4143f",
+    "hash": "c7580452",
     "frames": 240,
-    "events": 1785
+    "events": 1787
   },
   "sound dragon64 cart multi": {
-    "hash": "0e20c69c",
+    "hash": "004bc3c5",
     "frames": 120,
-    "events": 612
+    "events": 614
   },
   "trace dragon32 cart multi": {
     "hash": "44f9ea1a",
@@ -483,8 +483,8 @@
     "halted": true
   },
   "trace dragon64 cload.asm": {
-    "hash": "90472226",
-    "instructions": 1700747,
+    "hash": "4e28a4ca",
+    "instructions": 1700749,
     "halted": true
   },
   "trace coco csave.asm": {
@@ -493,8 +493,8 @@
     "halted": true
   },
   "trace coco cload.asm": {
-    "hash": "bb1159bd",
-    "instructions": 1704292,
+    "hash": "0d5fe82a",
+    "instructions": 1704294,
     "halted": true
   },
   "trace coco3 csave.asm": {
@@ -503,8 +503,8 @@
     "halted": true
   },
   "trace coco3 cload.asm": {
-    "hash": "363061ee",
-    "instructions": 1704782,
+    "hash": "e2241f63",
+    "instructions": 1703558,
     "halted": true
   },
   "trace mc10 csave6803.asm": {
@@ -735,13 +735,13 @@
     "halted": true
   },
   "trace dragon64 cloadm.asm": {
-    "hash": "4876b936",
-    "instructions": 3205592,
+    "hash": "893cbd35",
+    "instructions": 3205594,
     "halted": true
   },
   "trace coco cloadm.asm": {
-    "hash": "3ffb3e52",
-    "instructions": 3203397,
+    "hash": "aa10c71d",
+    "instructions": 3203399,
     "halted": true
   },
   "trace d64plus plustext.asm": {
@@ -970,6 +970,66 @@
   "trace cp400 ssc int3": {
     "hash": "7c52d8db",
     "instructions": 7506,
+    "halted": true
+  },
+  "sound dragon64 snden-hold": {
+    "hash": "16bfd151",
+    "frames": 450,
+    "events": 468
+  },
+  "sound coco snden-hold": {
+    "hash": "f364e4b0",
+    "frames": 450,
+    "events": 465
+  },
+  "trace dragon64 gapwrite.asm": {
+    "hash": "590b2f14",
+    "instructions": 2403301,
+    "halted": true
+  },
+  "trace dragon64 gapread.asm": {
+    "hash": "c8aae7cf",
+    "instructions": 2403358,
+    "halted": true
+  },
+  "trace coco gapwrite.asm": {
+    "hash": "d0132f9f",
+    "instructions": 2404631,
+    "halted": true
+  },
+  "trace coco gapread.asm": {
+    "hash": "31511674",
+    "instructions": 2401205,
+    "halted": true
+  },
+  "trace coco3 gapwrite.asm": {
+    "hash": "911d99fc",
+    "instructions": 2400228,
+    "halted": true
+  },
+  "trace coco3 gapread.asm": {
+    "hash": "3f379088",
+    "instructions": 2404848,
+    "halted": true
+  },
+  "trace coco3 fieldsync.asm": {
+    "hash": "58d92c38",
+    "instructions": 597399,
+    "halted": true
+  },
+  "trace coco3 fieldsync.asm 6309": {
+    "hash": "58d92c38",
+    "instructions": 597399,
+    "halted": true
+  },
+  "trace coco3 linesync.asm": {
+    "hash": "ab6ae147",
+    "instructions": 86318,
+    "halted": true
+  },
+  "trace coco3 linesync.asm 6309": {
+    "hash": "ab6ae147",
+    "instructions": 86318,
     "halted": true
   }
 }

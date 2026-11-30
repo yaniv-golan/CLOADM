@@ -125,9 +125,9 @@ fs.writeFileSync(tmp('outside', 'secret.bin'), 'not for the agent');
 fs.symlinkSync(tmp('outside', 'secret.bin'), tmp('media', 'link.bin'));
 fs.symlinkSync(tmp('outside'), tmp('media', 'linkdir'));
 // links a write must not follow: one that leads nowhere yet (outside), one to a file outside
-fs.symlinkSync(tmp('outside', 'pwned.cloadm-state'), tmp('media', 'dangling.cloadm-state'));
-fs.symlinkSync(tmp('outside', 'secret.bin'), tmp('media', 'exists.cloadm-state'));
-fs.symlinkSync(tmp('outside'), tmp('media', 'dir.cloadm-state'));
+fs.symlinkSync(tmp('outside', 'pwned.cloadm'), tmp('media', 'dangling.cloadm'));
+fs.symlinkSync(tmp('outside', 'secret.bin'), tmp('media', 'exists.cloadm'));
+fs.symlinkSync(tmp('outside'), tmp('media', 'dir.cloadm'));
 // files a read must not take whole or wait on: a FIFO, and one past the size limit (sparse: no disk used)
 execFileSync('mkfifo', [tmp('media', 'fifo.asm')]);
 fs.writeFileSync(tmp('media', 'big.asm'), '');
@@ -139,7 +139,7 @@ fs.writeFileSync(tmp('media', 'prog.cas'), Uint8Array.from([...casBlock(0, [...B
 fs.writeFileSync(tmp('media', 'prog.bin'), Emu.toBinary(code, { format: 'dragondos' }));
 fs.writeFileSync(tmp('media', 'junk.xyz'), 'no program here');
 fs.writeFileSync(tmp('media', 'd64_1.rom'), new Uint8Array(0x4000).fill(0x39));   // (synthetic: a ROM image by its usual name)
-fs.writeFileSync(tmp('media', 'notes.cloadm-state'), 'my notes, not a snapshot');
+fs.writeFileSync(tmp('media', 'notes.cloadm'), 'my notes, not a snapshot');
 fs.writeFileSync(tmp('media', 'lib.asm'), 'VALUE   EQU $42\n');
 fs.writeFileSync(tmp('media', 'hello.bas'), '10 print "hi~"\n20 GOTO 10\n');
 fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
@@ -168,7 +168,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const list = (await s.request('tools/list', {})).result.tools, list2 = (await s.request('tools/list', {})).result.tools;
   const names = list.map((t) => t.name);
   const want = ['list_models', 'list_machines', 'boot', 'switch_machine', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'poke', 'type_text', 'load_basic',
-    'press_break', 'assemble_and_load', 'run', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'screenshot', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
+    'press_break', 'assemble_and_load', 'run', 'poke_words', 'find_bytes', 'press_keys', 'run_frames', 'step', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'reset', 'power_cycle', 'set_display', 'load', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms'];
   check('tools/list: the agreed vocabulary (the page\'s tools under their own names, the rest in the same style), in a fixed order', J(names) === J(want) && J(list) === J(list2), J(names));
   const page = new Set([...Emu.readOnlyTools(), ...Emu.actingTools()].map((t) => t.name));
   const badSchema = list.filter((t) => {
@@ -189,6 +189,10 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     check('every tool refuses an argument it does not take, naming it', !refused.length, refused.slice(0, 4).join('; '));
   }
   check('tools/list: every schema an object root, closed, required inside properties; names, titles; all four hints on every tool (read-only ones idempotent, not destructive; openWorldHint only on add_roms, which fetches a URL); machine_id required', !badSchema.length, badSchema.map((t) => t.name).join());
+  // a snapshot's path is a .cloadm name in the schema an agent reads, on the save and on the restore
+  const snapPattern = ['save_snapshot', 'restore_snapshot'].map((nm) => { const t = list.find((x) => x.name === nm); return t && t.inputSchema.properties.path.pattern; });
+  check('tools/list: save_snapshot and restore_snapshot both give path the pattern \\.cloadm$', J(snapPattern) === J(['\\.cloadm$', '\\.cloadm$'])
+    && snapPattern.every((pt) => new RegExp(pt).test('a.cloadm') && !new RegExp(pt).test('a.cloadm-state')), J(snapPattern));
   const pageSchemaSame = [...Emu.readOnlyTools(), ...Emu.actingTools()].every((p) => {
     const t = list.find((x) => x.name === p.name), props = Object.assign({}, t.inputSchema.properties);
     delete props.machine_id;
@@ -196,7 +200,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   });
   check('the page\'s tools take the page\'s parameters, exactly, plus machine_id', pageSchemaSame && page.size === 10);
   const ro = list.filter((t) => t.annotations.readOnlyHint).map((t) => t.name);
-  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'screenshot']), J(ro));
+  check('readOnlyHint on exactly the tools that change nothing', J(ro) === J(['list_models', 'list_machines', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'registers', 'trace', 'screenshot', 'screen_pixels']), J(ro));
   check('destructiveHint on what types, writes, loads or replaces', ['poke', 'type_text', 'load', 'reset', 'power_cycle', 'restore_snapshot', 'switch_machine', 'save_snapshot'].every((nm) => list.find((t) => t.name === nm).annotations.destructiveHint === true)
     && list.find((t) => t.name === 'run_frames').annotations.destructiveHint === false);
   check('boot and load (the local server) say to prefer the CLOADM side-panel connector for playing or watching, and keep these tools for files, scripting and tests',
@@ -265,14 +269,14 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('screen_text: the screen under machine_output, labelled untrusted', text.data.machine_output.lines[0] === 'LIZA - A DRAGON 64 THERAPIST' && text.data.untrusted, J(text.data).slice(0, 200));
 
   // ---- the page's tools give what the page gives, on the same machine ----
-  const snapFile = tmp('media', 'same.cloadm-state');
-  const saved = await s.call('save_snapshot', Object.assign({ path: 'same.cloadm-state' }, M));
+  const snapFile = tmp('media', 'same.cloadm');
+  const saved = await s.call('save_snapshot', Object.assign({ path: 'same.cloadm' }, M));
   const mPeek = await s.call('peek', Object.assign({ address: 0x400, length: 64 }, M));
   const mDis = await s.call('disassemble', Object.assign({ address: 0x3000, count: 12 }, M));
   const mInfo = await s.call('machine_info', M);
   const mText = await s.call('screen_text', M);
   const ps = await pageSession(snapFile);
-  check('save_snapshot writes under the media root', saved.data.saved === 'same.cloadm-state' && fs.statSync(snapFile).size === saved.data.size);
+  check('save_snapshot writes under the media root', saved.data.saved === 'same.cloadm' && fs.statSync(snapFile).size === saved.data.size);
   check('screen_text: byte for byte what the in-page tool gives on the same machine', J(mText.data.machine_output) === J(pageRead(ps, 'screen_text', {}).out));
   check('peek: byte for byte the in-page tool\'s answer', J(mPeek.data.machine_output) === J(pageRead(ps, 'peek', { address: 0x400, length: 64 }).out));
   check('disassemble: byte for byte the in-page tool\'s answer', J(mDis.data.machine_output) === J(pageRead(ps, 'disassemble', { address: 0x3000, count: 12 }).out));
@@ -286,9 +290,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   check('a page tool refuses a parameter it does not have, as the schema says (additionalProperties false)', extraArg.error && extraArg.error.code === 'bad-argument' && /no parameter "count"/.test(extraArg.error.detail), J(extraArg));
   // ROM reads: the page's rule, whatever it is, on a machine running the user's ROM (m2: our firmware in its socket)
   await s.call('run_frames', { machine_id: 'm2', frames: 3 });
-  await s.call('save_snapshot', { machine_id: 'm2', path: 'rom.cloadm-state' });
+  await s.call('save_snapshot', { machine_id: 'm2', path: 'rom.cloadm' });
   const romPeek = await s.call('peek', { machine_id: 'm2', address: 0x8000, length: 32 }), romDis = await s.call('disassemble', { machine_id: 'm2', address: 0x8000, count: 4 });
-  const pr = await pageSession(tmp('media', 'rom.cloadm-state'), [{ name: 'd64_1.rom', bytes: new Uint8Array(fs.readFileSync(tmp('roms', 'd64_1.rom'))) }]);
+  const pr = await pageSession(tmp('media', 'rom.cloadm'), [{ name: 'd64_1.rom', bytes: new Uint8Array(fs.readFileSync(tmp('roms', 'd64_1.rom'))) }]);
   check('ROM reads follow the page\'s rule: peek and disassemble of the ROM give what the in-page tools give', J(romPeek.data.machine_output) === J(pageRead(pr, 'peek', { address: 0x8000, length: 32 }).out)
     && J(romDis.data.machine_output) === J(pageRead(pr, 'disassemble', { address: 0x8000, count: 4 }).out), J(romPeek).slice(0, 200));
 
@@ -332,12 +336,12 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const escapes = [];
   for (const p of ['../outside/secret.bin', tmp('outside', 'secret.bin'), 'link.bin', 'linkdir/secret.bin', 'missing.bin']) escapes.push((await s.call('load', Object.assign({ path: p }, M))).error.code);
   check('the media root holds: .., an absolute path, a link to a file and a link to a directory outside are refused; a missing file cannot-read', J(escapes) === J(['outside-media-root', 'outside-media-root', 'outside-media-root', 'outside-media-root', 'cannot-read']), J(escapes));
-  const wout = await s.call('save_snapshot', Object.assign({ path: '../outside/x.cloadm-state' }, M)), wlink = await s.call('save_snapshot', Object.assign({ path: 'linkdir/x.cloadm-state' }, M));
-  check('writing outside the media root is refused too (also through a link), and nothing is written', wout.error.code === 'outside-media-root' && wlink.error.code === 'outside-media-root' && !fs.existsSync(tmp('outside', 'x.cloadm-state')), J([wout.error, wlink.error]));
+  const wout = await s.call('save_snapshot', Object.assign({ path: '../outside/x.cloadm' }, M)), wlink = await s.call('save_snapshot', Object.assign({ path: 'linkdir/x.cloadm' }, M));
+  check('writing outside the media root is refused too (also through a link), and nothing is written', wout.error.code === 'outside-media-root' && wlink.error.code === 'outside-media-root' && !fs.existsSync(tmp('outside', 'x.cloadm')), J([wout.error, wlink.error]));
   const wlinks = [];
-  for (const p of ['dangling.cloadm-state', 'exists.cloadm-state', 'dir.cloadm-state', 'linkdir/y.cloadm-state']) wlinks.push((await s.call('save_snapshot', Object.assign({ path: p }, M))).error);
+  for (const p of ['dangling.cloadm', 'exists.cloadm', 'dir.cloadm', 'linkdir/y.cloadm']) wlinks.push((await s.call('save_snapshot', Object.assign({ path: p }, M))).error);
   check('save_snapshot never writes through a link: one that leads nowhere yet, one to a file outside, one to a directory outside, one inside a linked directory; nothing outside changes',
-    wlinks.every((e) => e && e.code === 'outside-media-root') && !fs.existsSync(tmp('outside', 'pwned.cloadm-state')) && fs.readFileSync(tmp('outside', 'secret.bin'), 'utf8') === 'not for the agent'
+    wlinks.every((e) => e && e.code === 'outside-media-root') && !fs.existsSync(tmp('outside', 'pwned.cloadm')) && fs.readFileSync(tmp('outside', 'secret.bin'), 'utf8') === 'not for the agent'
     && fs.readdirSync(tmp('outside')).length === 1, J(wlinks));
   const tf = Date.now();
   const fifoLoad = await s.call('load', Object.assign({ path: 'fifo.asm' }, M)), bigLoad = await s.call('load', Object.assign({ path: 'big.asm' }, M));
@@ -345,21 +349,33 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   const bigInc = await s.call('assemble_and_load', Object.assign({ source: ' INCLUDE big.asm\n ORG $3800\n RTS\n' }, M));
   check('a FIFO and a file over the size limit: load says cannot-read, INCLUDE include-unreadable, at once and without reading them', fifoLoad.error.code === 'cannot-read' && bigLoad.error.code === 'cannot-read'
     && fifoInc.error && fifoInc.error.code === 'include-unreadable' && bigInc.error && bigInc.error.code === 'include-unreadable' && Date.now() - tf < 5000, J([fifoLoad.error, bigLoad.error, fifoInc.error, bigInc.error]));
-  // save_snapshot writes only snapshots: a name ending .cloadm-state, and an existing file only if it is a snapshot
+  // save_snapshot writes only snapshots: a name ending .cloadm, and an existing file only if it is a snapshot
   const wrongName = await s.call('save_snapshot', Object.assign({ path: 'prog.bin' }, M)), newName = await s.call('save_snapshot', Object.assign({ path: '.bashrc' }, M));
-  const notASnapshot = await s.call('save_snapshot', Object.assign({ path: 'notes.cloadm-state' }, M));
-  await s.call('save_snapshot', Object.assign({ path: 'again.cloadm-state' }, M));
-  const again = await s.call('save_snapshot', Object.assign({ path: 'again.cloadm-state' }, M));
-  check('save_snapshot: a name not ending .cloadm-state is refused (bad-argument), an existing file that is no snapshot is not replaced (cannot-write), a snapshot is',
+  const notASnapshot = await s.call('save_snapshot', Object.assign({ path: 'notes.cloadm' }, M));
+  await s.call('save_snapshot', Object.assign({ path: 'again.cloadm' }, M));
+  const again = await s.call('save_snapshot', Object.assign({ path: 'again.cloadm' }, M));
+  check('save_snapshot: a name not ending .cloadm is refused (bad-argument), an existing file that is no snapshot is not replaced (cannot-write), a snapshot is',
     wrongName.error && wrongName.error.code === 'bad-argument' && newName.error && newName.error.code === 'bad-argument' && !fs.existsSync(tmp('media', '.bashrc'))
     && fs.readFileSync(tmp('media', 'prog.bin')).equals(Buffer.from(Emu.toBinary(code, { format: 'dragondos' })))
-    && notASnapshot.error && notASnapshot.error.code === 'cannot-write' && /not a snapshot/.test(notASnapshot.error.detail) && fs.readFileSync(tmp('media', 'notes.cloadm-state'), 'utf8') === 'my notes, not a snapshot'
-    && again.data && again.data.saved === 'again.cloadm-state', J([wrongName.error, newName.error, notASnapshot.error, again.data]));
-  const restored = await s.call('restore_snapshot', Object.assign({ path: 'same.cloadm-state' }, M));
+    && notASnapshot.error && notASnapshot.error.code === 'cannot-write' && /not a snapshot/.test(notASnapshot.error.detail) && fs.readFileSync(tmp('media', 'notes.cloadm'), 'utf8') === 'my notes, not a snapshot'
+    && again.data && again.data.saved === 'again.cloadm', J([wrongName.error, newName.error, notASnapshot.error, again.data]));
+  const restored = await s.call('restore_snapshot', Object.assign({ path: 'same.cloadm' }, M));
   const afterRestore = await s.call('screen_text', M);
   check('restore_snapshot: the machine as saved', restored.data.machine.model === 'coco' && J(afterRestore.data.machine_output) === J(mText.data.machine_output), J(restored.data).slice(0, 200));
-  const notSnap = await s.call('restore_snapshot', Object.assign({ path: 'junk.xyz' }, M));
-  check('restore_snapshot of a file that is no snapshot: bad-media', notSnap.error.code === 'bad-media', J(notSnap.error));
+  const notSnap = await s.call('restore_snapshot', Object.assign({ path: 'notes.cloadm' }, M));
+  check('restore_snapshot of a .cloadm file that is no snapshot: bad-media', notSnap.error.code === 'bad-media', J(notSnap.error));
+  // one snapshot name everywhere, the page's .cloadm: another name is refused before the file is read, the old
+  // .cloadm-state too, on save and on restore (and a save writes nothing)
+  fs.copyFileSync(snapFile, tmp('media', 'old.cloadm-state'));
+  const otherNames = [];
+  for (const p of ['junk.xyz', 'old.cloadm-state']) otherNames.push((await s.call('restore_snapshot', Object.assign({ path: p }, M))).error);
+  const oldSave = await s.call('save_snapshot', Object.assign({ path: 'new.cloadm-state' }, M));
+  check('restore_snapshot and save_snapshot take only names ending .cloadm (not .cloadm-state, not anything else): bad-argument',
+    otherNames.every((e) => e && e.code === 'bad-argument' && /a snapshot's name ends \.cloadm, not/.test(e.detail)) && oldSave.error && oldSave.error.code === 'bad-argument'
+    && !fs.existsSync(tmp('media', 'new.cloadm-state')), J([otherNames, oldSave.error]));
+  const rename = /rename the file to end \.cloadm \(a \.cloadm-state file's contents are unchanged\)/;
+  check('...a .cloadm-state name is told to rename the file to .cloadm (contents unchanged), on restore and on save; another name is not',
+    rename.test(otherNames[1].detail) && rename.test(oldSave.error.detail) && !rename.test(otherNames[0].detail), J([otherNames, oldSave.error]));
 
   // ---- a BASIC listing (m2 runs our firmware in the BASIC socket, so it counts as having ROMs) ----
   {
@@ -757,10 +773,10 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     !hiddenNamed.length && /Read-only mode: input, memory writes, media and snapshots are disabled/.test(rInit.result.instructions) && !/Read-only mode/.test(init.result.instructions)
     && fullNamed.includes('type_text') && fullNamed.includes('press_keys'), J([hiddenNamed, fullNamed]));
   check('--read-only: the instructions still open with the route line', rInit.result.instructions.split('\n')[0] === require('../cli/mcp.js').LOCAL_ROUTE_LINE, J(rInit.result.instructions.split('\n')[0]));
-  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'screenshot', 'set_display']), J(rl));
+  check('--read-only: only the tools that leave input, memory and files alone (plus booting, closing and running machines)', J(rl) === J(['list_models', 'list_machines', 'boot', 'close_machine', 'machine_info', 'screen_text', 'peek', 'disassemble', 'find_bytes', 'run_frames', 'registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'screenshot', 'screen_pixels', 'set_display']), J(rl));
   await r.call('boot', { model: 'coco' });
-  const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm-state' });
-  check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm-state')), J([refused.error, refusedFile.error]));
+  const refused = await r.call('poke', { machine_id: 'm1', address: 0x3000, bytes: [1] }), refusedFile = await r.call('save_snapshot', { machine_id: 'm1', path: 'x.cloadm' });
+  check('--read-only: an acting tool is refused with read-only (and a remedy), not run', refused.error.code === 'read-only' && refusedFile.error.code === 'read-only' && !fs.existsSync(tmp('media', 'x.cloadm')), J([refused.error, refusedFile.error]));
   await r.close();
 
   // ---------------- --serve ----------------
@@ -1093,16 +1109,16 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       const ro = server(['--read-only'], env);
       await ro.init();
       await ro.call('boot', { model: 'coco' });
-      const refused = await ro.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm-state' });
+      const refused = await ro.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm' });
       await ro.close();
       const w = server([], env);
       await w.init();
       await w.call('boot', { model: 'coco' });
-      const first = await w.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm-state' });
+      const first = await w.call('save_snapshot', { machine_id: 'm1', path: 'first.cloadm' });
       const out = await w.call('load', { machine_id: 'm1', path: '../outside.bin' });
       await w.close();
       check('the default media root: --read-only never makes it; the first save does, and writes there; .. still cannot leave it',
-        refused.error && refused.error.code === 'read-only' && first.data && first.data.saved === 'first.cloadm-state' && fs.statSync(path.join(dflt, 'first.cloadm-state')).isFile()
+        refused.error && refused.error.code === 'read-only' && first.data && first.data.saved === 'first.cloadm' && fs.statSync(path.join(dflt, 'first.cloadm')).isFile()
         && out.error && out.error.code === 'outside-media-root', J([refused.error, first, out.error]));
       fs.rmSync(dflt, { recursive: true });
     }
@@ -1142,26 +1158,140 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       bad.every((b) => b.c === 2 && b.err.includes(cfg) && b.out === '' && !/at .*\.js:\d+/.test(b.err)), J(bad.map((b) => [b.c, b.err.trim()])));
     // a media root that holds the config file ("mediaRoot": "."): no save_snapshot reaches it, also through a link
     fs.writeFileSync(cfg, JSON.stringify({ mediaRoot: '.' }));
-    fs.symlinkSync(cfg, path.join(cfgDir, 'cfg.cloadm-state'));
+    fs.symlinkSync(cfg, path.join(cfgDir, 'cfg.cloadm'));
     {
       const p = server([], env);
       await p.init();
       await p.call('boot', { model: 'coco' });
       const direct = await p.call('save_snapshot', { machine_id: 'm1', path: 'config.json' });
-      const linked = await p.call('save_snapshot', { machine_id: 'm1', path: 'cfg.cloadm-state' });
+      const linked = await p.call('save_snapshot', { machine_id: 'm1', path: 'cfg.cloadm' });
       await p.close();
       check('save_snapshot never writes the config file: by its name (not a snapshot name) or through a link to it (the config file, refused)',
         direct.error && direct.error.code === 'bad-argument' && linked.error && linked.error.code === 'cannot-write' && /config file/.test(linked.error.detail)
         && fs.readFileSync(cfg, 'utf8') === JSON.stringify({ mediaRoot: '.' }), J([direct.error, linked.error]));
     }
-    fs.rmSync(path.join(cfgDir, 'cfg.cloadm-state'));
+    fs.rmSync(path.join(cfgDir, 'cfg.cloadm'));
     fs.rmSync(cfg);
     fs.mkdirSync(cfg);   // there, but not a file that can be read
     const unreadable = await start([]);
     check('a config file that cannot be read: exit 3 with the reason, not ignored', unreadable.c === 3 && unreadable.err.includes(`cannot read the config file ${cfg}`), J(unreadable));
     fs.rmdirSync(cfg);
     const bare = await start(['--roms']);
-    check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs a path/.test(bare.err), J(bare));
+    check('a bare --roms with no value: a usage error (exit 2)', bare.c === 2 && /--roms needs PATH/.test(bare.err), J(bare));
+  }
+
+  // ---------------- debugging: set_watchpoints, set_stop_conditions, trace, memory_diff ----------------
+  // The firmware of tests/debug-tools.test.js (which checks each stop against a free run): FILL writes $2A to
+  // $4000-$400F, OUTJ jumps out of the code to OUTSIDE and back, REC recurses until S is near $7D70, ILL is an undefined
+  // opcode. Here: the tools stop where the core does, report it, continue from it, and refuse what they should.
+  {
+    const FW = ` ORG $3000\nSTART ORCC #$50\n LDS #$7F00\n LDX #$4000\n LDA #$2A\nFILL STA ,X+\n CMPX #$4010\n BNE FILL\nOUTJ JSR OUTSIDE\nBACK LDB #200\n BSR REC\nILL FCB $01,$80\nHALT BRA HALT\nREC DECB\n BEQ RECX\nRECB BSR REC\nRECX RTS\n ORG $5000\nOUTSIDE RTS\n`;
+    const d = server(['--media-root', tmp('media')]);
+    await d.init();
+    const D = { machine_id: (await d.call('boot', { model: 'dragon64' })).data.machine.machine_id };
+    const load = async () => { const a = await d.call('assemble_and_load', Object.assign({ source: FW }, D)); await d.call('run', Object.assign({ target: '$3000' }, D)); return a.data.symbols; };
+    const sy = await load();
+    // the stop and the trace give addresses and registers as hex text, $3029 (find_bytes' and memory_diff's form)
+    const X = (v) => '$' + v.toString(16).toUpperCase().padStart(4, '0');
+    const w = await d.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$4008', end: '$400F', access: 'write' }] }, D));
+    check('set_watchpoints: the range as set', J(w.data && w.data.watchpoints) === J([{ start: '$4008', end: '$400F', access: 'write' }]), J(w));
+    const r1 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('run_frames with a watchpoint: status "stopped" at the write to $4008 by FILL, with the instructions before it', r1.data.status === 'stopped' && r1.data.stop.kind === 'watchpoint'
+      && r1.data.stop.address === X(0x4008) && r1.data.stop.value === "$2A" && r1.data.stop.instruction === X(sy.FILL) && r1.data.trace.length === 8 && r1.data.trace[7].pc === X(sy.FILL)
+      && r1.data.trace[7].x === X(0x4008) && r1.data.trace[7].a === "$2A" && Number.isInteger(r1.data.trace[7].cycles), J(r1.data));
+    const r2 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('the next run_frames continues from the agent\'s stop, to the next write ($4009)', r2.data.status === 'stopped' && r2.data.stop.address === X(0x4009), J(r2.data));
+    const st = await d.call('step', Object.assign({ count: 50 }, D));
+    check('step: a watchpoint ends the steps after the instruction that hit it (the next write, $400A, 3 instructions on)', st.data.instructions === 3 && st.data.stop.address === X(0x400A) && st.data.registers.x === 0x400B, J(st.data));
+    const clear = await d.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
+    const c1 = await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '$3000', end: sy.RECX } }, D));
+    check('set_watchpoints [] clears them; set_stop_conditions returns the conditions now', J(clear.data.watchpoints) === '[]' && J(c1.data) === J({ pc_outside: { start: '$3000', end: X(sy.RECX) }, s_below: null, illegal_opcode: false, trace: false }), J([clear.data, c1.data]));
+    const r3 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('pc_outside: stopped before OUTSIDE runs, from the JSR at OUTJ', r3.data.status === 'stopped' && r3.data.stop.kind === 'pc-outside' && r3.data.stop.pc === X(sy.OUTSIDE) && r3.data.stop.from === X(sy.OUTJ)
+      && r3.data.machine.pc === sy.OUTSIDE, J(r3.data));
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: null, s_below: '$7E00' }, D));
+    const r4 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    check('s_below: stopped after the recursive BSR that took S to $7DFE', r4.data.status === 'stopped' && r4.data.stop.kind === 's-below' && r4.data.stop.s === X(0x7DFE) && r4.data.stop.instruction === X(sy.RECB), J(r4.data));
+    await d.call('set_stop_conditions', Object.assign({ s_below: null, illegal_opcode: true }, D));
+    const r5 = await d.call('run_frames', Object.assign({ frames: 20 }, D));
+    const tr = await d.call('trace', Object.assign({ count: 3 }, D));
+    check('illegal_opcode: stopped at ILL before it runs; trace gives the last 3 instructions, the RTS back to ILL last', r5.data.status === 'stopped' && r5.data.stop.kind === 'illegal-opcode' && r5.data.stop.pc === X(sy.ILL) && r5.data.stop.bytes === '01 80'
+      && tr.data.instructions.length === 3 && tr.data.instructions[2].pc === X(sy.RECX) && tr.data.instructions[2].text === 'RTS' && tr.data.recording === true, J([r5.data.stop, tr.data]));
+    // memory_diff: two saved copies around the run, and one against memory now
+    await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
+    // (run_frames continues from the agent's stop at ILL: run, the page's tool, is refused while the machine is stopped,
+    // as on the page; then the fill is undone, saved, and the program run again from START)
+    const cont = await d.call('run_frames', Object.assign({ frames: 2 }, D));
+    check('with the conditions off, run_frames continues from the stop and runs its frames', cont.data.status === 'done' && cont.data.frames_run === 2, J(cont.data));
+    await d.call('poke', Object.assign({ address: 0x4000, bytes: Array(16).fill(0) }, D));
+    const sv = await d.call('memory_diff', Object.assign({ save: 'before' }, D));
+    await d.call('run', Object.assign({ target: '$3000' }, D));
+    await d.call('run_frames', Object.assign({ frames: 5 }, D));
+    await d.call('memory_diff', Object.assign({ save: 'after' }, D));
+    const df = await d.call('memory_diff', Object.assign({ against: 'before', with: 'after' }, D));
+    const fill = df.data && df.data.ranges.find((g) => g.start === '$4000');
+    check('memory_diff: save, then against/with: the fill is one range $4000-$400F, 00s to 2As', sv.data.saved === 'before' && !!fill && fill.end === '$400F' && fill.length === 16
+      && fill.old === Array(16).fill('00').join(' ') && fill.new === Array(16).fill('2A').join(' ') && df.data.more === 0, J(df));
+    const same = await d.call('memory_diff', Object.assign({ against: 'after' }, D));
+    check('memory_diff against a copy and memory now, with the program at HALT: no stack or fill change', same.data.with === 'now' && !same.data.ranges.some((g) => g.start === '$4000'), J(same.data));
+    // step honours the stop conditions before each instruction after the first (the review's F1): from START, the
+    // JSR out of the code is instruction 53 (4 to set up, 16 x 3 for the fill, the JSR), and ILL comes later
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: { start: '0x3000', end: X(sy.RECX) } }, D));
+    await load();
+    const sp = await d.call('step', Object.assign({ count: 200 }, D));
+    check('step with pc_outside: stops before OUTSIDE runs, after the 53 instructions before it', sp.data.instructions === 53 && sp.data.stop && sp.data.stop.kind === 'pc-outside'
+      && sp.data.stop.from === X(sy.OUTJ) && sp.data.registers.pc === sy.OUTSIDE, J(sp.data));
+    await d.call('set_stop_conditions', Object.assign({ pc_outside: null, illegal_opcode: true }, D));
+    const si = await d.call('step', Object.assign({ count: 5000 }, D));
+    check('step with illegal_opcode: stops at ILL before it runs', si.data.stop && si.data.stop.kind === 'illegal-opcode' && si.data.registers.pc === sy.ILL && si.data.stop.bytes === '01 80', J(si.data.stop));
+    await d.call('set_stop_conditions', Object.assign({ illegal_opcode: false }, D));
+    await d.call('run_frames', Object.assign({ frames: 2 }, D));
+    const errs = [];
+    for (const a of [{ watchpoints: [{ start: '$4000', access: 'poke' }] }, { watchpoints: [{ start: '$4010', end: '$4000', access: 'write' }] }, { watchpoints: Array(17).fill({ start: 0, access: 'read' }) }]) errs.push(['set_watchpoints', (await d.call('set_watchpoints', Object.assign(a, D))).error]);
+    for (const a of [{ pc_outside: { start: '$3100', end: '$3000' } }, { s_below: 70000 }, { illegal_opcode: 'yes' }]) errs.push(['set_stop_conditions', (await d.call('set_stop_conditions', Object.assign(a, D))).error]);
+    for (const a of [{}, { save: 'a', against: 'b' }, { against: 'nope' }, { with: 'before' }, { save: 'a b' }]) errs.push(['memory_diff', (await d.call('memory_diff', Object.assign(a, D))).error]);
+    errs.push(['trace', (await d.call('trace', Object.assign({ count: 65 }, D))).error]);
+    check('the debugging tools refuse bad arguments with bad-argument', errs.every(([, e]) => e && e.code === 'bad-argument'), J(errs.filter(([, e]) => !e || e.code !== 'bad-argument')));
+    // screenshot: the same picture as the last one, frames later, says unchanged (the program here is at HALT)
+    const sh1 = await d.call('screenshot', D);
+    await d.call('run_frames', Object.assign({ frames: 12 }, D));
+    const sh2 = await d.call('screenshot', D);
+    // (the firmware left the VDG in a graphics mode: the welcome program puts text on the screen, a new picture)
+    await d.call('load', Object.assign({ program: 'welcome' }, D));
+    await d.call('run_frames', Object.assign({ frames: 30 }, D));
+    const sh3 = await d.call('screenshot', D);
+    check('screenshot: unchanged after 12 frames of a halted program; not once another program has drawn its screen', !!sh2.data.unchanged && sh2.data.unchanged.frames === 12
+      && /stuck/.test(sh2.data.unchanged.note) && !sh3.data.unchanged && sh1.data.width === sh2.data.width, J([sh1.data.unchanged, sh2.data.unchanged, sh3.data.unchanged]));
+    await d.close();
+  }
+
+  // A person's own Debugger watchpoint hit is theirs, even while the agent has set conditions: run_frames fails
+  // machine-stopped (it does not return "stopped" and continue past it); the agent's own watchpoint in the same place is
+  // its stop
+  {
+    const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/tools.js')).href);
+    const host = { roms: () => [], png: () => new Uint8Array(0), program: () => new Uint8Array(0), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
+      readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
+    const own = new Emu.Session({ welcomeMenu: false });
+    own.switchMachine('dragon64', {}, { menu: false });
+    const tb = T.createToolbox(host, { session: own });
+    const P = { machine_id: 'm1' };
+    await tb.call('assemble_and_load', Object.assign({ source: ' ORG $3000\nS ORCC #$50\n LDX #$4000\nF STA ,X+\n BRA F\n' }, P));
+    await tb.call('run', Object.assign({ target: '0x3000' }, P));
+    await tb.call('set_stop_conditions', Object.assign({ s_below: '0x0100' }, P));
+    own.debug.addWatchpoint(0x4005, 1, { read: false, write: true });   // the person's, in the page's Debugger
+    const theirs = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    own.debug.clearWatchpoints(); own.debug.resume();
+    // the agent watches a range for writes; the person reads-watches an address in it: the read stop is still theirs
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x3000', end: '0x30FF', access: 'write' }] }, P));
+    own.debug.addWatchpoint(0x3005, 1, { read: true, write: false });
+    const theirRead = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    own.debug.clearWatchpoints(); own.debug.resume();
+    check('a person\'s read watchpoint inside a range the agent watches for writes: still machine-stopped', !theirRead.ok && theirRead.error.code === 'machine-stopped', J(theirRead));
+    await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '0x4105', access: 'write' }] }, P));
+    const mine = await tb.call('run_frames', Object.assign({ frames: 5 }, P));
+    check('a person\'s watchpoint hit fails run_frames machine-stopped; the agent\'s own is status "stopped"', !theirs.ok && theirs.error.code === 'machine-stopped'
+      && mine.ok && mine.data.status === 'stopped' && mine.data.stop.address === '$4105', J([theirs.error, mine.data && mine.data.stop]));
   }
 
   // ---------------- starting the server wrongly ----------------

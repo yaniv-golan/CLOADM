@@ -74,8 +74,10 @@ export async function readOrNull(store, name) {
 }
 
 /*
- * TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout).
- * One-time migration from the localStorage layout main used: 'romdata.<CRC>' (base64 image),
+ * A reader of what people saved, so it stays (AGENTS.md rule 7: what was ever written keeps opening): a browser that
+ * last ran a build from before the first tagged release kept its ROMs and programs in localStorage, and this moves them
+ * into the media store the first time a later build loads. It is not legacy to be removed at some release: removing
+ * it would lose those ROMs for whoever comes back. One-time migration from the localStorage layout main used: 'romdata.<CRC>' (base64 image),
  * 'romname.<CRC>', 'rom.<machine>.<socket>' (the CRC), 'media.<CRC>' (base64 program), 'recent'
  * (the list as JSON). The small settings are untouched.
  *

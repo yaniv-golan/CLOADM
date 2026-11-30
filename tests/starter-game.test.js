@@ -1,7 +1,7 @@
 // The starter game (examples/starter-game/catch.asm): the guide's worked example of testing a game with the command
 // line (docs/game-development.md), and its visual and audio regression references.
 //  - the committed catch.bin is what the bundled assembler builds from catch.asm (tools/build-examples.js);
-//  - the play script (examples/starter-game/catch.cloadm) passes on the Dragon 32, 64 and 200 and the CoCo 1/2: keys
+//  - the play script (examples/starter-game/catch.cloadmscript) passes on the Dragon 32, 64 and 200 and the CoCo 1/2: keys
 //    held in the matrix move the paddle, two blocks are caught (SCORE, the screen), the frame matches the reference
 //    PNG in tests/fixtures/starter-game pixel for pixel, three misses end the game. The reference is per video chip:
 //    these machines all draw with the MC6847;
@@ -40,7 +40,7 @@ check('catch.bin is what the bundled assembler builds from catch.asm (node tools
 check('the game loads at $3000 and fits below $4000 (a 16K machine runs it)', (() => { const r = Emu.assemble(SOURCE, '6809'); return r.exec === 0x3000 && r.segments.every((g) => g.addr >= 0x3000 && g.addr + g.data.length <= 0x4000); })());
 
 // ---- the play script ----
-const SCRIPT = path.join(DIR, 'catch.cloadm');
+const SCRIPT = path.join(DIR, 'catch.cloadmscript');
 for (const machine of ['dragon64', 'dragon32', 'dragon200', 'coco']) {
   const r = cli(['--machine', machine, '--script', SCRIPT, '--json']);
   const shot = r.json && r.json.steps.find((x) => x.step === 'expect-screenshot');
@@ -49,9 +49,9 @@ for (const machine of ['dragon64', 'dragon32', 'dragon200', 'coco']) {
 // the CoCo 2B (MC6847T1) and the CoCo 3 (640 pixels wide): the same play, without the picture
 {
   const lines = fs.readFileSync(SCRIPT, 'utf8').split('\n').filter((l) => !/^expect-screenshot /.test(l));
-  fs.writeFileSync(tmp('nopic.cloadm'), lines.join('\n'));
+  fs.writeFileSync(tmp('nopic.cloadmscript'), lines.join('\n'));
   for (const machine of ['coco2b', 'coco3']) {
-    const r = cli(['--machine', machine, '--script', tmp('nopic.cloadm')]);
+    const r = cli(['--machine', machine, '--script', tmp('nopic.cloadmscript')]);
     check(`${machine}: the play script without the picture passes`, r.code === 0, r.err);
   }
   const t1 = cli(['--machine', 'coco2b', '--script', SCRIPT, '--json']);
@@ -90,8 +90,8 @@ for (const [what, from, to] of mutants) {
   if (!SOURCE.includes(from)) { check(`mutant "${what}": its text is in the source`, false); continue; }
   fs.writeFileSync(tmp('m.bin'), build(SOURCE.replace(from, to)));
   const script = fs.readFileSync(SCRIPT, 'utf8').replace('load examples/starter-game/catch.bin', `load ${tmp('m.bin')}`);
-  fs.writeFileSync(tmp('m.cloadm'), script);
-  const play = cli(['--script', tmp('m.cloadm')]);
+  fs.writeFileSync(tmp('m.cloadmscript'), script);
+  const play = cli(['--script', tmp('m.cloadmscript')]);
   const sound = soundOf(tmp('m.bin'));
   const same = fs.existsSync(tmp('catch.wav')) && fs.readFileSync(tmp('catch.wav')).equals(fs.readFileSync(path.join(FIX, 'catch-sound.wav')));
   check(`mutant "${what}": the play script or the sound reference fails`, play.code === 1 || sound.code === 1 || !same, `${play.code} ${sound.code} ${same}`);

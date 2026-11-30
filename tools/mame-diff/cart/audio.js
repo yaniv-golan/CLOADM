@@ -160,6 +160,15 @@ end)
   let worst = 0, over = 0, firstBad = -1, sound = 0, early = 0;
   for (let c = 0; c < 2; c++) {
     for (let i = 10; i < n; i++) {
+      // + -0.25 is the machine's own level in MAME's units, NOT compensation for a bug: it is DAC 0 with the
+      // single-bit line low, which is where a machine that writes neither the DAC nor PB1 sits, and -8191 is what
+      // these runs' own MAME recordings hold for the machine's level. The DAC and single-bit outputs each route at
+      // gain 0.125 over -1..1 (coco12.cpp: DAC_6BIT_BINARY_WEIGHTED and DAC_1BIT, both add_route 0.125), so
+      // DAC 0 + PB1 low = -0.2500, DAC 32 + PB1 low = 0.0000, DAC 63 + PB1 low = +0.2422 - the levels
+      // run.js --snden-hold measures on MAME (20 windows, dragon64 and coco). This machine is centred on its own
+      // 0..1 scale in js/machines/cocopia.js, and -0.25 is where that scale's level 0 sits in MAME's.
+      // (This note used to say "DAC 32 is a flat -0.2500"; DAC 32 is 0.0000. The comparison is unaffected here
+      // because this firmware never writes the DAC or PB1, so the machine's level is always DAC 0 + PB1 low.)
       const x = Math.max(-1, Math.min(1, f32(f32(-0.25) + cart[c][i - 1])));
       const v = Math.trunc(f32(x * 32767.0));
       const d = Math.abs(v - mame.channels[c][i]);

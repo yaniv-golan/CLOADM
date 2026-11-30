@@ -32,14 +32,14 @@ import { Profiler } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
-import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav } from './media/cassette.js';
+import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav, WAV_RATE } from './media/cassette.js';
 import { FAMILY_NAMES, detectMedia } from './media/detect.js';
 import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library.js';
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
 import { DiskDrives, WYRMFIRE_USER_DISK } from './drives.js';
 import { DriveWireServer, CHANNELS as DW_CHANNELS, WINDOW_BASE as DW_WINDOW_BASE, WINDOW_COUNT as DW_WINDOW_COUNT } from './drivewire/server.js';
-import { DriveWireSocket } from './host/drivewire-ws.js';
-import { SerialDriveWireLink, webSerialAvailable } from './host/web-serial.js';
+import { DriveWireSocket, hostWebSocket } from './host/drivewire-ws.js';
+import { SerialDriveWireLink, hostWebSerial, webSerialAvailable } from './host/web-serial.js';
 import { MemoryMediaStore } from './host/media-store-memory.js';
 import { MemoryKeyStore } from './host/key-store.js';
 import { ChatSession, CHAT_STATE } from './claude/chat.js';
@@ -107,12 +107,13 @@ import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
 import { SEALED_KIND, sealMoment, openMoment } from './media/link-crypto.js';
 import { LizaPostcards } from './postcard.js';
+import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, decodeSnapshot, decodeLongLink, encodeSnapshot, encodeLongLink, encodeProgramLink, decodeProgramLink, isProgramLink } from './media/snapshot.js';
-import { DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
+import { BASIC_LINE_MAX, DIALECTS, buildProgram, parseProgram, readProgram, uncrunch } from './media/basic.js';
 import { missingImages, restoreRoms, stripRoms, romWindowIn, romStrideIn, windowIndex } from './media/romrefs.js';
 import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
@@ -244,7 +245,7 @@ export function checkListing(text) {
     const m = /^\s*(\d+)/.exec(line);
     if (!m) { out.push(`line ${i + 1} has no line number`); return; }
     const n = Number(m[1]);
-    if (n > 63999) out.push(`${n} is past the last line number BASIC takes (63999)`);
+    if (n > BASIC_LINE_MAX) out.push(`${n} is past the last line number BASIC takes (${BASIC_LINE_MAX})`);
     if (n <= last) out.push(`${n} comes after ${last}`);
     last = n;
   });
@@ -334,6 +335,29 @@ function execWhenReady(m, file) {
     return ++settle > EXEC_SETTLE_FRAMES ? done('drop') : 'wait';
   };
   return { decide, cancel };
+}
+
+// After CLOAD, whether to type RUN (Typist.typeWhen), decided once a frame from where the tape is, never from how long
+// the motor has been off: a tape with gaps (an ASCII listing) stops the motor between blocks while BASIC stores what it
+// read, for longer the longer the listing, so "off for a second" was taken for the end of the load and RUN went in
+// mid-load, where a BASIC busy storing lines lost it on some listings and not others. RUN is typed once the tape has
+// played into the file's end-of-file block (its sync byte: Tape.bytePosition) and the motor has then stayed off for
+// EXEC_IDLE frames, a settling delay (the keys themselves wait until BASIC reads the keyboard: js/machines/typist.js);
+// never if the tape does not start within EXEC_START_FRAMES, or stops short of the end-of-file block for
+// RUN_STALL_FRAMES (BASIC stopped with an error).
+const RUN_STALL_FRAMES = 3000;
+function runWhenLoaded(m, file) {
+  let frames = 0, ran = false, stalled = 0, idle = 0;
+  const decide = () => {
+    frames++;
+    if (m.deck.motor) { ran = true; stalled = 0; idle = 0; return 'wait'; }
+    if (!ran) return frames > EXEC_START_FRAMES ? 'drop' : 'wait';
+    const tape = m.deck.tape;
+    // (the EOF block is 4 bytes, sync to checksum, ending at file.end)
+    if (tape && !tape.atEnd() && tape.bytePosition() < file.end - 4) return ++stalled > RUN_STALL_FRAMES ? 'drop' : 'wait';
+    return ++idle >= EXEC_IDLE ? 'type' : 'wait';
+  };
+  return { decide, cancel: null };
 }
 
 // The serial port of the person's machine (session.serial): the device plugged in, the bytes both ways, and a
@@ -622,6 +646,23 @@ export class DiskTrace {
   events() { return this.ring.slice(this.head).concat(this.ring.slice(0, this.head)).map((e) => Object.assign({}, e)); }
 }
 
+// A clock for a Session that reads no wall clock (the command line, the MCP server): `epoch` seconds since 1970 (the
+// reproducible-builds SOURCE_DATE_EPOCH; 0 when none is given) plus the emulated time of the PERSON's machine
+// (session.personMachine: its frames at its frame rate; a switch of machine starts that count again), answered in UTC
+// whatever the host's time zone, so the same run answers DriveWire's TIME the same on every machine. A Session takes it
+// as its `clock` option: clock: (session) => emulatedClock(session, epoch). An epoch that is not a whole number of
+// seconds of 0 or more is a RangeError, not a NaN date.
+export function emulatedClock(session, epoch = 0) {
+  const e = typeof epoch === 'string' && /^\d+$/.test(epoch) ? Number(epoch) : epoch;
+  if (!Number.isSafeInteger(e) || e < 0) throw new RangeError(`emulatedClock: the epoch is whole seconds since 1970, not ${JSON.stringify(epoch)}`);
+  return () => {
+    const m = session.personMachine, ms = e * 1000 + Math.floor((m ? m.frameCount / m.fps : 0) * 1000);
+    const d = new Date(ms);
+    return { getFullYear: () => d.getUTCFullYear(), getMonth: () => d.getUTCMonth(), getDate: () => d.getUTCDate(),
+      getHours: () => d.getUTCHours(), getMinutes: () => d.getUTCMinutes(), getSeconds: () => d.getUTCSeconds() };
+  };
+}
+
 export class Session {
   // store: small settings (localStorage in the page). media: a MediaStore (js/host/media-store.js) for
   // ROMs, recent programs, the library and the quick-save slots; default an in-memory one, so Node tests and
@@ -630,8 +671,17 @@ export class Session {
   // Session never asks for the welcome menu (power-on, reset, a switch, leaving LIZA); the bare stub stays
   // mediaMoveWaitMs: how long the library's moveMedia waits for the Library operations under way
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
-  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null } = {}) {
+  // library: the words for where an opened file is kept, as the person knows it: the page's "your Library"; null where
+  // there is none they see (the command line, the MCP server), and messages then leave it out
+  // clock: (session) => clock(), what DriveWire's TIME answers (a Date, whose local fields are read), for every server
+  // the Session builds, its own included; it is given the Session it is for, before any server is built. null for the
+  // host's own time (the page). The command line and the MCP server, which read no wall clock, pass
+  // (session) => emulatedClock(session, SOURCE_DATE_EPOCH)
+  constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, library = 'your Library', clock = null } = {}) {
     this.welcomeMenu = welcomeMenu;
+    this.libraryWords = library;
+    if (clock !== null && typeof clock !== 'function') throw new TypeError('Session: clock is (session) => clock(), or null');
+    this.clock = clock ? clock(this) : null;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.
@@ -699,6 +749,8 @@ export class Session {
     this.arrivedFromLink = null;
     // LIZA postcards (js/postcard.js): the chat LIZA is hearing, and a postcard's replay on arrival
     this.postcards = new LizaPostcards(this);
+    // type-ins (js/typein-share.js): a shared program typed into BASIC line by line on arrival
+    this.typeIns = new TypeIns(this);
     // a program shared as its source (js/source-share.js)
     this.sources = new SourceShares(this);
     this.fileShares = new FileShares(this);   // "Share your program file" (js/file-share.js): the last file loaded, per machine
@@ -736,8 +788,8 @@ export class Session {
     // machine's Becker port when it has one. Channels: WebSockets (DriveWireSocket) by channel number.
     this.drivewire = this.newDriveWireServer({ store: media });
     this.dwSockets = new Map();
-    this.WebSocket = globalThis.WebSocket;
-    this.webSerial = globalThis.navigator && globalThis.navigator.serial;   // Web Serial (a mock in tests)
+    this.WebSocket = hostWebSocket();   // (js/host/drivewire-ws.js; a fake in tests)
+    this.webSerial = hostWebSerial();   // Web Serial (js/host/web-serial.js; a mock in tests)
     this.serialLink = null;
     // a machine's DriveWire prints go to ITS printout, whichever machine is on screen (the shown machine is
     // swapped by install and showChat while both machines run); the chat machine's server (startChat) gets its
@@ -775,7 +827,7 @@ export class Session {
   // memory is loaded in the constructor, and this resolves at once.
   async ready() {
     if (!this.index.ready) await this.index.load();
-    // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout) (the localStorage migration, js/media/library.js)
+    // (the localStorage migration, js/media/library.js: a reader of what browsers saved before the first release, kept)
     const migrated = await migrateLocalStorage(this.store, this.media);
     if (migrated.migrated) await this.index.load();   // what the migration wrote, now in memory
     await this.index.flush();
@@ -793,7 +845,7 @@ export class Session {
   // cannot begin mid-copy. A server built without them (serveRealCoco's, before this) let a real CoCo's CREATE write
   // into the store a move was copying, out of the move's sight.
   newDriveWireServer(opts = {}) {
-    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, opts));
+    const server = new DriveWireServer(Object.assign({ store: this.media, namePrefix: DW_PREFIX, sameName: (a, b) => this.library.sameName(a, b) }, this.clock ? { clock: this.clock } : {}, opts));
     server.mayWrite = () => !this.library.movingMedia;
     server.openLibraryOp = (run) => this.library.libraryOp(run);
     return server;
@@ -1259,7 +1311,7 @@ export class Session {
   // the boot of an image addAndBootNitros9 has just stored: a refusal from here on (a move begun since the save,
   // a drive in use) leaves the image in the Library, and says so, as drives.importImage does for its mount
   async bootSaved(name, store) {
-    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(`${name} was saved to your Library but not booted: ${e.message}`); }
+    try { return await this.bootNitros9(name, store); } catch (e) { throw new SessionError(this.libraryWords ? `${name} was saved to ${this.libraryWords} but not booted: ${e.message}` : `${name} was not booted: ${e.message}`); }
   }
   // Boot NitrOS-9 from the stored image `name` in `store` ('drivewire' or 'disk'; null: whichever has it,
   // DriveWire first) -> message. The machine in use must be a CoCo 3; it is remade with the HD6309 for a 6309
@@ -1370,7 +1422,7 @@ export class Session {
   get display() {
     if (!this.displayCache) {
       // the page before the Display tab kept only 'crt' or 'sharp' under 'display': carried over once, then removed
-      // TODO: remove after the 1.0 release (kept until the first tagged release, for pages that saved in the old layout)
+      // (a reader of a setting saved before the first release, kept as the localStorage migration is: js/media/library.js)
       const old = this.store.get('display');
       if (old !== null) {
         if ((old === 'crt' || old === 'sharp') && this.store.get('display.settings') === null) this.store.set('display.settings', JSON.stringify({ view: old }));
@@ -1623,6 +1675,7 @@ export class Session {
     if (!this.arrivedFromLink || m !== this.personMachine) return;
     if (this.arrivedFromLink.basic && !this.arrivedFromLink.basic.listed) return;
     if (this.arrivedFromLink.file && /^needs-/.test(this.arrivedFromLink.file.state)) return;   // (the same for a program file, waiting for ROMs or a disk ROM)
+    if (this.typeIns.pendingOn(m)) return;   // (a type-in still typing: the person's input skips it, js/typein-share.js)
     this.arrivedFromLink = null;
     this.emit('arrival');
   }
@@ -2141,26 +2194,32 @@ export class Session {
 
   // The program as a long link (Share's program mode): this machine's link with the program in the fragment (#z=,
   // js/media/snapshot.js encodeProgramLink: byte 0 is 2, the program link) -> the URL. prog: sharedProgram()'s.
-  async programLink(base, prog = this.sharedProgram()) {
+  // opts: { source: "Where it's from" as typed (js/typein-share.js sourceFromField: SessionError with the field's message
+  // when it can't travel), typeIn: open it as a type-in }. With neither, the link is the plain version 1 it always was.
+  async programLink(base, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const bytes = await encodeProgramLink({ machine: m.id, config: this.shareConfig(m), text: prog.text });
+    const bytes = await encodeProgramLink(this.#programPayload(m, prog, opts));
     return `${buildUrl(base, { machine: m.id, config: this.shareConfig(m) }).split('#')[0]}#z=${toBase64Url(bytes)}`;
   }
   // The program as a short link: the same bytes as the long link's, sealed here (js/media/link-crypto.js) and stored by
   // `store`, with no preview picture: the link holds the program's text and nothing else. A program holds no ROM code,
   // so a machine on the person's own ROMs may have one (shortLinkRefusal is about moments). -> { url, id, deleteToken }
-  async programShortLink(store, prog = this.sharedProgram()) {
+  async programShortLink(store, prog = this.sharedProgram(), opts = {}) {
     if (!prog || prog.refusal) throw new SessionError(prog ? prog.refusal : 'There is no BASIC program to share.');
     const m = this.shownMachine;
-    const { key, sealed } = await sealMoment(await encodeProgramLink({ machine: m.id, config: this.shareConfig(m), text: prog.text }), SEALED_KIND.program);
+    const { key, sealed } = await sealMoment(await encodeProgramLink(this.#programPayload(m, prog, opts)), SEALED_KIND.program);
     if (sealed.length > Session.SHORT_SEALED_MAX) throw new SessionError(`This program is too large for a short link (${Math.ceil(sealed.length / 1024)} KB; the most is ${Session.SHORT_SEALED_MAX / 1024} KB). The long link works.`);
     let r;
     try { r = await store.create({ machine: m.id, sealed, png: null }); }
     catch (e) { throw new SessionError(e.message); }
     return { url: store.url(r.id, key), id: r.id, deleteToken: r.deleteToken };
   }
-  // a URL's fragment -> the program a program link (#z= whose byte 0 is 2) carries, { machine, config, text }; null
+  // what a program link holds: the machine, its config, the text, and the source and type-in when given
+  #programPayload(m, prog, { source = null, typeIn = false } = {}) {
+    return { machine: m.id, config: this.shareConfig(m), text: prog.text, source: sourceFromField(source), typeIn: !!typeIn };
+  }
+  // a URL's fragment -> the program a program link (#z= whose byte 0 is 2) carries, { machine, config, text, source, typeIn }; null
   // when it holds no program (no #z=, or a moment's); SessionError when it is damaged or from a newer CLOADM
   async readProgramLink(hash) {
     const m = /^#?z=(.*)$/.exec(hash || '');
@@ -2179,7 +2238,11 @@ export class Session {
   // the listing as text and loads it once the ROMs are added: call this again). SessionError when it can't load.
   // link: { kind: 'long' | 'short', id } when it came from a link: arrivedFromLink then holds the arrival, as a shared
   // moment's does, with `basic`: { lines, listed, text (the listing, while it waits for ROMs), name }, for the page's
-  // arrival card (js/ui/arrival.js)
+  // arrival card (js/ui/arrival.js), and `source` (where it is from, or null).
+  // A type-in (prog.typeIn, from a link) is not loaded: BASIC waits at its prompt with nothing typed, and
+  // arrivedFromLink holds `typeIn`: { lines, source, state: 'ready' | 'typing' | 'done', line } for its card, while
+  // this.typeIns (js/typein-share.js) types it on Type it in or Skip -> { state: 'type-in', lines }. Without the BASIC ROM it
+  // waits as any program does (needs-roms), and is a type-in once the ROMs are added.
   openSharedProgram(prog, link = null) {
     this.checkedProgram(prog);   // (also here: a caller may hand one in that no reader checked)
     const dialect = DIALECTS[profiles[prog.machine].lineage];
@@ -2190,12 +2253,23 @@ export class Session {
     const arrived = (listed) => {
       if (!link) return;
       this.arrivedFromLink = { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null, machine: m.profile.name, program: null,
-        basic: { lines: lines.length, listed, text: listed ? null : prog.text, name } };
+        basic: { lines: lines.length, listed, text: listed ? null : prog.text, name, source: prog.source || null } };
       this.emit('arrival');
     };
     if (!m.hasRom) { arrived(false); return { state: 'needs-roms', name, lines: lines.length }; }
     m.ensureBooted();
     for (let i = 0; i < 5 * m.fps && this._bootStatusOf(m).state !== 'ok' && m.runFrame(); i++);
+    if (prog.typeIn) {
+      // typed in, not loaded: the lines as LIST would show them, one "NUMBER TEXT" each, waiting for Type it in
+      const typed = prog.text.split('\n').filter((l) => l.trim());
+      this.typeIns.begin(m, typed);
+      if (link) {
+        this.arrivedFromLink = { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null, machine: m.profile.name, program: null,
+          basic: null, typeIn: { lines: typed.length, source: prog.source || null, state: 'ready', line: 0 } };
+        this.emit('arrival');
+      }
+      return { state: 'type-in', lines: typed.length };
+    }
     try { this.loadBasic(prog.text); }
     catch (e) { throw new SessionError(`The program couldn't be loaded on the ${name}: ${e.message}`); }
     this.queueText('LIST\n', m);
@@ -2792,7 +2866,7 @@ export class Session {
   // as a cartridge (.rom is also a cartridge's extension): BASIC in the cartridge slot autostarts into itself and never
   // prints OK. It is a ROM to add (addRoms; the page's Open… and a drop on the screen send it there).
   load(name, bytes, { askAddresses = null, remember = true, run = true, ours = false, noRoms = false } = {}) {
-    if (detectMedia(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
+    if (this.detect(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
       throw new SessionError(`${name} is a ROM image for a machine or a disk controller, not a cartridge: add it as a ROM (Add ROMs on the page, \`add_roms\` for the MCP server, --roms for the command line).`);
     }
     this.loadStarted = true;
@@ -2801,6 +2875,7 @@ export class Session {
     this.lastLoaded = { name, bytes };   // (js/bugreport.js: its name and SHA-256; set first, so a file that fails to load is named too)
     this.touch(this.shownMachine);   // a load makes a bundled program a moment (untouchedBundledProgram)
     const msg = this.loadMedia(name, bytes, askAddresses, { run });
+    this.endTypeIn(m);   // (once it is in: a file refused leaves a type-in typing)
     // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
     // project's own programs, or a load kept off the recent list (a program file link opening), is not
     this.fileShares.noteLoad(m, name, bytes, { ours: ours || !remember });
@@ -2874,7 +2949,7 @@ export class Session {
     this.endWyrmfire(m);    // anything loaded over WYRMFIRE ends it (startWyrmfire sets it again after its own load)
     this.setStubRun(m);     // the load starts something on THIS machine; the other machine's record is untouched
     this.forgetOpenedProgram(m);   // (an opened moment's program: something else runs now)
-    const media = detectMedia(name, bytes);
+    const media = this.detect(name, bytes);
     if (media.kind === 'disk') {
       throw new SessionError(`${name}: ${media.format}${media.family ? ` for a ${FAMILY_NAMES[media.family]}` : ''}. Disk images go in a disk drive, not into memory.`);
     }
@@ -2882,7 +2957,7 @@ export class Session {
     // own refusals, so a refused file - a .wav with no tape in it, BASIC with no ROM - leaves a Debugger stop and the
     // page's Pause as they were. A restart through BASIC is a power cycle, which launches by itself.)
     const go = () => this.launch(m);
-    const d = formats.identify(name, bytes);
+    const d = this.identify(name, bytes);
     switch (d.kind) {
       case 'binary':
         if (d.basic) {
@@ -2941,7 +3016,10 @@ export class Session {
               m.typist.type('CLOADM\r');
               const exec = execWhenReady(m, first);
               m.typist.typeWhen(exec.decide, 'EXEC\r', exec.cancel);
-            } else { m.typist.type('CLOAD\r'); m.typist.waitTape(); m.typist.type('RUN\r'); }
+            } else {
+              m.typist.type('CLOAD\r');
+              m.typist.typeWhen(runWhenLoaded(m, first).decide, 'RUN\r');
+            }
             return where(`${again ? 'Using your ROMs again. ' : ''}Loading ${said} through BASIC (${first.fileType === 2 ? 'CLOADM' : 'CLOAD'}). The machine was switched off and on first.`);
           }
         }
@@ -3056,14 +3134,26 @@ export class Session {
   // cartridge port this machine doesn't have).
   // A file that is none of the kinds CLOADM opens (OPENS_TEXT): { text, details } for the page to say, or null when it
   // opens (or may be a raw memory dump: loadMedia asks where it goes)
+  // formats.identify, remembered for the last WAV recording: one file opened on the page is identified in turn by
+  // inspect, unopenable, tapeLoadLoses, load and loadMedia, and decoding a WAV (seconds of audio) is the one slow
+  // identification. Only a WAV's answer is kept: its tape is a new array (formats.js), so nothing the deck writes can
+  // make it stale, and the next file identified replaces it.
+  identify(name, bytes) {
+    const last = this.lastIdentified;
+    if (last && last.bytes === bytes && last.name === name) return last.d;
+    const d = formats.identify(name, bytes);
+    this.lastIdentified = d.wav || d.kind === 'wav' ? { name, bytes, d } : null;
+    return d;
+  }
+  detect(name, bytes) { return detectMedia(name, bytes, (n, b) => this.identify(n, b)); }
   unopenable(name, bytes) {
-    if (detectMedia(name, bytes).kind !== 'raw') return null;
+    if (this.detect(name, bytes).kind !== 'raw') return null;
     const ext = (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
     if (RAW_EXTENSIONS.includes(ext) || OPENS_EXTENSIONS.includes(ext)) return null;
     return { text: `${name} isn't a file CLOADM opens.`, details: OPENS_TEXT };
   }
   inspect(name, bytes) {
-    const media = detectMedia(name, bytes), m = this.shownMachine;
+    const media = this.detect(name, bytes), m = this.shownMachine;
     let family = media.family;
     if (media.kind === 'cart' && !m.hasCartridgePort && !family) family = 'coco';
     if (!family || family === m.profile.lineage) return Object.assign(media, { mismatch: null });
@@ -3079,6 +3169,7 @@ export class Session {
   // while the chat is open names it: typeText(text, session.personMachine).)
   typeText(text, m = this.shownMachine) {
     if (this.refuseTyping(m)) return 0;   // (nothing is queued behind a Debugger stop)
+    if (this.typeInTakesKey(m)) return 0;   // (a type-in still typing: the person's text is its skip, not more lines)
     this.personInput(m);
     return this.queueText(text, m);
   }
@@ -3088,11 +3179,25 @@ export class Session {
   // here, so the ticket (machineTicket) only ever counts Claude's own typing. true when it paused Claude now.
   // (also while an acting call waits at its gate - a card, an INCLUDE read - before it acts: runTool's re-check then
   // holds the call until Resume)
+  // A type-in still to finish on m (js/typein-share.js) hears the person's input as Skip to the end, and the arrival
+  // stays (settleArrival waits for it), as a key on the page's keyboard does (js/ui/arrival.js).
   personInput(m = this.shownMachine) {
+    if (this.typeIns.pendingOn(m)) this.typeIns.skip();
     this.touch(m);
     if (!this.chat || !(this.claudeBusyActing || this.claudeCall) || this.consent.paused || m !== this.chatTarget().machine) return false;
     return this.pauseClaude();
   }
+  // A key the person presses on machine m (an on-screen key, typed text) while a type-in there is still to finish: it is
+  // the type-in's Skip to the end, and is not itself typed (it would land in the middle of a line). -> true when taken.
+  typeInTakesKey(m = this.personMachine) {
+    if (!this.typeIns.pendingOn(m)) return false;
+    this.typeIns.skip();
+    return true;
+  }
+  // A tape, disk or program going into m while a type-in there is unfinished ends it: nothing more is typed (it would
+  // type into whatever the load runs), and its card goes. Called once the media is in: a file that is refused ends
+  // nothing.
+  endTypeIn(m) { if (this.typeIns.run && this.typeIns.run.m === m) this.typeIns.end(); }
   // text into the machine with nothing else: through the keyboard with ROMs, as key codes for the stub (the person's
   // text goes through typeText, which pauses Claude first)
   queueText(text, m = this.shownMachine) {
@@ -3326,7 +3431,13 @@ export class Session {
   // automation and the embed API, so no card and no restore point. The same implementation as Claude's load_basic
   // (js/claude/basicload.js); failures are ToolErrors with the same codes. -> { lines, bytes, start, end }
   // (the person's input: Claude acting on that machine pauses first, personInput)
-  loadBasic(program) { const t = this.chatTarget(); this.personInput(t.machine); return loadBasicInto(t, program); }
+  loadBasic(program) {
+    const t = this.chatTarget();
+    this.personInput(t.machine);
+    const r = loadBasicInto(t, program);
+    this.endTypeIn(t.machine);   // (once it is in: a program refused leaves a type-in, skipping as for any input)
+    return r;
+  }
   // A key the person presses on the machine pauses Claude: what Claude still had to type is held
   // back, and its next action waits; resumeClaude types the rest and lets it go on, stopClaude drops it.
   // Only during a turn: a pause outside one would have no turn to resume and would carry into the next.
@@ -3828,10 +3939,11 @@ export class Session {
   // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
   // the MCP tool have no such button.)
   insertTape(name, bytes) {
-    const m = this.personMachine, d = formats.identify(name, bytes);
+    const m = this.personMachine, d = this.identify(name, bytes);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));
+    this.endTypeIn(m);   // (once it is in: a tape refused leaves a type-in typing)
     this.emit('tape');
     const decoded = d.wav ? ` (decoded from the recording: ${d.wav.blocks} blocks)` : '';
     const first = d.kind === 'cas' ? d.files[0] : null, kind = tapeFileKind(first);
@@ -3888,7 +4000,7 @@ export class Session {
   // name on the tape or null, file: the file's name, restart: whether the machine is switched off and on, lines: the
   // program's lines, as sharedProgram counts them (the Programs list's question counts the same) }
   tapeLoadLoses(name, bytes) {
-    const m = this.loadTarget().m, d = formats.identify(name, bytes);
+    const m = this.loadTarget().m, d = this.identify(name, bytes);
     if (d.kind !== 'cas' || !d.files.length) return null;
     const first = d.files[0];
     if (first.fileType !== 0 && first.fileType !== 2) return null;
@@ -3923,7 +4035,7 @@ export class Session {
       : 'Recording. Without BASIC there\'s no CSAVE here: only a program that writes to tape fills it.';
   }
   // -> { cas, wav, blocks, badBlocks, seconds }: .CAS bytes decoded from what was written, and the signal itself
-  stopTapeRecording(sampleRate = 44100) {
+  stopTapeRecording(sampleRate = WAV_RATE) {
     const m = this.personMachine, events = m.deck.stopRecording(), p = m.profile.tape || {};
     const samples = recordingToSamples(events, m.tickHz, sampleRate);
     const r = samplesToCas(samples, sampleRate, { zeroHz: p.zeroHz, oneHz: p.oneHz });
@@ -4325,7 +4437,22 @@ export class Session {
   }
 
   // ---------------- real time ----------------
-  get tapeRunning() { return this.fastTape && this.personMachine.deck.playing; }
+  // Fast tape runs flat out while a tape is actually being LOADED, not merely while the motor is on. The motor is on
+  // from reset too: MAME's 6821pia device_reset tells PIA1's CA2 handler 1 (coco.cpp pia1_ca2_w -> the motor), and while
+  // CA2 is an INPUT (CRA5 clear) the pin reads high (ca2_output_z), so the deck's motor is enabled from power-on with
+  // no program's help. A tape in the deck then is not being consumed -- no reader -- and running flat out for it would
+  // burn frames (tests/session.test.js's pacing check, tests/chat-leaks.test.js). A real load makes CA2 an OUTPUT
+  // driving the motor (CRA5 set, the DOS/BASIC motor-on write), so the accelerator keys on that: motor on AND CA2 an
+  // output. (The physical tape still advances under the reset-default motor, as MAME's would; only the flat-out run is
+  // gated, because only a program reads it. So a program that leaves CA2 as an input reads tape with the motor on
+  // (the pin pulled up) but gets no fast tape.)
+  get tapeRunning() {
+    const p1 = this.personMachine.pia1;
+    // a machine with no PIA1 (the MC-10 family: a 6803, and its cassette has no motor relay -- deck.motorless) has no
+    // CA2 to key on, so it keys on the deck's playing alone
+    if (!p1) return this.fastTape && this.personMachine.deck.playing;
+    return this.fastTape && this.personMachine.deck.playing && (p1.a.cr & 0x20) !== 0;
+  }
   // run the frames due after `ms` of real time; onFrame(machine) after each paced frame (audio).
   // Flat out (turbo, fast tape) runs for at most `budgetMs`. Returns the number of frames run.
   advance(ms, { onFrame = null, budgetMs = 14, now = () => Date.now() } = {}) {
@@ -4377,6 +4504,7 @@ export class Session {
     }
     this.pumpChat(m);
     this.postcards.step(m);   // a postcard's replay types its next characters (js/postcard.js)
+    this.typeIns.step(m);     // a type-in types its next characters (js/typein-share.js)
     this.runBeside(m);
     this.serial.deliver();   // the frame's serial bytes from the person's machine (shown, or beside a full-screen chat)
     return true;

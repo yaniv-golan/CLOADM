@@ -4,7 +4,8 @@
 // every link and sealed object ever written must keep opening. This suite holds that, with golden links made once by
 // tools/gen-link-fixtures.js and committed (tests/fixtures/links/), and the snapshot config rule.
 //  * the fixtures' bytes: each file's SHA-256 is written below; a fixture that changes fails here (a new format gets a
-//    NEW fixture beside the old ones, never a regenerated one);
+//    NEW fixture beside the old ones, never a regenerated one); the 0.4.3 format's fixtures beside them are
+//    tests/link-freeze-043.test.js's;
 //  * each fixture opens, in a fresh Session, to what it was made from, checked against values worked out by hand from
 //    the program that made it (no ROMs: the moments ran on the built-in firmware; the program is opened on our
 //    stand-in BASIC, tests/fixtures/basic-standin.js):
@@ -12,6 +13,9 @@
 //        Dragon 64 whose 14-byte program at $7000 filled the text screen ($0400-$05FF) with "A" ($41) and loops at $700C;
 //      - a long link (#z=, byte 0 = 2) and a sealed object (version 1, kind 2) holding a BASIC program: it lists as
 //        written;
+//      - (0.4.3) a long link (#z=, byte 0 = 2) and a sealed object (version 1, kind 2) holding the same program in the
+//        program format's version 2: with its source ("Dragon User, June 1983, p. 34") and as a type-in, it opens on
+//        the stand-in BASIC with nothing loaded, its 3 lines waiting to be typed in;
 //      - (0.4) a long link (#z=, byte 0 = 3) and a sealed object (version 1, kind 3) holding a LIZA postcard: three
 //        lines, which LIZA, started afresh on a Dragon 64, answers one by one;
 //      - (0.4) a long link (#z=, byte 0 = 4) and a sealed object (version 1, kind 4) holding a program's source: the
@@ -49,7 +53,17 @@ const GOLDEN = {
   'z1-dragon32-v042-before-ssc.json': '86aa41bc3fe82d37cd4c4b6dc769af4fb8ac8484216b0b6c9f21fcb75cbf53e4',
   // 0.4.2: a Dynacom MX-1600 moment, the same fill, taken before that clone offered ssc (which the stage adds)
   'z1-mx1600-v042-before-ssc.json': '57c771d7d164856b9d2f689c3c0d0cd99852a045d7ed162b81880e38e277df15',
+  // 0.4.3: a BASIC program in the program format's version 2 (its source, and a type-in; byte 0 = 2, sealed kind 2)
+  'z2-program-v2.json': '28a128856f99fda1def564ede4cd2d85c4dd041d7fa628250d18c0f95bc8833b',
+  'sealed1-program-v2.json': '9e9b7e9ffcbfba3f836e41bef4eb48363671cfaabd40e3bd1e0b1b0f1b49afa1',
+  // 0.4.3: a moment in snapshot version 6, the first layout with the DAC's held level (`dacLevel`): version 6 must keep
+  // opening, as versions 1 to 5 do, and the moments above (version 4, no key) still open on the converter's default
+  'z1-v6-moment.json': '70204af264120b0f9d85761c1e5c43abe7dfbc6fc6c318842f29602215288b15',
+  // 0.4.3: a moment in snapshot version 7, the first layout with each PIA's C2 output latch (`outC2`): version 7 must
+  // keep opening, and a version 1 to 6 file still opens (deriving the latches: the v6 fixture above)
+  'z1-v7-moment.json': '4e16ad0a0ec94fe8445d5670ae602a036646261a6747e3e3adc3185ec536cc91',
 };
+const TYPE_IN_SOURCE = 'Dragon User, June 1983, p. 34';
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
 const FILL = [0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE];
 const LISTED = '10 REM GOLDEN\n20 FOR I=1 TO 3:PRINT "Hi";I:NEXT\n30 GOTO 20';
@@ -80,6 +94,18 @@ function programChecks(label, prog) {
   check(`${label}: a Dragon 64 BASIC program of 3 lines, listed as written`, r.state === 'listed' && r.lines === 3 && s.shownMachine.id === 'dragon64'
     && Emu.listProgram(rd, w(0x19), 'dragon') === LISTED, JSON.stringify(r));
 }
+// the type-in as made: on the Dragon 64 with our stand-in BASIC, nothing is loaded (BASIC's program is still empty:
+// the end link at TXTTAB is zero), and its 3 lines wait to be typed in, the card naming where it is from
+function typeInChecks(label, prog) {
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) s.roms.put('dragon64', k, v, `${k}.rom`);
+  s.switchMachine('mc10', undefined, { menu: false });
+  const r = s.openSharedProgram(prog, { kind: 'long' });
+  const rd = (a) => s.readByte(a), w = (a) => (rd(a) << 8) | rd(a + 1);
+  const a = s.arrivedFromLink;
+  check(`${label}: a type-in of 3 lines on a Dragon 64, nothing loaded yet`, r.state === 'type-in' && r.lines === 3 && s.shownMachine.id === 'dragon64' && w(w(0x19)) === 0, JSON.stringify(r));
+  check(`${label}: its card waits, naming where it is from`, !!a && !a.basic && a.typeIn && a.typeIn.state === 'ready' && a.typeIn.lines === 3 && a.typeIn.source === TYPE_IN_SOURCE, JSON.stringify(a && a.typeIn));
+}
 
 // the postcard as made: LIZA started afresh on a Dragon 64 and the three lines replayed, each answered on screen
 function postcardChecks(label, s, pc) {
@@ -107,44 +133,16 @@ function sourceChecks(label, s, card) {
 
 (async () => {
   // ---- 1. the fixtures' bytes ----
-  const names = fs.readdirSync(DIR).sort();
+  // (the 0.4.3 format's fixtures, l6v1-* and sealed2-*, sit beside these: tests/link-freeze-043.test.js holds them)
+  const names = fs.readdirSync(DIR).filter((n) => !/^(l6v\d+|sealed2)-/.test(n)).sort();
   check('the fixtures are the ones committed, no more and no fewer', JSON.stringify(names) === JSON.stringify(Object.keys(GOLDEN).sort()), names.join(' '));
   for (const [name, hash] of Object.entries(GOLDEN)) {
     const got = crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, name))).digest('hex');
     check(`${name}: its bytes are the committed ones`, got === hash, got);
   }
 
-  // the generator never overwrites a fixture: run now, it keeps all four and their bytes stay the committed ones.
-  // It runs on a TEMPORARY COPY of the fixtures (a copy of the committed files): a test run must never be able to
-  // rewrite the tracked fixtures, whatever state the generator's overwrite guard is in.
-  {
-    const os = require('os');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-links-'));
-    try {
-      for (const n of Object.keys(GOLDEN)) fs.copyFileSync(path.join(DIR, n), path.join(tmp, n));
-      const out = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/gen-link-fixtures.js'), tmp], { encoding: 'utf8' });
-      const kept = Object.keys(GOLDEN).filter((n) => new RegExp(`^${n.replace('.', '\\.')}: exists, kept`, 'm').test(out));
-      const same = Object.entries(GOLDEN).every(([n, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(tmp, n))).digest('hex') === h);
-      const untouched = Object.entries(GOLDEN).every(([n, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, n))).digest('hex') === h);
-      check('tools/gen-link-fixtures.js refuses to overwrite: it keeps every existing fixture, and their bytes are unchanged', kept.length === Object.keys(GOLDEN).length && same && !/written/.test(out), out.trim().replace(/\n/g, ' | '));
-      check('... and the committed fixtures were not touched by the run (they are opened from a temporary copy)', untouched);
-
-      // ...and it really writes into the directory it is given: take one fixture out of the copy and it is written
-      // back there, not into the tracked folder (which the check above would not catch on its own, as every tracked
-      // file is present and so every one is kept)
-      const missing = 'z2-program.json';
-      fs.rmSync(path.join(tmp, missing));
-      const out2 = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/gen-link-fixtures.js'), tmp], { encoding: 'utf8' });
-      check('tools/gen-link-fixtures.js writes into the directory it is given: a file missing from the copy is written there',
-        new RegExp(`^${missing.replace('.', '\\.')}: written`, 'm').test(out2) && fs.existsSync(path.join(tmp, missing))
-        && Object.keys(GOLDEN).filter((n) => n !== missing).every((n) => new RegExp(`^${n.replace('.', '\\.')}: exists, kept`, 'm').test(out2)),
-        out2.trim().replace(/\n/g, ' | '));
-      check('... and the tracked folder still has all of them, with the committed bytes', fs.readdirSync(DIR).sort().join() === Object.keys(GOLDEN).sort().join()
-        && Object.entries(GOLDEN).every(([n, h]) => crypto.createHash('sha256').update(fs.readFileSync(path.join(DIR, n))).digest('hex') === h));
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  }
+  // (tools/gen-link-fixtures.js now makes the 0.4.3 format's fixtures: its never-overwrite guard is held by
+  // tests/link-freeze-043.test.js. These fixtures were made by its earlier version and stay as committed.)
 
   // ---- 2. each opens to what it was made from ----
   {
@@ -155,6 +153,40 @@ function sourceChecks(label, s, card) {
     const snap = await s.readSnapshotLink(`#z=${f.z}`);
     s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
     momentChecks('z1-moment', s);
+  }
+  {
+    // 0.4.3: a moment in snapshot version 6 (the DAC's held level, dacLevel): the same fill, opened and run on, and its
+    // state keeps the held level it was taken with
+    const f = fixture('z1-v6-moment.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z1-v6-moment: a long link whose byte 0 is 1 (a moment)', bytes[0] === 1 && f.format.linkByte0 === 1);
+    check('z1-v6-moment: its snapshot is version 6', f.format.snapshotVersion === 6, String(f.format.snapshotVersion));
+    const s = fresh();
+    const snap = await s.readSnapshotLink(`#z=${f.z}`);
+    check('z1-v6-moment: the opened moment is version 6 with a dacLevel', snap.version === 6 && 'dacLevel' in snap.state, String(snap.version));
+    s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
+    momentChecks('z1-v6-moment', s);
+    // version 1 to 6 has no C2 latch: it is DERIVED from the saved control bytes (deriveC2), and the fixture's PIAs
+    // are left as the firmware found them (SNDEN on, the mux on the DAC), so every latch is the control byte's own
+    check('z1-v6-moment: its C2 latches are derived from the saved control bytes (version 1 to 6 files have none)',
+      s.shownMachine.pia1.b.c2() === true && s.shownMachine.pia0.a.c2() === false && s.shownMachine.pia0.b.c2() === false,
+      `${s.shownMachine.pia1.b.c2()} / ${s.shownMachine.pia0.a.c2()} / ${s.shownMachine.pia0.b.c2()}`);
+  }
+  {
+    // 0.4.3: a moment in snapshot version 7 (each PIA's C2 output latch, outC2): the same fill, opened and run on, and
+    // its state carries the latches it was taken with -- version 7 must keep opening as the earlier versions do
+    const f = fixture('z1-v7-moment.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z1-v7-moment: a long link whose byte 0 is 1 (a moment)', bytes[0] === 1 && f.format.linkByte0 === 1);
+    check('z1-v7-moment: its snapshot is version 7', f.format.snapshotVersion === 7, String(f.format.snapshotVersion));
+    const s = fresh();
+    const snap = await s.readSnapshotLink(`#z=${f.z}`);
+    check('z1-v7-moment: the opened moment is version 7 with a PIA C2 latch',
+      snap.version === 7 && 'outC2' in snap.state.pia1.b && 'outC2' in snap.state.pia0.a, String(snap.version));
+    s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
+    momentChecks('z1-v7-moment', s);
+    check('z1-v7-moment: its C2 latches are the file\'s, and SNDEN on is the latch 1 the fixture was taken with',
+      s.shownMachine.pia1.b.c2() === snap.state.pia1.b.outC2, `${s.shownMachine.pia1.b.c2()} vs ${snap.state.pia1.b.outC2}`);
   }
   {
     const f = fixture('sealed1-moment.json');
@@ -202,7 +234,7 @@ function sourceChecks(label, s, card) {
     const bytes = Buffer.from(f.z, 'base64url');
     check('z2-program: a long link whose byte 0 is 2 (a BASIC program)', bytes[0] === 2 && f.format.linkByte0 === 2);
     const prog = await fresh().readProgramLink(`#z=${f.z}`);
-    check('z2-program: its machine and text', prog.machine === 'dragon64' && prog.text === LISTED, JSON.stringify(prog));
+    check('z2-program: its machine and text (version 1: no source, not a type-in)', prog.machine === 'dragon64' && prog.text === LISTED && prog.source === null && prog.typeIn === false, JSON.stringify(prog));
     programChecks('z2-program', prog);
   }
   {
@@ -212,6 +244,22 @@ function sourceChecks(label, s, card) {
     const got = await fresh().readShortLink(`#l=golden01.${f.key}`, storeWith(f.sealed));
     check('sealed1-program: opens as a program', !!got.program && !got.snap && got.program.text === LISTED, JSON.stringify(got.program));
     programChecks('sealed1-program', got.program);
+  }
+  {
+    const f = fixture('z2-program-v2.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z2-program-v2: a long link whose byte 0 is 2 (a BASIC program), program format 2', bytes[0] === 2 && f.format.linkByte0 === 2 && f.format.programFormat === 2);
+    const prog = await fresh().readProgramLink(`#z=${f.z}`);
+    check('z2-program-v2: its machine, text, source and type-in', prog.machine === 'dragon64' && prog.text === LISTED && prog.source === TYPE_IN_SOURCE && prog.typeIn === true, JSON.stringify(prog));
+    typeInChecks('z2-program-v2', prog);
+  }
+  {
+    const f = fixture('sealed1-program-v2.json');
+    const sealed = Buffer.from(f.sealed, 'base64url');
+    check('sealed1-program-v2: a sealed object of version 1, kind 2 (a BASIC program): the sealed format is unchanged', sealed[0] === 1 && sealed[1] === 2);
+    const got = await fresh().readShortLink(`#l=golden01.${f.key}`, storeWith(f.sealed));
+    check('sealed1-program-v2: opens as a program with its source, as a type-in', !!got.program && !got.snap && got.program.text === LISTED && got.program.source === TYPE_IN_SOURCE && got.program.typeIn === true, JSON.stringify(got.program));
+    typeInChecks('sealed1-program-v2', got.program);
   }
 
   {

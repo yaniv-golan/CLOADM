@@ -118,9 +118,19 @@ for (const id of ['coco', 'coco2b', 'cp400', 'dragon32', 'dragon64']) cases.push
 // the RAM-size input (PB2) follows the fitted RAM: 16K reads it high, 32K and 64K from PIA0 PB6
 for (const ram of [4, 16, 32]) cases.push([`trace coco ${ram}K pia1b.asm`, () => traceHash(spec('sam').pia1b('coco', { config: { ram } }))]);
 cases.push(['trace coco3 pia1b.asm', () => traceHash(spec('coco3').pia1b('coco3'))]);
+// the GIME's events as the CPU first sees them, polled (run.js coco3 --fieldsync [linesync.asm] [--cpu 6309]): FS on
+// PIA0 CB1 in 160 fields, HS on PIA0 CA1, and the GIME timer on its 3.58 MHz clock and on HS; each halts short of
+// MAME 0.264's whole-hertz drift (coco3/fieldsync.asm)
+for (const file of ['fieldsync.asm', 'linesync.asm']) for (const cpu of ['6809', '6309']) {
+  cases.push([`trace coco3 ${file}${cpu === '6309' ? ' 6309' : ''}`, () => traceHash(spec('coco3').fieldsync('coco3', { file, cpu }))]);
+}
 // the sound mux on the cassette input while a tape plays (BASIC's AUDIO ON): sam/cass-sound.asm with a tape we build
 // (run.js <profile> --cass-sound, against MAME's -wavwrite)
 for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} cass-sound`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/cass-sound.js').setup(id).m, frames: 240 })]);
+// the sound level while SNDEN is on and off, mux by mux: the level holds while off and recomputes in every mux while
+// on (snden-hold.asm; run.js <profile> --snden-hold, against MAME's -wavwrite, every window exact). 450 frames covers
+// all twenty windows and HALT.
+for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} snden-hold`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/snden-hold.js').setup(id).m, frames: 450 })]);
 cases.push(['trace dgnalpha pia1b.asm', () => traceHash(spec('alpha').pia1b('dgnalpha'))]);
 // The Reset button: what the CPU and the PIAs keep over a reset, RAM kept, BASIC's warm-start vector taken and
 // refused (reset.asm; MAME agrees instruction for instruction: run.js <profile> --reset [--cpu 6309] on 0.264)
@@ -430,6 +440,9 @@ for (const id of ['dragon64', 'coco', 'coco3']) for (const file of ['csave.asm',
 for (const id of ['mc10', 'alice']) for (const file of ['csave6803.asm', 'cload6803.asm']) cases.push([`trace ${id} ${file}`, () => traceHash(tapeSpec.trace(id, file))]);
 // how a .CAS is played (tape/cloadm.asm reading the image with one-byte leaders; run-playback.js compares it with MAME)
 for (const id of ['dragon64', 'coco']) cases.push([`trace ${id} cloadm.asm`, () => traceHash(tapeSpec.trace(id, 'cloadm.asm'))]);
+// a gapped DATA file written and read block by block, the motor stopped between blocks (tape/gapwrite.asm, gapread.asm reading
+// spec.js gappedStream; run-tape.js: MAME's recording of the writer decodes to that stream, and MAME reads our exports of it)
+for (const id of ['dragon64', 'coco', 'coco3']) for (const file of ['gapwrite.asm', 'gapread.asm']) cases.push([`trace ${id} ${file}`, () => traceHash(tapeSpec.trace(id, file))]);
 cases.push(['video coco3', () => videoHash(spec('coco3').video('coco3'))]);
 // the GIME text attributes, every byte, 32/40/64/80 columns, lines per row 0-6, blink off and on, exact
 // (run.js coco3 --video --attr)

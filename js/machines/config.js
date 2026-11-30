@@ -6,7 +6,8 @@
 export const COMMON = { mameCompat: { values: [false, true], default: false } }; // reproduce MAME artefacts (comparisons only)
 
 // The options a model takes, with the defaults filled in the way resolveConfig fills them: { key: { values, default } }.
-export const optionDefaults = (profileOptions) => Object.assign({}, COMMON, profileOptions);
+// (no prototype: "constructor" is no option)
+export const optionDefaults = (profileOptions) => Object.assign(Object.create(null), COMMON, profileOptions);
 
 // Does a file's config agree with a machine's? -> why they differ, or null when they agree.
 // Every key the FILE holds must hold the same value on the machine: those are the values that would run. A key the

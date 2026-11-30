@@ -70,13 +70,14 @@ for (const [name, cas] of [['csave stream', stream], ['second image', second]]) 
 }
 {
   // a player's gaps: the csave stream already has the leaders a player wants, so its WAV (with silence added) decodes to the same bytes;
-  // the second image's 20-byte leaders in front of the namefile and the data block after it are made up to 128, as the deck plays them
-  // (the end-of-file block after a data block keeps its own)
+  // the second image's 20-byte leaders are made up to 128, as the deck plays them: in front of the namefile, the data block after it,
+  // and (its namefile's gap flag is $FF: BASIC restarts the motor before every block of it) the end-of-file block too, 128 plus the
+  // data block's trailing $55 (before 0.4.3 the end-of-file block kept its own 20, 21 with that $55)
   const r = Emu.wavToCas(Emu.casToWav(stream));
   check('csave stream: the WAV with a player\'s gaps decodes back to identical bytes', same(r.bytes, stream) && r.blocks === 3 && r.badBlocks === 0);
   const p = Emu.wavToCas(Emu.casToWav(second)), t = new Emu.Tape(second, 894886, 'second');
   const lead = (bytes) => [...Emu.casBlocks(bytes)].map((b) => { let n = 0; while (bytes[b.start - 1 - n] === 0x55) n++; return n; });
-  check('second image: the WAV with a player\'s gaps has the namefile\'s and the next block\'s leaders made up to 128 and the same files', p.blocks === 3 && p.badBlocks === 0 && lead(p.bytes)[0] >= 128 && lead(p.bytes)[1] >= 128 && lead(p.bytes)[2] === 21 && JSON.stringify(Emu.formats.parseCas(p.bytes).map((f) => [f.name, f.data.length])) === JSON.stringify(Emu.formats.parseCas(second).map((f) => [f.name, f.data.length])), lead(p.bytes).join());
+  check('second image (gapped): the WAV with a player\'s gaps has every block\'s leader made up to 128 and the same files', p.blocks === 3 && p.badBlocks === 0 && lead(p.bytes)[0] >= 128 && lead(p.bytes)[1] >= 128 && lead(p.bytes)[2] === 129 && JSON.stringify(Emu.formats.parseCas(p.bytes).map((f) => [f.name, f.data.length])) === JSON.stringify(Emu.formats.parseCas(second).map((f) => [f.name, f.data.length])), lead(p.bytes).join());
 }
 // real-world impairments on the exported signal
 const x = Emu.casToSamples(stream);
@@ -158,7 +159,13 @@ for (const id of ['mc10', 'alice']) {
   m.deck.startRecording();
   for (let f = 0; f < 50 * 20 && m.cpu.pc !== w.haltPc; f++) m.runFrame();
   const ev = m.deck.stopRecording();
-  check('the recording marks the motor stops (namefile pause, end)', ev.filter((e) => e[1] === null).length === 2 && ev[ev.length - 1][1] === null);
+  // Three stops, not two: at reset CA2 is an INPUT and its pin reads high, and MAME's device_reset tells the CA2
+  // handler 1 (6821pia.cpp :167), so the deck's motor is ON from reset; the firmware's first control write makes CA2
+  // an output driving it low, and that is the stop at frame 0. The other two are the writer's own: the pause between
+  // the namefile and the data block, and the end. (Before the pin model the motor started off, which hid the first.)
+  const at = ev.filter((e) => e[1] === null).map((e) => e[0]);
+  check('the recording marks the motor stops (reset, namefile pause, end)',
+    at.length === 3 && at[0] < m.tickHz / 50 && ev[ev.length - 1][1] === null, `stops at ${at.join(', ')}`);
   check('nothing is recorded when not armed', m.deck.recording === null && m.deck.stopRecording().length === 0);
 }
 // MC-10: a 6803 writer toggling P20 (port 2 bit 0) a full square cycle per bit; no motor relay

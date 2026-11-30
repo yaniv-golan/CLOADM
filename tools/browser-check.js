@@ -5486,8 +5486,21 @@ async function snapshotChecks(browser, base, check) {
       const msg = await page.textContent('#toast');
       check(`snapshot: refused, ${name}`, re.test(msg) && await page.evaluate(() => document.getElementById('toast').classList.contains('error')), msg);
     };
-    await bad('junk.cloadm', Buffer.from('hello'), /junk\.cloadm: This file is not a CLOADM snapshot\./);
-    await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this page reads version ${SNAPSHOT_VERSION}\\)`));
+    // a file named .cloadm that holds no snapshot (here a script of steps, whose name is .cloadmscript): said to be one in
+    // name only, by what it holds (js/media/snapshot.js holdsSnapshot)
+    // (the toast keeps the first sentence and puts the rest under Details)
+    await bad('junk.cloadm', Buffer.from('machine coco\nframes 5\n'), /^junk\.cloadm: This file is named as a CLOADM snapshot \(\.cloadm\) but does not hold one\.[\s\S]*A command-line script of steps is a \.cloadmscript file\./);
+    // a gzip of something else, not named .cloadm: not taken for a snapshot at all (it goes to the other loaders, which
+    // say what they say of it), never "damaged"
+    {
+      await page.evaluate(() => window.emu.feedback.clear());
+      await dropFiles(page, [['notes.gz', zlib.gzipSync(Buffer.from('a gzip of some notes, not a snapshot'))]]);
+      await waitFor(page, () => /notes\.gz/.test(document.getElementById('toast').textContent));
+      const said = await page.textContent('#toast');
+      check('snapshot: a gzip file that holds no snapshot is not called one: the loaders\' "isn\'t a file CLOADM opens", never "damaged" or "not a CLOADM snapshot"',
+        /^notes\.gz isn't a file CLOADM opens\./.test(said) && !/damaged|not a CLOADM snapshot|named as a CLOADM snapshot/i.test(said), said);
+    }
+    await bad('newer.cloadm', zlib.gzipSync(Buffer.from(JSON.stringify(Object.assign({}, json, { version: SNAPSHOT_VERSION + 1 })))), new RegExp(`saved by a newer CLOADM \\(format version ${SNAPSHOT_VERSION + 1}; this CLOADM reads version ${SNAPSHOT_VERSION}\\)\\.[\\s\\S]*Open it with a newer CLOADM: reload the page`));
     await bad('cut.cloadm', snapBytes.subarray(0, 300), /damaged/);
     // a file a pre-release build saved (another layout, identifier "cloadm-snapshot", version up to 19): refused as such,
     // not as newer
@@ -8095,7 +8108,17 @@ async function libraryChecks(browser, base, check) {
   const cas = Buffer.from([...Array(128).fill(0x55), ...block(0, nameBlock), ...Array(64).fill(0x55), ...block(1, [0x39, 1, 2, 3]), ...block(0xFF, [])]);
   const bin = Buffer.from([0x55, 2, 0x30, 0x00, 0x00, 0x04, 0x30, 0x00, 0xAA, 0x12, 0x34, 0x56, 0x78]);
   const dsk = fs.readFileSync(path.join(ROOT, 'tests/fixtures/disks/rsdos.dsk'));
-  const ccc = fake(8192, 5), d32 = fake(16384, 77);
+  // the Dragon 32's ROM is our scanning firmware (tests/typing-firmware.js): the type-in's keys are typed as the machine reads
+  // them, so the ROM must read the keyboard (a ROM of random bytes reads none, and the typing would wait for it)
+  const d32 = (() => {
+    const Emu = require('../tests/load')(), m0 = Emu.createMachine('dragon32'), enter = m0.keyPos.ENTER[1] * 8 + m0.keyPos.ENTER[0];
+    const asm = Emu.assemble(require('../tests/typing-firmware')('6809', enter, 'busy') + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+    if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+    const rom = Buffer.alloc(16384, 0xFF);
+    for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+    return rom;
+  })();
+  const ccc = fake(8192, 5);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-lib-'));
   const files = { 'HELLO.CAS': cas, 'HELLO.BIN': bin, 'UTILS.DSK': dsk, 'GAME.CCC': ccc, 'd32.rom': d32 };
   for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(tmp, n), b);
@@ -8226,7 +8249,7 @@ async function libraryChecks(browser, base, check) {
     check('library: ejected, the disk can be deleted (done when the Library is left, which ends its Undo)',
       await waitFor(page, async () => !(await window.emu.session.library.listMedia()).some((x) => x.name === 'disks/UTILS.DSK'), null, 3000));
 
-    // type-in: on the stub it asks for ROMs; with BASIC (the Dragon 32's synthetic ROM) the listing is typed key by key
+    // type-in: on the stub it asks for ROMs; with a ROM (the Dragon 32's: our scanning firmware) the listing is typed key by key
     await page.evaluate(() => { location.hash = '#library'; });
     await libShown(true);
     const listing = '10 CLS\n20 PRINT "HI"\n30 GOTO 20\n';
@@ -9671,7 +9694,7 @@ async function commandsChecks(browser, site, check) {
   // written out here rather than read from COMMANDS (the page's own list is checked against them)
   const WANT = [
     ['Claude', ['Chat with Claude, full screen', 'What is this code doing?']],
-    ['Files', ['Take snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
+    ['Files', ['Take snapshot', 'Download snapshot', 'Load a program, tape, disk or cartridge…', 'Insert a disk…', 'New blank disk', 'Eject disk', 'Insert a tape without loading…', 'Rewind the tape', 'Eject the tape', 'Save the tape as .WAV', 'Record to tape', 'Save program as .CAS/.WAV', 'Share']],
     ['Views', ['Programs', 'WYRMFIRE', 'Open the Library', 'Open the Debugger']],
     ['Settings', ['Your ROMs', 'Display settings', 'Input settings', 'POKEs', 'Machine settings']],   // (Your ROMs first)
     ['Machine', ['Pause or resume', 'Turbo', 'Fullscreen', 'Reset', 'Switch off and on', 'Switch machine…', 'Copy bug report', 'Help']],
@@ -9734,6 +9757,31 @@ async function commandsChecks(browser, site, check) {
     await page.keyboard.type('turbo');
     const typed = await page.evaluate(() => [...document.querySelectorAll('#cmdList [role="option"]')].map((o) => [o.firstChild.textContent, o.getAttribute('aria-selected')]));
     check(`${L}: typing filters the list, selects the first match and puts "Ask Claude" last`, typed[0][0] === 'Turbo' && typed[0][1] === 'true' && /^Ask Claude: "turbo"/.test(typed[typed.length - 1][0]), JSON.stringify(typed));
+    await closeCtx(ctx);
+  }
+  // the two snapshot commands: "Take snapshot" is Menu's (a quick-save slot), "Download snapshot" the Share screen's file
+  {
+    const { ctx, page } = await open({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
+    const runCmd = async (label) => {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type(label);
+      const first = await page.evaluate(() => { const o = document.querySelector('#cmdList [role="option"][aria-selected="true"]'); return o && o.firstChild.textContent; });
+      await page.keyboard.press('Enter');
+      return first;
+    };
+    const slotsBefore = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    const took = await runCmd('take snapshot');
+    const said = await waitFor(page, () => /Snapshot 1 taken/.test(document.getElementById('toast').textContent), null, 15000);
+    const slotsTaken = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    check('commands: "Take snapshot" takes a snapshot into the first empty quick-save slot, as Menu\'s does, says so, and saves no file',
+      took === 'Take snapshot' && JSON.stringify(slotsBefore) === '[false,false,false]' && said && JSON.stringify(slotsTaken) === '[true,false,false]' && downloads === 0,
+      JSON.stringify({ took, slotsBefore, slotsTaken, downloads, toast: await page.textContent('#toast') }));
+    const [dl, chose] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), runCmd('download snapshot')]);
+    const slotsAfter = await page.evaluate(async () => (await window.emu.session.listSlots()).map((x) => !x.empty));
+    check('commands: "Download snapshot" saves the snapshot file (.cloadm), as the Share screen\'s does, and fills no slot',
+      chose === 'Download snapshot' && !!dl && /\.cloadm$/.test(dl.suggestedFilename()) && JSON.stringify(slotsAfter) === '[true,false,false]', JSON.stringify({ chose, file: dl && dl.suggestedFilename(), slotsAfter }));
     await closeCtx(ctx);
   }
   // the app bar's "Commands…": desktop, a Mac, a phone behind Menu, and the touch keys' Menu
@@ -11341,6 +11389,43 @@ async function keyboardSymbolsChecks(browser, base, check) {
 // and firing) goes down together at once, "typing" with the I let go 150 ms after the N is pressed keeps its N (the
 // 12-frame window), and a held letter stays a chord: A held 600 ms with D pressed 100 ms in reaches the matrix with
 // both down (the plain key-echo shows AD).
+// A BASIC listing dropped on the page is typed in without losing a key, however long BASIC takes to store each line
+// (js/machines/typist.js; tests/typed-listing.test.js has the Node side). The Dragon 64's ROM files are our scanning
+// firmware (tests/typing-firmware.js, 'grow'): it logs every new key press as its matrix position and after the n-th ENTER
+// reads no key for n times about 170 ms. The log must be every key of NEW, the lines and RUN, in order; with the typist's
+// old fixed timing it lost the keys after the first ENTERs.
+async function typedListingChecks(browser, base, check) {
+  const Emu = require('../tests/load')();
+  const firmware = require('../tests/typing-firmware');
+  const m0 = Emu.createMachine('dragon64'), code = (k) => m0.keyPos[k][1] * 8 + m0.keyPos[k][0];
+  const asm = Emu.assemble(firmware('6809', code('ENTER'), 'grow') + '\n        ORG     $BFFE\n        FDB     START\n', '6809');
+  if (!asm.ok) throw new Error(asm.errors.map((e) => `line ${e.line}: ${e.message}`).join('; '));
+  const rom = new Uint8Array(0x4000).fill(0xFF);
+  for (const seg of asm.segments) rom.set(seg.data, seg.addr - 0x8000);
+  const lines = Array.from({ length: 12 }, (_, i) => `${(i + 1) * 10} ${String.fromCharCode(65 + i)}`);
+  const want = [...`NEW\r${lines.join('\r')}\rRUN\r`].map((c) => code(Emu.charToKeys(c).key));
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?machine=dragon64`);
+  await started(page);
+  await dropFiles(page, [['d64_1.rom', Buffer.from(rom)], ['d64_2.rom', Buffer.from(rom)]]);
+  const runs = await waitFor(page, () => { const m = window.emu.machine; return m.id === 'dragon64' && m.hasRom && m.ram[0x301] === 0x5A; });
+  check('typed listing: our scanning firmware runs as the Dragon 64\'s BASIC', runs);
+  await page.evaluate(() => { window.emu.session.turbo = true; });
+  await dropFiles(page, [['listing.bas', Buffer.from(lines.join('\n') + '\n')]]);
+  const done = await waitFor(page, (n) => window.emu.machine.ram[0x300] === n && !window.emu.machine.typist.busy, want.length, 120000);
+  await page.waitForTimeout(500);
+  const got = await page.evaluate(() => { const m = window.emu.machine; return [...m.ram.slice(0x340, 0x340 + m.ram[0x300])]; });
+  check(`typed listing: a dropped .bas reaches firmware that is busy longer after every ENTER, every key of NEW, ${lines.length} lines and RUN in order`,
+    done && JSON.stringify(got) === JSON.stringify(want), `${got.length} of ${want.length} keys: ${got.join()}`);
+  await page.evaluate(() => { window.emu.session.turbo = false; });
+  if (shotDir) await page.screenshot({ path: path.join(shotDir, 'typed-listing.png') });
+  check('typed listing: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx);
+}
+
 async function keyboardRolloverChecks(browser, base, check) {
   const Emu = require('../tests/load')();
   const { keyechoBinary, expectedCodes } = require('./keyecho/gen-keyecho.js');
@@ -11736,6 +11821,19 @@ async function touchJoystickChecks(browser, base, check) {
     // to this machine starts on the keys
     check('touch joystick: ?touch= is not written to the remembered mode', await page.evaluate(() => window.emu.session.store.get('touchMode.dragon64')) === null,
       await page.evaluate(() => String(window.emu.session.store.get('touchMode.dragon64'))));
+    // ?touch=pad: the third mode, Arrows (the D-pad), for the visit, in a page of its own in the same context
+    {
+      const pp = await ctx.newPage();
+      pp.on('pageerror', (e) => errors.push(e.message));
+      await pp.goto(`${base}?machine=dragon64&touch=pad`);
+      await started(pp);
+      const padOn = await waitFor(pp, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
+      const pad = await pp.evaluate(() => ({ mode: document.getElementById('touchKeys').dataset.mode, pressed: [...document.querySelectorAll('[data-touchmode][aria-pressed="true"]')].map((b) => b.dataset.touchmode),
+        toast: document.getElementById('toast').className, stored: window.emu.session.store.get('touchMode.dragon64') }));
+      check('touch: ?touch=pad opens in Arrows mode (the switch on Arrows), with no link error and nothing remembered', padOn && pad.mode === 'pad' && JSON.stringify(pad.pressed) === '["pad"]'
+        && !/error/.test(pad.toast) && pad.stored === null, JSON.stringify(pad));
+      await pp.close();
+    }
     check('touch joystick (upright): the D-pad (156 px) and FIRE (112 px) under the screen, side by side, the keys between, the settings under FIRE',
       s.at.touchDpad[2] === 156 && s.at.touchDpad[1] >= s.screen[1] + s.screen[3] && s.at.touchFire[2] === 112 && s.at.touchFire[0] >= s.at.touchDpad[0] + s.at.touchDpad[2] + 44
       && s.at.tkJoyOpts[1] >= s.at.touchFire[1] + s.at.touchFire[3] && s.at.touchStick[2] === 0, JSON.stringify({ at: s.at, screen: s.screen }));
@@ -12865,7 +12963,9 @@ async function filesHost(ctx) {
     'demo.bin': fs.readFileSync(path.join(ROOT, 'examples/demo.bin')),
     'game.cas': Buffer.from(csaveStream()),
     'pak.ccc': (() => { const b = Buffer.alloc(0x2000, 0x12); b[0] = 0x20; b[1] = 0xFE; return b; })(),   // BRA * at $C000
-    'bas12.rom': fake(8192, 71),                                                                          // synthetic, never a real ROM
+    // our own ROM with an OK prompt and nothing behind it (tools/selftest/ok-rom.js), never a real ROM: the self-test
+    // below must find the prompt and fail every check after it
+    'bas12.rom': Buffer.from(require('./selftest/ok-rom.js').okRom(require('../tests/load')())),
     'reader.bin': bareProgram().bin,                                                                      // reads its disk at its start
     'level.vdk': Buffer.from(require('./mame-diff/fdc/images').vdk(40, 1)),
   };
@@ -13000,8 +13100,17 @@ async function urlChecks(browser, base, check) {
   await open('?machine=coco&rom=https://files.example/bas12.rom&selftest=1');
   check('link: rom= loads a ROM from an allowed address into the machine\'s socket', await waitFor(page, () => window.emu.session.machineRoms('coco').sockets.some((s) => s.crc)
     && window.emu.machine.hasRom), await page.evaluate(() => window.emu.session.machineRoms('coco').sockets.map((s) => s.status).join()));
-  check('link: selftest=1 runs the ROM self-test on it', await waitFor(page, () => !document.getElementById('selftestCard').hidden
-    && /ROM self-test: \d+\/\d+ passed/.test(document.getElementById('toast').textContent), null, 60000), await page.textContent('#toast'));
+  // The ROM has an OK prompt and answers nothing: the boot check passes and the 7 after it fail (tests/selftest.test.js
+  // holds the same ROM to the same result in Node), so the page must say 1/8, and its report must list them so. A
+  // count of 0/1 (no boot) or 8/8 (a check passing what it should fail) is a failure here.
+  const selftestDone = await waitFor(page, () => !document.getElementById('selftestCard').hidden
+    && /ROM self-test: \d+\/\d+ passed/.test(document.getElementById('toast').textContent), null, 90000);
+  const selftest = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, report: document.getElementById('selftestOut').textContent }));
+  const verdicts = [...selftest.report.matchAll(/^(PASS|FAIL|INFO) {2}([^\u2014\n]*?)(?: \u2014|$)/gm)].map((m) => `${m[1]} ${m[2].trim()}`);
+  check('link: selftest=1 runs the ROM self-test on it: 1/8 passed, the boot check the one, every other check failed', selftestDone
+    && /ROM self-test: 1\/8 passed/.test(selftest.toast) && /^result: 1\/8 passed$/m.test(selftest.report)
+    && JSON.stringify(verdicts) === JSON.stringify(['PASS Boot to OK prompt', 'FAIL Arithmetic', 'FAIL Keyboard symbols', 'FAIL CLOADM + EXEC from tape',
+      'INFO CLOAD ASCII BASIC from tape', 'FAIL Joystick (JOYSTK)', 'FAIL Sound (SOUND)', 'INFO PRINT MEM']), JSON.stringify({ toast: selftest.toast, verdicts }));
   await open('?machine=dragon64&start=liza');
   check('link: start=liza runs LIZA', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
   for (const [game, name] of [['2048', '2048'], ['minesweeper', 'Minesweeper']]) {
@@ -17752,12 +17861,13 @@ async function askChecks(browser, base, check) {
     check(`${L}: Enter runs the command (Turbo on), closes the box, and nothing is sent to Claude`, await waitFor(page, () => window.emu.session.turbo && document.getElementById('cmdBox').hidden)
       && requests.length === sent && await page.isHidden('#ask'));
     await page.click('#btnTurbo');
-    // the Glossary's "Take snapshot": a snapshot file of everything, never sent to Claude
+    // "Download snapshot" (the Share screen's word): a snapshot file of everything, never sent to Claude ("Take snapshot" is
+    // the quick-save slot, as Menu's: the commands group checks it)
     await page.keyboard.press('Control+k');
     await page.keyboard.type('save my prog');
     const snapList = await ev(() => [...document.querySelectorAll('#cmdBox [role="option"]')].map((o) => o.textContent));
     const [snapFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-    check(`${L}: "save my prog" finds Take snapshot first; Enter saves a snapshot file, nothing sent`, /^Take snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
+    check(`${L}: "save my prog" finds Download snapshot first; Enter saves a snapshot file, nothing sent`, /^Download snapshot/.test(snapList[0]) && /\.cloadm$/.test(snapFile.suggestedFilename())
       && requests.length === sent, `${JSON.stringify(snapList)} ${snapFile.suggestedFilename()}`);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('why is the sky blue');
@@ -26575,6 +26685,206 @@ async function shortLinkChecks(browser, base, site, check) {
   await closeCtx(ctx);
 }
 
+// Type-ins (js/typein-share.js, the program link's format version 2; tests/typein-share.test.js in Node), part of the basicShare
+// group. BASIC is our stand-in (tests/fixtures/basic-standin.js with { scan: true }: BASIC's pointers and OK, and an
+// idle loop that reads the keyboard, as BASIC at its prompt does, but stores nothing typed).
+// The sender: program mode's "Where it's from (optional)" (placeholder, maxlength 80; a character outside $20-$7E says
+// "Use plain letters, digits and punctuation." and Copy goes dark) and "Open it as a type-in (typed in line by line)";
+// the long link is version 1 with neither and version 2 with them, and Copy's short link carries them sealed.
+// The recipient: the short link opens as "A type-in from <source> · 3 lines" [Type it in] [Skip to the end]; Type it
+// in says "Typing line i of 3… A key on the machine types the rest at once.", never faster than POSTCARD_CPS (25)
+// characters a second of the machine's time; a key on the machine types the rest (the key itself is not typed);
+// then "All 3 lines are in. Type RUN to start it.", and typing RUN ends the card. A source that looks like markup is
+// shown as its characters (no element made, no script run); no source: "A type-in · 3 lines"; a plain link with a
+// source: "Someone sent you a BASIC program from <source> (N lines). It's listed below; type RUN to start it." (and
+// "(1 line)" for one line).
+// NOT covered here (no ROM-free BASIC yet): that the typed lines are stored and RUN runs them, and the 25 a second
+// itself (through the keyboard matrix the Typist's own rate, about 10 keys a second, is the cap; Node measures the
+// pace on the built-in firmware). Both wait for the clean-room BASIC.
+async function typeInChecks(browser, base, site, check) {
+  const { pathToFileURL } = require('url');
+  const Emu = require('../tests/load')();
+  const { build } = require('../tests/fixtures/basic-standin');
+  const W = await import(pathToFileURL(path.join(__dirname, '../shortlink/worker.js')).href);
+  const { MemoryBucket, memoryLimiter } = await import(pathToFileURL(path.join(__dirname, '../shortlink/memory-bucket.js')).href);
+  const local = site.replace(/\/$/, '');
+  const env = { BUCKET: new MemoryBucket(), RATE_IP: memoryLimiter(100), RATE_ALL: memoryLimiter(1000), DAILY_CAP: '100', ALLOWED_ORIGINS: `${local},https://cloadm.dev`, REPORT_EMAIL: 'abuse@example.com' };
+  const serve = (ctx) => ctx.route('https://s.cloadm.dev/**', async (route) => {
+    const r = route.request(), u = new URL(r.url()), origin = r.headers().origin;
+    if (u.pathname.startsWith('/api/')) {
+      const res = await W.default.fetch(new Request(r.url(), { method: r.method(), headers: r.headers(), body: ['GET', 'HEAD'].includes(r.method()) ? null : r.postDataBuffer() }), env, {});
+      return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
+    }
+    const cors = origin && env.ALLOWED_ORIGINS.split(',').includes(origin) ? { 'access-control-allow-origin': origin } : {};
+    const o = env.BUCKET.objects.get(decodeURIComponent(u.pathname.slice(1)));
+    if (!o) return route.fulfill({ status: 404, headers: cors, body: 'Not Found' });
+    return route.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'application/octet-stream' }, cors), body: Buffer.from(o.bytes) });
+  });
+  const romsOf = (id) => Object.fromEntries(Object.entries(build(Emu, id, { scan: true })).map(([k, v]) => [k, [...v]]));
+  const TEXT = '10 PRINT "HELLO"\n20 GOTO 10\n30 END';
+  const SOURCE = 'Dragon User, June 1983, p. 34';
+  const errors = [];
+  const unpack = async (url) => { const b = Buffer.from(url.split('#z=')[1], 'base64url'); return JSON.parse(new TextDecoder().decode(new Uint8Array(await new Response(new Blob([b.subarray(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()))); };
+
+  // ---- the sender ----
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+  await serve(ctx);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?machine=dragon64`);
+  await linkIn(page);
+  await page.evaluate((roms) => { const m = window.emu.session.shownMachine; m.setRoms(Object.fromEntries(Object.entries(roms).map(([k, v]) => [k, new Uint8Array(v)]))); m.reset(true); }, romsOf('dragon64'));
+  check('typeIn: the stand-in BASIC boots to OK', await waitFor(page, () => window.emu.session.bootStatus().state === 'ok'));
+  await page.evaluate((t) => window.emu.session.loadBasic(t), TEXT);
+  await page.evaluate(() => document.getElementById('btnShare').click()); await page.waitForSelector('#share', { state: 'visible' });
+  await waitFor(page, () => !!document.getElementById('shareLink').value);
+  check('typeIn: the moment\'s mode has no source field or type-in switch', await page.evaluate(() => !document.getElementById('programTypeInSet').checkVisibility()));
+  await page.click('#btnProgramMode');
+  const fields = await page.evaluate(() => { const f = document.getElementById('programSource'), l = document.querySelector('label[for="programSource"]'), c = document.getElementById('programTypeIn');
+    return { shown: f.checkVisibility() && c.checkVisibility(), label: l.textContent, placeholder: f.placeholder, max: f.maxLength, value: f.value, box: c.parentElement.textContent.trim(), checked: c.checked }; });
+  check('typeIn: program mode offers "Where it\'s from (optional)" (placeholder "Dragon User, June 1983, p. 34", at most 80) and "Open it as a type-in (typed in line by line)", empty and off',
+    fields.shown && fields.label === 'Where it\'s from (optional)' && fields.placeholder === SOURCE && fields.max === 80 && fields.value === '' && fields.box === 'Open it as a type-in (typed in line by line)' && !fields.checked, JSON.stringify(fields));
+  const plain = await unpack(await page.inputValue('#shareLink'));
+  check('typeIn: with neither, the long link is the program format\'s version 1, with neither key', plain.version === 1 && !('source' in plain) && !('typeIn' in plain), JSON.stringify(plain));
+  await page.fill('#programSource', 'Café Computing');
+  const bad = await waitFor(page, () => document.getElementById('programSourceWhy').textContent !== '') && await page.evaluate(() => ({ why: document.getElementById('programSourceWhy').textContent,
+    shown: document.getElementById('programSourceWhy').checkVisibility(), copy: document.getElementById('btnShareCopy').disabled }));
+  check('typeIn: a character outside $20-$7E (é): "Use plain letters, digits and punctuation." under the field, and Copy is dark', bad && bad.why === 'Use plain letters, digits and punctuation.' && bad.shown && bad.copy, JSON.stringify(bad));
+  await page.fill('#programSource', SOURCE);
+  await page.check('#programTypeIn');
+  // (each change makes the link again: wait for the one with both)
+  let v2 = null;
+  for (let i = 0; i < 100 && !(v2 && v2.typeIn === true && v2.source === SOURCE); i++) { await page.waitForTimeout(50); v2 = await unpack(await page.inputValue('#shareLink')).catch(() => null); }
+  v2 = v2 && await page.evaluate(() => !document.getElementById('btnShareCopy').disabled && document.getElementById('programSourceWhy').textContent === '') ? v2 : null;
+  check('typeIn: fixed, and the switch on: the message goes, Copy is live, the long link is version 2 with the source and typeIn', v2 && v2.version === 2 && v2.source === SOURCE && v2.typeIn === true && v2.text === TEXT, JSON.stringify(v2));
+  if (shotDir) await page.screenshot({ path: path.join(shotDir, 'typein-sender.png'), fullPage: true });
+  await page.click('#btnShareCopy');
+  const made = await waitFor(page, () => !document.getElementById('shortMade').hidden, null, 15000);
+  const url = await page.inputValue('#shareShort');
+  const m = /^https:\/\/s\.cloadm\.dev\/([A-Za-z0-9_-]{8})#([A-Za-z0-9_-]{22})$/.exec(url) || [];
+  const sealed = m[1] && env.BUCKET.objects.get(`${m[1]}.bin`);
+  const opened = sealed ? await Emu.decodeProgramLink((await Emu.openMoment(new Uint8Array(sealed.bytes), m[2])).bytes).catch((e) => e) : null;
+  check('typeIn: Copy\'s short link: the sealed object version 1, kind 2 (unchanged), holding the source and the type-in', made && sealed && sealed.bytes[0] === 1 && sealed.bytes[1] === 2
+    && opened && opened.source === SOURCE && opened.typeIn === true && opened.text === TEXT, JSON.stringify(opened));
+
+  // ---- the recipient: the stand-in stored for the Dragon 64 ----
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+  await serve(ctx2);
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.goto(`${base}?machine=mc10`); await linkIn(p2);
+  await p2.evaluate(async (roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); await s.index.settled(); }, romsOf('dragon64'));
+  // what the type-in types, and on which of the machine's frames: through BASIC's keyboard each key is a paced key
+  // (Typist.typePaced, held until read), so the spy sits on the machine's typist; the ones read are what went in
+  const spy = () => p2.evaluate(() => { const m = window.emu.session.personMachine; window.__typed = []; const tp = m.typist.typePaced.bind(m.typist);
+    m.typist.typePaced = (t) => { const job = tp(t); window.__typed.push({ t: t.replace('\r', '\n'), f: m.frameCount, fps: m.fps, job }); return job; };
+    window.__read = () => window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''); });
+  const card = () => p2.evaluate(() => { const vis = (id) => document.getElementById(id).checkVisibility();
+    return { shown: vis('arrival'), text: document.getElementById('arrivalText').textContent, kids: document.getElementById('arrivalText').children.length,
+      buttons: ['btnTypeInPlay', 'btnTypeInSkip', 'btnArrivalStart', 'btnArrivalBack', 'btnPostcardReplay'].filter(vis).map((id) => document.getElementById(id).textContent) }; });
+  await p2.goto(`${base}#l=${m[1]}.${m[2]}`);
+  await linkIn(p2);
+  await spy();
+  const want = `A type-in from ${SOURCE} · 3 lines`;
+  const c1 = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000) && await card();
+  const empty = await p2.evaluate(() => { const s = window.emu.session, w = (a) => (s.readByte(a) << 8) | s.readByte(a + 1); return { id: s.shownMachine.id, empty: w(w(0x19)) === 0, typed: window.__typed.length }; });
+  check(`typeIn: the short link opens "${want}" [Type it in] [Skip to the end] on a fresh Dragon 64, nothing loaded or typed`,
+    c1 && c1.shown && c1.buttons.join() === 'Type it in,Skip to the end' && empty.id === 'dragon64' && empty.empty && empty.typed === 0, JSON.stringify([c1, empty]));
+  if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-arrival.png') });
+  // The typing is paced by the MACHINE (js/typein-share.js: a key at a time as BASIC reads it, at most 25 a second of its
+  // time), so each wait on it below is bounded in machine frames, not wall clock: a fixed 20 s was what failed on a CI
+  // shard running about 2x slow (run 46311542724), where the page ran fewer frames a second and the same typing took
+  // more seconds. Each bound is about 4 times the frames the step takes (each detail prints them; measured: line 1
+  // 140 frames, the rest after a key 105 here and 207 on the phone below), and a type-in that stalls (no key read,
+  // nothing typed) still fails them.
+  const TYPEIN_LINE_FRAMES = 600, TYPEIN_REST_FRAMES = 900;
+  const frameNow = (pg) => pg.evaluate(() => window.emu.session.personMachine.frameCount);
+  const playAt = await frameNow(p2);
+  await p2.click('#btnTypeInPlay');
+  const c2 = await card();
+  check('typeIn: Type it in: "Typing line 1 of 3… A key on the machine types the rest at once." [Skip to the end]',
+    c2.text === 'Typing line 1 of 3… A key on the machine types the rest at once.' && c2.buttons.join() === 'Skip to the end', JSON.stringify(c2));
+  const line2 = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'Typing line 2 of 3… A key on the machine types the rest at once.', null, TYPEIN_LINE_FRAMES);
+  const pace = await p2.evaluate((t0) => { const t = window.__typed; const span = (t[t.length - 1].f - t[0].f) / t[0].fps; return { n: t.length, span, text: window.__read(), frames: window.emu.session.personMachine.frameCount - t0 }; }, playAt);
+  check('typeIn: line 1 typed, then "Typing line 2 of 3…"; never faster than 25 characters a second of the machine\'s time',
+    line2 && pace.text.startsWith('10 PRINT "HELLO"\n') && (pace.n - 1) <= 25 * pace.span + 1, JSON.stringify(pace));
+  // a key on the machine: the rest at once; the key itself is not typed
+  await p2.focus('#screen');
+  const keyAt = await frameNow(p2);
+  await p2.keyboard.press('q');
+  const done = await waitForFrames(p2, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, TYPEIN_REST_FRAMES);
+  const c3 = await card();
+  const all = await p2.evaluate(() => window.__read()), restFrames = (await frameNow(p2)) - keyAt;
+  check('typeIn: a key on the machine types the rest (not the key itself), every key read: "All 3 lines are in. Type RUN to start it.", with no buttons',
+    done && all === `${TEXT}\n` && c3.buttons.length === 0, JSON.stringify([c3, all, { frames: restFrames }]));
+  if (shotDir) await p2.screenshot({ path: path.join(shotDir, 'typein-done.png') });
+  await p2.keyboard.type('RUN');
+  await p2.keyboard.press('Enter');
+  check('typeIn: typing RUN ends the card (that RUN runs the lines needs a BASIC that stores them: the clean-room BASIC)', await waitFor(p2, () => document.getElementById('arrival').hidden, null, 5000));
+
+  // a source that looks like markup: its characters, never an element or a script
+  const HTML = '<script>window.__ran=1</script><img src=x onerror="window.__ran=2"><b>bold</b>';
+  const z = async (prog) => Buffer.from(await Emu.encodeProgramLink(Object.assign({ machine: 'dragon64', config: {}, text: TEXT }, prog))).toString('base64url');
+  // (a link is opened on a fresh visit: about:blank between, or a hash change alone would not load the page again)
+  await p2.goto('about:blank');
+  await p2.goto(`${base}#z=${await z({ source: HTML, typeIn: true })}`);
+  await linkIn(p2);
+  const h = await waitFor(p2, () => /^A type-in from /.test(document.getElementById('arrivalText').textContent), null, 15000) && await card();
+  const ran = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
+  check('typeIn: a source of markup is shown as its characters: no element made in the card, nothing run', h && h.text === `A type-in from ${HTML} · 3 lines` && h.kids === 0 && ran.els === 0 && ran.ran === null, JSON.stringify([h, ran]));
+  // no source
+  await p2.goto('about:blank');
+  await p2.goto(`${base}#z=${await z({ typeIn: true })}`);
+  await linkIn(p2);
+  check('typeIn: no source: "A type-in · 3 lines"', await waitFor(p2, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines', null, 15000), (await card()).text);
+  // a plain link with a source: the listed card names it (3 lines, then one line); a source of markup is its characters
+  for (const [what, text, src, want] of [
+    ['3 lines', TEXT, SOURCE, `Someone sent you a BASIC program from ${SOURCE} (3 lines). It's listed below; type RUN to start it.`],
+    ['one line', '10 END', SOURCE, `Someone sent you a BASIC program from ${SOURCE} (1 line). It's listed below; type RUN to start it.`],
+    ['a source of markup', TEXT, HTML, `Someone sent you a BASIC program from ${HTML} (3 lines). It's listed below; type RUN to start it.`],
+  ]) {
+    await p2.goto('about:blank');
+    await p2.goto(`${base}#z=${Buffer.from(await Emu.encodeProgramLink({ machine: 'dragon64', config: {}, text, source: src })).toString('base64url')}`);
+    await linkIn(p2);
+    const ok = await waitFor(p2, (t) => document.getElementById('arrivalText').textContent === t, want, 15000);
+    const c = await card(), r2 = await p2.evaluate(() => ({ ran: window.__ran === undefined ? null : window.__ran, els: document.querySelectorAll('#arrival script, #arrival img, #arrival b').length }));
+    check(`typeIn: a plain link with a source (${what}): "${want}", as text`, ok && c.kids === 0 && r2.els === 0 && r2.ran === null, JSON.stringify([c, r2]));
+  }
+  // on a phone: an on-screen key while it types is its Skip to the end (Session.personInput, typeInTakesKey), never the
+  // end of the arrival, and the key itself is not typed
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  await serve(ctx3);
+  const p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => errors.push(e.message));
+  await p3.goto(`${base}?machine=mc10`); await linkIn(p3);
+  await p3.evaluate(async (roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); await s.index.settled(); }, romsOf('dragon64'));
+  await p3.goto('about:blank');
+  await p3.goto(`${base}#z=${await z({ typeIn: true })}`);
+  await linkIn(p3);
+  const phoneCard = await waitFor(p3, () => document.getElementById('arrivalText').textContent === 'A type-in · 3 lines' && !document.getElementById('touchKeys').hidden, null, 15000);
+  // (the program has no Q: a Q pressed on the machine's keyboard would be the person's key typed into a line)
+  await p3.evaluate((n) => { const m = window.emu.session.personMachine; window.__typed = []; window.__lost = false; window.__q = 0; const tp = m.typist.typePaced.bind(m.typist);
+    m.typist.typePaced = (t) => { const job = tp(t); window.__typed.push({ t: t.replace('\r', '\n'), job }); return job; };
+    const sk = m.setKey.bind(m); m.setKey = (k, down) => { if (k === 'Q' && down) window.__q++; return sk(k, down); };
+    // (the card must never go before every key of every line is in)
+    const at = window.emu.session; at.on((ev) => { if (ev === 'arrival' && !at.arrivedFromLink && window.__typed.filter((x) => x.job.status === 'done').length < n) window.__lost = true; }); }, TEXT.length + 1);
+  await p3.locator('#btnTypeInPlay').tap();
+  await waitFor(p3, () => /^Typing line 1 of 3/.test(document.getElementById('arrivalText').textContent), null, 10000);
+  await p3.locator('#touchKeys [data-key="Q"]:visible').first().tap();
+  const tapped = await p3.evaluate(() => window.emu.session.personMachine.frameCount);
+  // (bounded in machine frames, as the desktop's waits above: this is the wait that timed out at 20 s, 2 of 3 lines in,
+  // in CI run 46311542724)
+  const phoneDone = await waitForFrames(p3, () => document.getElementById('arrivalText').textContent === 'All 3 lines are in. Type RUN to start it.', null, TYPEIN_REST_FRAMES);
+  const phone = await p3.evaluate((t0) => ({ text: window.__typed.filter((x) => x.job.status === 'done').map((x) => x.t).join(''), lost: window.__lost, q: window.__q,
+    frames: window.emu.session.personMachine.frameCount - t0 }), tapped);
+  check('typeIn: on a phone, an on-screen key while it types skips to the end (the card stays to "All 3 lines are in."), and is not itself typed',
+    phoneCard && phoneDone && !phone.lost && phone.q === 0 && phone.text === `${TEXT}\n`, JSON.stringify(phone));
+  check('typeIn: no page errors', !errors.length, errors.join('; '));
+  await closeCtx(ctx3);
+  await closeCtx(ctx2);
+  await closeCtx(ctx);
+}
+
 // "Share your program" (js/ui/share.js program mode, js/ui/arrival.js; tests/basic-share.test.js in Node).
 // BASIC is our stand-in (tests/fixtures/basic-standin.js: BASIC's pointers and OK, our own code), on the sender's
 // Dragon 64 and the recipient's MC-10 and Dragon 64. The card shows only with a program in memory; its switch puts the
@@ -28649,21 +28959,181 @@ async function fileLinkChecks(browser, base, check) {
       await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id !== 'romDiskCard'), await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
     await dp.evaluate(() => { history.back(); });
     await waitFor(dp, () => location.hash !== '#add-roms');
-    // the machine's (stand-in) ROMs added: the card names what is left, and Add ROMs… lands on the disk ROM's card
-    await dp.evaluate(async () => {
+    // the machine's (stand-in) ROMs added: the card names what is left, and Add ROMs… lands on the disk ROM's card.
+    // Adding them opens the file again (js/ui/arrival.js, the 'roms' listener's doFile): that reopen starts inside
+    // addRoms, synchronously, and then imports the disk into the library and the drive, which is storage work (the
+    // store's write and its case probe) that takes seconds on a loaded runner. The check takes the reopen's own promise
+    // (Session.fileShares.open, called once inside addRoms) and waits for IT to settle, then reads the card: it does not
+    // race a clock against the import (a 20 s wait for the text failed once in 40 CI runs, the reopen still importing).
+    // A reopen that never starts, fails, or ends on the wrong text fails here at once.
+    // (the card before and after, kept on every run, so a failing run has the picture of the state it failed in)
+    if (shotDir) await dp.screenshot({ path: path.join(shotDir, 'file-link-disk-needs-both.png') });
+    const added = await dp.evaluate(async () => {
       const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
       const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
       const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
       const img = new Uint8Array(hi - lo).fill(0x12);
       for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
-      s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+      const shares = s.fileShares, open = shares.open;
+      let reopen = null;
+      shares.open = function (...a) { reopen = open.apply(this, a); return reopen; };
+      try { s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) }))); }
+      finally { shares.open = open; }
+      if (!reopen) return { started: false };
+      // (the card's own continuation, doFile's show(), was queued on this promise first, so it has run when this one does.
+      // A reopen that never settles is a failure, not a hang: after 120 s, far past any reopen measured, it reports
+      // pending and the check below FAILs, rather than holding the shard until its job limit cancels it unnamed.)
+      const PENDING = {};
+      try { if (await Promise.race([reopen, new Promise((r) => setTimeout(() => r(PENDING), 120000))]) === PENDING) return { started: true, pending: true }; }
+      catch (e) { return { started: true, error: String(e && e.message) }; }
+      return { started: true, text: document.getElementById('arrivalText').textContent, state: s.arrivedFromLink && s.arrivedFromLink.file && s.arrivedFromLink.file.state };
     });
+    if (shotDir) await dp.screenshot({ path: path.join(shotDir, 'file-link-disk-roms-added.png') });
+    check(`${L}: ... adding the BASIC ROMs opens the disk again, at once, and that reopen completes`, added.started && !added.pending && !added.error, JSON.stringify(added));
     check(`${L}: ... with the BASIC ROMs added: "This disk runs on DragonDOS, so it needs the DragonDOS ROM."`,
-      await waitFor(dp, () => document.getElementById('arrivalText').textContent === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.', null, 20000), await dp.textContent('#arrivalText'));
+      added.text === 'This disk runs on DragonDOS, so it needs the DragonDOS ROM.' && added.state === 'needs-dos', JSON.stringify(added));
     await dp.click('#btnFileRoms');
     check(`${L}: ... Add ROMs… now lands on the disk ROM's card`, await waitFor(dp, () => location.hash === '#add-roms' && document.activeElement && document.activeElement.id === 'romDiskCard'),
       await dp.evaluate(() => `${location.hash} ${document.activeElement && document.activeElement.id}`));
     await closeCtx(dctx);
+  }
+
+  // ---------------- the disk ROM added while the BASIC ROMs' reopen is still opening the disk ----------------
+  // Adding the BASIC ROMs opens the waiting disk link again (js/ui/arrival.js doFile); its import into the library
+  // takes seconds on a loaded machine, and it decides whether the disk still needs its ROM only at the end, from the
+  // controller the mount put in. ROMs added in that time must not be lost. Here the DragonDOS ROM is added at the
+  // mount itself (the first 'disks' event of the reopen), when the bare controller is in and the reopen has not
+  // settled: a fixed point in the reopen, not a moment the check hopes to hit. Once the reopen settles the card must
+  // be re-evaluated, and with both ROMs stored the disk waits for DIR, not for a ROM.
+  {
+    const FILLBIN = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
+    const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: FILLBIN }]), 40, 1);
+    const diskLink = `${base}?machine=dragon64#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    const rctx = await browser.newContext(opts);
+    const rp = await newPage(rctx);
+    await rp.goto(diskLink);
+    await linkIn(rp);
+    await waitFor(rp, () => !document.getElementById('arrival').hidden && /needs the Dragon 64 ROMs and the DragonDOS ROM/.test(document.getElementById('arrivalText').textContent));
+    // every open of the file in this step is collected, and each one awaited (bounded: a reopen that never settles
+    // reports pending and fails, not hangs) until no further open has started
+    const both = await rp.evaluate(async () => {
+      const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+      const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+      const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+      const img = new Uint8Array(hi - lo).fill(0x12);
+      for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+      const shares = s.fileShares, open = shares.open, opens = [];
+      shares.open = function (...a) { const p = open.apply(this, a); opens.push(p); return p; };
+      const PENDING = {};
+      try {
+        s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+        const during = opens.length;   // (the BASIC ROMs' reopen, now at its first await)
+        let atMount = false;
+        const off = s.on((ev) => {
+          if (ev !== 'disks' || atMount) return;
+          atMount = true; off();
+          s.addRoms([{ name: 'ddos10.rom', bytes: new Uint8Array(0x2000).fill(0x39) }]);
+        });
+        for (let done = 0; done < opens.length; done++) {
+          try { if (await Promise.race([opens[done], new Promise((r) => setTimeout(() => r(PENDING), 120000))]) === PENDING) return { pending: true, opens: opens.length }; }
+          catch (e) { return { error: String(e && e.message), opens: opens.length }; }
+          await new Promise((r) => setTimeout(r, 0));   // (a reopen the settled one starts begins in its continuation)
+        }
+        off();
+        const f = s.arrivedFromLink && s.arrivedFromLink.file;
+        return { during, atMount, opens: opens.length, dosStored: !!s.roms.get('dragondos').rom, text: document.getElementById('arrivalText').textContent, state: f && f.state };
+      } finally { shares.open = open; }
+    });
+    if (shotDir) await rp.screenshot({ path: path.join(shotDir, 'file-link-disk-rom-during-reopen.png') });
+    check(`${L}: the DragonDOS ROM added while the BASIC ROMs' reopen is opening the disk (at its mount): once it settles, the card is re-evaluated: "Someone sent you fill.vdk (a disk). It's in drive 1: type DIR."`,
+      both.during === 1 && both.atMount && both.dosStored && !both.pending && !both.error && both.state === 'waiting'
+      && both.text === 'Someone sent you fill.vdk (a disk). It\'s in drive 1: type DIR.', JSON.stringify(both));
+    await closeCtx(rctx);
+  }
+
+  // ---------------- two file links opening at once, and a machine switch while one opens ----------------
+  // A link's file opens over seconds (a disk's import into the library). Only the open of the link that came LAST may
+  // decide the card: an earlier open that settles meanwhile must neither show its card nor open again on ROMs added
+  // while the later one opens. And a machine switch while a link's file opens ends that arrival (a switch leaves a
+  // link's arrival: Session.leaveSharedMoment), cleanly: no error, no card.
+  {
+    const diskOf = async (name) => {
+      const bin = Emu.formats.writeDragonDos([{ addr: 0x7000, data: FILL }], 0x7000);
+      const vdk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'FILL', ext: 'BIN', data: bin }]), 40, 1);
+      return `#z=${Buffer.from(await Emu.encodeFileLink({ machine: 'dragon64', config: {}, basic: 'microsoft', name, type: 'vdk', autorun: false, bytes: vdk })).toString('base64url')}`;
+    };
+    const hashA = await diskOf('fill.vdk'), hashB = await diskOf('other.vdk');
+    // in the page: the (stand-in) BASIC ROMs added, which opens the waiting link A again; then `during` runs at the
+    // first await of that reopen; every open of a file is collected and each awaited (bounded: pending fails)
+    const race = async (p, during) => p.evaluate(async ({ hashB, during }) => {
+      const { assemble } = await import(new URL('js/asm/assembler.js', document.baseURI).href);
+      const res = assemble(await (await fetch('tools/mame-diff/tape/standin.asm')).text(), '6809');
+      const s = window.emu.session, m = s.shownMachine, lo = Math.min(...m.profile.roms.map((x) => x.at)), hi = Math.max(...m.profile.roms.map((x) => x.at + x.size));
+      const img = new Uint8Array(hi - lo).fill(0x12);
+      for (const sg of res.segments) if (sg.addr >= lo) img.set(sg.data.subarray(0, hi - sg.addr), sg.addr - lo);
+      const shares = s.fileShares, open = shares.open, opens = [];
+      shares.open = function (card, ...a) { const p = open.call(this, card, ...a); opens.push({ name: card.name, p }); return p; };
+      const PENDING = {}, bounded = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(PENDING), 120000))]);
+      const errors = [];
+      try {
+        s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - lo, sl.at - lo + sl.size) })));
+        if (opens.length !== 1) return { opens: opens.map((o) => o.name), why: 'adding the BASIC ROMs did not open A again' };
+        if (during !== 'link') {
+          // the switch lands while the reopen awaits the store: its write of the disk, or the mount's read of it (as a
+          // click would: the open resumes after that await, on the machine switched to)
+          const [, call, to] = during.split(':'), media = s.media, orig = media[call];
+          media[call] = function (...a) { media[call] = orig; const r = orig.apply(this, a); s.switchMachine(to, undefined, { menu: false }); return r; };
+        } else {
+          // link B opens while A's reopen is importing (B's switch to a fresh machine ends A's open: it settles first,
+          // its import waiting for nothing more); then the DragonDOS ROM is added at B's own mount, after A has
+          // settled and while B is still opening, so it is B's, and B's card must come out of it
+          window.emu.arrival.openFile(await shares.read(hashB), { kind: 'long' });
+          if (opens.length !== 2) return { opens: opens.map((o) => o.name), why: 'link B did not open at once' };
+          const settledA = await bounded(opens[0].p.then(() => 'ok', (e) => `error ${e && e.message}`));
+          if (settledA === PENDING) return { pending: true };
+          let bPending = true; opens[1].p.then(() => { bPending = false; }, () => { bPending = false; });
+          if (!bPending) return { opens: opens.map((o) => o.name), why: 'B settled before A (no window)' };
+          let atMountB = false;
+          const off = s.on((ev) => {
+            if (ev !== 'disks' || atMountB) return;
+            atMountB = true; off();
+            s.addRoms([{ name: 'ddos10.rom', bytes: new Uint8Array(0x2000).fill(0x39) }]);
+          });
+          window.__atMountB = () => atMountB;
+        }
+        for (let i = 0; i < opens.length; i++) {
+          const r = await bounded(opens[i].p.then(() => 'ok', (e) => `error ${e && e.message}`));
+          if (r === PENDING) return { pending: true, opens: opens.map((o) => o.name) };
+          if (r !== 'ok') errors.push(`${opens[i].name}: ${r}`);
+          await new Promise((r2) => setTimeout(r2, 0));
+        }
+        const f = s.arrivedFromLink && s.arrivedFromLink.file;
+        return { opens: opens.map((o) => o.name), atMountB: window.__atMountB ? window.__atMountB() : null, errors, machine: s.shownMachine.id, inDrive: s.drives.status().drives.some((d) => /fill\.vdk/i.test(d.name || '')), controller: !!s.drives.controller, cart: !!s.shownMachine.cartPort, shown: !document.getElementById('arrival').hidden,
+          text: document.getElementById('arrivalText').textContent, file: f && f.name, state: f && f.state };
+      } finally { shares.open = open; }
+    }, { hashB, during });
+    for (const during of ['link', 'switch:write:coco', 'switch:readRange:coco', 'switch:readRange:mc10']) {
+      const xctx = await browser.newContext(opts);
+      const xp = await newPage(xctx);
+      const consoleErrors = [];
+      xp.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+      await xp.goto(`${base}?machine=dragon64${hashA}`);
+      await linkIn(xp);
+      await waitFor(xp, () => !document.getElementById('arrival').hidden && /needs the Dragon 64 ROMs and the DragonDOS ROM/.test(document.getElementById('arrivalText').textContent));
+      const r = await race(xp, during);
+      r.consoleErrors = consoleErrors.slice();
+      if (shotDir) await xp.screenshot({ path: path.join(shotDir, `file-link-race-${during.replace(/:/g, '-')}.png`) });
+      if (during === 'link') {
+        check(`${L}: a second link opened while the first's reopen imports its disk: the card is the second link's, the first does not open again over it, and the disk ROM added at the second's mount (the first settled) is the second's`,
+          !r.pending && !r.why && r.atMountB && r.errors.length === 0 && r.opens[0] === 'fill.vdk' && r.opens[1] === 'other.vdk' && !r.opens.slice(2).includes('fill.vdk') && r.file === 'other.vdk' && r.state === 'waiting'
+          && r.text === 'Someone sent you other.vdk (a disk). It\'s in drive 1: type DIR.' && !r.consoleErrors.length, JSON.stringify(r));
+      } else {
+        const [, call, to] = during.split(':');
+        check(`${L}: a switch to the ${to} while a link's disk opens (during the store's ${call === 'write' ? 'write of the disk' : 'read for the mount'}) ends that arrival cleanly: no error, no card, the disk in no drive of the new machine and no disk cartridge plugged into it`,
+          !r.pending && !r.why && r.errors.length === 0 && r.machine === to && !r.shown && r.file === null && !r.inDrive && !r.controller && !r.cart && !r.consoleErrors.length, JSON.stringify(r));
+      }
+      await closeCtx(xctx);
+    }
   }
 
   // ---------------- a cartridge (synthetic bytes) ----------------
@@ -28755,6 +29225,7 @@ const GROUPS = (base, site) => [
   ['gameControls', (b) => gameControlsChecks(b, base, check)],
   ['keyboardSymbols', (b) => keyboardSymbolsChecks(b, base, check)],
   ['keyboardRollover', (b) => keyboardRolloverChecks(b, base, check)],
+  ['typedListing', (b) => typedListingChecks(b, base, check)],
   ['focus', (b) => focusChecks(b, base, check)],
   ['menuFocus', (b) => menuFocusChecks(b, base, check)],
   ['uiQa', (b) => uiQaChecks(b, base, check)],
@@ -28801,7 +29272,8 @@ const GROUPS = (base, site) => [
   ['phoneChat', (b) => phoneChatChecks(b, base, check)],
   ['share', (b) => shareChecks(b, base, site, check)],
   ['shortLink', (b) => shortLinkChecks(b, base, site, check)],
-  ['basicShare', (b) => basicShareChecks(b, base, site, check)],
+  // (type-ins are shared programs: their checks run with the group's)
+  ['basicShare', async (b) => { await basicShareChecks(b, base, site, check); await typeInChecks(b, base, site, check); }],
   ['switchLoses', (b) => switchLosesChecks(b, base, site, check)],
   ['postcard', (b) => postcardChecks(b, base, site, check)],
   ['programTape', (b) => programTapeChecks(b, base, check)],

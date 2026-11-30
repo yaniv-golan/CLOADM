@@ -38,7 +38,7 @@ import { devices } from './bus.js';
 import { keyboards } from './keyboards.js';
 import { Typist } from './typist.js';
 import { CassetteDeck } from '../media/deck.js';
-import { crc32, state } from '../util.js';
+import { crc32, registry, state } from '../util.js';
 
 class Machine {
   constructor(profile, config, t) {
@@ -90,6 +90,8 @@ class Machine {
 
     this.audioEvents = [];
     this.soundLevel = 0;
+    // the held 6-bit DAC level (js/machines/cocopia.js updateSound): it stays put while sound is disabled
+    this.dacLevel = 0;
     // a cartridge's own sound output (cartSound), mixed into audioEvents when the frame ends
     this.cartAudio = [];
     this.cartLevel = 0;
@@ -110,10 +112,11 @@ class Machine {
     this.queue = [];
     this.attoNow = null;      // the exact time of the timer an AttoClock is running (js/chips/attoclock.js), else null
     this.seq = 0;
-    this.handlers = {};
+    this.handlers = registry({});
     this.timelineStarted = false;
 
     this.cartPort = null;     // device in the cartridge port (families with a port)
+    this.clocks = new Set();  // attached AttoClocks; not state
     this.diskTraces = [];     // (kind, data, at, controller) => void: the disk controller's observers (addDiskTrace); not state
     // the printer: the bytes it has received (a Dragon's parallel port; a serial printer on the bit-banger
     // output of the other machines, through this.bitBanger)
@@ -208,6 +211,7 @@ class Machine {
     if (hard) this.ram.fill(0);
     this.clearKeys();
     this.typist.clear('machine-restarted');   // Claude's typing ends: the machine restarted under it (not a Stop)
+    this.typist.restarted();                   // typing waits for it to read the keyboard again
     // (an EXEC waiting for a load goes with the typist's queue, and its probe with it: Typist.clear)
     this.stubKeys = [];
     this.resetHardware(hard);
@@ -547,6 +551,17 @@ class Machine {
     // the cartridge in the port goes first, while its events are still the ones queued: the snapshot's queue then
     // holds the restored device's (which has the same event names)
     if (this.cartPort) { this.cartPort.detach(); this.cartPort = null; }
+    // a file before version 6 has no `dacLevel` (the level sound holds while it is disabled): a version 1 to 5 build
+    // recomputed it on every write while SNDEN was high and held 0 while it was low, so the level it held is DERIVED
+    // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
+    // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
+    this._deriveDacLevel = this.restoringVersion < 6 && !('dacLevel' in s);
+    // a file before version 7 has no C2 latch (js/chips/mc6821.js outC2): its latch is DERIVED from the saved
+    // control byte once the PIAs are loaded (deriveC2, js/machines/cocopia.js; machine.js's version note, "7:").
+    // The version is the boundary, as for dacLevel above and for the same reason: a file of version 7 or later that
+    // lacks a latch is malformed, not old.
+    this._deriveC2 = this.restoringVersion < 7;
+    if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
     if (!s.memory || s.memory.length !== mem.length) throw new Error('snapshot: memory size does not match this configuration');
@@ -586,6 +601,24 @@ class Machine {
     this.clearKeys();
     this.typist.clear(); this.stubKeys = [];
   }
+  // A restored snapshot's times, events, registers and clocks in range (not a 10^15-tick frame or a handler-less
+  // event); run once everything is loaded.
+  checkRestored() {
+    const M = Number.MAX_SAFE_INTEGER, cpu = this.cpu;
+    state.num(this.cycle, 'cycle', 0, M);
+    state.num(this.frameBase, 'frameBase', 0, this.cycle + this.frameCycles);
+    for (const k of ['frameCount', 'framesSinceReset', 'seq']) state.int(this[k], k, 0, M);
+    state.int(cpu.totalCycles, 'cpu.totalCycles', 0, M);
+    for (const e of this.queue) {
+      for (const k of ['at', 'pri', 'seq']) state.num(e && e[k], `queue.${k}`, -M, M);
+      if (!this.handlers[e.name]) throw new Error('snapshot: an event has no handler');
+    }
+    for (const b of this.printed) state.int(b, 'printed', 0, 255);
+    for (const k of 'a b e f dp cc md x y u s v pc'.split(' ')) if (k in cpu) state.int(cpu[k], k, 0, k < 'g' || k === 'md' ? 255 : 65535);
+    for (const c of this.clocks) { const t = c.mismatchedTimer(4 * this.frameCycles); if (t) throw new Error(`snapshot: timer ${t} is out of range`); }
+    this.cartPort?.checkRestored?.();
+  }
+
   romCrcs() {
     const out = {};
     for (const sl of this.profile.roms) if (this.roms[sl.id]) out[sl.id] = crc32(this.roms[sl.id]);
@@ -622,16 +655,24 @@ class Machine {
   }
   // Restores a snapshot of this very machine: same model, config and ROM set (the same sockets filled, with
   // the same CRCs). Anything else throws: state taken with other firmware would run differently.
-  restore(snap) {
+  // fresh: this machine was just built and has never run (restoreSnapshot), so its fields hold their power-on values
+  restore(snap, { fresh = false } = {}) {
     this.checkSnapshot(snap);
-    this.loadSnapshotState(snap);
+    this.loadSnapshotState(snap, { fresh });
     this.restored = true;   // this run began as a loaded moment: the Session's boot watchdog leaves it alone
   }
   // loads a snapshot's state in the layout of the file's version, without restore()'s checks (call checkSnapshot
   // first); a loader that reads a key newer files have can tell an older file's absence of it by restoringVersion
-  loadSnapshotState(snap) {
+  // A machine that has run (an undo, a restore point) holds values of other kinds than at power-on (a timer set since,
+  // a tape in the deck), and state.load checks kinds against the fields as they are: so the snapshot is restored into
+  // a fresh twin first, whose fields are the power-on values, and then onto this machine with the kinds taken as
+  // checked (the ranges are checked again either way).
+  loadSnapshotState(snap, { fresh = false } = {}) {
+    if (!fresh) { const twin = new this.constructor(this.profile, this.config); twin.setRoms(this.roms); twin.loadSnapshotState(snap, { fresh: true }); }
     this.restoringVersion = snap.version;
-    try { this.loadState(snap.state); } finally { this.restoringVersion = SNAPSHOT_VERSION; }
+    // (anything else a damaged state throws is said as damage too)
+    try { state.kindsChecked(!fresh, () => { this.loadState(snap.state); this.checkRestored(); }); } catch (e) { throw /^snapshot/.test(e.message) ? e : new Error(`snapshot: damaged (${e.message})`); }
+    finally { this.restoringVersion = SNAPSHOT_VERSION; }
   }
   // restore()'s checks alone: throws why `snap` can't be restored here, and changes nothing
   checkSnapshot(snap) {
@@ -734,12 +775,33 @@ class Machine {
 //   4: the CoCo 3's GIME adds `vsc`, the vertical fine scroll ($FF9C) latched at the start of the field
 //      (js/chips/gime.js vscLine). A version 1 to 3 file has none and restores with 0, as no field scrolled before
 //      this build; the next field latches $FF9C.
+//   5: a tape's `layout` is 3: the signal js/media/tape.js plays also has a leader made up in front of every block of a
+//      gapped file (js/media/cassette.js tapeGaps), so its position counts those entries too. A layout 2 tape (versions
+//      3 and 4) is converted: the same entry of the same byte of the image, counted back from the byte's own bits
+//      (Tape.fromState); the tape then plays the new layout, so the later blocks of a gapped file in a version 4
+//      snapshot's tape get their made-up leaders from there on. A layout 2 tape in a file of version 5 or later is refused.
+//   6: the machine adds `dacLevel`, the 6-bit DAC's sound level, which it holds while sound is disabled
+//      (js/machines/cocopia.js updateSound). A version 1 to 5 file has none, and its level is DERIVED from the
+//      restored PIA state (deriveDacLevel, js/machines/cocopia.js): a build before this one recomputed the level on
+//      every write while SNDEN was high and held 0 while it was low, so those builds' level was: while SNDEN is low,
+//      0 whatever the mux; while it is high, mux 0 the DAC, mux 1 the cassette's 32-step bias, and mux 2 AND 3 both 0
+//      (only mux 1 carried the bias; the cart's mux 2 fell to 0 with mux 3). The derivation gives that same level -
+//      except that in mux 2 with SNDEN high it now gives the 32-step cart bias, which is what MAME does and what this
+//      build's output is; the old build's 0 there was the bug this version fixes, so a file saved in that state
+//      restores at the corrected level rather than at the old (wrong) one.
+//   7: a PIA's C2 line adds `outC2`, its OUTPUT LATCH (js/chips/mc6821.js; MAME 0.264 6821pia.cpp keeps
+//      m_out_ca2/m_out_cb2 and cb2_output()/ca2_output() return them). The latch is not a function of the control
+//      byte: a control write loads it whatever bit 5 says (1 in strobe mode), a port B data write in strobe mode
+//      drives CB2 to bit 3, and a port read can too -- so it has to be saved. A version 1 to 6 file has no `outC2`,
+//      and its latch restores to what that build's c2() answered from the saved control byte (deriveC2,
+//      js/machines/cocopia.js), which is the level its machine was left at: bit 5 clear read as low, bit 4 clear as
+//      high, otherwise bit 3. That build had no latch for a port write to move, so nothing else can have been meant.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 7;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB
-Machine.STATE = ['cycle', 'frameBase', 'frameCount', 'framesSinceReset', 'queue', 'seq', 'timelineStarted', 'soundLevel', 'printed', 'cartLevel'];
+Machine.STATE = ['cycle', 'frameBase', 'frameCount', 'framesSinceReset', 'queue', 'seq', 'timelineStarted', 'soundLevel', 'dacLevel', 'printed', 'cartLevel'];
 const LINE_DELAYS = Object.freeze({ cart: 0, nmi: 12, halt: 6 });
 
 export { Machine };

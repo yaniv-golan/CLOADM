@@ -4,10 +4,10 @@ const { loadEmu, romImage, writeProfileRoms, writeRoms } = require('../lib/firmw
 const { REGS } = require('../lib/regs');
 const { workDir } = require('../lib/workdir');
 
-function trace(id, { multi = false, directory = null, part = 'A' } = {}) {
+function trace(id, { multi = false, directory = null, part = 'A', note = false } = {}) {
   const E = loadEmu(), profile = E.profiles[id];
   if (!profile?.options.ssfmPort) throw new Error('No SuperSprite FM+ option on '+id);
-  const asm = E.assemble(source(part, { mpi: multi, coco3: id === 'coco3' }),'6809');
+  const asm = E.assemble(source(part, { mpi: multi, coco3: id === 'coco3', note }),'6809');
   if (!asm.ok) throw new Error(JSON.stringify(asm.errors));
   const slots = {};
   for (const s of profile.roms) slots[s.id] = s.chip ? new Uint8Array(s.size) : romImage(asm,s.at,s.size,0x12);

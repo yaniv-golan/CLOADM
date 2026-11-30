@@ -6,6 +6,7 @@ import { V9958 } from '../chips/v9958.js';
 import { YM2413 } from '../chips/ym2413.js';
 import { AY8910 } from '../chips/ay8910.js';
 import { hzToAttos } from '../chips/attotime.js';
+import { MAME_UNIT } from './alpha.js';
 
 const XTAL = 21477272;
 const VDP_TICK = hzToAttos(XTAL);
@@ -39,6 +40,12 @@ export class SuperSpriteFM extends SlotDevice {
     if (!this.scan.enabled()) this.reset(false);
   }
   get name() { return 'SuperSprite FM+'; }
+  // MAME gives the card a speaker of its own, routed at unity (dragon_msx2.cpp:119-121: the YM2413 and the
+  // YM2149, each add_route(ALL_OUTPUTS, "speaker", 1.0)), so what it emits is in MAME's stream units, not the
+  // machine's. Its level therefore joins the machine's at unity in THOSE units: speakerLevel() divides by
+  // MAME_UNIT (js/machines/alpha.js, the one definition) as it hands a level to the host, so the machine's one sum
+  // and its one conversion to MAME's scale cover both, and the machine's own output is untouched.
+  get speaker() { return 'own'; }
   get screenCard() { return this; }
   get locked() { return this.host.config.ssfmVideoLock === 'locked'; }
   select(view) { if (!this.locked) this.view = view; }
@@ -57,10 +64,14 @@ export class SuperSpriteFM extends SlotDevice {
   }
   // Mix the two OPLL outputs and all three SSG channels at unity. Each source
   // holds its level until its next sample. Deliver equal-time changes together.
+  // The chips report in MAME's stream units; this is what the machine's one sum takes (see get speaker). The rule
+  // reads `speaker` rather than assuming it, so a card declared 'machine' would report its raw stream and the two
+  // could never disagree.
+  speakerLevel(raw = this.fmLevel + this.psgLevel) { return this.speaker === 'own' ? raw / MAME_UNIT : raw; }
   audioUntil(end) {
     while (this.fmNext < end || this.psgNext < end) {
       const at = this.fmNext < this.psgNext ? this.fmNext : this.psgNext;
-      const old = this.fmLevel + this.psgLevel;
+      const old = this.speakerLevel();
       if (this.fmNext === at) {
         const out = this.fm.step();
         this.fmLevel = out[0] + out[1];
@@ -71,7 +82,7 @@ export class SuperSpriteFM extends SlotDevice {
         this.psgLevel = out[0] + out[1] + out[2];
         this.psgNext += this.psgPeriod;
       }
-      const level = this.fmLevel + this.psgLevel;
+      const level = this.speakerLevel();
       if (level !== old) this.host.cartSound(this.clock.tickOf(at), level);
     }
   }

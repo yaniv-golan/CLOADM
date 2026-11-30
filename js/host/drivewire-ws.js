@@ -14,6 +14,8 @@
  */
 import { ByteQueue } from '../drivewire/byte-queue.js';
 
+// the host's WebSocket class (the browser's, or Node's own since 22), undefined where there is none
+export const hostWebSocket = () => globalThis.WebSocket;
 export const TO_GUEST_MAX = 1 << 20;   // bytes waiting here for a guest that is behind
 
 export class DriveWireSocket {

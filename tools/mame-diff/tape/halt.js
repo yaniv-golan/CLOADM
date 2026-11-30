@@ -17,7 +17,9 @@
 // percent of a frame - so catching it on three frames in a row does not happen, while a single stray frame
 // could. Two frames would also be enough in principle but leave less margin, and the check costs nothing.
 const HALT_FRAMES = 3;
-const haltLua = (haltPc, out, is6803) => `
+// what is written at the halt: the reader's registers (cload.asm, cload6803.asm), or with table: true gapread.asm's report,
+// Y (the data bytes' sum) and its table of blocks from $1000 up to U, in hex
+const haltLua = (haltPc, out, is6803, { table = false } = {}) => `
 local cpu = manager.machine.devices[':maincpu']
 local space = cpu.spaces['program']
 for tag, c in pairs(manager.machine.cassettes) do c:play() end
@@ -38,6 +40,11 @@ emu.register_frame_done(function()
     f:write(string.format('X=%d A:B=%d NBLK=%d NBAD=%d', s['X'].value, s['A'].value | (s['B'].value << 8),
       (space:read_u8(0x88) << 8) | space:read_u8(0x89), (space:read_u8(0x8A) << 8) | space:read_u8(0x8B)))` : `
     f:write(string.format('X=%d Y=%d U=%d B=%d', cpu.state['X'].value, cpu.state['Y'].value, cpu.state['U'].value, cpu.state['B'].value))`}
+    ${table ? `
+    f:close()
+    f = io.open('${out}', 'w')
+    f:write(string.format('Y=%d T=', cpu.state['Y'].value))
+    for a = 0x1000, cpu.state['U'].value - 1 do f:write(string.format('%02x', space:read_u8(a))) end` : ''}
     f:close()
     manager.machine:exit()
   end

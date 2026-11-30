@@ -41,6 +41,33 @@ function source(part = 'A', options = {}) {
   if (mpi) { store('$FF90',4); store('$FF7F',0x33); } // INIT0.SCS on CoCo 3
 
   if (part === 'A') {
+    // The motherboard's sound path, before the card's chips: SNDEN on, the DAC written, and the mux switched
+    // between 0 (the DAC) and 2 (the cartridge's 32-step bias). This is the machine's own level, and it is what the
+    // audio comparison scores (ssfm/compare.js audio: our machine's output, not the card's chip taps). Without it
+    // the firmware writes no PIA1 register at all and the machine's level never moves, so a bug in the sound path
+    // could not change a single sample of the comparison.
+    // The idiom is tools/mame-diff/sam/snden-hold.asm's, where MAME 0.264 verified it: PA2-PA7 the DAC (DDRA $FC),
+    // PB1 an output (DDRB $02), then CRB $3C (CB2 an output, set/reset, bit 3 set) for SNDEN high. SEL2 comes from
+    // PIA0 CB2 ($FF03), so $3C there selects mux 2 and $34 mux 0. Each block holds long enough for MAME's 20 ms
+    // sound update to settle before the next change.
+    op('LDA #$FC'); op('STA $FF20');            // PIA1 DDRA: PA2..PA7 the DAC (the CRs still select the DDR)
+    op('LDA #$02'); op('STA $FF22');            // PIA1 DDRB: PB1 an output (the 1-bit sound line, kept low)
+    op('LDA #$34'); op('STA $FF21');            // PIA1 CRA: data register selected
+    op('LDA #$34'); op('STA $FF23');            // PIA1 CRB: CB2 output, set/reset, bit 3 clear -> SNDEN low for now
+    op('LDA #$34'); op('STA $FF03');            // PIA0 CRB: CB2 $34 -> SEL2 low -> mux 0
+    op('CLR $FF22');                            // PIA1 ORB: PB1 low
+    // 0.5 s at mux 0 with SNDEN on and the DAC at 63: MAME's level is DAC 63 - PB1 = +0.2422.
+    op('LDA #$3C'); op('STA $FF23');            // SNDEN high
+    op('LDA #$FC'); op('STA $FF20');            // the DAC at 63
+    op('LBSR PAUSE');
+    // 0.5 s at mux 2 with SNDEN on: the cartridge's bias replaces the DAC, so MAME's level is DAC 32 - PB1 = 0.0000.
+    // A model that holds instead of recomputing (or that ignores the mux) differs here by a whole DAC step.
+    op('LDA #$3C'); op('STA $FF03');            // PIA0 CRB: SEL2 high -> mux 2
+    op('LBSR PAUSE');
+    // and back to mux 0 at the DAC's other end, so the level returns to a value the first block did not have.
+    op('LDA #$34'); op('STA $FF03');            // mux 0 again
+    op('LDA #$00'); op('STA $FF20');            // the DAC at 0: MAME's level is DAC 0 - PB1 = -0.2500
+    op('LBSR PAUSE');
     // The most memory and the most time: the 128 KiB fill through the incrementing CPU port, the palette, the sound
     // chips and their instruments.
     reg(0,6); reg(1,64); reg(9,2); address(0,true);
@@ -68,6 +95,15 @@ function source(part = 'A', options = {}) {
     for (let ch=6;ch<9;ch++) { pair('OPLL',0x10+ch,0xa0); pair('OPLL',0x20+ch,7); pair('OPLL',0x30+ch,0x22); }
     pair('OPLL',14,0x3f); op('JSR NOTE'); pair('OPLL',14,0);
   } else {
+    // PIA1's directions and controls at reset, as real software sets them (580): PA2-PA7 the DAC, PB1 the 1-bit line,
+    // the control registers on the data register, SNDEN low and mux 0. B, C and D use no DAC value, but a comparison
+    // firmware must not depend on the power-on DDR either.
+    op('LDA #$FC'); op('STA $FF20');
+    op('LDA #$02'); op('STA $FF22');
+    op('LDA #$34'); op('STA $FF21');
+    op('LDA #$34'); op('STA $FF23');
+    op('LDA #$34'); op('STA $FF03');
+    op('CLR $FF22');
     // Only the memory these parts write or read: R#14's first 16 KiB bank, which holds the demo bytes SEED writes,
     // the sprite bytes and the command parameters and results. MAME's VRAM starts zeroed and every other bank is left
     // at zero on both sides, so a part that does not fill one still compares like for like.
@@ -79,6 +115,15 @@ function source(part = 'A', options = {}) {
 
   // ---- modes 1-12: one displayed field each, the VDP's own plane ----
   const [firstMode, lastMode] = part === 'B' ? [1, 6] : part === 'C' ? [7, 12] : [0, -1];
+  // NOTE-MUTANT: when options.note is set, part B plays one note of the card's sound before its modes, so the audio
+  // comparison can see the card at all (the stock part B never programs the chips). Used by mutants2.cjs.
+  if (options.note) {
+    for (const [r, v] of [0xf1, 0xe1, 0x10, 7, 0xf3, 0xe2, 0x74, 0x72].entries()) pair('OPLL', r, v);
+    pair('OPLL', 0x20, 5); pair('OPLL', 0x30, 0x10); pair('OPLL', 0x10, 0xaa);
+    pair('OPLL', 0x20, 0x17); pair('SSG', 13, 3); op('JSR NOTE');
+    for (let ch = 6; ch < 9; ch++) { pair('OPLL', 0x10 + ch, 0xa0); pair('OPLL', 0x20 + ch, 7); pair('OPLL', 0x30 + ch, 0x22); }
+    pair('OPLL', 14, 0x3f); op('JSR NOTE'); pair('OPLL', 14, 0);
+  }
   if (firstMode) {
     store('VIDEO',0); reg(8,2);
     MODES.forEach(([,r0,r1,r25=0],i) => {
@@ -143,6 +188,9 @@ function source(part = 'A', options = {}) {
   if (part === 'E') {
     // A deterministic motherboard CG1 picture, SAM V=1, F=0. Its 1536 bytes end just before the results.
     op('LDX #0'); emit('HOSTPIX TFR X,D'); op('EORB #$A5'); op('STB ,X+'); op('CMPX #$0600'); op('BNE HOSTPIX');
+    // PIA1 DDRA first, as real software sets it (580): PA2-PA7 are the DAC, and MAME reads the OR latch, so the
+    // data write below only means a DAC value once the pins are outputs.
+    op('LDA #$FC'); op('STA $FF20');
     store('$FF23',0); store('$FF22',0xf8); store('$FF23',0x34); store('$FF22',0x80);
     op('STA $FFC1'); op('STA $FFC2'); op('STA $FFC4'); store('VIDEO',1); store('$0600',14); op('JSR HOLD');
     // Headless MAME publishes the completed VDG bitmap on the next mode write.
@@ -163,6 +211,9 @@ function source(part = 'A', options = {}) {
     '        LDA #$36','        STA VRAM','        LDA #$94','        STA VRAM','        LDA #$A7','        STA VRAM','        RTS',
     'WAITCE  LDA CTRL','        BITA #1','        BNE WAITCE','        RTS',
     'NOTE    LDX #2500','        BRA DELAY','GAP     LDX #80','        BRA DELAY','HOLD    LDX #23000',
+    // PAUSE: long enough that MAME's sound manager (one update every 20 ms) records each level for a settled span,
+    // and short enough that the three of them plus part A's fill stay inside one clock-slip window.
+    'PAUSE   LDX #9000',
     'DELAY   LEAX -1,X','        BNE DELAY','        RTS',
     'NMI     LDD #$008F','        JSR REG','        LDA CTRL','        BPL NOTVB','        INC $0628',
     'NOTVB   LDD #$018F','        JSR REG','        LDA CTRL','        BITA #1','        BEQ NOTLN','        INC $0629',

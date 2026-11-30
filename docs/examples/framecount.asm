@@ -3,12 +3,12 @@
 ;
 ; It draws nothing of its own but a PMODE 4 screen (256x192, two colours, at $0600) and then runs one tick per video
 ; field: it waits for the field sync (the VDG's FS flag on PIA0 CB1), and each tick
-;   * adds one to FRAME, a byte in RAM that a test can wait on (--wait-for 'mem:$3100=N'), and
+;   * adds one to FRAME, a byte in RAM that a test can wait on (--wait-for 'mem:0x3100=N'), and
 ;   * reads the keyboard matrix once; with SPACE down it records the tick in KEYSEEN and inverts one byte of the
 ;     picture on row 96, in the column FRAME mod 32, so a held key draws a line one byte a tick.
 ; Nothing on the screen is text: there is nothing for --wait-for text: to find.
 ;
-; Run:    node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:$3100=3' --hold SPACE:2 --screenshot out.png
+; Run:    node cli/cloadm.js --asm docs/examples/framecount.asm --wait-for 'mem:0x3100=3' --hold SPACE:2 --screenshot out.png
 FRAME   EQU     $3100           ; the tick counter (wraps at 256)
 KEYSEEN EQU     $3101           ; FRAME at the last tick that found SPACE down
 PIA0DA  EQU     $FF00           ; keyboard rows in

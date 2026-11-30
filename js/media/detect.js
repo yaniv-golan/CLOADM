@@ -54,7 +54,8 @@ export function diskLayout(img) {
   return null;
 }
 
-export function detectMedia(name, bytes) {
+// identify: formats.identify, or the caller's own that remembers it (Session.identify: a WAV recording is decoded once)
+export function detectMedia(name, bytes, identify = formats.identify) {
   const e = ext(name);
   // a disk: by its extension, or a VDK by its signature; diskFormat is what the drive will mount (detectDiskFormat)
   const diskFormat = detectDiskFormat(bytes, name);
@@ -67,7 +68,7 @@ export function detectMedia(name, bytes) {
     return { kind: 'disk', diskFormat, family: null, format: 'disk image', reason: 'no DragonDOS or RS-DOS directory found' };
   }
   if (e === 'c10' || e === 'k7') return { kind: 'cas', family: 'mc10', format: 'MC-10 tape', reason: `.${e} tapes are for the MC-10 and Alice` };
-  const d = formats.identify(name, bytes);
+  const d = identify(name, bytes);
   if (d.kind === 'cart') {
     if (e === 'dgn') return { kind: 'cart', family: 'dragon', format: 'Dragon cartridge', reason: '.dgn is a Dragon cartridge' };
     if (e === 'ccc') return { kind: 'cart', family: 'coco', format: 'CoCo cartridge', reason: '.ccc is a CoCo cartridge' };

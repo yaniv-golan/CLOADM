@@ -347,5 +347,8 @@ export class SP0256 {
       if (s[k].length !== this[k].length) throw new Error(`snapshot: "${k}" has ${s[k].length} entries, not ${this[k].length}`);
       this[k].set(s[k]);
     }
+    // a negative period never brings an impulse: sample() would loop for ever
+    state.int(this.per, 'sp.per', 0, 0xFF);
+    state.num(this.cnt, 'sp.cnt', -0xFF, Math.max(0xFF, NOISE_PERIOD));
   }
 }

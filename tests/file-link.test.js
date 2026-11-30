@@ -397,6 +397,36 @@ const container = async (json, file) => {
       && c.drives.status().drives.some((d) => d.drive === 0 && d.file === 'fill.dsk') && Emu.fileArrivalText(info) === 'Someone sent you fill.dsk (a disk). It\'s in drive 0: type DIR.', Emu.fileArrivalText(info));
   }
 
+  // ---------------- a machine switch while a link's disk opens ----------------
+  // A disk's open waits on the store (its import into the library). A switch meanwhile leaves that link's arrival, as
+  // any switch does (Session.leaveSharedMoment): the open ends as 'left', with no arrival, nothing of the link's in any
+  // drive of the machine switched to and no disk cartridge plugged into it; the library keeps the disk only if the
+  // switch came after the store's write of it. The switch is made at once (before the open's first wait), or from
+  // inside the store call the open is waiting on (its write of the disk, the mount's read), so the open resumes after
+  // that await on the new machine, as after a person's click.
+  {
+    const card = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }, basic: 'microsoft', name: 'fill.vdk', type: 'vdk', autorun: false, bytes: vdk };
+    for (const [when, to] of [['at once', 'coco'], ['write', 'coco'], ['readRange', 'coco'], ['readRange', 'mc10']]) {
+      const s = fresh('coco3');
+      for (const [k, v] of Object.entries(build(Emu, 'dragon64'))) s.roms.put('dragon64', k, v, `${k}.rom`);
+      const link = await s.fileShares.fromBytes(await Emu.encodeFileLink(card));
+      let switched = false;
+      if (when !== 'at once') {
+        const media = s.media, orig = media[when];
+        media[when] = function (...a) { media[when] = orig; const r = orig.apply(this, a); s.switchMachine(to, undefined, { menu: false }); switched = true; return r; };
+      }
+      const opening = s.fileShares.open(link);
+      if (when === 'at once') { s.switchMachine(to, undefined, { menu: false }); switched = true; }
+      let info = null, err = null;
+      try { info = await opening; } catch (e) { err = e; }
+      const stored = (await s.drives.list()).some((f) => /fill\.vdk$/i.test(f.name));
+      const r = { state: info && info.state, err: err && err.message, switched, machine: s.shownMachine.id, arrival: !!s.arrivedFromLink,
+        loaded: s.drives.status().drives.filter((d) => d.file).map((d) => d.file), controller: !!s.drives.controller, cart: !!s.shownMachine.cartPort, stored };
+      check(`a switch to the ${to} ${when === 'at once' ? 'at once, before the disk open\'s first wait' : `while the disk open waits on the store's ${when === 'write' ? 'write of the disk' : 'read for the mount'}`}: the open ends as 'left', no arrival, no disk in a drive, no disk cartridge plugged in, the library holding the disk only if the write came before the switch`,
+        switched && !err && r.state === 'left' && !r.arrival && r.machine === to && r.loaded.length === 0 && !r.controller && !r.cart && r.stored === (when !== 'at once'), JSON.stringify(r));
+    }
+  }
+
   console.log(fail ? `${fail} FAILED` : 'all passed');
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.log('FAIL the suite threw:', e.stack); process.exitCode = 1; });

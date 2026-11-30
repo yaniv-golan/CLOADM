@@ -86,8 +86,22 @@ for (const multi of [false,true]) {
   card.audioUntil(end);
   assert.equal(fm,Math.ceil(0.001*Math.floor(3579545/72)));
   assert.equal(ssg,Math.ceil(0.001*Math.floor(3579545/16)));
-  assert.equal(m.cartLevel,0.484375);
+  // The chips' taps sum to 0.375 + 0.109375 = 0.484375 in MAME's stream units; the card has a speaker of its own
+  // (speaker 'own'), so what it hands the machine's sum is that divided by MAME_UNIT (js/machines/alpha.js), the
+  // ratio between MAME's stream units and the machine's own scale.
+  assert.equal(m.cartLevel,0.484375/E.MAME_UNIT);
   m.ejectCartridge();assert.equal(m.cartLevel,0);
+}
+{
+  // The declared property decides the conversion, and only a card with a speaker of its own is scaled: a card told
+  // it feeds the machine's path reports its stream unchanged, so the two declarations cannot silently agree.
+  const m=E.createMachine('coco2b'), card=new E.SuperSpriteFM();
+  m.insertCartridge(card); m.reset(true);
+  card.fmLevel=0.25; card.psgLevel=0.125;
+  assert.equal(card.speaker,'own');
+  assert.equal(card.speakerLevel(),0.375/E.MAME_UNIT);
+  Object.defineProperty(card,'speaker',{get:()=>'machine'});
+  assert.equal(card.speakerLevel(),0.375,'a machine-speaker card reports its stream unscaled');
 }
 {
   // 542: a jumper remembered from an earlier moment does not outlive a moment taken at the defaults. shareConfig

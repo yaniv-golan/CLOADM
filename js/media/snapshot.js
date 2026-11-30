@@ -15,7 +15,7 @@
  *
  * Browser-free: CompressionStream exists in browsers and in Node 18+.
  */
-import { state, crc32 } from '../util.js';
+import { state, crc32, readAtMost } from '../util.js';
 import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/machine.js';
 import { profiles } from '../machines/profiles.js';
 
@@ -41,8 +41,32 @@ async function pipe(bytes, stream) {
   return new Uint8Array(await out.arrayBuffer());
 }
 
-// may these bytes be a snapshot file? (cheap; decodeSnapshot decides)
-export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || isJson(bytes) || isPrerelease(bytes) || isGzip(bytes);
+// what a snapshot file's first bytes say it is, at once and without unpacking: 'json' (a snapshot's JSON), 'prerelease'
+// (a pre-release build's), 'gzip' (packed: a snapshot, or any other gzip file, which holdsSnapshot tells apart) or null
+export const snapshotContent = (bytes) => (isJson(bytes) ? 'json' : isPrerelease(bytes) ? 'prerelease' : isGzip(bytes) ? 'gzip' : null);
+// may these bytes be a snapshot file? (cheap, a first sieve: holdsSnapshot looks inside, decodeSnapshot decides)
+export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || snapshotContent(bytes) !== null;
+
+// do these bytes hold a snapshot, by what they hold rather than their name? A snapshot's JSON (or a pre-release one),
+// or gzip whose first unpacked bytes are that JSON's start. Only the start is unpacked. Any other gzip file (a .gz
+// of something else) is not one, and nor is a file merely NAMED .cloadm (a script of steps is .cloadmscript).
+export async function holdsSnapshot(bytes) {
+  if (isJson(bytes) || isPrerelease(bytes)) return true;
+  if (!isGzip(bytes)) return false;
+  let head = new Uint8Array(0);
+  try {
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    while (head.length < PRERELEASE_START.length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const both = new Uint8Array(head.length + value.length); both.set(head); both.set(value, head.length); head = both;
+    }
+    await reader.cancel();
+  } catch (e) { /* damaged gzip: judged by what came out before the damage */ }
+  return isJson(head) || isPrerelease(head);
+}
+// what the page says of a file named .cloadm that holds no snapshot
+export const NOT_A_SNAPSHOT_TEXT = 'This file is named as a CLOADM snapshot (.cloadm) but does not hold one. (A command-line script of steps is a .cloadmscript file.)';
 
 // snapshot (from Machine.snapshot()) -> file bytes; meta: { name, taken } for people reading the file, and program:
 // the bundled program it is a moment of ('liza', '2048', 'minesweeper'; Session.momentProgram), written only when set
@@ -54,22 +78,7 @@ export async function encodeSnapshot(snap, { name, taken, program = null }) {
 
 // gunzip (or another DecompressionStream format), stopping as soon as more than max bytes come out -> bytes, or null
 // when there are more
-async function gunzipAtMost(bytes, max, format = 'gzip') {
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader();
-  const parts = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.length;
-    if (n > max) { await reader.cancel(); return null; }
-    parts.push(value);
-  }
-  const out = new Uint8Array(n);
-  let o = 0;
-  for (const v of parts) { out.set(v, o); o += v.length; }
-  return out;
-}
+const gunzipAtMost = (bytes, max, format = 'gzip') => readAtMost(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)), max);
 
 // file bytes -> snapshot, with what is wrong in words a user can act on (SnapshotError); maxBytes: the most it
 // may unpack to (SNAPSHOT_MAX_BYTES)
@@ -94,7 +103,7 @@ export async function decodeSnapshot(bytes, { maxBytes = SNAPSHOT_MAX_BYTES } = 
 function checked(snap) {
   if (!snap || typeof snap !== 'object') throw new SnapshotError('This CLOADM snapshot is incomplete.');
   if (typeof snap.version !== 'number') throw new SnapshotError('This CLOADM snapshot has no format version.');
-  if (snap.version > SNAPSHOT_VERSION) throw new SnapshotError(`This snapshot was saved by a newer CLOADM (format version ${snap.version}; this page reads version ${SNAPSHOT_VERSION}). Reload the page to update it.`);
+  if (snap.version > SNAPSHOT_VERSION) throw new SnapshotError(`This snapshot was saved by a newer CLOADM (format version ${snap.version}; this CLOADM reads version ${SNAPSHOT_VERSION}). Open it with a newer CLOADM: reload the page, or update the command-line tool or plugin.`);
   // (SNAPSHOT_OLDEST never rises: js/machines/machine.js. This is for a file damaged into a version below 1.)
   if (snap.version < SNAPSHOT_OLDEST) throw new SnapshotError(`This snapshot was saved by an older CLOADM (format version ${snap.version}), which this version no longer reads.`);
   if (!profiles[snap.machine]) throw new SnapshotError(`This snapshot is of a machine this CLOADM doesn't have (${snap.machine}).`);
@@ -204,16 +213,29 @@ export async function decodeLongLink(bytes, { maxBytes = SNAPSHOT_MAX_BYTES } = 
 //               machine: a profile id (js/machines/profiles.js); config: its options, as a share link's (Session
 //               .shareUrl); text: the program, one "NUMBER TEXT" line per program line, joined with "\n", only
 //               characters $20-$7E (js/media/basic.js parseProgram takes it as it is)
+//               version 2 (0.4.3) is version 1 with two optional keys: source, where the program is from (1 to
+//               PROGRAM_SOURCE_MAX characters, only $20-$7E: isProgramSource), and typeIn (a boolean: true opens it as a
+//               type-in, typed in line by line: js/typein-share.js). A link is written as version 2 only when it has either;
+//               a plain one stays version 1, which every page reads (a page that reads only 1 says a 2 is newer)
 // A later change to the JSON raises its version (a page refuses a version it doesn't know, saying it is newer); a
 // change to the bytes around it takes a new byte 0.
 export const PROGRAM_LINK_VERSION = 2;
 export const PROGRAM_FORMAT = 'cloadm-basic';
-export const PROGRAM_FORMAT_VERSION = 1;
+export const PROGRAM_FORMAT_VERSION = 2;
 export const PROGRAM_TEXT_MAX = 65536;   // characters (js/claude/basicload.js BASIC_PROGRAM_TEXT_MAX: load_basic's limit)
+export const PROGRAM_SOURCE_MAX = 80;    // characters of a program's source ("Where it's from")
+// where a program is from, as a link may carry it: 1 to PROGRAM_SOURCE_MAX characters, each $20-$7E
+// what an API caller is told about a source over the limit (the Share screen's field never lets one through: maxlength)
+export const sourceTooLong = (n) => `The source is too long: at most ${PROGRAM_SOURCE_MAX} characters (this one has ${n}).`;
+export const isProgramSource = (v) => typeof v === 'string' && v.length >= 1 && v.length <= PROGRAM_SOURCE_MAX && /^[\x20-\x7E]+$/.test(v);
 
-// { machine, config, text } -> the link's bytes
-export async function encodeProgramLink({ machine, config = {}, text }) {
-  const json = JSON.stringify({ format: PROGRAM_FORMAT, version: PROGRAM_FORMAT_VERSION, machine, config, text });
+// { machine, config, text, source?, typeIn? } -> the link's bytes: version 1 when it has neither source nor typeIn,
+// version 2 (with them) otherwise
+export async function encodeProgramLink({ machine, config = {}, text, source = null, typeIn = false }) {
+  if (source != null && typeof source === 'string' && source.length > PROGRAM_SOURCE_MAX) throw new SnapshotError(sourceTooLong(source.length));
+  if (source != null && !isProgramSource(source)) throw new SnapshotError('The source can only use plain letters, digits and punctuation.');
+  const extra = Object.assign({}, source != null ? { source } : {}, typeIn ? { typeIn: true } : {});
+  const json = JSON.stringify(Object.assign({ format: PROGRAM_FORMAT, version: Object.keys(extra).length ? 2 : 1, machine, config, text }, extra));
   const packed = await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw'));
   const out = new Uint8Array(1 + packed.length);
   out[0] = PROGRAM_LINK_VERSION;
@@ -222,7 +244,8 @@ export async function encodeProgramLink({ machine, config = {}, text }) {
 }
 // is this the BASIC program link's payload (byte 0)?
 export const isProgramLink = (bytes) => !!bytes && bytes.length > 1 && bytes[0] === PROGRAM_LINK_VERSION;
-// the link's bytes -> { machine, config, text }; SnapshotError when they are not one this page reads
+// the link's bytes -> { machine, config, text, source (null when none), typeIn }; SnapshotError when they are not one
+// this page reads
 export async function decodeProgramLink(bytes) {
   const damaged = () => new SnapshotError('This link\'s program is damaged: it was cut short or changed on the way.');
   if (!isProgramLink(bytes)) throw damaged();
@@ -233,9 +256,13 @@ export async function decodeProgramLink(bytes) {
   try { v = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(box)); } catch (e) { throw damaged(); }
   if (!v || v.format !== PROGRAM_FORMAT || typeof v.version !== 'number') throw damaged();
   if (v.version > PROGRAM_FORMAT_VERSION) throw new SnapshotError(`This program link was made by a newer CLOADM (program format ${v.version}; this page reads ${PROGRAM_FORMAT_VERSION}). Reload the page to update it.`);
-  if (v.version !== PROGRAM_FORMAT_VERSION || typeof v.machine !== 'string' || typeof v.text !== 'string' || !v.config || typeof v.config !== 'object' || Array.isArray(v.config)
+  if (!(v.version === 1 || v.version === 2) || typeof v.machine !== 'string' || typeof v.text !== 'string' || !v.config || typeof v.config !== 'object' || Array.isArray(v.config)
     || v.text.length > PROGRAM_TEXT_MAX || /[^\x20-\x7E\n]/.test(v.text)) throw damaged();
-  return { machine: v.machine, config: v.config, text: v.text };
+  // version 1 has neither key; version 2 has either or both, each as written (a 2 with neither is not one we write)
+  const hasSource = Object.hasOwn(v, 'source'), hasTypeIn = Object.hasOwn(v, 'typeIn');
+  if (v.version === 1 && (hasSource || hasTypeIn)) throw damaged();
+  if (v.version === 2 && (!(hasSource || hasTypeIn) || (hasSource && !isProgramSource(v.source)) || (hasTypeIn && typeof v.typeIn !== 'boolean'))) throw damaged();
+  return { machine: v.machine, config: v.config, text: v.text, source: hasSource ? v.source : null, typeIn: v.typeIn === true };
 }
 
 // the payload links share one shape: byte 0 (the kind, in the long link's version byte), then deflate-raw of UTF-8 JSON

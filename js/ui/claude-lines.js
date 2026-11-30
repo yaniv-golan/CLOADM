@@ -10,10 +10,10 @@
  * announces only what is new.
  */
 import { actionBlock, clock } from '../claude/actions.js';
+import { el } from './page.js';
 
 export const POINT_NOTE = 'Restore points are kept only while this chat is open, and only the last 10: reloading the page, ending the chat or switching machine loses them. Restoring also undoes your own typing since that point. Saved files (Library, DriveWire) are not rolled back, except a disk left in its drive since the point.';
 
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const setText = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const setAttr = (e, k, v) => { if (e.getAttribute(k) !== v) e.setAttribute(k, v); };
 

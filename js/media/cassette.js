@@ -67,6 +67,9 @@ export function parseWav(bytes) {
   return { sampleRate, channels, bits, samples: out };
 }
 
+// the sample rate CLOADM writes a tape's WAV at, unless told another
+export const WAV_RATE = 44100;
+
 export function writeWav(samples, sampleRate) {
   const n = samples.length, b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer);
   v.setUint32(0, RIFF, true); v.setUint32(4, 36 + n * 2, true); v.setUint32(8, WAVE, true);
@@ -133,11 +136,19 @@ export function buildCas(files, { family = 'dragon' } = {}) {
 // What a tape player does to a .CAS image, as MAME's does (measured from what its cassette input delivers to our own firmware,
 // tools/mame-diff/tape/gaps.asm; docs/verification.md): SILENCE * 2 of silence at the start, SILENCE before every later namefile
 // block and after every namefile block, and a leader of at least TAPE_LEADER $55 bytes in front of the first block, every
-// namefile block and the block after each: the file's own leader, made up to that length when it has fewer. With pad false (the
-// MC-10 family) the bytes play as they are after a leader of TAPE_LEADER.
+// namefile block and the block after each: the file's own leader, made up to that length when it has fewer. (MAME 0.264,
+// src/lib/formats/coco_cas.cpp, cas_load: silence and 128 $55 bytes before a namefile block, the block after one and the block
+// after an end-of-file block; elsewhere it plays the $55 bytes the file has.)
+// Also every block of a gapped file (its namefile's gap flag set, as BASIC writes a DATA file or an ASCII listing): BASIC
+// stops the motor after each such block and starts it again with its half-second wait before the next. It writes them the
+// same way: the motor on, the wait (silence on the tape), then only a short leader (a few $55 bytes, measured in a recording
+// of BASIC), so on a tape the two waits line up; a .CAS file keeps the bytes and not the silence, and a reader's wait runs
+// into the block. Their leaders are made up to TAPE_LEADER here, with no silence; MAME plays the file's own and misses the
+// block (docs/verification.md, "Deviations from MAME"). gappedBlocks: false leaves those out: the layout before 0.4.3 (a snapshot's tape layout 2, which
+// js/media/tape.js converts). With pad false (the MC-10 family) the bytes play as they are after a leader of TAPE_LEADER.
 // -> Map: the index of a byte of the image -> { units: silences (of TAPE_SILENCE) just before it, lead: $55 bytes to add before it }.
 // The deck (js/media/tape.js Tape) plays this layout, and casToSamples writes it into a WAV.
-export function tapeGaps(bytes, { pad = true } = {}) {
+export function tapeGaps(bytes, { pad = true, gappedBlocks = true } = {}) {
   const before = new Map();
   const add = (at, units, lead) => {
     const b = before.get(at) || { units: 0, lead: 0 };
@@ -153,9 +164,12 @@ export function tapeGaps(bytes, { pad = true } = {}) {
     return { at: r, n: start - r };
   };
   const want = new Set();
+  let gapped = false;   // inside a file whose namefile has the gap flag (byte 10) set, up to its end-of-file block
   blocks.forEach((b, i) => {
     if (i === 0) want.add(i);
-    if (b.type === 0x00) { want.add(i); if (i + 1 < blocks.length) want.add(i + 1); }
+    if (b.type === 0x00) { gapped = b.data.length > 10 && b.data[10] !== 0; want.add(i); if (i + 1 < blocks.length) want.add(i + 1); }
+    else if (gapped && gappedBlocks) want.add(i);
+    if (b.type === 0xFF) gapped = false;
   });
   add(0, 2, 0);
   for (const i of want) {
@@ -170,8 +184,8 @@ export function tapeGaps(bytes, { pad = true } = {}) {
 // The signal of a .CAS image: one cycle per bit, LSB first, starting upwards, a sine (default) or a square wave.
 //   family: dragon | coco | mc10 (default dragon) gives zeroHz, oneHz and pad (below); each can be given to override
 //   gaps: 'player' (default) puts in the silence and leader a player does (tapeGaps), 'none' plays the bytes as they are
-//   wave: 'sine' | 'square'; amplitude 0..1 (default 0.75); sampleRate (default 44100)
-export function casToSamples(cas, { family = 'dragon', sampleRate = 44100, zeroHz, oneHz, pad, amplitude = 0.75, wave = 'sine', gaps = 'player' } = {}) {
+//   wave: 'sine' | 'square'; amplitude 0..1 (default 0.75); sampleRate (default WAV_RATE, 44100)
+export function casToSamples(cas, { family = 'dragon', sampleRate = WAV_RATE, zeroHz, oneHz, pad, amplitude = 0.75, wave = 'sine', gaps = 'player' } = {}) {
   const fam = TAPE_FAMILIES[family];
   if (!fam) throw new TypeError(`family is dragon, coco or mc10, not ${JSON.stringify(family)}`);
   if (wave !== 'sine' && wave !== 'square') throw new TypeError(`wave is sine or square, not ${JSON.stringify(wave)}`);
@@ -202,7 +216,7 @@ export function casToSamples(cas, { family = 'dragon', sampleRate = 44100, zeroH
   return out;
 }
 
-export const casToWav = (cas, opts = {}) => writeWav(casToSamples(cas, opts), opts.sampleRate || 44100);
+export const casToWav = (cas, opts = {}) => writeWav(casToSamples(cas, opts), opts.sampleRate || WAV_RATE);
 
 // ---------------- decoding ----------------
 
@@ -365,7 +379,7 @@ export function wavToCas(wavBytes, opts = {}) {
 // ---------------- what a machine wrote ----------------
 // A recording from the cassette deck: [tick, level] pairs (level 0..1, null when the motor stopped) over
 // tickHz ticks a second -> samples at sampleRate (silence while the motor is off)
-export function recordingToSamples(events, tickHz, sampleRate = 44100) {
+export function recordingToSamples(events, tickHz, sampleRate = WAV_RATE) {
   if (!events.length) return new Float32Array(0);
   const t0 = events[0][0], t1 = events[events.length - 1][0];
   const n = Math.ceil((t1 - t0) / tickHz * sampleRate) + 1;

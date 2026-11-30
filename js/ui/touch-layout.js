@@ -1,5 +1,6 @@
 /*
- * The on-screen keys' layout and what each key sends, without a DOM: shared by the page's panel (js/ui/touch-keys.js)
+ * The on-screen keys' layout, what each key sends and how a touch arms and commits one (armedKey, which touches only
+ * the button it is given), without a page: shared by the page's panel (js/ui/touch-keys.js)
  * and the side-panel connector's view (connector/view/touch.js), so both type the same keys the same way.
  */
 import { charToKeys } from '../machines/keyboards.js';
@@ -70,6 +71,43 @@ export const joySummary = (j) => `${j.port === 1 ? 'Left' : 'Right'} joystick ·
 export const programMode = (controls) => (!controls ? 'keys' : controls.input === 'arrows' ? 'pad' : controls.input === 'joystick' ? 'joystick' : 'keys');
 // a key is committed when the finger lifts, or after HOLD_MS still; moving MOVE_PX first cancels it
 export const HOLD_MS = 100, MOVE_PX = 10;
+
+// An on-screen key's touch, the same on the page's panel and the connector's view: a finger that lands on the key ARMS
+// it (onArm; it shows pressed, class "down"); the key COMMITS (onCommit) when the finger lifts where it went down (a
+// tap) or stays HOLD_MS (a hold, for games). A finger that moves more than MOVE_PX first, or a touch the browser takes
+// away (pointercancel or lost capture: it scrolled), cancels it: onEnd(false), and the machine never sees the key.
+// Once committed the key is held until the finger lifts, however it wobbles: then onEnd(true). A second finger on a
+// key already down is ignored. -> the key's commit, for a caller that commits it early (a chord). No DOM beyond the
+// button it is given.
+export function armedKey(b, { onArm = () => {}, onCommit, onEnd }) {
+  let armed = null;   // { pointerId, x, y, timer, committed }
+  const commit = () => {
+    clearTimeout(armed.timer);
+    armed.committed = true;
+    onCommit();
+  };
+  const end = () => {
+    const was = armed;
+    armed = null;
+    clearTimeout(was.timer);
+    b.classList.remove('down');
+    onEnd(was.committed);
+  };
+  const mine = (e) => armed && e.pointerId === armed.pointerId;
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (armed) return;   // a second finger on a key already down
+    try { b.setPointerCapture(e.pointerId); } catch (err) { /* not a pointer that can be captured */ }
+    armed = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, committed: false, timer: setTimeout(commit, HOLD_MS) };
+    b.classList.add('down');
+    onArm();
+  });
+  b.addEventListener('pointermove', (e) => { if (mine(e) && !armed.committed && Math.hypot(e.clientX - armed.x, e.clientY - armed.y) > MOVE_PX) end(); });
+  b.addEventListener('pointerup', (e) => { if (!mine(e)) return; if (!armed.committed) commit(); end(); });
+  for (const ev of ['pointercancel', 'lostpointercapture']) b.addEventListener(ev, (e) => { if (mine(e)) end(); });
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  return commit;
+}
 
 // What a key sends: the machine key names (SHIFT first while SHIFT is on) and the code the no-ROM stub reads.
 // label is a key's label ('_' is SPACE). -> { names, code }
