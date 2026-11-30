@@ -27,7 +27,6 @@ const PENDING = {
     soundRecording: 'Session.startRecording / stopRecording',
     clipRecording: 'Session.startRecording / stopRecording',
     soundStage: 'Session.startRecording / stopRecording',
-    profileText: 'profileReport in js/profiler.js',
     cpuFamily: 'Session.runBundled',
   },
   'js/mcp/tools.js': {

@@ -27,7 +27,7 @@ import { DEBUG_LIMITS, Debugger, codeDisassembly, frameHash, memoryDiff } from '
 import { NeedsBasic } from './needs-basic.js';
 import { HostHooks } from './hooks.js';
 import { WriteWatch } from './writewatch.js';
-import { Profiler } from './profiler.js';
+import { Profiler, profileReport } from './profiler.js';
 import { disassembleBlock } from './asm/disassembler.js';
 import { SymbolsError, parseSymbols } from './asm/symbols.js';
 import { formats } from './media/formats.js';
@@ -1019,6 +1019,10 @@ export class Session {
     try { symbols = parseSymbols(typeof map === 'string' ? map : new TextDecoder().decode(map)); } catch (e) { if (e instanceof SymbolsError) throw new SymbolMapError(e.message); throw e; }
     this.setLabels(symbols);
     return symbols.size;
+  }
+  // end profile p and give its report as the front ends do (profileReport): labelled by the Session's labels
+  stopProfile(p, { howToLabel, rows } = {}) {
+    return profileReport(p.stop(), { labelled: !!(this.labels && this.labels.size), howToLabel, rows });
   }
   // a Map name -> address, or a function returning one, for the disassembly; null for plain addresses
   setLabels(symbols) {

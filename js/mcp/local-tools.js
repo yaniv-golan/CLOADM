@@ -458,10 +458,11 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       if (args.stop != null) {
         if (args.stop !== true) throw fail('bad-argument', 'stop is true');
         if (!m.profile) throw fail('bad-argument', 'no profile under way (start one first)');
-        const r = m.profile.stop();
+        // the command line's --profile report (Session.stopProfile), its addresses hex text as every address here is
+        const r = m.session.stopProfile(m.profile, { howToLabel: 'assemble_and_load or load_symbols', rows: PROFILE_ROWS });
         m.profile = null;
-        return Object.assign({ mode: r.mode, total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.slice(0, PROFILE_ROWS).map((x) => Object.assign({}, x, { start: hexAddr(x.start), end: hexAddr(x.end) })) },
-          r.rows.length > PROFILE_ROWS ? { more: r.rows.length - PROFILE_ROWS } : {}, r.note ? { note: r.note } : {}, (m.session.labels && m.session.labels.size) ? {} : { labels: 'none: rows are 256-byte pages; assemble_and_load or load_symbols gives labels' });
+        return Object.assign({ mode: r.mode, total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.map((x) => Object.assign({}, x, { start: hexAddr(x.start), end: hexAddr(x.end) })) },
+          r.more ? { more: r.more } : {}, r.note ? { note: r.note } : {}, r.labels ? { labels: r.labels } : {});
       }
       if (!['cycles', 'samples'].includes(args.start)) throw fail('bad-argument', `start is "cycles" or "samples", not ${JSON.stringify(args.start)}`);
       if (m.profile) m.profile.stop();

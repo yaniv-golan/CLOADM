@@ -82,7 +82,7 @@ Then, in any order:
 | `--record-stop` | end the recording and write it |
 | `--serial-trace FILE` | trace the serial port from here to the end of the run (the last 65,536 events), written as JSON Lines, one event a line, also when the run fails (see [The serial port from Node](#the-serial-port-from-node)) |
 | `--disk-trace FILE` | trace the disk controller from here to the end of the run (the last 65,536 events), written as JSON Lines, one event a line, also when the run fails (see [Tracing the disk controller](#tracing-the-disk-controller)) |
-| `--profile FILE[:cycles\|samples]` | profile where the CPU spends its time from here to `--profile-stop` or the end of the run, by symbol (see [Finding hot spots](#finding-hot-spots)); FILE gets a text table, or JSON with `--json`. With no labels (no `--asm` or `--symbols`) every row is a 256-byte page: the table ends with a line saying so, stderr says it too, and the JSON has it as `symbols` (the totals are right either way) |
+| `--profile FILE[:cycles\|samples]` | profile where the CPU spends its time from here to `--profile-stop` or the end of the run, by symbol (see [Finding hot spots](#finding-hot-spots)); FILE gets a text table, or JSON with `--json`. With no labels (no `--asm` or `--symbols`) every row is a 256-byte page: the table ends with a line saying so (`labels: none: ...`), stderr says it too, and the step result and the JSON have it as `labels`, as the MCP server's `profile` does (the totals are right either way) |
 | `--profile-stop` | end the profile and write its file |
 | `--peek ADDR[:LEN]` | memory as the CPU sees it, with no side effects |
 | `--poke ADDR=V[,V…]` | write through the memory map (ROM and I/O take nothing) |

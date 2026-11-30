@@ -1164,18 +1164,18 @@ class Runner {
     const pr = this.prof;
     if (!pr) throw usage(`${step.where}: no profile to stop (profile starts one)`);
     this.endProfile();
-    const { total, halted, unattributed, rows, note } = pr.result;
-    return this.record(step, Object.assign({ file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows }, note ? { note } : {}));
+    const { total, halted, unattributed, rows, labels } = pr.result;
+    return this.record(step, Object.assign({ file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows }, labels ? { labels } : {}));
   }
   endProfile() {
     const pr = this.prof;
     if (!pr) return null;
     this.prof = null;
-    const r = pr.p.stop();
-    // no labels (from --asm or --symbols): every row is a 256-byte page; the counts are right, the names missing
-    if (!this.s.labels || !this.s.labels.size) r.symbols = NO_SYMBOLS;
-    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}${r.symbols ? `\n${r.symbols}` : ''}\n`);
-    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length }, r.symbols ? { note: r.symbols } : {});
+    // the MCP server's profile report (Session.stopProfile); with no labels (from --asm or --symbols) every row is a
+    // 256-byte page, and it says so in labels: the counts are right, the names missing
+    const { text, ...r } = this.s.stopProfile(pr.p, { howToLabel: '--symbols FILE (or --asm)' });
+    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${text}\n`);
+    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length }, r.labels ? { labels: r.labels } : {});
     return pr.result;
   }
   // (unchanged: the same picture as the last screen or screenshot step saw, frames later; Session.picture)
@@ -1307,7 +1307,6 @@ function ffconcat(frames, { num, den }) {
   if (frames) lines.push(`file ${recordPng(frames - 1)}`);
   return Buffer.from(lines.join('\n') + '\n');
 }
-const NO_SYMBOLS = 'no symbols: the rows are 256-byte pages, not routines; give --symbols FILE (or --asm) for names. The totals are right either way.';
 const condText = (c) => Emu.conditionText(c);
 const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, '0');
 
@@ -1657,7 +1656,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     runner.endSerialTrace();
     runner.endDiskTrace();
     const prof = runner.endProfile();
-    if (prof && prof.note && !opts.json) err(`cloadm: profile ${prof.file}: ${prof.note}`);
+    if (prof && prof.labels && !opts.json) err(`cloadm: profile ${prof.file}: labels: ${prof.labels}`);
     return finish(0);
   } catch (e) {
     try { runner.endWav(); } catch (e2) { /* the run already failed: its own error is the one reported */ }

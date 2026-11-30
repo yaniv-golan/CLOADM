@@ -89,6 +89,18 @@ const D = { machine_id: 'm1' };
     check('profile start/stop: the busiest rows by label, the same counts as --profile', c.code === 0 && p.ok && p.data.total === rep.total && top(p.data.rows) === top(rep.rows) && p.data.rows[0].symbol === 'WAITFS',
       J({ mcp: p.data && top(p.data.rows), cli: top(rep.rows) }));
     const again = await tb.call('profile', Object.assign({ stop: true }, D)), both = await tb.call('profile', Object.assign({ start: 'cycles', stop: true }, D));
+    // with no labels: the same report on both (profileReport), the same sentence, each naming its own way to labels
+    const cn = cli(['-m', 'coco', '--load', path.join(TMP, 'fc.bin'), '--profile', path.join(TMP, 'pn.json'), '--frames', '20', '--profile-stop']);
+    const repn = JSON.parse(fs.readFileSync(path.join(TMP, 'pn.json'), 'utf8'));
+    const tbn = await booted();
+    await tbn.call('load', Object.assign({ path: 'fc.bin' }, D));
+    await tbn.call('profile', Object.assign({ start: 'cycles' }, D));
+    await tbn.call('run_frames', Object.assign({ frames: 20 }, D));
+    const pn = await tbn.call('profile', Object.assign({ stop: true }, D));
+    const said = (t, how) => t === `none: the rows are 256-byte pages, not routines; ${how} names them. The totals are right either way.`;
+    check('profile with no labels: labels on both, the same sentence (--symbols FILE on the command line, load_symbols here), the same counts and note',
+      cn.code === 0 && pn.ok && said(repn.labels, '--symbols FILE (or --asm)') && said(pn.data.labels, 'assemble_and_load or load_symbols') && step(cn, 'profile-stop').labels === repn.labels
+      && pn.data.total === repn.total && top(pn.data.rows) === top(repn.rows) && pn.data.note === repn.note && !('labels' in rep) && !('labels' in p.data), J([repn.labels, pn.data && pn.data.labels]));
     check('profile stop with none under way, or start and stop together: bad-argument', !again.ok && /no profile under way/.test(again.error.detail) && !both.ok && both.error.code === 'bad-argument', J([again.error, both.error]));
   }
 

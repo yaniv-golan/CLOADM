@@ -157,6 +157,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   is put back as it was after, a stick not given left as it is. The starter game's reference sound
   (`tests/fixtures/starter-game/catch-sound.wav`) is recorded again: its run holds LEFT one frame longer, which moves
   180 of its 10590 samples, each on an edge of the square wave; the notes and their lengths are the same.
+- **`--profile` with no labels says so as `labels`, as the MCP server's `profile` does**: in the step result and the
+  JSON file (they said it as `note` and `symbols`), and as the table's last line, `labels: none: ...`. One report for
+  both (`profileReport`, through `Session.stopProfile`), one sentence, each naming its own way to labels.
 - **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
   `run` give `resumed`, the stop they continued from.
 - **A trace keeps exactly what it is asked to**: `set_stop_conditions` `trace: N` and `--trace-ring N` keep the last N
