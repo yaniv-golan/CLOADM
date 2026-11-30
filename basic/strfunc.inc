@@ -169,9 +169,9 @@ IN1     LDX     <STRPTR
         LDB     <SBSTRT         ; positions start-1 .. len(s) - len(t)
         DECB
         STB     <TMPCNT+1
-IN2     LDA     <TMPCNT         ; room left for t$ from here?
-        SUBA    <TMPCNT+1
-        BLO     INNO
+IN2     LDA     <TMPCNT         ; room left for t$ from here? None (the start past s$'s end): 0, an empty t$ too
+        SUBA    <TMPCNT+1       ; [BB bb16 str-instr-empty-edges: INSTR(1,"","") and INSTR(3,"AB","") are 0]
+        BLS     INNO
         CMPA    <SBCNT
         BLO     INNO
         LDB     <SBCNT
