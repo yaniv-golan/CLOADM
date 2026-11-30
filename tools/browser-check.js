@@ -20575,9 +20575,13 @@ async function shareLayoutChecks(browser, base, check) {
         && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
       check(`share layout (${label}): the caption reads "This moment · Dragon 64" whole, with ROMs or without, not truncated`, /^This moment · Dragon 64\b/.test(first.capText) && !first.capCut, JSON.stringify({ cap: first.capText, cut: first.capCut }));
       // The caption's fit, on names chosen so no one font's metrics decide it: the shortest and the LONGEST a profile
-      // carries, in a moment's prefix and in program mode's. The name is whole wherever the caption can hold it (the
-      // time hiding first, then the prefix), and #shareWhen is shown whole or not at all, never cut. Measured on the
-      // laid-out text, not on a box that an ellipsis would hide.
+      // carries, in a moment's prefix and in program mode's. Each step is checked with the OTHERS put back, so its order
+      // is what is under test, not the page's last decision:
+      //   1. the time is hidden exactly when it does not fit WHOLE (never shown cut);
+      //   2. the prefix is dropped only where the time is already hidden AND the name still does not fit;
+      //   3. the name is ellipsized only where neither is left and it still does not fit.
+      // And the caption's accessible name is the full words (prefix, name, time) the screen means to say, whatever it
+      // hides for the layout -- hiding a part must not change what a screen reader reads out.
       const fit = await page.evaluate(async () => {
         const pre = document.getElementById('sharePrefix'), nm = document.getElementById('shareName'), when = document.getElementById('shareWhen');
         const t = document.getElementById('shareTitle'), fc = document.querySelector('#share figcaption');
@@ -20592,24 +20596,41 @@ async function shareLayoutChecks(browser, base, check) {
           return { text: Math.ceil(w), box: Math.round(el.getBoundingClientRect().width) };
         };
         const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+        const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        const relayout = async () => { window.dispatchEvent(new Event('resize')); await frame(); };
         const out = [];
         for (const [name, prefix] of [['Dragon 64', 'This moment ·'], ['Dragon Professional (Alpha)', 'This moment ·'], ['LIST', "What they'll see first ·"], ['Dragon Professional (Alpha)', "What they'll see first ·"]]) {
-          pre.textContent = prefix; pre.hidden = false; nm.textContent = name;
-          when.textContent = 'captured 12 minutes ago'; when.hidden = false;
-          window.dispatchEvent(new Event('resize'));   // the page's own rule runs on a layout change
-          await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-          const m = textW(nm), wm = shown(when) ? textW(when) : null;
-          when.hidden = true;   // the name's own room: it may ellipsize only when it does not fit even alone
-          await new Promise((res) => requestAnimationFrame(res));
-          const alone = textW(nm);
-          out.push({ name, nameText: m.text, nameBox: m.box, nameWhole: m.text <= m.box + 0.5, nameAloneText: alone.text, nameAloneBox: alone.box, nameFitAlone: alone.text <= alone.box + 0.5,
-            whenShown: shown(when), whenText: wm && wm.text, whenBox: wm && wm.box, whenWhole: !wm || wm.text <= wm.box + 0.5 });
+          pre.textContent = prefix; nm.textContent = name;
+          when.textContent = 'captured 12 minutes ago';
+          await relayout();                              // the screen's own decision, with the time allowed to show
+          const decided = { prefixShown: shown(pre), whenShown: shown(when) };
+          const nameAsDecided = textW(nm);
+          // (1) the time, alone with the prefix and name as they showed: whole, or not shown at all
+          when.hidden = false; await frame();
+          const whenAlone = shown(when) ? textW(when) : null;
+          // (2) with the time gone: is the name whole? if so the prefix did not need to give way
+          when.hidden = true; pre.hidden = false; await frame();
+          const nameNoTime = textW(nm);
+          // (3) with both gone: the name's own room, the only case where it may ellipsize
+          pre.hidden = true; await frame();
+          const nameAlone = textW(nm);
+          const label = t.getAttribute('aria-label');
+          out.push({ name, prefix, decided, nameAsDecided, whenAlone, nameNoTime, nameAlone, label,
+            whenWhole: !whenAlone || whenAlone.text <= whenAlone.box + 0.5,
+            // the prefix may be gone only if the time is gone and the name needed its room
+            prefixOrderOK: decided.prefixShown || (!decided.whenShown && nameNoTime.text > nameNoTime.box + 0.5),
+            // the name is cut only if it does not fit with both gone
+            nameOrderOK: nameAsDecided.text <= nameAsDecided.box + 0.5 || nameAlone.text > nameAlone.box + 0.5,
+            fullWords: [prefix, name, 'captured 12 minutes ago'].join(' ') });
         }
         return out;
       });
       for (const f of fit) {
-        check(`share layout (${label}): the caption's name ${JSON.stringify(f.name)} is whole (the time ${f.whenShown ? 'shown' : 'hidden'}, then the prefix), and the time is shown whole or not at all`,
-          (f.nameWhole || (!f.whenShown && f.nameFitAlone)) && f.whenWhole, JSON.stringify(f));
+        check(`share layout (${label}): the caption's name ${JSON.stringify(f.name)} is whole, and the time and the prefix give way in that order (the time only when it does not fit whole; the prefix only with the time gone and the name needing its room; the ellipsis only with both gone)`,
+          f.whenWhole && f.prefixOrderOK && f.nameOrderOK, JSON.stringify(f));
+        // a prefix the screen hides is not part of what it says; every other word is, hidden for layout or not
+        check(`share layout (${label}): the caption's accessible name is its full words ${JSON.stringify(f.fullWords)}, whatever the layout hides`,
+          f.label === f.fullWords, JSON.stringify({ label: f.label, want: f.fullWords }));
       }
     } else check(`share layout (${label}): an upright phone keeps one column, Picture and Clip under SAVE A FILE`, !first.sideBySide && first.saveIn === 'shareSave/shareSave', JSON.stringify(first));
     // the right column's order on a short landscape screen

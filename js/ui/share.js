@@ -112,6 +112,7 @@ export function setupShare(page, { linkStore }) {
   let programRelinks = 0;    // (each change to the program's source or type-in makes its link again: the last one wins)
   let postcardMode = false;  // sending the chat with LIZA as a postcard instead of the moment (the postcard card's switch)
   let sourceMode = false;    // sharing the Assembler's source (its Share…) instead of the moment
+  let prefixWanted = true;   // whether the caption names a prefix at all (syncPrimary sets it from what is shared)
 
   // ---------------- the view (#share) ----------------
   const isOpen = () => location.hash === '#share';
@@ -121,7 +122,7 @@ export function setupShare(page, { linkStore }) {
     showView(view, open);
     // opened by address (play/#share) the page is still starting: the view shows, and ready() captures once there is a machine
     if (open && !captured && started) capture().catch((e) => page.status(e.message, true));
-    if (open && captured) { $('shareWhen').textContent = whenText(captured); $('shareWhen').hidden = false; }   // the time said again, now (a WYRMFIRE moment keeps its credit); fitCaption decides it again
+    if (open && captured) { $('shareWhen').textContent = whenText(captured); $('shareWhen').hidden = false; syncCaptionLabel(); }   // the time said again, now (a WYRMFIRE moment keeps its credit); fitCaption decides it again
     if (open) window.scrollTo(0, 0);
     place();
   }
@@ -140,7 +141,7 @@ export function setupShare(page, { linkStore }) {
   window.addEventListener('resize', place);
   // the stage says the moment's age here; a WYRMFIRE moment says its level's credit instead (whenText), so the refresh
   // must go through whenText on both sides rather than writing capturedAgo itself
-  setInterval(() => { if (captured && isOpen()) { $('shareWhen').textContent = whenText(captured); $('shareWhen').hidden = false; fitCaption(); } }, AGO_MS);
+  setInterval(() => { if (captured && isOpen()) { $('shareWhen').textContent = whenText(captured); $('shareWhen').hidden = false; syncCaptionLabel(); fitCaption(); } }, AGO_MS);
   $('shareBack').onclick = (e) => { e.preventDefault(); page.closeView(); };
   $('btnShare').onclick = async () => {
     try { await capture(); } catch (e) { page.status(e.message, true); return; }
@@ -407,8 +408,10 @@ export function setupShare(page, { linkStore }) {
     $('shareHeading').textContent = head;
     $('shareNote').textContent = body;
     $('sharePrefix').textContent = programMode || postcardMode ? PROGRAM_PREFIX : MOMENT_PREFIX;
+    prefixWanted = prefix;   // the screen's intent: whether the caption names a prefix at all
     $('sharePrefix').hidden = !prefix;
     $('shareName').textContent = name;
+    syncCaptionLabel();
     fitCaption();   // the time yields to the name, and in program mode the prefix to the name
     // the link line: which link a tap gives, said once (a WYRMFIRE link and a refusal have none of their own)
     const mixed = fallbackWhy === SHORT_ROM_TEXT.mixed;
@@ -740,6 +743,16 @@ export function setupShare(page, { linkStore }) {
   // decision is measured on the laid out caption, never taken from a breakpoint tuned to one font's metrics, and it is
   // made again whenever the layout can change (place(): a resize, the view opening) or the caption's words change
   // (syncPrimary).
+  // The caption's full words, for assistive tech, whatever it hides visually: hiding a part with `hidden`/display:none
+  // also removes it from the accessible name, so the figcaption's aria-label carries the prefix, the name and the time
+  // as the screen intends them (a prefix the screen hides is not in it). Kept up to date wherever the caption's words
+  // are set, and it is never touched by fitCaption -- hiding for the layout must not change what is read out.
+  function syncCaptionLabel() {
+    const prefix = $('sharePrefix'), name = $('shareName'), when = $('shareWhen');
+    const words = [prefix.hidden ? '' : prefix.textContent.trim(), name.textContent.trim(), when.hidden ? '' : when.textContent.trim()]
+      .filter(Boolean).join(' ');
+    $('shareTitle').setAttribute('aria-label', words);
+  }
   function fitCaption() {
     const when = $('shareWhen'), prefix = $('sharePrefix'), name = $('shareName');
     // a span's own text is not "cut" by scrollWidth (it has no inner box), so measure the text: its laid-out width
@@ -751,9 +764,10 @@ export function setupShare(page, { linkStore }) {
       return r.getBoundingClientRect().width > box + 0.5;
     };
     when.hidden = false;
+    syncCaptionLabel();   // the full words as the screen intends them, before any of it is hidden
     // the prefix is the screen's to decide (syncPrimary hides it for a moment that names no prefix, as a bundled
-    // program's page does); only a prefix that is meant to show can yield to the name. It is measured as it will show.
-    const prefixWanted = !prefix.hidden;
+    // program's page does); only a prefix that is meant to show can yield to the name. A resize must judge that from
+    // the screen's intent, not from the `hidden` an earlier fit left, so it is stored where the screen decides it.
     if (prefixWanted) prefix.hidden = false;
     if (cut(name) || cut(when)) when.hidden = true;        // 1. the time yields, and is never shown cut
     if (prefixWanted && cut(name)) prefix.hidden = true;   // 2. then the prefix, where the name needs its room
