@@ -800,7 +800,7 @@ class Runner {
       }
       return r;
     } catch (e) {
-      if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, 'rejected');
+      if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, sessionCode(e));
       throw e;
     }
   }
@@ -822,10 +822,9 @@ class Runner {
     }
     return this.record(step, { program: name, message });
   }
+  // the MCP server's load (Session.loadFile): a disk image into drive 0, anything else as the Session loads it
   async load(step, file, s) {
-    const bytes = readFile(file, 'file'), name = path.basename(file);
-    const kind = Emu.detectMedia(name, bytes).kind;
-    const message = kind === 'disk' ? await s.drives.importImage(name, bytes, 0) : s.load(name, bytes, { remember: false });
+    const { message } = await s.loadFile(path.basename(file), readFile(file, 'file'));
     return this.record(step, Object.assign({ file, message }, diskNote(message)));
   }
   // the page's assembler panel's Run and MCP's assemble_and_run: assembled for the machine's own CPU (the 6309's
@@ -842,15 +841,11 @@ class Runner {
     return this.record(step, { file, count });
   }
   async cart(step, file, s) {
-    const bytes = readFile(file, 'cartridge'), name = path.basename(file);
-    const d = Emu.formats.identify(name, bytes);
-    if (d.kind !== 'cart') throw media(`${file}: not a cartridge ROM image (it reads as ${d.kind})`);
-    return this.record(step, { file, message: s.load(name, bytes, { remember: false }) });
+    const { message } = await s.loadFile(path.basename(file), readFile(file, 'cartridge'), { as: 'cart' });
+    return this.record(step, { file, message });
   }
   async tape(step, file, s) {
-    const bytes = readFile(file, 'tape'), name = path.basename(file), kind = Emu.formats.identify(name, bytes).kind;
-    if (kind !== 'cas' && kind !== 'wav') throw media(`${file}: not a tape (.cas or a .wav recording); it reads as ${kind}`);
-    return this.record(step, { file, message: s.insertTape(name, bytes) });
+    return this.record(step, { file, message: s.insertTape(path.basename(file), readFile(file, 'tape'), { strict: true }) });   // (a file that is no tape: bad-media)
   }
   // the disks: the Session's drives (Drives), as the MCP server's insert_disk, new_disk, write_protect, eject_disk and
   // save_disk use them; a refusal is the machine's (exit 3)
@@ -877,7 +872,7 @@ class Runner {
     return this.record(step, { drive, file, image: name, size: bytes.length });
   }
   async drives(step, fn) {
-    try { return await fn(); } catch (e) { if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, 'rejected'); throw e; }
+    try { return await fn(); } catch (e) { if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, sessionCode(e)); throw e; }
   }
   async type(step, { text, items }, s) {
     const m = this.m;
@@ -1292,6 +1287,9 @@ function ffconcat(frames, { num, den }) {
   return Buffer.from(lines.join('\n') + '\n');
 }
 const condText = (c) => Emu.conditionText(c);
+// a Session's refusal's code: a file of a kind not taken is bad-media (Session.loadFile, insertTape, the drives), as
+// the MCP server says it; any other is the machine's (rejected)
+const sessionCode = (e) => (e instanceof Emu.FileLoadError && e.code === 'bad-media' ? 'bad-media' : 'rejected');
 const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, '0');
 
 // a step's result as the human output prints it (null: the step prints nothing)

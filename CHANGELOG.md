@@ -160,6 +160,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **`--profile` with no labels says so as `labels`, as the MCP server's `profile` does**: in the step result and the
   JSON file (they said it as `note` and `symbols`), and as the table's last line, `labels: none: ...`. One report for
   both (`profileReport`, through `Session.stopProfile`), one sentence, each naming its own way to labels.
+- **A file of a kind a step does not take is `bad-media` on the command line, as on the MCP server**: `--load` of no
+  format it knows (it was `rejected`, "unknown format"), `--disk` of no disk image (`rejected`), with the MCP server's
+  words; `--tape` and `--cart` as before. One reading of the file for both (`Session.loadFile`, `insertTape`'s strict
+  check, the drives' `FileLoadError`); the page still puts a .cas with no block in it in the deck.
 - **A call that continues from the agent's own stop says so**: `run_frames`, `hold`, `type_text`, `press_break` and
   `run` give `resumed`, the stop they continued from.
 - **A trace keeps exactly what it is asked to**: `set_stop_conditions` `trace: N` and `--trace-ring N` keep the last N

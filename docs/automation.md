@@ -363,7 +363,7 @@ Every error also has a `code`, stable across versions, so a caller can act on th
 | `untypable` | 2 | the machine's keyboard cannot type a character or key |
 | `cannot-read` | 3 | a file could not be read |
 | `cannot-write` | 3 | a file could not be written |
-| `bad-media` | 3 | a file is not what the step needs (format, kind, assembly errors) |
+| `bad-media` | 3 | a file is not what the step needs (format, kind, assembly errors): `--load` of no format it takes, `--tape` of no tape, `--disk` of no disk image, `--cart` of no cartridge, in the MCP server's words for `load`, `insert_tape` and `insert_disk` |
 | `missing-roms` | 3 | the ROMs given do not include what the model needs to boot |
 | `rejected` | 3 | the machine refused the media or request (a BASIC program without BASIC, a disk on a machine with no drives, an unknown register) |
 | `timeout` | 1 | a `--wait-for` did not hold within its timeout |

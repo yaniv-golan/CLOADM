@@ -31,15 +31,13 @@
  * hosts send for a call's result.
  */
 import { HOLD_FRAMES_DEFAULT, HOLD_KEYS_MAX, HoldError, MachineConfigError, RecordingStoppedError, Session, GAMES, checkedConfig, checkedHold, machineSummary, romOwners } from '../session.js';
-import { SessionError } from '../errors.js';
+import { FileLoadError, SessionError } from '../errors.js';
 import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolveCondition } from '../conditions.js';
 import { AddressError, readAddress } from '../address.js';
 import { profiles } from '../machines/profiles.js';
 import { ChatSession, actingTools } from '../claude/chat.js';
 import { readOnlyTools, runReadOnlyTool, addressSchema, ADDRESS_MAX } from '../claude/readtools.js';
 import { TOOL_CODES, TOOL_ERRORS, ToolError, asToolError } from '../claude/toolerrors.js';
-import { detectMedia } from '../media/detect.js';
-import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { ROM_LIMITS, identifyRoms, isBootable } from '../roms.js';
 import { crc32, hex as hexAddr } from '../util.js';
@@ -104,6 +102,7 @@ const fail = (code, detail) => new McpToolError(code, detail);
 // any failure -> { code, remedy, detail }: ours, the page's ToolError, a SessionError (refused: `rejected`), or a bug
 export function errorOf(e) {
   if (e instanceof McpToolError || e instanceof ToolError) return e.tool;
+  if (e instanceof FileLoadError) return fail(e.code === 'bad-media' ? 'bad-media' : 'bad-argument', e.message).tool;   // (a file of a kind not taken)
   if (e instanceof SessionError) return fail('rejected', e.message).tool;
   return asToolError(e).tool;   // tool-failed, with the message: the page's code for a failure inside the emulator
 }
@@ -732,16 +731,14 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
         throw fail('bad-argument', `program: ${JSON.stringify(name)} is not ${PROGRAMS.slice(0, -1).join(', ')} or ${PROGRAMS[PROGRAMS.length - 1]}`);
       }
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
-      const listing = formats.identify(name, bytes);
-      // a file of no kind load takes: bad-media, as insert_tape, insert_disk and restore_snapshot say for theirs
-      if (listing.kind === 'raw' && detectMedia(name, bytes).kind !== 'disk') throw fail('bad-media', `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
-      if (args.run != null && (typeof args.run !== 'boolean' || listing.kind !== 'basictext')) throw fail('bad-argument', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
-      if (detectMedia(name, bytes).kind === 'disk') return { loaded: name, message: await s.drives.importImage(name, bytes, 0) };
-      const run = args.run !== false, message = s.load(name, bytes, { remember: false, run });
-      if (listing.kind !== 'basictext') return { loaded: name, message };
+      if (args.run != null && typeof args.run !== 'boolean') throw fail('bad-argument', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
+      // the command line's --load (Session.loadFile): a file of no kind it takes is bad-media, as insert_tape,
+      // insert_disk and restore_snapshot say for theirs; run with a file that is no listing bad-argument
+      const { message, listing } = await s.loadFile(name, bytes, { run: args.run });
+      if (listing == null) return { loaded: name, message };
       // what the keyboard makes of the listing: BASIC's keyboard types letters as capitals, and has no key for some
       // characters, which are left out (as type_text says with not-typable)
-      const text = listing.text.replace(/\r\n?/g, '\n'), dropped = s.untypable(text.replace(/\n/g, ''));
+      const run = args.run !== false, text = listing.replace(/\r\n?/g, '\n'), dropped = s.untypable(text.replace(/\n/g, ''));
       return {
         loaded: name, message, typed: run ? 'NEW, the listing and RUN' : 'NEW and the listing (not run: type RUN with type_text)',
         ...(/[a-z]/.test(text) ? { changed: ['lowercase typed as uppercase'] } : {}),

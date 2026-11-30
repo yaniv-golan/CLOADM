@@ -21,21 +21,15 @@ const INTERNAL_MODULES = ['media/detect.js', 'media/formats.js', 'media/zip.js',
 // still reached, each with the move that ends it (the audit's list; docs/development.md, "One implementation")
 const PENDING = {
   'cli/cloadm.js': {
-    formats: 'Session.loadFile and the tape kind check in Session.insertTape',
-    detectMedia: 'Session.loadFile',
     frameToRGBA: 'the PNG encoder (js/media/png.js)',
     cpuFamily: 'Session.runBundled',
   },
   'js/mcp/tools.js': {
-    'media/detect.js': 'Session.loadFile',
-    'media/formats.js': 'Session.loadFile',
     'cpu/cpus.js': 'Session.runBundled',
     'roms.js': 'Session.romStatus',
   },
   'js/mcp/local-tools.js': {
     'roms.js': 'romFilesFrom in js/roms.js',
-    'media/formats.js': 'the tape kind check in Session.insertTape',
-    'media/detect.js': 'the disk kind check in Session.loadFile',
   },
 };
 

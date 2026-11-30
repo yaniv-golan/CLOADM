@@ -123,7 +123,7 @@ import { crc32, hex, registry, toBase64Url, fromBase64Url } from './util.js';
 import { buildUrl, NITROS9_MACHINES } from './config.js';
 import { WYRMFIRE_PIN } from './wyrmfire/pin.js';
 // an error meant for the user (bad file, missing ROM, ...); shared with the parts the Session drives
-import { SessionError } from './errors.js';
+import { FileLoadError, SessionError } from './errors.js';
 import { SHORT_ROM_TEXT } from './share-text.js';
 export { SessionError };
 
@@ -1019,6 +1019,19 @@ export class Session {
     return Object.assign({ against: name, with: other == null ? 'now' : other }, memoryDiff(was, now, { ranges: DEBUG_LIMITS.diffRanges, bytes: DEBUG_LIMITS.diffBytes }));
   }
   memoryNow(m = this.shownMachine) { return Uint8Array.from({ length: 0x10000 }, (_, a) => this.readByte(a, m)); }
+  // A file a front end was given to load (the command line's --load and --cart, the MCP server's load): a disk image
+  // goes in drive 0, anything else as load takes it (a program, a tape, a cartridge, a BASIC listing typed in) ->
+  // { kind, message, listing: a BASIC listing's text, else null }. as 'cart': a cartridge only. run (true, false, or
+  // not given) goes with a BASIC listing: false types it in without RUN. A file of no kind it takes, or run for one
+  // that is no listing, is a FileLoadError.
+  async loadFile(name, bytes, { as = null, run } = {}) {
+    const d = formats.identify(name, bytes), disk = detectMedia(name, bytes).kind === 'disk';
+    if (as === 'cart' && d.kind !== 'cart') throw new FileLoadError('bad-media', `${name}: not a cartridge ROM image (it reads as ${d.kind})`);
+    if (d.kind === 'raw' && !disk) throw new FileLoadError('bad-media', `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
+    if (run != null && d.kind !== 'basictext') throw new FileLoadError('not-a-listing', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
+    if (disk) return { kind: 'disk', message: await this.drives.importImage(name, bytes, 0), listing: null };
+    return { kind: d.kind, message: this.load(name, bytes, { remember: false, run: run !== false }), listing: d.kind === 'basictext' ? d.text : null };
+  }
   // A symbol map's text or bytes (assemble's map lines "NAME $ADDR", an LWLINK or CMOC map) -> the labels in place of
   // the assembled program's (the command line's --symbols, the MCP server's load_symbols); -> how many. A map it
   // cannot read is a SymbolMapError.
@@ -4047,8 +4060,11 @@ export class Session {
   // that no load could run says which ROMs it needs. A data file is in the deck for the program that reads it. A tape
   // whose first file cannot be read says what it always said. (The page adds "or press Load", tapeOffer: the CLI and
   // the MCP tool have no such button.)
-  insertTape(name, bytes) {
+  // strict (the command line's --tape, the MCP server's insert_tape): a file that does not read as a tape is a
+  // FileLoadError, bad-media; the page puts what it is given in the deck (a .cas with no block in it says so)
+  insertTape(name, bytes, { strict = false } = {}) {
     const m = this.personMachine, d = formats.identify(name, bytes);
+    if (strict && d.kind !== 'cas' && d.kind !== 'wav') throw new FileLoadError('bad-media', `${name}: not a tape (.cas or a .wav recording); it reads as ${d.kind}`);
     if (d.kind === 'wav') throw new SessionError(d.error ? `${name}: ${d.error}` : `${name}: no tape blocks found in this recording`);
     this.touch(m);
     m.deck.insert(new Tape(d.kind === 'cas' ? d.bytes : bytes, m.tickHz, name, m.profile.tape));

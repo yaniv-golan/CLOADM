@@ -12,8 +12,6 @@ import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, RO
 import { MemoryCopyError, RECORD_RATE, RecordingError, SymbolMapError, assembledSummary, romOwners } from '../session.js';
 import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
-import { formats } from '../media/formats.js';
-import { detectMedia } from '../media/detect.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
@@ -206,9 +204,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
     inputSchema: withMachine(objectSchema({ path: PATH('tape') }, ['path'])), annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: (args) => {
       const m = get(args), { name, bytes } = host.readMedia(str(args.path, 'path'));
-      const kind = formats.identify(name, bytes).kind;
-      if (kind !== 'cas' && kind !== 'wav') throw fail('bad-media', `${name} reads as ${kind}, not a tape`);
-      return { inserted: name, message: m.session.insertTape(name, bytes) };
+      return { inserted: name, message: m.session.insertTape(name, bytes, { strict: true }) };   // (a file that is no tape: bad-media)
     },
   }, 'load');
   // the disks: the Session's drives (Drives), as the command line's --disk, --new-disk, --write-protect, --eject and
@@ -224,7 +220,6 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       const m = get(args), drive = driveOf(args);
       if (args.write_protected != null && typeof args.write_protected !== 'boolean') throw fail('bad-argument', 'write_protected is true or false');
       const { name, bytes } = host.readMedia(str(args.path, 'path'));
-      if (detectMedia(name, bytes).kind !== 'disk') throw fail('bad-media', `${name}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK)`);
       return Object.assign({ inserted: name, drive, message: await m.session.drives.importImage(name, bytes, drive, { writeProtected: args.write_protected === true }) }, args.write_protected ? { write_protected: true } : {});
     },
   }, 'insert_tape');

@@ -7,7 +7,7 @@
 // machines, the ROM library, the store handle (session.media), the media library (session.library: the names being
 // made, the case rule, the Library operations a move waits for) and the events stay the Session's; this asks them.
 // Nothing here is saved in a snapshot or a settings export: a drive's link to the store is not part of a snapshot.
-import { SessionError } from './errors.js';
+import { FileLoadError, SessionError } from './errors.js';
 import { devices } from './machines/bus.js';
 import { MultiPak } from './machines/carts.js';
 import { DiskController, FDC_BOARDS } from './machines/fdc.js';
@@ -278,7 +278,7 @@ export class DiskDrives {
     this.session.library.checkNotMoving();
     const full = this.storeName(name), base = full.slice(DISK_PREFIX.length);
     const format = detectDiskFormat(bytes, base);
-    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    if (!format) throw new FileLoadError('bad-media', `${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
     const m = this.targetMachine;
     const msg = await this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt, onto)));
@@ -384,7 +384,7 @@ export class DiskDrives {
     if (again) throw new SessionError(`${base} is already in drive ${again.drive}${again.where}.`);
     if (!held) this.session.library.checkNotMoving();
     const format = detectDiskFormat(bytes, base);
-    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    if (!format) throw new FileLoadError('bad-media', `${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     fdc = this.controller;
     if (!fdc) {
       if (this.targetMachine.cartPort instanceof MultiPak) throw new SessionError(`${base}: the disk cartridge was taken out; mount it again.`);

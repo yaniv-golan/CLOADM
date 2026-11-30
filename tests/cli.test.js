@@ -142,7 +142,7 @@ const target = (s) => ({ machine: s.shownMachine, screenText: () => s.screenText
   const bad = [
     [['--load', tmp('missing.bin')], /cannot read the file .*missing\.bin: ENOENT/],
     [['--script', tmp('none.txt')], /cannot read the script .*none\.txt: ENOENT/],
-    [['--load', tmp('junk.xyz')], /junk\.xyz: unknown format \(25 bytes\)/],
+    [['--load', tmp('junk.xyz')], /junk\.xyz: not a file load takes \(25 bytes of no format it knows\)/],
     [['-m', 'coco', '--load', tmp('prog.bas')], /BASIC listing/],
     [['--cart', path.join(ROOT, 'examples/demo.bin')], /not a cartridge ROM image/],
     [['--disk', tmp('junk.dsk')], /not a disk image CLOADM can read/],
