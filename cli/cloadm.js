@@ -430,7 +430,7 @@ const SCRIPT_EXT = '.cloadmscript';
 function readScript(file) {
   let bytes;
   try { bytes = fs.readFileSync(file); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
-  const snapshot = /\.cloadm$/i.test(file) || (bytes[0] === 0x1F && bytes[1] === 0x8B) || /^\{"format":"cloadm-(state|snapshot)"/.test(bytes.subarray(0, 40).toString('latin1'));
+  const snapshot = file.toLowerCase().endsWith(Emu.SNAPSHOT_EXT) || Emu.snapshotContent(new Uint8Array(bytes)) !== null;
   if (snapshot) throw media(`${file} is a CLOADM snapshot, not a script: open it with --load-snapshot ${file}. A script of steps is a ${SCRIPT_EXT} file.`, 'bad-media');
   const text = bytes.toString('utf8');
   const out = [];

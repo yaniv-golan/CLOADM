@@ -41,8 +41,11 @@ async function pipe(bytes, stream) {
   return new Uint8Array(await out.arrayBuffer());
 }
 
+// what a snapshot file's first bytes say it is, at once and without unpacking: 'json' (a snapshot's JSON), 'prerelease'
+// (a pre-release build's), 'gzip' (packed: a snapshot, or any other gzip file, which holdsSnapshot tells apart) or null
+export const snapshotContent = (bytes) => (isJson(bytes) ? 'json' : isPrerelease(bytes) ? 'prerelease' : isGzip(bytes) ? 'gzip' : null);
 // may these bytes be a snapshot file? (cheap, a first sieve: holdsSnapshot looks inside, decodeSnapshot decides)
-export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || isJson(bytes) || isPrerelease(bytes) || isGzip(bytes);
+export const looksLikeSnapshot = (name, bytes) => name.toLowerCase().endsWith(SNAPSHOT_EXT) || snapshotContent(bytes) !== null;
 
 // do these bytes hold a snapshot, by what they hold rather than their name? A snapshot's JSON (or a pre-release one),
 // or gzip whose first unpacked bytes are that JSON's start. Only the start is unpacked. Any other gzip file (a .gz

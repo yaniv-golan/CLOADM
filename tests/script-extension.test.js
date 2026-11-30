@@ -29,6 +29,11 @@ const cli = (args) => { const r = spawnSync(process.execPath, [CLI, ...args], { 
   fs.writeFileSync(jsonSnap, '{"format":"cloadm-state","version":1}');
   const c = cli(['--script', jsonSnap]);
   check('--script on an unpacked snapshot (its JSON): refused too', c.code === 3 && /plain\.json is a CLOADM snapshot/.test(c.err), c.err);
+  // a pre-release build's snapshot JSON ("cloadm-snapshot", versions up to 19) is a snapshot too
+  const pre = path.join(TMP, 'old-build.json');
+  fs.writeFileSync(pre, '{"format":"cloadm-snapshot","version":19}');
+  const p2 = cli(['--script', pre]);
+  check('--script on a pre-release build\'s snapshot JSON (cloadm-snapshot): refused too, exit 3', p2.code === 3 && /old-build\.json is a CLOADM snapshot/.test(p2.err), p2.err);
   // a text file named .cloadm is refused by its name: the extension is the snapshot's
   const textNamed = path.join(TMP, 'old.cloadm');
   fs.writeFileSync(textNamed, 'machine coco\nframes 1\n');

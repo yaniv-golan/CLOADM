@@ -38,6 +38,26 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-host-words-'));
     try { await s.drives.importImage('idam.dmk', new Uint8Array(bad), 0); } catch (e) { msg = e.message; }
     check('a Session with no Library (library: null): "was not put in drive 0", no Library named', /^idam\.dmk was not put in drive 0: /.test(msg) && !/Library/.test(msg), msg);
   }
+  // the MCP tools' Session has no Library either (js/mcp/tools.js passes library: null): insert_disk says the same
+  {
+    const { createToolbox } = await import('../js/mcp/tools.js');
+    const host = { roms: () => [], readMedia: (p) => ({ name: p, bytes: new Uint8Array(bad) }) };
+    const box = createToolbox(host);
+    const booted = await box.call('boot', { model: 'dragon64' });
+    const id = booted.ok && booted.data.machine.machine_id;
+    const r2 = await box.call('insert_disk', { machine_id: id, path: 'idam.dmk' });
+    const detail = r2.ok ? '(inserted)' : `${r2.error.code}: ${r2.error.detail}`;
+    check('the MCP tools: insert_disk of the same disk says "was not put in drive 0", with no Library named', !r2.ok && /idam\.dmk was not put in drive 0: /.test(r2.error.detail) && !/Library/.test(detail), detail);
+  }
+  // a NitrOS-9 boot of a stored image that fails (here: not a CoCo 3) says where the image is, by the Session's words
+  for (const [opts, want, what] of [[{}, /^n9\.dsk was saved to your Library but not booted: NitrOS-9 boots here on the CoCo 3/, 'the page\'s Session: "saved to your Library but not booted"'],
+    [{ library: null }, /^n9\.dsk was not booted: NitrOS-9 boots here on the CoCo 3/, 'a Session with no Library: "was not booted", no Library named']]) {
+    const s = new Emu.Session(Object.assign({ welcomeMenu: false }, opts));
+    s.switchMachine('dragon64');
+    let msg = '';
+    try { await s.bootSaved('n9.dsk', 'disk'); } catch (e) { msg = e.message; }
+    check(`bootSaved: ${what}`, want.test(msg) && (opts.library !== null || !/Library/.test(msg)), msg);
+  }
   // a snapshot of a newer format, read from the command line: how to get a newer CLOADM, for every host
   {
     const raw = JSON.parse(new TextDecoder().decode(require('zlib').gunzipSync(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'dragon32-v042.cloadm')))));

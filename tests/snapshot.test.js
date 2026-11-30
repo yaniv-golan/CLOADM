@@ -113,6 +113,10 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
     check('holdsSnapshot: a snapshot (gzip, JSON, pre-release) holds one; a gzip of other things, a script, a .CAS and broken gzip do not',
       yes.every(Boolean) && no.every((v) => v === false), JSON.stringify({ yes, no }));
     check('the page\'s words for a .cloadm that holds none name the script extension', /\.cloadmscript/.test(Emu.NOT_A_SNAPSHOT_TEXT));
+    // snapshotContent: the first bytes alone, at once (the command line's --script check and the page's take())
+    const te = (t) => new TextEncoder().encode(t);
+    const kinds = [te('{"format":"cloadm-state","version":1}'), te('{"format":"cloadm-snapshot","version":19}'), new Uint8Array([0x1F, 0x8B, 8]), te('machine coco\n'), new Uint8Array([0x1F]), te('{"format":"cloadm-x"}')].map(Emu.snapshotContent);
+    check('snapshotContent: json, prerelease, gzip, and null for a script, one byte of gzip\'s two and another format', JSON.stringify(kinds) === JSON.stringify(['json', 'prerelease', 'gzip', null, null, null]), JSON.stringify(kinds));
   }
   // hand-built defective files: each refused with its own message
   const gz = (obj) => new Uint8Array(zlib.gzipSync(Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj))));
