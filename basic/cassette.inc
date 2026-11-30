@@ -107,6 +107,7 @@ CRBLK   BSR     CMSTD           ; (its callers call it with LBSR: BSR and LBSR t
         LDB     #4
         FCB     $8C             ; CMPX immediate consumes the other LDB
 CRLONG  LDB     #192
+CRSCAN
         STB     <CCNT           ; initial count until CRBYTE takes CCNT for itself
         STB     <CLEAD          ; remaining matches, zero after the blink
 CRS1    BSR     CRBIT

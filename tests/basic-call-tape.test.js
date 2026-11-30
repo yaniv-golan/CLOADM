@@ -34,4 +34,18 @@ const leader = Array(256).fill(0x55);
   assert.ok(call(m, 0xA004));
   assert.deepEqual([m.cpu.a, m.cpu.b, m.cpu.cc & 5], [0, 11, 5]);
 }
-console.log('2/2 passed');
+for (const checksum of [0xC9, 0x02, 0xFF]) {
+  const m = machine();
+  const payload = [0xC0, 2, 3];
+  insert(m, [...leader, 0x3C, 1, 3, ...payload, checksum, 0x55, 0x55]);
+  m.ram.set([0x65, 0], 0x7E);
+  assert.equal(call(m, 0xA006, 40), false);
+  assert.equal(m.read(0xFF21) & 8, 0);
+  assert.ok(call(m, 0xA004));
+  assert.ok(call(m, 0xA006));
+  assert.deepEqual([...m.ram.slice(0x6500, 0x6503)], payload);
+  assert.deepEqual([m.cpu.x, m.cpu.a, m.ram[0x7C], m.ram[0x7D], m.ram[0x80], m.ram[0x81]],
+    [0x6503, 1, 1, 3, 0xC9, checksum]);
+  assert.equal(m.cpu.cc & 5, checksum === 0xC9 ? 5 : 1);
+}
+console.log('5/5 passed');

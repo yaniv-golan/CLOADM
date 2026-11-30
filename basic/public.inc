@@ -11,3 +11,15 @@ CSRWAIT JSR     CRBIT
         CLRA
         ORCC    #1
         RTS
+
+* Enter the block scanner with the motor as the caller left it. The
+* internal reader leaves the received checksum in A and Z from CMPA.
+BLKIN   LDX     <CBPTR
+        LDB     #4
+        JSR     CRSCAN
+        PSHS    CC
+        STA     <CRSUM
+        LDA     <CBTYP
+        PULS    CC
+        ORCC    #1
+        RTS

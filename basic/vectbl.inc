@@ -10,8 +10,7 @@ VECTBL  FDB     KEYIN           ; $A000 the keyboard polled, as $8006 [DOC p.5]
 *                                 printer; A, B, X, Y and U kept [BB 561]. The CMOC C compiler's Dragon library calls
 *                                 through it as its console output (DragonTet)
         FDB     CSRDON          ; $A004 motor on and synchronize with the alternating leader
-        RMB     2               ; $A006 a block read to the address at $7E, Z set if its checksum is right [DOC p.4]:
-*                                 CRBLK reads to X
+        FDB     BLKIN           ; $A006 read one block at CBPTR
         RMB     2               ; $A008 a block written [DOC p.4]: CWBLK takes its own RAM
         RMB     2               ; $A00A (not published)
         RMB     2               ; $A00C made ready for writing, as $801B [DOC p.4]: inside CWBLK here

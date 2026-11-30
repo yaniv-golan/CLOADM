@@ -62,7 +62,7 @@ check('$A000: the keyboard poll, KEYIN', word(0xA000) === symbols.get('KEYIN'), 
 check('$A002: CHROUT, the output CMOC programs call through (not on the page: [BB 561], tests/basic-output-entries.test.js)', word(0xA002) === symbols.get('CHROUT'), hex(word(0xA002)));
 // Machine-code call words and the reserved slots that remain.
 check('$A004 calls CSRDON', word(0xA004) === symbols.get('CSRDON'));
-check('$A006 reserved', word(0xA006) === 0xFFFF);
+check('$A006 calls BLKIN', word(0xA006) === symbols.get('BLKIN'));
 check('$A008 reserved', word(0xA008) === 0xFFFF);
 check('$A00A reserved', word(0xA00A) === 0xFFFF);
 check('$A00C reserved', word(0xA00C) === 0xFFFF);
