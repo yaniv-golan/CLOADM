@@ -75,6 +75,8 @@ export const ARRIVAL_TEXT = Object.freeze({
   // a link that can't open: the same card, in the warning colours, with one button
   damagedHead: "This link didn't arrive whole",
   damagedBody: 'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.',
+  // a link that arrived cut short (the reader's 'truncated': its length head says more was sent than arrived)
+  cutBody: 'The app it came through cut it short, so part of it is missing. Ask the sender for a short link, or to send the file instead.',
   goneHead: 'This short link no longer works',
   goneBody: 'The sender removed it, or it never existed. Ask them to share it again.',
   newerHead: 'This link was made by a newer CLOADM',
@@ -135,13 +137,12 @@ export function momentRomsCard(machine, differs, other = null) {
 }
 
 // A link that can't open, by its reason (Session.readLink's SessionError `linkReason`): the warning card with its one
-// button, or null for a reason with no card of its own (said as a status, as before). detail: the reader's own words
-// (the error's message); a link cut short on the way says them as its sentence, "This link was cut short (got N of M
-// characters). …", so how much of it arrived is said, not lost
-export function problemCard(reason, detail = null) {
+// button, or null for a reason with no card of its own (said as a status, as before). A link cut short on the way and
+// a damaged one share the headline; the sentence says which
+export function problemCard(reason) {
   const ok = { id: 'ok', label: T.ok };
-  if (reason === 'truncated' && detail) return card(T.damagedHead, detail, ok, [], [], 'problem');
-  if (reason === 'truncated' || reason === 'damaged') return card(T.damagedHead, T.damagedBody, ok, [], [], 'problem');
+  if (reason === 'truncated') return card(T.damagedHead, T.cutBody, ok, [], [], 'problem');
+  if (reason === 'damaged') return card(T.damagedHead, T.damagedBody, ok, [], [], 'problem');
   if (reason === 'gone') return card(T.goneHead, T.goneBody, ok, [], [], 'problem');
   if (reason === 'newer') return card(T.newerHead, T.newerBody, { id: 'reload', label: T.reload }, [], [], 'problem');
   if (reason === 'old') return card(T.olderHead, T.olderBody, ok, [], [], 'problem');

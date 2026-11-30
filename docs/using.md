@@ -770,8 +770,8 @@ type to LIZA.", gives way to them instead). A screen reader hears each card as i
 machine. A headline says what arrived and that someone sent it, one sentence says its
 state, and one green button (first) does the thing to do, **▶ Run** wherever something can start; a short link's card
 has **Report this link** on its last line. A link that can't open says why on the same card in orange, with one button:
-"This link didn't arrive whole" (cut short or damaged on the way; cut short, it says how much arrived: "This link was
-cut short (got N of M characters). …"), "This short link no longer works", "This link was made
+"This link didn't arrive whole" (cut short on the way: "The app it came through cut it short, so part of it is missing.
+Ask the sender for a short link, or to send the file instead."; damaged: its own sentence), "This short link no longer works", "This link was made
 by a newer CLOADM" (**Reload**) or "...by an older CLOADM".
 
 Whoever opens a shared moment (a long or a short link) finds it paused on its last frame, a PAUSED mark in the screen's

@@ -326,7 +326,7 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
       history.replaceState(null, '', location.pathname + location.search);
       // a link that can't open says why on the card, in the warning colours (cut short, damaged, gone, from a newer or an
       // older CLOADM); any other failure (a network error) as a status
-      const problem = problemCard(e.linkReason, e.message);
+      const problem = problemCard(e.linkReason);
       if (problem) showNotice(problem); else page.status(e.message, true);
       return true;
     }

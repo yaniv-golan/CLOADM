@@ -286,8 +286,9 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   waiting for Run has a PAUSED mark in the screen's corner, and no "Snapshot opened" toast or "Tap for sound" chip
   speaks over the card (Run starts the sound). A moment that needs ROMs uses the same card ("It was made with the Dragon
   64's BASIC, so it needs the Dragon 64 ROMs." with **Add ROMs…**, **Not now** and **What are ROMs?**), and so does a link
-  that can't open, in orange with one button: "This link didn't arrive whole" (a link cut short says how much arrived:
-  "This link was cut short (got N of M characters). …"), "This short link no longer works", "This
+  that can't open, in orange with one button: "This link didn't arrive whole" (a link cut short: "The app it came
+  through cut it short, so part of it is missing. Ask the sender for a short link, or to send the file instead."; a
+  damaged one says so in its own sentence), "This short link no longer works", "This
   link was made by a newer CLOADM" (**Reload**), "...by an older CLOADM". The needs-ROMs message of a snapshot file
   names the machine too ("This snapshot needs the Dragon 64 ROMs."). (`js/arrival-text.js`, `js/ui/arrival.js`,
   `Session.readLink`'s `linkReason`, `Session.dismissArrival`, `FileShares.placedSteps`; `tests/arrival-text.test.js`,

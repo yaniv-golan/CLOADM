@@ -13334,31 +13334,30 @@ async function urlChecks(browser, base, check) {
     await closeCtx(made.c);
     const at = link.indexOf('#'), pre = link.slice(0, at), frag = link.slice(at + 1);
     check('arrival: the long moment link made for the cases is longer than 2,047 characters, with the reported query', link.length > 2200 && /\?machine=dragon64&cpu=6809&ram=64&ssc=none#z=/.test(link), `${link.length}`);
-    // the link reader's own words (js/media/link.js): a link cut short says how much of it arrived, of how much was sent
-    // (the base64url characters after #z=, M from the length field at its start), and asks for a short link
-    const { LINK_CUT_TEXT, LINK_DAMAGED_TEXT } = await import(pathToFileURL(path.join(ROOT, 'js/media/link.js')).href);
-    const sent = frag.length - 2;
     // Moved from the toast to the arrival card (the 0.4.3 arrival design): a moment as "Someone sent you a Dragon 64"
     // (the snapshot's own toast stays quiet while the card shows), a link that can't open as the warning card "This link
-    // didn't arrive whole" -- a link cut short with the reader's own words as its sentence, "This link was cut short
-    // (got N of M characters)…", the numbers asserted; a damaged one with the card's sentence
+    // didn't arrive whole" -- a link cut short with its own sentence (the app it came through cut it short), a damaged
+    // one with the damaged sentence, so the two stay told apart
     const DAMAGED_CARD = { head: "This link didn't arrive whole", text: 'Part of it is missing, usually because a message or post cut it short. Ask the sender for it again, or for a short link.', problem: true };
     const opened = (r) => r.shared && !!r.card && r.card.head === 'Someone sent you a Dragon 64' && !r.card.problem && !r.said.some((m) => /^Snapshot opened/.test(m));
     // a link put back before anything read it: the moment, and not a word about a setting (the query's own settings,
     // ssc=none among them, read as they were sent)
     const putBack = (r) => opened(r) && !r.said.some((m) => /can't use/.test(m)) && r.ssc === 'none';
     const gone = (r) => !r.shared && r.hash === '';
-    const cut = (got) => (r) => gone(r) && JSON.stringify(r.card) === JSON.stringify({ head: DAMAGED_CARD.head, text: LINK_CUT_TEXT(got, sent), problem: true });
-    const damaged = (r) => gone(r) && JSON.stringify(r.card) === JSON.stringify(DAMAGED_CARD) && !!LINK_DAMAGED_TEXT;
+    const CUT_CARD = { head: DAMAGED_CARD.head, text: 'The app it came through cut it short, so part of it is missing. Ask the sender for a short link, or to send the file instead.', problem: true };
+    // (how much arrived is the reader's own words, js/media/link.js LINK_CUT_TEXT, which the command line and plugin say;
+    // the card says the cut, and is not the damaged card)
+    const cut = (r) => gone(r) && JSON.stringify(r.card) === JSON.stringify(CUT_CARD);
+    const damaged = (r) => gone(r) && JSON.stringify(r.card) === JSON.stringify(DAMAGED_CARD);
     const cut4k1 = at + 3 + 4 * Math.floor((link.length - at - 3) / 8) + 1;   // 4k+1 base64url characters: no whole byte
     for (const [what, url, ok, want] of [
-      ['(a) cut at 2,047 characters', link.slice(0, 2047), cut(2047 - at - 3), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)… ask the sender for a short link."'],
-      ['(b) cut at 2,048', link.slice(0, 2048), cut(2048 - at - 3), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…"'],
-      ['(b) cut at 4k+1 base64url characters', link.slice(0, cut4k1), cut(cut4k1 - at - 3), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…"'],
-      ['(b) cut one character short', link.slice(0, -1), cut(sent - 1), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…"'],
+      ['(a) cut at 2,047 characters', link.slice(0, 2047), cut, 'the cut-short card "This link didn\'t arrive whole" / "The app it came through cut it short…"'],
+      ['(b) cut at 2,048', link.slice(0, 2048), cut, 'the cut-short card "This link didn\'t arrive whole" / "The app it came through cut it short…"'],
+      ['(b) cut at 4k+1 base64url characters', link.slice(0, cut4k1), cut, 'the cut-short card "This link didn\'t arrive whole" / "The app it came through cut it short…"'],
+      ['(b) cut one character short', link.slice(0, -1), cut, 'the cut-short card "This link didn\'t arrive whole" / "The app it came through cut it short…"'],
       ['(b) cut right after #z=', link.slice(0, at + 3), damaged, 'the card "This link didn\'t arrive whole" / its sentence (a damaged link)'],
       ['(c) its # sent as %23', `${pre}%23${frag}`, putBack, 'the moment on its card (the fragment put back)'],
-      ['(c) its # sent as %23, then cut at 2,047', `${pre}%23${frag}`.slice(0, 2047), cut(2047 - at - 5), 'the card "This link didn\'t arrive whole" / "This link was cut short (got N of M characters)…" (the fragment put back first)'],
+      ['(c) its # sent as %23, then cut at 2,047', `${pre}%23${frag}`.slice(0, 2047), cut, 'the cut-short card "This link didn\'t arrive whole" / "The app it came through cut it short…" (the fragment put back first)'],
       ['(d) & sent as &amp;', link.replace(/&/g, '&amp;'), putBack, 'the moment, and no setting it could not use'],
       ['(d) & sent as %26', `${pre.replace(/&/g, '%26')}#${frag}`, (r) => r.shared && r.said.some((m) => /^This link has a setting CLOADM can't use: machine=/.test(m)), 'the moment, and the setting it could not use named'],
       ['(e) the query dropped', `${pre.split('?')[0]}#${frag}`, opened, 'the moment on its card'],
@@ -21495,6 +21494,13 @@ async function arrivalCardsChecks(browser, base, check) {
       if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-${variant}-sideways653x280.png`) });
       check(`arrival card ${variant} (a phone on its side, 653x280): left of the screen, never over the tube, its buttons 44 px+ with 15 px labels`,
         shown && cardRulesOk(c, (buttons.match(/\*/g) || []).length) && c.leftOfMonitor && !errs.length, JSON.stringify(Object.assign({}, c, { state: undefined, errs })));
+      // a link held for Run (the tape): the keyboard halves give way (body.linkheld), as nothing they type reaches it
+      if (variant === 'file-tape') {
+        const halves = await p.evaluate(() => ({ held: document.body.classList.contains('linkheld'),
+          vis: [...document.querySelectorAll('#touchKeys .tkhalf')].map((h) => getComputedStyle(h).visibility) }));
+        check('arrival card file-tape (a phone on its side): held for Run, and the keyboard halves are hidden (visibility: hidden)',
+          halves.held && halves.vis.length > 0 && halves.vis.every((v) => v === 'hidden'), JSON.stringify(halves));
+      }
       await closeCtx(ctx);
     }
     const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, SIDEWAYS));
