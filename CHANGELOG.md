@@ -10,6 +10,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **Setup detection for the 0.4.3 links (Node API, no page yet).** `detectSetup(files)` (`js/media/setup-detect.js`)
+  reads tapes, binaries, disks, cartridges and BASIC listings and says what a link's header should hold for them (the
+  lineage, the firmware, the DOS, the cartridge board, each file's place, the steps typed on Run, fast load, the RAM
+  needed, the controls and the CoCo 3 monitor), each answer `sure`, `likely` or `ask` with its reasons; two rules that
+  disagree make the answer `ask`, with both reasons. OS-9 disks and images of system ROMs are refused. The disk rules cite
+  Tandy's manuals and Dragon Data's "An Introduction to DragonDOS" by page, and behaviour measured on DragonDOS 1.0 (a
+  boot disk starts "OS" at track 0 sector 3, and BOOT starts it by itself). docs/automation.md, "Setup detection".
+
 - **A graphics screen as text.** `--screen-gfx` (and the MCP tool `screen_pixels`) gives the picture on the screen as
   text for an agent that cannot look at a PNG or needs exact positions: a header naming the mode (`RG6 256x192
   2-colour (PMODE 4)`, a CoCo 3 GIME graphics or text mode, a VDG text screen dot by dot), the picture's size in its own

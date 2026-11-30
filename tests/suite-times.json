@@ -214,6 +214,7 @@
     "session-robustness.test.js": 7,
     "session.test.js": 1.6,
     "settings.test.js": 0.4,
+    "setup-detect.test.js": 0.2,
     "share-ago.test.js": 0.2,
     "share-card.test.js": 1.2,
     "share-one-link.test.js": 1.5,
