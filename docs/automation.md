@@ -69,7 +69,8 @@ Then, in any order:
 | `--diff FILE` | each later `--expect-screenshot` writes a picture of the differences to FILE |
 | `--screen` | the text on the screen |
 | `--screen-gfx [X,Y,W,H][/N]` | the picture on the screen as text, for a graphics screen or exact pixel positions (see [The picture as text](#the-picture-as-text)) |
-| `--screenshot FILE` | the frame as a PNG |
+| `--screenshot FILE` | the frame as a PNG: the last whole frame when the machine stopped inside one (`mid_frame` true), as the MCP server's `screenshot` gives it (`Session.picture`) |
+| `--picture whole\|drawing` | which frame later `--screenshot`, `--screen-gfx` and `--expect-screenshot` take when the machine stopped inside one: `whole` (the default) the last complete frame, `drawing` the frame being drawn, as far as it got (the MCP server's `picture: "drawing"`) |
 | `--wav FILE` | record the machine's sound from here until `--wav-stop` or the end of the run, as a 16-bit mono WAV (see [Pictures and sound](#pictures-and-sound)) |
 | `--wav-stop` | end the recording and write its file |
 | `--record FILE` | record the picture and sound from here until `--record-stop` or the end of the run, as one AVI file (see [Recording a clip](#recording-a-clip)) |
@@ -99,7 +100,7 @@ Then, in any order:
 | `--view main\|plus` | which of the Dragon 64 Plus's two screens is shown, and so read by `--screen` and `--screenshot`: `main` (the VDG) or `plus` (the 80-column HD6845S), as the page's Display tab sets it |
 
 A `--screen` or `--screenshot` whose picture is exactly the one the last of them saw, frames later, says so: `unchanged:
-{ frames, since }` in its result, and a note on stderr ("the picture is the same as at the last screen or screenshot,
+{ frames, since_frame }` in its result, and a note on stderr ("the picture is the same as at the last screen or screenshot,
 300 frame(s) ago (frame 12): the program may be stuck, or waiting for input"). It is a note, not a failure: a title
 screen waiting for a key does the same. And a `--type` the machine never takes (a game that reads the keyboard matrix
 itself, not through the firmware or BASIC) fails `keys-not-taken` with the step to use instead: `hold the key instead,

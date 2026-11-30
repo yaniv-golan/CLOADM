@@ -23,7 +23,7 @@ import { cartridgeRoms, createMachine, profiles, resolveConfig, restoreSnapshot 
 import { optionDefaults, configMismatch } from './machines/config.js';
 import { cpuFamily } from './cpu/cpus.js';
 import { SpeechSoundPak, SSC_ROM_PROFILE } from './machines/ssc.js';
-import { DEBUG_LIMITS, Debugger, codeDisassembly, memoryDiff } from './debugger.js';
+import { DEBUG_LIMITS, Debugger, codeDisassembly, frameHash, memoryDiff } from './debugger.js';
 import { NeedsBasic } from './needs-basic.js';
 import { HostHooks } from './hooks.js';
 import { WriteWatch } from './writewatch.js';
@@ -913,6 +913,36 @@ export class Session {
   // name (at most DEBUG_LIMITS.ramCopies names per machine; saving under a name again replaces it) -> { saved, bytes,
   // slots }; diffRam(name, other) compares that copy with memory now, or with the copy named other -> memoryDiff's
   // { changed, count, ranges, more } with { against, with }. Refusals are MemoryCopyError.
+  // The picture on the screen, for the command line's --screenshot, --screen-gfx and --expect-screenshot and the MCP
+  // server's screenshot, screen_pixels and compare_screenshot. The video chips draw each line as the beam passes it,
+  // so a machine stopped part way through a frame (a step, a stop at an instruction) holds a frame half drawn.
+  // keepWholeFrame(), called before anything that can stop inside a frame, keeps the last complete one; while the
+  // machine is still inside the frame after it, that copy is the picture (midFrame true). A frame that ends, another
+  // machine or a restored one makes the frame on the screen the picture again.
+  //   picture({ drawing, note }) -> { frame, midFrame, unchanged? }. drawing: the frame being drawn, as it is now,
+  //   instead (midFrame false). note: compare with the last picture taken with note (the same picture frames later is
+  //   { unchanged: { frames, since_frame } }: a frozen program, or one waiting for input) and remember this one.
+  keepWholeFrame(m = this.shownMachine) {
+    if (this.inMidFrame(m)) return;
+    const f = m.render();
+    this.wholeFrame = { machine: m, frameCount: m.frameCount, cycle: m.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), table: f.table.slice() } };
+  }
+  // the frame being drawn closed (a step crossed a frame's end): that frame is now the last complete one
+  frameClosed(m = this.shownMachine) { this.wholeFrame = null; this.keepWholeFrame(m); }
+  inMidFrame(m = this.shownMachine) {
+    const w = this.wholeFrame;
+    return !!w && w.machine === m && w.frameCount === m.frameCount && w.cycle !== m.cycle;
+  }
+  picture({ drawing = false, note = false } = {}) {
+    const m = this.shownMachine, mid = !drawing && this.inMidFrame(m), frame = mid ? this.wholeFrame.frame : m.render();
+    const out = { frame, midFrame: mid };
+    if (note) {
+      const hash = frameHash(frame), last = this.lastPicture;
+      this.lastPicture = { machine: m, hash, frame: m.frameCount };
+      if (last && last.machine === m && last.hash === hash && m.frameCount > last.frame) out.unchanged = { frames: m.frameCount - last.frame, since_frame: last.frame };
+    }
+    return out;
+  }
   ramCopies(m = this.shownMachine) { return m.ramCopies || (m.ramCopies = new Map()); }
   saveRam(name, m = this.shownMachine) {
     if (typeof name !== 'string' || !RAM_NAME.test(name)) throw new MemoryCopyError(`a memory copy's name is 1 to 32 letters, digits, _ . or -, not ${JSON.stringify(name)}`);

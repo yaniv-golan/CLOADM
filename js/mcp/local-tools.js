@@ -21,7 +21,7 @@ import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
 
-export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own }) {
+export function addLocalTools({ PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own }) {
   // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
   const { watchpoints: WATCHPOINTS_MAX, ramCopies: RAM_SLOTS_MAX, diffRanges: DIFF_RANGES_MAX, diffBytes: DIFF_BYTES, trace: TRACE_MAX } = DEBUG_LIMITS;
 
@@ -171,6 +171,7 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
         properties: { x: { type: 'integer', minimum: 0 }, y: { type: 'integer', minimum: 0 }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 } },
       },
       scale: { type: 'integer', enum: [...PIXELS_SCALES], description: 'pixels a character across and down (default: 1 for a region, else the least that fits)' },
+      picture: PICTURE,
     })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
@@ -178,7 +179,7 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
       userDataGuard(m);
       const r = args.region;
       if (r != null && (typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some((k) => !['x', 'y', 'width', 'height'].includes(k)))) throw fail('bad-argument', 'region is { x, y, width, height }');
-      const mid = midFrame(m), frame = mid ? m.whole.frame : m.session.shownMachine.render();
+      const { frame, midFrame: mid } = m.session.picture({ drawing: pictureOf(args) });
       let out;
       try { out = screenPixels(m.session.shownMachine, frame, { region: r, scale: args.scale }); } catch (e) { if (e instanceof PixelsError) throw fail('bad-argument', e.message); throw e; }
       return Object.assign({ mid_frame: mid }, out);
@@ -240,7 +241,7 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
       try { snap = await m.session.readSnapshot(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
       const message = m.session.openSnapshot(snap);
       m.chat = chatFor(m.session);
-      m.whole = null;
+      m.session.wholeFrame = null;
       return { restored: name, message, machine: info(m) };
     },
   }, 'save_snapshot');
@@ -517,6 +518,7 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
       path: PATH('reference PNG'),
       tolerance: { type: 'integer', minimum: 0, description: 'pixels that may differ (default 0)' },
       diff: { type: 'string', pattern: '\\.[pP][nN][gG]$', description: 'write a picture of the differences to this .png (media root)' },
+      picture: PICTURE,
     }, ['path'])),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     handler: (args) => {
@@ -528,7 +530,7 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
       let ref;
       try { ref = host.decodePng(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
       // the comparison the command line's --expect-screenshot makes (pictureCompare)
-      const { diff, ...r } = pictureCompare(m.session.shownMachine.render(), ref, { tolerance, diff: args.diff != null });
+      const { diff, ...r } = pictureCompare(m.session.picture({ drawing: pictureOf(args) }).frame, ref, { tolerance, diff: args.diff != null });
       if (r.note) r.note = r.note.replace('the reference', name);
       if (diff) { host.writeMedia(str(args.diff, 'diff'), host.rgbaPng(r.width, r.height, diff)); r.diff = args.diff; }
       return r;

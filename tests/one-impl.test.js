@@ -23,8 +23,7 @@ const PENDING = {
   'cli/cloadm.js': {
     formats: 'Session.loadFile and the tape kind check in Session.insertTape',
     detectMedia: 'Session.loadFile',
-    frameHash: 'Session.picture',
-    frameToRGBA: 'Session.picture; the PNG encoder',
+    frameToRGBA: 'the PNG encoder (js/media/png.js)',
     parseSymbols: 'Session.loadSymbols',
     readZip: 'romFilesFrom in js/roms.js',
     isZip: 'romFilesFrom in js/roms.js',
@@ -39,7 +38,6 @@ const PENDING = {
     'media/formats.js': 'Session.loadFile',
     'cpu/cpus.js': 'Session.runBundled',
     'roms.js': 'Session.romStatus',
-    frameHash: 'Session.picture',
   },
   'js/mcp/local-tools.js': {
     'roms.js': 'romFilesFrom in js/roms.js',

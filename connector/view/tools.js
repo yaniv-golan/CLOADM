@@ -82,8 +82,10 @@ const WORDS = [
   ['load_basic.program', 'The program listing: numbered', 'Numbered'],
 ];
 const NO_ENUM = ['switch_machine.model'];   // boot lists the models
-// properties the panel does not list: it has no files, so no tapes for fast_cas to load (the toolbox still takes them)
-export const NOT_IN_PANEL = Object.freeze(['boot.fast_cas', 'switch_machine.fast_cas']);
+// properties the panel does not list: it has no files, so no tapes for fast_cas to load (the toolbox still takes them);
+// screenshot's picture ("drawing": the frame being drawn) is left out for the schema budget (the panel sends the
+// whole frame, the default)
+export const NOT_IN_PANEL = Object.freeze(['boot.fast_cas', 'switch_machine.fast_cas', 'screenshot.picture']);
 // a property that is another's own schema (the same object in the toolbox) -> that property's path: listed once, its
 // copy here says where (hold's until is run_frames' until)
 const SAME_AS = { 'hold.until': 'run_frames.until' };

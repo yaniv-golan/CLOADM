@@ -146,6 +146,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **One picture for every screenshot** (`Session.picture`): the command line's `--screenshot`, `--screen-gfx` and
+  `--expect-screenshot` now give the last whole frame when the machine stopped inside one, as the MCP server's
+  `screenshot` did, with `mid_frame` on both; `compare_screenshot` takes it too. `--picture drawing` and
+  `picture: "drawing"` ask for the frame being drawn instead (the side panel does not list `picture`). The same
+  picture frames later is `unchanged: { frames, since_frame }` on both (the command line said `since`).
 - **`compare_screenshot` and `--expect-screenshot` compare one way** (`pictureCompare`): a reference of another size
   does not match, with both sizes (`reference: {width, height}`, where the command line said `referenceWidth` and
   `referenceHeight`), and the tolerance has one limit on both.

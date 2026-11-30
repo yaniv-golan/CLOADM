@@ -355,7 +355,7 @@ HELD    FCB     0
   check('an animating program: no screenshot or screen says unchanged (nor does a screen right after another, with no frame between)',
     an.code === 0 && shots(an).slice(0, 3).every((x) => !x.unchanged) && !shots(an)[3].unchanged, JSON.stringify(shots(an).map((x) => x.unchanged)));
   check('a halted program: the second screenshot is unchanged for 20 frames, the screen after for 7 more', ha.code === 0 && !shots(ha)[0].unchanged
-    && !!shots(ha)[1].unchanged && !!shots(ha)[2].unchanged && shots(ha)[1].unchanged.frames === 20 && shots(ha)[2].unchanged.frames === 7 && shots(ha)[2].unchanged.since === shots(ha)[1].unchanged.since + 20, JSON.stringify(shots(ha).map((x) => x.unchanged)));
+    && !!shots(ha)[1].unchanged && !!shots(ha)[2].unchanged && shots(ha)[1].unchanged.frames === 20 && shots(ha)[2].unchanged.frames === 7 && shots(ha)[2].unchanged.since_frame === shots(ha)[1].unchanged.since_frame + 20, JSON.stringify(shots(ha).map((x) => x.unchanged)));
   const t = cli(['--asm', tmp('halted.asm'), '--frames', '5', '--screenshot', tmp('a.png'), '--frames', '30', '--screenshot', tmp('b.png')]);
   check('human output: the note on stderr, exit 0', t.code === 0 && /--screenshot: the picture is the same as at the last screen or screenshot, 30 frame\(s\) ago .*the program may be stuck/.test(t.err), t.err);
 }

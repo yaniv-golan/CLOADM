@@ -227,6 +227,10 @@ const STEPS = {
     arg: 'FILE', help: 'the frame must match a reference PNG pixel for pixel (up to the tolerance), or exit 1; the result counts the differing pixels and gives the first', example: '--expect-screenshot ref.png',
     parse: (t) => ({ file: t }),
   },
+  picture: {
+    arg: 'whole|drawing', help: 'which frame later screenshot, screen-gfx and expect-screenshot steps take when the machine stopped inside one (a step, a stop at an instruction): whole (default) the last complete frame, drawing the frame being drawn, as far as it got (the MCP server\'s picture: "drawing")', example: '--picture drawing',
+    parse: (t) => { if (t !== 'whole' && t !== 'drawing') throw usage(`picture is whole or drawing, not "${t}"`); return t; },
+  },
   tolerance: {
     arg: 'N', help: 'how many pixels each later expect-screenshot may find different (default 0)', example: '--tolerance 4',
     parse: (t) => number(t, 'tolerance', Emu.TOLERANCE_MAX),
@@ -653,7 +657,6 @@ class Runner {
     this.json = false;           // --json: a profile's file is JSON, else a text table
     this.traceRing = 0;          // trace-ring: the instructions given with a stop or a failure (0: none)
     this.watches = [];           // the watchpoints --watch set (watch none removes them)
-    this.lastPicture = null;     // the picture the last screen or screenshot step saw (sameAsLast)
     this.results = [];
     this.romReport = null;
     this.warnings = [];          // said once each: on stderr, and as `warnings` in --json
@@ -754,6 +757,7 @@ class Runner {
     }
     if (step.name === 'timeout') { this.timeout = v; return this.record(step, { seconds: v }); }
     if (step.name === 'tolerance') { this.tolerance = v; return this.record(step, { pixels: v }); }
+    if (step.name === 'picture') { this.drawing = v === 'drawing'; return this.record(step, { picture: v }); }
     if (step.name === 'diff') { this.diffFile = v; return this.record(step, { file: v }); }
     this.start();
     // an address that may be a label, read now with the labels --asm and --symbols have given so far
@@ -762,7 +766,9 @@ class Runner {
       try { step = Object.assign({}, step, { value: parseArg(def, step.later, step.where) }); } finally { LABELS = null; }
       v = step.value;
     }
-    // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on
+    // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on; it may stop
+    // inside a frame, so the last complete one is kept for the pictures (Session.keepWholeFrame)
+    if (RUNNING.has(step.name)) this.s.keepWholeFrame();
     if (RUNNING.has(step.name) && this.s.paused) this.s.resume();
     const d0 = this.s.debugger, before = d0 && d0.stopped ? d0.stopReason : null;
     try {
@@ -952,7 +958,7 @@ class Runner {
   async expectScreenshot(step, { file }) {
     const ref = decodePng(readFile(file, 'reference PNG'), file);
     // the comparison MCP's compare_screenshot makes (pictureCompare): a reference of another size does not match
-    const c = Emu.pictureCompare(this.m.render(), ref, { tolerance: this.tolerance, diff: !!this.diffFile });
+    const c = Emu.pictureCompare(this.s.picture({ drawing: this.drawing }).frame, ref, { tolerance: this.tolerance, diff: !!this.diffFile });
     const { diff, matches, ...r } = Object.assign({ file }, c);
     if (diff) { writeFile(this.diffFile, rgbaPng(c.width, c.height, Buffer.from(diff))); r.diff = this.diffFile; }
     if (c.reference) throw this.failed('expect-failed', `${step.where}: ${c.note.replace('the reference', file)}`, { screenshot: r });
@@ -1136,26 +1142,23 @@ class Runner {
     Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length }, r.symbols ? { note: r.symbols } : {});
     return pr.result;
   }
-  async screenStep(step) { return this.record(step, Object.assign(this.screen(), this.sameAsLast(this.m.render()))); }
+  // (unchanged: the same picture as the last screen or screenshot step saw, frames later; Session.picture)
+  async screenStep(step) { const { unchanged } = this.s.picture({ note: true }); return this.record(step, Object.assign(this.screen(), unchanged ? { unchanged } : {})); }
   // the picture as text (js/screen-pixels.js), from the frame screenshot saves
   async screenGfx(step, { region, scale }) {
-    const frame = this.m.render();
+    const { frame, midFrame } = this.s.picture({ drawing: this.drawing });
     let r;
-    try { r = Emu.screenPixels(this.m, frame, { region, scale }); } catch (e) { if (e instanceof Emu.PixelsError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    try { r = Object.assign({ mid_frame: midFrame }, Emu.screenPixels(this.m, frame, { region, scale })); } catch (e) { if (e instanceof Emu.PixelsError) throw usage(`${step.where}: ${e.message}`); throw e; }
     return this.record(step, r);
   }
+  // the last whole frame (Session.picture, as the MCP server's screenshot): a machine stopped inside a frame (a step,
+  // a stop at an instruction) gives the last complete one, mid_frame true. unchanged: the same picture as the last
+  // screen or screenshot step saw, frames later ({ frames, since_frame }): a frozen program shows the same picture
+  // again and again; so does one waiting for input, so this is a note, not a failure.
   async screenshot(step, { file }) {
-    const frame = this.m.render();
+    const { frame, midFrame, unchanged } = this.s.picture({ note: true, drawing: this.drawing });
     writeFile(file, framePng(frame));
-    return this.record(step, Object.assign({ file, width: frame.width, height: frame.height }, this.sameAsLast(frame)));
-  }
-  // A screen or screenshot step whose picture is the one the last of them saw, frames later: { unchanged: { frames,
-  // since } } (since: the machine frame of that one), else nothing. A frozen program shows the same picture again
-  // and again; so does one waiting for input, so this is a note, not a failure.
-  sameAsLast(frame) {
-    const m = this.m, hash = Emu.frameHash(frame), last = this.lastPicture;
-    this.lastPicture = { machine: m, hash, frame: m.frameCount };
-    return last && last.machine === m && last.hash === hash && m.frameCount > last.frame ? { unchanged: { frames: m.frameCount - last.frame, since: last.frame } } : {};
+    return this.record(step, Object.assign({ file, width: frame.width, height: frame.height, mid_frame: midFrame }, unchanged ? { unchanged } : {}));
   }
   async peek(step, { address: a, length }, s) {
     return this.record(step, { address: a, length, bytes: Array.from({ length }, (_, i) => s.readByte(a + i)) });
@@ -1188,7 +1191,9 @@ class Runner {
     return this.record(step, Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count }));
   }
   async stepInstructions(step, n, s) {
-    const d = s.debug, { ran, cycles, halted } = d.stepN(n);
+    const d = s.debug, mm = this.m;
+    let fc = mm.frameCount;
+    const { ran, cycles, halted } = d.stepN(n, { onStep: () => { if (mm.frameCount !== fc) { fc = mm.frameCount; s.frameClosed(); } } });
     // a watch or stop-on stop stays stopped there (the result's stop); otherwise the machine runs on
     if (!d.stopped || halted) d.resume();
     return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, halted ? { stopped: 'halted' } : {}));
@@ -1609,7 +1614,7 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
       if (r && r.stop && !opts.json) out(stopText(r.stop) + (r.trace && r.trace.length ? `\nthe last ${r.trace.length} instruction(s):\n${traceText(r.trace)}` : ''));
       if (r && r.note && r.step !== 'screen-gfx' && !opts.json) err(`cloadm: ${r.note}`);   // (screen-gfx's note is in its header)
       if (r && r.read === false && !opts.json) err(`cloadm: ${step.where}: ${unreadKeys(r.seen)}`);
-      if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since}): the program may be stuck, or waiting for input`);
+      if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since_frame}): the program may be stuck, or waiting for input`);
     }
     runner.start();   // a command line of setup steps only still builds the machine (and checks the ROMs)
     runner.endWav();

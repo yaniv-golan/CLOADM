@@ -43,7 +43,7 @@ import { formats } from '../media/formats.js';
 import { cpuFamily } from '../cpu/cpus.js';
 import { identifyRoms, isBootable } from '../roms.js';
 import { crc32, hex as hexAddr } from '../util.js';
-import { DEBUG_LIMITS, REGISTER_VALUE_DIGITS, bytePattern, findBytes, frameHash, patternText } from '../debugger.js';
+import { DEBUG_LIMITS, REGISTER_VALUE_DIGITS, bytePattern, findBytes, patternText } from '../debugger.js';
 
 export const MAX_MACHINES = 8;
 export const WALL_MS = 25000;            // the longest one call may run the machine, in wall time
@@ -116,6 +116,7 @@ const objectSchema = (properties, required = []) => ({ type: 'object', propertie
 const withMachine = (schema) => objectSchema(Object.assign({ machine_id: MACHINE_ID }, schema.properties || {}), ['machine_id', ...(schema.required || [])]);
 const PATH = (what) => ({ type: 'string', minLength: 1, description: `path of the ${what}, relative to the server's media root` });
 const ADDR = addressSchema;   // as the page's peek, poke and disassemble take one
+const PICTURE = { type: 'string', enum: ['whole', 'drawing'], description: 'stopped inside a frame: the last whole one (default) or the one being drawn' };
 const UNTIL = {
   type: 'object', additionalProperties: false,
   description: 'stop as soon as this holds (checked after every frame; pc stops at the instruction). Give one of: text (with ignore_case if you like), address with value, pc, tape, or screen.',
@@ -249,7 +250,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     try {
       const c = resolveCondition(conditionFromObject(u), s.labels);
       if (c.kind === 'mem' || c.kind === 'pc') userDataGuard(m);
-      return Object.assign(c, { holds: conditionTest(s, c, { picture: () => (midFrame(m) ? m.whole.frame : s.shownMachine.render()) }) });
+      return Object.assign(c, { holds: conditionTest(s, c, { picture: () => s.picture().frame }) });
     } catch (e) {
       if (!(e instanceof ConditionError)) throw e;
       if (/^there is no tape/.test(e.message)) throw fail('rejected', `${e.message} (insert_tape or load puts one there)`);
@@ -291,20 +292,12 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     return { name: st.name, motor: st.motor, position: st.position, length: st.length, percent: st.length ? Math.round(st.position / st.length * 1000) / 10 : 100, block: st.block, blocks: st.blocks, at_end: st.atEnd, ...(st.error != null ? { io_error_block: st.error } : {}) };
   };
   const untrusted = (out) => ({ untrusted: UNTRUSTED_NOTE, machine_output: out });
-  // The picture a screenshot shows. The video chips draw each line as the beam passes it, so a machine stopped part
-  // way through a frame (step, run_frames until a pc) holds a frame half drawn. Before anything that can stop inside
-  // a frame, the last complete frame is kept (m.whole); while the machine is still inside the frame after it, that
-  // copy is the picture. A frame that ends, a new machine or a restored one makes render() the picture again. A step
-  // that crosses a frame's end keeps the frame it closed (the step tool).
-  const midFrame = (m) => {
-    const mm = m.session.shownMachine, w = m.whole;
-    return !!w && w.machine === mm && w.frameCount === mm.frameCount && w.cycle !== mm.cycle;
-  };
-  const keepWhole = (m) => {
-    if (midFrame(m)) return;
-    const mm = m.session.shownMachine, f = mm.render();
-    m.whole = { machine: mm, frameCount: mm.frameCount, cycle: mm.cycle, frame: { width: f.width, height: f.height, data: f.data.slice(), table: f.table.slice() } };
-  };
+  // The picture a screenshot shows: Session.picture, which keeps the last complete frame while the machine is stopped
+  // inside the next (keepWholeFrame before anything that can stop inside a frame), as the command line's does
+  const midFrame = (m) => m.session.inMidFrame();
+  // picture: "drawing" asks for the frame being drawn instead, as far as it got (the command line's --picture drawing)
+  const pictureOf = (args) => { if (args.picture != null && args.picture !== 'whole' && args.picture !== 'drawing') throw fail('bad-argument', 'picture is "whole" or "drawing"'); return args.picture === 'drawing'; };
+  const keepWhole = (m) => m.session.keepWholeFrame();
   // The tools that must run the machine or press its keys (hold, run_frames; and the page's type_text,
   // press_break and run, which ChatSession.callTool refuses itself) refuse while the Debugger has it
   // stopped: machine-stopped, the code the page's tools give, with where it stopped. Reads work; launches (load, reset,
@@ -401,7 +394,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
 
   // a Session under a new machine_id (boot's, or one the host adopts)
   function register(session) {
-    const m = { id: `m${nextId++}`, session, whole: null };
+    const m = { id: `m${nextId++}`, session };
     m.chat = chatFor(session);
     machines.set(m.id, m);
     return m;
@@ -478,7 +471,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     description: `${own ? 'This host has one machine, the one on its screen, machine_id "m1" (already on: there is no need to boot it). Boot switches that machine to the model and options asked (what ran on it is gone) and returns its machine_id' : `Switch on a new machine and return its machine_id, which every other machine tool takes. At most ${maxMachines} are open at once (close_machine frees one)`}. With the user's ROMs it boots BASIC (run_frames until the screen shows OK); without them the built-in firmware runs machine code: assemble_and_load and run, or load a program. Returns the machine (machine_id, model, options, roms, frame, pc).${own ? '' : ` ${STEER}`}`,
     inputSchema: objectSchema(bootSchema), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, readOnlyOk: true,
     handler: (args) => {
-      if (own) { const m = machines.get('m1'); build(args, own); m.whole = null; return { machine: info(m), ...basicNote(m) }; }
+      if (own) { const m = machines.get('m1'); build(args, own); own.wholeFrame = null; return { machine: info(m), ...basicNote(m) }; }
       if (machines.size >= maxMachines) throw fail('too-many-machines', `${machines.size} open`);
       const m = register(build(args));
       return { machine: info(m), ...basicNote(m) };
@@ -493,7 +486,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       delete rest.machine_id;
       if (own) build(rest, own);
       else { m.session = build(rest); m.chat = chatFor(m.session); }
-      m.whole = null;
+      m.session.wholeFrame = null;
       return { machine: info(m), ...basicNote(m) };
     },
   });
@@ -644,7 +637,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       let fc = mm.frameCount;
       // a frame ended in a step (the debugger closes it right after the instruction that reaches its end, before the
       // next frame draws a line): that frame is now the last complete one
-      const { ran, cycles, halted } = d.stepN(n, { onStep: () => { if (mm.frameCount !== fc) { fc = mm.frameCount; m.whole = null; keepWhole(m); } } });
+      const { ran, cycles, halted } = d.stepN(n, { onStep: () => { if (mm.frameCount !== fc) { fc = mm.frameCount; m.session.frameClosed(); } } });
       // a watchpoint or stop condition (the agent's, or a breakpoint of the person's): the steps ended after that
       // instruction or before the next, stopped there
       // (agentStop records an agent's stop as its own, so the next run_frames continues from it)
@@ -664,18 +657,15 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   add('screenshot', {
     title: 'Take a screenshot',
     description: `The picture on the machine's screen as a PNG image (the frame's own pixels; a display shows it 4:3). Always a whole frame: when the machine stopped inside a frame (step, or run_frames until a pc or a memory byte), the frame being drawn is not finished, so this is the last complete one and mid_frame is true. The next frame began before the stop, so its top can still show what was there before; run_frames 2 to see a frame drawn entirely after this point. Use it for graphics; for text, screen_text is cheaper and exact${DEBUG_NOTE.pixels}. unchanged: the same picture as the last screenshot, frames later (a stuck program?).`,
-    inputSchema: withMachine(objectSchema({ scale: { type: 'integer', minimum: 1, maximum: SCREENSHOT_SCALE_MAX, description: `each pixel repeated this many times across and down, 1 to ${SCREENSHOT_SCALE_MAX} (default 1: 320x240 on most models)` } })),
+    inputSchema: withMachine(objectSchema({ scale: { type: 'integer', minimum: 1, maximum: SCREENSHOT_SCALE_MAX, description: `each pixel repeated this many times across and down, 1 to ${SCREENSHOT_SCALE_MAX} (default 1: 320x240 on most models)` }, picture: PICTURE })),
     annotations: { readOnlyHint: true, openWorldHint: false }, readOnlyOk: true, image: true,
     handler: (args) => {
       const scale = args.scale == null ? 1 : intIn(args.scale, 1, SCREENSHOT_SCALE_MAX, 'scale');
       const m = get(args);
       userDataGuard(m);
-      const mid = midFrame(m), frame = mid ? m.whole.frame : m.session.shownMachine.render();
-      // the same picture as the last screenshot, frames later: a frozen program, or one waiting for input
-      const mm = m.session.shownMachine, hash = frameHash(frame), last = m.lastShot;
-      m.lastShot = { machine: mm, hash, frame: mm.frameCount };
-      const same = last && last.machine === mm && last.hash === hash && mm.frameCount > last.frame
-        ? { unchanged: { frames: mm.frameCount - last.frame, since_frame: last.frame, note: 'the same picture as the last screenshot: the program may be stuck, or waiting for input' } } : {};
+      // the last whole frame (Session.picture); the same picture as the last screenshot, frames later: a frozen program, or one waiting for input
+      const { frame, midFrame: mid, unchanged } = m.session.picture({ note: true, drawing: pictureOf(args) });
+      const same = unchanged ? { unchanged: Object.assign(unchanged, { note: 'the same picture as the last screenshot: the program may be stuck, or waiting for input' }) } : {};
       return { width: frame.width * scale, height: frame.height * scale, mid_frame: mid, ...(mid ? { note: 'the machine stopped inside a frame: this is the last complete one; run_frames 2 to see a frame drawn entirely after this point' } : {}), ...same, image: host.png(frame, scale) };
     },
   });
@@ -759,7 +749,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   const withBasic = (st) => Object.keys(st).filter((id) => st[id].bootable);
   const baseName = (n) => String(n).split(/[\\/]/).pop();
   // more tools from the caller: the local server's own (js/mcp/local-tools.js), with what a tool is built from
-  if (extend) extend({ add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own });
+  if (extend) extend({ PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, midFrame, own });
   const ordered = [];
   for (const t of Object.values(T)) {
     const at = t.after ? ordered.findIndex((x) => x.name === t.after) : -1;
