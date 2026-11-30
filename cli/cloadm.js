@@ -812,12 +812,12 @@ class Runner {
     const message = kind === 'disk' ? await s.drives.importImage(name, bytes, 0) : s.load(name, bytes, { remember: false });
     return this.record(step, Object.assign({ file, message }, diskNote(message)));
   }
+  // the page's assembler panel's Run and MCP's assemble_and_run: assembled for the machine's own CPU (the 6309's
+  // instructions too), started fresh by Session.runAssembled
   async asm(step, { file }, s) {
-    const cpu = this.m.config.cpu === '6309' ? '6809' : this.m.config.cpu;
-    const res = assembleFile(file, cpu);
+    const res = assembleFile(file, this.m.config.cpu);
     const message = s.runAssembled(res);
-    const symbols = Object.fromEntries([...res.symbols].filter(([, a]) => Number.isInteger(a)));
-    return this.record(step, { file, exec: res.exec, message, symbols, segments: res.segments.map((g) => ({ address: g.addr, length: g.data.length })) });
+    return this.record(step, Object.assign({ file }, Emu.assembledSummary(res), { message }));
   }
   // a symbol map (--assemble's --map, or a linker's) replaces the labels --disasm and --wait-for pc:LABEL use
   async symbols(step, file, s) {

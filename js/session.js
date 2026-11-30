@@ -132,6 +132,13 @@ const describeSegments = (segs, exec) =>
 
 // everything that holds ROMs: the models, the disk-controller cartridges and the Speech/Sound Pak (looked up when
 // used, so profiles added at run time count)
+// what a program Session.runAssembled started is, for a front end's result (the command line's --asm, MCP's
+// assemble_and_run): its start, its labels with an address, and where its bytes went
+export const assembledSummary = (res) => ({
+  exec: res.exec,
+  symbols: Object.fromEntries([...res.symbols].filter(([, a]) => Number.isInteger(a))),
+  segments: res.segments.map((g) => ({ address: g.addr, length: g.data.length })),
+});
 export const romOwners = () => Object.assign({}, profiles, cartridgeRoms, { ssc: SSC_ROM_PROFILE });
 
 // The welcome program: its fixed addresses, one entry per CPU family. Its choices (1-7) are posted in the `event`
@@ -3695,7 +3702,9 @@ export class Session {
     this.claudeView = null; this.claudeActing = null; this.consent.pending = null; this.consent.paused = null; this.claudeTool = null; this.claudeCall = null;
   }
 
-  // assembled program (Emu.assemble result) -> message
+  // assembled program (Emu.assemble result) -> message. The fresh start of the page's assembler panel, the command
+  // line's --asm and MCP's assemble_and_run: on the built-in firmware the machine restarts and runs its first frames
+  // (Machine.injectAndRun), with BASIC it is booted; then the program is written and jumped to.
   runAssembled(res) {
     // the assembler panel is the person's: the program runs on personMachine (inject's default is the machine in
     // use, which with the chat full screen is the chat machine - the sweep's runAssembled row was red on that)

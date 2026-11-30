@@ -113,6 +113,10 @@
       "description": "Assemble and load"
     },
     {
+      "name": "assemble_and_run",
+      "description": "Assemble and run from a fresh start, as --asm"
+    },
+    {
       "name": "run",
       "description": "Run"
     },

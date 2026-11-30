@@ -332,6 +332,7 @@ are open at once.
 | `find_bytes` | search memory as the CPU sees it for hex bytes with `??` wildcards (`"86 ?? 39"`), optionally `from`-`to`: up to 64 addresses | yes |
 | `hold` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, or until `until` holds (the conditions `run_frames` takes; `status` then says `met` or `not-yet`), then let go: for games. The command line's `--hold` is the same step. Nothing waits for the program to read them, but `seen` gives the keyboard scans that saw each key (the CPU's reads of the rows with that key's column driven low) and `read` is true when every key was seen: a 0 means the program never looked at it while it was held, so the press did not land. Only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
 | `assemble_and_load` | the page's tool: assemble 6809/6803/6309 source and write it into memory (`INCLUDE` from the media root) | |
+| `assemble_and_run` | the command line's `--asm`, through the same `Session.runAssembled`: assemble `source` (and `org`) as `assemble_and_load` does, start the machine afresh (the built-in firmware restarts and runs its first 2 frames; with ROMs BASIC is booted), write the program and jump to it → `{exec, symbols, segments, message}` (not in the side panel) | |
 | `run` | the page's tool: jump to an address, or type RUN | |
 | `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`, an address or a label from `assemble_and_load`'s source; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
 | `step` | exactly `count` CPU instructions, then the registers; a watchpoint or stop condition of the agent's ends the steps early | |
@@ -369,7 +370,8 @@ results, checks and refusals are the page's, byte for byte (`tests/mcp.test.js` 
 switch and cards are replaced by your MCP client's approval of each call. `assemble_and_load` then `run` writes a
 program into the live machine and jumps to it, where the command line's `--asm` restarts the built-in firmware and
 runs its first 2 frames before the jump: a loop timed against the field sync may poll a different number of times
-from one to the other, though it does the same work (`tests/asm-start.test.js`).
+from one to the other, though it does the same work (`tests/asm-start.test.js`). `assemble_and_run` starts a program
+the way `--asm` does, so the two give the same machine, instruction for instruction (`tests/assemble-and-run.test.js`).
 
 **Time.** `run_frames` and anything that types run in emulated time and stop after a frame limit or about 25 seconds
 of real time, whichever comes first; `run_frames` then answers `"status": "not-yet"` with the screen, and the agent

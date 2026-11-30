@@ -9,7 +9,7 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX, ROM_UNPACKED_MAX } from './tools.js';
-import { romOwners } from '../session.js';
+import { assembledSummary, romOwners } from '../session.js';
 import { identifyRoms, isRomPack, restoreRomPack } from '../roms.js';
 import { isZip, readZip } from '../media/zip.js';
 import { DEBUG_LIMITS, REGISTER_DIGITS, memoryDiff } from '../debugger.js';
@@ -444,6 +444,26 @@ export function addLocalTools({ add, get, fail, host, intIn, addressOf, hexAddr,
       return Object.assign(untrusted({ text }), { lines: s.printoutLines(), bytes: text.length });
     },
   });
+  // ---- --asm's fresh start: Session.runAssembled, the one path the command line's --asm and the page's assembler take ----
+  add('assemble_and_run', {
+    title: 'Assemble and run from a fresh start',
+    description: 'As the command line\'s --asm (and the page\'s assembler Run): assemble source for the machine\'s own CPU, start the machine afresh (the built-in firmware restarts and runs its first 2 frames; with BASIC ROMs BASIC is booted), write the program and jump to its start. Takes source and org as assemble_and_load does, with its checks and errors; assemble_and_load and run write into the machine as it is instead. Returns {exec, symbols, segments:[{address, length}], message}; its labels then work in until.pc and every address argument.',
+    inputSchema: withMachine(objectSchema({
+      source: T.assemble_and_load.inputSchema.properties.source,
+      org: T.assemble_and_load.inputSchema.properties.org,
+    }, ['source'])),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    handler: async (args) => {
+      const m = get(args);
+      userDataGuard(m);
+      const input = { source: args.source };
+      if (args.org != null) input.org = args.org;
+      const res = await m.chat.assemble(m.chat.target, input);   // assemble_and_load's checks, INCLUDEs and errors
+      const message = m.session.runAssembled(res);
+      return Object.assign(assembledSummary(res), { message });
+    },
+  }, 'assemble_and_load');
+
   add('load_symbols', {
     title: 'Load a symbol map',
     description: 'Read a symbol map from the media root (the lines assemble writes with a map, "NAME $ADDR", or an LWLINK or CMOC map) into the labels run_frames until.pc reaches by name and profile reports, in place of the ones assemble_and_load gave (the command line\'s --symbols). Returns {count}.',

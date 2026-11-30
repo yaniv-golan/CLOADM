@@ -10,6 +10,11 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- **`assemble_and_run` on the MCP server: the command line's `--asm`.** It assembles source as `assemble_and_load`
+  does, then starts it the way `--asm` and the page's assembler do, through the same `Session.runAssembled`: the
+  built-in firmware restarts and runs its first two frames (with ROMs, BASIC is booted), then the program is written and
+  jumped to. The two give the same machine, instruction for instruction. `--asm` now assembles for the machine's own
+  CPU, as the page and `assemble_and_load` do, so a 6309 machine takes the 6309's instructions (it assembled 6809 only).
 - **Recording and picture checks on the MCP server.** `record` writes the sound (a `.wav`) or a clip (an `.avi`) of
   every frame run until `stop`, and `compare_screenshot` checks the frame against a reference PNG (with a picture of the
   differences), byte for byte what the command line's `--wav`, `--record` and `--expect-screenshot` write: both use

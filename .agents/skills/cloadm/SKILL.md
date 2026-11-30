@@ -68,6 +68,7 @@ For playing or watching a machine with the person, prefer the CLOADM side-panel 
 |---|---|
 | add the user's own ROMs from a file, URL or upload **they gave you** / forget them | `add_roms`, `remove_roms` |
 | switch a machine off | `close_machine` |
+| assemble and start a program from a fresh start, exactly as the command line's `--asm` | `assemble_and_run` |
 | put a tape or disk in without starting it | `insert_tape`, `insert_disk` |
 | checkpoints | `save_snapshot`, `restore_snapshot` |
 | stop at a read or write of a memory range | `set_watchpoints` |
