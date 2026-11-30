@@ -108,30 +108,21 @@ FNC1     PSHS    X               ; the definition
         JSR     <ZFNARGN          ; the argument
         LDX     ,S
         LDU     2,X             ; the parameter: its own value kept on the stack
-        LEAS    -5,S
-        LDB     #4
-FNC2     LDA     B,U
-        STA     B,S
-        DECB
-        BPL     FNC2
-        PSHS    U
-        TFR     U,X
+        PULU    A,X,Y           ; save the five parameter bytes in address order
+        PSHS    A,X,Y,U         ; U is now the address just beyond them
+        LEAX    -5,U
         JSR     <ZMOVMF           ; the parameter = the argument
         LDD     <TXTPTR
         PSHS    D
-        LDX     9,S             ; the definition: the text pointer 0, the parameter 2, the saved value 4-8
+        LDX     9,S             ; the definition: the text pointer at 0, five saved bytes at 2 and the end pointer at 7
         LDD     ,X
         STD     <TXTPTR
         JSR     EVAL
         PULS    D
         STD     <TXTPTR
-        PULS    U               ; the parameter's value back
-        LDB     #4
-FNC3     LDA     B,S
-        STA     B,U
-        DECB
-        BPL     FNC3
-        LEAS    7,S             ; the saved value and the definition
+        PULS    A,X,Y,U
+        PSHU    A,X,Y           ; restore the parameter at its original address
+        LEAS    2,S             ; discard the definition
         JMP     <ZCHKNUM          ; (a function is numeric: its value too)
 * FNNAME: a function's name at the text pointer into VARNAM (bit 7 of its first letter set); a string name is
 * ?TM ERROR, in DEF too [BB bb1 fn-misc: DEF FN A$(X)=... is ?TM ERROR]
