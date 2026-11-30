@@ -36,7 +36,7 @@ MSVAR   LDD     <TXTPTR
         PSHS    D
         LDX     <MSPTR
         STX     <TXTPTR
-        JSR     PTRGET
+        JSR     MSNAME          ; (printer.inc's: a name, or ?FC ERROR)
         LDU     <TXTPTR
         LDA     ,U+
         CMPA    #';'

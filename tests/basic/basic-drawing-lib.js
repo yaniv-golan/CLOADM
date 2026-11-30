@@ -297,7 +297,7 @@ function errors() {
     ['CIRCLE(128,96)', 'SN'], ['CIRCLE(128,96),10,9', 'FC'], ['CIRCLE(128,96),10,1,5', 'OK'], ['CIRCLE(128,96),10,1,-1', 'FC'], ['CIRCLE(128,96),10,1,1,1.5,.5', 'OK'], ['CIRCLE(128,96),10,1,1,0,1.01', 'OK'], ['CIRCLE(128,96),256', 'FC'], ['CIRCLE(256,96),10', 'OK'],
     ['PAINT(128,96),9', 'FC'], ['PAINT(128,96),1,9', 'FC'], ['PAINT(128,192),1', 'OK'], ['PAINT 1,1', 'SN'], ['PSET(256,0)', 'OK'], ['PSET(-1,0)', 'FC'], ['SCREEN 2,2', 'OK'],
     ['DRAW "Q"', 'FC'], ['DRAW 5', 'TM'], ['DRAW "A4"', 'FC'], ['DRAW "S63"', 'FC'], ['DRAW "S0"', 'FC'], ['DRAW "C9"', 'FC'], ['DRAW "U256"', 'FC'], ['DRAW "M10"', 'FC'], ['DRAW "M10,"', 'FC'],
-    ['DRAW "XZ$"', 'FC'], ['DRAW "X5;"', 'SN'], ['DRAW "U=Z$;"', 'TM'], ['N=300:DRAW "U=N;"', 'FC'], ['N=-1:DRAW "U=N;"', 'FC'], ['DRAW "XN;"', 'TM']];
+    ['DRAW "XZ$"', 'FC'], ['DRAW "X5;"', 'FC'] /* a name not starting with a letter, as X=Q$; [BB bb16 draw-equals-substrings] */, ['DRAW "U=Z$;"', 'TM'], ['N=300:DRAW "U=N;"', 'FC'], ['N=-1:DRAW "U=N;"', 'FC'], ['DRAW "XN;"', 'TM']];
   for (const [line, err] of cases) {
     typeAll(b, [line]);
     const got = last(b), ok = err === 'OK' ? b.screen().slice(-1)[0] === 'OK' && !got.includes('ERROR') : got === `?${err} ERROR`;
