@@ -50,12 +50,26 @@ const ON_ITS_WAY = /being introduced|Node-only so far|switches to it in the next
 const linkFormat = section('docs/automation.md', '### Link format (0.4.3)');
 check('...so docs/automation.md\'s "Link format (0.4.3)" does not say it is still on its way ("being introduced", "Node-only so far", "the page switches to it in the next change")',
   linkFormat !== null && !(shipped && ON_ITS_WAY.test(linkFormat)), linkFormat === null ? 'no such section' : (linkFormat.match(/.{0,40}(?:being introduced|Node-only so far|next change).{0,40}/i) || [''])[0]);
-// setup detection (js/media/setup-detect.js) is on its way until something beyond its own module calls detectSetup
-// (the page's setup sheet, the Session, the command line or the MCP tools); from then its section says so no more
-const callers = [...surfaces, ...files('js/media').filter((f) => f !== 'js/media/setup-detect.js')].filter((f) => /\bdetectSetup\(/.test(read(f)));
+// every file of a tree (for the scans below: js/ with its subfolders, play/, cli/), relative to ROOT
+const tree = (dir, keep) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? tree(`${dir}/${e.name}`, keep) : keep(e.name) ? [`${dir}/${e.name}`] : []));
+// setup detection (js/media/setup-detect.js) is on its way until something beyond its own module calls detectSetup:
+// anything under js/ (the Session, the page's panels, js/embed-api.js, js/host/...), play/ or cli/
+const code = [...tree('js', (n) => n.endsWith('.js')), ...tree('play', (n) => /\.(js|html)$/.test(n)), ...tree('cli', (n) => n.endsWith('.js'))];
+const callers = code.filter((f) => f !== 'js/media/setup-detect.js' && /\bdetectSetup\(/.test(read(f)));
 const setup = section('docs/automation.md', '#### Setup detection');
 check(`docs/automation.md's "Setup detection" says it is on its way exactly while nothing calls detectSetup (${callers.length ? callers.join(', ') : 'no caller yet'})`,
   setup !== null && ON_ITS_WAY.test(setup) === (callers.length === 0), setup === null ? 'no such section' : (setup.match(/.{0,40}being introduced.{0,60}/i) || ['(not said)'])[0]);
+// the command line and the MCP server make or read share links only once something under cli/ or js/mcp/ imports
+// js/media/link.js; until then no doc says they do (a clause naming them with make or read, and no "no", "not",
+// "never" or "yet" in it)
+const linkUsers = [...tree('cli', (n) => n.endsWith('.js')), ...tree('js/mcp', (n) => n.endsWith('.js'))].filter((f) => /from ['"][./]*(?:js\/)?media\/link\.js['"]|require\(['"][./]*(?:js\/)?media\/link\.js['"]\)/.test(read(f)));
+const linkText = [section('docs/automation.md', '### Link format (0.4.3)'), section('docs/automation.md', '### Share links: what each one holds'), read('docs/mcp.md')].join('\n');
+// clause by clause (split at . ; , and parentheses), so a "no" elsewhere in the sentence ("links made before 0.4.3 no
+// longer open") does not excuse the clause that names them
+const cliClaims = linkText.replace(/\n/g, ' ').split(/[.;,()]\s*/).filter((t) => /\b(command line|command-line tool|CLI|MCP server|MCP tools?)\b/.test(t)
+  && /\b(makes?|reads?|opens?)\b[^.]*\b(links?|this format|only this)\b|\b(makes?|reads?)\b[^.]*\bonly this\b/i.test(t) && !/\b(no|not|never|yet)\b/i.test(t));
+check(`no doc says the command line or the MCP server makes or reads share links while nothing under cli/ or js/mcp/ imports js/media/link.js (${linkUsers.length ? linkUsers.join(', ') : 'none does'})`,
+  linkUsers.length > 0 || cliClaims.length === 0, cliClaims.map((t) => `"${t.slice(0, 140)}"`).join('; '));
 // a long link is the format byte, the packed length and its CRC, then deflate of a header and blobs: never "a version
 // byte, then the snapshot packed with deflate" (the layout before 0.4.3)
 check('no doc describes the long link as the layout before 0.4.3 ("a version byte, then the snapshot packed with deflate")',

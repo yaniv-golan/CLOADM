@@ -14,6 +14,16 @@
 //        (each made once, from a checkout of its tag: a Session switched to the Dragon 64 with no ROMs, 3 frames, the
 //        fill poked at $7000 and the PC set to it, 5 frames, then snapshotFile; never regenerated). Version 5 was never written by a release (v0.1.8-pre to v0.4.2
 //        write 4; 5, 6 and 7 came after), so it has no released fixture;
+//      - coco3-tape-v1.cloadm, coco3-tape-v2.cloadm, coco3-tape-v3.cloadm: the same three tags' CoCo 3, made once the
+//        same way with a tape in the deck (fixture.cas: a gapped file, its 128-byte leader, the namefile block, eight
+//        255-byte data blocks and the end-of-file block) and its motor on (PIA1 CA2 high through the machine's own bus
+//        write, $FF21 = $3C), 480 frames, the cassette input read
+//        once so the deck has caught up, then snapshotFile. They carry the CoCo 3's state before haltDefer (v1: none;
+//        v2, v3: null) and the tape before layouts (v1, v2) and in layout 2 (v3), so the converters run: the tape
+//        opens at the byte of the image it was at, by numbers not from the code under test: v1 and v2 counted 128
+//        leader bytes and then the image, 16 entries a byte (idx 25608 -> 1600 - 128 = byte 1472); v3's byte is what
+//        v0.1.7-pre's own Tape.bytePosition() reads from the file (873, in the third data block, past the first
+//        block whose made-up leader layout 3 adds and layout 2 had not);
 //      - v6-moment.cloadm: snapshot version 6, the first with the DAC's held level (dacLevel), on a Dragon 64; its
 //        PIAs' C2 output latches (which version 6 lacks) are derived from the saved control bytes;
 //      - z1-moment.cloadm: the moment 0.4.2's golden long link (byte 0 = 1) held, snapshot version 4, on a Dragon 64;
@@ -34,6 +44,9 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const rejects = async (p) => { try { await p; return null; } catch (e) { return e; } };
 const DIR = path.join(__dirname, 'fixtures/snapshots');
 const GOLDEN = {
+  'coco3-tape-v1.cloadm': '45c75d125826b9c699f913a541ed72d9d2547f053c69caef6e68ee27c69e6e82',
+  'coco3-tape-v2.cloadm': '3989355392029238c5c215ea4b12d32199de9b85f8275745a7535c9f95c6f7df',
+  'coco3-tape-v3.cloadm': '941a8f0b406257cf84796be288236476157a6d66ee851bb04c88ad515b061833',
   'v1-moment.cloadm': '2c9d99c3f83da20c52b73d87fb2df996e7c9213375eb14245c10c6ebd7f1221c',
   'v2-moment.cloadm': '23d2c48344a9a2c17f1db41c552b32c8d7f1697bb103e2d49038352327006c27',
   'v3-moment.cloadm': '3673964ddeb708a925900f47294a58518f2f708a39dd5443def5033ebf2c01b2',
@@ -60,13 +73,15 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
   // ---- 2. each opens to what it was made from ----
   for (const [name, id, version, extra] of [
     ...[1, 2, 3].map((v) => [`v${v}-moment.cloadm`, 'dragon64', v, (snap) => !('dacLevel' in snap.state) && !('outC2' in snap.state.pia1.b)]),
+    ...[1, 2, 3].map((v) => [`coco3-tape-v${v}.cloadm`, 'coco3', v, (snap) => !('dacLevel' in snap.state) && (v === 1 ? !('haltDefer' in snap.state) : snap.state.haltDefer === null)
+      && (v === 3 ? snap.state.deck.tape.layout === 2 : !('layout' in snap.state.deck.tape))]),
     ['v6-moment.cloadm', 'dragon64', 6, (snap) => 'dacLevel' in snap.state],
     ['v7-moment.cloadm', 'dragon64', 7, (snap) => 'outC2' in snap.state.pia1.b && 'outC2' in snap.state.pia0.a],
     ['z1-moment.cloadm', 'dragon64', 4, (snap) => !('dacLevel' in snap.state)], ['sealed1-moment.cloadm', 'dragon64', 4, (snap) => !('dacLevel' in snap.state)],
     ['dragon32-v042-before-ssc.cloadm', 'dragon32', 4, (snap) => !Object.hasOwn(snap.config, 'ssc')], ['mx1600-v042-before-ssc.cloadm', 'mx1600', 4, (snap) => !Object.hasOwn(snap.config, 'ssc')]]) {
     const s = fresh(id === 'dragon64' ? 'coco3' : id);
     const snap = await s.readSnapshot(fs.readFileSync(path.join(DIR, name)));
-    check(`${name}: a ${id} moment in snapshot version ${version}${version === 6 ? ' with a dacLevel' : version === 7 ? ' with each PIA\'s C2 latch (outC2)' : version < 4 ? ' (no dacLevel, no C2 latch: the converters\' defaults)' : id === 'dragon64' ? ' (no dacLevel: the converter\'s default)' : ', its config with no ssc key'}`, snap.machine === id && snap.version === version && extra(snap), `${snap.machine} ${snap.version} ${JSON.stringify(snap.config)}`);
+    check(`${name}: a ${id} moment in snapshot version ${version}${version === 6 ? ' with a dacLevel' : version === 7 ? ' with each PIA\'s C2 latch (outC2)' : id === 'coco3' ? ` (${version === 1 ? 'no haltDefer' : 'haltDefer null'}, the tape ${version === 3 ? 'in layout 2' : 'from before layouts'})` : version < 4 ? ' (no dacLevel, no C2 latch: the converters\' defaults)' : id === 'dragon64' ? ' (no dacLevel: the converter\'s default)' : ', its config with no ssc key'}`, snap.machine === id && snap.version === version && extra(snap), `${snap.machine} ${snap.version} ${JSON.stringify(snap.config)}`);
     s.openSnapshot(snap);
     const m = s.shownMachine;
     check(`${name}: a ${id} on the built-in firmware, the screen all "A", the 14 bytes at $7000`, m.id === id && !m.hasRom && screenA(s)
@@ -80,6 +95,12 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
     if (version === 7) check(`${name}: its C2 latches are the file's (SNDEN on is the latch 1 it was taken with)`,
       m.pia1.b.c2() === snap.state.pia1.b.outC2 && snap.state.pia1.b.outC2 === true && m.pia0.a.c2() === snap.state.pia0.a.outC2,
       `${m.pia1.b.c2()} vs ${snap.state.pia1.b.outC2}`);
+    // the tape opens where it was: the motor on, at the byte of the image the tag's own layout says (see the header)
+    if (id === 'coco3') {
+      const t = m.deck.tape, want = version === 3 ? 873 : 1472;
+      check(`${name}: the tape is in the deck with its motor on, at byte ${want} of the image`, !!t && t.name === 'fixture.cas' && m.deck.motor === true && t.bytePosition() === want,
+        t ? `${t.name} motor ${m.deck.motor} byte ${t.bytePosition()}` : 'no tape');
+    }
     s.runFrames(2);
     check(`${name}: it runs on in its last loop (BRA * at $700C)`, m.cpu.pc === 0x700C, m.cpu.pc.toString(16));
   }

@@ -119,6 +119,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   too, but the Pak is still not offered there: the Alpha is held back because its interrupt run shows MAME resetting
   its own Alpha mid-run (measured with no Pak in the slot, and with firmware already in its HALT loop).
 
+- **For contributors: snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.**
+  `tests/fixtures/snapshots/` gains a Dragon 64 moment (`v1-moment.cloadm`, `v2-`, `v3-`) and a CoCo 3 with a tape
+  playing (`coco3-tape-v1.cloadm`, `-v2`, `-v3`) for each, saved once by the last tag that wrote that version
+  (v0.1.1-pre, v0.1.6-pre, v0.1.7-pre) with its own code. `tests/snapshot-freeze.test.js` opens each to its machine,
+  its version, the screen and the loop it was saved in, and the CoCo 3's tape at the byte of the image it was at,
+  through the converters for the CoCo 3's held instruction and the tape's layout. No release wrote version 5, so it
+  has none.
+
 #### Changed
 
 - **One link format for everything you share.** Every Share link (a moment, a BASIC program or type-in, a LIZA
@@ -291,14 +299,7 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   the packed length and CRC-32, then deflate of a header and blobs), no longer lists a moment on your own ROMs or a
   cartridge among those that get the long link (they get a short link), and no longer says a program link is one
   "every CLOADM opens". `tests/user-doc-claims.test.js` holds each of these to the code that makes it true, and finds
-  a command-line script given the snapshot's extension, or what `.cloadm` means told in more than one entry here. Setup detection may be "being introduced"
-  only while nothing beyond its own module calls `detectSetup`.
-
-- **For contributors: snapshots of versions 1, 2 and 3 as the released CLOADMs wrote them.**
-  `tests/fixtures/snapshots/v1-moment.cloadm`, `v2-` and `v3-` were each saved once by the last tag that wrote that
-  version (v0.1.1-pre, v0.1.6-pre, v0.1.7-pre) with its own code, a Dragon 64 on the built-in firmware;
-  `tests/snapshot-freeze.test.js` opens each to its machine, its version, the screen and the loop it was saved in.
-  No release wrote version 5, so it has none.
+  a command-line script given the snapshot's extension, or what `.cloadm` means told in more than one entry here.
 
 - **A program that sets the SAM's fast rate no longer stops a Dragon Alpha at the first frame.** On the
   hardware model (`config.mameCompat` off) a speed-change cycle lasts 15, 17 or 25 of the 16 crystal clocks a

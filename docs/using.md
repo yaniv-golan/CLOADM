@@ -616,8 +616,8 @@ What a tap gives depends on what is on screen:
   s.cloadm.dev/stats/. **Delete this link** removes it (the browser that made it keeps its delete token); copies cached on
   the way may still open for up to a day.
 * **The long link where a short one can't be made**: offline, a NitrOS-9 moment or one with your own WAD's level
-  loaded, a moment whose memory holds ROM code mixed in so that it can't be taken out, or the short-link server
-  unavailable (a moment on your own ROMs or a cartridge gets a short link, as above). The tap copies the long link instead, and the note says why ("You're offline, so this is
+  loaded, a moment whose memory holds ROM code mixed in so that it can't be taken out, one too large for a short
+  link (over its 64 KB sealed), or the short-link server unavailable (a moment on your own ROMs or a cartridge gets a short link, as above). The tap copies the long link instead, and the note says why ("You're offline, so this is
   the long link…"). A bundled program that has been played keeps the moment's short link, and **More ways to share** adds
   **Link to &lt;program&gt; from the start** for its page. **Copy never leaves you with nothing**: if the browser refuses
   the clipboard, the link is shown selected with "Press Ctrl+C to copy the link".

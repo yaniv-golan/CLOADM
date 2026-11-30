@@ -1179,8 +1179,8 @@ as `CLOADM` loads it: a program in pieces more than 256 bytes apart is `bad-medi
 
 ### Link format (0.4.3)
 
-This is the one share-link format, from 0.4.3: the page, the command line and the MCP server make and read only this
-(`js/media/link.js`), and links made before 0.4.3 no longer open (the page says "This link was made by an older
+This is the one share-link format, from 0.4.3: the page makes and reads only this (`js/media/link.js`; the
+command line and the MCP server make and read no share links yet), and links made before 0.4.3 no longer open (the page says "This link was made by an older
 CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new one.", `LINK_OLD_TEXT`). From 0.4.3 the
 format is frozen: its numbers only ever gain values.
 

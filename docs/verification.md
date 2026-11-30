@@ -2484,8 +2484,11 @@ which a page only recognises, to say the link was made by an older CLOADM. The m
 as snapshot files in `tests/fixtures/snapshots/`, opened by `tests/snapshot-freeze.test.js` (snapshots stay frozen
 since 0.3.0), which also holds the snapshot config rule (`Session.checkedSnapshot`). Beside them are snapshots of
 versions 1, 2 and 3, each saved once by the released CLOADM that last wrote that version, with its own code (tags
-v0.1.1-pre, v0.1.6-pre and v0.1.7-pre), and of 6 and 7; version 5 was never written by a release, so it has none. Each
-must open in today's page to its machine, its version, the screen and the loop it was saved in. No ROM is involved.
+v0.1.1-pre, v0.1.6-pre and v0.1.7-pre): a Dragon 64, and a CoCo 3 with a gapped tape playing, so the converters for
+the CoCo 3's held instruction and the tape's layout run; and of 6 and 7. Version 5 was never written by a release, so
+it has none. Each must open in today's page to its machine, its version, the screen and the loop it was saved in, and
+the CoCo 3's tape at the byte of the image it was at (counted by hand for versions 1 and 2, and by v0.1.7-pre's own
+Tape for version 3). No ROM is involved.
 
 What holds the freeze is the committed SHA-256 of each fixture, and the decoded content (what a link opens to), never a
 byte-for-byte regeneration. Deflate output is not guaranteed stable across zlib or platform versions, and a sealed
