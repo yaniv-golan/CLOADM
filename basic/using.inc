@@ -245,13 +245,13 @@ USFIELD CLR     <USNEG
         CLR     <FACSGN
 UM1     LDA     <USFLG
         BMI     UMEXP
-        LDB     #9              ; 1E9 and up: % and the number as PRINT has it, its sign dropped, whatever the
+        LDB     #P_E9           ; 1E9 and up: % and the number as PRINT has it, its sign dropped, whatever the
         JSR     FCMPP           ; field ("##";1E9 is "% 1E+09", "##.##";1E20 "% 1E+20", "#####.##";-7.4E19
         BLE     UMOV2           ; "% 7.4E+19") [BB bb10 using-exp-edge, num-print-big]
         LDB     <USNA           ; round to the decimals: |x| x 10^na + .5, whole
         CMPB    #17
         BHI     USNUMFC
-        JSR     FMULP
+        JSR     USSCALE
         LDX     #FPHALF
         JSR     FADDX
         JSR     FTRUNC
@@ -503,3 +503,20 @@ USGSIGN TST     <USNEG
         BEQ     UMORET
         LDA     #'-'
 UMORET  RTS
+
+* Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
+* Save its rounded magnitude (FMUL rounds its operand on entry) and form the
+* scale independently, so the magnitude is multiplied only once. FPT1 is
+* scratch here, after evaluation and before FOUT uses FBUFFR.
+USSCALE PSHS    B
+        JSR     <ZFPRUN
+        FCB     F_STO+1,F_LD+K_ONE,0
+        TST     ,S
+        BEQ     USPROD
+USPOW10 LDX     #FPTEN
+        JSR     FMULX
+        DEC     ,S
+        BNE     USPOW10
+USPROD  PULS    B
+        LDX     #FPT1
+        JMP     FMULX

@@ -141,7 +141,9 @@ function exactPacked(num, den = 1n) {            // num/den > 0, rounded to near
 const romBytes = (at, len) => Array.from(rom.slice(at - 0x8000, at - 0x8000 + len));
 check('constant 0.5', hex(romBytes(sym('FPHALF'), 5)) === hex(exactPacked(1n, 2n)));
 for (let k = 0; k <= 17; k++) {
-  const got = romBytes(sym('POWTAB') + 5 * k, 5);
+  put(FAC, F.unpack(P.one));
+  cpu.b = k;
+  const got = call('USSCALE') === 'ok' ? romPack(get(FAC)) : [];
   check(`constant 10^${k}`, hex(got) === hex(exactPacked(10n ** BigInt(k))) && hex(got) === hex(F.POWBYTES[k]), hex(got));
 }
 

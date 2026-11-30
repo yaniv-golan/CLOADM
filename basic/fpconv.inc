@@ -1,18 +1,18 @@
 * ---------------- numbers to and from text, and integers ----------------
 
-* POWX: X = the address of 10^B in POWTAB. Keeps B.
+* POWX: X = the packed scale in slot B of POWTAB. Keeps B.
 POWX    PSHS    B
         LDA     #5
         MUL
         LDX     #POWTAB
         LEAX    D,X
         PULS    B,PC
-* FCMPP: compare 10^B with FAC (A and the flags as FCMP: > 0 when FAC is below it)
+* FCMPP: compare the scale in slot B with FAC (A and the flags as FCMP: > 0 when FAC is below it)
 * FCMPM: compare the packed number at X with FAC, as FCMP
 FCMPP   BSR     POWX
 FCMPM   JSR     MOVAM
         BRA     FCMP
-* FMULP: FAC = FAC x 10^B. FDIVP: FAC = FAC / 10^B.
+* FMULP: multiply by the scale in slot B. FDIVP: divide by it.
 FMULP   BSR     POWX
         JMP     FMULX
 * FDIVR: FAC = FAC / the packed number at X
@@ -69,7 +69,7 @@ FO2     CLRA
 * not [BB bb1 fn-math, bb2 fn-sqr-bits]. From 1E9 up only steps of 10: it prints 8E37's bytes (254,112,189,194,30)
 * as 8E+37 and 9.99999999E17's (188,94,11,107,58) as 9.99999999E+17, as 29 and 9 single quotients by 10 give and
 * steps of 1E9 do not [BB bb10 num-print-big, bb9 rnd-args]
-        LDB     #9
+        LDB     #P_E9
         BSR     FCMPP
         BLE     FOFIX           ; 1E9 and up
 * below 1E9. A whole number has its digits as they are: no scaling, the same nine digits less the zeros that
@@ -105,13 +105,13 @@ FOI3    ADDD    #1
 FOI4
         JSR     QINT
         BRA     FO6
-FOU0A   LDB     #8
+FOU0A   LDB     #P_E8
         JSR     FCMPP
         BLE     FOFIX           ; already in range
         CLRB                    ; below 1: x 1E9 once
         JSR     FCMPP
         BLE     FOFIX
-        LDB     #9
+        LDB     #P_E9
         JSR     FMULP
         LDB     #-9
         JSR     E10ADJ

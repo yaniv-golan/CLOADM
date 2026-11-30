@@ -6,28 +6,14 @@
 
 
         INCLUDE "mathconst.inc"
-* (FPM1 and FPHALF end FPCON's block, then EXP2TAB, whose last coefficient, 1, is POWTAB's first entry: POWTAB must
-* follow the generated block directly; tests/basic-fp.test.js checks FPM1, FPHALF and POWTAB against exact values)
-* POWTAB: 10^0 to 10^17, rounded to nearest (exact up to 10^13)
+* EXP2TAB ends in the 1 at POWTAB. FIN and FOUT need four scales.
+* Give each scale a slot; POWX's indexing and its timing stay the same.
 POWTAB  FCB     $81,$00,$00,$00,$00
 FPTEN   FCB     $84,$20,$00,$00,$00
-        FCB     $87,$48,$00,$00,$00
-        FCB     $8A,$7A,$00,$00,$00
-        FCB     $8E,$1C,$40,$00,$00
-        FCB     $91,$43,$50,$00,$00
-        FCB     $94,$74,$24,$00,$00
-        FCB     $98,$18,$96,$80,$00
 FP1E8   FCB     $9B,$3E,$BC,$20,$00
 FP1E9   FCB     $9E,$6E,$6B,$28,$00
-        FCB     $A2,$15,$02,$F9,$00
-        FCB     $A5,$3A,$43,$B7,$40
-        FCB     $A8,$68,$D4,$A5,$10
-        FCB     $AC,$11,$84,$E7,$2A
-        FCB     $AF,$35,$E6,$20,$F5
-        FCB     $B2,$63,$5F,$A9,$32
-        FCB     $B6,$0E,$1B,$C9,$BF
-        FCB     $B9,$31,$A2,$BC,$2F
-
+P_E8    EQU     (FP1E8-POWTAB)/5
+P_E9    EQU     (FP1E9-POWTAB)/5
 FPONE   EQU     POWTAB          ; 1
 
 * FNARGN: ( numeric expression )
