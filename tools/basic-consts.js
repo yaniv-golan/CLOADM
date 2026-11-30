@@ -73,7 +73,7 @@ function mathConstsInc() {
   out.push(fcb('FPM1', packed(-1n, 1n), '-1'));
   out.push(fcb('FPHALF', packed(1n, 2n), '0.5'));
   return [...out, ...expOut].join('\n') + '\n';
-
+  
 }
 // CIRCLE's quarter-wave sine table (basic/circle.inc, docs/clean-room-basic-p2.md section 5): sin(k/64 turn) for k =
 // 0-15 as 16-bit fractions, rounded down (a radius times one, rounded down, is the original's corner offset: the
