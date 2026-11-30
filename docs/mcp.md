@@ -349,7 +349,7 @@ are open at once.
 | `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0) or a bundled program (`welcome`, `liza`, `demo`, or the games `2048` and `minesweeper`). A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
 | `insert_tape`, `insert_disk` | a tape in the deck (with no BASIC running its message says there is no CLOAD or CLOADM to type), a disk in a drive (without your disk ROM, on the disk controller alone: programs that read the disk directly can use it, DIR and the other disk commands cannot) | |
 | `new_disk`, `write_protect`, `eject_disk`, `save_disk` | a new, empty disk in a drive (`format` vdk, jvc or dmk, `tracks`, `sides`; default the first size the page offers), a disk write-protected (`on: false` lets it be written), taken out, or written to a file under the media root as it is now (what the machine wrote included); `insert_disk` takes `write_protected`. The command line's `--new-disk`, `--write-protect`, `--eject`, `--save-disk` and `--disk FILE:wp`, through the same Session drives | |
-| `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. `save_snapshot` writes only names ending `.cloadm-state`, replaces an existing file only if it is a snapshot, and never writes the server's config file | |
+| `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. Both take only names ending `.cloadm` (the page's snapshot files; another name is `bad-argument`), `save_snapshot` replaces an existing file only if it is a snapshot, and never writes the server's config file | |
 | `add_roms` | store your own ROMs from the media root, an https URL or an upload (`source` `media`, `url` or `data`), with the checks in [Adding your ROMs](#adding-your-roms); only with a source you gave the agent | |
 | `remove_roms` | forget stored ROMs by name, or all of them | |
 | `profile` | `start` (`cycles` or `samples`) counts where the CPU spends its time as the machine runs; `stop` returns the 30 busiest rows by label (or 256-byte page), each with its share, its spin share and what it polls; the command line's `--profile` | allowed |
@@ -642,7 +642,9 @@ Errors the panel adds to the [ones above](#results-and-errors):
 first.") is a small view whose emulator code comes from cloadm.dev (`_meta.ui.csp` declares `https://cloadm.dev` and
 nothing else, and the site sends `Access-Control-Allow-Origin: *`). **Open CLOADM (offline copy)**
 (`open_emulator_inline`, "Only if Open CLOADM showed a blank or blocked panel: opens a larger copy that doesn't need to
-reach cloadm.dev.") carries all of the emulator's code, about 1 MiB, and loads nothing from anywhere.
+reach cloadm.dev.") carries all of the emulator's code, about 1.3 MB, and loads nothing from anywhere. It is held to
+at most 1,523,312 bytes (`tests/connector.test.js`), the largest inline view claude.ai's web client was seen to accept
+(a test connector, 2026-11-29); the desktop and iOS clients were not tested with a view that large.
 
 The small view watches its own load. It counts as blocked when the host's `ui/initialize` answer has
 `hostCapabilities.sandbox.csp` without cloadm.dev in its `resourceDomains` (written with or without the scheme or a

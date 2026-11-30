@@ -45,6 +45,53 @@ const ERROR_CODES = Object.freeze({
   'keys-not-taken': ['condition', 'the machine did not read the typed keys within the timeout'],
   internal: ['internal', 'a bug in CLOADM: please report it'],
 });
+// The flags that are not steps, as data: --help, --describe and the parsers all read these tables, so a flag cannot be
+// accepted without being documented (tests/cli-help.test.js holds every one to --help, --describe and docs/automation.md).
+// The modes beside the steps: [flag, argument or null, what it does, apply(opts, value)]: parseArgs takes a mode only
+// from this table, through its apply (a row without one, --mcp and --serve, is main()'s: it starts a server before the
+// steps are parsed)
+const MODE_FLAGS = [
+  ['script', 'FILE', 'read steps from FILE (a .cloadmscript), one per line: "name argument" (# comments)', (o, file) => { o.steps.push(...readScript(file)); }],
+  ['json', null, 'print one JSON object with every step\'s result instead of text', (o) => { o.json = true; }],
+  ['describe', null, 'the whole interface as JSON: steps, the --assemble and server options, exit and error codes', (o) => { o.describe = true; }],
+  ['mcp', null, 'a Model Context Protocol server on stdio for coding agents (docs/mcp.md)', null],
+  ['serve', null, 'the same tools over JSON lines on stdin and stdout', null],
+  ['list-machines', null, 'list the models and their options (with --json: as JSON)', (o) => { o.listMachines = true; }],
+  ['help', null, 'this text', (o) => { o.help = true; }],
+];
+// the modes that start a server (main() runs them before any step is parsed): the rows with no apply
+const SERVERS = MODE_FLAGS.filter((f) => !f[3]).map((f) => f[0]);
+// --assemble FILE --out FILE [...]: assemble to a file and stop. [flag, argument or null (a switch), what it needs when
+// the value is missing, what it does]
+const ASSEMBLE_FORMATS = ['dragondos', 'decb', 'raw', 'cas', 'wav'];
+const TAPE_FORMATS = ['cas', 'wav'];
+const ASSEMBLE_FLAGS = [
+  ['assemble', 'FILE', 'a file', 'the source to assemble to a file, then stop: no machine is built (--asm assembles and RUNS); INCLUDEs are read from its folder'],
+  ['out', 'FILE', 'a file', 'where the binary or tape goes (required)'],
+  ['cpu', '6809|6309|6803|7000', 'a CPU', 'the instruction set; with --machine, the model\'s default (and one the model has)'],
+  ['machine', 'ID', 'a model id', 'the model to take the CPU and the format from'],
+  ['format', ASSEMBLE_FORMATS.join('|'), 'a format', 'dragondos, decb (CoCo LOADM) or raw bytes, or a tape: cas or wav (default from --machine: Dragon dragondos, CoCo decb; required without --machine; the MC-10 and Alice take cas or wav only)'],
+  ['map', 'FILE', 'a file', 'write "NAME $ADDR" lines, one per symbol, for --symbols'],
+  ['name', 'NAME', 'a name', 'with --format cas or wav: the program\'s name on the tape (up to 8 printable ASCII characters; default the source\'s file name, upper case)'],
+  ['square', null, null, 'with --format wav: a square wave instead of a sine'],
+  ['json', null, null, 'print { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }'],
+];
+// --mcp | --serve [...]: [flag, argument or null, what it does, apply(o, value)]: parseServerArgs takes a flag only
+// from this table (a value that says nothing, an unfilled launcher placeholder, comes in as null)
+const SERVER_FLAGS = [
+  ['roms', 'PATH', 'your ROM dumps: a file, a ROM pack .zip or a directory of them (repeatable)', (o, v) => { if (v) o.roms.push(v); }],
+  ['media-root', 'DIR', 'the folder the tools read and write files under', (o, v) => { if (v) { if (o.mediaRoot) throw usage('one --media-root'); o.mediaRoot = v; } }],
+  ['read-only', null, 'only the tools that leave input, memory and files alone', (o) => { o.readOnly = true; }],
+  ['no-skills', null, 'serve no agent skill (--mcp; the plugin ships its own)', (o) => { o.skills = false; }],
+];
+// a help row: the flag column is 30 wide; a flag that fills it puts its text on the next line, so the two never run together
+const HELP_COLUMN = 30;
+const helpRow = (label, text) => (label.length <= HELP_COLUMN - 2 ? label.padEnd(HELP_COLUMN) : `${label}\n${' '.repeat(HELP_COLUMN)}`) + text;
+const flagLabel = (indent, name, arg, optional = false) => `${indent}--${name}${arg ? ` ${optional ? `[${arg}]` : arg}` : ''}`;
+const USAGE = ['node cli/cloadm.js [--json] [steps...]', 'node cli/cloadm.js [--json] --script FILE',
+  'node cli/cloadm.js --assemble FILE --out FILE [--cpu C] [--machine ID] [--format dragondos|decb|raw|cas|wav] [--map FILE] [--name NAME] [--square] [--json]',
+  'node cli/cloadm.js --describe', 'node cli/cloadm.js --list-machines [--json]', 'node cli/cloadm.js --help',
+  `node cli/cloadm.js --mcp | --serve ${SERVER_FLAGS.map(([n, a]) => `[--${n}${a ? ` ${a}` : ''}]`).join(' ')}`];
 // the 8-bit registers, as the debugger names them (js/debugger.js REGS); q is the 6309's 32, the rest are 16
 const DEFAULT_TIMEOUT = 10;   // emulated seconds a wait-for (or the keys a type step queues) may take
 const STEP_LIMIT = 100000;    // most instructions one `step` runs
@@ -188,7 +235,7 @@ const STEPS = {
     parse: (t) => positive(t, 'timeout'),
   },
   'load-snapshot': {
-    arg: 'FILE', help: 'open a snapshot (.cloadm-state), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm-state',
+    arg: 'FILE', help: 'open a snapshot (.cloadm), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm',
     parse: (t) => t,
   },
   program: {
@@ -383,7 +430,7 @@ const STEPS = {
     arg: 'NAME[:WITH]', help: `the bytes that changed since save-ram NAME (or between it and save-ram WITH), as ranges with their old and new bytes (at most ${Emu.DEBUG_LIMITS.diffRanges} ranges listed, a range over ${Emu.DEBUG_LIMITS.diffBytes} bytes shown by its first and last ${Emu.DEBUG_LIMITS.diffBytes / 2}; the MCP server's memory_diff)`, example: '--diff-ram before',
     parse: (t) => { const [name, w, extra] = t.split(':'); if (extra != null) throw usage(`diff-ram is NAME or NAME:WITH, not "${t}"`); return { name: ramName(name), with: w == null ? null : ramName(w) }; },
   },
-  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
+  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm', parse: (t) => t },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
 // --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
@@ -392,7 +439,7 @@ STEPS.disasm.optionalArg = true;
 STEPS['screen-gfx'].optionalArg = true;
 STEPS.printout.optionalArg = true;
 // what the script and the command line also accept for these names
-const ALIASES = { m: 'machine', o: 'option' };
+const ALIASES = { m: 'machine', o: 'option', h: 'help' };
 
 // KEY[+KEY...][:FRAMES][:until=COND]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME}
 // too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's). The joystick joins the keys as the
@@ -490,9 +537,16 @@ function parseArg(def, text, where) {
 }
 // A script: one step per line, `name argument` (the rest of the line), # comments and blank lines skipped. A step
 // whose argument starts and ends with a double quote has the quotes taken off (to keep leading or trailing spaces).
+// A script is a .cloadmscript file; .cloadm is a snapshot's name and nothing else. A snapshot given to --script (by its
+// name, or by what it holds: gzip, or a snapshot's JSON, whatever it is called) is refused with what to do instead,
+// rather than read as lines of steps.
+const SCRIPT_EXT = '.cloadmscript';
 function readScript(file) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
+  let bytes;
+  try { bytes = fs.readFileSync(file); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
+  const snapshot = file.toLowerCase().endsWith(Emu.SNAPSHOT_EXT) || Emu.snapshotContent(new Uint8Array(bytes)) !== null;
+  if (snapshot) throw media(`${file} is a CLOADM snapshot, not a script: open it with --load-snapshot ${file}. A script of steps is a ${SCRIPT_EXT} file.`, 'bad-media');
+  const text = bytes.toString('utf8');
   const out = [];
   text.split(/\r?\n/).forEach((line, i) => {
     const t = line.trim();
@@ -506,7 +560,6 @@ function readScript(file) {
   return out;
 }
 // the command line -> { json, help, listMachines, describe, steps }
-const MODES = ['json', 'help', 'h', 'list-machines', 'describe'];
 function parseArgs(argv) {
   const opts = { json: false, help: false, listMachines: false, describe: false, steps: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -514,17 +567,12 @@ function parseArgs(argv) {
     const m = /^--?([a-z][a-z0-9-]*)(?:=([\s\S]*))?$/.exec(a);
     if (!m) throw usage(`unexpected argument "${a}" (every step is an option: --load FILE, --type TEXT, ...)`, 'unknown-step');
     const name = ALIASES[m[1]] || m[1];
-    if (MODES.includes(name)) {
-      if (m[2] != null) throw usage(`--${name} takes nothing`);
-      if (name === 'h' || name === 'help') opts.help = true;
-      else if (name === 'list-machines') opts.listMachines = true;
-      else opts[name] = true;
-      continue;
-    }
-    if (name === 'script') {
-      const file = m[2] != null ? m[2] : argv[++i];
-      if (file == null) throw usage('--script needs FILE');
-      opts.steps.push(...readScript(file));
+    const mode = MODE_FLAGS.find((f) => f[0] === name && f[3]);
+    if (mode) {
+      if (!mode[1]) { if (m[2] != null) throw usage(`--${name} takes nothing`); mode[3](opts); continue; }
+      const value = m[2] != null ? m[2] : argv[++i];
+      if (value == null) throw usage(`--${name} needs ${mode[1]}`);
+      mode[3](opts, value);
       continue;
     }
     const def = STEPS[name];
@@ -612,7 +660,7 @@ class Runner {
       throw e;
     }
     const files = roms.flatMap(romFiles);   // read before anything is built: a missing file changes nothing
-    const s = new Emu.Session({ welcomeMenu: false });
+    const s = new Emu.Session({ welcomeMenu: false, library: null });   // (the command line has no Library a person sees)
     s.fastTape = false;   // tape time is emulated time: no wall-clock pacing (see the header)
     s.turbo = false;
     s.fastCas = fastCas;
@@ -1253,14 +1301,18 @@ function describe() {
     name: 'cloadm',
     schemaVersion: SCHEMA_VERSION,
     description: 'Dragon 32/64/200, Tandy Color Computer 1/2/3 and MC-10 emulator, headless: run programs, type, wait for the screen, memory or PC, hold keys, read the screen as text, inspect and change memory and registers, save pictures and snapshots, compare the picture with a reference PNG, record the sound as a WAV, record picture and sound as an AVI. Emulated time only: the same inputs give the same results.',
-    usage: ['node cli/cloadm.js [--json] [steps...]', 'node cli/cloadm.js [--json] --script FILE', 'node cli/cloadm.js --assemble FILE --out FILE [--cpu C] [--machine ID] [--format dragondos|decb|raw] [--map FILE] [--json]', 'node cli/cloadm.js --describe', 'node cli/cloadm.js --mcp | --serve [--roms PATH] [--media-root DIR] [--read-only] [--no-skills]'],
+    usage: USAGE,
     modes: {
       'command line': 'steps as options, run in order; --json prints one object { ok, exit, machine, steps, roms?, error? }',
-      assemble: '--assemble FILE --out FILE: assemble to a file and stop; no machine is built (--asm assembles and runs). --cpu or --machine gives the CPU; --format dragondos, decb or raw (default from --machine: Dragons dragondos, CoCos decb); --map FILE writes "NAME $ADDR" lines; --json prints { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map } }',
-      script: '--script FILE: one step per line, "name argument" (the rest of the line; one surrounding pair of double quotes is taken off), # comments',
+      assemble: '--assemble FILE --out FILE: assemble to a file and stop; no machine is built (--asm assembles and runs). --cpu or --machine gives the CPU; --format dragondos, decb or raw, or a tape: cas or wav (default from --machine: Dragons dragondos, CoCos decb); --name and --square shape the tape; --map FILE writes "NAME $ADDR" lines; --json prints { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }. Its options: assembleOptions',
+      script: '--script FILE: a .cloadmscript file, one step per line, "name argument" (the rest of the line; one surrounding pair of double quotes is taken off), # comments; a snapshot (.cloadm) is refused: --load-snapshot opens it',
       mcp: '--mcp: a Model Context Protocol server on stdio; its tools and their schemas come from tools/list (docs/mcp.md)',
       serve: '--serve: the MCP tools over JSON lines: { id, tool, arguments } in, { id, ok, result | error } out (docs/mcp.md)',
     },
+    // the flags that are not steps (an added field: schemaVersion is unchanged)
+    modeOptions: MODE_FLAGS.map(([name, arg, help]) => ({ name, cli: flagLabel('', name, arg), arg, help })),
+    assembleOptions: ASSEMBLE_FLAGS.map(([name, arg, , help]) => ({ name, cli: flagLabel('', name, arg), arg, help })),
+    serverOptions: SERVER_FLAGS.map(([name, arg, help]) => ({ name, cli: flagLabel('', name, arg), arg, help })),
     exitCodes: EXIT_TEXT,
     errorCodes: Object.fromEntries(Object.entries(ERROR_CODES).map(([c, [kind, text]]) => [c, { kind, exit: EXIT[kind], description: text }])),
     keys: KEY_NAMES,
@@ -1273,31 +1325,30 @@ function describe() {
   };
 }
 function helpText() {
-  const rows = Object.entries(STEPS).map(([n, d]) => `  --${n}${d.arg ? ` ${d.optionalArg ? `[${d.arg}]` : d.arg}` : ''}`.padEnd(30) + d.help);
+  const rows = Object.entries(STEPS).map(([n, d]) => helpRow(flagLabel('  ', n, d.arg, d.optionalArg), d.help));
+  // a table's rows and the index of each row's text in them (ASSEMBLE_FLAGS has what a missing value needs before it)
+  const table = (flags, at) => flags.map((f) => helpRow(flagLabel('  ', f[0], f[1]), f[at])).join('\n');
   return `cloadm: run a Dragon, Tandy CoCo or MC-10 headless, for CI and coding agents
 
-Usage: node cli/cloadm.js [--json] [steps...]
-       node cli/cloadm.js [--json] --script FILE
-       node cli/cloadm.js --assemble FILE --out FILE [--cpu C] [--machine ID] [--format dragondos|decb|raw] [--map FILE] [--json]
-       node cli/cloadm.js --describe
-       node cli/cloadm.js --mcp | --serve [--roms PATH] [--media-root DIR] [--read-only] [--no-skills]
+Usage: ${USAGE.join('\n       ')}
 
 Steps run in the order given; machine, option, roms, no-roms and fast-cas come first.
 ${rows.join('\n')}
-  --assemble FILE               assemble FILE to a binary and stop (builds no machine; --asm assembles and RUNS): needs --out FILE and
-                                --cpu 6809|6309|6803|7000 or --machine ID; --format dragondos|decb|raw (default: Dragon dragondos,
-                                CoCo decb; required without --machine); --map FILE writes "NAME $ADDR" lines for --symbols
-  --script FILE                 read steps from FILE, one per line: "name argument" (# comments)
-  --json                        print one JSON object with every step's result instead of text
-  --describe                    the whole interface as JSON: steps, exit and error codes
-  --mcp                         a Model Context Protocol server on stdio for coding agents (docs/mcp.md)
-  --serve                       the same tools over JSON lines on stdin and stdout
-  --list-machines               list the models and their options (with --json: as JSON)
-  --help                        this text
+Short forms: ${Object.entries(ALIASES).map(([a, n]) => `-${a} is --${n}`).join(', ')}.
+
+Modes:
+${table(MODE_FLAGS, 2)}
+
+Assemble to a file (--assemble FILE --out FILE; builds no machine):
+${table(ASSEMBLE_FLAGS, 3)}
+
+The servers (--mcp or --serve):
+${table(SERVER_FLAGS, 2)}
 
 Addresses and values are 0xhex, $hex or decimal: write 0x4D24, or quote '$4D24' (a shell reads $4 as a variable).
 Time is emulated time; nothing depends on the wall clock.
 Exit codes: 0 success, 1 a condition failed, 2 usage error, 3 media or ROM error, 4 internal error.
+Error codes: ${Object.keys(ERROR_CODES).join(', ')} (--describe gives what each means).
 Guide: docs/automation.md`;
 }
 function machineList() {
@@ -1322,13 +1373,15 @@ function parseServerArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(argv[i]);
     // --roms=VALUE or --roms VALUE; a value that says nothing counts as not given; --roms with nothing after it is an error
-    const name = m && m[1], value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs a path`); return unset(v) ? null : v; };
-    if (name === 'mcp' || name === 'serve') { if (o.mode) throw usage('--mcp or --serve, not both'); o.mode = name; }
-    else if (name === 'roms') { const v = value(); if (v) o.roms.push(v); }
-    else if (name === 'media-root') { const v = value(); if (v) { if (o.mediaRoot) throw usage('one --media-root'); o.mediaRoot = v; } }
-    else if (name === 'read-only') o.readOnly = true;
-    else if (name === 'no-skills' && m[2] == null) o.skills = false;
-    else throw usage(`--${o.mode || 'mcp'} takes --roms PATH, --media-root DIR, --read-only and --no-skills, not ${argv[i]}`, 'unknown-step');
+    const name = m && m[1];
+    const flag = m && SERVER_FLAGS.find((f) => f[0] === name);
+    const value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs ${flag[1]}`); return unset(v) ? null : v; };
+    // the two servers are the MODE_FLAGS rows main() runs itself (no apply)
+    const server = m && MODE_FLAGS.find((f) => f[0] === name && !f[3]);
+    if (server) { if (o.mode) throw usage(`${SERVERS.map((n) => `--${n}`).join(' or ')}, not both`); o.mode = name; }
+    else if (flag && flag[1]) flag[3](o, value());
+    else if (flag && m[2] == null) flag[3](o);
+    else throw usage(`--${o.mode || 'mcp'} takes ${SERVER_FLAGS.map(([n, a]) => `--${n}${a ? ` ${a}` : ''}`).join(', ').replace(/, ([^,]*)$/, ' and $1')}, not ${argv[i]}`, 'unknown-step');
   }
   return o;
 }
@@ -1401,19 +1454,18 @@ function assembleFile(file, cpu) {
   }
   return res;
 }
-// --assemble FILE --out FILE [--cpu C] [--machine ID] [--format F] [--map FILE] [--json]: assemble to a file and stop. No machine is built.
-const ASSEMBLE_FORMATS = ['dragondos', 'decb', 'raw', 'cas', 'wav'];
-const TAPE_FORMATS = ['cas', 'wav'];
+// --assemble FILE --out FILE [...] (ASSEMBLE_FLAGS): assemble to a file and stop. No machine is built.
 function assembleOptions(argv) {
   const o = { json: false, square: false, source: null, cpu: null, machine: null, format: null, out: null, map: null, name: null };
-  const names = ['assemble', 'cpu', 'machine', 'format', 'out', 'map', 'name'];
+  const valued = ASSEMBLE_FLAGS.filter((f) => f[1]).map((f) => f[0]), switches = ASSEMBLE_FLAGS.filter((f) => !f[1]).map((f) => f[0]);
+  const takes = `${valued.map((n) => `--${n}`).join(', ')}, ${switches.slice(0, -1).map((n) => `--${n}`).join(', ')} and --${switches[switches.length - 1]}`;
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([a-z][a-z0-9-]*)(?:=([\s\S]*))?$/.exec(argv[i]);
-    if (!m) throw usage(`unexpected argument "${argv[i]}" (--assemble takes ${names.map((n) => `--${n}`).join(', ')}, --square and --json)`, 'unknown-step');
-    if (m[1] === 'json' || m[1] === 'square') { if (m[2] != null) throw usage(`--${m[1]} takes nothing`); o[m[1]] = true; continue; }
-    if (!names.includes(m[1])) throw usage(`--assemble builds no machine, so it takes ${names.map((n) => `--${n}`).join(', ')}, --square and --json, not --${m[1]}`, 'unknown-step');
+    if (!m) throw usage(`unexpected argument "${argv[i]}" (--assemble takes ${takes})`, 'unknown-step');
+    if (switches.includes(m[1])) { if (m[2] != null) throw usage(`--${m[1]} takes nothing`); o[m[1]] = true; continue; }
+    if (!valued.includes(m[1])) throw usage(`--assemble builds no machine, so it takes ${takes}, not --${m[1]}`, 'unknown-step');
     const value = m[2] != null ? m[2] : argv[++i];
-    if (value == null || value === '') throw usage(`--${m[1]} needs ${m[1] === 'cpu' ? 'a CPU' : m[1] === 'machine' ? 'a model id' : m[1] === 'format' ? 'a format' : 'a file'}`);
+    if (value == null || value === '') throw usage(`--${m[1]} needs ${ASSEMBLE_FLAGS.find((f) => f[0] === m[1])[2]}`);
     const key = m[1] === 'assemble' ? 'source' : m[1];
     if (o[key] != null) throw usage(`--${m[1]} given twice`);
     o[key] = value;
@@ -1481,7 +1533,7 @@ function assembleRun(argv) {
 // ---------------- main ----------------
 // recordLimit: the AVI size limit (tests set a small one to reach it quickly)
 async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (t) => process.stderr.write(t + '\n'), input = process.stdin, recordLimit = RECORD_LIMIT } = {}) {
-  if (argv.includes('--mcp') || argv.includes('--serve')) {
+  if (SERVERS.some((n) => argv.includes(`--${n}`))) {
     // stdout is the protocol's: an error starting the server goes to stderr only
     try { return await server(argv, { input, out, err }); } catch (e) { const error = asCliError(e); err(`cloadm: ${error.message}`); return EXIT[error.kind]; }
   }
@@ -1561,5 +1613,5 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
   }
 }
 
-module.exports = { main, parseArgs, framePng, decodePng, rgbaPng, describe, EXIT, ERROR_CODES, STEPS };
+module.exports = { main, parseArgs, parseServerArgs, ALIASES, framePng, decodePng, rgbaPng, describe, helpText, EXIT, ERROR_CODES, STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

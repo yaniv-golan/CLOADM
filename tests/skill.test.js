@@ -48,6 +48,8 @@ const lines = text.split('\n').length;
 check('SKILL.md stays short enough to load whole (under 500 lines)', lines < 500, String(lines));
 
 // ---------------- it stops without the tools ----------------
+// (a program started straight after insert_disk runs: boot has run the firmware's start, tests/disks-cli-mcp.test.js)
+check('SKILL.md asks for no frame between insert_disk and starting a program', !/insert_disk`?, run one frame/.test(text) && !/restarts the machine on the next frame/.test(text));
 check('SKILL.md tells the agent to stop when the cloadm tools are absent', /If there is none, \*\*stop\*\*/.test(text) && /docs\/mcp\.md/.test(text));
 
 // ---------------- every file it points at exists ----------------
@@ -82,7 +84,7 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
     text.indexOf('## Then: which route are you on?') < text.indexOf('## Side panel') && text.indexOf('## Side panel') < text.indexOf('## On this computer')
     && route.includes('"You are driving CLOADM in the person\'s side panel."') && /"You are\s+driving CLOADM on the person's computer\."/.test(route)
     && route.includes('`route: "panel"`') && route.includes('`route: "local"`') && /\*\*Side panel\*\* or \*\*On this computer\*\*/.test(route), route.slice(0, 200));
-  const LOCAL_ONLY = ['BUILT-IN STUB', 'until boot is complete', 'Wait until boot', '~/CLOADM', '%USERPROFILE%', 'media folder', 'media root', 'config.json', '--roms', '.cloadm-state',
+  const LOCAL_ONLY = ['BUILT-IN STUB', 'until boot is complete', 'Wait until boot', '~/CLOADM', '%USERPROFILE%', 'media folder', 'media root', 'config.json', '--roms', 'end in `.cloadm`',
     'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', 'close_machine', '8 machines'];
   const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
   const outside = body.replace(localSection, '');

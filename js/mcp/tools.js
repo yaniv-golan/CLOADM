@@ -485,7 +485,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     try { ({ profile: p, config } = checkedConfig(model, args.options == null ? {} : args.options)); } catch (e) { if (e instanceof MachineConfigError) throw fail(e.code, e.message); throw e; }
     if (args.roms != null && typeof args.roms !== 'boolean') throw fail('bad-argument', 'roms must be true or false');
     if (args.fast_cas != null && typeof args.fast_cas !== 'boolean') throw fail('bad-argument', 'fast_cas must be true or false');
-    const s = into || new Session({ welcomeMenu: false });
+    const s = into || new Session({ welcomeMenu: false, library: null });   // (no Library the agent's person sees)
     if (!into) s.fastTape = false;   // tape time is emulated time
     s.fastCas = args.fast_cas === true;
     s.switchMachine(model, config, { menu: false });

@@ -49,8 +49,8 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
     const D = await boot();
     await tb.call('assemble_and_run', Object.assign({ source: ' ORG $3000\nGO ORCC #$50\nL INC $3100\n BRA L\n END GO\n' }, D));
     await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$3100', access: 'write' }] }, D));
-    const saved = await tb.call('save_snapshot', Object.assign({ path: 'w.cloadm-state' }, D));
-    const restored = await tb.call('restore_snapshot', Object.assign({ path: 'w.cloadm-state' }, D));
+    const saved = await tb.call('save_snapshot', Object.assign({ path: 'w.cloadm' }, D));
+    const restored = await tb.call('restore_snapshot', Object.assign({ path: 'w.cloadm' }, D));
     const hit = await tb.call('run_frames', Object.assign({ frames: 2 }, D));
     const info = await tb.call('machine_info', D);
     const cleared = await tb.call('set_watchpoints', Object.assign({ watchpoints: [] }, D));
@@ -64,8 +64,8 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
     s.switchMachine('coco', {}, { menu: false });
     s.runAssembled(Emu.assemble(' ORG $3000\nGO ORCC #$50\nL INC $3100\n BRA L\n END GO\n', '6809'));
     s.debug.addBreakpoint(0x3002);
-    fs.writeFileSync(at('bp.cloadm-state'), (await s.snapshotFile(new Date(0))).bytes);
-    const r2 = await tb.call('restore_snapshot', Object.assign({ path: 'bp.cloadm-state' }, D));
+    fs.writeFileSync(at('bp.cloadm'), (await s.snapshotFile(new Date(0))).bytes);
+    const r2 = await tb.call('restore_snapshot', Object.assign({ path: 'bp.cloadm' }, D));
     const run2 = await tb.call('run_frames', Object.assign({ frames: 3 }, D));
     check('a snapshot that holds a breakpoint: cleared on restore (said), so run_frames runs', r2.ok && J(r2.data.debug && r2.data.debug.breakpoints_cleared) === J(['$3002']) && run2.ok && run2.data.frames_run === 3, J([r2.data && r2.data.debug, r2.error, run2.error]));
     const sw = await tb.call('switch_machine', Object.assign({ model: 'dragon64', roms: false }, D)), i2 = await tb.call('machine_info', D), mem = await tb.call('memory_diff', Object.assign({ against: 'x' }, D));
@@ -76,18 +76,18 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
   {
     const D = await boot();
     await tb.call('assemble_and_run', Object.assign({ source: ' ORG $3000\nGO ORCC #$50\nL INC $3100\n BRA L\n END GO\n' }, D));
-    await tb.call('save_snapshot', Object.assign({ path: 'mem.cloadm-state' }, D));
+    await tb.call('save_snapshot', Object.assign({ path: 'mem.cloadm' }, D));
     await tb.call('run_frames', Object.assign({ frames: 1 }, D));
     const saved = await tb.call('memory_diff', Object.assign({ save: 'before' }, D));
-    const back = await tb.call('restore_snapshot', Object.assign({ path: 'mem.cloadm-state' }, D));
+    const back = await tb.call('restore_snapshot', Object.assign({ path: 'mem.cloadm' }, D));
     const d = await tb.call('memory_diff', Object.assign({ against: 'before' }, D));
     check('memory_diff after restore_snapshot on the same model: the copy saved before the restore is still there and compares (the restored $3100 differs)',
       saved.ok && back.ok && d.ok && d.data.changed >= 1 && d.data.ranges.some((r) => r.start === '$3100'), J(d.ok ? d.data : d.error));
     // a snapshot of another model (a Dragon 64), restored into this machine_id: another machine, so the copies go
     const s = new Emu.Session({ welcomeMenu: false });
     s.switchMachine('dragon64', {}, { menu: false });
-    fs.writeFileSync(at('d64.cloadm-state'), (await s.snapshotFile(new Date(0))).bytes);
-    const other = await tb.call('restore_snapshot', Object.assign({ path: 'd64.cloadm-state' }, D));
+    fs.writeFileSync(at('d64.cloadm'), (await s.snapshotFile(new Date(0))).bytes);
+    const other = await tb.call('restore_snapshot', Object.assign({ path: 'd64.cloadm' }, D));
     const gone = await tb.call('memory_diff', Object.assign({ against: 'before' }, D));
     check('restore_snapshot of another model drops the memory copies (two different machines are never compared)', other.ok && !gone.ok && /no memory copy "before" \(none saved yet\)/.test(gone.error.detail), J(gone.error));
     // the same model with another config (the 6309): another machine too
@@ -154,11 +154,12 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
   {
     const D = await boot();
     fs.writeFileSync(at('t.txt'), 'hi');
+    fs.writeFileSync(at('t.cloadm'), 'hi');   // (restore_snapshot takes only a snapshot's name: one that holds none)
     const codes = {};
-    for (const t of ['load', 'insert_disk', 'insert_tape', 'restore_snapshot']) codes[t] = (await tb.call(t, Object.assign({ path: 't.txt' }, D))).error;
+    for (const t of ['load', 'insert_disk', 'insert_tape', 'restore_snapshot']) codes[t] = (await tb.call(t, Object.assign({ path: t === 'restore_snapshot' ? 't.cloadm' : 't.txt' }, D))).error;
     check('load, insert_disk, insert_tape and restore_snapshot all answer bad-media for a file they do not take, with one remedy naming what each takes',
       Object.values(codes).every((e) => e && e.code === 'bad-media' && /insert_tape tapes \(\.cas, \.wav\); insert_disk disk images/.test(e.remedy)), J(codes));
-    const nf = await tb.call('save_snapshot', Object.assign({ path: 'nofolder/x.cloadm-state' }, D));
+    const nf = await tb.call('save_snapshot', Object.assign({ path: 'nofolder/x.cloadm' }, D));
     check('save_snapshot into a folder that is not there says the folder does not exist', !nf.ok && nf.error.code === 'cannot-write' && /the folder nofolder does not exist in the media root/.test(nf.error.detail), J(nf.error));
     const un = await tb.call('no_such_tool', {});
     check('an unknown tool: unknown-tool, naming the tools there are', !un.ok && un.error.code === 'unknown-tool' && /the tools are list_models, list_machines, boot/.test(un.error.detail), J(un.error));

@@ -207,7 +207,10 @@ const J = JSON.stringify;
     check(`${n}: Details says that on the Claude iOS app the connector's Permission must be "Manually approve" for Claude to type and run; read-only tools work either way`,
       /<p class="approve">On the Claude iOS app, set the CLOADM connector's Permission to "Manually approve" so Claude can type into and run the machine; read-only tools work either way\.<\/p>/.test(det), det.slice(0, 300));
   }
-  check('B is about 1 MiB (claude.ai has accepted a 909 KiB view)', views.inline.length < 1.25 * 1024 * 1024, `${views.inline.length}`);
+  // the largest inline view claude.ai's web client was seen to accept: 1,523,312 bytes, a test connector's view on
+  // 2026-11-29. The desktop and iOS clients were not tested with a view that large.
+  const INLINE_VIEW_MAX = 1523312;
+  check(`B is at most ${INLINE_VIEW_MAX} bytes (the largest view claude.ai's web client was seen to accept)`, views.inline.length <= INLINE_VIEW_MAX, `${views.inline.length}`);
 
   // ---------------- the folded core ----------------
   const { fold } = await imp('connector/fold.js');

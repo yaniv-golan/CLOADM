@@ -112,7 +112,7 @@ e.g. --hold ENTER:10`.
 
 And outside the steps: `--describe` prints the whole interface as JSON (every step with its command-line form, help
 and an example, the exit codes, the error codes, the keys), `--list-machines` lists the models (`--json` for JSON),
-`--help` prints the summary.
+`--help` (`-h`) prints the summary.
 
 Addresses and values are `0xhex`, `$hex` or decimal digits (bare digits are **decimal**: `3000` is 3000). An address
 may also be a label, of the program `--asm` assembled or of a map `--symbols` read, in any letter case; it is read when
@@ -168,7 +168,7 @@ What each column means, and the way in:
   socket, for a program that drives the chip itself ([Reading a disk with no DOS ROM](#reading-a-disk-with-no-dos-rom));
   `DIR` and the other disk commands need the ROM. The Dragon Alpha's controller is built in. The MC-10 and Alice have no cartridge port, so no disk. The command line
   can trace it (`--disk-trace FILE`; [Tracing the disk controller](#tracing-the-disk-controller)).
-* **6551 ACIA** (Dragon 64, 200 and Tano at `$FF04-$FF07`; [the machine notes](machines.md) list the Dragon 64's
+* **6551 ACIA** (Dragon 64, 200, 200-E, Tano and 64 Plus at `$FF04-$FF07`, with its RS-232 port; the Dragon Alpha has the chip but no port; [the machine notes](machines.md) list the Dragon 64's
   serial port): "with its port" means `session.serial.attach('terminal' | 'loopback' | 'none', { baud })` plugs
   something into its RS-232 port. Plugging in and sending are Node only ([the serial port from
   Node](#the-serial-port-from-node)); the command line can trace the port (`--serial-trace FILE`).
@@ -228,7 +228,7 @@ Everything is emulated time, so the same command gives the same file, byte for b
 
 ```sh
 node cli/cloadm.js --load game.bin --wait-for 'text:PRESS SPACE' --record attract.avi --seconds 20
-node cli/cloadm.js --script playthrough.cloadm      # a script with record clip.avi ... record-stop around the play
+node cli/cloadm.js --script playthrough.cloadmscript      # a script with record clip.avi ... record-stop around the play
 ffmpeg -i attract.avi -c:v libx264 -pix_fmt yuv420p -vf scale=iw*2:ih*2:flags=neighbor -c:a aac attract.mp4   # to share it
 ```
 
@@ -249,7 +249,9 @@ Record each part on its own: `--record-stop`, the change, then a new `--record`.
 
 ### Script mode
 
-`--script FILE` reads steps from a file, one per line, with the step names above and no dashes; `#` starts a comment.
+`--script FILE` reads steps from a script file (named `.cloadmscript`), one per line, with the step names above and no dashes; `#` starts a comment.
+A `.cloadm` file is a snapshot, never a script: `--script` refuses one (by its name, or by what it holds) with exit 3, `bad-media`, and
+says to open it with `--load-snapshot`.
 The argument is the rest of the line, trimmed; the one rule for quotes is that when it starts and ends with a double
 quote, that one pair is taken off and nothing else changes. So `type " B "` keeps its spaces, `type ""A""` types `"A"`,
 and `type "C` types `"C`. On the command line the shell does the quoting, and the argument is taken as it is. A script
@@ -270,12 +272,12 @@ screen
 ```
 
 ```sh
-node cli/cloadm.js --script test.cloadm --json
+node cli/cloadm.js --script test.cloadmscript --json
 ```
 
 A script that loads nothing (no `load`, `program`, `asm`, `cart`, `tape`, `disk` or `load-snapshot` step, in it or on the
 command line) tests only the machine's own firmware, which is rarely what a test means: a bug "does not reproduce"
-because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadm loads no
+because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadmscript loads no
 program ...`) and, with `--json`, in `warnings`.
 
 ### Assemble to a file
@@ -295,10 +297,10 @@ node cli/cloadm.js --load game.bin --symbols game.map --wait-for pc:LOOP --expec
 | `--out FILE` | where the binary goes (required) |
 | `--cpu 6809\|6309\|6803\|7000` | the instruction set. With `--machine` it is the model's default (`--cpu` must be one the model has) |
 | `--machine ID` | the model, to take the CPU and the format from |
-| `--format dragondos\|decb\|raw\|cas\|wav` | **DragonDOS**: `$55 type load length exec $AA` and the data, one contiguous range (a gap between two pieces is zero-filled up to 256 bytes; a bigger one is `bad-media` with the hint `use --format decb`). **decb**: the segmented Color BASIC `LOADM` file, `$00 length address data` per piece and `$FF $00 $00 exec`. **raw**: the bytes of the one contiguous range with no header (the same gap rule). Without `--format` it follows `--machine`: the Dragons get `dragondos`, the CoCos `decb`; the MC-10 and Alice load `.c10` tapes, not binary files, so `--machine mc10` or `alice` is refused (exit 2: "The MC-10 loads .c10 tapes, not binary files: there is no file format to save a program in for it.") whatever `--format` says (the message adds that `--format cas` or `wav` writes a tape for it, which they do load); for a 6803 program as bytes use `--cpu 6803 --format raw` with no machine. **cas** and **wav** are a tape: see [A tape for a real Dragon or CoCo](#a-tape-for-a-real-dragon-or-coco). Without `--machine`, `--format` and `--cpu` are required |
+| `--format dragondos\|decb\|raw\|cas\|wav` | **DragonDOS**: `$55 type load length exec $AA` and the data, one contiguous range (a gap between two pieces is zero-filled up to 256 bytes; a bigger one is `bad-media` with the hint `use --format decb`). **decb**: the segmented Color BASIC `LOADM` file, `$00 length address data` per piece and `$FF $00 $00 exec`. **raw**: the bytes of the one contiguous range with no header (the same gap rule). Without `--format` it follows `--machine`: the Dragons get `dragondos`, the CoCos `decb`; the MC-10 and Alice load `.c10` tapes, not binary files, so `--machine mc10` or `alice` is refused unless `--format` is `cas` or `wav` (exit 2: "The MC-10 loads .c10 tapes, not binary files: there is no file format to save a program in for it.", and the message adds that `--format cas` or `wav` writes a tape for it, which they do load); for a 6803 program as bytes use `--cpu 6803 --format raw` with no machine. **cas** and **wav** are a tape: see [A tape for a real Dragon or CoCo](#a-tape-for-a-real-dragon-or-coco). Without `--machine`, `--format` and `--cpu` are required |
 | `--name NAME`, `--square` | for `--format cas` or `wav`: the file's name on the tape (up to 8 printable ASCII characters; default the source's file name, upper case) and, for `wav`, a square wave instead of a sine |
 | `--map FILE` | one `NAME $ADDR` line per symbol, sorted by address |
-| `--json` | `{ ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map } }`, or `error` as for any run |
+| `--json` | `{ ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }` (`tape`: `name`, `family`, `cas` (the tape's size in bytes as a .CAS) and, for a WAV, `wave`, `sampleRate` and `seconds`; `null` for a binary), or `error` as for any run |
 
 The errors are the ones every run has: an unreadable source is `cannot-read`, an assembly error or a gap is `bad-media` (exit 3,
 `errors` listing the lines), a file that cannot be written is `cannot-write`, a wrong or missing option is a usage error
@@ -365,6 +367,8 @@ Every error also has a `code`, stable across versions, so a caller can act on th
 | `cannot-write` | 3 | a file could not be written |
 | `bad-media` | 3 | a file is not what the step needs (format, kind, assembly errors): `--load` of no format it takes, `--tape` of no tape, `--disk` of no disk image, `--cart` of no cartridge, in the MCP server's words for `load`, `insert_tape` and `insert_disk` |
 | `missing-roms` | 3 | the ROMs given do not include what the model needs to boot |
+| `record-too-big` | 3 | a `--record` (AVI) recording reached the AVI 1.0 limit of 1 GiB (`--record-dir` has none) |
+| `record-size-changed` | 3 | the frame changed size during a recording (a CoCo 3 mode or monitor change) |
 | `rejected` | 3 | the machine refused the media or request (a BASIC program without BASIC, a disk on a machine with no drives, an unknown register) |
 | `timeout` | 1 | a `--wait-for` did not hold within its timeout |
 | `expect-failed` | 1 | an `--expect-*` did not hold |
@@ -895,7 +899,7 @@ alone, with `CLOADM_DIR`), and compares the line above with what it prints, so i
 
 ### The serial port from Node
 
-`session.serial` is the serial port of the Session's machine (the Dragon 64, 200 and Tano's 6551; the CoCo's and the
+`session.serial` is the serial port of the Session's machine (the 6551 of the Dragon 64, 200, 200-E, Tano and 64 Plus; the CoCo's and the
 MC-10's bit-banger), for a program that talks to the guest over the wire: a file server, a modem, a test harness.
 
 ```js
@@ -1078,7 +1082,7 @@ if (received(u) === received(a) || u.readByte(0x31FF) !== a.readByte(0x31FF) + 1
 console.log('example passed');
 ```
 
-The example runs on the CoCo's bit-banger because its guest is small. The Dragon 64, 200 and Tano's 6551 takes the same
+The example runs on the CoCo's bit-banger because its guest is small. The 6551 (Dragon 64, 200, 200-E, Tano and 64 Plus) takes the same
 calls, and its registers and shift state are in the snapshot as well (`tests/state-carts.test.js`: "The Dragon 64's 6551 ACIA
 with a loopback plug", a byte shifted out and back when the snapshot is taken). The example does not exercise the
 machine-to-peer direction: its guest only receives (`tests/serial-api.test.js` runs both directions on both chips).
@@ -1184,6 +1188,82 @@ Alice; it breaks the code three ways (no leader before the second file, a wrong 
 reads the same WAVs with the same firmware (`node tools/mame-diff/tape/run-tape.js`), and a real Dragon or CoCo has not been
 used: how a given player and a given cable behave is for the person with the hardware. A tape holds one contiguous range per file,
 as `CLOADM` loads it: a program in pieces more than 256 bytes apart is `bad-media`.
+
+### Link format (0.4.3)
+
+**Being introduced:** this is the one share-link format of 0.4.3. It is built (`js/media/link.js`, Node-only so far)
+beside the formats described in the next section; **the page switches to it in the next change**, which removes
+those, and links made before 0.4.3 then stop opening (a page says "made by an older CLOADM, before 0.4.3 … ask the
+sender for a new one"). From 0.4.3 the format is frozen: its numbers only ever gain values.
+
+A link carries one header and one *opening*: a `moment` (a machine's state, resumed) or a `start` (a fresh machine,
+its files placed, steps typed on Run). The long link is `#z=` + base64url of these bytes:
+
+| Bytes | What |
+|---|---|
+| 0 | `LINK_FORMAT`, 6. 1-5 were the formats before 0.4.3 (recognised only to say so); 7-31 kept for later containers ("newer"); anything else damaged |
+| 1-4 | u32 LE, the packed length P (at most `LINK_MAX`, 512 KB) |
+| 5-8 | u32 LE, the CRC-32 of the P packed bytes |
+| 9… | deflate-raw of the container, P bytes, unpacking to at most 8 MB (counted while it inflates) |
+| container | u32 LE header length (at most 16 KB), the header (UTF-8 JSON), then the blobs end to end, their lengths in `header.blobs` (adding up to exactly the rest) |
+
+The length and CRC-32 are checked before anything is inflated. A link with fewer bytes than its length says was **cut
+short** on the way (iOS, for one, cuts a URL opened from another app to 2,047 characters without a word): it is refused
+with its own message (N is the characters that arrived, M those sent, shown once the length field is there), "This link was cut short (got N of M characters). Links this long can be shortened by the app
+they were sent through: ask the sender for a short link." (`LinkError` reason `truncated`). A CRC that doesn't match,
+or bytes past the length, is a corrupted link (`damaged`).
+
+The header (version `v` 1) is checked strictly: an unknown or missing key, a wrong type or a value outside its list
+makes the link damaged, and a `v` above the page's is "made by a newer CLOADM". Its keys: `v`, `machine`, `config`
+(the model's own options; never `mameCompat`, nor `hires`, the device in a joystick port, which a moment keeps inside
+its snapshot), `firmware` (`roms` | `builtin`; `cloadm` reserved), `about`
+(`title` ≤ 60, `description` ≤ 280, `credit` ≤ 80, `notes` ≤ 280 printable ASCII), `hints` (`display.view`, `display.phase`,
+`input.stick`, `input.fire`, `input.keys`, `fastLoad`), `open` and `blobs`. Byte strings are blobs, referenced as
+`{"$b": i}` (a moment's typed arrays as `{"$b": i, "as": "Uint16Array"}`, its non-finite numbers `{"$num": "Infinity"}`).
+
+* `open.start`: `program` (`null` | `liza`), `files` (0-6 of `{ name, type, data, put, drive? }`: `cas` in the deck,
+  `vdk`/`dsk` in drive 0-3, `ccc`/`rom` in the cartridge port, `bin` in memory, `bas` as the program, `asm` in the
+  Assembler), `dos` (`null` | `dragondos` | `deltados` | `rsdos`, on the model's own ROMs), `cart` (`{ board }` exactly
+  when a cartridge is there), `steps` (0-6 commands of the step grammar), `type` (`{ lines, into: basic | liza }`, a
+  type-in of numbered lines or a LIZA postcard) and `build` (`{ crc }` for the one `asm` file). `steps` and `type` are
+  not both given. Steps are typed into BASIC, so they need `firmware: roms`; on `builtin` there are none and Run starts
+  the placed program itself (`builtinRunStart`): the cartridge, else the binary in memory, else the tape's file, else
+  the disk in the lowest drive, whose first machine-code file with a start address is loaded as its DOS would load it
+  (a disk with none is refused on `builtin`). A cartridge never sits beside a DOS in v1 (that needs a Multi-Pak, a later `v`). A `bin`
+  or `asm` file may go to any model; the other types are Dragon and CoCo media.
+* `open.moment`: `snapshot` (`{ format, version, machine, config, roms, state, share? }`, its picture left out) and
+  `program` (the bundled program it is a moment of, or `null`).
+
+**The step grammar** (`checkLinkStep`), each exactly as written, at most 64 characters: `CLOAD`, `CLOAD"NAME"`,
+`CLOADM`, `CLOADM"NAME"`, `EXEC`, `EXEC addr`, `RUN`, `RUN"NAME"` (with a DOS), `LOADM"NAME"` and `LOADM"NAME":EXEC` (RS-DOS),
+`LOAD"NAME"` (DragonDOS, Delta DOS), `DIR`, `DRIVE n`, `DOS` (RS-DOS), `BOOT` (DragonDOS, Delta DOS), `PCLEAR n` (Dragon, CoCo),
+`CLEAR n`, `CLEAR n,addr`, `WIDTH 32|40|80` (CoCo 3). NAME is 1-12 of `A-Z 0-9 . / _ -`; numbers are decimal or `&H`
+hex. Anything else (CSAVE, KILL, POKE, a program line, lower case) is refused.
+
+**The short link** seals exactly the long link's bytes: byte 0 `2` (sealed version; 1 was before 0.4.3), byte 1 the
+label (1 a moment, 2 a BASIC program, 3 a LIZA postcard, 4 a source, 5 program files; the page checks it agrees with
+the content), bytes 2-13 the IV, then AES-GCM of the link's bytes with bytes 0-1 as additional data. It is uploaded as
+`[3][n][machine id][u32 LE sealed length][sealed][png?]` (upload body 3) to a sealed object of at most 64 KB.
+
+**The link card** is the readable form: `card.json` (the header without `blobs`, each file's data replaced by its
+name, a moment's snapshot by `moment.cloadm`) beside those files. `cardFromLink` and `linkFromCard` convert, and
+packing, unpacking and packing again gives the same bytes.
+
+**Program cards.** A program's own `.json` is a link card with two more keys a link never carries: `catalog`
+(`{ menu, shareable }`, booleans: shown in the welcome menu and Programs list; may be shared as a file link) and
+`variants` (in place of `machine`, `config` and `open`: a list of `{ when, config?, firmware?, hints?, open: { start } }`,
+`when` being `{ machines?, lineages?, cpus? }`; the first that holds for the machine in use is taken, and the link it
+makes is that one variant, carrying the CPU it was chosen for when that is not the model's default; a CPU the model
+doesn't offer is refused, and a variant's `null` clears the card's key, so no null reaches the link). It is used as a sidecar (`sidecarPath('demo.bin')` is `demo.json`), as a descriptor
+(`liza.json` picks the build for the machine), and packed into a link. Precedence is explicit arguments, then the
+`.json`, then detection: `mergeSetup(explicit, json, detected)`. `cardFromJson(json, resolve, { machine, config })`
+reads one (resolve(name) gives a file's bytes) and returns `{ link, card, catalog, variant }`.
+`tests/fixtures/cards/liza.json` is the golden one.
+
+Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLinkText(z)` (the `#z=` text: the way in for a link that arrived as text), `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`,
+`truncated` or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
+`openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
+`cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `builtinRunStart(link)`, `uploadBody(machine, sealed, png)`.
 
 ### Share links: a moment, or a BASIC program
 

@@ -14,8 +14,13 @@ import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
 import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
+import { SNAPSHOT_EXT } from '../media/snapshot.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
+
+// a snapshot file's name ends .cloadm; one from before 0.4.3 ends .cloadm-state, with the same contents
+const snapshotNameError = (path) => `path: a snapshot's name ends ${SNAPSHOT_EXT}, not ${JSON.stringify(path)}`
+  + (/\.cloadm-state$/.test(path) ? `: rename the file to end ${SNAPSHOT_EXT} (a .cloadm-state file's contents are unchanged)` : '');
 
 export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, host, intIn, addressOf, hexAddr, hexTrace, str, PATH, ADDR, withMachine, objectSchema, userDataGuard, untrusted, romStatus, withBasic, baseName, T, machines, info, chatFor, own }) {
   // the debugging tools' limits are the command line's too (js/debugger.js DEBUG_LIMITS)
@@ -274,14 +279,14 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   }, 'eject_disk');
   add('save_snapshot', {
     title: 'Save a snapshot',
-    description: 'Save the whole machine as a snapshot file under the media root (the page opens it too): restore_snapshot later continues exactly from here. The name must end .cloadm-state; an existing file of that name is replaced only if it is a snapshot.',
-    inputSchema: withMachine(objectSchema({ path: { type: 'string', minLength: 1, pattern: '\\.cloadm-state$', description: 'path of the snapshot file to write, relative to the server\'s media root, ending .cloadm-state (e.g. "before.cloadm-state")' } }, ['path'])),
+    description: 'Save the whole machine as a snapshot file under the media root (the page opens it too): restore_snapshot later continues exactly from here. The name must end .cloadm (as the page saves them); an existing file of that name is replaced only if it is a snapshot.',
+    inputSchema: withMachine(objectSchema({ path: { type: 'string', minLength: 1, pattern: '\\.cloadm$', description: 'path of the snapshot file to write, relative to the server\'s media root, ending .cloadm (e.g. "before.cloadm")' } }, ['path'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
       const m = get(args), path = str(args.path, 'path');
       // only snapshots: a snapshot's name, and never over a file that is something else (a config file, a program,
       // a shell's start-up file in a broad media root)
-      if (!/\.cloadm-state$/.test(path)) throw fail('bad-argument', `path: a snapshot's name ends .cloadm-state, not ${JSON.stringify(path)}`);
+      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', snapshotNameError(path));
       if (host.checkWritable) host.checkWritable(path);
       let old = null;
       try { old = host.readMedia(path); } catch (e) { if (!e.missing) throw e; }
@@ -297,11 +302,13 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   }, 'save_disk');
   add('restore_snapshot', {
     title: 'Restore a snapshot',
-    description: 'Restore a snapshot file from the media root into this machine_id (switching model if it was taken on another): it continues exactly as the saved machine would have.',
-    inputSchema: withMachine(objectSchema({ path: PATH('snapshot file') }, ['path'])),
+    description: 'Restore a snapshot file (its name ends .cloadm) from the media root into this machine_id (switching model if it was taken on another): it continues exactly as the saved machine would have.',
+    inputSchema: withMachine(objectSchema({ path: Object.assign(PATH('snapshot file, ending .cloadm'), { pattern: '\\.cloadm$' }) }, ['path'])),
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
-      const m = get(args), { name, bytes } = host.readMedia(str(args.path, 'path'));
+      const m = get(args), path = str(args.path, 'path');
+      if (!path.endsWith(SNAPSHOT_EXT)) throw fail('bad-argument', snapshotNameError(path));
+      const { name, bytes } = host.readMedia(path);
       let snap;
       try { snap = await m.session.readSnapshot(bytes); } catch (e) { throw fail('bad-media', `${name}: ${e.message}`); }
       const message = m.session.openSnapshot(snap);

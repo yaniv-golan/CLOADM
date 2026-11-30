@@ -1,4 +1,4 @@
-// Makes score.cloadm-state: a Dragon 64 on the built-in firmware running a small program of ours that adds up a
+// Makes score.cloadm: a Dragon 64 on the built-in firmware running a small program of ours that adds up a
 // score of 91 ($5B) in $3100 and shows SCORE KEPT on the screen. Run: node setup.js <media dir>
 'use strict';
 const path = require('path');
@@ -15,6 +15,6 @@ const SRC = ['        ORG     $3000', 'START   CLR     $3100', '        LDB     
   await call('assemble_and_load', { machine_id: 'm1', source: SRC });
   await call('run', { machine_id: 'm1', target: '$3000' });
   await call('run_frames', { machine_id: 'm1', until: { text: 'SCORE KEPT' } });
-  await call('save_snapshot', { machine_id: 'm1', path: 'score.cloadm-state' });
+  await call('save_snapshot', { machine_id: 'm1', path: 'score.cloadm' });
   // nothing else in the snapshot says the score: the screen shows no number
 })().catch((e) => { console.error(e.message); process.exitCode = 1; });
