@@ -474,12 +474,12 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     check('the same disk beside a tape: made (Run starts the tape: cartridge, then memory, then the deck, then a disk)', withTape === null && L.builtinRunStart(onBuiltin('coco', noProgram, [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }])).from === 'deck');
     // the lowest drive's disk is the one Run starts
     const blank = noProgram;
-    const twoDisks = (d0, d1) => start('coco', {}, 'builtin', { files: [{ name: 'D1.DSK', type: 'dsk', data: d1, put: 'drive', drive: 1 }, { name: 'D0.DSK', type: 'dsk', data: d0, put: 'drive', drive: 0 }] });
+    const twoDisks = (lower, upper) => start('coco', {}, 'builtin', { files: [{ name: 'UPPER.DSK', type: 'dsk', data: upper, put: 'drive', drive: 1 }, { name: 'LOWER.DSK', type: 'dsk', data: lower, put: 'drive', drive: 0 }] });
     const e01 = await rejects(L.encodeLink(twoDisks(blank, cocoDisk)));
-    check('a program-less disk in drive 0 and a program disk in drive 1: refused (Run starts drive 0\'s)', e01 instanceof L.LinkError && /D0\.DSK holds no machine-code program/.test(e01.message), e01 && e01.message);
+    check('a program-less disk in drive 0 and a program disk in drive 1: refused (Run starts drive 0\'s)', e01 instanceof L.LinkError && /LOWER\.DSK holds no machine-code program/.test(e01.message), e01 && e01.message);
     const ok10 = twoDisks(cocoDisk, blank);
     const r10 = L.builtinRunStart(ok10);
-    check('the reverse (the program disk in drive 0): made, and Run starts drive 0 at $7000', (await rejects(L.encodeLink(ok10))) === null && r10.drive === 0 && r10.name === 'D0.DSK' && r10.exec === 0x7000, JSON.stringify(r10));
+    check('the reverse (the program disk in drive 0): made, and Run starts drive 0 at $7000', (await rejects(L.encodeLink(ok10))) === null && r10.drive === 0 && r10.name === 'LOWER.DSK' && r10.exec === 0x7000, JSON.stringify(r10));
     check('builtinRunStart: a cartridge before a binary before a tape', L.builtinRunStart(start('coco', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }, { name: 'B.BIN', type: 'bin', data: FILL, put: 'memory' }, { name: 'P.ROM', type: 'rom', data: PAK, put: 'cart' }], cart: { board: 'auto' } })).from === 'cart'
       && L.builtinRunStart(start('coco', {}, 'builtin', { files: [{ name: 'T.CAS', type: 'cas', data: CAS, put: 'deck' }, { name: 'B.BIN', type: 'bin', data: FILL, put: 'memory' }] })).from === 'memory');
     check('builtinRunStart: null on the ROMs, for LIZA and for a source', L.builtinRunStart(SHAPES.tape()) === null && L.builtinRunStart(SHAPES.postcard()) === null && L.builtinRunStart(SHAPES.source()) === null);
