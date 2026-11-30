@@ -206,9 +206,13 @@ export class FloppyDrive {
   timeNextIndex() { return this.revStart >= NEVER ? NEVER : add(this.revStart, this.revTime); }
   indexResync() {
     if (this.revStart >= NEVER) {
+      this.clock.unbounded.delete(this.indexTimer.name);
       if (this.idx) { this.idx = 0; if (this.indexCb) this.indexCb(0); }
       return;
     }
+    // the drive is turning: its next index pulse is up to a revolution ahead, which is longer than the machine's
+    // restored-timer bound (a legitimately in-flight pulse must not be refused as a damaged snapshot)
+    this.clock.unbounded.add(this.indexTimer.name);
     let delta = this.clock.now() - this.revStart;
     while (delta >= this.revTime) { delta -= this.revTime; this.revStart += this.revTime; this.revCount++; }
     const position = Math.trunc(asDouble(delta) * this.angularSpeed + 0.5);

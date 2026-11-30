@@ -48,24 +48,49 @@ settled V9958 pictures at 544 × 568 in each of the twelve modes, the switch to 
 active area, and the return to the V9958. Each compares MAME's selected render-target view index and every RGB pixel
 (`node tools/mame-diff/run.js <model> --ssfm --video`, `[--multi]`).
 
-**Audio: fails on parts A and E, open; parts B, C and D pass.** `node tools/mame-diff/run.js dragon64 --ssfm --audio`
-runs five parts; B, C and D compare sample by sample at 0 LSB; part E is 8 of 384,000 samples over (its DC step was
-removed by the PIA CB2 fix, and the 8 that remain are the one-output-sample edge placement below); and **part A (the
-setup, the palette and the sound chips) is a known, unexplained residual** — documented here and in "Deviations from
-MAME", and not claimed. Under the comparison's whole-run rule (every sample, `|d| > 2` PCM LSB) part A has **158,610**
-samples over of 383,040; scored only where both recordings hold one value for three samples (the rule `ssc/audio.js`
-and the segment comparators use) it is **4,077 of 210,189**; scored that way and with our render read one output sample
-later (MAME's resampler latency, "Deviations from MAME") it is **17 of 210,189**. Those 17 are real, not a boundary
-artefact: they sit at 2.57–2.79 s, right after the firmware keys an OPLL note and PSG envelope shape 11 at 2.7088 s,
-where our card's output reaches +20,486 while MAME's peaks near +2,000. Everything feeding that sample was checked
-against MAME 0.264's source and matches: the machine's DAC, mux and sound-enable (static there — the machine's own
-level is 0 while the card bursts); the AY noise LFSR (`ay8910.h:266-287`), clock divider (`ay8910.cpp:1360-1367`),
-tone generator (`ay8910.cpp:1083-1095`) and envelope `set_shape` and advance (`ay8910.h:246`, `ay8910.cpp:1129`); the
-card's two chip gains, both 1.0 (`dragon_msx2.cpp:120-121`); and the two sample rates (`ymfm_fm.h:402-410`: the device
-clock is integer, 3,579,545 Hz, so 49,715 and 223,721 Hz, the same as ours). The one area not compared is sub-sample
-edge placement: our output stage box-averages the summed level over each 48 kHz sample, MAME's resampler averages its
-input over the same period, and a change landing inside a sample can differ by one sample's placement. That is the
-remaining lead; the cause is not known.
+**Audio: parts B, C and D pass; parts A and E are a known red, sample placement, not claimed.**
+`node tools/mame-diff/run.js dragon64 --ssfm --audio` runs five parts; B, C and D compare sample by sample at 0 LSB
+(384,000 samples per channel). The comparison counts every sample of each channel (`|d| > 2` PCM LSB), except the first
+two, which are MAME's resampler priming (`src/emu/sound.cpp:971-992`: its `latency = 1 + step` input samples are filled
+with 0 before the first real level; MAME's recording opens `0 0` then its first level at sample 2). The first real
+difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples — the same
+edge placement described below, not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
+sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
+three samples (the rule `ssc/audio.js` uses, `node tools/mame-diff/ssfm/steady.js dragon64 --part=A`) it is
+**4,075 of 210,959**; scored that way with our render read one output sample later
+(`… --shift=1`) it is **17 of 213,416**. (`--multi` gives the same picture: part A 317,174 over of 384,000 both channels,
+B/C/D 0, E 8.)
+
+The cause of the residual is **sample placement, and it is measured, not an envelope or hold defect**:
+* Our output stage builds its samples **per frame** — `AudioOutput.count()` emits `floor(rate/fps)` = 960.62 samples a
+  frame, carrying the fraction (`js/host/audio.js:210-221`), and `boxAverage` splits each frame into that many equal
+  windows from the frame's start (`js/host/tape-sound.js:75-95`). The sample grid's phase against absolute time
+  therefore **wanders by up to one sample** over a run.
+* MAME 0.264 resamples its 223,721 Hz (PSG) and 49,715 Hz (FM) streams to 48 kHz by **linear interpolation at the
+  nearest input sample** (`src/emu/sound.cpp:947-1075`, `default_resampler_stream::resampler_sound_update`: the
+  undersampled branch blends `stepinv * (prevsample * (step - srcpos) + srcpos * cursample)` at :1050; the oversampled
+  branch sums the energy over the output period at :1052-1075). For a two-level square wave that produces a
+  half-sample blend at every edge.
+* On 5,584 edges read from MAME's own recording and matched to our exact level changes, our sample and MAME's differ
+  by 0 or +1, and the split is exactly at **half an output sample**: edges at fraction < 0.5 of their sample land in
+  the same sample on both sides (p50 0.248), edges at fraction > 0.5 land one sample later in MAME (p50 0.757). No
+  scatter inside either band.
+* The 17 residuals under the steady + one-sample rule (`steady.js … --shift=1`) are all in the one region where the PSG square alternates near
+  the output rate; each is +-16,383 LSB (one full PSG half-swing) or a smaller intermediate, the same square with its
+  transitions placed one sample apart. At the first big residual (sample 130,383) our envelope state is shape 11 at its
+  hold-high step (`step=0, holding=1, volume=31`), observed on our side; the amplitude span over the burst is
+  **ours/MAME = 1.005** (both hold the same plateaus), so there is **no tenfold amplitude gap and no envelope/hold
+  defect** — the earlier "+20,486 vs +2,000" comparison pitted our raw card level against MAME's post-map level, apples
+  to oranges.
+
+**This is not confirmed by an end-to-end re-render on an absolute grid**, so it stays a known red, not a pass. Every
+component upstream was checked against MAME 0.264's source and matches: the machine's DAC, mux and sound-enable; the
+AY noise LFSR (`ay8910.h:266-287`), clock divider (`ay8910.cpp:1360-1367`), tone (`ay8910.cpp:1083-1095`) and
+envelope set_shape/advance (`ay8910.h:246`, `ay8910.cpp:1129`); the card's two chip gains (both 1.0,
+`dragon_msx2.cpp:120-121`); and the two sample rates (`ymfm_fm.h:402-410`). The write times themselves are identical:
+214 register writes on part A, order/register/value the same on both sides, and after removing the constant origin the
+per-write time differs by at most 1.15e-5 ns. The residual is the sample grid alone; the `mameCompat` fix for it (an
+absolute-time grid and MAME's interpolation in the output stage) is **not implemented** and is a separate decision.
 
 **CoCo 3: not offered.** Its trace diverges at the field sync, so its profile has no jumper options and it refuses
 the card like any model without it; the comparison stays in the tree for when that is understood.
@@ -120,7 +145,7 @@ What each machine's comparison with MAME 0.264 showed when it was verified (the 
 | Color Computer / CoCo 3 + banked ROM cartridge (`--cart banked`, `bankedshort`) | 1,202,713 / 1,202,635 instructions identical, HALT reached (128K and 40K images) | – | – |
 | Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Games Master (`--cart gmc`) | 1,750,945 / 1,750,867 / 1,739,165 / 1,739,165 instructions identical, HALT reached; sound within 2 LSB of MAME's recording (`--audio`) | – | – |
 | Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Orchestra-90 (`--cart orch90`) | 1,179,871 / 1,179,795 / 1,172,651 / 1,172,651 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
-| Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Multi-Pak (`--cart multi`) | 1,198,373 / 1,198,295 / 1,179,297 / 1,179,297 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
+| Color Computer / CoCo 3 / Dragon 64 / Dragon 32 / Dragon 200-E + Multi-Pak (`--cart multi`) | 1,198,373 / 1,198,295 / 1,179,297 / 1,179,297 / 1,179,297 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
 | Color Computer + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 (see below) | – | – |
 | CoCo 2B + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 — the same trace as the CoCo, because this firmware reads only the CPU and the Pak, and the 2B differs from the CoCo 1/2 in the VDG and the keyboard matrix, which it never touches | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,157,487 instructions identical, HALT reached at 213,485 | – | – |
@@ -1919,7 +1944,7 @@ names it.
   (tanodr64, 6309) and 1,197,166 (dragon64, 6809), HALT reached in each. The CoCo-family NMI path is not exercised: the CoCo's cartridge NMI arrives through the
   Multi-Pak, which is a separate comparison.
 
-* `node tools/mame-diff/run.js <coco|coco3|dragon64|dragon32> --cart <setup> [--audio]` runs the cartridges
+* `node tools/mame-diff/run.js <coco|coco3|dragon64|dragon32|dragon200e> --cart <setup> [--audio]` runs the cartridges
   (`cart/`) with our own firmware as the cartridge ROM (`boot.asm` replaces the BASIC ROMs and jumps to it;
   on the CoCo 3 `boot3.asm` replaces its 32K ROM, first checks that a `$FF40` write does not reach the cartridge
   while the GIME's spare chip select is off (INIT0 bit 2, MAME `spare_chip_select_enabled`), then turns it on;
@@ -2163,15 +2188,6 @@ vector once in the same runs. Why MAME's Alpha resets there is not established h
 offered on the Alpha (`js/machines/profiles.js`), and it has no Pak rows in the table above.
 
 ## Deviations from MAME
-
-* **The SuperSprite FM+'s audio, part A: unexplained, not claimed.** The five-part `--ssfm --audio` comparison passes
-  B, C and D at 0 LSB; part A (the setup, the palette and the sound chips) does not, and no cause is known. The
-  numbers and the reason it is not a rounding residual are under [SuperSprite FM+](#supersprite-fm) above; the
-  whole-run result is 158,610 of 383,040 samples over, and 17 of 210,189 under the steady-sample rule with MAME's
-  one-output-sample latency applied. Every component feeding the differing samples — the machine's DAC/mux/sound-enable,
-  the AY's LFSR, divider, tone and envelope, the card's gains and sample rates — matches MAME 0.264's source at the
-  lines cited there. The one area not compared is sub-sample edge placement (box average against MAME's resampler).
-  Part E is 8 of 384,000 over (the same edge placement as part A's 17, after the PIA CB2 fix removed its DC step).
 
 * **The YM2413's preset instruments.** MAME 0.264's device wrapper loads `ym2413_instruments.bin` over ymfm's
   published table at start-up (`src/devices/sound/ymopl.cpp:206-226`; the SHA-1 of the device region differs

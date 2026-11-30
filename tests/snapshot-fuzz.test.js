@@ -62,6 +62,9 @@ function sources(Emu) {
   out.push(['dgnalpha AY', frames(() => spec('alpha').sound('dgnalpha').machine(), 60)]);
   out.push(['mc10 diag', frames(() => spec('mc10').trace('mc10', { regenerate: false }).machine(), 31)]);
   out.push(['coco speech/sound pak', frames(sscMachine, 40)]);
+  // the SuperSprite FM+ card, mid-note: its chips' next-sample times (fmNext/psgNext) are what audioUntil walks up to
+  // the present, so a bad one is the hang case the rotation's 'huge' never reaches in an object field (ssfm.js)
+  out.push(['dragon64 ssfm', frames(() => spec('ssfm').trace('dragon64', { multi: true, part: 'B' }).machine(), 60)]);
   // a debugging setup travels in the snapshot: a breakpoint and a watchpoint where the built-in firmware never goes
   out.push(['dragon64 debugger', frames(() => {
     const m = Emu.createMachine('dragon64');
@@ -102,6 +105,13 @@ const NAMED = [
   ['dragon64 debugger', ['debugger', 'watchpoints', '0', 'size'], 'value:1000000000'], ['dragon64 debugger', ['debugger', 'breakpoints', '0'], 'value:"x"'],
   ['dragon64 6551 mid-byte', ['acia', 'chip', 'divide'], 'value:8'],
   ['mc10', ['cpu', 'totalCycles'], 'huge'], ['dragon64 6551 mid-byte', ['cpu', 'totalCycles'], 'huge'], ['coco speech/sound pak', ['cpu', 'totalCycles'], 'huge'],
+  // the SuperSprite card's own times: a next-sample time far in the past is the case that used to hang (audioUntil
+  // loops up to the present); a level that is not finite and a screen that is not one of the card's are the other two
+  ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'fmNext'], 'value:"-1e23"'],
+  ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'psgNext'], 'value:"999999999999999999999"'],
+  ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'fmLevel'], 'string'],
+  ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'psgLevel'], 'infinity'],
+  ['dragon64 ssfm', ['cartridge', 'state', 'slots', '3', 'state', 'view'], 'value:"bogus"'],
 ];
 // the leaves of a snapshot's state: [path (array of keys), collapsed path ('queue.*.at')], one per collapsed path
 function leaves(stateObj) {

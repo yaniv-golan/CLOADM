@@ -25,8 +25,9 @@ const PARTS = ['state', 'state-fdc', 'state-carts', 'state-tape'];
 // line-interrupt four (state-carts.test.js), the four C2-latch checks, the three C2 source-rule checks and the v6-file
 // derivation's two (state.test.js, snapshot version 7), and the review's thirteen: three surviving mutants' five (reset
 // clears both latches, a port A read's strobe, a port B read's CB1 restore), the read-moves-onChange pair, the ca1_w
-// restore's three (its table, the B side, onChange) and the motor pin's three (state.test.js)
-const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4 + 1 + 1 + 4 + 4 + 3 + 2 + 13;
+// restore's three (its table, the B side, onChange) and the motor pin's three (state.test.js), plus the real mid-note
+// SuperSprite audio check's one (state-carts.test.js)
+const BEFORE = 224 + 2 + 3 + 5 + 6 + 1 + 10 + 4 + 1 + 1 + 4 + 4 + 3 + 2 + 13 + 1;
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'state-check-names.json'), 'utf8'));
 

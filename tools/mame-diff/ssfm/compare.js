@@ -122,30 +122,17 @@ function audio(t) {
   for (const chunk of chunks) { const c = Math.min(n - pos, chunk.length); pcm.set(chunk.subarray(0, c), pos); pos += c; if (pos === n) break; }
   fs.writeFileSync(path.join(t.work, 'cloadm.wav'), E.writeWav(pcm, rate));
 
-  // ---- MAME's motherboard level, from the recording ----
-  // MAME's speaker is the machine's DAC at 0.125 plus the single-bit line at 0.125 (coco12.cpp), so its level is a
-  // STEP function: it moves only when the firmware writes the DAC or PB1. The recording therefore sits on plateaus.
-  // Split it into them (a run of samples within PLATEAU of each other, long enough that a note's waveform cannot be
-  // one) and print each with the time it starts, so a step is a number in the report rather than something the
-  // comparator silently follows.
-  const PLATEAU = 0.02;          // MAME's steps are 0.125 apart; 0.02 is well under one step and over the noise
-  const MIN_RUN = rate / 50;     // 20 ms: shorter than any plateau the firmware holds, longer than a waveform period
-  const ref0 = ref.channels[0];
-  const plateaus = [];
-  {
-    let runStart = 0;
-    for (let i = 1; i < n; i++) {
-      if (Math.abs(ref0[i] - ref0[runStart]) > PLATEAU * 32767) {
-        if (i - runStart >= MIN_RUN) plateaus.push([runStart, ref0[runStart]]);
-        runStart = i;
-      }
-    }
-    if (n - runStart >= MIN_RUN) plateaus.push([runStart, ref0[runStart]]);
-  }
-  if (!plateaus.length) { console.log(`[${t.label}] MAME's recording has no plateau long enough to line up against`); return 1; }
-  console.log(`[${t.label}] MAME's motherboard level, by plateau (${plateaus.length}): ` +
-    plateaus.slice(0, 12).map(([at, v]) => `${(at / rate).toFixed(3)}s ${(v / 32767).toFixed(4)}`).join('  '));
-  const mameOf = (i) => { let lo = 0, hi = plateaus.length - 1, r = plateaus[0]; while (lo <= hi) { const mid = (lo + hi) >> 1; if (plateaus[mid][0] <= i) { r = plateaus[mid]; lo = mid + 1; } else hi = mid - 1; } return r[1]; };
+  // ---- MAME's recording, and the settled samples compared ----
+  // MAME's resampler emits the first output samples before it has a source sample to interpolate from: its start is
+  // `latency = 1 + step` input samples (src/emu/sound.cpp:971-992, `latency_samples = 1 + step`), and until the first
+  // source sample covers an output window the stream puts 0 there (`output.put(dstindex++, 0)` at :985-988, the while
+  // loop that skips the latency). At the card's chip rates (a 49,715 Hz / a 223,721 Hz input into 48,000 Hz) that is
+  // less than one output sample, so the recording opens with exactly TWO zeros, 0 and 1, before its first real level
+  // (measured: 0 0 -20479 ..., and from sample 2 on it agrees with ours to the LSB - probe-start.cjs reproduced this
+  // and a no-skip comparison over 1,200 samples showed only samples 0 and 1 differ). Those two are MAME's own
+  // priming, not a level the machine played; the comparison therefore starts at sample 2 and COUNTs any sample before
+  // it that is out of tolerance, so a run that failed there stays visible.
+  const PRIMED = 2;
   // OUR LEVEL IS CONVERTED THROUGH THE ESTABLISHED MAP, not fitted per run: MAME_UNIT, the affine relation
   // sam/snden-hold.js and sam/dac-sound.js use, in its EXACT form. Our level 1 is MAME's 63/16 x 0.125 at -0.25
   // (the DAC at its top, the single-bit line low), so the map is that constant and that floor, nothing else.
@@ -160,21 +147,8 @@ function audio(t) {
   // ---- score ----
   // every sample: our machine's level (as the recording stores it: Int16, truncated) plus MAME's motherboard level
   // for that moment. Both channels on 0.264 (it mixes front-centre into the pair), their sum on 0.289 (it records
-  // the speakers apart).
-  //
-  // SKIP: MAME's recording starts on a DC level the machine never holds, for a measured 958 samples (~20 ms), and the
-  // comparator leaves exactly those out. What the recording does at the top of a run, measured on part B
-  // (probe-start.cjs, MAME 0.264, 48 kHz):
-  //     0 +2    0            <- two samples at 0
-  //     2 +958  -20479       <- then DC at -0.6250, until the firmware's first PIA1 write at ~0.0022 s
-  // We have not yet established WHICH MAME level -0.6250 is (candidates: both speaker routes adding, or the 1-bit
-  // line high with the recorder still un-gated). What is established is that it is MAME's own start-up: the same
-  // 958 samples on every part, none of them after, and our machine's level at that moment (0 - DAC 0, PB1 low, the
-  // state the firmware leaves the PIA in) never steps. Ours is flat from sample 0 (one run of 960 at -12287), and the
-  // score from sample 960 agrees to the LSB. Excluded AND COUNTED in the report, so a run that failed there stays
-  // visible.
-  const SKIP = 960;
-  let different = 0, max = 0, firstBad = -1, skipped = 0;
+  // the speakers apart). Samples before PRIMED are MAME's resampler priming (see above).
+  let different = 0, max = 0, firstBad = -1, primedOut = 0;
   const perSecond = new Map();
   for (let i = 0; i < n; i++) {
     // The map's result is a level in -1..1; the clamp is on the LEVEL and the x32767 scales it to the recording's
@@ -184,16 +158,16 @@ function audio(t) {
     const samples = discrete ? [ref.channels.reduce((s, ch) => s + ch[i], 0)] : ref.channels.map((ch) => ch[i]);
     for (const observed of samples) {
       const d = Math.abs(clamp(observed) - clamp(want));
-      if (d > TOL && i < SKIP) { skipped++; continue; }
+      if (i < PRIMED) { if (d > TOL) primedOut++; continue; }   // MAME's priming samples, counted when they differ
       if (d > max) max = d;
       if (d > TOL) { different++; if (firstBad < 0) firstBad = i; const s = Math.floor(i / rate); perSecond.set(s, (perSecond.get(s) || 0) + 1); }
     }
   }
-  { const d = []; for (let i = 960; i < n; i += 11) d.push(ref.channels[0][i] - Math.trunc(Math.max(-1, Math.min(1, oursAsMame(pcm[i]))) * 32767)); d.sort((a,b)=>a-b);
+  { const d = []; for (let i = PRIMED; i < n; i += 11) d.push(ref.channels[0][i] - Math.trunc(Math.max(-1, Math.min(1, oursAsMame(pcm[i]))) * 32767)); d.sort((a,b)=>a-b);
     console.log(`[${t.label}] residual after the map (median over the run): ${d[d.length>>1]} LSB`); }
   console.log(`[${t.label}] ${n} samples/channel, ${ref.channels.length} channels, ${different} outside ${TOL} PCM LSB, ` +
     `peak error ${max}, first at ${firstBad >= 0 ? `${firstBad} (${(firstBad / rate).toFixed(4)} s)` : '-'}` +
-    `; the first ${SKIP} samples of each channel (MAME's start-up, see SKIP) were excluded, ${skipped} of them over the tolerance`);
+    `; the first ${PRIMED} samples of each channel are MAME's resampler priming (sound.cpp:971-992), ${primedOut} of them out of tolerance`);
   if (perSecond.size) console.log(`[${t.label}] over the tolerance by second: ` + [...perSecond.entries()].sort((a, b) => a[0] - b[0]).map(([s, c]) => `${s}s:${c}`).join(' '));
   console.log(`[${t.label}] our machine's own level: ` + levels.map(([at, v]) => `${(at / m.tickHz).toFixed(3)}s ${v.toFixed(4)}`).join(', '));
   keepWorkDir(t.work, 'paired WAV recordings');

@@ -19,6 +19,8 @@
  *   const t = clock.timer(name, fn)     fn(param) runs at expiry
  *   t.adjust(delay, param)              expire `delay` attoseconds from now(); NEVER disables
  *   clock.tickOf(t) / timeAt(tick)     an exact time as the machine's tick, and back
+ *   clock.checkAt(now, within)         restored: refuses a timer due farther ahead than `within` (a machine would
+ *                                      never fire it); timers listed in clock.unbounded are exempt
  *   t.enabled()                         timers due at the same time run in the order they were set (MAME's list)
  *   clock.tick                          while a timer runs: the machine tick its event was taken at (for devices
  *                                       that also hand times to tick-based parts, such as a serial line)
@@ -41,6 +43,7 @@ export class AttoClock {
   constructor() {
     this.host = null;
     this.timers = new Map();
+    this.unbounded = new Set(); // timers whose real horizon is longer than a frame or two (a turning drive's index)
     this.current = null;        // exact time of the timer being run
     this.eventName = null;
     this.pending = null;        // { at, gen } of the machine event scheduled for the earliest timer
@@ -115,6 +118,18 @@ export class AttoClock {
     }
     this.reschedule();
   }
+  // restored: a timer far ahead of now() would never fire, so the machine would lose the event that drives it (a
+  // disk transfer that never advances). The bound is `within`, a few frames: every owner arms its next timer within
+  // one event of the machine (a sound line half a period, a VDP scanline, a drive's next index pulse after a sector
+  // at most in its event handler). An owner that is busy at the restored moment (a disk still turning, revStart) may
+  // legitimately hold one beyond that, so it marks the timer in `unbounded` while it runs (js/chips/floppy.js); a
+  // never-mounting drive leaves it out. A hand-written 10^15-frame timer is refused; one already due is normal.
+  checkAt(now, within) {
+    for (const [n, t] of this.timers) {
+      if (t.expire >= NEVER || this.unbounded.has(n)) continue;
+      if (t.expire - now > within) throw new Error(`snapshot: timer "${n}" is out of range`);
+    }
+  }
   saveState() {
     const timers = {};
     for (const [n, t] of this.timers) timers[n] = { expire: toText(t.expire), param: t.param, seq: t.seq };
@@ -124,6 +139,10 @@ export class AttoClock {
     for (const [n, v] of Object.entries(s.timers)) {
       const t = this.timers.get(n);
       if (!t) throw new Error(`snapshot: unknown timer "${n}"`);
+      // a timer's param is an address, a line value or a port number in every owner: an untrusted file's 10^15 would
+      // reach readIO/writeIO and spin (a sample-count loop counting to it)
+      if (typeof v.param !== 'number' || !Number.isFinite(v.param) || Math.abs(v.param) > 0xffff)
+        throw new Error(`snapshot: timer "${n}" has an out-of-range parameter`);
       t.expire = fromText(v.expire); t.param = v.param; t.seq = v.seq;
     }
     this.pending = s.pending ? { ...s.pending } : null;

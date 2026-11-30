@@ -133,6 +133,28 @@ export class SuperSpriteFM extends SlotDevice {
       fmNext: String(this.fmNext), psgNext: String(this.psgNext),
       fmLevel: this.fmLevel, psgLevel: this.psgLevel };
   }
+  // A restored snapshot is untrusted input (Machine.checkRestored). Each chip's next sample time must be at or just
+  // after the machine's present time: audioUntil() produces every sample between it and now, so a time far in the
+  // past (a hand-written "-1e23", a damaged file) would loop for billions of iterations and hang the tab
+  // (ssfm.js:71). Like GamesMaster's stream.checkAt (carts.js), the bound is that distance and a few frames; each
+  // level must be a finite number, and the screen one the card has. The chips' own ranges are checked by their
+  // loadState (ay8910.js, ym2413.js).
+  checkRestored() {
+    if (!this.host) return;
+    // The device's host (a slot) has no frame length; its own clock answers machine time exactly (attoclock now()).
+    // "A few frames" is measured in the card's sound clock, which the card owns: this many PSG samples either side.
+    const now = this.clock.now(), frame = Number(this.psgPeriod) * 4_000;
+    for (const [name, t] of [['fmNext', this.fmNext], ['psgNext', this.psgNext]]) {
+      if (typeof t !== 'bigint') throw new Error(`snapshot: "${name}" is not a time`);
+      const late = now - t;                        // > 0: the next sample starts before the present
+      if (late > frame || t - now > frame) throw new Error(`snapshot: "${name}" is out of range`);
+    }
+    for (const [k, max] of [['fmLevel', 16], ['psgLevel', 16]]) {     // 16 OPLL channels + 3 SSG at -1..1
+      if (!Number.isFinite(this[k])) throw new Error(`snapshot: "${k}" is not a finite level`);
+      if (Math.abs(this[k]) > max) throw new Error(`snapshot: "${k}" is out of range`);
+    }
+    if (this.view !== 'main' && this.view !== 'v9958') throw new Error('snapshot: the screen must be "main" or "v9958"');
+  }
   static fromState(s) {
     const card = new SuperSpriteFM();
     card.loadState(s);

@@ -508,9 +508,41 @@ for (const [id, caseNo] of [['coco', 16], ['dragon64', 17]]) {
     m.write(0xff5a,5);
     return run(m,t.regs,8);
   });
-  check('SuperSprite FM+ in MPI: mid-frame and mid-note JSON restore preserves both screens, trace and audio',
+  check('SuperSprite FM+ in MPI: mid-frame JSON restore preserves both screens, trace and audio',
     sameFrame && sameMain && continuations[0]===continuations[1] &&
     Emu.state.toJSON(a.screenCard.saveState())===Emu.state.toJSON(b.screenCard.saveState()));
+}
+// A REAL mid-note snapshot: an OPLL note keyed on and a PSG tone sounding, saved at a moment both chips are emitting a
+// non-zero level (the OPLL's waveform swings through zero every output sample, so an end-of-frame save would read 0 and
+// prove nothing). The restored machine's AUDIO EVENTS over the next frames must equal the original's; a card restored
+// with its chips un-programmed must sound differently (the mutant below).
+{
+  const t = spec('ssfm').trace('dragon64', {multi:true, part:'B'}), a = t.machine();
+  for (let f=0; f<60; f++) a.runFrame();
+  const card = a.screenCard;
+  const fm = (r,v) => { card.fm.addressW(r); card.fm.dataW(v); };
+  const psg = (r,v) => { card.psg.addressW(r); card.psg.dataW(v); };
+  for (const [r,v] of [[0,0x21],[1,0x22],[2,0x1d],[3,0x07],[4,0x82],[5,0x8f],[6,0x10],[7,0x07]]) fm(r,v);   // a user patch that sounds
+  fm(0x20,5); fm(0x30,0x10); fm(0x10,0xaa); fm(0x20,0x17);                                                 // key-on, sustained
+  psg(0,0xc0); psg(7,0x38); psg(8,12);                                                                      // tone A on, volume 12
+  let at = null;
+  for (let f=0; f<40 && !at; f++) { a.runFrame(); for (let k=0; k<400; k++) { a.runCycles(a.cycle+1); if (card.fmLevel !== 0 && card.psgLevel !== 0) { at = { f, fm: card.fmLevel, psg: card.psgLevel }; break; } } }
+  if (!at) throw new Error('the SSFM chips never both sounded a non-zero level');
+  const saved = Emu.state.toJSON(a.snapshot());
+  const b = Emu.restoreSnapshot(Emu.state.fromJSON(saved), a.roms);
+  // the audio events themselves, frame by frame, not only their hash: a restored machine that lost a level would differ
+  const events = (m) => { const out = []; for (let f=0; f<20; f++) { m.runFrame(); for (const v of m.audioEvents) out.push(Math.round(v * 1e6)); } return out; };
+  const e1 = events(a), e2 = events(b);
+  const same = e1.length === e2.length && e1.every((v, i) => v === e2[i]);
+  // the mutant: a card restored with its PSG registers un-programmed sounds differently (the registers are what the
+  // chips' sound is; a restore that dropped them would play silence instead of this tone)
+  const wasFrom = Emu.SuperSpriteFM.fromState;
+  Emu.SuperSpriteFM.fromState = (s) => { const c = wasFrom(s); c.psg.regs.fill(0); return c; };
+  let e3;
+  try { e3 = events(Emu.restoreSnapshot(Emu.state.fromJSON(saved), a.roms)); } finally { Emu.SuperSpriteFM.fromState = wasFrom; }
+  const differ = !(e3.length === e2.length && e3.every((v, i) => v === e2[i]));
+  check('SuperSprite FM+: a keyed note and a PSG tone saved mid-frame restore their audio events exactly; dropping its PSG registers changes them',
+    at.fm !== 0 && at.psg !== 0 && same && differ, `(fm ${at.fm.toFixed(4)}, psg ${at.psg.toFixed(4)}; ${e1.length} events, mutant ${differ})`);
 }
 
 // A long VDP command and an asserted line interrupt, snapshotted mid-way (the card's own state, not the signature

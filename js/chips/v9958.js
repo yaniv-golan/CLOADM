@@ -2,7 +2,7 @@
 // read/write port 0..3; step(n) consumes whole 21.477272 MHz input clocks. getFrame()
 // exposes a live, tightly packed, opaque RGBA view in CLOADM byte order, ready for hashing.
 // Callback onInt(level) carries the interrupt level. The caller owns bus decoding and time.
-import { startCommand, stopCommand, runCommand, tickCommand } from './v9958-command.js';
+import { startCommand, stopCommand, runCommand, tickCommand, MAX_COMMAND } from './v9958-command.js';
 import { drawSprites } from './v9958-sprites.js';
 import { state } from '../util.js';
 import { adjust, bankAddress, drawBackground, initialPalette, rgb3, G6, G7, TEXT1 } from './v9958-video.js';
@@ -205,6 +205,18 @@ export class V9958 {
   loadState(data) {
     this.commandExpansion = null;
     state.load(this,data,keys);
+    // A restored command is untrusted input (Machine.checkRestored): runCommand() indexes its cost table by
+    // `code`, and a code outside the card's own (0-15, what a $F0-$FF command word can set) is refused rather than
+    // read as undefined (a damaged file's `code: 5.5` reached costs[5.5][column] and threw on every frame).
+    if (this.command) {
+      const c = this.command;
+      if (!Number.isInteger(c.code) || c.code < 0 || c.code > MAX_COMMAND) throw new Error('snapshot: the V9958 command code is out of range');
+      if (!Number.isInteger(c.op) || c.op < 0 || c.op > 15) throw new Error('snapshot: the V9958 command op is out of range');
+      for (const k of ['sx', 'sy', 'dx', 'dy', 'nx', 'ny', 'stepX', 'stepY'])
+        if (typeof c[k] !== 'number' || !Number.isFinite(c[k]) || Math.abs(c[k]) > 0x100000) throw new Error(`snapshot: the V9958 command's "${k}" is out of range`);
+    }
+    const creditMax = 0x100000;     // tickCommand() holds it around 13662; a snapshot may hold a frame's accumulation
+    this.credit = state.num(this.credit, 'credit', -creditMax, creditMax);
     this.pens.set(this.palette);
     if (this.onInt) this.onInt(this.irq);
   }

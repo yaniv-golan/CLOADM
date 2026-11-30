@@ -156,7 +156,8 @@
 "coco cocofdc in a Multi-Pak read sector (select $30): restored in place over the running machine, runs identically"
 ],
 "state-carts": [
-"SuperSprite FM+ in MPI: mid-frame and mid-note JSON restore preserves both screens, trace and audio",
+"SuperSprite FM+ in MPI: mid-frame JSON restore preserves both screens, trace and audio",
+"SuperSprite FM+: a keyed note and a PSG tone saved mid-frame restore their audio events exactly; dropping its PSG registers changes them",
 "coco banked (stepping through the banks): restored machine runs identically",
 "coco banked (stepping through the banks): restored in place over the running machine, runs identically",
 "coco gmc (tone playing): restored machine runs identically",

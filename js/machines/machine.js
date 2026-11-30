@@ -615,7 +615,17 @@ class Machine {
     }
     for (const b of this.printed) state.int(b, 'printed', 0, 255);
     for (const k of 'a b e f dp cc md x y u s v pc'.split(' ')) if (k in cpu) state.int(cpu[k], k, 0, k < 'g' || k === 'md' ? 255 : 65535);
-    for (const c of this.clocks) { const t = c.mismatchedTimer(4 * this.frameCycles); if (t) throw new Error(`snapshot: timer ${t} is out of range`); }
+    // clockUnits() can carry a fraction (a CPU's cycle phases: with mameCompat off, js/machines/sam.js rate timing);
+    // the quantity attoclock uses is its whole part, which is what timeAt()/tickAt() already floor
+    const now = BigInt(Math.floor(this.clockUnits())) * this.unitAttos, frame = BigInt(this.frameCycles) * this.unitAttos;
+    for (const c of this.clocks) {
+      const t = c.mismatchedTimer(4 * this.frameCycles); if (t) throw new Error(`snapshot: timer ${t} is out of range`);
+      // A mounted floppy drive's index pulse is the longest a real timer reaches: a full revolution, ~10 frames at
+      // this machine's fps (measured 9.73 over 6,000 frames); an unmounted drive never arms one. More than a
+      // revolution ahead is a damaged time (a hand-written 10^15-frame one would never fire, so the machine would
+      // lose the event that drives it).
+      c.checkAt(now, 12n * frame);
+    }
     this.cartPort?.checkRestored?.();
   }
 

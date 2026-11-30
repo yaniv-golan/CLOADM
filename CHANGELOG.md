@@ -253,6 +253,14 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A damaged SuperSprite FM+ snapshot is refused, never a hung tab.** The card's own state was restored without a
+  range check: a next-sample time far in the past (`fmNext:"-1e23"`, a damaged file or link) made `audioUntil` loop
+  billions of times and hang the page; a level that was not a finite number, or a screen that was neither `main` nor
+  `v9958`, was accepted. The card now checks them as it restores (`js/machines/ssfm.js` `checkRestored`), and a
+  restored timer that would never fire is refused too (a floppy drive's in-flight index pulse, which reaches further
+  ahead than any other timer, is exempt). A restored VDP command is checked against the card's own command set
+  (`tests/snapshot-fuzz.test.js` opens a SuperSprite snapshot with each field damaged).
+
 - **A damaged snapshot or share link is refused, never a page that hangs.** A snapshot is untrusted (a file someone
   sent, a slot, a `#z=` or `#l=` link), and one changed field could hang the page for good (a frame that started 10^15
   ticks ahead, a timer whose catch-up ran for ever) or throw on every frame (an event with no handler, a register that
