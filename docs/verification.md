@@ -260,6 +260,12 @@ Pak's `'single'` network at `AY8913_GAIN` 2.0, 32767 full scale, steps by 52 LSB
 three channels at the same volume 0-15, steps by at least 153 LSB, so 30 LSB is the smallest step of all four.
 Two different settings can also meet at the same level (one sweep's last value against the next sweep's first,
 2 x `aySingleLevel` equal to the last bit), so the floor is 30 LSB across a sweep, not between any two levels.
+**The units.** Our level runs 0..1 over the 6-bit DAC's range; MAME's recording is centred on the DAC's midpoint
+(code 32 of 63), which is silence, so the comparison converts with `level - 32/63` x 32767 (`tools/mame-diff/ssc/dac-level.js`,
+shared with the SP0256 comparison). Since stage commit `0f08cea4` the machine reports the cartridge's mux-2 bias AT
+that midpoint (32/63) instead of 0, as the hardware holds it; without this conversion the AY comparison would be
+16,644 LSB (32/63 x 32767) off at every sample once the bias is held, which is the failure the bisect traced to that
+commit. The speech comparison already carried the same conversion, so it was unaffected; both now call the one helper.
 **Transitions are not part of the result**: at every level change MAME's recording is one output sample (1/48000 s)
 later than the resampler port puts ours, on every model. With that delay every sample matches within 1 LSB (the
 run reports it on its own line), and it is the same constant `cart/audio.js` measured for the cartridges, but its
@@ -2436,6 +2442,26 @@ Not verified: our .VDK and .DSK opened in MAME with real DragonDOS and Disk BASI
 `mame dragon64 -ext dragon_fdc -flop1 FILL.VDK`, then `DIR` lists FILL BIN and `LOAD"FILL.BIN":EXEC` fills the screen;
 `mame coco -ext coco_fdc -flop1 FILL.DSK`, then `DIR` and `LOADM"FILL":EXEC`), and what Disk BASIC itself writes in an
 entry for a full last sector (we write 256, as MAME's writer does; we read 0 as 256 too).
+
+## Damaged snapshots and untrusted names
+
+No MAME oracle: this is input checking (AGENTS.md 4.6). A snapshot is untrusted input, so `state.load` (js/util.js)
+refuses a value of another kind than the field holds at power-on (a string for a number, null for a record, NaN, an
+infinite number for a finite field, a list whose items are of another kind; a snapshot put back onto a machine that has
+run, an undo or a restore point, is checked on a fresh twin of it first, as a running machine's fields can hold other
+kinds by then), and the components check the range of
+what drives a loop or an index (Machine.checkRestored: the frame and event times, the event names against the handlers;
+the 6803's timer; the SAM's MAME slice clock; a cartridge slot's lines; the AY's channels; the Alpha's ROM bank).
+`tests/snapshot-fuzz.test.js` takes real snapshots (every model on the built-in firmware, and the diagnostic firmware
+mid-activity: the 6551 shifting a byte, disk transfers on both controllers, a Multi-Pak, the Orchestra-90, the CoCo
+3's GIME and a Games Master, the Alpha's AY, the MC-10, the Speech/Sound Pak, a Hi-Res interface's one-shot), changes one field to a value
+it could never hold, and requires each mutant to be refused or to run 3 frames inside 3 s, in worker threads with a
+watchdog so a hang is a FAIL naming the field. By default every distinct field of every source is changed once (the
+kind of change rotating), with the audit's own five cases always; `--all` tries all 13 kinds on every field (65,707
+mutants; one fails, a fault that is not the snapshot's: the Dragon Alpha throws on every frame once its SAM runs at a fast
+rate, which a program can set, so `rate.runningFast = true` reaches it). Valid snapshots of every version still open:
+every state, snapshot and link-freeze suite passes unchanged. `tests/untrusted-input.test.js` covers names that are
+inherited object keys (options, tools, resources), the stdio server after a failure, and the size limits.
 
 ## The frozen link formats (golden links)
 

@@ -39,7 +39,7 @@ import { MOS6551 } from '../chips/mos6551.js';
 import { SerialPort } from './rs232.js';
 import { Device } from './device.js';
 import { CocoMax } from './cocomax.js';
-import { registry } from '../util.js';
+import { registry, state } from '../util.js';
 
 // Interrupt hub: each source drives one CPU line (irq, firq, nmi, halt); a line is asserted while any
 // of its sources is. NMI is edge-triggered on the CPU, so a rising NMI level calls cpu.nmi().
@@ -74,6 +74,7 @@ class InterruptHub {
 
 const SLOT_LINES = ['cart', 'nmi', 'halt'];
 const VALUES = ['clear', 'assert', 'q'];
+const ACIA_HALF_MIN = 10n ** 18n / 4000000n;   // half a period of a 2 MHz clock, in attoseconds (Acia6551 loadState)
 
 class CartSlot {
   // clock: the owning machine's AttoClock; emit(line, level) passes a line on (every set_line, changed or not)
@@ -128,7 +129,12 @@ class CartSlot {
     for (const l of SLOT_LINES) if (this.st[l].value === 'q') { this.st[l].qCount = 0; this.timer(l, 'q'); }
   }
   saveState() { const o = {}; for (const l of SLOT_LINES) o[l] = { ...this.st[l] }; return o; }
-  loadState(s) { for (const l of SLOT_LINES) Object.assign(this.st[l], s[l]); }
+  loadState(s) {
+    for (const l of SLOT_LINES) {
+      state.load(this.st[l], s && s[l], ['value', 'level', 'qCount', 'index']);
+      state.int(VALUES.indexOf(this.st[l].value) + this.st[l].index * 3, `lines.${l}`, 0, 5);
+    }
+  }
 }
 
 // A cartridge with its own slot lines (CartSlot) and exact-time clock; subclasses use this.lines.
@@ -301,7 +307,11 @@ class Acia6551 extends Device {
   loadState(s) {
     for (const k of ['chip', 'port', 'signal', 'half', 'clock']) if (!(k in s)) throw new Error(`snapshot: missing "acia.${k}"`);
     this.chip.loadState(s.chip); this.port.loadState(s.port);
-    this.signal = s.signal; this.half = BigInt(s.half);
+    // half a clock period: 0 (stopped) or at most 2 MHz (the crystal is 1.8432 MHz)
+    const half = /^\d{1,30}$/.test(s.half) ? BigInt(s.half) : -1n;
+    if (half !== 0n && half < ACIA_HALF_MIN) throw new Error('snapshot: "acia.half" is out of range');
+    this.signal = state.int(s.signal, 'acia.signal', 0, 1);
+    this.half = half;
     this.clock.loadState(s.clock);
   }
 }

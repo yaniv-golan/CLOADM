@@ -15,7 +15,7 @@
  * Dropping files anywhere on the screen works as before; dropping on this screen takes them as ROMs. A ROM dropped
  * anywhere that could not be used (wrong size for its name, a socket already filled) opens this screen to say why.
  */
-import { $, showView } from './page.js';
+import { $, showView, el } from './page.js';
 import { wadOf } from './files.js';
 import { SSC_TEXT } from '../session.js';
 
@@ -25,7 +25,6 @@ const OPTIONAL_WHY = {
   extbas: 'Optional: without it you have Color BASIC only, with no PMODE graphics, PLAY or DRAW.',
   basic64: 'Optional: without it, EXEC stays in 32K mode.',
 };
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const button = (text, fn, primary = false) => { const b = el('button', text, primary ? 'primary' : ''); b.onclick = fn; return b; };
 
 // confirmSwitch: the machine menu's confirmation (js/ui/machine-panel.js), which an offer's switch goes through too

@@ -30,6 +30,7 @@ const { runMame } = require('../lib/mame.js');
 const { readWav, resample, indexAt } = require('../cart/audio.js');
 const { buildSp0256 } = require('./gen-roms.js');
 const { ayPic, ayHost } = require('./gen-ay.js');
+const { levelToMame } = require('./dac-level.js');
 
 const OUT_RATE = 48000, SKIP = 960, TOLERANCE = 2;
 // The AY-8913's stream is its clock / 8 (MAME's ay8910.cpp device_start). Its clock is coco_ssc.cpp's
@@ -160,7 +161,10 @@ async function compare({ profileId = 'coco', seconds = SECONDS } = {}) {
   // 2. levels where both recordings are steady; the AY's stream is MAME's whole-hertz rate (js/machines/ssc.js,
   // mameAySamples: floor(floor(port clock) x 2 / 8), 223,721 on the CoCos)
   const out = renderTimeline(pts, n, Math.floor(Math.floor(cyc) * 2 / 8));
-  const v = (i) => Math.trunc(Math.fround(Math.max(-1, Math.min(1, out[i])) * 32767.0));
+  // our level -> what MAME's recording stores for it: the 6-bit DAC's midpoint is silence (dac-level.js). Since the
+  // stage's 0f08cea4 the machine reports mux 2's bias AT that midpoint (32/63), so without this the comparison would
+  // be 16,644 LSB off at every sample once the cartridge's bias is held; the speech comparison always applied it.
+  const v = (i) => levelToMame(out[i]);
   // the mux opens at the first change of our sound path (the AY's level is never 0 once it is heard); the margin
   // covers the resampler's latency, 5 AY samples, under one output sample
   const opened = pts.find((p) => p.level !== 0);

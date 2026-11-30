@@ -8,10 +8,9 @@
  * slots are listed, and with every slot empty the line "No snapshots yet. Take one from Menu → Take snapshot." is
  * under it. A phone's Menu has "Take snapshot" (take) and "Restore snapshot…" (reveal: the list, whatever runs).
  */
-import { $ } from './page.js';
+import { $, el } from './page.js';
 import { WYRMFIRE_TEXT } from '../session.js';
 
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const time = (iso) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function setupSlotsPanel(page, { snapshots }) {

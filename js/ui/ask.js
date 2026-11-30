@@ -48,7 +48,7 @@
  *     within 3 s replaces them under "Suggested by Claude"; anything else keeps them. The line under the screen never
  *     asks Claude, a graphics screen has only the page's own, and a tap fills the message box and sends nothing.
  */
-import { $, ESC, viewOpen, markUndrawn, claudeStatusText, touchPanel, TOUCH_PAUSED_TEXT } from './page.js';
+import { $, ESC, viewOpen, markUndrawn, claudeStatusText, touchPanel, TOUCH_PAUSED_TEXT, el } from './page.js';
 import { PAUSED_CARD_TEXT, acceptClick, drawAccept, loadCardText, drawShared } from './claude.js';
 import { drawMarkdown } from './markdown-view.js';
 import { CLAUDE_PAUSED_SHORT } from '../session.js';
@@ -61,7 +61,6 @@ const RAIL = [['Media', 'tab-media'], ['Display', 'tab-display'], ['Input', 'tab
 const phone = () => matchMedia('(max-width: 700px)').matches;
 // keys that only change other keys (and lock keys): pressed or let go, they are not a key on the machine
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'Fn', 'FnLock', 'NumLock', 'ScrollLock', 'Hyper', 'Super', 'Symbol', 'SymbolLock', 'OS']);
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function setupAsk(page, claude) {
   const { session } = page;

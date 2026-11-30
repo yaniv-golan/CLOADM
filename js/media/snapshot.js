@@ -15,7 +15,7 @@
  *
  * Browser-free: CompressionStream exists in browsers and in Node 18+.
  */
-import { state } from '../util.js';
+import { state, readAtMost } from '../util.js';
 import { SNAPSHOT_FORMAT, SNAPSHOT_OLDEST, SNAPSHOT_VERSION } from '../machines/machine.js';
 import { profiles } from '../machines/profiles.js';
 
@@ -78,22 +78,7 @@ export async function encodeSnapshot(snap, { name, taken, program = null }) {
 
 // gunzip (or another DecompressionStream format), stopping as soon as more than max bytes come out -> bytes, or null
 // when there are more
-async function gunzipAtMost(bytes, max, format = 'gzip') {
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader();
-  const parts = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.length;
-    if (n > max) { await reader.cancel(); return null; }
-    parts.push(value);
-  }
-  const out = new Uint8Array(n);
-  let o = 0;
-  for (const v of parts) { out.set(v, o); o += v.length; }
-  return out;
-}
+const gunzipAtMost = (bytes, max, format = 'gzip') => readAtMost(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)), max);
 
 // file bytes -> snapshot, with what is wrong in words a user can act on (SnapshotError); maxBytes: the most it
 // may unpack to (SNAPSHOT_MAX_BYTES)
