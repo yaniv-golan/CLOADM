@@ -386,7 +386,6 @@ PNENDS  LDA     <PFIRST
         ADDD    #61
         TFR     D,X
         JMP     DELAYX
-ZEROV   FCB     0,0,0,0,0       ; value of an uncreated numeric or string variable
         INCLUDE "gfx.inc"
         INCLUDE "sgfx.inc"
         INCLUDE "line.inc"

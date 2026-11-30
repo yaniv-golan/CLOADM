@@ -7,7 +7,7 @@
 * doubled when the mode halves x alone (its pixels are twice as wide as high). The sine of 0-15 sixty-fourths of a
 * turn is SINTAB (16-bit fractions, rounded down, tools/basic-consts.js); a quarter turn (16) is 1 exactly.
         INCLUDE "sine.inc"
-CONE    FDB     $0100           ; (1 in 8.8: the x offset's scale)
+CONE    EQU     $BFF2           ; the VSWI3 vector word is $0100, also 1 in 8.8
 
 * CIRCLE (x,y),r[,c[,h[,s,e]]] [UM]: radius r (0-255), colour c (the foreground by default), height/width ratio h
 * (1 by default; 8.8 fixed point, its fraction below 1/256 dropped, below 256), start and end s and e (0 and 1 by

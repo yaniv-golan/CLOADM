@@ -53,6 +53,8 @@ function mathConstsInc() {
   out.push('* 1/(2k+1), k = 9 down to 0. ATN: x x P(-x^2)');
   for (let k=9;k>=0;k--) out.push(fcb('', packed(1n,BigInt(2*k+1)), `1/${2*k+1}`));
   // the named constants, one block: basic/mathfn.inc numbers them from FPCON for FPRUN's steps
+  // The final ATN coefficient is 1, whose packed fraction supplies four zero bytes.
+  out.push('ZEROV   EQU     *-4', '        FCB     0');
   out.push('FPCON');
   const r=(s)=>dec(s);
   let p=r(PI); const pio2={num:p.num, den:p.den*2n};
