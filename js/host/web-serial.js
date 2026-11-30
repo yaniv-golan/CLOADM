@@ -15,7 +15,7 @@ export const hostWebSerial = () => globalThis.navigator && globalThis.navigator.
 export const webSerialAvailable = (serial = hostWebSerial()) => !!serial;
 
 export class SerialDriveWireLink {
-  constructor(server, { serial = globalThis.navigator && globalThis.navigator.serial, onState = null } = {}) {
+  constructor(server, { serial = hostWebSerial(), onState = null } = {}) {
     this.server = server;
     this.serial = serial;
     this.onState = onState;      // (state: 'closed' | 'open' | 'error', detail) => void

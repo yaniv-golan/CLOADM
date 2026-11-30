@@ -130,7 +130,8 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 - **For contributors: the core reads no browser globals.** The Session takes the WebSocket class and Web Serial from
   `js/host/`, and the self-test is told the browser's name by the page; `tests/browser-free.test.js` holds every
   module outside `js/host/`, `js/ui/` and `js/video/canvas.js` to AGENTS.md rule 1.6. A Session can be given a
-  `clock` for DriveWire's TIME, and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the emulated time, in UTC;
+  `clock` for DriveWire's TIME (`clock: (session) => emulatedClock(session, epoch)`, which reaches its own DriveWire
+  server too), and `emulatedClock` answers it from `SOURCE_DATE_EPOCH` and the person's machine's emulated time, in UTC;
   docs/automation.md names TIME as the one request that answers the host's clock until the command line and the MCP
   server pass it.
 

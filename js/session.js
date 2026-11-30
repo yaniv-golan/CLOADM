@@ -646,12 +646,16 @@ export class DiskTrace {
 }
 
 // A clock for a Session that reads no wall clock (the command line, the MCP server): `epoch` seconds since 1970 (the
-// reproducible-builds SOURCE_DATE_EPOCH; 0 when none is given) plus the emulated time the machine in use has run
-// (its frames at its frame rate), answered in UTC whatever the host's time zone, so the same run answers DriveWire's
-// TIME the same on every machine. -> clock() for the Session's `clock` option.
+// reproducible-builds SOURCE_DATE_EPOCH; 0 when none is given) plus the emulated time of the PERSON's machine
+// (session.personMachine: its frames at its frame rate; a switch of machine starts that count again), answered in UTC
+// whatever the host's time zone, so the same run answers DriveWire's TIME the same on every machine. A Session takes it
+// as its `clock` option: clock: (session) => emulatedClock(session, epoch). An epoch that is not a whole number of
+// seconds of 0 or more is a RangeError, not a NaN date.
 export function emulatedClock(session, epoch = 0) {
+  const e = typeof epoch === 'string' && /^\d+$/.test(epoch) ? Number(epoch) : epoch;
+  if (!Number.isSafeInteger(e) || e < 0) throw new RangeError(`emulatedClock: the epoch is whole seconds since 1970, not ${JSON.stringify(epoch)}`);
   return () => {
-    const m = session.personMachine, ms = Number(epoch) * 1000 + Math.floor((m ? m.frameCount / m.fps : 0) * 1000);
+    const m = session.personMachine, ms = e * 1000 + Math.floor((m ? m.frameCount / m.fps : 0) * 1000);
     const d = new Date(ms);
     return { getFullYear: () => d.getUTCFullYear(), getMonth: () => d.getUTCMonth(), getDate: () => d.getUTCDate(),
       getHours: () => d.getUTCHours(), getMinutes: () => d.getUTCMinutes(), getSeconds: () => d.getUTCSeconds() };
@@ -666,12 +670,14 @@ export class Session {
   // Session never asks for the welcome menu (power-on, reset, a switch, leaving LIZA); the bare stub stays
   // mediaMoveWaitMs: how long the library's moveMedia waits for the Library operations under way
   // (MEDIA_MOVE_WAIT_MS, js/library.js); a test sets it short to prove the wait is bounded
-  // clock(): what DriveWire's TIME answers, a Date (its local fields are read), for every server the Session builds;
-  // null for the host's own time (the page). The command line and the MCP server, which read no wall clock, pass
-  // emulatedClock(session, SOURCE_DATE_EPOCH)
+  // clock: (session) => clock(), what DriveWire's TIME answers (a Date, whose local fields are read), for every server
+  // the Session builds, its own included; it is given the Session it is for, before any server is built. null for the
+  // host's own time (the page). The command line and the MCP server, which read no wall clock, pass
+  // (session) => emulatedClock(session, SOURCE_DATE_EPOCH)
   constructor({ store = memoryStore(), media = new MemoryMediaStore(), keyStore = null, welcomeMenu = true, mediaMoveWaitMs = MEDIA_MOVE_WAIT_MS, mediaShare = null, clock = null } = {}) {
     this.welcomeMenu = welcomeMenu;
-    this.clock = clock;
+    if (clock !== null && typeof clock !== 'function') throw new TypeError('Session: clock is (session) => clock(), or null');
+    this.clock = clock ? clock(this) : null;
     // Other pages of this origin on the same store (the page passes { locks: navigator.locks, channel: a
     // BroadcastChannel }): the index takes the lock to change its lists and says what it changed on the channel, and
     // what another page says there is read back in (mediaElsewhere). None in Node or for an embedder.

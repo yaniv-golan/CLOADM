@@ -369,7 +369,7 @@ inputs therefore give the same frames, screens and pictures on every run and eve
 `--timeout` are emulated seconds: a 50 Hz machine runs 50 frames a second. `--save-snapshot` records the time it was
 taken; set `SOURCE_DATE_EPOCH` (seconds since 1970) for byte-identical snapshot files. The one exception is DriveWire's
 TIME request (a guest asking the server the date), which answers the host's own date and time. A Session built with
-`clock: emulatedClock(session, epoch)` (js/session.js) answers `epoch` plus the emulated time instead, in UTC.
+`clock: (session) => emulatedClock(session, epoch)` (js/session.js) answers `epoch` plus the emulated time of the person's machine instead, in UTC.
 
 ### A graphics program has no text to wait on
 

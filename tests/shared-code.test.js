@@ -23,6 +23,11 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check('pngRows: a filter works a pixel\'s bytes apart (RGB, 24 bits)', J(rowsOf([1, 1, 2, 3, 4, 5, 6], 2, 1, 24)) === J([[0, [1, 2, 3, 5, 7, 9]]]));
     // 2-bit samples: 5 pixels pack into 2 bytes, and Sub works on whole bytes (unit 1)
     check('pngRows: packed samples under 8 bits: the stride is rounded up, the filters work byte by byte', J(rowsOf([1, 0x1B, 0x01], 5, 1, 2)) === J([[0, [0x1B, 0x1C]]]));
+    // Paeth's tie order (PNG spec 9.4: a, then b, then c, each on <=): row 1's second pixel has a = 0, b = 3, c = 1, so
+    // pa = |b - c| = 2, pb = |a - c| = 1, pc = |a + b - 2c| = 1: pb ties pc and b (3) wins, not c (1). Its first pixel:
+    // a = 0, b = 1, c = 0, so pb = 0 and b (1) is taken: 255 + 1 = 0.
+    check('pngRows: Paeth ties go to b before c (a, b, c = 0, 3, 1 predicts 3), as the PNG spec orders them',
+      J(rowsOf([0, 1, 3, 4, 255, 0], 2, 2, 8)) === J([[0, [1, 3]], [1, [0, 3]]]), J(rowsOf([0, 1, 3, 4, 255, 0], 2, 2, 8)));
     // a filter of 5 in row 1: row 0 is given first, then the error, with its row and filter
     const seen = [];
     let err = null;
@@ -106,6 +111,10 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     check('the page\'s path for one WAV (inspect, unopenable, tapeLoadLoses, load) decodes it once', decodes === 1 && loaded === true, J({ decodes, loaded }));
     s.load('prog.wav', wav.slice());
     check('...and another file (new bytes) is decoded afresh', decodes === 2, J({ decodes }));
+    // the memo is keyed by the name as well: the same bytes under another name (another extension decides another
+    // format) are identified afresh
+    const w = wav.slice(), one = s.identify('a.wav', w), same = s.identify('a.wav', w), other = s.identify('b.raw', w);
+    check('the memo is keyed by name and bytes: the same bytes under another name are identified again', one === same && other !== one, J({ same: one === same, other: other === one }));
     const cas1 = s.identify('t.cas', cas), cas2 = s.identify('t.cas', cas);
     check('a .CAS (no WAV) is not kept: each identify answers anew', cas1 !== cas2 && cas1.kind === 'cas' && kept === null, J({ same: cas1 === cas2 }));
     // the rom panel asks each file of a drop its kind once
@@ -119,19 +128,25 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
     // the same script under two time zones: the answer is SOURCE_DATE_EPOCH plus the frames run, in UTC
     const script = `
       const { Session, emulatedClock } = await import(${J(path.join(ROOT, 'js', 'session.js'))});
-      const s = new Session({ welcomeMenu: false, clock: null });
-      s.clock = emulatedClock(s, 1767225600);   // 2026-01-01 00:00:00 UTC
+      // through the constructor option, as the command line and the MCP server are to pass it
+      const s = new Session({ welcomeMenu: false, clock: (session) => emulatedClock(session, 1767225600) });   // 2026-01-01 00:00:00 UTC
       s.switchMachine('coco');
       const time = async (srv) => { srv.receive(0x23); while (srv.busy) await srv.busy; return srv.output.splice(0); };
-      const at0 = await time(s.newDriveWireServer());
+      // the Session's own server (built in its constructor) and one built later both answer by the clock
+      const at0 = await time(s.drivewire), built = await time(s.newDriveWireServer());
       s.runFrames(Math.ceil(s.personMachine.fps * 125));   // 125 emulated seconds (the frame that reaches them): 2 minutes 5 seconds
-      const later = await time(s.newDriveWireServer());
+      const later = await time(s.drivewire);
+      const bad = ['soon', -1, 1.5, NaN].map((e) => { try { emulatedClock(s, e); return 'taken'; } catch (err) { return err.constructor.name; } });
       const page = await time(new Session({ welcomeMenu: false }).newDriveWireServer());
-      console.log(JSON.stringify({ at0, later, pageYear: page[0] }));`;
+      console.log(JSON.stringify({ at0, built, later, pageYear: page[0], bad, fromEnv: emulatedClock(s, '1767225600')()?.getFullYear() }));`;
     const run = (tz) => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', env: Object.assign({}, process.env, { TZ: tz }) }); try { return JSON.parse(r.stdout); } catch (e) { return { err: r.stderr }; } };
     const utc = run('UTC'), ny = run('America/New_York');
     check('emulatedClock: TIME answers SOURCE_DATE_EPOCH plus the emulated time (2026-01-01 00:00:00, then 00:02:05 after 125 seconds of frames)',
-      J(utc.at0) === J([126, 1, 1, 0, 0, 0]) && J(utc.later) === J([126, 1, 1, 0, 2, 5]), J(utc));
+      J(utc.at0) === J([126, 1, 1, 0, 0, 0]) && J(utc.built) === J(utc.at0) && J(utc.later) === J([126, 1, 1, 0, 2, 5]), J(utc));
+    check('...a clock given to the constructor reaches the Session\'s own DriveWire server (built in the constructor) as well as later ones',
+      J(utc.at0) === J([126, 1, 1, 0, 0, 0]) && J(utc.built) === J([126, 1, 1, 0, 0, 0]), J(utc));
+    check('...an epoch that is not whole seconds of 0 or more is a RangeError (no NaN date); SOURCE_DATE_EPOCH\'s digits are taken',
+      J(utc.bad) === J(['RangeError', 'RangeError', 'RangeError', 'RangeError']) && utc.fromEnv === 2026, J(utc));
     check('...in UTC, the same under another time zone (America/New_York)', J(ny.at0) === J(utc.at0) && J(ny.later) === J(utc.later), J(ny));
     check('...and a Session without a clock (the page) answers the host\'s own time', utc.pageYear === new Date().getFullYear() - 1900, J(utc.pageYear));
   }
