@@ -129,10 +129,13 @@ function main() {
     cp.execFileSync('bash', ['-c', cmd]);
     // A case's cost is the CPU time its process spends (user + system, as bash's `times` gives it for the shell's
     // children), not the wall clock: on a busy machine the wall clock of the same work stretches with whatever else
-    // runs, while its CPU time stays the work's own. (Each case is one process, single-threaded.)
+    // runs, while its CPU time stays the work's own. (Each case is one process: its emulation runs on one thread, and
+    // Node's garbage collector and helper threads count too, a share that stays the same from case to case and goes
+    // into the slope with the work.) `times` writes the locale's decimal point ("0m0,002s" under de_DE), so the shell
+    // runs in the C locale, where it is a point.
     const time = (args) => {
       let out = '';
-      try { out = cp.execFileSync('bash', ['-c', '"$0" "$@" >/dev/null 2>&1; times', process.execPath, ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 8 << 20 }); }
+      try { out = cp.execFileSync('bash', ['-c', '"$0" "$@" >/dev/null 2>&1; times', process.execPath, ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 8 << 20, env: { ...process.env, LC_ALL: 'C' } }); }
       catch (e) { out = e.stdout || ''; }   // (bash itself failed: no times line, and the case reads as NaN below)
       return childCpuSeconds(out);
     };
@@ -140,6 +143,13 @@ function main() {
     const { out, startup } = measure(names, repeat, (n) => time([path.join('tests', 'regress.test.js'), '--only',
       n === null ? '/^__none_matches_this__$/' : `/${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$/`]));
     for (const n of names) Object.assign(out[n], { instructions: hashes[n].instructions, frames: hashes[n].frames });
+    // a timing that could not be read (no `times` line, or one in another form) is a failed measurement, not a point
+    const unread = [...names.filter((n) => !Number.isFinite(out[n].s)), ...(Number.isFinite(startup) ? [] : ['the empty run (start-up)'])];
+    if (unread.length) {
+      console.error(`could not read the CPU time of ${unread.length} run${unread.length === 1 ? '' : 's'} (bash's times): ${unread.slice(0, 5).join(', ')}${unread.length > 5 ? ', ...' : ''}`);
+      process.exitCode = 1;
+      return;
+    }
 
     const tr = Object.entries(out).filter(([, v]) => v.instructions != null).map(([, v]) => ({ x: v.instructions, y: v.s - startup }));
     const fr = Object.entries(out).filter(([, v]) => v.frames != null).map(([, v]) => ({ x: v.frames, y: v.s - startup }));
