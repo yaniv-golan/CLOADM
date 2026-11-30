@@ -25,4 +25,13 @@ assert.equal(compare(record([before]), record([before])).same, 1);
 for (const wrong of [[], [after], [{ ...after, name: before.name }], [{ ...before, name: 'wrong' }]]) {
   assert.deepEqual(compare(record([before]), record(wrong)).report, ['page: graphics pages differ']);
 }
+// A two-page record whose SECOND page differs must be reported: a comparison that skipped a later page
+// (for instance by checking only the first, or only as many pages as it likes) would call this the same.
+const flip = Buffer.from(after.base64, 'base64');
+flip[100] ^= 1;
+const afterFlipped = { ...after, base64: flip.toString('base64') };
+assert.equal(compare(record([before, after]), record([before, after])).same, 1);
+for (const wrong of [[before, afterFlipped], [before], [before, { ...after, name: 'wrong' }]]) {
+  assert.deepEqual(compare(record([before, after]), record(wrong)).report, ['page: graphics pages differ']);
+}
 console.log('all passed');
