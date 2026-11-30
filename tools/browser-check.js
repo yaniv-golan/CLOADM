@@ -1096,7 +1096,13 @@ async function ssfmChecks(browser, base, check) {
       session.inject(asm.segments,0x3000,m);
       for (let i=0;i<20 && m.screenCard.view!=='v9958';i++) m.runFrame();
       for (let i=0;i<3;i++) m.runFrame();
-      const sounding = m.audioEvents.length > 2;
+      // the card's own FM output swings to a real, bounded level: not just "there are events", the FM note reaches the
+      // chip (fmLevel moves off 0 by within one OPLL carrier's peak). The chip was keyed above ($30=0x10, $20=0x17), so a
+      // silent FM means the write never reached it.
+      const card = m.screenCard, CHIP_PEAK = Math.trunc(256*128/9)/32768;
+      let peak = 0;
+      for (let i=0;i<40;i++) { m.runFrame(); peak = Math.max(peak, Math.abs(card.fmLevel)); }
+      const sounding = peak > 0 && peak <= CHIP_PEAK + 1e-6;
       const frame = m.render(), px = frameToRGBA(frame);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const sel = document.querySelector('#selScreen');

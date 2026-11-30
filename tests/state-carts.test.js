@@ -534,14 +534,15 @@ for (const [id, caseNo] of [['coco', 16], ['dragon64', 17]]) {
   const events = (m) => { const out = []; for (let f=0; f<20; f++) { m.runFrame(); for (const v of m.audioEvents) out.push(Math.round(v * 1e6)); } return out; };
   const e1 = events(a), e2 = events(b);
   const same = e1.length === e2.length && e1.every((v, i) => v === e2[i]);
-  // the mutant: a card restored with its PSG registers un-programmed sounds differently (the registers are what the
-  // chips' sound is; a restore that dropped them would play silence instead of this tone)
+  // the mutant: a card restored with its two levels NOT restored (left at the fresh machine's 0) sounds differently.
+  // The levels are what the card hands the machine between chip samples (ssfm.js speakerLevel), so a restore that
+  // lost them starts the machine at silence instead of the note.
   const wasFrom = Emu.SuperSpriteFM.fromState;
-  Emu.SuperSpriteFM.fromState = (s) => { const c = wasFrom(s); c.psg.regs.fill(0); return c; };
+  Emu.SuperSpriteFM.fromState = (s) => { const c = wasFrom(s); c.fmLevel = 0; c.psgLevel = 0; return c; };
   let e3;
   try { e3 = events(Emu.restoreSnapshot(Emu.state.fromJSON(saved), a.roms)); } finally { Emu.SuperSpriteFM.fromState = wasFrom; }
   const differ = !(e3.length === e2.length && e3.every((v, i) => v === e2[i]));
-  check('SuperSprite FM+: a keyed note and a PSG tone saved mid-frame restore their audio events exactly; dropping its PSG registers changes them',
+  check('SuperSprite FM+: a keyed note and a PSG tone saved mid-frame restore their audio events exactly; dropping the saved levels changes them',
     at.fm !== 0 && at.psg !== 0 && same && differ, `(fm ${at.fm.toFixed(4)}, psg ${at.psg.toFixed(4)}; ${e1.length} events, mutant ${differ})`);
 }
 

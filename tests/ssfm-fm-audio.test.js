@@ -40,12 +40,14 @@ function cardPeak(m, card, quiet) {
   const { m, card } = fresh();
   const quiet = card.speakerLevel();
   keyOn(m);
-  assert.equal(card.fm.regs[0x20], 0x17, 'the key register holds what was written');
-  assert.equal(card.fm.regs[0x10], 0xaa, 'the frequency register holds what was written');
   const peak = cardPeak(m, card, quiet);
-  assert.ok(peak > 0, `the card's output moves once the FM note is keyed (peak ${peak})`);
+  // THE ASSERTION IS THE AUDIO, not a register readback: a keyed note the chip never received would leave the card's
+  // output at its quiet level (peak 0). The registers are shown for the report only, so that "FM data writes dropped"
+  // is caught here rather than by a readback that happens to run first.
+  const readback = `regs $20=$${card.fm.regs[0x20].toString(16)} $10=$${card.fm.regs[0x10].toString(16)}`;
+  assert.ok(peak > 0, `the card's output moves once the FM note is keyed (peak ${peak}; ${readback})`);
   assert.ok(peak <= CARD_PEAK + 1e-9,
-    `the note never exceeds one OPLL carrier's ${CARD_PEAK.toFixed(4)} at the card's output (peak ${peak.toFixed(4)})`);
+    `the note never exceeds one OPLL carrier's ${CARD_PEAK.toFixed(4)} at the card's output (peak ${peak.toFixed(4)}; ${readback})`);
 }
 {
   const samples = (key) => {
