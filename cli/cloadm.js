@@ -723,19 +723,17 @@ class Runner {
   // hooks; no clock) -> the frames run: fewer only when a debugger breakpoint stopped the machine part way. A machine
   // waiting for the store (m.stall: a DriveWire sector being read) is waited for, so the frames always run: the store
   // answers through the event loop, which is why this is async.
-  // While a --wav or --record recording runs, the frames run one at a time, and each finished frame's sound goes
-  // through the recording's output stage, as the page's screen loop pushes it (js/ui/screen.js): sampleRate / fps
-  // samples a frame, the fraction carried exactly (Emu.sampleClock), so the sound never drifts from the frames.
+  // While a --wav or --record recording runs, the Session hands it each frame it runs (Session.startRecording), as
+  // the MCP server's record has it: the frame's sound through the recording's output stage, as the page's screen loop
+  // pushes it (js/ui/screen.js), sampleRate / fps samples a frame, the fraction carried exactly (sampleClock), so the
+  // sound never drifts from the frames.
   async runFrames(count) {
     let ran = 0;
-    const one = () => this.wav || this.rec;
     while (ran < count) {
-      const n = this.s.runFrames(one() ? 1 : count - ran);
-      if (n && this.wav) this.wav.rec.frame();
-      if (n && this.rec) this.recordFrame();
+      let n;
+      try { n = this.s.runFrames(count - ran); } catch (e) { if (e instanceof Emu.RecordingStoppedError) this.recordStopped(e); throw e; }
       ran += n;
       if (ran >= count) break;
-      if (one() && n) continue;
       if (this.s.paused || !this.m.stall) break;
       await this.storeAnswer();
     }
@@ -1038,7 +1036,7 @@ class Runner {
   async wavStep(step, { file }) {
     this.endWav();
     const result = this.record(step, { file, rate: WAV_RATE, bits: 16, dacStep: WAV_SCALE / 63 });
-    this.wav = { file, rec: Emu.soundRecording(() => this.m), result };
+    this.wav = { file, rec: this.s.startRecording('sound'), result };
     return result;
   }
   async wavStop(step) {
@@ -1051,7 +1049,7 @@ class Runner {
     const w = this.wav;
     if (!w) return;
     this.wav = null;
-    const r = w.rec.finish();
+    const r = this.s.stopRecording(w.rec);
     writeFile(w.file, r.bytes);
     Object.assign(w.result, { samples: r.samples, seconds: r.seconds });
   }
@@ -1060,12 +1058,11 @@ class Runner {
   async recordStep(step, { file, dir }) {
     this.endRecord();
     const m = this.m, rate = Emu.frameRate(m.tickHz, m.frameCycles);
-    const rec = { file, dir, rate, frames: 0, width: 0, height: 0, startFrame: m.frameCount };
-    if (file) rec.clip = Emu.clipRecording(() => this.m, { maxBytes: this.recordLimit });
+    const rec = { file, dir, rate, startFrame: m.frameCount };
+    if (file) rec.rec = this.s.startRecording('video', { maxBytes: this.recordLimit });
     else {
       try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { throw media(`${step.where}: cannot make ${dir}: ${e.code || e.message}`, 'cannot-write'); }
-      rec.stage = Emu.soundStage(() => this.m);
-      rec.chunks = [];
+      rec.rec = this.s.startRecording('frames', { onFrame: (frame, i) => writeFile(path.join(dir, recordPng(i)), framePng(frame)) });
     }
     rec.result = this.record(step, Object.assign(file ? { file } : { dir }, { fps: `${rate.num}/${rate.den}`, rate: WAV_RATE, bits: 16 }));
     this.rec = rec;
@@ -1077,45 +1074,32 @@ class Runner {
     this.endRecord();
     return this.record(step, Object.assign(r.file ? { file: r.file } : { dir: r.dir }, { frames: r.result.frames }));
   }
-  // the frame just run, and its sound, into the recording
-  recordFrame() {
-    const r = this.rec, m = this.m;
-    const sizeChanged = (w, h) => media(`recording ${r.file || r.dir}: frame ${r.frames} of the recording (machine frame ${m.frameCount}) is ${w}x${h}, the frames before it ${r.width}x${r.height} (a mode or monitor change); record each part separately, with record-stop and a new record`, 'record-size-changed');
-    if (r.clip) {
-      try { r.clip.frame(); } catch (e) {
-        if (!(e instanceof Emu.RecordingError)) throw e;
-        if (e.code === 'record-size-changed') { r.width = e.was.width; r.height = e.was.height; throw sizeChanged(e.width, e.height); }
-        throw media(`recording ${r.file}: frame ${r.frames} would take it past the AVI 1.0 limit of 1 GiB (${this.recordLimit} bytes); record a long run with --record-dir DIR (PNGs, a WAV and an ffconcat list), or end this one sooner with --record-stop`, 'record-too-big');
-      }
-      if (!r.frames) { const f = m.render(); r.width = f.width; r.height = f.height; }
-    } else {
-      const samples = r.stage.next(), frame = m.render();
-      if (!r.frames) { r.width = frame.width; r.height = frame.height; }
-      else if (frame.width !== r.width || frame.height !== r.height) throw sizeChanged(frame.width, frame.height);
-      writeFile(path.join(r.dir, recordPng(r.frames)), framePng(frame));
-      r.chunks.push(samples);
-    }
-    r.frames++;
+  // a frame the --record recording could not take (the Session ended it: RecordingStoppedError) -> the run's error,
+  // the recording written up to there by endRecord when the run ends
+  recordStopped(e) {
+    const r = this.rec;
+    if (!r || e.recording !== r.rec) return;
+    const c = e.cause;
+    if (c.code === 'record-size-changed') throw media(`recording ${r.file || r.dir}: frame ${c.frame} of the recording (machine frame ${this.m.frameCount}) is ${c.width}x${c.height}, the frames before it ${c.was.width}x${c.was.height} (a mode or monitor change); record each part separately, with record-stop and a new record`, 'record-size-changed');
+    throw media(`recording ${r.file}: frame ${c.frame} would take it past the AVI 1.0 limit of 1 GiB (${this.recordLimit} bytes); record a long run with --record-dir DIR (PNGs, a WAV and an ffconcat list), or end this one sooner with --record-stop`, 'record-too-big');
   }
   // write the recording under way (if any): what it holds so far, even when the run failed part way
   endRecord() {
     const r = this.rec;
     if (!r) return;
     this.rec = null;
-    Object.assign(r.result, { frames: r.frames, width: r.width, height: r.height });
-    if (r.clip) {
-      if (!r.frames) throw usage(`recording ${r.file}: no frames ran while it recorded`);
-      const c = r.clip.finish();
+    Object.assign(r.result, { frames: r.rec.frames, width: r.rec.width, height: r.rec.height });
+    if (r.file) {
+      let c;
+      try { c = this.s.stopRecording(r.rec); } catch (e) { if (e instanceof Emu.RecordingError && e.code === 'record-empty') throw usage(`recording ${r.file}: no frames ran while it recorded`); throw e; }
       writeFile(r.file, c.bytes);
       Object.assign(r.result, { size: c.bytes.length, samples: c.samples });
       return;
     }
-    const n = r.chunks.reduce((a, c) => a + c.length, 0), samples = new Float32Array(n);
-    let at = 0;
-    for (const c of r.chunks) { samples.set(c, at); at += c.length; }
-    writeFile(path.join(r.dir, 'sound.wav'), Emu.writeWav(samples, WAV_RATE));
-    writeFile(path.join(r.dir, 'frames.ffconcat'), ffconcat(r.frames, r.rate));
-    Object.assign(r.result, { samples: n });
+    const c = this.s.stopRecording(r.rec);
+    writeFile(path.join(r.dir, 'sound.wav'), c.bytes);
+    writeFile(path.join(r.dir, 'frames.ffconcat'), ffconcat(c.frames, r.rate));
+    Object.assign(r.result, { samples: c.samples });
   }
   // trace the serial port (ending a trace under way): written by endSerialTrace, when the run ends
   async serialTraceStep(step, { file }) {

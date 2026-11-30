@@ -1307,7 +1307,9 @@ runs (`liza.bin`, `liza6803-mc10.bin`, `liza6803-alice.bin`).
 | `disk` (`trace`, `status`), `diagnostics().disk` | the disk controller: the trace's event kinds and fields and the status decoded ([Tracing the disk controller](#tracing-the-disk-controller)) |
 | `debug` (`addBreakpoint`, `step`, `registers`, …) | the debugger, as the page's Debugger screen uses it |
 | `watchWrites({ start, end }, fn)` | the memory-write observer ([Applying input on a guest write](#applying-input-on-a-guest-write)) |
-| `profile({ mode, every, symbols, buckets })` → `report({ top })`, `stop()`, `profileText(report)` | hot spots ([Finding hot spots](#finding-hot-spots)); the report's fields |
+| `profile({ mode, every, symbols, buckets })` → `report({ top })`, `stop()`, `profileText(report)`; `stopProfile(p, { howToLabel, rows })` | hot spots ([Finding hot spots](#finding-hot-spots)); the report's fields; `stopProfile` ends one with the report `--profile` and MCP's `profile` give (`labels` when no labels name the rows) |
+| `startRecording('sound' \| 'video' \| 'frames', { maxBytes, onFrame })` → `stopRecording(rec)` | record every frame `runFrames` runs from now on: a WAV, an AVI 1.0, or each frame to `onFrame(frame, index)` with the sound as a WAV (`--wav`, `--record`, `--record-dir`, MCP's `record`); a frame a clip cannot take stops `runFrames` with `RecordingStoppedError` |
+| `loadSymbols(textOrBytes)` | a symbol map's labels in place of the assembled program's (`--symbols`, MCP's `load_symbols`); `SymbolMapError` names the line it cannot read |
 
 Not promoted, although they are reachable: `machine.serialPort`, `pcWatch`, `stubKeys` and the typist's internals (`machine.typist`
 beyond `press`, which the typing row names).

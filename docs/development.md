@@ -59,7 +59,7 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
 | The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,assemble-and-run,one-impl,picture,mcp-state,disks-cli-mcp,hold-parity,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
+| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,assemble-and-run,one-impl,picture,mcp-state,disks-cli-mcp,hold-parity,recording-parity,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |

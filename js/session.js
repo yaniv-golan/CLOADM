@@ -33,6 +33,9 @@ import { SymbolsError, parseSymbols } from './asm/symbols.js';
 import { formats } from './media/formats.js';
 import { Tape } from './media/tape.js';
 import { buildCas, casBlocks, casToWav, recordingToSamples, samplesToCas, writeWav } from './media/cassette.js';
+import { RecordingError, clipRecording, framesRecording, soundRecording } from './media/recording.js';
+// (what a front end needs of a recording: its sample rate, and the error a clip with no frames gives)
+export { RECORD_RATE, RecordingError } from './media/recording.js';
 import { FAMILY_NAMES, detectMedia } from './media/detect.js';
 import { MediaIndex, LIBRARY_PREFIX, migrateLocalStorage } from './media/library.js';
 import { MediaLibrary, DISK_PREFIX, DW_PREFIX, GAMES_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
@@ -189,6 +192,11 @@ export function checkedHold(m, { keys = [], joystick = null } = {}) {
   if (sticks.length && !m.hasJoystick) throw new HoldError('no-joystick', `the ${m.profile.name} has no joystick port`);
   if (!names.length && !sticks.length) throw new HoldError('bad-key', 'nothing to press: give keys, a joystick or both');
   return { keys: names, sticks };
+}
+// A frame a recording could not take (a RecordingError: record-size-changed, record-too-big) ended it, and the run
+// with it: recording is the recording (Session.stopRecording gives what it holds), cause the RecordingError.
+export class RecordingStoppedError extends SessionError {
+  constructor(cause, recording) { super(cause.message); this.code = cause.code; this.cause = cause; this.recording = recording; }
 }
 // a symbol map Session.loadSymbols cannot read (its message names the line)
 export class SymbolMapError extends SessionError {}
@@ -1019,6 +1027,37 @@ export class Session {
     try { symbols = parseSymbols(typeof map === 'string' ? map : new TextDecoder().decode(map)); } catch (e) { if (e instanceof SymbolsError) throw new SymbolMapError(e.message); throw e; }
     this.setLabels(symbols);
     return symbols.size;
+  }
+  // A recording of the machine on screen as it runs (the command line's --wav, --record and --record-dir, the MCP
+  // server's record; js/media/recording.js): every frame runFrames runs goes in, until stopRecording. kind 'sound' (a
+  // WAV), 'video' (an AVI 1.0, at most maxBytes) or 'frames' (each frame handed to onFrame(frame, index), its sound
+  // kept as a WAV). Several may run at once. A frame one cannot take ends it and stops runFrames with a
+  // RecordingStoppedError, after the frame; the caller writes what it holds (stopRecording).
+  startRecording(kind, { maxBytes, onFrame } = {}) {
+    const m = () => this.shownMachine;
+    const rec = kind === 'sound' ? soundRecording(m) : kind === 'video' ? clipRecording(m, maxBytes ? { maxBytes } : {})
+      : kind === 'frames' ? framesRecording(m, onFrame) : null;
+    if (!rec) throw new SessionError(`a recording is "sound", "video" or "frames", not ${JSON.stringify(kind)}`);
+    this.#recordings.add(rec);
+    return rec;
+  }
+  // end recording rec (one a frame stopped too) -> what it holds: { bytes, samples, ... } (js/media/recording.js); a
+  // clip no frame ran into is a RecordingError, record-empty
+  stopRecording(rec) {
+    this.#recordings.delete(rec);
+    return rec.finish();
+  }
+  #recordings = new Set();
+  // the frame just run into every recording under way -> the RecordingStoppedError of one that could not take it
+  recordFrame() {
+    for (const rec of [...this.#recordings]) {
+      try { rec.frame(); } catch (e) {
+        if (!(e instanceof RecordingError)) throw e;
+        this.#recordings.delete(rec);
+        return new RecordingStoppedError(e, rec);
+      }
+    }
+    return null;
   }
   // end profile p and give its report as the front ends do (profileReport): labelled by the Session's labels
   stopProfile(p, { howToLabel, rows } = {}) {
@@ -4571,7 +4610,7 @@ export class Session {
   // the store (s.shownMachine.stall, a DriveWire read: let the event loop run, then call again).
   runFrames(count) {
     const m = this.shownMachine;
-    let n = 0;
+    let n = 0, stopped = null;
     while (n < count && !m.stall && !this.paused) {
       if (!this.oneFrame(m, this.debugger && this.debugger.armed ? this.debugger : null)) break;
       n++;
@@ -4580,8 +4619,11 @@ export class Session {
       this.checkSpeechRom();
       this.flushWelcome();
       this.checkMenuReturn();
+      // the recordings under way take the frame (startRecording); one that cannot ends the run after it
+      if (this.#recordings.size && (stopped = this.recordFrame())) break;
     }
     this.serial.ran();
+    if (stopped) throw stopped;
     return n;
   }
   // after a frame of the chat machine: bytes cross between its firmware and the chat

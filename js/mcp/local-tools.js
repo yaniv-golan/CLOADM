@@ -9,14 +9,13 @@
  * at the end.
  */
 import { STOP_TRACE, TRACE_DEFAULT, createToolbox, ROM_FILE_MAX, ROM_ZIP_MAX, ROM_FILES_MAX } from './tools.js';
-import { MemoryCopyError, SymbolMapError, assembledSummary, romOwners } from '../session.js';
+import { MemoryCopyError, RECORD_RATE, RecordingError, SymbolMapError, assembledSummary, romOwners } from '../session.js';
 import { RomFilesError, identifyRoms, romFilesFrom } from '../roms.js';
 import { DEBUG_LIMITS, RegisterError } from '../debugger.js';
 import { formats } from '../media/formats.js';
 import { detectMedia } from '../media/detect.js';
 import { newDiskSize } from '../drives.js';
 import { screenPixels, PixelsError, PIXELS_COLS_MAX, PIXELS_SCALES } from '../screen-pixels.js';
-import { RECORD_RATE, RecordingError, clipRecording, soundRecording } from '../media/recording.js';
 import { TOLERANCE_MAX, pictureCompare } from '../media/picture-diff.js';
 
 export const PROFILE_ROWS = 30;          // rows profile's stop returns (the busiest)
@@ -31,7 +30,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
     if (!r) return null;
     m.recording = null;
     let out;
-    try { out = r.rec.finish(); } catch (e) { if (e instanceof RecordingError) throw fail('rejected', `${r.path}: ${e.message}`); throw e; }
+    try { out = m.session.stopRecording(r.rec); } catch (e) { if (e instanceof RecordingError) throw fail('rejected', `${r.path}: ${e.message}`); throw e; }
     host.writeMedia(r.path, out.bytes);
     const { bytes, ...rest } = out;
     return Object.assign({ written: r.path, size: bytes.length }, rest);
@@ -539,19 +538,18 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
       if (!(args.sound != null ? /\.wav$/i : /\.avi$/i).test(path)) throw fail('bad-argument', args.sound != null ? 'sound is a .wav path' : 'video is an .avi path');
       if (host.checkWritable) host.checkWritable(path);
       const ended = end();
-      const mm = () => m.session.shownMachine;
-      const rec = args.sound != null ? soundRecording(mm) : clipRecording(mm);
-      // a clip that cannot take a frame writes what it has and stops the run with the reason
-      const frame = () => {
-        try { rec.frame(); } catch (e) {
-          if (!(e instanceof RecordingError)) throw e;
-          const r = m.recording; m.recording = null;
-          const out = rec.finish();
-          host.writeMedia(r.path, out.bytes);
-          throw fail('rejected', `${e.code}: ${r.path}: ${e.message}; written with the ${out.frames} frames before it`);
-        }
+      // the command line's --wav and --record (Session.startRecording): every frame the Session runs goes in
+      const rec = m.session.startRecording(args.sound != null ? 'sound' : 'video');
+      // a clip that cannot take a frame (the Session ended it: RecordingStoppedError) writes what it has and stops the
+      // run with the reason
+      const stopped = (e) => {
+        if (e.recording !== rec) return;
+        m.recording = null;
+        const out = m.session.stopRecording(rec);
+        host.writeMedia(path, out.bytes);
+        throw fail('rejected', `${e.code}: ${path}: ${e.message}; written with the ${out.frames} frames before it`);
       };
-      m.recording = { path, rec, frame };
+      m.recording = { path, rec, stopped };
       return Object.assign({ recording: args.sound != null ? 'sound' : 'video', path }, ended ? { ended } : {});
     },
   });

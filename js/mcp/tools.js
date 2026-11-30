@@ -30,7 +30,7 @@
  * open another. Both hosts read all of the machine's memory, ROM areas included. mcpResult() is the MCP content both
  * hosts send for a call's result.
  */
-import { HOLD_FRAMES_DEFAULT, HOLD_KEYS_MAX, HoldError, MachineConfigError, Session, GAMES, checkedConfig, checkedHold, machineSummary, romOwners } from '../session.js';
+import { HOLD_FRAMES_DEFAULT, HOLD_KEYS_MAX, HoldError, MachineConfigError, RecordingStoppedError, Session, GAMES, checkedConfig, checkedHold, machineSummary, romOwners } from '../session.js';
 import { SessionError } from '../errors.js';
 import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolveCondition } from '../conditions.js';
 import { AddressError, readAddress } from '../address.js';
@@ -378,8 +378,10 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       if (host.now() - t0 > wallMs) return { frames: n, why: 'wall' };
       if (signal && signal.aborted) throw fail('cancelled', `after ${n} frames`);
       if (keep) keepWhole(m);
-      const ran = s.runFrames(1);
-      if (ran) { n++; if (m.recording) m.recording.frame(); }
+      // (a recording under way takes the frame: Session.startRecording; one that cannot stops the run, its file written)
+      let ran;
+      try { ran = s.runFrames(1); } catch (e) { if (e instanceof RecordingStoppedError && m.recording) m.recording.stopped(e); throw e; }
+      if (ran) n++;
       else if (s.paused) {
         if (ownStop()) return { frames: n, why: 'done' };   // the call's own breakpoint (run_frames' pc condition)
         if (agentStop(m)) return { frames: n, why: 'stopped' };   // a watchpoint or stop condition the agent set

@@ -24,9 +24,6 @@ const PENDING = {
     formats: 'Session.loadFile and the tape kind check in Session.insertTape',
     detectMedia: 'Session.loadFile',
     frameToRGBA: 'the PNG encoder (js/media/png.js)',
-    soundRecording: 'Session.startRecording / stopRecording',
-    clipRecording: 'Session.startRecording / stopRecording',
-    soundStage: 'Session.startRecording / stopRecording',
     cpuFamily: 'Session.runBundled',
   },
   'js/mcp/tools.js': {
@@ -39,7 +36,6 @@ const PENDING = {
     'roms.js': 'romFilesFrom in js/roms.js',
     'media/formats.js': 'the tape kind check in Session.insertTape',
     'media/detect.js': 'the disk kind check in Session.loadFile',
-    'media/recording.js': 'Session.startRecording / stopRecording',
   },
 };
 
