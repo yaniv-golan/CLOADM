@@ -560,6 +560,11 @@ class Machine {
     // from the restored PIA state once that is loaded (deriveDacLevel, js/machines/cocopia.js; machine.js's version
     // note, "6:"). The family's loadState calls it after it has loaded the PIAs; until then this is the placeholder.
     this._deriveDacLevel = this.restoringVersion < 6 && !('dacLevel' in s);
+    // a file before version 7 has no C2 latch (js/chips/mc6821.js outC2): its latch is DERIVED from the saved
+    // control byte once the PIAs are loaded (deriveC2, js/machines/cocopia.js; machine.js's version note, "7:").
+    // The version is the boundary, as for dacLevel above and for the same reason: a file of version 7 or later that
+    // lacks a latch is malformed, not old.
+    this._deriveC2 = this.restoringVersion < 7;
     if (this._deriveDacLevel) s = Object.assign({ dacLevel: 0 }, s);
     state.load(this, s, Machine.STATE);
     const mem = this.memoryArray();
@@ -736,8 +741,15 @@ class Machine {
 //      except that in mux 2 with SNDEN high it now gives the 32-step cart bias, which is what MAME does and what this
 //      build's output is; the old build's 0 there was the bug this version fixes, so a file saved in that state
 //      restores at the corrected level rather than at the old (wrong) one.
+//   7: a PIA's C2 line adds `outC2`, its OUTPUT LATCH (js/chips/mc6821.js; MAME 0.264 6821pia.cpp keeps
+//      m_out_ca2/m_out_cb2 and cb2_output()/ca2_output() return them). The latch is not a function of the control
+//      byte: a control write loads it whatever bit 5 says (1 in strobe mode), a port B data write in strobe mode
+//      drives CB2 to bit 3, and a port read can too -- so it has to be saved. A version 1 to 6 file has no `outC2`,
+//      and its latch restores to what that build's c2() answered from the saved control byte (deriveC2,
+//      js/machines/cocopia.js), which is the level its machine was left at: bit 5 clear read as low, bit 4 clear as
+//      high, otherwise bit 3. That build had no latch for a port write to move, so nothing else can have been meant.
 export const SNAPSHOT_FORMAT = 'cloadm-state';
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 export const SNAPSHOT_OLDEST = 1;
 
 Machine.BASIC_POINTERS = 0x19;   // Color BASIC / Dragon BASIC TXTTAB

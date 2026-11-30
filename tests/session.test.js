@@ -218,6 +218,10 @@ const userMedia = (async () => {
   t.switchMachine('dragon64');
   check('tape panel: no tape, no status', t.tapeStatus() === null);
   t.insertTape('panel.cas', cas);
+  // one frame boots the stub, whose init clears the cassette motor (sam.js stubInit's "motor off": CRA $FF21 = $34).
+  // Without it PIA1's CA2 is still an INPUT from reset and its pin reads high, so the motor is ON (MAME coco.cpp
+  // pia1_ca2_w is told 1 by device_reset) -- correct hardware, but not the idle deck this check is about.
+  t.shownMachine.runFrame();
   const m = t.shownMachine, st0 = t.tapeStatus();
   const tick = m.tickHz, half = (f) => Math.round(tick / f / 2);
   let ticks = 0;

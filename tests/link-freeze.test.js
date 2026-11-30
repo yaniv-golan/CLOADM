@@ -59,6 +59,9 @@ const GOLDEN = {
   // 0.4.3: a moment in snapshot version 6, the first layout with the DAC's held level (`dacLevel`): version 6 must keep
   // opening, as versions 1 to 5 do, and the moments above (version 4, no key) still open on the converter's default
   'z1-v6-moment.json': '70204af264120b0f9d85761c1e5c43abe7dfbc6fc6c318842f29602215288b15',
+  // 0.4.3: a moment in snapshot version 7, the first layout with each PIA's C2 output latch (`outC2`): version 7 must
+  // keep opening, and a version 1 to 6 file still opens (deriving the latches: the v6 fixture above)
+  'z1-v7-moment.json': '4e16ad0a0ec94fe8445d5670ae602a036646261a6747e3e3adc3185ec536cc91',
 };
 const TYPE_IN_SOURCE = 'Dragon User, June 1983, p. 34';
 const POSTCARD = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'YOU ARE A COMPUTER'];
@@ -163,6 +166,27 @@ function sourceChecks(label, s, card) {
     check('z1-v6-moment: the opened moment is version 6 with a dacLevel', snap.version === 6 && 'dacLevel' in snap.state, String(snap.version));
     s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
     momentChecks('z1-v6-moment', s);
+    // version 1 to 6 has no C2 latch: it is DERIVED from the saved control bytes (deriveC2), and the fixture's PIAs
+    // are left as the firmware found them (SNDEN on, the mux on the DAC), so every latch is the control byte's own
+    check('z1-v6-moment: its C2 latches are derived from the saved control bytes (version 1 to 6 files have none)',
+      s.shownMachine.pia1.b.c2() === true && s.shownMachine.pia0.a.c2() === false && s.shownMachine.pia0.b.c2() === false,
+      `${s.shownMachine.pia1.b.c2()} / ${s.shownMachine.pia0.a.c2()} / ${s.shownMachine.pia0.b.c2()}`);
+  }
+  {
+    // 0.4.3: a moment in snapshot version 7 (each PIA's C2 output latch, outC2): the same fill, opened and run on, and
+    // its state carries the latches it was taken with -- version 7 must keep opening as the earlier versions do
+    const f = fixture('z1-v7-moment.json');
+    const bytes = Buffer.from(f.z, 'base64url');
+    check('z1-v7-moment: a long link whose byte 0 is 1 (a moment)', bytes[0] === 1 && f.format.linkByte0 === 1);
+    check('z1-v7-moment: its snapshot is version 7', f.format.snapshotVersion === 7, String(f.format.snapshotVersion));
+    const s = fresh();
+    const snap = await s.readSnapshotLink(`#z=${f.z}`);
+    check('z1-v7-moment: the opened moment is version 7 with a PIA C2 latch',
+      snap.version === 7 && 'outC2' in snap.state.pia1.b && 'outC2' in snap.state.pia0.a, String(snap.version));
+    s.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
+    momentChecks('z1-v7-moment', s);
+    check('z1-v7-moment: its C2 latches are the file\'s, and SNDEN on is the latch 1 the fixture was taken with',
+      s.shownMachine.pia1.b.c2() === snap.state.pia1.b.outC2, `${s.shownMachine.pia1.b.c2()} vs ${snap.state.pia1.b.outC2}`);
   }
   {
     const f = fixture('sealed1-moment.json');

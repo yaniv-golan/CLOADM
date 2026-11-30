@@ -535,6 +535,45 @@ the emulation's hashes: the hold changes no verified trace or sound hash, becaus
 on. Programs that turn sound off to read the joysticks (the case `update_sound()`'s comment names: Tandy's Popcorn,
 Sock Master's Donkey Kong) are the ones the hold is for.
 
+**The PIA's four control lines** (`run.js <dragon64|coco|coco3> --cb2-crb`, `tools/mame-diff/sam/cb2-crb.js`):
+our firmware (`sam/cb2-crb.asm`, in place of BASIC) walks PIA1's CRB -- and, in its last windows, PIA0's CRA and CRB --
+through the values whose C2 behaviour the chip has to get right, with a port-B data write and a port-B read between
+some of them. Every test window is a PAIR: a prime that leaves mux 0 with SNDEN high at DAC 63, then the value under
+test with the DAC moved to 0, so a line left ON takes the new level and a line left OFF holds the old one -- one window
+alone cannot tell those apart when the DAC has not moved. Each window's expected level is a prediction of MAME 0.264's
+source, not a fit: `6821pia.cpp` `control_b_w` loads CB2's latch on EVERY write (bit 3 in set/reset mode, 1 in strobe
+mode, whatever bit 5 says); `control_a_w` loads CA2's only WHILE it is an output, and a write that makes it an input
+merely tells the handler 1; `port_b_w` in strobe mode drives CB2 to bit 3; `port_b_r` drives it high only when it
+clears an active CB1 flag with the CB1-restore bit clear; `cb2_output()`/`ca2_output()` return the latch, and `coco.h`
+`snden()`/`sel1()`/`sel2()` read it. `coco.cpp`'s `update_sound()` gives the level: with SNDEN high, mux 0 the DAC,
+mux 1 and 2 the 0x20 biases, mux 3 zero.
+All 35 windows match on the Dragon 64, the CoCo and the CoCo 3 with MAME's `-wavwrite` (spread 0.0000 in every
+window). Before the fix the emulator recomputed the lines from the control byte instead of keeping a latch, and
+failed 7 windows on each model: a control byte with bit 5 clear read as a low line where the latch says high (w2, w4,
+w8), a port B data write in strobe mode moved nothing (w12), a CRB written with bit 5 clear left SEL2 low where the
+latch says high (w28), and a line's latch did not hold when it became an input (w32, w35) -- the paths that drive
+SNDEN and the two mux selects on all three machines.
+`tests/regress.test.js` hashes the emulation: nine `sound <machine> cart <pak>` hashes moved (the cartridges' audio
+gate reads the mux selects, and each run has two more level events), and no trace, video, FDC or DriveWire hash moved.
+
+Two more of the chip's C2 rules are compared the same way, each a discriminating window (it fails when the rule is
+removed). **A CA1 edge restores the latch** (`6821pia.cpp` `ca1_w` :915-917: with CA2 an output in strobe mode, the
+CRA3 restore bit clear and the latch at 0, the edge sets the latch to 1; `cb1_w` has no such branch). PIA0 CA1 is HSYNC,
+so an edge arrives every line on its own; the only way to the latch-at-0 this needs is a port A READ under CRA `$24`
+(CA2 output, strobe) -- a control write with bit 5 set loads 1. The window drives it to 0 (`LDA $FF00`), then a HSYNC
+edge restores SEL1: without the restore the window reads DAC 63's 0.2422, with it the cassette bias 0.0000, and MAME's
+`-wavwrite` gives 0.0000 on all three machines. **A read that moves a latch tells the machine** (MAME's `port_a_r` /
+`port_b_r` reach their handler via `set_out_ca2` / `set_out_cb2`, which `coco.cpp` routes to `update_sound` and the
+motor); a PIA read that moves a C2 latch now calls `onChange`, and one that moves nothing does not.
+
+**The cassette motor follows CA2's PIN, not its latch** (`coco.cpp` :472-477 `pia1_ca2_w` is called from
+`set_out_ca2`, and `device_reset` :167 tells the CA2 handler 1). While CA2 is an INPUT its pin reads high
+(`ca2_output_z`: `m_out_ca2 | c2_input`), so after reset -- both control bytes 0 -- the motor is ON, and it goes off
+once a control write makes CA2 an output driving it low (`CRA $34`). The deck's motor now reads `Port.pin()`. This
+is a state change, so the snapshots move with it: the recorded fixtures that hash a machine left with the reset-default
+motor (the session and halt-replay goldens) each differ by the one `deck.motor` boolean, regenerated here (the
+decompressed snapshots differ in no other field). The MC-10 has no PIA1 and no motor relay, so nothing there changes.
+
 **The sound mux on the cassette input** (`run.js <dragon64|dragon32|coco> --cass-sound`, `tools/mame-diff/sam/cass-sound.js`):
 our firmware (`sam/cass-sound.asm`, in place of BASIC) selects the mux's sources while a tape we build (a $55 leader)
 plays: a DAC square wave (the scale), the cassette selected with sound enabled and the motor on (BASIC's `AUDIO ON`
