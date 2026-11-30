@@ -20585,6 +20585,7 @@ async function shareLayoutChecks(browser, base, check) {
       const fit = await page.evaluate(async () => {
         const pre = document.getElementById('sharePrefix'), nm = document.getElementById('shareName'), when = document.getElementById('shareWhen');
         const t = document.getElementById('shareTitle'), fc = document.querySelector('#share figcaption');
+        // a text's own laid-out width, measured on a clone appended to the caption, so the same font and size apply
         const textW = (el) => {
           const holder = document.createElement('span');
           Object.assign(holder.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap', width: 'auto', overflow: 'visible', textOverflow: 'clip', flex: 'none', left: '0', top: '0' });
@@ -20597,29 +20598,29 @@ async function shareLayoutChecks(browser, base, check) {
         };
         const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
         const frame = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-        const relayout = async () => { window.dispatchEvent(new Event('resize')); await frame(); };
         const out = [];
         for (const [name, prefix] of [['Dragon 64', 'This moment ·'], ['Dragon Professional (Alpha)', 'This moment ·'], ['LIST', "What they'll see first ·"], ['Dragon Professional (Alpha)', "What they'll see first ·"]]) {
-          pre.textContent = prefix; nm.textContent = name;
-          when.textContent = 'captured 12 minutes ago';
-          await relayout();                              // the screen's own decision, with the time allowed to show
+          pre.textContent = prefix; nm.textContent = name; when.textContent = 'captured 12 minutes ago';
+          window.dispatchEvent(new Event('resize'));    // the page's own decision
+          await frame();
           const decided = { prefixShown: shown(pre), whenShown: shown(when) };
           const nameAsDecided = textW(nm);
-          // (1) the time, alone with the prefix and name as they showed: whole, or not shown at all
-          when.hidden = false; await frame();
-          const whenAlone = shown(when) ? textW(when) : null;
-          // (2) with the time gone: is the name whole? if so the prefix did not need to give way
-          when.hidden = true; pre.hidden = false; await frame();
+          // (1) the time is judged with the prefix the screen names and the time itself shown: does it fit WHOLE then?
+          pre.hidden = false; when.hidden = false; await frame();
+          const whenFit = textW(when);
+          // (2) name with the prefix as decided and the time gone: if it is whole here the prefix had no need to go
+          pre.hidden = !decided.prefixShown; when.hidden = true; await frame();
           const nameNoTime = textW(nm);
-          // (3) with both gone: the name's own room, the only case where it may ellipsize
+          // (3) both gone: the name's own room, the only state in which it may ellipsize
           pre.hidden = true; await frame();
           const nameAlone = textW(nm);
-          const label = t.getAttribute('aria-label');
-          out.push({ name, prefix, decided, nameAsDecided, whenAlone, nameNoTime, nameAlone, label,
-            whenWhole: !whenAlone || whenAlone.text <= whenAlone.box + 0.5,
+          pre.hidden = !decided.prefixShown; when.hidden = !decided.whenShown; await frame();   // the page as it was
+          out.push({ name, prefix, decided, nameAsDecided, whenFit, nameNoTime, nameAlone, label: t.getAttribute('aria-label'),
+            // shown exactly when it fits whole
+            whenWhole: decided.whenShown === (whenFit.text <= whenFit.box + 0.5),
             // the prefix may be gone only if the time is gone and the name needed its room
             prefixOrderOK: decided.prefixShown || (!decided.whenShown && nameNoTime.text > nameNoTime.box + 0.5),
-            // the name is cut only if it does not fit with both gone
+            // the name is cut only where it does not fit even with both gone
             nameOrderOK: nameAsDecided.text <= nameAsDecided.box + 0.5 || nameAlone.text > nameAlone.box + 0.5,
             fullWords: [prefix, name, 'captured 12 minutes ago'].join(' ') });
         }
