@@ -310,6 +310,10 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **The embed API is a thin front end too**: its `poke` writes through the page's own write (`Session.pokeBytes`) and
+  answers the bytes that landed (ROM and I/O take none; it answered how many it was given), its `switchMachine` checks
+  options as the command line and the MCP server do (`checkedConfig`: a value compared as text, `"512"` is 512), and its
+  `info` is their machine summary (`machineSummary`, which adds `pc`).
 - **Smaller answers on the MCP server**: `screen_pixels` gives the picture once, as `text` (`rows: true` adds the rows
   too); `screen_text`'s description is its short form (about 1 KB, from 3.7 KB), every case in full in
   [docs/mcp.md](docs/mcp.md) ("screen_text in full").

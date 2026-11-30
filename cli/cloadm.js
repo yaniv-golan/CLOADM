@@ -667,13 +667,11 @@ class Runner {
   start() {
     if (this.s) return;
     const { machine: id, options, roms, noRoms, fastCas } = this.setup, p = Emu.profiles[id];
-    const config = {};
-    for (const { key, value } of options) {
-      const o = p.options[key];
-      if (!o) throw usage(`the ${p.name} has no option "${key}" (it has ${Object.keys(p.options).join(', ')})`, 'bad-option');
-      const v = o.values.find((x) => String(x) === value);
-      if (v === undefined) throw usage(`${key} on the ${p.name} is ${o.values.join(' or ')}, not ${value}`, 'bad-option');
-      config[key] = v;
+    // the MCP server's and the embed API's check (Session's checkedConfig)
+    let config;
+    try { ({ config } = Emu.checkedConfig(id, Object.fromEntries(options.map(({ key, value }) => [key, value])))); } catch (e) {
+      if (e instanceof Emu.MachineConfigError) throw usage(e.message, e.code === 'unknown-model' ? 'bad-argument' : 'bad-option');
+      throw e;
     }
     const files = roms.flatMap(romFiles);   // read before anything is built: a missing file changes nothing
     const s = new Emu.Session({ welcomeMenu: false });
@@ -1244,9 +1242,7 @@ class Runner {
   async info(step) { return this.record(step, this.machineInfo()); }
   machineInfo() {
     if (!this.s) return null;
-    const m = this.m, config = {};
-    for (const [k, v] of Object.entries(m.config)) if (m.profile.options[k]) config[k] = v;
-    return { machine: m.id, name: m.profile.name, config, roms: m.hasRom, frame: m.frameCount, pc: m.cpu.pc };
+    return Emu.machineSummary(this.m);   // the MCP server's and the embed API's summary
   }
 }
 const STEP_METHODS = {

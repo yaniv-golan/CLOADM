@@ -139,6 +139,30 @@ export const assembledSummary = (res) => ({
   symbols: Object.fromEntries([...res.symbols].filter(([, a]) => Number.isInteger(a))),
   segments: res.segments.map((g) => ({ address: g.addr, length: g.data.length })),
 });
+// A model and its options as a front end was given them (the command line's -m/-o, the MCP server's boot and
+// switch_machine, the embed API's switchMachine): ONE check, values compared as text (so "64" is the option 64) ->
+// { profile, config }. A refusal is a MachineConfigError, its code 'unknown-model' or 'bad-option'.
+export class MachineConfigError extends SessionError { constructor(code, message) { super(message); this.code = code; } }
+export function checkedConfig(model, options = {}) {
+  const p = profiles[model];
+  if (!p) throw new MachineConfigError('unknown-model', `no model "${model}" (the models are ${Object.keys(profiles).join(', ')})`);
+  if (options == null || typeof options !== 'object' || Array.isArray(options)) throw new MachineConfigError('bad-option', 'options must be an object of option: value');
+  const config = {};
+  for (const [k, v] of Object.entries(options)) {
+    const o = p.options[k];
+    if (!o) throw new MachineConfigError('bad-option', `the ${p.name} has no option "${k}" (it has ${Object.keys(p.options).join(', ')})`);
+    const val = o.values.find((x) => String(x) === String(v));
+    if (val === undefined) throw new MachineConfigError('bad-option', `${k} on the ${p.name} is ${o.values.join(' or ')}, not ${v}`);
+    config[k] = val;
+  }
+  return { profile: p, config };
+}
+// what is running, for a front end's answer (the command line's machine, MCP's machine, the embed API's info)
+export function machineSummary(m) {
+  const config = {};
+  for (const [k, v] of Object.entries(m.config)) if (m.profile.options[k]) config[k] = v;
+  return { machine: m.id, name: m.profile.name, config, roms: m.hasRom, frame: m.frameCount, pc: m.cpu.pc };
+}
 // a refusal of Session.saveRam or diffRam (a name, a copy that is not there, too many)
 export class MemoryCopyError extends SessionError {}
 export const RAM_NAME = /^[A-Za-z0-9_.-]{1,32}$/;

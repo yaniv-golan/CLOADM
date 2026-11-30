@@ -30,7 +30,7 @@
  * open another. Both hosts read all of the machine's memory, ROM areas included. mcpResult() is the MCP content both
  * hosts send for a call's result.
  */
-import { Session, GAMES, romOwners } from '../session.js';
+import { MachineConfigError, Session, GAMES, checkedConfig, machineSummary, romOwners } from '../session.js';
 import { SessionError } from '../errors.js';
 import { ConditionError, UNTIL_TEXT_MAX, conditionFromObject, conditionTest, onScreen, resolveCondition } from '../conditions.js';
 import { AddressError, readAddress } from '../address.js';
@@ -251,10 +251,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     };
   };
   const info = (m) => {
-    const mm = m.session.shownMachine, config = {};
-    for (const [k, v] of Object.entries(mm.config)) if (mm.profile.options[k]) config[k] = v;
-    const t = tape(m);
-    return { machine_id: m.id, model: mm.id, name: mm.profile.name, config, roms: mm.hasRom, frame: mm.frameCount, pc: mm.cpu.pc, ...(t ? { tape: t } : {}) };
+    // the command line's and the embed API's summary (machineSummary), with the machine_id and the model named so
+    const { machine: model, ...rest } = machineSummary(m.session.shownMachine), t = tape(m);
+    return { machine_id: m.id, model, ...rest, ...(t ? { tape: t } : {}) };
   };
   // A call's `until` (js/conditions.js: the conditions the command line's --wait-for takes, as an object) -> the
   // condition with its pc resolved (an address, or a label from assemble_and_load's source) and its test, holds(); null
@@ -473,18 +472,10 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
   // configure a Session as args say: a new one (the stdio server), or the host's own, in place
   function build(args, into = null) {
     const model = args.model == null ? 'dragon64' : args.model;
-    const p = profiles[model];
-    if (!p) throw fail('unknown-model', JSON.stringify(model));
-    const opts = args.options == null ? {} : args.options;
-    if (typeof opts !== 'object' || Array.isArray(opts)) throw fail('bad-argument', 'options must be an object');
-    const config = {};
-    for (const [k, v] of Object.entries(opts)) {
-      const o = p.options[k];
-      if (!o) throw fail('bad-option', `the ${p.name} has no option "${k}" (it has ${Object.keys(p.options).join(', ')})`);
-      const val = o.values.find((x) => String(x) === String(v));
-      if (val === undefined) throw fail('bad-option', `${k} on the ${p.name} is ${o.values.join(' or ')}, not ${JSON.stringify(v)}`);
-      config[k] = val;
-    }
+    if (args.options != null && (typeof args.options !== 'object' || Array.isArray(args.options))) throw fail('bad-argument', 'options must be an object');
+    // the command line's and the embed API's check (checkedConfig)
+    let p, config;
+    try { ({ profile: p, config } = checkedConfig(model, args.options == null ? {} : args.options)); } catch (e) { if (e instanceof MachineConfigError) throw fail(e.code, e.message); throw e; }
     if (args.roms != null && typeof args.roms !== 'boolean') throw fail('bad-argument', 'roms must be true or false');
     if (args.fast_cas != null && typeof args.fast_cas !== 'boolean') throw fail('bad-argument', 'fast_cas must be true or false');
     const s = into || new Session({ welcomeMenu: false });
