@@ -45,7 +45,7 @@ behaviour-parity suites, which run the command line and the MCP server on the sa
 
 ## The fast loop
 
-The full gates are slow (`node tests/all.js` about 5-6 minutes, the whole browser check 15-20), so while you work run the
+The full gates are slow (`node tests/all.js` about 7 minutes on 4 cores, the whole browser check 15-20), so while you work run the
 suites and groups for what you changed: `node tests/all.js --only <part of a name>[,...]` runs the suites whose file
 names contain one of the parts, and `node tools/browser-check.js --only <group>[,...]` the browser-check groups
 (`--list-groups` lists them).

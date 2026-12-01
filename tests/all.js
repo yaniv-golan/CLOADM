@@ -112,10 +112,44 @@ const results = new Map();   // file -> { ok, seconds, output }
 // failed by name instead of bringing back the Node 25 deadlock (see that file, and tests/exitcode.test.js for
 // the static scan). NODE_OPTIONS is inherited, so a suite that spawns another node process covers it too; a
 // suite that clears NODE_OPTIONS for its child is not covered, which the guard cannot see.
+//
+// NODE_COMPILE_CACHE: Node keeps the compiled code of every module it loads in that directory and reuses it, so each of
+// the thousands of node processes a run starts (the suites, the CLI children they spawn) skips compiling the same
+// emulator modules again: about 35 ms of a 160 ms `cloadm` run, measured (Node 22). It changes nothing a process does,
+// only how its code is compiled (an entry is keyed by the file and its contents and the Node version, so a changed file
+// is compiled afresh). The directory is this run's own and is removed when the runner exits: the suites load modules
+// from temporary copies of the tree, whose entries would only pile up in a cache kept between runs (about 40 MB a run).
+// Inherited like NODE_OPTIONS; a directory the caller set is used instead (and kept), and NODE_DISABLE_COMPILE_CACHE=1
+// still turns it off.
 const GUARD = path.join(__dirname, 'no-exit.js');
+const ownCompileCache = process.env.NODE_COMPILE_CACHE || process.argv.includes('--list') ? null
+  : path.join(os.tmpdir(), `cloadm-compile-cache-${process.pid}-${Date.now().toString(36)}`);
 const guardEnv = Object.assign({}, process.env, {
   NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${JSON.stringify(GUARD)}`].filter(Boolean).join(' '),
-});
+}, ownCompileCache ? { NODE_COMPILE_CACHE: ownCompileCache } : {});
+// The suites that start a CLOADM server (cli/cloadm.js --mcp or --serve, which read ~/.config/cloadm/config.json) run
+// with a HOME of their own whose config.json is not JSON: a server that read the person's config would fail there, so
+// a pass shows the suite does not depend on that person's settings (every one gives its server a HOME of its own,
+// tests/home.js). tests/user-config.test.js finds these suites by scanning tests/ and fails if one is missing here or
+// is not given that HOME; it used to run each of them a second time under such a config instead. One temporary HOME
+// for the run (only read by the suites), removed when the runner exits.
+const BROKEN_HOME_SUITES = new Set(['cli-help.test.js', 'mcp-roms.test.js', 'mcp-skills.test.js', 'mcp.test.js',
+  'moved-text-page.test.js', 'plugin.test.js', 'success-paths.test.js', 'typed-listing.test.js']);
+const BROKEN_CONFIG = '{ "roms": [ not json';
+let brokenHome = null;
+function brokenHomeEnv() {
+  if (!brokenHome) {
+    brokenHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-gate-home-'));
+    fs.mkdirSync(path.join(brokenHome, '.config', 'cloadm'), { recursive: true });
+    fs.writeFileSync(path.join(brokenHome, '.config', 'cloadm', 'config.json'), BROKEN_CONFIG);
+  }
+  return Object.assign({}, guardEnv, { HOME: brokenHome, USERPROFILE: brokenHome, APPDATA: path.join(brokenHome, 'AppData'), XDG_CONFIG_HOME: path.join(brokenHome, '.config') });
+}
+const removeRunDirs = () => {
+  for (const d of [brokenHome, ownCompileCache]) if (d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* best effort */ } }
+  brokenHome = null;
+};
+process.on('exit', removeRunDirs);
 let next = 0, failed = 0;
 
 // Print the run in file order: hold a finished suite's line until every suite before it has printed, so the
@@ -225,6 +259,7 @@ const killAll = () => {
     catch (e) { try { p.kill('SIGKILL'); } catch (e2) {} }
   }
   live.clear();
+  removeRunDirs();
 };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   const onSignal = () => {
@@ -248,7 +283,7 @@ function spawnSuite(f, argv, done) {
   // env: guardEnv puts tests/no-exit.js in NODE_OPTIONS for EVERY child this runner starts -- an ordinary suite
   // and each regress shard alike, since both come through here. Installing it at the call sites instead is how a
   // shard went unguarded: runSharded spawns with ['--shard', i/n] and the plain path spawned its own way.
-  const p = cp.spawn(process.execPath, [path.join(__dirname, f), ...argv], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: guardEnv });
+  const p = cp.spawn(process.execPath, [path.join(__dirname, f), ...argv], { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: BROKEN_HOME_SUITES.has(f) ? brokenHomeEnv() : guardEnv });
   let out = '', sout = '', timedOut = false;
   live.add(p);
   const killer = setTimeout(() => {

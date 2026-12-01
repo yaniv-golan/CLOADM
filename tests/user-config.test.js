@@ -5,7 +5,8 @@
 //  * every file under tests/ that starts a server isolates HOME (read from the files, so a new suite, helper or runner
 //    cannot forget);
 //  * with HOME at a broken config (a ROM file gone, or not JSON), a bare server does fail (the hazard is real), and
-//    every suite that starts a server still passes under it.
+//    every suite that starts a server still passes under it: the gate runs each one under the config that is not JSON
+//    (tests/all.js, checked here with a scratch copy of the runner), and success-paths runs here under the other.
 // Run: node tests/user-config.test.js
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
@@ -82,21 +83,70 @@ check('the scan: process.env, no env, or a HOME set elsewhere are not isolation;
 // ---- a broken user config: real for a bare server, harmless to the suites ----
 // Two ways a person's config breaks a server: it names a ROM file that is gone, or it is not JSON. For each, a bare
 // server under that HOME fails (the hazard is real). Under the config that is not JSON, which fails every server that
-// reads it whatever flags it is given, EVERY suite the scan above found starting a server still passes (taken from the
-// scan, so a new one is run here too); under the missing ROM file, success-paths (its server reads the config's ROMs).
+// reads it whatever flags it is given, EVERY suite the scan above found starting a server must still pass: the gate
+// runs each of them under such a HOME (tests/all.js, BROKEN_HOME_SUITES), so their own run in the gate is that proof
+// and they are not run a second time here. What is checked here is that the gate really does it: a scratch copy of
+// the runner, given stand-ins with those suites' names, must start every one of them under a HOME whose config.json
+// is not JSON, and an ordinary suite under the HOME it was given. Under the missing ROM file, success-paths (its server
+// reads the config's ROMs) runs here.
 const serverSuites = servers.map((f) => path.relative(__dirname, f)).filter((f) => f.endsWith('.test.js') && f !== path.basename(__filename));
-check(`the suites that start a server, run below under a broken config (${serverSuites.join(', ')})`,
+check(`the suites that start a server, run by the gate under a broken config (${serverSuites.join(', ')})`,
   serverSuites.length >= 8 && ['success-paths.test.js', 'typed-listing.test.js', 'mcp.test.js'].every((s) => serverSuites.includes(s)));
+const homeEnv = (home) => Object.assign({}, process.env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), XDG_CONFIG_HOME: path.join(home, '.config') });
+const configIn = (home) => path.join(home, '.config', 'cloadm', 'config.json');
+// what the gate gives each server suite: the stand-ins report their HOME and its config, then the runner is gone
+const gate = (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-user-config-gate-')), t = path.join(dir, 'tests'), reports = path.join(dir, 'reports');
+  fs.mkdirSync(t); fs.mkdirSync(reports);
+  try {
+    for (const f of ['all.js', 'no-exit.js', 'suite-verdict.js']) fs.copyFileSync(path.join(__dirname, f), path.join(t, f));
+    const standIn = 'const fs = require(\'fs\'), path = require(\'path\');\n'
+      + 'const read = (p) => { try { return fs.readFileSync(p, \'utf8\'); } catch (e) { return null; } };\n'
+      + 'const e = process.env, cfg = (h) => path.join(h || \'\', \'.config\', \'cloadm\', \'config.json\');\n'
+      + 'fs.writeFileSync(path.join(e.CLOADM_USER_CONFIG_REPORTS, path.basename(__filename) + \'.json\'), JSON.stringify({ home: e.HOME, userprofile: e.USERPROFILE,'
+      + ' xdg: e.XDG_CONFIG_HOME, appdata: e.APPDATA, config: read(cfg(e.HOME)), xdgConfig: read(path.join(e.XDG_CONFIG_HOME || \'\', \'cloadm\', \'config.json\')),'
+      + ' compileCache: e.NODE_COMPILE_CACHE || null }));\n'
+      + 'console.log(\'all \' + \'passed\');\n';
+    const control = 'zz-ordinary.test.js', names = [...serverSuites, control];
+    for (const f of names) fs.writeFileSync(path.join(t, f), standIn);
+    const ownHome = fs.mkdtempSync(path.join(dir, 'home-'));
+    const r = spawnSync(process.execPath, [path.join(t, 'all.js'), '--only', names.join(',')], { cwd: dir, encoding: 'utf8', timeout: 120000,
+      // (no NODE_COMPILE_CACHE of the caller's: the runner makes its own, which is checked below as well)
+      env: Object.assign(homeEnv(ownHome), { CLOADM_USER_CONFIG_REPORTS: reports, NODE_COMPILE_CACHE: '' }) });
+    const got = Object.fromEntries(names.map((f) => { try { return [f, JSON.parse(fs.readFileSync(path.join(reports, f + '.json'), 'utf8'))]; } catch (e) { return [f, null]; } }));
+    return { r, got, control, ownHome };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+})();
+{
+  const { r, got, control, ownHome } = gate;
+  check('the gate (a scratch copy of tests/all.js) ran the stand-ins and passed', r.status === 0 && serverSuites.every((f) => got[f]), `exit ${r.status}: ${(r.stdout + r.stderr).split('\n').slice(-4).join(' | ')}`);
+  const bad = serverSuites.filter((f) => { const g = got[f]; return !g || g.home === ownHome || g.config === null || g.xdgConfig !== g.config || g.userprofile !== g.home
+    || g.xdg !== path.join(g.home, '.config') || g.appdata !== path.join(g.home, 'AppData'); });
+  check('the gate starts every suite that starts a server under a HOME of its own (HOME, USERPROFILE, XDG_CONFIG_HOME, APPDATA) with a config.json there',
+    bad.length === 0, bad.map((f) => `${f}: ${JSON.stringify(got[f])}`).join('; '));
+  const configs = [...new Set(serverSuites.map((f) => got[f] && got[f].config))];
+  let parses = true;
+  try { JSON.parse(configs[0]); } catch (e) { parses = false; }
+  check('...and that config.json is not JSON (one config for all of them)', configs.length === 1 && typeof configs[0] === 'string' && !parses, JSON.stringify(configs));
+  check('...while an ordinary suite gets the HOME it was given (the broken one is for the server suites)', !!got[control] && got[control].home === ownHome && got[control].config === null, JSON.stringify(got[control]));
+  check('...and the runner removes that HOME when it is done', serverSuites.every((f) => !got[f] || !fs.existsSync(got[f].home)), serverSuites.map((f) => got[f] && got[f].home).filter((h) => h && fs.existsSync(h)).join(', '));
+  // the runner's other directory of its own: Node's compile cache (tests/all.js, NODE_COMPILE_CACHE), one for every suite
+  // of the run, in the temporary directory, removed with the run
+  const caches = [...new Set(Object.values(got).map((g) => g && g.compileCache))];
+  check('the runner gives every suite one compile cache of its own, in the temporary directory, and removes it when it is done',
+    caches.length === 1 && typeof caches[0] === 'string' && path.dirname(caches[0]) === os.tmpdir() && !fs.existsSync(caches[0]), JSON.stringify(caches));
+}
 const CONFIGS = [
   { name: 'a config naming a ROM file that is gone', body: (h) => JSON.stringify({ roms: [path.join(h, 'gone', 'roms.zip')] }), says: /roms\.zip/, suites: ['success-paths.test.js'] },
-  { name: 'a config.json that is not JSON', body: () => '{ "roms": [ not json', says: /config\.json/, suites: serverSuites },
+  // the very config the gate gives the server suites, so the hazard shown here is the one their pass in the gate rules out
+  { name: 'a config.json that is not JSON (the one the gate gives the server suites)', body: () => (gate.got[serverSuites[0]] || {}).config || '{ "roms": [ not json', says: /config\.json/, suites: [] },
 ];
 for (const c of CONFIGS) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-broken-home-'));
   try {
     fs.mkdirSync(path.join(home, '.config', 'cloadm'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.config', 'cloadm', 'config.json'), c.body(home));
-    const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), XDG_CONFIG_HOME: path.join(home, '.config') });
+    fs.writeFileSync(configIn(home), c.body(home));
+    const env = homeEnv(home);
     const srv = spawnSync(process.execPath, [path.join(ROOT, 'cli', 'cloadm.js'), '--serve'], { cwd: ROOT, env, input: '', encoding: 'utf8', timeout: 60000 });
     check(`${c.name}: a server started under that HOME reads it and fails, naming it (the hazard is real)`,
       srv.status !== 0 && c.says.test(srv.stderr), `exit ${srv.status}: ${srv.stderr.slice(0, 200)}`);
