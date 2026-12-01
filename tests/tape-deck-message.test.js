@@ -126,6 +126,9 @@ for (const [what, file, bytes, want, offer] of cases) {
   check('tapeSays held: "Waiting for Run · 3 blocks" (not "Loading", though the motor is on)', held === 'Waiting for Run · 3 blocks', held);
   const one = Emu.tapeSays({ blocks: 1, motor: true, block: 0, progress: 0 }, { held: true });
   check('tapeSays held, one block: "Waiting for Run · 1 block"', one === 'Waiting for Run · 1 block', one);
+  const short = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 }, { held: true, short: true });
+  check('tapeSays held, short (a compact tape bar): "Waiting for Run"', short === 'Waiting for Run', short);
+  check('tapeSays short leaves the other words whole', Emu.tapeSays({ blocks: 3, motor: true, block: 2, progress: 0.5 }, { short: true }) === 'Loading · block 2 of 3');
   const free = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 });
   check('tapeSays without held: unchanged ("Loading · block 1 of 3")', free === 'Loading · block 1 of 3' && Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 }, { held: false }) === free, free);
   // and from a real deck: a machine-code tape loaded fast (no ROMs) is "Loaded and started", its toast the C4 sentence

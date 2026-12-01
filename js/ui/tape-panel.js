@@ -48,11 +48,14 @@ export function setupTapePanel(page) {
   // keys laid over the tube, covers it). With no such place (the phone chat shows the text edge to edge) it is not
   // shown: the cassette card still says it all. -> whether it was placed
   let placedFor = '';
+  // the deck's words as tapeSays gives them (fullSays), and whether they are a held link's tape's (heldNow): where the
+  // HUD can't hold them whole (a phone on its side), those drop their count ("Waiting for Run"); the title keeps them
+  let fullSays = '', heldNow = false, heldShort = '', shortened = false;
   function placeHud() {
     const wrap = $('screenWrap'), cv = $('screen'), w = wrap.getBoundingClientRect(), c = cv.getBoundingClientRect();
     // nothing it depends on changed (the boxes, the text area, the HUD's text, Fullscreen): left as it is, no writes
     const key = [w.left, w.top, w.width, w.height, c.left, c.top, c.width, c.height, wrap.parentElement.getBoundingClientRect().height, cv.dataset.active,
-      innerWidth, innerHeight, !!document.fullscreenElement, $('hudName').textContent, $('hudState').textContent].join();
+      innerWidth, innerHeight, !!document.fullscreenElement, $('hudName').textContent, fullSays].join();
     if (key === placedFor) return !hud.classList.contains('noroom');
     placedFor = key;
     putClass(hud, 'noroom', false);
@@ -62,7 +65,10 @@ export function setupTapePanel(page) {
     const shown = document.fullscreenElement === wrap ? w : wrap.parentElement.getBoundingClientRect();
     const top = Math.max(shown.top, 0), bottom = Math.min(shown.bottom, innerHeight);
     const bands = [[textBottom + 2, bottom - 2], [top + 2, textTop - 2]];
-    const name = $('hudName');
+    const name = $('hudName'), state = $('hudState');
+    // (the held words clipped: past the state's own box, or the HUD past its max-width)
+    const clipped = () => state.scrollWidth > state.clientWidth + 1 || hud.scrollWidth > hud.clientWidth + 1
+      || state.getBoundingClientRect().right > hud.getBoundingClientRect().right - 1;
     // on top at its centre and near both ends (elementFromPoint: null outside the viewport)
     const onTop = () => {
       const r = hud.getBoundingClientRect(), y = r.top + r.height / 2;
@@ -75,7 +81,11 @@ export function setupTapePanel(page) {
       putStyle(hud, 'max-width', `${Math.max(120, Math.round(c.width - 12))}px`);
       // the progress bar gives way to the name where the two don't both fit
       putClass(hud, 'nobar', false);
+      // (each try with the whole words first: a held tape's drop their count only where they would be cut)
+      shortened = false;
+      put(state, 'textContent', fullSays);
       if (name.scrollWidth > name.clientWidth) putClass(hud, 'nobar', true);
+      if (heldNow && clipped()) { shortened = true; put(state, 'textContent', heldShort); }
       const h = hud.offsetHeight, x = c.left + (c.width - hud.offsetWidth) / 2;
       for (const [a, b] of bands) {
         if (b - a < h) continue;
@@ -116,9 +126,11 @@ export function setupTapePanel(page) {
     // the deck's own words (tapeSays); BASIC's S and F are on its screen, and named in the title
     const says = running && !st.error ? basicSays() : '';
     put($('hudName'), 'textContent', st.name);
-    put($('hudState'), 'textContent', tapeSays(st, { held }));
+    fullSays = tapeSays(st, { held }); heldNow = held; heldShort = held ? tapeSays(st, { held, short: true }) : '';
+    // (the whole words, or the short ones where placeHud found a compact held HUD can't hold them)
+    put($('hudState'), 'textContent', held && shortened ? heldShort : fullSays);
     putStyle($('hudBar'), 'width', `${(held ? 0 : st.progress * 100).toFixed(1)}%`);
-    put(hud, 'title', `${st.name}: ${$('hudState').textContent}${says === 'S' ? ' (S: BASIC is searching for the file)' : says === 'F' ? ' (F: BASIC found the file)' : ''}`);
+    put(hud, 'title', `${st.name}: ${fullSays}${says === 'S' ? ' (S: BASIC is searching for the file)' : says === 'F' ? ' (F: BASIC found the file)' : ''}`);
     if ($('btnHudSound').getAttribute('aria-pressed') !== String(audio.tapeSound)) $('btnHudSound').setAttribute('aria-pressed', String(audio.tapeSound));
     put(hud, 'hidden', false);
     placeHud();

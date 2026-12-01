@@ -88,10 +88,11 @@ export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fi
 // tapeStatus() (null: no tape) -> "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end ·
 // block 3 of 3", "Read error at block 2" (and "In the deck · block 2 of 3" for a tape stopped part way). No percentages
 // and no addresses: the load's toast has those under Details. held: a link's tape waiting for Run (Session.tapeHeld),
-// "Waiting for Run · 3 blocks": the held machine may have its motor on, but nothing plays before Run.
-export function tapeSays(st, { held = false } = {}) {
+// "Waiting for Run · 3 blocks": the held machine may have its motor on, but nothing plays before Run. short: the held
+// words without the count, "Waiting for Run", for a compact tape bar that can't hold them (js/ui/tape-panel.js).
+export function tapeSays(st, { held = false, short = false } = {}) {
   if (!st) return 'Empty';
-  if (held) return `Waiting for Run · ${st.blocks} block${st.blocks === 1 ? '' : 's'}`;
+  if (held) return short ? 'Waiting for Run' : `Waiting for Run · ${st.blocks} block${st.blocks === 1 ? '' : 's'}`;
   if (st.error) return `Read error at block ${st.error}`;
   if (st.started != null) return 'Loaded and started';
   if (st.progress >= 1) return `At the end · block ${st.blocks} of ${st.blocks}`;

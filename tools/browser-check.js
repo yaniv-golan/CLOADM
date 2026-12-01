@@ -21491,13 +21491,18 @@ async function arrivalChecks(browser, base, check) {
 async function heldTapeChecks(p, check, label, loadOnly) {
   const held = await p.evaluate(() => {
     const hud = document.getElementById('tapeHud'), st = window.emu.session.tapeStatus();
-    return { state: document.getElementById('hudState').textContent, data: hud.dataset.state, glyph: getComputedStyle(hud.querySelector('.hudplay')).borderLeftColor,
+    const hs = document.getElementById('hudState'), hr = hud.getBoundingClientRect();
+    return { state: hs.textContent, data: hud.dataset.state, title: hud.title, compact: hud.classList.contains('compact'), shown: hud.checkVisibility(),
+      // (the words whole in the HUD: not past their own box, nor past the HUD's right edge)
+      whole: hs.scrollWidth <= hs.clientWidth + 1 && hs.getBoundingClientRect().right <= hr.right + 1, glyph: getComputedStyle(hud.querySelector('.hudplay')).borderLeftColor,
       bar: document.getElementById('hudBar').style.width, say: document.getElementById('hudSay').textContent, card: document.getElementById('tapeState').textContent,
       counter: document.getElementById('tapeCounter').textContent, motor: st && st.motor, tapeHeld: window.emu.session.tapeHeld };
   });
-  check(`arrival card ${label}: the held tape says "Waiting for Run · 3 blocks" (the HUD, data-state held, its glyph not orange, the bar at 0; the cassette card too, Motor off), and nothing announces it playing`,
-    held.tapeHeld && held.state === 'Waiting for Run · 3 blocks' && held.data === 'held' && held.glyph !== 'rgb(255, 154, 46)' && parseFloat(held.bar) === 0 && !/playing/.test(held.say)
+  check(`arrival card ${label}: the held tape says "Waiting for Run · 3 blocks" ("Waiting for Run" where the HUD can't hold the count; the HUD, data-state held, its glyph not orange, the bar at 0; the cassette card too, Motor off), and nothing announces it playing`,
+    held.tapeHeld && (held.state === 'Waiting for Run · 3 blocks' || held.state === 'Waiting for Run') && held.data === 'held' && held.glyph !== 'rgb(255, 154, 46)' && parseFloat(held.bar) === 0 && !/playing/.test(held.say)
     && held.card === 'Waiting for Run · 3 blocks' && /Motor off$/.test(held.counter), JSON.stringify(held));
+  check(`arrival card ${label}: ... the HUD's words are whole ("Waiting for Run · 3 blocks", or "Waiting for Run" where the HUD can't hold the count), never cut mid-word; its title keeps them all`,
+    (!held.shown || held.whole) && held.title === 'ESCAPE.CAS: Waiting for Run · 3 blocks', JSON.stringify(held));
   await p.evaluate(() => {
     window.__hud = []; window.__say = [];
     const rec = (id, into) => { const el = document.getElementById(id); new MutationObserver(() => into.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); };
@@ -21508,7 +21513,8 @@ async function heldTapeChecks(p, check, label, loadOnly) {
   await waitFor(p, () => window.__hud.some((t) => /^Loading · block \d of 3$|^Loaded and started$/.test(t)) && window.__say.includes('Tape ESCAPE.CAS playing'), null, 5000);
   const after = await p.evaluate(() => ({ hud: window.__hud.slice(), say: window.__say.slice() }));
   check(`arrival card ${label}: after Run the deck's own words come back ("Loading · block n of 3" or "Loaded and started") within 5 s, and "Tape ESCAPE.CAS playing" is announced once`,
-    after.hud.some(moving) && !after.hud.some((t) => /^Waiting for Run/.test(t)) && after.say.filter((t) => t === 'Tape ESCAPE.CAS playing').length === 1, JSON.stringify(after));
+    // (the held words may still be placed once as Run ends the hold: none after the deck's own words come)
+    after.hud.some(moving) && !after.hud.slice(after.hud.findIndex(moving)).some((t) => /^Waiting for Run/.test(t)) && after.say.filter((t) => t === 'Tape ESCAPE.CAS playing').length === 1, JSON.stringify(after));
   // (a tape that only loads: CLOADM reads it to its end)
   if (loadOnly) {
     check(`arrival card ${label}: ... and the tape that only loads reaches "At the end · block 3 of 3"`,
