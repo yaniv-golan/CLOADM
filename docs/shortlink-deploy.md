@@ -77,7 +77,27 @@ cloadm.dev is ever proxied by Cloudflare, the same query on `clientRequestPath: 
 
    Put the zone's id (the cloadm.dev zone's Overview page) in `ZONE_ID`, and keep the `[triggers]` cron from the
    example (once a day). Without the token or the zone id, opens are simply not counted.
-7. **Check it.** Make a short link on cloadm.dev's Share screen, open it in a private window, and look at
+7. **Frame header.** Browsers ignore `frame-ancestors` in a `<meta>` CSP, and the arrival page `<id>` is served
+   straight from R2, which the Worker never touches, so this header comes from the zone. Zone cloadm.dev → Rules →
+   Transform Rules → Modify Response Header → new rule: hostname equals `s.cloadm.dev` and URI path does not start
+   with `/api/` → **Set static** header `Content-Security-Policy` to
+
+   ```
+   frame-ancestors 'none'
+   ```
+
+   (the Worker's `FRAME_ANCESTORS`; `tests/shortlink-worker.test.js` checks this step names it). The page's own
+   `<meta>` CSP keeps every other directive, and a browser enforces both, so nothing is weakened. `/api/*` is left
+   out because the Worker sends the report page's whole CSP, `frame-ancestors` included, as its own header. Pages
+   stored by an older Worker still carry `frame-ancestors` in their meta too; browsers log that it is ignored there, and
+   this header is what applies to them.
+8. **Email Obfuscation off.** Zone cloadm.dev → Scrape Shield → Email Address Obfuscation → **Off** (or, to keep it
+   on for the rest of the zone, a Configuration Rule for hostname `s.cloadm.dev` with Email Obfuscation off). It
+   rewrites the report address in a page's mailto and injects `/cdn-cgi/scripts/…/email-decode.min.js`, which the
+   pages' CSPs block (a console error, and a mailto that no longer works), and the CSP is not loosened for it. The
+   Worker wraps the address in `<!--email_off-->` … `<!--/email_off-->`, the markers that setting skips, so the pages
+   it writes don't trigger it; pages stored by an older Worker do, so the setting must still be off.
+9. **Check it.** Make a short link on cloadm.dev's Share screen, open it in a private window, and look at
    `https://s.cloadm.dev/stats/`.
 
 ## Limits and switches

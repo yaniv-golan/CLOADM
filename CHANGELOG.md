@@ -8,6 +8,11 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+#### Fixed
+
+- **Short links: no console errors on the arrival and report pages.** `frame-ancestors` is now sent as a response
+  header (it is ignored in a `<meta>` CSP), and the report address no longer triggers Cloudflare's Email Obfuscation.
+
 ### 0.4.3
 
 #### Added
