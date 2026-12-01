@@ -6,7 +6,16 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+
+#### Changed
+
+##### For contributors
+
+- **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release
+  entry gives a command-line script the snapshot's extension, and that one entry tells what `.cloadm` means, read "### 0.4.3" (the release
+  that made the change) instead of the section "Next version" names, so the post-release bump no longer turns them red.
+  [Unreleased] is checked for that wording too.
 
 ### 0.4.3
 
