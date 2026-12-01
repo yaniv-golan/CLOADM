@@ -11,6 +11,8 @@ Next version: 0.4.2 (the plugin and extension manifests carry it; `tests/plugin.
 #### Added
 
 - Dragon 64 clean-room BASIC now honors programs that redirect character fetching at `$009F-$00AA` or relocate the USR table through `$00B0-$00B1`.
+- Dragon 64 clean-room BASIC now runs machine code that hooks into it through the Dragon 64's RAM hooks and published calls: a DOS or a utility can take over interrupts through the RAM vectors at `$0100-$0111` and BASIC's input, output, errors, `RUN`, expressions and statements through the RAM hooks at `$015E-$01A8`, and tape loaders can call the published `$A000` table to synchronize, read and write blocks, write a leader and read the joysticks. The built-in BASIC is now 16,329 bytes, with 32 free.
+- For contributors: `docs/clean-room-basic.md` section 15 lists each RAM hook, when ours calls it and the registers it gets; `tests/basic-gc.test.js` now checks that a garbage collection moves strings only temporaries hold, and the timing suites hold the `time-math2` record, with its empty loop and two `EXP` loops listed open.
 
 - **A clean-room BASIC for the Dragon 64, phase 1: the design** ([docs/clean-room-basic.md](docs/clean-room-basic.md)): our own
   BASIC ROM, written from scratch, so a Dragon 64 without a ROM dump still runs BASIC. The document sets the clean-room

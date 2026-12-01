@@ -477,6 +477,20 @@ These are hard rules for everyone who works on this ROM.
   are not read). `SKCOPY` calls `CPYSS` with `BSR` and gives the cycle back with a five-bit offset (`LDB <<0,X`).
   `PNENDS` moves below `$A000` beside `LOGADD` (its `BMI` to `LOGADD`'s `RTS`), and `LOGONE` to the end, so the eight
   bytes reach the tail: 16,336 occupied, 16 free; every recorded case's result byte for byte as before.
+* **Size pass 6, with the machine-code interface** [OWN]. The RAM hooks, the six RAM interrupt vectors and the
+  filled `$A000` table (section 15) took their bytes; these reductions gave them back (every recorded case as
+  before but one `PAINT` timing, bb18b `paint-iso-comb`, 101 to 102 fields, within its bound):
+  * `PRINT USING`'s decimal scales made on demand instead of a table: `POWTAB` keeps 1, 10, 1E8 and 1E9 (41 bytes);
+  * the signed `PRINT USING` field counted once, complete (21);
+  * the scientific field's precision kept across `FOUT` (13);
+  * one scanner for the temporary and the array string descriptors in the garbage collection (5);
+  * a numeric 0 and the 8.8 one shared with data already in the ROM (6);
+  * `RENUM`'s separator advances shared (5), and one advance per space (1);
+  * `DEF FN`'s parameter saved and restored with register lists (16);
+  * `PRINT USING`'s field operations trimmed (12);
+  * helpers placed around the published entries so the code ends at `$BFD0` (0).
+  16,329 bytes occupied, 32 free at `$BFD0-$BFEF`, three `$FF` before each pinned entry. The empty loop of
+  `time-math2` is a field over its bound from the per-statement hook calls (section 15), open.
 
 ## 3. Memory map
 
@@ -487,10 +501,10 @@ These are hard rules for everyone who works on this ROM.
 | `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `screen.inc`) |
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
-| `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: `$A000` our keyboard poll, the rest `$FFFF` (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
+| `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `$A45F-$A463` | `GFXROOM`: 5 bytes held `$FF` after `paint.inc` (`d64basic.asm`), so that a routine there can grow without moving the operands of the published cassette jumps; not code, and not counted free by `node tools/basic-size.js` (the tail only): with the tail's 25, 30 bytes unused (section 2, size pass 5) |
-| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. `U32DEC` goes to the end of `printer.inc`, so that a routine starts at `$BA77`: the pin goes in before `SNFC` (`sound.inc`), after `SDWAIT`'s `RTS`, with two `$FF` before it now |
-| `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; none now, of the 8 allowed: a change that moves `PLAY`'s code may need a routine moved to keep it): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
+| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. `U32DEC` goes to the end of `printer.inc`, so that a routine starts at `$BA77`: the pin goes in before `SNFC` (`sound.inc`), after `SDWAIT`'s `RTS`, with three `$FF` before it now (`$BA74-$BA76`) |
+| `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; three now (`$BBE2-$BBE4`), of the 8 allowed: a change that moves `PLAY`'s code may need a routine moved to keep it): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
 | `...-$BFEF` | free space: only this gap counts as free (`node tools/basic-size.js`) |
 | `$BFF0-$BFFF` | the hardware vectors (the SAM maps `$FFF0-$FFFF` here [HW]) |
 
@@ -502,21 +516,23 @@ The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Ma
 | `$8009` | blinks the cursor when its count reaches 0 | `$FF`: inside `KEYWT` here |
 | `$800C` | writes A to the text screen, scrolling if needed; the cursor moves on | `CHRSCN`, `CHROUT`'s screen path: the screen whatever `DEVNUM` says (with 254, nothing to the printer), as on the original [BB 561], every register kept; like anything printed, it shows the text screen again, a picture shown before giving way to it |
 | `$800F` | writes A to the printer | `PRTOUT` (it waits while the printer is busy, PIA 1 PB0, as LLIST does) |
-| `$8012` | updates the joystick readings in `$015A-$015D` | `$FF`: `JOYSTK` keeps them in `JOYV` |
+| `$8012` | updates the joystick readings in `$015A-$015D` | `$FF`; the same job is `JSR [$A00A]` (`JOYIN`), and `JOYSTK` keeps its readings there too (`JOYV`, `$015A-$015D`) |
 | `$8015`, `$8018` | the cassette relay on, off | `RLYON`, `RLYOFF` (the motor alone, the interrupt mask left as it was; `CASON` and `CASOFF` also mask and unmask interrupts). Each writes the whole of PIA 1's control register A (`$3C` or `$34`: CA1's interrupt off, the data register selected) and uses A |
-| `$801B` (and `JSR [$A00C]`) | prepares for writing | `$FF`: inside `CWBLK` here |
+| `$801B` (and `JSR [$A00C]`) | prepares for writing | `$801B`'s jump stays `$FF`; `JSR [$A00C]` is `WRTLDR`: the motor started and the leader written |
 | `$801E` | writes the byte in A | `CWBYTE` |
-| `$8021` (and `JSR [$A004]`) | prepares for input, bit sync | `$FF`: inside `CRBLK` here |
+| `$8021` (and `JSR [$A004]`) | prepares for input, bit sync | `$8021`'s jump stays `$FF`; `JSR [$A004]` is `CSRDON`: the motor on, then synchronized on the leader's alternating bits (the rest of the leader left to `BLKIN`) |
 | `$8024` | reads the next byte into A | `CRBYTE` |
 | `$8027` | reads the next bit into the carry | `CRBIT` |
-| `JSR [$A006]` | reads a block: waits for `$3C`, reads into memory at the address at `$7E`, checks the checksum, Z set if it is right | `$FFFF`: `CRBLK` reads to X |
-| `JSR [$A008]` | writes a block | `$FFFF`: `CWBLK` takes its own RAM |
-| `JSR [$A002]` | not on the page | `CHROUT`: A written where output goes (`DEVNUM`, `$6F`: the screen, or with 254 the printer), A, B, X, Y and U kept, as on the original [BB 561]; filled because the CMOC C compiler's Dragon library copies this word and calls through it as its console output (DragonTet) |
+| `JSR [$A006]` | reads a block: waits for `$3C`, reads into memory at the address at `$7E`, checks the checksum, Z set if it is right | `BLKIN`: the block's type at `$7C`, its length at `$7D` and its data to the address at `$7E`; Z set when the checksum is right, A the type; the motor left as the caller had it |
+| `JSR [$A008]` | writes a block | `BLKOUT`: the block described at `$7C-$7F` (type, length, data address), with its checksum and trailing `$55`; the motor left alone |
+| `JSR [$A00A]` | not on the page | `JOYIN`: all four joystick axes read into `$015A-$015D`, as `$8012` does on the page |
+| `JSR [$A002]` | not on the page | `PUBOUT`, which calls `CHROUT`: A written where output goes (`DEVNUM`, `$6F`: the screen, or with 254 the printer), A, B, X, Y and U kept, as on the original [BB 561]; filled because the CMOC C compiler's Dragon library copies this word and calls through it as its console output (DragonTet) |
 
-Also published, on page 7, and recorded here for P3 (no address of ours is fixed for them yet): `JSR $8B2D` gives the
-floating-point accumulator as an integer in D, `JMP $8C37` returns D as `USR`'s value, and RAM hooks at
-`$015E-$01AF`, of which the page names `$0167` (input a character), `$016A` (output a character), `$0182` (read a
-line), `$018B` (evaluate), `$018E` (the error trap), `$0194` (`RUN`) and `$019A` (the next statement).
+Also published, on page 7: `JSR $8B2D` gives the floating-point accumulator as an integer in D and `JMP $8C37`
+returns D as `USR`'s value (no address of ours is fixed for them yet), and RAM hooks at `$015E-$01AF`, of which the
+page names `$0167` (input a character), `$016A` (output a character), `$0182` (read a line), `$018B` (evaluate),
+`$018E` (the error trap), `$0194` (`RUN`) and `$019A` (the next statement). Ours calls the hooks: section 15, "RAM
+hooks and vectors".
 
 P3 has to place code at fixed addresses that ours may already occupy. The plan for that is to keep every module
 relocatable (no absolute address inside a module except through a label) so P3 can reorder modules and leave holes
@@ -1557,6 +1573,39 @@ original then ends the line with no error and `OK` ([BB] bb8 `ram-ptr25`: `GOSUB
 look costs `RETURN` 24 cycles, taken back from `GOSUB`'s delay (`GSDLY`), so a `GOSUB` and its `RETURN` take as long
 as before (ram-pointers2's 500 in 83 fields).
 
-Still to do here: the RAM vectors and hooks
-(the [DOC] lead puts the IRQ's `JMP` at `$010C`), and the remaining two-byte calls at `$CD-$FF` (whatever the original keeps
-there), which belong to the machine-code interface.
+### RAM hooks and vectors
+
+Machine code (a DOS, a utility, a game's loader) takes over parts of BASIC by writing a `JMP` into RAM that BASIC
+calls. Ours provides the places the Dragon 64's own programs use [DOC: "Dragon 32 Information for Machine Code
+Users!", page 7, and OWNER-SPEC]; the tests are `tests/basic-hook-*.test.js` and `tests/basic-entry.test.js`.
+
+* **The six interrupt vectors, `$0100-$0111`.** The hardware vectors at `$BFF2-$BFFD` point into RAM: SWI3 `$0100`,
+  SWI2 `$0103`, SWI `$0106`, NMI `$0109`, IRQ `$010C` and FIRQ `$010F`, three bytes each, a `JMP` that a cold start
+  writes (to our field-sync handler for IRQ, an acknowledge for FIRQ, an `RTI` for the others). A program replaces
+  the jump to take an interrupt over; a warm reset leaves it.
+* **The hook slots, `$015E-$01A8`.** A cold start fills all 75 bytes with `RTS` (`$39`), so an unused slot returns at
+  once; a program writes a `JMP` (or its own code) into a slot. A warm reset keeps them. Ours calls these, with the
+  registers given (a hook may change only what the column says it may):
+
+| Slot | Called | Registers |
+|---|---|---|
+| `$0164`, `$0167` | at every keyboard wait of line input (the prompt, `INPUT`, `LINE INPUT`) and of `EDIT`, after each poll, when either slot is not an `RTS` (untouched, the poll is direct); `$0167` also from `JSR [$A002]` before the character is written | A the key (0: none), B and X the caller's; a hook may replace A. From `$A002`: A the character, and the A the hook returns is the one written |
+| `$016A` | a character about to be written: to the screen, to the tape (`PRINT #-1`, `CSAVE ,A`) and to the printer | A the character; X the cursor's screen address (screen), the place in the block (tape), or the printer port (printer); a hook may replace A and X on every path. On the tape B is the place's index in the block and must be kept |
+| `$0173`, `$0176`, `$0194` | `RUN`, with or without a line number, in this order, before the variables are cleared | D the line number parsed (`RUN n`); the value a hook leaves in D is the line `RUN` looks up |
+| `$0179` | at the start of every character written through `CHROUT` (not `$800C`, which writes to the screen directly and calls only `$016A`) | A the character; the A it returns is the one written |
+| `$0182` | a typed line ended with ENTER or BREAK (at the prompt, `INPUT` and `LINE INPUT`), and at a warm reset | B the line's length (0 at a warm reset); a hook may shorten the line by returning a smaller B |
+| `$018B` | each expression about to be evaluated, and at a warm reset | the text pointer (`$A6`) at the expression; at a warm reset nothing is passed |
+| `$018E`, `$0191` | an error, in this order, before its message | X the message's two letters, B 3 |
+| `$0197` | each statement about to run (after `$019A`), and when BASIC returns to the prompt after a text load, a warm reset or `EDIT`'s Q | before a statement, A its first byte (token or letter), flags as `CHRGET` left them; on the way to the prompt nothing is passed |
+| `$019A` | each statement about to run, before `$0197`, and at a warm reset | before a statement, as `$0197`; at a warm reset nothing is passed |
+| `$01A3` | between statements (a `:` or a new line) and at the prompt (`OK`), a tape load's included | none passed; between statements the `BREAK` test follows it |
+
+* **The published calls at `$A000-$A00D`** (section 3): every word now names a routine of ours, `$A000` the
+  keyboard poll, `$A002` the character output, `$A004` tape synchronization, `$A006` and `$A008` reading and writing a
+  block described at `$7C-$7F`, `$A00A` the joysticks into `$015A-$015D` and `$A00C` the leader. `tests/basic-entry.test.js`
+  and the cassette suites call them from machine code.
+
+Open: the original calls its hooks in other places and numbers than ours, and with other registers in some ([BB]
+the hook-call records); the per-statement calls are what make the empty loop of
+`time-math2` one field slower than its bound, so it and the two `EXP` loops of that record are listed open in
+`tests/basic/basic-timing-lib.js`. The two-byte calls at `$CD-$FF` stay our own (section 3).
