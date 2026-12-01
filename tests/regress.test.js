@@ -500,15 +500,23 @@ for (const a of [0, 1, 2]) {
   cases.push([`video coco3 composite artifact ${a}`, () => { const v = spec('coco3').video('coco3', { file: 'vdg-composite.asm' }); return videoHash({ machine: () => { const m = v.machine(); m.gime.artifact = a; m.monitor = 'composite'; return m; }, frames: 2200 }); }]);
 }
 cases.push(['video mc10', () => videoHash(spec('mc10').video('mc10'))]);
-for (const [id, family] of [['dragon64', 'sam'], ['coco', 'sam'], ['coco3', 'coco3'], ['mc10', 'mc10']]) {
+// the printer (run.js <profile> --printer): the parallel port on the Dragons (and the two Dragon-based
+// machines, through their family specs), the bit-banger's serial printer on the CoCos and the MC-10 family.
+// Every model the page offers a printer on is compared and keyed; the io-coverage test holds the lists.
+for (const [id, family] of [['dragon64', 'sam'], ['dragon200', 'sam'], ['tanodr64', 'sam'], ['dgnalpha', 'alpha'], ['d64plus', 'd64plus'], ['coco', 'sam'], ['coco2b', 'sam'], ['mx1600', 'sam'], ['lzcolor64', 'sam'], ['cd6809', 'sam'], ['cp400', 'sam'], ['coco3', 'coco3'], ['coco3p', 'coco3'], ['mc10', 'mc10'], ['alice', 'mc10']]) {
   cases.push([`printer ${id}`, () => printerHash(spec(family).printer(id))]);
 }
-// the bit-banger serial port in loopback (run.js <profile> --serial)
-for (const [id, family] of [['coco', 'sam'], ['coco3', 'coco3'], ['mc10', 'mc10']]) {
+// the bit-banger serial port in loopback (run.js <profile> --serial): every machine with a bit-banger
+// (the io-coverage test holds the offer); the Dragons' parallel-only machines have none by design
+for (const [id, family] of [['coco', 'sam'], ['coco2b', 'sam'], ['mx1600', 'sam'], ['lzcolor64', 'sam'], ['cd6809', 'sam'], ['cp400', 'sam'], ['coco3', 'coco3'], ['coco3p', 'coco3'], ['mc10', 'mc10'], ['alice', 'mc10']]) {
   cases.push([`serial ${id}`, () => traceHash(spec(family).serial(id))]);
 }
 // the Dragon 64's 6551 ACIA with a loopback plug (run.js dragon64 --serial)
 cases.push(['acia dragon64', () => traceHash(spec('sam').serial('dragon64'))]);
+cases.push(['acia dragon200', () => traceHash(spec('sam').serial('dragon200'))]);
+cases.push(['acia dragon200e', () => traceHash(spec('sam').serial('dragon200e'))]);
+cases.push(['acia tanodr64', () => traceHash(spec('sam').serial('tanodr64'))]);
+cases.push(['acia d64plus', () => traceHash(spec('d64plus').serial('d64plus'))]);
 // the same chip with nothing in the port (run.js dragon64 --serial-idle): CTS, DSR and DCD idle high
 cases.push(['acia idle dragon64', () => traceHash(spec('sam').aciaIdle('dragon64'))]);
 cases.push(['acia idle dgnalpha', () => traceHash(spec('alpha').aciaIdle('dgnalpha'))]);
@@ -597,7 +605,7 @@ async function driveWireHash(id) {
   for (const [name, bytes] of Object.entries(r.files)) { for (const c of name) h = fnv(h, c.charCodeAt(0)); for (const v of bytes) h = fnv(h, v); }
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted: r.done };
 }
-for (const id of ['coco', 'coco3']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
+for (const id of ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
 
 // Semantic cartridge firmware cases run before a 0.264-qualified trace hash
 // exists. Keep them in the normal shard/--only selection, across both port maps.

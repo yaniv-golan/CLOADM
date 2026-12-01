@@ -69,6 +69,7 @@ function mameArgs(profile, resolved) {
 module.exports = {
   genChargen,
   withChip,
+  images,
   inverseCfg,
   family: 'sam',
   // lockstep trace comparison (regenerate: rebuild diag.asm from gen-diag.js first). A machine with less

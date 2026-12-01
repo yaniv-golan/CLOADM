@@ -73,6 +73,11 @@ function run(profileId, file, { regenerate = false, config = {}, work, seconds, 
 }
 
 module.exports = {
+  // the parallel printer (run.js d64plus --printer): the Dragon's own port — PIA1 PA1 the strobe, PIA0 port B
+  // the data lines — wired by SamMachine.wireIO's lineage-dragon branch, which this machine runs unmodified
+  // (the plus board adds the CRTC and RAM banks, none of it in the printer's path), so the sam spec's
+  // parallel printer comparison is this machine's own
+  printer(profileId, opts) { return require('../sam/spec.js').printer(profileId, opts); },
   // the 6551 and its RS-232 port in loopback: the Dragon 64's acia.asm and spec (d64plus() starts from dragon64(config)),
   // on this machine's own ROM files (run.js --serial)
   serial(profileId, opts) { return require('../sam/spec.js').acia(profileId, opts); },

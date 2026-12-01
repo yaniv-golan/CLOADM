@@ -1520,5 +1520,145 @@
     "hash": "c7580452",
     "frames": 240,
     "events": 1787
+  },
+  "printer dragon200": {
+    "hash": "e4047f70",
+    "printed": 300,
+    "halted": true
+  },
+  "printer tanodr64": {
+    "hash": "e4047f70",
+    "printed": 300,
+    "halted": true
+  },
+  "printer dgnalpha": {
+    "hash": "c4d7a847",
+    "printed": 300,
+    "halted": true
+  },
+  "printer d64plus": {
+    "hash": "e4047f70",
+    "printed": 300,
+    "halted": true
+  },
+  "printer coco2b": {
+    "hash": "b72353bf",
+    "printed": 305,
+    "halted": true
+  },
+  "printer mx1600": {
+    "hash": "b72353bf",
+    "printed": 305,
+    "halted": true
+  },
+  "printer lzcolor64": {
+    "hash": "b72353bf",
+    "printed": 305,
+    "halted": true
+  },
+  "printer cd6809": {
+    "hash": "b72353bf",
+    "printed": 305,
+    "halted": true
+  },
+  "printer cp400": {
+    "hash": "b72353bf",
+    "printed": 305,
+    "halted": true
+  },
+  "printer coco3p": {
+    "hash": "b72353bf",
+    "printed": 305,
+    "halted": true
+  },
+  "printer alice": {
+    "hash": "62aaea09",
+    "printed": 306,
+    "halted": true
+  },
+  "serial coco2b": {
+    "hash": "9ce324b3",
+    "instructions": 204969,
+    "halted": true
+  },
+  "serial mx1600": {
+    "hash": "9ce324b3",
+    "instructions": 204969,
+    "halted": true
+  },
+  "serial lzcolor64": {
+    "hash": "9ce324b3",
+    "instructions": 204969,
+    "halted": true
+  },
+  "serial cd6809": {
+    "hash": "9ce324b3",
+    "instructions": 204969,
+    "halted": true
+  },
+  "serial cp400": {
+    "hash": "9ce324b3",
+    "instructions": 204969,
+    "halted": true
+  },
+  "serial coco3p": {
+    "hash": "03a2d9af",
+    "instructions": 203373,
+    "halted": true
+  },
+  "serial alice": {
+    "hash": "a0503bf7",
+    "instructions": 203803,
+    "halted": true
+  },
+  "acia dragon200": {
+    "hash": "fa17cca1",
+    "instructions": 404558,
+    "halted": true
+  },
+  "acia dragon200e": {
+    "hash": "fa17cca1",
+    "instructions": 404558,
+    "halted": true
+  },
+  "acia tanodr64": {
+    "hash": "ece7acca",
+    "instructions": 402746,
+    "halted": true
+  },
+  "acia d64plus": {
+    "hash": "fa17cca1",
+    "instructions": 404558,
+    "halted": true
+  },
+  "drivewire coco2b": {
+    "hash": "cdfb7763",
+    "instructions": 1636784,
+    "halted": true
+  },
+  "drivewire mx1600": {
+    "hash": "cdfb7763",
+    "instructions": 1636784,
+    "halted": true
+  },
+  "drivewire lzcolor64": {
+    "hash": "cdfb7763",
+    "instructions": 1636784,
+    "halted": true
+  },
+  "drivewire cd6809": {
+    "hash": "cdfb7763",
+    "instructions": 1636784,
+    "halted": true
+  },
+  "drivewire cp400": {
+    "hash": "cdfb7763",
+    "instructions": 1636784,
+    "halted": true
+  },
+  "drivewire coco3p": {
+    "hash": "71fb20fb",
+    "instructions": 1634580,
+    "halted": true
   }
 }
