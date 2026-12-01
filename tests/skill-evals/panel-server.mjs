@@ -7,8 +7,8 @@
 // the browser: there is no view, so open_emulator only says the emulator is open, and the panel's tools are listed
 // from the start rather than in the next message. Only the project's own programs; no ROMs.
 //   node tests/skill-evals/panel-server.mjs [--stopped | --own-wad]     (run.js starts it; it reads JSON-RPC lines on stdin)
-// --stopped (a case's `panel_state: stopped`): LIZA is at her prompt and the person has stopped the machine in the
-// panel's Debugger, so the tools that must run it refuse with machine-stopped until it is resumed.
+// --stopped (a case's `panel_state: stopped`): LIZA is at her prompt and the machine is halted (the panel has no
+// Debugger; the halt stands for a stop made some other way), so the tools that must run it refuse with machine-stopped.
 // --own-wad (`panel_state: own-wad`): WYRMFIRE runs a level the person converted from their own WAD (here the Freedoom
 // level, started as theirs: no id Software data), so the screen and memory reads are refused (Session.romCodeIn 'userdata').
 import fs from 'node:fs';

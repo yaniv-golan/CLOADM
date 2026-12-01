@@ -13,7 +13,8 @@
  */
 import { CanvasPresenter } from '../video/canvas.js';
 import { REGISTER_ORDER, REGISTER_DIGITS, FLAGS } from '../debugger.js';
-import { $, showView } from './page.js';
+import { lookupSymbol } from '../address.js';
+import { $, showView, el } from './page.js';
 
 const hex2 = (v) => '$' + (v & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 const hex4 = (v) => '$' + (v & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
@@ -24,7 +25,6 @@ const bare2 = (v) => (v & 0xFF).toString(16).toUpperCase().padStart(2, '0');
 const DIS_LINES = 16, MEM_ROWS = 8, TRACE_LINES = 12;
 // a byte as the VDG shows it on the text screen (the memory view's right-hand column)
 const vdgChar = (v) => { if (v & 0x80) return '▒'; const c = v & 0x3F; return String.fromCharCode(c < 32 ? c + 64 : c); };
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function setupDebuggerPanel(page) {
   const { session } = page;
@@ -55,11 +55,10 @@ export function setupDebuggerPanel(page) {
     if (!m) throw new Error(digits === 8 ? `"${t}" is not a 32-bit hex value` : `"${t}" is not an address ($0000 to $FFFF) or a label of the assembled program`);
     return parseInt(m[1], 16) >>> 0;
   }
+  // (a label as every address reader looks it up, js/address.js lookupSymbol; the field is hex first, a "$" field)
   function parseAddr(text) {
-    const t = String(text).trim();
-    if (labels().has(t.toUpperCase())) return labels().get(t.toUpperCase());
-    if (labels().has(t)) return labels().get(t);
-    return parseHex(t, 4);
+    const t = String(text).trim(), at = lookupSymbol(labels(), t);
+    return at !== undefined ? at : parseHex(t, 4);
   }
   // LABEL or LABEL+$06 for an address near a label (within 256 bytes after it), else $3006
   function where(addr) {
@@ -80,6 +79,9 @@ export function setupDebuggerPanel(page) {
       : r.kind === 'write' ? `● Paused at a write to ${hex4(r.address)} (${hex2(r.value)}) · at ${at} · cycle ${cyc}`
         : r.kind === 'until' ? `● Stopped at ${at} (${lastAction === 'out' ? 'returned' : 'stepped over'}) · cycle ${cyc}`
           : r.kind === 'halted' ? `● Halted at ${at}: the CPU waits for HALT's release (no instruction ran in a ${lastAction === 'step' ? 'frame' : '2 seconds'}) · cycle ${cyc}`
+          : r.kind === 'pc-outside' ? `● Stopped: the PC left ${hex4(r.start)}-${hex4(r.end)}, from ${where(r.from)} to ${at} · cycle ${cyc}`
+          : r.kind === 's-below' ? `● Stopped: S went below ${hex4(r.limit)} (S=${hex4(r.s)}) after ${where(r.instruction)} · at ${at} · cycle ${cyc}`
+          : r.kind === 'illegal-opcode' ? `● Stopped before an undefined opcode (${r.bytes ? [...r.bytes].map((b) => hex2(b).slice(1)).join(' ') : '?'}) at ${at} · cycle ${cyc}`
           : r.kind === 'limit' ? `● Stopped after ${r.instructions.toLocaleString('en-US')} instructions without ${lastAction === 'out' ? 'returning' : 'coming back'} · at ${at} · cycle ${cyc}`
           : lastAction === 'step' ? `● Stepped to ${at} · cycle ${cyc}` : `● Paused at ${at} · cycle ${cyc}`;
   }
@@ -103,10 +105,19 @@ export function setupDebuggerPanel(page) {
       input.value = hexOf(regs[r], digits);
       input.setAttribute('aria-label', `Register ${r.toUpperCase()}`);
       if (lastRegs && lastRegs[r] !== regs[r]) input.classList.add('changed');
-      // Every register but Q takes the same input it always has: an address, or a label of the assembled
-      // program (parseAddr). Q, the 6309's 32-bit accumulator, is not an address, so it takes a plain 8-digit
-      // value instead. (An edit in the Debugger is the person's input to the machine: Claude acting on it pauses first.)
-      input.onchange = () => { page.attempt(() => { const v = r === 'q' ? parseHex(input.value, 8) : parseAddr(input.value); session.personInput(); d.setRegister(r, v); }); refresh(); };
+      // Every register but Q takes the same input it always has: hex first, or a label of the assembled program
+      // (parseAddr). Q, the 6309's 32-bit accumulator, is not an address, so it takes a plain 8-digit value instead.
+      // The number is set through Debugger.setRegisters, the command line's --set-registers and MCP's set_registers:
+      // a value wider than the register (1234 into A) is refused with its message, never cut down to $34.
+      // (An edit in the Debugger is the person's input to the machine: Claude acting on it pauses first.)
+      input.onchange = () => {
+        page.attempt(() => {
+          const v = r === 'q' ? parseHex(input.value, 8) : parseAddr(input.value);
+          session.personInput();
+          d.setRegisters({ [r]: v });
+        });
+        refresh();
+      };
       cell.append(name, input);
       box.append(cell);
     }
@@ -160,6 +171,27 @@ export function setupDebuggerPanel(page) {
     if (!rows.length) rows.push(el('div', 'None. Click a line of the disassembly, or add one below.', 'muted'));
     $('dbgBps').replaceChildren(...rows);
   }
+  // the stop conditions as set now (Debugger.setConditions), in one line under their form
+  function conditions() {
+    const c = session.debug.conditions, parts = [];
+    if (c.pcOutside) parts.push(`the PC leaves ${hex4(c.pcOutside.start)}-${hex4(c.pcOutside.end)}`);
+    if (c.sBelow !== null) parts.push(`S goes below ${hex4(c.sBelow)}`);
+    if (c.illegalOpcode) parts.push('an undefined opcode is next');
+    $('dbgCondsNow').textContent = parts.length ? `Stops when ${parts.join(' · ')}.` : 'No stop conditions set.';
+  }
+  // what changed since Save memory (Session.saveRam / diffRam, the command line's --diff-ram and MCP's memory_diff)
+  let ramSaved = null;   // the cycle the copy was saved at, on the machine it was saved on
+  function ramChanges(r) {
+    const rows = r.ranges.map((g) => {
+      const b = el('button', `${hex4(g.start)}${g.length > 1 ? `-${hex4(g.end)}` : ''}${labelAtName(g.start)}  ${g.old} → ${g.new}`, 'chg');
+      b.dataset.addr = g.start;
+      b.onclick = () => { memAddr = g.start & 0xFFF0; $('dbgMemAddr').value = hex4(memAddr); selected = g.start; memory(); };
+      return b;
+    });
+    if (!rows.length) rows.push(el('div', 'Nothing changed since the copy was saved.', 'muted'));
+    if (r.more) rows.push(el('div', `…and ${r.more} more ${r.more === 1 ? 'range' : 'ranges'}.`, 'muted'));
+    $('dbgRamChanges').replaceChildren(...rows);
+  }
   const labelAtName = (a) => { for (const [n, v] of labels()) if (v === a) return ` ${n}`; return ''; };
   function memory() {
     const d = session.debug, rows = [];
@@ -193,7 +225,8 @@ export function setupDebuggerPanel(page) {
   }
   function refresh() {
     if (!isOpen() || !session.shownMachine) return;
-    status(); runButton(); registers(); disassembly(); breakpoints(); memory(); trace();
+    status(); runButton(); registers(); disassembly(); breakpoints(); conditions(); memory(); trace();
+    $('dbgRamDiff').disabled = !(ramSaved && ramSaved.machine === session.shownMachine);
   }
 
   // ---------------- commands ----------------
@@ -232,6 +265,33 @@ export function setupDebuggerPanel(page) {
     } catch (err) { page.status(err.message, true); }
     refresh();
   };
+  $('dbgConds').onsubmit = (e) => {
+    e.preventDefault();
+    try {
+      const lo = $('dbgPcLo').value.trim(), hi = $('dbgPcHi').value.trim(), s = $('dbgSBelow').value.trim();
+      if (!lo !== !hi) throw new Error('The PC range needs both ends (or neither)');
+      d().setConditions({ pcOutside: lo ? { start: parseAddr(lo), end: parseAddr(hi) } : null, sBelow: s ? parseAddr(s) : null, illegalOpcode: $('dbgIllegal').checked });
+    } catch (err) { page.status(err.message, true); }
+    refresh();
+  };
+  $('dbgCondsClear').onclick = () => {
+    d().setConditions({ pcOutside: null, sBelow: null, illegalOpcode: false });
+    for (const id of ['dbgPcLo', 'dbgPcHi', 'dbgSBelow']) $(id).value = '';
+    $('dbgIllegal').checked = false;
+    refresh();
+  };
+  $('dbgRamSave').onclick = () => {
+    try {
+      session.saveRam('debugger');
+      ramSaved = { machine: session.shownMachine, cycle: Math.floor(session.shownMachine.cpu.totalCycles) };
+      $('dbgRamSaved').textContent = `Saved at cycle ${ramSaved.cycle.toLocaleString('en-US')}.`;
+      $('dbgRamChanges').replaceChildren();
+    } catch (err) { page.status(err.message, true); }
+    refresh();
+  };
+  $('dbgRamDiff').onclick = () => {
+    try { ramChanges(session.diffRam('debugger')); } catch (err) { page.status(err.message, true); }
+  };
   $('dbgMemAddr').onchange = () => {
     try { memAddr = parseAddr($('dbgMemAddr').value) & 0xFFF0; $('dbgMemAddr').value = hex4(memAddr); } catch (err) { page.status(err.message, true); }
     memory();
@@ -251,7 +311,7 @@ export function setupDebuggerPanel(page) {
 
   // ---------------- keeping it current ----------------
   session.on((ev, arg) => {
-    if (ev === 'machine') { disStart = null; lastRegs = null; selected = null; }
+    if (ev === 'machine') { disStart = null; lastRegs = null; selected = null; ramSaved = null; $('dbgRamSaved').textContent = ''; $('dbgRamChanges').replaceChildren(); }
     if (ev === 'debug' || ev === 'machine' || ev === 'loaded') refresh();
     // a watchWrites 'stop' on your machine while the full-screen chat is on screen: it waits, frozen, for you to come back
     if (ev === 'writeStop') page.toast(`Your machine stopped on a write to ${hex4(arg.address)}; return to it to debug.`);

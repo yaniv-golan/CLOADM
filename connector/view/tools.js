@@ -27,11 +27,18 @@ export const PANEL_API = 3;
 // the Machine menu's groups, by each profile's lineage (js/machines/profiles.js): every model is in exactly one
 export const MACHINE_GROUPS = Object.freeze([['Dragon', (p) => p.lineage === 'dragon'], ['Color Computer', (p) => p.lineage === 'coco'], ['MC-10', (p) => p.lineage === 'mc10']]);
 export const TEXT_MAX = 100000;
-export const LEFT_OUT = Object.freeze(['close_machine', 'insert_tape', 'insert_disk', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms']);
+// the local server's debugging tools, screen_pixels and poke_words: the panel's listing has no room for their schemas
+// (the host's 8 KB). The panel has no Debugger either: run_frames until a pc or a byte, step and registers do there,
+// and Claude there sees screenshot's image
+export const DEBUG_LEFT_OUT = Object.freeze(['set_registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'profile', 'screen_pixels', 'poke_words']);
+// tools the panel leaves out that are neither file nor debugging tools -> what to use instead
+export const ELSEWHERE = Object.freeze({ assemble_and_run: 'Claude\'s side panel starts a program with assemble_and_load then run (the local server\'s assemble_and_run restarts the machine first, as the command line\'s --asm)' });
+export const LEFT_OUT = Object.freeze([...Object.keys(ELSEWHERE), 'close_machine', 'insert_tape', 'insert_disk', 'new_disk', 'write_protect', 'eject_disk', 'save_disk', 'load_symbols', 'printout', 'record', 'compare_screenshot', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);
 export const NO_FILES = 'Claude\'s side panel has no media folder and reads no files: load a bundled program by name (program), or write code with assemble_and_load';
+export const NO_DEBUG = 'Claude\'s side panel has no set_registers, watchpoints, stop conditions, trace, memory diff, profile, screen_pixels or poke_words tools (the local server has them): use run_frames with until pc or a memory byte, step and registers (the panel has no Debugger); screenshot shows the picture';
 
 // ---------------- the panel's tool list, compacted ----------------
 // claude.ai drops a tool list whose input schemas together pass 8 KB, so the panel lists its tools with ONE compaction
@@ -42,7 +49,8 @@ export const NO_FILES = 'Claude\'s side panel has no media folder and reads no f
 //  * the root and nested `additionalProperties: false`, and empty `required` lists, are left out (the toolbox's call()
 //    refuses an argument a tool does not take, by name);
 //  * an address, {anyOf: [{integer, minimum, maximum}, {string, pattern}]}, is {type: [integer, string]} whose
-//    description states the range and the hex form: "...: 0-65535 or hex ("$3000")";
+//    description states the range, the hex form and labels: "...: 0-65535, "$3000" or a label" (decimal digits are
+//    read as decimal, and hex needs its prefix, as everywhere: js/address.js);
 //  * switch_machine's model, options and roms say "as boot" and carry no model list (boot has it);
 //  * SHORTER: the descriptions below, each a substitution into the toolbox's own wording (so its numbers are the
 //    constants'), and a rule that no longer finds its text is an error, not a silent no-op.
@@ -52,6 +60,8 @@ const WORDS = [
   ['run_frames.until.text', 'text that must appear on the screen, as it is: a plain substring of the rows as screen_text reads them (joined by "\\n", each row\'s trailing spaces trimmed), e.g. "OK" or "PRESS ANY KEY"', 'text that must appear on the screen: a substring of screen_text\'s rows (joined by "\\n", trailing spaces trimmed), e.g. "OK"'],
   ['run_frames.until.ignore_case', 'match whatever the case (screens are mostly upper case)', 'ignore the case'],
   ['run_frames.until.address', 'a memory address to watch', 'an address to watch'],
+  ['run_frames.until.pc', 'stop when the program counter reaches this address', 'the PC reaches it'],
+  ['hold.frames', 'frames to hold them', 'frames'],
   ['run_frames.until.value', 'the byte value address must hold', 'the byte address must hold'],
   ['run_frames.until.screen', 'the screen: "changed" stops when it differs from the start of the call (text modes: a character or a semigraphics block shape,', '"changed": stops when the screen differs from the start of the call (text modes: a character or block shape,'],
   ['run_frames.until.screen', 'graphics modes: any pixel', 'graphics: any pixel'],
@@ -62,32 +72,44 @@ const WORDS = [
   ['switch_machine.model', null, 'the model, as boot takes it'],
   ['switch_machine.options', null, 'as boot'],
   ['switch_machine.roms', null, 'as boot'],
-  ['press_keys.keys', 'e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case', 'e.g. ["SHIFT", "UP"]; braces and any case allowed'],
-  ['press_keys.joystick', 'x and y 0-63 (32 is the middle), fire pressed or not', 'x, y 0-63 (32 centred), fire'],
+  ['hold.keys', 'e.g. ["LEFT"] or ["SHIFT", "UP"]; a name may be in braces ("{ENTER}") and in any case', 'e.g. ["SHIFT", "UP"]; braces and any case allowed'],
+  ['hold.joystick', 'x and y 0-63 (32 is the middle), fire pressed or not', 'x, y 0-63 (32 centred), fire'],
   ['screenshot.scale', 'each pixel repeated this many times across and down', 'pixel repeat'],
   ['assemble_and_load.source', 'Assembler source text', 'Assembler source'],
   ['assemble_and_load.source', 'A comment starts with ; (a line with * or ;); after an instruction that takes no operand,', 'A comment starts with ; (or * at line start); after an instruction with no operand,'],
   ['assemble_and_load.org', 'if the source has its own ORG', 'if the source has ORG'],
-  ['run.target', 'decimal integer ', 'decimal '],
+  ['run.target', ' as a number or decimal digits, "$3000" hex, or a label', ', "$3000" or a label'],
   ['load_basic.program', 'The program listing: numbered', 'Numbered'],
-  ['poke.address', 'Decimal integer ', 'Decimal '],
 ];
 const NO_ENUM = ['switch_machine.model'];   // boot lists the models
-const isAddress = (n) => Array.isArray(n.anyOf) && n.anyOf.length === 2 && n.anyOf[0].type === 'integer' && n.anyOf[1].type === 'string' && !!n.anyOf[1].pattern;
+// properties the panel does not list: it has no files, so no tapes for fast_cas to load (the toolbox still takes them);
+// screenshot's picture ("drawing": the frame being drawn) is left out for the schema budget (the panel sends the
+// whole frame, the default)
+export const NOT_IN_PANEL = Object.freeze(['boot.fast_cas', 'switch_machine.fast_cas', 'screenshot.picture']);
+// a property that is another's own schema (the same object in the toolbox) -> that property's path: listed once, its
+// copy here says where (hold's until is run_frames' until)
+const SAME_AS = { 'hold.until': 'run_frames.until' };
+// an address: { anyOf: [integer, hex string] }; an address or a label: the same with any string (until.pc)
+const isAddress = (n) => Array.isArray(n.anyOf) && n.anyOf.length === 2 && n.anyOf[0].type === 'integer' && n.anyOf[1].type === 'string' && (!!n.anyOf[1].pattern || n.anyOf[1].minLength === 1);
 const used = new Set();
 function compactNode(node, path, root) {
   if (Array.isArray(node)) return node.map((x) => compactNode(x, path, false));
   if (!node || typeof node !== 'object') return node;
+  if (Object.hasOwn(SAME_AS, path)) { used.add(`${path}#same`); return { type: node.type, description: `as ${SAME_AS[path].replace('.', '\'s ')}` }; }
   if (isAddress(node)) {
     const { minimum, maximum } = node.anyOf[0];
-    node = { type: ['integer', 'string'], description: String(node.description).replace(/: a decimal integer .*$/, `: ${minimum}-${maximum} or hex ("$3000")`) };
+    node = { type: ['integer', 'string'], description: String(node.description).replace(/: 0-65535, as a number .*$/, `: ${minimum}-${maximum}, "$3000" or a label`) };
   }
   const out = {};
   for (const [k, v] of Object.entries(node)) {
     if (k === 'additionalProperties' && v === false) continue;
     if (k === 'required' && Array.isArray(v) && !v.length) continue;
     if (k === 'enum' && NO_ENUM.includes(path)) { used.add(`${path}#enum`); continue; }
-    if (k === 'properties') { out[k] = Object.fromEntries(Object.entries(v).map(([pn, pv]) => [pn, compactNode(pv, `${path}.${pn}`, false)])); continue; }
+    if (k === 'properties') {
+      const listed = Object.entries(v).filter(([pn]) => { const out = NOT_IN_PANEL.includes(`${path}.${pn}`); if (out) used.add(`${path}.${pn}#out`); return !out; });
+      out[k] = Object.fromEntries(listed.map(([pn, pv]) => [pn, compactNode(pv, `${path}.${pn}`, false)]));
+      continue;
+    }
     out[k] = k === 'items' || k === 'anyOf' ? compactNode(v, path, false) : v;
   }
   if (path.endsWith('.machine_id')) delete out.description;
@@ -103,7 +125,8 @@ function compactNode(node, path, root) {
 // -> the tool with its input schema compacted (a copy: the toolbox's own schemas, shared between tools, are not touched)
 export function compactTool(t) { return Object.assign({}, t, { inputSchema: compactNode(t.inputSchema, t.name, true) }); }
 // the rules that found their text, for the check that none has gone stale (tests/connector.test.js)
-export const compactionRules = () => ({ words: WORDS.map(([at, from]) => `${at}\u0000${from === null ? '' : from}`), used: [...used], noEnum: NO_ENUM.map((p) => `${p}#enum`) });
+export { SAME_AS };
+export const compactionRules = () => ({ words: WORDS.map(([at, from]) => `${at}\u0000${from === null ? '' : from}`), used: [...used], noEnum: NO_ENUM.map((p) => `${p}#enum`), sameAs: Object.keys(SAME_AS).map((p) => `${p}#same`), notInPanel: NOT_IN_PANEL.map((p) => `${p}#out`) });
 
 // host: the toolbox's host minus files ({ png, program, now, date, yield }); ROMs are already in the Session's store
 export function panelToolbox(session, host) {
@@ -115,7 +138,7 @@ export function panelToolbox(session, host) {
     has: offered,
     // -> the MCP tools/call result; base64(bytes) -> text. The picture may be a promise (the browser encodes it).
     async call(name, args, { signal = null, base64 } = {}) {
-      const r = offered(name) ? await tb.call(name, args, { signal }) : { ok: false, error: new McpToolError('bad-argument', `no tool "${name}" in the side panel${LEFT_OUT.includes(name) ? ` (${NO_FILES})` : ''}`).tool };
+      const r = offered(name) ? await tb.call(name, args, { signal }) : { ok: false, error: new McpToolError('bad-argument', `no tool "${name}" in the side panel${LEFT_OUT.includes(name) ? ` (${ELSEWHERE[name] || (DEBUG_LEFT_OUT.includes(name) ? NO_DEBUG : NO_FILES)})` : ''}`).tool };
       if (r.ok && r.image) r.image = await r.image;
       return capped(mcpResult(r, base64));
     },

@@ -7,9 +7,10 @@
 //  * delete by token (wrong token refused, stored as a hash only); opens counted by the daily cron from the zone's
 //    analytics (the request it makes, catching up missed days, never twice); counts kept under concurrent writes; the
 //    public totals page; no address stored anywhere
-//  * the Worker and the page agree: newLinkBody is what the Worker reads; the machines and the limits are the page's
+//  * the Worker and the page agree: uploadBody is what the Worker reads; the machines and the limits are the page's
 const zlib = require('zlib');
 const Emu = require('./load')();
+const L = require('../js/media/link.js');
 const W = require('../shortlink/worker.js');
 const worker = W.default;
 
@@ -22,9 +23,9 @@ const ORIGIN = 'https://cloadm.dev', IP = '203.0.113.77';
 const req = (path, { method = 'POST', body = null, origin = ORIGIN, ip = IP, type = 'application/octet-stream' } = {}) => new Request(`https://s.cloadm.dev${path}`, {
   method, body, headers: Object.assign({ 'CF-Connecting-IP': ip, 'Content-Type': type }, origin ? { Origin: origin } : {}) });
 const call = (env, r, now = new Date('2026-11-24T10:00:00Z')) => worker.fetch(r, env, {}, now);
-// a sealed object as the page makes one (js/media/link-crypto.js): version 1, the kind (1 a moment, 2 a program, 3 a postcard), then
+// a sealed object as the page makes one (js/media/link-crypto.js sealLink): version 2, the label (1 a moment, 2 a program, 3 a postcard, 4 a source, 5 program files), then
 // bytes standing in for the IV, ciphertext and tag (the Worker never reads past the two clear bytes)
-const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, (_, i) => (i === 0 ? 1 : i === 1 ? kind : (i * 31 + seed) & 0xFF));
+const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, (_, i) => (i === 0 ? 2 : i === 1 ? kind : (i * 31 + seed) & 0xFF));
 
 (async () => {
   const card = async () => { const f = new Emu.Frame(320, 240, 4 / 3, { x: 32, y: 24, width: 256, height: 192 }); f.table[0] = Emu.rgb(0, 0, 0); f.table[1] = Emu.rgb(40, 200, 40); for (let i = 0; i < f.data.length; i += 7) f.data[i] = 1; return Emu.encodeIndexedPng(Emu.cardPicture(f)); };
@@ -33,16 +34,16 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
   // ---------------- the page and the Worker agree ----------------
   check('the Worker\'s machines are every model, by the name people know', JSON.stringify(W.MACHINES) === JSON.stringify(Object.fromEntries(Object.entries(Emu.profiles).map(([k, p]) => [k, p.name]))));
   check('the Worker\'s limits are the page\'s (Session.SHORT_SEALED_MAX, SHORT_PNG)', W.MAX_SEALED === Emu.Session.SHORT_SEALED_MAX && W.MAX_PNG === Emu.Session.SHORT_PNG.bytes && W.PNG_COLOURS === Emu.Session.SHORT_PNG.colours);
-  const body = Emu.newLinkBody('coco3', sealed(100), png);
+  const body = Emu.uploadBody('coco3', sealed(100), png);
   const read = W.readNewLink(body);
-  check('newLinkBody is what the Worker reads', read.machine === 'coco3' && Buffer.from(read.sealed).equals(Buffer.from(sealed(100))) && Buffer.from(read.png).equals(Buffer.from(png)));
-  check('newLinkBody: [2][n][machine][u32 LE length][sealed][png], bytes as worked out', Buffer.from(body.subarray(0, 12)).toString('hex') === '02' + '05' + Buffer.from('coco3').toString('hex') + '64000000' + '01',
+  check('uploadBody is what the Worker reads', read.machine === 'coco3' && Buffer.from(read.sealed).equals(Buffer.from(sealed(100))) && Buffer.from(read.png).equals(Buffer.from(png)));
+  check('uploadBody: [3][n][machine][u32 LE length][sealed][png], bytes as worked out', Buffer.from(body.subarray(0, 12)).toString('hex') === '03' + '05' + Buffer.from('coco3').toString('hex') + '64000000' + '02',
     Buffer.from(body.subarray(0, 12)).toString('hex'));
 
   // ---------------- making a link ----------------
   {
     const env = envOf();
-    const res = await call(env, req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(), png) }));
+    const res = await call(env, req('/api/new', { body: Emu.uploadBody('dragon64', sealed(), png) }));
     const out = await res.json();
     check('made: 201 with an 8-character id and a delete token', res.status === 201 && /^[A-Za-z0-9_-]{8}$/.test(out.id) && /^[A-Za-z0-9_-]{22}$/.test(out.deleteToken), JSON.stringify(out));
     check('made: CORS for cloadm.dev only, never cached', res.headers.get('Access-Control-Allow-Origin') === ORIGIN && res.headers.get('Cache-Control') === 'no-store');
@@ -68,7 +69,7 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     const an = new Set(['MC-10', 'LZ Color64']);
     check('the article before a machine\'s name: "an" for MC-10 and LZ Color64, "a" for every other model', Object.values(W.MACHINES).every((n) => W.article(n) === (an.has(n) ? 'an' : 'a')),
       Object.values(W.MACHINES).map((n) => `${W.article(n)} ${n}`).join(', '));
-    const mc = envOf(), mr = await (await call(mc, req('/api/new', { body: Emu.newLinkBody('mc10', sealed()) }))).json();
+    const mc = envOf(), mr = await (await call(mc, req('/api/new', { body: Emu.uploadBody('mc10', sealed()) }))).json();
     check('a moment on an MC-10: the arrival page says "an MC-10"', (mc.BUCKET.text(mr.id) || '').includes('<title>A moment on an MC-10, CLOADM</title>')
       && (mc.BUCKET.text(mr.id) || '').includes('Opening a moment on an MC-10 in CLOADM…'));
     check('made: the kind is kept with the link (1, a moment)', meta.kind === '1', JSON.stringify(meta));
@@ -77,7 +78,7 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     {
       // a BASIC program's link (the sealed object's kind 2): no picture, and the page says it is a program
       const penv = envOf();
-      const pr = await call(penv, req('/api/new', { body: Emu.newLinkBody('mc10', sealed(500, 3, 2)) }));
+      const pr = await call(penv, req('/api/new', { body: Emu.uploadBody('mc10', sealed(500, 3, 2)) }));
       const po = await pr.json(), pb = penv.BUCKET.objects, phtml = penv.BUCKET.text(po.id) || '';
       const pm = (p) => (new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)">`).exec(phtml) || [])[1];
       check('a program\'s link: made, its kind kept (2), no picture', pr.status === 201 && pb.get(`${po.id}.bin`).customMetadata.kind === '2' && !pb.has(`${po.id}.png`), JSON.stringify(po));
@@ -88,14 +89,14 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     {
       // a program's source (kind 4): no picture, and the page says so
       const senv = envOf();
-      const sr = await call(senv, req('/api/new', { body: Emu.newLinkBody('coco3', sealed(400, 6, 4)) }));
+      const sr = await call(senv, req('/api/new', { body: Emu.uploadBody('coco3', sealed(400, 6, 4)) }));
       const so = await sr.json(), shtml = senv.BUCKET.text(so.id) || '';
       check('a source\'s link: made, its kind kept (4), no picture; its page says "A program and its source for the CoCo 3"', sr.status === 201 && senv.BUCKET.objects.get(`${so.id}.bin`).customMetadata.kind === '4'
         && !senv.BUCKET.objects.has(`${so.id}.png`) && shtml.includes('<meta property="og:title" content="A program and its source for the CoCo 3, CLOADM">')
         && shtml.includes('<p id="m">Opening a program and its source for the CoCo 3 in CLOADM…</p>') && !/moment/i.test(shtml), JSON.stringify(so));
       // a LIZA postcard's link (kind 3): no picture, and the page says it is a postcard
       const cenv = envOf();
-      const cr = await call(cenv, req('/api/new', { body: Emu.newLinkBody('mc10', sealed(400, 5, 3)) }));
+      const cr = await call(cenv, req('/api/new', { body: Emu.uploadBody('mc10', sealed(400, 5, 3)) }));
       const co = await cr.json(), cb = cenv.BUCKET.objects, chtml = cenv.BUCKET.text(co.id) || '';
       const cm = (p) => (new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)">`).exec(chtml) || [])[1];
       check('a postcard\'s link: made, its kind kept (3), no picture', cr.status === 201 && cb.get(`${co.id}.bin`).customMetadata.kind === '3' && !cb.has(`${co.id}.png`), JSON.stringify(co));
@@ -120,11 +121,11 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     check('the arrival script: a link without its key stays and says what is missing', nokey.replaced === null && /missing its key/.test(said.textContent));
 
     // without a picture
-    const r2 = await (await call(env, req('/api/new', { body: Emu.newLinkBody('mc10', sealed(500, 2)) }))).json();
+    const r2 = await (await call(env, req('/api/new', { body: Emu.uploadBody('mc10', sealed(500, 2)) }))).json();
     const h2 = env.BUCKET.text(r2.id);
     check('no picture: no <id>.png, the site icon as og:image, a small card', !b.has(`${r2.id}.png`) && h2.includes('content="https://cloadm.dev/icons/icon-512.png"') && h2.includes('content="summary"') && /A moment on an MC-10, CLOADM/.test(h2));
     const noReport = envOf({ REPORT_EMAIL: '' });
-    const r3 = await (await call(noReport, req('/api/new', { body: Emu.newLinkBody('coco', sealed()) }))).json();
+    const r3 = await (await call(noReport, req('/api/new', { body: Emu.uploadBody('coco', sealed()) }))).json();
     check('no report address configured: no Report link (never a broken one)', !/Report this link/.test(noReport.BUCKET.text(r3.id)));
     // the report page (GET /api/report/<id>, the play page's arrival card links to it): the arrival page's Report block
     // and nothing else; a 404 for an id of the wrong form; without REPORT_EMAIL it says so with no mailto; it reads no
@@ -155,7 +156,7 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     }
     // an id already taken is never overwritten: another is drawn
     env.BUCKET.failNext.push((k) => k.endsWith('.bin'));
-    const r4 = await call(env, req('/api/new', { body: Emu.newLinkBody('coco', sealed(64, 9)) }));
+    const r4 = await call(env, req('/api/new', { body: Emu.uploadBody('coco', sealed(64, 9)) }));
     const o4 = await r4.json();
     check('an id already taken: another is drawn, nothing overwritten', r4.status === 201 && Buffer.from(env.BUCKET.objects.get(`${o4.id}.bin`).bytes).equals(Buffer.from(sealed(64, 9))));
 
@@ -241,7 +242,7 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
   {
     const env = envOf();
     const status = async (r, e = env, now) => { const res = await call(e, r, now); return [res.status, (await res.json().catch(() => ({}))).error || '']; };
-    const good = () => Emu.newLinkBody('dragon64', sealed());
+    const good = () => Emu.uploadBody('dragon64', sealed());
     check('no Origin: 403', (await status(req('/api/new', { body: good(), origin: null })))[0] === 403);
     check('another origin: 403, no CORS header', (await status(req('/api/new', { body: good(), origin: 'https://evil.example' })))[0] === 403
       && !(await call(env, req('/api/new', { body: good(), origin: 'https://evil.example' }))).headers.get('Access-Control-Allow-Origin'));
@@ -249,28 +250,28 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     check('preflight from cloadm.dev: 204 allowing POST and Content-Type', pre.status === 204 && pre.headers.get('Access-Control-Allow-Methods') === 'POST' && /Content-Type/.test(pre.headers.get('Access-Control-Allow-Headers')));
     check('GET on the Worker: 405 (reads are R2\'s, never the Worker\'s)', (await status(req('/api/new', { method: 'GET', body: null })))[0] === 405);
     check('an unknown address: 404', (await status(req('/api/other', { body: 'x' })))[0] === 404);
-    const [s1, m1] = await status(req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(64 * 1024 + 1)) }));
+    const [s1, m1] = await status(req('/api/new', { body: Emu.uploadBody('dragon64', sealed(64 * 1024 + 1)) }));
     check('a moment over 64 KB: 413', s1 === 413, m1);
     const big = new Uint8Array(33 * 1024);
-    check('a picture over 32 KB: 413', (await status(req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(), big) })))[0] === 413);
-    for (const [what, b] of [['body version 1 (a sealed object without its header: never deployed)', Uint8Array.from([1, ...good().subarray(1)])], ['body version 3', Uint8Array.from([3, ...good().subarray(1)])],
-      ['cut short', good().subarray(0, 40)], ['too short to be sealed', Emu.newLinkBody('dragon64', sealed(29))],
-      ['a machine CLOADM lacks', Emu.newLinkBody('zx81', sealed())], ['empty', new Uint8Array(0)],
-      ['a sealed object of version 2 (a newer CLOADM)', Emu.newLinkBody('dragon64', Uint8Array.from([2, ...sealed().subarray(1)]))],
-      ['a sealed object of version 0', Emu.newLinkBody('dragon64', Uint8Array.from([0, ...sealed().subarray(1)]))],
-      ['a sealed object of kind 5', Emu.newLinkBody('dragon64', sealed(3000, 1, 5))], ['a sealed object of kind 0', Emu.newLinkBody('dragon64', sealed(3000, 1, 0))],
-      ['a sealed object of kind 32', Emu.newLinkBody('dragon64', sealed(3000, 1, 32))],
-      ['a program\'s link with a picture', Emu.newLinkBody('dragon64', sealed(3000, 1, 2), png)],
-      ['a postcard\'s link with a picture', Emu.newLinkBody('dragon64', sealed(3000, 1, 3), png)],
-      ['a source\'s link with a picture', Emu.newLinkBody('dragon64', sealed(3000, 1, 4), png)]]) {
+    check('a picture over 32 KB: 413', (await status(req('/api/new', { body: Emu.uploadBody('dragon64', sealed(), big) })))[0] === 413);
+    for (const [what, b] of [['body version 1 (before 0.4.3)', Uint8Array.from([1, ...good().subarray(1)])], ['body version 2 (before 0.4.3)', Uint8Array.from([2, ...good().subarray(1)])],
+      ['cut short', good().subarray(0, 40)], ['too short to be sealed', Emu.uploadBody('dragon64', sealed(29))],
+      ['a machine CLOADM lacks', Emu.uploadBody('zx81', sealed())], ['empty', new Uint8Array(0)],
+      ['a sealed object of version 3 (a newer CLOADM)', Emu.uploadBody('dragon64', sealed()).map((v, i) => (i === 14 ? 3 : v))],
+      ['a sealed object of version 0', Emu.uploadBody('dragon64', sealed()).map((v, i) => (i === 14 ? 0 : v))],
+      ['a sealed object of label 6', Emu.uploadBody('dragon64', sealed(3000, 1, 6))], ['a sealed object of kind 0', Emu.uploadBody('dragon64', sealed(3000, 1, 0))],
+      ['a sealed object of kind 32', Emu.uploadBody('dragon64', sealed(3000, 1, 32))],
+      ['a program\'s link with a picture', Emu.uploadBody('dragon64', sealed(3000, 1, 2), png)],
+      ['a postcard\'s link with a picture', Emu.uploadBody('dragon64', sealed(3000, 1, 3), png)],
+      ['a source\'s link with a picture', Emu.uploadBody('dragon64', sealed(3000, 1, 4), png)]]) {
       const [s, m] = await status(req('/api/new', { body: b }));
       check(`refused (400): ${what}`, s === 400, m);
     }
-    const [sn, mn] = await status(req('/api/new', { body: Emu.newLinkBody('dragon64', Uint8Array.from([2, ...sealed().subarray(1)])) }));
+    const [sn, mn] = await status(req('/api/new', { body: Emu.uploadBody('dragon64', sealed()).map((v, i) => (i === 14 ? 3 : v)) }));
     check('a sealed object from a newer CLOADM: refused, saying so', sn === 400 && /newer CLOADM/.test(mn), mn);
-    // under version 1, a kind kept for later (5 to 31) is a newer CLOADM's; 0 and 32 up are not kinds
-    for (const [k, newer] of [[5, true], [31, true], [0, false], [32, false], [255, false]]) {
-      const [sk, mk] = await status(req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(3000, 1, k)) }));
+    // a label kept for later (6 to 31) is a newer CLOADM's; 0 and 32 up are not labels
+    for (const [k, newer] of [[6, true], [31, true], [0, false], [32, false], [255, false]]) {
+      const [sk, mk] = await status(req('/api/new', { body: Emu.uploadBody('dragon64', sealed(3000, 1, k)) }));
       check(`a sealed object of kind ${k}: refused, ${newer ? 'as a newer CLOADM\'s' : 'as not a kind'}`, sk === 400 && /newer CLOADM/.test(mk) === newer, mk);
     }
     // pictures: each check
@@ -314,7 +315,7 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
       'garbage IDAT (not zlib)': /image data is damaged/, 'image data short of its size (one row missing)': /not the size its header says/ };
     for (const [what, p] of Object.entries(pngs)) {
       if (p.length > W.MAX_PNG) { check(`(test) the case fits the size cap: ${what}`, false, `${p.length} bytes`); continue; }
-      const [s, m] = await status(req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(), new Uint8Array(p)) }));
+      const [s, m] = await status(req('/api/new', { body: Emu.uploadBody('dragon64', sealed(), new Uint8Array(p)) }));
       check(`picture refused (400): ${what}`, s === 400 && (!because[what] || because[what].test(m)), m);
     }
     // and one built the same way but right is taken (the cases above fail for their reason, not the builder's)
@@ -322,7 +323,7 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
       const d = Buffer.alloc(13); d.writeUInt32BE(1200, 0); d.writeUInt32BE(630, 4); d[8] = 4; d[9] = 3;
       const raw = Buffer.alloc(601 * 630); for (let y = 0; y < 630; y++) { raw[y * 601] = y % 5; raw[y * 601 + 1] = y % 5 === 0 ? 0x10 : 0; }
       const ok = Buffer.concat([SIG, chunk('IHDR', d), chunk('PLTE', Buffer.from([0, 0, 0, 255, 255, 255])), chunk('IDAT', zlib.deflateSync(raw)), IEND]);
-      const res = await call(env, req('/api/new', { body: Emu.newLinkBody('dragon64', sealed(), new Uint8Array(ok)) }));
+      const res = await call(env, req('/api/new', { body: Emu.uploadBody('dragon64', sealed(), new Uint8Array(ok)) }));
       const made = await res.json();
       check('a picture built here, every filter 0 to 4, colours 0 and 1: taken', res.status === 201 && env.BUCKET.objects.has(`${made.id}.png`), JSON.stringify(made));
       await W.removeLink(env, made.id);
@@ -380,6 +381,106 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     for (let i = 0; i < 3; i++) dd.push((await status(req('/api/new', { body: good(), ip: `198.51.100.${i}` }), day))[0]);
     const tomorrow = (await status(req('/api/new', { body: good() }), day, new Date('2026-11-25T00:00:01Z')))[0];
     check('the daily cap: the third of the day refused (429), the next day open again', JSON.stringify(dd) === '[201,201,429]' && tomorrow === 201, JSON.stringify(dd));
+  }
+
+  // ---------------- upload body 3, sealed version 2, labels 1-5: the words and the edges ----------------
+  // (js/host/link-store.js uploadBody, js/media/link-crypto.js sealLink; docs/automation.md, "Link format (0.4.3)")
+  {
+    const status = async (r, e = envOf()) => { const res = await call(e, r); return [res.status, (await res.json().catch(() => ({}))).error || '']; };
+    const sealed2 = (n = 3000, label = 1, seed = 2) => Uint8Array.from({ length: n }, (_, i) => (i === 0 ? 2 : i === 1 ? label : (i * 17 + seed) & 0xFF));
+    const v3 = (machine, s, p = null) => Emu.uploadBody(machine, s, p);
+    check('0.4.3: the Worker\'s versions and labels are the page\'s', W.UPLOAD_VERSION === Emu.UPLOAD_VERSION && W.LINK_SEALED_VERSION === Emu.LINK_SEALED_VERSION
+      && JSON.stringify(W.LABEL) === JSON.stringify(L.LINK_LABEL) && JSON.stringify(Object.values(W.LABEL)) === JSON.stringify(Emu.LINK_LABELS));
+    const b = v3('coco3', sealed2(100, 5), png);
+    check('0.4.3 uploadBody: [3][n][machine][u32 LE length][sealed][png], bytes as worked out', Buffer.from(b.subarray(0, 13)).toString('hex') === '03' + '05' + Buffer.from('coco3').toString('hex') + '64000000' + '0205',
+      Buffer.from(b.subarray(0, 13)).toString('hex'));
+    const r = W.readNewLink(b);
+    check('0.4.3 uploadBody is what the Worker reads', r.machine === 'coco3' && r.kind === 5 && Buffer.from(r.sealed).equals(Buffer.from(sealed2(100, 5))) && Buffer.from(r.png).equals(Buffer.from(png)));
+    // the words per label, written out here (the arrival page's title and its opening line)
+    const WORDS = {
+      1: ['A moment on a Dragon 64, CLOADM', 'Opening a moment on a Dragon 64 in CLOADM…', 'this moment'],
+      2: ['A BASIC program for the Dragon 64, CLOADM', 'Opening a BASIC program for the Dragon 64 in CLOADM…', 'this BASIC program'],
+      3: ['A postcard from LIZA on a Dragon 64, CLOADM', 'Opening a postcard from LIZA on a Dragon 64 in CLOADM…', 'this postcard from LIZA'],
+      4: ['A program and its source for the Dragon 64, CLOADM', 'Opening a program and its source for the Dragon 64 in CLOADM…', 'this program and its source'],
+      5: ['A program for the Dragon 64, ready to run, CLOADM', 'Opening a program for the Dragon 64 in CLOADM…', 'this program'],
+    };
+    for (const [label, [title, opening, what]] of Object.entries(WORDS)) {
+      const env = envOf();
+      const res = await call(env, req('/api/new', { body: v3('dragon64', sealed2(3000, Number(label))) }));
+      const out = await res.json();
+      const html = env.BUCKET.text(out.id) || '', meta = res.status === 201 ? env.BUCKET.objects.get(`${out.id}.bin`).customMetadata : {};
+      check(`0.4.3 label ${label}: made (201), its words on the arrival page, the label and sealed version kept`, res.status === 201 && html.includes(`<title>${title}</title>`) && html.includes(`<p id="m">${opening}</p>`)
+        && html.includes(`content="Open ${what} in CLOADM, the Dragon and Color Computer emulator in your browser."`) && meta.kind === label && meta.sealed === '2'
+        && Buffer.from(env.BUCKET.objects.get(`${out.id}.bin`).bytes).equals(Buffer.from(sealed2(3000, Number(label)))), `${res.status} ${JSON.stringify(meta)}`);
+    }
+    for (const label of [1, 5]) {
+      const env = envOf();
+      const out = await (await call(env, req('/api/new', { body: v3('dragon64', sealed2(3000, label), png) }))).json();
+      check(`0.4.3 label ${label} with a picture: made, the picture kept`, !!out.id && Buffer.from(env.BUCKET.objects.get(`${out.id}.png`).bytes).equals(Buffer.from(png)));
+    }
+    // the size edge: exactly MAX_SEALED is taken, one byte more is 413
+    const edge = await call(envOf(), req('/api/new', { body: v3('dragon64', sealed2(W.MAX_SEALED, 2)) }));
+    const over = await status(req('/api/new', { body: v3('dragon64', sealed2(W.MAX_SEALED + 1, 2)) }));
+    check('0.4.3: a sealed object of exactly 64 KB is made; 64 KB + 1 is 413', edge.status === 201 && over[0] === 413, `${edge.status} ${over[0]}`);
+    // refusals, each with what it says
+    const raw = (head) => { const x = v3('dragon64', sealed2()); const o = Uint8Array.from(x); o[0] = head; return o; };
+    const withSealed = (first, label) => { const s2 = sealed2(3000, label); s2[0] = first; const x = Emu.uploadBody('dragon64', sealed2(3000, label)); x.set(s2, 6 + 'dragon64'.length); return x; };
+    for (const [what, body, says] of [
+      ['upload body 1 (before 0.4.3): "update CLOADM"', raw(1), /older CLOADM: update CLOADM/],
+      ['upload body 4 (a newer CLOADM)', raw(4), /newer CLOADM/], ['upload body 31', raw(31), /newer CLOADM/], ['upload body 0', raw(0), /Not a short-link request/],
+      ['upload body 3 holding a sealed version 1 object (before 0.4.3)', withSealed(1, 2), /older CLOADM: update CLOADM/],
+      ['upload body 3, sealed version 3 (newer)', withSealed(3, 2), /newer CLOADM/], ['upload body 3, sealed version 0', withSealed(0, 2), /Not a sealed link/],
+      ['label 6 (newer)', v3('dragon64', sealed2(3000, 6)), /newer CLOADM/], ['label 31 (newer)', v3('dragon64', sealed2(3000, 31)), /newer CLOADM/],
+      ['label 0', v3('dragon64', sealed2(3000, 0)), /Not a kind/], ['label 32', v3('dragon64', sealed2(3000, 32)), /Not a kind/],
+      ['a BASIC program (2) with a picture', v3('dragon64', sealed2(3000, 2), png), /picture/], ['a postcard (3) with a picture', v3('dragon64', sealed2(3000, 3), png), /picture/],
+      ['a source (4) with a picture', v3('dragon64', sealed2(3000, 4), png), /picture/],
+      ['too short to be sealed', v3('dragon64', sealed2(29)), /cut short/], ['a machine CLOADM lacks', v3('zx81', sealed2()), /not a machine/]]) {
+      const [st, m] = await status(req('/api/new', { body }));
+      check(`0.4.3 refused (400): ${what}`, st === 400 && says.test(m), m);
+    }
+    check('0.4.3 uploadBody refuses a sealed object that isn\'t version 2', (() => { try { Emu.uploadBody('dragon64', sealed().map((v, i) => (i === 0 ? 1 : v))); return false; } catch (e) { return e instanceof Emu.ShortLinkError; } })());
+  }
+
+  // ---------------- the purge at 0.4.3's deploy (shortlink/purge-pre-043.js) ----------------
+  {
+    const P = await import('../shortlink/purge-pre-043.js');
+    const env = envOf();
+    const made = { old: [], kept: [] };
+    // the links stored before 0.4.3 (sealed version 1), as that server stored them: the Worker refuses to make one now
+    const oldLink = async (id, withPng) => {
+      await env.BUCKET.put(`${id}.bin`, Uint8Array.from({ length: 1000 }, (_, j) => (j === 0 ? 1 : j === 1 ? 1 : j & 0xFF)), { customMetadata: { tokenHash: 'x', machine: 'dragon64', kind: '1' } });
+      if (withPng) await env.BUCKET.put(`${id}.png`, png);
+      await env.BUCKET.put(id, '<!doctype html>');
+      return id;
+    };
+    for (let i = 0; i < 5; i++) made.old.push(await oldLink(`old0000${i}`, i === 0));
+    for (let i = 0; i < 4; i++) made.kept.push((await (await call(env, req('/api/new', { body: Emu.uploadBody('dragon64', Uint8Array.from({ length: 800 }, (_, j) => (j === 0 ? 2 : j === 1 ? 1 + i : j & 0xFF)), i === 0 ? png : null), ip: `198.51.100.${9 + i}` }))).json()).id);
+    const keysBefore = [...env.BUCKET.objects.keys()].sort();
+    const purge = (over = {}, q = '', method = 'POST') => P.default.fetch(new Request(`https://purge.example/${q}`, { method, headers: over }), { BUCKET: env.BUCKET, PURGE_TOKEN: 'a-long-enough-purge-token' });
+    const no = [(await purge({})).status, (await purge({ Authorization: 'Bearer wrong-token-of-length' })).status, (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '', 'GET')).status];
+    check('purge: refused without the token (403), with a wrong one (403), and for GET (405)', JSON.stringify(no) === '[403,403,405]', JSON.stringify(no));
+    const shortToken = await P.default.fetch(new Request('https://purge.example/', { method: 'POST', headers: { Authorization: 'Bearer short' } }), { BUCKET: env.BUCKET, PURGE_TOKEN: 'short' });
+    check('purge: a PURGE_TOKEN under 16 characters is never accepted', shortToken.status === 403);
+    const dry = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' })).json();
+    check('purge, a dry run (the default): counts 5 old and 4 kept, deletes nothing', dry.dryRun === true && dry.scanned === 9 && dry.old === 5 && dry.kept === 4 && dry.deleted === 0
+      && JSON.stringify([...env.BUCKET.objects.keys()].sort()) === JSON.stringify(keysBefore), JSON.stringify(dry));
+    // a page size of 2 makes the listing go on over pages while it deletes
+    const real = await P.purgePre043({ list: (o) => env.BUCKET.list(Object.assign({}, o, { limit: 2 })), get: (k) => env.BUCKET.get(k), delete: (k) => env.BUCKET.delete(k) }, { dryRun: false });
+    const left = [...env.BUCKET.objects.keys()];
+    check('purge with delete: the 5 links from before 0.4.3 are gone, all three objects of each (the .bin, the .png, the page)', real.deleted === 5 && real.old === 5
+      && made.old.every((id) => ![`${id}.bin`, `${id}.png`, id].some((k) => left.includes(k))), JSON.stringify(real));
+    check('... the 4 links of 0.4.3 are all there, with their pictures and pages, and so are the totals', made.kept.every((id) => left.includes(`${id}.bin`) && left.includes(id)) && left.includes(`${made.kept[0]}.png`)
+      && left.includes('stats/counts.json') && left.includes('stats/'), left.join(' '));
+    // an empty .bin (no byte to read) is skipped and counted, and the purge goes on past it
+    // ('--------' is the first 8-character id in the listing's order: '-' sorts before every other id character)
+    await env.BUCKET.put('--------.bin', new Uint8Array(0));
+    made.oldAfter = await oldLink('zzold999', false);
+    const pastEmpty = await P.purgePre043(env.BUCKET, { dryRun: false });
+    check('purge: an empty .bin is skipped and counted, and the old link listed after it is still deleted', pastEmpty.empty === 1 && pastEmpty.deleted === 1
+      && env.BUCKET.objects.has('--------.bin') && !env.BUCKET.objects.has(`${made.oldAfter}.bin`) && [...env.BUCKET.objects.keys()].sort()[0] === '--------.bin', JSON.stringify(pastEmpty));
+    env.BUCKET.objects.delete('--------.bin');
+    const again = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '?delete=1')).json();
+    check('purge run again: nothing old is left to delete', again.old === 0 && again.deleted === 0 && again.kept === 4, JSON.stringify(again));
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');

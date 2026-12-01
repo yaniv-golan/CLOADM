@@ -74,7 +74,7 @@ const CLOADM = 'C L O A D M ENTER', EXEC = 'E X E C ENTER';
 for (const id of ['dragon64', 'coco']) {
   const r = drop(session(id), plain, 30);
   check(`${id}: a plain tape ($0E00) starts: CLOADM, then EXEC on a line of its own`, r.started && r.stage === 'E' && r.keys === `${CLOADM} ${EXEC}`, `stage ${r.stage}; keys ${r.keys}`);
-  check(`${id}: ...and the page says the machine was restarted`, /^Restarted for a clean load\. test\.cas: tape inserted \[TEST \(BINARY\)\] – loading via BASIC$/.test(r.msg), r.msg);
+  check(`${id}: ...and the page says the machine was restarted`, /^Loading TEST through BASIC \(CLOADM\)\. The machine was switched off and on first\.$/.test(r.msg), r.msg);
 }
 
 // ---------------- the load detector is one probe among others (Machine.addProbe) ----------------
@@ -162,8 +162,12 @@ const pending = (m) => m.typist.queue.some((it) => it && it.decide) || m.pcWatch
   for (let i = 0; i < 200 * m.fps && !m.deck.tape.atEnd(); i++) m.runFrame();
   for (let i = 0; i < 10 * m.fps; i++) m.runFrame();
   const typed = keys.join(' ');
-  check('a listing dropped while a tape loads: the listing is typed, and no EXEC after it or before it',
-    !pending(m) && /^N E W ENTER 1 0 SPACE P R I N T SPACE 1 ENTER R U N ENTER$/.test(typed), typed);
+  // (the stand-in reads only ENTER's column, and once its EXEC line is entered - here the listing's first ENTER - it runs the
+  // program, which reads no keys: the listing's keys go in as far as the machine reads them, and the rest waits, never typed
+  // into nothing; js/machines/typist.js)
+  const all = 'N E W ENTER 1 0 SPACE P R I N T SPACE 1 ENTER R U N ENTER';
+  check('a listing dropped while a tape loads: the listing is typed as far as the machine reads keys, and no EXEC after it or before it',
+    !pending(m) && /^N E W ENTER/.test(typed) && all.startsWith(typed) && m.typist.busy, typed);
 }
 {
   // a reset while the EXEC waits
@@ -211,22 +215,22 @@ for (const [how, toStub] of [
   const r = drop(s, plain, 30);
   check(`after ${how}, a dropped tape uses the stored ROMs again and loads through BASIC, and the page says so`,
     bootable && stub && r.m.hasRom && !s.stubChosen.has('dragon64') && r.started && r.stage === 'E' && r.keys === `${CLOADM} ${EXEC}`
-    && /^Using your ROMs again to load test\.cas through BASIC\. Restarted for a clean load\. test\.cas: tape inserted/.test(r.msg), `${r.msg} | stage ${r.stage}; keys ${r.keys}`);
+    && /^Using your ROMs again\. Loading TEST through BASIC \(CLOADM\)\. The machine was switched off and on first\.$/.test(r.msg), `${r.msg} | stage ${r.stage}; keys ${r.keys}`);
 }
 {
-  // "Load .CAS straight into memory" is still that: into memory, on the stub
+  // "Load tapes into memory directly" is still that: into memory, on the stub
   const s = storedSession('dragon64');
   s.runWithoutRoms({ menu: false });
   s.fastCas = true;
   const r = drop(s, plain, 5);
-  check('...but with "Load .CAS straight into memory" ticked it still goes straight into memory', r.m.useStub && /loaded \(.*\) and started at/.test(r.msg) && r.started, r.msg);
+  check('...but with "Load tapes into memory directly" ticked it still goes straight into memory', r.m.useStub && /loaded and started\. \$.*, started at/.test(r.msg) && r.started, r.msg);
 }
 {
   // no ROMs stored: as before, into memory on the stub
   const s = new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: false });
   s.switchMachine('dragon64', undefined, { menu: false });
   const r = drop(s, plain, 5);
-  check('no ROMs stored: a dropped tape goes into memory on the stub, as before', r.m.useStub && /^test\.cas loaded \(\$0E00–\$0E17\) and started at \$0E00\.$/.test(r.msg) && r.started, r.msg);
+  check('no ROMs stored: a dropped tape goes into memory on the stub, as before', r.m.useStub && /^TEST loaded and started\. \$0E00–\$0E17, started at \$0E00$/.test(r.msg) && r.started, r.msg);
 }
 
 {
@@ -239,7 +243,7 @@ for (const [how, toStub] of [
   const r = drop(s, plain, 5);
   check('stored ROMs that do not start BASIC: back to no ROMs, the tape straight into memory, and the page says why',
     r.m.useStub && s.stubChosen.has('dragon64') && r.started && r.keys === ''
-    && /^Your stored ROMs did not start BASIC, so test\.cas went straight into memory\. test\.cas loaded \(\$0E00–\$0E17\) and started at \$0E00\./.test(r.msg), `${r.msg} | keys ${r.keys}`);
+    && /^Your stored ROMs did not start BASIC, so test\.cas went straight into memory\. TEST loaded and started\. \$0E00–\$0E17, started at \$0E00$/.test(r.msg), `${r.msg} | keys ${r.keys}`);
 }
 {
   // The Claude chat machine (the same model, on the chat firmware, no ROMs) is on screen. A tape dropped then goes

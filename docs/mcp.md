@@ -317,32 +317,46 @@ are open at once.
 |---|---|---|
 | `list_models` | the models, their options and values, the ROM files each needs for BASIC, whether the server has them (`basic`), and which file fills each ROM and from where (`loaded`: `source` `cli`, `config` or `stored`) | yes |
 | `list_machines` | the machines open now | yes |
-| `boot` | a new machine: `model`, `options`, `roms` (true: your ROMs, false: the built-in firmware) → its `machine_id` | allowed |
+| `boot` | a new machine: `model`, `options`, `roms` (true: your ROMs, false: the built-in firmware, which has run its start: two frames that set up the PIAs and the SAM), `fast_cas` (`.cas` programs into memory directly, as `--fast-cas`; not listed in the side panel, which has no files) → its `machine_id` | allowed |
 | `switch_machine` | another model or options behind the same `machine_id` | |
 | `close_machine` | switch it off and forget the handle | allowed |
 | `machine_info` | the page's tool: model, RAM, CPU, video mode, whether BASIC is at its prompt, PC; `route`, `"local"` here (`"panel"` in the side panel); plus, while a tape is in the deck, `tape`: its motor, position (byte of the image and percent), block, whether it is at the end (also in every tool's `machine` summary) | yes |
 | `screen_text` | the page's tool: the text on the screen (VDG, from the page the VDG shows: on the Dragon and CoCo 1/2 the SAM's display offset, so a page a program has moved is read where it is, and only in the alphanumeric / semigraphics-4 mode - INT/EXT high and the graphics modes are declined; every CoCo 3 GIME text mode, the CoCo 3's 32-column page wherever the MMU maps it, the Dragon 64 Plus's 80 columns); on the VDG, `semigraphics` counts the cells that are blocks rather than characters (the cursor's own block left out: a screen whose only block is the cursor has no `note`), and on the Plus `unknown` the codes outside `$20`-`$7E`, both read as spaces; on a CoCo 3, `physicalBase` is where the display reads the screen and `base` the CPU address that shows it, or `null` | yes |
 | `peek` | the page's tool: memory as the CPU sees it, up to 256 bytes a call, as hex rows of 16 (`"$0400: 4C 49 …"`) | yes |
-| `disassemble` | the page's tool: instructions in the machine's own instruction set, up to 64 a call | yes |
+| `disassemble` | the page's tool: instructions in the machine's own instruction set, up to 64 a call, with the labels of the program in use (`label`, `targetLabel`), as `--disasm` gives them | yes |
 | `poke` | the page's tool: write bytes through the memory map; says what did not land | |
+| `poke_words` | write 16-bit values (0-65535), high byte first as the 6809 and 6803 store them (`[4660]` at `0x3100`: `$12` at `$3100`, `$34` at `$3101`), through `poke`: its checks and result, plus `words` and `bytes` | |
 | `type_text` | the page's tool: type at the keyboard (`\n` is Enter), each key held until the machine has read it | |
 | `load_basic` | the page's tool: a BASIC listing straight into program memory (needs your ROMs, BASIC at its prompt) | |
 | `press_break` | the page's tool: press BREAK until the machine reads it | |
 | `find_bytes` | search memory as the CPU sees it for hex bytes with `??` wildcards (`"86 ?? 39"`), optionally `from`-`to`: up to 64 addresses | yes |
-| `press_keys` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, then let go: for games. Nothing waits for the program to read them; only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
+| `hold` | hold keys together (`["LEFT"]`, `["SHIFT", "UP"]`; the named keys type_text cannot type) and/or set the joystick (x, y 0-63, fire) for some frames, or until `until` holds (the conditions `run_frames` takes; `status` then says `met` or `not-yet`), then let go: for games. The command line's `--hold` is the same step. Nothing waits for the program to read them, but `seen` gives the keyboard scans that saw each key (the CPU's reads of the rows with that key's column driven low) and `read` is true when every key was seen: a 0 means the program never looked at it while it was held, so the press did not land. Only a program that scans the keyboard or joystick itself sees them (on the built-in firmware, type into LIZA and the welcome screen with `type_text`) | |
 | `assemble_and_load` | the page's tool: assemble 6809/6803/6309 source and write it into memory (`INCLUDE` from the media root) | |
+| `assemble_and_run` | the command line's `--asm`, through the same `Session.runAssembled`: assemble `source` (and `org`) as `assemble_and_load` does, start the machine afresh (the built-in firmware restarts and runs its first 2 frames; with ROMs BASIC is booted), write the program and jump to it → `{exec, symbols, segments, message}` (not in the side panel) | |
 | `run` | the page's tool: jump to an address, or type RUN | |
-| `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode) | allowed |
-| `step` | exactly `count` CPU instructions, then the registers | |
+| `run_frames` | let the machine run up to `frames`, stopping as soon as `until` holds (`text` on the screen; `address` + `value` in memory; `pc`, an address or a label from `assemble_and_load`'s source; `tape` `"stopped"` or `"end"`; `screen` `"changed"`: a character or block shape in a text mode, not a colour alone such as BASIC's cursor, any pixel in a graphics mode); `"status": "stopped"` when a watchpoint or stop condition of the agent's stopped it | allowed |
+| `step` | exactly `count` CPU instructions, then the registers; a watchpoint or stop condition ends the steps early (`stop`), a CPU held by HALT gives `stopped: "halted"`; the command line's `--step`, through the same `Debugger.stepN` | |
 | `registers` | the CPU's registers | yes |
-| `screenshot` | the screen as a PNG image, always a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it | yes |
+| `set_registers` | set registers (`{ "pc": "$3000", "a": 5 }`: each value a number, decimal digits, or hex with its prefix, as an address is read; a value wider than its register is refused, and then none is set); the command line's `--set-registers`, through the same `Debugger.setRegisters` | |
+| `set_watchpoints` | stop at a `read`, `write` or `rw` access to a range (`start`, `end` included; at most 16, replacing the ones it set before; `[]` clears them). The person's own Debugger watchpoints are left alone | allowed |
+| `set_stop_conditions` | stop when the PC leaves a range (`pc_outside`), S goes below an address (`s_below`) or an undefined opcode is next (`illegal_opcode`); `trace: N` keeps the last N instructions (at most 1024; 0 stops) recording with nothing else set | allowed |
+| `trace` | the last instructions run (`count`, default 64, at most 1024, as many as the trace keeps: 64 unless `set_stop_conditions` `trace` asks for up to 1024; oldest first): address, bytes, disassembly, cycles, the registers before each | yes |
+| `memory_diff` | `save` the 64K the CPU sees under a name (at most 8, kept across a restore on the same model); `against` a saved copy (`with` another, or memory now): the changed ranges with their old and new bytes | allowed |
+| `screenshot` | the screen as a PNG image, a whole frame (`mid_frame` says when the machine stopped inside one and this is the last complete frame, as the command line's `--screenshot` gives it; `picture: "drawing"` gives the frame being drawn instead, not in the side panel; the next frame began before the stop, so `run_frames 2` shows one drawn entirely after it); `scale` 1 to 3 enlarges it; `unchanged` (`frames`, `since_frame`) when the picture is exactly the last screenshot's, frames later: a program that may be stuck | yes |
+| `screen_pixels` | the picture as text (once: `rows: true` adds it as a list of rows too), from the frame `screenshot` sends: a header with the mode (`RG6 256x192 2-colour (PMODE 4)`, `GIME graphics, 320x192, 16 colours`, a text screen dot by dot), the picture's size in its own pixels and a one-character legend of each colour (`#RRGGBB`, a name, its pixel count; the most common is `.`), then a ruler of x every 8 columns and each row with its y. One character a pixel; a picture wider than 160 is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. A hole in a line (a pixel of the common colour missing) does not show in blocks: check lines with a `region` (`x`, `y`, `width`, `height` in the picture's pixels), shown a pixel a character; `scale` (1, 2, 4, 8) sets the block. `.` is the most common colour of each view. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite monitor) a `note` says so: the colours are what a TV shows, not the pixels' values; `peek` video memory for the bits. See [The picture as text](automation.md#the-picture-as-text) | yes |
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
 | `set_display` | which of the Dragon 64 Plus's screens is shown (`main` or `plus`) | allowed |
 | `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0) or a bundled program (`welcome`, `liza`, `demo`, or the games `2048` and `minesweeper`). A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
-| `insert_tape`, `insert_disk` | a tape in the deck (with no BASIC running its message says there is no BASIC to type CLOAD into), a disk in a drive (without your disk ROM, on the disk controller alone: programs that read the disk directly can use it, DIR and the other disk commands cannot) | |
-| `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. `save_snapshot` writes only names ending `.cloadm-state`, replaces an existing file only if it is a snapshot, and never writes the server's config file | |
+| `insert_tape`, `insert_disk` | a tape in the deck (with no BASIC running its message says there is no CLOAD or CLOADM to type), a disk in a drive (without your disk ROM, on the disk controller alone: programs that read the disk directly can use it, DIR and the other disk commands cannot) | |
+| `new_disk`, `write_protect`, `eject_disk`, `save_disk` | a new, empty disk in a drive (`format` vdk, jvc or dmk, `tracks`, `sides`; default the first size the page offers), a disk write-protected (`on: false` lets it be written), taken out, or written to a file under the media root as it is now (what the machine wrote included); `insert_disk` takes `write_protected`. The command line's `--new-disk`, `--write-protect`, `--eject`, `--save-disk` and `--disk FILE:wp`, through the same Session drives | |
+| `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. Both take only names ending `.cloadm`, in any letter case (the page's snapshot files, the command line's rule too; another name is `bad-argument`), `save_snapshot` replaces an existing file only if it is a snapshot, and never writes the server's config file | |
 | `add_roms` | store your own ROMs from the media root, an https URL or an upload (`source` `media`, `url` or `data`), with the checks in [Adding your ROMs](#adding-your-roms); only with a source you gave the agent | |
 | `remove_roms` | forget stored ROMs by name, or all of them | |
+| `profile` | `start` (`cycles` or `samples`) counts where the CPU spends its time as the machine runs; `stop` returns the 30 busiest rows by label (or 256-byte page), each with its share, its spin share and what it polls; the command line's `--profile` | allowed |
+| `printout` | what the machine has printed through its printer port, as text (the page's Printer box; the command line's `--printout`) | allowed |
+| `record` | `sound` (a `.wav`) or `video` (an `.avi`: picture and sound) records every frame run from then on (`run_frames`, `hold`, typing) into a file under the media root, until `stop: true` writes it; the same bytes as the command line's `--wav` and `--record` | |
+| `compare_screenshot` | the frame against a reference PNG in the media root, pixel for pixel: `differing`, the `first` pixel's place and colours, `matches` within `tolerance`; `diff` writes a picture of the differences (the command line's `--expect-screenshot` and `--diff`) | |
+| `load_symbols` | read a symbol map from the media root (`NAME $ADDR` lines, LWLINK or CMOC) into the labels `until.pc` reaches and `profile` reports (the command line's `--symbols`) | |
 
 "Read-only" says which tools `--read-only` keeps: "yes" for the tools that change nothing (`readOnlyHint`), "allowed"
 for the ones it keeps because they only make, run or show a machine of the server's own. Every tool states all four
@@ -354,7 +368,11 @@ the read-only tools and for what gives the same result when repeated) and `openW
 `load_basic`, `press_break`, `assemble_and_load` and `run` are the tools the in-page Claude uses
 ([claude.md](claude.md)), with the same parameters, run through the same code on the same kind of machine: their
 results, checks and refusals are the page's, byte for byte (`tests/mcp.test.js` compares them). The page's own consent
-switch and cards are replaced by your MCP client's approval of each call.
+switch and cards are replaced by your MCP client's approval of each call. `assemble_and_load` then `run` writes a
+program into the live machine and jumps to it, where the command line's `--asm` restarts the built-in firmware and
+runs its first 2 frames before the jump: a loop timed against the field sync may poll a different number of times
+from one to the other, though it does the same work (`tests/asm-start.test.js`). `assemble_and_run` starts a program
+the way `--asm` does, so the two give the same machine, instruction for instruction (`tests/assemble-and-run.test.js`).
 
 **Time.** `run_frames` and anything that types run in emulated time and stop after a frame limit or about 25 seconds
 of real time, whichever comes first; `run_frames` then answers `"status": "not-yet"` with the screen, and the agent
@@ -367,16 +385,18 @@ clock.
 
 **Waiting for text.** `until.text` is a plain substring: `{"text": "OK"}` stops when OK is on the screen (the rows as
 `screen_text` reads them, each with its trailing spaces trimmed, joined by `\n`, so `"\n>"` is a `>` at the start of a
-row), and `"ignore_case": true` matches whatever the case. There are no pattern waits: a regular expression tested on
+row after the first, a prompt with text typed after it too; a `text` or `screen` condition met runs one more frame, so a screenshot then shows what it saw whole, and `frames_run` counts that frame: the command line's `--wait-for` does not, so its `frames` is one less), and `"ignore_case": true` matches whatever the case. There are no pattern waits: a regular expression tested on
 every frame can backtrack for seconds on one screen, and limiting the patterns did not close that. A later version may
-offer them again, run in a worker with a timeout.
+offer them again, run in a worker with a timeout. The command line's `--wait-for` and `--hold ...:until=` take the same
+conditions written as text (`text:OK`, `text/i:ok`, `mem:ADDR=VALUE`, `pc:ADDR` or `pc:LABEL`, `tape:stopped`,
+`tape:end`, `screen:changed`): one model, `js/conditions.js`, so a condition holds the same way on both.
 
 **A stop the page's Debugger made.** While the Debugger has the machine stopped, nothing runs and no key is read, so
 the tools that must run it or press its keys refuse rather than queue behind the stop or seem to work: `type_text`,
-`press_break`, `run` (a jump too), `press_keys` and `run_frames` fail with `machine-stopped`, whose detail says where
+`press_break`, `run` (a jump too), `hold` and `run_frames` fail with `machine-stopped`, whose detail says where
 it stopped (`stopped in the Debugger at $C0F3 (breakpoint)`) and whose remedy says how it goes on: the person presses
 Resume, or Run in the Debugger. The person's own typing is refused the same way then. A stop made while one of those
-calls runs ends it the same way: `run_frames` and `press_keys` fail `machine-stopped` (the keys are let go, and
+calls runs ends it the same way: `run_frames` and `hold` fail `machine-stopped` (the keys are let go, and
 `run_frames` with `until.pc` resumes only a stop its own breakpoint made, never the person's), and `type_text`,
 `press_break` and `run "RUN"` drop the keys not typed yet and fail `machine-stopped`, whose detail says how many went
 in (`12 of 45 keys typed, the rest dropped`); nothing more goes in after Resume. Reading works as usual and leaves the
@@ -385,7 +405,58 @@ machine stopped: `machine_info`, `screen_text`, `peek`, `disassemble`, `find_byt
 steps as the Debugger's Step does and leaves the machine stopped where it ended (with the reason its steps gave, a
 watchpoint hit say, or as a pause). What a tool starts runs: `load`,
 `insert_disk`, `reset`, `power_cycle`, `boot` and a machine switch release the stop (the breakpoints stay set), as the
-page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays.
+page's own Run again, Reset and drops do. A file that is refused starts nothing, and the stop stays. (This is the
+toolbox's behaviour for a host that shows a Debugger beside it. Neither host CLOADM ships does: the side panel has no
+Debugger, and the local server's machines have no page; the agent's own watchpoints and stop conditions are not such a
+stop, and `run_frames` continues from them.)
+
+### screen_text in full
+
+What `screen_text` reads, every case (its description to the model is the short form):
+
+The text on the machine's screen, one string per row with trailing spaces trimmed (trailing blank rows are left out, so `rows` counts the rows returned, not the rows the screen has). Reads the MC6847 VDG 32x16 text screen (MC-10, Dragon 32/64/200, CoCo 1/2, and the CoCo 3 in its CoCo-compatible mode), from the page the VDG shows (on the Dragon and CoCo 1/2 the SAM's display offset, so a page a program has moved is read where it is) and every CoCo 3 GIME text mode, 6809 or 6309: 32, 40, 64 or 80 columns, with or without attribute bytes (as NitrOS-9 and BASIC's WIDTH 40/80 use); on a GIME text mode `screenRows` is how many rows the screen shows. GIME characters $20-$7E are ASCII; the GIME's international characters $00-$1F come back as the Unicode letters they show (Ç ü é â ä à å ç ê ë è ï î ß Ä Å ó æ Æ ô ö ø û ù Ø Ö Ü § £ ± ° ƒ) and $7F as ▒. Attribute bytes are never shown as characters: with attributes on, `attributes` gives each row's runs of fg, bg, underline and blink, where fg and bg are palette slots, not colours (the foreground is palette register 8+fg, the background palette register bg). On the VDG's text screen a cell with bit 7 set is a semigraphics block: it reads as a space, and `semigraphics` counts those cells (with a `note`), so a picture made of blocks is not mistaken for an empty screen - leaving out the cursor's own block (the cell the machine's cursor variable names, where a program printing through CHROUT sits), so a screen whose only block is the cursor has no `note` at all; screenshot shows it. Returned with the mode's name, `cols`, and where the screen was read from: `base`, the CPU address of the whole screen, given only when the memory map shows all of it to the CPU in one contiguous run (otherwise null: an MMU that splits or hides it, or 256-byte virtual rows), and on a CoCo 3 `physicalBase`, its address in the CoCo 3's physical RAM. The CoCo 3's compatibility-mode page is read where the display reads it, in physical RAM (`physicalBase`), also when the memory map (MMU) shows it to the CPU elsewhere or not at all (`base` is then that other address, or null). Declined with text:false and a reason: a graphics mode; on the Dragon and CoCo 1/2, the VDG's INT/EXT input high (semigraphics-6 and the unfitted external characters: only the alphanumeric / semigraphics-4 mode is read as text; the CoCo 2B's MC6847T1 takes that bit as GM0, its lowercase enable, and is read); a GIME text mode whose rows are too short to show a character (1 or 2 scanlines per row) or that shows no rows ($FF99 lines per field 2); and, on the Dragon 64 Plus's 80-column screen, a 6845 set-up the board cannot show whole (no rows or columns, R1 or R6 not less than the totals R0+1 or R4+1, wider than 80 columns or taller than the 264-line picture, fewer than 10 raster lines a row, an interlace mode, R8's display skew set to non-output). The Dragon 64 Plus's 80-column screen (its HD6845S, while the Display tab shows it) is read from the board's 2K video RAM as the CRTC walks it (start address R12/R13 as `startAddress`, R1 columns, R6 rows as `screenRows`, the 2K wrapping), as the next frame draws it; codes $20-$7E are read as ASCII (P. Mooney's IC22 EPROM dump and the Dragon Archive's Compusense character ROM dump both put 'A' at offset $0410, so code c's glyph is at c*16); the board's other codes ($00-$1F other symbols, $7F a solid block, $80-$FF mostly underlined forms of $00-$7F) are not mapped to characters here: such a cell reads as a space and `unknown` counts them (with a `note`); `base` is its CPU address only while $FFE2 maps the video RAM over $0000-$07FF and the screen does not wrap.
+
+### Addresses
+
+Every tool argument that is an address (`peek`, `poke`, `disassemble`, `run`'s `target`, `until`'s `pc` and
+`address`, `poke_words`, `find_bytes`'s `from` and `to`, the ranges of `set_watchpoints` and `set_stop_conditions`,
+`s_below`) is read one way, the command line's too (`js/address.js`): a number 0-65535 as it is; `"$3000"` or `"0x3000"` in hex; decimal
+digits (`"12288"`; bare digits are **decimal**, so `"3000"` is 3000); or a label of the program `assemble_and_load`
+assembled, or of a map `load_symbols` read, in any letter case. A label wins over every other reading: `"BEEF"` is the
+label BEEF when one is loaded. Hex digits with no prefix (`"C000"`) are refused (`bad-argument`; `bad-address` for
+`peek`, `poke` and `disassemble`, as in the page; `bad-target` for `run`), naming `$C000` and `0xC000`, never guessed;
+so is a name that is no loaded label (`no label X`).
+
+### Debugging: watchpoints, stop conditions, the trace and memory diffs
+
+For finding where a program goes wrong without writing scripts on the CPU's trace hook. `set_watchpoints` and
+`set_stop_conditions` arm the machine's Debugger; from then on `run_frames` (and `step`) ends as soon as one fires, with
+`"status": "stopped"`, `stop` (why and where) and `trace` (the 8 instructions before the stop, oldest first). The next
+`run_frames` continues from there (so do `hold`, `type_text`, `press_break` and `run`), and says so: its result has
+`resumed`, the stop it continued from, as `stop` gave it. These stops are the agent's own, so unlike a stop the person
+makes in the Debugger they do not make `run_frames` refuse. `step` works from them as from any stop, and stops where a run would: on a
+watchpoint or `s_below` after the instruction, on `pc_outside` or `illegal_opcode` before it (the first instruction of a
+`step` call always runs). In `stop`, in each `trace` entry and in what `set_watchpoints` and `set_stop_conditions`
+return, addresses and registers are hex text, as `find_bytes` and `memory_diff` give them (`"$3029"`, a byte `"$2A"`; the
+cycle count and `size` stay numbers): read as decimal numbers, they had agents converting by hand and naming the wrong
+instruction.
+
+| `stop.kind` | When | Fields |
+|---|---|---|
+| `watchpoint` | after the instruction whose access touched the range (instruction fetches are reads too) | `access`, `address`, `value`, `instruction` (the instruction's address), `pc` (the next one) |
+| `pc-outside` | before the first instruction outside `pc_outside` (both ends included) after one inside it: a jump, call, return or interrupt that left. It fires on leaving, so a program that starts outside is not stopped until it has been inside | `from` (the instruction that left), `pc`, `start`, `end` |
+| `s-below` | after the instruction that takes S from `s_below` or above to below it | `instruction`, `s`, `limit`, `pc` |
+| `illegal-opcode` | before an opcode the machine's CPU does not define runs (what `disassemble` shows as `FCB`) | `pc`, `bytes` |
+
+`trace` reads the Debugger's instruction trace: it records only while the machine runs under the Debugger (a
+watchpoint, a stop condition or a breakpoint set, `step`, or `set_stop_conditions` with `trace: N`, which also keeps up
+to 1024 instructions instead of 64), and `recording` says whether it does, `kept` how many it keeps. `memory_diff` lists the ranges of consecutive changed bytes, the lowest first (at most 64; `more`
+counts the rest), each with `old` and `new` as hex, a range over 16 bytes as its first and last 8 with `…` between.
+The stop conditions and saved copies belong to the server's run, not to the machine: a snapshot carries the
+watchpoints (as the page's Debugger does) but not the conditions. The saved copies stay across `restore_snapshot` of a
+snapshot of the same model and options, so `memory_diff` compares memory before the restore with memory after it;
+`switch_machine`, `boot` of another model, or a restore of a snapshot of another model or options drops them, so two
+different machines are never compared.
 
 ### Results and errors
 
@@ -397,7 +468,7 @@ agent. `machine_info`'s answer is the emulator's own and is not wrapped. Only `s
 A tool that fails returns `isError: true` with `{ "error": { "code", "remedy", "detail" } }`: a stable code, an
 instruction saying what to do instead, and the value that failed. The page's tools use the page's codes
 (`bad-address`, `past-end`, `not-ram`, `not-typable`, `not-consumed`, `assembly-failed`, `no-basic`, …, in
-`js/claude/toolerrors.js`), with one addition: the remedies of `not-typable` and `not-consumed` point at `press_keys`,
+`js/claude/toolerrors.js`), with one addition: the remedies of `not-typable` and `not-consumed` point at `hold`,
 which only the server has. The others use these:
 
 | Code | Meaning |
@@ -412,6 +483,7 @@ which only the server has. The others use these:
 | `outside-media-root` | the path leaves the media root, or is a link the server will not write through |
 | `cannot-read`, `cannot-write` | the file could not be read or written: missing, not a regular file (a FIFO, a device, a directory), or over 64 MB |
 | `bad-media` | the file is not what the tool takes |
+| `unknown-tool` | no tool of that name; `detail` lists the tools there are |
 | `rejected` | the machine refused (a disk on a machine with no drives, a format it does not know, …); nothing changed |
 | `read-only` | the server runs with `--read-only` |
 | `cancelled` | the call was cancelled (on `--serve`; MCP sends no reply) |
@@ -453,7 +525,12 @@ the server's identity in its `_meta`, `tools/list` carries `ttlMs` and `cacheSco
 only protocol messages; the server's start-up line goes to stderr; it exits when its input closes. Each message is
 one line of at most 8 MB (room for an `add_roms` upload) (a longer line is refused with `-32600` and not read); a JSON-RPC batch (an array of
 messages) is refused with `-32600` too, as no revision it speaks has batches. A cancellation also reaches a call still
-waiting behind another: it is then never run, and never answered.
+waiting behind another: it is then never run, and never answered. An id belongs to one request until it is answered:
+a `tools/call` under an id that is still queued or running is refused at once with `-32600`, so a cancellation never
+reaches the wrong call. The error answers the second request (it carries the same id); the first goes on and is
+answered as usual. A `tools/call` sent as a notification (no id) is not run, as nothing could answer it; the
+server says so on stderr. A request whose handling fails inside the server (a bug) is answered with `-32603` and
+the server goes on with the next message.
 
 On stdio the server serves no MCP Apps view (`ui://`); the [side panel](#claude-on-the-web-side-panel) is where the
 same tools run in one.
@@ -551,6 +628,10 @@ account or organization has yet.
 * Claude's limits for app tools: a call may run 45 s, and a result may hold 100,000 characters. A tool that runs the
   machine stops after about 25 s of real time, `run_frames` after 3000 frames (call it again to wait longer, as
   everywhere), and a result that would be longer is refused with `too-long`.
+* Claude's listing of a panel's tools must stay under 8 KB, so the local server's debugging tools are not offered there:
+  `set_watchpoints`, `set_stop_conditions`, `trace`, `memory_diff`, `screen_pixels` and `poke_words`. The panel has no
+  Debugger either: `run_frames` until a `pc` or a memory byte, `step` and `registers` work there, and Claude sees
+  `screenshot`'s image.
 
 Errors the panel adds to the [ones above](#results-and-errors):
 
@@ -566,7 +647,9 @@ Errors the panel adds to the [ones above](#results-and-errors):
 first.") is a small view whose emulator code comes from cloadm.dev (`_meta.ui.csp` declares `https://cloadm.dev` and
 nothing else, and the site sends `Access-Control-Allow-Origin: *`). **Open CLOADM (offline copy)**
 (`open_emulator_inline`, "Only if Open CLOADM showed a blank or blocked panel: opens a larger copy that doesn't need to
-reach cloadm.dev.") carries all of the emulator's code, about 1 MiB, and loads nothing from anywhere.
+reach cloadm.dev.") carries all of the emulator's code, about 1.3 MB, and loads nothing from anywhere. It is held to
+at most 1,523,312 bytes (`tests/connector.test.js`), the largest inline view claude.ai's web client was seen to accept
+(a test connector, 2026-11-29); the desktop and iOS clients were not tested with a view that large.
 
 The small view watches its own load. It counts as blocked when the host's `ui/initialize` answer has
 `hostCapabilities.sandbox.csp` without cloadm.dev in its `resourceDomains` (written with or without the scheme or a
@@ -606,7 +689,11 @@ The same tools for any program: one JSON object per line on stdin, one reply per
 
 A reply is `{ "id", "ok": true, "result" }` or `{ "id", "ok": false, "error": { code, remedy, detail } }`; a
 screenshot's PNG comes as base64 in `result.png`. `{ "cancel": id }` stops a request that is running or still queued
-(it then replies with `cancelled`).
+(it then replies with `cancelled`). A request whose id is still queued or running is refused with `bad-argument`
+(requests without an id are not: they cannot be cancelled apart); the refusal answers that second request, and the
+first goes on. A file a tool writes (`save_snapshot`) is written whole or not at all: a new file that replaces the old
+one once it is complete. A file that is there keeps its permission bits, and one the server may not write is refused
+(`cannot-write`); another hard link to the old file keeps the old contents.
 
 ---
 

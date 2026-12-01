@@ -52,13 +52,14 @@ export class AttoClock {
   attach(host, eventName) {
     this.host = host;
     this.eventName = eventName;
+    if (host.clocks) host.clocks.add(this);
     host.on(eventName, (gen, at) => this.fire(gen, at));
     if (!this.pending) this.reschedule();          // a restored clock's event is in the restored queue
   }
   // the device is taken out: its event is cancelled and its handler removed (timers keep their expiry, so a
   // clock attached again carries on)
   detach() {
-    if (this.host) this.host.off(this.eventName);
+    if (this.host) { this.host.off(this.eventName); if (this.host.clocks) this.host.clocks.delete(this); }
     this.host = null;
     this.pending = null;
   }
@@ -76,6 +77,15 @@ export class AttoClock {
   tickOf(t) {
     const h = this.host, ref = BigInt(h.clockUnits());
     return h.tickAt(Number(t - ref * h.unitAttos) / Number(h.unitAttos)) + 1e-7;
+  }
+  // restored: the earliest timer's name if its time maps far from its queued event (times that disagree would fire
+  // it again and again to catch up), else null; a rate change moves it at most the event's distance from now
+  mismatchedTimer(slack) {
+    const h = this.host, e = this.earliest();
+    if (!h || !e || !this.pending) return null;
+    const ref = BigInt(Math.floor(h.clockUnits())), now = h.tickAt(0);
+    const at = h.tickAt(Number(e.expire - ref * h.unitAttos) / Number(h.unitAttos));
+    return Math.abs(at - this.pending.at) <= Math.abs(this.pending.at - now) + slack ? null : e.name;
   }
   earliest() {
     let best = null;

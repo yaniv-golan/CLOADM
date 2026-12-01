@@ -205,8 +205,8 @@ const userMedia = (async () => {
   check('listing check: past 63999', c('64000 END').join() === '64000 is past the last line number BASIC takes (63999)');
 }
 
-// the cassette panel: tapeStatus counts blocks, times the tape, watches the motor for ?IO ERROR;
-// skipTape loads what is on the tape instantly. The .CAS is built here from the block format, and the expected
+// the cassette card: tapeStatus counts blocks, times the tape, watches the motor for ?IO ERROR;
+// Load (deckTapeFile, then load) loads what is on the tape at once. The .CAS is built here from the block format, and the expected
 // length is worked out from the bit timing (one cycle per bit, 1200 Hz for 0 and 2400 Hz for 1), not read back.
 {
   const block = (type, data) => { let sum = (type + data.length) & 0xFF; for (const v of data) sum = (sum + v) & 0xFF; return [0x55, 0x3C, type, data.length, ...data, sum]; };
@@ -218,6 +218,10 @@ const userMedia = (async () => {
   t.switchMachine('dragon64');
   check('tape panel: no tape, no status', t.tapeStatus() === null);
   t.insertTape('panel.cas', cas);
+  // one frame boots the stub, whose init clears the cassette motor (sam.js stubInit's "motor off": CRA $FF21 = $34).
+  // Without it PIA1's CA2 is still an INPUT from reset and its pin reads high, so the motor is ON (MAME coco.cpp
+  // pia1_ca2_w is told 1 by device_reset) -- correct hardware, but not the idle deck this check is about.
+  t.shownMachine.runFrame();
   const m = t.shownMachine, st0 = t.tapeStatus();
   const tick = m.tickHz, half = (f) => Math.round(tick / f / 2);
   let ticks = 0;
@@ -257,13 +261,15 @@ const userMedia = (async () => {
   m.deck.setMotor(true); t.tapeStatus();
   check('tape panel: a new run of the motor clears it too', t.tapeStatus().error === null);
   m.deck.setMotor(false);
-  // skip the tape: the program on it, in memory at once
-  const msg = t.skipTape();
-  check('skipTape: the program is loaded instantly (in memory, running), the rest of the tape stays in the deck',
-    /^panel\.cas loaded \(\$3000–\$30C7\) and started at \$3000\.$/.test(msg) && code.every((v, i) => m.ram[0x3000 + i] === v) && m.cpu.pc >= 0x3000 && m.cpu.pc < 0x30C8
+  // Load (the cassette card's, the insert toast's): the deck's tape as a file, loaded as Open… loads it (here no
+  // ROMs: straight into memory and started)
+  const f = t.deckTapeFile();
+  const msg = t.load(f.name, f.bytes);
+  check('Load: the program is loaded at once (in memory, running), the rest of the tape stays in the deck',
+    /^PANEL loaded and started\. \$3000–\$30C7, started at \$3000$/.test(msg) && code.every((v, i) => m.ram[0x3000 + i] === v) && m.cpu.pc >= 0x3000 && m.cpu.pc < 0x30C8
     && t.shownMachine.deck.tape && t.shownMachine.deck.tape.name === 'panel.cas' && t.fastCas === false, msg);
   t.shownMachine.deck.eject();
-  check('skipTape without a tape: refused', (() => { try { t.skipTape(); return false; } catch (e) { return e instanceof Emu.SessionError; } })());
+  check('Load without a tape: nothing to load', t.deckTapeFile() === null && t.tapeOffer === null);
   // a tape that went in as a WAV recording: its bytes are the decoded .CAS, so it loads under a .CAS name
   {
     const { casToWav } = require('../js/media/cassette.js');
@@ -272,11 +278,11 @@ const userMedia = (async () => {
     w.insertTape('panel.wav', casToWav(cas));
     const inDeck = w.shownMachine.deck.tape && w.shownMachine.deck.tape.name;
     let msg;                                    // a failure is a FAIL line, not a crash of the whole suite
-    try { msg = w.skipTape(); } catch (e) { msg = `threw: ${e.message}`; }
-    check('skipTape on a tape from a WAV recording: loads the decoded blocks (under panel.cas)', inDeck === 'panel.wav'
-      && /^panel\.cas loaded \(\$3000–\$30C7\) and started at \$3000\.$/.test(msg) && code.every((v, i) => w.shownMachine.ram[0x3000 + i] === v), msg);
+    try { const g = w.deckTapeFile(); msg = w.load(g.name, g.bytes); } catch (e) { msg = `threw: ${e.message}`; }
+    check('Load on a tape from a WAV recording: loads the decoded blocks (as panel.cas)', inDeck === 'panel.wav'
+      && /^PANEL loaded and started\. \$3000–\$30C7, started at \$3000$/.test(msg) && code.every((v, i) => w.shownMachine.ram[0x3000 + i] === v), msg);
   }
-  // a BASIC tape with no BASIC ROM: refused before the power cycle, so the tape and the machine are as they were
+  // a BASIC tape with no BASIC ROM: no Load is offered (Add ROMs… instead), and a load is refused with the tape kept
   {
     const basic = new Uint8Array([...Array(128).fill(0x55), ...block(0, [...Buffer.from('PROG    '), 0, 0, 0, 0, 0, 0, 0]), ...Array(16).fill(0x55),
       ...block(1, [0x1E, 0x0A, 0x00, 0x0A, 0x87, 0x00, 0x00, 0x00]), ...block(0xFF, [])]);
@@ -284,9 +290,9 @@ const userMedia = (async () => {
     b2.switchMachine('dragon64');
     b2.insertTape('prog.cas', basic);
     b2.shownMachine.ram[0x3000] = 0x77;
-    let err = null; try { b2.skipTape(); } catch (e) { err = e; }
-    check('skipTape on a BASIC tape without the BASIC ROM: refused, and nothing changed (tape still in, memory kept)',
-      err instanceof Emu.SessionError && /needs the Dragon 64 BASIC ROM/.test(err.message) && b2.shownMachine.deck.tape && b2.shownMachine.deck.tape.name === 'prog.cas'
+    let err = null; try { const g = b2.deckTapeFile(); b2.load(g.name, g.bytes); } catch (e) { err = e; }
+    check('a BASIC tape without the BASIC ROM: the offer is Add ROMs…, a load is refused, and nothing changed (tape still in, memory kept)',
+      b2.tapeOffer === 'roms' && err instanceof Emu.SessionError && /needs the Dragon 64 BASIC ROM/.test(err.message) && b2.shownMachine.deck.tape && b2.shownMachine.deck.tape.name === 'prog.cas'
       && b2.shownMachine.ram[0x3000] === 0x77, err && err.message);
   }
   t.fastTape = false;

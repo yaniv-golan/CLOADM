@@ -526,10 +526,11 @@ function host() {
   for (let f = 0; f < 200; f++) m.runFrame();
   m.stalled = true;                        // stop runFrame from stepping the CPU
   m.runFrame = () => true;
-  // set the three C2 lines explicitly. js/chips/mc6821.js Port.c2: bit 5 puts C2 in output mode, and in
-  // set/reset mode (bit 4) the VALUE is bit 3 - so $38 = 0b00111000 is "set/reset mode, C2 high" and $30 is
-  // "set/reset mode, C2 low".
-  const setC2 = (port, v) => { port.cr = (port.cr & 0x07) | 0x20 | 0x10 | (v ? 0x08 : 0); };
+  // set the three C2 lines explicitly, THROUGH the PIA's own control write: js/chips/mc6821.js keeps C2's output
+  // latch (outC2, as MAME's 6821pia.cpp keeps m_out_ca2/m_out_cb2), and only a write loads it - so $38 =
+  // 0b00111000 is "output, set/reset mode, C2 high" and $30 is "output, set/reset mode, C2 low". Writing cr
+  // directly would leave the latch where the last write put it and the test would read a stale line.
+  const setC2 = (port, v) => { port.cr = (port.cr & 0x07) | 0x20 | 0x10 | (v ? 0x08 : 0); port.outC2 = !!v; };
   // what the card reports to the mixer: the gate decides it, so this observes the SOUND PATH. Note the AY's
   // silence is not zero - its single output with every channel at 0 is 0.158 of the supply, times the Pak's gain
   // of 2 - and that is what makes "level !== 0" useless on its own. The audible case below therefore requires the
@@ -583,7 +584,8 @@ function host() {
   m.stalled = true; m.runFrame = () => true;
   const inSlot = m.cartPort.slots[0];                  // the Pak, in slot 1
   const reported = () => { inSlot.ayLevel = NaN; inSlot.stepAy(); return inSlot.ayLevel; };
-  const setC2 = (port, v) => { port.cr = (port.cr & 0x07) | 0x20 | 0x10 | (v ? 0x08 : 0); };
+  // as in section 10: the latch (outC2) is what the gate reads, and only a control write loads it
+  const setC2 = (port, v) => { port.cr = (port.cr & 0x07) | 0x20 | 0x10 | (v ? 0x08 : 0); port.outC2 = !!v; };
   // a tone is playing, so the open case below is meaningful
   check('Multi-Pak: a tone is playing in the slot',
     inSlot.ay.volEnabled.some((on, c) => on && inSlot.ay.regs[8 + c] !== 0),
@@ -831,11 +833,11 @@ function host() {
   } catch (e) { why = `gen-voice.js failed: ${e.message}`; }
   check('SP0256 sound: gen-voice.js still builds the speech image and PIC program MAME\'s recording was made with',
     imageSame, imageSame ? `${image.length} + ${pic.length} bytes identical` : why);
-  for (const profileId of ['coco', 'dragon64']) {
+  for (const profileId of ['coco', 'dragon64', 'coco3']) {
     const b = Buffer.from(rec[profileId].samples, 'base64');
     const M = new Int16Array(b.buffer, b.byteOffset, b.length / 2);
     const O = sa.ours(profileId, { pic, image });
-    const r = sa.compareSamples(O.samples, M);
+    const r = sa.compareSamples(O, O.samples, M);
     check(`SP0256 sound (${profileId}): every sample within ${sa.TOLERANCE} LSB of MAME's recording`,
       r.over === 0 && r.compared > 15000 && r.distinct > 1000 && O.loads === tests().length,
       `${r.compared} samples from ${r.from}, worst ${r.worst} LSB, ${r.over} over${r.firstBad >= 0 ? `, first at ${r.firstBad}: ours ${O.samples[r.firstBad]}, MAME's ${M[r.firstBad + 1]}` : ''}; ${O.loads} loads`);

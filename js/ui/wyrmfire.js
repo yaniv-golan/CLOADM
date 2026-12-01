@@ -25,7 +25,7 @@
 import { WYRMFIRE_PIN as PIN, wyrmfireSourceUrl, FREEDOOM_CREDIT } from '../wyrmfire/pin.js';
 import { checkWad, convertErrorText, WAD_TEXT, WAD_MAX_MB, WadCheckError } from '../wyrmfire/wad-check.js';
 import { profiles } from '../machines/profiles.js';
-import { $, touchPanel, ESC } from './page.js';
+import { $, touchPanel, ESC, el } from './page.js';
 
 // the words, in one place (tools/browser-check.js and tests/wyrmfire-ui.test.js read them from here)
 export const WYRM_TEXT = Object.freeze({
@@ -79,7 +79,6 @@ export const creditParts = (level = 'freedoom') => {
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const abs = (p) => new URL(p, document.baseURI).href;
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const link = (text, href) => { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
 
 export function setupWyrmfire(page, { confirmSwitch }) {

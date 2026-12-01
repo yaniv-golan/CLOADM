@@ -208,7 +208,7 @@ These are hard rules for everyone who works on this ROM.
     shifts a number below 65536 in D, `FIN` puts a number below 256 at the top before normalising and stores a first
     digit without multiplying, `SHFTR` makes 6 or 7 places a byte and 2 or 1 back, `FNDLIN` compares in D, `EVAL`'s
     stack check is inline. Then a counted wait for a loop of its own where one was still short: `DIVDLY` (a quotient,
-    `X=I/3`), `MIDDLY` (`MID$`), `GSDLY` (52), `FOIDLY` (625), `RNDDLY` (`RND`), and `NXDLY` in `NEXT` for a variable
+    `X=I/3`), `MIDDLY` (`MID$`), `GSDLY` (52), `FOIDLY` (625 cycles), `RNDDLY` (`RND`), and `NXDLY` in `NEXT` for a variable
     below 256 (bb2 `snd-timer`'s 500 empty passes take 29 fields on the original against `ram-pointers2`'s 2000 in 113:
     its early passes cost more; with `SHFTR`'s shorter way ours had them cheaper, 28).
 
@@ -388,11 +388,11 @@ These are hard rules for everyone who works on this ROM.
   and `UNCHAR` returns through one `RTS` with A cleared first (its callers test A, not the flags): 0 bytes, about 5
   cycles more a format character. `using-long-format` and `using-star-dollar` are identical on ours.
 * **Printing a number** [BB bb14 time-print-num]: 300 passes of CLS and `PRINT N;` (and `PRINT N`), the original's
-  against ours, for N = 5: 300 (312) against 281 (294); 55: 292 (304) against 292 (304); 555: 296 (307) against 310
-  (322); 5555: 288 (299) against 323 (335); -5 as 5; `PRINT` alone 155 against 155. The original's cost hardly
+  against ours, for N = 5: 300 (312 with the new line) against 281 (294 with it); 55: 292 (304 with it) against 292 (304 with it); 555: 296
+  (307 with it) against 310 (322 with it); 5555: 288 (299 with it) against 323 (335 with it); -5 as 5; `PRINT` alone 155 against 155. The original's cost hardly
   changes with the digits, ours grows by about 1,000 cycles a digit. `PRINT` now waits 1,170 cycles after a number
   of one digit and its sign (`LDX #145` into `DELAYX`, the printed text 2 characters), so that it is no faster: 301
-  (314). Three and four digits stay slower than the original's (5% and 12%; open, a faster digit loop would cost
+  (314 with the new line). Three and four digits stay slower than the original's (5% and 12%; open, a faster digit loop would cost
   bytes). `FOUT` itself is not changed, so `STR$` keeps the wait its records sized (`FOIDLY`). bb13b `cas-echo-5`
   (`PRINT I` with a carriage return, the screen moving up) goes from 601 fields to 630 from its first `END` to its
   last clear, against the original's 613: slower now by 2.8%, the wait sized for `PRINT 5;` being longer than such
@@ -1176,7 +1176,7 @@ All answered by the project owner and kept here with the decision, except where 
    30 references to line 2 after `CLEAR 24850`, `RENUM 10000,0,1`: `tests/basic-renum.test.js` checks only that the
    error comes); the room for the growth is to be checked before any reference is rewritten. (b) `RNLEN`, the old
    reference's length, is used as a signed byte, so a reference of more than 127 digits made junk lines of the
-   program (130 digits) or hung `RENUM` (196). (c) A
+   program (130 digits) or hung `RENUM` (196 digits). (c) A
    reference of 64000 or more is `?SN ERROR` as it is reached (bb15 `renum-wrap`, the program unchanged there, its
    one reference the first); one found after others were rewritten leaves those rewritten, as (a). A check of every
    reference before any change, as the room check in (a) wants, would close both: about 25 bytes (30, with (b)).
@@ -1250,7 +1250,7 @@ Every behaviour fact the ROM relies on, with its source. A fact without a source
 | 61 | `PRINT USING` of a number of 1E9 or more in a field without `^^^^` is `%` and the number as `PRINT` has it, its sign dropped, whatever the field (`"##";1E9` `% 1E+09`, `"##.##";1E20` `% 1E+20`, `"#####.##";-7.4E19` `% 7.4E+19`, `"**$##.##";1E22` `% 1E+22`); ours scaled the number by its decimals first (`% 1E+22` for `"##.##";1E20`) and printed 1E9 as `%1000000000` | [BB] bb10 `using-exp-edge`, `num-print-big` (2026-11-27) |
 | 62 | A block written after the motor started: a leader of 256 `$55`, then a pause that grows with the block's length (the checksum worked out), then the block's own `$55` and `$3C`: the tape decoder reads 258 `$55` before a block of 8 data bytes or fewer, and 1 (2 after an earlier block) before one of 10 or more, the pause splitting the leader off; a data byte takes 36 cycles more than a leader byte to write | [BB] bb10 `cas-timing`, `cas-close-pending`, `cas-ascii-save` (2026-11-27: the block summaries' leaders, the motor's runs); 19 cycles a byte for the pause, and where it is, ours [OWN] |
 | 63 | `CSAVE ,A` writes a carriage return before the listing, each line ended by its own; an empty program writes a data block of one CR; every namefile (`CSAVE`, `CSAVE ,A`, `OPEN "O"`) takes its exec and load addresses from bytes 11-14 of the block buffer as it was; a tokenised program's data does not go through the buffer | [BB] bb10 `cas-ascii-save`, `cas-timing` (2026-11-27: the data blocks' hashes, the namefiles' fields) |
-| 64 | Reading: after the motor starts the original waits before it listens (a block left with 2 `$55` before it by the decoder is missed: `?IE ERROR IN 10`); a record read by `INPUT #-1` takes about 0.11 field more than ours did, a character printed to the tape about 200 cycles less, a line of `CSAVE ,A` about 6,600 cycles more | [BB] bb10 `cas-timing` `data-read`, `data-write`, `csave-ascii`; `cas-close-pending` `open-l-m`; `cas-ascii-save` (2026-11-27: the motor's runs) |
+| 64 | Reading: after the motor starts the original waits before it listens (on the deck before 0.4.3 a block left with 2 `$55` before it by the decoder was missed, `?IE ERROR IN 10`; with the 0.4.3 deck, which plays each block's gap and leader, every block is read, on the original as on ours: [BB] bb25 `cas-big-read`); a record read by `INPUT #-1` takes about 0.11 field more than ours did, a character printed to the tape about 200 cycles less, a line of `CSAVE ,A` about 6,600 cycles more | [BB] bb10 `cas-timing` `data-read`, `data-write`, `csave-ascii`; `cas-close-pending` `open-l-m`; `cas-ascii-save` (2026-11-27: the motor's runs) |
 | 65 | `OPEN "I"` typed shows the search as `CLOAD` does (the screen cleared, `S`, the name, `F`) and reads the file's first data block (the `F` changes); after `?IO ERROR` left a file open, `CLOSE`, `CLOSE #-1`, `RUN` and a `CLOAD` of another file close it, `NEW`, `CLEAR`, an error (`?/0`), `MOTOR` and `SKIPF` (`?AO ERROR`) do not | [BB] bb10 `cas-left-open2` (2026-11-27: the clears and the top-row flags) |
 | 66 | `PLAY` writes the DAC four times a period: the middle level (31), the high, the middle, the low; a note can stop after any of the four, and the next sound starts from the level it stopped at (the first level of a tone is that one, typed or in a program); `O1C-` and `O5B+` are `?FC ERROR`. `SOUND` too writes four times a period with three levels; a pause writes about every 865 cycles | [BB] bb10 `snd-play-dac` (2026-11-27: the tones' writes, levels and first levels); bb2 `snd-sound` (writes and levels, recorded before they were compared), `snd-play-length` `pause4`, `pause8`, `pause16` (the writes); the middle level's length and a pause's level, ours [OWN] |
 | 67 | `$0097-$0098` is 1,118 at the first prompt, and still after a few lines; a key is not taken 1,118 passes later (a debounce of that length makes our typed lines about 7,000 cycles later than the original's: the sound records' starts), so ours keeps its debounce at 300 passes and reads `$0097-$0098` as the cursor's delay, the specification's 1,118 passes (less 55, our scan being slower); the cursor's blink half-cycle is 13 pictures of 2 fields, as ours | [BB] bb10 `scr-prompt-idle` (2026-11-27: the transcript and 100 pictures); bb2, bb10 the sound records' starts; [OWNER-SPEC] the delay's 1,118 passes |
@@ -1282,8 +1282,9 @@ the tape (so `TIMER` does not count then [OWN]). Every block read or written goe
   `SKIPF` over `BAD`, `f BAD`, `?IO ERROR`; `CLOAD "GOOD"` passing it, `S BAD`, `?IO ERROR`).
 * **The motor while reading** (`CRDBLK`; [BB] bb8 `cas-multi`, `cas-cloadm2`, `cas-left-open`: the motor's runs): a
   motor that was off is given `CDELAY`, about half a second, before the leader is listened for ([BB] bb10 `cas-timing`
-  `data-read`: a block left with 2 `$55` before it after a stop is missed, `?IE ERROR IN 10`; a block with a leader
-  of 128 is read, its run ending where the original's does). It
+  `data-read`, on the deck before 0.4.3: a block left with 2 `$55` before it after a stop was missed, `?IE ERROR IN
+  10`; a block with a leader of 128 is read, its run ending where the original's does). With the 0.4.3 deck no recorded
+  case shows that wait ([BB] bb25 `cas-timing`, `cas-big-read`). It
   stops after every namefile read, whatever the file and whether it is wanted, and starts again for the next block
   0.13-0.15 field later (ours: a short wait, `NFDLY`, when nothing is shown, the name's display otherwise, about 0.2
   field); after each block of a gapped file (the gap flag of the last namefile read, kept in `CFGAP`: a search that
@@ -1370,9 +1371,11 @@ the tape (so `TIMER` does not count then [OWN]). Every block read or written goe
   and 1, or 2 after an earlier block, when it has 10 or more: the pause splits the signal there and the decoder drops
   the leader, on the original as on ours; the motor's runs: a data byte 36 cycles more than a leader byte, to within
   0.02 field). So the decoded image of a recorded tape (`#tape-rewind`) has no leader before those blocks, and the
-  tape player gives a namefile and the block after it 128; a later block of a gapped file, its leader gone, is missed
-  while the motor gets up to speed (above), on the original as on ours (bb10 `cas-timing` `data-read`: `?IE ERROR IN
-  10`). The motor is stopped after every namefile, `CSAVE`'s and `CSAVEM`'s too. Each character sent to the tape
+  tape player gives a namefile and the block after it 128; a later block of a gapped file, its leader gone, was missed
+  while the motor got up to speed on the deck before 0.4.3 (above; bb10 `cas-timing` `data-read`: `?IE ERROR IN 10`);
+  the 0.4.3 deck plays each block's gap and leader, and every block is read, on the original as on ours ([BB] bb25
+  `cas-big-read`). Reading that file, the original's motor makes a fifth run (at 448.78 fields, 65.33 long) that ours
+  does not; ours' four are its first four (bb25 `cas-timing`, open). The motor is stopped after every namefile, `CSAVE`'s and `CSAVEM`'s too. Each character sent to the tape
   (`CSAVE ,A`, `PRINT #-1`) takes about 100 cycles more (`CTDLY`), and each line of `CSAVE ,A` about 6,600 more
   (`LSDLY`, in `LSTLIN`), the original's pace ([BB] bb10 `cas-timing` `data-write`, `cas-close-pending` `open-l-m`:
   the motor's stop while a program prints 255 characters, ours within 0.3 field; `cas-ascii-save`, `cas-timing`

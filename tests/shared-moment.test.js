@@ -5,6 +5,8 @@
 // power cycle (Switch off and on: start over) or a machine switch. The page's side is the browser check's
 // "shared-arrival" group.
 const Emu = require('./load')();
+// a link's moment, as the page reads one (Session.readLink): its snapshot, or null when the fragment holds no moment
+const readMoment = async (s, hash) => { const r = await s.readLink(hash); return r && r.what === 'moment' ? r.value : null; };
 const { build } = require('./fixtures/reset-firmware');
 
 let fail = 0;
@@ -43,7 +45,7 @@ const noRomLink = async () => {
 const arrive = async (link, { shared = true } = {}) => {
   const b = session(null), events = [];
   b.on((ev) => events.push(ev));
-  const snap = await b.readSnapshotLink(new URL(link).hash);
+  const snap = await readMoment(b, new URL(link).hash);
   let seen = null;   // what the page sees at the 'machine' event openSnapshot emits (its first look at the machine)
   b.on((ev) => { if (ev === 'machine' && seen === null) seen = b.sharedMoment; });
   b.openSnapshot(snap, { shared });
@@ -95,13 +97,13 @@ const arrive = async (link, { shared = true } = {}) => {
     frames(a.shownMachine, 30);
     const withRoms = await a.snapshotLink(BASE);
     const b = session(roms);
-    b.openSnapshot(await b.readSnapshotLink(new URL(withRoms).hash), { shared: true });
+    b.openSnapshot(await readMoment(b, new URL(withRoms).hash), { shared: true });
     check('with ROMs: a shared moment that uses them is not quiet', b.sharedMoment === false);
   }
   // ---- 6. a later, non-shared snapshot ends the quiet too ----
   {
     const { b } = await arrive(link);
-    b.openSnapshot(await b.readSnapshotLink(new URL(link).hash));
+    b.openSnapshot(await readMoment(b, new URL(link).hash));
     check('another snapshot opened from a file: no longer quiet', b.sharedMoment === false);
   }
 
@@ -116,7 +118,7 @@ const arrive = async (link, { shared = true } = {}) => {
     const stubLink = await a.snapshotLink(BASE);
     const b = session(null), events = [];
     b.on((ev) => events.push(ev));
-    const snap = await b.readSnapshotLink(new URL(stubLink).hash);
+    const snap = await readMoment(b, new URL(stubLink).hash);
     b.openSnapshot(snap, { shared: true });
     check('a moment of the stub\'s bare prompt is at the prompt', snap && b.shownMachine.atStubPrompt() === true);
     check('a moment of the stub\'s bare prompt offers the welcome menu', events.includes('menu'), JSON.stringify(events));
@@ -130,7 +132,7 @@ const arrive = async (link, { shared = true } = {}) => {
     const progLink = await a.snapshotLink(BASE);
     const b = session(null), events = [];
     b.on((ev) => events.push(ev));
-    b.openSnapshot(await b.readSnapshotLink(new URL(progLink).hash), { shared: true });
+    b.openSnapshot(await readMoment(b, new URL(progLink).hash), { shared: true });
     frames(b.shownMachine, 60);                        // long enough for any menu to have replaced it
     check('a moment with a program running is not at the prompt', b.shownMachine.atStubPrompt() === false);
     check('a moment with a program running does not offer the menu', !events.includes('menu'), JSON.stringify(events));
@@ -148,13 +150,13 @@ const arrive = async (link, { shared = true } = {}) => {
       b.on((ev) => events.push(ev));
       let seen;
       b.on((ev) => { if (ev === 'machine' && seen === undefined) seen = b.arrivedFromLink; });
-      b.openSnapshot(await b.readSnapshotLink(new URL(l).hash), { shared: true, link });
+      b.openSnapshot(await readMoment(b, new URL(l).hash), { shared: true, link });
       return { b, events, seen };
     };
     {
       const { b, seen } = await arriveLink(link, { kind: 'long' });
-      check('arrivedFromLink: a long link\'s moment: { kind long, id null, machine, program null }',
-        JSON.stringify(b.arrivedFromLink) === JSON.stringify({ kind: 'long', id: null, machine: 'Dragon 64', program: null }), JSON.stringify(b.arrivedFromLink));
+      check('arrivedFromLink: a long link\'s moment: { kind long, id null, machine, program null, run waiting } (paused until Run)',
+        JSON.stringify(b.arrivedFromLink) === JSON.stringify({ kind: 'long', id: null, machine: 'Dragon 64', program: null, run: 'waiting' }), JSON.stringify(b.arrivedFromLink));
       check('arrivedFromLink: already set when the page first hears of the machine', !!seen && seen.kind === 'long');
     }
     {
@@ -163,7 +165,7 @@ const arrive = async (link, { shared = true } = {}) => {
     }
     {
       const b = session(null);
-      b.openSnapshot(await b.readSnapshotLink(new URL(link).hash), { shared: true });
+      b.openSnapshot(await readMoment(b, new URL(link).hash), { shared: true });
       check('arrivedFromLink: a moment opened from no link (a file, a slot) is not an arrival', b.arrivedFromLink === null);
     }
     for (const [what, act] of [
@@ -172,18 +174,33 @@ const arrive = async (link, { shared = true } = {}) => {
       ['a POKE (a memory change by a tool)', (b) => b.pokeBytes(0x3000, Uint8Array.of(1), b.shownMachine)],
       // (a DECB binary of FILL: one segment at $7000, exec $7000)
       ['a load', (b) => b.load('fill.bin', Uint8Array.from([0, 0, FILL[0].data.length, 0x70, 0, ...FILL[0].data, 0xFF, 0, 0, 0x70, 0]))],
-      ['another snapshot', async (b) => b.openSnapshot(await b.readSnapshotLink(new URL(link).hash))],
+      ['another snapshot', async (b) => b.openSnapshot(await readMoment(b, new URL(link).hash))],
       ['a machine switch', (b) => b.switchMachine('coco')],
       ['Reset', (b) => b.reset()],
       ['a power cycle', (b) => b.powerCycle()],
     ]) {
-      const { b, events } = await arriveLink(link, { kind: 'long' });
-      events.length = 0;
-      try { await act(b); } catch (e) { check(`arrivedFromLink: ${what} ran`, false, e.message); continue; }
-      check(`arrivedFromLink: ${what} ends the arrival, with one 'arrival' event`, b.arrivedFromLink === null && events.filter((e) => e === 'arrival').length === 1, JSON.stringify(events));
+      // after Run, and (for all but the person's own input on the machine, which ends nothing before Run: below) while
+      // the arrival still waits for Run: a held arrival is ended the same way
+      const person = what === 'the first key' || what === 'typed text';
+      for (const ran of person ? [true] : [true, false]) {
+        const { b, events } = await arriveLink(link, { kind: 'long' });
+        if (ran) b.runLink();
+        const was = b.arrivedFromLink && b.arrivedFromLink.run;
+        events.length = 0;
+        try { await act(b); } catch (e) { check(`arrivedFromLink: ${what} ran`, false, e.message); continue; }
+        check(`arrivedFromLink: ${ran ? 'after Run' : 'before Run (held)'}, ${what} ends the arrival, with one 'arrival' event`,
+          was === (ran ? 'done' : 'waiting') && b.arrivedFromLink === null && events.filter((e) => e === 'arrival').length === 1, JSON.stringify(events));
+      }
+    }
+    // before Run, the person's input on the machine ends nothing: the moment waits, paused, for Run (link-consent.test.js)
+    for (const [what, act] of [['the first key', (b) => b.personInput()], ['typed text', (b) => b.typeText('A')]]) {
+      const { b } = await arriveLink(link, { kind: 'long' });
+      act(b);
+      check(`arrivedFromLink: before Run, ${what} doesn't end the arrival (it still waits for Run)`, !!b.arrivedFromLink && b.arrivedFromLink.run === 'waiting');
     }
     {
       const { b, events } = await arriveLink(link, { kind: 'long' });
+      b.runLink();
       events.length = 0;
       frames(b.shownMachine, 60);
       check('arrivedFromLink: running on is not acting', !!b.arrivedFromLink && !events.includes('arrival'));
@@ -202,14 +219,14 @@ const arrive = async (link, { shared = true } = {}) => {
     a.personInput();   // played: a moment of 2048 all the same
     const gameLink = await a.snapshotLink(BASE);
     const b = session(null);
-    const snap = await b.readSnapshotLink(new URL(gameLink).hash);
+    const snap = await readMoment(b, new URL(gameLink).hash);
     b.openSnapshot(snap, { shared: true, link: { kind: 'long' } });
     check('program: a played 2048 moment\'s link records program 2048, and the arrival says so', snap.program === '2048' && b.arrivedFromLink.program === '2048', `${snap.program} ${JSON.stringify(b.arrivedFromLink)}`);
     check('program: the snapshot file and the shared file record it too', (await b.readSnapshot((await a.snapshotFile()).bytes)).program === '2048'
       && (await b.readSnapshot((await a.shareFile()).bytes)).program === '2048');
     // shared on again from where it arrived (Send it back, a re-share), and a slot or file taken after arriving: the
     // program goes with it until something else runs there
-    const back = await b.readSnapshotLink(new URL(await b.snapshotLink(BASE)).hash);
+    const back = await readMoment(b, new URL(await b.snapshotLink(BASE)).hash);
     check('program: an arrived 2048 moment shared on again (Send it back) still records program 2048', back.program === '2048' && b.momentProgram() === '2048', String(back.program));
     frames(b.shownMachine, 30); b.personInput();
     check('program: a snapshot file taken after arriving (and playing on) keeps it', (await b.readSnapshot((await b.snapshotFile()).bytes)).program === '2048');
@@ -227,7 +244,7 @@ const arrive = async (link, { shared = true } = {}) => {
       const x = session(null);
       x.openSnapshot(back, { link: { kind: 'long' } });
       act(x);
-      check(`program: ${what} after arriving ends it (something else runs)`, x.momentProgram() === null && !('program' in await x.readSnapshotLink(new URL(await x.snapshotLink(BASE)).hash)));
+      check(`program: ${what} after arriving ends it (something else runs)`, x.momentProgram() === null && !('program' in await readMoment(x, new URL(await x.snapshotLink(BASE)).hash)));
     }
     {
       // a load that goes through neither inject nor a reset: a BASIC listing on a machine with BASIC (our stand-in,
@@ -242,13 +259,13 @@ const arrive = async (link, { shared = true } = {}) => {
       y.shownMachine.injectAndRun = (...a) => { inj = true; return injected.apply(y.shownMachine, a); };
       const msg = y.load('typed.bas', new TextEncoder().encode('10 PRINT "HI"\n20 GOTO 10\n'));
       check('program: a BASIC listing loaded after arriving (typed in: no inject, no reset) ends it', before === '2048' && /typing BASIC listing/.test(msg) && !inj
-        && y.shownMachine.resetAt === resetAt && y.momentProgram() === null && !('program' in await y.readSnapshotLink(new URL(await y.snapshotLink(BASE)).hash)),
+        && y.shownMachine.resetAt === resetAt && y.momentProgram() === null && !('program' in await readMoment(y, new URL(await y.snapshotLink(BASE)).hash)),
         `${before} -> ${y.momentProgram()} ${msg}`);
     }
     const c = session(null);
     c.inject(FILL, 0x7000);
     frames(c.shownMachine, 5);
-    check('program: a moment of no bundled program records none (the field is not written)', !('program' in await c.readSnapshotLink(new URL(await c.snapshotLink(BASE)).hash))
+    check('program: a moment of no bundled program records none (the field is not written)', !('program' in await readMoment(c, new URL(await c.snapshotLink(BASE)).hash))
       && !('program' in await c.readSnapshot((await c.snapshotFile()).bytes)));
     const odd = Object.assign({}, snap, { program: 'rm -rf' });
     const d = session(null);

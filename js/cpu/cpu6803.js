@@ -128,6 +128,9 @@ class CPU6803 {
   loadState(s) {
     if (!('p2Written' in s)) s = Object.assign({ p2Written: true }, s);
     state.load(this, s, CPU6803.STATE);
+    // the timer's handled events lag the CPU by under a counter wrap (timerSync's catch-up loop)
+    const t = this.totalCycles;
+    for (const k of ['ocDone', 'ovDone', 't0']) state.num(this[k], `cpu.${k}`, t - 0x40000, t + 0x40000);
     this.calcNext();
   }
 

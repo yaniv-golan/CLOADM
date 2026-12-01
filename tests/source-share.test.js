@@ -1,6 +1,7 @@
 // Run: node tests/source-share.test.js
 //
-// "Share your program and its source" (js/source-share.js; the link: js/media/snapshot.js, byte 0 = 4; sealed kind 4):
+// "Share your program and its source" (js/source-share.js; the link: js/media/link.js, the source in the Assembler and the
+// crc it builds to; a short link's label 4):
 //  * the link: round trip (long and short), what it holds (the source, never the built bytes), sourceCrc worked out by
 //    hand from its definition, the limits (64 KB of source, the name), a newer CLOADM's, damaged ones, a machine or
 //    options CLOADM lacks;
@@ -39,48 +40,52 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
   const s = session();
   const res = Emu.assemble(FILL, '6809');
   const card = s.sources.card({ source: FILL, name: 'fill.asm', res });
-  check('the card: the machine, its options, the name, the source and its crc', card.machine === 'dragon64' && card.name === 'fill.asm' && card.source === FILL
+  check('the card: the machine, its options, its firmware, the name, the source and its crc', card.machine === 'dragon64' && card.firmware === 'builtin' && card.name === 'fill.asm' && card.source === FILL
     && card.crc === Emu.sourceCrc(res.segments, res.exec) && JSON.stringify(card.config) === JSON.stringify(s.shareConfig()), JSON.stringify(Object.assign({}, card, { source: undefined })));
-  const bytes = await Emu.encodeSourceLink(card);
-  check('the link\'s byte 0 is 4 (a program\'s source)', bytes[0] === 4 && Emu.SOURCE_LINK_VERSION === 4);
-  const raw = JSON.parse(zlib.inflateRawSync(Buffer.from(bytes.subarray(1))).toString());
-  check('what it holds: format cloadm-asm, version 1, machine, config, name, source, crc; no built bytes', JSON.stringify(Object.keys(raw)) === '["format","version","machine","config","name","source","crc"]'
-    && raw.format === 'cloadm-asm' && raw.version === 1 && !Buffer.from(zlib.inflateRawSync(Buffer.from(bytes.subarray(1)))).includes(Buffer.from(res.segments[0].data)), JSON.stringify(Object.keys(raw)));
+  const bytes = await s.sources.bytes(card);
+  const headerOf = (b) => { const box = zlib.inflateRawSync(Buffer.from(b.subarray(9))); return { h: JSON.parse(box.subarray(4, 4 + box.readUInt32LE(0)).toString()), box }; };
+  const { h: raw, box } = headerOf(bytes);
+  check('the link: byte 0 = 6, labelled a source (4)', bytes[0] === 6 && Emu.labelOf(await Emu.decodeLink(bytes)) === 4);
+  check('what it holds: the source as fill.asm in the Assembler and the crc it builds to; no built bytes', JSON.stringify(raw.open.start.files) === JSON.stringify([{ name: 'fill.asm', type: 'asm', data: { $b: 0 }, put: 'assembler' }])
+    && raw.open.start.build.crc === card.crc && raw.firmware === 'builtin' && !Buffer.from(box).includes(Buffer.from(res.segments[0].data)), JSON.stringify(raw.open.start));
   const url = await s.sources.link(BASE, card);
   check('the long link: the machine\'s address with the source in #z=', /^https:\/\/cloadm\.dev\/play\/\?machine=dragon64.*#z=[A-Za-z0-9_-]+$/.test(url), url.slice(0, 80));
   const r = session('coco');
-  const back = await r.sources.read(url.slice(url.indexOf('#')));
-  check('round trip: read back as the same card', JSON.stringify(back) === JSON.stringify(card));
-  check('... a moment\'s reader says it is a source, not a moment', /program's source, not a moment/.test((await rejects(Emu.decodeLongLink(bytes))).message));
-  check('... the program and postcard readers pass it on (null)', await r.readProgramLink(url.slice(url.indexOf('#'))) === null && await r.postcards.read(url.slice(url.indexOf('#'))) === null);
+  const back = await r.readLink(url.slice(url.indexOf('#')));
+  check('round trip: read back as the same card', back.what === 'source' && JSON.stringify(back.value) === JSON.stringify(card), JSON.stringify(Object.assign({}, back.value, { source: undefined })));
   const store = new Emu.MemoryShortLinkStore();
   const short = await s.sources.shortLink(store, card);
   const id = short.url.split('/').pop().split('#')[0], key = short.url.split('#')[1];
   const kept = store.links.get(id);
-  check('the short link: sealed (version 1, kind 4), no picture', !!kept && kept.sealed[0] === 1 && kept.sealed[1] === 4 && kept.png === null && Emu.SEALED_KIND.source === 4);
-  const got = await r.readShortLink(`#l=${id}.${key}`, store);
-  check('... opened with its key: the source', !!got.source && !got.snap && !got.program && !got.postcard && JSON.stringify(got.source) === JSON.stringify(card));
+  check('the short link: sealed (version 2, label 4), no picture', !!kept && kept.sealed[0] === 2 && kept.sealed[1] === 4 && kept.png === null);
+  const got = await r.readLink(`#l=${id}.${key}`, store);
+  check('... opened with its key: the source', got.what === 'source' && JSON.stringify(got.value) === JSON.stringify(card));
 
   // ---- limits, damaged, newer ----
   {
-    const z = async (v) => `#z=${Buffer.concat([Buffer.from([4]), zlib.deflateRawSync(Buffer.from(JSON.stringify(v)))]).toString('base64url')}`;
-    const good = { format: 'cloadm-asm', version: 1, machine: 'dragon64', config: {}, name: 'a.asm', source: 'X', crc: 1 };
-    const err = async (v, re, what) => { const e = await rejects(r.sources.read(await z(v))); check(`refused: ${what}`, e instanceof Emu.SessionError && re.test(e.message), e && e.message); };
-    check('a good one reads', !!(await r.sources.read(await z(good))));
-    await err(Object.assign({}, good, { version: 2 }), /newer CLOADM \(source format 2; this page reads 1\)/, 'a newer source format: "made by a newer CLOADM"');
-    await err(Object.assign({}, good, { source: 'X'.repeat(65537) }), /source is damaged/, 'a source over 64 KB');
-    check('a source of exactly 64 KB reads', !!(await r.sources.read(await z(Object.assign({}, good, { source: 'X'.repeat(65536) })))));
-    await err(Object.assign({}, good, { crc: -1 }), /source is damaged/, 'a crc that is not a 32-bit number');
-    await err(Object.assign({}, good, { crc: undefined }), /source is damaged/, 'no crc');
-    await err(Object.assign({}, good, { name: '../x.asm' }), /source is damaged/, 'a name with a slash');
-    await err(Object.assign({}, good, { name: '' }), /source is damaged/, 'an empty name');
-    await err(Object.assign({}, good, { machine: 'zx81' }), /machine this CLOADM doesn't have/, 'a machine CLOADM lacks');
-    await err(Object.assign({}, good, { config: { ram: 3 } }), /source is damaged/, 'an option value the model doesn\'t have');
-    await err(Object.assign({}, good, { config: { mameCompat: true } }), /source is damaged/, 'a comparison setting (never travels)');
-    check('refused: a link cut short', (await rejects(r.sources.read((await z(good)).slice(0, 22)))) instanceof Emu.SessionError);
-    const sealed = (await Emu.sealMoment(Uint8Array.of(1), Emu.SEALED_KIND.source)).sealed;
-    sealed[1] = 5;
-    check('a sealed object of kind 5: "made by a newer CLOADM"', /newer CLOADM/.test(throws(() => Emu.sealedHead(sealed)).message));
+    // a source link built by hand from its header and the source's bytes (an encoder never writes a bad one)
+    const z = ({ machine = 'dragon64', config = {}, name = 'a.asm', source = 'X', crc = 1, v = 1, firmware = 'builtin' } = {}) => {
+      const data = Buffer.from(source);
+      const h = { v, machine, config, firmware, open: Emu.startOpening({ files: [{ name, type: 'asm', data: { $b: 0 }, put: 'assembler' }], build: { crc } }), blobs: [data.length] };
+      if (crc === 'none') delete h.open.start.build.crc;
+      const json = Buffer.from(JSON.stringify(h)), u32 = Buffer.alloc(4); u32.writeUInt32LE(json.length);
+      const packed = zlib.deflateRawSync(Buffer.concat([u32, json, data]));
+      const head = Buffer.alloc(9); head[0] = 6; head.writeUInt32LE(packed.length, 1); head.writeUInt32LE(zlib.crc32(packed), 5);
+      return `#z=${Buffer.concat([head, packed]).toString('base64url')}`;
+    };
+    const err = async (v, re, what) => { const e = await rejects(r.readLink(z(v))); check(`refused: ${what}`, e instanceof Emu.SessionError && re.test(e.message), e && e.message); };
+    check('a good one reads', (await r.readLink(z())).what === 'source');
+    await err({ v: 2 }, /newer CLOADM \(header version 2; this version reads 1\)/, 'a newer header: "made by a newer CLOADM"');
+    await err({ source: 'X'.repeat(65537) }, /link is damaged/, 'a source over 64 KB');
+    check('a source of exactly 64 KB reads', (await r.readLink(z({ source: 'X'.repeat(65536) }))).what === 'source');
+    await err({ crc: -1 }, /link is damaged/, 'a crc that is not a 32-bit number');
+    await err({ crc: 'none' }, /link is damaged/, 'no crc');
+    await err({ name: '../x.asm' }, /link is damaged/, 'a name with a slash');
+    await err({ name: '' }, /link is damaged/, 'an empty name');
+    await err({ machine: 'zx81' }, /link is damaged/, 'a machine CLOADM lacks');
+    await err({ config: { ram: 3 } }, /link is damaged/, 'an option value the model doesn\'t have');
+    await err({ config: { mameCompat: true } }, /link is damaged/, 'a comparison setting (never travels)');
+    check('refused: a link cut short, saying so', /cut short/.test((await rejects(r.readLink(z().slice(0, 22)))).message));
   }
 
   // ---- the sender's refusals ----
@@ -116,7 +121,9 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
     const a = t.sources.open(card, { kind: 'short', id: 'abcdefgh' });
     t.runFrames(30);
     check('arrival: a fresh Dragon 64, "fill.asm, 9 lines", ready; a short link\'s id kept', t.shownMachine.id === 'dragon64' && a.name === 'fill.asm' && a.lines === 9 && a.state === 'ready' && !!t.arrivedFromLink && t.arrivedFromLink.id === 'abcdefgh');
-    check('the arrival\'s words', SS.SOURCE_TEXT.arrival('fill.asm', 9) === 'Someone sent you a program with its source: fill.asm, 9 lines. It\'s open in the Assembler; press Run to build and start it.');
+    const c = Emu.arrivalCard(t.arrivedFromLink);
+    check('the arrival\'s words (js/arrival-text.js): "Someone sent you a program with its source" / "fill.asm, 9 lines, is open in the Assembler. Nothing runs until you press Run."',
+      c.head === 'Someone sent you a program with its source' && c.body === 'fill.asm, 9 lines, is open in the Assembler. Nothing runs until you press Run.' && c.primary.id === 'run', JSON.stringify(c));
     check('nothing runs until Run: the screen is not filled, the program is not in memory', !screenA(t) && t.readByte(0x7000) !== 0x8E);
     const msg = t.sources.run(card);
     t.runFrames(5);
@@ -128,7 +135,8 @@ const screenA = (s) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0x400 
     const e = throws(() => t.sources.run(bad));
     t.runFrames(5);
     check(`tampered, ${what}: "builds differently", never run`, a.state === 'mismatch' && e instanceof Emu.SessionError && e.message === SS.SOURCE_TEXT.mismatch
-      && SS.SOURCE_TEXT.mismatch === 'This source builds differently in this CLOADM, so it won\'t run here. The code is in the Assembler to read.' && t.readByte(0x7000) !== 0x8E && !screenA(t), e && e.message);
+      && SS.SOURCE_TEXT.mismatch === 'This source builds differently in this version of CLOADM, so it can\'t run here. You can still read it.'
+      && Emu.arrivalCard(t.arrivedFromLink).body === 'fill.asm builds differently in this version of CLOADM, so it can\'t run here. You can still read it.' && t.readByte(0x7000) !== 0x8E && !screenA(t), e && e.message);
   }
   {
     // INCLUDE: only from examples/ (the page's reader); one it can't read builds differently and is never run

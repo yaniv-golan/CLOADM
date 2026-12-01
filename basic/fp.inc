@@ -295,7 +295,7 @@ FMOV    JMP     OVERR
 * multiplier are no normal mantissas). A row for each byte of FACM (the right operand) from the last, a 0 byte
 * skipped, and each row waits MBDLY steps of 5 cycles and MBIT more for each bit of it set, as the original's time
 * hangs on the right operand's bytes that are not 0 and its bits set, not the left one's [BB bb10 time-mul: 1000 X=Y*Z
-* with Z of one bit (2), one byte (255), all 32 bits, alternate bits and the first and last bits, each both ways
+* with Z of one bit (2), one byte (= 255), all 32 bits, alternate bits and the first and last bits, each both ways
 * round; bb9 rnd-timing: RND by the seed's bytes and bits]. Uses D, X, Y, U and FPI.
 MBDLY   EQU     2
 MBIT    EQU     8

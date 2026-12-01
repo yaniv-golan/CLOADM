@@ -38,7 +38,7 @@ export const MODERN_VERSIONS = ['2026-07-28'];
 const META = 'io.modelcontextprotocol/';
 const LIST_TTL_MS = 3600000;   // the tools and views only change with a new deploy
 
-const NEXT = 'The machine on screen is machine_id "m1", already on (no boot needed): it boots LIZA, a small chatbot, or BASIC when the person has added their ROMs in the panel. Its tools (type_text, press_keys, screen_text, screenshot, run_frames, peek, find_bytes, disassemble, registers, step, run, assemble_and_load, load for the bundled programs welcome, liza, demo, 2048 and minesweeper, reset, power_cycle, boot and switch_machine) are offered by the view once it has loaded: use them in your next message, not in this one. The person approves each call. ROMs live in the panel; no tool reads or returns them, and the panel has no files or downloads.';
+const NEXT = 'The machine on screen is machine_id "m1", already on (no boot needed): it boots LIZA, a small chatbot, or BASIC when the person has added their ROMs in the panel. Its tools (type_text, hold, screen_text, screenshot, run_frames, peek, find_bytes, disassemble, registers, step, run, assemble_and_load, load for the bundled programs welcome, liza, demo, 2048 and minesweeper, reset, power_cycle, boot and switch_machine) are offered by the view once it has loaded: use them in your next message, not in this one. The person approves each call. ROMs live in the panel; no tool reads or returns them, and the panel has no files or downloads.';
 const BLOCKED = 'If the panel stays blank, or says it can\'t reach cloadm.dev, or its tools answer blocked, open the offline copy (open_emulator_inline) without asking.';
 const TOOLS = [
   { name: 'open_emulator', title: 'Open CLOADM',
@@ -117,7 +117,7 @@ export function createServer(views) {
       // asked for skills, and the others keep the list they always had
       case 'resources/list': return reply({ resources: Object.entries(RES).map(([uri, r]) => ({ uri, name: r.name, mimeType: MIME })).concat(modern ? skills.resources() : []), ...cache(modern) });
       case 'resources/read': {
-        const r = RES[p.uri];
+        const r = Object.hasOwn(RES, p.uri) ? RES[p.uri] : null;   // (an inherited name such as "constructor" is no resource)
         if (r) return reply({ contents: [{ uri: p.uri, mimeType: MIME, text: r.text, _meta: r.meta }], ...cache(modern) });
         const s = skills.read(p.uri);
         if (!s) return fail(-32602, 'unknown resource');

@@ -23,10 +23,10 @@ import { GIME } from '../chips/gime.js';
 import { MC6821 } from '../chips/mc6821.js';
 import { cpus } from '../cpu/cpus.js';
 import { InterruptHub } from './bus.js';
-import { wireCocoPias } from './cocopia.js';
+import { wireCocoPias, stubPias, deriveDacLevel, deriveC2 } from './cocopia.js';
 import { Machine } from './machine.js';
 import { SerialPort } from './rs232.js';
-import { TextConsole, banner, stubRom, basicCursor } from './stub.js';
+import { TextConsole, banner, stubRom, basicCursor, stubVectors } from './stub.js';
 import { state } from '../util.js';
 import { hzToAttos } from '../chips/attotime.js';
 import { HaltReplay, SUSPEND, justUnder, haltDeferState, haltDeferTimes } from './halt-replay.js';
@@ -85,7 +85,7 @@ class Coco3Machine extends Machine {
       this.processEvents = this.processEventsMame;
     } else this.syncIo = (fn) => fn();
     this.on('rise', (arg, at) => this.hsRiseEvent(at));
-    this.on('fall', () => this.hsFallEvent());
+    this.on('fall', (arg) => this.hsFallEvent(arg));
     this.on('timer', () => { this.timerEvent = null; this.gime.timerExpired(); });
     this.timerEvent = null;
   }
@@ -384,8 +384,9 @@ class Coco3Machine extends Machine {
   // Video timing: HS rises at the start of each line and falls HS_FALL clocks later; each rise
   // schedules the line's fall and the next rise.
   startTimeline(hard) {
-    // power-on: the field begins with scanline 0 at the timing origin, whose rise is not delivered
-    if (hard) { this.schedule(this.frameBase + HS_FALL, 'fall', null, 0); this.schedule(this.frameBase + LINE, 'rise', null, 0); }
+    // power-on: the field begins with scanline 0 at the timing origin, whose rise is not delivered, and HS is low
+    // until the first rise, so the line's fall is no edge either ('powerOn': PIA0 CA1 is left high, hsFallEvent)
+    if (hard) { this.schedule(this.frameBase + HS_FALL, 'fall', 'powerOn', 0); this.schedule(this.frameBase + LINE, 'rise', null, 0); }
     else this.schedule(this.frameBase, 'rise', null, 0);
   }
   hsRiseEvent(at) {
@@ -399,9 +400,13 @@ class Coco3Machine extends Machine {
     this.schedule(at + HS_FALL, 'fall', null, 0);
     this.schedule(at + LINE, 'rise', null, 0);
   }
-  hsFallEvent() {
+  // The fall of the power-on line (arg 'powerOn') reaches the GIME but not PIA0 CA1: HS starts low, so it is no
+  // change, and MAME's 6847 base (mc6847.cpp change_horizontal_sync, m_horizontal_sync false from device_start)
+  // writes HS only when it changes; CA1 stays high (6821pia.cpp, m_in_ca1 true) until the next line's fall
+  // (tools/mame-diff/coco3/linesync.asm polls HS from reset).
+  hsFallEvent(arg) {
     const fs = this.gime.fsNext;
-    if (this.gime.hsFall()) this.pia0.setC1('a', false);
+    if (this.gime.hsFall() && arg !== 'powerOn') this.pia0.setC1('a', false);
     if (fs !== null) this.pia0.setC1('b', fs);
   }
   runCycles(end, steps = Infinity) {
@@ -544,6 +549,8 @@ class Coco3Machine extends Machine {
     if (hard) { this.mem.fill(0xFF); this.gime.powerOn(); } else this.gime.reset();
     this.div = 4;
     this.pia0.reset(); this.pia1.reset();
+    // power-on: PIA0 CA1 (HS) starts high, as MAME's 6821 (m_in_ca1 true); the power-on line's fall leaves it there
+    if (hard) this.pia0.a.c1 = true;
     // PIA1 CA1 is the serial port's carrier detect, driven by the device from reset (low from the printer or a
     // terminal), as on the CoCo 1/2
     this.pia1.a.c1 = true; this.pia1.setC1('a', !!this.bitBanger.dcd);
@@ -564,6 +571,8 @@ class Coco3Machine extends Machine {
 
   // ---------------- state ----------------
   memoryArray() { return this.mem; }
+  // the screen (Gime.screenMemory: the video start and what the current mode draws from it)
+  screenMemoryMain() { return this.gime.screenMemory(); }
   saveState() {
     this.halt.cpuCheck();   // (as the next run would: not saved stale)
     return Object.assign(super.saveState(), state.save(this, Coco3Machine.STATE), state.save(this.halt, HaltReplay.STATE), {
@@ -580,7 +589,12 @@ class Coco3Machine extends Machine {
     super.loadState(s);
     state.load(this, s, Coco3Machine.STATE);
     state.load(this.halt, s, HaltReplay.STATE);
-    this.gime.loadState(s.gime, this.restoringVersion); this.pia0.loadState(s.pia0); this.pia1.loadState(s.pia1);
+    this.gime.loadState(s.gime, this.restoringVersion);
+    // a version 1 to 6 file has no C2 latch: derive it from the control byte as the PIAs load (machine.js's note, "7:")
+    const dC2 = this._deriveC2 ? deriveC2 : null;
+    this.pia0.loadState(s.pia0, dC2); this.pia1.loadState(s.pia1, dC2);
+    // a version 1 to 5 file has no dacLevel: derive the held level from the PIAs just loaded (machine.js's note, "6:")
+    if (this._deriveDacLevel) { this.dacLevel = deriveDacLevel(this); this._deriveDacLevel = false; }
     if (!s.hires) throw new Error('snapshot: missing "hires"');
     Object.assign(this.hires.jet, s.hires);
     if (!s.stepNoStop) throw new Error('snapshot: missing "stepNoStop"');
@@ -625,33 +639,18 @@ class Coco3Machine extends Machine {
     w(0xFF98, 0x00); w(0xFF99, 0x00); w(0xFF9A, 0x00); w(0xFF9C, 0x0F);
     w(0xFF9D, 0xE0); w(0xFF9E, 0x00); w(0xFF9F, 0x00);
     COMPAT_PALETTE.forEach((c, i) => w(0xFFB0 + i, c));
-    w(0xFF01, 0x00); w(0xFF00, 0x00); w(0xFF01, 0x34);
-    w(0xFF03, 0x00); w(0xFF02, 0xFF); w(0xFF03, 0x35);   // FS IRQ enabled
-    // PIA1 port A: mark (PA1, the RS-232 out, high) in the output register BEFORE the DDR makes PA1 an output, as a
-    // printer routine leaves the line between characters; made an output with 0 there, the line dropped to space and
-    // the 600-baud serial printer read the drop as a start bit and printed a NUL at every start (MAME 0.264 too:
-    // tools/mame-diff/sam/printer-stubinit.asm, run.js coco --printer --stub-init).
-    // (A CoCo 3's PA1 is always the RS-232 out.)
-    w(0xFF21, 0x34); w(0xFF20, 0x82);
-    w(0xFF21, 0x00); w(0xFF20, 0xFE); w(0xFF21, 0x34);   // motor off
-    w(0xFF23, 0x00); w(0xFF22, 0xFE); w(0xFF23, 0x3C);   // sound enabled
-    w(0xFF20, 0x82); w(0xFF22, 0x04);                    // DAC mid (and the RS-232 out still at mark), text mode
+    stubPias(w, { rs232Mark: true });   // js/machines/cocopia.js (a CoCo 3's PA1 is always the RS-232 out)
     for (let b = 0; b < 7; b++) w(0xFFC6 + b * 2 + (b === 1 ? 1 : 0), 0);  // SAM F = 2: text at $0400
     // secondary vectors at $FEEE..$FEFD jump to the CoCo 1/2 RAM vectors at $0100..$010F
     const pv = [0x0100, 0x0103, 0x010F, 0x010C, 0x0106, 0x0109];
     pv.forEach((dst, i) => { const a = 0xFEEE + i * 3; this.poke(a, 0x7E); this.poke(a + 1, dst >> 8); this.poke(a + 2, dst & 0xFF); });
-    const ram = this.ram;
-    for (const a of [0x100, 0x103, 0x106, 0x109]) ram[a] = 0x3B;  // RTI
-    const irq = STUB.symbols.get('IRQ'), firq = STUB.symbols.get('FIRQ');
-    ram.set([0x7E, irq >> 8, irq & 0xFF], 0x10C);
-    ram.set([0x7E, firq >> 8, firq & 0xFF], 0x10F);
-    this.cpu.s = 0x03D0; this.cpu.nmiArmed = true;
-    this.cpu.cc = 0x40; // FIRQ masked, IRQ enabled
+    stubVectors(this.ram, this.cpu, STUB);
     this.stubConsole.print('\f' + banner(this.profile.name, 'DROP A BINARY (.BIN .CAS .ROM)').replace('ROMS', 'ROM'));
   }
 
   // ---------------- video ----------------
-  render() { return this.gime.frame; }
+  snapshotPicture() { return this.gime.frame; }
+  render() { return this.cartridgePicture(this.snapshotPicture()); }
 }
 
 // saved in snapshots: the CPU's clock division and the clock-change model's slice (see clockChanged)

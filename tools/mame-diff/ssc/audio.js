@@ -21,21 +21,26 @@
 //      too (reported on its own line), but where it comes from in MAME's sound path is not established
 //      (docs/verification.md), so it is not applied to the result.
 // The 2 LSB tolerance covers float rounding: MAME sums its streams and resamples them in 32-bit floats in its own
-// order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step here
-// is 58 LSB).
+// order, and we do it in doubles in ours. It is not room for a level difference (the smallest AY level step this
+// firmware plays is 30 LSB: B 0-15 with A at 15; A alone steps by 52, C with A at 7 and B at 3 by 49, all three
+// together by 153 — docs/verification.md).
 const fs = require('fs'), path = require('path');
 const { loadEmu, romImage, writeRoms } = require('../lib/firmware.js');
 const { runMame } = require('../lib/mame.js');
 const { readWav, resample, indexAt } = require('../cart/audio.js');
 const { buildSp0256 } = require('./gen-roms.js');
 const { ayPic, ayHost } = require('./gen-ay.js');
+const { levelToMame } = require('./dac-level.js');
 
 const OUT_RATE = 48000, SKIP = 960, TOLERANCE = 2;
 // The AY-8913's stream is its clock / 8 (MAME's ay8910.cpp device_start). Its clock is coco_ssc.cpp's
 // DERIVED_CLOCK(2, 1), twice the cartridge port's, so the stream is one sample per four card cycles
 // (js/machines/ssc.js, AY_DIV): the port's clock x 2 / 8, 223,721.6 a second on the NTSC machines.
 const SECONDS = 6;
-// the models the page offers the Pak on (js/machines/profiles.js's `ssc` option)
+// the models this AY comparison has been run on (CoCo 1/2, CoCo 2B, CoCo 3 and Dragon 64). The page offers the Pak
+// on more models than this (js/machines/profiles.js's `ssc` option; the others joined on the masked instruction
+// lockstep alone, and the Dragon 32, the MX-1600 and the Dragon 200-E have each been through this comparison once
+// as a probe), so a model outside this list is refused here rather than compared unverified.
 const PROFILES = ['coco', 'coco2b', 'coco3', 'dragon64'];
 
 // The machine's ROM sockets, each holding the 6809 program laid at its own base and size (as ssc/spec.js does).
@@ -125,8 +130,11 @@ emu.register_stop(function() for _, r in ipairs(rows) do print(r) end end)`;
 }
 
 // the whole comparison
+// SSC_PROBE=1 runs one named model even though it is outside PROFILES, to measure it before deciding whether to add
+// it: a probe's result is not a claim of coverage, so PROFILES names only the models whose result this comparison
+// stands behind. (Read as an exact value: only SSC_PROBE=1 turns it on; 0 or any other value leaves it off.)
 async function compare({ profileId = 'coco', seconds = SECONDS } = {}) {
-  if (!PROFILES.includes(profileId)) throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
+  if (!PROFILES.includes(profileId) && process.env.SSC_PROBE !== '1') throw new Error(`the Speech/Sound Pak audio comparison covers ${PROFILES.join(', ')}, not ${profileId}`);
   const tag = `[${profileId} ssc audio]`;
   const { run, wav, writes: mameWrites } = mameRecord({ profileId, seconds });
   if (!fs.existsSync(wav)) {
@@ -153,7 +161,10 @@ async function compare({ profileId = 'coco', seconds = SECONDS } = {}) {
   // 2. levels where both recordings are steady; the AY's stream is MAME's whole-hertz rate (js/machines/ssc.js,
   // mameAySamples: floor(floor(port clock) x 2 / 8), 223,721 on the CoCos)
   const out = renderTimeline(pts, n, Math.floor(Math.floor(cyc) * 2 / 8));
-  const v = (i) => Math.trunc(Math.fround(Math.max(-1, Math.min(1, out[i])) * 32767.0));
+  // our level -> what MAME's recording stores for it: the 6-bit DAC's midpoint is silence (dac-level.js). Since the
+  // stage's 0f08cea4 the machine reports mux 2's bias AT that midpoint (32/63), so without this the comparison would
+  // be 16,644 LSB off at every sample once the cartridge's bias is held; the speech comparison always applied it.
+  const v = (i) => levelToMame(out[i]);
   // the mux opens at the first change of our sound path (the AY's level is never 0 once it is heard); the margin
   // covers the resampler's latency, 5 AY samples, under one output sample
   const opened = pts.find((p) => p.level !== 0);

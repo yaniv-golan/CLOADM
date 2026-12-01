@@ -31,8 +31,6 @@ export const loadRow = (session, row) => {
 };
 
 export function setupDrawer(page, { showRoms }) {
-  // the cassette slot's empty line, a button (taken out of the page while a tape's name stands there), and the pointer the hint is worded for
-  const insertTape = $('btnTapeName'), touch = matchMedia('(pointer: coarse)');
   const { session } = page;
   const tabs = [...document.querySelectorAll('.drawer [role="tab"]')];   // (the settings' own: not a sheet's)
   function select(tab, focus = false) {
@@ -81,7 +79,7 @@ export function setupDrawer(page, { showRoms }) {
     for (const el of [list, $('recentHead')]) el.classList.toggle('recent-empty', !items.length);
     if (!items.length) {
       const p = document.createElement('p'); p.style.margin = '0';
-      p.textContent = 'Nothing loaded yet. Use Open… above, click the deck or a drive, or drop a file on the screen.';
+      p.textContent = 'Nothing loaded yet. Use Open… above, Load a tape… or a drive, or drop a file on the screen.';
       list.append(p);
       return;
     }
@@ -116,20 +114,11 @@ export function setupDrawer(page, { showRoms }) {
   $('romPill').onclick = showRoms;
   $('btnManageRoms').onclick = showRoms;
 
-  // slots under the screen: the cassette deck and the cartridge port
+  // slots under the screen: the cartridge port (the cassette card is js/ui/tape-panel.js's)
   let cartName = null;
   function slots() {
     const m = session.personMachine, t = m.deck.tape;
-    // (refreshed every frame while a tape is in: each part is written only when it changes, put/putClass)
-    // (no tape: the line is a button that opens the file picker; a tape in: its name)
-    if (t) put($('tapeName'), 'textContent', t.name);
-    else if (!$('tapeName').contains(insertTape)) $('tapeName').replaceChildren(insertTape);
-    // a button that can't work is disabled with the reason, not clicked and complained about
-    put($('btnRewind'), 'disabled', !t);
-    put($('btnRewind'), 'title', t ? 'Back to the start of the tape' : 'No tape inserted');
-    put($('btnEjectTape'), 'disabled', !t);
-    put($('btnEjectTape'), 'title', t ? 'Take the tape out of the deck' : 'No tape inserted');
-    put($('tapeState'), 'textContent', !t ? `${touch.matches ? 'tap' : 'click'} the deck to insert` : m.deck.motor ? `motor on · ${(t.progress() * 100).toFixed(0)}%` : `stopped · ${(t.progress() * 100).toFixed(0)}%`);
+    // (each part is written only when it changes, put/putClass)
     put($('cartSlot'), 'hidden', !m.hasCartridgePort);
     const loaded = !!(m.hasCartridgePort && m.cartPort);
     putClass($('btnCart'), 'loaded', loaded);
@@ -142,18 +131,20 @@ export function setupDrawer(page, { showRoms }) {
       : onSsc ? 'Insert the Speech/Sound Pak…' : 'Insert cartridge…');
     put($('btnCartOut'), 'hidden', !loaded);
     // what holds media, for the phone's order (play/index.html: a slot with media comes first)
-    putClass($('btnTape').closest('.slot'), 'has-media', !!t);
+    putClass($('tapeCard'), 'has-media', !!t);
     putClass($('driveSlot'), 'has-media', session.drives.status().drives.length > 0);
     putClass($('cartSlot'), 'has-media', loaded);
     // the board menu offers the Pak only on the models that take it
     put($('selCartBoard').querySelector('option[value="ssc"]'), 'hidden', !session.offersSsc);
     // ... named for what it will do: music, and speech once the person's SP0256-AL2 ROM is added (SSC_TEXT)
     put($('selCartBoard').querySelector('option[value="ssc"]'), 'textContent', session.sscBoardLabel);
-    if (!session.offersSsc && onSsc) { $('selCartBoard').value = 'auto'; session.cartBoard = 'auto'; slots(); }
+    put($('selCartBoard').querySelector('option[value="ssfm"]'), 'hidden', !session.offersSsfm);
+    if ((!session.offersSsfm && $('selCartBoard').value === 'ssfm') || (!session.offersSsc && onSsc)) { $('selCartBoard').value = 'auto'; session.cartBoard = 'auto'; slots(); }
   }
   $('btnCartOut').onclick = () => { page.attempt(() => session.takeOutCartridge()); cartName = null; slots(); page.focus(); };
   $('btnCart').onclick = () => {
     if ($('selCartBoard').value === 'ssc') page.attempt(() => session.insertSsc());
+    else if ($('selCartBoard').value === 'ssfm') page.attempt(() => session.insertSsfm());
     else $('fileCart').click();
   };
   // the board the next cartridge image goes on (automatic: Orchestra-90 by its ROM, banked over 16K, else a Program Pak)
@@ -174,24 +165,9 @@ export function setupDrawer(page, { showRoms }) {
     // reports 'firmware', not 'reset': Session.powerCycle -> poweredOn.)
     if ((ev === 'reset' || ev === 'firmware') && runKey() !== runShown) recent();
 
-    // a tape mounted or ejected starts or stops the per-frame refresh of this row. A power cycle ejects the
-    // deck and reports 'firmware' (Session.powerCycle -> poweredOn), not 'reset', so it has to be in this list:
-    // without it the watcher outlived the tape and redrew the row every frame for the life of the page.
-    if (ev === 'tape' || ev === 'machine' || ev === 'loaded' || ev === 'reset' || ev === 'firmware') { slots(); watchTape(); }
+    if (ev === 'tape' || ev === 'reset' || ev === 'firmware') slots();   // (the phone's order: a slot holding media first)
   });
   // what is running now changes without an event too (Pause, a Debugger stop, a reset): the list follows
   page.onFrame(() => { if (runKey() !== runShown) recent(); });
-  // slots() shows the tape's motor state and progress, which change while a tape plays, and the cartridge
-  // slot, which changes only on an event. So it is refreshed per frame while a tape is mounted (or the deck
-  // is moving) and refreshed directly on the events that can change the rest; with no tape, nothing on this
-  // row changes without an event. Replaces a 500 ms setInterval that ran for the whole session.
-  let unwatch = null;
-  function watchTape() {
-    const t = session.personMachine && session.personMachine.deck.tape;
-    if (t) {
-      if (!unwatch) unwatch = page.onFrame(() => { if (session.personMachine) slots(); });
-    } else if (unwatch) { unwatch(); unwatch = null; }
-  }
-  watchTape();
   return { refreshRoms: roms, cartridge: (name) => { cartName = name; slots(); } };
 }

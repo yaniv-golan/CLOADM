@@ -613,6 +613,19 @@ async function phoneScenario(browser, check, { shots = null } = {}) {
         const afterShift = await v.evaluate(() => document.querySelector('#keys-full [data-key="SHIFT"]').getAttribute('aria-pressed'));
         check('connector phone: SHIFT is sticky for one key: SHIFT (pressed) then 1 types "!", SHIFT lets go, and the next key (2) is unshifted ("> !2")',
           armedShift === 'true' && afterShift === 'false' && /> !2(\s|\\n|")/.test(shifted), JSON.stringify({ armedShift, afterShift, shifted: shifted.slice(0, 500) }));
+        // a drag that starts on a key types nothing (armedKey, js/ui/touch-layout.js: a finger that moves more than MOVE_PX
+        // before it commits cancels the key): down on Q, 40 px across, up, all before HOLD_MS can commit it
+        const beforeDrag = await text(page);
+        const dragged = await v.evaluate(() => {
+          const b = document.querySelector('#keys-full [data-key="Q"]'), r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+          const ev = (type, dx) => b.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 41, pointerType: 'touch', isPrimary: true, clientX: x + dx, clientY: y }));
+          ev('pointerdown', 0); ev('pointermove', 40); ev('pointerup', 40);
+          return !b.classList.contains('down');
+        });
+        await page.waitForTimeout(500);
+        const afterDrag = await text(page);
+        check('connector phone: a drag of 40 px that starts on Q types nothing (the key is cancelled, not pressed), and Q is not left down',
+          dragged && afterDrag === beforeDrag, JSON.stringify({ dragged, same: afterDrag === beforeDrag, after: afterDrag.slice(0, 300) }));
         // the three modes: Keys, Pad, Stick; in each exactly one BREAK showing, and it is the bottom row's
         const modeState = () => v.evaluate(() => {
           const vis = (sel) => [...document.querySelectorAll(sel)].filter((b) => b.checkVisibility());

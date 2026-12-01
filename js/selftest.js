@@ -56,7 +56,9 @@ MSG     FCB     "${msg}",0
 
 class SelfTest {
   // profileId: machine profile; roms: { slotId: Uint8Array }; config: machine options (resolveConfig)
-  constructor(profileId, roms, log, config = {}) {
+  // browser: what the report names as where it ran (the page passes navigator.userAgent; Node runs say node)
+  constructor(profileId, roms, log, config = {}, { browser = 'node' } = {}) {
+    this.browser = browser;
     this.m = createMachine(profileId, config);
     this.m.setRoms(Object.assign({}, roms));
     // what this model's BASIC supports (profiles may override with `basicFeatures`)
@@ -282,7 +284,7 @@ class SelfTest {
     const lines = [];
     lines.push(`ROM self-test: ${m.profile.name} (${m.id})`);
     lines.push(`date: ${new Date().toISOString()}`);
-    lines.push(`browser: ${typeof navigator !== 'undefined' ? navigator.userAgent : 'node'}`);
+    lines.push(`browser: ${this.browser}`);
     for (const sl of m.profile.roms) {
       const d = m.roms[sl.id];
       if (!d) { lines.push(`${sl.label}: not loaded`); continue; }

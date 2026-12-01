@@ -1,5 +1,5 @@
 // cli/cloadm.js beyond the basics: --describe (the interface as data, and every step and error code in the guide), the
-// debugger steps (registers, set-register, disasm, step) against the Session's own debugger and disassembler, reset
+// debugger steps (registers, set-registers, disasm, step) against the Session's own debugger and disassembler, reset
 // and power-cycle, DriveWire stalls, the special keys on both input paths, script quoting and the Dragon 64 Plus's
 // second screen, each run as a child process. Only the project's own programs and firmware.
 // Run: node tests/cli-agent.test.js
@@ -54,7 +54,7 @@ const { STEPS, ERROR_CODES } = require(CLI);
 {
   // the CLI's registers, disasm and step, against the Session's debugger and disassembler on the same machine state
   // (restored from the snapshot the CLI saved at that moment)
-  const snap = tmp('dbg.cloadm-state');
+  const snap = tmp('dbg.cloadm');
   const r = json(['-m', 'dragon32', '--asm', tmp('count.asm'), '--wait-for', 'mem:$3100=2', '--save-snapshot', snap, '--registers', '--disasm', '--disasm', '$3000:5', '--step', '7', '--registers']);
   const s = new Emu.Session({ welcomeMenu: false });
   s.switchMachine('dragon64', {}, { menu: false });
@@ -76,11 +76,11 @@ const { STEPS, ERROR_CODES } = require(CLI);
       && JSON.stringify(st[7].registers) === JSON.stringify(s.debug.registers()), JSON.stringify(st[6]));
     finishAsync();
   })().catch((e) => { check('debugger steps against the Session', false, e.stack); finishAsync(); });
-  const h = cli(['-m', 'dragon32', '--asm', tmp('count.asm'), '--set-register', 'pc=$3017', '--registers', '--disasm', '--step', '3', '--expect-mem', '$3100=0']);
-  check('set-register pc, then the human registers and disasm lines', h.code === 0 && /PC=\$3017 /.test(h.out.split('\n')[0]) && h.out.split('\n')[1] === 'DONE:' && h.out.split('\n')[2] === '$3017  20 FE           BRA $3017  ; DONE'
+  const h = cli(['-m', 'dragon32', '--asm', tmp('count.asm'), '--set-registers', 'pc=$3017', '--registers', '--disasm', '--step', '3', '--expect-mem', '$3100=0']);
+  check('set-registers pc, then the human registers and disasm lines', h.code === 0 && /PC=\$3017 /.test(h.out.split('\n')[0]) && h.out.split('\n')[1] === 'DONE:' && h.out.split('\n')[2] === '$3017  20 FE           BRA $3017  ; DONE'
     && /PC=\$3017/.test(h.out.trim().split('\n').pop()), h.out + h.err);
-  const bad = cli(['--set-register', 'zz=1']);
-  check('set-register with a register the CPU does not have: exit 3 (refused), names it', bad.code === 3 && /unknown register "zz"/.test(bad.err), bad.err);
+  const bad = cli(['--set-registers', 'zz=1']);
+  check('set-registers with a register the CPU does not have: exit 2 (a bad argument, as MCP set_registers says), names the ones it has', bad.code === 2 && /the 6809 has no register "zz" \(it has a, b, d, x, y, u, s, pc, dp, cc\)/.test(bad.err), bad.err);
   const far = cli(['--disasm', '$1000:65']);
   check('disasm of more than 64 instructions: usage error', far.code === 2 && /count is 1 to 64, not 65/.test(far.err), far.err);
   // malformed or out-of-range arguments are usage errors (exit 2), never a crash (4) nor a refusal (3)
@@ -89,12 +89,12 @@ const { STEPS, ERROR_CODES } = require(CLI);
     check(`--disasm ${arg}: usage error, exit 2`, r.code === 2 && re.test(r.err), `${r.code} ${r.err}`);
   }
   // a value wider than its register is refused, not cut down: A is 8 bits, PC 16
-  for (const [arg, re] of [['a=$1FF', /a's value "\$1FF" is not a number from 0 to 255/], ['pc=$12345', /pc's value "\$12345" is not a number from 0 to 65535/], ['cc=256', /cc's value "256"/]]) {
-    const r = cli(['--set-register', arg, '--registers']);
-    check(`--set-register ${arg}: usage error, exit 2, nothing set`, r.code === 2 && re.test(r.err) && r.out === '', `${r.code} ${r.err}`);
+  for (const [arg, re] of [['a=$1FF', /a: "\$1FF" is not a value from 0 to 255/], ['pc=$12345', /pc: "\$12345" is not a value from 0 to 65535/], ['cc=256', /cc: "256" is not a value/]]) {
+    const r = cli(['--set-registers', arg, '--registers']);
+    check(`--set-registers ${arg}: usage error, exit 2, nothing set`, r.code === 2 && re.test(r.err) && r.out === '', `${r.code} ${r.err}`);
   }
-  const fits = cli(['--set-register', 'a=$FF', '--set-register', 'pc=$FFFF', '--registers']);
-  check('--set-register: values that fit are set whole', fits.code === 0 && /A=\$FF /.test(fits.out) && /PC=\$FFFF/.test(fits.out), fits.out + fits.err);
+  const fits = cli(['--set-registers', 'a=$FF', '--set-registers', 'pc=$FFFF', '--registers']);
+  check('--set-registers: values that fit are set whole', fits.code === 0 && /A=\$FF /.test(fits.out) && /PC=\$FFFF/.test(fits.out), fits.out + fits.err);
   const big = cli(['--step', '100001']);
   check('step of more than 100000 instructions: usage error', big.code === 2 && /at most 100000/.test(big.err), big.err);
   // On the built-in firmware, reset starts again the program it ran (as the page's Reset does); power-cycle clears RAM
@@ -154,8 +154,8 @@ const { STEPS, ERROR_CODES } = require(CLI);
 
   // Script quoting: an argument that starts and ends with a double quote loses that one pair, nothing else; so
   // ""A"" types "A" with its quotes, and " B " keeps its spaces. A flag's argument is taken as it is.
-  fs.writeFileSync(tmp('quotes.cloadm'), ['machine coco', `asm ${tmp('echo.asm')}`, 'type ""A""', 'type " B "', 'type "C', 'peek $3100:9'].join('\n'));
-  const q = json(['--script', tmp('quotes.cloadm')]);
+  fs.writeFileSync(tmp('quotes.cloadmscript'), ['machine coco', `asm ${tmp('echo.asm')}`, 'type ""A""', 'type " B "', 'type "C', 'peek $3100:9'].join('\n'));
+  const q = json(['--script', tmp('quotes.cloadmscript')]);
   check('script quoting: one surrounding pair of quotes is taken off, the rest kept', q.code === 0 && String.fromCharCode(...q.json.steps[4].bytes) === '"A" B "C\0', JSON.stringify(q.json.steps[4]) + q.err);
   const fl = json(['-m', 'coco', '--asm', tmp('echo.asm'), '--type', '"A"', '--peek', '$3100:4']);
   check('a flag\'s argument keeps its quotes', fl.code === 0 && String.fromCharCode(...fl.json.steps[2].bytes) === '"A"\0', JSON.stringify(fl.json.steps[2]));
@@ -179,40 +179,40 @@ const { STEPS, ERROR_CODES } = require(CLI);
 let pending = 1;
 function finishAsync() {
 
-// ---- --set-register: every register's own width, at its limit and one past it ----
+// ---- --set-registers: every register's own width, at its limit and one past it ----
 // The command line refuses a value that does not fit its register rather than cutting it down, and sets one that
 // fits whole. The 6309's three extra byte registers (e, f, md) and its 32-bit q are the ones a plain
 // `name === 'a'` test would miss, so each is tried at its own limit and one past it, on a machine that has it.
 {
   for (const r of ['a', 'b', 'dp', 'cc']) {
-    const fits = cli(['-m', 'dragon32', '--set-register', `${r}=$FF`, '--registers']);
-    const over = cli(['-m', 'dragon32', '--set-register', `${r}=$100`, '--registers']);
-    check(`--set-register ${r} (8 bits): $FF is set whole, $100 refused with its own bound`,
-      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a number from 0 to 255/.test(over.err) && over.out === '',
+    const fits = cli(['-m', 'dragon32', '--set-registers', `${r}=$FF`, '--registers']);
+    const over = cli(['-m', 'dragon32', '--set-registers', `${r}=$100`, '--registers']);
+    check(`--set-registers ${r} (8 bits): $FF is set whole, $100 refused with its own bound`,
+      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a value from 0 to 255 \(\$FF\)/.test(over.err) && over.out === '',
       `${fits.code} ${over.code} ${over.err}`);
   }
   for (const r of ['e', 'f', 'md']) {
-    const fits = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-register', `${r}=$FF`, '--registers']);
-    const over = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-register', `${r}=$100`, '--registers']);
-    check(`--set-register ${r} (6309, 8 bits): $FF is set whole, $100 refused with its own bound`,
-      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a number from 0 to 255/.test(over.err) && over.out === '',
+    const fits = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', `${r}=$FF`, '--registers']);
+    const over = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', `${r}=$100`, '--registers']);
+    check(`--set-registers ${r} (6309, 8 bits): $FF is set whole, $100 refused with its own bound`,
+      fits.code === 0 && new RegExp(`${r.toUpperCase()}=\\$FF`).test(fits.out) && over.code === 2 && /is not a value from 0 to 255 \(\$FF\)/.test(over.err) && over.out === '',
       `${fits.code} ${over.code} ${over.err}`);
   }
   // q is the only 32-bit register: $FFFFFFFF fits, $100000000 does not
   {
-    const fits = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-register', 'q=$FFFFFFFF', '--registers']);
-    const over = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-register', 'q=$100000000', '--registers']);
-    check('--set-register q (6309, 32 bits): $FFFFFFFF is set whole, $100000000 refused with its own bound',
-      fits.code === 0 && /Q=\$FFFFFFFF/.test(fits.out) && over.code === 2 && /is not a number from 0 to 4294967295/.test(over.err) && over.out === '',
+    const fits = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', 'q=$FFFFFFFF', '--registers']);
+    const over = cli(['-m', 'coco3', '-o', 'cpu=6309', '--set-registers', 'q=$100000000', '--registers']);
+    check('--set-registers q (6309, 32 bits): $FFFFFFFF is set whole, $100000000 refused with its own bound',
+      fits.code === 0 && /Q=\$FFFFFFFF/.test(fits.out) && over.code === 2 && /is not a value from 0 to 4294967295/.test(over.err) && over.out === '',
       `${fits.out.trim()} | ${over.code} ${over.err}`);
   }
   // the 16-bit registers, each at $FFFF and refused at $10000 (w exists only on the 6309)
   for (const r of ['x', 'y', 'u', 's', 'pc', 'd', 'w']) {
     const machine = r === 'w' ? ['-m', 'coco3', '-o', 'cpu=6309'] : ['-m', 'dragon32'];
-    const fits = cli([...machine, '--set-register', `${r}=$FFFF`, '--registers']);
-    const over = cli([...machine, '--set-register', `${r}=$10000`, '--registers']);
-    check(`--set-register ${r} (16 bits): $FFFF is set whole, $10000 refused with its own bound`,
-      fits.code === 0 && over.code === 2 && /is not a number from 0 to 65535/.test(over.err), `${fits.code} ${over.code} ${over.err.slice(0, 100)}`);
+    const fits = cli([...machine, '--set-registers', `${r}=$FFFF`, '--registers']);
+    const over = cli([...machine, '--set-registers', `${r}=$10000`, '--registers']);
+    check(`--set-registers ${r} (16 bits): $FFFF is set whole, $10000 refused with its own bound`,
+      fits.code === 0 && over.code === 2 && /is not a value from 0 to 65535/.test(over.err), `${fits.code} ${over.code} ${over.err.slice(0, 100)}`);
   }
 }
 

@@ -1,0 +1,12 @@
+{
+ "what": "a short link's sealed object holding the same tape",
+ "format": {
+  "sealedVersion": 2,
+  "label": 5,
+  "linkFormat": 6,
+  "v": 1
+ },
+ "machine": "dragon64",
+ "sealed": "AgXMsBNuPp5L3-o853Z7C8U96c8N1lpK1ThhZLsJBs-9zfT4x-njh5XlIpXoz_kh1xqKXVggAzl0urNnzsJE3tZ5uN0mbYZyjConbhDE-bwfpm_MbihQR3z289bXRKxqeterMIAq0q85gpNfRGtoVD37jJt4nxyzVtJo7Uw1mFiVavsAQlModUm_KkAn9uBqsU6wsQjQub6nIGZ80-ywg9jCVpMaQuZ_kFQQ07deE5xaAqaOzWBRYSL6IL6zfJGApbTfpojY5nQLpMV50ZchVnbld4dhrHTv9Ag-iZ0nsHVmRZo0iUFh1deutE1fJhjLBpdOLu_Z4ndIPRmWV17az-VUOZpvrrSKU_gS4tIXGuwJQnSxLLfOtt-jW_iv7FZdH4vj_z0G8nTHXzZ1YuVFWzNOFlv8964G8RpPYZlPTliTKi1IyYQZdOobSc450_YSY9W3f5sTACxedUPL63HDflguet8q0ePK",
+ "key": "krFTddguJH3oGd3hw2rMCg"
+}

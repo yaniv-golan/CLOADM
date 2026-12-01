@@ -16,8 +16,8 @@
 // box: the shell's #keys; storage: { getItem, setItem } (localStorage, or anything that may throw); program() -> what
 // runs and how it is played ({ id, input, extra }, as Session.programControls), or null.
 // -> { apply(), shown, mode, hidden, setMode(mode), setHidden(on) }
-import { FULL, STRIP, SHORT, DPAD, PAD_KEYS, ARROW_NAMES, MODES, HOLD_MS, MOVE_PX, keyPress, programMode } from '../../js/ui/touch-layout.js';
-import { touchJoystickOffered, STICK_RADIUS } from '../../js/host/input.js';
+import { FULL, STRIP, SHORT, DPAD, PAD_KEYS, ARROW_NAMES, MODES, keyPress, programMode, armedKey } from '../../js/ui/touch-layout.js';
+import { touchJoystickPorts, STICK_RADIUS } from '../../js/host/input.js';
 
 // What the switch chose, per program and machine: the view's storage when it works, else memory. Every read and
 // write is guarded; a read that fails or finds nothing gives null (the caller falls back to the program's mode).
@@ -53,38 +53,21 @@ export function touchPanel(box, { session, input, wanted, program = () => sessio
     if (SHORT[t]) b.setAttribute('aria-label', `${t} (${SHORT[t]})`);
     if (t === 'SHIFT') b.setAttribute('aria-pressed', 'false');
     const id = `v${n++}`;
-    let armed = null;   // { pointerId, x, y, timer, committed }
-    const commit = () => {
-      clearTimeout(armed.timer);
-      armed.committed = true;
-      if (t === 'SHIFT') { setShift(!shift); return; }
-      const { names, code } = keyPress(t, shift);
-      session.personInput();
-      input.touch(id, names, code, true);
-      if (once) queueMicrotask(() => { once = false; apply(); });   // ABC's one key: back to the Pad or the Stick after it
-    };
-    const end = () => {
-      const was = armed;
-      armed = null;
-      clearTimeout(was.timer);
-      b.classList.remove('down');
-      if (t === 'SHIFT' || !was.committed) return;
-      input.touch(id, null, 0, false);
-      if (shift) setShift(false);
-    };
-    const mine = (e) => armed && e.pointerId === armed.pointerId;
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      if (armed) return;
-      try { b.setPointerCapture(e.pointerId); } catch (err) { /* not a pointer that can be captured */ }
-      armed = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, committed: false, timer: setTimeout(commit, HOLD_MS) };
-      b.classList.add('down');
-      onPress();
+    armedKey(b, {
+      onArm: onPress,
+      onCommit: () => {
+        if (t === 'SHIFT') { setShift(!shift); return; }
+        const { names, code } = keyPress(t, shift);
+        session.personInput();
+        input.touch(id, names, code, true);
+        if (once) queueMicrotask(() => { once = false; apply(); });   // ABC's one key: back to the Pad or the Stick after it
+      },
+      onEnd: (committed) => {
+        if (t === 'SHIFT' || !committed) return;
+        input.touch(id, null, 0, false);
+        if (shift) setShift(false);
+      },
     });
-    b.addEventListener('pointermove', (e) => { if (mine(e) && !armed.committed && Math.hypot(e.clientX - armed.x, e.clientY - armed.y) > MOVE_PX) end(); });
-    b.addEventListener('pointerup', (e) => { if (!mine(e)) return; if (!armed.committed) commit(); end(); });
-    for (const ev of ['pointercancel', 'lostpointercapture']) b.addEventListener(ev, (e) => { if (mine(e)) end(); });
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
     return b;
   }
   const row = (labels, cls = 'krow') => { const r = el('div', cls); for (const l of labels) r.append(typeof l === 'string' ? key(l) : l); return r; };
@@ -159,7 +142,8 @@ export function touchPanel(box, { session, input, wanted, program = () => sessio
   bottom.id = 'keys-bottom';
   box.replaceChildren(full, pad, strip, stickArea, bottom);
 
-  const offered = () => touchJoystickOffered(session.shownMachine);
+  // (the view's stick is the right joystick's alone: offered while that port is free)
+  const offered = () => touchJoystickPorts(session.shownMachine).includes(0);
   const modeKey = () => { const p = program(); return `${session.shownMachine.id}${p ? `.${p.id}` : ''}`; };
   // the mode to show: the one chosen for this program (if still a mode, and Stick only where offered), else the
   // program's own

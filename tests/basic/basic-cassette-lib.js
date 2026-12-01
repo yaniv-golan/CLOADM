@@ -233,14 +233,12 @@ function* dataFileChecks(r, sections = SECTIONS, io = {}) {
   const sizes = []; for (let left = all.length; left > 0; left -= 255) sizes.push(Math.min(255, left));
   yield ck(`a file of ${all.length} bytes: data blocks of 255 and the rest, the bytes in order`, all.length > 255 && eq(bb.map((k) => k.data.length), sizes) && eq(bb.flatMap((k) => Array.from(k.data)), all), bb.map((k) => k.data.length).join(','));
   prog(c, ['10 OPEN "I",#-1,"BIG":N=0', '20 IF EOF(-1) THEN 40', '30 INPUT #-1,A$,B:N=N+B:GOTO 20', '40 CLOSE #-1:PRINT A$;N']);
-  // the decoder drops the leader of a block of 10 or more bytes written after the motor started (the pause before the
-  // block splits the signal, as the original's does): read straight from that decoding, the data blocks after the
-  // motor's stops are missed, their leaders gone while the motor gets up to speed [BB bb10 cas-timing data-read:
-  // ?IE ERROR IN 10 on the original, a block missed]
+  // read straight from the recording's own decoding: the deck (0.4.3) plays each block with its gap and leader, so
+  // every block is read, as on the original [BB bb25 cas-big-read: RECORD 820; bb10's record of a block missed was made
+  // on the deck before]
   insert(c, big.bytes);
   const short = say(c, 'RUN', 20000);
-  // (the second and third data blocks missed, the end of file, its leader kept, read: the first block's 24 records)
-  yield ck('... read straight from the decoded recording: the blocks after a stop missed, as on the original', eq(short, ['RUN', 'RECORD 300', 'OK']), JSON.stringify(short));
+  yield ck('... read straight from the decoded recording: every block read, as on the original', eq(short, ['RUN', 'RECORD 820', 'OK']), JSON.stringify(short));
   // with every block given a leader of 128 (as a tape played from its .CAS file has): all 40 records
   const lead = []; for (const k of Emu.casBlocks(big.bytes)) { let sum = k.type + k.data.length; for (const x of k.data) sum += x; lead.push(...new Array(128).fill(0x55), 0x3C, k.type, k.data.length, ...k.data, sum & 0xFF, 0x55); }
   line(c, 'CLOSE');

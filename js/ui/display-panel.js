@@ -25,9 +25,20 @@ export function setupDisplayPanel(page) {
     $('selAspect').value = d.aspect;
     // the second screen (the Dragon 64 Plus's 80-column board); hidden on a machine with only one
     $('lblScreen').hidden = !session.hasTwoScreens;
-    $('selScreen').value = d.screen;
+    showScreen();
     $('crtNote').hidden = page.crtAvailable;
   }
+  function showScreen() {
+    const sel = $('selScreen');
+    sel.querySelector('[value="v9958"]').hidden = !session.hasV9958;
+    sel.querySelector('[value="plus"]').hidden = session.hasV9958;
+    sel.disabled = session.screenLocked;
+    if (sel.value !== session.screenChoice) sel.value = session.screenChoice;
+  }
+  // Guest writes to FF7E change the selector without a settings event.
+  page.onFrame(() => {
+    if (session.hasV9958 && $('selScreen').value !== session.screenChoice) $('selScreen').value = session.screenChoice;
+  });
   const set = (changes) => { page.attempt(() => session.setDisplay(changes)); };
   $('btnCrt').onclick = () => set({ view: 'crt' });
   $('btnSharp').onclick = () => set({ view: 'sharp' });
@@ -35,7 +46,7 @@ export function setupDisplayPanel(page) {
   $('selPhase').onchange = (e) => set({ phase: Number(e.target.value) });
   $('chkInteger').onchange = (e) => set({ integer: e.target.checked });
   $('selAspect').onchange = (e) => set({ aspect: e.target.value });
-  $('selScreen').onchange = (e) => set({ screen: e.target.value });
-  session.on((ev) => { if (ev === 'display' || ev === 'machine') show(); });
+  $('selScreen').onchange = (e) => page.attempt(() => session.selectScreen(e.target.value));
+  session.on((ev) => { if (ev === 'display' || ev === 'machine' || ev === 'loaded' || ev === 'disks') show(); });
   show();
 }

@@ -24,8 +24,20 @@ const ROOT = path.join(__dirname, '..');
 let fail = 0, n = 0;
 const check = (name, cond, detail = '') => { n++; if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log('ok   ', name, detail); };
 
-const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('cloadm-regress-cost-'));
-const before = leftovers().length;
+// The tool makes its work copy under os.tmpdir(), and the check at the end requires it to clean the copy up. Counting
+// that copy in the SHARED tmpdir was wrong: a concurrent run of this suite, or of the tool itself, leaves a
+// `cloadm-regress-cost-*` entry there for a moment and the check flipped red although this run had cleaned up after
+// itself (measured: planting a `cloadm-regress-cost-foreignRACE` directory while the tool ran gave "1 left").
+// So the child gets a tmpdir OF ITS OWN, and the check counts that directory alone. Chosen over counting our own
+// directory in the shared tmpdir by its name: the requirement here is "the tool left nothing behind", and a private
+// tmpdir makes that a statement about one empty directory rather than about a name no other process happens to hold -
+// it stays true whatever else is running, and whatever a future tool leaves under the same prefix.
+// ownTmp is made INSIDE a parent of its own, and the parent is what makes the next check evidence: the tool reports
+// where it worked (its `work` field), so a run that stopped honouring TMPDIR would report a directory outside
+// parentTmp, and an empty ownTmp would no longer pass quietly for the wrong reason.
+const parentTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-regress-cost-parent-'));
+const ownTmp = fs.mkdtempSync(path.join(parentTmp, 'cloadm-regress-cost-run-'));
+const leftovers = () => fs.readdirSync(ownTmp).filter((d) => d.startsWith('cloadm-regress-cost-'));
 
 // the cases are CHOSEN from tests/regress-hashes.json by their recorded workloads, SPREAD in cost: six
 // traces (9.4M instructions down to a few hundred) and six videos (2200 frames down to 80), so the fit has
@@ -44,7 +56,7 @@ const only = `/${chosen.map((n) => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 // run it touched least). One pass was what went red under load ("video slope -2.527"): a single slow run per case, on a
 // machine running other suites alongside, was all the fit had.
 const REPEAT = 2;
-const r = cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', only, '--repeat', String(REPEAT)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+const r = cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', only, '--repeat', String(REPEAT)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, TMPDIR: ownTmp } });
 const out = (r.stdout || '') + (r.stderr || '');
 check('a moved ROOT would crash it at once (this is the regression that happened)', r.status === 0 && !/ENOENT/.test(out),
   (out.split('\n').find((l) => /ENOENT|Error/.test(l)) || out.split('\n')[0] || '').slice(0, 160));
@@ -106,6 +118,11 @@ check('verdict: no points, too few, or no noise share is a FAIL, never a SKIP',
   const wild = fit([{ x: 1, y: 10 }, { x: 2, y: 1 }, { x: 4, y: 40 }, { x: 8, y: 2 }, { x: 16, y: 80 }, { x: 32, y: 3 }]);
   check('the fit on a scattered set: noise past half (the machine that cannot be trusted, named)',
     wild.noise > 0.5, JSON.stringify(wild));
+  // the fit does not depend on the order of its points: every pair whose x differ counts, whichever comes first
+  const pts = [{ x: 1, y: 2 }, { x: 8, y: 17 }, { x: 2, y: 4.5 }, { x: 4, y: 8 }, { x: 16, y: 31 }];
+  const fwd = fit(pts), rev = fit(pts.slice().reverse()), desc = fit(pts.slice().sort((a, b) => b.x - a.x));
+  check('the fit does not depend on the order of the points (ascending, reversed, descending: one slope, every pair)',
+    Number.isFinite(fwd.slope) && fwd.slope === rev.slope && fwd.slope === desc.slope && fwd.noise === desc.noise, JSON.stringify([fwd, rev, desc]));
   const odd = fit([{ x: 1, y: 1 }]);
   check('the fit with no pair: NaN, not a made-up slope', Number.isNaN(odd.slope) && Number.isNaN(odd.noise), JSON.stringify(odd));
   // the TIMINGS (--repeat), on a hand-made clock: a burst of load that slows case a and the empty run in the first
@@ -123,6 +140,16 @@ check('verdict: no points, too few, or no noise share is a FAIL, never a SKIP',
     seen.length = 0; pass = 0;
     const one = measure(['a', 'b'], 1, clock);
     check('--repeat 1 (the default): one run each, as it was', JSON.stringify(seen) === JSON.stringify(['a', 'b', null]) && one.out.a.s === 8 && one.out.b.s === 7 && one.startup === 6, JSON.stringify(one));
+  }
+  // the CPU seconds of a case, from bash's `times` (children's user + system on its second line), on hand-made lines
+  {
+    const { childCpuSeconds } = require(path.join('..', 'tools', 'measure-regress-cost.js'));
+    const got = [childCpuSeconds('0m0.002s 0m0.000s\n0m2.129s 0m0.016s\n'), childCpuSeconds('0m0.001s 0m0.000s\n1m3.500s 0m0.250s'), childCpuSeconds('0m0.001s 0m0.000s'), childCpuSeconds('')];
+    check('childCpuSeconds: the children\'s user + system time from bash\'s times (2.145, 63.75), NaN with no second line or none at all',
+      Math.abs(got[0] - 2.145) < 1e-9 && Math.abs(got[1] - 63.75) < 1e-9 && Number.isNaN(got[2]) && Number.isNaN(got[3]), JSON.stringify(got));
+    // a comma locale's line ("0m2,129s"): not a time this reads (the tool runs bash in the C locale)
+    const comma = childCpuSeconds('0m0,002s 0m0,000s\n0m2,129s 0m0,016s\n');
+    check('childCpuSeconds: a line with a decimal comma (a de_DE shell) is NaN, never a wrong number', Number.isNaN(comma), String(comma));
   }
   // the PRINT path: the report of a noisy fit names the machine in its own words, and a clean fit's
   // report says nothing of the kind. (The noise share is tested above; this is the LINE the person
@@ -153,7 +180,33 @@ check('every fit reports its noise share (the measurement says how much to trust
 check('it names its noisy machine in its own words when the fit cannot be trusted (never a silent pass)',
   (tf.noise <= 0.5 && vf.noise <= 0.5) || /the machine looks noisy/.test(out), `trace ${tf.noise} video ${vf.noise}`);
 check(`it names how many cases it measured (every chosen one: ${chosen.length}), each the fastest of ${REPEAT} runs`, new RegExp(`^measuring ${chosen.length} cases, one process each, the fastest of ${REPEAT} interleaved runs\\.\\.\\.`).test(out), (out.split('\n')[0] || '').slice(0, 80));
-check('no copy is left in the temp directory', leftovers().length === before, `${leftovers().length - before} left`);
+// The temp directories are removed on every way out, a throw in any check included: they are this RUN's private
+// directories, and leaving them behind would be the very thing being tested for. ownTmp lives inside parentTmp,
+// so removing the parent removes both. Nothing defined inside this block is used after it.
+try {
+check('no copy is left in the temp directory', leftovers().length === 0, `${leftovers().length} left: ${leftovers().join(', ')}`);
+// An empty ownTmp is not evidence on its own: the run must have worked inside it. The tool reports the directory it
+// made its copy in ("work:"), so this is the tool's own answer rather than the parent's guess - a tool that stopped
+// honouring TMPDIR would report a directory outside parentTmp and the check above would pass for the wrong reason.
+{
+  const saidWork = (out.match(/^work: (.+)$/m) || [])[1] || '';
+  check('the run worked in this run\'s private tmpdir (an empty ownTmp is not evidence otherwise)',
+    saidWork.startsWith(parentTmp + path.sep), `work ${saidWork || '(none reported)'}; ownTmp under ${parentTmp}`);
+}
+// And the check itself must be able to fail: a copy planted in THIS RUN's tmpdir is what "left behind" looks like,
+// and the predicate has to see it. Judged by the same expression the check above uses, so this measures that the
+// expression is a real one rather than that the empty directory is empty. (Without it, a check that could never
+// go red - because the child got a private directory and nothing was ever counted - would pass just as quietly.)
+{
+  const planted = path.join(ownTmp, 'cloadm-regress-cost-planted');
+  fs.mkdirSync(planted);
+  try {
+    check('...and that check can fail: a copy planted in this run\'s tmpdir is counted',
+      leftovers().length === 1 && leftovers()[0] === 'cloadm-regress-cost-planted', leftovers().join(', '));
+  } finally {
+    fs.rmSync(planted, { recursive: true, force: true });
+  }
+}
 
 // F2's mutant, as a DELTA rather than an assertion about this file: the tool is run again from a copy in which the
 // workload numbers it fits against are gone (every recorded value dropped before the names are chosen), which is the
@@ -186,6 +239,33 @@ check('no copy is left in the temp directory', leftovers().length === before, `$
   }
 }
 
+// The tool reads CPU times as bash's `times` writes them, and a shell in a comma locale (de_DE) writes "0m2,129s". The
+// tool runs bash in the C locale, and a time it cannot read fails the run (exit 1, the runs named) instead of becoming
+// a point. A real de_DE shell cannot be had everywhere (a machine without that locale prints a point anyway), so a
+// stand-in bash on the PATH writes the commas itself unless it is run in the C locale, or always (COMMA_ALWAYS).
+{
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-regress-cost-bash-'));
+  try {
+    const real = cp.execFileSync('bash', ['-c', 'command -v bash'], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(bin, 'bash'), `#!/bin/sh
+case "$2" in
+  *'; times') if [ "$LC_ALL" = C ] && [ -z "$COMMA_ALWAYS" ]; then exec ${real} "$@"; else ${real} "$@" | sed 's/\\./,/g'; fi ;;
+  *) exec ${real} "$@" ;;
+esac
+`, { mode: 0o755 });
+    const cheap = Object.entries(hashes).filter(([, v]) => v.frames != null).sort((a, b) => a[1].frames - b[1].frames)[0][0];
+    const sel = `/^${cheap.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$/`;
+    const tool = (env) => cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', sel], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20,
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', ...env } });
+    const de = tool({}), point = /^ {2}point (-?[\d.]+) /m.exec(de.stdout || '');
+    check('a comma-locale shell (de_DE, a stand-in bash): the tool runs its shell in the C locale and measures (exit 0, a point)',
+      de.status === 0 && point && Number.isFinite(Number(point[1])), `exit ${de.status}; ${(de.stdout + de.stderr).slice(-300)}`);
+    const bad = tool({ COMMA_ALWAYS: '1' });
+    check('...and a time it cannot read fails the run: exit 1, naming the runs, and no fit printed',
+      bad.status === 1 && /could not read the CPU time of \d+ runs? \(bash's times\)/.test(bad.stderr) && !/^video: /m.test(bad.stdout), `exit ${bad.status}; ${(bad.stdout + bad.stderr).slice(-300)}`);
+  } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+}
+
 // The cost-regression mutant: the tool is run again from a copy whose regress.test.js carries an
 // injected per-frame delay in videoHash - the shape of a real regression in the measured path (a
 // slower build, a bad hot loop). The delayed run's video slope must be far above the clean run's
@@ -206,48 +286,67 @@ check('no copy is left in the temp directory', leftovers().length === before, `$
     const r = fs.readFileSync(rpath, 'utf8');
     const needle = '    const px = Emu.frameToRGBA(m.render());\n    for (let i = 0; i < px.length; i++) h = fnv(h, px[i]);';
     // the delay itself is a page so the 0-ms mutant (below) is the same code path with the delay off
-    const patched = needle + '\n    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.DELAY_MS || 0));   // MUTANT: DELAY_MS ms a frame, from the env';
+    // (the delay spends CPU, as a slower build would: the tool measures CPU time, which a sleep does not use)
+    const patched = needle + '\n    { const t0 = process.cpuUsage(), us = Number(process.env.DELAY_MS || 0) * 1000; while (us > 0) { const u = process.cpuUsage(t0); if (u.user + u.system >= us) break; } }   // MUTANT: DELAY_MS ms of CPU a frame, from the env';
     if (!r.includes(needle)) throw new Error('the injection point moved: videoHash no longer matches');
     fs.writeFileSync(rpath, r.replace(needle, patched));
-    // the two runs measure under the SAME load (interleaved, back to back in the copy): the clean
-    // baseline is re-measured right before the delayed one, so a machine that got busier between
-    // the suite's own first run and this one cannot eat the margin. The bar is half the injected
-    // delay: the delayed slope must clear the interleaved clean slope by at least 1 ms (of the 2
-    // injected) - far past noise (the median fit's noise share is asserted elsewhere), thin enough
-    // that a real 1 ms/frame regression cannot hide under it.
-    // These legs measure the VIDEO fit alone (the delay is in the video path, and the trace fit is
-    // asserted on the main run's numbers): each leg runs only the three heaviest video cases, so
-    // the three extra measurements stay a fraction of the main run - the suite must fit CI's
-    // 4-minute suite timeout with room, which the full 12-case legs blew (killed at 240 s in the
-    // red gate run).
-    const videoOnly = `/${byCost('frames', [0, 3, 10]).map((n) => '^' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').join('|')}/`;   // spread in cost (2200, 1500, 680 frames): the heaviest three are all 2200 - same x, no slope
+    // WHY THE TOOL TIMES CPU, AND WHY THE LEGS ARE INTERLEAVED. The legs used to be timed by the wall clock, and on a
+    // busy machine the same work stretches with whatever else runs: CI and a loaded laptop turned this red, first with
+    // three legs in a row (run 46321418611), then with the mirrored six (run 46344360605: the two zero legs, side by side,
+    // both caught in one burst, "clean 1.617 vs zero 2.659"). Beside a bursty CPU hog pinned to the same two cores, 20
+    // runs: the mirrored order gave 4 false alarms, a nine-leg Latin square still 1 (zero 1.50 ms a frame above clean).
+    // So the tool now times each case by its process's CPU time (bash's `times`), which load hardly moves, and the delay
+    // is CPU spent (a spin), not a sleep. The legs stay interleaved and mirrored (clean, delayed, zero, zero, delayed,
+    // clean), each case at its fastest point over a tree's two legs. Same mutant size (2 ms a frame), same bar (1 ms).
+    // Under the same hog, 20 runs: none missed, no false alarm (the results are in the commit that made this change).
+    // The cases: three video cases (videoHash is where the delay is) spread in cost, 1500, 680 and 100 frames, chosen
+    // from the hashes by rank like the main run's. Smaller than the main run's heaviest (2200) so that six legs cost
+    // what three used to: a delayed leg adds 2 ms for each of its frames on top of the work.
+    const videoCases = Object.entries(hashes).filter(([nm, v]) => v.frames != null && /^video /.test(nm)).sort((a, b) => b[1].frames - a[1].frames).map(([nm]) => nm);
+    const legCases = [videoCases[3], videoCases[10], videoCases[videoCases.length - 1]];
+    const videoOnly = `/${legCases.map((nm) => '^' + nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').join('|')}/`;
     const run = (env, sel) => {
       const m = cp.spawnSync(process.execPath, [path.join('tools', 'measure-regress-cost.js'), '--only', sel || only], { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, env: { ...process.env, ...env } });
       return (m.stdout || '') + (m.stderr || '');
     };
-    const co = run({ DELAY_MS: '0' }, videoOnly);
-    const cf2 = fitOf('video', co);
-    const mo = run({ DELAY_MS: '2' }, videoOnly);
-    const dv = fitOf('video', mo);
-    const detected = dv !== null && Number.isFinite(dv.slope) && cf2 !== null && Number.isFinite(cf2.slope) && dv.slope > cf2.slope + 1.0;
+    const pointsOf = (text) => Object.fromEntries([...text.matchAll(/^ {2}point (-?[\d.]+) (.+)$/gm)].map((m) => [m[2], Number(m[1])]));
+    const { fit } = require(path.join('..', 'tools', 'measure-regress-cost.js'));
+    const LEG_ORDER = ['clean', 'delayed', 'zero', 'zero', 'delayed', 'clean'];
+    const legs = { clean: [], delayed: [], zero: [] };
+    let firstDelayed = null;
+    for (const tree of LEG_ORDER) {
+      const o = run({ DELAY_MS: tree === 'delayed' ? '2' : '0' }, videoOnly);
+      if (tree === 'delayed' && firstDelayed === null) firstDelayed = o;
+      legs[tree].push(pointsOf(o));
+    }
+    // a tree's fit: each case at its fastest point over the tree's legs (a case missing from a leg makes it NaN, so
+    // a leg that measured nothing cannot pass as a fast one)
+    const treeFit = (tree) => fit(legCases.map((nm) => ({ x: hashes[nm].frames, y: Math.min(...legs[tree].map((l) => (nm in l ? l[nm] : NaN))) })).filter((p) => Number.isFinite(p.y)));
+    const cf2 = treeFit('clean'), dv = treeFit('delayed'), zv = treeFit('zero');
+    // (the points are seconds, x frames: the slopes are seconds a frame, and the bar is 1 ms = 1e-3 s a frame)
+    const BAR = 1e-3;
+    const detected = Number.isFinite(dv.slope) && Number.isFinite(cf2.slope) && dv.slope > cf2.slope + BAR;
     check('MUTANT (a per-frame delay injected into the measured path): the measurement detects the slower machine',
-      detected, `clean video slope ${cf2 && cf2.slope.toFixed(3)} ms/frame (interleaved), delayed ${dv && Number.isFinite(dv.slope) ? dv.slope.toFixed(3) : dv}; ${(mo.match(/video:.*/) || [''])[0].slice(0, 100)}`);
+      detected, `clean video slope ${(cf2.slope * 1e3).toFixed(3)} ms/frame (noise ${Math.round(cf2.noise * 100)}%), delayed ${(dv.slope * 1e3).toFixed(3)} (noise ${Math.round(dv.noise * 100)}%), margin ${((dv.slope - cf2.slope) * 1e3).toFixed(3)}; each case the fastest of 2 interleaved legs`);
     // the 0-ms mutant: the same injection with the delay off must NOT be reported as a regression -
-    // the two interleaved runs of the same tree agree within the noise the median fit itself reports.
-    // (This is the false-positive guard: the detection must see the delay, not the load.)
-    const zero = run({ DELAY_MS: '0' }, videoOnly);
-    const zv = fitOf('video', zero);
-    const falseAlarm = zv !== null && Number.isFinite(zv.slope) && cf2 !== null && Number.isFinite(cf2.slope) && zv.slope > cf2.slope + 1.0;
-    check('MUTANT (the injection present but the delay 0 ms): NOT reported as a regression (the two clean interleaved runs agree)',
-      !falseAlarm, `clean ${cf2 && cf2.slope.toFixed(3)} vs clean again ${zv && zv.slope.toFixed(3)}`);
+    // the clean and zero trees, interleaved, agree within the bar. (This is the false-positive guard: the detection
+    // must see the delay, not the load.)
+    const falseAlarm = Number.isFinite(zv.slope) && Number.isFinite(cf2.slope) && zv.slope > cf2.slope + BAR;
+    check('MUTANT (the injection present but the delay 0 ms): NOT reported as a regression (the two clean interleaved trees agree)',
+      Number.isFinite(zv.slope) && !falseAlarm, `clean ${(cf2.slope * 1e3).toFixed(3)} vs zero ${(zv.slope * 1e3).toFixed(3)} ms/frame`);
     // and the legs measured video alone - three video cases, none of the trace ones (the delay is
     // inside videoHash, so the trace fit is untouched BY CONSTRUCTION; the tool still prints a
-    // trace line, the NaN of an empty fit)
-    check('MUTANT (a per-frame delay injected into the measured path): the legs measured video alone (the delay is in the video path, nothing else)',
-      /^measuring 3 cases, one process each\.\.\./.test(mo), `${(mo.split('\n')[0] || '').slice(0, 80)}`);
+    // trace line, the NaN of an empty fit), every one of them in every leg
+    check('MUTANT (a per-frame delay injected into the measured path): the legs measured video alone (the delay is in the video path, nothing else), every case in every leg',
+      /^measuring 3 cases, one process each\.\.\./.test(firstDelayed) && Object.values(legs).every((ls) => ls.length === 2 && ls.every((l) => legCases.every((nm) => Number.isFinite(l[nm])))),
+      `${(firstDelayed.split('\n')[0] || '').slice(0, 80)}; cases ${legCases.join(', ')}`);
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort */ }
   }
+}
+
+} finally {
+  try { fs.rmSync(parentTmp, { recursive: true, force: true }); } catch (e) { /* best effort */ }
 }
 
 console.log(fail ? `\n${fail} FAILED` : '\nall measure-regress-cost checks passed');

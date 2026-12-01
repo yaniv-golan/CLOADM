@@ -239,6 +239,15 @@ export class Profiler {
   }
 }
 
+// A stopped profile as the command line's --profile and the MCP server's profile give it (Session.stopProfile): the
+// report with its first `rows` rows (more: how many were left out); with no labels to name the rows, `labels` says
+// they are pages and how to name them (howToLabel, the front end's own way); text: the table as --profile writes it.
+export function profileReport(r, { labelled, howToLabel, rows = Infinity }) {
+  const out = Object.assign({}, r, { rows: r.rows.slice(0, rows) }, r.rows.length > rows ? { more: r.rows.length - rows } : {});
+  if (!labelled) out.labels = `none: the rows are 256-byte pages, not routines; ${howToLabel} names them. The totals are right either way.`;
+  return Object.assign(out, { text: `${profileText(r)}${out.labels ? `\nlabels: ${out.labels}` : ''}` });
+}
+
 // the report as a text table
 export function profileText(r) {
   const unit = r.mode === 'samples' ? `samples (one every ${r.every} cycles)` : 'cycles';

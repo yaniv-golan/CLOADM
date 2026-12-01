@@ -1,68 +1,38 @@
 /*
- * The cassette panel, under the screen while a tape
- * is in the deck or the deck is recording: what the deck is doing (LOADING · BLOCK 14 OF 31, or LOADING · FILE 2 OF 3 ·
- * BLOCK 4 OF 31 on a tape of several files, a read error, end
- * of tape), the cassette with its label and reels (the tape winds from left to right as it plays), the tape's
- * bytes as a waveform strip coloured up to the play position, the progress stripe in the VDG colours, the
- * counter, the bit frequencies, the motor, how fast it is going, and two controls: real speed (the Media tab's
- * "Fast tape loading", inverted) and "Skip the tape (load instantly)". A read error (BASIC's ?IO ERROR as the
- * motor stops) marks its block red and offers a rewind. "Hide the deck" folds it to its text and controls.
+ * The cassette card under the screen (play/index.html #tapeCard): one card for the deck, empty or with a tape in.
+ * Empty: "Cassette", "Empty", [Load a tape…] (Open…'s loader, tapes only: it loads and starts the first program),
+ * the line saying so, and [Insert only (I'll type CLOAD)…] (into the deck, for typing CLOAD or CLOADM yourself), then
+ * Record. A tape in: its name, what the deck is doing in the one vocabulary the tape bar shares (Session tapeSays:
+ * "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end · block 3 of 3"), the progress stripe in
+ * the VDG colours, and [Load] ([Load again] once it is loaded and started) [Rewind] [Eject] [Save .WAV]; Rewind, Eject
+ * and Save .WAV are hidden, not disabled, with no tape. A read error (BASIC's ?IO ERROR as the motor stops) is a row
+ * of its own with [Rewind and try again]. "Deck details" folds the block, counter and motor, Fast tape loading (the
+ * Media tab's own setting, the same checkbox twice), Tape sound and how BASIC's S and F read.
  *
- * It is the one deck that moves: its reels turn only while the tape really moves (the play position changed since
- * the last look), never at the end of the tape or with the motor on and the tape still; the slot's deck under the
- * screen is a still picture. The end of the tape is stamped on the cassette.
+ * The card's deck picture (aria-hidden) is the one that moves: its reels turn only while the tape really moves (the
+ * play position changed since the last look), never at the end of the tape or with the motor on and the tape still.
  *
- * The tape HUD: the panel is below the screen, often out of view, so while a tape plays (and for HUD_HOLD_MS after
- * it is inserted, stops or ends) a compact line on the screen's border says what it is doing: the name, S (BASIC
- * searching) or F (found, from BASIC's own report in the screen's top-left corner), the block and the progress,
- * playing or stopped, End of tape; with the Tape sound switch and "Deck", which opens the panel. It lies under the
+ * The tape HUD: the card is below the screen, often out of view, so while a tape plays (and for HUD_HOLD_MS after
+ * it is inserted, stops or ends) a compact line on the screen's border says what it is doing: the name, the deck's
+ * words, the progress; with the Tape sound switch and "Deck", which brings the card into view. It lies under the
  * picture's text area (or above it), never on it, and is not shown where there is no such place: placeHud. A
  * polite live region says once when a tape starts playing and once when it ends.
  *
  * Tape sound (js/host/tape-sound.js): the tape heard as a recorder's speaker plays it, on the page's side. On by
- * default, remembered (tapeSound), in the HUD and the Media tab.
+ * default, remembered (tapeSound), in the HUD, the card's details and the Media tab.
  */
 import { $, put, putStyle, putClass } from './page.js';
-import { hex } from '../util.js';
+import { tapeSays } from '../session.js';
 
 const pad3 = (n) => String(Math.max(0, Math.floor(n)) % 1000).padStart(3, '0');
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const POLL_MS = 250;
 const HUD_HOLD_MS = 5000;   // the HUD stays this long after a tape goes in, stops or ends
 
 export function setupTapePanel(page) {
   const { session, audio } = page;
-  const panel = $('tapePanel'), wave = $('tapeWave'), hud = $('tapeHud');
+  const card = $('tapeCard'), hud = $('tapeHud');
   let lastPos = null, hudUntil = 0, wasMotor = false, hudTape = null;
-  let waveFor = null, heights = [];
   let speed = { at: performance.now(), frame: 0, x: 0 };
-
-  // bar heights from the tape's bytes (decorative, aria-hidden): one bar per stretch of the image
-  function shape(t) {
-    const n = 48, b = t.bytes, per = Math.max(1, Math.floor(b.length / n));
-    heights = Array.from({ length: n }, (_, i) => {
-      let ones = 0, count = 0;
-      for (let j = i * per; j < Math.min(b.length, (i + 1) * per); j += Math.max(1, Math.floor(per / 16))) {
-        let v = b[j]; while (v) { ones += v & 1; v >>= 1; } count++;
-      }
-      return count ? 0.2 + 0.7 * ones / (count * 8) : 0.1;
-    });
-    waveFor = t;
-  }
-  function drawWave(st) {
-    const r = wave.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-    if (wave.width !== w || wave.height !== h) { wave.width = w; wave.height = h; }
-    const g = wave.getContext('2d'), n = heights.length, step = w / n, bw = Math.max(2, step * 0.6);
-    g.clearRect(0, 0, w, h);
-    heights.forEach((v, i) => {
-      const done = (i + 0.5) / n <= st.progress;
-      const bad = st.error && Math.abs((i + 0.5) / n - st.progress) < 1.5 / n;
-      g.fillStyle = bad ? '#D8202A' : done ? '#FF9A2E' : '#5C3A14';
-      const bh = v * h * 0.85;
-      g.fillRect(i * step + (step - bw) / 2, (h - bh) / 2, bw, bh);
-    });
-  }
 
   // S and F: BASIC's own report in the top-left corner of its text screen while the motor runs ("S" searching, "F name"
   // found); '' when the screen doesn't show one (another program, a graphics mode)
@@ -75,7 +45,7 @@ export function setupTapePanel(page) {
   // of what shows of the screen (the tube, or the wrapper alone in the browser's Fullscreen, cut to the viewport), else
   // in the band above the text, compact if it has to be. It must be on top where it lies (nothing else, such as touch
   // keys laid over the tube, covers it). With no such place (the phone chat shows the text edge to edge) it is not
-  // shown: the cassette panel still says it all. -> whether it was placed
+  // shown: the cassette card still says it all. -> whether it was placed
   let placedFor = '';
   function placeHud() {
     const wrap = $('screenWrap'), cv = $('screen'), w = wrap.getBoundingClientRect(), c = cv.getBoundingClientRect();
@@ -137,11 +107,10 @@ export function setupTapePanel(page) {
     if (!show) { put(hud, 'hidden', true); return; }
     const state = st.error ? 'error' : st.progress >= 1 ? 'end' : moving ? 'playing' : st.motor ? 'waiting' : st.block ? 'stopped' : 'ready';
     put(hud.dataset, 'state', state);
+    // the deck's own words (tapeSays); BASIC's S and F are on its screen, and named in the title
     const says = st.motor && !st.error && st.progress < 1 ? basicSays() : '';
     put($('hudName'), 'textContent', st.name);
-    put($('hudState'), 'textContent', state === 'error' ? `Read error · block ${st.error}`
-      : state === 'end' ? 'End of tape'
-        : `${says ? `${says} · ` : ''}${state === 'ready' ? 'In the deck' : state === 'stopped' ? 'Stopped · ' : ''}${state === 'ready' ? '' : `${Math.max(1, st.block)}/${st.blocks}`}`);
+    put($('hudState'), 'textContent', tapeSays(st));
     putStyle($('hudBar'), 'width', `${(st.progress * 100).toFixed(1)}%`);
     put(hud, 'title', `${st.name}: ${$('hudState').textContent}${says === 'S' ? ' (S: BASIC is searching for the file)' : says === 'F' ? ' (F: BASIC found the file)' : ''}`);
     if ($('btnHudSound').getAttribute('aria-pressed') !== String(audio.tapeSound)) $('btnHudSound').setAttribute('aria-pressed', String(audio.tapeSound));
@@ -159,72 +128,66 @@ export function setupTapePanel(page) {
     const moving = !!(st && st.playing && lastPos !== null && pos !== lastPos);
     lastPos = pos;
     updateHud(st, moving);
-    put(panel, 'hidden', !st && !rec);
-    if (panel.hidden) return;
-    if (panel.hasAttribute('data-moving') !== moving) panel.toggleAttribute('data-moving', moving);
+    if (card.hasAttribute('data-moving') !== moving) card.toggleAttribute('data-moving', moving);
+    put(card.dataset, 'state', !st ? (rec ? 'recording' : 'empty') : st.error ? 'error' : st.started != null ? 'started' : st.progress >= 1 ? 'end' : st.motor ? 'playing' : 'stopped');
     // measured speed: emulated frames per real second against the machine's own rate
     const now = performance.now();
     if (now - speed.at >= 1000) { speed = { at: now, frame: m.frameCount, x: (m.frameCount - speed.frame) / m.fps / ((now - speed.at) / 1000) }; }
-    const eyebrow = $('tapeEyebrow');
-    putClass(eyebrow, 'error', !!(st && st.error));
-    put($('tapeEnd'), 'hidden', !(st && st.progress >= 1));
-    if (rec && !st) {
-      put(eyebrow, 'textContent', m.deck.motor ? 'RECORDING · MOTOR ON' : 'RECORDING · WAITING FOR THE MOTOR');
-      put($('tapeLabel'), 'textContent', 'Recording'); put($('tapeLength'), 'textContent', '');
-      put(panel.dataset, 'state', 'recording');
-      put($('btnSkipTape'), 'hidden', true); put($('btnTapeRetry'), 'hidden', true);
-      put($('tapeCounter'), 'textContent', `motor ${m.deck.motor ? 'ON' : 'off'}`); put($('tapeSpeed'), 'textContent', '');
-      putStyle($('tapeBar'), 'width', '0%');
-      return;
-    }
-    if (waveFor !== m.deck.tape) shape(m.deck.tape);
-    const p = m.profile.tape || {};
-    put(eyebrow, 'textContent', st.error ? `READ ERROR · BLOCK ${st.error} OF ${st.blocks}`
-      : st.started != null ? `LOADED · STARTED ${hex(st.started)}`   // (a machine-code file the drop loaded and started)
-        : st.progress >= 1 ? `END OF TAPE · ${st.blocks} BLOCKS`
-          : st.motor ? `${rec ? 'RECORDING · ' : ''}LOADING · ${st.files > 1 ? `FILE ${Math.max(1, st.file)} OF ${st.files} · ` : ''}BLOCK ${Math.max(1, st.block)} OF ${st.blocks}`
-            : `STOPPED · BLOCK ${st.block} OF ${st.blocks}`);
-    put(panel.dataset, 'state', st.error ? 'error' : st.progress >= 1 ? 'end' : st.motor ? 'playing' : 'stopped');
-    put($('tapeLabel'), 'textContent', st.name);
-    put($('tapeLength'), 'textContent', mmss(st.duration));
-    putStyle($('reelL'), '--wound', (1 - st.progress).toFixed(3));
-    putStyle($('reelR'), '--wound', st.progress.toFixed(3));
-    putStyle($('tapeBar'), 'width', `${(st.progress * 100).toFixed(1)}%`);
-    // the stripe keeps its full-width colours: the bar only uncovers more of it
-    putStyle($('tapeBar'), '--stripe-w', st.progress > 0 ? `${(100 / st.progress).toFixed(1)}%` : '100%');
-    put($('tapeCounter'), 'textContent', `Counter ${pad3(st.seconds)} · ${p.zeroHz || 1200}/${p.oneHz || 2400} Hz · motor ${st.motor ? 'ON' : 'off'}`);
-    put($('tapeSpeed'), 'textContent', !st.playing ? '' : st.realSpeed ? 'Real speed' : `Fast-forward ×${Math.max(1, Math.round(speed.x))}`);
-    if ($('btnRealSpeed').getAttribute('aria-pressed') !== String(st.realSpeed)) $('btnRealSpeed').setAttribute('aria-pressed', String(st.realSpeed));
-    put($('btnRealSpeed'), 'textContent', `Real speed: ${st.realSpeed ? 'on' : 'off'}`);
-    put($('btnSkipTape'), 'hidden', st.progress >= 1);
-    put($('tapeBasicNote'), 'hidden', !session.basicRunning);   // BASIC's S and F: only while BASIC runs
-    put($('btnTapeRetry'), 'hidden', !st.error);
-    if (!panel.classList.contains('folded')) drawWave(st);
+    const says = !st && rec ? 'Recording to a new tape' : tapeSays(st);
+    put($('tapeName'), 'hidden', !st);
+    put($('tapeName'), 'textContent', st ? st.name : '');
+    // a tape of several files: which one the deck has reached, under its name (one file: nothing)
+    const fileLine = st && st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files}` : '';
+    put($('tapeFile'), 'hidden', !fileLine);
+    put($('tapeFile'), 'textContent', fileLine);
+    // a read error is its own row, with the way out; the status line stands aside for it
+    put($('tapeState'), 'hidden', !!(st && st.error));
+    put($('tapeState'), 'textContent', says);
+    put($('tapeErrorRow'), 'hidden', !(st && st.error));
+    put($('tapeErrorText'), 'textContent', st && st.error ? says : '');
+    put($('tapeEmpty'), 'hidden', !!st);
+    put($('tapeBarBox'), 'hidden', !st);
+    // Load: what Open… would do with this tape, offered where a load can run it (Session.tapeOffer); once it is
+    // loaded and started, Load again
+    put($('btnTapeLoad'), 'hidden', !st || session.tapeOffer !== 'load');
+    put($('btnTapeLoad'), 'textContent', st && st.started != null ? 'Load again' : 'Load');
+    put($('btnRewind'), 'hidden', !st);
+    put($('btnEjectTape'), 'hidden', !st);
+    // Save .WAV: the tape in the deck, or the last recording when there is no tape
+    put($('btnTapeWav'), 'hidden', !st && !(page.tape && page.tape.recorded()));
+    put($('btnTapeWav'), 'textContent', st ? 'Save .WAV' : 'Save last recording (.WAV)');
+    put($('tapeCounter'), 'textContent', st ? `${st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files} · ` : ''}Block ${st.block} of ${st.blocks} · Counter ${pad3(st.seconds)} · Motor ${st.motor ? 'on' : 'off'}` : rec ? `Motor ${m.deck.motor ? 'on' : 'off'}` : '');
+    put($('tapeSpeed'), 'textContent', !st || !st.playing ? '' : st.realSpeed ? 'Real speed' : `Fast-forward ×${Math.max(1, Math.round(speed.x))}`);
+    if (!st) return;
+    // one write per change (play/index.html derives the width and the stripe from it)
+    putStyle($('tapeBar'), '--p', st.progress.toFixed(3));
   }
 
-  // Tape sound: one setting, in the HUD and the Media tab, remembered
+  // Tape sound: one setting, in the HUD, the card's details and the Media tab, remembered
   const setTapeSound = (on, remember = true) => {
     audio.tapeSound = on;
     $('chkTapeSound').checked = on;
+    $('chkDeckTapeSound').checked = on;
     $('btnHudSound').setAttribute('aria-pressed', String(on));
     if (remember) session.store.set('tapeSound', on ? '1' : '0');
   };
   setTapeSound(session.store.get('tapeSound') !== '0', false);
-  $('chkTapeSound').onchange = (e) => { setTapeSound(e.target.checked); if (e.target.checked) audio.start(); };
+  $('chkTapeSound').onchange = $('chkDeckTapeSound').onchange = (e) => { setTapeSound(e.target.checked); if (e.target.checked) audio.start(); };
   $('btnHudSound').onclick = () => { setTapeSound(!audio.tapeSound); if (audio.tapeSound) audio.start(); page.focus(); };
-  // the deck folded to its text and controls, or open again
-  const fold = (folded) => {
-    panel.classList.toggle('folded', folded);
-    $('btnDeckFold').setAttribute('aria-expanded', String(!folded));
-    $('btnDeckFold').textContent = folded ? 'Show the deck' : 'Hide the deck';
-  };
-  $('btnDeckFold').onclick = () => { fold(!panel.classList.contains('folded')); update(); };
-  // "Deck" in the HUD: the panel, open, brought into view (on a phone: its sheet, opened, js/ui/phone-sheets.js)
+  // Fast tape loading: one setting (the Media tab's checkbox, session.fastTape), shown twice; the card's is the Media
+  // tab's, turned by it and turning it
+  const fast = $('chkFastTape'), deckFast = $('chkDeckFastTape');
+  const syncFast = () => { if (deckFast.checked !== fast.checked) deckFast.checked = fast.checked; };
+  fast.addEventListener('change', syncFast);
+  deckFast.onchange = () => { fast.checked = deckFast.checked; fast.dispatchEvent(new Event('change')); update(); };
+  syncFast();
+  // "Deck" in the HUD: the cassette card brought into view (on a phone: its sheet, opened, js/ui/phone-sheets.js)
   $('btnHudDeck').onclick = () => {
-    fold(false); update();
-    if (panel.closest('dialog.sheet')) { page.sheets.open('sheetTape', $('btnHudDeck')); return; }
-    panel.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    $('btnDeckFold').focus({ preventScroll: true });
+    update();
+    if (card.closest('dialog.sheet')) { page.sheets.open('sheetTape', $('btnHudDeck')); return; }
+    card.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const to = [$('btnTapeLoad'), $('btnRewind'), $('btnTape')].find((b) => b.checkVisibility());
+    if (to) to.focus({ preventScroll: true });
   };
   // placed again as soon as the screen changes size (a window resize, Fullscreen, the chat), not at the next update:
   // the canvas is refitted after the window, and a HUD left where it was would lie on the grown picture's text
@@ -233,14 +196,8 @@ export function setupTapePanel(page) {
   new ResizeObserver(replace).observe($('screenWrap'));
   window.addEventListener('resize', replace);
 
-  // real speed is the Media tab's "Fast tape loading" turned round: one setting, two places
-  $('btnRealSpeed').onclick = () => {
-    const box = $('chkFastTape');
-    box.checked = !box.checked;
-    box.dispatchEvent(new Event('change'));
-    update();
-  };
-  $('btnSkipTape').onclick = () => { page.attempt(() => session.skipTape()); update(); page.sheets.closeTape(); page.focus(); };
+  // Load: the deck's tape opened as Open… opens it (page.loadDeckTape); the sheet closes so the start is seen
+  $('btnTapeLoad').onclick = () => { page.loadDeckTape(); update(); };
   $('btnTapeRetry').onclick = () => { session.rewindTape(); page.status('Tape rewound: type CLOAD (or CLOADM) again'); update(); page.focus(); };
   session.on((ev) => {
     if (ev === 'machine' || ev === 'loaded' || ev === 'tape') update();

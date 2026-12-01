@@ -490,6 +490,128 @@ for (const [id, caseNo] of [['coco', 16], ['dragon64', 17]]) {
   const b10 = Emu.restoreSnapshot(Emu.state.fromJSON(t10), m10.roms);
   check('the MC-10: debugger state survives the snapshot too', b10.debugger && b10.debugger.breakpoints().length === 1 && b10.debugger.cpu === '6803');
 }
+// The VDP and motherboard keep separate partly drawn pictures. The timer, audio
+// grids, partially written palette pair, and running OPLL/SSG must resume together.
+{
+  // part B is the one that shows the first display mode: the firmware is five parts now (each from reset, so that a
+  // lockstep comparison fits inside the MAME clock's 2,603,183-cycle slip), and part A alone never writes a phase.
+  const t = spec('ssfm').trace('dragon64', {multi:true, part:'B'}), a = t.machine();
+  for (let f=0; f<400 && a.ram[0x600]!==1; f++) a.runFrame();
+  if (a.ram[0x600]!==1) throw new Error('SSFM never reached the first display phase');
+  a.runCycles(a.now()+123);
+  a.write(0xff5a,0x72);
+  const saved = Emu.state.toJSON(a.snapshot());
+  const b = Emu.restoreSnapshot(Emu.state.fromJSON(saved),a.roms);
+  const sameFrame = a.render().data.every((c,i)=>c===b.render().data[i]);
+  const sameMain = a.snapshotPicture().data.every((c,i)=>c===b.snapshotPicture().data[i]);
+  const continuations = [a,b].map(m => {
+    m.write(0xff5a,5);
+    return run(m,t.regs,8);
+  });
+  check('SuperSprite FM+ in MPI: mid-frame JSON restore preserves both screens, trace and audio',
+    sameFrame && sameMain && continuations[0]===continuations[1] &&
+    Emu.state.toJSON(a.screenCard.saveState())===Emu.state.toJSON(b.screenCard.saveState()));
+}
+// A REAL mid-note snapshot: an OPLL note keyed on and a PSG tone sounding, saved at a moment both chips are emitting a
+// non-zero level (the OPLL's waveform swings through zero every output sample, so an end-of-frame save would read 0 and
+// prove nothing). The restored machine's AUDIO EVENTS over the next frames must equal the original's; a card restored
+// with its chips un-programmed must sound differently (the mutant below).
+{
+  const t = spec('ssfm').trace('dragon64', {multi:true, part:'B'}), a = t.machine();
+  for (let f=0; f<60; f++) a.runFrame();
+  const card = a.screenCard;
+  const fm = (r,v) => { card.fm.addressW(r); card.fm.dataW(v); };
+  const psg = (r,v) => { card.psg.addressW(r); card.psg.dataW(v); };
+  for (const [r,v] of [[0,0x21],[1,0x22],[2,0x1d],[3,0x07],[4,0x82],[5,0x8f],[6,0x10],[7,0x07]]) fm(r,v);   // a user patch that sounds
+  fm(0x20,5); fm(0x30,0x10); fm(0x10,0xaa); fm(0x20,0x17);                                                 // key-on, sustained
+  psg(0,0xc0); psg(7,0x38); psg(8,12);                                                                      // tone A on, volume 12
+  let at = null;
+  for (let f=0; f<40 && !at; f++) { a.runFrame(); for (let k=0; k<400; k++) { a.runCycles(a.cycle+1); if (card.fmLevel !== 0 && card.psgLevel !== 0) { at = { f, fm: card.fmLevel, psg: card.psgLevel }; break; } } }
+  if (!at) throw new Error('the SSFM chips never both sounded a non-zero level');
+  const saved = Emu.state.toJSON(a.snapshot());
+  const b = Emu.restoreSnapshot(Emu.state.fromJSON(saved), a.roms);
+  // the audio events themselves, frame by frame, not only their hash: a restored machine that lost a level would differ
+  const events = (m) => { const out = []; for (let f=0; f<20; f++) { m.runFrame(); for (const v of m.audioEvents) out.push(Math.round(v * 1e6)); } return out; };
+  const e1 = events(a), e2 = events(b);
+  const same = e1.length === e2.length && e1.every((v, i) => v === e2[i]);
+  // the mutant: a card restored with its two levels NOT restored (left at the fresh machine's 0) sounds differently.
+  // The levels are what the card hands the machine between chip samples (ssfm.js speakerLevel), so a restore that
+  // lost them starts the machine at silence instead of the note.
+  const wasFrom = Emu.SuperSpriteFM.fromState;
+  Emu.SuperSpriteFM.fromState = (s) => { const c = wasFrom(s); c.fmLevel = 0; c.psgLevel = 0; return c; };
+  let e3;
+  try { e3 = events(Emu.restoreSnapshot(Emu.state.fromJSON(saved), a.roms)); } finally { Emu.SuperSpriteFM.fromState = wasFrom; }
+  const differ = !(e3.length === e2.length && e3.every((v, i) => v === e2[i]));
+  check('SuperSprite FM+: a keyed note and a PSG tone saved mid-frame restore their audio events exactly; dropping the saved levels changes them',
+    at.fm !== 0 && at.psg !== 0 && same && differ, `(fm ${at.fm.toFixed(4)}, psg ${at.psg.toFixed(4)}; ${e1.length} events, mutant ${differ})`);
+}
+
+// A long VDP command and an asserted line interrupt, snapshotted mid-way (the card's own state, not the signature
+// firmware's): both continue exactly, and each one's saved state is what carries it.
+{
+  // ---- a VDP command mid-transfer: HMMV over a whole 512 x 212 bitmap screen, with the engine partway through ----
+  const setup = (m) => {
+    const card = new Emu.SuperSpriteFM();
+    m.insertCartridge(card); m.reset(true);
+    const v = card.vdp, base = 0xff70;
+    const reg = (i, x) => { m.write(base + 9, x); m.write(base + 9, 0x80 | i); };
+    const word = (n, val) => { reg(n, val & 255); reg(n + 1, (val >> 8) & 255); };
+    reg(0, 10); reg(1, 64); reg(8, 2);                       // G6, display on, sprites off (v9958.test.js's modes table)
+    word(32, 0); word(34, 0); word(36, 0); word(38, 0); word(40, 511); word(42, 211);
+    reg(44, 0x11); reg(45, 0);                               // colour $11 (a byte pattern), X and Y step +1
+    m.write(base + 9, 0xc0); m.write(base + 9, 0x80 | 46);   // HMMV
+    return card.vdp;
+  };
+  const vramPic = (m) => { const v = m.screenCard.vdp; let h = 0x811C9DC5; for (let i = 0; i < 0x20000; i++) h = fnv(h, v.vram[i]); return h >>> 0; };
+  {
+    const a = Emu.createMachine('dragon64', { mameCompat: true });
+    const va = setup(a);
+    a.runFrame(); a.runFrame();                              // partway: the engine has covered some rows, not all
+    const left = va.command && va.command.ny, before = vramPic(a);
+    const mid = va.command && left > 0 && left < 211 && va.command.remaining > 0;
+    const text = Emu.state.toJSON(a.snapshot());
+    const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    const vb = b.screenCard.vdp;
+    const resumed = vb.command && vb.command.ny === left && vb.command.remaining === va.command.remaining;
+    for (let f = 0; f < 6; f++) { a.runFrame(); b.runFrame(); }
+    // it finished (the engine is idle) on both, and the rest of the rectangle was drawn: the VRAM differs from the moment
+    // the file was taken, so "nothing carried" would show as "no change"
+    check('a VDP command (HMMV, 512 x 212) stopped partway, restored into a fresh machine: same bytes, same VRAM, and it finishes',
+      mid && resumed && Emu.state.toJSON(va.saveState()) === Emu.state.toJSON(vb.saveState()) && vramPic(a) === vramPic(b) && vramPic(a) !== before && !vb.command,
+      JSON.stringify({ mid: !!mid, resumed: !!resumed, left, bLeft: vb.command && vb.command.ny, drew: vramPic(a) !== before }));
+    // the remaining count is what carries the rest of the transfer: dropped from the file, the restored engine would
+    // run the whole rectangle again from where the file stopped -- a different picture, so the state is load-bearing
+    const c = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    c.screenCard.vdp.command.ny = 0; c.screenCard.vdp.command.remaining = 0;
+    for (let f = 0; f < 6; f++) c.runFrame();
+    check('a VDP command partway: the count it has left is load-bearing (reset, the restored machine finishes a different screen)',
+      vramPic(c) !== vramPic(a));
+  }
+  // ---- the line interrupt asserted: R#19 line counting on, the raster at the chosen line, S#1's FH bit latched ----
+  {
+    const a = Emu.createMachine('dragon64', { mameCompat: true });
+    const card = new Emu.SuperSpriteFM();
+    a.insertCartridge(card); a.reset(true);
+    const v = card.vdp, base = 0xff70;
+    const reg = (i, x) => { a.write(base + 9, x); a.write(base + 9, 0x80 | i); };
+    reg(0, 10 | 16); reg(1, 64); reg(8, 2); reg(19, 100); reg(23, 0);   // line 100, no vertical offset; IE0 on
+    let asserted = false;
+    for (let i = 0; i < 200 && !asserted; i++) { v.step(1368); asserted = !!v.irq; }
+    const text = Emu.state.toJSON(a.snapshot());
+    const b = Emu.restoreSnapshot(Emu.state.fromJSON(text), a.roms);
+    const vb = b.screenCard.vdp;
+    check('the VDP\'s line interrupt asserted at a snapshot: restored, the line is still flagged and the level still up',
+      asserted && !!vb.irq && (vb.s[1] & 1) === 1 && vb.r[19] === 100 && a.cartLevel === b.cartLevel,
+      JSON.stringify({ asserted, irq: vb.irq, s1: vb.s[1] & 1, line: vb.r[19] }));
+    // and it goes the way the hardware takes it away: reading S#1 (R#15 = 1) clears the flag and the level, on both
+    const ack = (m) => { m.write(0xff79, 1); m.write(0xff79, 0x80 | 15); return m.read(0xff79); };
+    const sa = ack(a), sb = ack(b);
+    check('...and the S#1 read that acknowledges it on the uninterrupted machine clears it on the restored one the same way',
+      (sa & 1) === 1 && sa === sb && !a.screenCard.vdp.irq && !b.screenCard.vdp.irq && (b.screenCard.vdp.s[1] & 1) === 0,
+      JSON.stringify({ sa, sb }));
+  }
+}
+
 // THE SPLIT IS FAITHFUL: this suite's check names must be exactly its slice of the names the unsplit suite ran.
 // Counting alone would let a dropped check and a duplicated one cancel out; the names cannot.
 {

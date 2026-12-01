@@ -19,9 +19,35 @@ class Frame {
 // the frame as RGBA pixels (Uint32 per pixel, little-endian RGBA bytes)
 export const frameToRGBA = (frame, out = new Uint32Array(frame.width * frame.height)) => {
   const d = frame.data, t = frame.table;
-  for (let i = 0; i < d.length; i++) out[i] = t[d[i]];
+  if (!t) out.set(d);
+  else for (let i = 0; i < d.length; i++) out[i] = t[d[i]];
   return out;
 };
 export const rgb = (r, g, b) => (0xFF000000 | (b << 16) | (g << 8) | r) >>> 0;
 
+// Indexed encoders (GIF, AVI and link cards) have at most 256 colours.
+// Preserve a direct-colour picture exactly while it fits, otherwise encode RGB332.
+export function indexedFrame(frame, fixedPalette = false) {
+  if (frame.table) return frame;
+  const table = new Uint32Array(256), data = new Uint8Array(frame.data.length);
+  const colours = new Map();
+  if (!fixedPalette) {
+    for (let i = 0; i < data.length; i++) {
+      const c = frame.data[i];
+      if (!colours.has(c)) {
+        if (colours.size === 256) break;
+        table[colours.size] = c;
+        colours.set(c, colours.size);
+      }
+      data[i] = colours.get(c);
+      if (i + 1 === data.length) return { ...frame, data, table };
+    }
+  }
+  for (let i = 0; i < 256; i++) table[i] = rgb(Math.round((i >> 5)*255/7), Math.round(((i >> 2)&7)*255/7), (i&3)*85);
+  for (let i = 0; i < data.length; i++) {
+    const c = frame.data[i];
+    data[i] = (c & 224) | ((c >> 11) & 28) | ((c >> 22) & 3);
+  }
+  return { ...frame, data, table };
+}
 export { Frame };

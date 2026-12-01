@@ -24,7 +24,7 @@
 import { detectMedia, FAMILY_NAMES } from '../media/detect.js';
 import { expand, pickedFiles, droppedFiles, wadOf } from './files.js';
 import { DISK_PREFIX } from '../library.js';
-import { $, showView } from './page.js';
+import { $, showView, el } from './page.js';
 import { availableChoices, openMediaStore } from '../host/media-store-open.js';
 import { FsaMediaStore } from '../host/media-store-fsa.js';
 import { saveFolder, forgetFolder } from '../host/folder-handle.js';
@@ -65,7 +65,6 @@ const STORAGE = {
 // what the Library's spines and tiles carry when dragged (their media name)
 const DRAG_TYPE = 'application/x-cloadm-library';
 
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const base = (name) => name.split('/').pop();
 const prefixOf = (name) => name.slice(0, name.length - base(name).length);
 // "A", "A and B", "3 items"

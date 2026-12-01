@@ -94,11 +94,11 @@ check('a failed fetch of a link\'s file: a network or CORS failure (TypeError) g
 
 // ?touch=: the on-screen panel's mode, both values, a bad one, and an embed (which has no panel of its own)
 {
-  const j = parse('?machine=dragon64&touch=joystick'), k = parse('?touch=keys');
-  check('touch=joystick and touch=keys parse', j.touch === 'joystick' && !j.errors.length && k.touch === 'keys' && !k.errors.length,
-    JSON.stringify({ j: j.touch, jerr: j.errors, k: k.touch }));
+  const j = parse('?machine=dragon64&touch=joystick'), k = parse('?touch=keys'), pd = parse('?touch=pad');
+  check('touch=joystick, touch=pad (Arrows) and touch=keys parse', j.touch === 'joystick' && !j.errors.length && k.touch === 'keys' && !k.errors.length && pd.touch === 'pad' && !pd.errors.length,
+    JSON.stringify({ j: j.touch, jerr: j.errors, k: k.touch, pd: pd.touch, pderr: pd.errors }));
   const bad = parse('?touch=joypad');
-  check('a bad touch value: an error, and nothing set', bad.touch === null && /touch=joypad: joystick or keys/.test(bad.errors[0]), bad.errors.join());
+  check('a bad touch value: an error, and nothing set', bad.touch === null && /touch=joypad: joystick, pad or keys/.test(bad.errors[0]), bad.errors.join());
   // an embedded page has no panel of its own (the page around it drives the machine): the link says so rather
   // than carry a setting nothing reads
   const emb = parse('?embed=1&touch=joystick');

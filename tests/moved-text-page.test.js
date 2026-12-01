@@ -141,7 +141,7 @@ for (const id of ['dragon64', 'coco2b', 'coco', 'dragon200e']) {
 // ---- the MCP server: a program that moves the page ----
 function server() {
   const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cloadm-moved-'));
-  const p = spawn(process.execPath, [path.join(__dirname, '..', 'cli', 'cloadm.js'), '--mcp'], { env: Object.assign({}, process.env, { HOME: home, APPDATA: home }), stdio: ['pipe', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [path.join(__dirname, '..', 'cli', 'cloadm.js'), '--mcp'], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, APPDATA: home }), stdio: ['pipe', 'pipe', 'pipe'] });
   let buf = '', id = 0;
   const waiting = new Map();
   p.stdout.on('data', (d) => {

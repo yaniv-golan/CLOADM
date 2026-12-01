@@ -166,8 +166,8 @@ check('cli/cloadm.js is executable (git mode 100755)', process.platform === 'win
   (fs.statSync(rel('cli/cloadm.js')).mode & 0o777).toString(8));
 
 // ---------------- the tools ----------------
-const M = require('../cli/mcp.js'), T = require('../js/mcp/tools.js');
-const serverTools = T.createToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: () => null }), {}).tools();
+const M = require('../cli/mcp.js'), LT = require('../js/mcp/local-tools.js');
+const serverTools = LT.createLocalToolbox(M.nodeHost({ mediaRoot: null, roms: [], png: () => null }), {}).tools();
 const listed = (J.mcpb.tools || []).map((t) => t.name);
 check('mcpb: the tool list is the server\'s, in its order', JSON.stringify(listed) === JSON.stringify(serverTools.map((t) => t.name)),
   `manifest ${listed.join(',')} | server ${serverTools.map((t) => t.name).join(',')}`);
