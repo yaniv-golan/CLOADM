@@ -1456,7 +1456,9 @@ The command line and the MCP server do with a link what the page does, through t
 frame, a program file is placed and not started, a BASIC program is listed and not RUN, a type-in and a postcard are
 not typed, a source is not built into memory. What is refused, with `link-waiting`, until the run:
 * whatever the link opened (any kind): typing, holding keys, BREAK and jumping into code (`--type`, `--hold`; MCP's
-  `type_text`, `hold`, `press_break`, `run`), which could start its content without the run;
+  `type_text`, `hold`, `press_break`, `run`), which could start its content without the run. A reset ends the
+  arrival (so `--run-link` / `run_link` no longer runs it) but leaves what the link put in memory there, so it does
+  not lift this; what replaces memory does: a power cycle, a load, another machine, a restored snapshot, a boot;
 * while a moment or a file waits, also running the machine at all and saving it (`--frames`, `--seconds`,
   `--wait-for`, `--step`, `--save-snapshot`; MCP's `run_frames`, `step`, `save_snapshot`): a snapshot restored later
   would resume it without its run.

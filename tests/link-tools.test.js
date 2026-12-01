@@ -154,10 +154,12 @@ let server = null;
   }
 
   // ---- a BASIC program (stand-in BASIC), listed; and as a type-in ----
+  let programUrl;
   {
     const a = await machine(bas, 'dragon64', true);
     ok(await bas.call('load_basic', { machine_id: a, program: '10 PRINT "HI"\n20 GOTO 10' }), 'load_basic');
     const mk = ok(await bas.call('make_link', { machine_id: a, kind: 'program', credit: 'FROM A FRIEND' }), 'make program');
+    programUrl = mk.url;
     const rd = ok(await bas.call('read_link', { link: mk.url }), 'read program');
     check('program: read_link: a program on the model\'s ROMs, its lines; the listing and the credit only under link_content, marked untrusted',
       rd.kind === 'program' && rd.firmware === 'roms' && J(rd.holds) === J({ lines: 2, type_in: false }) && rd.link_content.listing === '10 PRINT "HI"\n20 GOTO 10'
@@ -294,6 +296,38 @@ let server = null;
     check('make_link: an argument of another kind is bad-argument', !args.ok && args.error.code === 'bad-argument' && /autorun goes with kind "file"/.test(args.error.detail), J(args.error));
   }
 
+  // ================= a reset keeps what the link put in memory: input stays refused =================
+  {
+    const typeAt = async (tbx, id) => (await tbx.call('type_text', { machine_id: id, text: 'RUN\n' })).error;
+    // a file: open, reset (the arrival ends), then a jump to the file's start is still refused
+    const b = await machine(tb, 'coco');
+    ok(await tb.call('open_link', { machine_id: b, link: fileUrl }), 'open file');
+    ok(await tb.call('reset', { machine_id: b }), 'reset');
+    const jump = (await tb.call('run', { machine_id: b, target: 0x3000 })).error, typed = await typeAt(tb, b);
+    ok(await tb.call('power_cycle', { machine_id: b }), 'power cycle');
+    ok(await tb.call('run_frames', { machine_id: b, until: { text: 'BUILT-IN STUB' } }), 'stub');
+    const freed = await typeAt(tb, b);
+    check('consent: after a reset a file link\'s code is still in memory: run at its start and typing stay link-waiting; a power cycle releases them',
+      jump && jump.code === 'link-waiting' && typed && typed.code === 'link-waiting' && /A reset does not change that/.test(typed.detail) && !freed, J([jump, typed && typed.code, freed]));
+    // a program: open (listed), reset, type RUN: refused
+    const p = await machine(bas, 'coco');
+    ok(await bas.call('open_link', { machine_id: p, link: programUrl }), 'open program');
+    ok(await bas.call('reset', { machine_id: p }), 'reset');
+    ok(await bas.call('run_frames', { machine_id: p, frames: 30 }), 'frames');
+    const progTyped = await typeAt(bas, p);
+    check('consent: after a reset a program link\'s program is still in memory: type_text "RUN" stays link-waiting', progTyped && progTyped.code === 'link-waiting', J(progTyped));
+    // a run_link that fails leaves input refused: a source whose crc is not what it builds to
+    const link = await Emu.decodeLinkText(sourceUrl.split('#z=')[1]);
+    link.open.start.build.crc = (link.open.start.build.crc + 1) >>> 0;
+    const wrong = `https://cloadm.dev/play/#z=${Emu.toBase64Url(await Emu.encodeLink(link))}`;
+    const c = await machine(tb, 'coco');
+    const op = ok(await tb.call('open_link', { machine_id: c, link: wrong }), 'open mismatch');
+    const failed = await tb.call('run_link', { machine_id: c });
+    const after = await typeAt(tb, c);
+    check('consent: a run_link that fails (a source that builds differently) leaves typing refused (link-waiting)',
+      op.state === 'mismatch' && op.run === null && !failed.ok && /builds differently/.test(failed.error.detail) && after && after.code === 'link-waiting', J([op, failed.error, after]));
+  }
+
   // ================= refusals =================
   {
     const cases = {
@@ -415,6 +449,10 @@ let server = null;
     check('--open-link a moment then --save-snapshot: refused (link-waiting), no file written', saved.code === 3 && saved.json.error.code === 'link-waiting' && !fs.existsSync(path.join(TMP, 'cli-held.cloadm')), J(saved.json && saved.json.error));
     const listedType = await cli(['--open-link', sourceUrl, '--frames', '5', '--type', 'X'], env);
     check('--open-link a source: --frames runs, --type is refused until --run-link (link-waiting)', listedType.code === 3 && listedType.json.error.code === 'link-waiting' && stepOf(listedType, 'frames') !== undefined, J(listedType.json && listedType.json.error));
+    const afterReset = await cli(['--open-link', fileUrl, '--reset', '--frames', '5', '--type', 'X'], env);
+    const afterPower = await cli(['--open-link', fileUrl, '--reset', '--power-cycle', '--frames', '5', '--type', 'X'], env);
+    check('--open-link, --reset, then --type: still link-waiting (the file is still in memory); after --power-cycle it types',
+      afterReset.code === 3 && afterReset.json.error.code === 'link-waiting' && afterPower.code === 0, J([afterReset.json && afterReset.json.error, afterPower.code, afterPower.json && afterPower.json.error]));
     const typed = await cli(['--open-link', momentUrl, '--type', 'HI\\n'], env);
     check('--open-link a moment then --type: refused the same way', typed.code === 3 && typed.json.error.code === 'link-waiting', J(typed.json && typed.json.error));
     const run = await cli(['--open-link', sourceUrl, '--run-link', '--frames', '5', '--screen'], env);
