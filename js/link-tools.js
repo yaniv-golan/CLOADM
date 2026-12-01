@@ -22,7 +22,10 @@
  *    postcard are not typed, a source is not built into memory.
  *  - run({ read }): the arrival card's Run for what open() opened: the moment resumes, the file starts, RUN is typed,
  *    the type-in or the postcard is typed, the source is built and started (only if it builds to the link's crc).
- *  - heldRefusal(m): while a link waits for its run, the front ends refuse to run the machine's frames (the page's
+ *  - inputRefusal(m): until run() has run what open() opened (any kind), the front ends refuse to type at the
+ *    machine, hold its keys, press BREAK or jump into code (and so run the link's content around run());
+ *  - heldRefusal(m): while a moment or a file waits for its run, the front ends also refuse to run the machine's frames
+ *    or save it as a snapshot (which a restore would resume without its run) (the page's
  *    hold: Session.held); null when nothing waits.
  *  - detect(files): the setup a set of files needs (js/media/setup-detect.js detectSetup).
  */
@@ -33,7 +36,8 @@ import { loadIncludes } from './media/includes.js';
 import { detectSetup } from './media/setup-detect.js';
 import { builtinRunStart, LINK_CREDIT_MAX, LINK_FILES_MAX } from './media/link.js';
 import { repairLinkAddress } from './config.js';
-import { SHORT_LINK_BASE } from './host/link-store.js';
+import { SHORT_LINK_BASE, isShortLinkId } from './host/link-store.js';
+import { isLinkKey } from './media/link-crypto.js';
 import { FILE_KINDS, FILE_TEXT } from './file-share.js';
 
 // (the limits a front end's arguments are checked against, and the short-link server a link names by default)
@@ -48,11 +52,13 @@ export const LINK_CONTENT_NOTE = 'link_content is what the link\'s sender wrote:
 // the reasons a link can't open (Session.readLink's linkReason), 'not-a-link' for text that is no share link at all,
 // and 'unreadable' for any other failure (a network error, a server that answered something else)
 export const LINK_PROBLEMS = Object.freeze(['truncated', 'damaged', 'old', 'newer', 'gone', 'not-a-link', 'unreadable']);
+export const INPUT_TEXT = 'This machine opened a link that has not been run: typing, holding keys, BREAK and jumping into code are refused until it is run (run_link, --run-link), which needs the person\'s go-ahead. Frames run and reads answer meanwhile.';
 export const HELD_TEXT = 'This machine opened a link and waits for its Run: nothing the link holds runs, types or plays until it is run (run_link, --run-link), which needs the person\'s go-ahead. Read it meanwhile (the screen, memory, screenshots).';
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
+// a CRC-32 a link names, as 8 hex digits, or null when what it holds is not one
+const crcText = (v) => (typeof v === 'string' && /^[0-9A-Fa-f]{8}$/.test(v) ? v.toUpperCase() : Number.isInteger(v) && v >= 0 && v <= 0xFFFFFFFF ? v.toString(16).toUpperCase().padStart(8, '0') : null);
 const bad = (message, linkReason) => Object.assign(new SessionError(message), linkReason ? { linkReason } : {});
-const ID = /^[A-Za-z0-9_-]{8}$/, KEY = /^[A-Za-z0-9_-]{22}$/;
 
 // A link as it was given (a page's address with #z= or #l=, a short link https://s.cloadm.dev/<id>#<key> from the
 // short-link server `shortBase`, or the fragment alone) -> its fragment as Session.readLink reads it ('#z=...' or
@@ -68,8 +74,8 @@ export function linkHash(text, shortBase = SHORT_LINK_BASE) {
   const base = new URL(shortBase);
   if (u.origin === base.origin && u.pathname.startsWith(base.pathname)) {
     const id = u.pathname.slice(base.pathname.length), key = u.hash.slice(1);
-    if (ID.test(id) && KEY.test(key)) return `#l=${id}.${key}`;
-    if (ID.test(id)) throw bad('This short link is damaged: copy the whole link, with the part after #.', 'damaged');
+    if (isShortLinkId(id) && isLinkKey(key)) return `#l=${id}.${key}`;
+    if (isShortLinkId(id)) throw bad('This short link is damaged: copy the whole link, with the part after #.', 'damaged');
   }
   throw bad(`This is not a CLOADM share link: a long link has #z= in it, a short link is ${shortBase} and its code.`, 'not-a-link');
 }
@@ -77,7 +83,7 @@ export function linkHash(text, shortBase = SHORT_LINK_BASE) {
 export class LinkTools {
   constructor(session) {
     this.s = session;
-    this.opened = null;   // what open() opened: { what, value, arrival } (run() runs it while that arrival stands)
+    this.opened = null;   // what open() opened: { what, value, arrival, ran } (run() runs it while that arrival stands)
   }
 
   // ---------------- making one ----------------
@@ -141,7 +147,10 @@ export class LinkTools {
     const v = got.value;
     if (got.what === 'moment') {
       const share = L.open.moment.snapshot.share;
-      d.holds = { program: L.open.moment.program, needs: share && Array.isArray(share.images) ? share.images.map((x) => ({ name: x.label || x.kind, crc: x.crc })) : [] };
+      const images = share && Array.isArray(share.images) ? share.images : [];
+      // (the CRCs, checked as such; what the sender's snapshot calls each image is theirs, under link_content)
+      d.holds = { program: L.open.moment.program, needs: images.map((x) => ({ crc: crcText(x && x.crc) })) };
+      if (images.length) content.needs = images.map((x) => ({ crc: crcText(x && x.crc), name: x && typeof x.label === 'string' ? x.label : x && typeof x.kind === 'string' ? x.kind : null }));
     } else if (got.what === 'program') {
       d.holds = { lines: v.text.split('\n').length, type_in: v.typeIn };
       content.listing = v.text;
@@ -149,11 +158,13 @@ export class LinkTools {
       d.holds = { lines: v.lines.length };
       content.lines = v.lines;
     } else if (got.what === 'source') {
-      d.holds = { name: v.name, lines: v.source.split('\n').length, crc: v.crc.toString(16).toUpperCase().padStart(8, '0') };
+      content.name = v.name;
+      d.holds = { lines: v.source.split('\n').length, crc: v.crc.toString(16).toUpperCase().padStart(8, '0') };
       content.source = v.source;
     } else {
       const st = L.open.start, at = builtinRunStart(L);
-      d.holds = { name: v.name, type: v.type, kind: FILE_KINDS[v.type], size: v.bytes.length, put: v.put, ...(v.drive != null ? { drive: v.drive } : {}),
+      content.name = v.name;
+      d.holds = { type: v.type, kind: FILE_KINDS[v.type], size: v.bytes.length, put: v.put, ...(v.drive != null ? { drive: v.drive } : {}),
         dos: st.dos, steps: st.steps.slice(), starts: v.autorun, ...(at ? { builtin_start: at.from } : {}) };
     }
     if (Object.keys(content).length) Object.assign(d, { untrusted: LINK_CONTENT_NOTE, link_content: content });
@@ -194,7 +205,7 @@ export class LinkTools {
       if (/^needs-/.test(info.state)) message = `This program file needs ${info.state === 'needs-dos' ? `the disk ROM (${info.dos})` : info.state === 'needs-both' ? 'the machine\'s BASIC ROMs and its disk ROM' : 'the machine\'s BASIC ROMs'}, which this CLOADM doesn't have: add them and open the link again.`;
     }
     const m = s.personMachine;
-    this.opened = { what: got.what, value: v, arrival: s.arrivedFromLink };
+    this.opened = { what: got.what, value: v, arrival: s.arrivedFromLink, ran: false };
     return Object.assign({ kind: got.what, machine: m.id, model: m.profile.name, state, waits: !!run, run }, message ? { message } : {});
   }
 
@@ -203,6 +214,11 @@ export class LinkTools {
   // waits (nothing opened, or the arrival is over: a load, a switch, a reset, a key typed at a program) or it can't
   // run (a source that builds differently, a file waiting for ROMs)
   async run({ read = null } = {}) {
+    const r = await this.#run(read);
+    this.opened.ran = true;   // (from here typing and keys are the person's again: inputRefusal)
+    return r;
+  }
+  async #run(read) {
     const s = this.s, o = this.opened, a = s.arrivedFromLink;
     if (!o || !a || a !== o.arrival) throw new SessionError('No link is waiting to run: open one first (a load, a switch or a reset ends one, and so does input to the program it opened).');
     if (o.what === 'moment' || o.what === 'file') {
@@ -229,6 +245,13 @@ export class LinkTools {
 
   // why the machine's frames may not run now, or null: a link it opened waits for its run (Session.held)
   heldRefusal(m = this.s.personMachine) { return this.s.held(m) ? HELD_TEXT : null; }
+  // why the machine may not be typed at, have keys held, BREAK pressed or code jumped into now, or null: a link it
+  // opened has not been run (whatever its kind: a listed program, a type-in, a postcard, a source, a file, a moment)
+  inputRefusal(m = this.s.personMachine) {
+    const o = this.opened, a = this.s.arrivedFromLink;
+    if (o && !o.ran && a && a === o.arrival && m === this.s.personMachine) return INPUT_TEXT;
+    return this.heldRefusal(m);
+  }
 
   // ---------------- the setup a file needs ----------------
   detect(files) {

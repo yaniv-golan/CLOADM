@@ -377,7 +377,7 @@ Every error also has a `code`, stable across versions, so a caller can act on th
 | `record-size-changed` | 3 | the frame changed size during a recording (a CoCo 3 mode or monitor change) |
 | `rejected` | 3 | the machine refused the media or request (a BASIC program without BASIC, a disk on a machine with no drives, an unknown register) |
 | `bad-link` | 3 | a share link that can't open (`--open-link`): the message starts with why: `truncated` (cut short on the way), `damaged`, `old` (made before 0.4.3), `newer` (made by a newer CLOADM), `gone` (a short link removed) or `not-a-link` |
-| `link-waiting` | 3 | a link `--open-link` opened waits for `--run-link`: `--frames`, `--seconds`, `--wait-for`, `--type`, `--hold` and `--step` are refused until then |
+| `link-waiting` | 3 | a link `--open-link` opened has not been run (`--run-link`): `--type` and `--hold` are refused until then, and while a moment or a file waits also `--frames`, `--seconds`, `--wait-for`, `--step` and `--save-snapshot` |
 | `timeout` | 1 | a `--wait-for` did not hold within its timeout |
 | `expect-failed` | 1 | an `--expect-*` did not hold |
 | `keys-not-taken` | 1 | the machine did not read the typed keys within the timeout (they are dropped) |
@@ -1454,10 +1454,16 @@ The command line and the MCP server do with a link what the page does, through t
 
 **The consent rule holds here too.** Between open and run nothing the link holds runs: a moment waits on its last
 frame, a program file is placed and not started, a BASIC program is listed and not RUN, a type-in and a postcard are
-not typed, a source is not built into memory. Anything that would run the machine's frames or its CPU (`--frames`,
-`--seconds`, `--wait-for`, `--type`, `--hold`, `--step`; MCP's `run_frames`, `step`, `hold`, `type_text`,
-`press_break`, `run`) is refused with `link-waiting` while a moment or a file waits; reads (`--screen`, `--peek`,
-`--screenshot`, `screen_text`, `peek`, `screenshot`) answer. A link that can't open is `bad-link`, its reason first.
+not typed, a source is not built into memory. What is refused, with `link-waiting`, until the run:
+* whatever the link opened (any kind): typing, holding keys, BREAK and jumping into code (`--type`, `--hold`; MCP's
+  `type_text`, `hold`, `press_break`, `run`), which could start its content without the run;
+* while a moment or a file waits, also running the machine at all and saving it (`--frames`, `--seconds`,
+  `--wait-for`, `--step`, `--save-snapshot`; MCP's `run_frames`, `step`, `save_snapshot`): a snapshot restored later
+  would resume it without its run.
+
+Frames run for the other kinds (a listed program's `LIST` draws, LIZA waits at her prompt), and reads (`--screen`,
+`--peek`, `--screenshot`, `screen_text`, `peek`, `screenshot`) answer for all. A link that can't open is `bad-link`,
+its reason first.
 
 **Short links.** `--read-link` and `--open-link` (`read_link`, `open_link`) read a short link
 (`https://s.cloadm.dev/<id>#<key>`, or a page's `#l=<id>.<key>`) as the page does: the sealed object is fetched from

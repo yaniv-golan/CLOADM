@@ -214,6 +214,12 @@ const linkGuard = (m) => {
   const why = m.session.links.heldRefusal();
   if (why) throw fail('link-waiting', why);
 };
+// and until run_link has run what open_link opened (any kind), nothing types at it, holds its keys, presses BREAK or
+// jumps into code: that would run the link's content without its run
+const inputGuard = (m) => {
+  const why = m.session.links.inputRefusal();
+  if (why) throw fail('link-waiting', why);
+};
 const userDataGuard = (m) => {
   if (m.session.romCodeIn() === 'userdata') throw fail('rejected', TOOL_ERRORS['user-data']);
 };
@@ -545,7 +551,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       // every page tool reads the machine except machine_info, which the refusal's own remedy names as still working
       if (spec.name !== 'machine_info') userDataGuard(m);
       // (typing, BREAK and a jump into code would run what a waiting link holds: refused until run_link)
-      if (['type_text', 'press_break', 'run'].includes(spec.name)) linkGuard(m);
+      if (['type_text', 'press_break', 'run'].includes(spec.name)) inputGuard(m);
       const resumed = ro ? {} : resumeOwn(m);   // an acting tool continues from the agent's own stop, as run_frames does
       m.chat.controller = new AbortController();
       if (signal) { if (signal.aborted) m.chat.controller.abort(); else signal.addEventListener('abort', () => m.chat.controller.abort(), { once: true }); }
@@ -600,6 +606,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args, { signal, progress }) => {
       const m = get(args), mm = m.session.shownMachine;
+      inputGuard(m);
       const resumed = resumeOwn(m);
       notStopped(m);
       const frames = args.frames == null ? (args.until == null ? HOLD_FRAMES_DEFAULT : RUN_FRAMES_DEFAULT) : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');

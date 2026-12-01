@@ -283,6 +283,9 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args) => {
       const m = get(args), path = str(args.path, 'path');
+      // (a snapshot of a moment or a file a link opened would resume it, restored, without its run_link)
+      const held = m.session.links.heldRefusal();
+      if (held) throw fail('link-waiting', held);
       // the command line's --save-snapshot rule (Session.checkSnapshotSave): a snapshot's name, and never over a
       // file that is something else (a config file, a program, a shell's start-up file in a broad media root)
       const refused = (e) => { if (e instanceof SnapshotSaveError) return fail(e.code === 'bad-name' ? 'bad-argument' : 'cannot-write', e.message); return e; };
@@ -635,7 +638,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   });
   add('open_link', {
     title: 'Open a share link',
-    description: 'Open a share link on this machine_id as the page opens it (switching to the link\'s model): nothing it holds runs until run_link. A moment waits on its last frame, a program file is placed and not started, a BASIC program is listed and not RUN, a type-in or a postcard is not typed, a source is not built. Until run_link, run_frames, step, hold and typing are refused (link-waiting); reads answer. Returns {kind, machine, model, state, waits, run: what run_link will do (null: nothing; message says why)}. A link that can\'t open is bad-link.',
+    description: 'Open a share link on this machine_id as the page opens it (switching to the link\'s model): nothing it holds runs until run_link. A moment waits on its last frame, a program file is placed and not started, a BASIC program is listed and not RUN, a type-in or a postcard is not typed, a source is not built. Until run_link, type_text, hold, press_break and run are refused (link-waiting), whatever it opened; while a moment or a file waits, run_frames, step and save_snapshot are too. Reads answer. Returns {kind, machine, model, state, waits, run: what run_link will do (null: nothing; message says why)}. A link that can\'t open is bad-link.',
     inputSchema: withMachine(objectSchema({ link: LINK }, ['link'])),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     handler: async (args) => {

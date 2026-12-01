@@ -17,6 +17,8 @@ export class ShortLinkError extends Error { constructor(message, status = 0) { s
 
 export const SHORT_LINK_BASE = 'https://s.cloadm.dev/';
 const ID = /^[A-Za-z0-9_-]{8}$/;
+// a short link's id, as the server makes one (8 base64url characters)
+export const isShortLinkId = (id) => typeof id === 'string' && ID.test(id);
 
 // the /api/new body (shortlink/worker.js readNewLink): [u8 UPLOAD_VERSION][u8 n][machine id][u32 LE sealed length]
 // [sealed][png]. Version 3 (0.4.3): its sealed object is js/media/link-crypto.js sealLink's (byte 0 = 2, then the
