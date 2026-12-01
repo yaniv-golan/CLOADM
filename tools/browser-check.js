@@ -13176,6 +13176,26 @@ async function urlChecks(browser, base, check) {
     check('link: beside a share link\'s fragment, load=, tape= and rom= fetch nothing, and the page says why',
       asked.length === 0 && (await msg()).includes(Emu.LINK_QUERY_REFUSAL), `${asked.join(' ')} | ${await msg()}`);
   }
+  // ... and a program file link beside disk=, cart= and nitros9= (a NitrOS-9 image of the person's own in this browser):
+  // nothing is fetched, NitrOS-9 is not booted onto the link's machine, and the link's tape waits in the deck for Run
+  {
+    const Emu = require('../tests/load')();
+    const { makeOs9Disk } = require('./nitros9/os9-image.js');
+    await ev((b) => window.emu.session.media.write('drivewire/myboot.dsk', new Uint8Array(b)), Array.from(makeOs9Disk(Emu, { cpu: '6809' })));
+    const asked = [];
+    const onReq = (r) => { if (r.url().startsWith('https://files.example/')) asked.push(r.url()); };
+    page.on('request', onReq);
+    const FILL = Uint8Array.from([0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]);
+    const cas = Emu.buildCas([{ name: 'FILL', type: 'binary', load: 0x7000, exec: 0x7000, data: FILL }], { family: 'coco' });
+    const z = await linkZ(Emu, 'file', { machine: 'coco3', config: { cpu: '6809', becker: true }, basic: 'builtin', autorun: true, name: 'FILL.CAS', type: 'cas', bytes: cas });
+    await open(`?machine=coco3&becker=1&nitros9=1&disk=https://files.example/d.dsk&cart=https://files.example/pak.ccc#z=${z}`);
+    await page.waitForTimeout(1500);
+    page.off('request', onReq);
+    const st = await ev(() => ({ n9: window.emu.session.nitros9Running, held: window.emu.session.linkHeld, tape: !!window.emu.machine.deck.tape }));
+    check('link: beside a program file link, disk=, cart= and nitros9= fetch and boot nothing; the link\'s tape waits for Run, and the page says why',
+      asked.length === 0 && !st.n9 && st.held && st.tape && (await msg()).includes(Emu.LINK_QUERY_REFUSAL), `${asked.join(' ')} | ${JSON.stringify(st)} | ${await msg()}`);
+    await ev(() => window.emu.session.media.remove('drivewire/myboot.dsk'));
+  }
 
   await open('?machine=coco&display=sharp&phase=2&aspect=fill&integer=1&curvature=0&glow=100');
   const d = await ev(() => Object.assign({}, window.emu.session.display));

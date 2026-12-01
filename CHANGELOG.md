@@ -8,6 +8,22 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+#### Fixed
+
+- **A share link beside `nitros9=` no longer boots NitrOS-9 onto the link's machine.** Since 0.4.3 the address's
+  `load=`, `tape=`, `disk=`, `cart=` and `rom=` are not used beside a share link (`#z=`, `#l=`), but `nitros9=` still
+  booted your own NitrOS-9 image onto the machine the link's file was waiting on, with the file still placed for Run to
+  start on top of it. It is now refused with the others ("load=, tape=, disk=, cart=, rom= and nitros9= are not used
+  beside a share link: it opens only what it holds"), and the link opens only what it holds.
+
+##### For contributors
+
+- `tests/link-consent.test.js` pins that a program file link's disk never replaces a disk of the same name already in
+  the recipient's Library (nothing is written to the store before or after Run, and their disk keeps its bytes), and
+  that `nitros9=` beside `#z=` or `#l=` is dropped. The `url` browser-check group opens a program file link beside
+  `disk=`, `cart=` and `nitros9=` with a NitrOS-9 image in the browser: nothing is fetched or booted and the link's
+  tape waits for Run.
+
 ### 0.4.3
 
 #### Added
