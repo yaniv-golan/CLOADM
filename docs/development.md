@@ -50,6 +50,11 @@ suites and groups for what you changed: `node tests/all.js --only <part of a nam
 names contain one of the parts, and `node tools/browser-check.js --only <group>[,...]` the browser-check groups
 (`--list-groups` lists them).
 
+A suite that starts a CLOADM server (`--mcp` or `--serve`) proves it does not read the person's own settings only when
+`tests/all.js` runs it: the runner gives those suites a HOME whose `config.json` is not JSON
+(`BROKEN_HOME_SUITES`, checked by `tests/user-config.test.js`). `node tests/<suite>.test.js` alone runs it under your
+own HOME; to check one such suite as the gate does, use `node tests/all.js --only <suite>`.
+
 | You changed | Suites (`tests/all.js --only ...`) | Browser-check groups (`--only ...`) |
 |---|---|---|
 | `js/cpu/` (6809, 6309, 6803) | `cpu,opcodes,disasm,asm,nmi-arm,regress` | `models,cpu6309` |

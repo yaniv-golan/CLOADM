@@ -25,7 +25,7 @@
 //   - run as a user, the script re-runs itself under sudo once, with INSTALL_DEPS_AS_ROOT=1.
 // Retrying the same mirror (MIRRORS reduced to one entry) turns cases 5 and 5b red; installing every package
 // (dropping $need) turns case 3 red; removing the check after dpkg (the review's mutant) turns case 4 red; running commands without setsid turns case 6
-// red; dropping the lock wait turns case 7 red; no lock wait before the repair turns case 8 red; no repair after a kill
+// red; dropping the lock wait before each try turns case 9 red; no lock wait before the repair turns case 8 red; no repair after a kill
 // turns case 9 red; no re-run under sudo turns case 10 red; bounded() stopping only $pid (TERM, or KILL) instead of its
 // whole group turns case 11 red.
 // Run: node tests/install-browser-deps.test.js
@@ -164,14 +164,28 @@ async function spawnAsync(cmd, args, opts) {
   await slot();
   try { return await spawnOne(cmd, args, opts); } finally { release(); }
 }
+// The script runs in a process group of its own (detached), so a run past `timeout` is killed with everything it
+// started that stayed in that group, not only bash (a broken script, such as a mutant without setsid, leaves stubs
+// behind). The result is taken when bash exits: a process it left running, in that group or in a session of its own,
+// may still hold its stdout, and waiting for the pipes to close as well (spawnSync does) hung a mutant run for
+// minutes. What arrives within GRACE_MS after the exit is still read.
+const GRACE_MS = 1000;
 function spawnOne(cmd, args, { timeout, env }) {
   return new Promise((resolve) => {
-    const p = cp.spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '', stderr = '';
+    const p = cp.spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    let stdout = '', stderr = '', status = null, done = false;
     p.stdout.on('data', (d) => { stdout += d; });
     p.stderr.on('data', (d) => { stderr += d; });
-    const t = setTimeout(() => p.kill('SIGKILL'), timeout);
-    p.on('close', (status) => { clearTimeout(t); resolve({ status, stdout, stderr }); });
+    const finish = () => {
+      if (done) return;
+      done = true; clearTimeout(t); clearTimeout(g);
+      p.stdout.destroy(); p.stderr.destroy();
+      resolve({ status, stdout, stderr });
+    };
+    let g = null;
+    const t = setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch (e) { p.kill('SIGKILL'); } }, timeout);
+    p.on('exit', (code) => { status = code; clearTimeout(t); g = setTimeout(finish, GRACE_MS); });
+    p.on('close', finish);
   });
 }
 function run({ installed = [], cached = [], mirrorFails = false, stall = [], dpkgNoop = false, hang = null, hold = 2, preHold = false, uid = 0, script = REAL } = {}) {
@@ -224,7 +238,8 @@ const says = (r, re) => re.test(r.out);
 
 // The cases that run the script (1 to 10) are started together and their checks reported in this order once all have
 // finished (later(), below): the same runs and the same checks as one after another, in a fraction of the time.
-// A case is started where it is written, so all of them run at once; its checks are held until it is reported.
+// A case is started where it is written (at most PARALLEL run at once); its checks are printed once it and every case
+// before it have finished (below), so a run that is stopped part-way still shows the cases that finished in order.
 const cases = [];
 const later = (fn) => {
   const lines = [];
@@ -357,7 +372,8 @@ later((check) => {
 
 (async () => {
   // every case's checks, collected while the runs went on side by side, reported in the order the cases are written
-  for (const lines of await Promise.all(cases)) for (const [name, cond, detail] of lines) check(name, cond, detail);
+  // each case's checks as soon as it and every case before it are done: the written order, printed as the run goes
+  for (const c of cases) for (const [name, cond, detail] of await c) check(name, cond, detail);
 // Both workflows run this one script, under a step time limit no shorter than the script's worst case, and keep its
 // cache: restored by the runner image, else the newest cache of an earlier image of the same OS; saved right after a
 // good install (not at the job's end, which a failing browser check would skip), unless the exact key was restored.

@@ -131,8 +131,10 @@ const guardEnv = Object.assign({}, process.env, {
 // with a HOME of their own whose config.json is not JSON: a server that read the person's config would fail there, so
 // a pass shows the suite does not depend on that person's settings (every one gives its server a HOME of its own,
 // tests/home.js). tests/user-config.test.js finds these suites by scanning tests/ and fails if one is missing here or
-// is not given that HOME; it used to run each of them a second time under such a config instead. One temporary HOME
-// for the run (only read by the suites), removed when the runner exits.
+// is not given that HOME; it used to run each of them a second time under such a config instead. So that proof runs
+// only through this runner: `node tests/<suite>.test.js` alone uses the caller's HOME, and `node tests/all.js --only
+// <suite>` checks one suite as the gate does. One temporary HOME for the run (only read by the suites), removed when
+// the runner exits.
 const BROKEN_HOME_SUITES = new Set(['cli-help.test.js', 'mcp-roms.test.js', 'mcp-skills.test.js', 'mcp.test.js',
   'moved-text-page.test.js', 'plugin.test.js', 'success-paths.test.js', 'typed-listing.test.js']);
 const BROKEN_CONFIG = '{ "roms": [ not json';
