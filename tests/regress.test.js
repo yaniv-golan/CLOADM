@@ -164,6 +164,12 @@ cases.push(['trace d64plus plustext.asm', () => traceHash(spec('d64plus').plusTe
 // VDG never sees a bank
 cases.push(['trace d64plus paging.asm', () => traceHash(spec('d64plus').paging('d64plus'))]);
 for (const id of ['dragon64', 'coco', 'coco2b']) cases.push([`video ${id}`, () => videoHash(spec('sam').video(id))]);
+// the video of the models whose 20/20 comparison with MAME (run.js <profile> --video) had no key here:
+// the Dragons 32 and 200 (PAL colour) and the Tano (NTSC), the CoCo clones MX-1600, LZ Color64 and CD-6809
+// (NTSC artifact colours), each compared pixel by pixel (docs/verification.md, the display table). The
+// CP-400 is already pinned above (with the Dragon 200-E); its comparison was re-run with these and is
+// unchanged.
+for (const id of ['dragon32', 'dragon200', 'tanodr64', 'mx1600', 'lzcolor64', 'cd6809']) cases.push([`video ${id}`, () => videoHash(spec('sam').video(id))]);
 // SAM CPU rate: MAME-verified with config.mameCompat (run.js --rate / --ops), XRoar-verified without it
 // (sam/run-xroar.js); fast-rate video without it (sam/run-fastvid.js, data sheet model)
 for (const id of ['dragon64', 'coco']) {
