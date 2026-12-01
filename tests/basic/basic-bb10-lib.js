@@ -1,5 +1,5 @@
 // The shared part of tests/basic-bb10*.test.js: the clean-room BASIC (assembled at test time) against the original's
-// black-box records of batch bb10 (tests/basic/bb/bb10-real.jsonl), replayed on ours through the black-box harness
+// black-box records of batch bb10 (tests/basic/bb/bb10-real.jsonl; cas-timing's from bb25, below), replayed on ours through the black-box harness
 // and compared as tools/basic-bb/compare.js compares them (docs/clean-room-basic.md sections 7, 12 and 14), and the
 // mutants of our own source, each of which must turn its case's replay red.
 const fs = require('fs'), path = require('path');
@@ -21,9 +21,9 @@ const replay = (r, name) => { const o = runCase(r, caseText(name)); return { ...
 
 // cas-ascii-save's one known difference: the screen CLOAD "X" wiped, where the original shows A$="Z":GOTO 10 twice
 const asciiKnown = (l) => /^cas-ascii-save: clear 1: the screen before it differs/.test(l);
-// cas-timing's one known difference [BB bb25 cas-timing]: reading the data file, the original stops the motor after
-// the third data block and starts it again for the end of file (5 runs), ours reads them in one run (4); its first
-// four runs match ours. Open, exactly: the report is that line alone and ours' four runs are the original's first four
+// cas-timing's one known difference [BB bb25 cas-timing]: reading the data file, the original's motor makes five runs
+// and ours four; ours' four are the original's first four, and the original's fifth (at 448.78 fields, 65.33 long)
+// has none on ours. Open, exactly: the report is that line alone and ours' four runs are the original's first four
 // within a field (compare.js's tolerance), so any other change shows.
 const TIMING_KNOWN = ['cas-timing: tape data-read: 5 vs 4 motor runs'];
 const timingKnown = (c) => {
