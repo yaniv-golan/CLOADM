@@ -81,7 +81,8 @@ function shortServer({ origin = 'https://cloadm.dev' } = {}) {
 const standinRoms = (id) => Object.entries(standin(Emu, id, { scan: true })).map(([k, v]) => ({ name: Emu.profiles[id].roms.find((x) => x.id === k).files[0], bytes: v, source: 'cli' }));
 const toolbox = ({ roms = [], base = null } = {}) => LT.createLocalToolbox({
   roms: () => roms, png: () => new Uint8Array(0), program: example, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
-  readMedia: (p) => ({ name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(path.join(TMP, p))) }),
+  // (a file not there is `missing`, as cli/mcp.js's host says it)
+  readMedia: (p) => { try { return { name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(path.join(TMP, p))) }; } catch (e) { throw Object.assign(e, { missing: e.code === 'ENOENT' }); } },
   writeMedia: (p, bytes) => fs.writeFileSync(path.join(TMP, p), bytes),
   ...(base ? { shortLinks: () => new Emu.ShortLinkStore({ base }) } : {}),
 });
@@ -154,7 +155,7 @@ let server = null;
   }
 
   // ---- a BASIC program (stand-in BASIC), listed; and as a type-in ----
-  let programUrl;
+  let programUrl, romFileUrl;
   {
     const a = await machine(bas, 'dragon64', true);
     ok(await bas.call('load_basic', { machine_id: a, program: '10 PRINT "HI"\n20 GOTO 10' }), 'load_basic');
@@ -308,7 +309,29 @@ let server = null;
     ok(await tb.call('run_frames', { machine_id: b, until: { text: 'BUILT-IN STUB' } }), 'stub');
     const freed = await typeAt(tb, b);
     check('consent: after a reset a file link\'s code is still in memory: run at its start and typing stay link-waiting; a power cycle releases them',
-      jump && jump.code === 'link-waiting' && typed && typed.code === 'link-waiting' && /A reset does not change that/.test(typed.detail) && !freed, J([jump, typed && typed.code, freed]));
+      jump && jump.code === 'link-waiting' && typed && typed.code === 'link-waiting' && /A reset or a load does not change that/.test(typed.detail) && !freed, J([jump, typed && typed.code, freed]));
+    // on the model's ROMs: a load puts a binary beside the link's code (no power cycle), so it does not lift it
+    const tiny = Emu.assemble('        ORG     $7000\nSTART   RTS\n        END     START\n', '6809');
+    fs.writeFileSync(path.join(TMP, 'tiny.bin'), Emu.toBinary(tiny, { format: 'dragondos' }));
+    const ra = await machine(bas, 'dragon64', true);
+    const romFile = ok(await bas.call('make_link', { machine_id: ra, kind: 'file', path: '2048.bin' }), 'make ROM file link');
+    const rb = await machine(bas, 'coco');
+    const rop = ok(await bas.call('open_link', { machine_id: rb, link: romFile.url }), 'open ROM file link');
+    const loaded = await bas.call('load', { machine_id: rb, path: 'tiny.bin' });
+    const peek = ok(await bas.call('peek', { machine_id: rb, address: 0x3000, length: 2 }), 'peek').machine_output.hex[0];
+    const romJump = (await bas.call('run', { machine_id: rb, target: 0x3000 })).error;
+    check('consent: on the model\'s ROMs, a load of another binary (at $7000) leaves the link\'s code in memory, and run at its start stays link-waiting',
+      J(rop.machine) === J('dragon64') && loaded.ok && /^\$3000: /.test(peek) && romJump && romJump.code === 'link-waiting', J([rop.state, loaded.error, peek, romJump]));
+    romFileUrl = romFile.url;
+    // another machine in its place (a snapshot restored: no power cycle) replaces the memory: typing is free again
+    const sx = await machine(tb, 'dragon64');
+    ok(await tb.call('save_snapshot', { machine_id: sx, path: 'before.cloadm' }), 'save before');
+    ok(await tb.call('open_link', { machine_id: sx, link: fileUrl }), 'open file');
+    const heldType = await typeAt(tb, sx);
+    ok(await tb.call('restore_snapshot', { machine_id: sx, path: 'before.cloadm' }), 'restore');
+    const restoredType = await typeAt(tb, sx);
+    check('consent: restore_snapshot puts another machine in its place (no power cycle): typing, refused before, is free again',
+      heldType && heldType.code === 'link-waiting' && !restoredType, J([heldType && heldType.code, restoredType]));
     // a program: open (listed), reset, type RUN: refused
     const p = await machine(bas, 'coco');
     ok(await bas.call('open_link', { machine_id: p, link: programUrl }), 'open program');
@@ -449,6 +472,11 @@ let server = null;
     check('--open-link a moment then --save-snapshot: refused (link-waiting), no file written', saved.code === 3 && saved.json.error.code === 'link-waiting' && !fs.existsSync(path.join(TMP, 'cli-held.cloadm')), J(saved.json && saved.json.error));
     const listedType = await cli(['--open-link', sourceUrl, '--frames', '5', '--type', 'X'], env);
     check('--open-link a source: --frames runs, --type is refused until --run-link (link-waiting)', listedType.code === 3 && listedType.json.error.code === 'link-waiting' && stepOf(listedType, 'frames') !== undefined, J(listedType.json && listedType.json.error));
+    const romDir = path.join(TMP, 'roms');
+    fs.mkdirSync(romDir, { recursive: true });
+    for (const r of standinRoms('dragon64')) fs.writeFileSync(path.join(romDir, r.name), r.bytes);
+    const afterLoad = await cli(['--roms', romDir, '-m', 'dragon64', '--open-link', romFileUrl, '--load', path.join(TMP, 'tiny.bin'), '--type', 'EXEC 12288\\n'], env);
+    check('--open-link on the ROMs, --load another binary, then --type: still link-waiting', afterLoad.code === 3 && afterLoad.json.error.code === 'link-waiting' && stepOf(afterLoad, 'load') !== undefined, J([afterLoad.code, afterLoad.json && afterLoad.json.error]));
     const afterReset = await cli(['--open-link', fileUrl, '--reset', '--frames', '5', '--type', 'X'], env);
     const afterPower = await cli(['--open-link', fileUrl, '--reset', '--power-cycle', '--frames', '5', '--type', 'X'], env);
     check('--open-link, --reset, then --type: still link-waiting (the file is still in memory); after --power-cycle it types',
