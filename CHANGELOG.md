@@ -59,6 +59,13 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   `disk=`, `cart=` and `nitros9=` with a NitrOS-9 image in the browser: nothing is fetched or booted and the link's
   tape waits for Run.
 
+- **No suite edits the served tree while others read it.** `tests/pagepreload.test.js` rewrote `play/index.html` in
+  place to show its check catches a stale list, so `tests/privacy-copy.test.js`, running alongside, could read a
+  partial page and fail. It and `tests/romdocs.test.js` (which did the same to `README.md`) now run the generator's
+  check on a copy in a temporary folder, first unchanged (it must pass) and then stale (it must fail);
+  `tests/readme.test.js` writes its link probe outside `docs/`, and `tests/no-roms.test.js` uses `docs/` as its
+  subdirectory instead of creating one in the repository.
+
 ### 0.4.3
 
 #### Added

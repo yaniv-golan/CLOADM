@@ -222,12 +222,15 @@ function scanRepo(list, table, sizes) {
     } finally { fs.rmSync(bare, { recursive: true, force: true }); }
   }
   {
-    const nested = fs.mkdtempSync(path.join(ROOT, '.no-roms-nested-'));
-    try {
-      const got = trackedFiles(nested);
-      check('...and a directory inside the repository that is not its root is a FAIL, not a short or empty list',
-        !!got.error && !Array.isArray(got), Array.isArray(got) ? `${got.length} files` : JSON.stringify(got).slice(0, 120));
-    } finally { fs.rmSync(nested, { recursive: true, force: true }); }
+    // an existing subdirectory, so nothing is created in the repository while other suites read it: git itself
+    // answers there with a short list (that folder's files), which is exactly what must not pass as the whole scan
+    const nested = path.join(ROOT, 'docs');
+    const raw = lsFilesAt(nested);
+    check('...and git run in a subdirectory gives a short list, not an error (the case the root check is for)',
+      Array.isArray(raw) && raw.length > 0 && raw.length < list.length, Array.isArray(raw) ? `${raw.length} files` : JSON.stringify(raw).slice(0, 120));
+    const got = trackedFiles(nested);
+    check('...and a directory inside the repository that is not its root is a FAIL, not a short or empty list',
+      !!got.error && !Array.isArray(got), Array.isArray(got) ? `${got.length} files` : JSON.stringify(got).slice(0, 120));
   }
   const hits = scanRepo(list, table, sizes);
   // An empty list would make "no hits" a fact about nothing: it FAILS rather than reporting a clean repository.

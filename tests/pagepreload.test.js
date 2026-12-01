@@ -54,14 +54,27 @@ check('no duplicates', new Set(list).size === list.length);
   check('nothing reachable only through import() is preloaded', lazy.length === 0, lazy.join(', '));
 }
 
-// and the check itself catches a stale list (the rom-docs test does the same for its doc)
+// and the check itself catches a stale list (the rom-docs test does the same for its doc). It runs on a copy of the
+// generator and the page in a temporary tree (js/ linked to the repository's), never on play/index.html itself:
+// the suites run in parallel, and one reading the page while this one had it rewritten saw a partial file.
 {
-  const saved = fs.readFileSync(PAGE, 'utf8');
-  const stale = saved.replace('<link rel="modulepreload" href="js/util.js">', '');
-  fs.writeFileSync(PAGE, stale);
-  const bad = run('--check');
-  fs.writeFileSync(PAGE, saved);
-  check('the check fails on a stale list', bad.status === 1 && /out of date/.test(bad.stderr), (bad.stderr || '').trim());
+  const os = require('os'), ROOT = path.join(__dirname, '..');
+  const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'pagepreload-'));
+  try {
+    fs.mkdirSync(path.join(tree, 'tools')); fs.mkdirSync(path.join(tree, 'play'));
+    fs.copyFileSync(GEN, path.join(tree, 'tools', 'gen-page-preload.js'));
+    fs.symlinkSync(path.join(ROOT, 'js'), path.join(tree, 'js'), 'dir');
+    const copy = (...args) => cp.spawnSync(process.execPath, [path.join(tree, 'tools', 'gen-page-preload.js'), ...args], { encoding: 'utf8' });
+    const saved = fs.readFileSync(PAGE, 'utf8');
+    fs.writeFileSync(path.join(tree, 'play', 'index.html'), saved);
+    const good = copy('--check');
+    check('the copied tree checks as the repository does (so the stale case below is the edit, not the copy)', good.status === 0, (good.stderr || '').trim());
+    const stale = saved.replace('<link rel="modulepreload" href="js/util.js">', '');
+    check('the stale case really drops a line', stale !== saved);
+    fs.writeFileSync(path.join(tree, 'play', 'index.html'), stale);
+    const bad = copy('--check');
+    check('the check fails on a stale list', bad.status === 1 && /out of date/.test(bad.stderr), (bad.stderr || '').trim());
+  } finally { fs.rmSync(tree, { recursive: true, force: true }); }
 }
 
 console.log(fail ? `${fail} FAILED` : 'all passed');
