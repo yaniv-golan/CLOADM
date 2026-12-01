@@ -50,7 +50,9 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   units, as the SuperSprite FM+ does, and the Orchestra-90's two DACs rest at MAME's -0.5 (code 0) from power-on, so the
   command line's `--wav` maps to MAME's recording with the one conversion it uses for the machine (level x 63/128 -
   0.25). On the Dragon Alpha a rested Orchestra-90 sits with the AY's silence at -1.03 in MAME's units, just past full
-  scale, as in MAME.
+  scale, as in MAME: `--wav` there holds about -0.98 of full scale (-32000, with the DAC at 0 and the single bit low)
+  until the cartridge plays. The page's sound filters out that steady offset (its DC-blocking filter), so you hear
+  nothing different.
 
 - **Two sound cartridges in a Multi-Pak are mixed in time order.** A Games Master reports its changes when its stream is
   brought up to date, an Orchestra-90 each write at once; in a Multi-Pak the Orchestra-90's write could go in before the

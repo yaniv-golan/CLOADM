@@ -91,6 +91,22 @@ for (const id of ['dragon64', 'dgnalpha', 'coco']) {
     levels.length === 2 && near(levels[0], 0) && near(levels[1], 8191 / 16128), levels.join(','));
 }
 
+// restored from a snapshot, the Games Master's level is its stream's last sample's (the machine's cartLevel follows the
+// device): a loudest tone's high half, 8191, is 8191/32768 = 0.24997 in a build that reported in MAME's units and
+// 8191/16128 = 0.50787 machine units now
+{
+  const m = machine('dragon64'), g = new Emu.devices.gmc(new Uint8Array(0x10000));
+  m.insertCartridge(g); m.reset(true);
+  m.write(0xFF41, 0x80); m.write(0xFF41, 0x00); m.write(0xFF41, 0x90);      // tone 0: period 0 ($400: 8192-sample halves), loudest
+  let f = 0;
+  while (g.stream.value !== 8191 && f++ < 50) m.runFrame();
+  const snap = Emu.state.fromJSON(Emu.state.toJSON(m.snapshot()));
+  snap.state.cartLevel = 8191 / 32768;     // the level the build before saved for this sample
+  const n = Emu.restoreSnapshot(snap, m.roms);
+  check('Games Master: restored at a sample of 8191, the cartridge level is 8191/16128 (0.50787), not the saved 0.24997',
+    g.stream.value === 8191 && near(n.cartLevel, 8191 / 16128), `stream ${g.stream.value}, level ${n.cartLevel}`);
+}
+
 // ---------------------------------------------------------------- Multi-Pak: slots join in time order
 {
   // the comparison's Multi-Pak firmware: the Games Master (slot 4) sounding while the Orchestra-90 (slot 2) is written
