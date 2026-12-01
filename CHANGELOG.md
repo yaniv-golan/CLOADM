@@ -19,6 +19,10 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
 
 ##### For contributors
 
+- **`tests/pagepreload.test.js` checks its stale list on a copy.** It wrote a stale `play/index.html` in place for a
+  moment, which a suite reading the page at the same time (`privacy-copy`) could see; `tools/gen-page-preload.js`
+  takes `--page FILE`, and the test points it at a temporary copy.
+
 - **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release
   entry gives a command-line script the snapshot's extension, and that one entry tells what `.cloadm` means, read "### 0.4.3" (the release
   that made the change) instead of the section "Next version" names, so the post-release bump no longer turns them red.
@@ -58,6 +62,12 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   that `nitros9=` beside `#z=` or `#l=` is dropped. The `url` browser-check group opens a program file link beside
   `disk=`, `cart=` and `nitros9=` with a NitrOS-9 image in the browser: nothing is fetched or booted and the link's
   tape waits for Run.
+
+- **No other suite writes into the repository while others read it.** `tests/romdocs.test.js` rewrote `README.md` in
+  place for a moment, as `pagepreload` did `play/index.html`; it now runs the generator's check on a copy of the
+  generator and its files in a temporary folder, first unchanged (it must pass) and then stale (it must fail).
+  `tests/readme.test.js` writes its link probe outside `docs/`, and `tests/no-roms.test.js` uses `docs/` as its
+  subdirectory instead of creating one in the repository.
 
 ### 0.4.3
 

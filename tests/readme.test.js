@@ -54,13 +54,18 @@ for (const f of mdFiles) {
   const bad = brokenLinks(f);
   check(`${path.relative(ROOT, f)}: every local link, picture and anchor resolves`, !bad.length, bad.join(', '));
 }
-// the check itself: a broken file link and a broken anchor are both caught
-const probe = path.join(DOCS, '.readme-test-probe.md');
-fs.writeFileSync(probe, '# Probe\n\n[gone](no-such-file.md) [bad](roms.md#no-such-heading) [ok](#probe)\n');
-try {
-  const bad = brokenLinks(probe);
-  check('the link check catches a missing file and a missing anchor, and passes a good one', bad.length === 2, bad.join(', '));
-} finally { fs.unlinkSync(probe); }
+// the check itself: a broken file link and a broken anchor are both caught. The probe lives in a temporary folder,
+// not in docs/ (other suites list docs/ while this one runs); its links reach docs/roms.md by a relative path.
+{
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'readme-probe-'));
+  const probe = path.join(dir, 'probe.md'), roms = path.relative(dir, path.join(DOCS, 'roms.md')).split(path.sep).join('/');
+  fs.writeFileSync(probe, `# Probe\n\n[gone](no-such-file.md) [bad](${roms}#no-such-heading) [ok](#probe) [there](${roms})\n`);
+  try {
+    const bad = brokenLinks(probe);
+    check('the link check catches a missing file and a missing anchor, and passes a good one', bad.length === 2
+      && bad.some((b) => b.endsWith('no-such-file.md')) && bad.some((b) => b.endsWith('#no-such-heading')), bad.join(', '));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 for (const [what, re] of [['the site', /https:\/\/cloadm\.dev\/play\//], ['/roms', /https:\/\/cloadm\.dev\/roms\//], ['AGENTS.md', /\(AGENTS\.md\)/],
   ['CREDITS.md', /\(CREDITS\.md\)/], ['CONTRIBUTING.md', /CONTRIBUTING\.md/], ['issues', /github\.com\/yaniv-golan\/cloadm\/issues/], ['LICENSE', /\(LICENSE\)/]]) {
   check(`links ${what}`, re.test(md));

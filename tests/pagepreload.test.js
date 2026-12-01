@@ -56,11 +56,12 @@ check('no duplicates', new Set(list).size === list.length);
 
 // and the check itself catches a stale list (the rom-docs test does the same for its doc)
 {
-  const saved = fs.readFileSync(PAGE, 'utf8');
-  const stale = saved.replace('<link rel="modulepreload" href="js/util.js">', '');
-  fs.writeFileSync(PAGE, stale);
-  const bad = run('--check');
-  fs.writeFileSync(PAGE, saved);
+  // (on a copy: the suites run in parallel, and another one may be reading play/index.html meanwhile)
+  const stale = fs.readFileSync(PAGE, 'utf8').replace('<link rel="modulepreload" href="js/util.js">', '');
+  const copy = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'cloadm-preload-')), 'index.html');
+  fs.writeFileSync(copy, stale);
+  const bad = run('--check', '--page', copy);
+  fs.rmSync(path.dirname(copy), { recursive: true, force: true });
   check('the check fails on a stale list', bad.status === 1 && /out of date/.test(bad.stderr), (bad.stderr || '').trim());
 }
 
