@@ -177,6 +177,23 @@ It runs the gates, packs the extension, checks the artifact hand-off, and checks
 "Next version" line -- and skips `attest` and `publish` by their own `if:` conditions, so no Release is created and no
 write scope is used.
 
+**Making a release: the order.** A release is prepared on its own branch (the stage) and landed on `main` once.
+1. **Cut the CHANGELOG on the stage.** The commit that moves the entries under `### X.Y.Z` (below the "Next version:
+   X.Y.Z" line) goes on the stage, before landing, so what lands is what gets tagged.
+2. **Run the release candidate's checks on the stage**: its green `tests` run, and the whole browser check in ONE
+   process (`node tools/browser-check.js`, alone on the machine), which catches what the CI shards cannot. Landing on
+   `main` IS the site deploy (`pages.yml` publishes every green `main` push), so nothing is checked after it.
+3. **Dry-run `release.yml` on the stage's SHA** (as above, *Run workflow* on the stage branch with `dry_run` checked);
+   it must pass before anything is tagged.
+4. **Land on `main`.** When `shortlink/` or `connector/` changed, their Cloudflare deploys
+   ([shortlink-deploy.md](shortlink-deploy.md), [deploy-connector.md](deploy-connector.md)) are part of this step, done
+   as soon as the site serves the new build, not left for later: the page and its servers go out together.
+5. **Tag** the landed commit `vX.Y.Z`.
+6. **After the release**, every long-running branch merges `main` (the tag's CHANGELOG section included):
+   `tests/changelog.test.js` compares every tag's section with the branch's file, so a branch that has not merged the
+   release fails it. Then the post-release bump: "Next version" moves to the next version, with an empty
+   `[Unreleased]`.
+
 Don't run anything else on the machine while the browser check runs: it is timing-sensitive under load.
 
 ```
