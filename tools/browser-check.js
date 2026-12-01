@@ -20499,7 +20499,8 @@ async function shareLayoutChecks(browser, base, check) {
   // stand-ins for the person's own ROMs, made from this project's firmware (never real ROMs)
   const standIn = (seed) => [...Array(0x4000)].map((_, i) => ours[(i * 3 + seed) % ours.length] ^ ((i >> 8) + seed) & 0xFF);
   const roms = { basic: standIn(101), basic64: standIn(138) };
-  const SIZES = [[653, 280], [568, 320], [667, 375], [740, 360], [844, 390], [390, 844]];
+  // 590x320: a short landscape screen between 568 and 653, where the caption's fit was once only probed by hand
+  const SIZES = [[653, 280], [568, 320], [590, 320], [667, 375], [740, 360], [844, 390], [390, 844]];
   const STATES = ['no ROMs, short on', 'ROMs needed', 'short off', 'short failing'];
   for (const [w, h] of SIZES) for (const state of STATES) {
     const label = `${w}x${h}, ${state}`, errors = [];
