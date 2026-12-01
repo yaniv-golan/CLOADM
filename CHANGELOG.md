@@ -17,7 +17,7 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   under a HOME whose `config.json` is not JSON (`tests/all.js`). `tests/user-config.test.js` used to run them all a
   second time under that config; it now checks that the runner really starts them that way. `tests/snapshot-fuzz.test.js`
   builds each source snapshot once and changes its saved text, giving byte-identical mutants without encoding every
-  RAM and disk image twice per mutant. `tests/install-browser-deps.test.js` runs its stubbed installs side by side
+  RAM and disk image twice per mutant. `tests/install-browser-deps.test.js` runs its stubbed installs three at a time
   (each has its own directory, lock and process tokens). `tests/allsignal.test.js` sends its signals as soon as the
   processes they interrupt are up, with the old delays as the limit. `tests/connector.test.js`,
   `tests/claude-ask-acting.test.js`, `tests/claude-turn-scope.test.js` and `tests/chat-long-lines.test.js` no longer

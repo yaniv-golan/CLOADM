@@ -152,7 +152,19 @@ exit 0
 // spawnSync's result shape ({ status, stdout, stderr }), without blocking: the runs below wait out their stubs' limits
 // (most of this suite's time is those waits, not work), so they run side by side. Each has a directory, a lock, stubs
 // and sleep tokens of its own (run()), so no run can see another's processes or files. `timeout` kills a hung one.
-function spawnAsync(cmd, args, { timeout, env }) {
+// At most PARALLEL at once: every stub apt-get walks /proc, and with all fourteen runs going on a loaded 2-core CI
+// runner, stubs that do not hang passed the script's 4 s limit (CI 46640006613: 8 checks red). Three at a time keeps
+// each run's own work as light as one run beside a couple of others, and still overlaps the waits.
+const PARALLEL = 3;
+let running = 0;
+const queued = [];
+const slot = () => (running < PARALLEL ? (running++, Promise.resolve()) : new Promise((r) => queued.push(r)));
+const release = () => { const next = queued.shift(); if (next) next(); else running--; };
+async function spawnAsync(cmd, args, opts) {
+  await slot();
+  try { return await spawnOne(cmd, args, opts); } finally { release(); }
+}
+function spawnOne(cmd, args, { timeout, env }) {
   return new Promise((resolve) => {
     const p = cp.spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
