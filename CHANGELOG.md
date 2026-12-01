@@ -72,8 +72,9 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   CoCos and Dragons, and on the Alpha also its AY-3-8912's three silent channels at 0.75 each (-0.28125, the constant
   offset a maintainer's run measured on the Games Master). MAME now records with `-nocompressor`: its output stage's
   compressor scaled the whole Alpha + Orchestra-90 mix down once the DACs at 0 took it to -1.03125, a limiter of MAME's
-  playback, not of the machine (no CoCo or Dragon setup reaches 1.0, so those runs are unchanged). The tolerances are
-  unchanged.
+  playback, not of the machine (no CoCo or Dragon setup reaches 1.0, so those runs are unchanged). It also records with
+  `-nosamples`: the Alpha's drives play MAME's floppy-drive sound samples (dgnalpha.cpp:352-355), drive noise CLOADM
+  doesn't model, which wobbled its idle level by up to 366 LSB. The tolerances are unchanged.
 - `tests/cart-mix.test.js` pins the sound cartridges' place in the mix with values worked out from MAME's routing (the
   Alpha's AY at -4/7 of a unit, the Orchestra-90 at -64/63 at rest and 127/126 at $FF, the Games Master's loudest tone at
   8191/16128), a restored Orchestra-90's level, the Multi-Pak's time order, and that the comparison's model of our side

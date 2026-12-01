@@ -39,6 +39,8 @@ check('one machine unit is 63/128 of MAME\'s scale', Emu.MAME_UNIT === 63 / 128,
   // MAME's output-stage compressor is off for the recording: it is MAME's playback limiter, not the machine
   const t = spec.trace('dgnalpha', { setup: 'orch90' });
   check('comparison: MAME records with -nocompressor', audio.mameArgs(t, 'x.wav').includes('-nocompressor'), audio.mameArgs(t, 'x.wav').join(' '));
+  // nor MAME's samples: the Alpha's drives play floppy-drive sound samples (dgnalpha.cpp:352-355), which CLOADM doesn't model
+  check('comparison: MAME records with -nosamples', audio.mameArgs(t, 'x.wav').includes('-nosamples'), audio.mameArgs(t, 'x.wav').join(' '));
 }
 
 // ---------------------------------------------------------------- Orchestra-90

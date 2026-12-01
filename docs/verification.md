@@ -2012,16 +2012,10 @@ names it.
   also checks that this model is the sound the emulator itself records (`--wav`, mapped by level x 63/128 - 0.25):
   10 ms means within 0.01 on the Alpha and the Dragon 64 for both cartridges and the Multi-Pak. That check is what found
   the cartridges' gain in the emulator's own mix at 63/128 of MAME's (they now join in MAME's units, `js/machines/carts.js`).
-  **Not yet verified: the Dragon Alpha's audio with a sound cartridge.** On the Alpha (`dgnalpha --cart gmc` and
-  `--cart orch90`) the instruction lockstep is identical to HALT, but the `--audio` comparison does not pass yet: run on
-  0c99eebc, the largest difference is about 3,688 LSB (12,725 and 9,639 before the Alpha's AY level and
-  `-nocompressor` were in the model). What remains is the Alpha's own output while idle, not the cartridge's: MAME's
-  Games Master and Orchestra-90 recordings are byte-identical over their common idle stretch (2.5-4 s). There MAME's
-  mean is -17413.9 against the model's constant -17407, with a smooth wobble on top (rms 116 LSB, about 0.7 of an AY
-  volume step; peaks of +-366; no 1/50 s component), and the model has a constant there. Where the wobble comes from is
-  not known. We don't claim MAME is wrong, so this is not under "Deviations from MAME". It is an open question for a
-  later investigation, and the Alpha has no cartridge sound keys in `tests/regress.test.js` until it is answered. The
-  33 CoCo and Dragon pairs are identical in lockstep and within 2 LSB (0 samples over) on the same commit.
+  MAME also runs with `-nosamples`: the Dragon Alpha is the one driver here whose drives play MAME's floppy-drive
+  sound samples (dgnalpha.cpp:352-355, `enable_sound(true)`), drive noise that CLOADM doesn't model. With them, its
+  idle level wobbled about MAME's flat -17407 (rms 116 LSB, +-366 peak). Without them it is flat, and the Games Master
+  run is within 2 LSB with 0 samples over (a maintainer's run).
   Repeatability: MAME's recording is the same file run after run (12 runs of `coco3 --cart gmc --audio`, from fresh
   and reused work directories and under CPU load: identical WAVs; our side has no randomness). The Games Master has
   no headroom under the tolerance: on the CoCo 3, 750 of its 576,080 compared samples differ by exactly 2 LSB (6,448

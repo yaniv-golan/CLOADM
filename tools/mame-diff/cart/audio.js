@@ -140,8 +140,10 @@ function capture(t, seconds) {
   return events;
 }
 
-// MAME's arguments for the recording: the setup's, -wavwrite at OUT_RATE, and no compressor (the header above)
-function mameArgs(t, wav) { return [...t.args, '-wavwrite', wav, '-samplerate', String(OUT_RATE), '-nocompressor']; }
+// MAME's arguments for the recording: the setup's, -wavwrite at OUT_RATE, no compressor (the header above), and no
+// samples: MAME's sample playback is drive noise here (dgnalpha.cpp:352-355, the Alpha's drives enable_sound(true),
+// floppy.cpp's floppy_sound_device), not the machine under test; CLOADM doesn't model drive sound
+function mameArgs(t, wav) { return [...t.args, '-wavwrite', wav, '-samplerate', String(OUT_RATE), '-nocompressor', '-nosamples']; }
 
 async function compare(t) {
   const a = t.setup.audio;
