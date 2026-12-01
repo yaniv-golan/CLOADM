@@ -9121,6 +9121,19 @@ async function tapeHudChecks(browser, base, check) {
       && /tape Space Game\.cas \d+%/.test(ps.status) && !/▶|playing/.test(ps.status), JSON.stringify(ps));
     await page.evaluate(() => document.getElementById('btnPause').click());
     const resumed = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'playing' && /playing$/.test(document.getElementById('status').title), null, 5000);
+    // ... and stopped in the Debugger (a halt) mid-load: the same still HUD and card words, "Stopped in the Debugger ·
+    // tape … %" with no "playing"; going on again, it plays
+    await page.evaluate(() => window.emu.session.debug.halt());
+    const haltOk = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'paused', null, 5000);
+    const hs = await page.evaluate(() => { const st = document.getElementById('status');
+      return { state: document.getElementById('tapeHud').dataset.state, words: document.getElementById('hudState').textContent, card: document.getElementById('tapeState').textContent,
+        motor: window.emu.machine.deck.motor, status: [st.textContent, st.title, st.getAttribute('aria-label') || ''].join(' | ') }; });
+    check(`tape HUD (${label}): stopped in the Debugger mid-load (motor on): the HUD "paused", "Paused · block n of 14" (the card too), and the status line "Stopped in the Debugger · tape … %" with no "playing"`,
+      haltOk && hs.motor && /^Paused · block \d+ of 14$/.test(hs.words) && /^Paused · block \d+ of 14$/.test(hs.card)
+      && /^Stopped in the Debugger · tape Space Game\.cas \d+%/.test(hs.status) && !/▶|playing/.test(hs.status), JSON.stringify(hs));
+    await page.evaluate(() => window.emu.session.resume());
+    check(`tape HUD (${label}): ... going on from the Debugger, it plays again`,
+      await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'playing', null, 5000), await page.evaluate(() => document.getElementById('tapeHud').dataset.state));
     check(`tape HUD (${label}): ... Resume: it plays on ("Loading · block n of 14"), and the status line says "playing"`,
       resumed && /^Loading · block \d+ of 14$/.test(await page.textContent('#hudState')), await page.evaluate(() => `${document.getElementById('hudState').textContent} / ${document.getElementById('status').title}`));
     const sayPlay = await page.textContent('#hudSay');

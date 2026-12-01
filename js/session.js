@@ -4946,8 +4946,9 @@ export class Session {
     let s = this.paused ? 'Stopped in the Debugger' : held ? 'Paused' : fps == null ? 'Running' : `${fps.toFixed(0)} fps · ${(fps / m.fps * 100).toFixed(0)}%`;
     const t = m.deck.tape;
     // (words, no glyph: "playing" only while the tape can move -- not paused by the page, stopped in the Debugger or
-    // waiting for a link's Run, when the motor may be on and nothing plays)
-    if (t) s += ` · tape ${t.name} ${(t.progress() * 100).toFixed(0)}%${m.deck.motor && !held && !this.paused && !this.tapeHeld ? ' playing' : ''}`;
+    // waiting for a link's Run, when the motor may be on and nothing plays. `held` is the page's Pause or a link waiting
+    // for Run (js/ui/screen.js: paused || linkHeld), so a held link's tape needs no test of its own here)
+    if (t) s += ` · tape ${t.name} ${(t.progress() * 100).toFixed(0)}%${m.deck.motor && !held && !this.paused ? ' playing' : ''}`;
     return s;
   }
 }

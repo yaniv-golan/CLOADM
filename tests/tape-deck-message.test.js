@@ -132,6 +132,8 @@ for (const [what, file, bytes, want, offer] of cases) {
   // paused (the page's Pause, or stopped in the Debugger) with the motor on mid-tape: "Paused", not "Loading"
   const ps = Emu.tapeSays({ blocks: 26, motor: true, block: 1, progress: 0.02, error: null, started: null }, { paused: true });
   check('tapeSays paused, the motor on: "Paused · block 1 of 26"', ps === 'Paused · block 1 of 26', ps);
+  const perr = Emu.tapeSays({ blocks: 3, motor: true, block: 2, progress: 0.5, error: 2, started: null }, { paused: true });
+  check('tapeSays paused with a read error: "Read error at block 2" (the error, not "Paused")', perr === 'Read error at block 2', perr);
   check('tapeSays paused, the motor off or at the end: unchanged', Emu.tapeSays({ blocks: 3, motor: false, block: 2, progress: 0.5 }, { paused: true }) === 'In the deck · block 2 of 3'
     && Emu.tapeSays({ blocks: 3, motor: true, block: 3, progress: 1 }, { paused: true }) === 'At the end · block 3 of 3');
   const free = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 });
