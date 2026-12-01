@@ -10,6 +10,13 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- **A postcard's last card on a phone held sideways.** "Your turn: type to LIZA." is now one line above the screen,
+  over no key (it used to be hidden there), and a screen reader announces it. For a short link, **Report this link** is
+  in the keys' **Menu** while the line shows.
+- **A link's tape before Run.** The tape's line on the screen's border and the cassette card say "Waiting for Run · 3
+  blocks" (motor off) until you press **Run**, instead of "Loading · block 1 of 3", and nothing is announced as playing
+  until then.
+
 ##### For contributors
 
 - **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release

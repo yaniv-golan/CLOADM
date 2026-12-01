@@ -3,7 +3,7 @@
  * Empty: "Cassette", "Empty", [Load a tape…] (Open…'s loader, tapes only: it loads and starts the first program),
  * the line saying so, and [Insert only (I'll type CLOAD)…] (into the deck, for typing CLOAD or CLOADM yourself), then
  * Record. A tape in: its name, what the deck is doing in the one vocabulary the tape bar shares (Session tapeSays:
- * "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end · block 3 of 3"), the progress stripe in
+ * "In the deck", "Waiting for Run · 3 blocks" while a link's tape waits for Run (Session.tapeHeld: the motor reads off), "Loading · block 2 of 3", "Loaded and started", "At the end · block 3 of 3"), the progress stripe in
  * the VDG colours, and [Load] ([Load again] once it is loaded and started) [Rewind] [Eject] [Save .WAV]; Rewind, Eject
  * and Save .WAV are hidden, not disabled, with no tape. A read error (BASIC's ?IO ERROR as the motor stops) is a row
  * of its own with [Rewind and try again]. "Deck details" folds the block, counter and motor, Fast tape loading (the
@@ -16,7 +16,8 @@
  * it is inserted, stops or ends) a compact line on the screen's border says what it is doing: the name, the deck's
  * words, the progress; with the Tape sound switch and "Deck", which brings the card into view. It lies under the
  * picture's text area (or above it), never on it, and is not shown where there is no such place: placeHud. A
- * polite live region says once when a tape starts playing and once when it ends.
+ * polite live region says once when a tape starts playing (its first moving frame) and once when it ends; nothing while
+ * a link's tape waits for Run (Session.tapeHeld: "Waiting for Run · 3 blocks", the hollow glyph, the bar at 0).
  *
  * Tape sound (js/host/tape-sound.js): the tape heard as a recorder's speaker plays it, on the page's side. On by
  * default, remembered (tapeSound), in the HUD, the card's details and the Media tab.
@@ -31,7 +32,7 @@ const HUD_HOLD_MS = 5000;   // the HUD stays this long after a tape goes in, sto
 export function setupTapePanel(page) {
   const { session, audio } = page;
   const card = $('tapeCard'), hud = $('tapeHud');
-  let lastPos = null, hudUntil = 0, wasMotor = false, hudTape = null;
+  let lastPos = null, hudUntil = 0, wasMotor = false, hudTape = null, afterHold = false;
   let speed = { at: performance.now(), frame: 0, x: 0 };
 
   // S and F: BASIC's own report in the top-left corner of its text screen while the motor runs ("S" searching, "F name"
@@ -47,11 +48,14 @@ export function setupTapePanel(page) {
   // keys laid over the tube, covers it). With no such place (the phone chat shows the text edge to edge) it is not
   // shown: the cassette card still says it all. -> whether it was placed
   let placedFor = '';
+  // the deck's words as tapeSays gives them (fullSays), and whether they are a held link's tape's (heldNow): where the
+  // HUD can't hold them whole (a phone on its side), those drop their count ("Waiting for Run"); the title keeps them
+  let fullSays = '', heldNow = false, heldShort = '', shortened = false;
   function placeHud() {
     const wrap = $('screenWrap'), cv = $('screen'), w = wrap.getBoundingClientRect(), c = cv.getBoundingClientRect();
     // nothing it depends on changed (the boxes, the text area, the HUD's text, Fullscreen): left as it is, no writes
     const key = [w.left, w.top, w.width, w.height, c.left, c.top, c.width, c.height, wrap.parentElement.getBoundingClientRect().height, cv.dataset.active,
-      innerWidth, innerHeight, !!document.fullscreenElement, $('hudName').textContent, $('hudState').textContent].join();
+      innerWidth, innerHeight, !!document.fullscreenElement, $('hudName').textContent, fullSays].join();
     if (key === placedFor) return !hud.classList.contains('noroom');
     placedFor = key;
     putClass(hud, 'noroom', false);
@@ -61,7 +65,10 @@ export function setupTapePanel(page) {
     const shown = document.fullscreenElement === wrap ? w : wrap.parentElement.getBoundingClientRect();
     const top = Math.max(shown.top, 0), bottom = Math.min(shown.bottom, innerHeight);
     const bands = [[textBottom + 2, bottom - 2], [top + 2, textTop - 2]];
-    const name = $('hudName');
+    const name = $('hudName'), state = $('hudState');
+    // (the held words clipped: past the state's own box, or the HUD past its max-width)
+    const clipped = () => state.scrollWidth > state.clientWidth + 1 || hud.scrollWidth > hud.clientWidth + 1
+      || state.getBoundingClientRect().right > hud.getBoundingClientRect().right - 1;
     // on top at its centre and near both ends (elementFromPoint: null outside the viewport)
     const onTop = () => {
       const r = hud.getBoundingClientRect(), y = r.top + r.height / 2;
@@ -74,7 +81,11 @@ export function setupTapePanel(page) {
       putStyle(hud, 'max-width', `${Math.max(120, Math.round(c.width - 12))}px`);
       // the progress bar gives way to the name where the two don't both fit
       putClass(hud, 'nobar', false);
+      // (each try with the whole words first: a held tape's drop their count only where they would be cut)
+      shortened = false;
+      put(state, 'textContent', fullSays);
       if (name.scrollWidth > name.clientWidth) putClass(hud, 'nobar', true);
+      if (heldNow && clipped()) { shortened = true; put(state, 'textContent', heldShort); }
       const h = hud.offsetHeight, x = c.left + (c.width - hud.offsetWidth) / 2;
       for (const [a, b] of bands) {
         if (b - a < h) continue;
@@ -91,28 +102,35 @@ export function setupTapePanel(page) {
   let said = '';
   const announce = (key, text) => { if (key !== said) { said = key; $('hudSay').textContent = text; } };
 
-  function updateHud(st, moving) {
+  function updateHud(st, moving, held) {
     const now = performance.now();
-    if (!st) { put(hud, 'hidden', true); wasMotor = false; hudTape = null; said = ''; return; }
+    if (!st) { put(hud, 'hidden', true); wasMotor = false; hudTape = null; afterHold = false; said = ''; return; }
     // a tape going in (dropped, opened, from a link) shows the HUD for a moment, before (or without) the motor
-    if (session.personMachine.deck.tape !== hudTape) { hudTape = session.personMachine.deck.tape; hudUntil = now + HUD_HOLD_MS; }
+    if (session.personMachine.deck.tape !== hudTape) { hudTape = session.personMachine.deck.tape; hudUntil = now + HUD_HOLD_MS; afterHold = false; }
     // the HUD shows while the tape plays and HUD_HOLD_MS after it stops or ends (or goes in: hudUntil); at the end
     // of the tape it goes even with the motor still on (BASIC may leave it on)
-    const running = st.motor && st.progress < 1;
+    // (a link's tape waiting for Run, Session.tapeHeld: the held machine's motor may be on, but nothing plays and
+    // nothing is announced until Run)
+    const running = st.motor && st.progress < 1 && !held;
     if (running || (wasMotor && !running)) hudUntil = now + HUD_HOLD_MS;
     wasMotor = running;
-    const show = running || now < hudUntil;
-    if (running) announce(`play:${st.name}`, `Tape ${st.name} playing`);
+    const show = running || held || now < hudUntil;
+    // "playing" once, at the first frame the tape moves (a motor on with the tape still -- a held link's machine, a
+    // paused one -- plays nothing); after a link's hold, a tape Run fast-loads and starts without moving says it too
+    if (held) afterHold = true;
+    if ((running && moving) || (afterHold && !held && st.started != null)) { afterHold = false; announce(`play:${st.name}`, `Tape ${st.name} playing`); }
     else if (st.progress >= 1) announce(`end:${st.name}`, `End of tape ${st.name}`);
     if (!show) { put(hud, 'hidden', true); return; }
-    const state = st.error ? 'error' : st.progress >= 1 ? 'end' : moving ? 'playing' : st.motor ? 'waiting' : st.block ? 'stopped' : 'ready';
+    const state = held ? 'held' : st.error ? 'error' : st.progress >= 1 ? 'end' : moving ? 'playing' : st.motor ? 'waiting' : st.block ? 'stopped' : 'ready';
     put(hud.dataset, 'state', state);
     // the deck's own words (tapeSays); BASIC's S and F are on its screen, and named in the title
-    const says = st.motor && !st.error && st.progress < 1 ? basicSays() : '';
+    const says = running && !st.error ? basicSays() : '';
     put($('hudName'), 'textContent', st.name);
-    put($('hudState'), 'textContent', tapeSays(st));
-    putStyle($('hudBar'), 'width', `${(st.progress * 100).toFixed(1)}%`);
-    put(hud, 'title', `${st.name}: ${$('hudState').textContent}${says === 'S' ? ' (S: BASIC is searching for the file)' : says === 'F' ? ' (F: BASIC found the file)' : ''}`);
+    fullSays = tapeSays(st, { held }); heldNow = held; heldShort = held ? tapeSays(st, { held, short: true }) : '';
+    // (the whole words, or the short ones where placeHud found a compact held HUD can't hold them)
+    put($('hudState'), 'textContent', held && shortened ? heldShort : fullSays);
+    putStyle($('hudBar'), 'width', `${(held ? 0 : st.progress * 100).toFixed(1)}%`);
+    put(hud, 'title', `${st.name}: ${fullSays}${says === 'S' ? ' (S: BASIC is searching for the file)' : says === 'F' ? ' (F: BASIC found the file)' : ''}`);
     if ($('btnHudSound').getAttribute('aria-pressed') !== String(audio.tapeSound)) $('btnHudSound').setAttribute('aria-pressed', String(audio.tapeSound));
     put(hud, 'hidden', false);
     placeHud();
@@ -127,13 +145,14 @@ export function setupTapePanel(page) {
     const pos = st ? `${m.deck.tape.idx}:${m.deck.tape.left}` : null;
     const moving = !!(st && st.playing && lastPos !== null && pos !== lastPos);
     lastPos = pos;
-    updateHud(st, moving);
+    const held = !!st && session.tapeHeld;
+    updateHud(st, moving, held);
     if (card.hasAttribute('data-moving') !== moving) card.toggleAttribute('data-moving', moving);
-    put(card.dataset, 'state', !st ? (rec ? 'recording' : 'empty') : st.error ? 'error' : st.started != null ? 'started' : st.progress >= 1 ? 'end' : st.motor ? 'playing' : 'stopped');
+    put(card.dataset, 'state', !st ? (rec ? 'recording' : 'empty') : st.error ? 'error' : st.started != null ? 'started' : st.progress >= 1 ? 'end' : st.motor && !held ? 'playing' : 'stopped');
     // measured speed: emulated frames per real second against the machine's own rate
     const now = performance.now();
     if (now - speed.at >= 1000) { speed = { at: now, frame: m.frameCount, x: (m.frameCount - speed.frame) / m.fps / ((now - speed.at) / 1000) }; }
-    const says = !st && rec ? 'Recording to a new tape' : tapeSays(st);
+    const says = !st && rec ? 'Recording to a new tape' : tapeSays(st, { held });
     put($('tapeName'), 'hidden', !st);
     put($('tapeName'), 'textContent', st ? st.name : '');
     // a tape of several files: which one the deck has reached, under its name (one file: nothing)
@@ -156,7 +175,7 @@ export function setupTapePanel(page) {
     // Save .WAV: the tape in the deck, or the last recording when there is no tape
     put($('btnTapeWav'), 'hidden', !st && !(page.tape && page.tape.recorded()));
     put($('btnTapeWav'), 'textContent', st ? 'Save .WAV' : 'Save last recording (.WAV)');
-    put($('tapeCounter'), 'textContent', st ? `${st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files} · ` : ''}Block ${st.block} of ${st.blocks} · Counter ${pad3(st.seconds)} · Motor ${st.motor ? 'on' : 'off'}` : rec ? `Motor ${m.deck.motor ? 'on' : 'off'}` : '');
+    put($('tapeCounter'), 'textContent', st ? `${st.files > 1 ? `File ${Math.max(1, st.file)} of ${st.files} · ` : ''}Block ${st.block} of ${st.blocks} · Counter ${pad3(st.seconds)} · Motor ${st.motor && !held ? 'on' : 'off'}` : rec ? `Motor ${m.deck.motor ? 'on' : 'off'}` : '');
     put($('tapeSpeed'), 'textContent', !st || !st.playing ? '' : st.realSpeed ? 'Real speed' : `Fast-forward ×${Math.max(1, Math.round(speed.x))}`);
     if (!st) return;
     // one write per change (play/index.html derives the width and the stripe from it)

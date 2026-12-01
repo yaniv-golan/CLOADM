@@ -21504,6 +21504,45 @@ async function arrivalChecks(browser, base, check) {
 // link's moment that needs ROMs, and the links that can't open (damaged, a short link that's gone, from a newer
 // CLOADM). The stand-in BASIC (tools/mame-diff/tape/standin.asm, written for CLOADM) plays the ROMs; none is real.
 // And the card's edge against the page: at least 3:1 (WCAG 1.4.11, a component's boundary), for both tones.
+// A link's tape held for Run (Session.tapeHeld): the tape bar says "Waiting for Run · 3 blocks" (data-state "held", the
+// hollow glyph, not orange; the bar at 0), the cassette card the same with the motor off, and nothing is announced;
+// after Run the deck's own words come back ("Loading · block 1 of 3" ... "Loaded and started", or "At the end · block 3
+// of 3" for a tape that only loads) and "Tape ESCAPE.CAS playing" is announced once. Every text #hudState and #hudSay
+// take after Run is recorded (a MutationObserver), so a step that passes in a moment is seen.
+async function heldTapeChecks(p, check, label, loadOnly) {
+  const held = await p.evaluate(() => {
+    const hud = document.getElementById('tapeHud'), st = window.emu.session.tapeStatus();
+    const hs = document.getElementById('hudState'), hr = hud.getBoundingClientRect();
+    return { state: hs.textContent, data: hud.dataset.state, title: hud.title, compact: hud.classList.contains('compact'), shown: hud.checkVisibility(),
+      // (the words whole in the HUD: not past their own box, nor past the HUD's right edge)
+      whole: hs.scrollWidth <= hs.clientWidth + 1 && hs.getBoundingClientRect().right <= hr.right + 1, glyph: getComputedStyle(hud.querySelector('.hudplay')).borderLeftColor,
+      bar: document.getElementById('hudBar').style.width, say: document.getElementById('hudSay').textContent, card: document.getElementById('tapeState').textContent,
+      counter: document.getElementById('tapeCounter').textContent, motor: st && st.motor, tapeHeld: window.emu.session.tapeHeld };
+  });
+  check(`arrival card ${label}: the held tape says "Waiting for Run · 3 blocks" ("Waiting for Run" where the HUD can't hold the count; the HUD, data-state held, its glyph not orange, the bar at 0; the cassette card too, Motor off), and nothing announces it playing`,
+    held.tapeHeld && (held.state === 'Waiting for Run · 3 blocks' || held.state === 'Waiting for Run') && held.data === 'held' && held.glyph !== 'rgb(255, 154, 46)' && parseFloat(held.bar) === 0 && !/playing/.test(held.say)
+    && held.card === 'Waiting for Run · 3 blocks' && /Motor off$/.test(held.counter), JSON.stringify(held));
+  check(`arrival card ${label}: ... the HUD's words are whole ("Waiting for Run · 3 blocks", or "Waiting for Run" where the HUD can't hold the count), never cut mid-word; its title keeps them all`,
+    (!held.shown || held.whole) && held.title === 'ESCAPE.CAS: Waiting for Run · 3 blocks', JSON.stringify(held));
+  await p.evaluate(() => {
+    window.__hud = []; window.__say = [];
+    const rec = (id, into) => { const el = document.getElementById(id); new MutationObserver(() => into.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true }); };
+    rec('hudState', window.__hud); rec('hudSay', window.__say);
+  });
+  await p.evaluate(() => document.getElementById('btnArrivalRun').click());
+  const moving = (t) => /^Loading · block \d of 3$|^Loaded and started$/.test(t);
+  await waitFor(p, () => window.__hud.some((t) => /^Loading · block \d of 3$|^Loaded and started$/.test(t)) && window.__say.includes('Tape ESCAPE.CAS playing'), null, 5000);
+  const after = await p.evaluate(() => ({ hud: window.__hud.slice(), say: window.__say.slice() }));
+  check(`arrival card ${label}: after Run the deck's own words come back ("Loading · block n of 3" or "Loaded and started") within 5 s, and "Tape ESCAPE.CAS playing" is announced once`,
+    // (the held words may still be placed once as Run ends the hold: none after the deck's own words come)
+    after.hud.some(moving) && !after.hud.slice(after.hud.findIndex(moving)).some((t) => /^Waiting for Run/.test(t)) && after.say.filter((t) => t === 'Tape ESCAPE.CAS playing').length === 1, JSON.stringify(after));
+  // (a tape that only loads: CLOADM reads it to its end)
+  if (loadOnly) {
+    check(`arrival card ${label}: ... and the tape that only loads reaches "At the end · block 3 of 3"`,
+      await waitFor(p, () => window.__hud.includes('At the end · block 3 of 3'), null, 20000), await p.evaluate(() => JSON.stringify(window.__hud)));
+  }
+}
+
 async function arrivalCardsChecks(browser, base, check) {
   const errors = [];
   // the BASIC stand-in a program loads into (tests/fixtures/basic-standin.js: our own firmware, its pointers where
@@ -21607,6 +21646,7 @@ async function arrivalCardsChecks(browser, base, check) {
         JSON.stringify({ head: c.head, text: c.text, buttons: buttonLabels(c), minor: minorLine(c), question: c.question, state: c.state, errs }));
       check(`arrival card ${variant} (${label}): beside the screen and never over the tube; buttons ≥ 44 px with 15 px labels; headline 17 px, sentence 15 px; no toast and no sound chip; ${/-link|link-/.test(variant) ? 'the warning panel' : 'the panel'}`,
         cardRulesOk(c, (buttons.match(/\*/g) || []).length) && c.problem === /-link|link-/.test(variant) && (size.isMobile ? c.below : c.aboveMonitor) && !errs.length, JSON.stringify(Object.assign({}, c, { state: undefined, errs })));
+      if (variant === 'file-tape' || variant === 'file-tape-load-only') await heldTapeChecks(p, check, `${variant} (${label})`, variant === 'file-tape-load-only');
       await closeCtx(ctx);
     }
   }
@@ -21666,30 +21706,85 @@ async function arrivalCardsChecks(browser, base, check) {
           vis: [...document.querySelectorAll('#touchKeys .tkhalf')].map((h) => getComputedStyle(h).visibility) }));
         check('arrival card file-tape (a phone on its side): held for Run, and the keyboard halves are hidden (visibility: hidden)',
           halves.held && halves.vis.length > 0 && halves.vis.every((v) => v === 'hidden'), JSON.stringify(halves));
+        await heldTapeChecks(p, check, `${variant} (sideways 653x280)`, false);
       }
       await closeCtx(ctx);
     }
-    const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, SIDEWAYS));
+    // The postcard at its end, held sideways (568x320, 653x280, 844x390), from a long link and a short one: the card is
+    // `slim`, its sentence one 14 px line over the screen's column above the tube (no key under it, no tap taken: the key
+    // is what a tap there lands on), its headline the section's label, visually hidden; aria-live, so it is announced.
+    // A short link's "Report this link" is in the panel's Menu while it shows (a long link's Menu has none), and goes
+    // with the arrival, which the first key ends.
+    for (const [w, h] of [[568, 320], [653, 280], [844, 390]]) {
+      for (const kind of ['long', 'short']) {
+        const label = `${w}x${h}, ${kind} link`;
+        const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, isMobile: true, hasTouch: true });
+        const p = await ctx.newPage();
+        const errs = [];
+        p.on('pageerror', (e) => errs.push(e.message));
+        await p.goto(`${base}?machine=dragon64`);
+        await linkIn(p);
+        // (a short link's postcard as Arrival.takeLink opens it once the Worker has served it: its id goes with the arrival)
+        await p.evaluate((k) => window.emu.arrival.openPostcard({ machine: 'dragon64', lines: ['HELLO', 'I MISS MY DRAGON'] }, k === 'short' ? { kind: 'short', id: 'abcdEFGH' } : { kind: 'long' }), kind);
+        await waitFor(p, () => !!document.getElementById('btnArrivalSkipEnd'), null, 20000);
+        await p.click('#btnArrivalSkipEnd');
+        const done = await waitFor(p, () => document.getElementById('arrivalText').textContent === 'Your turn: type to LIZA.', null, 30000);
+        await p.waitForTimeout(300);
+        const line = await p.evaluate(() => {
+          const a = document.getElementById('arrival'), t = document.getElementById('arrivalText'), hd = document.getElementById('arrivalHead');
+          const r = t.getBoundingClientRect(), tube = document.querySelector('#monitor .tube').getBoundingClientRect(), hr = hd.getBoundingClientRect();
+          const meets = (b) => Math.min(r.right, b.right) > Math.max(r.left, b.left) && Math.min(r.bottom, b.bottom) > Math.max(r.top, b.top);
+          const keys = [...document.querySelectorAll('#touchKeys button, #touchKeys .tk')].filter((k) => k.checkVisibility() && getComputedStyle(k).visibility === 'visible');
+          return { slim: a.classList.contains('slim'), visible: t.checkVisibility() && r.width > 0 && r.height > 0, fs: parseFloat(getComputedStyle(t).fontSize), text: t.textContent,
+            fits: t.scrollWidth <= t.clientWidth, overTube: meets(tube), overKeys: keys.filter((k) => meets(k.getBoundingClientRect())).map((k) => k.dataset.key || k.id || k.textContent),
+            head: hd.textContent, headSize: [hr.width, hr.height], live: t.getAttribute('aria-live'), labelled: a.getAttribute('aria-labelledby'), focusInCard: a.contains(document.activeElement),
+            pointer: getComputedStyle(a).pointerEvents, rect: [r.left, r.top, r.right, r.bottom].map(Math.round), tubeRect: [tube.left, tube.top, tube.right, tube.bottom].map(Math.round) };
+        });
+        if (shotDir) await p.screenshot({ path: path.join(shotDir, `arrival-postcard-done-sideways${w}x${h}-${kind}.png`) });
+        check(`arrival (a phone on its side, ${label}): the postcard at its end is one slim line, "Your turn: type to LIZA." at 14 px or more, whole, over neither the tube nor any key`,
+          done && line.slim && line.visible && line.fs >= 14 && line.text === 'Your turn: type to LIZA.' && line.fits && !line.overTube && !line.overKeys.length && line.pointer === 'none', JSON.stringify(line));
+        check(`arrival (a phone on its side, ${label}): ... its headline stays the section's label, visually hidden (1 px at most); the line is aria-live="polite"; the focus stays out of the card`,
+          line.head === 'A postcard from LIZA' && line.headSize.every((x) => x <= 1) && line.labelled === 'arrivalHead' && line.live === 'polite' && !line.focusInCard, JSON.stringify(line));
+        // the panel's Menu: "Report this link" for a short link only (the Worker's report page, a new tab)
+        await p.tap('#tkMenu');
+        await waitFor(p, () => !document.getElementById('tkMenuSheet').hidden, null, 5000);
+        const rep = await p.evaluate(() => { const r = document.querySelector('#tkMenuSheet [data-item="report"]');
+          return r && { text: r.textContent, href: r.getAttribute('href'), target: r.target, rel: r.rel, shown: r.checkVisibility() }; });
+        check(`arrival (a phone on its side, ${label}): the Menu ${kind === 'short' ? 'has "Report this link" (/api/report/<id>, a new tab, noopener noreferrer)' : 'has no "Report this link" (a long link has nothing to report)'}`,
+          kind === 'short' ? !!rep && rep.shown && rep.text === 'Report this link' && /\/api\/report\/abcdEFGH$/.test(rep.href) && rep.target === '_blank' && rep.rel === 'noopener noreferrer' : rep === null, JSON.stringify(rep));
+        await p.tap('#tkMenu');
+        await waitFor(p, () => document.getElementById('tkMenuSheet').hidden, null, 5000);
+        // a letter key of the split keyboard: shown, and what a tap on its middle lands on (nothing over it)
+        const key = await p.evaluate(() => { const k = [...document.querySelectorAll('#touchKeys .tkhalf [data-key="H"]')].find((x) => x.checkVisibility());
+          if (!k) return null; const b = k.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return { x: b.left + b.width / 2, y: b.top + b.height / 2, onTop: !!hit && (hit === k || k.contains(hit)), visible: getComputedStyle(k).visibility }; });
+        check(`arrival (a phone on its side, ${label}): the postcard at its end leaves the letter keys shown and pressable`,
+          done && !!key && key.onTop && key.visible === 'visible', JSON.stringify(key));
+        if (key) await p.touchscreen.tap(key.x, key.y);
+        const ended = await waitFor(p, () => window.emu.session.arrivedFromLink === null && document.getElementById('arrival').hidden, null, 5000);
+        const after = await p.evaluate(() => ({ report: !!document.querySelector('#tkMenuSheet [data-item="report"]'), slim: document.getElementById('arrival').classList.contains('slim'),
+          tube: Math.round(document.querySelector('#monitor .tube').getBoundingClientRect().height), top: Math.round(document.getElementById('monitor').getBoundingClientRect().top) }));
+        check(`arrival (a phone on its side, ${label}): ... a key typed on them ends the arrival: the line goes, the Menu's report item with it, and the tube takes its 26 px back`,
+          ended && !after.report && !after.slim && Math.abs(after.tube - (line.tubeRect[3] - line.tubeRect[1] + 26)) <= 1 && !errs.length, JSON.stringify({ after, tube: line.tubeRect, errs }));
+        await closeCtx(ctx);
+      }
+    }
+  }
+  // ... and upright, and on a desktop, the postcard at its end is the card it was: not slim, its headline shown, a short
+  // link's "Report this link" on its own minor line, and no Menu row for it
+  for (const [label, size] of ARRIVAL_SIZES.filter(([l]) => l !== 'iphone430')) {
+    const ctx = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, size));
     const p = await ctx.newPage();
-    const errs = [];
-    p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`${base}?machine=dragon64`);
     await linkIn(p);
-    await p.evaluate(() => window.emu.arrival.openPostcard({ machine: 'dragon64', lines: ['HELLO', 'I MISS MY DRAGON'] }));
+    await p.evaluate(() => window.emu.arrival.openPostcard({ machine: 'dragon64', lines: ['HELLO'] }, { kind: 'short', id: 'abcdEFGH' }));
     await waitFor(p, () => !!document.getElementById('btnArrivalSkipEnd'), null, 20000);
     await p.click('#btnArrivalSkipEnd');
-    const done = await waitFor(p, () => document.getElementById('arrivalText').textContent === 'Your turn: type to LIZA.', null, 30000);
-    await p.waitForTimeout(300);
-    // a letter key of the split keyboard: shown, and what a tap on its middle lands on (nothing over it)
-    const key = await p.evaluate(() => { const k = [...document.querySelectorAll('#touchKeys .tkhalf [data-key="H"]')].find((x) => x.checkVisibility());
-      if (!k) return null; const b = k.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-      return { x: b.left + b.width / 2, y: b.top + b.height / 2, onTop: !!hit && (hit === k || k.contains(hit)), visible: getComputedStyle(k).visibility }; });
-    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'arrival-postcard-done-sideways653x280.png') });
-    check('arrival (a phone on its side, 653x280): the postcard at its end ("Your turn: type to LIZA.") leaves the letter keys shown and pressable',
-      done && !!key && key.onTop && key.visible === 'visible', JSON.stringify(key));
-    if (key) await p.touchscreen.tap(key.x, key.y);
-    check('arrival (a phone on its side): ... and a key typed on them ends the arrival (the card goes)',
-      await waitFor(p, () => window.emu.session.arrivedFromLink === null && document.getElementById('arrival').hidden, null, 5000) && !errs.length, errs.join('; '));
+    await waitFor(p, () => document.getElementById('arrivalText').textContent === 'Your turn: type to LIZA.', null, 30000);
+    const c = await p.evaluate(() => ({ slim: document.getElementById('arrival').classList.contains('slim'), headH: document.getElementById('arrivalHead').getBoundingClientRect().height,
+      report: !!document.getElementById('arrivalReport') && document.getElementById('arrivalReport').checkVisibility(), row: !!document.querySelector('#tkMenuSheet [data-item="report"]') }));
+    check(`arrival (${label}): the postcard at its end is the whole card, not slim (its headline shown, "Report this link" on its minor line, no Menu row)`,
+      !c.slim && c.headH > 1 && c.report && !c.row, JSON.stringify(c));
     await closeCtx(ctx);
   }
 

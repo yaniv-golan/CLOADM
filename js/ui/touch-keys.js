@@ -713,7 +713,8 @@ export function setupTouchKeys(page, { input }) {
     else if (it === 'roms') $('romPill').click();
     else if (it === 'hide') { hidden = true; apply(); }
     // the rest are the upright Menu's own rows, which do the same here (Help and GitHub are plain links: followed as such)
-    else if (it !== 'help' && it !== 'github') { e.preventDefault(); $(MENU.flat().find((r) => r.item === it).nav).click(); }
+    // (Report this link: a short link's arrival held sideways adds it, js/ui/arrival.js; a plain link too)
+    else if (it !== 'help' && it !== 'github' && it !== 'report') { e.preventDefault(); $(MENU.flat().find((r) => r.item === it).nav).click(); }
   };
   // Ask Claude…: the side panel, as a right-side sheet held sideways. js/ui/ask.js owns the panel; here we open it and,
   // when it closes (Esc, Close), put the focus back on the Menu button the person opened it from. The panel's own Esc

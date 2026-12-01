@@ -1171,10 +1171,21 @@
        (Run, Add ROMs…, Replay, OK) moves the screen to the right edge and takes the left, above the row under them. The
        keyboard halves and the pad give way only while the link is held for Run (body.linkheld: nothing they type
        reaches a machine waiting for Run, Session.held). A card with nothing to press (a postcard at its end, "Your
-       turn: type to LIZA.") only says what the keys are for: here it gives way to them, and the first key ends it */
+       turn: type to LIZA.") only says what the keys are for: it is `slim` (js/ui/arrival.js), its sentence one 14 px line
+       over the screen's column (the keyboard grid's middle track), above the tube, which gives up those 26 px; it takes
+       no tap and covers no key; its headline stays the section's label, visually hidden; the first key ends it */
     body.touch-keys:has(#arrival:not([hidden]) #arrivalActions button) .layout > main > .monitor { left: auto; right: calc(16px + var(--safe-r)); transform: none; }
     body.touch-keys.linkheld #touchKeys > :is(.tkhalf, #touchPad) { visibility: hidden; }
-    body.touch-keys .layout > main > #arrival:not(:has(#arrivalActions button)) { display: none; }
+    body.touch-keys .layout > main > #arrival.slim { top: calc(6px + var(--safe-t)); bottom: auto; height: 26px;
+      left: calc(50% - min(140px, 17vw) + (var(--safe-l) - var(--safe-r)) / 2); right: calc(50% - min(140px, 17vw) - (var(--safe-l) - var(--safe-r)) / 2);
+      padding: 0; border: 0; border-radius: 0; background: none; overflow: hidden; pointer-events: none; }
+    body.touch-keys #arrival.slim #arrivalHead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    body.touch-keys #arrival.slim #arrivalText { margin: 3px 0 0; max-width: none; font: 400 14px/20px var(--font-ui); color: var(--text-2); text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body.touch-keys #arrival.slim :is(#arrivalActions, #arrivalMinor, #arrivalListing) { display: none; }
+    body.touch-keys:has(#arrival.slim:not([hidden])) .layout > main > .monitor { top: calc(34px + var(--safe-t)); }
+    body.touch-keys:has(#arrival.slim:not([hidden])) .tube { height: calc(100vh - 68px - 26px - var(--safe-t) - var(--safe-b));
+      height: calc(100dvh - 68px - 26px - var(--safe-t) - var(--safe-b)); }
     body.touch-keys .layout > main > #arrival { position: fixed; z-index: 7; top: calc(8px + var(--safe-t)); left: calc(16px + var(--safe-l));
       right: calc(min(280px, 34vw) + 32px + var(--safe-r)); bottom: calc(60px + var(--safe-b)); width: auto; max-width: none; margin: 0; overflow: auto; }
     body.touch-keys #touchKeys { position: fixed; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 100vh; height: 100dvh; z-index: 5; display: grid;
@@ -1537,12 +1548,14 @@
     font-size: 13px; line-height: 1; white-space: nowrap; }
   #tapeHud[hidden], #tapeHud.noroom { display: none; }
   #tapeHud .hudplay { flex: none; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent var(--orange); }
-  #tapeHud[data-state="stopped"] .hudplay, #tapeHud[data-state="end"] .hudplay, #tapeHud[data-state="error"] .hudplay, #tapeHud[data-state="ready"] .hudplay {
+  #tapeHud[data-state="stopped"] .hudplay, #tapeHud[data-state="end"] .hudplay, #tapeHud[data-state="error"] .hudplay, #tapeHud[data-state="ready"] .hudplay,
+    #tapeHud[data-state="held"] .hudplay {
     width: 9px; height: 9px; border: 0; background: var(--muted); border-radius: 1px; }
   #hudName { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; font-weight: 700; flex: 0 1 auto; }
   #hudState { flex: none; font-family: var(--font-mono); color: var(--orange); letter-spacing: .03em; }
   #tapeHud[data-state="end"] #hudState { color: var(--text); font-weight: 700; }
   #tapeHud[data-state="error"] #hudState { color: #FF6B5E; }
+  #tapeHud[data-state="held"] #hudState { color: var(--text-2); }   /* a link's tape waiting for Run: nothing plays */
   #tapeHud .hudbar { flex: none; width: 56px; height: 5px; border-radius: 3px; background: #2A302B; overflow: hidden; }
   #hudBar { display: block; height: 100%; width: 0; background: var(--orange); }
   #tapeHud button { flex: none; height: 26px; min-height: 0; padding: 0 10px; border-radius: var(--pill); font-size: 12px; line-height: 1; }
