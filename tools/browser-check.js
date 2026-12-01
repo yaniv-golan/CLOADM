@@ -9000,11 +9000,12 @@ async function tapeExtrasChecks(browser, base, check) {
     // the second file loading: the machine paused so the tape stays there
     await page.evaluate(() => document.getElementById('btnPause').click());   // (on a phone in the Power sheet: a setting-up step)
     await page.evaluate(() => { const d = window.emu.machine.deck; d.tape.seekByte(d.tape.bytes.length / 2); d.setMotor(true); });
-    const file2 = await waitFor(page, () => /^Loading · block \d+ of 9$/.test(document.getElementById('tapeState').textContent)
+    // (paused mid-load, the card says so: "Paused · block n of 9", not "Loading", which nothing does while paused)
+    const file2 = await waitFor(page, () => /^Paused · block \d+ of 9$/.test(document.getElementById('tapeState').textContent)
       && /^File 2 of 3 · Block \d+ of 9 · /.test(document.getElementById('tapeCounter').textContent));
     check(`tape extras (${label}): a 3-file tape's card shows "File 2 of 3" under its name (on a phone, in its closed sheet)`, await page.evaluate(() => { const f = document.getElementById('tapeFile'); return !f.hidden && f.textContent === 'File 2 of 3'; }),
       await page.textContent('#tapeFile'));
-    check(`tape extras (${label}): a 3-file tape says "Loading · block n of 9", and Deck details "File 2 of 3 · Block n of 9"`, file2,
+    check(`tape extras (${label}): a 3-file tape paused mid-load says "Paused · block n of 9", and Deck details "File 2 of 3 · Block n of 9"`, file2,
       `${await page.textContent('#tapeState')} | ${await page.textContent('#tapeCounter')}`);
     if (shotDir && await page.isVisible('#tapeCard')) await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, `tape-extras-file2-${label}.png`) });
     // Rewind through the palette (still paused: a running machine would play the tape on from the start at once)
