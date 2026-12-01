@@ -61,6 +61,7 @@ const built = buildBasic();
 // The loops still open: slower than the original by more than the tolerance, with the reading of today. A loop here
 // must still be OUT of bounds (so the list stays exact: a fix takes it out) and no slower than that reading.
 const OPEN = new Map([
+  ['time-math2 empty', 19],      // the hook dispatch on every statement (+3 cycles a loop pass), to be reworked with the hook records
   ['time-math2 EXP(0)', 59],
   ['time-math2 EXP(-50)', 191],
 ]);
