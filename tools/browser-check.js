@@ -9000,11 +9000,12 @@ async function tapeExtrasChecks(browser, base, check) {
     // the second file loading: the machine paused so the tape stays there
     await page.evaluate(() => document.getElementById('btnPause').click());   // (on a phone in the Power sheet: a setting-up step)
     await page.evaluate(() => { const d = window.emu.machine.deck; d.tape.seekByte(d.tape.bytes.length / 2); d.setMotor(true); });
-    const file2 = await waitFor(page, () => /^Loading · block \d+ of 9$/.test(document.getElementById('tapeState').textContent)
+    // (paused mid-load, the card says so: "Paused · block n of 9", not "Loading", which nothing does while paused)
+    const file2 = await waitFor(page, () => /^Paused · block \d+ of 9$/.test(document.getElementById('tapeState').textContent)
       && /^File 2 of 3 · Block \d+ of 9 · /.test(document.getElementById('tapeCounter').textContent));
     check(`tape extras (${label}): a 3-file tape's card shows "File 2 of 3" under its name (on a phone, in its closed sheet)`, await page.evaluate(() => { const f = document.getElementById('tapeFile'); return !f.hidden && f.textContent === 'File 2 of 3'; }),
       await page.textContent('#tapeFile'));
-    check(`tape extras (${label}): a 3-file tape says "Loading · block n of 9", and Deck details "File 2 of 3 · Block n of 9"`, file2,
+    check(`tape extras (${label}): a 3-file tape paused mid-load says "Paused · block n of 9", and Deck details "File 2 of 3 · Block n of 9"`, file2,
       `${await page.textContent('#tapeState')} | ${await page.textContent('#tapeCounter')}`);
     if (shotDir && await page.isVisible('#tapeCard')) await page.locator('#tapeCard').screenshot({ path: path.join(shotDir, `tape-extras-file2-${label}.png`) });
     // Rewind through the palette (still paused: a running machine would play the tape on from the start at once)
@@ -9107,6 +9108,34 @@ async function tapeHudChecks(browser, base, check) {
       hiddenFirst && playing && hud.r.left >= 0 && hud.r.top >= 0 && hud.r.right <= hud.vw && hud.r.bottom <= hud.vh && hud.scrollY === 0 && hud.onTop
       && hud.name === 'Space Game.cas' && /^Loading · block \d+ of 14$/.test(hud.state), JSON.stringify(hud));
     check(`tape HUD (${label}): never over the picture's text`, !rectsMeet(hud.r, hud.text), JSON.stringify([hud.r, hud.text]));
+    // the page's Pause with the tape loading (the motor still on): the HUD stays, still (the hollow square, not the
+    // orange ▶), "Paused · block n of 14"; the status line names the tape without "playing" or ▶. Resume: it plays on.
+    await page.evaluate(() => document.getElementById('btnPause').click());
+    const pausedOk = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'paused', null, 5000);
+    const ps = await page.evaluate(() => { const h = document.getElementById('tapeHud'), st = document.getElementById('status');
+      return { state: h.dataset.state, words: document.getElementById('hudState').textContent, glyph: getComputedStyle(h.querySelector('.hudplay')).borderLeftColor,
+        w: getComputedStyle(h.querySelector('.hudplay')).width, hidden: h.hidden, motor: window.emu.machine.deck.motor,
+        status: [st.textContent, st.title, st.getAttribute('aria-label') || ''].join(' | '), card: document.getElementById('tapeState').textContent }; });
+    check(`tape HUD (${label}): the page's Pause mid-load (motor on): the HUD shows the still square (not the orange ▶), "Paused · block n of 14", and the status line has no ▶ or "playing"`,
+      pausedOk && ps.motor && !ps.hidden && ps.glyph !== 'rgb(255, 154, 46)' && ps.w === '9px' && /^Paused · block \d+ of 14$/.test(ps.words) && ps.card === ps.words
+      && /tape Space Game\.cas \d+%/.test(ps.status) && !/▶|playing/.test(ps.status), JSON.stringify(ps));
+    await page.evaluate(() => document.getElementById('btnPause').click());
+    const resumed = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'playing' && /playing$/.test(document.getElementById('status').title), null, 5000);
+    // ... and stopped in the Debugger (a halt) mid-load: the same still HUD and card words, "Stopped in the Debugger ·
+    // tape … %" with no "playing"; going on again, it plays
+    await page.evaluate(() => window.emu.session.debug.halt());
+    const haltOk = await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'paused', null, 5000);
+    const hs = await page.evaluate(() => { const st = document.getElementById('status');
+      return { state: document.getElementById('tapeHud').dataset.state, words: document.getElementById('hudState').textContent, card: document.getElementById('tapeState').textContent,
+        motor: window.emu.machine.deck.motor, status: [st.textContent, st.title, st.getAttribute('aria-label') || ''].join(' | ') }; });
+    check(`tape HUD (${label}): stopped in the Debugger mid-load (motor on): the HUD "paused", "Paused · block n of 14" (the card too), and the status line "Stopped in the Debugger · tape … %" with no "playing"`,
+      haltOk && hs.motor && /^Paused · block \d+ of 14$/.test(hs.words) && /^Paused · block \d+ of 14$/.test(hs.card)
+      && /^Stopped in the Debugger · tape Space Game\.cas \d+%/.test(hs.status) && !/▶|playing/.test(hs.status), JSON.stringify(hs));
+    await page.evaluate(() => window.emu.session.resume());
+    check(`tape HUD (${label}): ... going on from the Debugger, it plays again`,
+      await waitFor(page, () => document.getElementById('tapeHud').dataset.state === 'playing', null, 5000), await page.evaluate(() => document.getElementById('tapeHud').dataset.state));
+    check(`tape HUD (${label}): ... Resume: it plays on ("Loading · block n of 14"), and the status line says "playing"`,
+      resumed && /^Loading · block \d+ of 14$/.test(await page.textContent('#hudState')), await page.evaluate(() => `${document.getElementById('hudState').textContent} / ${document.getElementById('status').title}`));
     const sayPlay = await page.textContent('#hudSay');
     // (with the touch keys the deck is in its sheet, closed: then nothing turns at all)
     check(`tape HUD (${label}): ${hud.inSheet ? 'no animation runs while the tape plays: the reels are in the closed Tape sheet' : 'the only animations while the tape plays are the cassette card\'s two reels'}`,
@@ -21517,11 +21546,14 @@ async function heldTapeChecks(p, check, label, loadOnly) {
       // (the words whole in the HUD: not past their own box, nor past the HUD's right edge)
       whole: hs.scrollWidth <= hs.clientWidth + 1 && hs.getBoundingClientRect().right <= hr.right + 1, glyph: getComputedStyle(hud.querySelector('.hudplay')).borderLeftColor,
       bar: document.getElementById('hudBar').style.width, say: document.getElementById('hudSay').textContent, card: document.getElementById('tapeState').textContent,
-      counter: document.getElementById('tapeCounter').textContent, motor: st && st.motor, tapeHeld: window.emu.session.tapeHeld };
+      counter: document.getElementById('tapeCounter').textContent, motor: st && st.motor, tapeHeld: window.emu.session.tapeHeld,
+      status: [document.getElementById('status').textContent, document.getElementById('status').title, document.getElementById('status').getAttribute('aria-label') || ''].join(' | ') };
   });
   check(`arrival card ${label}: the held tape says "Waiting for Run · 3 blocks" ("Waiting for Run" where the HUD can't hold the count; the HUD, data-state held, its glyph not orange, the bar at 0; the cassette card too, Motor off), and nothing announces it playing`,
     held.tapeHeld && (held.state === 'Waiting for Run · 3 blocks' || held.state === 'Waiting for Run') && held.data === 'held' && held.glyph !== 'rgb(255, 154, 46)' && parseFloat(held.bar) === 0 && !/playing/.test(held.say)
     && held.card === 'Waiting for Run · 3 blocks' && /Motor off$/.test(held.counter), JSON.stringify(held));
+  check(`arrival card ${label}: ... the status line names the held tape ("Paused · tape ESCAPE.CAS 0%"), with no ▶ and no "playing" (text, title or label)`,
+    /^Paused · tape ESCAPE\.CAS 0%/.test(held.status) && !/▶|playing/.test(held.status), held.status);
   check(`arrival card ${label}: ... the HUD's words are whole ("Waiting for Run · 3 blocks", or "Waiting for Run" where the HUD can't hold the count), never cut mid-word; its title keeps them all`,
     (!held.shown || held.whole) && held.title === 'ESCAPE.CAS: Waiting for Run · 3 blocks', JSON.stringify(held));
   await p.evaluate(() => {

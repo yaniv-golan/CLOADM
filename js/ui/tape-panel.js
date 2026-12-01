@@ -102,7 +102,7 @@ export function setupTapePanel(page) {
   let said = '';
   const announce = (key, text) => { if (key !== said) { said = key; $('hudSay').textContent = text; } };
 
-  function updateHud(st, moving, held) {
+  function updateHud(st, moving, held, paused) {
     const now = performance.now();
     if (!st) { put(hud, 'hidden', true); wasMotor = false; hudTape = null; afterHold = false; said = ''; return; }
     // a tape going in (dropped, opened, from a link) shows the HUD for a moment, before (or without) the motor
@@ -111,22 +111,25 @@ export function setupTapePanel(page) {
     // of the tape it goes even with the motor still on (BASIC may leave it on)
     // (a link's tape waiting for Run, Session.tapeHeld: the held machine's motor may be on, but nothing plays and
     // nothing is announced until Run)
-    const running = st.motor && st.progress < 1 && !held;
+    // (and the machine paused -- the page's Pause, or stopped in the Debugger -- with the motor on mid-tape: the
+    // same still HUD, "Paused · block 1 of 26", shown while it lasts)
+    const pausedOn = paused && !held && st.motor && !st.error && st.started == null && st.progress < 1;
+    const running = st.motor && st.progress < 1 && !held && !pausedOn;
     if (running || (wasMotor && !running)) hudUntil = now + HUD_HOLD_MS;
     wasMotor = running;
-    const show = running || held || now < hudUntil;
+    const show = running || held || pausedOn || now < hudUntil;
     // "playing" once, at the first frame the tape moves (a motor on with the tape still -- a held link's machine, a
     // paused one -- plays nothing); after a link's hold, a tape Run fast-loads and starts without moving says it too
     if (held) afterHold = true;
     if ((running && moving) || (afterHold && !held && st.started != null)) { afterHold = false; announce(`play:${st.name}`, `Tape ${st.name} playing`); }
     else if (st.progress >= 1) announce(`end:${st.name}`, `End of tape ${st.name}`);
     if (!show) { put(hud, 'hidden', true); return; }
-    const state = held ? 'held' : st.error ? 'error' : st.progress >= 1 ? 'end' : moving ? 'playing' : st.motor ? 'waiting' : st.block ? 'stopped' : 'ready';
+    const state = held ? 'held' : pausedOn ? 'paused' : st.error ? 'error' : st.progress >= 1 ? 'end' : moving ? 'playing' : st.motor ? 'waiting' : st.block ? 'stopped' : 'ready';
     put(hud.dataset, 'state', state);
     // the deck's own words (tapeSays); BASIC's S and F are on its screen, and named in the title
     const says = running && !st.error ? basicSays() : '';
     put($('hudName'), 'textContent', st.name);
-    fullSays = tapeSays(st, { held }); heldNow = held; heldShort = held ? tapeSays(st, { held, short: true }) : '';
+    fullSays = tapeSays(st, { held, paused }); heldNow = held; heldShort = held ? tapeSays(st, { held, short: true }) : '';
     // (the whole words, or the short ones where placeHud found a compact held HUD can't hold them)
     put($('hudState'), 'textContent', held && shortened ? heldShort : fullSays);
     putStyle($('hudBar'), 'width', `${(held ? 0 : st.progress * 100).toFixed(1)}%`);
@@ -145,14 +148,14 @@ export function setupTapePanel(page) {
     const pos = st ? `${m.deck.tape.idx}:${m.deck.tape.left}` : null;
     const moving = !!(st && st.playing && lastPos !== null && pos !== lastPos);
     lastPos = pos;
-    const held = !!st && session.tapeHeld;
-    updateHud(st, moving, held);
+    const held = !!st && session.tapeHeld, paused = !!page.paused || session.paused;
+    updateHud(st, moving, held, paused);
     if (card.hasAttribute('data-moving') !== moving) card.toggleAttribute('data-moving', moving);
-    put(card.dataset, 'state', !st ? (rec ? 'recording' : 'empty') : st.error ? 'error' : st.started != null ? 'started' : st.progress >= 1 ? 'end' : st.motor && !held ? 'playing' : 'stopped');
+    put(card.dataset, 'state', !st ? (rec ? 'recording' : 'empty') : st.error ? 'error' : st.started != null ? 'started' : st.progress >= 1 ? 'end' : st.motor && !held && !paused ? 'playing' : 'stopped');
     // measured speed: emulated frames per real second against the machine's own rate
     const now = performance.now();
     if (now - speed.at >= 1000) { speed = { at: now, frame: m.frameCount, x: (m.frameCount - speed.frame) / m.fps / ((now - speed.at) / 1000) }; }
-    const says = !st && rec ? 'Recording to a new tape' : tapeSays(st, { held });
+    const says = !st && rec ? 'Recording to a new tape' : tapeSays(st, { held, paused });
     put($('tapeName'), 'hidden', !st);
     put($('tapeName'), 'textContent', st ? st.name : '');
     // a tape of several files: which one the deck has reached, under its name (one file: nothing)

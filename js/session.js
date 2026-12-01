@@ -90,9 +90,12 @@ export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fi
 // and no addresses: the load's toast has those under Details. held: a link's tape waiting for Run (Session.tapeHeld),
 // "Waiting for Run · 3 blocks": the held machine may have its motor on, but nothing plays before Run. short: the held
 // words without the count, "Waiting for Run", for a compact tape bar that can't hold them (js/ui/tape-panel.js).
-export function tapeSays(st, { held = false, short = false } = {}) {
+// paused: the machine held by the page's Pause or stopped in the Debugger with the motor on, mid-tape: "Paused · block 1
+// of 26" (it would say "Loading", and nothing loads).
+export function tapeSays(st, { held = false, short = false, paused = false } = {}) {
   if (!st) return 'Empty';
   if (held) return short ? 'Waiting for Run' : `Waiting for Run · ${st.blocks} block${st.blocks === 1 ? '' : 's'}`;
+  if (paused && st.motor && !st.error && st.started == null && st.progress < 1) return `Paused · block ${Math.max(1, st.block)} of ${st.blocks}`;
   if (st.error) return `Read error at block ${st.error}`;
   if (st.started != null) return 'Loaded and started';
   if (st.progress >= 1) return `At the end · block ${st.blocks} of ${st.blocks}`;
@@ -4942,7 +4945,10 @@ export class Session {
     const m = this.shownMachine;
     let s = this.paused ? 'Stopped in the Debugger' : held ? 'Paused' : fps == null ? 'Running' : `${fps.toFixed(0)} fps · ${(fps / m.fps * 100).toFixed(0)}%`;
     const t = m.deck.tape;
-    if (t) s += ` · tape ${t.name} ${(t.progress() * 100).toFixed(0)}%${m.deck.motor ? ' ▶' : ''}`;
+    // (words, no glyph: "playing" only while the tape can move -- not paused by the page, stopped in the Debugger or
+    // waiting for a link's Run, when the motor may be on and nothing plays. `held` is the page's Pause or a link waiting
+    // for Run (js/ui/screen.js: paused || linkHeld), so a held link's tape needs no test of its own here)
+    if (t) s += ` · tape ${t.name} ${(t.progress() * 100).toFixed(0)}%${m.deck.motor && !held && !this.paused ? ' playing' : ''}`;
     return s;
   }
 }
