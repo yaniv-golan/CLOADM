@@ -1041,5 +1041,29 @@
     "hash": "4e1ab5ae",
     "instructions": 400735,
     "halted": true
+  },
+  "video dragon32": {
+    "hash": "08d9cc65",
+    "frames": 680
+  },
+  "video dragon200": {
+    "hash": "08d9cc65",
+    "frames": 680
+  },
+  "video tanodr64": {
+    "hash": "8abaaff5",
+    "frames": 680
+  },
+  "video mx1600": {
+    "hash": "8abaaff5",
+    "frames": 680
+  },
+  "video lzcolor64": {
+    "hash": "8abaaff5",
+    "frames": 680
+  },
+  "video cd6809": {
+    "hash": "8abaaff5",
+    "frames": 680
   }
 }
