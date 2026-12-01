@@ -7,7 +7,7 @@
 // without it), and SQR and ^ follow through LOG and EXP. A mutant without LOG's wait must make a loop faster.
 const { check, tally, cases, mutants } = require('./basic/basic-timing-lib.js');
 
-cases(['time-math']);
+cases(['time-math', 'time-math2']);
 mutants([
   ['LOG without its wait', 'time-math', 'mathfn.inc', '        LDX     #64             ; 512 cycles', '        LDX     #1              ; 512 cycles'],
 ]);
