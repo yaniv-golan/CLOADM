@@ -5,7 +5,7 @@
 //  * every file under tests/ that starts a server isolates HOME (read from the files, so a new suite, helper or runner
 //    cannot forget);
 //  * with HOME at a broken config (a ROM file gone, or not JSON), a bare server does fail (the hazard is real), and
-//    suites that rely on tests/home.js (success-paths, typed-listing) still pass.
+//    every suite that starts a server still passes under it.
 // Run: node tests/user-config.test.js
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawnSync } = require('child_process');
@@ -81,12 +81,15 @@ check('the scan: process.env, no env, or a HOME set elsewhere are not isolation;
 
 // ---- a broken user config: real for a bare server, harmless to the suites ----
 // Two ways a person's config breaks a server: it names a ROM file that is gone, or it is not JSON. For each, a bare
-// server under that HOME fails (the hazard is real), and suites that start servers and rely on tests/home.js still
-// pass: success-paths (its server reads the config) and typed-listing (which passes --roms itself, so only the
-// unreadable config can reach it).
+// server under that HOME fails (the hazard is real). Under the config that is not JSON, which fails every server that
+// reads it whatever flags it is given, EVERY suite the scan above found starting a server still passes (taken from the
+// scan, so a new one is run here too); under the missing ROM file, success-paths (its server reads the config's ROMs).
+const serverSuites = servers.map((f) => path.relative(__dirname, f)).filter((f) => f.endsWith('.test.js') && f !== path.basename(__filename));
+check(`the suites that start a server, run below under a broken config (${serverSuites.join(', ')})`,
+  serverSuites.length >= 8 && ['success-paths.test.js', 'typed-listing.test.js', 'mcp.test.js'].every((s) => serverSuites.includes(s)));
 const CONFIGS = [
   { name: 'a config naming a ROM file that is gone', body: (h) => JSON.stringify({ roms: [path.join(h, 'gone', 'roms.zip')] }), says: /roms\.zip/, suites: ['success-paths.test.js'] },
-  { name: 'a config.json that is not JSON', body: () => '{ "roms": [ not json', says: /config\.json/, suites: ['success-paths.test.js', 'typed-listing.test.js'] },
+  { name: 'a config.json that is not JSON', body: () => '{ "roms": [ not json', says: /config\.json/, suites: serverSuites },
 ];
 for (const c of CONFIGS) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-broken-home-'));
@@ -100,7 +103,7 @@ for (const c of CONFIGS) {
     for (const suite of c.suites) {
       const r = spawnSync(process.execPath, [path.join(__dirname, suite)], { cwd: ROOT, env, encoding: 'utf8', timeout: 300000, maxBuffer: 64 << 20 });
       // exit 0 and its own last line saying so: a suite that stopped early (a server that died, nothing left pending) has not passed
-      const said = /^(all passed|(\d+)\/\2 passed)\s*$/m.test(r.stdout);
+      const said = /^(all(?: [\w-]+)* passed|(\d+)\/\2(?: [\w-]+)* passed)\s*$/m.test(r.stdout);   // "all passed", "202/202 MCP checks passed"
       check(`${c.name}: ${suite} still passes`, r.status === 0 && said, `exit ${r.status}${said ? '' : ', no pass line'}: ${(r.stdout.match(/^FAIL .*/gm) || []).slice(0, 3).join(' | ')}`);
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }

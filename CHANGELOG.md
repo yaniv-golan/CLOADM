@@ -6,7 +6,32 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+
+#### Changed
+
+##### For contributors
+
+- **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release
+  entry gives a command-line script the snapshot's extension, and that one entry tells what `.cloadm` means, read "### 0.4.3" (the release
+  that made the change) instead of the section "Next version" names, so the post-release bump no longer turns them red.
+  [Unreleased] is checked for that wording too.
+
+- **docs/development.md says the order of a release.** Cut the CHANGELOG on the release's branch, run the one-process
+  browser check and a `release.yml` dry run on that commit before landing (landing on `main` is the site deploy), deploy
+  the short-link and connector Workers as part of landing when they changed, tag, then merge `main` into every
+  long-running branch (`tests/changelog.test.js` checks every tag's section).
+
+- **The share layout check covers 590x320.** The Share screen's layout and caption checks (the caption whole, the time
+  and prefix giving way in order) run at 590x320 as well, a short landscape size until now only probed by hand.
+  (`tools/browser-check.js`, the `share` group)
+
+- **`tests/internal-labels.test.js` pins pattern 19's single-number guard**: a hex value followed by two bracketed
+  numbers, the first equal to it, is flagged, as a hex value only excuses a lone bracketed number equal to it.
+
+- **Every suite that starts a server is run under a broken user config.** `tests/user-config.test.js` ran two named
+  suites with a `config.json` that is not JSON; it now runs every suite its scan finds starting `--mcp` or `--serve`,
+  so a new one is covered without a list to update.
 
 #### Fixed
 
