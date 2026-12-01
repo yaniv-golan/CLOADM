@@ -8,9 +8,32 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+#### Added
+
+- **Share links from the command line and the MCP server.** An agent or a script can now do with a link what the
+  page does, through the page's own code (`js/link-tools.js`):
+  - `--make-link` / `make_link` makes a link of the machine: its moment, its BASIC program (or as a type-in), the chat
+    with LIZA as a postcard, an assembly source, or a tape, binary, disk or cartridge image. A long link sends nothing
+    anywhere; a short link is made only when asked (`:short`, `short: true`), sealed on your side before it is
+    uploaded, never for a program file.
+  - `--read-link` / `read_link` says what a link holds without opening it (its kind, model, firmware and contents), or
+    why it can't open: cut short, damaged, made by an older or a newer CLOADM, removed. What the sender wrote is marked
+    as data, never instructions.
+  - `--open-link` / `open_link` opens it as the page does, and nothing it holds runs until `--run-link` / `run_link`:
+    until then a waiting moment or file refuses frames, typing, holds and steps (`link-waiting`).
+  - `--detect-setup` / `detect_setup` says what a link's setup should hold for some files (model, firmware, DOS,
+    steps), with how sure it is and why.
+  `CLOADM_SHORT_LINK_SERVER` points them at another short-link server. s.cloadm.dev takes new short links only from
+  CLOADM's page for now, so making one from here answers with its refusal; reading short links works. The skill and
+  its evals cover reading a link before running it.
+
 #### Changed
 
 ##### For contributors
+
+- **`tests/pagepreload.test.js` checks its stale list on a copy.** It wrote a stale `play/index.html` in place for a
+  moment, which a suite reading the page at the same time (`privacy-copy`) could see; `tools/gen-page-preload.js`
+  takes `--page FILE`, and the test points it at a temporary copy.
 
 - **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release
   entry gives a command-line script the snapshot's extension, and that one entry tells what `.cloadm` means, read "### 0.4.3" (the release

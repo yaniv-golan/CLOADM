@@ -90,6 +90,7 @@ const AREAS = [
   // type-ins: a shared program typed into BASIC on arrival (the sender's field and switch: share.js; the card: arrival.js)
   { paths: ['js/typein-share.js'], suites: ['typein-share', 'basic-share', 'link-freeze'], groups: ['basicShare'] },
   // a program file shared as the file (a long link only), the disks its downloads make, the recipient's card
+  { paths: ['js/link-tools.js'], suites: ['link-tools', 'mcp', 'cli-help', 'skill', 'one-impl'], groups: [] },
   { paths: ['js/file-share.js', 'js/media/dos.js'], suites: ['file-link', 'link-freeze', 'link-consent'], groups: ['fileLink'] },
   // the frozen link formats: their golden fixtures and the tool that wrote them (AGENTS.md rule 7)
   { paths: ['tests/fixtures/links/', 'tests/fixtures/old-links/', 'tools/gen-link-fixtures.js'], suites: ['link-freeze', 'link-format', 'long-link', 'short-link'], groups: [] },

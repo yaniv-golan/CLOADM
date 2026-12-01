@@ -82,11 +82,22 @@ export class FileShares {
   // so on the built-in firmware a disk is offered only when it holds a program to start (diskProgram)
   shareable(m = this.s.shownMachine) {
     const rec = m && this.loaded.get(m);
-    if (!rec || !FAMILIES.includes(m.profile.lineage) || this.s.nitros9On(m) || this.s.chatMachines) return null;
+    if (!rec) return null;
     const kind = FILE_KINDS[rec.type];
     if (kind === 'disk' && !this.s.drives.status().drives.some((d) => d.name === rec.stored)) return null;
     if (kind === 'cartridge' && !(m.cartPort && this.s.cartFiles.get(m.cartPort) === rec.name)) return null;
-    if (kind === 'disk' && !m.hasRom && !diskProgram(rec.bytes, rec.name, m.profile.lineage)) return null;
+    return this.#refusal(rec, m) ? null : this.#offer(rec, m);
+  }
+  // why a file of a type a link holds can't be shared from machine m, or null: the rules shareable() keeps
+  #refusal(rec, m) {
+    if (!FAMILIES.includes(m.profile.lineage)) return `A program file link is for a Dragon or a CoCo, not the ${m.profile.name}.`;
+    if (this.s.nitros9On(m)) return 'Not while NitrOS-9 runs: its disk is your own NitrOS-9.';
+    if (this.s.chatMachines) return 'Not while the Claude chat runs.';
+    if (FILE_KINDS[rec.type] === 'disk' && !m.hasRom && !diskProgram(rec.bytes, rec.name, m.profile.lineage)) return `${rec.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS): share it from a machine on its ROMs.`;
+    return null;
+  }
+  #offer(rec, m) {
+    const kind = FILE_KINDS[rec.type];
     return { name: rec.name, bytes: rec.bytes, type: rec.type, kind, size: fileSize(rec.bytes.length), machineName: m.profile.name.replace(/^Tandy /, ''),
       alwaysStarts: kind === 'cartridge' || !m.hasRom };
   }
@@ -94,6 +105,19 @@ export class FileShares {
   card({ autorun = true } = {}, m = this.s.shownMachine) {
     const f = this.shareable(m);
     if (!f) throw new SessionError('There is no program file of yours on this machine to share.');
+    return this.#card(f, autorun, m);
+  }
+  // A file given as it is (the command line's and the MCP server's make_link: not one loaded on the machine) -> the
+  // card card() makes of a load, for machine m's model, options and BASIC, under the same rules; SessionError saying
+  // why when it can't be shared
+  cardOf(name, bytes, { autorun = true } = {}, m = this.s.shownMachine) {
+    const type = fileTypeOf(name, bytes);
+    if (!type) throw new SessionError(`${name} is not a file a program file link holds: a tape (.cas), a binary, a disk image (VDK, or JVC/DSK) or a cartridge image.`);
+    const rec = { name, bytes: bytes.slice(), type }, why = this.#refusal(rec, m);
+    if (why) throw new SessionError(why);
+    return this.#card(this.#offer(rec, m), autorun, m);
+  }
+  #card(f, autorun, m) {
     return { machine: m.id, config: this.s.shareConfig(m), basic: m.hasRom ? 'microsoft' : 'builtin', name: f.name, type: f.type,
       autorun: f.alwaysStarts ? true : !!autorun, bytes: f.bytes };
   }

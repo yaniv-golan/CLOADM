@@ -357,12 +357,21 @@ are open at once.
 | `record` | `sound` (a `.wav`) or `video` (an `.avi`: picture and sound) records every frame run from then on (`run_frames`, `hold`, typing) into a file under the media root, until `stop: true` writes it; the same bytes as the command line's `--wav` and `--record` | |
 | `compare_screenshot` | the frame against a reference PNG in the media root, pixel for pixel: `differing`, the `first` pixel's place and colours, `matches` within `tolerance`; `diff` writes a picture of the differences (the command line's `--expect-screenshot` and `--diff`) | |
 | `load_symbols` | read a symbol map from the media root (`NAME $ADDR` lines, LWLINK or CMOC) into the labels `until.pc` reaches and `profile` reports (the command line's `--symbols`) | |
+| `make_link` | a share link of this machine, as the page's Share screen makes one: `kind` `moment`, `program` (the BASIC program in memory; `type_in`, `credit`), `postcard` (the chat with LIZA), `source` (`source` text or a `path`, built here) or `file` (a tape, binary, disk or cartridge image at `path`; `autorun`). A long link sends nothing anywhere; `short: true` uploads it, sealed here, to the short-link server (only when the person asked; never a file), and `delete_token` removes it. The command line's `--make-link` | |
+| `read_link` | what a share link holds, without opening it: its kind, machine, firmware and `holds`, or `opens: false` with the `problem` (`truncated`, `damaged`, `old`, `newer`, `gone`, `not-a-link`, `unreadable`); the sender's words under `link_content`, marked untrusted. A short link is fetched and opened with its key here. The command line's `--read-link` | yes |
+| `open_link` | open a share link on this `machine_id`, on the link's model, as the page does: nothing it holds runs until `run_link` (a moment waits, a file is placed, a program is listed, a type-in or postcard is not typed, a source not built); until then `run_frames`, `step`, `hold` and typing are refused with `link-waiting`. `run` says what `run_link` will do. The command line's `--open-link` | |
+| `run_link` | the arrival card's Run for what `open_link` opened, once the person agreed: a moment resumes, a file starts, `RUN` is typed (a type-in is typed in first), a postcard replays, a source is built and started only when it builds to the link's crc. The command line's `--run-link` | |
+| `detect_setup` | the setup a link of these files (1 to 6 `paths` in the media root) should have, as the page reads them: each field's `value`, `level` (`sure`, `likely`, `ask`) and `why` (docs/automation.md, "Setup detection"). The command line's `--detect-setup` | yes |
 
 "Read-only" says which tools `--read-only` keeps: "yes" for the tools that change nothing (`readOnlyHint`), "allowed"
 for the ones it keeps because they only make, run or show a machine of the server's own. Every tool states all four
 hints: `readOnlyHint`, `destructiveHint` (true for what types, writes, loads or replaces), `idempotentHint` (true for
 the read-only tools and for what gives the same result when repeated) and `openWorldHint`: false on every tool but
-`add_roms`, which can fetch a URL you give it; nothing else reaches beyond the server and your media root.
+`add_roms`, which can fetch a URL you give it, and the link tools that can reach the short-link server (`make_link`
+with `short`, `read_link` and `open_link` of a short link); nothing else reaches beyond the server and your media root.
+The link tools are the local server's only: the side panel opens and shares links through the page's own Share screen
+and arrival card. [docs/automation.md, "Share links from the command line and MCP"](automation.md#share-links-from-the-command-line-and-mcp)
+has the details.
 
 **The page's tools are the page's.** `machine_info`, `screen_text`, `peek`, `disassemble`, `poke`, `type_text`,
 `load_basic`, `press_break`, `assemble_and_load` and `run` are the tools the in-page Claude uses
@@ -494,6 +503,8 @@ which only the server has. The others use these:
 | `fetch-failed` | `add_roms`: the download failed (HTTP status, TLS, DNS, the 20 s timeout) |
 | `declined` | `add_roms`: you said no when asked; nothing stored |
 | `no-rom-store` | a host of the tools (the Node API) without a ROM store |
+| `bad-link` | `open_link`: the link can't open; `detail` starts with why (`truncated`, `damaged`, `old`, `newer`, `gone`, `not-a-link`) |
+| `link-waiting` | a link `open_link` opened waits for `run_link`: what runs the machine is refused until then |
 
 An unknown tool name is the protocol's error `-32602`, as the specification says; everything else is a tool result,
 so the agent can read the remedy and try again.

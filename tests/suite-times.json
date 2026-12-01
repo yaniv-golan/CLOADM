@@ -152,6 +152,7 @@
     "library-case.test.js": 5.5,
     "library-move-message.test.js": 0.1,
     "link-consent.test.js": 3.6,
+    "link-tools.test.js": 6.2,
     "link-format.test.js": 0.6,
     "link-freeze.test.js": 1,
     "link-grammar.test.js": 0.2,

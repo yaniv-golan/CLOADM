@@ -98,6 +98,7 @@ export * from './media/link-crypto.js';
 export * from './media/link.js';
 export * from './media/dos.js';
 export * from './file-share.js';
+export * from './link-tools.js';
 export * from './arrival-text.js';
 export * from './media/includes.js';
 export * from './media/basic.js';

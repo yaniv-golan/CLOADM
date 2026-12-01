@@ -40,6 +40,8 @@ const ERROR_CODES = Object.freeze({
   'record-too-big': ['media', 'a record (AVI) recording reached the AVI 1.0 limit of 1 GiB (record-dir has none)'],
   'record-size-changed': ['media', 'the frame changed size during a recording (a CoCo 3 mode or monitor change)'],
   rejected: ['media', 'the machine refused the media or request (e.g. a BASIC program without BASIC, a disk on a machine with no drives)'],
+  'bad-link': ['media', 'a share link that can\'t open: cut short, damaged, made by an older or a newer CLOADM, a short link removed, or no link at all (the message starts with which)'],
+  'link-waiting': ['media', 'a link opened with open-link waits for run-link: nothing it holds runs (frames, typing, holds, steps) until then'],
   timeout: ['condition', 'a wait-for did not hold within its timeout'],
   'expect-failed': ['condition', 'an expect-* did not hold'],
   'keys-not-taken': ['condition', 'the machine did not read the typed keys within the timeout'],
@@ -434,6 +436,17 @@ const STEPS = {
     // the name refused when the arguments are read, so nothing runs first (Session.checkSnapshotSave's rule)
     parse: (t) => { const bad = Emu.snapshotNameError(t); if (bad) throw usage(bad.replace(/^path: /, ''), 'bad-argument'); return t; } },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
+  'make-link': {
+    arg: 'KIND[=FILE][:short][:type-in][:no-autorun][:credit=TEXT]', help: 'a share link of the machine, as the page\'s Share screen makes one: moment (its state), program (the BASIC program in memory; :type-in typed in line by line; :credit=TEXT where it is from), postcard (the chat with LIZA), source=FILE (an assembly source, built here) or file=FILE (a tape, binary, disk or cartridge image for this model; :no-autorun places it without starting it). A long link sends nothing anywhere; :short uploads it, sealed, to the short-link server (not for a file). The MCP server\'s make_link', example: '--make-link file=game.cas',
+    parse: linkRequest,
+  },
+  'read-link': { arg: 'LINK', help: 'what a share link holds, without opening it: its kind, machine, firmware and contents, or why it can\'t open (cut short, damaged, made by an older or a newer CLOADM, removed); a short link is fetched. The MCP server\'s read_link', example: '--read-link \'https://s.cloadm.dev/AbCdEfGh#...\'', parse: (t) => t },
+  'open-link': { arg: 'LINK', help: 'open a share link as the page does, on the link\'s model: nothing it holds runs until run-link (frames, typing and holds are refused until then). The MCP server\'s open_link', example: '--open-link \'https://cloadm.dev/play/#z=...\'', parse: (t) => t },
+  'run-link': { arg: null, help: 'run what open-link opened, as the arrival card\'s Run: a moment resumes, a file starts, RUN is typed (a type-in is typed in first), a postcard is replayed, a source is built and started. The MCP server\'s run_link', example: '--run-link' },
+  'detect-setup': {
+    arg: 'FILE[,FILE...]', help: 'what a link\'s setup should say for these files (a tape, binary, disk, cartridge, BASIC listing), as the page reads them: each field\'s value, how sure (sure, likely, ask) and why. The MCP server\'s detect_setup', example: '--detect-setup game.dsk',
+    parse: (t) => { const files = t.split(',').filter(Boolean); if (!files.length || files.length > Emu.LINK_FILES_MAX) throw usage(`detect-setup takes 1 to ${Emu.LINK_FILES_MAX} files, separated by commas`); return files; },
+  },
 };
 // --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
 // FILE: on stdout
@@ -443,6 +456,17 @@ STEPS.printout.optionalArg = true;
 // what the script and the command line also accept for these names
 const ALIASES = { m: 'machine', o: 'option', h: 'help' };
 
+// KIND[=FILE][:short][:type-in][:no-autorun][:credit=TEXT] -> make-link's request (js/link-tools.js make; the file is
+// read when the step runs)
+function linkRequest(t) {
+  const m = /^([a-z]+)(?:=(.+?))?((?::(?:short|type-in|no-autorun))*)(?::credit=(.+))?$/.exec(t);
+  if (!m || !Emu.LINK_KINDS.includes(m[1])) throw usage(`make-link is KIND[=FILE][:short][:type-in][:no-autorun][:credit=TEXT], KIND one of ${Emu.LINK_KINDS.join(', ')}, not "${t}"`);
+  const kind = m[1], flags = m[3].split(':').filter(Boolean), r = { kind, file: m[2] || null, short: flags.includes('short'), typeIn: flags.includes('type-in'), autorun: !flags.includes('no-autorun'), credit: m[4] != null ? m[4] : null };
+  if ((kind === 'file' || kind === 'source') !== !!r.file) throw usage(kind === 'file' || kind === 'source' ? `make-link ${kind} takes its FILE: ${kind}=FILE` : `make-link ${kind} takes no FILE`);
+  if ((r.typeIn || r.credit != null) && kind !== 'program') throw usage(':type-in and :credit go with make-link program');
+  if (!r.autorun && kind !== 'file') throw usage(':no-autorun goes with make-link file');
+  return r;
+}
 // KEY[+KEY...][:FRAMES][:until=COND]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME}
 // too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's). The joystick joins the keys as the
 // MCP server's hold takes it: joy=X,Y (the right stick; ljoy= the left, X and Y 0-63, 32 the middle), fire (lfire).
@@ -753,6 +777,8 @@ class Runner {
     }
     // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on; it may stop
     // inside a frame, so the last complete one is kept for the pictures (Session.keepWholeFrame)
+    // THE CONSENT RULE: while a link open-link opened waits for run-link, nothing runs the machine (js/link-tools.js)
+    if (RUNNING.has(step.name)) { const why = this.s.links.heldRefusal(); if (why) throw media(`${step.where}: ${why}`, 'link-waiting'); }
     if (RUNNING.has(step.name)) this.s.keepWholeFrame();
     if (RUNNING.has(step.name) && this.s.paused) this.s.resume();
     const d0 = this.s.debugger, before = d0 && d0.stopped ? d0.stopReason : null;
@@ -1225,6 +1251,34 @@ class Runner {
     return this.record(step, { file, size: bytes.length });
   }
   async info(step) { return this.record(step, this.machineInfo()); }
+  // ---- share links (js/link-tools.js, the MCP server's make_link, read_link, open_link, run_link, detect_setup) ----
+  // the short-link server (cli/mcp.js shortLinkStore: CLOADM_SHORT_LINK_SERVER, else s.cloadm.dev) and the bundled
+  // programs' files a link needs (LIZA's builds, the examples an INCLUDE names)
+  linkStore() {
+    try { return require('./mcp.js').shortLinkStore(); } catch (e) { throw usage(e.message); }
+  }
+  linkRead() { return (f) => readFile(path.join(ROOT, 'examples', path.basename(f)), 'program'); }
+  async makeLink(step, req, s) {
+    const r = Object.assign({}, req);
+    if (req.kind === 'file') r.file = { name: path.basename(req.file), bytes: readFile(req.file, 'file') };
+    else if (req.kind === 'source') { r.source = new TextDecoder().decode(readFile(req.file, 'source')); r.name = path.basename(req.file); r.file = null; }
+    else r.file = null;
+    return this.record(step, await s.links.make(r, { store: req.short ? this.linkStore() : null, read: this.linkRead() }));
+  }
+  async readLink(step, text) {
+    // (read on a Session of its own: reading opens nothing, on no machine)
+    return this.record(step, await new Emu.Session({ welcomeMenu: false }).links.read(text, { store: this.linkStore() }));
+  }
+  async openLink(step, text, s) {
+    let r;
+    try { r = await s.links.open(text, { store: this.linkStore(), read: this.linkRead() }); }
+    catch (e) { if (e instanceof Emu.SessionError && e.linkReason) throw media(`${step.where}: ${e.linkReason}: ${e.message}`, 'bad-link'); throw e; }
+    return this.record(step, r);
+  }
+  async runLink(step, v, s) { return this.record(step, await s.links.run({ read: this.linkRead() })); }
+  async detectSetup(step, files, s) {
+    return this.record(step, { files, setup: s.links.detect(files.map((f) => ({ name: path.basename(f), bytes: readFile(f, 'file') }))) });
+  }
   machineInfo() {
     if (!this.s) return null;
     return Emu.machineSummary(this.m);   // the MCP server's and the embed API's summary
@@ -1238,6 +1292,7 @@ const STEP_METHODS = {
   record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke', 'poke-word': 'pokeWord',
   registers: 'registers', 'set-registers': 'setRegisters', find: 'find', printout: 'printout', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
+  'make-link': 'makeLink', 'read-link': 'readLink', 'open-link': 'openLink', 'run-link': 'runLink', 'detect-setup': 'detectSetup',
   watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',
 };
 // the steps that run the machine: each continues it from a stop an earlier step ended on
@@ -1278,6 +1333,11 @@ function humanText(r) {
     case 'registers': return regsText(r.registers);
     case 'find': return r.matches.length ? `${r.matches.map((a) => Emu.hex(a)).join(' ')}${r.truncated ? ` (more: narrow ${Emu.hex(r.from)}-${Emu.hex(r.to)})` : ''}` : `${r.pattern}: not found in ${Emu.hex(r.from)}-${Emu.hex(r.to)}`;
     case 'printout': return r.file ? null : r.text;
+    case 'make-link': return r.url;
+    case 'read-link': return r.opens ? `${r.kind} for the ${r.model} (${r.machine}), on ${r.firmware === 'roms' ? 'its ROMs' : 'the built-in firmware'}, a ${r.link} link: ${JSON.stringify(r.holds)}${r.link_content ? `\n${r.untrusted}:\n${JSON.stringify(r.link_content, null, 2)}` : ''}` : `can't open (${r.problem}): ${r.message}`;
+    case 'open-link': return `${r.kind} opened on the ${r.model}: ${r.state}${r.run ? `; run-link ${r.run}` : ''}${r.message ? ` (${r.message})` : ''}`;
+    case 'run-link': return r.what;
+    case 'detect-setup': return Object.entries(r.setup).map(([k, f]) => `${k}: ${JSON.stringify(f.value)} (${f.level}) ${f.why.join('; ')}`).join('\n');
     case 'step': return regsText(r.registers);
     case 'diff-ram': return [`${r.changed} byte(s) changed ${r.with === 'now' ? 'since' : 'from'} save-ram ${r.name}${r.with === 'now' ? '' : ` to save-ram ${r.with}`}, in ${r.count} range(s)${r.more ? ` (${r.more} not listed)` : ''}`,
       ...r.ranges.map((g) => `${Emu.hex(g.start)}-${Emu.hex(g.end)} (${g.length}): ${g.old} -> ${g.new}`)].join('\n');

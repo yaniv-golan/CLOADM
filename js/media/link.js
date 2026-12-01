@@ -2,7 +2,7 @@
  * The share link (0.4.3): ONE format for everything a CLOADM link carries, a moment or a program from the start, long
  * (in the page's fragment, #z=) or short (sealed, js/media/link-crypto.js sealLink). Browser-free.
  *
- * Every share link the page makes or reads is one of these (the command-line tool and the MCP server read none yet); the formats before
+ * Every share link the page, the command line and the MCP server make or read is one of these (js/link-tools.js); the formats before
  * 0.4.3 (byte 0 = 1-5, sealed version 1) were retired before 0.4.3 was released and are only recognised, to say so.
  * docs/automation.md, "Link format (0.4.3)" and "Share links".
  *
