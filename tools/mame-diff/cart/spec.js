@@ -177,6 +177,15 @@ for (const s of ['banked', 'bankedshort']) {
 
 function slotData(profile, img) {
   const out = {};
+  // the Alpha family starts in its boot ROM bank (js/machines/alpha.js: two 8K banks, bank 0 holding the
+  // 8K boot ROM at $A000; bank 1 the 16K BASIC). One image in every socket cannot boot it: the pager's
+  // firmware closes the disk NMI gate, pages the BASIC bank in and jumps its reset vector, as the alpha
+  // spec's own comparisons build it (alpha/spec.js pager.asm, slotsFor)
+  if (profile.family === 'alpha') {
+    const pagerImage = romImage(assembleFile(path.join(__dirname, '../alpha/pager.asm'), '6809'), 0xA000, 0x2000, 0x12);
+    for (const sl of profile.roms) out[sl.id] = sl.id === 'boot' ? pagerImage : img.slice(sl.at - 0x8000, sl.at - 0x8000 + sl.size);
+    return out;
+  }
   for (const sl of profile.roms) out[sl.id] = sl.chip ? new Uint8Array(sl.size) : img.slice(sl.at - 0x8000, sl.at - 0x8000 + sl.size);
   return out;
 }

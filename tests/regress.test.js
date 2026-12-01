@@ -271,15 +271,33 @@ cases.push(['trace dgnalpha rate.asm', () => traceHash(spec('alpha').rate('dgnal
 // clockUnits' whole-tick anchor; the mameCompat run above cannot cover it - its units are whole CPU cycles)
 cases.push(['trace dgnalpha rate.asm hardware', () => traceHash(spec('alpha').rate('dgnalpha', { config: { mameCompat: false } }))]);
 cases.push(['sound dgnalpha', () => soundHash({ machine: spec('alpha').sound('dgnalpha').machine, frames: 240 })]);
-// cartridges: the cart/ firmware as the cartridge ROM (run.js coco --cart <setup> [--audio])
-// on the CoCo, the CoCo 3 and the Dragon 64 (run.js coco3 / dragon64 / dragon32 --cart; the Dragons have no banked board)
-for (const id of ['coco', 'coco3', 'dragon64']) {
+// cartridges: the cart/ firmware as the cartridge ROM (run.js <profile> --cart <setup> [--audio])
+// on every model the page offers each cartridge on (the spec's lists; the Dragons have no banked board on 0.264)
+for (const id of ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p', 'dragon32', 'dragon64', 'dragon200', 'dragon200e', 'tanodr64', 'dgnalpha', 'd64plus']) {
   for (const setup of ['banked', 'bankedshort', 'gmc', 'orch90', 'multi']) {
     if (spec('cart').SETUPS[setup].profiles.includes(id)) cases.push([`trace ${id} cart ${setup}`, () => traceHash(spec('cart').trace(id, { setup }))]);
   }
-  for (const [setup, frames] of [['gmc', 360], ['orch90', 240], ['multi', 120]]) cases.push([`sound ${id} cart ${setup}`, () => soundHash({ machine: spec('cart').trace(id, { setup }).machine, frames })]);
 }
-cases.push(['trace dragon32 cart multi', () => traceHash(spec('cart').trace('dragon32', { setup: 'multi' }))]);
+// the sound of the cartridges, only where MAME's own recording was compared and matched (run.js <profile>
+// --cart <setup> --audio: within 2 LSB for the Games Master, identical for the Orchestra-90 and the
+// Multi-Pak). The pairs whose audio was not compared with MAME, or whose comparison differs, get no key
+// here: a key would hold a sound the comparison does not vouch for.
+const CART_SOUND = [
+  ['coco', 'gmc'], ['coco', 'orch90'], ['coco', 'multi'],
+  ['coco3', 'gmc'], ['coco3', 'orch90'], ['coco3', 'multi'],
+  ['dragon64', 'gmc'], ['dragon64', 'orch90'], ['dragon64', 'multi'],
+  ['dragon32', 'gmc'], ['dragon32', 'orch90'], ['dragon32', 'multi'],
+  ['dragon200e', 'multi'],
+  ['coco2b', 'gmc'], ['coco2b', 'orch90'], ['coco2b', 'multi'],
+  ['mx1600', 'gmc'], ['mx1600', 'orch90'], ['mx1600', 'multi'],
+  ['lzcolor64', 'gmc'], ['lzcolor64', 'orch90'], ['lzcolor64', 'multi'],
+  ['cd6809', 'gmc'], ['cd6809', 'orch90'], ['cd6809', 'multi'],
+  ['dragon200', 'gmc'], ['dragon200', 'orch90'],
+  ['dragon200e', 'gmc'], ['dragon200e', 'orch90'],
+  ['tanodr64', 'gmc'], ['tanodr64', 'orch90'],
+  ['d64plus', 'gmc'], ['d64plus', 'orch90'],
+];
+for (const [id, setup] of CART_SOUND) cases.push([`sound ${id} cart ${setup}`, () => soundHash({ machine: spec('cart').trace(id, { setup }).machine, frames: setup === 'gmc' ? 360 : setup === 'orch90' ? 240 : 120 })]);
 // Speech/Sound Pak (case c): the PIC enables INT3 ($30) and the 6809's wait is unbounded, so every
 // command is serviced through the ISR. The oracle is the OUTCOME, not an instruction lockstep
 // (tools/mame-diff/ssc/compare.js: the two CPUs genuinely overlap, so the poll counts differ by construction

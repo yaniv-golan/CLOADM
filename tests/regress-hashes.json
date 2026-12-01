@@ -1195,5 +1195,330 @@
     "hash": "2080c79b",
     "instructions": 405579,
     "halted": true
+  },
+  "trace coco2b cart banked": {
+    "hash": "1e666ba4",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace coco2b cart bankedshort": {
+    "hash": "9dd24e00",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace coco2b cart gmc": {
+    "hash": "874acdaa",
+    "instructions": 442092,
+    "halted": true
+  },
+  "trace coco2b cart orch90": {
+    "hash": "43c5ac2b",
+    "instructions": 204545,
+    "halted": true
+  },
+  "trace coco2b cart multi": {
+    "hash": "eca95237",
+    "instructions": 43838,
+    "halted": true
+  },
+  "trace mx1600 cart banked": {
+    "hash": "1e666ba4",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace mx1600 cart bankedshort": {
+    "hash": "9dd24e00",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace mx1600 cart gmc": {
+    "hash": "874acdaa",
+    "instructions": 442092,
+    "halted": true
+  },
+  "trace mx1600 cart orch90": {
+    "hash": "43c5ac2b",
+    "instructions": 204545,
+    "halted": true
+  },
+  "trace mx1600 cart multi": {
+    "hash": "eca95237",
+    "instructions": 43838,
+    "halted": true
+  },
+  "trace lzcolor64 cart banked": {
+    "hash": "1e666ba4",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace lzcolor64 cart bankedshort": {
+    "hash": "9dd24e00",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace lzcolor64 cart gmc": {
+    "hash": "874acdaa",
+    "instructions": 442092,
+    "halted": true
+  },
+  "trace lzcolor64 cart orch90": {
+    "hash": "43c5ac2b",
+    "instructions": 204545,
+    "halted": true
+  },
+  "trace lzcolor64 cart multi": {
+    "hash": "eca95237",
+    "instructions": 43838,
+    "halted": true
+  },
+  "trace cd6809 cart banked": {
+    "hash": "1e666ba4",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace cd6809 cart bankedshort": {
+    "hash": "9dd24e00",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace cd6809 cart gmc": {
+    "hash": "874acdaa",
+    "instructions": 442092,
+    "halted": true
+  },
+  "trace cd6809 cart orch90": {
+    "hash": "43c5ac2b",
+    "instructions": 204545,
+    "halted": true
+  },
+  "trace cd6809 cart multi": {
+    "hash": "eca95237",
+    "instructions": 43838,
+    "halted": true
+  },
+  "trace cp400 cart banked": {
+    "hash": "1e666ba4",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace cp400 cart bankedshort": {
+    "hash": "9dd24e00",
+    "instructions": 8354,
+    "halted": true
+  },
+  "trace cp400 cart gmc": {
+    "hash": "874acdaa",
+    "instructions": 442092,
+    "halted": true
+  },
+  "trace cp400 cart orch90": {
+    "hash": "43c5ac2b",
+    "instructions": 204545,
+    "halted": true
+  },
+  "trace coco3p cart banked": {
+    "hash": "09307674",
+    "instructions": 4324,
+    "halted": true
+  },
+  "trace coco3p cart bankedshort": {
+    "hash": "e00cca88",
+    "instructions": 4324,
+    "halted": true
+  },
+  "trace coco3p cart gmc": {
+    "hash": "db0af0f7",
+    "instructions": 441292,
+    "halted": true
+  },
+  "trace coco3p cart orch90": {
+    "hash": "e92520e4",
+    "instructions": 200820,
+    "halted": true
+  },
+  "trace dragon32 cart gmc": {
+    "hash": "953a7f8f",
+    "instructions": 441294,
+    "halted": true
+  },
+  "trace dragon32 cart orch90": {
+    "hash": "ff4295d7",
+    "instructions": 200821,
+    "halted": true
+  },
+  "trace dragon200 cart gmc": {
+    "hash": "953a7f8f",
+    "instructions": 441294,
+    "halted": true
+  },
+  "trace dragon200 cart orch90": {
+    "hash": "ff4295d7",
+    "instructions": 200821,
+    "halted": true
+  },
+  "trace dragon200e cart gmc": {
+    "hash": "953a7f8f",
+    "instructions": 441294,
+    "halted": true
+  },
+  "trace dragon200e cart orch90": {
+    "hash": "ff4295d7",
+    "instructions": 200821,
+    "halted": true
+  },
+  "trace dragon200e cart multi": {
+    "hash": "44f9ea1a",
+    "instructions": 41482,
+    "halted": true
+  },
+  "trace tanodr64 cart gmc": {
+    "hash": "874acdaa",
+    "instructions": 442092,
+    "halted": true
+  },
+  "trace tanodr64 cart orch90": {
+    "hash": "43c5ac2b",
+    "instructions": 204545,
+    "halted": true
+  },
+  "trace dgnalpha cart gmc": {
+    "hash": "765fd42a",
+    "instructions": 441275,
+    "halted": true
+  },
+  "trace dgnalpha cart orch90": {
+    "hash": "8702e4bf",
+    "instructions": 200801,
+    "halted": true
+  },
+  "trace d64plus cart gmc": {
+    "hash": "953a7f8f",
+    "instructions": 441294,
+    "halted": true
+  },
+  "trace d64plus cart orch90": {
+    "hash": "ff4295d7",
+    "instructions": 200821,
+    "halted": true
+  },
+  "sound dragon32 cart gmc": {
+    "hash": "5f1acf0b",
+    "frames": 360,
+    "events": 32144
+  },
+  "sound dragon32 cart orch90": {
+    "hash": "c7580452",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound dragon32 cart multi": {
+    "hash": "004bc3c5",
+    "frames": 120,
+    "events": 614
+  },
+  "sound dragon200e cart multi": {
+    "hash": "004bc3c5",
+    "frames": 120,
+    "events": 614
+  },
+  "sound coco2b cart gmc": {
+    "hash": "32ea7d07",
+    "frames": 360,
+    "events": 31570
+  },
+  "sound coco2b cart orch90": {
+    "hash": "102e4ada",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound coco2b cart multi": {
+    "hash": "42cb1a55",
+    "frames": 120,
+    "events": 614
+  },
+  "sound mx1600 cart gmc": {
+    "hash": "32ea7d07",
+    "frames": 360,
+    "events": 31570
+  },
+  "sound mx1600 cart orch90": {
+    "hash": "102e4ada",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound mx1600 cart multi": {
+    "hash": "42cb1a55",
+    "frames": 120,
+    "events": 614
+  },
+  "sound lzcolor64 cart gmc": {
+    "hash": "32ea7d07",
+    "frames": 360,
+    "events": 31570
+  },
+  "sound lzcolor64 cart orch90": {
+    "hash": "102e4ada",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound lzcolor64 cart multi": {
+    "hash": "42cb1a55",
+    "frames": 120,
+    "events": 614
+  },
+  "sound cd6809 cart gmc": {
+    "hash": "32ea7d07",
+    "frames": 360,
+    "events": 31570
+  },
+  "sound cd6809 cart orch90": {
+    "hash": "102e4ada",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound cd6809 cart multi": {
+    "hash": "42cb1a55",
+    "frames": 120,
+    "events": 614
+  },
+  "sound dragon200 cart gmc": {
+    "hash": "5f1acf0b",
+    "frames": 360,
+    "events": 32144
+  },
+  "sound dragon200 cart orch90": {
+    "hash": "c7580452",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound dragon200e cart gmc": {
+    "hash": "5f1acf0b",
+    "frames": 360,
+    "events": 32144
+  },
+  "sound dragon200e cart orch90": {
+    "hash": "c7580452",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound tanodr64 cart gmc": {
+    "hash": "32ea7d07",
+    "frames": 360,
+    "events": 31570
+  },
+  "sound tanodr64 cart orch90": {
+    "hash": "102e4ada",
+    "frames": 240,
+    "events": 1787
+  },
+  "sound d64plus cart gmc": {
+    "hash": "5f1acf0b",
+    "frames": 360,
+    "events": 32144
+  },
+  "sound d64plus cart orch90": {
+    "hash": "c7580452",
+    "frames": 240,
+    "events": 1787
   }
 }
