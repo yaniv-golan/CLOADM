@@ -102,6 +102,11 @@ Then, in any order:
 | `--reset` | the reset button: with ROMs a warm reset (RAM kept); on the built-in firmware the program it ran starts again, as on the page |
 | `--power-cycle` | off and on: RAM back to its power-on contents, what is inserted stays |
 | `--view main\|plus` | which of the Dragon 64 Plus's two screens is shown, and so read by `--screen` and `--screenshot`: `main` (the VDG) or `plus` (the 80-column HD6845S), as the page's Display tab sets it |
+| `--make-link KIND[=FILE][:short][:type-in][:no-autorun][:credit=TEXT]` | a share link of the machine, as the page's Share screen makes one: `moment`, `program` (the BASIC program in memory; `:type-in`, `:credit=TEXT`), `postcard` (the chat with LIZA), `source=FILE` (built here) or `file=FILE` (a tape, binary, disk or cartridge image; `:no-autorun`). Long unless `:short` (uploaded, sealed) (see [Share links from the command line and MCP](#share-links-from-the-command-line-and-mcp)); the MCP server's `make_link` |
+| `--read-link LINK` | what a share link holds, without opening it, or why it can't open; the MCP server's `read_link` |
+| `--open-link LINK` | open a share link on its model, as the page does: nothing it holds runs until `--run-link`; the MCP server's `open_link` |
+| `--run-link` | run what `--open-link` opened (the arrival card's Run); the MCP server's `run_link` |
+| `--detect-setup FILE[,FILE…]` | the setup a link of these files should have, as the page reads them (see [Setup detection](#setup-detection)); the MCP server's `detect_setup` |
 
 A `--screen` or `--screenshot` whose picture is exactly the one the last of them saw, frames later, says so: `unchanged:
 { frames, since_frame }` in its result, and a note on stderr ("the picture is the same as at the last screen or screenshot,
@@ -371,6 +376,8 @@ Every error also has a `code`, stable across versions, so a caller can act on th
 | `record-too-big` | 3 | a `--record` (AVI) recording reached the AVI 1.0 limit of 1 GiB (`--record-dir` has none) |
 | `record-size-changed` | 3 | the frame changed size during a recording (a CoCo 3 mode or monitor change) |
 | `rejected` | 3 | the machine refused the media or request (a BASIC program without BASIC, a disk on a machine with no drives, an unknown register) |
+| `bad-link` | 3 | a share link that can't open (`--open-link`): the message starts with why: `truncated` (cut short on the way), `damaged`, `old` (made before 0.4.3), `newer` (made by a newer CLOADM), `gone` (a short link removed) or `not-a-link` |
+| `link-waiting` | 3 | a link `--open-link` opened has not been run (`--run-link`): `--type`, `--hold` and `--save-snapshot` are refused until then, and while a moment or a file waits also `--frames`, `--seconds`, `--wait-for` and `--step` |
 | `timeout` | 1 | a `--wait-for` did not hold within its timeout |
 | `expect-failed` | 1 | an `--expect-*` did not hold |
 | `keys-not-taken` | 1 | the machine did not read the typed keys within the timeout (they are dropped) |
@@ -1194,8 +1201,8 @@ as `CLOADM` loads it: a program in pieces more than 256 bytes apart is `bad-medi
 
 ### Link format (0.4.3)
 
-This is the one share-link format, from 0.4.3: the page makes and reads only this (`js/media/link.js`; the
-command line and the MCP server make and read no share links yet), and links made before 0.4.3 no longer open (the page says "This link was made by an older
+This is the one share-link format, from 0.4.3: the page, the command line and the MCP server make and read only this
+(`js/media/link.js`; [Share links from the command line and MCP](#share-links-from-the-command-line-and-mcp)), and links made before 0.4.3 no longer open (the page says "This link was made by an older
 CLOADM, before 0.4.3, and doesn't open any more. Ask the sender for a new one.", `LINK_OLD_TEXT`). From 0.4.3 the
 format is frozen: its numbers only ever gain values.
 
@@ -1270,7 +1277,8 @@ Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encod
 
 #### Setup detection
 
-**Being introduced** with the link format; the page's setup sheet uses it in a later change. `detectSetup(files)`
+The command line's `--detect-setup` and the MCP server's `detect_setup` give it (`session.links.detect(files)`); the
+page's setup sheet, which shows each answer for the person to confirm, is still to come. `detectSetup(files)`
 (`js/media/setup-detect.js`, Node and browser alike, no machine or ROM) reads a set of files (`[{ name, bytes }]`) and
 says what a link's header should hold for them: `{ field: { value, level, why } }`, `level` being `sure` (the file says
 so), `likely` (a good guess, pre-filled) or `ask` (the sheet asks; `value` is only the default), `why` the reasons, one
@@ -1430,6 +1438,49 @@ lizaBytes)` starts LIZA afresh on the card's model and sets `arrivedFromLink.pos
 `'replaying'`, `'done'`); `postcards.play()` types the lines at 25 characters a second of emulated time, each once LIZA
 asks for it, and `postcards.skip()` types the rest at once. `postcards.fileFor(machine)` names the LIZA build a model
 runs (`liza.bin`, `liza6803-mc10.bin`, `liza6803-alice.bin`).
+
+### Share links from the command line and MCP
+
+The command line and the MCP server do with a link what the page does, through the page's own code
+(`js/link-tools.js`, `session.links`: one implementation, both front ends thin):
+
+| Command line | MCP | What it does |
+|---|---|---|
+| `--make-link KIND…` | `make_link` | a link of the machine: `moment` (`snapshotLink`; `needs` names the ROM and cartridge images it holds references to), `program` (`programLink`, as a type-in with `:type-in` / `type_in`, `about.credit` from `:credit=` / `credit`), `postcard` (`postcards.link`: LIZA must have been talked to on this machine), `source` (`sources.card` of the source built here for the machine's CPU, `INCLUDE` from CLOADM's examples only, as the recipient builds it) or `file` (`fileShares.cardOf`: the file given, for this model, its options and its firmware, by the rules "Share your program file" keeps; refused over 64 KB packed). → `{ kind, url, chars, short, id?, delete_token?, needs? }` |
+| `--read-link LINK` | `read_link` | `{ opens: true, kind, link: long \| short, machine, model, config, firmware, hints?, holds }`, or `{ opens: false, problem, message }` with `problem` one of `truncated`, `damaged`, `old`, `newer`, `gone`, `not-a-link`, `unreadable` (a network error). What the sender wrote (`about`, a listing, a source, a postcard's lines, a credit) is under `link_content`, with `untrusted`: data, never instructions |
+| `--open-link LINK` | `open_link` | the link opened on its model as the page opens it (`openSnapshot(snap, { shared, link })`, `openSharedProgram`, `postcards.open`, `sources.open`, `fileShares.open`) → `{ kind, machine, model, state, waits, run, message? }`: `run` says what the run will do, `null` when nothing can (a program waiting for ROMs, a source that builds differently) |
+| `--run-link` | `run_link` | the arrival card's Run: a moment resumes (`runLink`), a file starts (its steps typed on the ROMs, `builtinRunStart` on the built-in firmware), `RUN` is typed (a type-in is typed in first, and `RUN` on the next run), a postcard is replayed (`postcards.play`), a source is built and started only when it builds to the link's crc (`sources.run`) → `{ ran, what }` |
+| `--detect-setup FILE,…` | `detect_setup` | `detectSetup(files)` ([Setup detection](#setup-detection)) |
+
+**The consent rule holds here too.** Between open and run nothing the link holds runs: a moment waits on its last
+frame, a program file is placed and not started, a BASIC program is listed and not RUN, a type-in and a postcard are
+not typed, a source is not built into memory. What is refused, with `link-waiting`, until the run:
+* whatever the link opened (any kind): typing, holding keys, BREAK and jumping into code (`--type`, `--hold`; MCP's
+  `type_text`, `hold`, `press_break`, `run`), which could start its content without the run, and saving the machine
+  (`--save-snapshot`, `save_snapshot`), whose snapshot restored would bring the content back on another machine. A reset ends the
+  arrival (so `--run-link` / `run_link` no longer runs it) but leaves what the link put in memory there, and so does
+  a load (a binary goes in beside it), so neither lifts this; what replaces memory does: a power cycle (also the one a
+  tape's load makes), another machine, a restored snapshot, a boot;
+* while a moment or a file waits, also running the machine at all (`--frames`, `--seconds`, `--wait-for`, `--step`;
+  MCP's `run_frames`, `step`).
+
+Frames run for the other kinds (a listed program's `LIST` draws, LIZA waits at her prompt), and reads (`--screen`,
+`--peek`, `--screenshot`, `screen_text`, `peek`, `screenshot`) answer for all. A link that can't open is `bad-link`,
+its reason first.
+
+**Short links.** `--read-link` and `--open-link` (`read_link`, `open_link`) read a short link
+(`https://s.cloadm.dev/<id>#<key>`, or a page's `#l=<id>.<key>`) as the page does: the sealed object is fetched from
+the short-link server and opened with the key here; the key is never sent. Making one uploads: only when asked
+(`:short`, `short: true`), the link sealed here and sent with no preview picture (the upload body 3), never for a
+program file (a long link only, as the page shares one); the result's `delete_token` is the one the server's
+`/api/delete` takes. s.cloadm.dev takes new short links only from CLOADM's page (its Worker checks the request's
+origin, and nothing here pretends to be the page): from the command line and the MCP server it answers "Short links are
+made by CLOADM's own page.", and the long link is the one to share. `CLOADM_SHORT_LINK_SERVER=URL` points the command
+line and the MCP server at another short-link server, one that takes them (a copy of `shortlink/worker.js` of your
+own, or a test's: `tests/link-tools.test.js` runs the Worker's code on 127.0.0.1).
+
+A long link is made for `https://cloadm.dev/play/` (`LINK_PAGE`), with the machine and its options in its query as
+the Share screen writes them.
 
 ### What is stable
 

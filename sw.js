@@ -166,6 +166,7 @@ const FILES = [
   'js/host/tape-sound.js',
   'js/host/web-serial.js',
   'js/library.js',
+  'js/link-tools.js',
   'js/machines/alpha.js',
   'js/machines/becker.js',
   'js/machines/bus.js',

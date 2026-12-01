@@ -247,6 +247,26 @@
     {
       "name": "compare_screenshot",
       "description": "Compare the screen with a picture"
+    },
+    {
+      "name": "make_link",
+      "description": "Make a share link"
+    },
+    {
+      "name": "read_link",
+      "description": "Read a share link"
+    },
+    {
+      "name": "open_link",
+      "description": "Open a share link"
+    },
+    {
+      "name": "run_link",
+      "description": "Run what a link opened"
+    },
+    {
+      "name": "detect_setup",
+      "description": "Detect the setup files need"
     }
   ],
   "tools_generated": false,

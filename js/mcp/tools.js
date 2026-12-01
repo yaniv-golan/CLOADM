@@ -87,6 +87,8 @@ export const MCP_ERRORS = Object.freeze({
   'fetch-failed': 'the download failed (detail says why; it times out after 20 s): check the URL with the person, or ask them for the file itself',
   declined: 'the person declined: nothing was stored. Do not ask again unless they bring it up',
   'no-rom-store': 'this host has no ROM store of its own, so add_roms and remove_roms are not available here: the person gives ROMs to the host directly',
+  'bad-link': 'the link can\'t open; detail starts with why (truncated: cut short on the way, damaged, old: made before 0.4.3, newer: made by a newer CLOADM, gone: a short link removed, not-a-link). Ask the person for a new link (a short one, if it was cut short)',
+  'link-waiting':'a link opened on this machine waits for its run, and nothing it holds runs before then: read the screen and memory meanwhile, and run it (run_link) only once the person agreed',
 });
 export class McpToolError extends Error {
   constructor(code, detail = null) {
@@ -206,6 +208,18 @@ function pageTitle(name) {
 const hexField = (k, v) => (Number.isInteger(v) ? hexAddr(v, k === 'value' ? 2 : REGISTER_VALUE_DIGITS[k] || 4) : v);
 const hexStop = (st) => Object.fromEntries(Object.entries(st).map(([k, v]) => [k, k === 'size' ? v : k === 'bytes' ? v.map((b) => hexAddr(b, 2).slice(1)).join(' ') : hexField(k, v)]));
 const hexTrace = (list) => list.map((e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, k === 'cycles' ? v : hexField(k, v)])));
+// THE CONSENT RULE (docs/automation.md, "Share links"): while a link opened on the machine waits for its run
+// (open_link), nothing runs its frames or steps its CPU; reads still answer (js/link-tools.js heldRefusal)
+const linkGuard = (m) => {
+  const why = m.session.links.heldRefusal();
+  if (why) throw fail('link-waiting', why);
+};
+// and until run_link has run what open_link opened (any kind), nothing types at it, holds its keys, presses BREAK or
+// jumps into code: that would run the link's content without its run
+const inputGuard = (m) => {
+  const why = m.session.links.inputRefusal();
+  if (why) throw fail('link-waiting', why);
+};
 const userDataGuard = (m) => {
   if (m.session.romCodeIn() === 'userdata') throw fail('rejected', TOOL_ERRORS['user-data']);
 };
@@ -374,6 +388,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       if (host.now() - t0 > wallMs) return { frames: n, why: 'wall' };
       if (signal && signal.aborted) throw fail('cancelled', `after ${n} frames`);
       if (keep) keepWhole(m);
+      linkGuard(m);
       // (a recording under way takes the frame: Session.startRecording; one that cannot stops the run, its file written)
       let ran;
       try { ran = s.runFrames(1); } catch (e) { if (e instanceof RecordingStoppedError && m.recording) m.recording.stopped(e); throw e; }
@@ -535,6 +550,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       delete input.machine_id;
       // every page tool reads the machine except machine_info, which the refusal's own remedy names as still working
       if (spec.name !== 'machine_info') userDataGuard(m);
+      // (typing, BREAK and a jump into code would run what a waiting link holds: refused until run_link)
+      if (['type_text', 'press_break', 'run'].includes(spec.name)) inputGuard(m);
       const resumed = ro ? {} : resumeOwn(m);   // an acting tool continues from the agent's own stop, as run_frames does
       m.chat.controller = new AbortController();
       if (signal) { if (signal.aborted) m.chat.controller.abort(); else signal.addEventListener('abort', () => m.chat.controller.abort(), { once: true }); }
@@ -589,6 +606,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     handler: async (args, { signal, progress }) => {
       const m = get(args), mm = m.session.shownMachine;
+      inputGuard(m);
       const resumed = resumeOwn(m);
       notStopped(m);
       const frames = args.frames == null ? (args.until == null ? HOLD_FRAMES_DEFAULT : RUN_FRAMES_DEFAULT) : intIn(args.frames, 1, RUN_FRAMES_MAX, 'frames');
@@ -638,6 +656,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     handler: (args) => {
       const m = get(args);
       userDataGuard(m);
+      linkGuard(m);
       const d = m.session.debug, n = args.count == null ? 1 : intIn(args.count, 1, STEP_MAX, 'count');
       // stepping is reading the machine an instruction at a time, as the Debugger's Step: it works on a machine the
       // Debugger has stopped, and leaves it stopped (where the steps ended) rather than resuming what the person

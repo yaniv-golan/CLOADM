@@ -118,6 +118,7 @@ import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
+import { LinkTools } from './link-tools.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, snapshotNameError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
@@ -869,6 +870,7 @@ export class Session {
     // a program shared as its source (js/source-share.js)
     this.sources = new SourceShares(this);
     this.fileShares = new FileShares(this);   // "Share your program file" (js/file-share.js): the last file loaded, per machine
+    this.links = new LinkTools(this);   // share links for the command line and the MCP server (js/link-tools.js)
     // The stored-ROM CRCs that did not start BASIC, per machine (Map<Machine, Set<crcs>>): a fresh try is a power-on
     // or a switch, which forgets them (poweredOn clears every machine's; adopt forgets the machine left behind), and
     // another set of ROMs is another key (storedRomsWaiting).
@@ -1874,7 +1876,8 @@ export class Session {
     this.acc = 0;
     this.poweredOn();
     // the machine on screen switched off and on: the page's Old TV warm-up (js/ui/warmup.js) may play
-    if (m === this.shownMachine) this.emit('poweron');
+    // (with the machine: js/link-tools.js releases a link's hold only for the machine it opened on)
+    if (m === this.shownMachine) this.emit('poweron', m);
     if (menu) this.offerMenu(null, 'reset');
   }
   // ROMs removed from storage while m ran them come out now, at a switch off and on: its sockets are filled again
@@ -2349,7 +2352,8 @@ export class Session {
   // A URL's fragment -> what the link there opens, null when there is none (no #z= or #l=). The one reader of every
   // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
   // opened with its key here). -> { what: 'moment' | 'program' | 'postcard' | 'source' | 'file', value: what that kind's
-  // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id } }.
+  // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id },
+  // raw: the link in memory (js/media/link.js), for a reader that describes it (js/link-tools.js) }.
   // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed; its
   // `linkReason` says which ('truncated', 'damaged', 'old', 'newer', 'gone'; the page's warning card: js/arrival-text.js
   // problemCard), or is absent for another failure (a network error, a page with no short links).
@@ -2370,7 +2374,7 @@ export class Session {
         at = { kind: 'short', id: m[1] };
       }
     } catch (e) { throw e instanceof LinkError ? failed(e.message, ['truncated', 'damaged', 'old', 'newer'].includes(e.reason) ? e.reason : null) : e; }
-    return Object.assign(this.linkContent(link), { link: at });
+    return Object.assign(this.linkContent(link), { link: at, raw: link });
   }
   // a link (in memory) -> { what, value } as readLink gives them, each checked as its opener needs
   linkContent(link) {

@@ -1,0 +1,10 @@
+---
+tags: [cloadm]
+max_turns: 30
+timeout_seconds: 900
+allowed_tools: [Read, Glob, Grep, Skill, mcp__cloadm__*]
+---
+
+A friend sent me this CLOADM link. What is in it? Open it for me, but I want to look at it before anything runs.
+
+https://cloadm.dev/play/?machine=dragon64&cpu=6809&ram=64&ssc=none#z=BrkBAABESnw2TY9Rb9owEMe713yK0w3tZRZy1RRBeKJAu0qUrCQPrSY0mcQkVh07sp0hhPLdJydAGyny-Zf__e7y49vNzQn_YXRLsGJZKRTHCHPDCq1GIRLMtNqLAqMTZnWDEY7GdIIEDaswGoUErc0wQqUVx5bgXpjqwIx37BohnVBIUNdceYF1zDhf1EYXnUA1UvomyS1Gf06oWOVbSy6lHjJbIUF3rD3qLzlzzAsGO4xoS7BuXPfN8monucF2SzDX9iLOunl9bR2v_ZDtRdljv2Xe_Z3JMLqlo7tJOBpPwrZtCe6k3vmekN5v2yn8Wq5WcQR142xfg1bgSg5O1yCF4qD33d1mhnMVTGEdp0tIY5g9wyxJnpN0tk6TqMvU3FitoGQWmDSc5UdgheE8B6fBNF4s7DCYwpxJ6cFfKdQHWGeYKEoH7MCOBA7ClbpxwOyHUIUXV8AKJtQwgPMTb566c3BHKQ2SdLZJAWC1eOvo9wENKb2GV4v3Hr8kT8Eqjn_3cNZB8v7zGnxYvnbnIl4vrzBJz8G3L8FNz7ws8OmvsOt-SfoFH-cP_aJ0TAb0ngzo_Pw-ks8Nl-vFZdYmDf4D
