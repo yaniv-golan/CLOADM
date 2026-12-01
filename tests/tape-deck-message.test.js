@@ -121,6 +121,13 @@ for (const [what, file, bytes, want, offer] of cases) {
     [st({ block: 2, progress: 0.5 }), 'In the deck · block 2 of 3'],
   ];
   for (const [status, want] of says) check(`tapeSays: "${want}"`, Emu.tapeSays(status) === want, Emu.tapeSays(status));
+  // a link's tape waiting for Run (Session.tapeHeld): the held machine's motor is on, but nothing plays before Run
+  const held = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 }, { held: true });
+  check('tapeSays held: "Waiting for Run · 3 blocks" (not "Loading", though the motor is on)', held === 'Waiting for Run · 3 blocks', held);
+  const one = Emu.tapeSays({ blocks: 1, motor: true, block: 0, progress: 0 }, { held: true });
+  check('tapeSays held, one block: "Waiting for Run · 1 block"', one === 'Waiting for Run · 1 block', one);
+  const free = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 });
+  check('tapeSays without held: unchanged ("Loading · block 1 of 3")', free === 'Loading · block 1 of 3' && Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 }, { held: false }) === free, free);
   // and from a real deck: a machine-code tape loaded fast (no ROMs) is "Loaded and started", its toast the C4 sentence
   const n = session(false);
   const msg = n.load('escape.cas', tape(code('ESCAPE')));

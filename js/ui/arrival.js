@@ -39,7 +39,7 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
   function render(spec) {
     card.hidden = !spec;
     $('pausedChip').hidden = !session.linkHeld;
-    if (!spec) return;
+    if (!spec) { fitSlim(); return; }
     $('soundChip').hidden = true;   // (js/ui/welcome.js keeps it down while the card shows)
     card.classList.toggle('problem', spec.tone === 'problem');
     $('arrivalHead').textContent = spec.head;
@@ -73,7 +73,33 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
       return btn;
     }));
     minor.hidden = !spec.minor.length;
+    fitSlim();
   }
+  // A phone on its side (the touch keys' split keyboard): a card with nothing to press (a postcard at its end, "Your
+  // turn: type to LIZA.") is `slim`, one line of its sentence over the screen's column, above the tube, that covers no
+  // key and takes no tap (play/index.html); its headline stays as the section's label, visually hidden, and its sentence
+  // is still announced (aria-live). Its minor line has no room there: a short link's "Report this link" moves to the
+  // panel's Menu (#tkMenuSheet) while the card is slim, and goes with the arrival.
+  const sideways = matchMedia('(orientation: landscape) and (max-height: 500px)');
+  function fitSlim() {
+    const a = session.arrivedFromLink;
+    const slim = !card.hidden && !$('arrivalActions').childElementCount && document.body.classList.contains('touch-keys') && sideways.matches;
+    if (card.classList.contains('slim') !== slim) card.classList.toggle('slim', slim);
+    const url = slim && a && a.kind === 'short' && a.id ? reportUrl(a.id) : null;
+    const sheet = $('tkMenuSheet');
+    let row = sheet.querySelector('[data-item="report"]');
+    if (!url) { if (row) { row.previousElementSibling.remove(); row.remove(); } return; }
+    if (!row) {
+      const sep = document.createElement('span'); sep.className = 'tkmenu-sep'; sep.setAttribute('role', 'separator');
+      row = document.createElement('a'); row.dataset.item = 'report'; row.id = 'tkReport';
+      row.target = '_blank'; row.rel = 'noopener noreferrer';
+      const name = document.createElement('span'); name.textContent = 'Report this link'; row.append(name);
+      sheet.append(sep, row);
+    }
+    if (row.getAttribute('href') !== url) row.href = url;
+  }
+  sideways.addEventListener('change', fitSlim);
+  new MutationObserver(fitSlim).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   function show() {
     const a = session.arrivedFromLink;
     if (a) notice = null;   // (an arrival replaces any notice: the link opened after all, or another one did)

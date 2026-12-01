@@ -298,7 +298,11 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     let { s, info } = await open(Object.assign({}, base, { name: 'ESCAPE.cas', type: 'cas', autorun: true, bytes: cas() }));
     check('a tape on the built-in firmware: a fresh Dragon 64 without ROMs, in the deck, waiting for Run; "It\'s in the tape deck, not started. Press Run to load and start it."', s.shownMachine.id === 'dragon64' && !s.shownMachine.hasRom
       && info.state === 'ready' && s.linkHeld && said(info) === 'Someone sent you ESCAPE.cas, a tape / It\'s in the tape deck, not started. Press Run to load and start it.', said(info));
+    // the held tape (Session.tapeHeld): the deck's words say it waits for Run, whatever the held machine's motor bit is
+    const heldSays = Emu.tapeSays(s.tapeStatus(), { held: s.tapeHeld });
+    check('... the deck held for Run: Session.tapeHeld, and the deck says "Waiting for Run · N blocks", not "Loading"', s.tapeHeld && /^Waiting for Run · \d+ blocks?$/.test(heldSays), heldSays);
     go(s);
+    check('... Run ends the hold (Session.tapeHeld false)', !s.tapeHeld);
     check('... Run starts it: the program ran', info.state === 'running' && screenAll(s, 0x41));
     check('... and after Run the card goes (no card says it is running)', said(s.arrivedFromLink.file) === null);
     check('... and the recipient has nothing of theirs to share from it', s.fileShares.shareable() === null);

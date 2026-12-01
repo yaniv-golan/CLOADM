@@ -87,9 +87,11 @@ export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fi
 // What the deck is doing, in the one vocabulary the tape bar, the cassette card and the phone's Tape chip share: a
 // tapeStatus() (null: no tape) -> "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end ·
 // block 3 of 3", "Read error at block 2" (and "In the deck · block 2 of 3" for a tape stopped part way). No percentages
-// and no addresses: the load's toast has those under Details.
-export function tapeSays(st) {
+// and no addresses: the load's toast has those under Details. held: a link's tape waiting for Run (Session.tapeHeld),
+// "Waiting for Run · 3 blocks": the held machine may have its motor on, but nothing plays before Run.
+export function tapeSays(st, { held = false } = {}) {
   if (!st) return 'Empty';
+  if (held) return `Waiting for Run · ${st.blocks} block${st.blocks === 1 ? '' : 's'}`;
   if (st.error) return `Read error at block ${st.error}`;
   if (st.started != null) return 'Loaded and started';
   if (st.progress >= 1) return `At the end · block ${st.blocks} of ${st.blocks}`;
@@ -1928,6 +1930,12 @@ export class Session {
   #startingLink = false;
   held(m) { const a = this.arrivedFromLink; return !!a && a.run === 'waiting' && m === this.personMachine; }
   get linkHeld() { return this.held(this.shownMachine); }
+  // the deck's tape is a link's file waiting for Run (the held machine's motor may be on: nothing plays before Run), so
+  // the tape bar and the cassette card say "Waiting for Run", not "Loading" (tapeSays held)
+  get tapeHeld() {
+    const a = this.arrivedFromLink, m = this.personMachine, t = m && m.deck.tape;
+    return !!t && this.held(m) && !!a.file && a.file.kind === 'tape' && t.name === a.file.name;
+  }
   // Run: the arrival goes on. A moment resumes where it was; a program file starts (FileShares.run: what
   // builtinRunStart names on the built-in firmware, or the link's steps typed into BASIC). -> the file's arrival info
   // after it, or null (a moment, or nothing waiting)
