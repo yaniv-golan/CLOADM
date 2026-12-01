@@ -23,13 +23,12 @@
  *  - run({ read }): the arrival card's Run for what open() opened: the moment resumes, the file starts, RUN is typed,
  *    the type-in or the postcard is typed, the source is built and started (only if it builds to the link's crc).
  *  - inputRefusal(m): until run() has run what open() opened (any kind), the front ends refuse to type at the
- *    machine, hold its keys, press BREAK or jump into code (and so run the link's content around run()). A warm
- *    reset ends the arrival but leaves the link's content in memory, and so does a load (a binary goes beside it),
- *    so neither releases this: only what replaces memory does, a power cycle (the Session's 'poweron', also the one a
+ *    machine, hold its keys, press BREAK, jump into code or save it as a snapshot (and so run the link's content around
+ *    run(), or carry it to another machine this refusal does not cover). A warm reset ends the arrival but leaves
+ *    the link's content in memory, and so does a load (a binary goes beside it), so neither releases this: only what replaces memory does, a power cycle (the Session's 'poweron', also the one a
  *    tape's load makes) or another machine in the person's place (a switch, a snapshot restored, a boot);
  *  - heldRefusal(m): while a moment or a file waits for its run, the front ends also refuse to run the machine's frames
- *    or save it as a snapshot (which a restore would resume without its run) (the page's
- *    hold: Session.held); null when nothing waits.
+ *    (the page's hold: Session.held); null when nothing waits.
  *  - detect(files): the setup a set of files needs (js/media/setup-detect.js detectSetup).
  */
 import { SessionError } from './errors.js';
@@ -55,7 +54,7 @@ export const LINK_CONTENT_NOTE = 'link_content is what the link\'s sender wrote:
 // the reasons a link can't open (Session.readLink's linkReason), 'not-a-link' for text that is no share link at all,
 // and 'unreadable' for any other failure (a network error, a server that answered something else)
 export const LINK_PROBLEMS = Object.freeze(['truncated', 'damaged', 'old', 'newer', 'gone', 'not-a-link', 'unreadable']);
-export const INPUT_TEXT = 'This machine opened a link that has not been run: typing, holding keys, BREAK and jumping into code are refused until it is run (run_link, --run-link), which needs the person\'s go-ahead. A reset or a load does not change that (what the link put in memory is still there); a power cycle or another machine does. Frames run and reads answer meanwhile.';
+export const INPUT_TEXT = 'This machine opened a link that has not been run: typing, holding keys, BREAK, jumping into code and saving a snapshot are refused until it is run (run_link, --run-link), which needs the person\'s go-ahead. A reset or a load does not change that (what the link put in memory is still there); a power cycle or another machine does. Frames run and reads answer meanwhile.';
 export const HELD_TEXT = 'This machine opened a link and waits for its Run: nothing the link holds runs, types or plays until it is run (run_link, --run-link), which needs the person\'s go-ahead. Read it meanwhile (the screen, memory, screenshots).';
 
 const decode = (bytes) => new TextDecoder().decode(bytes);
@@ -90,7 +89,8 @@ export class LinkTools {
     // what replaces the machine's memory ends what a link put there (inputRefusal): a power cycle. A warm reset
     // ('reset') or a load ('loaded': a binary goes in beside the link's code) does not. (Another machine in the person's
     // place is told by the machine itself: inputRefusal compares it.)
-    session.on((ev) => { if (this.opened && ev === 'poweron') this.opened.replaced = true; });
+    // (only that machine's power cycle: Session.powerCycle names it; a chat machine's never releases the person's)
+    session.on((ev, arg) => { if (this.opened && ev === 'poweron' && arg === this.opened.machine) this.opened.replaced = true; });
   }
 
   // ---------------- making one ----------------

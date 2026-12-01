@@ -1873,7 +1873,8 @@ export class Session {
     this.acc = 0;
     this.poweredOn();
     // the machine on screen switched off and on: the page's Old TV warm-up (js/ui/warmup.js) may play
-    if (m === this.shownMachine) this.emit('poweron');
+    // (with the machine: js/link-tools.js releases a link's hold only for the machine it opened on)
+    if (m === this.shownMachine) this.emit('poweron', m);
     if (menu) this.offerMenu(null, 'reset');
   }
   // ROMs removed from storage while m ran them come out now, at a switch off and on: its sockets are filled again

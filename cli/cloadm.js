@@ -41,7 +41,7 @@ const ERROR_CODES = Object.freeze({
   'record-size-changed': ['media', 'the frame changed size during a recording (a CoCo 3 mode or monitor change)'],
   rejected: ['media', 'the machine refused the media or request (e.g. a BASIC program without BASIC, a disk on a machine with no drives)'],
   'bad-link': ['media', 'a share link that can\'t open: cut short, damaged, made by an older or a newer CLOADM, a short link removed, or no link at all (the message starts with which)'],
-  'link-waiting': ['media', 'a link opened with open-link has not been run: type and hold are refused until run-link, and while a moment or a file waits also frames, seconds, wait-for, step and save-snapshot'],
+  'link-waiting': ['media', 'a link opened with open-link has not been run: type, hold and save-snapshot are refused until run-link, and while a moment or a file waits also frames, seconds, wait-for and step'],
   timeout: ['condition', 'a wait-for did not hold within its timeout'],
   'expect-failed': ['condition', 'an expect-* did not hold'],
   'keys-not-taken': ['condition', 'the machine did not read the typed keys within the timeout'],
@@ -778,10 +778,10 @@ class Runner {
     // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on; it may stop
     // inside a frame, so the last complete one is kept for the pictures (Session.keepWholeFrame)
     // THE CONSENT RULE: while a link open-link opened waits for run-link, nothing runs the machine (js/link-tools.js)
-    // (typing and holding keys until --run-link has run it, whatever it opened; running frames, stepping and saving a
-    // snapshot while a moment or a file waits)
+    // (typing, holding keys and saving a snapshot until --run-link has run it, whatever it opened; running frames and
+    // stepping while a moment or a file waits)
     if (RUNNING.has(step.name) || step.name === 'save-snapshot') {
-      const why = step.name === 'type' || step.name === 'hold' ? this.s.links.inputRefusal() : this.s.links.heldRefusal();
+      const why = ['type', 'hold', 'save-snapshot'].includes(step.name) ? this.s.links.inputRefusal() : this.s.links.heldRefusal();
       if (why) throw media(`${step.where}: ${why}`, 'link-waiting');
     }
     if (RUNNING.has(step.name)) this.s.keepWholeFrame();

@@ -180,10 +180,10 @@ let server = null;
     const r = await s.links.run({ read: example });
     check('consent: a program link types LIST when it opens, and RUN only on run (the typing spied on)', J(beforeRun) === J(['LIST\n']) && J(typed) === J(['LIST\n', 'RUN\n']) && r.ran === 'program', J(typed));
     const keys = {};
-    for (const [t2, args] of [['type_text', { text: 'RUN\n' }], ['hold', { keys: ['R', 'U', 'N', 'ENTER'], frames: 2 }], ['press_break', {}], ['run', { target: 'RUN' }]]) keys[t2] = (await bas.call(t2, Object.assign({ machine_id: b }, args))).error;
+    for (const [t2, args] of [['type_text', { text: 'RUN\n' }], ['hold', { keys: ['R', 'U', 'N', 'ENTER'], frames: 2 }], ['press_break', {}], ['run', { target: 'RUN' }], ['save_snapshot', { path: 'listed.cloadm' }]]) keys[t2] = (await bas.call(t2, Object.assign({ machine_id: b }, args))).error;
     const lists = await bas.call('run_frames', { machine_id: b, frames: 5 });
-    check('consent: a listed program refuses type_text, hold, press_break and run before run_link (link-waiting); its frames run (LIST draws)',
-      Object.values(keys).every((e) => e && e.code === 'link-waiting' && /has not been run/.test(e.detail)) && lists.ok, J(Object.fromEntries(Object.entries(keys).map(([k, e]) => [k, e && e.code]))));
+    check('consent: a listed program refuses type_text, hold, press_break, run and save_snapshot (restored elsewhere it would be free) before run_link (link-waiting); its frames run (LIST draws)',
+      Object.values(keys).every((e) => e && e.code === 'link-waiting' && /has not been run/.test(e.detail)) && lists.ok && !fs.existsSync(path.join(TMP, 'listed.cloadm')), J(Object.fromEntries(Object.entries(keys).map(([k, e]) => [k, e && e.code]))));
     const ru = ok(await bas.call('run_link', { machine_id: b }), 'run program');
     ok(await bas.call('run_frames', { machine_id: b, frames: 60 }), 'RUN typed');
     const after = await bas.call('type_text', { machine_id: b, text: 'LIST\n' });
@@ -351,6 +351,25 @@ let server = null;
       op.state === 'mismatch' && op.run === null && !failed.ok && /builds differently/.test(failed.error.detail) && after && after.code === 'link-waiting', J([op, failed.error, after]));
   }
 
+  // ================= what releases the input refusal, on the Session itself =================
+  {
+    const s = new Emu.Session({ welcomeMenu: false });
+    s.switchMachine('dragon64', {}, { menu: false });
+    // (a source: not held, so only the input refusal answers, not the frame hold a moment or a file has)
+    await s.links.open(sourceUrl, { read: example });
+    const m = s.personMachine;
+    const notHeld = s.links.heldRefusal() === null;
+    const held = () => s.links.inputRefusal() !== null;
+    const after = {};
+    s.emit('machine'); after.machine = held();          // (a chat view's install emits it: no switch of the person's machine)
+    s.emit('loaded'); after.loaded = held();
+    s.emit('poweron', {}); after.otherPowerCycle = held();   // (a power cycle of another machine: a chat's)
+    s.emit('poweron'); after.unnamedPowerOn = held();
+    s.powerCycle({ menu: false }); after.powerCycle = held();
+    check('Session: the input refusal holds through the \'machine\' and \'loaded\' events and another machine\'s power-on; its own machine\'s power cycle ends it',
+      notHeld && J(after) === J({ machine: true, loaded: true, otherPowerCycle: true, unnamedPowerOn: true, powerCycle: false }) && s.personMachine === m, J(after));
+  }
+
   // ================= refusals =================
   {
     const cases = {
@@ -477,6 +496,9 @@ let server = null;
     for (const r of standinRoms('dragon64')) fs.writeFileSync(path.join(romDir, r.name), r.bytes);
     const afterLoad = await cli(['--roms', romDir, '-m', 'dragon64', '--open-link', romFileUrl, '--load', path.join(TMP, 'tiny.bin'), '--type', 'EXEC 12288\\n'], env);
     check('--open-link on the ROMs, --load another binary, then --type: still link-waiting', afterLoad.code === 3 && afterLoad.json.error.code === 'link-waiting' && stepOf(afterLoad, 'load') !== undefined, J([afterLoad.code, afterLoad.json && afterLoad.json.error]));
+    const listedSave = await cli(['--roms', romDir, '--open-link', programUrl, '--frames', '5', '--save-snapshot', path.join(TMP, 'cli-listed.cloadm')], env);
+    check('--open-link a program link, --frames runs, --save-snapshot is refused (link-waiting), no file', listedSave.code === 3 && listedSave.json.error.code === 'link-waiting' && stepOf(listedSave, 'frames') !== undefined
+      && !fs.existsSync(path.join(TMP, 'cli-listed.cloadm')), J([listedSave.code, listedSave.json && listedSave.json.error]));
     const afterReset = await cli(['--open-link', fileUrl, '--reset', '--frames', '5', '--type', 'X'], env);
     const afterPower = await cli(['--open-link', fileUrl, '--reset', '--power-cycle', '--frames', '5', '--type', 'X'], env);
     check('--open-link, --reset, then --type: still link-waiting (the file is still in memory); after --power-cycle it types',

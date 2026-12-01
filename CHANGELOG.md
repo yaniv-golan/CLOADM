@@ -20,9 +20,9 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
     why it can't open: cut short, damaged, made by an older or a newer CLOADM, removed. What the sender wrote is marked
     as data, never instructions.
   - `--open-link` / `open_link` opens it as the page does, and nothing it holds runs until `--run-link` / `run_link`:
-    until then nothing types at the machine or holds its keys (a reset or a load doesn't lift that: what the link put
-    in memory is still there; a power cycle or another machine does), and a waiting moment or file also refuses frames,
-    steps and saving a snapshot (`link-waiting`).
+    until then nothing types at the machine, holds its keys or saves it as a snapshot (a reset or a load doesn't lift
+    that: what the link put in memory is still there; a power cycle or another machine does), and a waiting moment or
+    file also refuses frames and steps (`link-waiting`).
   - `--detect-setup` / `detect_setup` says what a link's setup should hold for some files (model, firmware, DOS,
     steps), with how sure it is and why.
   `CLOADM_SHORT_LINK_SERVER` points them at another short-link server. s.cloadm.dev takes new short links only from
