@@ -271,9 +271,44 @@ const D64 = { machine: 'dragon64', config: { cpu: '6809', ram: 64, ssc: 'none' }
       check(`beside ${hash.slice(0, 3)}: no media and no ROMs are taken from the query, and the refusal is said`, c.media.length === 0 && c.roms.length === 0
         && c.errors.some((x) => x === Emu.LINK_QUERY_REFUSAL), JSON.stringify(c.errors));
     }
+    // nitros9= too: it would boot the person's own image onto the machine the link's file is held on (the file still
+    // placed, for Run to start on top of NitrOS-9)
+    check('(the control) without a fragment nitros9= boots NitrOS-9 as before', parse('machine=coco3&nitros9=1', '').nitros9 === true);
+    for (const hash of ['#z=AAAA', '#l=abcdefgh.key']) {
+      const c = parse('machine=coco3&becker=1&nitros9=myboot.dsk', hash);
+      check(`beside ${hash.slice(0, 3)}: nitros9= boots nothing, and the refusal is said once`, c.nitros9 === null
+        && c.errors.filter((x) => x === Emu.LINK_QUERY_REFUSAL).length === 1 && !c.errors.some((x) => /^nitros9/.test(x)), JSON.stringify(c.errors));
+    }
+    const odd = parse('machine=dragon64&nitros9=1', '#z=AAAA');
+    check('beside a fragment, nitros9= on a machine it does not boot on is the same refusal, not its own message', odd.nitros9 === null
+      && odd.errors.length === 1 && odd.errors[0] === Emu.LINK_QUERY_REFUSAL, JSON.stringify(odd.errors));
     const s = fresh('coco3');
     const url = new URL(await s.snapshotLink('https://cloadm.dev/play/?load=https://example.com/a.bin&rom=https://example.com/b.rom&tape=x'));
     check('a share link\'s address carries none of the visit\'s query media', !['load', 'rom', 'tape', 'disk', 'cart'].some((k) => url.searchParams.has(k)), url.search);
+  }
+
+  // ---------------- 5. a link never replaces the person's own Library disk of the same name ----------------
+  // The recipient already has a fill.vdk of their own in the Library; a link's disk is named fill.vdk too. Opening the
+  // link, pressing Run and letting its program run writes nothing to the media store, and their disk keeps its bytes.
+  // (A shared moment carries no disk bytes at all: it finds a drive's image among the recipient's stored images by CRC,
+  // a read, and restores it unstored - Session.snapshotRoms, imageByCrc.)
+  {
+    const mine = Emu.toVdk(Emu.dragonDosDisk([{ name: 'MINE', ext: 'DAT', data: Uint8Array.from([1, 2, 3, 4]) }]), 40, 1);
+    const ownDisk = async (s) => { await s.media.write('disks/fill.vdk', mine); return counting(s); };
+    const same = async (s) => { const b = await s.media.read('disks/fill.vdk'); return b.length === mine.length && b.every((v, i) => v === mine[i]); };
+    const names = async (s) => (await s.drives.list()).map((f) => f.name).filter((n) => /fill\.vdk$/i.test(n));
+    {
+      const s = fresh('dragon64'), writes = await ownDisk(s);
+      await s.fileShares.open(await viaLink(s, Object.assign({}, D64, { basic: 'builtin', autorun: true, name: 'fill.vdk', type: 'vdk', bytes: vdk })));
+      const st = s.drives.status().drives.find((d) => d.drive === 0);
+      check('a file link\'s disk named as the person\'s own Library disk: held for Run, in drive 0 unstored; nothing written, their disk as it was',
+        s.linkHeld && !!st && st.stored === false && writes.length === 0 && await same(s) && (await names(s)).length === 1, JSON.stringify({ st, writes }));
+      s.runLink();
+      for (let i = 0; i < 4; i++) second(s);
+      await s.drives.writesDone();
+      check('... after Run and its program running: still nothing written, their fill.vdk keeps its bytes, the Library lists it once',
+        writes.length === 0 && await same(s) && (await names(s)).length === 1, JSON.stringify(writes));
+    }
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');

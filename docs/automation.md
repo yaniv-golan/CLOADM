@@ -1351,8 +1351,8 @@ hold. `runLink()` goes on; `skipLink()`
 (`fileShares.run`, through `runLink`) starts on the built-in firmware what `builtinRunStart(link)` names (a cartridge,
 the binary, the tape, the disk's program), and on the ROMs types the link's steps. A link's disk is mounted from memory
 (`drives.mountTransient(drive, name, bytes)`: unlinked, `stored: false`; the media store is never written), so the
-Library never holds it. `parseUrlConfig(search, fallback, { hash })` drops the query's media and ROMs beside a `#z=` or
-`#l=` fragment, with `LINK_QUERY_REFUSAL` in its errors.
+Library never holds it, and a Library disk of the same name keeps its bytes. `parseUrlConfig(search, fallback, { hash })`
+drops the query's media, ROMs and `nitros9=` beside a `#z=` or `#l=` fragment, with `LINK_QUERY_REFUSAL` in its errors.
 
 A short link (`https://s.cloadm.dev/<id>#<key>`) holds the same link sealed in the browser (`sealedLink`): a moment's
 (`shortLink(store)`, with its preview picture), a program's (`programShortLink(store, prog, { source, typeIn })`), a
