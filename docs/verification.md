@@ -2014,8 +2014,10 @@ names it.
   the cartridges' gain in the emulator's own mix at 63/128 of MAME's (they now join in MAME's units, `js/machines/carts.js`).
   MAME also runs with `-nosamples`: the Dragon Alpha is the one driver here whose drives play MAME's floppy-drive
   sound samples (dgnalpha.cpp:352-355, `enable_sound(true)`), drive noise that CLOADM doesn't model. With them, its
-  idle level wobbled about MAME's flat -17407 (rms 116 LSB, +-366 peak). Without them it is flat, and the Games Master
-  run is within 2 LSB with 0 samples over (a maintainer's run).
+  idle level wobbled about MAME's flat -17407 (rms 116 LSB, +-366 peak). Without them it is flat, and the Alpha is
+  verified: `dgnalpha --cart gmc --audio`, 1,739,145 instructions identical, HALT at 439,839, sound within 2 LSB with 0
+  samples over; `--cart orch90 --audio`, 1,172,632 identical, HALT at 194,443, sound identical (0 LSB). Both pairs are
+  in `tests/regress.test.js` (CART_SOUND) with the CoCo and Dragon ones.
   Repeatability: MAME's recording is the same file run after run (12 runs of `coco3 --cart gmc --audio`, from fresh
   and reused work directories and under CPU load: identical WAVs; our side has no randomness). The Games Master has
   no headroom under the tolerance: on the CoCo 3, 750 of its 576,080 compared samples differ by exactly 2 LSB (6,448

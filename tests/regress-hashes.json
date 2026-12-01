@@ -1520,5 +1520,15 @@
     "hash": "a36a08b6",
     "frames": 240,
     "events": 1787
+  },
+  "sound dgnalpha cart gmc": {
+    "hash": "57e41a9e",
+    "frames": 360,
+    "events": 32146
+  },
+  "sound dgnalpha cart orch90": {
+    "hash": "4035a606",
+    "frames": 240,
+    "events": 1788
   }
 }

@@ -296,6 +296,10 @@ const CART_SOUND = [
   ['dragon200e', 'gmc'], ['dragon200e', 'orch90'],
   ['tanodr64', 'gmc'], ['tanodr64', 'orch90'],
   ['d64plus', 'gmc'], ['d64plus', 'orch90'],
+  // verified against MAME 0.264 -wavwrite with -nocompressor and -nosamples (cart/audio.js mameArgs): gmc 1,739,145
+  // instructions identical, HALT at 439,839, audio within 2 LSB with 0 over; orch90 1,172,632 identical, HALT at 194,443,
+  // 0 LSB
+  ['dgnalpha', 'gmc'], ['dgnalpha', 'orch90'],
 ];
 // WHY THESE KEYS MOVED ONCE (AGENTS 4.2): the Games Master and the Orchestra-90 have speakers of their own in MAME, so
 // their levels now join the machine's in MAME's units (js/machines/carts.js: / MAME_UNIT, and the Orchestra-90's DACs
