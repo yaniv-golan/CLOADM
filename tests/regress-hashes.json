@@ -378,17 +378,17 @@
     "halted": true
   },
   "sound coco cart gmc": {
-    "hash": "32ea7d07",
+    "hash": "6baac50f",
     "frames": 360,
     "events": 31570
   },
   "sound coco cart orch90": {
-    "hash": "102e4ada",
+    "hash": "0ccbe972",
     "frames": 240,
     "events": 1787
   },
   "sound coco cart multi": {
-    "hash": "42cb1a55",
+    "hash": "139e1a4f",
     "frames": 120,
     "events": 614
   },
@@ -418,17 +418,17 @@
     "halted": true
   },
   "sound coco3 cart gmc": {
-    "hash": "2966ef27",
+    "hash": "4935955d",
     "frames": 360,
     "events": 31572
   },
   "sound coco3 cart orch90": {
-    "hash": "77636bb5",
+    "hash": "bddfe215",
     "frames": 240,
     "events": 1787
   },
   "sound coco3 cart multi": {
-    "hash": "4100baa0",
+    "hash": "487a4c06",
     "frames": 120,
     "events": 614
   },
@@ -448,17 +448,17 @@
     "halted": true
   },
   "sound dragon64 cart gmc": {
-    "hash": "5f1acf0b",
+    "hash": "40dc20c8",
     "frames": 360,
     "events": 32144
   },
   "sound dragon64 cart orch90": {
-    "hash": "c7580452",
+    "hash": "a36a08b6",
     "frames": 240,
     "events": 1787
   },
   "sound dragon64 cart multi": {
-    "hash": "004bc3c5",
+    "hash": "154ad3d6",
     "frames": 120,
     "events": 614
   },
@@ -1402,122 +1402,122 @@
     "halted": true
   },
   "sound dragon32 cart gmc": {
-    "hash": "5f1acf0b",
+    "hash": "40dc20c8",
     "frames": 360,
     "events": 32144
   },
   "sound dragon32 cart orch90": {
-    "hash": "c7580452",
+    "hash": "a36a08b6",
     "frames": 240,
     "events": 1787
   },
   "sound dragon32 cart multi": {
-    "hash": "004bc3c5",
+    "hash": "154ad3d6",
     "frames": 120,
     "events": 614
   },
   "sound dragon200e cart multi": {
-    "hash": "004bc3c5",
+    "hash": "154ad3d6",
     "frames": 120,
     "events": 614
   },
   "sound coco2b cart gmc": {
-    "hash": "32ea7d07",
+    "hash": "6baac50f",
     "frames": 360,
     "events": 31570
   },
   "sound coco2b cart orch90": {
-    "hash": "102e4ada",
+    "hash": "0ccbe972",
     "frames": 240,
     "events": 1787
   },
   "sound coco2b cart multi": {
-    "hash": "42cb1a55",
+    "hash": "139e1a4f",
     "frames": 120,
     "events": 614
   },
   "sound mx1600 cart gmc": {
-    "hash": "32ea7d07",
+    "hash": "6baac50f",
     "frames": 360,
     "events": 31570
   },
   "sound mx1600 cart orch90": {
-    "hash": "102e4ada",
+    "hash": "0ccbe972",
     "frames": 240,
     "events": 1787
   },
   "sound mx1600 cart multi": {
-    "hash": "42cb1a55",
+    "hash": "139e1a4f",
     "frames": 120,
     "events": 614
   },
   "sound lzcolor64 cart gmc": {
-    "hash": "32ea7d07",
+    "hash": "6baac50f",
     "frames": 360,
     "events": 31570
   },
   "sound lzcolor64 cart orch90": {
-    "hash": "102e4ada",
+    "hash": "0ccbe972",
     "frames": 240,
     "events": 1787
   },
   "sound lzcolor64 cart multi": {
-    "hash": "42cb1a55",
+    "hash": "139e1a4f",
     "frames": 120,
     "events": 614
   },
   "sound cd6809 cart gmc": {
-    "hash": "32ea7d07",
+    "hash": "6baac50f",
     "frames": 360,
     "events": 31570
   },
   "sound cd6809 cart orch90": {
-    "hash": "102e4ada",
+    "hash": "0ccbe972",
     "frames": 240,
     "events": 1787
   },
   "sound cd6809 cart multi": {
-    "hash": "42cb1a55",
+    "hash": "139e1a4f",
     "frames": 120,
     "events": 614
   },
   "sound dragon200 cart gmc": {
-    "hash": "5f1acf0b",
+    "hash": "40dc20c8",
     "frames": 360,
     "events": 32144
   },
   "sound dragon200 cart orch90": {
-    "hash": "c7580452",
+    "hash": "a36a08b6",
     "frames": 240,
     "events": 1787
   },
   "sound dragon200e cart gmc": {
-    "hash": "5f1acf0b",
+    "hash": "40dc20c8",
     "frames": 360,
     "events": 32144
   },
   "sound dragon200e cart orch90": {
-    "hash": "c7580452",
+    "hash": "a36a08b6",
     "frames": 240,
     "events": 1787
   },
   "sound tanodr64 cart gmc": {
-    "hash": "32ea7d07",
+    "hash": "6baac50f",
     "frames": 360,
     "events": 31570
   },
   "sound tanodr64 cart orch90": {
-    "hash": "102e4ada",
+    "hash": "0ccbe972",
     "frames": 240,
     "events": 1787
   },
   "sound d64plus cart gmc": {
-    "hash": "5f1acf0b",
+    "hash": "40dc20c8",
     "frames": 360,
     "events": 32144
   },
   "sound d64plus cart orch90": {
-    "hash": "c7580452",
+    "hash": "a36a08b6",
     "frames": 240,
     "events": 1787
   }

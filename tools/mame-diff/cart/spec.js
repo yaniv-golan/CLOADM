@@ -206,7 +206,7 @@ module.exports = {
     const files = {};
     for (const sl of profile.roms) for (const f of sl.files) files[f] = slots[sl.id];
     return {
-      label: `${profileId} ${id}`, system: profile.mame, work, seconds: setup.seconds,
+      label: `${profileId} ${id}`, profile, system: profile.mame, work, seconds: setup.seconds,
       regs: REGS, waitOps: ['CWAI', 'SYNC'], haltPc: fw.haltPc, setup, fw, built,
       instructions: setup.instructions,
       install: () => {

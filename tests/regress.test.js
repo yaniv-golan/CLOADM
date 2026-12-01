@@ -297,6 +297,11 @@ const CART_SOUND = [
   ['tanodr64', 'gmc'], ['tanodr64', 'orch90'],
   ['d64plus', 'gmc'], ['d64plus', 'orch90'],
 ];
+// WHY THESE KEYS MOVED ONCE (AGENTS 4.2): the Games Master and the Orchestra-90 have speakers of their own in MAME, so
+// their levels now join the machine's in MAME's units (js/machines/carts.js: / MAME_UNIT, and the Orchestra-90's DACs
+// rest at -0.5), and a Multi-Pak adds its slots in time order. Measured on every pair against the tree before: the
+// CPU, the cycle counts and the machine's own level identical at every frame, and the cartridge level the old one
+// mapped (gmc old / (63/128), orch90 (old - 0.5) / (63/128)) at every reported tick, exactly.
 for (const [id, setup] of CART_SOUND) cases.push([`sound ${id} cart ${setup}`, () => soundHash({ machine: spec('cart').trace(id, { setup }).machine, frames: setup === 'gmc' ? 360 : setup === 'orch90' ? 240 : 120 })]);
 // Speech/Sound Pak (case c): the PIC enables INT3 ($30) and the 6809's wait is unbounded, so every
 // command is serviced through the ISR. The oracle is the OUTCOME, not an instruction lockstep

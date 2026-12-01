@@ -2000,6 +2000,18 @@ names it.
   The tolerance is 2 LSB, for the order in which MAME adds its streams' floats. The first 20 ms (MAME's first
   sound update) are left out: there, some of the Orchestra-90's DAC writes land one 192 kHz sample earlier than the
   model has them (28 samples), and the run reports that count.
+  The machine's own speaker in that model is the level the firmware leaves it at (`cart/audio.js` `ownLevel`): the DAC
+  at 0 and the single-bit line low, -0.125 each (coco12.cpp:434-437), and on the Dragon Alpha also its AY-3-8912's three
+  outputs, silent at -0.125 and routed at 0.75 (dgnalpha.cpp:358-361; ay8910.cpp:847): -0.53125 in all. A run on the
+  Alpha before this was in the model differed from sample 960 on by -0.2810 (Games Master), the AY's 3 x -0.125 x 0.75.
+  MAME records with `-nocompressor`: sound_manager::update's compressor (on by default; sound.cpp:1557-1574) scales the
+  whole mix by 1/peak for a period whose peak passes 1.0, and recovers 1% per period. That is MAME's playback limiter,
+  not the machine: no CoCo or Dragon setup comes near 1.0, but the Alpha's Orchestra-90 with both DACs at 0 puts a channel
+  at -0.25 - 0.28125 - 0.5 = -1.03125, which engaged it (scale 0.9697, the run's quiet offset moving with the music).
+  Without it MAME clamps to -1..1, as the model does. Our side is rendered from the writes, so `tests/cart-mix.test.js`
+  also checks that this model is the sound the emulator itself records (`--wav`, mapped by level x 63/128 - 0.25):
+  10 ms means within 0.01 on the Alpha and the Dragon 64 for both cartridges and the Multi-Pak. That check is what found
+  the cartridges' gain in the emulator's own mix at 63/128 of MAME's (they now join in MAME's units, `js/machines/carts.js`).
   Repeatability: MAME's recording is the same file run after run (12 runs of `coco3 --cart gmc --audio`, from fresh
   and reused work directories and under CPU load: identical WAVs; our side has no randomness). The Games Master has
   no headroom under the tolerance: on the CoCo 3, 750 of its 576,080 compared samples differ by exactly 2 LSB (6,448

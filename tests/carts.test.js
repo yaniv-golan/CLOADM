@@ -127,12 +127,16 @@ const image = (banks) => { const b = new Uint8Array(banks * 0x4000); for (let k 
   const o = new Emu.devices.orch90(rom);
   m.insertCartridge(o); m.reset(true);
   check('Orchestra-90: the 8K ROM repeats through $C000-$FEFF', m.read(0xC003) === 21 && m.read(0xE003) === 21 && m.read(0xFEFF) === ((0x1EFF * 7) & 0xFF));
+  // its two speakers in the machine's units (tests/cart-mix.test.js has the derivation): both DACs at 0 are MAME's
+  // -0.5, -64/63 of a machine unit (63/128); left $40 and right $E0 average to -0.5 + $120/512 = 1/16, 8/63
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  check('Orchestra-90: plugged in, its DACs at 0 hold MAME\'s -0.5 (-64/63 units)', near(m.cartLevel, -64 / 63), String(m.cartLevel));
   m.runFrame();
-  m.write(0xFF7A, 0x40); m.write(0xFF7B, 0xC0);
-  check('Orchestra-90: DACs at $FF7A (left) and $FF7B (right)', o.left === 0x40 && o.right === 0xC0);
-  check('Orchestra-90: its sound reaches the machine (both sides summed)', m.cartLevel === (0x40 + 0xC0) / 512, String(m.cartLevel));
+  m.write(0xFF7A, 0x40); m.write(0xFF7B, 0xE0);
+  check('Orchestra-90: DACs at $FF7A (left) and $FF7B (right)', o.left === 0x40 && o.right === 0xE0);
+  check('Orchestra-90: its sound reaches the machine (the two sides averaged, in the machine\'s units)', near(m.cartLevel, 8 / 63), String(m.cartLevel));
   m.runFrame();
-  check('Orchestra-90: the frame\'s audio events carry the cartridge level', m.audioEvents[1] >= (0x40 + 0xC0) / 512);
+  check('Orchestra-90: the frame\'s audio events carry the cartridge level', near(m.audioEvents[1], m.soundLevel + 8 / 63), `${m.audioEvents[1]} with the machine at ${m.soundLevel}`);
   check('Orchestra-90: CART tied to Q from power-on', o.lines.value('cart') === 'q' && m.cartPort.cartLineFollowsQ);
   check('Orchestra-90: SCS reads 00', m.read(0xFF40) === 0 && m.read(0xFF5F) === 0);
   throws('Orchestra-90 on the MC-10: no cartridge port', () => Emu.createMachine('mc10').insertCartridge(new Emu.devices.orch90(rom)), /no cartridge port/);
