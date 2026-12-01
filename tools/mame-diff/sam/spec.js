@@ -181,7 +181,9 @@ end
     const option = kind === 'max3' ? 'max3-right' : 'tandy-right';
     const resolved = Emu.resolveConfig(profileId, { mameCompat: true, hires: option });
     const { asm, bank0 } = hiresImages(kind);
-    const slots = slotData(profile, bank0, bank0.slice());
+    // withChip: a model with a chip ROM (the 200-E's character generator) needs its image too, or
+    // writeProfileRoms gets undefined bytes for the chip's file and the install dies before any comparison
+    const slots = withChip(profile, slotData(profile, bank0, bank0.slice()));
     const files = {};
     for (const sl of profile.roms) for (const f of sl.files) files[f] = slots[sl.id];
     const axis = Math.round(pos * 63 / 1023);

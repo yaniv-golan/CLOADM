@@ -1065,5 +1065,135 @@
   "video cd6809": {
     "hash": "8abaaff5",
     "frames": 680
+  },
+  "hires dragon32 tandy": {
+    "hash": "7b6ad23c",
+    "instructions": 401538,
+    "halted": true
+  },
+  "hires dragon32 max3": {
+    "hash": "0f57194d",
+    "instructions": 403138,
+    "halted": true
+  },
+  "hires dragon64 tandy": {
+    "hash": "7b6ad23c",
+    "instructions": 401538,
+    "halted": true
+  },
+  "hires dragon64 max3": {
+    "hash": "0f57194d",
+    "instructions": 403138,
+    "halted": true
+  },
+  "hires dragon200 tandy": {
+    "hash": "7b6ad23c",
+    "instructions": 401538,
+    "halted": true
+  },
+  "hires dragon200 max3": {
+    "hash": "0f57194d",
+    "instructions": 403138,
+    "halted": true
+  },
+  "hires dragon200e tandy": {
+    "hash": "7b6ad23c",
+    "instructions": 401538,
+    "halted": true
+  },
+  "hires dragon200e max3": {
+    "hash": "0f57194d",
+    "instructions": 403138,
+    "halted": true
+  },
+  "hires tanodr64 tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires tanodr64 max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires coco tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires coco max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires coco2b tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires coco2b max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires mx1600 tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires mx1600 max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires lzcolor64 tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires lzcolor64 max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires cd6809 tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires cd6809 max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires cp400 tandy": {
+    "hash": "8ff7d90c",
+    "instructions": 400702,
+    "halted": true
+  },
+  "hires cp400 max3": {
+    "hash": "d9b94c4e",
+    "instructions": 402268,
+    "halted": true
+  },
+  "hires coco3 tandy": {
+    "hash": "96afa5c9",
+    "instructions": 401277,
+    "halted": true
+  },
+  "hires coco3 max3": {
+    "hash": "177ecfbb",
+    "instructions": 402843,
+    "halted": true
+  },
+  "hires coco3p tandy": {
+    "hash": "07d26ef9",
+    "instructions": 404013,
+    "halted": true
+  },
+  "hires coco3p max3": {
+    "hash": "2080c79b",
+    "instructions": 405579,
+    "halted": true
   }
 }

@@ -195,6 +195,15 @@ for (let part = 1; part <= spec('coco3').vscParts(); part++) {
 }
 // the SAM display-counter probe at V 0 and V 1 (sam/samv.asm; sam/run-samv.js compares it with MAME)
 for (const id of ['dragon64', 'dragon200e']) cases.push([`samv ${id}`, () => videoHash(spec('sam').samv(id))]);
+// the Hi-Res joystick interfaces' timing, the lockstep spec's own machine at one stick position (sam/
+// run-hires.js compares every position with MAME to HALT; the key holds the trace at 682, the middle,
+// for both interfaces on every model the page offers them on: the PAL Dragons and the 200-E share the
+// Dragon 64's counts, the NTSC SAM-family CoCos one set, the CoCo 3 PAL the coco3 spec's)
+const HIRES_MODELS = ['dragon32', 'dragon64', 'dragon200', 'dragon200e', 'tanodr64', 'coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p'];
+for (const id of HIRES_MODELS) for (const kind of ['tandy', 'max3']) {
+  const family = id.startsWith('coco3') ? 'coco3' : 'sam';
+  cases.push([`hires ${id} ${kind}`, () => traceHash(spec(family).hiresLockstep(id, { kind }))]);
+}
 // floppy disk controllers: the fdc/ firmware as the DOS ROM, four drives (run.js <profile> --fdc [controller])
 for (const id of ['dragon64', 'coco', 'coco3']) cases.push([`trace ${id} fdc`, () => traceHash(spec('fdc').trace(id, { regenerate: false }))]);
 // when the 6809 starts taking NMI: before S is loaded, EXG with S, TFR r,S (fdc/nmi.asm, run.js dragon64 --fdc --nmi)
