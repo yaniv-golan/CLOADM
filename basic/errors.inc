@@ -61,8 +61,14 @@ ERROR   LDS     <STRBOT         ; drop everything the program had on the stack
         LDX     #ERRTAB
         ABX
         PSHS    X               ; message letters independent of the hook registers
+        CMPB    #ERR_FC
+        BEQ     ERRFC1
         LDB     #3
         JSR     $018E
+        BRA     ERRTAIL
+ERRFC1  JSR     $018E
+        LDB     #3
+ERRTAIL
         JSR     $0191
         DECB                    ; the count includes the question mark
         JSR     RSTTMP          ; and the string temporaries

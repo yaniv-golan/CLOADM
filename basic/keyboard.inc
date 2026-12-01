@@ -5,11 +5,14 @@
 * KEYIN: scan the keyboard once. A = the character of a key newly pressed (Z clear), or A = 0 (Z set).
 * Keeps B, X, U. Leaves PIA 0 port B at 0, every column low, so a key held reads 0 in $FF00 straight after [BB 561].
 KEYIN   PSHS    B,X,U
-        LDU     #ROLLTB
-        LDA     #$FF
-        STA     <KEYTMP         ; no new key yet
-        CLR     <KEYTMP+1       ; the column
-        LDB     #$FE
+        LDX     #KIPUBLIC
+        BRA     KISTART
+KIWAIT  PSHS    B,X,U
+        LDX     #KIROT
+        BRA     KISTART
+KISTART LDU     #ROLLTB
+        LDD     #$FFFE
+        STD     <KEYTMP         ; no new key, first column low
 KI1     STB     PIA0B
         LDA     PIA0A
         COMA
@@ -23,25 +26,24 @@ KI2     PSHS    A
         BEQ     KI4
         TST     <KEYTMP
         BPL     KI4             ; one new key per scan
-        PSHS    B
-        CLRB
+        STB     <KEYTMP+1       ; save the strobe while B forms the contact number
+        STA     <KEYTMP
+        TFR     U,D
+        SUBB    #ROLLTB-256     ; U addresses this column's rollover byte
+        LDA     <KEYTMP
 KI3     LSRA
         BCS     KI3A
-        INCB
+        ADDB    #8              ; eight contacts per row
         BRA     KI3
-KI3A    LSLB
-        LSLB
-        LSLB
-        ADDB    <KEYTMP+1
-        STB     <KEYTMP
-        PULS    B
+KI3A    STB     <KEYTMP
+        LDB     <KEYTMP+1
 KI4     PULS    A
         STA     ,U+
-        INC     <KEYTMP+1
-        ORCC    #1
-        ROLB
-        CMPB    #$FF
-        BNE     KI1
+        JMP     ,X
+KIPUBLIC TFR    B,B             ; retain the published routine's 64-cycle strobe interval
+KIROT   ASLB
+        INCB                    ; shift in a one; INCB preserves the shifted-out bit
+        BCS     KI1
         LDB     <KEYTMP
         BMI     KINONE
 * KIDELAY selects the character masks within the original 300-pass debounce.
@@ -55,28 +57,25 @@ KI4     PULS    A
         STA     PIA0B
         LDA     PIA0A
         COMA
-        LDX     #BITTAB
+        BRN     *
         LSRB
         LSRB
         LSRB
         ANDA    B,X
         BNE     KI6
-        LDB     <KEYTMP         ; it bounced: forget it, so it counts as new when it is really down
+        LDA     B,X             ; B is still the row when the key bounces
+        COMA
+        LDB     <KEYTMP
         ANDB    #7
         LDU     #ROLLTB
-        LEAU    B,U
-        LDB     <KEYTMP
-        LSRB
-        LSRB
-        LSRB
-        LDA     B,X
-        COMA
-        ANDA    ,U
-        STA     ,U
+        ANDA    B,U
+        STA     B,U
+        MUL                     ; preserve the public bounce-to-strobe interval
+        NOP
         BRA     KINONE
 * B selects a mask plane directly with the active-low SHIFT bit. X marks
 * the shift state for the letter-case check below.
-KI6     LDX     #BITTAB
+KI6     BRN     *
         LDA     #$7F
         STA     PIA0B
         LDB     PIA0A
@@ -130,7 +129,7 @@ DELAYX  LEAX    -1,X
 * [OWNER-SPEC, BB; docs/clean-room-basic.md, "The cursor"] The cursor is the screen byte itself: each pass is a
 * cursor update, then a scan. An update counts BLINK down (unsigned: 0 goes to 255); when it reaches 0 it is
 * reloaded with 50 and bit 6 of the byte at the address in CURPOS (read from RAM every time) is toggled; then a
-* delay of KEYDLY ($0097-$0098) passes less 58 (1,060 at a cold start), so that a whole pass takes the 9,177 cycles
+* delay of KEYDLY ($0097-$0098) passes less 55 (1,063 at a cold start), so that a whole pass takes the 9,177 cycles
 * or so the original's does [BB] (ours scans the keyboard more slowly). A key accepted: $60 is written where the cursor is, and BLINK is left as it is.
 KEYWT   PSHS    B,X
 KW1     DEC     <BLINK
@@ -142,32 +141,20 @@ KW1     DEC     <BLINK
         EORB    #$40
         STB     ,X
 KW2     LDX     <KEYDLY         ; 1,118 at a cold start [OWNER-SPEC: the delay; BB bb10 scr-prompt-idle: 4, 94]
-        LEAX    -58,X           ; six checks/instructions use 24 of the wait cycles
+        LEAX    -55,X           ; replace the former slot inspection with three delay passes
         BSR     DELAYX
-        LDA     $0164
-        CMPA    #$39
-        BNE     KWUSR
-        LDA     $0167
-        CMPA    #$39
-        BNE     KWUSR
-        CMPX    #0              ; retain the published cursor-to-strobe timing
-        JSR     KEYIN
-        BEQ     KW1
-KWKEY   LDB     #$60
-        LDX     <CURPOS
-        STB     ,X
-        PULS    B,X,PC
-
-* When a slot contains code, supply the real scan and the caller's working
-* registers. The two untouched RTS opcodes are equivalent to a direct poll.
-KWUSR   JSR     KEYIN
+        JSR     KIWAIT          ; save six cycles in each of the eight column intervals
         PULS    B,X
         JSR     $0164
         JSR     $0167
         PSHS    B,X
+        CMPX    #0              ; four cycles keep the cursor-to-cursor cadence
         TSTA
         BEQ     KW1
-        BRA     KWKEY
+        LDB     #$60
+        LDX     <CURPOS
+        STB     ,X
+        PULS    B,X,PC
 
 * BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
 BRKTST  LDA     #$FB            ; column 2: BREAK is row 6

@@ -1592,13 +1592,13 @@ Users!", page 7, and OWNER-SPEC]; the tests are `tests/basic-hook-*.test.js` and
 
 | Slot | Called | Registers |
 |---|---|---|
-| `$0164`, `$0167` | at every keyboard wait of line input (the prompt, `INPUT`, `LINE INPUT`) and of `EDIT`, after each poll, when either slot is not an `RTS` (untouched, the poll is direct); `$0167` also from `JSR [$A002]` before the character is written | A the key (0: none), B and X the caller's; a hook may replace A. From `$A002`: A the character, and the A the hook returns is the one written |
+| `$0164`, `$0167` | at every keyboard wait of line input (the prompt, `INPUT`, `LINE INPUT`) and of `EDIT`, after each poll, including when both slots contain their cold-start `RTS`; `$0167` also from `JSR [$A002]` before the character is written | A the key (0: none), B and X the caller's; a hook may replace A. From `$A002`: A the character, and the A the hook returns is the one written |
 | `$016A` | a character about to be written: to the screen, to the tape (`PRINT #-1`, `CSAVE ,A`) and to the printer | A the character; X the cursor's screen address (screen), the place in the block (tape), or the printer port (printer); a hook may replace A and X on every path. On the tape B is the place's index in the block and must be kept |
 | `$0173`, `$0176`, `$0194` | `RUN`, with or without a line number, in this order, before the variables are cleared | For `RUN n`, D the line number parsed, and the value a hook leaves in D is the line `RUN` looks up; for a plain `RUN`, D is whatever the last line number parsed left, and the D a hook returns is stored but not used |
 | `$0179` | at the start of every character written through `CHROUT` (not `$800C`, which writes to the screen directly and calls only `$016A`) | A the character; the A it returns is the one written |
 | `$0182` | a typed line ended with ENTER or BREAK (at the prompt, `INPUT` and `LINE INPUT`), and at a warm reset | B the line's length (0 at a warm reset); a hook may shorten the line by returning a smaller B |
 | `$018B` | each expression about to be evaluated, and at a warm reset | the text pointer (`$A6`) at the expression; at a warm reset nothing is passed |
-| `$018E`, `$0191` | an error, in this order, before its message | X the message's two letters, B 3 |
+| `$018E`, `$0191` | an error, in this order, before its message | X points to the two message letters. At `$018E`, B is 8 for ?FC (A carries the value observed for the failing operation) and 3 for the other classes. The default ?FC path then uses B = 3 at `$0191` |
 | `$0197` | each statement about to run (after `$019A`), and when BASIC returns to the prompt after a text load, a warm reset or `EDIT`'s Q | before a statement, A its first byte (token or letter), flags as `CHRGET` left them; on the way to the prompt nothing is passed |
 | `$019A` | each statement about to run, before `$0197`, and at a warm reset | before a statement, as `$0197`; at a warm reset nothing is passed |
 | `$01A3` | between statements (a `:` or a new line) and at the prompt (`OK`), a tape load's included | none passed; between statements the `BREAK` test follows it |

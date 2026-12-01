@@ -3,24 +3,6 @@
 * token; ELSE and ' as ':' and the token, a ':' that LIST does not show). Strings in quotes, REM and ' remarks
 * and DATA up to the next ':' are copied as typed; '?' is PRINT [UM]. The longest keyword that matches wins.
 * The result ends with three 0 bytes.
-CRUNCH  PSHS    X,Y,U
-        LDX     #LINBUF
-        LDU     #CRNBUF
-        CLR     <INQUOT
-CR1     LDA     ,X
-        LBEQ    CRDONE
-        CMPA    #'"'
-        BEQ     CRQUOT
-        TST     <INQUOT
-        BEQ     CR2
-        CMPA    #':'            ; DATA: as typed up to a ':'
-        BNE     CRCOPY
-        CLR     <INQUOT
-        BRA     CRCOPY
-CR2     CMPA    #'&'            ; &H and &O numbers: their digits and letters as typed
-        BNE     CR2A
-        STA     ,U+
-        LEAX    1,X
 CRH1    LDA     ,X
         CMPA    #'0'
         BLO     CR1
@@ -33,6 +15,26 @@ CRH1    LDA     ,X
 CRH2    STA     ,U+
         LEAX    1,X
         BRA     CRH1
+
+CRUNCH  PSHS    Y,U
+        LDX     #LINBUF
+        LDU     #CRNBUF
+        CLR     <INQUOT
+        BRA     CR1
+CRFUNC  STB     ,U+
+        STA     ,U+
+CR1     LDA     ,X
+        LBEQ    CRDONE
+        CMPA    #'"'
+        BEQ     CRQUOT
+        TST     <INQUOT
+        BEQ     CR2
+        CMPA    #':'            ; DATA: as typed up to a ':'
+        BNE     CRCOPY
+        CLR     <INQUOT
+        BRA     CRCOPY
+CR2     CMPA    #'&'
+        BEQ     CRH2
 CR2A    CMPA    #'?'
         BNE     CR3
         LDA     #T_PRINT
@@ -40,23 +42,32 @@ CR2A    CMPA    #'?'
 CR3     CMPA    #' '
         BEQ     CRCOPY
         BSR     KWMAT
-        BCS     CRTOK
-        LDA     ,X
-        BRA     CRCOPY
-CRTOK   LDB     #$FF
-        TST     <KWFN
-        BNE     CR3B
-        LDB     #':'            ; ELSE and ' are stored with a ':' before them [BB bb1 probe-tokens]
-        CMPA    #T_ELSE
-        BEQ     CR3B
-        CMPA    #T_APOS
-        BNE     CR4
-CR3B    STB     ,U+
-CR4     STA     ,U+
-        LDB     <KWLEN
+        BCC     CRLIT
+* Only an alphabetic match can be part of a name. Inspect the OUTPUT byte:
+* a preceding token already ends a word (PRINTINT is PRINT, INT).
+        LDB     ,X
+        SUBB    #'A'
+        CMPB    #26
+        BLO     CRWORD
+        EXG     B,B            ; punctuation always matches; balance the letter classification
+        BRA     CRTOK
+CRWORD  LDB     -1,U
+        SUBB    #'A'
+        CMPB    #26
+        BHS     CRTOK
+        CMPU    #CRNBUF         ; no preceding byte at the start of the line
+        BNE     CRLIT
+CRTOK   LDB     <KWLEN
         ABX
-        TST     <KWFN
-        BNE     CR1
+        LDB     <KWFN
+        BNE     CRFUNC
+        CMPA    #T_ELSE
+        BEQ     CRCOL
+        CMPA    #T_APOS
+        BNE     CRST
+CRCOL   LDB     #':'
+        STB     ,U+
+CRST    STA     ,U+
         CMPA    #T_REM
         BEQ     CRREST
         CMPA    #T_APOS
@@ -65,6 +76,8 @@ CR4     STA     ,U+
         BNE     CR1
         INC     <INQUOT
         BRA     CR1
+CRLIT   LDA     ,X
+        BRA     CRCOPY          ; preserve the pace of an unsuccessful lookup
 CRCOPY  STA     ,U+
         LEAX    1,X
         BRA     CR1
@@ -90,7 +103,7 @@ CRRAW   LDA     ,X+
 CRDONE  CLR     ,U+
         CLR     ,U+
         CLR     ,U+
-        PULS    X,Y,U,PC
+        PULS    Y,U,PC
 
 * KWMAT: the keyword at X, the first complete one found: no word in the tables prefixes another, so it is the only one.
 * Its first character is in A (a digit starts none, so it is not looked up: a program as text loads its lines about as
@@ -106,7 +119,7 @@ KW0     CLR     <KWLEN
         LDY     #$80
         BSR     KWSCAN
         LDU     #KWFUNC
-        LDY     #$180
+        LDY     #$FF80
         BSR     KWSCAN
 KWEND   LDA     <KWTOK
         LDB     <KWLEN
@@ -115,7 +128,7 @@ KWEND   LDA     <KWTOK
 KWNO    CLRB
         PULS    X,U,PC
 * KWSCAN: compare the text at the saved X (2,S) with each entry at U. Y's low byte is the token and its high
-* byte selects the table (0 statement, 1 function). No word in the two published tables prefixes another
+* byte selects the table (0 statement, $FF function). No word in the two published tables prefixes another
 * (tested), so a complete match already identifies the token. Tape input returns to KWMAT at once. Typed input
 * finishes the table walks to retain its line-entry pace [BB bb8 cas-cloadm2, bb11 cas-skipf-end].
 KWSCAN  LDA     ,U
@@ -132,9 +145,7 @@ KS2     LDA     ,U+
         TFR     X,D
         SUBD    2,S
         STB     <KWLEN
-        TFR     Y,D
-        STB     <KWTOK
-        STA     <KWFN
+        STY     <KWFN           ; table selector and token, hi then lo
         TST     <CLDBAS
         BLE     KSNEXT
         LEAS    2,S             ; discard the return into KWMAT and use its common result path

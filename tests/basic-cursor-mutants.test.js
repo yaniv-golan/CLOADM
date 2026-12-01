@@ -13,12 +13,12 @@ const MUTANTS = [
   ['$60 not written on accept', 'keyboard.inc', 'LDB     #$60\n        LDX     <CURPOS\n        STB     ,X', 'LDB     #$60\n        LDX     <CURPOS\n        TST     ,X'],
   ['moving resets the countdown', 'screen.inc', 'CHRDON  STX     <CURPOS', 'CHRDON  STX     <CURPOS\n        LDB     #50\n        STB     <BLINK'],
   ['accepting resets the countdown', 'keyboard.inc', '        STB     ,X\n        PULS    B,X,PC', '        STB     ,X\n        LDB     #50\n        STB     <BLINK\n        PULS    B,X,PC'],
-  ['delay 1 pass fewer', 'keyboard.inc', 'LEAX    -58,X', 'LEAX    -59,X'],
+  ['delay 1 pass fewer', 'keyboard.inc', 'LEAX    -55,X', 'LEAX    -56,X'],
   ['the cursor address not read from RAM', 'keyboard.inc', '        LDX     <CURPOS\n        LDB     ,X', '        LDX     #SCREEN\n        LDB     ,X'],
   ['a 0 countdown toggles at once', 'keyboard.inc', 'KW1     DEC     <BLINK\n        BNE     KW2', 'KW1     DEC     <BLINK\n        BGT     KW2'],
   ['the cursor\'s delay not from KEYDLY', 'keyboard.inc', 'KW2     LDX     <KEYDLY', 'KW2     LDX     #1118\n        NOP'],
   ['printing counts the countdown down', 'screen.inc', 'CHRPUT  STA     ,X+', 'CHRPUT  STA     ,X+\n        DEC     <BLINK'],
-  ['the delay 10% longer', 'keyboard.inc', 'LEAX    -58,X', 'LEAX    50,X'],
+  ['the delay 10% longer', 'keyboard.inc', 'LEAX    -55,X', 'LEAX    50,X'],
 ];
 for (const [name, file, from, to] of MUTANTS) {
   let used = false;

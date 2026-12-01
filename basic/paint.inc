@@ -48,12 +48,7 @@ PAINT   JSR     GXYRP
         STB     <PWIDTH
         DECB
         STB     <PWIDE
-        LDA     3,X
-        STA     <PFIRST
-        LDU     #PNMONO
-        ASLA
-        BPL     PNMODE
-        LEAU    1,U            ; enter at the first of two shifts for two-bit pixels
+        BSR     PNSTEP
 PNMODE  CLR     <PSTOP
         PULS    A,X
         CLRB
@@ -73,6 +68,14 @@ PNPOP   PULS    D,X,Y
         TSTA
         BNE     PNWORK
         RTS
+
+PNSTEP  LDA     3,X
+        STA     <PFIRST
+        LDU     #PNMONO
+        ASLA
+        BPL     PNSTRT
+        LEAU    1,U            ; enter at the first of two shifts for two-bit pixels
+PNSTRT  RTS
 
 * PTEST accepts only a fresh seed. PBOUND checks the border alone. Both save
 * the mask for PLOTM, which returns with A changed.

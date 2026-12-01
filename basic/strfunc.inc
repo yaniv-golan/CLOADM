@@ -13,7 +13,6 @@ STRFN   JSR     <ZLPAREN
 STRFN1  JSR     EVSTR
         JSR     <ZRPAREN
         JMP     FRESTR
-ASCFC   JMP     <ZFCERR
 * STRARG: ( string expression : STRPTR, and the descriptor pushed under the caller's return address
 STRARG  JSR     <ZLPAREN
         JSR     EVSTR
@@ -35,7 +34,7 @@ LEN     BSR     STRFN
 * ASC(s$): the first character's code (?FC ERROR for an empty string)
 ASC     BSR     STRFN
         TSTB
-        BEQ     ASCFC
+        LBEQ    ASCFC
         LDB     ,X
         BRA     GIVB
 * CHR$(n)
@@ -73,7 +72,7 @@ MID1    DECB
         BNE     MID1
         BSR     COMBYT
         TSTB
-        BEQ     ASCFC           ; the first character is 1
+        LBEQ    STRFC           ; the first character is 1
         DECB
         STB     <SBSTRT
         LDB     #255

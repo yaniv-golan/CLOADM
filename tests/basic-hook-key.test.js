@@ -62,4 +62,16 @@ for (const spaces of [0, 130]) {
   assert.ok(output.includes('63'));
   assert.ok(!output.includes('91'));
 }
-console.log('12/12 passed');
+// Both untouched RTS slots must actually execute, alternately, while idle.
+{
+  const b = new Basic(rom);
+  assert.ok(b.waitOk());
+  assert.equal(b.m.ram[0x164], 0x39);
+  assert.equal(b.m.ram[0x167], 0x39);
+  const idle = [];
+  b.m.addProbe(pc => { if (pc === 0x164 || pc === 0x167) idle.push(pc); });
+  b.run(4);
+  assert.ok(idle.length >= 4);
+  assert.ok(idle.slice(1).every((pc, i) => pc !== idle[i]));
+}
+console.log('13/13 passed');

@@ -21,16 +21,6 @@ const replay = (r, name) => { const o = runCase(r, caseText(name)); return { ...
 
 // cas-ascii-save's one known difference: the screen CLOAD "X" wiped, where the original shows A$="Z":GOTO 10 twice
 const asciiKnown = (l) => /^cas-ascii-save: clear 1: the screen before it differs/.test(l);
-// cas-timing's one known difference [BB bb25 cas-timing]: reading the data file, the original's motor makes five runs
-// and ours four; ours' four are the original's first four, and the original's fifth (at 448.78 fields, 65.33 long)
-// has none on ours. Open, exactly: the report is that line alone and ours' four runs are the original's first four
-// within a field (compare.js's tolerance), so any other change shows.
-const TIMING_KNOWN = ['cas-timing: tape data-read: 5 vs 4 motor runs'];
-const timingKnown = (c) => {
-  const w = rec('cas-timing').tapes.find((t) => t.name === 'data-read').motor, g = (c.o.tapes || []).find((t) => t.name === 'data-read');
-  return JSON.stringify(c.report) === JSON.stringify(TIMING_KNOWN) && !!g && g.motor.length === 4
-    && g.motor.every((m, i) => Math.abs(m.start - w[i].start) <= 1 && Math.abs(m.length - w[i].length) <= 1);
-};
 // CSAVE ,A's text blocks: no run starts earlier than on the original's (a line never goes to the tape faster)
 const neverEarlier = (o) => ['two-lines', 'one-line', 'empty'].every((t) => {
   const w = rec('cas-ascii-save').tapes.find((x) => x.name === t).motor, g = o.tapes.find((x) => x.name === t).motor;
@@ -81,8 +71,7 @@ function pauseWrites(r) {
 function identical(names) {
   for (const name of names) {
     const c = replay(rom, name);
-    if (name === 'cas-timing') check('bb10 cas-timing: as bb25\'s record but its one open difference (the data read in 4 motor runs, the original\'s 5)', timingKnown(c), c.report.slice(0, 3).join(' | '));
-    else check(`bb10 ${name}: ours identical to the original's record`, c.same === 1, c.report.slice(0, 3).join(' | '));
+    check(`bb10 ${name}: ours identical to the original's record`, c.same === 1, c.report.slice(0, 3).join(' | '));
     if (name.startsWith('cas-close') || name === 'cas-timing') check(`bb10 ${name}: no block written faster than on the original's (0.1 field)`, notShorter(name, c.o));
   }
 }
@@ -98,7 +87,6 @@ function mutants(list) {
     if (!err) {
       if (name === 'snd-play-dac') { const o = runCase(mrom, caseText(name)); red = soundDiffs(o).length > 0; }
       else if (name === 'snd-play-length') red = pauseWrites(mrom).length > 0;
-      else if (name === 'cas-timing') red = !timingKnown(replay(mrom, name));
       else { const c = replay(mrom, name); red = name === 'cas-ascii-save' ? c.report.some((l) => !asciiKnown(l)) || !neverEarlier(c.o) : c.same === 0 || (name === 'cas-close-pending' && !notShorter(name, c.o)); }
     }
     check(`bb10 mutant "${what}": ${name} no longer as the original's`, !err && red, err || '');

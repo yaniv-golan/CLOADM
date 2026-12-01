@@ -1,6 +1,6 @@
 * ---------------- LINE: lines, boxes and filled boxes ----------------
 * docs/clean-room-basic-p2.md section 5. One line routine (LINETO) draws for LINE, DRAW and CIRCLE, in the mode's
-* own pixels; one span filler (HSPAN) fills for BF and PAINT. The algorithms are general published ones, their
+* own pixels; BF and PAINT share the native pixel-mask step. The algorithms are general published ones, their
 * details aligned with the original's black-box pictures (bb2 gfx-line, gfx-circle, gfx-clip).
 
 * GPRANGE: map both endpoints into mode pixels before sorting (C set: divide by two).
@@ -20,55 +20,49 @@ ENDPT   LDB     #T_MINUS
         JSR     GETXY
         JMP     <ZRPAREN
 
-* HSPAN: fill from the pixel of mask A in the byte at X to the pixel of mask B in the byte at U (not before it) in
-* GCOLB: the end bytes through masks, whole bytes between (keeps Y)
-HSPAN   PSHS    B,U
-        NEGB                    ; the right end's pixel and those to its left
-        ORB     ,S
-        STB     ,S
-        PSHS    A
-        DECA                    ; the left end's pixel and those to its right
-        ORA     ,S+
-HS1     CMPX    1,S
-        BNE     HS2
-        ANDA    ,S
-HS2     JSR     PLOTM
-        CMPX    1,S
-        BEQ     HS3
-        LEAX    1,X
-        LDA     #$FF
-        BRA     HS1
-HS3     PULS    B,U,PC
-
-* BF: every row from y1 to y2, from x1 to x2 [UM]
+* Fill in native pixels, including both endpoints. Map once per scanline;
+* PAINT's horizontal step advances the mask and crosses byte boundaries.
 BFILL   JSR     <ZCHRGET
-        LDB     <LASTY+1
-        PSHS    B
-        TFR     Y,D
-        LDA     ,S+
-        BSR     SORT
-        STA     <TMPPTR+1       ; the row
-        PSHS    B               ; the last row
-        TFR     X,D
+        PSHS    X,Y
+        LDU     <GMENT
+        LDA     2,U
+        LSRA
         LDA     <LASTX+1
-        BSR     SORT
-        PSHS    D               ; the left and right ends
-        BSR     BF0
-BF1     LDA     1,S
-        LDB     <TMPPTR+1
-        JSR     GPIXAD          ; the right end
-        PSHS    A,X
-        LDA     3,S
-        LDB     <TMPPTR+1
-        JSR     GPIXAD          ; the left end
-        PULS    B,U
-        BSR     HSPAN
-        LDA     <TMPPTR+1
-        INC     <TMPPTR+1
-        CMPA    2,S
-        BNE     BF1
+        LDB     1,S
+        BSR     GPRANGE
+        STA     <TMPPTR
+        SUBB    <TMPPTR
+        INCB
+        PSHS    B
+        LDA     2,U
+        LSRA
+        LSRA
+        LDA     <LASTY+1
+        LDB     4,S
+        BSR     GPRANGE
+        PSHS    D               ; row, last row, width (zero denotes 256)
+        TFR     U,X
+        JSR     PNSTEP
+BFROW   LDA     <TMPPTR
+        LDB     ,S
+        JSR     GPIXM
+        LDB     2,S
+        PSHS    B
+BFPIX   PSHS    A
+        JSR     PLOTM
+        MUL                     ; 22 cycles per native pixel, bb19 BF
+        MUL
+        PULS    A
+        JSR     ,U
+        DEC     ,S
+        BNE     BFPIX
+        LEAS    1,S
+        LDA     ,S
+        INC     ,S
+        CMPA    1,S
+        BNE     BFROW
         LEAS    3,S
-        RTS
+        PULS    X,Y
 BF0     STX     <LASTX
         STY     <LASTY
         RTS
@@ -102,7 +96,7 @@ GL2     JSR     COLVAL
         BNE     GLSN
         JSR     <ZCHRGET
         CMPA    #'F'
-        BEQ     BFILL
+        LBEQ    BFILL
 * the box: (x1,y1) to (x2,y1), (x2,y2), (x1,y2) and back [OWN; BB the order, which no picture shows]
         LDD     <LASTY
         LDU     <LASTX

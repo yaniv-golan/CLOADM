@@ -343,7 +343,8 @@ PW1     TST     <FACSGN
         JSR     <ZFPRUN         ; below 0: the exponent whole, its parity the sign
         FCB     F_LD+5,0
         JSR     FTRUNC
-        TST     <FRACNZ
+        LDA     <FRACNZ         ; $FF on a negative base with a fractional power [bb-fc]
+        NEGA
         LBNE    FCERR
         LDA     <FACEXP
         CMPA    #128+32         ; 2^32 and up: even (the mantissa holds no lower bit)
@@ -433,10 +434,3 @@ MOVFM   LDD     ,X
         STA     <FACM+3
         CLR     <FACEXT         ; the guard byte
         RTS
-
-* NEGD: D = -D (line.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md section 3)
-NEGD    COMA
-        COMB
-        ADDD    #1
-        RTS
-

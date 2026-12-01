@@ -53,7 +53,6 @@ INCFM   LDD     <FACM+2
 * 1E-39 and 1E-40 0,32,0,0,0 (10's mantissa: the divisor, left by a quotient known to be too small before it
 * is worked out, FDIV) [BB bb10 num-literal-bytes]
 MOVMF   BSR     ROUND
-        BRN     MOVMF           ; (3 cycles, the time of the test for 0 this had: every assignment's time as before)
         LDA     <FACEXP
         STA     ,X
         LDA     <FACM
@@ -98,8 +97,7 @@ FADD    JSR     ROUND
         TST     <ARGEXP
         BEQ     FA9             ; + 0
         TST     <FACEXP
-        BNE     FA1
-        BRA     MOVFA           ; 0 + ARG
+        BEQ     MOVFA           ; 0 + ARG
 FA1     LDX     #ARGM
         LDB     <FACEXP
         SUBB    <ARGEXP         ; how far ARG is shifted right
@@ -473,7 +471,3 @@ RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
         CLR     <DIMFLG
         CLR     <VARCRE
         PULS    X,PC
-
-* ABS(x) (mathfn.inc's; here, above $A000, so that the code below the published call table ends at $A000)
-ABS     CLR     <FACSGN
-        RTS

@@ -21,7 +21,7 @@ NFDLY   EQU     82              ; the motor's stop after a namefile read: about 
 *                                 0.13-0.15 field later, in a program as in direct mode]
 CLNDLY  EQU     130             ; a text line going in: the original's time a line (a block's lines take 1 field each,
 *                                 never fewer, [BB bb8 cas-multi: the motor's stops between LONG's blocks])
-CRDDLY  EQU     245             ; INPUT #-1, LINE INPUT #-1: a record about 0.11 field slower, the original's pace
+CRDDLY  EQU     285             ; INPUT #-1, LINE INPUT #-1: a record about 0.11 field slower, the original's pace
 *                                 [BB bb10 cas-timing data-read: the motor's stops between the blocks]
 CTDLY   EQU     7               ; the per-character wait includes the output hook, and a line of CSAVE ,A about 6,600
 LSDLY   EQU     825             ; more (program.inc, LSTLIN), the original's pace [BB bb10 cas-timing data-write,
@@ -406,7 +406,7 @@ CLL1    LDU     #LINBUF
         PULS    B,X,PC
 
 * Tokenize an entered line or an ASCII program line. Keep the parser flags.
-TOKLINE JSR     CRUNCH
+TOKLINE LBSR    CRUNCH
         LDX     #CRNBUF-1
         STX     <TXTPTR
         JMP     <ZCHRGET
@@ -837,4 +837,4 @@ CRD1    CMPA    #13
 CRD2    BSR     CGETC
         BCS     CRD1
 CRD3    CLR     ,U
-        RTS
+        BRA     CFILL           ; prefetch the next block when a record uses its last byte

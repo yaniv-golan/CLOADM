@@ -364,6 +364,8 @@ SCR1     STB     <GCSS
         PULS    B
         TSTB
         BEQ     TXTSCR
+        LDX     #36             ; graphics SCREEN setup, bb17 and bb20
+        JSR     DELAYX
 * GSHOW: show the current mode and pages: PIA1 PB3-PB7 (CSS, GM0-2, A/G) by read-modify-write, keeping PB0-PB2
 * (PB2 selects the ROM in 32K mode, PB1 is the single-bit sound) [HW], then the SAM's V and F
 GSHOW   LDX     <GMENT

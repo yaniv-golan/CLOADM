@@ -137,8 +137,8 @@ INQUOT  RMB     1               ; crunch: inside quotes / DATA
 JMPFLG  RMB     1               ; a statement jumped: TXTPTR is the byte before a line's text
 CONTMD  RMB     1               ; how CONT goes on (interp.inc)
 KWLEN   RMB     1               ; crunch: the matched keyword's length, token, table
-KWTOK   RMB     1
 KWFN    RMB     1
+KWTOK   RMB     1
 JYSEEN  RMB     1               ; first machine-code joystick scan waits for settling
 DPR1    RMB     0               ; (at or below TXTTAB)
         ORG     MEMTOP+2
@@ -385,22 +385,6 @@ PNENDS  LDA     <PFIRST
         ADDD    #61
         TFR     D,X
         JMP     DELAYX
-* FLOG's final addition at exponent 1 (LOGADD's companion, moved here from beside it). At exponent 1, [BB bb10,
-* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
-* rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
-        RTS
-
-* Preserve the parsed line number through each RUN hook. The numbered
-* form of RUN looks up the updated D after closing the cassette.
-RUNHKS  LDD     <BINVAL
-        JSR     $0173
-        JSR     $0176
-        JSR     $0194
-        STD     <BINVAL
-        JMP     CLO1
-
         INCLUDE "funcds.inc"
 
         INCLUDE "gfx.inc"
@@ -408,7 +392,12 @@ RUNHKS  LDD     <BINVAL
         INCLUDE "line.inc"
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
-* A routine can use this space without moving the published cassette jump operands.
+* NEGD: signed negation in D.
+NEGD    COMA
+        COMB
+        ADDD    #1
+        RTS
+
 GFXROOM RMB     0
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
@@ -455,6 +444,12 @@ CLRTOP  LDX     #691
         RTS
 
         INCLUDE "cassette.inc"
+* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
+* US6). Placed just beyond the cassette routines.
+USEOL   TST     <USANY
+        LBNE    CRLF
+        RTS
+
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
         INCLUDE "sound.inc"
@@ -485,19 +480,40 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
-* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
-* US6). Here, after the pinned entries, so that nothing before them moves.
-USEOL   TST     <USANY
-        LBNE    CRLF
-        RTS
-
 * MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
 * is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings]. (Here, after the
 * pinned entries, so that nothing before them moves.)
-MSNAME  LDA     ,X
+MSNAME  JSR     <ZCHRGOT        ; skip spaces at the borrowed text pointer (DRAW X N$;)
         CMPA    #'A'
         LBHS    PTRGET
         JMP     <ZFCERR
+
+ASCFC   LDX     <STRPTR         ; temporary literal vs stored variable, bb-fc ASC("")
+        CLRA
+        CMPX    #TMPEND
+        BHS     ASCBAD
+        LDA     2,X             ; high byte of its string address
+ASCBAD  JMP     <ZFCERR
+
+* Preserve the parsed line number through each RUN hook. The numbered
+* form of RUN looks up the updated D after closing the cassette.
+RUNHKS  LDD     <BINVAL
+        JSR     $0173
+        JSR     $0176
+        JSR     $0194
+        STD     <BINVAL
+        JMP     CLO1
+
+* FLOG's final addition at exponent 1 (LOGADD's companion, moved here from beside it). At exponent 1, [BB bb10,
+* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
+* rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+
+* Absolute value of FAC.
+ABS     CLR     <FACSGN
+        RTS
 
 ROMEND  RMB     0
 

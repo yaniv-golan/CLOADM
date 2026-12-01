@@ -94,15 +94,9 @@ const built = buildBasic();
 // with today's reading. A loop here must read exactly that (so the list stays exact: a fix takes it out, and any
 // other change, better or worse, updates the reading).
 const OPEN = new Map([
-  ['time-math2 empty', 19],      // the hook dispatch on every statement (+3 cycles a loop pass), to be reworked with the hook records
   ['time-math2 EXP(0)', 59],
   ['time-math2 EXP(-50)', 191],
-  // the graphics and sound records (bb17, bb19, bb20): every loop outside the range today, faster or slower; null: ours
-  // stops with an error before the loop (DRAW "X N$;", the space after X, is ?FC ERROR on ours)
-  ['time-screen-11 SCREEN 1,1', 543],
-  ['time-screen-11 SCREEN 1,1 again', 543],
-  ['time-line-bf BF 64 x 64', 890],
-  ['time-line-bf BF 190 x 180', 4550],
+  // The graphics and sound records (bb17, bb19, bb20), with the measured count for each open loop.
   ['time-line-box B 64 x 64', 901],
   ['time-line-box B 190 x 180', 2286],
   ['time-line-h 8 px across', 163],
@@ -128,8 +122,7 @@ const OPEN = new Map([
   ['time-gfx-draw-scale DRAW "S2U8"', 24],
   ['time-gfx-draw-scale DRAW "S4U8"', 22],
   ['time-gfx-draw-scale DRAW "S8U8"', 22],
-  ['time-gfx-draw-x DRAW "X N$;"', null],
-  ['time-gfx-draw-x DRAW "X N$;" three times', null],
+  ['time-gfx-draw-x DRAW "X N$;" three times', 46],
   ['time-gfx-get GET 11 x 11', 638],
   ['time-gfx-get GET 41 x 41', 4220],
   ['time-gfx-paint PAINT with border 0', 146],
@@ -138,7 +131,6 @@ const OPEN = new Map([
   ['time-gfx-pcopy PCOPY 1 TO 2', 798],
   ['time-gfx-pcopy PCOPY 1 TO 3', 798],
   ['time-gfx-put PUT 11 x 11 PRESET', 595],
-  ['time-gfx-screen SCREEN 1,1', 8],
 ]);
 // every loop of each case within the range on ours, or listed in OPEN with exactly its reading
 function cases(names) {

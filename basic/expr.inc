@@ -92,7 +92,7 @@ ER11    JSR     MOVFM
         JSR     <ZCHRGOT
         BRA     ER1
 * + and -; + also joins strings
-ANDDLY  EQU     83
+ANDDLY  EQU     85              ; ten cycles restore bb12's conversion-wait sensitivity
 DIVDLY  EQU     27
 MULDLY  EQU     35
 EVADD   BSR     EVMUL
@@ -300,15 +300,15 @@ POPINT  BSR     INTCNV
         JMP     ,U
 
 * INTCNV: FAC (a number) as a signed 16-bit integer in D, its fraction dropped: -32768 to 32767, or ?FC ERROR
-INTCNV  BSR     CHKNUM
+INTCNV  JSR     <ZCHKNUM        ; include the jump in the integer-conversion cycle budget
         JSR     QINT
         LDD     <FACM
-        BNE     ICFC
+        BNE     EXPFC
         LDD     <FACM+2
         TST     <FACSGN
         BMI     IC1
-        CMPD    #$7FFF
-        BHI     ICFC
+        TSTA
+        BMI     ICFC
         RTS
 IC1     CMPD    #$8000
         LBLS    NEGD
@@ -322,18 +322,24 @@ GETIDX  BSR     INTCNV
 EVADR   JSR     <ZEVNUM
 GETADR  JSR     <ZCHKNUM
         TST     <FACSGN
-        BMI     ICFC
+        BMI     BADADDR
         JSR     QINT
         LDD     <FACM
-        BNE     ICFC
+        BNE     EXPFC
         LDD     <FACM+2
         RTS
 * GETBYT: an expression 0-255 into B (and D)
 GETBYT  JSR     <ZEVNUM
 CNVBYT  BSR     GETADR
         TSTA
-        BNE     ICFC
+        BNE     BYTEFC
         RTS
+
+BADADDR BSR     INTCNV          ; signed high byte at the error hook
+        BRA     ICFC
+BYTEFC  BPL     ICFC            ; 256..32767: the high byte of the integer
+EXPFC   LDA     <FACEXP         ; 32768 and up: its floating-point exponent
+        BRA     ICFC
 
 * &H hexadecimal and &O octal numbers (&nn is octal) [UM]. An octal number takes 8 and 9 as digits too, x 8 and
 * added: &O8 and VAL("&O8") are 8 [BB bb10 num-val-hex; 9 is our inference]
