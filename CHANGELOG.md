@@ -37,6 +37,10 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
 - **A link's tape before Run.** The tape's line on the screen's border and the cassette card say "Waiting for Run · 3
   blocks" (motor off) until you press **Run**, instead of "Loading · block 1 of 3", and nothing is announced as playing
   until then.
+- **The status line says "playing" in words, only while a tape plays.** It used to add ▶ whenever the motor was on,
+  even while paused. Paused, stopped in the Debugger or waiting for a link's **Run**, it names the tape without it
+  ("Paused · tape LONG.CAS 40%"), and the tape's line on the screen's border shows the still square and "Paused · block
+  1 of 26" while the page's Pause holds a loading tape.
 
 ##### For contributors
 

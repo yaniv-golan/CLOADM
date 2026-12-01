@@ -1549,13 +1549,13 @@
   #tapeHud[hidden], #tapeHud.noroom { display: none; }
   #tapeHud .hudplay { flex: none; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent var(--orange); }
   #tapeHud[data-state="stopped"] .hudplay, #tapeHud[data-state="end"] .hudplay, #tapeHud[data-state="error"] .hudplay, #tapeHud[data-state="ready"] .hudplay,
-    #tapeHud[data-state="held"] .hudplay {
+    #tapeHud[data-state="held"] .hudplay, #tapeHud[data-state="paused"] .hudplay {
     width: 9px; height: 9px; border: 0; background: var(--muted); border-radius: 1px; }
   #hudName { min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; font-weight: 700; flex: 0 1 auto; }
   #hudState { flex: none; font-family: var(--font-mono); color: var(--orange); letter-spacing: .03em; }
   #tapeHud[data-state="end"] #hudState { color: var(--text); font-weight: 700; }
   #tapeHud[data-state="error"] #hudState { color: #FF6B5E; }
-  #tapeHud[data-state="held"] #hudState { color: var(--text-2); }   /* a link's tape waiting for Run: nothing plays */
+  #tapeHud:is([data-state="held"], [data-state="paused"]) #hudState { color: var(--text-2); }   /* a link's tape waiting for Run: nothing plays */
   #tapeHud .hudbar { flex: none; width: 56px; height: 5px; border-radius: 3px; background: #2A302B; overflow: hidden; }
   #hudBar { display: block; height: 100%; width: 0; background: var(--orange); }
   #tapeHud button { flex: none; height: 26px; min-height: 0; padding: 0 10px; border-radius: var(--pill); font-size: 12px; line-height: 1; }

@@ -129,6 +129,11 @@ for (const [what, file, bytes, want, offer] of cases) {
   const short = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 }, { held: true, short: true });
   check('tapeSays held, short (a compact tape bar): "Waiting for Run"', short === 'Waiting for Run', short);
   check('tapeSays short leaves the other words whole', Emu.tapeSays({ blocks: 3, motor: true, block: 2, progress: 0.5 }, { short: true }) === 'Loading · block 2 of 3');
+  // paused (the page's Pause, or stopped in the Debugger) with the motor on mid-tape: "Paused", not "Loading"
+  const ps = Emu.tapeSays({ blocks: 26, motor: true, block: 1, progress: 0.02, error: null, started: null }, { paused: true });
+  check('tapeSays paused, the motor on: "Paused · block 1 of 26"', ps === 'Paused · block 1 of 26', ps);
+  check('tapeSays paused, the motor off or at the end: unchanged', Emu.tapeSays({ blocks: 3, motor: false, block: 2, progress: 0.5 }, { paused: true }) === 'In the deck · block 2 of 3'
+    && Emu.tapeSays({ blocks: 3, motor: true, block: 3, progress: 1 }, { paused: true }) === 'At the end · block 3 of 3');
   const free = Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 });
   check('tapeSays without held: unchanged ("Loading · block 1 of 3")', free === 'Loading · block 1 of 3' && Emu.tapeSays({ blocks: 3, motor: true, block: 0, progress: 0 }, { held: false }) === free, free);
   // and from a real deck: a machine-code tape loaded fast (no ROMs) is "Loaded and started", its toast the C4 sentence
