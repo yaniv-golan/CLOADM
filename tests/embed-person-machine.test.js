@@ -21,7 +21,7 @@ const { EmbedApi } = require(path.join(ROOT, 'js/embed-api.js'));
 function machine(label, opts = {}) {
   const log = [];
   return {
-    label, log, frameCount: 0, id: label, profile: { name: label, options: {} }, config: {}, hasRom: false,
+    label, log, frameCount: 0, id: label, profile: { name: label, options: {} }, config: {}, hasRom: false, cpu: { pc: 0 },
     romCrcs() { return opts.roms ? { a: 1 } : {}; },
     get cartPort() { return opts.cart ? {} : null; },
     peek(a) { log.push(['peek', a]); return 7; },
@@ -44,6 +44,8 @@ function sessionWith({ chatOpen = true, personRoms = false, shownRoms = false, p
     typeText(text, m) { (m || this.shownMachine).typist.typePaced(text); },
     peek(addr, m) { return (m || this.shownMachine).peek(addr); },
     poke(addr, b, m) { (m || this.shownMachine).poke(addr, b); },
+    // the real one writes through the given machine's map -> the bytes that landed
+    pokeBytes(addr, bytes, m) { bytes.forEach((b, i) => m.poke(addr + i, b)); return bytes.length; },
     screenText(m) { const t = m || this.shownMachine; t.log.push(['screenText']); return [t.label]; },
     reset() { this.shownMachine.log.push(['reset']); },   // Session.reset() is the shown machine by design
     powerCycle({ on = null } = {}) { (on || this.personMachine).log.push(['powerCycle']); },

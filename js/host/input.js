@@ -62,10 +62,15 @@ export const STICK_RADIUS = 56;
 export const stickVector = (dx, dy, radius = STICK_RADIUS) => [
   Math.max(-1, Math.min(1, dx / radius)), Math.max(-1, Math.min(1, dy / radius)),
 ];
-// Whether the on-screen touch panel offers its joystick: the machine has a joystick port, and the stick's own
-// port (the right one, joystick 0) is not taken by a Hi-Res interface or the Rat (js/machines/cocopia.js).
-export const touchJoystickOffered = (machine) => !!machine && !!machine.hasJoystick
-  && !(machine.config && typeof machine.config.hires === 'string' && machine.config.hires.endsWith('-right'));
+// The joystick ports the on-screen touch panel can drive (0 the right joystick, 1 the left): every port the machine
+// has, less the one a Hi-Res interface or the Rat is in (js/machines/cocopia.js). [] for a machine with no port.
+export const touchJoystickPorts = (machine) => {
+  if (!machine || !machine.hasJoystick) return [];
+  const h = machine.config && typeof machine.config.hires === 'string' ? machine.config.hires : 'none';
+  return [0, 1].filter((p) => !(p === 0 ? h.endsWith('-right') : h.endsWith('-left')));
+};
+// Whether the panel offers its joystick at all: some port is free
+export const touchJoystickOffered = (machine) => touchJoystickPorts(machine).length > 0;
 
 // The keyboard joystick's key sets, by KeyboardEvent.code. The arrows are the right joystick only while the
 // keyboard joystick is on (otherwise they are the machine's arrow keys).
@@ -93,6 +98,7 @@ class HostInput {
     this.onPlayer = null;                   // () => void: the person moved a joystick or pressed fire (player)
     this.players = new Map();               // source -> { out, fire }: each source's own state (player)
     this.touchState = { x: 0, y: 0, fire: false };   // the touch stick's last vector and FIRE (touchStick, touchFire)
+    this.touchPort = 0;                     // the joystick the touch stick drives: 0 the right one, 1 the left (setTouchPort)
   }
   // The one hook for the person's hand on a joystick, whatever drives it: source names it ('pad0', 'pad1', 'mouse',
   // 'touch': the on-screen stick and its FIRE), each with its own state, so one source's samples never reset another's. A fire press, or a
@@ -143,13 +149,18 @@ class HostInput {
       const name = this.layout[e.code];
       return name ? { keys: [name], shift: null } : null;
     }
-    if (SPECIAL[e.key]) return { keys: [SPECIAL[e.key]], shift: null };
+    // ENTER and CLEAR end or clear what is typed, so they roll like a typed character (RUN typed fast, ENTER pressed
+    // with the N still down, must not lose the ENTER); the arrows, BREAK and the modifiers never roll
+    if (SPECIAL[e.key]) return { keys: [SPECIAL[e.key]], shift: null, roll: SPECIAL[e.key] === 'ENTER' || SPECIAL[e.key] === 'CLEAR' };
     if (e.key.length !== 1) return null;
     const k = charToKeys(e.key);
     if (!k) return null;
     // letters and SPACE leave SHIFT to the host: a letter's case is the machine's own mode, and SPACE is the same
     // character either way, so a game's held Shift (with an arrow, say) stays down when SPACE fires
-    return { keys: [k.key], shift: /^[A-Za-z ]$/.test(e.key) ? null : k.shift };
+    // roll: a typed character, SPACE included, which the KeyQueue presses alone when it rolls in from the typed key
+    // before (keyqueue.js); the arrows and BREAK never roll, so an arrow held with SPACE (a game moving and firing)
+    // still goes down together at once
+    return { keys: [k.key], shift: /^[A-Za-z ]$/.test(e.key) ? null : k.shift, roll: true };
   }
   modifier(e, down) {
     if (this.mode === 'positional') {
@@ -184,15 +195,18 @@ class HostInput {
   // key pressed and released between two scans is not lost (js/machines/keyqueue.js)
   // SHIFT is the most recent held key's when its character fixes it; otherwise the host's Shift or a key that
   // holds SHIFT (an on-screen SHIFT, a positional Shift) decides
+  // A typed character (translated mode, SPACE, ENTER and CLEAR included) is marked as one that rolls: the KeyQueue presses it alone when it
+  // goes down while another is still held (keyqueue.js). The arrows, BREAK and the modifiers never roll, nor do the
+  // keyboard joystick's keys, positional keys or touch keys.
   publish() {
-    const held = new Set();
+    const held = new Set(), rolls = new Set();
     let shift = null, anyShift = this.hostShift;
-    for (const { keys, shift: s } of this.heldKeys.values()) {
-      for (const k of keys) { if (k === 'SHIFT') anyShift = true; else held.add(k); }
+    for (const { keys, shift: s, roll } of this.heldKeys.values()) {
+      for (const k of keys) { if (k === 'SHIFT') anyShift = true; else { held.add(k); if (roll) rolls.add(k); } }
       shift = s;
     }
     if (shift === null ? anyShift : shift) held.add('SHIFT');
-    this.keys.set(held);
+    this.keys.set(held, rolls);
   }
   releaseAll() {
     this.heldKeys.clear();
@@ -246,21 +260,40 @@ class HostInput {
   // Nothing here is stored for snapshots: like a pad or a key, it is the host's, not the machine's.
   // Both go through the joystick hook (player) as the source 'touch': a push out of the dead zone or a FIRE press is
   // the person's input, once each, with the same hysteresis as a pad.
+  // The port is the right joystick unless the panel says the left (setTouchPort: the person's choice, or the right
+  // port holding a Hi-Res interface).
   touchStick(dx, dy) {
     if (!this.m) return;
     const [x, y] = stickVector(dx, dy);
     this.touchState.x = x; this.touchState.y = y;
     this.player('touch', x, y, this.touchState.fire);
-    this.m.joy[0][0] = stickAxis(x);
-    this.m.joy[0][1] = stickAxis(y);
+    this.m.joy[this.touchPort][0] = stickAxis(x);
+    this.m.joy[this.touchPort][1] = stickAxis(y);
   }
   touchStickRelease() { this.touchStick(0, 0); }
-  // the stick's FIRE: the joystick's button bit (PA0 for joystick 0), through the same state a pad sets
+  // The D-pad: each axis -1, 0 or 1, a full push or none -- the machines' 0, 32 or 63 (axisValue), as a digital
+  // joystick's switches give; no dead zone or scaling, as there is nothing in between to scale.
+  touchDpad(x, y) {
+    if (!this.m) return;
+    this.touchState.x = x; this.touchState.y = y;
+    this.player('touch', x, y, this.touchState.fire);
+    this.m.joy[this.touchPort][0] = axisValue(x);
+    this.m.joy[this.touchPort][1] = axisValue(y);
+  }
+  // the stick's FIRE: the joystick's button bit (PA0 for joystick 0, PA1 for joystick 1), through the same state a pad sets
   touchFire(down) {
     if (!this.m) return;
     this.touchState.fire = !!down;
     this.player('touch', this.touchState.x, this.touchState.y, this.touchState.fire);
-    this.m.fire[0] = !!down;
+    this.m.fire[this.touchPort] = !!down;
+  }
+  // which joystick the touch stick drives from now on: the one it drove is let go of first (centred, FIRE up), so a
+  // change of port leaves nothing held on the old one
+  setTouchPort(port) {
+    const p = port === 1 ? 1 : 0;
+    if (p === this.touchPort) return;
+    if (this.m) { this.touchStickRelease(); this.touchFire(false); }
+    this.touchPort = p;
   }
 
   // ---------------- mouse ----------------

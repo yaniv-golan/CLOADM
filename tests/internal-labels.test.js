@@ -26,8 +26,9 @@ const J = (...parts) => parts.join('');
 //    "address" and "startAddress" R12-R15, "cursor" R10, R11, R14 and R15, "screenRows" R6; after it, "columns" and
 //    "codes" R1, "rows" R4, R6 and R9, "skew" R8, "read-back" R12-R17, "start address" R12 and R13.
 // Pattern 13 (finding IDs such as M1) is not applied in REGISTER_FILES, where M1/M0 are the SAM's memory size bits.
+// (docs/mcp.md: its "screen_text in full" names the 6845's registers, as screen_text's description in readtools.js did)
 const REGISTER_FILES = new RegExp('^(?:' + [
-  'js/chips/mc6845\\.js', 'js/machines/(?:d64plus|sam|cocopia)\\.js', 'js/claude/readtools\\.js',
+  'js/chips/mc6845\\.js', 'js/machines/(?:d64plus|sam|cocopia)\\.js', 'js/claude/readtools\\.js', 'docs/mcp\\.md',
   'tools/mame-diff/d64plus/[^/]+', 'tools/mame-diff/ssc/gen-(?:ay|speak)\\.js', 'tools/mame-diff/sam/(?:fastvid\\.asm|run-fastvid\\.js)', 'tools/mame-diff/coco3/gen-diag\\.js',
   'tests/(?:mc6845|ay8910|tms7000-core|d64plus|d64plus-screen-text|screen-text-readers|samrate|sammem|models|machine)\\.test\\.js',
 ].join('|') + ')$');
@@ -112,7 +113,33 @@ const PATTERNS = [
   // a ticket or pull request named as the source ("PR-4", "PR #12", "issue #3", "see #40", "(#123)"); a number
   // inside a quoted title of another project's change ('"raster timing (#16698)"' in MAME's log) is that project's
   { id: 18, re: /\bPR(?:-| ?#)\d+\b|\b(?:issue|ticket|bug) #\d+\b|\bsee #\d+\b|\(#\d+\)(?!["'])/i },
+  // a bare work-item number in brackets ("(542)", "(008)", "(542, 580)", "(542/580)"), standing in text: not a call's
+  // or an index's argument ("Array(256)", "rotate(270)", "x[1](128)", "$(100)"), and not a pair of coordinates or a
+  // thousands group ("(255,191)", "(208,335)": no space after the comma). A number that is a value says what it
+  // counts ("(512 bytes)", "(120 lines)", "(2026)" is four digits, "($FF00)" an address), so only a number with
+  // nothing beside it inside the brackets is read, and it is excused (excusedNumber) only as an HTTP status, a hex
+  // value's decimal right after it, equal to it ("$8C (140)", "0x8C (140)"; "$A2 (542)" is not), or a colour's pixel
+  // count in the screen-pixels output ("#0A0A0A black (368)", js/screen-pixels.js). A decimal number before it excuses
+  // nothing ("0.4.3 (542)", "rows 2-5 (542)"). A leading zero ("(008)") is never a value.
+  // Known misses, accepted: a number in emphasis ("_(542)_"), a range or an unspaced list ("(542-580)", "(542,580)",
+  // read as a thousands group), and a work item numbered like an HTTP status ("(404)").
+  { id: 19, re: /(?<![\w$#.)\]\\])\(\d{3}(?:(?:,\s+|\/)\d{3})*\)/, number: true },
+  // a worker's private scratch directory ("/tmp/w1-share", "/tmp/w12/"), which means nothing outside that session
+  { id: 20, re: /\/tmp\/w\d+(?:[-_/.]|\b)/ },
 ];
+
+// the HTTP statuses a page, a Worker or an API in this tree answers with or names (RFC 9110 section 15, 429 from RFC
+// 6585, 529 the Anthropic API's "overloaded"): "refused (400)", "not found (404)" are statuses, not work items
+const HTTP_STATUS = new Set([200, 201, 202, 204, 206, 301, 302, 303, 304, 307, 308, 400, 401, 403, 404, 405, 406, 408,
+  409, 410, 411, 412, 413, 414, 415, 416, 422, 425, 426, 429, 431, 500, 501, 502, 503, 504, 529]);
+function excusedNumber(line, start, m) {
+  const nums = m.slice(1, -1).split(/,\s+|\//);
+  if (nums.some((n) => n[0] === '0')) return false;
+  const before = line.slice(0, start), hexBefore = /(?:\$|\b0x)([0-9A-Fa-f]+) $/.exec(before);
+  return nums.every((n) => HTTP_STATUS.has(Number(n)))
+    || (nums.length === 1 && hexBefore !== null && parseInt(hexBefore[1], 16) === Number(nums[0]))
+    || /#[0-9A-Fa-f]{6} [a-z][a-z -]* $/.test(before);
+}
 
 const global = (re) => new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
 // where the R-number of an rNumber match starts and ends ("// R2: " -> the "R2"; "R12/R13" whole)
@@ -126,6 +153,7 @@ function rSpan(m, at) {
 function labelsIn(line, file) {
   return PATTERNS.filter((p) => {
     if (p.notInRegisterFiles && file && REGISTER_FILES.test(file)) return false;
+    if (p.number) return [...line.matchAll(global(p.re))].some((m) => !excusedNumber(line, m.index, m[0]));
     if (!p.rNumber) return p.re.test(line);
     for (const m of line.matchAll(global(p.re))) if (!excusedAt(line, ...rSpan(m[0], m.index), file)) return true;
     return false;
@@ -146,6 +174,7 @@ function stripLine(line, file) {
     s = s.replace(global(p.re), (m, ...rest) => {
       const at = rest.find((x) => typeof x === 'number');
       if (p.rNumber && excusedAt(s, ...rSpan(m, at), file)) return m;
+      if (p.number && excusedNumber(s, at, m)) return m;
       const k = p.id === 7 ? m.search(/[mp]\d{1,2}: $/) : p.id === 12 ? m.search(/R\d/) : p.id === 13 ? (m.startsWith('(') ? 1 : m.search(/[FMU]\d/)) : 0;
       return (k > 0 ? m.slice(0, k) : '') + MARK;
     });
@@ -202,6 +231,10 @@ const POSITIVE = {
   17: ['// R44 (b4): a launch', '(R44 b1): the button', "check('R44 b5: typing", '(UX ruling R44, b4)', '//  (b4) Reset, a power cycle', '// b3: the status line', 'the launch (b4) releases the stop', '(b4) Reset', 'see (b1, b3) above', '* (c2) the strip',
     'the launch (B4) releases the stop', '(B4) Reset', 'as UX (b4) said', '// TODO (b4): the stop', 'see the NOTE (b4) above', 'FIXME (c2)', 'the CPU (b4) path', 'the bits (b4) set the mode', 'its value (c2) decides', 'the two bytes (e1) hold it', 'a XYZ (a3) case', 'the TST (b4) step', 'the STA (b1) rule', 'said in COM (c2)', 'in that case (b4) wins', 'see (B1, C3) above', 'the strip (A2) shows', 'the button (b4), too', 'later (e5) too'],
   18: ['fixed in PR-4', 'see PR #12', 'as issue #3 says', 'see #40 for why', 'a race (#123) in the mount', 'ticket #7'],
+  19: ['// the toast stays (542)', 'nor the page (008)`', 'the card goes (542, 580)', '(580) the strip', 'see (542/580)', '* the band (100) moves',
+    'refused (042)', 'the reload (580): a fresh page', '# the kill switch (999)', 'the colour #0A0A0A (542)',
+    '// the toast is fixed in 0.4.3 (542)', '// R8 = $A2 (542) for the band', '// see rows 2-5 (542)', '0x8C (141)', 'to 127 (511)'],
+  20: ['written to /tmp/w1-share/a.png', 'cd /tmp/w12/CLOADM', 'see /tmp/w3_probe.txt', '(/tmp/w7)'],
 };
 const NEGATIVE = {
   1: ['UX: the panel decides', 'UX R', 'a CRTC R12 read'],
@@ -227,6 +260,10 @@ const NEGATIVE = {
     'x = typeof (a1)', 'mix(c0)(c1)', 'arr[0](b2)', 'await (d3)', 'new (b4)', 'f(x, (c1))',
     'the hex digits (a5) are the low byte', 'a register pair (d1) holds it', 'case (b4): the button',  ],
   18: ['"trs/coco: raster timing (#16698)" (Oct 2026)', 'color: #000;', 'PR1     STA', '#C42B23', 'the issue is', 'press #'],
+  19: ['new Uint8Array(256)', 'rotate(270)', 'LINE(0,0)-(255,191),PSET', 'count (208,335) and', 'refused (400): bad body', 'no file missing (404)',
+    'overloaded (529)', 'GET (405), bad bodies', 'tone A low = $8C (140)', 'the byte 0x8C (140)', '$1FF (511)', '#0A0A0A black (368), G #30D200 green (16)',
+    'the smallest ROM (512 bytes)', '(120 lines)', '(2026)', '($FF00)', '(0x3000)', 'x[1](128)', 'p(100)', '(12)', '(1234)', 'GF(256)', '$(100)'],
+  20: ['/tmp/mame-diff', '/tmp/cloadm-nitros9', '/tmp/race.txt', '/tmp/work', 'a /tmp/ws dir'],
 };
 for (const p of PATTERNS) {
   const pos = POSITIVE[p.id], neg = NEGATIVE[p.id];

@@ -146,7 +146,7 @@ for (let c = 0; c < 16; c++) for (let r = 0; r < 12; r++) {
 // the value compatibility mode needs.
 const COMPAT_TEXT_LPR = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 4, 3, 2, 1, 12];
 // $FF98 bits 0-2 -> lines per row in GIME modes (7: the row never ends)
-const GIME_LPR = [1, 1, 2, 8, 9, 10, 11, 0x10000];
+export const GIME_LPR = Object.freeze([1, 1, 2, 8, 9, 10, 11, 0x10000]);
 // The GIME-mode vertical fine scroll, $FF9C bits 0-3 (VSC; bits 4-7 unused). Sources: Sock Master's GIME reference
 // (6809.org.uk/twilight/sock/gime.html, "FF9C Vertical scroll register - VSC": consecutive values scroll the screen
 // up one scanline at a time in modes where more than one scanline makes up a text row or a graphics row); the CoCo 3
@@ -160,7 +160,7 @@ const GIME_LPR = [1, 1, 2, 8, 9, 10, 11, 0x10000];
 // at the start of the field, with the video start (as MAME's new_frame loads it). MAME 0.264 never scrolls: its
 // top border resets the row's line counter (gime.cpp record_border_scanline), which config.mameCompat reproduces.
 const vscLine = (vsc, lprBits) => (lprBits >= 2 && lprBits <= 6 && vsc < GIME_LPR[lprBits] ? vsc : 0);
-const HRES_BYTES = [16, 20, 32, 40, 64, 80, 128, 160];
+export const HRES_BYTES = Object.freeze([16, 20, 32, 40, 64, 80, 128, 160]);
 // $FF99 -> characters per row in GIME text modes: bit 4 (H50) and bit 2 select 32, 40, 64 or 80
 const textCols = (ff99) => ((ff99 & 0x10) ? ((ff99 & 0x04) ? 80 : 64) : ((ff99 & 0x04) ? 40 : 32));
 
@@ -425,6 +425,18 @@ class GIME {
   nativeVideoBase() {
     const r = this.regs;
     return ((r[14] * 8) | (r[13] * 0x800) | ((r[11] & 0x0F) * 0x80000)) & this.ramMask;
+  }
+
+  // The physical RAM the picture is drawn from, in the current mode: [[start, end), ...] (wrapping within RAM). A text
+  // mode: its rows (textScreen); a GIME graphics mode: its bytes per row (or 256 with HVEN) for 225 lines, the most
+  // there are; compatibility (VDG) modes: 32 bytes for 225 lines. Read by a share link's preview check.
+  screenMemory() {
+    const r = this.regs, n = this.ramMask + 1;
+    const span = (s, len) => { const a = s & this.ramMask, e = a + Math.min(len, n); return e <= n ? [[a, e]] : [[a, n], [0, e - n]]; };
+    if ((r[0] & 0x80) || this.legacy) return span(this.videoBase(), 32 * 225);
+    const text = this.textScreen();
+    if (text) return span(text.base, text.rows * text.pitch + 256);
+    return span(this.nativeVideoBase(), ((r[15] & 0x80) ? 256 : HRES_BYTES[(r[9] >> 2) & 7]) * 225);
   }
 
   // ---------------- the text screen, for readers ----------------

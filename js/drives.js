@@ -7,7 +7,7 @@
 // machines, the ROM library, the store handle (session.media), the media library (session.library: the names being
 // made, the case rule, the Library operations a move waits for) and the events stay the Session's; this asks them.
 // Nothing here is saved in a snapshot or a settings export: a drive's link to the store is not part of a snapshot.
-import { SessionError } from './errors.js';
+import { FileLoadError, SessionError } from './errors.js';
 import { devices } from './machines/bus.js';
 import { MultiPak } from './machines/carts.js';
 import { DiskController, FDC_BOARDS } from './machines/fdc.js';
@@ -27,6 +27,14 @@ const DISK_DOS = { dragon: ['dragondos', 'deltados'], coco: ['rsdos'] };
 // a disk converted from the person's own WAD (Session.startWyrmfire): the same words as WYRMFIRE_TEXT.userDisk
 export const WYRMFIRE_USER_DISK = 'This disk is converted from your own WAD: it stays in this browser\'s "Your game files" and is not saved or downloaded anywhere else.';
 export const BARE_NOTE = 'on the disk controller only (no disk ROM). Programs that read the disk directly can use it; DIR and other disk commands need your disk ROM.';
+
+// An import or mount made for one machine (opts.onto) finds the person on another: they switched while it waited on
+// the store. It stops there, before any drive or disk cartridge of the machine switched to is touched (the image may
+// already be in the library). A SessionError, so the importers' wrapping hands it on; js/file-share.js reads the
+// switch itself and ends that link's arrival quietly.
+export class SwitchedAway extends SessionError {
+  constructor(base) { super(`${base} was not put in a drive: the machine was switched while it was being stored.`); }
+}
 
 export class DiskDrives {
   #held;
@@ -262,19 +270,26 @@ export class DiskDrives {
   // and mounted -> message
   // The whole check-and-mount is one creation, so an import of a name a new disk is making waits for that disk and
   // then meets it in its drive instead of replacing its bytes.
-  async importImage(name, bytes, drive = 0, { writeProtected = false } = {}) {
+  // note: false for a disk that is not the person's own file (a program file link's: js/file-share.js), which "Share
+  // your program file" then does not offer as theirs. onto: the machine it is for (a link's, opened on it): if the
+  // person is on another one when a wait on the store ends, it stops there (SwitchedAway), touching no drive of theirs.
+  async importImage(name, bytes, drive = 0, { writeProtected = false, note = true, onto = null } = {}) {
     this.checkDrive(drive);
     this.session.library.checkNotMoving();
     const full = this.storeName(name), base = full.slice(DISK_PREFIX.length);
     const format = detectDiskFormat(bytes, base);
-    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    if (!format) throw new FileLoadError('bad-media', `${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
-    return this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt)));
+    const m = this.targetMachine;
+    const msg = await this.session.library.claimingDiskName(full, () => this.session.library.createExclusive((askedAt) => this.importStored(full, base, bytes, drive, writeProtected, askedAt, onto)));
+    if (note) this.session.fileShares.noteLoad(m, name, bytes, { stored: full });
+    return msg;
   }
   // the stored part of importImage, run as one creation. askedAt: the landing count when this creation was asked
   // for (see createExclusive), which tells a second creation of one name from a deliberate replace.
-  async importStored(full, base, bytes, drive, writeProtected, askedAt = 0) {
+  async importStored(full, base, bytes, drive, writeProtected, askedAt = 0, onto = null) {
     this.session.library.checkNotMoving();
+    this.stillOn(onto, base);   // (it waited for the creations asked before it)
     // a creation of this name landed after this one was asked for: it is a second creation of one name, and must
     // refuse rather than replace. This is also the same-drive case the holder checks below cannot see -- they
     // look for the image in a drive, and a creation's image may have been put in this very drive (the eject below
@@ -287,6 +302,7 @@ export class DiskDrives {
     if (holder) throw new SessionError(`${holder.name} is in drive ${holder.drive}${holder.where}; eject it there first.`);
     if (this.status().drives.some((d) => this.session.library.sameName(d.name, full))) await this.eject(drive);
     await this.writesDone();
+    this.stillOn(onto, base);
     // checked again with nothing left to wait for: a mount of this name that went in meanwhile keeps its file
     const again = this.holder(full);
     if (again) throw new SessionError(`${again.name} is in drive ${again.drive}${again.where}; eject it there first.`);
@@ -299,9 +315,10 @@ export class DiskDrives {
     // count as a replace and take the name.
     try {
       await this.session.library.refreshCase();   // the store has a name now: it can put its case rule to the test
+      this.stillOn(onto, base);
       // stored by now: a mount that fails says so, rather than that the import did not happen
-      try { return await this.mount(drive, full, { writeProtected }); }
-      catch (e) { throw new SessionError(`${base} was saved to your Library but not put in drive ${drive}: ${e.message}`); }
+      try { return await this.mount(drive, full, { writeProtected, onto }); }
+      catch (e) { const w = this.session.libraryWords; throw e instanceof SwitchedAway ? e : new SessionError(w ? `${base} was saved to ${w} but not put in drive ${drive}: ${e.message}` : `${base} was not put in drive ${drive}: ${e.message}`); }
     } catch (e) {
       // What is left here (the case probe, above all) is reported as this creation's own error, named the way
       // importMedia names it (`base`, the stored name without its prefix), so both callers of this creation --
@@ -312,6 +329,8 @@ export class DiskDrives {
       throw this.session.library.mediaError(e, base, full);
     } finally { this.session.library.creationLanded(full); }
   }
+  // the person is still on the machine an import or mount is for (null: whichever is on screen) - after each wait
+  stillOn(onto, base) { if (onto && this.targetMachine !== onto) throw new SwitchedAway(base); }
   // a stored disk image into a drive (plugging in the disk cartridge if none is) -> message
   // opts[<the Session's key>]: as for mountDriveWire (the caller's Library operation is what the move waits for)
   async mount(drive, name, opts = {}) {
@@ -358,12 +377,14 @@ export class DiskDrives {
       if (++reads > MOUNT_READ_RETRIES) throw new SessionError(`${base}: the drives kept writing while it was read; try again.`);
     }
     // from here on nothing waits, so what is checked is what the mount finds: another mount that went in meanwhile
-    // (into another drive, or into this one) is seen
+    // (into another drive, or into this one) is seen; and a mount for one machine (opts.onto) the person switched
+    // away from while the store was read stops here
+    this.stillOn(opts.onto, base);
     const again = this.holder(full, { machine: this.targetMachine, drive });
     if (again) throw new SessionError(`${base} is already in drive ${again.drive}${again.where}.`);
     if (!held) this.session.library.checkNotMoving();
     const format = detectDiskFormat(bytes, base);
-    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    if (!format) throw new FileLoadError('bad-media', `${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
     fdc = this.controller;
     if (!fdc) {
       if (this.targetMachine.cartPort instanceof MultiPak) throw new SessionError(`${base}: the disk cartridge was taken out; mount it again.`);
@@ -376,6 +397,7 @@ export class DiskDrives {
       fdc.mount(drive, { bytes, format, name: full, writeProtected, onWrite: this.link(full) });
     } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
     this.checkLater(fdc.drives[drive]);
+    this.session.endTypeIn(this.targetMachine);   // (once it is in: a type-in still typing there ends, js/typein-share.js)
     this.session.emit('disks');
     // A disk the person puts in - from a drop, Open, the Library, a drive's menu - is a launch, once it is in
     // (a mount that is refused leaves a Debugger stop and the page's Pause as they were). A held mount is the
@@ -384,6 +406,31 @@ export class DiskDrives {
     const wp = writeProtected ? ' (write-protected)' : '';
     if (fdc === this.bareController) return `${base} is in drive ${drive}${wp}, ${BARE_NOTE}`;
     return `${base} in drive ${drive}${wp}`;
+  }
+  // A disk from a share link, mounted from memory (the consent rule: a link's disk is never written to the Library):
+  // the controller plugged in as mount does it, the image put in the drive unlinked (stored: false, as a snapshot's
+  // disk is), so what the program writes changes only this copy; keepSnapshot is how the person keeps it. No wait: it
+  // is in the drive when this returns. -> message
+  mountTransient(drive, name, bytes) {
+    this.checkDrive(drive);
+    const base = String(name).split(/[\\/]/).pop();
+    const format = detectDiskFormat(bytes, base);
+    if (!format) throw new SessionError(`${base}: not a disk image CLOADM can read (VDK, JVC/DSK or DMK).`);
+    try { diskGeometry(bytes, format); } catch (e) { throw new SessionError(`${base}: ${e.message}`); }
+    let fdc = this.controller;
+    if (!fdc && this.targetMachine.cartPort instanceof MultiPak) throw new SessionError('The Multi-Pak has no disk controller: put one in one of its slots first (Multi-Pak…).');
+    if (!fdc) {
+      const dos = this.preferredDos(), bare = dos ? null : this.bareChoice();
+      if (!dos && !bare) throw new SessionError(`The ${this.targetMachine.profile.name} has no disk drives in CLOADM. Disks go in on the Dragons and the CoCos.`);
+      if (dos) this.insertDos(dos.id); else this.plugBareController(bare);
+      fdc = this.controller;
+    }
+    if (fdc.drives[drive].loaded) fdc.eject(drive);
+    try { fdc.mount(drive, { bytes: bytes.slice(), format, name: DISK_PREFIX + base, writeProtected: false, onWrite: null }); }
+    catch (e) { throw new SessionError(`${base}: ${e.message}`); }
+    this.checkLater(fdc.drives[drive]);
+    this.session.emit('disks');
+    return `${base} in drive ${drive}`;
   }
   // A mounted drive works out whether a snapshot must carry its image as mounted (js/chips/floppy.js, get
   // mountBytes: a round trip through the disk format, about three times the cost of the mount) only when first
@@ -570,6 +617,13 @@ export class DiskDrives {
   // drives with a disk; stored: false for a disk that came with a snapshot (not linked to the store); unsaved:
   // why the store refused this image's last write (its changes are only in the drive until a write succeeds)
   // count: the drives there are (or will be once a cartridge goes in)
+  // whether the disk in a drive is write-protected, as the drive has it (status's listing): true or false, null for an
+  // empty drive. What the command line and the MCP server report after --disk FILE:wp, --write-protect, insert_disk
+  // and write_protect, rather than what they asked for.
+  isWriteProtected(drive) {
+    const d = this.status().drives.find((x) => x.drive === drive);
+    return d ? d.writeProtected : null;
+  }
   status() {
     const fdc = this.targetMachine && this.controller;
     if (!fdc) return { dos: null, count: 4, drives: [] };
@@ -670,4 +724,12 @@ export class DiskDrives {
     }
     return null;
   }
+}
+
+// the size of a new disk, as the command line's --new-disk and the MCP server's new_disk ask for one: the format, and
+// the tracks and sides given, else the first size the page offers for that format (Drives.blankChoices) -> { format,
+// tracks, heads } for Drives.newDisk (which checks them against the drive)
+export function newDiskSize(drives, format = null, tracks = null, heads = null) {
+  const offered = drives.blankChoices(), first = offered.find((c) => format == null || c.format === format) || offered[0];
+  return { format: format || (first ? first.format : 'vdk'), tracks: tracks != null ? tracks : first ? first.tracks : 40, heads: heads != null ? heads : first ? first.heads : 1 };
 }

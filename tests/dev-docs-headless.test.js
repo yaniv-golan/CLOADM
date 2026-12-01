@@ -63,12 +63,12 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
   }
   const all = Object.keys(Emu.profiles);
   check('every model is in the table exactly once', seen.length === all.length && all.every((id) => seen.filter((x) => x === id).length === 1), all.filter((id) => !seen.includes(id)).join());
-  check('the Dragon 64 row says what the page and the command line say: no becker, with ssc', facts('dragon64').options.join() === 'cpu,ram,hires,ssc' && facts('coco').options.includes('becker'));
+  check('the Dragon 64 row says what the page and the command line say: no becker, with ssc', facts('dragon64').options.join() === 'cpu,ram,hires,ssc,ssfmPort,ssfmFirstScreen,ssfmVideoLock' && facts('coco').options.includes('becker'));
 
   // the option error the guide quotes is the command line's, and the generic examples in the options row are valid
   const bad = cli(['--machine', 'dragon64', '-o', 'becker=true', '--info']);
-  check('"-o becker=true" on the Dragon 64 is bad-option, exit 2, with the message the guide quotes', bad.status === 2 && /the Dragon 64 has no option "becker" \(it has cpu, ram, hires, ssc\)/.test(bad.stderr)
-    && doc.includes('the Dragon 64 has no option "becker" (it has cpu, ram, hires, ssc)'), bad.stderr);
+  check('"-o becker=true" on the Dragon 64 is bad-option, exit 2, with the message the guide quotes', bad.status === 2 && /the Dragon 64 has no option "becker" \(it has cpu, ram, hires, ssc, ssfmPort, ssfmFirstScreen, ssfmVideoLock\)/.test(bad.stderr)
+    && doc.includes('the Dragon 64 has no option "becker" (it has cpu, ram, hires, ssc, ssfmPort, ssfmFirstScreen, ssfmVideoLock)'), bad.stderr);
   const good = [['coco', 'ram=16'], ['dragon64', 'cpu=6309'], ['coco', 'hires=max3-right'], ['coco', 'becker=true']].map(([m, o]) => cli(['--machine', m, '-o', o, '--info']));
   check('the guide\'s example options are valid on the models they name', good.every((r) => r.status === 0), good.map((r) => r.stderr).join());
 
@@ -130,14 +130,32 @@ const cli = (args, opts = {}) => node([path.join(ROOT, 'cli/cloadm.js'), ...args
 
   // ---------------- the recipe: the command lines and what they print ----------------
   check('the guide has the Node blocks of the recipe and the serial peer (tests/cli.test.js runs them from the repository root)', /```js\n\/\/ example: frame-counter\n/.test(doc) && /```js\n\/\/ example: serial-peer\n/.test(doc));
-  const recipe = [...doc.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1].split('\n')).filter((l) => /--asm docs\/examples\/framecount\.asm/.test(l) && !/--profile/.test(l));   // ("Finding hot spots"' line: tests/profiler.test.js runs it and compares its file with the guide)
+  const recipe = [...doc.matchAll(/```sh\n([\s\S]*?)```/g)].flatMap((m) => m[1].split('\n')).filter((l) => /--asm docs\/examples\/framecount\.asm/.test(l) && !/--profile|--screen-gfx/.test(l));   // ("Finding hot spots"' line: tests/profiler.test.js runs it and compares its file with the guide)
   check('the guide has the two command lines of the recipe', recipe.length === 2, recipe.join(' | '));
   const argv = (line) => [...line.slice('node cli/cloadm.js '.length).matchAll(/'([^']*)'|(\S+)/g)].map((m) => (m[1] != null ? m[1] : m[2]));
   const run1 = cli(argv(recipe[0]), { cwd: ROOT }), steps = run1.status === 0 ? JSON.parse(run1.stdout).steps.slice(1) : [];
   const want = [['wait-for', 'frames', 5], ['hold', 'frames', 2], ['wait-for', 'frames', 2], ['expect-mem', 'met', true], ['step', 'cycles', 800]];
   check('the first command line gives the steps the guide prints (5, 2 and 2 frames; the key seen at tick 5; 800 cycles for 200 instructions)',
     run1.status === 0 && want.every(([step, field, value], i) => steps[i] && steps[i].step === step && steps[i][field] === value), run1.stderr + JSON.stringify(steps).slice(0, 300));
-  check('the guide\'s JSON lines are those steps', want.every(([step], i) => doc.includes(`"step": "${step}"`)) && doc.includes('"frames": 5, "met": true') && doc.includes('"cycles": 800'));
+  check('the guide\'s JSON lines are those steps', want.every(([step], i) => doc.includes(`"step": "${step}"`)) && doc.includes('"frames": 5, "from": 2, "met": true') && doc.includes('"seen": { "SPACE": 2 }, "read": true') && doc.includes('"cycles": 800'));
+  // "The command line"'s step table is one table: every step `--describe` lists that is not a machine setup step is a
+  // row of it, with no paragraph or blank line breaking it (a break leaves the rows after it as plain text)
+  {
+    const at = doc.indexOf('Then, in any order:'), lines = doc.slice(at).split('\n').slice(1);
+    const first = lines.findIndex((l) => l.startsWith('|')), rows = [];
+    for (let i = first; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i]);
+    const after = lines.slice(first + rows.length).find((l) => l.trim());
+    const steps = JSON.parse(cli(['--describe'], { cwd: ROOT }).stdout).steps.filter((st) => !st.setup).map((st) => st.name);
+    const missing = steps.filter((nm) => !rows.some((r) => r.includes(`\`--${nm}`)));
+    check('"The command line": the step table is unbroken and has a row for every step', first >= 0 && /^\| Step \| What it does \|$/.test(rows[0]) && !missing.length && !/^\|/.test(after || ''), `missing: ${missing.join(', ')}; ${rows.length} rows`);
+  }
+  // "The picture as text": its command line prints exactly the text block after it
+  {
+    const at = doc.indexOf('### The picture as text'), part = doc.slice(at, doc.indexOf('\n### ', at + 10));
+    const line = (/```sh\n(node cli\/cloadm\.js [^\n]*--screen-gfx[^\n]*)\n```/.exec(part) || [])[1], shown = (/```text\n([\s\S]*?)\n```/.exec(part) || [])[1];
+    const r = line ? cli(argv(line), { cwd: ROOT }) : null;
+    check('"The picture as text": its command line prints the guide\'s picture, character for character', !!r && r.status === 0 && r.stdout.trimEnd() === shown, r ? r.stderr + r.stdout.slice(0, 400) : 'no command line');
+  }
   const keyPng = path.join(TMP, 'key.png');
   const run2 = cli(argv(recipe[1]).map((a) => (a === 'key.png' ? keyPng : a)), { cwd: ROOT });   // (from the repository root, as the guide says; the picture goes to TMP)
   check('the second command line writes the picture (a 320x240 PNG)', run2.status === 0 && fs.existsSync(keyPng) && fs.readFileSync(keyPng).readUInt32BE(16) === 320, run2.stderr);

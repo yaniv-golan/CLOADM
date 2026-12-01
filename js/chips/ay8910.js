@@ -1,8 +1,9 @@
 /*
  * General Instrument AY-3-8910 / AY-3-8912 programmable sound generator, as MAME 0.264 emulates it
- * (src/devices/sound/ay8910.cpp, ay8910.h; the plain AY type: 4-bit volumes, 16-step envelope at half rate,
+ * (src/devices/sound/ay8910.cpp, ay8910.h; the default AY type: 4-bit volumes, 16-step envelope at half rate,
  * no expanded mode). Used by the Dragon Alpha (AY-3-8912: port A only) and the Speech/Sound Pak (AY-3-8913,
- * single output).
+ * single output). The YM2149 type has separate 16-level fixed and 32-level envelope DACs, three outputs,
+ * and a clock-select input. Its default pin 26 is low as on the SuperSprite FM+ (dragon_msx2.cpp:88-99,119-121).
  *
  * Registers (latched address, then data): 0-5 tone periods A/B/C (fine, coarse 4 bits), 6 noise period
  * (5 bits), 7 enable (tone bits 0-2 and noise bits 3-5 active low, port A/B output bits 6/7), 8-10 volumes
@@ -18,7 +19,8 @@
  * (how sampled sound is played). What step() writes depends on the output mode, fixed at construction:
  *  - 'legacy' (the default; MAME's AY8910_LEGACY_OUTPUT, the Dragon Alpha's AY-3-8912): three outputs, one per
  *    channel, each from MAME's legacy table (build_single_table, normalised: -0.125 for silence up to 0.375 at
- *    volume 15).
+ *    volume 15). A channel on the envelope uses m_env_table (zero_is_off 0), a fixed-volume one m_vol_table
+ *    (zero_is_off 1); the two differ only at the intermediate levels (AY_ENVELOPE and AY_VOLUME below).
  *  - 'single' (MAME's AY8910_SINGLE_OUTPUT alone, as coco_ssc.cpp:181 builds the Speech/Sound Pak's
  *    AY-3-8913): ONE output, out[0]. The three channels' output resistors meet at one pin, so the level is
  *    the resistor network as a whole (MAME's build_3D_table), not a sum of three channel levels. set_flags()
@@ -31,19 +33,36 @@ import { state } from '../util.js';
 const PARAM = { rUp: 800000, rDown: 8000000, res: [15950, 15350, 15090, 14760, 14275, 13620, 12890, 11370,
   10600, 8590, 7190, 5985, 4820, 3945, 3017, 2345] };
 // build_single_table(rl = 1000, normalize = 1, zero_is_off = 1)
-function volumeTable(rl = 1000) {
+function volumeTable(param, zeroIsOff, rl = 1000) {
   const temp = [];
-  for (let j = 0; j < 16; j++) {
-    let rt = 1 / PARAM.rDown + 1 / rl;
-    let rw = 1 / PARAM.res[j];
-    rt += 1 / PARAM.res[j];
-    if (j !== 0) { rw += 1 / PARAM.rUp; rt += 1 / PARAM.rUp; }
+  for (let j = 0; j < param.res.length; j++) {
+    let rt = 1 / param.rDown + 1 / rl;
+    let rw = 1 / param.res[j];
+    rt += 1 / param.res[j];
+    if (j !== 0 || !zeroIsOff) { rw += 1 / param.rUp; rt += 1 / param.rUp; }
     temp.push(rw / rt);
   }
   const min = Math.min(...temp), max = Math.max(...temp);
   return Float32Array.from(temp, (v) => ((v - min) / (max - min) - 0.25) * 0.5);   // MAME's samples are floats
 }
-export const AY_VOLUME = volumeTable();
+// The AY's fixed-volume table: build_single_table(..., m_par, normalize, m_vol_table, m_zero_is_off)
+// with m_zero_is_off = 1 for the AY type (ay8910.cpp:1237, 1594).
+export const AY_VOLUME = volumeTable(PARAM, true);
+// The AY's ENVELOPE table: build_single_table(..., m_par_env, normalize, m_env_table, 0), where
+// zero_is_off is 0 for the envelope on every type (ay8910.cpp:1238). A level-0 envelope step keeps the
+// pull-up in the network, which is the datasheet's DC offset for a channel on the envelope. It differs
+// from AY_VOLUME at steps 1-14 by up to 0.0046 of the range and agrees at both ends. MAME 0.264's own
+// -wavwrite of the Dragon Alpha on an envelope fits this table twice as well as AY_VOLUME
+// (tests/ay8910.test.js, tests/fixtures/ay8910/dgnalpha-envelope-levels.json).
+export const AY_ENVELOPE = volumeTable(PARAM, false);
+
+// Measured YM2149 resistor ladders (ay8910.cpp:618-635). The 16 fixed resistors
+// are the odd entries of the 32-level ladder. Each table has its own zero reference.
+const YM_RES = [103350, 73770, 52657, 37586, 32125, 27458, 24269, 21451, 18447, 15864, 14009,
+  12371, 10506, 8922, 7787, 6796, 5689, 4763, 4095, 3521, 2909, 2403, 2043, 1737, 1397,
+  1123, 925, 762, 578, 438, 332, 251];
+const YM_ENV = volumeTable({ rUp: 630, rDown: 801, res: YM_RES }, false);
+const YM_FIXED = volumeTable({ rUp: 630, rDown: 801, res: YM_RES.filter((_, i) => i % 2) }, false);
 
 // The single-output level (MAME's build_3D_table with normalize = 0, zero_is_off = 1, rl = 1000 and the AY's
 // envelope resistors equal to its volume resistors). The three channels' resistor ladders are in parallel
@@ -80,7 +99,17 @@ export function aySingleLevel(levels, env = [false, false, false]) {
 const STATE = ['active', 'latch', 'regs', 'lastEnable', 'tones', 'envs', 'prescaleNoise', 'countNoise', 'rng', 'volEnabled'];
 
 export class AY8910 {
-  constructor({ portAWrite = null, portARead = () => 0xff, output = 'legacy' } = {}) {
+  constructor({ type = 'ay', pin26Low = type === 'ym2149', portAWrite = null,
+    portARead = type === 'ay' ? () => 0xff : null, output = 'legacy' } = {}) {
+    if (type !== 'ay' && type !== 'ym2149') throw new Error('unknown PSG type ' + type);
+    if (type === 'ym2149' && output !== 'legacy') throw new Error('YM2149 requires three-channel output');
+    this.type = type;
+    // ay8910.cpp:1359-1366,1592-1597. Each step advances the stream one tick.
+    this.clockDivider = type === 'ym2149' && pin26Low ? 16 : 8;
+    this.envMask = type === 'ay' ? 15 : 31;
+    this.envDivider = type === 'ay' ? 2 : 1;
+    this.fixedTable = type === 'ay' ? AY_VOLUME : YM_FIXED;
+    this.envTable = type === 'ay' ? AY_ENVELOPE : YM_ENV;
     if (output !== 'legacy' && output !== 'single') throw new Error(`AY8910: unknown output mode "${output}"`);
     this.output = output;
     this.portAWrite = portAWrite;
@@ -112,7 +141,7 @@ export class AY8910 {
   dataW(v) { if (this.active) this.writeReg(this.latch, v & 0xff); }
   dataR() {
     if (!this.active) return 0xff;
-    if (this.latch === 14) this.regs[14] = this.portARead() & 0xff;
+    if (this.latch === 14 && this.portARead) this.regs[14] = this.portARead() & 0xff;
     return this.regs[this.latch];
   }
   peek(r) { return this.regs[r & 15]; }
@@ -131,11 +160,11 @@ export class AY8910 {
         this.lastEnable = v;
         break;
       case 13: {
-        // envelope_t::set_shape with the AY's 4-bit step mask
+        // envelope_t::set_shape with the chip's step mask
         const e = this.envs[0];
-        e.attack = v & 0x04 ? 0x0f : 0;
+        e.attack = v & 0x04 ? this.envMask : 0;
         if (!(v & 0x08)) { e.hold = 1; e.alternate = e.attack; } else { e.hold = v & 1; e.alternate = v & 2; }
-        e.step = 0x0f; e.holding = 0; e.volume = e.step ^ e.attack;
+        e.step = this.envMask; e.holding = 0; e.volume = e.step ^ e.attack;
         break;
       }
       case 14: if ((R[7] & 0x40) && this.portAWrite) this.portAWrite(v); break;
@@ -144,6 +173,8 @@ export class AY8910 {
   }
 
   // ---------------- sound: one sample of MAME's stream (sound_stream_update)
+  sampleRate(clock) { return Math.floor(clock / this.clockDivider); }
+
   step(out) {
     const R = this.regs;
     for (const t of this.tones) {
@@ -160,12 +191,12 @@ export class AY8910 {
     for (let c = 0; c < 3; c++) this.volEnabled[c] = (this.tones[c].output | ((R[7] >> c) & 1)) & (noise | ((R[7] >> (3 + c)) & 1));
     for (const e of this.envs) {
       if (!e.holding) {
-        if (++e.count >= e.period * 2) {
+        if (++e.count >= e.period * this.envDivider) {
           e.count = 0;
           e.step--;
           if (e.step < 0) {
-            if (e.hold) { if (e.alternate) e.attack ^= 0x0f; e.holding = 1; e.step = 0; }
-            else { if (e.alternate && (e.step & 0x10)) e.attack ^= 0x0f; e.step &= 0x0f; }
+            if (e.hold) { if (e.alternate) e.attack ^= this.envMask; e.holding = 1; e.step = 0; }
+            else { if (e.alternate && (e.step & (this.envMask + 1))) e.attack ^= this.envMask; e.step &= this.envMask; }
           }
         }
       }
@@ -183,12 +214,24 @@ export class AY8910 {
     }
     for (let c = 0; c < 3; c++) {
       const t = this.tones[c];
-      const v = t.volume & 0x10 ? this.envs[0].volume : t.volume & 0x0f;
-      out[c] = AY_VOLUME[this.volEnabled[c] ? v : 0];
+      const env = (t.volume & 0x10) !== 0;
+      const level = env ? this.envs[0].volume : t.volume & 15;
+      out[c] = (env ? this.envTable : this.fixedTable)[this.volEnabled[c] ? level : 0];
     }
     return out;
   }
 
-  saveState() { return state.save(this, STATE); }
-  loadState(s) { state.load(this, s, STATE); }
+  saveState() {
+    const s = state.save(this, STATE);
+    if (this.type === 'ym2149') { s.type = this.type; s.clockDivider = this.clockDivider; }
+    return s;
+  }
+  loadState(s) {
+    if ((s.type ?? 'ay') !== this.type) throw new Error('PSG snapshot type mismatch');
+    if (this.type === 'ym2149' && s.clockDivider !== this.clockDivider) throw new Error('YM2149 clock pin mismatch');
+    for (const k of ['tones', 'envs', 'volEnabled', 'regs']) state.int(s[k]?.length, k, this[k].length, this[k].length);
+    state.load(this, s, STATE);
+    // (step's loop runs count / period times)
+    for (const t of this.tones) { state.int(t.period, 'tones.period', 0, 0xFFF); state.num(t.count, 'tones.count', 0, 0x1000); }
+  }
 }

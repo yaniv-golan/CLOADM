@@ -1,40 +1,54 @@
 /*
- * Opening snapshots: a .cloadm file dropped on the screen or picked with Insert…, or the
- * snapshot a long link carries (#z=; js/ui/share.js writes them) or a short link's moment
- * (#l=<id>.<key>, fetched from s.cloadm.dev and opened with its key here; a short link that holds a BASIC program
- * instead goes to openProgram, a LIZA postcard to openPostcard, a program's source to openSource: js/ui/arrival.js). If it needs ROMs this browser doesn't
- * have, a card ("This moment needs Dragon 64 BASIC") offers Add ROMs
- * (and the moment opens as soon as they are added) or a look around that machine without them; if it is of
- * another model or config, the usual switch confirmation asks first (a link's moment only when the page holds something
- * of the person's to lose: Session.switchLoses). The toast that says a snapshot opened offers
- * "Start over" (startOver: the program the moment is of from its beginning, else a power cycle; js/ui/main.js).
+ * Opening snapshots: a .cloadm file dropped on the screen or picked with Insert…, or the moment a share link carries
+ * (js/ui/arrival.js takeLink reads every link and hands a moment to open). If it needs ROMs this browser doesn't have,
+ * it says so and offers Add ROMs (the moment opens as soon as they are added) or a look around that machine without
+ * them: a file's on the #snapNeeds card ("This snapshot needs the Dragon 64 ROMs."), a link's on the arrival card
+ * (js/arrival-text.js momentRomsCard: one card, one slot); if it is of another model or config, the usual switch
+ * confirmation asks first (a link's moment only when the page holds something of the person's to lose:
+ * Session.switchLoses). A file's opening is said on a toast with "Start over" (startOver: the program the moment is of
+ * from its beginning, else a power cycle; js/ui/main.js); a link's says itself on the arrival card, with nothing else
+ * speaking over it.
  */
 import { Session, SessionError, SnapshotRomsError } from '../session.js';
-import { looksLikeSnapshot } from '../media/snapshot.js';
+import { looksLikeSnapshot, holdsSnapshot, hasSnapshotName, snapshotContent, NOT_A_SNAPSHOT_TEXT } from '../media/snapshot.js';
 import { $, ESC } from './page.js';
+import { momentRomsCard } from '../arrival-text.js';
 
-export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver, openProgram, openPostcard, openSource }) {
+export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver, arrival }) {
   const { session } = page;
   let waiting = null;    // a snapshot waiting for its ROMs
   let waitingOpts = {};  // and how it came (open's options: a link's moment is still one when its ROMs arrive)
 
   // ---------------- opening a snapshot ----------------
   const card = $('snapNeeds');
+  // a link's moment: the arrival card says it (one card, one slot: js/arrival-text.js momentRomsCard), with Add ROMs…,
+  // and Not now, or "Use the <machine> without ROMs" when it is another machine than the one on screen
+  const look = (snap) => { if (snap.machine !== session.shownMachine.id) session.switchMachine(snap.machine, snap.config); page.focus(); };
   function needsRoms(snap, e, opts) {
     waiting = snap; waitingOpts = opts;
+    if (opts.link) {
+      const differs = snap.machine !== session.shownMachine.id;
+      arrival.showNotice(momentRomsCard(e.machineName, differs, e.kind === 'missing' ? null : e.message), {
+        roms: () => openRoms(),
+        notNow: () => { waiting = null; page.focus(); },
+        useWithout: () => { waiting = null; arrival.clearNotice(); look(snap); },
+      });
+      return;
+    }
     $('snapNeedsText').textContent = e.message;
     $('btnSnapLook').textContent = `Look around the ${e.machineName} without them`;
     card.hidden = false;
     $('btnSnapRoms').focus();
   }
   // the snapshot opened, said on a toast with "Start over" (the moment's own program from its beginning, or a power
-  // cycle); an error is said as page.attempt says one. -> whether it opened
+  // cycle) -- unless it came from a link, whose arrival card says it (nothing else speaks while the card shows); an
+  // error is said as page.attempt says one. -> whether it opened
   function opened(snap, opts, said = '') {
     let msg;
     try { msg = session.openSnapshot(snap, opts) + said; }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); return false; }
     const program = Session.momentProgramId(snap.program);
-    page.toast(msg, { action: { label: 'Start over', run: () => startOver(program) } });
+    if (!opts.link) page.toast(msg, { action: { label: 'Start over', run: () => startOver(program) } });
     return true;
   }
   // shared: from a share link (takeLink): one that runs without ROMs arrives quietly (Session.sharedMoment)
@@ -42,6 +56,7 @@ export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver, o
   function open(snap, opts = {}) {
     const { shared = false, link = null } = opts;
     card.hidden = true; waiting = null; waitingOpts = {};
+    if (link) arrival.clearNotice();
     try { session.snapshotRoms(snap); }
     catch (e) { if (e instanceof SnapshotRomsError) { needsRoms(snap, e, opts); return; } throw e; }
     const sw = session.snapshotSwitch(snap);
@@ -56,12 +71,21 @@ export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver, o
   // a file that may be a snapshot: opened (true), or false to load it as anything else
   async function take(name, bytes) {
     if (!looksLikeSnapshot(name, bytes)) return false;
+    // by what it holds, as well as its name: any other gzip loads as whatever else it is, and a .cloadm file that
+    // holds no snapshot is said to be one in name only
+    // (a .cloadm that is gzip goes on to be decoded: a damaged snapshot is said to be damaged)
+    const named = hasSnapshotName(name), gzip = snapshotContent(bytes) === 'gzip';
+    if (!(await holdsSnapshot(bytes)) && !(named && gzip)) {
+      if (!named) return false;
+      page.status(`${name}: ${NOT_A_SNAPSHOT_TEXT}`, true);
+      return true;
+    }
     let snap;
     try { snap = await session.readSnapshot(bytes); }
     catch (e) {
       if (!(e instanceof SessionError)) throw e;
       // a gzip or JSON file that isn't a snapshot after all loads as whatever else it is
-      if (!name.toLowerCase().endsWith('.cloadm') && /not a CLOADM snapshot/.test(e.message)) return false;
+      if (!named && /not a CLOADM snapshot/.test(e.message)) return false;
       page.status(`${name}: ${e.message}`, true);
       return true;
     }
@@ -69,47 +93,12 @@ export function setupSnapshotPanel(page, { confirmSwitch, openRoms, startOver, o
     return true;
   }
   $('btnSnapRoms').onclick = () => openRoms();
-  $('btnSnapLook').onclick = () => {
-    const snap = waiting;
-    card.hidden = true; waiting = null;
-    if (snap.machine !== session.shownMachine.id) session.switchMachine(snap.machine, snap.config);
-    page.focus();
-  };
+  $('btnSnapLook').onclick = () => { const snap = waiting; card.hidden = true; waiting = null; look(snap); };
   $('btnSnapDismiss').onclick = () => { card.hidden = true; waiting = null; page.focus(); };
   page.onEscape(ESC.card, () => !card.hidden, () => $('btnSnapDismiss').click());
   // ROMs added while a snapshot waits for them: it opens now
   // (and a cartridge it names, dropped and loaded: it is then among the recent programs)
   session.on((ev) => { if ((ev === 'roms' || ev === 'loaded') && waiting) { const snap = waiting, opts = waitingOpts; try { session.snapshotRoms(snap); open(snap, opts); } catch (e) { /* still missing */ } } });
 
-  // a share link's snapshot (the #z= fragment): opened as a dropped file would be; the fragment is then removed
-  async function takeLink(hash) {
-    let snap;
-    try { snap = await session.readSnapshotLink(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!snap) return false;
-    history.replaceState(null, '', location.pathname + location.search);
-    open(snap, { shared: true, link: { kind: 'long' } });
-    return true;
-  }
-
-  // a short link's moment (#l=<id>.<key>): fetched from the store and opened with the key, which never leaves the page;
-  // the fragment is removed either way. Shared, as a long link's is: a moment without ROMs arrives quietly
-  // (Session.sharedMoment: no side card or "Add ROMs…" beside the arrival card)
-  async function takeShortLink(hash, store) {
-    let got;
-    try { got = await session.readShortLink(hash, store); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!got) return false;
-    history.replaceState(null, '', location.pathname + location.search);
-    // a program's short link (Share your program): its program arrives as a program link's does
-    if (got.program) { openProgram(got.program, { kind: 'short', id: got.id }); return true; }
-    // a LIZA postcard's short link: LIZA starts afresh and the card offers its replay (js/ui/arrival.js)
-    if (got.postcard) { await openPostcard(got.postcard, { kind: 'short', id: got.id }); return true; }
-    // a program's source: the Assembler holds it, nothing runs (js/ui/arrival.js)
-    if (got.source) { await openSource(got.source, { kind: 'short', id: got.id }); return true; }
-    open(got.snap, { shared: true, link: { kind: 'short', id: got.id } });
-    return true;
-  }
-
-  return { take, open, takeLink, takeShortLink };
+  return { take, open };
 }

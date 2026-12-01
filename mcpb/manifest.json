@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "cloadm",
   "display_name": "CLOADM on this computer",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Dragon, Tandy Color Computer and MC-10 emulator: boot machines, run programs, type, read the screen, memory and registers, step the CPU and take screenshots.",
   "long_description": "CLOADM emulates the Dragon 32/64/200, Tandy Color Computer 1/2/3, MC-10 and clones. Without ROMs every machine runs CLOADM's own firmware, which runs machine code and the bundled programs (LIZA, the demo, 2048 and Minesweeper); with your own ROM dumps it runs BASIC and DOS. No ROMs are included. Programs, tapes, disks and snapshots are read from and written to the media folder only.",
   "author": {
@@ -113,15 +113,23 @@
       "description": "Assemble and load"
     },
     {
+      "name": "assemble_and_run",
+      "description": "Assemble and run from a fresh start, as --asm"
+    },
+    {
       "name": "run",
       "description": "Run"
+    },
+    {
+      "name": "poke_words",
+      "description": "Write 16-bit values to memory"
     },
     {
       "name": "find_bytes",
       "description": "Find bytes in memory"
     },
     {
-      "name": "press_keys",
+      "name": "hold",
       "description": "Hold keys or the joystick"
     },
     {
@@ -137,8 +145,28 @@
       "description": "Read the CPU registers"
     },
     {
+      "name": "set_watchpoints",
+      "description": "Set watchpoints"
+    },
+    {
+      "name": "set_stop_conditions",
+      "description": "Set stop conditions"
+    },
+    {
+      "name": "trace",
+      "description": "Read the instruction trace"
+    },
+    {
+      "name": "memory_diff",
+      "description": "Compare memory"
+    },
+    {
       "name": "screenshot",
       "description": "Take a screenshot"
+    },
+    {
+      "name": "screen_pixels",
+      "description": "Read the screen's pixels"
     },
     {
       "name": "reset",
@@ -165,6 +193,22 @@
       "description": "Insert a disk"
     },
     {
+      "name": "new_disk",
+      "description": "Put in a new disk"
+    },
+    {
+      "name": "write_protect",
+      "description": "Write-protect a disk"
+    },
+    {
+      "name": "eject_disk",
+      "description": "Take a disk out"
+    },
+    {
+      "name": "save_disk",
+      "description": "Save a disk to a file"
+    },
+    {
       "name": "save_snapshot",
       "description": "Save a snapshot"
     },
@@ -179,6 +223,30 @@
     {
       "name": "remove_roms",
       "description": "Forget stored ROMs"
+    },
+    {
+      "name": "set_registers",
+      "description": "Set CPU registers"
+    },
+    {
+      "name": "profile",
+      "description": "Profile where the CPU spends its time"
+    },
+    {
+      "name": "printout",
+      "description": "Read what was printed"
+    },
+    {
+      "name": "load_symbols",
+      "description": "Load a symbol map"
+    },
+    {
+      "name": "record",
+      "description": "Record the sound or a clip"
+    },
+    {
+      "name": "compare_screenshot",
+      "description": "Compare the screen with a picture"
     }
   ],
   "tools_generated": false,

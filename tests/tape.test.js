@@ -70,13 +70,14 @@ for (const [name, cas] of [['csave stream', stream], ['second image', second]]) 
 }
 {
   // a player's gaps: the csave stream already has the leaders a player wants, so its WAV (with silence added) decodes to the same bytes;
-  // the second image's 20-byte leaders in front of the namefile and the data block after it are made up to 128, as the deck plays them
-  // (the end-of-file block after a data block keeps its own)
+  // the second image's 20-byte leaders are made up to 128, as the deck plays them: in front of the namefile, the data block after it,
+  // and (its namefile's gap flag is $FF: BASIC restarts the motor before every block of it) the end-of-file block too, 128 plus the
+  // data block's trailing $55 (before 0.4.3 the end-of-file block kept its own 20, 21 with that $55)
   const r = Emu.wavToCas(Emu.casToWav(stream));
   check('csave stream: the WAV with a player\'s gaps decodes back to identical bytes', same(r.bytes, stream) && r.blocks === 3 && r.badBlocks === 0);
   const p = Emu.wavToCas(Emu.casToWav(second)), t = new Emu.Tape(second, 894886, 'second');
   const lead = (bytes) => [...Emu.casBlocks(bytes)].map((b) => { let n = 0; while (bytes[b.start - 1 - n] === 0x55) n++; return n; });
-  check('second image: the WAV with a player\'s gaps has the namefile\'s and the next block\'s leaders made up to 128 and the same files', p.blocks === 3 && p.badBlocks === 0 && lead(p.bytes)[0] >= 128 && lead(p.bytes)[1] >= 128 && lead(p.bytes)[2] === 21 && JSON.stringify(Emu.formats.parseCas(p.bytes).map((f) => [f.name, f.data.length])) === JSON.stringify(Emu.formats.parseCas(second).map((f) => [f.name, f.data.length])), lead(p.bytes).join());
+  check('second image (gapped): the WAV with a player\'s gaps has every block\'s leader made up to 128 and the same files', p.blocks === 3 && p.badBlocks === 0 && lead(p.bytes)[0] >= 128 && lead(p.bytes)[1] >= 128 && lead(p.bytes)[2] === 129 && JSON.stringify(Emu.formats.parseCas(p.bytes).map((f) => [f.name, f.data.length])) === JSON.stringify(Emu.formats.parseCas(second).map((f) => [f.name, f.data.length])), lead(p.bytes).join());
 }
 // real-world impairments on the exported signal
 const x = Emu.casToSamples(stream);
@@ -158,7 +159,13 @@ for (const id of ['mc10', 'alice']) {
   m.deck.startRecording();
   for (let f = 0; f < 50 * 20 && m.cpu.pc !== w.haltPc; f++) m.runFrame();
   const ev = m.deck.stopRecording();
-  check('the recording marks the motor stops (namefile pause, end)', ev.filter((e) => e[1] === null).length === 2 && ev[ev.length - 1][1] === null);
+  // Three stops, not two: at reset CA2 is an INPUT and its pin reads high, and MAME's device_reset tells the CA2
+  // handler 1 (6821pia.cpp :167), so the deck's motor is ON from reset; the firmware's first control write makes CA2
+  // an output driving it low, and that is the stop at frame 0. The other two are the writer's own: the pause between
+  // the namefile and the data block, and the end. (Before the pin model the motor started off, which hid the first.)
+  const at = ev.filter((e) => e[1] === null).map((e) => e[0]);
+  check('the recording marks the motor stops (reset, namefile pause, end)',
+    at.length === 3 && at[0] < m.tickHz / 50 && ev[ev.length - 1][1] === null, `stops at ${at.join(', ')}`);
   check('nothing is recorded when not armed', m.deck.recording === null && m.deck.stopRecording().length === 0);
 }
 // MC-10: a 6803 writer toggling P20 (port 2 bit 0) a full square cycle per bit; no motor relay
@@ -235,7 +242,7 @@ DATAE
   s.shownMachine.deck.eject();
   check('Session: tapeWav with no tape says so', throws(() => s.tapeWav(), /no tape in the deck/));
   const loaded = s.load('game.wav', Emu.casToWav(stream), { remember: false });
-  check('Session: load() of a WAV with a machine-code file injects it, as a .CAS', /^game\.wav loaded \(\$[0-9A-F]{4}–\$[0-9A-F]{4}\) and started at \$[0-9A-F]{4}\.$/.test(loaded), loaded);
+  check('Session: load() of a WAV with a machine-code file injects it, as a .CAS', /^\S+ loaded and started\. \$[0-9A-F]{4}–\$[0-9A-F]{4}, started at \$[0-9A-F]{4}$/.test(loaded), loaded);
   check('Session: a WAV with no tape in it is refused with the reason', throws(() => s.load('quiet.wav', Emu.writeWav(new Float32Array(4410), 44100)), /no tape blocks found/));
   check('Session: a broken WAV is refused with the reason', throws(() => s.load('bad.wav', Uint8Array.from(Buffer.from('RIFF....WAVEjunk'))), /bad\.wav: WAV file has no format chunk/));
   // a format chunk that claims 16 bytes but the file ends inside it: a WavError, not a RangeError
@@ -313,7 +320,7 @@ DATAE
   r.shownMachine.setRoms({ bas: new Uint8Array(0x2000).fill(0x12) });
   r.fastCas = true;
   msg = r.load('listing.cas', asciiTape, { remember: false });
-  check('fastCas, ASCII BASIC: loaded through BASIC (CLOAD, RUN), not fast-loaded', /loading via BASIC/.test(msg) && r.shownMachine.typist.queue.join('').startsWith('CLOAD\r'), msg);
+  check('fastCas, ASCII BASIC: loaded through BASIC (CLOAD, RUN), not fast-loaded', /through BASIC \(CLOAD\)/.test(msg) && r.shownMachine.typist.queue.join('').startsWith('CLOAD\r'), msg);
   r.shownMachine.typist.clear();
   msg = r.load('scores.cas', dataTape, { remember: false });
   check('fastCas, DATA file: in the deck, nothing typed', /SCORES is a DATA file/.test(msg) && !r.shownMachine.typist.busy && !!r.shownMachine.deck.tape, msg);

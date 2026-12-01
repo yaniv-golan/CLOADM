@@ -5,8 +5,10 @@
  * A short link is https://s.cloadm.dev/<id>#<key>. The page (js/host/link-store.js) seals a moment or a BASIC program
  * with AES-GCM in the browser (js/media/link-crypto.js) and sends only the sealed object: the key stays in the link's
  * fragment, which browsers never send, so this server cannot read what it holds. The sealed object's first two bytes
- * are clear: its version (1) and its kind (1 a moment, 2 a BASIC program, 3 a LIZA postcard, 4 a program's
- * source), which the arrival page names. Per link,
+ * are clear: its version and its label (1 a moment, 2 a BASIC program, 3 a LIZA postcard, 4 a program's source, 5
+ * program files), which the arrival page names. Links come in upload body 3 with sealed version 2 (0.4.3's format,
+ * js/media/link.js); the formats before 0.4.3 (upload bodies 1-2, sealed version 1) are refused, and the links stored
+ * in them were deleted at 0.4.3's deploy (shortlink/purge-pre-043.js). Per link,
  * three R2 objects:
  *   <id>.bin  the sealed object (64 KB at most)
  *   <id>.png  the preview picture, only when the person chose to show one: a 1200 x 630 indexed PNG, 16 colours or
@@ -17,8 +19,8 @@
  *             allowed by its hash, goes on to https://cloadm.dev/play/#l=<id>.<key> and sends nothing anywhere.
  * Reads are R2 through the cache on the s.cloadm.dev custom domain: this Worker runs only on /api/*. Links never expire.
  *
- * POST /api/new      body: [u8 2][u8 n][n bytes machine id][u32 LE sealed length][sealed][png, or nothing]; a program's
- *                    link, a postcard's and a source's have no picture
+ * POST /api/new      body: [u8 3][u8 n][n bytes machine id][u32 LE sealed length][sealed][png, or nothing]; a picture
+ *                    only with a moment (label 1) or program files (label 5).
  *                    -> 201 { id, deleteToken }. Refused: NEW_LINKS="off" (the kill switch, 503), the per-address
  *                    limit (RATE_IP, 429), the global limits (RATE_ALL per minute and DAILY_CAP a day, 429), anything
  *                    malformed (400) or too large (413), an origin other than ALLOWED_ORIGINS (403).
@@ -68,25 +70,31 @@ export function reportBlock(id, reportTo) {
     ? `<p><a href="mailto:${esc(reportTo)}?subject=${encodeURIComponent(`Report CLOADM link ${id}`)}">Report this link</a></p>` : '';
 }
 
-// the sealed object (js/media/link-crypto.js): byte 0 its version, byte 1 its kind. FROZEN at 0.3.0: a version this
-// server reads is never dropped, and an unknown one is refused, not stored
-export const SEALED_VERSION = 1;
-export const KIND = Object.freeze({ moment: 1, program: 2, postcard: 3, source: 4 });
-const KIND_MAX = Math.max(...Object.values(KIND));
+// the sealed object (js/media/link-crypto.js sealLink: byte 0 its version, byte 1 its label) and the upload body
+// (js/host/link-store.js uploadBody). FROZEN from 0.4.3: a version this server reads is never dropped, and an unknown
+// one is refused, not stored. Sealed version 1 and upload bodies 1-2 were before 0.4.3.
+const OLD_SEALED_VERSION = 1;
+export const LINK_SEALED_VERSION = 2;
+export const UPLOAD_VERSION = 3;
+export const LABEL = Object.freeze({ moment: 1, basic: 2, postcard: 3, source: 4, files: 5 });
+const LABEL_MAX = Math.max(...Object.values(LABEL));
+// the labels that may have a preview picture
+const PICTURED = new Set([LABEL.moment, LABEL.files]);
 const SEAL_OVERHEAD = 2 + 12 + 16;
 // "a" or "an" before a machine's name, by how it is said: the names read letter by letter that start with a vowel sound
 // take "an" ("an MC-10", "an LZ Color64"); the rest "a" ("a Dragon 64", "a CoCo 3", "a Matra Alice")
 export const article = (name) => (/^(MC-|LZ )/.test(name) ? 'an' : 'a');
 // what the arrival page says, per kind (fixed wordings: no text from the request)
 const WORDS = {
-  [KIND.moment]: { title: (name) => `A moment on ${article(name)} ${name}, CLOADM`, opening: (name) => `Opening a moment on ${article(name)} ${name} in CLOADM…`, what: 'this moment' },
-  [KIND.program]: { title: (name) => `A BASIC program for the ${name}, CLOADM`, opening: (name) => `Opening a BASIC program for the ${name} in CLOADM…`, what: 'this BASIC program' },
-  [KIND.source]: { title: (name) => `A program and its source for the ${name}, CLOADM`, opening: (name) => `Opening a program and its source for the ${name} in CLOADM…`, what: 'this program and its source' },
-  [KIND.postcard]: { title: (name) => `A postcard from LIZA on ${article(name)} ${name}, CLOADM`, opening: (name) => `Opening a postcard from LIZA on ${article(name)} ${name} in CLOADM…`, what: 'this postcard from LIZA' },
+  [LABEL.moment]: { title: (name) => `A moment on ${article(name)} ${name}, CLOADM`, opening: (name) => `Opening a moment on ${article(name)} ${name} in CLOADM…`, what: 'this moment' },
+  [LABEL.basic]: { title: (name) => `A BASIC program for the ${name}, CLOADM`, opening: (name) => `Opening a BASIC program for the ${name} in CLOADM…`, what: 'this BASIC program' },
+  [LABEL.source]: { title: (name) => `A program and its source for the ${name}, CLOADM`, opening: (name) => `Opening a program and its source for the ${name} in CLOADM…`, what: 'this program and its source' },
+  [LABEL.postcard]: { title: (name) => `A postcard from LIZA on ${article(name)} ${name}, CLOADM`, opening: (name) => `Opening a postcard from LIZA on ${article(name)} ${name} in CLOADM…`, what: 'this postcard from LIZA' },
+  [LABEL.files]: { title: (name) => `A program for the ${name}, ready to run, CLOADM`, opening: (name) => `Opening a program for the ${name} in CLOADM…`, what: 'this program' },
 };
 
 // (id, machine id, has a picture, report address, kind) -> the arrival page's HTML. No text from the request reaches it.
-export async function arrivalPage(id, machine, picture, reportTo, kind = KIND.moment) {
+export async function arrivalPage(id, machine, picture, reportTo, kind = LABEL.moment) {
   if (!ID.test(id) || !MACHINES[machine] || !WORDS[kind]) throw new Error('arrivalPage: not an id, a machine or a kind');
   const words = WORDS[kind];
   const title = words.title(MACHINES[machine]);
@@ -205,26 +213,29 @@ export async function checkPicture(png) {
   return h;
 }
 
-// the /api/new body -> { machine, sealed, png | null, kind }
+// the /api/new body -> { machine, sealed, png | null, kind }: kind is the sealed object's label
 export function readNewLink(body) {
   const fail = (m) => { throw new Refused(400, m); };
-  if (body.length < 7 || body[0] !== 2) fail('Not a short-link request this server reads.');
+  if (body.length < 7) fail('Not a short-link request this server reads.');
+  const version = body[0];
+  if (version === 1 || version === 2) fail('This short link was made by an older CLOADM: update CLOADM to make short links.');
+  if (version > UPLOAD_VERSION && version < 32) fail('This link was made by a newer CLOADM than this server reads.');
+  if (version !== UPLOAD_VERSION) fail('Not a short-link request this server reads.');
   const n = body[1];
   if (2 + n + 4 > body.length) fail('The request is cut short.');
   const machine = String.fromCharCode(...body.subarray(2, 2 + n));
   if (!Object.hasOwn(MACHINES, machine)) fail('That is not a machine CLOADM has.');
   const len = new DataView(body.buffer, body.byteOffset, body.byteLength).getUint32(2 + n, true);
   const start = 2 + n + 4;
-  if (len > MAX_SEALED) throw new Refused(413, `A moment is larger than ${MAX_SEALED / 1024} KB.`);
+  if (len > MAX_SEALED) throw new Refused(413, `A link is larger than ${MAX_SEALED / 1024} KB.`);
   if (len < SEAL_OVERHEAD || start + len > body.length) fail('The request is cut short.');
   const sealed = body.slice(start, start + len), rest = body.subarray(start + len);
-  if (sealed[0] !== SEALED_VERSION) fail(sealed[0] > SEALED_VERSION && sealed[0] < 32 ? 'This link was made by a newer CLOADM than this server reads.' : 'Not a sealed link this server reads.');
   const kind = sealed[1];
-  // (the kinds past KIND_MAX, to 31, are kept for later kinds under version 1: a newer CLOADM's; 0 and 32 up are not kinds)
-  if (!WORDS[kind]) fail(kind > KIND_MAX && kind < 32 ? 'This link was made by a newer CLOADM than this server reads.' : 'Not a kind of link this server reads.');
-  if (kind === KIND.program && rest.length) fail('A program\'s link has no picture.');
-  if (kind === KIND.postcard && rest.length) fail('A postcard\'s link has no picture.');
-  if (kind === KIND.source && rest.length) fail('A source\'s link has no picture.');
+  if (sealed[0] === OLD_SEALED_VERSION) fail('This short link was made by an older CLOADM: update CLOADM to make short links.');
+  if (sealed[0] !== LINK_SEALED_VERSION) fail(sealed[0] > LINK_SEALED_VERSION && sealed[0] < 32 ? 'This link was made by a newer CLOADM than this server reads.' : 'Not a sealed link this server reads.');
+  // (labels past LABEL_MAX, to 31, are kept for later labels: a newer CLOADM's; 0 and 32 up are not labels)
+  if (!(kind >= 1 && kind <= LABEL_MAX)) fail(kind > LABEL_MAX && kind < 32 ? 'This link was made by a newer CLOADM than this server reads.' : 'Not a kind of link this server reads.');
+  if (rest.length && !PICTURED.has(kind)) fail('Only a moment\'s link or a program\'s has a picture.');
   return { machine, sealed, png: rest.length ? rest.slice() : null, kind };
 }
 
@@ -289,11 +300,24 @@ function cors(env, origin) {
 const json = (status, body, headers) => { headers.set('Content-Type', 'application/json'); return new Response(JSON.stringify(body), { status, headers }); };
 const randomId = () => { const b = crypto.getRandomValues(new Uint8Array(6)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_'); };
 const randomToken = () => { const b = crypto.getRandomValues(new Uint8Array(16)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+// the request's body, at most max bytes: a Content-Length over it is refused at once, and a body without one (chunked)
+// is counted as it streams and refused once it passes max, so the Worker never holds more than max of it
 async function readBody(request, max) {
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > max) throw new Refused(413, 'The request is too large.');
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > max) throw new Refused(413, 'The request is too large.');
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { try { await reader.cancel(); } catch (e) { /* already gone */ } throw new Refused(413, 'The request is too large.'); }
+    parts.push(value);
+  }
+  const body = new Uint8Array(n);
+  let o = 0;
+  for (const v of parts) { body.set(v, o); o += v.length; }
   return body;
 }
 
@@ -311,7 +335,7 @@ async function newLink(request, env, now) {
     const id = randomId();
     const put = await env.BUCKET.put(`${id}.bin`, sealed, {
       httpMetadata: { contentType: 'application/octet-stream', cacheControl: 'public, max-age=86400' },
-      customMetadata: { tokenHash, machine, kind: String(kind), created: now.toISOString().slice(0, 10) },
+      customMetadata: { tokenHash, machine, kind: String(kind), sealed: String(LINK_SEALED_VERSION), created: now.toISOString().slice(0, 10) },
       onlyIf: new Headers({ 'If-None-Match': '*' }),
     });
     if (!put) continue;   // that id is taken: another one

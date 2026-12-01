@@ -1,79 +1,127 @@
 /*
- * The arrival card: someone opened a shared moment (a long link, #z=, or a short link, #l=; js/ui/snapshot-panel.js
- * opens it with its `link`). While the Session says the person has just arrived (Session.arrivedFromLink), a card
- * docked at the foot of the screen says, in these exact words:
- *   "Someone sent you this <machine>, exactly as they left it. It's running now. It's your copy: nothing you do
- *    changes theirs."
- * with [Start from the beginning] (startOver: the bundled program the moment is of, from its beginning; else a power
- * cycle into the same machine) and [Send it back] (the Share screen on the recipient's moment as it is now, exactly as
- * Share opens it: nothing is uploaded until they tap Copy). A short link's card ends with a small "Report this link"
- * (reportUrl: the short-link Worker's report page, GET /api/report/<id>, in a new tab; no key in it). The card never takes the focus: the machine keeps running and the first key goes to it, which ends the
- * arrival (Session.touch), as a load, a switch, a Reset or a power cycle do; the card goes with it ('arrival').
- * A program page (?start=) opens no moment, so it never shows the card.
+ * The arrival card: what a link brought (a moment, a BASIC program, a type-in, a LIZA postcard, a program with its
+ * source, a program file), said once, beside the screen and never over it: under the monitor on a phone, above it
+ * from 701 px up (play/index.html #arrival). Its words are js/arrival-text.js's (arrivalCard: the approved
+ * copy, pinned by tests/arrival-text.test.js); this module renders them and wires the actions.
  *
- * A shared BASIC program ("Share your program", js/ui/share.js) arrives on the same card (openProgram: a program link,
- * #z= whose payload is the program link, or a short link holding one; Session.openSharedProgram loads it on a fresh
- * machine of the sender's model and types LIST). It is docked at the top then, the listing below it:
- *   "Someone sent you a BASIC program (N lines). It's listed below; type RUN to start it."
- * and, like a moment's card, it goes at the first key (typing RUN). Without the machine's BASIC ROM in this browser it
- * shows the listing as text, with "To run it, this <machine> needs its BASIC ROM. [Add ROMs] [Copy the listing]", and
- * stays (Session.settleArrival) until the ROMs are added, when the program loads and is listed, or the person leaves.
- * A short link's program card ends with Report this link too. Start from the beginning and Send it back are a
- * moment's: a program's card has neither.
+ * One card at a time: a headline, one sentence, exactly one primary action first (▶ Run wherever something can start),
+ * outlined secondaries, and a 14 px line of minor links (Report this link for a short link, What are ROMs?, a real
+ * machine's files). Nothing a link holds runs before Run (the consent rule: Session.linkHeld; a PAUSED chip sits in the
+ * screen's corner meanwhile, and the snapshot's toast and the sound chip stay quiet while the card shows: Run is a
+ * gesture, so it starts the sound too). A moment's or a program file's card goes on Run (the machine speaks for itself
+ * after); a BASIC program's Run types RUN, which ends its arrival as the person's first key does (Session.touch). The
+ * card never takes the focus: the first key goes to the machine. A screen reader hears it all the same: its sentence
+ * (#arrivalText) is aria-live="polite", so each card is announced as it changes, without moving the focus.
  *
- * A LIZA postcard (js/postcard.js: a #z= whose payload is the postcard link, or a short link holding one) starts LIZA
- * afresh on the sender's model and waits, the card docked at the top:
- *   "A postcard from LIZA · N lines" [Replay] [Skip to the end]
- * Replay types the lines at about 25 characters a second, each once LIZA asks for it; a key on the machine (or Skip
- * to the end) types the rest at once. Then the card says "Your turn: type to LIZA." and goes at their first key.
+ * The same card says what isn't an arrival yet (`notice`): a link that can't open (cut short or damaged, a short link
+ * that's gone, from a newer or an older CLOADM: js/arrival-text.js problemCard, in the warning colours, one button), and
+ * a link's moment that needs ROMs this browser doesn't have (momentRomsCard, raised by js/ui/snapshot-panel.js).
  *
- * A program shared with its source (js/source-share.js: a #z= whose payload is the source link, or a short link holding
- * one) opens a fresh machine of the sender's model, puts the source in the Assembler and runs NOTHING:
- *   "Someone sent you a program with its source: <name>, N lines. It's open in the Assembler; press Run to build and
- *    start it." [Run] [Show source]
- * Run builds it (INCLUDE from examples/ only) and starts it, only when it builds to the link's crc; otherwise the card
- * says "This source builds differently in this CLOADM, so it won't run here. The code is in the Assembler to read."
- * with Show source alone.
+ * The openers (a program, a postcard, a source, a program file; a moment through js/ui/snapshot-panel.js) ask the
+ * switch question first when the page holds something of the person's (Session.switchLoses), as below.
  */
 import { SessionError } from '../session.js';
 import { profiles } from '../machines/profiles.js';
 import { $ } from './page.js';
-import { POSTCARD_TEXT } from '../postcard.js';
-import { SOURCE_TEXT } from '../source-share.js';
+import { arrivalCard, problemCard } from '../arrival-text.js';
 
-export const arrivalText = (machine) => `Someone sent you this ${machine}, exactly as they left it. It's running now. It's your copy: nothing you do changes theirs.`;
-export const programArrivalText = (lines, listed) => `Someone sent you a BASIC program (${lines} line${lines === 1 ? '' : 's'}).${listed ? ' It\'s listed below; type RUN to start it.' : ''}`;
+// the id an action's button has: btnArrival<Action> (btnArrivalRun, btnArrivalStart, btnArrivalRoms, ...)
+export const arrivalButtonId = (id) => `btnArrival${id[0].toUpperCase()}${id.slice(1)}`;
 
-// openShare: the Share screen's open (js/ui/share.js); startOver(program): as the snapshot toast's Start over;
-// reportUrl(id): the address "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
-export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, confirmSwitch }) {
+// startOver(program): a moment from its beginning (as the snapshot toast's Start over); reportUrl(id): the address
+// "Report this link" opens for a short link, or null for none; openRoms: Add ROMs
+export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwitch, openMoment }) {
   const { session } = page;
-  const card = $('arrival'), report = $('arrivalReport');
+  const card = $('arrival');
+  // a card that is not an arrival's (a link that can't open, a moment waiting for ROMs): { spec, on: { [action]: fn } }
+  let notice = null;
+  const attempt = (fn) => { try { fn(); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } };
+  function render(spec) {
+    card.hidden = !spec;
+    $('pausedChip').hidden = !session.linkHeld;
+    if (!spec) return;
+    $('soundChip').hidden = true;   // (js/ui/welcome.js keeps it down while the card shows)
+    card.classList.toggle('problem', spec.tone === 'problem');
+    $('arrivalHead').textContent = spec.head;
+    $('arrivalText').textContent = spec.body;
+    const a = session.arrivedFromLink, b = a && a.basic, listing = !!b && !b.listed;
+    $('arrivalListing').textContent = listing ? b.text : '';
+    $('arrivalListing').hidden = !listing;
+    const bar = $('arrivalActions');
+    bar.replaceChildren(...[spec.primary, ...spec.secondary].filter(Boolean).map((act, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.id = arrivalButtonId(act.id);
+      if (i === 0 && act === spec.primary) btn.className = 'primary';
+      if (act.id === 'run' && act.label === 'Run') { const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true'); g.textContent = '▶'; btn.append(g); }
+      btn.append(act.label);
+      btn.onclick = () => act_(act.id);
+      return btn;
+    }));
+    const minor = $('arrivalMinor');
+    minor.replaceChildren(...spec.minor.map((m) => {
+      if (m.text) { const t = document.createElement('span'); t.textContent = m.label; return t; }
+      if (m.id === 'report' || m.id === 'whatRoms') {
+        const l = document.createElement('a');
+        l.id = m.id === 'report' ? 'arrivalReport' : 'arrivalWhatRoms';
+        l.textContent = m.label; l.target = '_blank'; l.rel = 'noopener noreferrer';
+        l.href = m.id === 'report' ? reportUrl(a.id) : 'help/#roms';
+        return l;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = m.label; btn.dataset.ext = m.label;
+      btn.onclick = () => act_(m.id);
+      return btn;
+    }));
+    minor.hidden = !spec.minor.length;
+  }
   function show() {
     const a = session.arrivedFromLink;
-    card.hidden = !a;
-    if (!a) return;
-    const b = a.basic || null, needs = !!b && !b.listed, pc = a.postcard || null, src = a.source || null;
-    card.classList.toggle('basic', !!b);
-    card.classList.toggle('needs', needs);
-    card.classList.toggle('postcard', !!pc);
-    $('arrivalText').textContent = src ? (src.state === 'mismatch' ? SOURCE_TEXT.mismatch : SOURCE_TEXT.arrival(src.name, src.lines))
-      : pc ? (pc.state === 'done' ? POSTCARD_TEXT.yourTurn : POSTCARD_TEXT.arrival(pc.lines)) : b ? programArrivalText(b.lines, b.listed) : arrivalText(a.machine);
-    $('arrivalMoment').hidden = !!b || !!pc || !!src;
-    $('arrivalSource').hidden = !src;
-    $('btnSourceRun').hidden = !src || src.state === 'mismatch';
-    $('arrivalPostcard').hidden = !pc || pc.state === 'done';
-    $('btnPostcardReplay').hidden = !pc || pc.state !== 'ready';
-    $('arrivalListing').textContent = needs ? b.text : '';
-    $('arrivalListing').hidden = !needs;
-    $('arrivalRoms').hidden = !needs;
-    $('arrivalNeed').textContent = needs ? `To run it, this ${b.name} needs its BASIC ROM.` : '';
-    const href = a.kind === 'short' && a.id ? reportUrl(a.id) : null;
-    report.hidden = !href;
-    if (href) report.href = href; else report.removeAttribute('href');
+    if (a) notice = null;   // (an arrival replaces any notice: the link opened after all, or another one did)
+    const exts = a && a.file && a.file.state === 'ready' && fileCard ? session.fileShares.downloads(fileCard) : [];
+    // (a report link only where the page has a short-link service to report to)
+    const spec = a ? arrivalCard(a.kind === 'short' && a.id && !reportUrl(a.id) ? Object.assign({}, a, { id: null }) : a, { exts }) : notice ? notice.spec : null;
+    render(spec);
   }
-  $('btnArrivalStart').onclick = () => { const a = session.arrivedFromLink; startOver(a ? a.program : null); };
-  $('btnArrivalBack').onclick = () => openShare();
+  // a card that is not an arrival's: shown until an action of it, or an arrival, takes it down
+  function showNotice(spec, on = {}) { notice = { spec, on }; show(); }
+  function clearNotice() { notice = null; show(); }
+
+  // what each action does (the card's spec names them: js/arrival-text.js)
+  function act_(id) {
+    if (notice && !session.arrivedFromLink) {
+      const fn = notice.on[id];
+      if (id === 'ok' || id === 'notNow') clearNotice();
+      if (id === 'reload') { location.reload(); return; }
+      if (fn) attempt(fn);
+      return;
+    }
+    const a = session.arrivedFromLink;
+    if (!a) return;
+    if (id === 'run') {
+      if (a.source) { runSource(); return; }
+      // a listed BASIC program, or a type-in all typed in: Run types RUN (the person's input: the card goes with it)
+      if (a.basic || a.typeIn) { attempt(() => session.typeTextPaced('RUN\n', session.personMachine)); page.focus(); return; }
+      attempt(() => session.runLink());
+      page.focus();
+    } else if (id === 'start') startOver(a.program);
+    else if (id === 'roms') openRoms(a.file && a.file.state === 'needs-dos' ? { to: 'disk' } : undefined);
+    else if (id === 'notNow') { fileWaiting = null; waiting = null; session.dismissArrival(); page.focus(); }
+    else if (id === 'copyListing') copyListing();
+    else if (id === 'typeIn') { session.typeIns.play(); page.focus(); }
+    else if (id === 'allAtOnce') { session.typeIns.skip(); page.focus(); }
+    else if (id === 'replay') { session.postcards.play(); page.focus(); }
+    else if (id === 'skipEnd') { session.postcards.skip(); page.focus(); }
+    else if (id === 'showSource') { page.openView('#debugger'); $('asmSource').focus(); }
+    else if (id.startsWith('real:')) {
+      if (!fileCard) return;
+      attempt(() => { const f = session.fileShares.download(fileCard, id.slice(5)); page.download(f.name, f.bytes, f.type); page.toast(`Saved ${f.name}`); });
+    }
+  }
+  async function copyListing() {
+    const text = $('arrivalListing').textContent;
+    try { await navigator.clipboard.writeText(text); page.toast('Listing copied'); }
+    catch (e) { getSelection().selectAllChildren($('arrivalListing')); page.toast('Press Ctrl+C to copy the listing'); }
+  }
 
   // ---------------- the switch question a link's machine change asks ----------------
   // A link's program, postcard or source opens on a fresh machine of the sender's model. On a page that holds
@@ -147,17 +195,6 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     finally { opening = false; }
     waiting = r.state === 'needs-roms' ? { prog, link } : null;
   }
-  // a #z= fragment that holds a program: opened, the fragment removed -> true; false when it holds none (a moment's)
-  async function takeProgramLink(hash) {
-    let prog;
-    try { prog = await session.readProgramLink(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!prog) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    openProgram(prog, { kind: 'long' });
-    return true;
-  }
   // ---------------- a LIZA postcard ----------------
   // the postcard, opened: LIZA (this model's build, fetched as the welcome menu fetches it) started afresh, waiting for
   // Replay or Skip. link: { kind: 'long' | 'short', id }
@@ -169,27 +206,16 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     // the person is answering, and a key typed during that fetch is seen - the case the brief names)
     openOrAsk(postcardSwitch(pc), thenOpen(() => { heldHash = null; session.postcards.open(pc, link, bytes); }), relink);
   }
-  // a #z= fragment that holds a postcard: opened, the fragment removed -> true; false when it holds none
-  async function takePostcardLink(hash) {
-    let pc;
-    try { pc = await session.postcards.read(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!pc) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    await openPostcard(pc, { kind: 'long' });
-    return true;
-  }
-  $('btnPostcardReplay').onclick = () => { session.postcards.play(); page.focus(); };
-  $('btnPostcardSkip').onclick = () => { session.postcards.skip(); page.focus(); };
-  // while the postcard still has lines to type, a key on the machine is not typed into LIZA: it skips to the end
-  // (the window's capture phase, ahead of js/ui/screen.js's keyboard)
+  // while a postcard or a type-in still has lines to type, a key on the machine is not typed into it: it skips to the
+  // end (the window's capture phase, ahead of js/ui/screen.js's keyboard)
+  const replaying = () => (session.postcards.pending ? session.postcards : session.typeIns.pending ? session.typeIns : null);
   addEventListener('keydown', (e) => {
-    if (!session.postcards.pending || !page.toMachine(e) || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+    const r = replaying();
+    if (!r || !page.toMachine(e) || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!e.repeat) session.postcards.skip();
+    if (!e.repeat) r.skip();
   }, true);
-  addEventListener('keyup', (e) => { if (session.postcards.pending && page.toMachine(e)) e.stopImmediatePropagation(); }, true);
+  addEventListener('keyup', (e) => { if (replaying() && page.toMachine(e)) e.stopImmediatePropagation(); }, true);
 
   // ---------------- a program with its source ----------------
   let sourceCard = null;   // the source that arrived (Run builds it again)
@@ -205,31 +231,73 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
       sourceCard = card;
     }), relink);
   }
-  async function takeSourceLink(hash) {
-    let card;
-    try { card = await session.sources.read(hash); }
-    catch (e) { if (!(e instanceof SessionError)) throw e; page.status(e.message, true); history.replaceState(null, '', location.pathname + location.search); return true; }
-    if (!card) return false;
-    heldHash = hash;
-    history.replaceState(null, '', location.pathname + location.search);
-    await openSource(card, { kind: 'long' });
-    return true;
-  }
-  $('btnSourceRun').onclick = async () => {
+  // Run on a source's card: built again (INCLUDE from examples/ only) and started, only when it builds to the link's crc
+  async function runSource() {
     if (!sourceCard) return;
     const card = sourceCard;
     try { page.status(session.sources.run(card, await page.assembler.includesFor(card.source))); }
     catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); show(); return; }
     page.focus();
   };
-  $('btnSourceShow').onclick = () => { page.openView('#debugger'); $('asmSource').focus(); };
 
-  $('btnArrivalRoms').onclick = () => openRoms();
-  $('btnArrivalCopy').onclick = async () => {
-    const text = $('arrivalListing').textContent;
-    try { await navigator.clipboard.writeText(text); page.toast('Listing copied'); }
-    catch (e) { getSelection().selectAllChildren($('arrivalListing')); page.toast('Press Ctrl+C to copy the listing'); }
-  };
+  // ---------------- a program file ----------------
+  let fileCard = null;       // the program file that arrived (Start from the beginning opens it again from its bytes)
+  let fileOpening = false;   // (the open switches machines and ROMs, which emit 'roms' and 'machine': not a second arrival)
+  let fileWaiting = null;    // { card, dos }: a program file waiting for its model's ROMs or its disk ROM (Add ROMs… power cycles, which ends the arrival)
+  let fileRomsMeanwhile = false;   // ROMs added while a file was opening (after the open's own switch of machine and ROMs)
+  // Each open of a file (a link, Start from the beginning, a reopen with ROMs) takes the next number; only the latest
+  // may decide the card. A link opened while an earlier one is still opening (its disk's import takes seconds) takes
+  // it over: the earlier open, when it settles, shows nothing, clears nothing and opens nothing again, and ROMs added
+  // meanwhile count for the latest one.
+  let fileGen = 0;
+  // the ROMs the waiting file lacks are stored now (both missing: either one added opens it again, and the card then
+  // names what is still missing)
+  function fileReady() {
+    const w = fileWaiting.card;
+    const dosReady = () => session.fileShares.diskRomReady(), basicReady = () => session.machineRoms(w.machine).bootable;
+    return fileWaiting.state === 'needs-dos' ? dosReady() : fileWaiting.state === 'needs-both' ? dosReady() || basicReady() : basicReady();
+  }
+  // opened: a fresh machine of its model on its BASIC, the file loaded from the link's bytes (js/file-share.js open)
+  // (again: the reopens one open has led to, at most one, so a decision that keeps disagreeing with fileReady can't loop)
+  async function doFile(card, link, again = 0) {
+    const gen = ++fileGen;
+    fileCard = card; fileOpening = true; fileWaiting = null;
+    let info;
+    try {
+      // (cleared before the open, which may run to its end before it returns: a ROM added inside it -- at the disk's
+      // mount, in a 'disks' listener -- counts. The open's own switch emits 'roms' too: that costs at most a reopen
+      // whose result was stale anyway)
+      fileRomsMeanwhile = false;
+      info = await session.fileShares.open(card, link);
+    }
+    catch (e) { if (gen === fileGen) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } return; }
+    finally { if (gen === fileGen) fileOpening = false; }
+    if (gen !== fileGen) return;        // a later open has the card now
+    if (info.state === 'left') return;  // the person switched machine while it opened: that arrival is over
+    if (/^needs-/.test(info.state)) fileWaiting = { card, state: info.state };
+    // ROMs added while it was opening (a disk's import into the library takes seconds): the open may have decided what
+    // is missing before they came - a disk ROM added after the mount put the bare controller in - and the listener
+    // below let them pass while it ran. If they are what it waits for, it opens again now, with them.
+    // (only while this arrival still stands on its machine: a person who left it, or another link over it, is not
+    // pulled back)
+    const stands = session.arrivedFromLink && session.arrivedFromLink.file === info && session.personMachine.id === card.machine;
+    if (fileWaiting && fileRomsMeanwhile && fileReady() && stands && again < 1) { doFile(card, link, again + 1); return; }
+    show();
+    page.focus();
+  }
+  function openFile(card, link = { kind: 'long' }) {
+    openOrAsk(programSwitch(card), () => { heldHash = null; doFile(card, link); }, relink);
+  }
+  // ROMs added while a program file waits for them: it opens now
+  session.on((ev) => {
+    if (fileOpening) { if (ev === 'roms') fileRomsMeanwhile = true; return; }   // (doFile looks at them once it settles)
+    if (!fileWaiting) return;
+    const w = fileWaiting.card;
+    if (ev === 'roms' && fileReady()) doFile(w, { kind: 'long' });
+    // another model (the person switched away): it no longer waits there
+    else if (ev === 'machine' && session.shownMachine.id !== w.machine) fileWaiting = null;
+  });
+
   session.on((ev) => {
     if (ev === 'arrival') show();
     if (opening || !waiting) return;
@@ -244,5 +312,35 @@ export function setupArrival(page, { openShare, startOver, reportUrl, openRoms, 
     else if (ev === 'machine' && session.shownMachine.id !== waiting.prog.machine) waiting = null;
   });
   show();
-  return { show, openProgram, takeProgramLink, openPostcard, takePostcardLink, openSource, takeSourceLink };
+  // ---------------- every link ----------------
+  // A URL's fragment that is a share link (#z=, or #l=<id>.<key> fetched from `store`): read (Session.readLink: one
+  // format for all of them), the fragment removed, and what it holds opened by its own opener -> true; false when the
+  // fragment is not a link. A link that can't be opened (cut short, damaged, from before 0.4.3, from a newer CLOADM,
+  // removed) is said as a status. A long link is held while a switch question waits, and put back if it is declined
+  // (relink); a short link's id goes with its arrival (Report this link).
+  async function takeLink(hash, store) {
+    let got;
+    try { got = await session.readLink(hash, store); }
+    catch (e) {
+      if (!(e instanceof SessionError)) throw e;
+      history.replaceState(null, '', location.pathname + location.search);
+      // a link that can't open says why on the card, in the warning colours (cut short, damaged, gone, from a newer or an
+      // older CLOADM); any other failure (a network error) as a status
+      const problem = problemCard(e.linkReason);
+      if (problem) showNotice(problem); else page.status(e.message, true);
+      return true;
+    }
+    if (!got) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    const link = got.link.kind === 'short' ? { kind: 'short', id: got.link.id } : { kind: 'long' };
+    if (link.kind === 'long' && got.what !== 'moment') heldHash = hash;
+    if (got.what === 'program') openProgram(got.value, link);
+    else if (got.what === 'postcard') await openPostcard(got.value, link);
+    else if (got.what === 'source') await openSource(got.value, link);
+    else if (got.what === 'file') openFile(got.value, link);
+    else openMoment(got.value, { shared: true, link });
+    return true;
+  }
+
+  return { show, showNotice, clearNotice, openProgram, openPostcard, openSource, openFile, takeLink };
 }

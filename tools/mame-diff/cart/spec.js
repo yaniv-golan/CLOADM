@@ -115,7 +115,7 @@ const SETUPS = {
   // Pak with the image's first 32K, which ignores the bank writes), slot 2 an Orchestra-90, slot 3 empty, slot 4 a
   // Games Master with the firmware (MAME: cart2-cart5 are slots 1-4)
   multi: {
-    profiles: PROFILES, file: 'multi.asm', seconds: 4, instructions: 40000,      // HALT at 36,246
+    profiles: [...PROFILES, 'dragon200e'], file: 'multi.asm', seconds: 4, instructions: 40000,      // HALT at 36,246
     audio: {
       seconds: 4,
       devices: [':ext:multi:slot2:orch90', ':ext:multi:slot4:gmc:gmc_psg'],
@@ -167,7 +167,7 @@ for (const s of ['banked', 'bankedshort']) {
 
 function slotData(profile, img) {
   const out = {};
-  for (const sl of profile.roms) out[sl.id] = img.slice(sl.at - 0x8000, sl.at - 0x8000 + sl.size);
+  for (const sl of profile.roms) out[sl.id] = sl.chip ? new Uint8Array(sl.size) : img.slice(sl.at - 0x8000, sl.at - 0x8000 + sl.size);
   return out;
 }
 

@@ -50,11 +50,12 @@
     <h3>Files</h3>
     <ul>
       <li>Take snapshot</li>
-      <li>Open a program, tape, disk or cartridge…</li>
+      <li>Download snapshot</li>
+      <li>Load a program, tape, disk or cartridge…</li>
       <li>Insert a disk…</li>
       <li>New blank disk</li>
       <li>Eject disk</li>
-      <li>Insert a tape…</li>
+      <li>Insert a tape without loading…</li>
       <li>Rewind the tape</li>
       <li>Eject the tape</li>
       <li>Save the tape as .WAV</li>
@@ -65,6 +66,7 @@
     <h3>Views</h3>
     <ul>
       <li>Programs</li>
+      <li>WYRMFIRE</li>
       <li>Open the Library</li>
       <li>Open the Debugger</li>
     </ul>
@@ -232,16 +234,20 @@
       screen or memory: that level is id Software's game data.</span></div>
   <section class="card qa" aria-labelledby="sharing">
     <h2 id="sharing">Sharing a moment</h2>
-    <div><strong>Short link or long link?</strong> <span>The long link ("Long link (works offline; nothing is uploaded)") carries the
-      whole moment after the # in the address, so it is a few thousand characters long, and nothing is uploaded. The short link is
-      about 50: the moment is sealed in your browser and kept on s.cloadm.dev, and the key that opens it is the part after the #,
-      which never reaches the server. Short links need the internet: offline, or where they can't be made, Copy link gives the
-      long link instead, and "More ways to share" always has it.</span></div>
-    <div><strong>Who can open a short link?</strong> <span>Links don't expire. A link reported for abuse can be removed. Only people
-      with the link can open it; the server can't read it. The preview picture, when "Show a preview picture" is on, is public:
-      anyone with the address can see it, even without the part after the #.</span></div>
-    <div><strong>Can a moment on my ROMs have a short link?</strong> <span>No: short links are only for machines running without ROMs or
-      cartridges. The long link works; whoever opens it adds their own ROMs.</span></div>
+    <div><strong>Short link or long link?</strong> <span>The long link carries the whole moment after the # in the address, so
+      it is a few thousand characters long, and nothing is uploaded. The short link is about 50: the moment is sealed in your
+      browser and kept on s.cloadm.dev, and the key that opens it is the part after the #, which never reaches the server.
+      Short links need the internet: offline, or where they can't be made, Copy link gives the long link instead, and
+      "Link options" always has it. Some apps cut a link over 2,000 characters short: the Share screen says so, and "Use a
+      short link" makes one for that share only.</span></div>
+    <div><strong>How short links work</strong> <span>A short link stores a sealed copy on cloadm.dev that only people with the
+      link can open; the server can't read it. Links don't expire; a link reported for abuse can be removed. The preview
+      picture, when "Preview picture in chat apps (public)" is on, is public: anyone with the address can see it, even
+      without the part after the #.</span></div>
+    <div><strong>Can a moment on my ROMs have a short link?</strong> <span>Yes. On the tap, your browser checks the moment against
+      every ROM and cartridge stored in it and takes out the copies of their code it finds, leaving references, and whoever opens
+      it adds their own. Where ROM code is mixed into memory in a way it can't take out, you get the long link,
+      which is never uploaded.</span></div>
     <div><strong>How do I delete a short link?</strong> <span>"Delete this link" on the Share screen, right after making it (this
       browser keeps what deleting needs). Copies already cached on the way may still open for up to a day.</span></div>
   </section>

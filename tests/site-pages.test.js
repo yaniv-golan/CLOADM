@@ -61,8 +61,8 @@ check('/faq/ privacy: says plainly that Claude reads the screen and any memory, 
 // the questions added in the rewrite: what code and docs say (docs/using.md's Share, Claude features and bug report)
 // (js/host/link-store.js, docs/using.md "Otherwise a short link": sealed in the browser, the key after the #, the preview public)
 check('/faq/ share link: program pages, the sealed short link the server can\'t read, the public preview, the long link, no ROM bytes', byId['q-share']
-  && /nothing is uploaded/.test(byId['q-share'].a) && /sealed in your browser/.test(byId['q-share'].a) && /never send to a server/.test(byId['q-share'].a)
-  && /can't read/.test(byId['q-share'].a) && /preview picture is public/.test(byId['q-share'].a) && /long link/.test(byId['q-share'].a) && /byte of your\s+ROMs/.test(byId['q-share'].a));
+  && /nothing is uploaded/.test(byId['q-share'].a) && /sealed in your browser/.test(byId['q-share'].a) && /which browsers never send, so the server/.test(byId['q-share'].a)
+  && /can't read/.test(byId['q-share'].a) && /preview picture is public/.test(byId['q-share'].a) && /long link/.test(byId['q-share'].a) && /No link holds a copy of your ROMs that this browser can find\./.test(byId['q-share'].a));
 check('/faq/ Claude: optional, the Off switch, the key kept out of the machine, snapshots, share links and exported settings', byId['q-claude']
   && /Settings → Machine → Claude features/.test(byId['q-claude'].a) && /emulated machine, snapshots, share links or exported settings/.test(byId['q-claude'].a));
 check('/faq/ machines: links Help\'s list of the machines', byId['q-machines'] && /href="help\/#machines"/.test(byId['q-machines'].html));
@@ -77,7 +77,7 @@ check('/faq/ legal: MIT for CLOADM\'s own firmware only; WYRMFIRE a separate GPL
   byId['q-legal'] && /CLOADM's own firmware .* under the MIT License\./.test(byId['q-legal'].a) && /WYRMFIRE is a separate project under the GNU GPL 3\.0 or later/.test(byId['q-legal'].a)
   && /href="https:\/\/github\.com\/yaniv-golan\/wyrmfire"/.test(byId['q-legal'].html) && !/the games, all with/.test(byId['q-legal'].a));
 check('/faq/ share: the server stores the moment sealed (not "bytes it can\'t read": the machine and the preview are not sealed)',
-  byId['q-share'] && /stores the moment sealed, so it can't read it\./.test(byId['q-share'].a) && !/bytes it can't read/.test(byId['q-share'].a));
+  byId['q-share'] && /the server\s+stores the moment sealed and can't read it\./.test(byId['q-share'].a) && !/bytes it can't read/.test(byId['q-share'].a));
 check('no press page', !fs.existsSync(path.join(ROOT, 'press')) && !pages.some((p) => /press/.test(p)));
 
 // About

@@ -29,7 +29,7 @@
 ; Build:  node tools/build-examples.js   (examples/starter-game/catch.bin)
 ; Run:    node cli/cloadm.js --load examples/starter-game/catch.bin --hold SPACE:2 --frames 50 --screenshot catch.png
 ;         or drop catch.bin on the page.
-; Test:   examples/starter-game/catch.cloadm, docs/game-development.md
+; Test:   examples/starter-game/catch.cloadmscript, docs/game-development.md
 ; ---------------------------------------------------------------
 
 SCREEN  EQU     $0400           ; 32x16 text screen (512 bytes)

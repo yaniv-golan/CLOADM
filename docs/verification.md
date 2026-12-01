@@ -19,6 +19,86 @@ in lockstep. No copyrighted ROM is used for testing.
 Where MAME and the hardware disagree, the hardware wins and the difference is documented: see
 [Deviations from MAME](#deviations-from-mame) below.
 
+The standalone SuperSprite FM+ V9958 has chip-level port, pixel, IRQ, command and snapshot tests
+in `tests/v9958.test.js`. The screen uses R#9 to select its field length. S#2 HR consumes one random bit
+per read in this MAME version. An integrating host may supply a shared random-bit source to synchronize such reads.
+
+## SuperSprite FM+
+
+**The MAME side is upstream, not a patch:** the card is `dragon_msx2` (src/devices/bus/coco/dragon_msx2.cpp) at the
+`mame0264` tag, offered as the cartridge slot's `ssfm` option, in its Native decode (J3 = FF7*, the slot's default).
+It has its own speaker, and `-wavwrite` mixes it like any other speaker; nothing gates its audio, and the machine's
+sound mux changes only the machine's own source, which the card is summed with (`tools/mame-diff/ssfm/routing.js`
+measures all eight mux/SNDEN combinations, each with the card in and with no card).
+
+The card follows MAME 0.264’s `dragon_msx2.cpp`. Run `node tools/mame-diff/run.js <model> --ssfm` for the CPU trace,
+add `--video` for the two screens or `--audio` for PCM. Add `--multi` for slot 4 with J3 set to MPI.
+
+**CPU, MAME 0.264.** Every instruction identical in all registers and cycle counts, the firmware reaching HALT:
+
+* `dragon64 --ssfm` and `--multi`, `coco2b --ssfm` and `--multi`;
+* `dragon32 --ssfm`: 1,583,915 instructions compared, HALT at 1,583,914;
+* `dragon200e --ssfm`: 1,583,915, HALT at 1,583,914; `--ssfm --multi`: 1,583,918, HALT at 1,583,917.
+
+The Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B are offered the card on the strength of those runs.
+
+**Video, MAME 0.264.** 84 captures (14 a setup) over the six setups above — `dragon64`, `coco2b`, `dragon32` and
+`dragon200e` native, `dragon64` and `coco2b` with the card in slot 4 — every one with 0 different pixels: the twelve
+settled V9958 pictures at 544 × 568 in each of the twelve modes, the switch to the motherboard and its 256 × 192
+active area, and the return to the V9958. Each compares MAME's selected render-target view index and every RGB pixel
+(`node tools/mame-diff/run.js <model> --ssfm --video`, `[--multi]`).
+
+**Audio: parts B, C and D pass; parts A and E are a known red — residual at waveform transitions, cause open, not claimed.**
+`node tools/mame-diff/run.js dragon64 --ssfm --audio` runs five parts; B, C and D compare sample by sample at 0 LSB
+(384,000 samples per channel). The comparison counts every sample of each channel (`|d| > 2` PCM LSB), except the first
+two, which are MAME's resampler priming (`src/emu/sound.cpp` at tag `mame0264`: the fixed `1 + floor(step)` input-sample
+delay computed at :974 and applied at :994, `read_stream_view rebased(input, output_start - latency)` — 2 input samples
+for the FM stream, 5 for the PSG — filled with 0 in the :985-988 loop before the first real level, which is under two
+output samples, so MAME's recording opens `0 0` and its first level is at sample 2). The first real
+difference is sample 107, the firmware's first DAC write, where MAME's level lags ours by about two samples (a
+residual transition, below) — not the priming. **Part E**: 8 of 384,000 samples per channel over. **Part A** (the setup, the palette and the
+sound chips): **158,612 of 384,000 per channel** under that rule; scored only where both recordings hold one value for
+three samples (the rule `ssc/audio.js` uses, `node tools/mame-diff/ssfm/steady.js dragon64 --part=A`) it is
+**4,075 of 210,959**; scored that way with our render read one output sample later
+(`… --shift=1`) it is **17 of 213,416**. (`--multi` gives the same picture: part A 317,180 over of 384,000 both channels,
+B/C/D 0, E 8.)
+
+The residual is **at waveform transitions, and its cause is open** — it is not an envelope or hold defect, and it is not
+the host sample grid:
+
+* The differences are all where the card's waveform **changes level**. On part A, 202 of 216,836 samples that MAME holds
+  flat over five samples are out of tolerance (0.1%, its plateaus agree with ours to the LSB); the 124,956 that remain
+  out of 167,156 are the transition samples.
+* **A per-stream model of MAME's resampler does not close them.** Reproducing MAME's chain — each chip stream at its
+  own rate box-averaged over each output period (`src/emu/sound.cpp:1028-1051`, the oversampled "sum the energy"
+  branch, `output.put` at :1049) with its fixed `1 + floor(step)` delay, on an **absolute** 48 kHz grid that never
+  resets per frame — and scoring it (`tools/mame-diff/ssfm/transitions.js`, run through MAME 0.264) still leaves
+  **125,158 of 383,988 per channel on the every-sample rule** (the first 6 and last 6 samples are skipped) and
+  **21** (shift 0) or **27** (shift 1) on the steady rule, all at transitions.
+  A faithful model of MAME's own output stage (box average, its delay, an absolute 48 kHz grid) does not close it; the
+  two rules measure disjoint sample sets — the steady rule
+  skips every transition (it examines 224,967 of 383,800 samples), which is where the 125k live.
+* The write times themselves are identical: 214 register writes on part A, order/register/value the same on both sides,
+  and after removing the constant origin the per-write time differs by at most 1.15e-5 ns.
+* Everything upstream of the sample grid was checked against MAME 0.264's source and matches: the machine's DAC, mux and
+  sound-enable; the AY noise LFSR (`ay8910.h:266-287`), clock divider (`ay8910.cpp:1360-1367`), tone
+  (`ay8910.cpp:1083-1095`) and envelope set_shape/advance (`ay8910.h:246`, `ay8910.cpp:1129`); the card's two chip
+  gains (both 1.0, `dragon_msx2.cpp:120-121`); and the two sample rates (`ymfm_fm.h:402-410`).
+
+**Where it points:** between the identical write times and the per-stream output — the chips' own sample-level
+transitions (a chip's sample values, or the instant of a change within a chip sample), or the intermediate stream rates
+— not at the host grid, which the model above rules out. That is the open lead; the cause is not known.
+
+No envelope/hold defect is shown: at the first big residual (sample 130,383) our envelope state is shape 11 at its
+hold-high step (`step=0, holding=1, volume=31`) on our side, and the amplitude span over the burst is **ours/MAME =
+1.005** (both hold the same plateaus), so there is no tenfold amplitude gap — the earlier "+20,486 vs +2,000"
+comparison pitted our raw card level against MAME's post-map level, apples to oranges.
+
+**CoCo 3: not offered.** Its trace diverges at the field sync, so its profile has no jumper options and it refuses
+the card like any model without it; the comparison stays in the tree for when that is understood.
+
+The diagnostic, its capture timing, and the reference-version requirements are in `tools/mame-diff/ssfm/README.md`.
+
 ## Which MAME
 
 MAME 0.264 is the reference. These areas are compared on MAME 0.289 instead, and say so where they are described:
@@ -67,15 +147,24 @@ What each machine's comparison with MAME 0.264 showed when it was verified (the 
 | Color Computer / CoCo 3 + banked ROM cartridge (`--cart banked`, `bankedshort`) | 1,202,713 / 1,202,635 instructions identical, HALT reached (128K and 40K images) | – | – |
 | Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Games Master (`--cart gmc`) | 1,750,945 / 1,750,867 / 1,739,165 / 1,739,165 instructions identical, HALT reached; sound within 2 LSB of MAME's recording (`--audio`) | – | – |
 | Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Orchestra-90 (`--cart orch90`) | 1,179,871 / 1,179,795 / 1,172,651 / 1,172,651 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
-| Color Computer / CoCo 3 / Dragon 64 / Dragon 32 + Multi-Pak (`--cart multi`) | 1,198,373 / 1,198,295 / 1,179,297 / 1,179,297 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
+| Color Computer / CoCo 3 / Dragon 64 / Dragon 32 / Dragon 200-E + Multi-Pak (`--cart multi`) | 1,198,373 / 1,198,295 / 1,179,297 / 1,179,297 / 1,179,297 instructions identical, HALT reached; sound identical to MAME's recording (`--audio`) | – | – |
 | Color Computer + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 (see below) | – | – |
 | CoCo 2B + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 instructions identical, HALT reached at 195,913 — the same trace as the CoCo, because this firmware reads only the CPU and the Pak, and the 2B differs from the CoCo 1/2 in the VDG and the keyboard matrix, which it never touches | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,157,487 instructions identical, HALT reached at 213,485 | – | – |
 | Dragon 64 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,156,994 instructions compared (a 4-second run: the count of instructions the comparison covers, not of the firmware's work), HALT reached at 195,913 — the **same trace** as the CoCo's, instruction for instruction: measured, both reach HALT after 195,913 instructions and 708,037 cycles, and the trace hash to HALT is the same (`7b896afc`) on both. The compared count differs from the CoCo's (1,164,214) only because the run is bounded by emulated seconds and the two models' clocks differ slightly (888,625 vs 894,886 Hz, 0.7 %), not because the PAL frame is longer: a longer frame holds proportionally more instructions, so the rate per emulated second is nearly the same | – | – |
+| Dragon 32 / Dragon 200 / Tano Dragon 64 + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,156,994 / 1,156,994 / 1,164,214 instructions compared, HALT reached at 195,913 on all three; registers and cycle counts identical to MAME 0.264. The same firmware at the same address as on the Dragon 64 (the Pak's `$FF7D`/`$FF7E` decode is the SAM cartridge port's), so the trace to HALT is the Dragon 64's, instruction for instruction; the compared counts are the 4-second run's, bounded by emulated seconds. The Tano Dragon 64's counter is the CoCo's (1,164,214) because it is an NTSC machine like the CoCo, and the Dragon 32/200 are PAL like the Dragon 64 (1,156,994) | – | – |
+| MX-1600 / LZ Color64 / CD-6809 / CP-400 / CoCo 3 (PAL) + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,164,214 / 1,164,214 / 1,164,214 / 1,164,214 / 1,150,701 instructions compared, HALT reached at 195,913 on the four NTSC clones and at 213,485 on the PAL CoCo 3; registers and cycle counts identical to MAME 0.264. The four NTSC clones are SAM-family CoCos like the CoCo 1/2 (the same `$FF7D`/`$FF7E` decode, the same NTSC frame), so each runs the CoCo's own trace to HALT, instruction for instruction (the same construction the CoCo 2B's row above records), and the compared counts are the CoCo's; the PAL CoCo 3 is the CoCo 3 with a 312-line field, so it runs the CoCo 3's trace (HALT at 213,485) with a smaller compared count for the PAL frame, the same construction the Dragon 64's row records for the PAL frame | – | – |
+| Dragon 200-E + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,156,994 instructions identical, HALT reached at 195,913 — the Dragon 64's numbers, because ssc.asm never touches the 200-E's character generator (video only) | – | – |
+| Dragon 64 Plus + Speech/Sound Pak (`--ssc`, masked-interrupt case) | 1,145,138 instructions compared (a 4-second run, as for the Dragon 64), HALT reached at 195,913 — the same trace as the Dragon 64's, instruction for instruction; the 64 Plus's second board sits on its own CRTC at `$FFE0`-`$FFE2`, which the firmware never writes. The compared counts are 1,145,138 here and 1,156,994 on the Dragon 64; what is compared is identical | – | – |
+| Dragon 200-E + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides. As on the other Dragons, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
+| Dragon 64 Plus + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides. As on the other Dragons, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
 | Color Computer + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides (not an instruction lockstep: the two CPUs overlap, see below). **The work-RAM match is not coverage of the sound-activity bit**: `$0405` holds a `$FF7E` status read whose bit 5 comes from an activity window this emulator does not model, and this model's pass depends on the firmware's fixed read landing outside that window (see below) | – | – |
 | CoCo 2B + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides (this model's own `compare.js` run, not the CoCo's). As above, the work-RAM match is **not** coverage of bit 5 | – | – |
 | CoCo 3 + Speech/Sound Pak (`--ssc int3`, interrupt case) | **outcome comparison against MAME differs**, and is not claimed: the device writes still match (107 of 107 rows) and both sides reach HALT, but the final work RAM does not — MAME leaves `$0405` = `$DF` and we leave `$FF`. `$0405` holds a `$FF7E` status read and bit 5 is the sound-activity circuit: on MAME that bit dips low for a while after an allophone load, and the firmware's fixed read 18.4 ms after the load lands **inside** that dip here and outside it on the CoCo 1/2 and 2B. Our own model stubs the circuit and always reads the bit high, so we read `$FF` on every model. This difference is **known and open** (below: it is not the card's clock, which ran 4 times fast on the CoCo 3 and is fixed; it is the stubbed circuit). Our side is still pinned in the gate as `trace coco3 ssc int3 (our side; MAME differs at $0405)` | – | – |
 | Dragon 64 + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME: 107 of 107 device-write rows identical, work RAM identical, HALT on both sides. As on the CoCo 1/2 and 2B, the work-RAM match is **not coverage of the sound-activity bit** (below), so that half is weaker than it looks; the write sequence is genuine | – | – |
+| Dragon 32 / Dragon 200 / Tano Dragon 64 + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME (measured 2026-11-28): 107 of 107 device-write rows identical, work RAM identical, HALT on both sides, ours after 7,506 instructions, on each of the three. As on the other Dragons, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
+| MX-1600 / LZ Color64 / Codimex CD-6809 / CP-400 + Speech/Sound Pak (`--ssc int3`, interrupt case) | outcome comparison against MAME (measured 2026-11-28): 107 of 107 device-write rows identical, work RAM identical, HALT on both sides, ours after 7,506 instructions, on each of the four. As above, the work-RAM match is **not** coverage of the sound-activity bit | – | – |
+| CoCo 3 (PAL) + Speech/Sound Pak (`--ssc int3`, interrupt case) | **outcome comparison against MAME differs**, and is not claimed, exactly as the CoCo 3's does above: the device writes still match (107 of 107 rows) and both sides reach HALT (ours after 25,078 instructions — the GIME path at the PAL frame rate), but the final work RAM does not — MAME leaves `$0405` = `$DF` and we leave `$FF` (the stubbed sound-activity circuit; the CoCo 3's row above records the class as known and open). Our side is not pinned in the gate: the PAL CoCo 3 stays in `INT3_NOT_RUN` (`tools/mame-diff/ssc/outcome.js`), so its offer rests on the masked lockstep alone | – | – |
 
 **Speech/Sound Pak** (`run.js coco --ssc`, `tools/mame-diff/ssc/`). The Pak's own ROMs are the user's, so the
 comparison installs firmware written for this project on both sides: `ssc-pic.asm` for the TMS7040 and `ssc.asm`
@@ -213,7 +302,10 @@ Both sides run our own firmware (`ssc/gen-ay.js`): the TMS7040 plays every step 
 reset, so no 6809 handshake is in the sound, and the 6809 only opens the mux. The program covers every channel's
 volume 0-15 alone and against the others, all 16 envelope shapes on one, two and three channels and through a tone
 gate, tone periods 0, 1, $FFF and others, noise periods 0, 1, 16 and 31 alone and mixed, and a write to a
-deselected chip. Two checks, on each of the four models the Pak is offered on, both passing on MAME 0.264:
+deselected chip. Two checks, on the four models the comparison's `PROFILES` covers (CoCo 1/2, CoCo 2B, CoCo 3 and
+Dragon 64), both passing on MAME 0.264, and run once more as a probe (`SSC_PROBE=1`, which runs a model outside
+`PROFILES` without adding it there) on the Dragon 32, the MX-1600 and the Dragon 200-E (the rows below); the
+Dragon 64 Plus and the Dragon Professional are not run here at all:
 
 | Model | AY data writes (MAME's time, Lua tap on the PIC's port C) | Levels (steady samples, 48 kHz, 2 channels) |
 |---|---|---|
@@ -221,12 +313,34 @@ deselected chip. Two checks, on each of the four models the Pak is offered on, b
 | CoCo 2B | 187 of 187, within 0.331 | 539,538 compared, 0 LSB |
 | CoCo 3 | 187 of 187, within 0.456 | 533,726 compared, 0 LSB |
 | Dragon 64 | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
+| Dragon 32 (probe) | 187 of 187, within 0.000 | 539,400 compared, 0 LSB |
+| MX-1600 (probe) | 187 of 187, within 0.331 | 539,538 compared, 0 LSB |
+| Dragon 200-E (probe) | 187 of 187, within 0.000 | 539,400 compared, 0 LSB, 106 distinct levels |
+
+Three of the models offered the Pak that this comparison does not cover were run through it as probes
+(`SSC_PROBE=1 node tools/mame-diff/ssc/audio.js dragon32`, `... mx1600` and `... dragon200e`): identical, as the
+rows above show. The Dragon 200, the Tano Dragon 64, the Dragon 64 Plus, the LZ Color64, the Codimex CD-6809, the
+CP-400 and the PAL CoCo 3 have NOT been through it (see "Where the Pak is offered" below, for the masked lockstep
+their offer rests on).
 
 The write limit is half a card cycle: MAME's Pak clock is 894,886 Hz, ours 894,886.25, which drifts a third of a
 cycle over the 1.33 s program (measured worst 0.456 cycle, on the CoCo 3, in the table above). The levels are compared at every sample where both recordings hold one value for three samples running,
 from the later of 20 ms (MAME's first sound update period, as for the cartridges) and the 6809's opening of the mux:
 before it, the recording is the machine's own DAC and single-bit sound (compared by `sam/dac-sound.js`). The 2 LSB
-tolerance covers float rounding in the order MAME sums its streams; one AY level step here is at least 58 LSB.
+tolerance covers float rounding in the order MAME sums its streams; the smallest AY level step here is at least
+30 LSB, and which step that is depends on what drives alongside it: channel A alone at each fixed volume through the
+Pak's `'single'` network at `AY8913_GAIN` 2.0, 32767 full scale, steps by 52 LSB (volumes 1 and 2 give 10,542 and
+10,594); B 0-15 with A at 15 steps by 30 LSB (23,432 to 23,462); C 0-15 with A at 7 and B at 3 steps by 49 LSB
+(12,015 to 12,064). Those are three of the four volume sweeps `gen-ay.js` plays for this comparison; the fourth, all
+three channels at the same volume 0-15, steps by at least 153 LSB, so 30 LSB is the smallest step of all four.
+Two different settings can also meet at the same level (one sweep's last value against the next sweep's first,
+2 x `aySingleLevel` equal to the last bit), so the floor is 30 LSB across a sweep, not between any two levels.
+**The units.** Our level runs 0..1 over the 6-bit DAC's range; MAME's recording is centred on the DAC's midpoint
+(code 32 of 63), which is silence, so the comparison converts with `level - 32/63` x 32767 (`tools/mame-diff/ssc/dac-level.js`,
+shared with the SP0256 comparison). Since stage commit `0f08cea4` the machine reports the cartridge's mux-2 bias AT
+that midpoint (32/63) instead of 0, as the hardware holds it; without this conversion the AY comparison would be
+16,644 LSB (32/63 x 32767) off at every sample once the bias is held, which is the failure the bisect traced to that
+commit. The speech comparison already carried the same conversion, so it was unaffected; both now call the one helper.
 **Transitions are not part of the result**: at every level change MAME's recording is one output sample (1/48000 s)
 later than the resampler port puts ours, on every model. With that delay every sample matches within 1 LSB (the
 run reports it on its own line), and it is the same constant `cart/audio.js` measured for the cartridges, but its
@@ -293,6 +407,9 @@ first load 11 card cycles early), if the mameCompat LRQ-ahead rule is removed (l
 one polling pass of 23 cycles late), or if a field width is wrong (DELTA_9's pitch read as 4 bits: from load 27 on),
 and if `gen-speak.js` stops building the recorded image.
 
+*The Dragon 200-E and the Dragon 64 Plus are not in this comparison's `PROFILES` (the CoCo 1/2, CoCo 2B, CoCo 3
+and Dragon 64): only the Pak's instruction lockstep and interrupt case were run on them.*
+
 **The Speech/Sound Pak's SP0256 sound** (`node tools/mame-diff/ssc/speech-audio.js <coco|coco2b|coco3|dragon64>`).
 The chip's output (`js/chips/sp0256.js`, stage 3, MAME's model): the excitation (an impulse of the amplitude every
 pitch period, or plus or minus the amplitude from a 15-bit noise register), six second-order filter stages in 16-bit
@@ -320,14 +437,20 @@ two channels are the same. Our sample k is compared with MAME's sample k + 1: fr
 recording is one output sample later than its streams put it, the constant the cartridge and AY comparisons also
 see (`cart/audio.js`, `ssc/audio.js`; its source in MAME is not established). The first 1/50 s is left out, because
 in that update MAME's resampler holds one sample twice, and so is everything before the 6809 opens the mux (the
-machine's own sound, compared by `sam/dac-sound.js`; on the CoCo 3 it differs here, -8,191 against 0), plus 4 samples:
-MAME gates the sample the mux opens on when it mixes, we when the sample is made. The 1 LSB tolerance covers float
-rounding: MAME resamples the AY's idle level (heard, since the mux is open) from its 1.79 MHz stream with 32-bit
-float sums, which moves the sum by an ulp at some samples; measured, 1 sample in 18,564 differs, by 1. The test
-image's levels are chosen to stay inside what the recording can hold (`gen-voice.js` runs our chip to choose the
-INPUTS; the expected output is MAME's recording), so two parts of the model cannot be seen in it: the 14-bit hold and
-the 16-bit wrap. Both only act beyond full scale, where the recording clips; `tests/sp0256.test.js` pins them with
-values worked by hand from MAME's model.
+machine's own sound, compared by `sam/dac-sound.js`), plus 4 samples:
+MAME gates the sample the mux opens on when it mixes, we when the sample is made. On the CoCo 1/2, 2B and Dragon 64
+the machine's own sound already begins at the first sample, so the window starts at sample 190; on the CoCo 3 the
+machine's level is 0 until its 6809 opens the mux at sample 753, and the window starts at 757. The opening is read
+from that raw sound level, never from the recorded sample: the recording converts a level by subtracting the DAC
+midpoint (`dac-level.js`), so a level of 0 is -16,643 LSB and a recorded 0 is the silence level 32/63. Keying the
+window on a recorded 0 instead (as it once did) mis-measured the CoCo 3 from the day sound began to be held with
+sound off, when the mux-2 bias began to report the midpoint; the level test keeps each model's window as the table
+gives it. The 1 LSB tolerance covers float rounding: MAME resamples the AY's idle level (heard, since the mux is
+open) from its 1.79 MHz stream with 32-bit float sums, which moves the sum by an ulp at some samples; measured, 1
+sample in 18,564 differs, by 1. The test image's levels are chosen to stay inside what the recording can hold
+(`gen-voice.js` runs our chip to choose the INPUTS; the expected output is MAME's recording), so two parts of the
+model cannot be seen in it: the 14-bit hold and the 16-bit wrap. Both only act beyond full scale, where the
+recording clips; `tests/sp0256.test.js` pins them with values worked by hand from MAME's model.
 
 The CI has no MAME, so `tests/ssc.test.js` holds MAME's recording on the CoCo 1/2 and the Dragon 64
 (`tests/fixtures/ssc/voice-mame.json`, with the speech image and PIC program MAME ran) and requires the same, every
@@ -344,13 +467,16 @@ making sound, and this emulator stubs it to a constant high (`soundActive` in `j
 follows the AY's level only (`coco_ssc.cpp`: the AY is routed through it, the SP0256 straight to the speaker); it is
 deferred, and the CoCo 3's `$0405` difference in `ssc/compare.js` comes from it.
 
-**Where the Pak is offered, and where it is not.** The cartridge port's board menu offers it on the four models
-whose Pak **instruction lockstep** (`run.js <profile> --ssc`, the masked case) has matched MAME 0.264 to HALT: CoCo
-1/2 (`coco`), CoCo 2B (`coco2b`), CoCo 3 (`coco3`) and the Dragon 64 (`dragon64`). The five other CoCo profiles
-(the MX-1600, LZ Color64 and CD-6809 clones, the PAL CoCo 3 and the Prológica CP-400) and the other Dragons do not
-offer it. MAME 0.264
-lists the `ssc` slot on every Dragon driver, but only the Dragon 64 has been run here, so only the 64 is offered;
-the Dragon 32, 200, 200-E, Tano Dragon 64, Dragon Professional (Alpha) and Dragon 64 Plus would each need their own `run.js <profile> --ssc` first. The MC-10 and Alice have no
+**Where the Pak is offered, and where it is not.** The cartridge port's board menu offers it where the model's Pak
+**instruction lockstep** (`run.js <profile> --ssc`, the masked case) has matched MAME 0.264 to HALT, which is what
+the `ssc` option in `js/machines/profiles.js` records: CoCo 1/2 (`coco`), CoCo 2B (`coco2b`), CoCo 3 (`coco3`), the
+Dragon 64 (`dragon64`), Dragon 32 (`dragon32`), Dragon 200 (`dragon200`), Tano Dragon 64 (`tanodr64`), Dragon
+200-E (`dragon200e`) and Dragon 64 Plus (`d64plus`), the four CoCo clones (Dynacom MX-1600 `mx1600`, LZ Color64
+`lzcolor64`, Codimex CD-6809 `cd6809`, Prológica CP-400 `cp400`) and the PAL CoCo 3 (`coco3p`); MAME 0.264 lists
+the `ssc` slot on every one of their drivers. The interrupt case is NOT the test: the CoCo 3 is offered and its
+interrupt comparison differs at `$0405`, as its row above records, and several offered models have not run it at
+all. The Dragon Professional (Alpha) is held back even though its masked lockstep matched, because its interrupt
+run shows MAME resetting itself (its own note above says what was measured). The MC-10 and Alice have no
 cartridge port at all.
 The Dragon 64's lockstep needed one harness change before it could pass, not a product change. The masked run is
 the same firmware at the same address (`ssc.asm` at `$A000`, the Dragon 64's BASIC socket): the Pak's decode is
@@ -395,9 +521,18 @@ with an "Add ROMs" button (the stdio MCP server, `cli/mcp.js`, has no page, and 
 (more speech, and the Pak out and in again, say nothing more; with the ROM in, or a program that never speaks, nothing
 at all); the browser check's `sscBoard` group checks the menu label both ways, both panel lines and the toast exactly
 once through the page, all with our own stand-in speech program, and hears the speech reach the machine's sound
-path once the stand-in speech image is added. Offering the Pak on these four models rests on the instruction lockstep above; the interrupt case
-(`compare.js`) additionally passes on the CoCo 1/2, the CoCo 2B and the Dragon 64, and on the CoCo 3 it does not.
-That pass is weaker than it sounds: those three models' work RAM matches because the firmware's fixed read lands
+path once the stand-in speech image is added. Offering the Pak on the models named above rests on the instruction lockstep above; the interrupt case
+(`compare.js`) additionally passes on the CoCo 1/2, the CoCo 2B, the Dragon 64, the Dragon 200-E, the Dragon 64
+Plus, the Dragon 32, the Dragon 200, the Tano Dragon 64 and the four NTSC CoCo clones (each measured 2026-11-28:
+107 of 107 device-write rows identical, work RAM identical, HALT on both sides), and on the CoCo 3 and the PAL
+CoCo 3 it does not: the PAL CoCo 3's own run (measured 2026-11-28) differs exactly as the CoCo 3's does — `$0405`,
+the sound-activity bit, MAME `$DF` against our stub's `$FF`, with the device writes still 107 of 107 identical —
+and ours reached HALT after 25,078 instructions there (the GIME path at the PAL frame rate). Beyond the
+four models in the comparisons' `PROFILES`, the AY comparison has been run only as probes, on the Dragon 32, the
+MX-1600 and the Dragon 200-E (identical, above); every other offered model's AY comparison, and the SP0256
+comparisons outside `PROFILES`, are not run.
+That pass is weaker than it sounds: the work RAM of the models where it passes matches because the
+firmware's fixed read lands
 outside a sound-activity window this emulator does not model (above), so it is not evidence about bit 5 either
 way. The CoCo 3's Pak is offered on the strength of its lockstep and its identical device-write sequence, with that
 one status bit recorded as a known gap.
@@ -436,9 +571,22 @@ section 11b checks the manual's table, the latch, and the write-1/leave-on-0 rul
 firmware (`alpha/sound.asm`: a tone, two tones at other volumes, noise, a triangle and an attack-hold envelope, and
 the DAC alone) with `-wavwrite` at 48 kHz; we render our machine's sound levels at the same rate and in MAME's scale.
 Per segment: the pitch within 1% (all are equal), the RMS within 3% (5% for noise; the worst is 1.47%), the
-attack-hold envelope's shape within 3% of its range (0.52%). Not sample by sample: MAME resamples the AY's 125 kHz
+attack-hold envelope's shape within 1% of its range (0.41%). The AY's envelope uses MAME's `m_env_table` and its fixed
+volumes its `m_vol_table` (`ay8910.cpp:1237-1238`; the two differ by up to 0.0046 of the range at the intermediate
+levels). This segment does not separate the two tables - MAME's recording drifts more than that, so the old table
+passed here too - so the table itself is held by `tests/ay8910.test.js` against MAME 0.264's own `-wavwrite` of the
+envelope levels (`tests/fixtures/ay8910/dgnalpha-envelope-levels.json`): the measured levels fit `m_env_table`
+(0.0033 of the range) twice as well as `m_vol_table` (0.0072). Not sample by sample: MAME resamples the AY's 125 kHz
 stream through its own filter and starts its sample clock elsewhere. The DC level is not compared: MAME's mix
 carries constant offsets (its DAC and single-bit sound at -1 when silent) and our audio output removes DC.
+
+The envelope-level fixture is reproducible from the repository: `node tools/mame-diff/run.js dgnalpha --env-levels`
+records `alpha/env-levels.asm` in MAME 0.264 (our own firmware as the boot ROM, no `-ext`, no ROMs) with `-wavwrite`
+and `alpha/env-levels.js` prints the 16 plateau medians beside the committed values, agreeing within 0.005 of the
+range normalised over each one's own range (measured 0.0035). The firmware plays the envelope one level at a time,
+a step every 131.07 ms (period `$2000` x the AY's `m_step` 2 at the 125 kHz stream), so each level is a flat plateau;
+the extractor's grid is that period - which the recording must show, or it fails - and the top plateau's start,
+never the fixture.
 
 **Dragon and CoCo sound, and the command line's `--wav`** (`run.js <dragon64|dragon32|coco> --sound`,
 `tools/mame-diff/sam/dac-sound.js`): our firmware (`sam/dac-sound.asm`, in place of BASIC) plays DAC square waves at
@@ -454,6 +602,64 @@ resistors R10-R15 as 10K to 324K and the single-bit sound's resistor R22 as 10K 
 manual itself was not available to this check), and MAME's level matches (it was 31.5 steps, which this comparison finds
 1.50% off and fails; `tests/cli-wav.test.js` pins it at 10240 alone and 30400 with DAC 63). A mutation
 that moves the DAC's upper half up one step fails the mean check alone (0.71% to 1.04%).
+
+**The sound level while sound is on and off, mux by mux** (`run.js <machine> --snden-hold`, `tools/mame-diff/sam/snden-hold.js`):
+our firmware (`sam/snden-hold.asm`, in place of BASIC) leaves twenty windows separated by long silences, and each
+one's level is a PREDICTION of MAME 0.264's source, not a fit to the recording: `coco.cpp` `update_sound()` recomputes
+`m_analog_audio_level` only while `(status & SOUNDMUX_ENABLE) != 0`, and SOUNDMUX_ENABLE is SNDEN (PIA1 CB2) ALONE --
+so while SNDEN is high the level is recomputed for EVERY mux (mux 0 the DAC, mux 1 the cassette's 0x20 bias, mux 2 the
+cartridge's 0x20 bias, mux 3 zero), and while it is low the level holds whatever it was (`dac.cpp` gives one DAC step
+1/63 of the machine's scale; `pia1_pb_changed` adds the 1-bit sound whatever SNDEN says).
+The windows cover the hold across two DAC writes made while off and the same value applying when sound returns; the
+1-bit sound changing while off; and, with SNDEN high, each mux recomputing -- mux 3 and mux 2 (each with a DAC write
+there) to their own value rather than holding, a hold kept across a mux change after SNDEN drops, and the cassette (mux
+1) and cartridge (mux 2) biases. MAME records it with `-wavwrite` and every window's level matches on both sides to
+within 0.0001 (spread 0.0000 in every window) on the Dragon 64 and the CoCo. A machine that recomputed on every write
+fails windows 2, 3, 4, 6, 8, 10, 11 and 16; a machine that recomputes only in the DAC mux (holding in mux 2 and 3 with
+SNDEN high) fails windows 13 and 18.
+`tests/sound-hold.test.js` pins the same levels on our machine through the firmware, and `tests/regress.test.js` keeps
+the emulation's hashes: the hold changes no verified trace or sound hash, because every existing firmware leaves sound
+on. Programs that turn sound off to read the joysticks (the case `update_sound()`'s comment names: Tandy's Popcorn,
+Sock Master's Donkey Kong) are the ones the hold is for.
+
+**The PIA's four control lines** (`run.js <dragon64|coco|coco3> --cb2-crb`, `tools/mame-diff/sam/cb2-crb.js`):
+our firmware (`sam/cb2-crb.asm`, in place of BASIC) walks PIA1's CRB -- and, in its last windows, PIA0's CRA and CRB --
+through the values whose C2 behaviour the chip has to get right, with a port-B data write and a port-B read between
+some of them. Every test window is a PAIR: a prime that leaves mux 0 with SNDEN high at DAC 63, then the value under
+test with the DAC moved to 0, so a line left ON takes the new level and a line left OFF holds the old one -- one window
+alone cannot tell those apart when the DAC has not moved. Each window's expected level is a prediction of MAME 0.264's
+source, not a fit: `6821pia.cpp` `control_b_w` loads CB2's latch on EVERY write (bit 3 in set/reset mode, 1 in strobe
+mode, whatever bit 5 says); `control_a_w` loads CA2's only WHILE it is an output, and a write that makes it an input
+merely tells the handler 1; `port_b_w` in strobe mode drives CB2 to bit 3; `port_b_r` drives it high only when it
+clears an active CB1 flag with the CB1-restore bit clear; `cb2_output()`/`ca2_output()` return the latch, and `coco.h`
+`snden()`/`sel1()`/`sel2()` read it. `coco.cpp`'s `update_sound()` gives the level: with SNDEN high, mux 0 the DAC,
+mux 1 and 2 the 0x20 biases, mux 3 zero.
+All 35 windows match on the Dragon 64, the CoCo and the CoCo 3 with MAME's `-wavwrite` (spread 0.0000 in every
+window). Before the fix the emulator recomputed the lines from the control byte instead of keeping a latch, and
+failed 7 windows on each model: a control byte with bit 5 clear read as a low line where the latch says high (w2, w4,
+w8), a port B data write in strobe mode moved nothing (w12), a CRB written with bit 5 clear left SEL2 low where the
+latch says high (w28), and a line's latch did not hold when it became an input (w32, w35) -- the paths that drive
+SNDEN and the two mux selects on all three machines.
+`tests/regress.test.js` hashes the emulation: nine `sound <machine> cart <pak>` hashes moved (the cartridges' audio
+gate reads the mux selects, and each run has two more level events), and no trace, video, FDC or DriveWire hash moved.
+
+Two more of the chip's C2 rules are compared the same way, each a discriminating window (it fails when the rule is
+removed). **A CA1 edge restores the latch** (`6821pia.cpp` `ca1_w` :915-917: with CA2 an output in strobe mode, the
+CRA3 restore bit clear and the latch at 0, the edge sets the latch to 1; `cb1_w` has no such branch). PIA0 CA1 is HSYNC,
+so an edge arrives every line on its own; the only way to the latch-at-0 this needs is a port A READ under CRA `$24`
+(CA2 output, strobe) -- a control write with bit 5 set loads 1. The window drives it to 0 (`LDA $FF00`), then a HSYNC
+edge restores SEL1: without the restore the window reads DAC 63's 0.2422, with it the cassette bias 0.0000, and MAME's
+`-wavwrite` gives 0.0000 on all three machines. **A read that moves a latch tells the machine** (MAME's `port_a_r` /
+`port_b_r` reach their handler via `set_out_ca2` / `set_out_cb2`, which `coco.cpp` routes to `update_sound` and the
+motor); a PIA read that moves a C2 latch now calls `onChange`, and one that moves nothing does not.
+
+**The cassette motor follows CA2's PIN, not its latch** (`coco.cpp` :472-477 `pia1_ca2_w` is called from
+`set_out_ca2`, and `device_reset` :167 tells the CA2 handler 1). While CA2 is an INPUT its pin reads high
+(`ca2_output_z`: `m_out_ca2 | c2_input`), so after reset -- both control bytes 0 -- the motor is ON, and it goes off
+once a control write makes CA2 an output driving it low (`CRA $34`). The deck's motor now reads `Port.pin()`. This
+is a state change, so the snapshots move with it: the recorded fixtures that hash a machine left with the reset-default
+motor (the session and halt-replay goldens) each differ by the one `deck.motor` boolean, regenerated here (the
+decompressed snapshots differ in no other field). The MC-10 has no PIA1 and no motor relay, so nothing there changes.
 
 **The sound mux on the cassette input** (`run.js <dragon64|dragon32|coco> --cass-sound`, `tools/mame-diff/sam/cass-sound.js`):
 our firmware (`sam/cass-sound.asm`, in place of BASIC) selects the mux's sources while a tape we build (a $55 leader)
@@ -625,6 +831,32 @@ identical to HALT (720984, 720984, 720984, 720984 and 911939 instructions compar
 lines; bits 4-7 ignored; the field-start latch; compatibility mode; `mameCompat`; the text screen the reader sees;
 snapshots); `tests/state-carts.test.js` saves mid-field, scrolled and between a write and its latch.
 
+The same whole-hertz drift bounds the polled GIME events. `run.js coco3 --fieldsync` (`coco3/fieldsync.asm`) sets PIA0
+port B as BASIC's ENDVDG leaves it (DDRB `$FF`, CRB `$34`) and waits for FS 160 times, each wait a read of `$FF02`
+and an 8-cycle poll of `$FF03` bit 7, so the trace shows the cycle FS is first seen in every field, the poll landing
+on each phase of the edge. It cannot catch an FS shift of less than a cycle: a field is a whole number of
+cycles (14,934), so the edge falls at the same point within its cycle in every field. `run.js coco3 --fieldsync linesync.asm` (`coco3/linesync.asm`) does the same for HS on
+PIA0 CA1 (CRA `$34`, 1000 lines), then the GIME timer on its 3.58 MHz clock (1000 counts, 1002 clocks: 600
+expiries walking across the CPU's cycle grid) and on HS (3 lines: 300 expiries), each seen by a poll of `$FF92`.
+Both halt short of the first drift crossing by design: fieldsync at instruction 597,080 (about 2.4 million cycles),
+linesync at 84,446. Result against MAME 0.264, on `coco3` and on `coco3h` with `--cpu 6309`: identical in every
+register and cycle count to HALT. An unbounded FS or HS poll past about 2.6 million cycles diverges by one poll:
+with 520 FS waits, MAME sees the flag 8 cycles earlier than ours in every 8th field from field 181 (instruction
+679,207, `$FF03` read as `$B4` by MAME and `$34` by ours), and in two fields of every 8 from field 349. That is one
+cycle of drift every 2,603,183 cycles (14,934 MAME cycles are 16,688,159,162,163,426 as, a field of 477,888 GIME
+clocks 16,688,152,751,490,048 as), while our FS event fires on its scheduled tick in every field. The real CoCo 3
+derives its CPU clock from the GIME's crystal, so it has no such drift.
+linesync polls HS from reset, its first wait for a rise (CRA `$36`): the power-on line's HS fall reaches neither MAME's
+PIA0 CA1 nor ours, since MAME's 6847 base starts HS low and writes it only when it changes (`mc6847.cpp`
+`change_horizontal_sync`, `m_horizontal_sync` false from `device_start`), and its 6821 starts CA1 high (`6821pia.cpp`,
+`m_in_ca1` true); so the next rise is no edge either, and the first flag is the rise after it. Before 0.4.3 our CoCo 3
+delivered that first fall as an edge (`js/machines/coco3.js` `hsFallEvent`, its `powerOn` event). A CA1 that started
+low instead would flag the first rise, which this wait would show. `tests/regress.test.js` holds both traces on both CPUs (`trace coco3 fieldsync.asm`, `trace coco3
+linesync.asm`, and their ` 6309` keys). Mutants that turn them red: FS reaching PIA0 CB1 one cycle late (the
+fieldsync hash), HS never setting the CA1 flag, the timer reloading with the value plus three instead of two
+(linesync never reaches HALT), and the power-on line's fall delivered to CA1 again, or CA1 starting low (the linesync
+hash). `tests/state.test.js` snapshots a CoCo 3 before that fall and runs linesync on from it.
+
 The Dragon 200-E's character generator is a character ROM, and like the BASIC ROMs it is the user's to supply:
 CLOADM never ships or fetches one. Its video comparison installs, in both emulators, a 4K pattern built by
 `tools/mame-diff/sam/spec.js` (`genChargen()`), so it proves the VDG's composed address
@@ -763,6 +995,17 @@ written, as our own capture of the same firmware does. MAME then reads, with our
 pair unchanged in its 32K BASIC socket. Tape images and WAVs are compared by the bytes they hold, not sample by
 sample: MAME pads `.CAS` playback with silence and writes its own sample timing. The WAVs `buildCas` and `casToWav` make for the same program (a sine and a square wave, with a player's gaps: the layout `tapeGaps` shares with the deck) are read the same way (`run-tape.js` builds them and checks that `buildCas` writes exactly the stream the writer firmware writes).
 
+On the 6809 models `run-tape.js` also runs a pair for a file written and read block by block with the motor stopped
+between blocks, as BASIC writes a DATA file (`OPEN "O",#-1`, `PRINT#-1`, `CLOSE#-1`; the namefile's gap flag `$FF`) and
+reads it (`INPUT#-1`). `tape/gapwrite.asm` writes the numbers 1 to 100 as `PRINT#-1` does (a namefile, data blocks of
+255 and 237 bytes, an end-of-file block), each block after its own motor start and half-second wait and with a short
+leader of 8 `$55` bytes. The source for that shape (section 4.6 of AGENTS.md: MAME has no BASIC of ours to record): measured by the maintainers in the raw recording samples of CLOADM running a user-supplied Dragon 64 BASIC ROM (OPEN"O",#-1 + PRINT#-1, 100 numbers): motor on, ~503 ms silence, 4-12 bytes of $55, then the block, per block. The CPU core is lockstep-verified against MAME, so the leader is the ROM's own output. MAME's recording of it decodes to exactly the 559 bytes written (`spec.js` `gappedStream`, built from the
+format), as our capture does. `tape/gapread.asm` restarts the motor with BASIC's half-second wait before every block
+and reads all four blocks, good checksums and the text's sum, from our captured WAV (its silences kept), the WAV we
+export from the captured `.CAS` and the WAV of `buildCas`'s DATA file, in MAME 0.264 and on our machines alike; our
+machine also reads the captured `.CAS` in full, where MAME's `.CAS` player loses the second data block (below,
+"Deviations from MAME").
+
 **The BASIC program as a tape** (`tools/mame-diff/tape/run-program-tape.js`, on the Dragon 64, the CoCo 1/2 and the
 MC-10): Share's Download .CAS and .WAV (`Session.programTape`) for a program made on our stand-in BASIC, padded to
 exactly 255 tokenised bytes (one data block). MAME 0.264 reads the `.CAS` (`.C10` on the MC-10) and the WAV with our
@@ -782,7 +1025,10 @@ after the motor starts for the namefile and again for the data blocks: it reads 
 type, length, checksum and first byte, on all 8 runs. Without the made-up leaders, our machine loses the first data
 block of the one-byte-leader and two-file images. `tests/tape.test.js` pins the signal (silences and made-up leaders
 worked out from the image), `tests/tape-load.test.js` loads tapes through `Session.load` with a BASIC stand-in
-(`tape/standin.asm`), and `tests/state-tape.test.js` snapshots a tape in the silence and inside a block.
+(`tape/standin.asm`), and `tests/state-tape.test.js` snapshots a tape in the silence and inside a block. A gapped file
+(the namefile's gap flag set) also gets a leader made up to 128 bytes in front of every one of its blocks, with no
+silence (below, "Deviations from MAME"); `tests/tape-gapped.test.js` reads such a file with one-, two- and eight-byte
+leaders with `tape/gapread.asm`.
 
 The MC-10 and Alice use their own 6803 pair (`tape/csave6803.asm`, `tape/cload6803.asm`), since the machine has a
 6803 and no motor relay: the writer toggles P20 a square cycle per bit and the reader times the cycles on P24,
@@ -811,6 +1057,41 @@ machines' key legends, written into our key-echo firmware (`tools/keyecho/gen-ke
 what it decodes to the screen, so the characters typed through US-layout key events (Shift held as a person
 holds it), Claude's typing and pasted text are read back from video RAM on the Dragon 64, Dragon 200-E, CoCo,
 CoCo 3 (6809 and 6309), MC-10 and Alice.
+
+Rolled typing (`tests/keyboard-rollover.test.js`, the roll checks in `tests/keyqueue.test.js`, browser-check group
+`keyboardRollover`) has no MAME or ROM oracle: the failure was a Dragon 32's BASIC ignoring a key pressed while another
+was down, and the ROM cannot be used. The fixture is the user's key log (`tests/fixtures/keyboard/cload-roll.json`:
+frames and key codes, CLOAD with Shift held, D down one frame before A came up). The stand-in is the key-echo
+firmware's STRICT scan, our own model of such a routine (it ignores a new key while another key, SHIFT aside, is down);
+with the KeyQueue's roll window off it loses the D exactly as the user's Dragon did, with the window on it shows
+every letter, and a key held past the window still chords. SPACE rolls too (the same user's Dragon later lost a rolled
+SPACE): "A B" with SPACE rolled in from A and B from SPACE shows all three on the strict scan, and none after the A
+with the window off, while an arrow held with SPACE still goes down together at once. The window is 12 frames: with
+4, the user's Dragon lost the N of "typing", whose I was let go long after the N was pressed. Twelve is the smallest
+window that keeps a roll apart when the earlier key is let go up to 200 ms after the next press at 60 Hz (at 50 Hz, 12
+frames are 240 ms); the tests type "typing" and "this is a test of fast typing" with keys let go 100-200 ms after the
+next press, fail with a 4-frame window, and on the CoCo fail with 11 frames (an I let go exactly 200 ms after the N).
+ENTER and CLEAR roll as well: "RUN" with ENTER pressed while the N is still down keeps the ENTER on the strict scan
+(Dragon 32 and CoCo) and loses it with the window off; the arrows and BREAK never roll. That
+the real ROM then takes the D, the SPACE and the N is a manual check on the user's machine.
+
+A listing typed in (`tests/typed-listing.test.js`: `--load` of a `.bas`, `Session.load`, `typeText`, `queueText` one key at a
+time as a postcard's replay does, the MCP `load` tool, `--type`) has no MAME oracle: the failure was a real Dragon 64 BASIC
+storing each line of a growing program, which takes longer the longer the program, and the ROM cannot be used. The stand-in
+is our scanning firmware (`tests/typing-firmware.js`, mode `grow`) as the BASIC ROM on the Dragon 64, CoCo 3 and MC-10: it
+logs every new key press as its matrix position and after the n-th ENTER reads no key for n times about 170 ms (over 6 s by
+the end, past paced typing's timeout). The expected log is each character's key position from the machine's matrix. With
+the typist's old fixed timing the log misses keys from the first lines on (65 of 215 on the Dragon 64), as the Dragon lost
+"17" of "1710 RETURN"; that the real ROM now keeps every line is a manual check with the user's ROMs. The first key after
+power-on is checked on the same firmware with a start-up modelled on what maintainers measured with the real Dragon 64 ROMs (a
+key typed in the first ~60 frames was lost, from 80 kept): about 40 frames reading nothing, then one read of every column taken
+as the keys already down; `--type` as the first step and at frames 1, 30 and 60 keep their first key. That BASIC's start-up
+works this way is inferred from those measurements, not read from the ROM. How long a key
+is held is checked on firmware that debounces (a key counts only when two reads of its column in a row agree). RUN after a BASIC
+tape's CLOAD is checked with the firmware running the tape as a CLOAD of a gapped tape does (on, resting 30, 150 or 400 frames
+mid-file, on to the end) on the Dragon 64, the CoCo (its two ROM sockets) and the MC-10 (no motor relay: the tape runs while the
+cassette input is polled, and plays unpadded): RUN is typed once, after the end-of-file block, and not at all when the tape stops
+short.
 
 | What | Source | Checked by |
 |---|---|---|
@@ -845,12 +1126,58 @@ MAME-verified, and the host path is checked on its own: `tests/touch-joystick.te
 (`tools/mame-diff/sam/fire-scan.asm`) in the BASIC socket on a Dragon 64 and a CoCo 3, which sets PIA0 up as the
 machine's keyboard scan does and records the row byte with nothing down and again once a button shows, so the
 touch stick's FIRE and a gamepad's button must leave the firmware the same byte; the same test pins the vector
-to axis mapping (centre, ends, the dead zone at its edges, clamping) with values worked out by hand. The browser
-check's `touchJoystick` group drives real touch events through Chromium (CDP) at 390x844, 844x390 and 1024x768:
-drags of the travel radius and of half it read the machine's own axes, FIRE and the button bit, the stick and
-FIRE held at once, ABC's one keypress, the strip's Y on the matrix, `?touch=`, the remembered mode across a
-reload, a mocked gamepad standing the stick down, the mouse-as-right-joystick yielding to the stick, the welcome
-menu ignoring taps under the stick, and no part of the panel over `#screen`.
+to axis mapping (centre, ends, the dead zone at its edges, clamping) with values worked out by hand, the D-pad's full
+push (0, 32 or 63 on each axis), the ports (a Hi-Res interface or The Rat leaves the on-screen joystick the other one;
+changing port lets go of the old one; on the left port FIRE is PA1), and the joystick's settings as stored. The page's
+"This program reads the joystick." hint counts the machine's comparator reads (`joyProbe`, `js/machines/cocopia.js`:
+a PIA0 row-port read with the sound off and the DAC moved since the last read; only counted, nothing the machine does
+depends on it); the same test runs our own ramp firmware (sound off, the mux on a stick, the DAC stepped up from 0 with
+a PA7 read after each step) and checks the step it stops at and the reads counted against the comparator's rule worked
+out by hand (64 reads for a stick at 63, 34 for one at 32, 2 for the left port's D-pad at 0), none with the sound on,
+and at most one for the keyboard scan alone (`fire-scan.asm`). The browser check's `touchJoystick` group drives real
+touch events through Chromium (CDP) at 390x844, 844x390 and 1024x768: the D-pad's push on the machine's own axes, the
+analogue stick chosen in the settings and drags of the travel radius and of half it, FIRE and the button bit, the
+stick and FIRE held at once, ABC's one keypress, the pad's ENTER on the matrix, `?touch=`, the remembered mode across
+a reload, a mocked gamepad standing the joystick down with its toast, the mouse-as-right-joystick yielding to the
+stick, the welcome menu ignoring taps under the joystick, and no part of the panel over `#screen`. The `gameControls` group
+checks the phone's game controls through the page with real touches: the switch's words and
+its group name; the D-pad's arm names and targets (52 px where the pad is not tight; see the note on short screens below), sliding from one direction to the next without lifting
+(the arrow keys held in Arrows, a full push in Joystick, both ports), the round button (SPACE in Arrows; FIRE in
+Joystick, 112 px, its orange measured against its word at 9.9:1 or more), Arrows and Joystick equally tall upright with
+the screen at the page's width (377 px at 393x659), a pressed arm lighter and FIRE darker, both sunk, FIRE's orange
+apart from BREAK's red, lifting FIRE alone leaving the D-pad's push, the sheet's Done, the settings sheet's words and its choices kept per
+program and machine across a reload, the analogue stick's idle words and no knob at rest, FIRE on the left (upright and
+sideways at 198 and 150 px), no Joystick for 2048 and LIZA, the left port and its toast with a Tandy Hi-Res interface
+in the right one, `navigator.vibrate(10)` on each change of direction and on FIRE (a stub records the calls) and none
+with the Input tab's setting off (which a settings export carries), and "This program reads the joystick." for a
+program of our own that ramps the DAC and reads PA7 (and not for one that never does), never switching by itself,
+once per program. Not verified automatically: a real phone's vibration and the feel of the D-pad under a thumb.
+
+On short upright screens (the panel's .tight state: where the screen would otherwise lose the page's width, such as
+460 and 548 px of height, and 659 px when Joystick is offered and its settings row is kept) the D-pad is 104 px: touch
+uses the whole 8-way surface, and its four arm buttons, for assistive technology and pointers, are about 35 px, which
+meets WCAG 2.5.8 (24 px minimum) but not the 44 px 2.5.5 target that the panel meets elsewhere. The `mobile` group
+checks both sides: at 320x460 (tight) each arm is at least 24x24, at 393x659 with 2048 (not tight) at least 44x44.
+
+The mutants that turned these checks red, to replay (each a one-line change, the suite run, the change undone):
+
+| Mutant | Where | Fails |
+|---|---|---|
+| The read counter counts with the sound enabled (drop `!p1.b.c2() &&`) | `js/machines/cocopia.js` | `tests/touch-joystick.test.js` |
+| The read counter counts every read (drop `&& dacNow !== probe.dac`) | `js/machines/cocopia.js` | `tests/touch-joystick.test.js` |
+| FIRE always on joystick 0 (`this.m.fire[0]` in `touchFire`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| A port change keeps the old port held (no release in `setTouchPort`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| A Hi-Res interface does not take its port (`touchJoystickPorts` returns `[0, 1]`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| The D-pad pushes partway (`stickAxis(x / 2)` in `touchDpad`) | `js/host/input.js` | `tests/touch-joystick.test.js` |
+| No vibration (`navigator.vibrate(0)`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Joystick offered for 2048 and LIZA (`offer` tests `thumb`, not `joystick === false`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| The joystick hint switches by itself (`setMode('joystick')` after its toast) | `js/ui/touch-keys.js` | `--only gameControls` |
+| FIRE in BREAK's red (`#B3261E`) | `play/index.html` | `--only gameControls` |
+| No Hi-Res toast (its `page.toast` removed) | `js/ui/touch-keys.js` | `--only gameControls` |
+| The D-pad cannot slide (its `pointermove` does not call `dpadAt`) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Joystick taller than Arrows (`.joyrow`'s row `auto`, not `44px`) | `play/index.html` | `--only gameControls` |
+| The joystick hint every time (its `seen.includes(id)` check removed) | `js/ui/touch-keys.js` | `--only gameControls` |
+| Tight arms at 20 px (the tight D-pad `60px`, not `104px`) | `play/index.html` | `--only mobile` |
 
 Not verified automatically: a real gamepad and a real mouse (the browser check drives a mocked
 `navigator.getGamepads`; the Rat is driven in Node), and the feel of the touch keyboard and the touch stick on a
@@ -965,18 +1292,19 @@ every other forbidden character "_"), two runs in one recording one file named a
 `MediaLibrary.uniqueName` gives "HELLO (2).CAS" and "(3)" once the names are taken. A 2-file tape reports file 2 of 2
 past its second namefile block. `Session.ejectTape` empties the deck, emits `'tape'`, clears the tape watch, and
 with the motor on resets nothing: the machine runs on and the motor stays on. Browser check, group `tapePanel`
-(1440x900 and 390x844): Ctrl+K without a tape lists **Insert a tape…** (which opens the tape picker, .cas and .wav),
-then Rewind, Eject and Save the tape as .WAV muted ("No tape in", aria-disabled, no disabled attribute, after every row
+(1440x900 and 390x844): Ctrl+K "tape" lists **Load a program, tape, disk or cartridge…** ("loads and starts it") and
+**Insert a tape without loading…** ("for typing CLOAD or CLOADM yourself", which opens the tape picker, .cas and .wav,
+and puts the tape in the deck), "open" and "insert" still finding them; without a tape Rewind, Eject and Save the tape as .WAV are muted ("No tape in", aria-disabled, no disabled attribute, after every row
 that applies); choosing each of them keeps the box open, changes nothing, puts its reason on its row and says it once
-in the live region; with a tape, "rewind" and "eject" find them, not muted; a 3-file tape reads "LOADING · FILE 2 OF 3 ·
-BLOCK 4 OF 9"; **Rewind the tape** rewinds; **Eject the tape**, with the motor on, hides the deck, says "Tape
-ejected." and leaves the focus on the slot's deck button with the motor still on; the commands are then muted
-again; the slot's **Eject** sits beside **Rewind**, is disabled with no tape, and ejects the same way. Group `tape`:
+in the live region; with a tape, "rewind" and "eject" find them, not muted; a 3-file tape reads "Loading · block 4 of 9", its Deck details "File 2 of 3 · Block 4 of 9";
+**Rewind the tape** rewinds; **Eject the tape**, with the motor on, empties the cassette card, says "Tape
+ejected." and leaves the focus on its **Load a tape…** (the Tape chip on a phone) with the motor still on; the commands
+are then muted again; the card's **Eject** comes after **Rewind**, is hidden (not disabled) with no tape, and ejects the same way. Group `tape`:
 the writer firmware's recording is saved to the Library as CLOADM.CAS, byte for byte, and the toast's **Download**
 saves the same bytes under that name; the recording kept at a machine switch is offered as CLOADM.CAS and saved as
 "CLOADM (2).CAS"; both are on the Library's shelf after a reload. Two runs of the writer in one recording save one
 CLOADM.CAS, and the toast says "(2 files)"; with `?storage=fallback` ("Download and open files") the recording is
-downloaded as CLOADM.CAS and nothing is kept. On the touch phone the slot's Rewind, Eject, Record and Save .WAV are at
+downloaded as CLOADM.CAS and nothing is kept. On the touch phone the card's Load, Rewind, Eject, Record and Save .WAV are at
 least 44 px tall.
 
 ### Ctrl+K: ranking, typos, the machines, Help
@@ -1001,14 +1329,70 @@ box open, putting "You're using the Dragon 64 now." on the row, saying it once i
 nothing; "eject" with a tape in giving Eject the tape, then Eject disk muted; every muted row in the empty box
 aria-disabled and reached by the arrows.
 
-### The tape HUD and the cassette panel
+### The tape HUD and the cassette card
+
+No MAME oracle (AGENTS.md 4.6): page copy and behaviour, held to the approved cassette design. Node:
+`tests/tape-deck-message.test.js` pins every insert message (machine code, BASIC, data, unreadable, unnamed, WAV; with
+BASIC, without ROMs, before OK, on another model's name) and what the page offers for it (`Session.tapeOffer`: Load, Add
+ROMs… or nothing), the deck's words (`tapeSays`: "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started",
+"At the end · block 3 of 3", "Read error at block 2"), the fast load's "ESCAPE loaded and started. $3000–$3001, started at
+$3000" and the deck's tape as a file to load (`deckTapeFile`, a WAV-decoded tape under .cas). Browser check, group
+`tapePanel`, at 1440x900, 390x844 and 844x390: the empty card ("Empty" once, **Load a tape…** with aria-label "Load a
+tape", 48 px in the phone's sheet titled "Cassette", **Insert only (I'll type CLOAD)…**, Record; Rewind, Eject and Save
+.WAV hidden, not disabled; the deck picture aria-hidden); **Load a tape…** runs a machine-code tape (its bytes in memory,
+the PC in its loop), toast "ESCAPE loaded and started." with Details "$3000–$3006, started at $3000"; the HUD and the card
+then say "Loaded and started" with no % or $, and show **Load again** and no Load or Skip; **Insert only…** runs nothing
+and its toast's inline **Load** runs it; a BASIC tape with no ROMs offers **Add ROMs…** (which opens Your ROMs) and no
+Load; Record's copy with and without BASIC, the card's "Recording to a new tape" and then "Save last recording (.WAV)" (with
+a tape, "Save .WAV"); with the ROMs stored and the welcome menu running, a BASIC tape's "HELLO is a BASIC tape: press
+Load to run it through BASIC." (unnamed: "This tape holds a BASIC program: …"); Deck details' S and F line as visible
+text; "File 2 of 3" under a 3-file tape's name and no such line for one file; under emulated reduced motion, a playing
+tape and no animation running; with the stand-in ROMs a data file's toast, Load equal to Open… ("Loading
+NOBASIC through BASIC (CLOADM). The machine was switched off and on first."), the question before a clean load loses a
+BASIC program in memory (Cancel keeps it, Load anyway loads), Fast tape loading one setting in the Media tab and the
+card's Deck details (both ways, `session.fastTape` following); a long tape played ("Loading · block n of 34",
+fast-forward, the card's reels turning; "At the end · block 34 of 34", nothing turning), a read error as a row outside the
+closed Deck details with **Rewind and try again**; none of the retired words ("click the deck to insert", "tap the deck
+to insert", "Skip the tape (load instantly)", "Load it now", "Real speed: off", "as it once taught us") on the page; the
+link's `tape=` (group `url`) gives the insert toast with Load, and `autorun` loads and starts. Screenshots
+`tape-card-{empty,inserted,loaded}-{desktop,phone,sideways}.png` (the desktop's the card itself). With tapes loaded into
+memory directly, a BASIC tape over a 2-line program asks "Loading HELLO replaces the BASIC program in memory (2 lines).";
+Esc and Cancel keep the program's bytes, Load anyway replaces it. The card's buttons: the primary one (Load a tape…, Load
+again) first, no label wrapped in its button, every row of the bar left-aligned at one height, and no tap highlight box
+on the card, the toast, the Tape chip or its sheet.
+
+Mutants that turn `node tools/browser-check.js --only tapePanel` red (each applied alone to the file named, then
+reverted), for a reviewer to replay:
+
+| Mutant | Change | Turns red |
+|---|---|---|
+| M1 | `js/ui/media-panel.js`: Load a tape… calls `page.pickTape(false)` | it runs nothing |
+| M2 | `js/session.js` `tapeOffer`: `return 'load'` for a BASIC tape with no ROMs | Add ROMs…, no Load |
+| M3 | `js/ui/tape-panel.js`: the state line gets " · 100%" | no % or $ |
+| M4 | `js/ui/tape-panel.js`: the Load button always says "Load" | Load again, no Load or Skip |
+| M5 | `js/ui/tape-panel.js`: the card's Fast tape loading only calls `update()` | one setting, both ways |
+| M6 | `js/ui/tape-panel.js`: "Empty · tap the deck to insert" on touch | the empty card; the retired words |
+| M7 | `js/ui/media-panel.js` `doLoad`: never asks | the question before a clean load |
+| M8 | `js/ui/command-box.js`: "for typing CLOAD or CLOADM" (no "yourself") | Ctrl+K's subtitles |
+| M9 | `js/ui/tape-panel.js`: the error row moved into Deck details | the read-error row outside the fold |
+| N2 | `js/ui/page.js`: a loadable BASIC tape without BASIC gets ": press Load." | "press Load to run it through BASIC." |
+| N4 | `js/ui/tape-panel.js`: recording with no tape says "Recording" | "Recording to a new tape" |
+| N5 | `js/ui/tape-panel.js`: no "File n of m" line | "File 2 of 3" under the name |
+| N6 | `play/index.html`: Deck details' S and F line only as a `title` | the visible text |
+| N7 | `js/ui/tape-panel.js`: the WAV button always "Save .WAV" | "Save last recording (.WAV)" |
+| N8 | `play/index.html`: the reduced-motion rule for the reels removed | no animation under reduced motion |
+| N10 | `js/ui/tape-panel.js`: the Media tab's checkbox no longer updates the card's | one setting, both ways |
+| F1 | `js/session.js` `tapeLoadLoses`: no question for a BASIC tape loaded directly | "replaces the BASIC program in memory" |
+| F2 | `play/index.html`: the tap highlight rule removed | no tap highlight box |
+| F3 | `play/index.html`: Load after Rewind in the card's bar | the primary button first |
 
 Browser check, groups `tapeHud` and `tapePanel`. At 1440x900, 820x1180, 390x844 and 844x390 (touch at the last three),
 a tape dropped on the screen loads through our BASIC stand-in (`tools/mame-diff/tape/standin.asm`) and the tape line
 comes up wholly in the viewport with the page unscrolled, on top at its centre, never meeting the picture's text area,
-with the name and block; exactly one animation runs on the page while the tape moves (the cassette panel's window);
-**Deck** brings the panel into view (not held sideways, where the touch keys cover the page and it is not offered). At
-the end of the tape, with the motor still on: "End of tape", the stamp, no animation running, and the line goes; a
+with the name and the card's words ("Loading · block n of 14"); the only animations on the page while the tape moves are
+the cassette card's two reels; **Deck** brings the card into view (not held sideways, where the touch keys cover the page
+and it is not offered). At the end of the tape, with the motor still on: "At the end · block 14 of 14", no animation
+running, and the line goes; a
 polite live region has said "Tape … playing" and "End of tape …" once each. In the Claude chat view and the browser's
 Fullscreen at 1440x900 and 390x844, the line is either in view, on top and off the text, or not shown at all (the
 phone chat, whose text fills the screen); in Fullscreen at both sizes it is shown. Only geometry relationships are
@@ -1017,7 +1401,7 @@ desktop size the monitor is narrowed in place (no window resize) and, in the ver
 already lies off the new text and inside the tube (without the ResizeObserver it lies outside it). The live region is
 written exactly twice from the tape going in to its end (a MutationObserver counts the writes). DOM writes in the slots row and the
 line, per element over 2 s (desktop and phone): none with a tape stopped in the deck, and only changes while it plays
-(at most 8 a second, the position readouts); the rewrite every frame it replaced was 40-60 a second per element. The panel's
+(at most 8 a second, the position readouts); the rewrite every frame it replaced was 40-60 a second per element. The card's
 own checks (`tapePanel`) also find no reel turning at the end of the tape.
 
 ### First use (the cold usability test's findings)
@@ -1025,9 +1409,9 @@ own checks (`tapePanel`) also find no reel turning at the end of the tape.
 What a first-time visitor without the docs meets has no MAME oracle (AGENTS.md 4.6): it is page copy and page
 behaviour, checked against the approved design's own words. `tests/first-use.test.js` (Node) pins the welcome menu's
 prompt against the options it lists ("PRESS 1 TO N", N the highest number on screen) on every build, greeting and
-carry-on, and after the games menu and back; the message of a machine-code tape that loads and starts ("HI.CAS
-loaded ($3000–$30FF) and started at $3000.") and `tapeStatus().started`, which the deck reads ("LOADED · STARTED
-$3000") until the motor runs, the tape is rewound or another goes in, with no other memory above $0800 changed; the
+carry-on, and after the games menu and back; the message of a machine-code tape that loads and starts ("HI
+loaded and started. $3000–$30FF, started at $3000", the addresses under the toast's Details) and `tapeStatus().started`,
+which the deck reads ("Loaded and started") until the motor runs, the tape is rewound or another goes in, with no other memory above $0800 changed; the
 install steps for Safari on a Mac; and the Help page's "Claude: getting an API key". In Chromium, the browser check's
 first-use checks (run with the `uiCopy` group) drive the real page: a non-number key on the welcome menu shows its
 note, with Add ROMs inside the sentence, exactly once a visit (a number key does not); the API key field's console,
@@ -1067,20 +1451,20 @@ Menu item is gone).
 The phone and app bar layout, with real touch
 (`hasTouch`, `isMobile`) at the visible sizes it is designed for: 320x460, 375x548 and 393x659 upright, 734x343 sideways. Every
 check failed on v0.1.8 except the guards named here. Upright, at each size: with the full keyboard the screen is at
-least as wide as v0.1.8 made it (229 px at 375x548; guard at 393x659); the strip is Keys, Pad, Stick, BREAK, CLEAR and
+least as wide as v0.1.8 made it (229 px at 375x548; guard at 393x659); the strip is Keys, Arrows, Joystick, BREAK, CLEAR and
 ⌄ (Hide keys) in one row, none overlapping (the switch clear of BREAK), none under 44x44 px, all on the page; the app
 bar is one row of 48 px (the machine, Open…, Ask Claude, Menu; Add ROMs not in it), its controls 44 px and more, and
 exactly one visible control is named Menu; ⌄ hides the keys, the screen then takes the page's width less 16 px (1 px of
 rounding allowed: the picture is whole pixels) and ⌨ (Show keys) is 44x44 inside the window and brings them back;
-scrolled to the page's foot, ⌨ covers nothing of it; 2048 opens on Pad with the screen at the page's width, exactly one visible BREAK (the strip's), every pad key 48 px and more and none over the strip, and the strip's BREAK takes 2048 back to the welcome menu. The app bar is 48 px at its first paint (an init script reads
+scrolled to the page's foot, ⌨ covers nothing of it; 2048 opens on Arrows with the screen at the page's width, exactly one visible BREAK (the strip's), every pad key 44 px and more, the round button 96 and more, and none over the strip, and the strip's BREAK takes 2048 back to the welcome menu. The app bar is 48 px at its first paint (an init script reads
 it at the first animation frame) and 2 s later, with the touch class already on. Menu wears no dot while there is no
 BASIC (its name stays "Menu"), lists Programs… first, then "Add ROMs…" (no dot), then Share,
 Settings…, the links, Commands… and Install CLOADM…, opens moving nothing in the bar with the focus on its first item
 (Tab goes to the next), and its Add ROMs opens Add ROMs; at 390x844 its Settings… brings the settings tabs into view
-with the focus on Display. Minesweeper opens on Pad (Up, Left, Down, Right, SPACE, ENTER, F, ABC, no BREAK: the strip's is the only one; every key 48 px and
-more, Stick offered); the pad's → and F reach the machine as RIGHT and F; ABC shows the keyboard for one key; Keys
-chosen in Minesweeper is remembered for it on that machine while 2048 still opens on Pad and LIZA on Keys; the MC-10's
-switch is Keys | Pad. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
+with the focus on Display. Minesweeper opens on Arrows (the D-pad's Up, Left, Right, Down in the group "Arrow keys", SPACE, ENTER, F, ABC and the
+round SPACE, no BREAK: the strip's is the only one; every key 44 px and more, Joystick offered); the D-pad's Right and F reach
+the machine as RIGHT and F; ABC shows the keyboard for one key; Keys chosen in Minesweeper is remembered for it on that
+machine while 2048 still opens on Arrows and LIZA on Keys; the MC-10's switch is Keys · Arrows. The games' toast says "tap a key" and BREAK, never "Esc" or "press", lies under the app bar and
 over no key, upright and sideways; Claude's paused status on touch is "Paused: you tapped a key · Stop ends Claude's
 turn". Guards: on a computer the toast keeps "press a key" and "BREAK (Esc)"; sideways the screen is 250x187 at
 242,52 as on v0.1.8, with one control named Menu. Sideways the panel's Menu has Machine…, Commands…, Install CLOADM… and Hide keys, and
@@ -1192,6 +1576,29 @@ timer that is unref'd holds nothing open; Node 25.2.1 does not even list an unre
 `getActiveResourcesInfo`) and the settled flag (a late settle's second outcome lands in a lost `Promise.race`
 branch; every caller awaits the race once). Both stay in the helper as defense-in-depth behind the observable
 property, and their mutants staying green is by design, not a hole.
+
+**Every group ends with nothing open.** After a group's cleanup has closed the contexts it left, the run asks Chromium
+itself what is still there (`Target.getBrowserContexts` and `Target.getTargets` over the browser's own CDP session,
+plus Playwright's `browser.contexts()`; `leftOpen()` in `tools/browser-check-lib.js`) and FAILs
+`"<group>: nothing it opened is still open after its cleanup"` with the list: a browser context, a page, a worker, a
+service worker. Whatever a group leaves runs on through every later group and into the final `browser.close()`, whose
+15 s bound (`"the browser closes at the end of the run"`) can only name the end of the run; this names the group. Only
+what the group opened counts: the same lists are read before the group runs, and an entry is matched by Chromium's
+own id (a context id, a targetId; `opened()`), so a leak FAILs once, in the group that made it, and each later group
+gets only a `note <group>: still open from before it ran (not its own)` line, not a second FAIL. A closed context's
+service worker is still listed for a moment, detached and with no context (measured: gone within 200 ms), so the check
+asks again for up to 2 s before it reports; the reads are bounded (10 s) like the closes. Planted leaks: a group that
+makes a browser context and a page over CDP, which Playwright does not know about and so never closes, FAILs by name
+(`browser context <id>, page about:blank`); the same leak planted in `design`, run as `--only design,focus`, FAILs
+`design` and leaves `focus` green with the note. With the 2 s wait removed, `pwa` FAILs on its own service worker, which
+shows the check sees service workers; that mutant depends on timing (the worker may already be gone at the first
+read), so it is red most of the time, not every time: 8 of 8 runs here, 5 of 6 in review. Why it was added: a whole run on the 0.4.3 release
+candidate once FAILed only the final close (still open after 15 s). Two whole runs in one process on the same stage
+afterwards, with every group's leftovers listed, did not reproduce it: 110 groups, 0 FAIL, the close settled in 45 ms
+and 43 ms, and after every group's cleanup there were 0 contexts, no target except a closing service worker (at most
+2, gone by the next group), 6 Chromium processes, 400-630 MB, and no Chromium process busy at the end. If it happens
+again, this check names the group that left something open; if no group did, the slow close is Chromium's own
+shutdown and not a leak.
 
 Still unbounded, honestly: a page wedged in **synchronous** JavaScript cannot be bounded from the host at all - a
 `Promise.race` bounds the wait, not the work - so that case still ends by the caller's timeout (the CI job's
@@ -1568,7 +1975,7 @@ names it.
   (tanodr64, 6309) and 1,197,166 (dragon64, 6809), HALT reached in each. The CoCo-family NMI path is not exercised: the CoCo's cartridge NMI arrives through the
   Multi-Pak, which is a separate comparison.
 
-* `node tools/mame-diff/run.js <coco|coco3|dragon64|dragon32> --cart <setup> [--audio]` runs the cartridges
+* `node tools/mame-diff/run.js <coco|coco3|dragon64|dragon32|dragon200e> --cart <setup> [--audio]` runs the cartridges
   (`cart/`) with our own firmware as the cartridge ROM (`boot.asm` replaces the BASIC ROMs and jumps to it;
   on the CoCo 3 `boot3.asm` replaces its 32K ROM, first checks that a `$FF40` write does not reach the cartridge
   while the GIME's spare chip select is off (INIT0 bit 2, MAME `spare_chip_select_enabled`), then turns it on;
@@ -1801,7 +2208,24 @@ names it.
   (`alpha/pia1b.asm`) the firmware runs at `$A000` from both ROM banks, since PIA1 PB2 as an output pages between
   them. (The Dragons and the CoCo 1/2 used to read `$FA`.)
 
+**The Dragon Professional (Alpha) and the Speech/Sound Pak: not offered.** Its masked instruction lockstep matched
+MAME 0.264 to HALT (1,156,994 instructions compared, HALT at 195,913, as on the Dragon 64), but the interrupt case
+does not: `node tools/mame-diff/ssc/compare.js dgnalpha` reports MAME's HALT **not** reached, 214 device writes to
+our 107, and work RAM `$0403`-`$0405` `DF 5F DF` against our `FF 7F FF`. MAME's dgnalpha reads its reset vector a
+second time at frame 385 of a 600-frame run, so its firmware runs a second time from reset. That second read is not
+attributable to the firmware or to the Pak: measured with no Pak in the slot at all, and with the masked-build
+firmware that has long since reached its HALT loop, it still comes at the same frame, while the CoCo reads its reset
+vector once in the same runs. Why MAME's Alpha resets there is not established here. The Pak is therefore not
+offered on the Alpha (`js/machines/profiles.js`), and it has no Pak rows in the table above.
+
 ## Deviations from MAME
+
+* **The YM2413's preset instruments.** MAME 0.264's device wrapper loads `ym2413_instruments.bin` over ymfm's
+  published table at start-up (`src/devices/sound/ymopl.cpp:206-226`; the SHA-1 of the device region differs
+  from the published table), so a stock MAME run plays the real chip's dumped presets and this core plays ymfm's
+  published table. Our preset and drum digests are therefore compared against ymfm's table on both sides, not
+  against a stock MAME run. For a WAV comparison of the core against a stock MAME device, use instrument zero,
+  which is the same on both.
 
 * Playing a `.CAS` file (`js/media/tape.js`): MAME rewrites the file's leaders, making every leader in front of a
   namefile, and in front of the block after one, exactly 128 bytes (a longer one is shortened), adds one $55 to
@@ -1809,7 +2233,16 @@ names it.
   `tape/gaps.asm`: a run of n bytes between blocks gives 4n - 3). A `.CAS` file is the bytes that were on the
   tape; we play them as they are and only make up leaders that are too short for BASIC to find the block, with
   MAME's silences. What a program reads is the same (`tape/cloadm.asm`, above); the comparison of the signal
-  checks the silences and shows the runs between them without comparing them.
+  checks the silences and shows the runs between them without comparing them. MAME 0.264 makes up leaders only in front of a
+  namefile, the block after one and the block after an end-of-file block (`src/lib/formats/coco_cas.cpp`, `cas_load`);
+  we also make up the leader in front of every block of a gapped file (the namefile's gap flag set: a DATA file or an
+  ASCII listing, which BASIC reads with the motor stopped and restarted between blocks): BASIC writes those blocks with
+  a short leader after its half-second wait, so a `.CAS` file of one, a recording of BASIC's included, holds a few
+  `$55` bytes there and none of the silence. MAME plays the file's own leaders, and a reader that waits half a second
+  after starting the motor misses the block (measured with `tape/gapread.asm` on the `.CAS` of `tape/gapwrite.asm`'s
+  recording, 8-byte leaders: MAME reads the namefile, the first data block and the end-of-file block, missing the
+  second data block, and `run-tape.js` checks exactly that; our machine reads all four).
+  A file with full leaders in front of every block reads the same in both.
 
 * The Speech/Sound Pak's speech on the sound path (`js/machines/ssc.js`, `SP_LAG`): each speech sample's level is
   heard from two sample periods after its period starts, about 0.2 ms late. The chip makes a sample when its period
@@ -1939,13 +2372,30 @@ OpenCV 5.1's QR detectors (162 symbols: levels L to H, versions 1 to 10, all mas
 missed decode with its Aruco detector); that is a manual cross-check, not part of the suite. `tests/short-link.test.js`:
 AES-GCM sealing round trip and tampering, the store's requests over a mocked fetch, every request searched for the key
 (as text, hex, base64, bytes) and for the moment's bytes, a moment opened from `#l=` running on identically, and each
-guardrail (ROMs, cartridge, NitrOS-9, too large) refusing before any request. `tests/shortlink-worker.test.js`: the Worker
+guardrail (NitrOS-9, the person's own WAD, too large) refusing before any request. `tests/short-link-roms.test.js`: a
+moment on the person's own ROMs or a cartridge (stand-ins built from this project's firmware) has a short link, made
+from the moment stripped against every image the browser holds (`Session.shareImages`: a Dragon 64 in its 64K mode
+holding its BASIC and part of a second machine's ROM seals with no 16-byte window of either, decoded from the sealed
+bytes with the link's key); a copy interleaved one byte in every two or three is refused (`romMixed`) before the store
+is called; and the documented limit, a 16-byte fragment of an image the browser does not hold passes, is asserted. Every moment
+is checked: on the built-in firmware, a stored ROM of another machine, a Library cartridge and a recent-list cartridge
+copied into RAM each travel as a reference. The preview picture is never sent when ROM code is on screen (the moment's
+references overlap `Machine.screenMemory`, or that memory holds image code now): 512 bytes in a Dragon's text screen,
+another machine's ROM there, a moved screen followed, a CoCo 3 whose ROM copy is off its screen keeping its
+preview, ROM code put on the screen after the capture (interleaved: only the live re-scan with its strides sees it), the
+Dragon 64 Plus's 80-column screen (its own video RAM: no preview while it shows), and the CoCo 3's GIME graphics, 80-column
+text and compatibility modes, each with ROM code inside its drawn range (beyond 7,200 bytes where the mode draws more) and
+past it. Not caught, by design and documented: images the browser doesn't hold, copies changed every few bytes, XORed,
+compressed or encoded copies, and strides over 4. `tests/shortlink-worker.test.js`: the Worker
 in Node against an in-memory R2 bucket: the three objects, the arrival page's CSP hashes worked out in the test, every
 PNG rule, every limit, the kill switch, delete tokens, concurrent counts, no address stored. The browser check's
 `shortLink` group runs the same Worker behind Playwright routes for s.cloadm.dev and cloadm.dev: one tap on the Share
 screen's Copy link makes it, copies it and shows its field with its QR toggle, opened from its arrival page in another
 profile (s.cloadm.dev asked for the page and the moment only: no ping), deleted, the kill switch (the tap copies the
-long link, the note says short links aren't available), offline (the offline note), and a cartridge moment. The daily
+long link, the note says short links aren't available), offline (the offline note), a cartridge moment, and a moment on
+stand-in ROMs: the check label when the check is slow, the uploaded sealed bytes decrypted with the link's key and holding
+no 16-byte window of either stand-in machine's ROM, the note word for word, the link opened in a fresh profile with and
+without the ROMs; and an interleaved copy, which gets the long link with no request at all to the server. The daily
 open count (the Cron Trigger) is tested in Node
 against a mocked GraphQL API: the request, the counted days, a failure and the catch-up after it.
 Not verified here: the deployed Worker on Cloudflare (its bindings, the R2 custom domain, the cache rule and CORS rule);
@@ -1957,16 +2407,17 @@ No MAME oracle: the page decides what a tap gives. `tests/share-one-link.test.js
 to its rule: a bundled program's own running (frames, its timers, LIZA's prompt drawing itself) is not a touch,
 and each way in (a key, a typed line, a poke, a program a tool assembled, a tape, a disk, BREAK) makes it a moment; a
 load takes the program away; the colour demo (no program page) is never offered; nothing running is null. The browser
-check's `share` group runs the same at 375x548, 861x600, 1024x640 and 1280x720: an untouched 2048 hides the ROM line ("for anyone" said once) and copies its program
-page, a played one shares the moment and offers "Link to 2048 from the start" under "More ways to share"; the primary
+check's `share` group runs the same at 375x548, 861x600, 1024x640 and 1280x720: an untouched 2048 says "for anyone" once, offers "What to share" (its page, chosen, or this exact moment) and copies its program
+page, a played one shares the moment and offers "Link to 2048 from the start" in Link options; the primary
 Copy is inside the viewport, hit-testable, and keeps at least 16px of CI-predicted headroom (the Mac's bottom + 19px
 for a possible extra wrapped line) above the 548px fold; a tap that falls back to the long link shows the field; the
 clarity copy and the caption's prefix are the agreed words; a clipboard that rejects leaves the link selected with its
-note; "Always use long links" survives a reload and does not fall over when storage throws; both notes read "nothing is
-uploaded" with it on.
+note; "Always use long links" survives a reload and does not fall over when storage throws; with it on the link line
+says "nothing is uploaded", once on the screen.
 
-The program-page rule is checked as it reads: in program-page mode `#shareNote` holds "Opens 2048 from the
-start, for anyone. The snapshot link below keeps this exact moment." and `#primaryNote` is empty (one note, not two);
+The program-page rule is checked as it reads: in program-page mode the heading is "Share 2048", `#shareNote` holds "Opens
+2048 from the start on a Dragon 64, for anyone." and the link line `#primaryNote` "Link to the program page. Nothing is
+uploaded.";
 the caption is "2048 · Dragon 64" with the prefix span hidden; the picture is 2048's title, waited for by the games
 group's own signal (2048's GETKEY counts each key poll in ENTROPY, so a frame that climbs by hundreds is one spent at
 its key wait — measured at frame 19, and the title then has exactly four colours, read from every pixel of the canvas;
@@ -1982,7 +2433,7 @@ moment says so once, inline, and Copy carries `disabled` with the page's disable
 
 ## The Share screen's layouts and the share card
 
-No MAME oracle: this is page layout and a picture the page draws. The share card ("Save picture", and a short link's
+No MAME oracle: this is page layout and a picture the page draws. The share card ("Picture", and a short link's
 preview picture: one renderer, `js/video/bezel.js` `shareCardPicture`) is held by `tests/share-card.test.js`, which
 decodes its PNG with Node's zlib, not the project's code: 1200 x 630; on a VDG-shaped frame of 40 colours and a
 GIME-shaped one of 64, every pixel in the glass is `frameToRGBA`'s colour for the frame pixel it shows, the place worked
@@ -1996,31 +2447,37 @@ the same frame named "Dragon 64": 0 pixels differ, and all 196,608 picture pixel
 
 The layouts (`share` group, `shareLayoutChecks`): at 653x280, 568x320, 667x375, 740x360, 844x390 and an upright
 390x844, each with no ROMs and the short link on (a store that answers), ROMs needed (stand-ins made from this project's
-firmware), "Always use long links", and a failing store (the Worker's 503): at scroll 0 Copy and the ROM line's first
+firmware), "Always use long links", and a failing store (the Worker's 503): at scroll 0 Copy and the sentence's first
 line (a Range's first client rect) are wholly on screen, inside the scrolling column where there is one; no sideways
-scroll; the preview at least 120px wide; Copy and Share… at least 44px tall; the ROM line's one-line form and its title;
+scroll; the preview at least 120px wide; Copy and Share… at least 44px tall; the sentence names the ROMs exactly when
+they are needed, the link line says which link a tap gives, and with long links on the warning and Use a short link show;
 on a short landscape screen the two columns, the picture's share of the width (40%, 30% under 300px), its caption one
 line under it, the column's order read from the tops, the page itself never scrolling; the tab order from the back link
-reaches Copy, then "More ways to share", then "Embed", and after a tap Copy, then the field it made, then the
-disclosures (the picture switch now comes before the made field in the page, as on screen); after a tap the field it made is focused, on screen and what
-`elementFromPoint` finds (no toast over it), and with the short link made Copy, its field and the ROM line are all on the
-first screen; both disclosures open by a real click on their summary and what they hold can be pressed. On a desktop
-(861x600, 1024x640, 1280x720) Save picture and Save clip are in Copy's row, and the preview's frame and stripe fill its
-width with the picture centred.
+reaches Copy, then Link options, then SAVE A FILE, then Copy as text, then Embed, and after a tap Copy, then the field it
+made (the short link's under the link line, before Link options; the long link's in Link options, opened), then the
+disclosures; after a tap the field it made is focused, on screen and what
+`elementFromPoint` finds (no toast over it), and with the short link made Copy, the link line and its field are all on the
+first screen; the three disclosures open by a real click on their summary and what they and SAVE A FILE hold can be
+pressed. On a desktop (861x600, 1024x640, 1280x720) Picture and Clip are in one row under SAVE A FILE, below Copy, and the
+preview's frame and stripe fill its width with the picture centred.
+
+The design's own rules (`share` group, `shareDesignChecks`), on the reported case (a moment on stand-in ROMs with BASIC,
+Always use long links on) and on a plain moment, at 390x844 and 1280x800: at most 60 words above SAVE A FILE, not counting
+the long-link warning; "nothing is uploaded" at most once on the screen; one primary button in each section; no text
+under 14px except the two 13px section labels; every button at least 44px tall with a 15px label.
 
 ## Long links (`#z=`) and the program pages
 
-No MAME oracle: a link is a container, not hardware. `tests/long-link.test.js` decodes a link built byte by byte
-here (a deflate stored block, RFC 1951 3.2.4, around a hand-written skeleton and arrays) and checks the encoder's
-unpacked container against bytes written out by hand; it opens a `#z=` link made on every model in a fresh Session and
-runs it on identically to the original (instructions, cycles, memory, frames after the first), and refuses damaged,
-cut, oversized and newer links with a message. A pre-launch `#s=` link (base64url of the `.cloadm` file) is no
-snapshot now: the page answers it with its "This share link couldn't be read." refusal, as it does any hash of that
-shape that no reader claims. `tests/state.test.js`
+No MAME oracle: a link is a container, not hardware. The format itself (js/media/link.js) is held by
+`tests/link-format.test.js` and `tests/link-grammar.test.js`. `tests/long-link.test.js` opens a moment's `#z=` link made
+on every model in a fresh Session and runs it on identically to the original (instructions, cycles, memory, frames
+after the first), and refuses damaged, cut and newer links with a message; a link from before 0.4.3 (byte 0 = 1 to 5)
+is refused as made by an older CLOADM, and a pre-launch `#s=` link is no link at all: the page answers it with its
+"This share link couldn't be read." refusal, as it does any hash of that shape that no reader claims. `tests/state.test.js`
 (section 4.5) takes the moment mid-frame on the Dragon 64, CoCo 3 and MC-10: from the link the machine runs on with the
 same trace, sound and frames, and its first frame is the file's picture except the rows the beam had already drawn,
-still cleared. `tests/share-roms.test.js` decodes the link itself with Node's zlib and finds no 16-byte window of any
-ROM stand-in in it. The browser check (`share`) opens a `#z=` link in another profile, and its deep-link cases put
+still cleared. `tests/share-roms.test.js` inflates the link's container itself with Node's zlib (after its 9-byte head) and
+finds no 16-byte window of any ROM stand-in in it. The browser check (`share`) opens a `#z=` link in another profile, and its deep-link cases put
 `#s=junk` and `#share=junk` beside `#z=junk` (each answered with the refusal and cleared) and check that `#share`,
 `#library`, `#add-roms` and `#debugger` each still open their own view.
 
@@ -2036,41 +2493,155 @@ OK on the screen). `tests/basic-share.test.js` checks the card's condition (`Ses
 program, pointers that describe none), the LIST round trip on the Dragon 64, the CoCo, the CoCo 3 and the MC-10 against
 listings written by hand (the sender's bytes and the recipient's are the same, LIST is typed and RUN never is), the
 short link (no picture stored, the text never in the clear), the arrival without ROMs and after them, the limits (over
-65536 characters, a graphics byte in a string, lower case outside a string) and the link format (byte 0 = 2, a moment's
-reader refusing it, a newer program format, damaged ones). The preview's pixels are checked against the VDG's own glyphs
+65536 characters, a graphics byte in a string, lower case outside a string) and the link (js/media/link.js: the
+program as `PROGRAM.BAS` on the model's ROMs with `RUN` typed on Run; a newer link, damaged ones). The preview's pixels are checked against the VDG's own glyphs
 by hand. The browser check (`basicShare`) drives the card, program mode (the preview pixel for pixel), the short link
 through the Worker, the forum text and the `.bas` file, the refusal, the 653x280 layout, and both arrivals (no ROM, then
 the ROM dropped; a short link with the ROM stored). What real BASIC does with LIST and RUN after the load is load_basic's
 own behaviour (docs/claude.md).
 
+Type-ins (0.4.3, `js/typein-share.js`: a program link whose lines are typed into BASIC, `type: { lines, into: 'basic' }`,
+where it is from its `about.credit`). No MAME oracle: a link is a container and the typing is the page's (AGENTS.md
+4.6). `tests/typein-share.test.js` checks the link (a plain program and a type-in each round-trip through the long and
+the short link, the sealed object version 2, label 2; a credit over 80 characters or with a character outside `$20`-`$7E`
+and a line that is not a numbered program line are damaged), that the released 0.4.2 decoders (read from the
+`v0.4.2` tag) refuse this version's long and short links as made by a newer CLOADM, the sender's field
+(`sourceFromField`) and the copy, and the arrival on the stand-in BASIC in its keyboard-reading form
+(`basic-standin.js` with `{ scan: true }`: its idle loop reads the PIA's rows, as BASIC at its prompt does): nothing
+loaded or typed until Type it in, every line typed with its Enter, every key a paced key (`Typist.typePaced`: held
+until the machine has read it, given again if not; a BASIC that reads no key gets nothing past the first, however long
+it waits), each line after the first only once the Enter before was read and, in a later frame, the keyboard read again, Skip
+ending the type-in on a BASIC that reads no key, and a BASIC that never reads the keyboard again after an Enter ending it
+after `PACE.timeoutFrames` frames (typing, skipped, or after the person's key), with no key given after, the person's input (`personInput`, a typed key) skipping rather than
+ending the arrival and never typed itself, a tape inserted, a program loaded, a disk mounted or load_basic ending it (and a refused WAV, disk, file or
+load_basic not), the card's states in order, Skip, the wait for ROMs, a plain link with a
+source, a switch ending it. The pace, 25 characters a second of the machine's time (within 10%), is measured on the
+built-in firmware, whose line editor takes a key code as soon as it is given; through the keyboard matrix the Typist's
+own hold and release (`PACE`) caps it at about 10 a second on a Dragon. The browser check (`basicShare`, its `typeIn:`
+checks) drives the sender's field and switch (the error, the links with and without them, the short link through the Worker)
+and the arrival: the card's words at each step, a pace never above 25 a second, a key typing the rest (and not itself),
+RUN ending the card, on a phone an on-screen key skipping to the end without being typed or ending the card, a source of markup shown as its characters with no element made and nothing run, no source, and a
+plain link with a source. Not verified automatically: that BASIC stores the typed lines and RUN runs them, which needs a
+ROM-free BASIC (CLOADM's clean-room BASIC, not yet in the tree); the stand-in stores nothing typed.
+
+## The consent rule (nothing before Run)
+
+No MAME oracle: when a link's contents may run is the page's rule, not hardware (AGENTS.md 4.6). `tests/link-consent.test.js`
+checks it on real Sessions with our own programs (no ROMs; BASIC is our stand-in): a moment from a link arrives waiting
+for Run and the page's clock (`Session.advance`) runs no frame of it, a key neither runs it nor ends the arrival, a
+load does, and Run resumes it; a moment from a file is not held; a program file on the built-in firmware is placed (the
+deck, memory, a drive, the cartridge port), nothing runs before Run, `builtinRunStart` names what is placed, and Run
+starts exactly that; on the stand-in ROMs nothing is typed before Run, Run types the link's steps as written, and a
+link whose sender chose not to start it is held for Run all the same, which types the load alone; a link's disk never reaches the media store or the Library, before or after Run; query media and ROMs
+beside `#z=` and `#l=` are dropped and refused; and a share link's address carries none of the visit's query media.
+Each rule has a mutant that turns the suite red (the clock not held, a key ending the arrival, Run ignoring
+`builtinRunStart`'s answer, the disk imported into the Library, the file started on open, the query kept). The browser
+check's `share` group opens a moment's long and short link in Chromium: no frame runs for a second under the card, a key
+changes nothing, Run resumes it; the `fileLink` group opens a tape, a disk and a cartridge the same way, and checks that
+a link's disk asks the media store nothing.
+
+### The arrival card (0.4.3)
+
+No MAME oracle: the card is the page's words and layout (AGENTS.md 4.6). Its words are the approved copy table of the
+arrival review; `tests/arrival-text.test.js` pins every variant of `js/arrival-text.js` word for word, with the
+expected strings copied from the table, and its rules: exactly one primary and it is first, Run wherever something can
+start, no card asks the person to type a command, none offers to send a moment back; and that `Session.readLink` says
+which kind of link can't open (`linkReason`: cut short, damaged, from before 0.4.3, from a newer CLOADM, a short link
+that's gone; a network failure has none). The browser check's `arrivalCards` group opens every other variant through
+the page's own openers at the review's three sizes (390x844 and 430x932 at 2x with touch, 1280x800) and checks its
+exact words and the design's rules in Chromium: the card never covers a pixel of the tube (under it on a phone, above
+the monitor on a desktop), at most one primary and it is first, every button at least 44 px tall with a 15 px label,
+the headline 17 px and the sentence 15 px, no toast and no sound chip while it shows; and the card's edge against the
+page, at least 3:1 on both tones. The `share` group's arrival checks do the same for a moment's long and short link,
+with the PAUSED chip. The look itself has no automatic oracle: each variant's screenshot at the three sizes is reviewed
+by hand.
+
+## Share your program file (a program file link and its downloads)
+
+No MAME oracle for the link: it is a container (AGENTS.md 4.6), labelled program files, and a long link only (the
+page makes no short one). The recipient's side follows the consent rule above. `tests/file-link.test.js` checks the link (a round trip per type through `FileShares.linkOf`,
+`encodeLink`, `decodeLink` and `FileShares.fromLink`, each file in its place; on the model's ROMs the DOS a disk runs on
+and the BASIC typed to start it, worked out by hand; the 64 KB cap; a link cut short, changed on the way or holding two
+files, and an option the model doesn't take, in their exact words), that the 0.4.2 release (its own `js/`, from its git
+tag) refuses such a link as made by a newer CLOADM through every reader its page tries, the sender's rules and the
+recipient's states with the card's exact words, and the downloads. The browser check (`fileLink`) drives the sheet (the
+rights line first, no network request at all), the arrival, Start from the beginning, each download loaded again in a
+fresh context, CLOADM and EXEC on our stand-in BASIC, the ROM cases and the cap. No ROM is involved: the programs are
+our own bytes, BASIC is our stand-in and a disk ROM is synthetic bytes.
+
+The downloads are format conversions, checked against the formats' own descriptions and back through our readers
+(`formats.identify`, `wavToCas`, `readDragonDos`, `readRsDos`, and `detectMedia`'s directory-track test):
+
+* DragonDOS, from the DragonDOS 1.2 disassembly (github.com/prime6809/DragonDOS): the sector bitmap's bit order and
+  polarity (GetBit, `ddos12.asm` L2975-2988: LSN & 7 = 0 is the $01 bit, a 1 bit a free sector), the fresh disk's bitmap
+  (BuildBAM, L1051-1106, with the directory tracks 16 and 20 marked used: `dosdefs.asm` L382-384), the allocation
+  block's LSN high byte first (`ddos12.asm` L2054-2057, L2614-2616, L2710), the directory entry and the geometry bytes
+  (`dosdefs.asm`). The test checks the bytes at offsets worked out by hand from these.
+* RS-DOS, from MAME's `src/lib/formats/fs_coco_rsdos.cpp`: the granule map, the 32-byte entries, the granules around
+  track 17, a last sector of "0 bytes" read as 256 and a `$C0` tail read as one sector; the writer keeps to Disk BASIC's
+  72-entry directory (sectors 3-11).
+* .WAV is `casToWav` of the .CAS, as the page's WAV export makes it, and decodes back to the same bytes.
+
+Not verified: our .VDK and .DSK opened in MAME with real DragonDOS and Disk BASIC ROMs (needs the person's own ROMs:
+`mame dragon64 -ext dragon_fdc -flop1 FILL.VDK`, then `DIR` lists FILL BIN and `LOAD"FILL.BIN":EXEC` fills the screen;
+`mame coco -ext coco_fdc -flop1 FILL.DSK`, then `DIR` and `LOADM"FILL":EXEC`), and what Disk BASIC itself writes in an
+entry for a full last sector (we write 256, as MAME's writer does; we read 0 as 256 too).
+
+## Damaged snapshots and untrusted names
+
+No MAME oracle: this is input checking (AGENTS.md 4.6). A snapshot is untrusted input, so `state.load` (js/util.js)
+refuses a value of another kind than the field holds at power-on (a string for a number, null for a record, NaN, an
+infinite number for a finite field, a list whose items are of another kind; a snapshot put back onto a machine that has
+run, an undo or a restore point, is checked on a fresh twin of it first, as a running machine's fields can hold other
+kinds by then), and the components check the range of
+what drives a loop or an index (Machine.checkRestored: the frame and event times, the event names against the handlers;
+the 6803's timer; the SAM's MAME slice clock; a cartridge slot's lines; the AY's channels; the Alpha's ROM bank).
+`tests/snapshot-fuzz.test.js` takes real snapshots (every model on the built-in firmware, and the diagnostic firmware
+mid-activity: the 6551 shifting a byte, disk transfers on both controllers, a Multi-Pak, the Orchestra-90, the CoCo
+3's GIME and a Games Master, the Alpha's AY, the MC-10, the Speech/Sound Pak, a Hi-Res interface's one-shot), changes one field to a value
+it could never hold, and requires each mutant to be refused or to run 3 frames inside 3 s, in worker threads with a
+watchdog so a hang is a FAIL naming the field. By default every distinct field of every source is changed once (the
+kind of change rotating), with the audit's own five cases always; `--all` tries all 13 kinds on every field (65,707
+mutants; one fails, a fault that is not the snapshot's: the Dragon Alpha throws on every frame once its SAM runs at a fast
+rate, which a program can set, so `rate.runningFast = true` reaches it). Valid snapshots of every version still open:
+every state, snapshot and link-freeze suite passes unchanged. `tests/untrusted-input.test.js` covers names that are
+inherited object keys (options, tools, resources), the stdio server after a failure, and the size limits.
+
 ## The frozen link formats (golden links)
 
-No MAME oracle: a link is a container (AGENTS.md 4.6). Since 0.3.0 every link and sealed object ever written must keep
-opening (AGENTS.md rule 7). `tests/fixtures/links/` holds one golden link per format version, written once by
-`tools/gen-link-fixtures.js` and never regenerated: a long link holding a moment (`#z=`, byte 0 = 1), one holding a
-BASIC program (byte 0 = 2), one holding a LIZA postcard (byte 0 = 3) and one holding a program's source (byte 0 = 4),
-and a short link's sealed object of each kind (version 1, kinds 1 to 4, each with its key): eight files, `z1-moment`,
-`z2-program`, `z3-postcard`, `z4-source` and `sealed1-moment`, `sealed1-program`, `sealed1-postcard`, `sealed1-source`.
-`tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each in a fresh Session
-and checks it against values worked out by hand from what made it: the moment is a Dragon 64 on the built-in firmware
-whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the program,
-opened on our stand-in BASIC, lists as written; the postcard (a 0.4 kind) replays its three lines on a Dragon 64, each
-answered on screen; and the source (also 0.4) is `fill.asm`, 9 lines, which runs nothing when opened and, on Run, builds
-to its recorded CRC and fills the screen with `A`. Its check that the generator never overwrites runs the generator on a
-temporary copy of the fixtures (`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files
-whatever state that guard is in, and it checks the committed files are untouched as well. No ROM is involved.
+No MAME oracle: a link is a container (AGENTS.md 4.6). The link formats before 0.4.3 were retired before 0.4.3 was
+released; from 0.4.3 every link and sealed object written must keep opening (AGENTS.md rule 7). `tests/fixtures/links/`
+holds golden links in the 0.4.3 format, written once by `tools/gen-link-fixtures.js` and never regenerated: long links
+(`l6v1-*`: byte 0 = 6, header `v` 1) holding a moment, a BASIC program, a type-in, a LIZA postcard, a program's source,
+a tape, a disk and a cartridge, and sealed objects (`sealed2-*`: version 2) of a moment, a postcard and a tape, each with
+its key. `tests/link-freeze.test.js` checks each file's SHA-256 against the committed value, then opens each through
+`Session.readLink` (long, and sealed through a store) and checks every header field against values written out in the
+test and each file against what it holds, worked out by hand (a tape's blocks, a disk's directory, a source's CRC),
+then runs it on a fresh machine without ROMs or on our stand-in BASIC: the moment is a Dragon 64 on the built-in
+firmware whose 14-byte program at `$7000` filled the text screen (`$0400`-`$05FF`) with `$41` and loops at `$700C`; the
+program lists as written and the type-in waits with nothing loaded; the postcard replays its three lines, each answered
+on screen; the source builds to its recorded CRC and fills the screen on Run; the tape and the cartridge fill the
+screen. Its check that the generator never overwrites runs the generator on a temporary copy of the fixtures
+(`tools/gen-link-fixtures.js DIR`), so a test run cannot rewrite the tracked files, and it checks the committed files are
+untouched as well. `tests/fixtures/old-links/` keeps one link of each retired number (byte 0 = 1 to 5, sealed version 1),
+which a page only recognises, to say the link was made by an older CLOADM. The moments those retired links held are kept
+as snapshot files in `tests/fixtures/snapshots/`, opened by `tests/snapshot-freeze.test.js` (snapshots stay frozen
+since 0.3.0), which also holds the snapshot config rule (`Session.checkedSnapshot`). Beside them are snapshots of
+versions 1, 2 and 3, each saved once by the released CLOADM that last wrote that version, with its own code (tags
+v0.1.1-pre, v0.1.6-pre and v0.1.7-pre): a Dragon 64, and a CoCo 3 with a gapped tape playing, so the converters for
+the CoCo 3's held instruction and the tape's layout run; and of 6 and 7. Version 5 was never written by a release, so
+it has none. Each must open in today's page to its machine, its version, the screen and the loop it was saved in, and
+the CoCo 3's tape at the byte of the image it was at (counted by hand for versions 1 and 2, and by v0.1.7-pre's own
+Tape for version 3). No ROM is involved.
 
 What holds the freeze is the committed SHA-256 of each fixture, and the decoded content (what a link opens to), never a
 byte-for-byte regeneration. Deflate output is not guaranteed stable across zlib or platform versions, and a sealed
-object carries a random IV, so fresh output differing from a fixture is no evidence of a broken format; and fresh
-output matching it proves nothing either (measured 2026-11-25: Node 22 regenerates the two long links byte-identically
-to the committed files, Node 25 regenerates neither of them, and both decode to the same snapshots). The generator is
-run only for its overwrite guard, and never to reproduce a fixture.
+object carries a random IV, so fresh output differing from a fixture is no evidence of a broken format, and fresh output
+matching it proves nothing either. The generator is run only for its overwrite guard, and never to reproduce a fixture.
 
-The sealed object's layout (version, kind, IV,
-ciphertext with the header as AES-GCM additional data) is checked byte by byte in `tests/short-link.test.js`, the
-Worker's reading of it (body version 2, the kind kept, the arrival page's wording per kind, refusals) in
-`tests/shortlink-worker.test.js`, and the snapshot config rule (`Session.checkedSnapshot`) in `tests/link-freeze.test.js`.
+The sealed object's layout (version, label, IV, ciphertext with bytes 0-1 as AES-GCM additional data) is checked byte by
+byte in `tests/short-link.test.js`, and the Worker's reading of it (upload body version 3, the label kept, the arrival
+page's wording per label, refusals of older bodies and sealed version 1) in `tests/shortlink-worker.test.js`.
 
 ## NitrOS-9 boot test
 
@@ -2474,6 +3045,38 @@ Not hardware behaviour, so MAME is not its oracle (AGENTS.md section 4.6). The e
 What only claude.ai can show (its side panel, its approval prompts, what it grants a custom connector) is a manual
 test: [deploy-connector.md](deploy-connector.md), "Verify".
 
+## The debugging tools: watchpoints, stop conditions, the trace ring, memory diffs
+
+`--watch`, `--stop-on`, `--trace-ring`, `--hold KEYS:until=`, `--save-ram`/`--diff-ram` and the MCP tools
+`set_watchpoints`, `set_stop_conditions`, `trace` and `memory_diff` add no emulation: the stop conditions are checks the
+debugger core makes between instructions (`js/debugger.js` `setConditions`), beside its breakpoints and watchpoints,
+and the regression hashes are unchanged. Their oracle is the machine's own free run (`tests/debug-tools.test.js`, AGENTS.md
+section 5, the Debugger row): firmware written for the test fills a range, jumps out of its code, recurses until its
+stack runs low and reaches an undefined opcode, and a second machine runs it with no debugger, logging every
+instruction through the CPU's trace hook. Each stop must come at exactly the instruction the free run says (its index
+in the run, its address, the value written, S after it); both ends of a pc-outside range are tested as inside; the
+trace ring must be the free run's last instructions, in order, registers and all; a run with conditions set that
+never fire, and single steps with every condition set, must match the free run instruction for instruction and cycle
+for cycle. `memoryDiff` is checked on hand-built images whose ranges are worked out by hand, including a change in
+the last byte of memory. The same stops through the command line and the MCP server are checked in
+`tests/debug-tools.test.js` and `tests/mcp.test.js`.
+
+## The picture as text (`--screen-gfx`, `screen_pixels`)
+
+No emulation: `js/screen-pixels.js` reads the frame the screenshot's PNG is made from. Its oracle is pictures drawn by
+firmware written for the test (`tests/screen-pixels.test.js`): a line, a box, single pixels and every colour of the mode
+in PMODE 4, PMODE 3 and CG1 on the Dragon 64, the VDG's text screen with semigraphics-4 blocks on the Dragon 64 and
+the MC-10, GIME graphics at 320x192 (4 colours) and 640x192 (2) and 40-column text with attributes on the CoCo 3, and
+its compatibility-mode PMODE 4. The expected text is built in the test from the shapes' coordinates, the MC6847 data
+sheet's colour sets and the GIME's 6-bit RGB coding, never by running the renderer; the downsampled views from the same
+pictures by the stated rule (each block its rarest colour). A frame whose mode pixels are split (built by hand) must be
+shown at the frame's resolution with a note. Mutants of the renderer (an off-by-one column, swapped colour channels or
+legend letters, the wrong mode width for the VDG and for the GIME, a block showing its commonest colour, a tie between
+two equally rare colours broken the other way, a region off by a row, a ruler counting columns) each turn a case red.
+Composite colours are told from the frame's own colour codes (the VDG's artifact and PAL-blend codes, the GIME's
+artifact mixes) and the CoCo 3's monitor setting: an NTSC CoCo with artifact colours on must get the note and more
+than the mode's 2 colours, the same with them off neither, and the CoCo 3 on its composite monitor the note.
+
 ## The HD6309 running the 6809 builds
 
 Not hardware behaviour: the 6309 core is compared with MAME per instruction already ([cpu6309.md](cpu6309.md)); this
@@ -2555,6 +3158,15 @@ picture and keeps it the same in every field. The fast-rate picture has no autom
 * About one in five 1983 Dragons wouldn't run at the fast rates. We emulate a machine that accepts the POKEs.
 * Nothing persists past a reset or a power cycle: there is no "damage".
 
+## Standalone SuperSprite FM+ sound cores
+
+`node tests/ym2149.test.js` checks the two DAC ladders and the pin-26 clock used on the board.
+`node tests/ym2413.test.js` measures envelope times and audio periods, compares two native-rate
+streams to stock ymfm's published default instruments, and hashes the vibraphone stream after the
+first AM wrap, where a one-step error in the LFO count changes the DAC output
+([Deviations from MAME](#deviations-from-mame) above says why ymfm's table and not MAME's).
+
 ---
 
 See also: [The HD6309 core](cpu6309.md) · [MAME 0.289 results](mame-0289-results.md) · [Development](development.md) · [Machines](machines.md)
+

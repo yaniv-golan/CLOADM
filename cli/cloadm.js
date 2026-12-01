@@ -45,18 +45,65 @@ const ERROR_CODES = Object.freeze({
   'keys-not-taken': ['condition', 'the machine did not read the typed keys within the timeout'],
   internal: ['internal', 'a bug in CLOADM: please report it'],
 });
+// The flags that are not steps, as data: --help, --describe and the parsers all read these tables, so a flag cannot be
+// accepted without being documented (tests/cli-help.test.js holds every one to --help, --describe and docs/automation.md).
+// The modes beside the steps: [flag, argument or null, what it does, apply(opts, value)]: parseArgs takes a mode only
+// from this table, through its apply (a row without one, --mcp and --serve, is main()'s: it starts a server before the
+// steps are parsed)
+const MODE_FLAGS = [
+  ['script', 'FILE', 'read steps from FILE (a .cloadmscript), one per line: "name argument" (# comments)', (o, file) => { o.steps.push(...readScript(file)); }],
+  ['json', null, 'print one JSON object with every step\'s result instead of text', (o) => { o.json = true; }],
+  ['describe', null, 'the whole interface as JSON: steps, the --assemble and server options, exit and error codes', (o) => { o.describe = true; }],
+  ['mcp', null, 'a Model Context Protocol server on stdio for coding agents (docs/mcp.md)', null],
+  ['serve', null, 'the same tools over JSON lines on stdin and stdout', null],
+  ['list-machines', null, 'list the models and their options (with --json: as JSON)', (o) => { o.listMachines = true; }],
+  ['help', null, 'this text', (o) => { o.help = true; }],
+];
+// the modes that start a server (main() runs them before any step is parsed): the rows with no apply
+const SERVERS = MODE_FLAGS.filter((f) => !f[3]).map((f) => f[0]);
+// --assemble FILE --out FILE [...]: assemble to a file and stop. [flag, argument or null (a switch), what it needs when
+// the value is missing, what it does]
+const ASSEMBLE_FORMATS = ['dragondos', 'decb', 'raw', 'cas', 'wav'];
+const TAPE_FORMATS = ['cas', 'wav'];
+const ASSEMBLE_FLAGS = [
+  ['assemble', 'FILE', 'a file', 'the source to assemble to a file, then stop: no machine is built (--asm assembles and RUNS); INCLUDEs are read from its folder'],
+  ['out', 'FILE', 'a file', 'where the binary or tape goes (required)'],
+  ['cpu', '6809|6309|6803|7000', 'a CPU', 'the instruction set; with --machine, the model\'s default (and one the model has)'],
+  ['machine', 'ID', 'a model id', 'the model to take the CPU and the format from'],
+  ['format', ASSEMBLE_FORMATS.join('|'), 'a format', 'dragondos, decb (CoCo LOADM) or raw bytes, or a tape: cas or wav (default from --machine: Dragon dragondos, CoCo decb; required without --machine; the MC-10 and Alice take cas or wav only)'],
+  ['map', 'FILE', 'a file', 'write "NAME $ADDR" lines, one per symbol, for --symbols'],
+  ['name', 'NAME', 'a name', 'with --format cas or wav: the program\'s name on the tape (up to 8 printable ASCII characters; default the source\'s file name, upper case)'],
+  ['square', null, null, 'with --format wav: a square wave instead of a sine'],
+  ['json', null, null, 'print { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }'],
+];
+// --mcp | --serve [...]: [flag, argument or null, what it does, apply(o, value)]: parseServerArgs takes a flag only
+// from this table (a value that says nothing, an unfilled launcher placeholder, comes in as null)
+const SERVER_FLAGS = [
+  ['roms', 'PATH', 'your ROM dumps: a file, a ROM pack .zip or a directory of them (repeatable)', (o, v) => { if (v) o.roms.push(v); }],
+  ['media-root', 'DIR', 'the folder the tools read and write files under', (o, v) => { if (v) { if (o.mediaRoot) throw usage('one --media-root'); o.mediaRoot = v; } }],
+  ['read-only', null, 'only the tools that leave input, memory and files alone', (o) => { o.readOnly = true; }],
+  ['no-skills', null, 'serve no agent skill (--mcp; the plugin ships its own)', (o) => { o.skills = false; }],
+];
+// a help row: the flag column is 30 wide; a flag that fills it puts its text on the next line, so the two never run together
+const HELP_COLUMN = 30;
+const helpRow = (label, text) => (label.length <= HELP_COLUMN - 2 ? label.padEnd(HELP_COLUMN) : `${label}\n${' '.repeat(HELP_COLUMN)}`) + text;
+const flagLabel = (indent, name, arg, optional = false) => `${indent}--${name}${arg ? ` ${optional ? `[${arg}]` : arg}` : ''}`;
+const USAGE = ['node cli/cloadm.js [--json] [steps...]', 'node cli/cloadm.js [--json] --script FILE',
+  'node cli/cloadm.js --assemble FILE --out FILE [--cpu C] [--machine ID] [--format dragondos|decb|raw|cas|wav] [--map FILE] [--name NAME] [--square] [--json]',
+  'node cli/cloadm.js --describe', 'node cli/cloadm.js --list-machines [--json]', 'node cli/cloadm.js --help',
+  `node cli/cloadm.js --mcp | --serve ${SERVER_FLAGS.map(([n, a]) => `[--${n}${a ? ` ${a}` : ''}]`).join(' ')}`];
 // the 8-bit registers, as the debugger names them (js/debugger.js REGS); q is the 6309's 32, the rest are 16
-const REG_BYTES = ['a', 'b', 'e', 'f', 'dp', 'cc', 'md'];
 const DEFAULT_TIMEOUT = 10;   // emulated seconds a wait-for (or the keys a type step queues) may take
 const STEP_LIMIT = 100000;    // most instructions one `step` runs
 const HOLD_LIMIT = 100000;    // most frames one `hold` runs
+const TRACE_RING_LIMIT = Emu.DEBUG_LIMITS.trace; // most instructions trace-ring keeps
 // --wav: 16-bit mono PCM at WAV_RATE. A sample is the machine's sound level averaged over the sample's time window
 // (the page's own output stage, js/host/audio.js AudioOutput, without its DC-blocking filter), times WAV_SCALE: the
 // 6-bit DAC's step is 320 (DAC value d is 320 x d, at most 20160) and the single-bit output adds 10240 (32 DAC steps).
-const WAV_RATE = 44100;
+const WAV_RATE = Emu.WAV_RATE;
 const SERIAL_TRACE_LIMIT = 65536;   // --serial-trace: the events kept (the newest)
 const DISK_TRACE_LIMIT = 65536;     // --disk-trace: the events kept (the newest)
-const WAV_SCALE = 20160;
+const WAV_SCALE = Emu.RECORD_SCALE;
 // --record: an AVI 1.0 file (js/media/avi.js) of every frame and its sound (the --wav samples); --record-dir: the
 // same as PNGs, a WAV and an ffconcat list
 const RECORD_LIMIT = Emu.AVI_LIMIT;
@@ -73,7 +120,21 @@ const usage = (msg, code = 'bad-argument') => new CliError(code, msg);
 const media = (msg, code = 'bad-media') => new CliError(code, msg);
 
 // ---------------- argument values ----------------
-// An address or byte: $hex, 0xhex or decimal (a number is taken as it is).
+// [N=]REST: a drive 0-3 (default 0) and what follows it
+const drivePrefix = (t) => { const m = /^([0-3])=(.+)$/.exec(t); return m ? { drive: +m[1], rest: m[2] } : { drive: 0, rest: t }; };
+// Hex digits with a letter and no prefix (no decimal number, and no $ or 0x hex): refused, naming both prefixes (bare
+// digits are decimal: js/address.js). On the command line it is also what a shell leaves of $hex unquoted: "$4D24" is
+// the variable $4 (one digit) and then D24, so the message there says to quote the $ and to check the whole value is
+// there. In a script nothing shell-parses the line. -> the message for one or the other; parseArg and resolved pick
+// by where the step came from (a --name or a script's file:line).
+const bareHex = (t) => /^[0-9a-f]+$/i.test(t) && /[a-f]/i.test(t);
+function bareHexMessage(t, what, script) {
+  const T = t.toUpperCase(), said = `"${t}" is hex with no prefix: write $${T} or 0x${T} (bare digits are decimal).`;
+  return script ? said : `${said} In a shell, quote the $ ('$${T}'): unquoted, the shell takes it and the digit after it, so check the ${what} is whole.`;
+}
+// the error number() throws for bare hex: the command line's message, and what parseArg needs to give a script's
+function bareHexError(t, what) { return Object.assign(usage(bareHexMessage(t, what, false)), { bareHex: { text: t, what } }); }
+// An address or byte: 0xhex, $hex or decimal (a number is taken as it is).
 function number(text, what, max) {
   if (typeof text === 'number') {
     if (!Number.isInteger(text) || text < 0 || text > max) throw usage(`${what} ${text} is not a whole number from 0 to ${max}`);
@@ -82,10 +143,24 @@ function number(text, what, max) {
   const t = String(text).trim();
   const m = /^(?:\$|0x)([0-9a-f]+)$/i.exec(t) || /^(\d+)$/.exec(t);
   const v = m ? parseInt(m[1], m[0] === m[1] ? 10 : 16) : NaN;
-  if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} ($hex, 0xhex or decimal)`);
+  if (!m && bareHex(t)) throw bareHexError(t, what);
+  if (!Number.isInteger(v) || v < 0 || v > max) throw usage(`${what} "${text}" is not a number from 0 to ${max} (0xhex, '$hex' or decimal)`);
   return v;
 }
-const address = (t) => number(t, 'address', 0xFFFF);
+// an address: js/address.js's reader, the MCP server's too ($hex, 0xhex, decimal digits, a label; hex with no prefix
+// refused). The labels come from --asm and --symbols as the run goes, so a step whose address may be a label (a name, or
+// hex digits with no prefix, which a label of that name would win over) is read again when it runs (Runner.run), with
+// the labels it has then: until then LABELS is null and such an address is LATER
+let LABELS = null;
+const LATER = Symbol('read when the step runs');
+function address(t) {
+  try { return Emu.readAddress(typeof t === 'string' ? t.trim() : t, { labels: LABELS }); } catch (e) {
+    if (!(e instanceof Emu.AddressError)) throw e;
+    if (LABELS === null && (e.label || e.bareHex)) throw LATER;
+    if (e.bareHex) throw bareHexError(e.bareHex, 'address');
+    throw usage(`address: ${e.message.replace(/: an assembly or a symbol map gives them\)$/, '; --asm and --symbols give them)')}`);
+  }
+}
 const byte = (t) => number(t, 'value', 0xFF);
 function positive(text, what, { integer = false } = {}) {
   const v = Number(text);
@@ -103,20 +178,15 @@ function memTest(text) {
   if (!m) throw usage(`expected ADDRESS=VALUE, not "${text}"`);
   return { address: address(m[1]), value: byte(m[2]) };
 }
-// a wait-for condition: text:REGEX | mem:ADDR=VALUE | pc:ADDR
+// a wait condition (js/conditions.js, the MCP server's `until` in the command line's words): text:TEXT, text/i:TEXT,
+// mem:ADDR=VALUE, pc:ADDR or pc:LABEL (looked up when the wait runs), tape:stopped|end, screen:changed
 function condition(text) {
-  const m = /^(text|mem|pc):([\s\S]+)$/.exec(text);
-  if (!m) throw usage(`a wait-for condition is text:REGEX, mem:ADDRESS=VALUE or pc:ADDRESS, not "${text}"`);
-  if (m[1] === 'text') return { kind: 'text', source: m[2], re: regex(m[2]) };
-  if (m[1] === 'mem') return Object.assign({ kind: 'mem' }, memTest(m[2]));
-  // a label (given by --asm or --symbols) is looked up when the wait runs; anything else is an address
-  if (/^[A-Za-z_.@]/.test(m[2].trim())) return { kind: 'pc', label: m[2].trim() };
-  return { kind: 'pc', address: address(m[2]) };
+  try { return Emu.conditionFromText(text, { address, byte }); } catch (e) { if (e instanceof Emu.ConditionError) throw usage(e.message); throw e; }
 }
 // Text to type. \n (or \r) is ENTER, \\ a backslash, {NAME} a key that is no character: ENTER, BREAK, CLEAR, UP,
 // DOWN, LEFT, RIGHT, SPACE. A real newline is ENTER too. Returns a list of characters and { key } items.
 // the bundled programs --program runs
-const PROGRAMS = ['welcome', 'liza', 'demo', ...Object.keys(Emu.GAMES.list)];
+const PROGRAMS = Emu.BUNDLED_PROGRAMS;
 const KEY_NAMES = ['ENTER', 'BREAK', 'CLEAR', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'SPACE'];
 function typed(text) {
   const out = [];
@@ -165,7 +235,7 @@ const STEPS = {
     parse: (t) => positive(t, 'timeout'),
   },
   'load-snapshot': {
-    arg: 'FILE', help: 'open a snapshot (.cloadm-state), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm-state',
+    arg: 'FILE', help: 'open a snapshot (.cloadm), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm',
     parse: (t) => t,
   },
   program: {
@@ -187,8 +257,28 @@ const STEPS = {
   cart: { arg: 'FILE', help: 'plug in a cartridge ROM image (an error if the file is not one)', example: '--cart pak.rom', parse: (t) => t },
   tape: { arg: 'FILE', help: 'put a .cas or .wav in the cassette deck without loading it (then type CLOAD)', example: '--tape game.cas', parse: (t) => t },
   disk: {
-    arg: '[N=]FILE', help: 'mount a disk image (VDK, JVC/DSK, DMK) in drive N (default 0); without your disk ROM, on the disk controller alone (for programs that read the disk directly)', example: '--disk 1=data.dsk',
-    parse: (t) => { const m = /^([0-3])=(.+)$/.exec(t); return m ? { drive: +m[1], file: m[2] } : { drive: 0, file: t }; },
+    arg: '[N=]FILE[:wp]', help: 'mount a disk image (VDK, JVC/DSK, DMK) in drive N (default 0), write-protected with :wp; without your disk ROM, on the disk controller alone (for programs that read the disk directly). The file is never written: --save-disk writes what the machine wrote', example: '--disk 1=data.dsk:wp',
+    parse: (t) => { const wp = /:wp$/.test(t), r = drivePrefix(wp ? t.slice(0, -3) : t); return { drive: r.drive, file: r.rest, writeProtected: wp }; },
+  },
+  'new-disk': {
+    arg: '[N=]FORMAT[:TRACKS[:SIDES]]', help: 'put a new, empty disk in drive N (default 0): vdk, jvc or dmk, the tracks and sides the drive takes (default: the first size the page offers for the machine\'s disk system); the MCP server\'s new_disk', example: '--new-disk 1=vdk:40:2',
+    parse: (t) => {
+      const r = drivePrefix(t), m = /^(vdk|jvc|dmk)(?::(\d+)(?::([12]))?)?$/i.exec(r.rest);
+      if (!m) throw usage(`new-disk is [N=]vdk|jvc|dmk[:TRACKS[:SIDES]], not "${t}"`);
+      return { drive: r.drive, format: m[1].toLowerCase(), tracks: m[2] != null ? +m[2] : null, heads: m[3] != null ? +m[3] : null };
+    },
+  },
+  'write-protect': {
+    arg: 'N[:off]', help: 'write-protect the disk in drive N (:off lets the machine write it again); the MCP server\'s write_protect', example: '--write-protect 0',
+    parse: (t) => { const m = /^([0-3])(:off)?$/.exec(t); if (!m) throw usage(`write-protect is N or N:off (a drive 0-3), not "${t}"`); return { drive: +m[1], on: !m[2] }; },
+  },
+  eject: {
+    arg: 'N', help: 'take the disk out of drive N; the MCP server\'s eject_disk', example: '--eject 1',
+    parse: (t) => { if (!/^[0-3]$/.test(t)) throw usage(`eject takes a drive 0-3, not "${t}"`); return +t; },
+  },
+  'save-disk': {
+    arg: '[N=]FILE', help: 'write the disk in drive N (default 0) to FILE as it is now, what the machine wrote included; the MCP server\'s save_disk', example: '--save-disk 0=after.vdk',
+    parse: (t) => { const r = drivePrefix(t); return { drive: r.drive, file: r.rest }; },
   },
   type: {
     arg: 'TEXT', help: 'type at the keyboard and run until the machine has taken the keys (with ROMs, paced by what the machine reads); \\n or {ENTER} is ENTER, also {BREAK} {CLEAR} {UP} {DOWN} {LEFT} {RIGHT} {SPACE}', example: '--type \'RUN\\n\'',
@@ -197,25 +287,29 @@ const STEPS = {
   frames: { arg: 'N', help: 'run N frames', example: '--frames 50', parse: (t) => positive(t, 'frames', { integer: true }) },
   seconds: { arg: 'S', help: 'run S seconds of emulated time', example: '--seconds 2', parse: (t) => positive(t, 'seconds') },
   'wait-for': {
-    arg: 'COND', help: 'run until text:REGEX is on the screen, mem:ADDR=VALUE holds or pc:ADDR is reached (stops at that instruction); a timeout is exit 1', example: '--wait-for \'text:READY\'',
+    arg: 'COND', help: 'run until COND holds: text:TEXT is on the screen (a plain substring of its rows joined by \\n; text/i: whatever the case), mem:ADDR=VALUE holds, pc:ADDR or pc:LABEL is reached (stops at that instruction), tape:stopped or tape:end, or screen:changed (since the wait began); a timeout is exit 1', example: '--wait-for \'text:READY\'',
     parse: condition,
   },
   'expect-screen': { arg: 'REGEX', help: 'the screen text must match now, or exit 1', example: '--expect-screen \'OK\'', parse: regex },
-  'expect-mem': { arg: 'ADDR=VALUE', help: 'the byte must hold the value now, or exit 1', example: '--expect-mem \'$3100=5\'', parse: memTest },
+  'expect-mem': { arg: 'ADDR=VALUE', help: 'the byte must hold the value now, or exit 1', example: '--expect-mem \'0x3100=5\'', parse: memTest },
   'expect-screenshot': {
     arg: 'FILE', help: 'the frame must match a reference PNG pixel for pixel (up to the tolerance), or exit 1; the result counts the differing pixels and gives the first', example: '--expect-screenshot ref.png',
     parse: (t) => ({ file: t }),
   },
+  picture: {
+    arg: 'whole|drawing', help: 'which frame later screenshot, screen-gfx and expect-screenshot steps take when the machine stopped inside one (a step, a stop at an instruction): whole (default) the last complete frame, drawing the frame being drawn, as far as it got (the MCP server\'s picture: "drawing")', example: '--picture drawing',
+    parse: (t) => { if (t !== 'whole' && t !== 'drawing') throw usage(`picture is whole or drawing, not "${t}"`); return t; },
+  },
   tolerance: {
     arg: 'N', help: 'how many pixels each later expect-screenshot may find different (default 0)', example: '--tolerance 4',
-    parse: (t) => number(t, 'tolerance', 0xFFFFFFF),
+    parse: (t) => number(t, 'tolerance', Emu.TOLERANCE_MAX),
   },
   diff: {
     arg: 'FILE', help: 'each later expect-screenshot writes a picture of the differences here: differing pixels red, the rest the frame dimmed', example: '--diff diff.png',
     parse: (t) => t,
   },
   hold: {
-    arg: 'KEYS[:N]', help: `hold keys down in the keyboard matrix for N frames (default 1, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, several joined with +`, example: '--hold RIGHT:10',
+    arg: 'KEYS[:N][:until=COND]', help: `hold keys down in the keyboard matrix for N frames (default ${Emu.HOLD_FRAMES_DEFAULT}, at most ${HOLD_LIMIT}), then let go: a key name (LEFT, RIGHT, UP, DOWN, SPACE, ENTER, SHIFT, ...) or character, at most ${Emu.HOLD_KEYS_MAX} joined with +; the joystick too, joy=X,Y (0-63, 32 the middle) and fire for the right one, ljoy= and lfire for the left, put back as they were after (a stick not given is left as it is). With until=COND (a wait-for condition) the keys are held until COND holds, N frames at most (default: the timeout's); not holding by then is exit 1`, example: '--hold RIGHT:until=mem:0x4D04=5',
     parse: holdKeys,
   },
   wav: {
@@ -249,33 +343,58 @@ const STEPS = {
     },
   },
   'profile-stop': { arg: null, help: 'end the profile here and write its file', example: '--profile-stop' },
-  screen: { arg: null, help: 'the text on the screen (the readers Claude\'s screen_text uses); a graphics screen has no text, and says so', example: '--screen' },
+  screen: { arg: null, help: 'the text on the screen (the readers Claude\'s screen_text uses); a graphics screen has no text, and says so (screen-gfx shows its picture)', example: '--screen' },
+  'screen-gfx': {
+    arg: '[X,Y,W,H][/N]', help: `the picture on the screen as text, from the frame a screenshot saves: a header naming the mode, its size in its own pixels and a one-character legend of the colours, then a character a pixel with rulers (x every 8 columns, y on every row); a picture wider than ${Emu.PIXELS_COLS_MAX} pixels is shown in 2x2 (or larger) blocks, said in the header. X,Y,W,H shows that region of the picture's pixels, a pixel a character; /N sets the block (1, 2, 4 or 8)`, example: '--screen-gfx 0,0,64,48',
+    parse: pixelsSpec,
+  },
   screenshot: {
     arg: 'FILE', help: 'save the frame as a PNG (the frame\'s own pixels, unscaled)', example: '--screenshot out.png',
     parse: (t) => ({ file: t }),
   },
   peek: {
-    arg: 'ADDR[:LEN]', help: 'LEN bytes (default 1) of memory as the CPU sees it, without side effects', example: '--peek \'$0400:32\'',
+    arg: 'ADDR[:LEN]', help: 'LEN bytes (default 1) of memory as the CPU sees it, without side effects', example: '--peek \'0x0400:32\'',
     parse: (t) => { const m = /^([^:]+)(?::(.+))?$/.exec(t); if (!m) throw usage(`peek is ADDRESS[:LENGTH], not "${t}"`); return peekRange(address(m[1]), m[2] ? number(m[2], 'length', 0x10000) : 1, t); },
   },
   poke: {
-    arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'$3100=1,2,3\'',
+    arg: 'ADDR=V[,V...]', help: 'write bytes through the memory map (ROM and I/O take nothing; the result says how many landed)', example: '--poke \'0x3100=1,2,3\'',
     parse: (t) => { const m = /^([^=]+)=(.+)$/.exec(t); if (!m) throw usage(`poke is ADDRESS=VALUE[,VALUE...], not "${t}"`); return pokeRange(address(m[1]), m[2].split(',').map(byte)); },
   },
-  registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
-  'set-register': {
-    arg: 'NAME=VALUE', help: 'set a CPU register, e.g. pc=$3000 (lower-case names as registers gives them)', example: '--set-register \'pc=$3000\'',
+  'poke-word': {
+    arg: 'ADDR=W[,W...]', help: 'write 16-bit values through the memory map, high byte first (big-endian, as the 6809 and 6803 store them): 0x3100=0x1234 writes 0x12 at 0x3100 and 0x34 at 0x3101 (ROM and I/O take nothing; the result says how many bytes landed)', example: '--poke-word \'0x3100=0x1234\'',
     parse: (t) => {
-      const m = /^([a-z]+)=(.+)$/i.exec(t);
-      if (!m) throw usage(`set-register is NAME=VALUE, not "${t}"`);
-      const name = m[1].toLowerCase();
-      // the register's own width: a value that does not fit is refused, never cut down
-      const max = REG_BYTES.includes(name) ? 0xFF : name === 'q' ? 0xFFFFFFFF : 0xFFFF;
-      return { name, value: number(m[2], `${name}'s value`, max) };
+      const m = /^([^=]+)=(.+)$/.exec(t);
+      if (!m) throw usage(`poke-word is ADDRESS=WORD[,WORD...], not "${t}"`);
+      const words = m[2].split(',').map((w) => number(w, 'word', 0xFFFF));
+      return Object.assign(pokeRange(address(m[1]), words.flatMap((w) => [w >> 8, w & 0xFF])), { words });
     },
   },
+  registers: { arg: null, help: 'the CPU\'s registers (pc, the accumulators, index and stack registers, cc, dp; the 6309\'s too)', example: '--registers' },
+  'set-registers': {
+    arg: 'NAME=VALUE[,NAME=VALUE...]', help: 'set CPU registers, e.g. pc=0x3000,a=5 (lower-case names as registers gives them; the MCP server\'s set_registers)', example: '--set-registers \'pc=0x3000,s=0x7F00\'',
+    // NAME=VALUE pairs; the names and values are read where the step runs (Debugger.setRegisters, the MCP server's too)
+    parse: (t) => t.split(',').map((part) => {
+      const m = /^([a-z]+)=(.+)$/i.exec(part.trim());
+      if (!m) throw usage(`set-registers is NAME=VALUE[,NAME=VALUE...], not "${t}"`);
+      return [m[1], m[2]];
+    }),
+  },
+  find: {
+    arg: 'PATTERN[:LO-HI]', help: `search memory as the CPU sees it for hex bytes, ?? for any byte ("86 ?? 39"; spaces optional, at most ${Emu.DEBUG_LIMITS.findPattern} bytes), from LO to HI (default all of it; a match must fit inside): the addresses it starts at, at most ${Emu.DEBUG_LIMITS.findMatches} (the MCP server's find_bytes)`, example: '--find \'86 ?? 39:0x3000-0x3FFF\'',
+    parse: (t) => {
+      const m = /^([^:]+)(?::(.+))?$/.exec(t);
+      let pattern;
+      try { pattern = Emu.bytePattern(m ? m[1] : ''); } catch (e) { throw usage(e.message); }
+      const r = m && m[2] != null ? range(m[2], 'find\'s range') : { start: 0, end: 0xFFFF };
+      return { pattern, from: r.start, to: r.end };
+    },
+  },
+  printout: {
+    arg: 'FILE', help: 'what the machine has printed so far (the printer port), as text: on stdout, or written to FILE (the page\'s Printer box; the MCP server\'s printout)', example: '--printout listing.txt',
+    parse: (t) => t,
+  },
   disasm: {
-    arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'$3000:16\'',
+    arg: '[ADDR][:COUNT]', help: 'disassemble COUNT instructions (default 8, at most 64) at ADDR (default: the PC), in the machine\'s own instruction set', example: '--disasm \'0x3000:16\'',
     parse: (t) => {
       const m = /^([^:]*)(?::(.+))?$/.exec(t);
       if (!m) throw usage(`disasm is [ADDRESS][:COUNT], not "${t}"`);
@@ -294,22 +413,105 @@ const STEPS = {
     arg: 'main|plus', help: 'which of the Dragon 64 Plus\'s two screens is shown, and so read by screen and screenshot: main (the VDG) or plus (the 80-column HD6845S); the page\'s Display tab setting', example: '--view plus',
     parse: (t) => { if (t !== 'main' && t !== 'plus') throw usage(`view is main or plus, not "${t}"`); return t; },
   },
-  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too)', example: '--save-snapshot mid.cloadm-state', parse: (t) => t },
+  watch: {
+    arg: 'read|write|rw:LO[-HI]|none', help: `from here on, stop the machine at an access to LO-HI (both included): the step running then ends there, its result giving the accessing instruction's address, the address and the value (repeatable, at most ${Emu.DEBUG_LIMITS.watchpoints}; a later running step continues from the stop); none removes them`, example: '--watch write:0x4000-0x40FF',
+    parse: watchSpec,
+  },
+  'stop-on': {
+    arg: 'pc-outside:LO-HI|s-below:ADDR|illegal-opcode', help: 'from here on, stop the machine before the first instruction outside LO-HI after one inside it (the jump out), after the instruction that takes S below ADDR, or before an opcode the CPU does not define runs; the step running then ends there, as with watch (repeatable)', example: '--stop-on pc-outside:0x3000-0x3FFF',
+    parse: stopSpec,
+  },
+  'trace-ring': {
+    arg: 'N', help: `from here on, keep the last N instructions (at most ${TRACE_RING_LIMIT}; PC, bytes, disassembly, cycles and the registers before each) and give them with every stop (watch, stop-on) and with a failed run's error`, example: '--trace-ring 16',
+    parse: (t) => { const n = positive(t, 'instructions', { integer: true }); if (n > TRACE_RING_LIMIT) throw usage(`trace-ring keeps at most ${TRACE_RING_LIMIT} instructions`); return n; },
+  },
+  'save-ram': { arg: 'NAME', help: `keep a copy of the 64K the CPU sees now, under NAME, for a later diff-ram (at most ${Emu.DEBUG_LIMITS.ramCopies} names; saving under one again replaces it)`, example: '--save-ram before', parse: ramName },
+  'diff-ram': {
+    arg: 'NAME[:WITH]', help: `the bytes that changed since save-ram NAME (or between it and save-ram WITH), as ranges with their old and new bytes (at most ${Emu.DEBUG_LIMITS.diffRanges} ranges listed, a range over ${Emu.DEBUG_LIMITS.diffBytes} bytes shown by its first and last ${Emu.DEBUG_LIMITS.diffBytes / 2}; the MCP server's memory_diff)`, example: '--diff-ram before',
+    parse: (t) => { const [name, w, extra] = t.split(':'); if (extra != null) throw usage(`diff-ram is NAME or NAME:WITH, not "${t}"`); return { name: ramName(name), with: w == null ? null : ramName(w) }; },
+  },
+  'save-snapshot': { arg: 'FILE', help: 'save the machine as a snapshot file (the page opens it too): FILE ends .cloadm, and a file already there is replaced only if it is a snapshot', example: '--save-snapshot mid.cloadm',
+    // the name refused when the arguments are read, so nothing runs first (Session.checkSnapshotSave's rule)
+    parse: (t) => { const bad = Emu.snapshotNameError(t); if (bad) throw usage(bad.replace(/^path: /, ''), 'bad-argument'); return t; } },
   info: { arg: null, help: 'the machine, its options, whether it runs your ROMs, the frame count and the PC', example: '--info' },
 };
-// --disasm with nothing after it: the PC
+// --disasm with nothing after it: the PC; --screen-gfx with nothing after it: the whole picture; --printout with no
+// FILE: on stdout
 STEPS.disasm.optionalArg = true;
+STEPS['screen-gfx'].optionalArg = true;
+STEPS.printout.optionalArg = true;
 // what the script and the command line also accept for these names
-const ALIASES = { m: 'machine', o: 'option' };
+const ALIASES = { m: 'machine', o: 'option', h: 'help' };
 
-// KEY[+KEY...][:FRAMES]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME} too
+// KEY[+KEY...][:FRAMES][:until=COND]: key names as the keyboard matrix has them (js/machines/keyboards.js), {NAME}
+// too; COND is a wait-for condition, and FRAMES its cap then (null: the timeout's). The joystick joins the keys as the
+// MCP server's hold takes it: joy=X,Y (the right stick; ljoy= the left, X and Y 0-63, 32 the middle), fire (lfire).
+// -> { keys, joystick: { right?: { x?, y?, fire? }, left?: ... } | null, frames, until }
 function holdKeys(t) {
-  const m = /^(.+?)(?::(\d+))?$/.exec(t);
-  const keys = m ? m[1].split(/\+(?=.)/).map((k) => k.replace(/^\{(.+)\}$/, '$1')) : [];
-  if (!keys.length || keys.some((k) => !k)) throw usage(`hold is KEY[+KEY...][:FRAMES], not "${t}"`);
-  const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : 1;
+  const m = /^(.+?)(?::(\d+))?(?::until=([\s\S]+))?$/.exec(t);
+  const terms = m ? m[1].split(/\+(?=.)/).map((k) => k.replace(/^\{(.+)\}$/, '$1')) : [];
+  if (!terms.length || terms.some((k) => !k)) throw usage(`hold is KEY[+KEY...][:FRAMES][:until=COND], not "${t}"`);
+  const keys = [], sticks = {};
+  const stick = (port) => sticks[port] || (sticks[port] = {});
+  for (const term of terms) {
+    const j = /^(l?)joy=(.*)$/i.exec(term), f = /^(l?)fire$/i.exec(term);
+    if (j) {
+      const xy = /^(\d+),(\d+)$/.exec(j[2]);
+      if (!xy || +xy[1] > 63 || +xy[2] > 63) throw usage(`${term}: joy=X,Y takes X and Y from 0 to 63 (32 is the middle)`);
+      Object.assign(stick(j[1] ? 'left' : 'right'), { x: +xy[1], y: +xy[2] });
+    } else if (f) stick(f[1] ? 'left' : 'right').fire = true;
+    else keys.push(term.toUpperCase());
+  }
+  const until = m[3] != null ? condition(m[3]) : null;
+  const frames = m[2] != null ? positive(m[2], 'frames', { integer: true }) : until ? null : Emu.HOLD_FRAMES_DEFAULT;
   if (frames > HOLD_LIMIT) throw usage(`hold runs at most ${HOLD_LIMIT} frames`);
-  return { keys: keys.map((k) => k.toUpperCase()), frames };
+  return { keys, joystick: Object.keys(sticks).length ? sticks : null, frames, until };
+}
+// LO[-HI] -> { start, end } (both included)
+function range(t, what) {
+  const m = /^([^-]+)(?:-(.+))?$/.exec(t.trim());
+  if (!m) throw usage(`${what} is LO-HI or one address, not "${t}"`);
+  const start = address(m[1]), end = m[2] != null ? address(m[2]) : start;
+  if (end < start) throw usage(`${what} ${t} ends before it starts`);
+  return { start, end };
+}
+// read|write|rw:LO[-HI]
+function watchSpec(t) {
+  if (t === 'none') return { none: true };
+  const m = /^(read|write|rw):(.+)$/.exec(t);
+  if (!m) throw usage(`watch is read:LO-HI, write:LO-HI or rw:LO-HI, not "${t}"`);
+  return Object.assign({ access: m[1] }, range(m[2], 'watch\'s range'));
+}
+// pc-outside:LO-HI | s-below:ADDR | illegal-opcode
+function stopSpec(t) {
+  if (t === 'illegal-opcode') return { illegalOpcode: true };
+  const m = /^(pc-outside|s-below):(.+)$/.exec(t);
+  if (!m) throw usage(`stop-on is pc-outside:LO-HI, s-below:ADDRESS or illegal-opcode, not "${t}"`);
+  if (m[1] === 's-below') return { sBelow: address(m[2]) };
+  const r = range(m[2], 'pc-outside\'s range');
+  if (!m[2].includes('-')) throw usage(`pc-outside is a range LO-HI, not one address ("${t}")`);
+  return { pcOutside: r };
+}
+// [X,Y,W,H][/N] -> { region: { x, y, width, height } | null, scale: N | null }
+function pixelsSpec(t) {
+  const m = /^(?:(\d+),(\d+),(\d+),(\d+))?(?:\/(\d+))?$/.exec(t.trim());
+  if (!m) throw usage(`screen-gfx is [X,Y,WIDTH,HEIGHT][/N] (a region of the picture's pixels, and the block size 1, 2, 4 or 8), not "${t}"`);
+  const scale = m[5] != null ? Number(m[5]) : null;
+  if (scale != null && !Emu.PIXELS_SCALES.includes(scale)) throw usage(`screen-gfx's block size /N is ${Emu.PIXELS_SCALES.join(', ')}, not ${m[5]}`);
+  return { region: m[1] != null ? { x: +m[1], y: +m[2], width: +m[3], height: +m[4] } : null, scale };
+}
+function ramName(t) { if (!Emu.RAM_NAME.test(t)) throw usage(`a save-ram name is 1 to 32 letters, digits, _ . or -, not "${t}"`); return t; }
+// what a type step that timed out suggests: a program that reads the keyboard matrix itself (a game) never takes typed
+// keys, which go through the firmware's or BASIC's keyboard routine; --hold presses the first key in the matrix
+function holdHint(items) {
+  const first = items[0];
+  const key = first == null ? null : typeof first === 'object' ? first.key : first === '\n' ? 'ENTER' : first === ' ' ? 'SPACE' : first.toUpperCase();
+  return key ? `; the program may read the keyboard directly, as games do: hold the key instead, e.g. --hold ${key}:10` : '';
+}
+// the held keys no keyboard scan saw, as a sentence
+function unreadKeys(seen) {
+  const none = Object.keys(seen).filter((k) => !seen[k]);
+  return `no keyboard scan saw ${none.join(', ')} while ${none.length === 1 ? 'it was' : 'they were'} held: the program did not read ${none.length === 1 ? 'that key' : 'those keys'}`;
 }
 function peekRange(a, n, t) { if (!n || a + n > 0x10000) throw usage(`peek ${t} runs past $FFFF or is empty`); return { address: a, length: n }; }
 function pokeRange(a, bytes) { if (a + bytes.length > 0x10000) throw usage('the bytes run past $FFFF'); return { address: a, bytes }; }
@@ -320,13 +522,33 @@ function makeStep(name, text, where) {
   if (!def) throw usage(`${where}: unknown step "${name}" (--help lists them)`, 'unknown-step');
   if (def.arg && !def.optionalArg && (text == null || text === '')) throw usage(`${where}: ${real} needs ${def.arg}`);
   if (!def.arg && text != null && text !== '') throw usage(`${where}: ${real} takes nothing, got "${text}"`);
-  try { return { name: real, value: def.arg ? def.parse(text == null ? '' : text) : null, where }; } catch (e) { if (e instanceof CliError) e.message = `${where}: ${e.message}`; throw e; }
+  try { return { name: real, value: def.arg ? parseArg(def, text == null ? '' : text, where) : null, where }; } catch (e) {
+    if (e === LATER) return { name: real, value: null, later: text, where };   // an address that may be a label
+    throw e;
+  }
+}
+// a step's argument -> its value; an error says where the step came from
+function parseArg(def, text, where) {
+  try { return def.parse(text); } catch (e) {
+    if (e instanceof CliError) {
+      if (e.bareHex && !where.startsWith('--')) e.message = bareHexMessage(e.bareHex.text, e.bareHex.what, true);   // a script: no shell
+      e.message = `${where}: ${e.message}`;
+    }
+    throw e;
+  }
 }
 // A script: one step per line, `name argument` (the rest of the line), # comments and blank lines skipped. A step
 // whose argument starts and ends with a double quote has the quotes taken off (to keep leading or trailing spaces).
+// A script is a .cloadmscript file; .cloadm is a snapshot's name and nothing else. A snapshot given to --script (by its
+// name, or by what it holds: gzip, or a snapshot's JSON, whatever it is called) is refused with what to do instead,
+// rather than read as lines of steps.
+const SCRIPT_EXT = '.cloadmscript';
 function readScript(file) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
+  let bytes;
+  try { bytes = fs.readFileSync(file); } catch (e) { throw media(`cannot read the script ${file}: ${e.code || e.message}`, 'cannot-read'); }
+  // (the page's own sieve, looksLikeSnapshot: a snapshot's name, in any letter case, or a snapshot's first bytes)
+  if (Emu.looksLikeSnapshot(file, new Uint8Array(bytes))) throw media(`${file} is a CLOADM snapshot, not a script: open it with --load-snapshot ${file}. A script of steps is a ${SCRIPT_EXT} file.`, 'bad-media');
+  const text = bytes.toString('utf8');
   const out = [];
   text.split(/\r?\n/).forEach((line, i) => {
     const t = line.trim();
@@ -340,7 +562,6 @@ function readScript(file) {
   return out;
 }
 // the command line -> { json, help, listMachines, describe, steps }
-const MODES = ['json', 'help', 'h', 'list-machines', 'describe'];
 function parseArgs(argv) {
   const opts = { json: false, help: false, listMachines: false, describe: false, steps: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -348,17 +569,12 @@ function parseArgs(argv) {
     const m = /^--?([a-z][a-z0-9-]*)(?:=([\s\S]*))?$/.exec(a);
     if (!m) throw usage(`unexpected argument "${a}" (every step is an option: --load FILE, --type TEXT, ...)`, 'unknown-step');
     const name = ALIASES[m[1]] || m[1];
-    if (MODES.includes(name)) {
-      if (m[2] != null) throw usage(`--${name} takes nothing`);
-      if (name === 'h' || name === 'help') opts.help = true;
-      else if (name === 'list-machines') opts.listMachines = true;
-      else opts[name] = true;
-      continue;
-    }
-    if (name === 'script') {
-      const file = m[2] != null ? m[2] : argv[++i];
-      if (file == null) throw usage('--script needs FILE');
-      opts.steps.push(...readScript(file));
+    const mode = MODE_FLAGS.find((f) => f[0] === name && f[3]);
+    if (mode) {
+      if (!mode[1]) { if (m[2] != null) throw usage(`--${name} takes nothing`); mode[3](opts); continue; }
+      const value = m[2] != null ? m[2] : argv[++i];
+      if (value == null) throw usage(`--${name} needs ${mode[1]}`);
+      mode[3](opts, value);
       continue;
     }
     const def = STEPS[name];
@@ -385,116 +601,32 @@ function romFiles(p) {
   const files = st.isDirectory()
     ? fs.readdirSync(p, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => (e.isDirectory() || e.isFile() ? romFiles(path.join(p, e.name)) : []))
     : [{ name: path.basename(p), bytes: readFile(p, 'ROM') }];
-  return files.flatMap((f) => {
-    if (!Emu.isZip(f.bytes)) return [f];
-    try { return Emu.readZip(f.bytes).filter((e) => e.bytes && e.bytes.length).map((e) => ({ name: path.basename(e.name), bytes: e.bytes })); } catch (e) { throw media(`${f.name}: not a ZIP CLOADM can read (${e.message})`); }
-  });
+  // read as the MCP server's add_roms reads them (romFilesFrom: sizes, ZIPs, a ROM pack restored)
+  let r;
+  try { r = Emu.romFilesFrom(files, Emu.romOwners()); } catch (e) { if (e instanceof Emu.RomFilesError) throw media(`${p}: ${e.message}`); throw e; }
+  if (r.skipped.length) throw media(r.skipped.map((x) => `${x.name}: ${x.detail}`).join('; '));
+  return r.files;
 }
 function writeFile(file, bytes) {
   try { fs.writeFileSync(file, bytes); } catch (e) { throw media(`cannot write ${file}: ${e.code || e.message}`, 'cannot-write'); }
 }
 
 // ---------------- PNG ----------------
-const PNG_SIG = Uint8Array.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-function chunk(type, data) {
-  const head = Buffer.alloc(8), crc = Buffer.alloc(4);
-  head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1');
-  crc.writeUInt32BE(zlib.crc32(data, zlib.crc32(head.subarray(4))) >>> 0, 0);
-  return Buffer.concat([head, data, crc]);
-}
-// a Frame (colour codes + table) as an RGBA PNG of the frame's own size
-const frameRgba = (frame) => { const p = Emu.frameToRGBA(frame); return Buffer.from(p.buffer, p.byteOffset, p.byteLength); };
-// scale: each pixel repeated that many times across and down (nearest neighbour)
-function framePng(frame, scale = 1) {
-  if (scale === 1) return rgbaPng(frame.width, frame.height, frameRgba(frame));
-  const fw = frame.width, w = fw * scale, h = frame.height * scale, px = Emu.frameToRGBA(frame), out = Buffer.alloc(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const src = ((y / scale) | 0) * fw;
-    for (let x = 0; x < w; x++) out.writeUInt32LE(px[src + ((x / scale) | 0)], (y * w + x) * 4);
-  }
-  return rgbaPng(w, h, out);
-}
-
-// a PNG file -> { width, height, rgba: Buffer of R,G,B,A }: grey or palette at 1, 2, 4 or 8 bits, RGB, grey+alpha or
-// RGBA at 8, not interlaced (what screenshot writes, and what image editors save); anything else is bad-media
-function decodePng(bytes, file) {
-  const b = Buffer.from(bytes), bad = (why) => media(`${file}: ${why}`);
-  if (b.length < 8 || !PNG_SIG.every((x, i) => b[i] === x)) throw bad('not a PNG file');
-  let at = 8, ihdr = null, plte = null, trns = null;
-  const idat = [];
-  while (at + 12 <= b.length) {
-    const len = b.readUInt32BE(at), type = b.toString('latin1', at + 4, at + 8);
-    if (at + 12 + len > b.length) throw bad('the PNG is cut short');
-    const data = b.subarray(at + 8, at + 8 + len);
-    if ((zlib.crc32(b.subarray(at + 4, at + 8 + len)) >>> 0) !== b.readUInt32BE(at + 8 + len)) throw bad(`the PNG's ${type} chunk is damaged (CRC)`);
-    if (type === 'IHDR') ihdr = { w: data.readUInt32BE(0), h: data.readUInt32BE(4), depth: data[8], colour: data[9], interlace: data[12] };
-    else if (type === 'PLTE') plte = data;
-    else if (type === 'tRNS') trns = data;
-    else if (type === 'IDAT') idat.push(data);
-    else if (type === 'IEND') break;
-    at += 12 + len;
-  }
-  if (!ihdr || !idat.length) throw bad('the PNG has no image');
-  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ihdr.colour], depth = ihdr.depth;
-  const depthOk = depth === 8 || ((ihdr.colour === 0 || ihdr.colour === 3) && [1, 2, 4].includes(depth));
-  if (!channels || !depthOk || ihdr.interlace) throw bad(`only non-interlaced PNGs can be compared, grey or palette at 1, 2, 4 or 8 bits and the other colour types at 8 (this one: colour type ${ihdr.colour}, ${depth}-bit${ihdr.interlace ? ', interlaced' : ''})`);
-  if (ihdr.colour === 3 && !plte) throw bad('a palette PNG without its palette');
-  // filters work on bytes: `unit` bytes a pixel (at least 1); a row of samples under 8 bits is packed, high bits first
-  const w = ihdr.w, h = ihdr.h, unit = Math.max(1, channels * depth / 8), stride = Math.ceil(w * channels * depth / 8);
-  let raw;
-  try { raw = zlib.inflateSync(Buffer.concat(idat)); } catch (e) { throw bad(`the PNG's image data cannot be read (${e.message})`); }
-  if (raw.length < (stride + 1) * h) throw bad('the PNG\'s image data is short');
-  const px = Buffer.alloc(stride * h);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)], line = y * (stride + 1) + 1, row = y * stride;
-    if (f > 4) throw bad(`unknown PNG filter ${f}`);
-    for (let x = 0; x < stride; x++) {
-      const a = x >= unit ? px[row + x - unit] : 0, up = y ? px[row - stride + x] : 0, c = x >= unit && y ? px[row - stride + x - unit] : 0;
-      let pred = 0;
-      if (f === 1) pred = a; else if (f === 2) pred = up; else if (f === 3) pred = (a + up) >> 1;
-      else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); pred = pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
-      px[row + x] = (raw[line + x] + pred) & 0xFF;
-    }
-  }
-  // samples under 8 bits: each one unpacked to a byte (grey scaled to 0-255, a palette index kept as it is)
-  let samples = px;
-  if (depth < 8) {
-    samples = Buffer.alloc(w * h);
-    const max = (1 << depth) - 1, scale = ihdr.colour === 0 ? 255 / max : 1;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const bit = x * depth, v = (px[y * stride + (bit >> 3)] >> (8 - depth - (bit & 7))) & max;
-        samples[y * w + x] = v * scale;
-      }
-    }
-  }
-  // a grey PNG's tRNS is one 16-bit grey value (in the PNG's own bit depth) that is transparent
-  const clear = ihdr.colour === 0 && trns && trns.length >= 2 ? trns.readUInt16BE(0) : -1;
-  const rgba = Buffer.alloc(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    const p = samples.subarray(i * channels, (i + 1) * channels), o = i * 4;
-    if (ihdr.colour === 0) {
-      rgba[o] = rgba[o + 1] = rgba[o + 2] = p[0];
-      rgba[o + 3] = clear >= 0 && Math.round(p[0] * ((1 << depth) - 1) / 255) === clear ? 0 : 255;
-    }
-    else if (ihdr.colour === 2) { rgba[o] = p[0]; rgba[o + 1] = p[1]; rgba[o + 2] = p[2]; rgba[o + 3] = 255; }
-    else if (ihdr.colour === 3) {
-      if (p[0] * 3 + 2 >= plte.length) throw bad(`palette index ${p[0]} past the PNG's palette`);
-      rgba[o] = plte[p[0] * 3]; rgba[o + 1] = plte[p[0] * 3 + 1]; rgba[o + 2] = plte[p[0] * 3 + 2]; rgba[o + 3] = trns && p[0] < trns.length ? trns[p[0]] : 255;
-    } else if (ihdr.colour === 4) { rgba[o] = rgba[o + 1] = rgba[o + 2] = p[0]; rgba[o + 3] = p[1]; }
-    else p.copy(rgba, o);
-  }
-  return { width: w, height: h, rgba };
-}
+// The picture's PNGs are js/media/png.js's (framePng, rgbaPng, decodePng), with Node's zlib: the command line's and
+// the MCP server's local host's. These three are their Node bindings (cli/cloadm.js's public framePng(frame, scale)).
+const PNG_ZLIB = { deflate: (raw) => zlib.deflateSync(raw, { level: 9 }), inflate: (b) => zlib.inflateSync(b) };
+const asBuffer = (u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength);
+// a Frame (colour codes + table) as an RGBA PNG; scale: each pixel repeated that many times across and down
+const framePng = (frame, scale = 1) => asBuffer(Emu.framePng(frame, { scale, deflate: PNG_ZLIB.deflate }));
 // RGBA bytes as a PNG
-function rgbaPng(w, h, rgba) {
-  const raw = Buffer.alloc((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);   // filter 0 per row
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;   // 8 bits, RGBA
-  return Buffer.concat([PNG_SIG, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+const rgbaPng = (w, h, rgba) => asBuffer(Emu.rgbaPng(w, h, rgba, { deflate: PNG_ZLIB.deflate }));
+// a PNG file -> { width, height, rgba: Buffer of R,G,B,A }; one it cannot read is bad-media, naming the file
+function decodePng(bytes, file) {
+  try { const r = Emu.decodePng(bytes, { inflate: PNG_ZLIB.inflate }); return Object.assign(r, { rgba: asBuffer(r.rgba) }); } catch (e) {
+    if (e instanceof Emu.PngError) throw media(`${file}: ${e.message}`);
+    throw e;
+  }
 }
-const colourHex = (b, o) => `#${[b[o], b[o + 1], b[o + 2], b[o + 3]].map(hex2).join('')}`;
 
 // ---------------- running ----------------
 const DEFAULT_SETUP = () => ({ machine: 'dragon64', options: [], roms: [], noRoms: false, fastCas: false });
@@ -512,24 +644,25 @@ class Runner {
     this.diskTrace = null;       // the disk trace under way: { file, trace, result }
     this.prof = null;            // the profile under way: { file, p (Profiler), result }
     this.json = false;           // --json: a profile's file is JSON, else a text table
+    this.traceRing = 0;          // trace-ring: the instructions given with a stop or a failure (0: none)
+    this.watches = [];           // the watchpoints --watch set (watch none removes them)
     this.results = [];
     this.romReport = null;
+    this.warnings = [];          // said once each: on stderr, and as `warnings` in --json
   }
   get m() { return this.s.shownMachine; }
   // the machine, built from the setup steps at the first step that needs it
   start() {
     if (this.s) return;
     const { machine: id, options, roms, noRoms, fastCas } = this.setup, p = Emu.profiles[id];
-    const config = {};
-    for (const { key, value } of options) {
-      const o = p.options[key];
-      if (!o) throw usage(`the ${p.name} has no option "${key}" (it has ${Object.keys(p.options).join(', ')})`, 'bad-option');
-      const v = o.values.find((x) => String(x) === value);
-      if (v === undefined) throw usage(`${key} on the ${p.name} is ${o.values.join(' or ')}, not ${value}`, 'bad-option');
-      config[key] = v;
+    // the MCP server's and the embed API's check (Session's checkedConfig)
+    let config;
+    try { ({ config } = Emu.checkedConfig(id, Object.fromEntries(options.map(({ key, value }) => [key, value])))); } catch (e) {
+      if (e instanceof Emu.MachineConfigError) throw usage(e.message, e.code === 'unknown-model' ? 'bad-argument' : 'bad-option');
+      throw e;
     }
     const files = roms.flatMap(romFiles);   // read before anything is built: a missing file changes nothing
-    const s = new Emu.Session({ welcomeMenu: false });
+    const s = new Emu.Session({ welcomeMenu: false, library: null });   // (the command line has no Library a person sees)
     s.fastTape = false;   // tape time is emulated time: no wall-clock pacing (see the header)
     s.turbo = false;
     s.fastCas = fastCas;
@@ -547,25 +680,26 @@ class Runner {
       }
     }
     if (noRoms && s.shownMachine.hasRom) s.runWithoutRoms({ menu: false });
+    // on the built-in firmware, the machine has run its start (Machine.warmUp: the PIAs and the SAM set up), as the
+    // MCP server's boot gives one
+    if (s.shownMachine.useStub) s.shownMachine.warmUp();
     this.s = s;
   }
   // `count` emulated frames through the Session's own frame path (Session.runFrames: keys, typing, printer, welcome
   // hooks; no clock) -> the frames run: fewer only when a debugger breakpoint stopped the machine part way. A machine
   // waiting for the store (m.stall: a DriveWire sector being read) is waited for, so the frames always run: the store
   // answers through the event loop, which is why this is async.
-  // While a --wav or --record recording runs, the frames run one at a time, and each finished frame's sound goes
-  // through the recording's output stage, as the page's screen loop pushes it (js/ui/screen.js): sampleRate / fps
-  // samples a frame, the fraction carried exactly (Emu.sampleClock), so the sound never drifts from the frames.
+  // While a --wav or --record recording runs, the Session hands it each frame it runs (Session.startRecording), as
+  // the MCP server's record has it: the frame's sound through the recording's output stage, as the page's screen loop
+  // pushes it (js/ui/screen.js), sampleRate / fps samples a frame, the fraction carried exactly (sampleClock), so the
+  // sound never drifts from the frames.
   async runFrames(count) {
     let ran = 0;
-    const one = () => this.wav || this.rec;
     while (ran < count) {
-      const n = this.s.runFrames(one() ? 1 : count - ran);
-      if (n && this.wav) this.wav.out.render(this.m.audioEvents, this.m.frameCycles, this.wav.clock.next(), null);
-      if (n && this.rec) this.recordFrame();
+      let n;
+      try { n = this.s.runFrames(count - ran); } catch (e) { if (e instanceof Emu.RecordingStoppedError) this.recordStopped(e); throw e; }
       ran += n;
       if (ran >= count) break;
-      if (one() && n) continue;
       if (this.s.paused || !this.m.stall) break;
       await this.storeAnswer();
     }
@@ -595,7 +729,8 @@ class Runner {
 
   // run one step -> its result (also recorded in this.results), or null for a setup step
   async run(step) {
-    const v = step.value, def = STEPS[step.name];
+    const def = STEPS[step.name];
+    let v = step.value;
     if (def.setup) {
       if (this.s) throw usage(`${step.where}: ${step.name} sets up the machine, so it must come before every other step`, 'setup-order');
       if (step.name === 'machine') this.setup.machine = v;
@@ -607,12 +742,31 @@ class Runner {
     }
     if (step.name === 'timeout') { this.timeout = v; return this.record(step, { seconds: v }); }
     if (step.name === 'tolerance') { this.tolerance = v; return this.record(step, { pixels: v }); }
+    if (step.name === 'picture') { this.drawing = v === 'drawing'; return this.record(step, { picture: v }); }
     if (step.name === 'diff') { this.diffFile = v; return this.record(step, { file: v }); }
     this.start();
+    // an address that may be a label, read now with the labels --asm and --symbols have given so far
+    if (step.later !== undefined) {
+      LABELS = this.s.labels || new Map();
+      try { step = Object.assign({}, step, { value: parseArg(def, step.later, step.where) }); } finally { LABELS = null; }
+      v = step.value;
+    }
+    // a step that runs the machine continues it from a stop (watch, stop-on) an earlier step ended on; it may stop
+    // inside a frame, so the last complete one is kept for the pictures (Session.keepWholeFrame)
+    if (RUNNING.has(step.name)) this.s.keepWholeFrame();
+    if (RUNNING.has(step.name) && this.s.paused) this.s.resume();
+    const d0 = this.s.debugger, before = d0 && d0.stopped ? d0.stopReason : null;
     try {
-      return await this[STEP_METHODS[step.name]](step, v, this.s);
+      const r = await this[STEP_METHODS[step.name]](step, v, this.s);
+      // a stop this step ran into: where and why, with the instructions before it (trace-ring)
+      const d = this.s.debugger;
+      if (r && d && d.stopped && d.stopReason !== before) {
+        r.stop = Object.assign({}, d.stopReason, { pc: d.pc });
+        if (this.traceRing) r.trace = this.traceTail();
+      }
+      return r;
     } catch (e) {
-      if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, 'rejected');
+      if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, sessionCode(e));
       throw e;
     }
   }
@@ -622,52 +776,63 @@ class Runner {
     return this.record(step, { file, message: s.openSnapshot(snap) });
   }
   async program(step, name, s) {
-    const example = (f) => readFile(path.join(ROOT, 'examples', f), 'program');
-    let message;
-    if (name === 'welcome') { s.startWelcome(example(s.welcomeFile), { reason: 'shelf' }); message = 'welcome program running'; }
-    else if (name === 'liza') message = await s.startLiza(example);
-    else if (Emu.GAMES.list[name]) {
-      try { message = s.runGame(name, example(s.gameFile(name))); } catch (e) { if (e instanceof Emu.SessionError) throw media(e.message, 'rejected'); throw e; }
-    } else {
-      if (Emu.cpuFamily(this.m.config.cpu) !== '6809') throw media(`the demo is 6809 code; the ${this.m.profile.name} has a ${this.m.config.cpu}`, 'rejected');
-      message = s.load('demo.bin', example('demo.bin'), { remember: false, ours: true });
-    }
+    // the MCP server's load program (Session.runBundled); a program the machine cannot run is rejected
+    const message = await s.runBundled(name, (f) => readFile(path.join(ROOT, 'examples', f), 'program'));
     return this.record(step, { program: name, message });
   }
+  // the MCP server's load (Session.loadFile): a disk image into drive 0, anything else as the Session loads it
   async load(step, file, s) {
-    const bytes = readFile(file, 'file'), name = path.basename(file);
-    const kind = Emu.detectMedia(name, bytes).kind;
-    const message = kind === 'disk' ? await s.drives.importImage(name, bytes, 0) : s.load(name, bytes, { remember: false });
+    const { message } = await s.loadFile(path.basename(file), readFile(file, 'file'));
     return this.record(step, Object.assign({ file, message }, diskNote(message)));
   }
+  // the page's assembler panel's Run and MCP's assemble_and_run: assembled for the machine's own CPU (the 6309's
+  // instructions too), started fresh by Session.runAssembled
   async asm(step, { file }, s) {
-    const cpu = this.m.config.cpu === '6309' ? '6809' : this.m.config.cpu;
-    const res = assembleFile(file, cpu);
+    const res = assembleFile(file, this.m.config.cpu);
     const message = s.runAssembled(res);
-    const symbols = Object.fromEntries([...res.symbols].filter(([, a]) => Number.isInteger(a)));
-    return this.record(step, { file, exec: res.exec, message, symbols, segments: res.segments.map((g) => ({ address: g.addr, length: g.data.length })) });
+    return this.record(step, Object.assign({ file }, Emu.assembledSummary(res), { message }));
   }
   // a symbol map (--assemble's --map, or a linker's) replaces the labels --disasm and --wait-for pc:LABEL use
   async symbols(step, file, s) {
-    let map;
-    try { map = Emu.parseSymbols(Buffer.from(readFile(file, 'symbol map')).toString('utf8')); } catch (e) { if (e instanceof Emu.SymbolsError) throw media(`${file}: ${e.message}`); throw e; }
-    s.setLabels(map);
-    return this.record(step, { file, count: map.size });
+    let count;
+    try { count = s.loadSymbols(readFile(file, 'symbol map')); } catch (e) { if (e instanceof Emu.SymbolMapError) throw media(`${file}: ${e.message}`); throw e; }
+    return this.record(step, { file, count });
   }
   async cart(step, file, s) {
-    const bytes = readFile(file, 'cartridge'), name = path.basename(file);
-    const d = Emu.formats.identify(name, bytes);
-    if (d.kind !== 'cart') throw media(`${file}: not a cartridge ROM image (it reads as ${d.kind})`);
-    return this.record(step, { file, message: s.load(name, bytes, { remember: false }) });
+    const { message } = await s.loadFile(path.basename(file), readFile(file, 'cartridge'), { as: 'cart' });
+    return this.record(step, { file, message });
   }
   async tape(step, file, s) {
-    const bytes = readFile(file, 'tape'), name = path.basename(file), kind = Emu.formats.identify(name, bytes).kind;
-    if (kind !== 'cas' && kind !== 'wav') throw media(`${file}: not a tape (.cas or a .wav recording); it reads as ${kind}`);
-    return this.record(step, { file, message: s.insertTape(name, bytes) });
+    return this.record(step, { file, message: s.insertTape(path.basename(file), readFile(file, 'tape'), { strict: true }) });   // (a file that is no tape: bad-media)
   }
-  async disk(step, { drive, file }, s) {
-    const message = await s.drives.importImage(path.basename(file), readFile(file, 'disk image'), drive);
-    return this.record(step, Object.assign({ file, drive, message }, diskNote(message)));
+  // the disks: the Session's drives (Drives), as the MCP server's insert_disk, new_disk, write_protect, eject_disk and
+  // save_disk use them; a refusal is the machine's (exit 3)
+  async disk(step, { drive, file, writeProtected }, s) {
+    const message = await this.drives(step, () => s.drives.importImage(path.basename(file), readFile(file, 'disk image'), drive, { writeProtected }));
+    // (the drive's own state, as the MCP server's insert_disk reports it: Drives.isWriteProtected)
+    const wp = s.drives.isWriteProtected(drive);
+    return this.record(step, Object.assign({ file, drive, message }, wp ? { writeProtected: true } : {}, diskNote(message)));
+  }
+  async newDisk(step, { drive, format, tracks, heads }, s) {
+    const size = Emu.newDiskSize(s.drives, format, tracks, heads);
+    const message = await this.drives(step, () => s.drives.newDisk(drive, size));
+    return this.record(step, Object.assign({ drive }, size, { message }, diskNote(message)));
+  }
+  async writeProtect(step, { drive, on }, s) {
+    await this.drives(step, () => s.drives.setWriteProtect(drive, on));
+    return this.record(step, { drive, writeProtected: s.drives.isWriteProtected(drive) });   // (the drive's own state)
+  }
+  async eject(step, drive, s) {
+    await this.drives(step, () => s.drives.eject(drive));
+    return this.record(step, { drive });
+  }
+  async saveDisk(step, { drive, file }, s) {
+    const { name, bytes } = await this.drives(step, () => s.drives.download(drive));
+    writeFile(file, bytes);
+    return this.record(step, { drive, file, image: name, size: bytes.length });
+  }
+  async drives(step, fn) {
+    try { return await fn(); } catch (e) { if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, sessionCode(e)); throw e; }
   }
   async type(step, { text, items }, s) {
     const m = this.m;
@@ -705,56 +870,74 @@ class Runner {
     const secs = this.timeout, limit = this.framesFor(secs);
     let n = 0;
     while (m.typist.busy || m.stubKeys.length) {
+      if (s.paused) {   // a stop (watch, stop-on) ends the step there: what was not typed is dropped
+        const left = m.stubKeys.length + m.typist.queue.length;
+        m.typist.clear(); m.stubKeys.length = 0;
+        return this.record(step, { text, frames: n, untyped: left });
+      }
       if (n >= limit) {
         const left = m.stubKeys.length + m.typist.queue.length;
         m.typist.clear(); m.stubKeys.length = 0;   // what was not taken is dropped, so a later step starts clean
-        throw this.stalled('keys-not-taken', `${step.where}: the machine did not take the typed keys within ${secs} s (${left} left)`);
+        throw this.stalled('keys-not-taken', `${step.where}: the machine did not take the typed keys within ${secs} s (${left} left)${holdHint(items)}`);
       }
       await this.frame(); n++;
     }
     // a paced job that ended without every key read (the machine stopped reading the keyboard, or was reset) is a step that failed
     const short = jobs.find((j) => j.status !== 'done');
-    if (short) throw this.stalled('keys-not-taken', `${step.where}: the machine took ${short.consumed} of the ${short.requested} typed keys (${short.status})`);
+    if (short) throw this.stalled('keys-not-taken', `${step.where}: the machine took ${short.consumed} of the ${short.requested} typed keys (${short.status})${holdHint(items)}`);
     return this.record(step, { text, frames: n });
   }
   async frames(step, n) { return this.record(step, { frames: await this.runFrames(n) }); }
   async seconds(step, sec) { return this.record(step, { seconds: sec, frames: await this.runFrames(this.framesFor(sec)) }); }
-  holds(c) {
-    if (c.kind === 'text') { const t = this.screen(); return t.text && c.re.test(t.lines.join('\n')); }
-    if (c.kind === 'mem') return this.s.readByte(c.address) === c.value;
-    return this.m.cpu.pc === c.address;
+  // a condition as it runs now: a pc or mem condition with its address (js/address.js; a label from --asm or --symbols;
+  // an unknown one is a usage error) and its test (js/conditions.js; a tape condition with no tape in the deck is refused)
+  resolved(c, s, what, where) {
+    try {
+      const r = Emu.resolveCondition(c, s.labels);
+      return Object.assign({}, r, { holds: Emu.conditionTest(s, r) });
+    } catch (e) {
+      if (!(e instanceof Emu.ConditionError)) throw e;
+      // pc:D24 is a label to the parser, but no label and hex digits: most likely $4D24 with its $ taken by the shell
+      if (e.addressError && e.addressError.bareHex) throw usage(`${what}: ${bareHexMessage(e.addressError.bareHex, 'address', !where.startsWith('--'))}`);
+      if (e.addressError) throw usage(`${what}: ${e.message.replace(/: an assembly or a symbol map gives them\)$/, '; --asm and --symbols give them)')}`);
+      throw media(`${what}: ${e.message}`, 'rejected');
+    }
+  }
+  // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
+  // the run's own (watch, stop-on) ended it: the machine stays stopped there.
+  async runUntil(c, limit, s) {
+    let n = 0;   // the frames THIS wait has run: the limit is counted from its start, never from power-on
+    if (c.kind === 'pc') {
+      // a breakpoint stops the machine at the instruction, not at the end of a frame
+      const d = s.debug, had = d.breakpoints().includes(c.address);
+      const own = () => d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && this.m.cpu.pc === c.address;
+      if (!had) d.addBreakpoint(c.address);
+      try {
+        while (this.m.cpu.pc !== c.address) {
+          if (n >= limit) return { frames: n, met: false };
+          if (await this.frame()) { n++; continue; }
+          if (own()) break;
+          if (s.paused) return { frames: n, met: false };
+        }
+      } finally {
+        if (!had) d.removeBreakpoint(c.address);
+        if (own()) d.resume();
+      }
+      return { frames: n, met: true };
+    }
+    while (!c.holds()) {
+      if (n >= limit || s.paused) return { frames: n, met: false };
+      await this.frame(); n++;
+    }
+    return { frames: n, met: true };
   }
   async waitFor(step, c, s) {
     const secs = this.timeout, limit = this.framesFor(secs);
     const what = step.where.startsWith('--') ? `wait-for ${condText(c)}` : `${step.where}: wait-for ${condText(c)}`;
-    let n = 0;
-    if (c.kind === 'pc' && c.label) {
-      const at = Emu.lookupSymbol(s.labels, c.label);
-      if (at === undefined) throw usage(`${what}: no label ${c.label} (--asm and --symbols give the labels; ${s.labels ? `there are ${s.labels.size}` : 'none are loaded'})`);
-      c = Object.assign({}, c, { address: at });
-    }
-    if (c.kind === 'pc') {
-      // a breakpoint stops the machine at the instruction, not at the end of a frame
-      const d = s.debug, had = d.breakpoints().includes(c.address);
-      if (!had) d.addBreakpoint(c.address);
-      try {
-        while (this.m.cpu.pc !== c.address) {
-          if (n >= limit) throw this.stalled('timeout', `${what} timed out after ${secs} s (the PC is ${Emu.hex(this.m.cpu.pc)})`);
-          if (await this.frame()) { n++; continue; }
-          if (d.stopReason && d.stopReason.kind === 'breakpoint' && this.m.cpu.pc === c.address) break;
-          d.resume();
-        }
-      } finally {
-        if (!had) d.removeBreakpoint(c.address);
-        d.resume();
-      }
-    } else {
-      while (!this.holds(c)) {
-        if (n >= limit) throw this.stalled('timeout', `${what} timed out after ${secs} s`);
-        await this.frame(); n++;
-      }
-    }
-    return this.record(step, Object.assign({ condition: condText(c), frames: n, met: true }, c.label ? { address: c.address } : {}));
+    c = this.resolved(c, s, what, step.where);
+    const from = this.m.frameCount, r = await this.runUntil(c, limit, s);
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what} timed out after ${secs} s: ${r.frames} frames from the wait's start at machine frame ${from}${c.kind === 'pc' ? ` (the PC is ${Emu.hex(this.m.cpu.pc)})` : ''}`);
+    return this.record(step, Object.assign({ condition: condText(c), frames: r.frames, from, met: r.met }, c.label ? { address: c.address } : {}));
   }
   async expectScreen(step, re) {
     const t = this.screen();
@@ -770,56 +953,45 @@ class Runner {
   // the frame against a reference PNG, pixel for pixel (all four bytes of each)
   async expectScreenshot(step, { file }) {
     const ref = decodePng(readFile(file, 'reference PNG'), file);
-    const frame = this.m.render(), w = frame.width, h = frame.height, got = frameRgba(frame);
-    const r = { file, width: w, height: h, tolerance: this.tolerance };
-    if (ref.width !== w || ref.height !== h) {
-      throw this.failed('expect-failed', `${step.where}: the frame is ${w}x${h}, ${file} is ${ref.width}x${ref.height}`, { screenshot: Object.assign(r, { referenceWidth: ref.width, referenceHeight: ref.height }) });
-    }
-    const diff = this.diffFile ? Buffer.alloc(w * h * 4) : null;
-    let differing = 0, first = null;
-    for (let i = 0, o = 0; i < w * h; i++, o += 4) {
-      const same = got[o] === ref.rgba[o] && got[o + 1] === ref.rgba[o + 1] && got[o + 2] === ref.rgba[o + 2] && got[o + 3] === ref.rgba[o + 3];
-      if (!same) {
-        differing++;
-        if (!first) first = { x: i % w, y: Math.floor(i / w), expected: colourHex(ref.rgba, o), actual: colourHex(got, o) };
-      }
-      if (diff) {
-        if (same) { diff[o] = got[o] / 3; diff[o + 1] = got[o + 1] / 3; diff[o + 2] = got[o + 2] / 3; } else diff[o] = 255;
-        diff[o + 3] = 255;
-      }
-    }
-    if (diff) { writeFile(this.diffFile, rgbaPng(w, h, diff)); r.diff = this.diffFile; }
-    r.differing = differing;
-    if (first) r.first = first;
-    if (differing > this.tolerance) {
-      const at = `first at (${first.x},${first.y}): expected ${first.expected}, got ${first.actual}`;
-      throw this.failed('expect-failed', `${step.where}: ${differing} ${differing === 1 ? 'pixel differs' : 'pixels differ'} from ${file} (tolerance ${this.tolerance}); ${at}`, { screenshot: r });
+    // the comparison MCP's compare_screenshot makes (pictureCompare): a reference of another size does not match
+    const c = Emu.pictureCompare(this.s.picture({ drawing: this.drawing }).frame, ref, { tolerance: this.tolerance, diff: !!this.diffFile });
+    const { diff, matches, ...r } = Object.assign({ file }, c);
+    if (diff) { writeFile(this.diffFile, rgbaPng(c.width, c.height, diff)); r.diff = this.diffFile; }
+    if (c.reference) throw this.failed('expect-failed', `${step.where}: ${c.note.replace('the reference', file)}`, { screenshot: r });
+    if (!matches) {
+      const at = `first at (${c.first.x},${c.first.y}): expected ${c.first.expected}, got ${c.first.actual}`;
+      throw this.failed('expect-failed', `${step.where}: ${c.differing} ${c.differing === 1 ? 'pixel differs' : 'pixels differ'} from ${file} (tolerance ${this.tolerance}); ${at}`, { screenshot: r });
     }
     return this.record(step, Object.assign(r, { met: true }));
   }
   // keys held down in the matrix (as a finger would) for some frames, then let go
-  async hold(step, { keys, frames }) {
-    const m = this.m, missing = keys.filter((k) => !m.keyPos[k]);
-    if (missing.length) throw usage(`${step.where}: the ${m.profile.name}'s keyboard has no ${missing.join(', ')} key (names: ${Object.keys(m.keyPos).join(' ')})`, 'untypable');
-    for (const k of keys) m.setKey(k, true);
-    let ran;
-    try { ran = await this.runFrames(frames); } finally { for (const k of keys) m.setKey(k, false); }
-    return this.record(step, { keys, frames: ran });
+  // (with until: held until the condition holds, at most `frames` frames, else exit 1 as a wait-for that timed out)
+  async hold(step, { keys, joystick, frames, until }, s) {
+    // the keys and the sticks: the MCP server's check and hold (Emu.checkedHold, Session.holdKeys), which let them go
+    // and put each stick given back as it was after
+    const m = this.m, hold = { keys, joystick };
+    try { Emu.checkedHold(m, hold); } catch (e) {
+      if (!(e instanceof Emu.HoldError)) throw e;
+      if (e.code === 'no-joystick') throw media(`${step.where}: ${e.message}`, 'rejected');
+      throw usage(`${step.where}: ${e.message}`, e.code === 'bad-key' ? 'untypable' : 'usage');
+    }
+    const what = `${step.where}: hold until ${until ? condText(until) : ''}`;
+    const c = until && this.resolved(until, s, what, step.where);
+    const limit = frames != null ? frames : Math.min(HOLD_LIMIT, this.framesFor(this.timeout));
+    const h = await this.s.holdKeys(hold, async () => (c ? this.runUntil(c, limit, s) : { frames: await this.runFrames(frames) }), m);
+    const r = h.result, read = h.read;
+    const held = Object.assign({ keys: h.keys }, h.keys.length ? { seen: h.seen, read } : {}, joystick ? { joystick } : {});
+    if (!c) return this.record(step, Object.assign(held, { frames: r.frames }));
+    if (!r.met && !s.paused) throw this.stalled('timeout', `${what}: did not hold within ${limit} frames${read ? '' : ` (${unreadKeys(h.seen)})`}`);
+    return this.record(step, Object.assign(held, { frames: r.frames, condition: condText(c), met: r.met }, c.label ? { address: c.address } : {}));
   }
   // the --wav output stage: the page's AudioOutput without its DC-blocking filter, at WAV_SCALE; write(chunk) takes
   // each frame's samples. Its frames' sample counts come from a sampleClock at the machine's exact frame rate.
-  soundOut(write) {
-    const out = new Emu.AudioOutput(WAV_RATE, { buffered: () => 0, write }, { highPass: false });
-    out.volume = WAV_SCALE / 32767;
-    return { out, clock: Emu.sampleClock(WAV_RATE, Emu.frameRate(this.m.tickHz, this.m.frameCycles)) };
-  }
-  // start recording the sound (ending one under way): written by endWav, when the run ends
+  // start recording the sound (ending one under way): written by endWav, when the run ends (js/media/recording.js)
   async wavStep(step, { file }) {
     this.endWav();
-    const chunks = [];
-    const { out, clock } = this.soundOut((c) => chunks.push(c));
     const result = this.record(step, { file, rate: WAV_RATE, bits: 16, dacStep: WAV_SCALE / 63 });
-    this.wav = { file, out, clock, chunks, result };
+    this.wav = { file, rec: this.s.startRecording('sound'), result };
     return result;
   }
   async wavStop(step) {
@@ -832,24 +1004,20 @@ class Runner {
     const w = this.wav;
     if (!w) return;
     this.wav = null;
-    const n = w.chunks.reduce((a, c) => a + c.length, 0), samples = new Float32Array(n);
-    let at = 0;
-    for (const c of w.chunks) { samples.set(c, at); at += c.length; }
-    writeFile(w.file, Emu.writeWav(samples, WAV_RATE));
-    Object.assign(w.result, { samples: n, seconds: n / WAV_RATE });
+    const r = this.s.stopRecording(w.rec);
+    writeFile(w.file, r.bytes);
+    Object.assign(w.result, { samples: r.samples, seconds: r.seconds });
   }
   // start recording the picture and sound (ending a recording under way): an AVI (record) or a directory of PNGs, a
   // WAV and an ffconcat list (record-dir), written by endRecord when the run ends, even when it fails
   async recordStep(step, { file, dir }) {
     this.endRecord();
     const m = this.m, rate = Emu.frameRate(m.tickHz, m.frameCycles);
-    let pending = null;
-    const { out, clock } = this.soundOut((c) => { pending = c; });
-    const rec = { file, dir, out, clock, rate, take: () => { const c = pending; pending = null; return c; }, frames: 0, width: 0, height: 0, startFrame: m.frameCount };
-    if (file) rec.avi = Emu.aviWriter({ rate, sampleRate: WAV_RATE, maxBytes: this.recordLimit });
+    const rec = { file, dir, rate, startFrame: m.frameCount };
+    if (file) rec.rec = this.s.startRecording('video', { maxBytes: this.recordLimit });
     else {
       try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { throw media(`${step.where}: cannot make ${dir}: ${e.code || e.message}`, 'cannot-write'); }
-      rec.chunks = [];
+      rec.rec = this.s.startRecording('frames', { onFrame: (frame, i) => writeFile(path.join(dir, recordPng(i)), framePng(frame)) });
     }
     rec.result = this.record(step, Object.assign(file ? { file } : { dir }, { fps: `${rate.num}/${rate.den}`, rate: WAV_RATE, bits: 16 }));
     this.rec = rec;
@@ -861,45 +1029,32 @@ class Runner {
     this.endRecord();
     return this.record(step, Object.assign(r.file ? { file: r.file } : { dir: r.dir }, { frames: r.result.frames }));
   }
-  // the frame just run, and its sound, into the recording
-  recordFrame() {
-    const r = this.rec, m = this.m;
-    r.out.render(m.audioEvents, m.frameCycles, r.clock.next(), null);
-    const samples = r.take() || new Float32Array(0), frame = m.render();
-    if (!r.frames) { r.width = frame.width; r.height = frame.height; }
-    else if (frame.width !== r.width || frame.height !== r.height) {
-      throw media(`recording ${r.file || r.dir}: frame ${r.frames} of the recording (machine frame ${m.frameCount}) is ${frame.width}x${frame.height}, the frames before it ${r.width}x${r.height} (a mode or monitor change); record each part separately, with record-stop and a new record`, 'record-size-changed');
-    }
-    if (r.avi) {
-      try { r.avi.addFrame(frame, Emu.pcm16(samples)); } catch (e) {
-        if (e.code !== 'too-big') throw e;
-        throw media(`recording ${r.file}: frame ${r.frames} would take it past the AVI 1.0 limit of 1 GiB (${this.recordLimit} bytes); record a long run with --record-dir DIR (PNGs, a WAV and an ffconcat list), or end this one sooner with --record-stop`, 'record-too-big');
-      }
-    } else {
-      writeFile(path.join(r.dir, recordPng(r.frames)), framePng(frame));
-      r.chunks.push(samples);
-    }
-    r.frames++;
+  // a frame the --record recording could not take (the Session ended it: RecordingStoppedError) -> the run's error,
+  // the recording written up to there by endRecord when the run ends
+  recordStopped(e) {
+    const r = this.rec;
+    if (!r || e.recording !== r.rec) return;
+    const c = e.cause;
+    if (c.code === 'record-size-changed') throw media(`recording ${r.file || r.dir}: frame ${c.frame} of the recording (machine frame ${this.m.frameCount}) is ${c.width}x${c.height}, the frames before it ${c.was.width}x${c.was.height} (a mode or monitor change); record each part separately, with record-stop and a new record`, 'record-size-changed');
+    throw media(`recording ${r.file}: frame ${c.frame} would take it past the AVI 1.0 limit of 1 GiB (${this.recordLimit} bytes); record a long run with --record-dir DIR (PNGs, a WAV and an ffconcat list), or end this one sooner with --record-stop`, 'record-too-big');
   }
   // write the recording under way (if any): what it holds so far, even when the run failed part way
   endRecord() {
     const r = this.rec;
     if (!r) return;
     this.rec = null;
-    Object.assign(r.result, { frames: r.frames, width: r.width, height: r.height });
-    if (r.avi) {
-      if (!r.frames) throw usage(`recording ${r.file}: no frames ran while it recorded`);
-      const bytes = r.avi.finish();
-      writeFile(r.file, bytes);
-      Object.assign(r.result, { size: bytes.length, samples: r.avi.samples });
+    Object.assign(r.result, { frames: r.rec.frames, width: r.rec.width, height: r.rec.height });
+    if (r.file) {
+      let c;
+      try { c = this.s.stopRecording(r.rec); } catch (e) { if (e instanceof Emu.RecordingError && e.code === 'record-empty') throw usage(`recording ${r.file}: no frames ran while it recorded`); throw e; }
+      writeFile(r.file, c.bytes);
+      Object.assign(r.result, { size: c.bytes.length, samples: c.samples });
       return;
     }
-    const n = r.chunks.reduce((a, c) => a + c.length, 0), samples = new Float32Array(n);
-    let at = 0;
-    for (const c of r.chunks) { samples.set(c, at); at += c.length; }
-    writeFile(path.join(r.dir, 'sound.wav'), Emu.writeWav(samples, WAV_RATE));
-    writeFile(path.join(r.dir, 'frames.ffconcat'), ffconcat(r.frames, r.rate));
-    Object.assign(r.result, { samples: n });
+    const c = this.s.stopRecording(r.rec);
+    writeFile(path.join(r.dir, 'sound.wav'), c.bytes);
+    writeFile(path.join(r.dir, 'frames.ffconcat'), ffconcat(c.frames, r.rate));
+    Object.assign(r.result, { samples: c.samples });
   }
   // trace the serial port (ending a trace under way): written by endSerialTrace, when the run ends
   async serialTraceStep(step, { file }) {
@@ -948,55 +1103,102 @@ class Runner {
     const pr = this.prof;
     if (!pr) throw usage(`${step.where}: no profile to stop (profile starts one)`);
     this.endProfile();
-    const { total, halted, unattributed, rows } = pr.result;
-    return this.record(step, { file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows });
+    const { total, halted, unattributed, rows, labels } = pr.result;
+    return this.record(step, Object.assign({ file: pr.file, mode: pr.result.mode, total, halted, unattributed, rows }, labels ? { labels } : {}));
   }
   endProfile() {
     const pr = this.prof;
-    if (!pr) return;
+    if (!pr) return null;
     this.prof = null;
-    const r = pr.p.stop();
-    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${Emu.profileText(r)}\n`);
-    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length });
+    // the MCP server's profile report (Session.stopProfile); with no labels (from --asm or --symbols) every row is a
+    // 256-byte page, and it says so in labels: the counts are right, the names missing
+    const { text, ...r } = this.s.stopProfile(pr.p, { howToLabel: '--symbols FILE (or --asm)' });
+    writeFile(pr.file, this.json ? JSON.stringify(r, null, 2) : `${text}\n`);
+    Object.assign(pr.result, { total: r.total, halted: r.halted, unattributed: r.unattributed, rows: r.rows.length }, r.labels ? { labels: r.labels } : {});
+    return pr.result;
   }
-  async screenStep(step) { return this.record(step, this.screen()); }
+  // (unchanged: the same picture as the last screen or screenshot step saw, frames later; Session.picture)
+  async screenStep(step) { const { unchanged } = this.s.picture({ note: true, drawing: this.drawing }); return this.record(step, Object.assign(this.screen(), unchanged ? { unchanged } : {})); }
+  // the picture as text (js/screen-pixels.js), from the frame screenshot saves
+  async screenGfx(step, { region, scale }) {
+    const { frame, midFrame } = this.s.picture({ drawing: this.drawing });
+    let r;
+    try { r = Object.assign({ mid_frame: midFrame }, Emu.screenPixels(this.m, frame, { region, scale })); } catch (e) { if (e instanceof Emu.PixelsError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    return this.record(step, r);
+  }
+  // the last whole frame (Session.picture, as the MCP server's screenshot): a machine stopped inside a frame (a step,
+  // a stop at an instruction) gives the last complete one, mid_frame true. unchanged: the same picture as the last
+  // screen or screenshot step saw, frames later ({ frames, since_frame }): a frozen program shows the same picture
+  // again and again; so does one waiting for input, so this is a note, not a failure.
   async screenshot(step, { file }) {
-    const frame = this.m.render();
+    const { frame, midFrame, unchanged } = this.s.picture({ note: true, drawing: this.drawing });
     writeFile(file, framePng(frame));
-    return this.record(step, { file, width: frame.width, height: frame.height });
+    return this.record(step, Object.assign({ file, width: frame.width, height: frame.height, mid_frame: midFrame }, unchanged ? { unchanged } : {}));
   }
   async peek(step, { address: a, length }, s) {
     return this.record(step, { address: a, length, bytes: Array.from({ length }, (_, i) => s.readByte(a + i)) });
   }
   async poke(step, { address: a, bytes }, s) { return this.record(step, { address: a, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
+  // 16-bit values, high byte first: the bytes poke would write for them
+  async pokeWord(step, { address: a, words, bytes }, s) { return this.record(step, { address: a, words, bytes, landed: s.pokeBytes(a, bytes, this.m) }); }
   async registers(step, v, s) { return this.record(step, { cpu: this.m.config.cpu, registers: s.debug.registers() }); }
-  async setRegister(step, { name, value }, s) {
-    s.debug.setRegister(name, value);
-    return this.record(step, { name, value: s.debug.registers()[name] });
+  async setRegisters(step, pairs, s) {
+    const given = {};
+    for (const [name, value] of pairs) {
+      if (Object.hasOwn(given, name.toLowerCase())) throw usage(`${step.where}: ${name.toLowerCase()} is given twice`);
+      given[name.toLowerCase()] = value;
+    }
+    let now;
+    try { now = s.debug.setRegisters(given); } catch (e) { if (e instanceof Emu.RegisterError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    return this.record(step, { set: Object.fromEntries(Object.keys(given).map((n) => [n, now[n]])), registers: now });
+  }
+  async find(step, { pattern, from, to }, s) {
+    const r = Emu.findBytes((a) => s.readByte(a), pattern, { from, to });
+    return this.record(step, Object.assign({ pattern: Emu.patternText(pattern), from, to }, r));
+  }
+  async printout(step, file, s) {
+    const { text, lines, bytes } = s.printoutReport();
+    if (file) writeFile(file, text);
+    return this.record(step, Object.assign(file ? { file } : { text }, { lines, bytes }));
   }
   async disasm(step, { address: a, count }, s) {
-    const r = Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count });
-    // the session's labels (from --asm or --symbols): `label` on an instruction that has one, `targetLabel` where its operand points at one
-    if (s.labels && s.labels.size) {
-      const names = new Map();
-      for (const [name, at] of s.labels) if (!names.has(at)) names.set(at, name);
-      for (const i of r.instructions) {
-        if (names.has(i.address)) i.label = names.get(i.address);
-        if (i.target != null && names.has(i.target)) i.targetLabel = names.get(i.target);
-      }
-    }
-    return this.record(step, r);
+    // the page's disassemble, which names the session's labels (from --asm or --symbols), as MCP's does
+    return this.record(step, Emu.disassembleTool(s.chatTarget(), { address: a == null ? this.m.cpu.pc : a, count }));
   }
   async stepInstructions(step, n, s) {
+    const d = s.debug, mm = this.m;
+    let fc = mm.frameCount;
+    const { ran, cycles, halted } = d.stepN(n, { onStep: () => { if (mm.frameCount !== fc) { fc = mm.frameCount; s.frameClosed(); } } });
+    // a watch or stop-on stop stays stopped there (the result's stop); otherwise the machine runs on
+    if (!d.stopped || halted) d.resume();
+    return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, halted ? { stopped: 'halted' } : {}));
+  }
+  async watch(step, { none, access, start, end }, s) {
+    if (none) { for (const w of this.watches) s.debug.removeWatchpoint(w); this.watches = []; return this.record(step, { watchpoints: 0 }); }
+    if (this.watches.length >= Emu.DEBUG_LIMITS.watchpoints) throw usage(`${step.where}: at most ${Emu.DEBUG_LIMITS.watchpoints} watchpoints (watch none removes them)`);
+    this.watches.push(s.debug.addWatchpoint(start, end - start + 1, { read: access !== 'write', write: access !== 'read' }));
+    return this.record(step, { access, start, end, watchpoints: this.watches.length });
+  }
+  async stopOn(step, cond, s) { return this.record(step, s.debug.setConditions(cond)); }
+  async traceRingStep(step, n, s) {
     const d = s.debug;
-    let ran = 0, cycles = 0, stop = null;
-    for (; ran < n; ran++) {
-      const c = d.step();
-      if (d.stopped && d.stopReason && d.stopReason.kind === 'halted') { stop = 'halted'; break; }
-      cycles += c;
-    }
-    d.resume();
-    return this.record(step, Object.assign({ instructions: ran, cycles, registers: d.registers() }, stop ? { stopped: stop } : {}));
+    this.traceRing = n;
+    d.traceSize = n;   // exactly N kept, as set_stop_conditions trace: N keeps
+    d.tracing = true;
+    return this.record(step, { instructions: n });
+  }
+  // the last trace-ring instructions (none when the debugger was never made)
+  traceTail() { const d = this.s && this.s.debugger; return d ? d.traceTail(this.traceRing) : []; }
+  // the Session's memory copies (Session.saveRam / diffRam), the page's Debugger's and MCP's memory_diff's
+  async saveRam(step, name, s) {
+    try { s.saveRam(name); } catch (e) { if (e instanceof Emu.MemoryCopyError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    return this.record(step, { name, bytes: 0x10000 });
+  }
+  async diffRam(step, { name, with: other }, s) {
+    let r;
+    try { r = s.diffRam(name, other); } catch (e) { if (e instanceof Emu.MemoryCopyError) throw usage(`${step.where}: ${e.message}`); throw e; }
+    const { against, ...rest } = r;
+    return this.record(step, Object.assign({ name: against }, rest));
   }
   async view(step, screen, s) {
     if (!s.hasTwoScreens) throw media(`${step.where}: the ${this.m.profile.name} has one screen; only the Dragon 64 Plus has a second (plus)`, 'rejected');
@@ -1009,6 +1211,15 @@ class Runner {
     // SOURCE_DATE_EPOCH (seconds), the reproducible-builds convention, fixes the time the file records
     const epoch = process.env.SOURCE_DATE_EPOCH;
     const when = epoch && /^\d+$/.test(epoch) ? new Date(Number(epoch) * 1000) : new Date();
+    // the MCP server's save_snapshot rule (Session.checkSnapshotSave): a name ending .cloadm, and a file already
+    // there replaced only if it is a snapshot
+    let old = null;
+    try { old = fs.readFileSync(file); } catch (e) { if (e.code !== 'ENOENT') throw media(`${step.where}: cannot read ${file} to check it: ${e.code || e.message}`, 'cannot-read'); }
+    // (its name was checked when the arguments were read: what is left is a file there that is no snapshot)
+    try { await s.checkSnapshotSave(file, old); } catch (e) {
+      if (e instanceof Emu.SnapshotSaveError) throw media(`${step.where}: ${e.message}`, 'cannot-write');
+      throw e;
+    }
     const { bytes } = await s.snapshotFile(when);
     writeFile(file, bytes);
     return this.record(step, { file, size: bytes.length });
@@ -1016,19 +1227,21 @@ class Runner {
   async info(step) { return this.record(step, this.machineInfo()); }
   machineInfo() {
     if (!this.s) return null;
-    const m = this.m, config = {};
-    for (const [k, v] of Object.entries(m.config)) if (m.profile.options[k]) config[k] = v;
-    return { machine: m.id, name: m.profile.name, config, roms: m.hasRom, frame: m.frameCount, pc: m.cpu.pc };
+    return Emu.machineSummary(this.m);   // the MCP server's and the embed API's summary
   }
 }
 const STEP_METHODS = {
   'load-snapshot': 'loadSnapshot', program: 'program', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
+  'new-disk': 'newDisk', 'write-protect': 'writeProtect', eject: 'eject', 'save-disk': 'saveDisk',
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
-  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', screenshot: 'screenshot', peek: 'peek', poke: 'poke',
-  registers: 'registers', 'set-register': 'setRegister', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
+  record: 'recordStep', 'record-dir': 'recordStep', 'record-stop': 'recordStop', screen: 'screenStep', 'screen-gfx': 'screenGfx', screenshot: 'screenshot', peek: 'peek', poke: 'poke', 'poke-word': 'pokeWord',
+  registers: 'registers', 'set-registers': 'setRegisters', find: 'find', printout: 'printout', disasm: 'disasm', step: 'stepInstructions', reset: 'resetStep',
   'power-cycle': 'powerCycle', view: 'view', 'save-snapshot': 'saveSnapshot', info: 'info',
+  watch: 'watch', 'stop-on': 'stopOn', 'trace-ring': 'traceRingStep', 'save-ram': 'saveRam', 'diff-ram': 'diffRam',
 };
+// the steps that run the machine: each continues it from a stop an earlier step ended on
+const RUNNING = new Set(['type', 'frames', 'seconds', 'wait-for', 'hold', 'step']);
 // record-dir's files: frame k's PNG, and the ffconcat list that plays them at the exact frame rate. Frame k starts at
 // k x den / num seconds; each duration is the difference of those starts rounded to the microsecond, so the list
 // adds up to the run's length without drifting. The last file is listed twice (ffmpeg's concat demuxer ignores the
@@ -1042,7 +1255,10 @@ function ffconcat(frames, { num, den }) {
   if (frames) lines.push(`file ${recordPng(frames - 1)}`);
   return Buffer.from(lines.join('\n') + '\n');
 }
-const condText = (c) => (c.kind === 'text' ? `text:${c.source}` : c.kind === 'mem' ? `mem:${Emu.hex(c.address)}=${Emu.hex(c.value, 2)}` : c.label ? `pc:${c.label}` : `pc:${Emu.hex(c.address)}`);
+const condText = (c) => Emu.conditionText(c);
+// a Session's refusal's code: a file of a kind not taken is bad-media (Session.loadFile, insertTape, the drives), as
+// the MCP server says it; any other is the machine's (rejected)
+const sessionCode = (e) => (e instanceof Emu.FileLoadError && e.code === 'bad-media' ? 'bad-media' : 'rejected');
 const hex2 = (b) => b.toString(16).toUpperCase().padStart(2, '0');
 
 // a step's result as the human output prints it (null: the step prints nothing)
@@ -1052,6 +1268,7 @@ const diskNote = (message) => (typeof message === 'string' && message.endsWith(E
 function humanText(r) {
   switch (r.step) {
     case 'screen': return r.text ? r.lines.join('\n') : `(no text on the screen: ${r.mode}: ${r.reason})`;
+    case 'screen-gfx': return r.text;
     case 'peek': {
       const lines = [];
       for (let i = 0; i < r.length; i += 16) lines.push(`${Emu.hex(r.address + i)}: ${r.bytes.slice(i, i + 16).map(hex2).join(' ')}`);
@@ -1059,12 +1276,37 @@ function humanText(r) {
     }
     case 'info': return `${r.name} (${r.machine}) ${Object.entries(r.config).map(([k, v]) => `${k}=${v}`).join(' ')} · ${r.roms ? 'your ROMs' : 'built-in firmware'} · frame ${r.frame} · PC ${Emu.hex(r.pc)}`;
     case 'registers': return regsText(r.registers);
+    case 'find': return r.matches.length ? `${r.matches.map((a) => Emu.hex(a)).join(' ')}${r.truncated ? ` (more: narrow ${Emu.hex(r.from)}-${Emu.hex(r.to)})` : ''}` : `${r.pattern}: not found in ${Emu.hex(r.from)}-${Emu.hex(r.to)}`;
+    case 'printout': return r.file ? null : r.text;
     case 'step': return regsText(r.registers);
+    case 'diff-ram': return [`${r.changed} byte(s) changed ${r.with === 'now' ? 'since' : 'from'} save-ram ${r.name}${r.with === 'now' ? '' : ` to save-ram ${r.with}`}, in ${r.count} range(s)${r.more ? ` (${r.more} not listed)` : ''}`,
+      ...r.ranges.map((g) => `${Emu.hex(g.start)}-${Emu.hex(g.end)} (${g.length}): ${g.old} -> ${g.new}`)].join('\n');
     case 'disasm': return r.instructions.map((i) => `${i.label ? `${i.label}:\n` : ''}${Emu.hex(i.address)}  ${i.bytes.padEnd(15)} ${i.text}${i.targetLabel ? `  ; ${i.targetLabel}` : ''}`).join('\n');
     default: return null;
   }
 }
-const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, REG_BYTES.includes(k) ? 2 : k === 'q' ? 8 : 4)}`).join(' ');
+// a stop a step ran into (r.stop), and the trace before it (r.trace), as lines
+function stopText(st) {
+  const at = st.instruction != null ? ` by the instruction at ${Emu.hex(st.instruction)}` : '';
+  const why = st.kind === 'watchpoint' ? `${st.access} of ${Emu.hex(st.address)} (value ${Emu.hex(st.value, 2)})${at}`
+    : st.kind === 'pc-outside' ? `the PC left ${Emu.hex(st.start)}-${Emu.hex(st.end)}: the instruction at ${Emu.hex(st.from)} went to ${Emu.hex(st.pc)}`
+      : st.kind === 's-below' ? `S went below ${Emu.hex(st.limit)} (to ${Emu.hex(st.s)})${at}`
+        : st.kind === 'illegal-opcode' ? `an undefined opcode (${st.bytes.map(hex2).join(' ')}) is next`
+          : st.kind;
+  return `stopped: ${why}; PC ${Emu.hex(st.pc)}`;
+}
+const traceText = (trace) => trace.map((e) => `  ${Emu.hex(e.pc)}  ${e.bytes.padEnd(15)} ${e.text.padEnd(20)} ${Object.entries(e).filter(([k]) => !['pc', 'bytes', 'text', 'cycles'].includes(k)).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, Emu.REGISTER_VALUE_DIGITS[k] || 4)}`).join(' ')}`).join('\n');
+const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase()}=${Emu.hex(v, Emu.REGISTER_VALUE_DIGITS[k] || 4)}`).join(' ');
+
+// A script whose steps (with the command line's) load nothing: no program, file, cartridge, tape, disk or snapshot. It then
+// tests only the machine's own firmware, which is rarely what a script means (a run that should have failed passes, a
+// bug "does not reproduce"): the warning, said once, or null. Steps from the command line alone are not warned about.
+const LOADS = new Set(['program', 'load', 'asm', 'cart', 'tape', 'disk', 'load-snapshot']);
+function loadsNothing(steps) {
+  const scripts = [...new Set(steps.filter((st) => !st.where.startsWith('--')).map((st) => st.where.replace(/:\d+$/, '')))];
+  if (!scripts.length || steps.some((st) => LOADS.has(st.name))) return null;
+  return `${scripts.join(', ')} loads no program (no load, program, asm, cart, tape, disk or load-snapshot step, here or on the command line): it runs the machine's own firmware only${steps.some((st) => st.name === 'type') ? ', with what it types' : ''}`;
+}
 
 // ---------------- the interface, described ----------------
 function describe() {
@@ -1072,14 +1314,18 @@ function describe() {
     name: 'cloadm',
     schemaVersion: SCHEMA_VERSION,
     description: 'Dragon 32/64/200, Tandy Color Computer 1/2/3 and MC-10 emulator, headless: run programs, type, wait for the screen, memory or PC, hold keys, read the screen as text, inspect and change memory and registers, save pictures and snapshots, compare the picture with a reference PNG, record the sound as a WAV, record picture and sound as an AVI. Emulated time only: the same inputs give the same results.',
-    usage: ['node cli/cloadm.js [--json] [steps...]', 'node cli/cloadm.js [--json] --script FILE', 'node cli/cloadm.js --assemble FILE --out FILE [--cpu C] [--machine ID] [--format dragondos|decb|raw] [--map FILE] [--json]', 'node cli/cloadm.js --describe', 'node cli/cloadm.js --mcp | --serve [--roms PATH] [--media-root DIR] [--read-only] [--no-skills]'],
+    usage: USAGE,
     modes: {
       'command line': 'steps as options, run in order; --json prints one object { ok, exit, machine, steps, roms?, error? }',
-      assemble: '--assemble FILE --out FILE: assemble to a file and stop; no machine is built (--asm assembles and runs). --cpu or --machine gives the CPU; --format dragondos, decb or raw (default from --machine: Dragons dragondos, CoCos decb); --map FILE writes "NAME $ADDR" lines; --json prints { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map } }',
-      script: '--script FILE: one step per line, "name argument" (the rest of the line; one surrounding pair of double quotes is taken off), # comments',
+      assemble: '--assemble FILE --out FILE: assemble to a file and stop; no machine is built (--asm assembles and runs). --cpu or --machine gives the CPU; --format dragondos, decb or raw, or a tape: cas or wav (default from --machine: Dragons dragondos, CoCos decb); --name and --square shape the tape; --map FILE writes "NAME $ADDR" lines; --json prints { ok, exit, assemble: { source, cpu, machine, format, out, size, load, exec, segments, map, tape } }. Its options: assembleOptions',
+      script: '--script FILE: a .cloadmscript file, one step per line, "name argument" (the rest of the line; one surrounding pair of double quotes is taken off), # comments; a snapshot (.cloadm) is refused: --load-snapshot opens it',
       mcp: '--mcp: a Model Context Protocol server on stdio; its tools and their schemas come from tools/list (docs/mcp.md)',
       serve: '--serve: the MCP tools over JSON lines: { id, tool, arguments } in, { id, ok, result | error } out (docs/mcp.md)',
     },
+    // the flags that are not steps (an added field: schemaVersion is unchanged)
+    modeOptions: MODE_FLAGS.map(([name, arg, help]) => ({ name, cli: flagLabel('', name, arg), arg, help })),
+    assembleOptions: ASSEMBLE_FLAGS.map(([name, arg, , help]) => ({ name, cli: flagLabel('', name, arg), arg, help })),
+    serverOptions: SERVER_FLAGS.map(([name, arg, help]) => ({ name, cli: flagLabel('', name, arg), arg, help })),
     exitCodes: EXIT_TEXT,
     errorCodes: Object.fromEntries(Object.entries(ERROR_CODES).map(([c, [kind, text]]) => [c, { kind, exit: EXIT[kind], description: text }])),
     keys: KEY_NAMES,
@@ -1092,30 +1338,30 @@ function describe() {
   };
 }
 function helpText() {
-  const rows = Object.entries(STEPS).map(([n, d]) => `  --${n}${d.arg ? ` ${d.optionalArg ? `[${d.arg}]` : d.arg}` : ''}`.padEnd(30) + d.help);
+  const rows = Object.entries(STEPS).map(([n, d]) => helpRow(flagLabel('  ', n, d.arg, d.optionalArg), d.help));
+  // a table's rows and the index of each row's text in them (ASSEMBLE_FLAGS has what a missing value needs before it)
+  const table = (flags, at) => flags.map((f) => helpRow(flagLabel('  ', f[0], f[1]), f[at])).join('\n');
   return `cloadm: run a Dragon, Tandy CoCo or MC-10 headless, for CI and coding agents
 
-Usage: node cli/cloadm.js [--json] [steps...]
-       node cli/cloadm.js [--json] --script FILE
-       node cli/cloadm.js --assemble FILE --out FILE [--cpu C] [--machine ID] [--format dragondos|decb|raw] [--map FILE] [--json]
-       node cli/cloadm.js --describe
-       node cli/cloadm.js --mcp | --serve [--roms PATH] [--media-root DIR] [--read-only] [--no-skills]
+Usage: ${USAGE.join('\n       ')}
 
 Steps run in the order given; machine, option, roms, no-roms and fast-cas come first.
 ${rows.join('\n')}
-  --assemble FILE               assemble FILE to a binary and stop (builds no machine; --asm assembles and RUNS): needs --out FILE and
-                                --cpu 6809|6309|6803|7000 or --machine ID; --format dragondos|decb|raw (default: Dragon dragondos,
-                                CoCo decb; required without --machine); --map FILE writes "NAME $ADDR" lines for --symbols
-  --script FILE                 read steps from FILE, one per line: "name argument" (# comments)
-  --json                        print one JSON object with every step's result instead of text
-  --describe                    the whole interface as JSON: steps, exit and error codes
-  --mcp                         a Model Context Protocol server on stdio for coding agents (docs/mcp.md)
-  --serve                       the same tools over JSON lines on stdin and stdout
-  --list-machines               list the models and their options (with --json: as JSON)
-  --help                        this text
+Short forms: ${Object.entries(ALIASES).map(([a, n]) => `-${a} is --${n}`).join(', ')}.
 
-Addresses and values are $hex, 0xhex or decimal. Time is emulated time; nothing depends on the wall clock.
+Modes:
+${table(MODE_FLAGS, 2)}
+
+Assemble to a file (--assemble FILE --out FILE; builds no machine):
+${table(ASSEMBLE_FLAGS, 3)}
+
+The servers (--mcp or --serve):
+${table(SERVER_FLAGS, 2)}
+
+Addresses and values are 0xhex, $hex or decimal: write 0x4D24, or quote '$4D24' (a shell reads $4 as a variable).
+Time is emulated time; nothing depends on the wall clock.
 Exit codes: 0 success, 1 a condition failed, 2 usage error, 3 media or ROM error, 4 internal error.
+Error codes: ${Object.keys(ERROR_CODES).join(', ')} (--describe gives what each means).
 Guide: docs/automation.md`;
 }
 function machineList() {
@@ -1125,7 +1371,7 @@ function machineList() {
     roms: p.roms.map((r) => ({ id: r.id, label: r.label, required: r.required, files: r.files })),
   }));
 }
-const errorJson = (e) => Object.assign({ kind: e.kind, code: e.code, message: e.message }, e.errors ? { errors: e.errors } : {}, e.screenshot ? { screenshot: e.screenshot } : {}, e.machine ? { machine: e.machine, serial: e.serial, disk: e.disk } : {}, e.screen ? { screen: e.screen } : {});
+const errorJson = (e) => Object.assign({ kind: e.kind, code: e.code, message: e.message }, e.errors ? { errors: e.errors } : {}, e.screenshot ? { screenshot: e.screenshot } : {}, e.machine ? { machine: e.machine, serial: e.serial, disk: e.disk } : {}, e.screen ? { screen: e.screen } : {}, e.trace ? { trace: e.trace } : {});
 // anything thrown -> a CliError (a bug becomes 'internal' with its stack)
 const asCliError = (e) => (e instanceof CliError ? e : new CliError('internal', `internal error: ${e && e.stack || e}`));
 
@@ -1140,13 +1386,15 @@ function parseServerArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([a-z-]+)(?:=([\s\S]*))?$/.exec(argv[i]);
     // --roms=VALUE or --roms VALUE; a value that says nothing counts as not given; --roms with nothing after it is an error
-    const name = m && m[1], value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs a path`); return unset(v) ? null : v; };
-    if (name === 'mcp' || name === 'serve') { if (o.mode) throw usage('--mcp or --serve, not both'); o.mode = name; }
-    else if (name === 'roms') { const v = value(); if (v) o.roms.push(v); }
-    else if (name === 'media-root') { const v = value(); if (v) { if (o.mediaRoot) throw usage('one --media-root'); o.mediaRoot = v; } }
-    else if (name === 'read-only') o.readOnly = true;
-    else if (name === 'no-skills' && m[2] == null) o.skills = false;
-    else throw usage(`--${o.mode || 'mcp'} takes --roms PATH, --media-root DIR, --read-only and --no-skills, not ${argv[i]}`, 'unknown-step');
+    const name = m && m[1];
+    const flag = m && SERVER_FLAGS.find((f) => f[0] === name);
+    const value = () => { const v = m[2] != null ? m[2] : argv[++i]; if (v == null) throw usage(`--${name} needs ${flag[1]}`); return unset(v) ? null : v; };
+    // the two servers are the MODE_FLAGS rows main() runs itself (no apply)
+    const server = m && MODE_FLAGS.find((f) => f[0] === name && !f[3]);
+    if (server) { if (o.mode) throw usage(`${SERVERS.map((n) => `--${n}`).join(' or ')}, not both`); o.mode = name; }
+    else if (flag && flag[1]) flag[3](o, value());
+    else if (flag && m[2] == null) flag[3](o);
+    else throw usage(`--${o.mode || 'mcp'} takes ${SERVER_FLAGS.map(([n, a]) => `--${n}${a ? ` ${a}` : ''}`).join(', ').replace(/, ([^,]*)$/, ' and $1')}, not ${argv[i]}`, 'unknown-step');
   }
   return o;
 }
@@ -1194,8 +1442,9 @@ async function server(argv, { input, out, err }) {
   }
   const M = require('./mcp.js');
   const T = require('../js/mcp/tools.js');
-  const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, configPath: file, romStore: store });
-  const toolbox = T.createToolbox(host, { readOnly: o.readOnly });
+  const LT = require('../js/mcp/local-tools.js');
+  const host = M.nodeHost({ mediaRoot: o.mediaRoot, createRoot, roms, png: framePng, decodePng: (bytes) => decodePng(bytes, 'the reference PNG'), rgbaPng, configPath: file, romStore: store });
+  const toolbox = LT.createLocalToolbox(host, { readOnly: o.readOnly });
   const kept = host.roms().length - roms.length;
   err(`cloadm ${o.mode}: ${toolbox.tools().length} tools${o.readOnly ? ' (read-only)' : ''}, ${roms.length} ROM file(s)${from.roms ? ` (${from.roms})` : ''}${kept ? `, ${kept} stored (${store.dir})` : ''}, media root ${createRoot ? o.mediaRoot : fs.realpathSync(o.mediaRoot)} (${from.mediaRoot}); config file ${file}`);
   if (o.mode !== 'mcp') return M.serve({ toolbox, input, out });
@@ -1218,19 +1467,18 @@ function assembleFile(file, cpu) {
   }
   return res;
 }
-// --assemble FILE --out FILE [--cpu C] [--machine ID] [--format F] [--map FILE] [--json]: assemble to a file and stop. No machine is built.
-const ASSEMBLE_FORMATS = ['dragondos', 'decb', 'raw', 'cas', 'wav'];
-const TAPE_FORMATS = ['cas', 'wav'];
+// --assemble FILE --out FILE [...] (ASSEMBLE_FLAGS): assemble to a file and stop. No machine is built.
 function assembleOptions(argv) {
   const o = { json: false, square: false, source: null, cpu: null, machine: null, format: null, out: null, map: null, name: null };
-  const names = ['assemble', 'cpu', 'machine', 'format', 'out', 'map', 'name'];
+  const valued = ASSEMBLE_FLAGS.filter((f) => f[1]).map((f) => f[0]), switches = ASSEMBLE_FLAGS.filter((f) => !f[1]).map((f) => f[0]);
+  const takes = `${valued.map((n) => `--${n}`).join(', ')}, ${switches.slice(0, -1).map((n) => `--${n}`).join(', ')} and --${switches[switches.length - 1]}`;
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([a-z][a-z0-9-]*)(?:=([\s\S]*))?$/.exec(argv[i]);
-    if (!m) throw usage(`unexpected argument "${argv[i]}" (--assemble takes ${names.map((n) => `--${n}`).join(', ')}, --square and --json)`, 'unknown-step');
-    if (m[1] === 'json' || m[1] === 'square') { if (m[2] != null) throw usage(`--${m[1]} takes nothing`); o[m[1]] = true; continue; }
-    if (!names.includes(m[1])) throw usage(`--assemble builds no machine, so it takes ${names.map((n) => `--${n}`).join(', ')}, --square and --json, not --${m[1]}`, 'unknown-step');
+    if (!m) throw usage(`unexpected argument "${argv[i]}" (--assemble takes ${takes})`, 'unknown-step');
+    if (switches.includes(m[1])) { if (m[2] != null) throw usage(`--${m[1]} takes nothing`); o[m[1]] = true; continue; }
+    if (!valued.includes(m[1])) throw usage(`--assemble builds no machine, so it takes ${takes}, not --${m[1]}`, 'unknown-step');
     const value = m[2] != null ? m[2] : argv[++i];
-    if (value == null || value === '') throw usage(`--${m[1]} needs ${m[1] === 'cpu' ? 'a CPU' : m[1] === 'machine' ? 'a model id' : m[1] === 'format' ? 'a format' : 'a file'}`);
+    if (value == null || value === '') throw usage(`--${m[1]} needs ${ASSEMBLE_FLAGS.find((f) => f[0] === m[1])[2]}`);
     const key = m[1] === 'assemble' ? 'source' : m[1];
     if (o[key] != null) throw usage(`--${m[1]} given twice`);
     o[key] = value;
@@ -1250,7 +1498,7 @@ function assembleRun(argv) {
   if (!profile && !o.cpu) throw usage('--assemble needs --cpu (6809, 6309, 6803 or 7000) or a --machine to take it from');
   if (!profile && !o.format) throw usage(`--assemble needs --format (${ASSEMBLE_FORMATS.join(', ')}) without a --machine to take it from`);
   if (o.format != null && !ASSEMBLE_FORMATS.includes(o.format)) throw usage(`--format is ${ASSEMBLE_FORMATS.join(', ')}, not "${o.format}"`);
-  if (o.cpu != null && !Emu.cpuFamily(o.cpu)) throw usage(`--cpu is 6809, 6309, 6803 or 7000, not "${o.cpu}"`);
+  if (o.cpu != null && !Emu.ASSEMBLER_CPUS.includes(o.cpu)) throw usage(`--cpu is ${Emu.ASSEMBLER_CPUS.join(', ')}, not "${o.cpu}"`);
   if (profile && o.cpu != null && !profile.options.cpu.values.includes(o.cpu)) throw usage(`the ${profile.name} has a ${profile.options.cpu.values.join(' or ')}, not a ${o.cpu}`, 'bad-option');
   const cpu = o.cpu || profile.options.cpu.default;
   const format = o.format || Emu.binaryFormat(profile);
@@ -1298,7 +1546,7 @@ function assembleRun(argv) {
 // ---------------- main ----------------
 // recordLimit: the AVI size limit (tests set a small one to reach it quickly)
 async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (t) => process.stderr.write(t + '\n'), input = process.stdin, recordLimit = RECORD_LIMIT } = {}) {
-  if (argv.includes('--mcp') || argv.includes('--serve')) {
+  if (SERVERS.some((n) => argv.includes(`--${n}`))) {
     // stdout is the protocol's: an error starting the server goes to stderr only
     try { return await server(argv, { input, out, err }); } catch (e) { const error = asCliError(e); err(`cloadm: ${error.message}`); return EXIT[error.kind]; }
   }
@@ -1325,11 +1573,13 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     if (opts.json) {
       const o = { ok: code === 0, exit: code, machine: runner.machineInfo(), steps: runner.results };
       if (runner.romReport) o.roms = runner.romReport;
+      if (runner.warnings.length) o.warnings = runner.warnings;
       if (error) o.error = errorJson(error);
       out(JSON.stringify(o, null, 2));
     } else if (error) {
       err(`cloadm: ${error.message}`);
       if (error.screen && error.screen.text) err(['screen:', ...error.screen.lines.map((l) => `  |${l}`)].join('\n'));
+      if (error.trace && error.trace.length) err(`the last ${error.trace.length} instruction(s):\n${traceText(error.trace)}`);
     }
     return code;
   };
@@ -1344,18 +1594,24 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     }
     if (!opts.steps.length) throw usage('nothing to do: give steps (--help lists them)', 'no-steps');
     runner.json = opts.json;
+    const unloaded = loadsNothing(opts.steps);
+    if (unloaded) { runner.warnings.push(unloaded); if (!opts.json) err(`cloadm: warning: ${unloaded}`); }
     for (const step of opts.steps) {
       const r = await runner.run(step);
       const text = r && !opts.json ? humanText(r) : null;
       if (text != null) out(text);
-      if (r && r.note && !opts.json) err(`cloadm: ${r.note}`);
+      if (r && r.stop && !opts.json) out(stopText(r.stop) + (r.trace && r.trace.length ? `\nthe last ${r.trace.length} instruction(s):\n${traceText(r.trace)}` : ''));
+      if (r && r.note && r.step !== 'screen-gfx' && !opts.json) err(`cloadm: ${r.note}`);   // (screen-gfx's note is in its header)
+      if (r && r.read === false && !opts.json) err(`cloadm: ${step.where}: ${unreadKeys(r.seen)}`);
+      if (r && r.unchanged && !opts.json) err(`cloadm: ${step.where}: the picture is the same as at the last screen or screenshot, ${r.unchanged.frames} frame(s) ago (frame ${r.unchanged.since_frame}): the program may be stuck, or waiting for input`);
     }
     runner.start();   // a command line of setup steps only still builds the machine (and checks the ROMs)
     runner.endWav();
     runner.endRecord();
     runner.endSerialTrace();
     runner.endDiskTrace();
-    runner.endProfile();
+    const prof = runner.endProfile();
+    if (prof && prof.labels && !opts.json) err(`cloadm: profile ${prof.file}: labels: ${prof.labels}`);
     return finish(0);
   } catch (e) {
     try { runner.endWav(); } catch (e2) { /* the run already failed: its own error is the one reported */ }
@@ -1364,9 +1620,11 @@ async function main(argv, { out = (t) => process.stdout.write(t + '\n'), err = (
     try { runner.endDiskTrace(); } catch (e2) { /* likewise */ }
     try { runner.endProfile(); } catch (e2) { /* likewise */ }
     const error = asCliError(e);
+    // the instructions before the failure (trace-ring), as a stop gives them
+    if (runner.traceRing && !error.trace) { try { error.trace = runner.traceTail(); } catch (e2) { /* the failure is the one reported */ } }
     return finish(EXIT[error.kind], error);
   }
 }
 
-module.exports = { main, parseArgs, framePng, decodePng, describe, EXIT, ERROR_CODES, STEPS };
+module.exports = { main, parseArgs, parseServerArgs, ALIASES, framePng, decodePng, rgbaPng, describe, helpText, EXIT, ERROR_CODES, STEPS, MODE_FLAGS, ASSEMBLE_FLAGS, SERVER_FLAGS };
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

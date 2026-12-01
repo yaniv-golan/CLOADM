@@ -20,7 +20,7 @@ node tools/browser-check.js                         # the whole page check (15-2
 node tools/build-examples.js                        # rebuild examples/*.bin from source; also updates sw.js's file list
 node tools/pwa-files.js --write                     # update sw.js's offline file list after adding/removing a served file
 node cli/cloadm.js --asm prog.asm --frames 50 --screen   # assemble, run headless, print the screen (docs/automation.md)
-node cli/cloadm.js --script test.cloadm             # a scripted end-to-end test (keys, screen, pictures, sound)
+node cli/cloadm.js --script test.cloadmscript             # a scripted end-to-end test (keys, screen, pictures, sound)
 node tools/mame-diff/run.js <profile> [--video]     # lockstep / pixel comparison with MAME 0.264 (needs mame)
 ```
 
@@ -58,22 +58,27 @@ Which proof levels apply to your kind of change: [section 4, "Which levels apply
    meaningful change, not only at the end.
 6. Keep the browser-free core browser-free: nothing under `js/` except `js/host/`, `js/ui/` and `js/video/canvas.js`
    may touch `window`, `document` or other DOM APIs. `js/emu.js` must still load in Node.
-7. **Formats are frozen (since 0.3.0).** Snapshot files, slots and share links are in people's hands, so every one ever
-   written keeps opening:
+7. **Formats are frozen.** Snapshot files and slots (since 0.3.0) and share links (since 0.4.3) are in people's hands,
+   so every one written since then keeps opening:
    * `SNAPSHOT_OLDEST` never rises. A snapshot change that renames, removes or changes the meaning of state ships a
      converter from every older version (`js/machines/machine.js`, its versioning comment). That includes a model's
      options: a snapshot's config is checked against them (`Session.checkedSnapshot`), so an option key or value is
-     never removed without a converter for the snapshots that hold it.
-   * No link or envelope decoder is ever dropped: a long link's byte 0 (1 = a moment, 2 = a BASIC program, 3 = a LIZA
-     postcard, 4 = a program's source, 5-31 reserved), a short link's sealed object version and kind (kind 1 to 4, the
-     same numbers; 5-31 reserved for later kinds under the same version), and the short-link upload body's version
-     (`docs/automation.md`, "Share links"). A changed layout takes a new number, with its decoder beside the old ones,
-     and an unknown number is refused as "made by a newer CLOADM".
+     never removed without a converter for the snapshots that hold it. A NEW option's default must reproduce the
+     behaviour before the option existed; otherwise it needs a converter.
+   * No link or envelope decoder written since 0.4.3 is ever dropped (`docs/automation.md`, "Link format (0.4.3)" and
+     "Share links"): a long link's byte 0 (6, the container with its length and CRC-32 head; 7-31 reserved
+     for later containers), its header's `v` (1), a short link's sealed object version (2) and label (1 a moment, 2 a
+     BASIC program, 3 a LIZA postcard, 4 a program's source, 5 program files; 6-31 reserved for later labels), and the
+     short-link upload body's version (3). A changed layout takes a new number, with its decoder beside the old ones,
+     and an unknown number is refused as "made by a newer CLOADM". The link formats before 0.4.3 (byte 0 = 1-5, sealed
+     version 1, upload bodies 1 and 2) were retired before 0.4.3 was released: a page only recognises them, to say the
+     link was made by an older CLOADM.
    * Every format version has a golden fixture in `tests/fixtures/links/` (`tools/gen-link-fixtures.js`, run once per
      new version; an existing fixture is never regenerated), opened by `tests/link-freeze.test.js`, which also fails if a
      fixture's bytes change. The freeze is held by those committed bytes and by what each link opens to; never
      regenerate to reproduce a fixture, as deflate output is not guaranteed stable across zlib or platform versions
-     and a sealed object's IV is random, so matching or differing fresh output proves nothing.
+     and a sealed object's IV is random, so matching or differing fresh output proves nothing. The snapshots the
+     retired links held are kept as files in `tests/fixtures/snapshots/` (`tests/snapshot-freeze.test.js`).
 
 ## 2. Where things go
 
@@ -87,7 +92,7 @@ Which proof levels apply to your kind of change: [section 4, "Which levels apply
 | Front-end logic without a DOM | `js/session.js` | Testable in Node |
 | Page UI | `js/ui/<panel>.js`, one module per panel | Thin; calls the Session |
 | Browser services (storage, Web Serial, gamepads, audio) | `js/host/` | Behind a small interface the core can be tested without |
-| An MCP tool | `js/mcp/tools.js` (transport-neutral), served by `cli/cloadm.js --mcp` (`cli/mcp.js`) | Documented in `docs/mcp.md`; tested in `tests/mcp.test.js` |
+| An MCP tool | `js/mcp/tools.js` (transport-neutral), served by `cli/cloadm.js --mcp` (`cli/mcp.js`) | Documented in `docs/mcp.md`; tested in `tests/mcp.test.js`. A capability is implemented once, in Session or core, and the CLI, MCP and page are thin adapters over it (`tests/one-impl.test.js`) |
 | The agent skill | `skills/cloadm/`, copied byte for byte to `.agents/skills/cloadm/` | Names every tool by what it does; `tests/skill.test.js`; evals in `tests/skill-evals/` |
 | Plugin and extension manifests | `.claude-plugin/`, `mcpb/manifest.json` | One version, from CHANGELOG.md's "Next version" line; `tests/plugin.test.js` |
 
@@ -122,7 +127,7 @@ A program under `examples/` (a demo, a game, a tool that runs on the built-in fi
    brings `sw.js`'s offline file list up to date; commit both. (A served file added any other way needs `node
    tools/pwa-files.js --write`, or `tests/pwa.test.js` fails.) The one exception to the list is `examples/demo.bin`,
    which `tools/build-demo.js` builds from its hand-encoded source: it predates the list and stays out of it.
-3. A test, `tests/<name>.test.js`, with real assertions: a play script (`.cloadm`) run through `cli/cloadm.js` on
+3. A test, `tests/<name>.test.js`, with real assertions: a play script (`.cloadmscript`) run through `cli/cloadm.js` on
    each machine it supports (`--expect-screen`, `--expect-mem`, `--expect-screenshot`, `--wav`), and mutants of the
    program that must fail it ([docs/game-development.md](docs/game-development.md) and
    `tests/starter-game.test.js` show how).
@@ -263,7 +268,7 @@ loop"](docs/development.md#the-fast-loop) says which ones a change touches.
 * **CI attempt 1** runs every group, split over parallel shards: that is the full browser gate. It is never re-run; a
   red shard is fixed with a new commit.
 * **Once a day** (`.github/workflows/browser-daily.yml`, not a gate) the whole check runs in ONE process on
-  `claude/v0.2-stage` and on `main`, and its summary lists every FAIL line. It catches what shards cannot: a group
+  `claude/v0.4.3-stage` and on `main`, and its summary lists every FAIL line. It catches what shards cannot: a group
   that fails only after another has run in the same browser. A failure there is fixed, never quarantined or skipped.
 
 **Screenshots.** Authors look at the local screenshots (`--screenshots DIR`) of the groups they touched. Reviewers open

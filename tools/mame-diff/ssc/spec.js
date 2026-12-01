@@ -1,8 +1,8 @@
 /*
- * The Speech/Sound Pak comparison (stage 2): MAME's `<system> -ext ssc` (`coco`, `coco2b`, `coco3`, `dragon64`)
- * against our emulator, driven by our own firmware on both sides.
+ * The Speech/Sound Pak comparison (stage 2): MAME's `<system> -ext ssc` (`coco`, `coco2b`, `coco3`, `dragon64`,
+ * `dragon32`, `dragon200`, `tanodr64`) against our emulator, driven by our own firmware on both sides.
  *
- *   node tools/mame-diff/run.js coco --ssc        (or coco2b, coco3, dragon64)
+ *   node tools/mame-diff/run.js dragon32 --ssc    (or any id in `profiles` below)
  *
  * WHAT GOES INTO MAME, AND WHY IT IS OURS
  * MAME's coco_ssc device takes two ROMs from its own romset, coco_ssc: the TMS7040's internal ROM
@@ -45,10 +45,13 @@ module.exports = {
   // WHICH MACHINES. A model is only OFFERED the Pak on the page once this run has matched to HALT for it (the
   // `ssc` option in js/machines/profiles.js). Measured with MAME 0.264: coco, coco2b and coco3 match, and so
   // does dragon64 (MAME lists the `ssc` slot on the Dragon drivers too, and ours matched its run to HALT);
-  // mx1600, lzcolor64, cd6809 and coco3p are listed so they can be run, but have not been (offer nothing for them
-  // until they have). The other Dragon-family profiles (dragon32, dragon200, dragon200e, tanodr64, dgnalpha and
-  // d64plus) are not listed here at all.
-  profiles: ['coco', 'coco2b', 'coco3', 'dragon64', 'mx1600', 'lzcolor64', 'cd6809', 'coco3p'],
+  // Every model the page offers the Pak on is listed, each run here to HALT. dragon32, dragon200, tanodr64,
+  // dragon200e and d64plus share the SAM machine's cartridge decode with the Dragon 64, so the same firmware
+  // reaches HALT on each. mx1600, lzcolor64, cd6809, cp400 and coco3p match too — MAME 0.264 lists the `ssc` slot
+  // on every one of their `ext` slots (`mame -listslots <driver>`, 2026-11-28) — the four NTSC clones folding into
+  // the CoCo 1/2's own trace to HALT and the PAL CoCo 3 into the CoCo 3's. dgnalpha is listed and run but NOT
+  // offered: its interrupt run shows MAME resetting its own Alpha (see the verification notes).
+  profiles: ['coco', 'coco2b', 'coco3', 'dragon64', 'dragon32', 'dragon200', 'tanodr64', 'dragon200e', 'd64plus', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3p', 'dgnalpha'],
   trace(profileId, caseId = 'masked') {
     if (!this.profiles.includes(profileId)) throw new Error(`the Speech/Sound Pak comparison does not cover ${profileId}`);
     if (caseId !== 'masked' && caseId !== 'int3') throw new Error(`unknown SSC case: ${caseId}`);

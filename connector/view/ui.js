@@ -171,7 +171,7 @@ export function describeCall(name, args = {}, { read = false, title = name, mode
   const say = (now, past, k = null) => ({ read: false, now, past, keys: k });
   switch (name) {
     case 'type_text': { const k = String(args.text || '').replace(/\r?\n/g, '↵'); return say('Claude is typing: ', 'Claude typed ', k); }
-    case 'press_keys': return say('Claude is pressing: ', 'Claude pressed ', [keys(args.keys), args.joystick ? 'joystick' : ''].filter(Boolean).join(' · '));
+    case 'hold': return say('Claude is pressing: ', 'Claude pressed ', [keys(args.keys), args.joystick ? 'joystick' : ''].filter(Boolean).join(' · '));
     case 'press_break': return say('Claude is pressing: ', 'Claude pressed ', 'BREAK');
     case 'load_basic': return say('Claude is typing a BASIC program', 'Claude typed a BASIC program');
     case 'load': return say(`Claude is loading ${loaded}`, `Claude loaded ${loaded}`);

@@ -7,14 +7,29 @@
 //   - a cleared text screen with "OK" on its top line (Session's boot check reads it), then an idle loop.
 // It reads no keys: LIST typed into it goes nowhere, so a test reads the program back from memory
 // (js/media/basic.js listProgram), the text LIST would show.
-// build(Emu, id) -> { socket: bytes } for setRoms / a ROM drop, for dragon32, dragon64, coco, coco3 and mc10.
+// With { scan: true } its idle loop reads the keyboard's rows (the PIA's $FF00; the MC-10's $BFFF) and does nothing
+// with them: a machine reading its keyboard, as BASIC at its prompt does, for the type-in's tests (js/typein-share.js waits
+// for those reads before each line). It still stores nothing typed.
+// build(Emu, id, { scan }) -> { socket: bytes } for setRoms / a ROM drop, for dragon32, dragon64, coco, coco3 and mc10.
 const LAYOUT = {
   dragon32: { start: 0x1E01, fretop: 0x7E00 }, dragon64: { start: 0x1E01, fretop: 0x7E00 },
   coco: { start: 0x2601, fretop: 0x7E00 }, coco3: { start: 0x2601, fretop: 0x7E00 }, mc10: { start: 0x4346, fretop: 0x4E00 },
 };
 const hex = (v) => `$${v.toString(16).toUpperCase()}`;
 
-function source(id) {
+// the scanning idle loop on the Dragon and the CoCo: PIA0's B side drives every column low, its A side is read
+const SCAN_6809 = `
+        CLR     $FF03
+        LDA     #$FF
+        STA     $FF02           ; PIA0 B: the columns are outputs
+        LDA     #$04
+        STA     $FF03
+        STA     $FF01           ; both sides: the data registers
+        CLR     $FF02           ; every column low
+IDLE    LDA     $FF00           ; the keyboard rows, read and dropped
+        BRA     IDLE`;
+
+function source(id, { scan = false } = {}) {
   const L = LAYOUT[id], after = L.start + 2;
   if (id === 'mc10') {
     return `
@@ -43,7 +58,7 @@ CLS     STD     0,X
         BNE     CLS
         LDD     #$4F4B          ; OK
         STD     $4000
-IDLE    BRA     IDLE
+${scan ? 'IDLE    LDAA    $BFFF           ; the keyboard rows, read and dropped\n        BRA     IDLE' : 'IDLE    BRA     IDLE'}
         ORG     $FFFE
         FDB     RESET
 `;
@@ -94,16 +109,16 @@ CLS     STD     ,X++
         BNE     CLS
         LDD     #$4F4B          ; OK
         STD     $0400
-IDLE    BRA     IDLE
+${scan ? SCAN_6809 : 'IDLE    BRA     IDLE'}
         ORG     ${id === 'coco3' ? '$FFFE' : '$BFFE'}
         FDB     RESET
 `;
 }
 
-function build(Emu, id) {
+function build(Emu, id, opts = {}) {
   const p = Emu.profiles[id];
   if (!p || !LAYOUT[id]) throw new Error(`basic-standin: no stand-in for ${id}`);
-  const asm = Emu.assemble(source(id), id === 'mc10' ? '6803' : '6809');
+  const asm = Emu.assemble(source(id, opts), id === 'mc10' ? '6803' : '6809');
   if (!asm.ok) throw new Error(`basic-standin ${id}: ${JSON.stringify(asm.errors)}`);
   const lo = Math.min(...p.roms.map((r) => r.at)), hi = Math.max(...p.roms.map((r) => r.at + r.size));
   const image = new Uint8Array(hi - lo).fill(0x12);   // NOPs between the code and the vector

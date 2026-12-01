@@ -54,9 +54,17 @@
 // (sam/dac-sound.js).
 // --cass-sound (dragon64, dragon32, coco, ...): the sound mux with the cassette input selected while a tape plays
 // (BASIC's AUDIO ON), against MAME's -wavwrite (sam/cass-sound.js).
+// --snden-hold (dragon64, dragon32, coco, ...): the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux,
+// against MAME's -wavwrite (sam/snden-hold.js: the level recomputes in every mux while SNDEN is high and holds while
+// it is low, as coco.cpp update_sound() guards it).
+// --env-levels (dgnalpha): the AY envelope's 16 levels against MAME's -wavwrite of alpha/env-levels.asm, pasted
+// beside tests/fixtures/ay8910/dgnalpha-envelope-levels.json (alpha/env-levels.js).
 // --board (dgnalpha): the Alpha's own hardware (alpha/board.asm: ROM paging, PIA2, AY-3-8912, modem).
 // --cart: a cartridge (cart/spec.js setups: banked ROM, Games Master, Orchestra-90, Multi-Pak)
 // with our firmware as its ROM, in lockstep; --audio then also compares MAME's -wavwrite recording with ours.
+// --fieldsync [linesync.asm] [--cpu 6309] (coco3): the GIME's events as the CPU first sees them, polled: FS on PIA0 CB1
+// (coco3/fieldsync.asm), or HS on PIA0 CA1 and the GIME timer (coco3/linesync.asm); both halt short of MAME 0.264's
+// whole-hertz drift (docs/verification.md). --cpu 6309 runs them on coco3h.
 // --pia1b: PIA1 port B's input pins (sam/pia1b.asm, coco3/pia1b.asm, alpha/pia1b.asm; the CoCo wiring of MAME's coco.cpp).
 // --floating: the floating bus, $FF60-$FFBF with no cartridge fitted (sam/floating.asm; MAME coco.cpp
 // floating_bus_read), on every SAM machine.
@@ -118,6 +126,24 @@ const spec = cpuOpt === '6309'
 // lets the loop drain, so anything still open (a child, a FIFO) has to be closed on the way out - see
 // lib/mame.js, whose streamTrace already kills MAME and unlinks the pipe before it resolves.
 async function main() {
+  if (args.includes('--ssfm')) {
+    // Every part of the firmware (ssfm/gen-diag.js), each from reset: MAME 0.264's 6809 clock runs whole-hertz, so it
+    // slips a cycle past the GIME every 2,603,183 cycles and a single long run cannot be identical all the way. A part
+    // HALTs well inside one such window, so a part's comparison is exact.
+    const ssfm = require('./ssfm/spec'), names = ssfm.NAMES;
+    let code = 0;
+    for (const part of ssfm.parts()) {
+      const t = ssfm.trace(profileId, { multi: args.includes('--multi'), part });
+      t.install();
+      let r;
+      if (args.includes('--video')) r = require('./ssfm/compare').video(t);
+      else if (args.includes('--audio')) r = require('./ssfm/compare').audio(t);
+      else r = await lockstep({ ...t, machine: t.machine() });
+      console.log(`part ${part} (${names[part]}): ${r === 0 ? 'ok' : 'FAILED'}`);
+      if (r !== 0) code = r;
+    }
+    return code;
+  }
   if (args.includes('--plustext') && args.includes('--video')) {
     // the Dragon 64 Plus's 80-column text screens, pixel by pixel (d64plus/run-text.js)
     if (profile.family !== 'd64plus') { console.error('--plustext: the 80-column text screens are a Dragon 64 Plus comparison'); return 2; }
@@ -207,6 +233,14 @@ async function main() {
     t.install();
     return await lockstep(Object.assign({}, t, { machine: t.machine() }));
   }
+  if (args.includes('--fieldsync')) {
+    const syncSpec = require(path.join(__dirname, profile.family, 'spec.js'));
+    if (!syncSpec.fieldsync) { console.error(`${profile.family}: no field-sync firmware for this family`); process.exitCode = 2; return undefined; }
+    const file = opt('--fieldsync') && !opt('--fieldsync').startsWith('--') ? opt('--fieldsync') : undefined;
+    const t = syncSpec.fieldsync(profileId, { config, file, cpu: cpuOpt || '6809' });
+    t.install();
+    return await lockstep(Object.assign({}, t, { machine: t.machine() }));
+  }
   if (args.includes('--floating')) {
     if (!need('floating-bus', spec.floating)) return undefined;
     const t = spec.floating(profileId, { config });
@@ -272,6 +306,25 @@ async function main() {
   if (args.includes('--cass-sound')) {
     if (profile.family === 'sam') return require('./sam/cass-sound.js').compare(profileId, { keep: args.includes('--keep') });
     console.error('--cass-sound: the cassette sound comparison is for the SAM machines (sam/cass-sound.js)');
+    process.exitCode = 2;
+    return undefined;
+  }
+  if (args.includes('--snden-hold')) {
+    if (profile.family === 'sam') return require('./sam/snden-hold.js').compare(profileId, { keep: args.includes('--keep'), oursOnly: args.includes('--ours-only') });
+    console.error('--snden-hold: the sound-hold comparison is for the SAM machines (sam/snden-hold.js)');
+    process.exitCode = 2;
+    return undefined;
+  }
+  // the SAM family AND the CoCo 3 use the same two-PIA board (js/machines/cocopia.js wireCocoPias): both are checked
+  if (args.includes('--cb2-crb')) {
+    if (profile.family === 'sam' || profile.family === 'coco3') return require('./sam/cb2-crb.js').compare(profileId, { keep: args.includes('--keep'), oursOnly: args.includes('--ours-only') });
+    console.error('--cb2-crb: the control-line comparison is for the machines with the two-PIA board (sam/cb2-crb.js)');
+    process.exitCode = 2;
+    return undefined;
+  }
+  if (args.includes('--env-levels')) {
+    if (profile.family === 'alpha') return require('./alpha/env-levels.js').compare(profileId, { keep: args.includes('--keep') });
+    console.error('--env-levels: the AY envelope-level comparison is for dgnalpha (alpha/env-levels.js)');
     process.exitCode = 2;
     return undefined;
   }

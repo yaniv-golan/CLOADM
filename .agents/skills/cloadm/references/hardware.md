@@ -99,7 +99,7 @@ DONE    BRA     DONE
         END     START
 ```
 
-Then `run` `"$3000"`, `run_frames` until `{pc: <DONE's address>}` (the assembler's result gives the symbols), then 2
+Then `run` `"0x3000"`, `run_frames` until `{pc: <DONE's address>}` (the assembler's result gives the symbols), then 2
 more frames (the one it stopped in, then a whole one), then `screenshot`.
 
 ## The keyboard matrix (what games read)

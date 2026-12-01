@@ -4,6 +4,8 @@
  * landing page's "Try it now" and "Talk to LIZA", media to load, rom=URL, display, input, embed=1, ...).
  * The page is served at /play/ with <base href="../">.
  */
+// first, and before anything else: it tells the start-up guard (js/ui/start-guard.js) the module graph loaded
+import './start-mark.js';
 import { Session, SSC_TEXT } from '../session.js';
 import * as Emu from '../emu.js';
 import { profiles } from '../machines/profiles.js';
@@ -42,7 +44,7 @@ import { setupDriveWirePanel } from './drivewire-panel.js';
 import { setupDisplayPanel } from './display-panel.js';
 import { setupWarmup } from './warmup.js';
 import { setupSnapshotPanel } from './snapshot-panel.js';
-import { parseUrlConfig, linkFetchError, claudeOffered } from '../config.js';
+import { parseUrlConfig, linkFetchError, claudeOffered, repairLinkAddress } from '../config.js';
 import { setupAskPopout } from './ask-popout.js';
 import { setupArmGuard } from './arm-guard.js';
 import { setupEmbed } from './embed.js';
@@ -68,8 +70,14 @@ import { setupInstall } from './install.js';
 // folder's handle in IndexedDB), ?storage= for testing, or the best this browser offers. One awaited init.
 // If opening or loading that store fails, the page still starts: it falls back to an in-memory library
 // for this visit and says why, rather than leaving a dead page.
+const LINK_UNREAD = "This share link couldn't be read.";
+// a link an app changed on the way ('#' sent as %23, an encoded fragment, &amp;): put back before anything reads it
+{
+  const fixed = repairLinkAddress(location.search, location.hash);
+  if (fixed) history.replaceState(history.state, '', location.pathname + fixed.search + fixed.hash);
+}
 const settings = localStore();
-const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64');
+const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64', { hash: location.hash });
 const choice = link.storage || settings.get('storage');
 let mediaStore = null, storageProblem = null, reconnect = null;
 try {
@@ -153,8 +161,9 @@ setupNeedsBasic(page, romSockets);
 let library = null;
 // the arrival card (a shared moment, or a shared BASIC program, which it opens): before the snapshots, which hand it a
 // program's short link
-const arrival = setupArrival(page, { openShare: () => share.open(), startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: () => romSockets.reveal(), confirmSwitch: machinePanel.confirmSwitch });
-const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program), openProgram: arrival.openProgram, openPostcard: arrival.openPostcard, openSource: arrival.openSource });
+const arrival = setupArrival(page, { startOver, reportUrl: (id) => linkStore.reportUrl(id), openRoms: (opts) => romSockets.reveal(opts), confirmSwitch: machinePanel.confirmSwitch,
+  openMoment: (snap, opts) => snapshots.open(snap, opts) });
+const snapshots = setupSnapshotPanel(page, { confirmSwitch: machinePanel.confirmSwitch, openRoms: () => romSockets.reveal(), startOver: (program) => startOver(program), arrival });
 window.emu.arrival = arrival;   // (the browser check: a program arriving while the focus is elsewhere)
 const disks = setupDrives(page, { openRoms: () => romSockets.reveal({ to: 'disk' }) });
 const slots = setupSlotsPanel(page, { snapshots });
@@ -185,6 +194,8 @@ const share = setupShare(page, { linkStore });
 page.share = share;   // (the command box's "Save program as .CAS/.WAV")
 page.bugReport = setupBugReport(page);
 const showRoms = () => romSockets.reveal();
+// (the tape's toast's Add ROMs…, js/ui/page.js insertTape: the same way in as every other Add ROMs…)
+page.showRoms = showRoms;
 // No Claude chat on a page shown inside someone else's page, whether by the embed flag or by being framed: the chat
 // would put its API key card there. With no controller there is no chat machine, no panel and no key card, and the
 // routes that open one (?app=claude, the Ask panel, the command box, a keypress) have nothing to reach.
@@ -205,7 +216,7 @@ if (claude) {
     card('Claude asks to use the emulator: Allow is ready.', 'askConsent', 'btnAskAllow'),
     card('Claude asks to use the emulator: Allow is ready.', 'claudeConsentAsk', 'btnClaudeAllow'),
     card('API key form ready.', 'askKeyForm', 'btnAskKeySave'), card('API key form ready.', 'claudeKeyCard', 'btnClaudeKeySave'),
-    card('Claude settings ready.', 'askComposer', 'chkAskMachine', 'btnAskKeyForget'), card('Claude settings ready.', 'claudeKeySaved', 'btnClaudeKeyForget'),
+    card('Claude settings ready.', 'askSettings', 'swAskMachine', 'btnAskKeyForget'), card('Claude settings ready.', 'claudeKeySaved', 'btnClaudeKeyForget'),
     card('Claude settings ready.', 'claudeSession', 'chkClaudeTools'),
   ], { announce: (text) => { said.textContent = ''; requestAnimationFrame(() => { said.textContent = text; }); } });
 }
@@ -232,7 +243,7 @@ session.on((ev) => { if (ev === 'speech-rom') page.toast(SSC_TEXT.speechNoRom, {
 session.on((ev, e) => { if (ev === 'media-sync-failed') page.toast(`Another tab changed your stored files, and this tab could not read the change${e && e.message ? ` (${e.message})` : ''}. Reload to see it.`); });
 library = setupLibrary(page, { loadProgram: media.loadProgram, runShelf: welcome.runShelf, changed: slots.refresh, showRoms, reconnect, diskSaid: disks.said });
 setupTypein(page, { openRoms, isVisible: () => !$('library').hidden });
-setupTapePanel(page);
+page.tapeCard = setupTapePanel(page);
 setupMultiPakPanel(page, { cartridge: (name) => drawer.cartridge(name) });
 // a view the page opened on (play/#library) has hidden the emulator: mark it so (page.js keeps it so from now on)
 markUndrawn();
@@ -439,13 +450,18 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
     } catch (e) { page.status(`Could not load ${kind}=${url}: ${linkFetchError(e)}`, true); }
   }
   await starting;
-  // a share link's moment (#z=, Share screen): opened like a dropped snapshot, once the visit has started
-  // (a BASIC program's link, Share your program, is a #z= too: its payload says which, js/ui/arrival.js)
-  // (and so are a LIZA postcard, js/postcard.js, and a program's source, js/source-share.js)
-  if (/^#z=/.test(location.hash)) { if (!await arrival.takeProgramLink(location.hash) && !await arrival.takePostcardLink(location.hash) && !await arrival.takeSourceLink(location.hash)) await snapshots.takeLink(location.hash); }
-  // a short link's moment (#l=<id>.<key>: its arrival page on s.cloadm.dev sends the visitor here): fetched, opened
-  // with its key in this browser, then opened like the rest
-  else if (/^#l=/.test(location.hash)) await snapshots.takeShortLink(location.hash, linkStore);
+  // a share link (#z=, or a short link's #l=<id>.<key>, where its arrival page on s.cloadm.dev sends the visitor), once
+  // the visit has started: read in this browser (one format for every link) and opened by what it holds
+  // (js/ui/arrival.js takeLink). The reader answers a damaged, cut short, older or newer link with its own message.
+  // Anything else it throws is still about this link, not the page: the link is refused in words, the emulator stays
+  // as it is, and the error goes to the console - it never escapes into the start-up (js/ui/start-guard.js).
+  try {
+    if (/^#[zl]=/.test(location.hash)) await arrival.takeLink(location.hash, linkStore);
+  } catch (e) {
+    console.error(e);
+    page.status(LINK_UNREAD, true);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   // ?nitros9=: NitrOS-9 boots from the user's own DriveWire image (never one in the link)
   if (link.nitros9) await nitros9.fromLink(link.nitros9);
   // ?app=claude: the chat opens once the link's ROMs are in (the BASIC session kept beside it uses them). Not in an
@@ -461,6 +477,8 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
   // a hash in the shape of a share link (#z=, #l=, or the #share= the link's arrival page carried) that no reader
   // above claimed, or a cut short #l=: said, rather than left silent. A view (#share, #library, #add-roms,
   // #debugger) holds no '=', so it is never one.
-  else if (/^#[A-Za-z][A-Za-z0-9_-]*=./.test(location.hash)) { page.status("This share link couldn't be read.", true); history.replaceState(null, '', location.pathname + location.search); }
+  else if (/^#[A-Za-z][A-Za-z0-9_-]*=./.test(location.hash)) { page.status(LINK_UNREAD, true); history.replaceState(null, '', location.pathname + location.search); }
   window.emu.linkDone = true;
 })();
+// the start-up ran to its end: from here no error is the page failing to start (js/ui/start-guard.js)
+if (globalThis.cloadmStart) globalThis.cloadmStart.ran();

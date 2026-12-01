@@ -19,7 +19,7 @@ const frames = (n) => { for (let i = 0; i < n; i++) s.advance(1000 / s.shownMach
 {
   const r = call('info');
   check('info: machine, name, options, ROMs, frame', r.id === id && r.result.machine === 'dragon64' && r.result.name === 'Dragon 64'
-    && JSON.stringify(r.result.config) === '{"cpu":"6809","ram":64,"hires":"none","ssc":"none"}' && r.result.roms === false && Number.isInteger(r.result.frame), JSON.stringify(r));
+    && JSON.stringify(r.result.config) === '{"cpu":"6809","ram":64,"hires":"none","ssc":"none","ssfmPort":"native","ssfmFirstScreen":"main","ssfmVideoLock":"unlocked"}' && r.result.roms === false && Number.isInteger(r.result.frame), JSON.stringify(r));
   check('the reply is also sent to the host', sent[sent.length - 1] === r);
   check('not a CLOADM call: no reply', api.handle({ hello: 1 }) === null && api.handle({ cloadm: 1, method: 'info' }) === null && api.handle(null) === null);
   const bad = call('format');
@@ -77,7 +77,12 @@ const frames = (n) => { for (let i = 0; i < n; i++) s.advance(1000 / s.shownMach
   check('switchMachine: another model with options', r.result.machine === 'coco3' && r.result.config.ram === 128 && s.shownMachine.id === 'coco3');
   check('switchMachine sends a "machine" event', sent.some((m) => m.event === 'machine' && m.data.machine === 'coco3'));
   check('switchMachine: options checked against profile.options', /ram on the CoCo 3 is 128 or 512/.test(call('switchMachine', 'coco3', { ram: 64 }).error)
-    && /no option "turbo"/.test(call('switchMachine', 'coco', { turbo: 1 }).error) && /no machine "c64"/.test(call('switchMachine', 'c64').error));
+    && /no option "turbo"/.test(call('switchMachine', 'coco', { turbo: 1 }).error) && /no model "c64"/.test(call('switchMachine', 'c64').error));
+  const asText = call('switchMachine', 'coco3', { ram: '512' });
+  check('switchMachine compares option values as text, as the command line and the MCP server do ("512" is 512)', asText.result && asText.result.config.ram === 512, JSON.stringify(asText));
+  call('switchMachine', 'coco', {});
+  const rom = call('poke', 0xA000, [1, 2]), ram = call('poke', 0x3000, [1, 2]);
+  check('poke: through the page\'s own write, the bytes that landed (ROM takes none)', rom.result === 0 && ram.result === 2, JSON.stringify([rom, ram]));
   sent.length = 0;
   call('reset');
   call('powerCycle');

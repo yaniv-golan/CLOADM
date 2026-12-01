@@ -16,6 +16,7 @@
  * The library stores each image once (by CRC) and, per machine and socket, the CRC it holds.
  */
 import { crc32 } from './util.js';
+import { isZip, readZip } from './media/zip.js';
 
 const kb = (n) => (n % 1024 ? `${n} bytes` : `${n / 1024}K`);
 const baseName = (name) => name.split(/[\\/]/).pop().toLowerCase();
@@ -267,4 +268,40 @@ export function restoreRomPack(entries, library, owners) {
     restored.push({ machine, socket });
   }
   return { restored, skipped };
+}
+
+// ---------------- ROM files from what a person gave ----------------
+// The files a person gave (a file, the files of a folder, an upload) -> the ROM images in them, for the command line's
+// --roms and the config's "roms", and the MCP server's add_roms: ONE reader. A ZIP is opened (its files, or a ROM pack
+// restored into the files it holds: restoreRomPack with owners, the machines and boards that take ROMs); sizes are
+// checked. items: [{ name, bytes }] ({ name, size } for one too large to have been read). -> { files: [{ name, bytes }],
+// skipped: [{ name, why: 'too-large' | 'not-a-rom', detail }] }. Which files are ROMs is identifyRoms' to say.
+export const ROM_LIMITS = Object.freeze({ file: 1 << 20, zip: 4 << 20, unpacked: 8 << 20 });
+export class RomFilesError extends Error {}
+export function romFilesFrom(items, owners, limits = ROM_LIMITS) {
+  const files = [], skipped = [], base = (n) => String(n).split(/[\\/]/).pop();
+  let unpacked = 0;   // across every ZIP given at once (limits.unpacked)
+  const big = (it, max) => skipped.push({ name: it.name, why: 'too-large', detail: `${it.size != null ? it.size : it.bytes.length} bytes, at most ${max}` });
+  for (const it of items) {
+    if (!it.bytes) { big(it, limits.zip); continue; }
+    const zip = isZip(it.bytes);
+    if (it.bytes.length > (zip ? limits.zip : limits.file)) { big(it, zip ? limits.zip : limits.file); continue; }
+    if (!zip) { files.push({ name: base(it.name), bytes: it.bytes }); continue; }
+    let entries;
+    try { entries = readZip(it.bytes, { maxEntry: limits.file, maxTotal: limits.unpacked - unpacked }); } catch (e) {
+      if (/more than \d+ bytes unpacked in all/.test(e.message)) throw new RomFilesError(`the ZIPs hold more than ${limits.unpacked} bytes unpacked in all (${it.name})`);
+      skipped.push({ name: it.name, why: /unpacked/.test(e.message) ? 'too-large' : 'not-a-rom', detail: `not a ZIP CLOADM can read (${e.message})` });
+      continue;
+    }
+    unpacked += entries.reduce((t, e) => t + e.data.length, 0);
+    if (isRomPack(entries)) {
+      const puts = [];
+      const { skipped: lost } = restoreRomPack(entries, { put: (machine, socket, data) => puts.push({ machine, socket, data }) }, owners);
+      for (const x of puts) files.push({ name: owners[x.machine].roms.find((r) => r.id === x.socket).files[0], bytes: x.data });
+      for (const d of lost) skipped.push({ name: it.name, why: 'not-a-rom', detail: d });
+      continue;
+    }
+    for (const e of entries) if (e.data.length) files.push({ name: base(e.name), bytes: e.data });
+  }
+  return { files, skipped };
 }

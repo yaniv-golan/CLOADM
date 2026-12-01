@@ -53,5 +53,10 @@ export class SerialRx {
     while (this.edges.length && this.edges[0][0] <= t) this.level = this.edges.shift()[1];
   }
   saveState() { return { level: this.level, edges: this.edges.map((e) => e.slice()), start: this.start }; }
-  loadState(s) { this.level = s.level; this.edges = s.edges.map((e) => e.slice()); this.start = s.start; }
+  // (edges [tick, level] in order, or flush could decode for ever)
+  loadState(s) {
+    const bit = (l) => l === 0 || l === 1;
+    if (!(bit(s.level) && (s.start === null || Number.isFinite(s.start)) && s.edges.every((e, i) => Number.isFinite(e[0]) && bit(e[1]) && !(e[0] < (s.edges[i - 1] || e)[0])))) throw new Error('snapshot: bad serial line');
+    this.level = s.level; this.edges = s.edges.map((e) => e.slice()); this.start = s.start;
+  }
 }

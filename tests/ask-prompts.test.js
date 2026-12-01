@@ -114,7 +114,10 @@ const arrivals = (async () => {
   await arrive(s);
   check('a link arrival: link, and the Session says so (\'arrival\')', !!s.arrivedFromLink && id(s) === 'link' && events.includes('arrival'), id(s));
   s.personInput();
-  check('the person\'s first key ends it', !s.arrivedFromLink && id(s) !== 'link', id(s));
+  check('a key before Run doesn\'t end it (the moment waits, paused, for Run)', !!s.arrivedFromLink && id(s) === 'link', id(s));
+  s.runLink();
+  s.personInput();
+  check('after Run, the person\'s first key ends it', !s.arrivedFromLink && id(s) !== 'link', id(s));
   await arrive(s);
   s.settleArrival(s.personMachine);   // (what the chat's ask does with the first message)
   check('a message ends it', !s.arrivedFromLink);

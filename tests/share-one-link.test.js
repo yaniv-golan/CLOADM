@@ -31,7 +31,7 @@ const startGame = (s, name = '2048') => { s.runGame(name, example(s.gameFile(nam
     const s = session();
     startGame(s, '2048');
     const u = s.untouchedBundledProgram(BASE);
-    check('2048, untouched: its program page, named for the note "Opens 2048 from the start, for anyone."',
+    check('2048, untouched: its program page, named for the sentence "Opens 2048 from the start on a Dragon 64, for anyone."',
       !!u && u.id === '2048' && u.name === '2048' && /\/2048\/$/.test(u.page), JSON.stringify(u));
     check('the page is the one Session.programPageUrl makes for the page the person is on', !!u && u.page === s.programPageUrl('2048', BASE), u && u.page);
   }

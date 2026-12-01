@@ -6,10 +6,18 @@
  *     fold into a 64 px icon rail, and a rail icon opens that tab over the panel (Esc closes it); minimised, a
  *     strip at the top of the drawer shows the activity and Open; below 1100 px it lies over the drawer;
  *   - phone: a bottom sheet with peek, half and full heights (the handle or the header button changes it; the
- *     message box focused makes it full; while Claude acts it drops to peek); restore points and the switch sit
- *     in its ⋯ menu;
- *   - "Claude can read (emulator only)": screen text, memory; reading always works, acting asks first (the consent
- *     card: Allow / Just tell me the fix; Allow turns the switch on for the visit);
+ *     message box focused makes it full; the first reply makes half tall, unless the person resized the sheet; while
+ *     Claude acts it drops to peek);
+ *   - the header: Ask Claude, then icon buttons: the gear (Chat settings), Full screen, Minimise, Close;
+ *   - the gear opens the settings fold above the conversation, pushing it down: "Let Claude use the emulator" (a
+ *     switch: reading always works, acting asks first, the consent card: Allow / Just tell me the fix; Allow turns the
+ *     switch on for the visit), the API key's line (Change / Forget, or Replace / Forget when refused) and What's shared;
+ *   - one disclosure: before the first message the empty chat's "What Claude sees" card says what is sent and when;
+ *     from the first message on, a line under the message box says "Sent to Anthropic with your key." with What's
+ *     shared, which opens the fold at the same text (sharedText, js/ui/claude.js);
+ *   - your messages are bubbles on the right; Claude's replies have no box, a "Claude" label over them, and their
+ *     Markdown drawn (js/ui/markdown-view.js: elements and text only, never markup from the model);
+ *   - from the Debugger: one line over the conversation, "About the code at $C000", while the question is about code;
  *   - while a turn is in progress: a status line above the message box, with Stop: "Thinking…" while the reply
  *     comes (the model thinking or streaming), "Using <tool>…" while a tool runs, "Waiting for your OK" while a card
  *     asks (the card scrolled into view; on a phone the sheet leaves peek for it); the turn's errors end it with
@@ -40,30 +48,29 @@
  *     within 3 s replaces them under "Suggested by Claude"; anything else keeps them. The line under the screen never
  *     asks Claude, a graphics screen has only the page's own, and a tap fills the message box and sends nothing.
  */
-import { $, ESC, viewOpen, markUndrawn, claudeStatusText, touchPanel, TOUCH_PAUSED_TEXT } from './page.js';
-import { PAUSED_CARD_TEXT, acceptClick, drawAccept, loadCardText } from './claude.js';
+import { $, ESC, viewOpen, markUndrawn, claudeStatusText, touchPanel, TOUCH_PAUSED_TEXT, el } from './page.js';
+import { PAUSED_CARD_TEXT, acceptClick, drawAccept, loadCardText, drawShared } from './claude.js';
+import { drawMarkdown } from './markdown-view.js';
 import { CLAUDE_PAUSED_SHORT } from '../session.js';
 import { chatTurns } from '../claude/history.js';
 import { actionLines, restoreLine, syncRows } from './claude-lines.js';
 import { promptsNow } from '../claude/prompts.js';
 
 const WIDTH_KEY = 'cloadm.askWidth';
-export const SENDS_SUGGEST = "Suggested questions: the screen's text, when you open an empty chat.";
 const RAIL = [['Media', 'tab-media'], ['Display', 'tab-display'], ['Input', 'tab-input'], ['POKEs', 'tab-pokes'], ['Machine', 'tab-machine']];
 const phone = () => matchMedia('(max-width: 700px)').matches;
 // keys that only change other keys (and lock keys): pressed or let go, they are not a key on the machine
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'Fn', 'FnLock', 'NumLock', 'ScrollLock', 'Hyper', 'Super', 'Symbol', 'SymbolLock', 'OS']);
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 export function setupAsk(page, claude) {
   const { session } = page;
   const ask = $('ask');
-  let open = false, minimised = false, railTab = null, more = false;
+  let open = false, minimised = false, railTab = null, settings = false;
 
   // ---------------- open, close, minimise ----------------
   // focus: false when the page opens the panel for a card, so keys typed on the machine stay with the machine
   function show({ focus = true } = {}) {
-    open = true; minimised = false; closeAfterTurn = false;
+    open = true; minimised = false; closeAfterTurn = false; sized = false;
     ask.hidden = false;
     document.body.classList.add('ask-open');
     markUndrawn();
@@ -109,7 +116,21 @@ export function setupAsk(page, claude) {
   $('btnAskMin').onclick = () => { hide({ keep: true }); minimised = true; render(); page.focus(); };
   $('askStrip').onclick = () => claude.openPanel();
   $('btnAskFull').onclick = () => claude.openFull();
-  $('btnAskSide').onclick = () => {};
+  // the settings fold (the gear), and What's shared under the message box, which opens it at the text
+  function setSettings(on) {
+    settings = on;
+    $('askSettings').hidden = !on;
+    $('btnAskGear').setAttribute('aria-expanded', String(on));
+    $('btnAskShared').setAttribute('aria-expanded', String(on));
+    // (a phone's lowered sheet comes up to show it)
+    if (on && phone() && ask.dataset.height === 'peek') setHeight('half');
+  }
+  $('btnAskGear').onclick = () => setSettings(!settings);
+  $('btnAskShared').onclick = () => {
+    setSettings(true);
+    $('askShared').scrollIntoView({ block: 'nearest' });
+    $('askShared').focus({ preventScroll: true });
+  };
 
   // ---------------- the width (desktop) and the height (phone) ----------------
   const setWidth = (w) => { const v = Math.max(320, Math.min(560, Math.round(w))); ask.style.setProperty('--ask-w', `${v}px`); return v; };
@@ -123,6 +144,8 @@ export function setupAsk(page, claude) {
   };
   // the phone's own keyboard: how much of the window it covers (the visual viewport shrinks above it)
   const keyboardInset = () => { const v = window.visualViewport; return v ? Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) : 0; };
+  // sized: the person moved the sheet with its handle (the first reply then leaves its height alone)
+  let sized = false;
   function setHeight(h) {
     // raised again (the handle, Open, the message box, a card): a close asked for during the turn no longer stands
     if (h !== 'peek') closeAfterTurn = false;
@@ -133,7 +156,11 @@ export function setupAsk(page, claude) {
     // half: the conversation between the screen and the bottom; full: the screen keeps its top in view. At least
     // 160 px of sheet either way, so the message box always shows
     const s = $('screen').getBoundingClientRect();
-    let top = h === 'full' ? Math.max(60, s.top + s.height * 0.35) : Math.max(s.bottom + 8, 120);
+    // tall: what half becomes once a reply exists: 320 px for the conversation (the sheet's other rows measured), up
+    // to 60 px from the top
+    // (lowered to peek, the conversation is not laid out: the rows' usual 160 px)
+    const body = $('askBody').getBoundingClientRect().height, chrome = body ? ask.getBoundingClientRect().height - body : 160;
+    let top = h === 'full' ? Math.max(60, s.top + s.height * 0.35) : h === 'tall' ? Math.max(60, Math.min(s.bottom + 8, bottom - chrome - 320)) : Math.max(s.bottom + 8, 120);
     top = Math.min(top, bottom - 160);
     ask.style.setProperty('--sheet-top', `${Math.round(top)}px`);
   }
@@ -142,11 +169,10 @@ export function setupAsk(page, claude) {
     visualViewport.addEventListener('resize', follow);
     visualViewport.addEventListener('scroll', follow);
   }
-  $('askHandle').onclick = () => setHeight(ask.dataset.height === 'peek' ? 'half' : ask.dataset.height === 'half' ? 'full' : 'peek');
+  $('askHandle').onclick = () => { sized = true; setHeight(ask.dataset.height === 'peek' ? 'half' : ask.dataset.height === 'full' ? 'peek' : 'full'); };
   $('btnAskPeekOpen').onclick = () => setHeight('half');
   $('askInput').addEventListener('focus', () => { if (phone()) setHeight('full'); });
   addEventListener('resize', () => { if (open && phone() && ask.dataset.height !== 'peek') setHeight(ask.dataset.height); $('askRail').hidden = !open || phone(); });
-  $('btnAskMore').onclick = () => { more = !more; ask.classList.toggle('more', more); $('btnAskMore').setAttribute('aria-expanded', String(more)); };
 
   // ---------------- the rail: the drawer's tabs over the panel ----------------
   for (const [name, tab] of RAIL) {
@@ -175,7 +201,7 @@ export function setupAsk(page, claude) {
   $('btnAskTell').onclick = () => session.consent.answer(false);
   $('btnAskLoad').onclick = () => acceptClick(session, $('btnAskLoad'), { dontAsk: $('chkAskLoadNoAsk').checked });
   $('btnAskLoadNo').onclick = () => session.consent.answer(false);
-  $('chkAskMachine').onchange = () => session.consent.setAllowed($('chkAskMachine').checked);
+  $('swAskMachine').onclick = () => session.consent.setAllowed(!session.consent.allowed);
   $('btnAskStop').onclick = () => claude.stop();
   $('btnAskStatusStop').onclick = () => claude.stop();
   $('btnAskPeekStop').onclick = () => claude.stop();
@@ -331,7 +357,10 @@ export function setupAsk(page, claude) {
     }
     reveal($('askSuggestBy'), at === 'panel' && !!byClaude);
     if (announce) $('askSuggestNote').textContent = 'Suggestions updated';
-    reveal($('askSuggestLabel'), at === 'panel' && nk);
+    // "You could ask:" over the page's questions ("…, once Claude is connected:" without a key); Claude's have their own
+    const lead = nk ? 'You could ask, once Claude is connected:' : 'You could ask:';
+    if ($('askSuggestLabel').textContent !== lead) $('askSuggestLabel').textContent = lead;
+    reveal($('askSuggestLabel'), at === 'panel' && !byClaude);
     reveal($('askChoose'), at === 'panel' && nk && chosen != null);
     if (at === 'strip') fitStrip(nk); else reveal($('askOpenLabel'), false);
   }
@@ -406,24 +435,44 @@ export function setupAsk(page, claude) {
 
   // ---------------- drawing ----------------
   let shownPending = null, wasChat = false;
-  const SENDS = $('askSendsLine').textContent;
+  // a row of the conversation: yours (a bubble, "You:" for screen readers), Claude's (its label, then its Markdown
+  // drawn), or a note of the page's
+  const MARK = 'M2 12.5 6 3.5l2 4.5 2-4.5 4 9';
+  function makeRow(role) {
+    const d = el('div', null, role === 'note' ? 'msg note' : 'msg');
+    d.dataset.role = role;
+    if (role === 'user') d.append(el('span', 'You: ', 'sr-only'), el('span', '', 'said'));
+    if (role === 'claude') {
+      const who = el('div', null, 'who'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      for (const [k, v] of Object.entries({ 'aria-hidden': 'true', width: '14', height: '14', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
+      path.setAttribute('d', MARK);
+      svg.append(path);
+      who.append(svg, 'Claude');
+      d.append(who, el('div', null, 'md'));
+    }
+    return d;
+  }
+  function fillRow(d, role, text) {
+    if (role === 'claude') drawMarkdown(d.querySelector('.md'), text);
+    else if (role === 'user') { const t = d.querySelector('.said'); if (t.textContent !== text) t.textContent = text; }
+    else if (d.textContent !== text) d.textContent = text;
+  }
   function render() {
     const chat = session.chat, k = claude.keyState(), st = claude.state;
     $('btnAsk').setAttribute('aria-pressed', String(open || session.claudeView === 'full'));
-    $('btnAskSide').setAttribute('aria-pressed', 'true');
     // the strip also stands in for a panel closed while a turn is in progress, so its status and Stop stay on screen
     $('askStrip').hidden = !(!open && session.chat && (minimised || (session.claudeStatus && session.claudeView !== 'full')));
-    // what Claude can read: the code and the registers for the Debugger's question, else the screen and the program
+    // the Debugger's question: one line says what it is about, while it applies
     const code = st.context && st.context.code != null;
-    $('askSee').replaceChildren(el('span', 'Claude can read (emulator only):'),
-      el('span', code ? `The code at $${st.context.code.toString(16).toUpperCase().padStart(4, '0')}` : 'Screen text', 'chip'),
-      el('span', code ? 'Registers and symbols' : 'Memory', 'chip'));
+    const about = code ? `About the code at $${st.context.code.toString(16).toUpperCase().padStart(4, '0')}` : '';
+    if ($('askAbout').textContent !== about) $('askAbout').textContent = about;
+    $('askAbout').hidden = !about;
     $('askInput').placeholder = code ? 'Ask about this code…' : 'Ask about this machine…';
-    // the empty state names the emulated machine (the BASIC session's, while the full screen chat is open)
-    $('askEmptyModel').textContent = modelName();
-    // what is sent: with Suggest questions on, the line also says what an empty chat sends
-    const sends = session.claudeSuggest ? `${SENDS} ${SENDS_SUGGEST}` : SENDS;
-    if ($('askSendsLine').textContent !== sends) $('askSendsLine').textContent = sends;
+    // the empty state names the emulated machine (the BASIC session's, while the full screen chat is open), and the one
+    // disclosure (What Claude sees; the same text in the fold's What's shared): with Suggest questions on it also says
+    // what an empty chat sends
+    if ($('askEmptyModel').textContent !== modelName()) $('askEmptyModel').textContent = modelName();
+    for (const box of [$('askSees'), $('askShared')]) drawShared(box.querySelector('.sharedtext'), modelName(), session.claudeSuggest);
     // the conversation, turn by turn: the line, the reply, the turn's action lines, and the restore line under the
     // turn its newest point was taken in. Rows are kept by key and appended, never all replaced: #askMessages is a
     // live region, and a focused button in it keeps its focus.
@@ -432,9 +481,7 @@ export function setupAsk(page, claude) {
     const points = session.claudePoints, busy = !!(chat && chat.busy);
     const current = busy && chat.line ? chat.line.turn : null;
     const rows = [];
-    const bubble = (key, role, text) => {
-      rows.push({ key, make: () => { const d = el('div', null, role === 'note' ? 'msg note' : 'msg'); d.dataset.role = role; return d; }, update: (d) => { if (d.textContent !== text) d.textContent = text; } });
-    };
+    const bubble = (key, role, text) => { rows.push({ key, make: () => makeRow(role), update: (d) => fillRow(d, role, text) }); };
     const restoreRow = () => rows.push({ key: 'restore', make: () => el('div', null, 'restorebox'), update: (d) => restoreLine(d, { points, busy, restore, id: 'ask' }) });
     let failedShown = false, restoreShown = false;
     turns.forEach((t, i) => {
@@ -462,6 +509,10 @@ export function setupAsk(page, claude) {
     const empty = !rows.length && !busy;
     $('askEmpty').hidden = !empty;
     panelEmpty = open && empty;
+    // before the first message the card says what is sent; from then on, the line under the message box
+    $('askFoot').hidden = empty;
+    // a phone's half sheet becomes tall with the first reply, unless the person moved it
+    if (phone() && open && ask.dataset.height === 'half' && !sized && rows.some((r) => r.key.endsWith('a'))) setHeight('tall');
     // (a conversation that has just ended - a new chat - reads the machine afresh for the questions)
     const hasChat = !!(chat && chat.messages.length);
     if (wasChat && !hasChat) { shown = null; chosen = null; }
@@ -484,7 +535,7 @@ export function setupAsk(page, claude) {
     $('askConsentPaused').hidden = !(pausedCard && !loading);
     $('askLoadPaused').hidden = !(pausedCard && loading);
     if (pausedCard) $(loading ? 'askLoadPaused' : 'askConsentPaused').textContent = PAUSED_CARD_TEXT[loading ? 'load' : 'consent'];
-    $('chkAskMachine').checked = session.consent.allowed;
+    $('swAskMachine').setAttribute('aria-checked', String(session.consent.allowed));
     // a card that has just come up is brought into view (a phone's sheet leaves peek for it): the person must see it
     // (or when the panel opens on it)
     // (only once the panel can be seen: not under a page view, which hides the layout)
@@ -520,7 +571,7 @@ export function setupAsk(page, claude) {
     // person may keep it or replace it), so the line says REFUSED and the button says Replace -- "Saved in this
     // browser." beside a refusal told the person the opposite of what just happened.
     const refused = k === 'refused';
-    $('askKeyState').textContent = refused ? 'API key · Refused by Anthropic. Still saved in this browser.' : 'API key · Saved in this browser.';
+    $('askKeyState').textContent = refused ? 'Refused by Anthropic. Still saved in this browser.' : 'Saved in this browser.';
     $('btnAskKeyChange').textContent = refused ? 'Replace' : 'Change';
     renderActing();
   }

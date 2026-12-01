@@ -260,4 +260,27 @@ function reportClose(check, label, b, ms, after = '') {
   else check(label, false, `still open after ${ms} ms${after ? ` (${after})` : ''}`);
 }
 
-module.exports = { parseOnly, makeRun, makeWaits, callSite, pageGone, bounded, reportClose };
+// What is open in the browser (tools/browser-check.js), as one entry per thing, { id, what }: the contexts Playwright
+// holds that the caller counts (a group's own, not ones open before it ran), every browser context Chromium has
+// (Target.getBrowserContexts, which also sees one Playwright does not know about), and every target Chromium lists
+// (Target.getTargets: a page, a worker, a service worker). The id is Chromium's own (a context id, a targetId), so
+// the same thing read before and after a group is the same entry (opened() tells them apart). A closed context's
+// service worker is listed for a moment after the close, detached and with no browserContextId (measured: gone within
+// 200 ms), so the caller asks again for a short while before it reports.
+function leftOpen({ contexts, contextIds, targets }) {
+  const out = [];
+  if (contexts) out.push({ id: 'playwright contexts', what: `${contexts} context${contexts > 1 ? 's' : ''} still open in Playwright` });
+  for (const id of contextIds) out.push({ id: `context ${id}`, what: `browser context ${id}` });
+  for (const t of targets) out.push({ id: `target ${t.targetId}`, what: `${t.type} ${t.url}${t.browserContextId ? '' : ' (its context already closed)'}` });
+  return out;
+}
+
+// What a group opened and left, against what was open before it ran (both leftOpen() lists): `fresh` is the group's
+// own (a FAIL in that group), `carried` was there before it (an earlier group's leak, already that group's FAIL: only
+// a note here, so one leak fails once, in the group that made it, and not again in every group after it).
+function opened(before, after) {
+  const was = new Set(before.map((e) => e.id));
+  return { fresh: after.filter((e) => !was.has(e.id)), carried: after.filter((e) => was.has(e.id)) };
+}
+
+module.exports = { parseOnly, makeRun, makeWaits, callSite, pageGone, bounded, reportClose, leftOpen, opened };

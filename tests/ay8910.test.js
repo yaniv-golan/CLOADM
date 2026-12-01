@@ -126,6 +126,81 @@ for (const [shape, want] of Object.entries(ENV_SHAPES)) {
   check('saveState / loadState (through JSON) continue sample for sample', same);
 }
 
+// ---- the envelope table is MAME's m_env_table, not its volume table
+// ay8910.cpp:1237-1238 builds a separate table for the envelope: build_single_table(..., m_par_env,
+// normalize, m_env_table, 0) - zero_is_off = 0 for the ENVELOPE even on the AY type, whose volume
+// table (line 1237) gets m_zero_is_off = 1. The two differ only in whether the level-0 resistor
+// counts as driven, and that moves steps 1-14 by up to 0.0046 of the range (the ends agree).
+//
+// The values below are computed here from the published resistor network (MAME's ay8910_param,
+// Matthew Westcott's 2001 measurements, ay8910.cpp:719-725), NOT read back from js/chips/ay8910.js,
+// so a table change in the chip cannot make this test agree with itself. The 16 measured levels are
+// MAME 0.264's own -wavwrite of a plain dgnalpha playing them on a triangle envelope
+// (tests/fixtures/ay8910/dgnalpha-envelope-levels.json), which is the independent oracle for the same
+// table. They are reproducible from the repository:
+//   node tools/mame-diff/run.js dgnalpha --env-levels
+// records alpha/env-levels.asm in MAME 0.264 (our own firmware, no ROMs) and prints the 16 plateau
+// medians beside the committed values, agreeing within 0.005 of the range normalised over each one's
+// own range. alpha/env-levels.js extracts them; its step grid is the firmware's own envelope period,
+// never the fixture.
+const AY_RES = [15950, 15350, 15090, 14760, 14275, 13620, 12890, 11370,
+  10600, 8590, 7190, 5985, 4820, 3945, 3017, 2345];
+const AY_RUP = 800000, AY_RDOWN = 8000000, AY_RL = 1000;
+// MAME's build_single_table(rl, par, normalize = 1, tab, zero_is_off). Returns the divider ratio
+// normalised 0..1 over its own range (MAME then scales it to -0.25..0.25; the shape is what matters).
+function ayTable(zeroIsOff) {
+  const t = AY_RES.map((res, j) => {
+    let rt = 1 / AY_RDOWN + 1 / AY_RL;
+    let rw = 1 / res; rt += 1 / res;
+    if (j !== 0 || !zeroIsOff) { rw += 1 / AY_RUP; rt += 1 / AY_RUP; }
+    return rw / rt;
+  });
+  const min = Math.min(...t), max = Math.max(...t);
+  return t.map((v) => (v - min) / (max - min));
+}
+const ENV_LEVELS = ayTable(false);   // m_env_table: zero_is_off = 0
+const VOL_LEVELS = ayTable(true);    // m_vol_table: zero_is_off = 1 (the AY's fixed volume)
+check('the envelope and volume tables differ at the intermediate steps, and agree at the ends',
+  ENV_LEVELS[0] === VOL_LEVELS[0] && ENV_LEVELS[15] === VOL_LEVELS[15]
+  && Math.max(...ENV_LEVELS.map((v, j) => Math.abs(v - VOL_LEVELS[j]))) > 0.004,
+  `max step ${Math.max(...ENV_LEVELS.map((v, j) => Math.abs(v - VOL_LEVELS[j]))).toFixed(5)}`);
+// The AY's envelope output follows m_env_table: drive the envelope through all 16 steps (shape 0x0C,
+// period 0: one step per chip step) with tone and noise both off on the channel, record the output at
+// each step, and compare the shape with MAME's formula. Keyed by the envelope volume the chip reports,
+// so the order the shape visits them in does not matter.
+{
+  const ay = new AY8910();
+  reg(ay, 7, 0x3F); reg(ay, 8, 0x10);         // channel A on the envelope, tone and noise disabled
+  reg(ay, 11, 0); reg(ay, 12, 0);             // period 0: one envelope step per chip step
+  reg(ay, 13, 0x0C);                          // CONT=1, ATT=1, ALT=0: an up ramp
+  const byVolume = new Array(16);
+  // step() advances the envelope and then outputs that step, so the volume to key by is the one read
+  // AFTER the step (reading it before gives the previous step's volume).
+  for (let i = 0; i < 32; i++) { const o = ay.step(out)[0]; const v = ay.envs[0].volume; if (byVolume[v] === undefined) byVolume[v] = o; }
+  check('all 16 envelope steps were reached', byVolume.every((v) => v !== undefined));
+  const min = Math.min(...byVolume), max = Math.max(...byVolume);
+  const got = byVolume.map((v) => (v - min) / (max - min));
+  const err = Math.max(...got.map((v, j) => Math.abs(v - ENV_LEVELS[j])));
+  const errVol = Math.max(...got.map((v, j) => Math.abs(v - VOL_LEVELS[j])));
+  check('the AY envelope follows MAME\'s m_env_table (zero_is_off = 0), not its volume table',
+    err < 1e-3 && err < errVol, `max error ${err.toFixed(6)} against m_env_table, ${errVol.toFixed(6)} against the volume table`);
+  // and the measured MAME recording agrees with m_env_table twice as well as with the volume table
+  const measured = require('./fixtures/ay8910/dgnalpha-envelope-levels.json');
+  const mMin = Math.min(...measured), mMax = Math.max(...measured);
+  const mn = measured.map((v) => (v - mMin) / (mMax - mMin));
+  const eEnv = Math.max(...mn.map((v, j) => Math.abs(v - ENV_LEVELS[j])));
+  const eVol = Math.max(...mn.map((v, j) => Math.abs(v - VOL_LEVELS[j])));
+  check('MAME 0.264\'s measured dgnalpha envelope levels fit m_env_table better than the volume table',
+    eEnv < eVol && eEnv < 0.005, `max residual ${eEnv.toFixed(6)} against m_env_table, ${eVol.toFixed(6)} against the volume table`);
+}
+// The fixed-volume table is unchanged: MAME builds it with zero_is_off = 1, the existing AY_VOLUME.
+{
+  const ay = new AY8910({ output: 'legacy' });
+  reg(ay, 7, 0x3F); reg(ay, 8, 9);
+  check('the fixed-volume table is still the AY volume table (zero_is_off = 1)',
+    ay.step(out)[0] === AY_VOLUME[9]);
+}
+
 // ---- single output (the Speech/Sound Pak's AY-3-8913, coco_ssc.cpp's AY8910_SINGLE_OUTPUT)
 // The expected values are MAME 0.264's own recording, not this code: `coco -ext ssc -wavwrite` with ssc-tone.asm
 // (volumes A = 12, B = 6, C = 0, the Pak's x2 gain, 32767 full scale) held four levels for about 120,000 samples
@@ -138,6 +213,25 @@ for (const [shape, want] of Object.entries(ENV_SHAPES)) {
   // the network is not a sum: the steps 739, 5297 and 587 are what MAME recorded, and no affine map of a sum fits them
   check('single output: the levels do not add (A+B above silence < A above it + B above it)',
     got[3] - got[0] < (got[2] - got[0]) + (got[1] - got[0]), got.join());
+  // THE TEST THAT TELLS A NETWORK FROM A SUM, THROUGH THE CHIP'S OWN OUTPUT PATH. It drives step(), not
+  // aySingleLevel alone: the summed output this replaced lived in step(), so a table-only check would not see it
+  // come back. Set the mixer to fixed volumes ($3F), then A and B in turn, and read what step() writes.
+  //   summed: B's contribution is the same whether or not A drives (the terms do not interact) -> equal.
+  //   network: A's pull-up current is shared out, so B's contribution SHRINKS while A drives -> 587 against 739.
+  // Every offset a sum could carry cancels in a difference, so no scaled or offset sum can satisfy this.
+  // Compared as integer LSB at the Pak's scale (x2 gain, 32767 full scale), never as raw floats: the samples are
+  // 32-bit and differ in the last bits, so a raw `!==` would pass on rounding rather than on the physics.
+  const chip = new AY8910({ output: 'single' });
+  const one = new Float32Array(1);
+  const levelAt = (a, b) => {
+    reg(chip, 8, a); reg(chip, 9, b); chip.step(one);
+    return Math.trunc(Math.fround(one[0] * 2) * 32767);
+  };
+  reg(chip, 7, 0x3F); reg(chip, 10, 0);
+  const sil = levelAt(0, 0), bOnly = levelAt(0, 6), aOnly = levelAt(12, 0), both = levelAt(12, 6);
+  const stepB = bOnly - sil, bWhileA = both - aOnly;
+  check('single output: a network, not a sum (B\'s step shrinks while A drives, through step())',
+    bWhileA !== stepB, `B alone ${stepB}, B while A drives ${bWhileA} LSB`);
   const ay = new AY8910({ output: 'single' });
   reg(ay, 7, 0x3F); reg(ay, 8, 12); reg(ay, 9, 6);
   const o = new Float32Array(1);

@@ -16,6 +16,7 @@
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { spawn } = require('child_process');
+const { prepareMedia } = require('./media.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const HERE = __dirname;
@@ -68,17 +69,16 @@ function run(cmd, argv, { cwd, input, timeoutMs }) {
 async function agentRun(c, arm, k) {
   const runDir = path.join(OUT, c.name, arm, `run-${k}`);
   const proj = path.join(runDir, 'project'), media = path.join(proj, 'media');
-  fs.mkdirSync(media, { recursive: true });
-  if (fs.existsSync(path.join(c.dir, 'files'))) fs.cpSync(path.join(c.dir, 'files'), media, { recursive: true });
-  // a case's setup.js makes the files that are built rather than kept (a binary from its source, a snapshot)
-  if (fs.existsSync(path.join(c.dir, 'setup.js'))) {
-    const s = await run(process.execPath, [path.join(c.dir, 'setup.js'), media], { cwd: media, timeoutMs: 60000 });
-    if (s.code !== 0) throw new Error(`${c.name}/setup.js failed: ${s.err}`);
-  }
+  // files/ copied in and what setup.js builds (a binary from its source in src/, a snapshot); never a source the prompt
+  // does not give as an input (tests/skill-evals-media.test.js)
+  try { prepareMedia(c.dir, media); } catch (e) { throw new Error(`${c.name}: preparing the media folder failed: ${e.stderr || e.message}`); }
   if (arm === 'with_skill') fs.cpSync(path.join(ROOT, 'skills', 'cloadm'), path.join(proj, '.claude', 'skills', 'cloadm'), { recursive: true });
   const mcp = path.join(runDir, 'mcp.json');
   const serverArgs = c.server === 'panel' ? [path.join(HERE, 'panel-server.mjs'), ...(c.panelState ? [`--${c.panelState}`] : [])] : [path.join(ROOT, 'cli', 'cloadm.js'), '--mcp', '--media-root', media];
-  fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { cloadm: { command: process.execPath, args: serverArgs } } }));
+  // the server gets a HOME of its own (tests/home.js says why; claude itself keeps the real one, for its login)
+  const home = path.join(runDir, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { cloadm: { command: process.execPath, args: serverArgs, env: { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData'), XDG_CONFIG_HOME: path.join(home, '.config') } } } }));
   const prompt = c.server === 'panel' ? c.prompt : `${c.prompt}\n\n(The emulator's media folder is ${media}.)`;
   const r = await run('claude', ['-p', prompt, '--model', MODEL, '--output-format', 'stream-json', '--verbose',
     '--mcp-config', mcp, '--strict-mcp-config', '--setting-sources', 'project',

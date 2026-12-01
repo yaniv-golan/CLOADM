@@ -15,11 +15,12 @@
 import { hex } from '../util.js';
 import { assemble } from '../asm/assembler.js';
 import { describeError, loadIncludes } from '../media/includes.js';
-import { ADDRESS_MAX, ADDRESS_MIN, READ_ONLY_TOOLS, readOnlyTools, runReadOnlyTool } from './readtools.js';
-import { TOOL_CODES, ToolError, asToolError, checkedInt } from './toolerrors.js';
+import { ADDRESS_MAX, ADDRESS_MIN, READ_ONLY_TOOLS, addressSchema, readOnlyTools, runReadOnlyTool, schema, int } from './readtools.js';
+import { TOOL_CODES, ToolError, asToolError, checkedAddress, checkedInt } from './toolerrors.js';
 import { PACE } from '../machines/typist.js';
 import { BASIC_LINE_MAX } from '../media/basic.js';
 import { BASIC_PROGRAM_TEXT_MAX, planBasic, writeBasic } from './basicload.js';
+import { PlainStream } from './markdown.js';
 import { opensTurn, wholeTurn } from './history.js';
 import { actionRecord, readKind } from './actions.js';
 import { SessionError } from '../errors.js';
@@ -53,8 +54,6 @@ const LOAD_CONSENT = ' The person is asked on every call, whether or not "Let Cl
 const ADDR = `${ADDRESS_MIN}-${ADDRESS_MAX}`;
 // What a keyboard tool's success means, said in each of their descriptions: the machine read the keys, nothing more
 export const CONSUMED_MEANS = 'consumed means the keyboard was scanned with the key down, not proof the program acted on it: check the effect with screen_text, peek or machine_info before you say it happened.';
-const schema = (props, required) => ({ type: 'object', properties: props, required });
-const int = (description, min, max) => ({ type: 'integer', minimum: min, maximum: max, description });
 
 // A ToolError for a failure after which the machine is as it was (nothing landed): withRestorePoint does not keep
 // a restore point for it, so a write that changed nothing neither adds one nor pushes a real one out of the last 10.
@@ -67,11 +66,11 @@ const ACTING = {
   poke: {
     description: `Write bytes of memory through the machine's map: RAM takes them; ROM, I/O and absent RAM do not and are listed in not_taken. Returns {address,length,written,skipped,not_taken:[{from,to,why}]}: written is how many bytes landed, skipped how many did not. Errors: bad-address, not-a-number, empty, bad-byte, too-large, past-end (the bytes must end at or before ${ADDRESS_MAX}), not-ram (no byte landed).` + CONSENT,
     input_schema: schema({
-      address: int(`Decimal integer ${ADDR} of the first byte.`, ADDRESS_MIN, ADDRESS_MAX),
+      address: addressSchema('the first byte\'s address'),
       bytes: { type: 'array', items: { type: 'integer', minimum: BYTE_MIN, maximum: BYTE_MAX }, minItems: POKE_MIN, maxItems: POKE_MAX, description: `Decimal byte values ${BYTE_MIN}-${BYTE_MAX}, ${POKE_MIN} to ${POKE_MAX} of them.` },
     }, ['address', 'bytes']),
     check(chat, t, input) {
-      const address = checkedInt(input.address, { min: ADDRESS_MIN, max: ADDRESS_MAX, code: TOOL_CODES.BAD_ADDRESS });
+      const address = checkedAddress(input.address, t.labels ? t.labels() : null);
       const bytes = input.bytes;
       if (!Array.isArray(bytes) || bytes.length < POKE_MIN) throw new ToolError(TOOL_CODES.EMPTY, 'bytes');
       if (bytes.length > POKE_MAX) throw new ToolError(TOOL_CODES.TOO_LARGE, `${bytes.length} bytes, at most ${POKE_MAX}`);
@@ -139,8 +138,8 @@ const ACTING = {
     },
   },
   run: {
-    description: `Start the code in memory. \`target\` is an address to jump to: a decimal integer ${ADDR}, or text in hex ("$3000", "0x3000", "3000"); or the text "RUN" to type RUN and Enter at the keyboard, as type_text types, so BASIC runs its program (needs the BASIC ROMs, and BASIC at its prompt). Returns {how:"jump", target} with the address the CPU was sent to, or {how:"typed", target:"RUN", requested, consumed, lines_requested, lines_delivered}; for "RUN", ${CONSUMED_MEANS} Errors: bad-target, no-basic, machine-stopped if the Debugger has the machine stopped (nothing run); for "RUN" also not-consumed (the machine did not read the keys), stopped (the person pressed Stop while it typed) and machine-restarted if the machine restarts while the keys go in (detail says how many went in); this is not a Stop: read the screen before typing again.` + CONSENT,
-    input_schema: schema({ target: { anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string' }], description: `Address (decimal integer ${ADDR}, or hex text) or "RUN"; omit for "${RUN_DEFAULT_TARGET}".` } }, []),
+    description: `Start the code in memory. \`target\` is an address to jump to: a decimal integer ${ADDR}, or text: "$3000" / "0x3000" hex, decimal digits or a label; or the text "RUN" to type RUN and Enter at the keyboard, as type_text types, so BASIC runs its program (needs the BASIC ROMs, and BASIC at its prompt). Returns {how:"jump", target} with the address the CPU was sent to, or {how:"typed", target:"RUN", requested, consumed, lines_requested, lines_delivered}; for "RUN", ${CONSUMED_MEANS} Errors: bad-target, no-basic, machine-stopped if the Debugger has the machine stopped (nothing run); for "RUN" also not-consumed (the machine did not read the keys), stopped (the person pressed Stop while it typed) and machine-restarted if the machine restarts while the keys go in (detail says how many went in); this is not a Stop: read the screen before typing again.` + CONSENT,
+    input_schema: schema({ target: { anyOf: [{ type: 'integer', minimum: ADDRESS_MIN, maximum: ADDRESS_MAX }, { type: 'string' }], description: `Address (${ADDR} as a number or decimal digits, "$3000" hex, or a label) or "RUN"; omit for "${RUN_DEFAULT_TARGET}".` } }, []),
     check(chat, t, input) {
       const raw = input.target == null ? RUN_DEFAULT_TARGET : input.target;
       return { raw, parsed: t.checkRun(raw) };
@@ -239,6 +238,8 @@ export class ChatSession {
     this.controller = null;
     this.error = null;
     this.lineBuf = '';
+    // the reply as the chat screen shows it: Markdown's markers stripped a line at a time (js/claude/markdown.js)
+    this.plain = new PlainStream();
     if (this.channel) this.channel.onReceive = (bytes) => { if (bytes) this.receive(bytes); };
     this.backend.runTool = (name, input) => this.serveTool(name, input);
   }
@@ -274,6 +275,7 @@ export class ChatSession {
     }
     this.busy = true; this.error = null; this.snapped = false;
     this.controller = new AbortController(); this.abortReason = null;
+    this.plain = new PlainStream();
     this.trim();
     const at = this.messages.length;             // where this turn starts in the conversation
     this.line = { role: 'user', content: text, turn: ++this.turns, actions: [], reads: {} };
@@ -283,7 +285,7 @@ export class ChatSession {
     try {
       const res = await this.backend.send({
         system: this.brief, messages: this.messages.slice(), tools: this.tools,
-        onText: (t) => { this.emitText(t); }, onToolUse: (n, i, r, e, v) => { used.push(n); this.emitTool(n, i, r, e, v); },
+        onText: (t) => { this.emitReply(t); }, onToolUse: (n, i, r, e, v) => { used.push(n); this.emitTool(n, i, r, e, v); },
         signal: this.controller.signal,
       });
       // The whole turn is recorded, not just its text: the person's line, each tool round as the API saw it (the
@@ -324,6 +326,7 @@ export class ChatSession {
       // whatever the turn left behind that belongs to it alone (the Session's pause) ends with it
       if (this.onTurnEnd) this.onTurnEnd();
       // the turn has ended: the firmware lays out the last line and gives a fresh prompt (examples/chat.asm)
+      this.flushReply();
       if (this.channel) this.channel.send(Uint8Array.of(END_OF_REPLY));
       this.changed();
     }
@@ -408,8 +411,20 @@ export class ChatSession {
     }
   }
 
-  emitText(t) { if (this.onText) this.onText(t); if (this.channel) this.channel.send(new TextEncoder().encode(t)); }
+  // the page's own lines (a status, a note): the reply's open line goes first
+  emitText(t) { this.flushReply(); if (this.onText) this.onText(t); if (this.channel) this.channel.send(new TextEncoder().encode(t)); }
+  // the reply as it streams: as it is to the views (the panel draws its Markdown), its plain text to the chat screen
+  emitReply(t) {
+    if (this.onText) this.onText(t);
+    const plain = this.plain.push(t);
+    if (this.channel && plain) this.channel.send(new TextEncoder().encode(plain));
+  }
+  flushReply() {
+    const rest = this.plain.flush();
+    if (this.channel && rest) this.channel.send(new TextEncoder().encode(rest));
+  }
   emitTool(name, input, result, isError, value) {
+    this.flushReply();
     if (this.onToolUse) this.onToolUse(name, input, result, isError, value);
     if (this.channel) this.channel.send(new TextEncoder().encode(`[${name}${isError ? ' failed' : ''}]\r\n`));
   }

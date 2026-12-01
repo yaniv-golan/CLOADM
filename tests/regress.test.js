@@ -118,9 +118,19 @@ for (const id of ['coco', 'coco2b', 'cp400', 'dragon32', 'dragon64']) cases.push
 // the RAM-size input (PB2) follows the fitted RAM: 16K reads it high, 32K and 64K from PIA0 PB6
 for (const ram of [4, 16, 32]) cases.push([`trace coco ${ram}K pia1b.asm`, () => traceHash(spec('sam').pia1b('coco', { config: { ram } }))]);
 cases.push(['trace coco3 pia1b.asm', () => traceHash(spec('coco3').pia1b('coco3'))]);
+// the GIME's events as the CPU first sees them, polled (run.js coco3 --fieldsync [linesync.asm] [--cpu 6309]): FS on
+// PIA0 CB1 in 160 fields, HS on PIA0 CA1, and the GIME timer on its 3.58 MHz clock and on HS; each halts short of
+// MAME 0.264's whole-hertz drift (coco3/fieldsync.asm)
+for (const file of ['fieldsync.asm', 'linesync.asm']) for (const cpu of ['6809', '6309']) {
+  cases.push([`trace coco3 ${file}${cpu === '6309' ? ' 6309' : ''}`, () => traceHash(spec('coco3').fieldsync('coco3', { file, cpu }))]);
+}
 // the sound mux on the cassette input while a tape plays (BASIC's AUDIO ON): sam/cass-sound.asm with a tape we build
 // (run.js <profile> --cass-sound, against MAME's -wavwrite)
 for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} cass-sound`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/cass-sound.js').setup(id).m, frames: 240 })]);
+// the sound level while SNDEN is on and off, mux by mux: the level holds while off and recomputes in every mux while
+// on (snden-hold.asm; run.js <profile> --snden-hold, against MAME's -wavwrite, every window exact). 450 frames covers
+// all twenty windows and HALT.
+for (const id of ['dragon64', 'coco']) cases.push([`sound ${id} snden-hold`, () => soundHash({ machine: () => require('../tools/mame-diff/sam/snden-hold.js').setup(id).m, frames: 450 })]);
 cases.push(['trace dgnalpha pia1b.asm', () => traceHash(spec('alpha').pia1b('dgnalpha'))]);
 // The Reset button: what the CPU and the PIAs keep over a reset, RAM kept, BASIC's warm-start vector taken and
 // refused (reset.asm; MAME agrees instruction for instruction: run.js <profile> --reset [--cpu 6309] on 0.264)
@@ -232,12 +242,19 @@ cases.push(['trace coco multifdc', () => traceHash(spec('fdc').trace('coco', { c
 // own interleave and gaps, and a headerless save. Its own key, so a change to the OS-9 path moves this and nothing else
 cases.push(['trace coco cocofdc-os9', () => traceHash(spec('fdc').trace('coco', { controller: 'cocofdc-os9', regenerate: false }))]);
 // Dragon Professional (Alpha): the SAM diagnostic through our boot pager (run.js dgnalpha), the VDG modes
-// (--video), the Alpha's own hardware (--board), its disk interface (--fdc alphafdc) and its sound (--sound,
-// against MAME's -wavwrite within the tolerances in alpha/sound-compare.js)
+// (--video), the Alpha's own hardware (--board), its disk interface (--fdc alphafdc), its sound (--sound,
+// against MAME's -wavwrite within the tolerances in alpha/sound-compare.js) and the SAM CPU rate firmware
+// (--rate: every rate entered and left with the controller's timers armed, where the exact-time clock the
+// disk drives keep must stay whole - run.js dgnalpha --rate)
 cases.push(['trace dgnalpha', () => traceHash(spec('alpha').trace('dgnalpha', { regenerate: false }))]);
 cases.push(['video dgnalpha', () => videoHash(spec('alpha').video('dgnalpha'))]);
 cases.push(['trace dgnalpha board', () => traceHash(spec('alpha').board('dgnalpha'))]);
 cases.push(['trace dgnalpha alphafdc', () => traceHash(spec('fdc').trace('dgnalpha', { controller: 'alphafdc', regenerate: false }))]);
+cases.push(['trace dgnalpha rate.asm', () => traceHash(spec('alpha').rate('dgnalpha'))]);
+// the same firmware on the hardware model, where 610's crash was: the machine's time reaches fractional
+// ticks at a non-zero rate and the exact-time clock the WD2797 keeps must stay whole (js/machines/sam.js
+// clockUnits' whole-tick anchor; the mameCompat run above cannot cover it - its units are whole CPU cycles)
+cases.push(['trace dgnalpha rate.asm hardware', () => traceHash(spec('alpha').rate('dgnalpha', { config: { mameCompat: false } }))]);
 cases.push(['sound dgnalpha', () => soundHash({ machine: spec('alpha').sound('dgnalpha').machine, frames: 240 })]);
 // cartridges: the cart/ firmware as the cartridge ROM (run.js coco --cart <setup> [--audio])
 // on the CoCo, the CoCo 3 and the Dragon 64 (run.js coco3 / dragon64 / dragon32 --cart; the Dragons have no banked board)
@@ -316,7 +333,16 @@ function sscInt3Hash(profileId = 'coco') {
   // instruction starts, so it never sees the HALT instruction, which is why it is not the flag used here.
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted: r.halted };
 }
-cases.push(['trace coco ssc int3', () => sscInt3Hash()]);
+// One case per model whose interrupt comparison (compare.js) has been run, from the list in
+// tools/mame-diff/ssc/outcome.js (INT3_RUN) - the one place that records which models have had it. A model offered
+// the Pak without that run is in that file's INT3_NOT_RUN with its reason, and tests/ssc-board.test.js checks the
+// two lists against the profiles and the recorded keys. Keeping the cases a literal here is what let a branch
+// record a masked key only, with nothing to notice the int3 one was missing.
+function INT3_CASES() {
+  const { INT3_RUN } = require('../tools/mame-diff/ssc/outcome.js');
+  for (const { id, key } of INT3_RUN) cases.push([key, () => sscInt3Hash(id)]);
+}
+INT3_CASES();
 // The Pak on the other two models the page offers it on. Each is its own entry, so a change that moves one model's
 // trace and not another's is visible instead of averaged away: coco2b differs from coco in the VDG and the keyboard
 // matrix, and coco3 goes through the GIME, so its cartridge and sound paths are not the CoCo 1/2's.
@@ -324,8 +350,7 @@ cases.push(['trace coco ssc int3', () => sscInt3Hash()]);
 // in its name rather than leaving a reader to assume it: compare.js differs there at $0405 by bit 5, the
 // sound-activity circuit, which this emulator stubs (see the block above). The key stays because it still pins our
 // own card's behaviour on that model; it just does not claim MAME agrees with it.
-cases.push(['trace coco2b ssc int3', () => sscInt3Hash('coco2b')]);
-cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscInt3Hash('coco3')]);
+
 // The Pak on the Dragon 64. Its masked case is MAME-backed like the CoCos' (`run.js dragon64 --ssc`: 1,156,994
 // instructions identical, HALT reached); its interrupt case is too (`compare.js dragon64`: 107 of 107 write rows
 // identical, work RAM identical, HALT on both sides).
@@ -338,25 +363,60 @@ cases.push(['trace coco3 ssc int3 (our side; MAME differs at $0405)', () => sscI
 // and it is the one that should. The same holds for the 6551 ACIA: `acia dragon64` covers it, and `ssc.asm` never
 // writes $FF04-$FF07.
 //
-// The interrupt key is the same number as the CoCo's (df189e5b, 7,506 instructions) because that run's firmware is
-// the same and touches no Dragon-specific I/O; the masked key differs from the CoCo's RECORDED hash (87ece521
-// against 5023fa01) only because sscMaskedHash runs on to the end of the frame in which HALT is first seen, and a
-// 49.97 Hz PAL frame folds in a different number of trailing HALT-loop passes than a 59.92 Hz NTSC one - fewer,
-// measured: 197,020 - 195,913 = 1,107 trailing instructions on the Dragon against 198,844 - 195,913 = 2,931 on
-// the CoCo. The trace TO HALT is identical on both models: same hash (7b896afc), 195,913 instructions, 708,037
-// cycles. The keys are kept per model anyway, as on the CoCos, so a change that moves one model's run is visible
-// in its own key rather than averaged away.
+// The interrupt run is the CoCo's firmware and touches no Dragon-specific I/O; its key has the CoCo's instruction
+// count (7,506) but its own hash (de1f455b; the CoCo's is 7c52d8db). The masked key differs from the CoCo's RECORDED hash (87ece521
+// against 5023fa01) only because sscMaskedHash runs on to the END OF THE FRAME in which HALT is first seen, and each
+// model's frame is a different length, so a different number of HALT-loop passes follow. On the SAM-family models
+// HALT is at 708,037 cycles; the run stops at the first frame end after it, so with a 17,784-cycle frame (PAL: the
+// Dragon 64, 32 and 200) about 40 frames have gone by and roughly 3,300 trailing cycles remain (1,107 instructions,
+// 197,020 - 195,913 measured), and with a 14,934-cycle frame (NTSC: the CoCo 1/2, 2B, the Tano and the four NTSC
+// CoCo clones) about 48 frames and roughly 8,800 cycles (2,931 instructions, 198,844 - 195,913 measured). So the
+// SAM models fall into two keys by frame length, not by anything the Pak does. The CoCo 3 is NOT one of them: it
+// goes through the GIME and has its own run, HALT at 213,485 instructions / 780,705 cycles, hash 876f807d
+// (217,083 is that run's count at the FRAME END, the same measure as the 198,844 and 197,020 above), and
+// so is the PAL CoCo 3, whose own recorded run (214,081 instructions, hash 679e025e) is the CoCo 3's trace again,
+// for the shorter compared count of its PAL field (measured: the two traces to HALT are the same as each other's).
+// The trace TO HALT is the same on the SAM models:
+// hash 7b896afc, 195,913 instructions, 708,037 cycles. The keys are kept per model anyway, so a change that moves
+// one model's run is visible in its own key rather than averaged away.
 //
-// What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so removing the
-// `ssc` option from js/machines/profiles.js leaves both Dragon keys green (measured). The gate for the offer is
-// tests/ssc-board.test.js, whose `dragon64 offers it` check fails on that mutation.
-cases.push(['trace dragon64 ssc int3', () => sscInt3Hash('dragon64')]);
+// The Dragon 200-E and the 64 Plus are in the PAL group: measured, each reaches HALT at 708,037 cycles and takes
+// the 87ece521 key at 197,020 instructions, exactly the Dragon 64's, so the three share one hash for the same reason.
+//
+// What these keys do NOT gate: the OFFER. `spec.trace` builds the machine and the Pak directly, so taking the `ssc`
+// option off a model leaves the run out of regress, where nothing fails. The gate for the offer is tests/ssc-board.test.js:
+// its per-model `offers it` checks fail when a model's option goes, and its derived checks hold the two directions
+// between the option and the recorded keys.
+
+// Two more Dragons whose Pak lockstep matched to HALT after the 64: the 200-E and the 64 Plus. (The Professional
+// is NOT offered: its lockstep matched, but its interrupt run shows MAME resetting itself, see below.) Each has its own
+// `run.js <profile> --ssc` identical to HALT on MAME 0.264 (dragon200e: 1,156,994 instructions compared, HALT at
+// 195,913; d64plus: 1,145,138, HALT at 195,913). Their keys are the Dragon 64's numbers exactly (int3 de1f455b /
+// masked 87ece521, 7,506 / 197,020 instructions), because ssc.asm touches nothing these machines do differently: the
+// 200-E's character generator is video only, and the 64 Plus's second board sits on its own CRTC at $FFE0-$FFE2 which
+// the firmware never writes. That is why they are separate keys even though they agree today: a change to one model's
+// port or clock that the firmware does feel must be visible in that model's key, not hidden behind a shared hash.
+//
+// The Dragon Professional (dgnalpha) is deliberately absent. Its masked lockstep matched to HALT (1,156,994
+// instructions, HALT at 195,913), but `node tools/mame-diff/ssc/compare.js dgnalpha` differs: MAME resets its own
+// Alpha at frame 385 of BOTH cases (measured with no Pak in the slot and with firmware sitting in its HALT loop), so
+// the firmware runs a second time and reaches 214 device writes to our 107. A key recorded here would pin OUR run,
+// which is fine by itself; the reason it is not here is the offer: profiles.js offers the Pak where the MASKED
+// lockstep matched to HALT, and the Alpha is held back because its interrupt run shows MAME resetting itself (the
+// CoCo 3, offered, has an interrupt comparison that differs too, so the interrupt case is not what decides the offer).
+
 // The MASKED case (the source as it ships: IOCNT0 = $0C, so INT3 stays masked and every command times out). Its
 // 37 time-outs are pinned in tests/ssc.test.js, but the gate needs this run's full trace too: AGENTS 4.4.7 asks
 // for every diagnostic firmware run to be in the fast gate, and a core that started taking a masked interrupt
 // would move this hash even if the out-of-firmware count somehow stayed 37.
 // One entry per model the page offers the Pak on, for the same reason the int3 case has one each. Each is backed
 // by its own `run.js <profile> --ssc` identical to HALT on MAME 0.264 (README verification table).
+//
+// The Dragon 32, Dragon 200 and Tano Dragon 64 are offered the Pak on the strength of this masked run alone
+// (`run.js <profile> --ssc`: identical in every register and cycle count, HALT reached at instruction 195,913 on
+// each, measured on MAME 0.264). Their interrupt case (`compare.js <profile>`) has NOT been run here, so no
+// `trace <p> ssc int3` key exists for them and none is claimed; the four Dragons share the SAM machine's cartridge
+// decode, which is why the same firmware reaches HALT at the same instruction on all of them.
 function sscMaskedHash(profileId = 'coco') {
   const t = require('../tools/mame-diff/ssc/spec.js').trace(profileId, 'masked');
   const m = t.machine();
@@ -373,7 +433,11 @@ function sscMaskedHash(profileId = 'coco') {
   m.cpu.trace = null;
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted };
 }
-for (const id of ['coco', 'coco2b', 'coco3', 'dragon64']) cases.push([`trace ${id} ssc masked`, () => sscMaskedHash(id)]);
+// DERIVED from the profiles, not a literal list: every model whose profile has the `ssc` option gets a masked case,
+// so enabling the Pak on a model cannot leave the run out of the gate (a new case has no recorded hash and fails
+// until `--update` follows a MAME comparison, which is exactly the order AGENTS 4.4 asks for). tests/ssc-board.test.js
+// checks the other half, that each offered model has its recorded key.
+for (const id of Object.keys(require('../js/machines/profiles.js').profiles).filter((id) => require('../js/machines/profiles.js').profiles[id].options.ssc)) cases.push([`trace ${id} ssc masked`, () => sscMaskedHash(id)]);
 // cassette: our writer and reader firmware, compared with MAME by outcome (tools/mame-diff/tape/run-tape.js:
 // MAME's recording of the writer, and MAME reading our files with the reader). The 6809 pair
 // (tape/csave.asm, cload.asm) on the Dragon, CoCo and CoCo 3; the 6803 pair (csave6803.asm, cload6803.asm) on
@@ -383,6 +447,9 @@ for (const id of ['dragon64', 'coco', 'coco3']) for (const file of ['csave.asm',
 for (const id of ['mc10', 'alice']) for (const file of ['csave6803.asm', 'cload6803.asm']) cases.push([`trace ${id} ${file}`, () => traceHash(tapeSpec.trace(id, file))]);
 // how a .CAS is played (tape/cloadm.asm reading the image with one-byte leaders; run-playback.js compares it with MAME)
 for (const id of ['dragon64', 'coco']) cases.push([`trace ${id} cloadm.asm`, () => traceHash(tapeSpec.trace(id, 'cloadm.asm'))]);
+// a gapped DATA file written and read block by block, the motor stopped between blocks (tape/gapwrite.asm, gapread.asm reading
+// spec.js gappedStream; run-tape.js: MAME's recording of the writer decodes to that stream, and MAME reads our exports of it)
+for (const id of ['dragon64', 'coco', 'coco3']) for (const file of ['gapwrite.asm', 'gapread.asm']) cases.push([`trace ${id} ${file}`, () => traceHash(tapeSpec.trace(id, file))]);
 cases.push(['video coco3', () => videoHash(spec('coco3').video('coco3'))]);
 // the GIME text attributes, every byte, 32/40/64/80 columns, lines per row 0-6, blink off and on, exact
 // (run.js coco3 --video --attr)
@@ -499,6 +566,14 @@ async function driveWireHash(id) {
 }
 for (const id of ['coco', 'coco3']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
 
+// Semantic cartridge firmware cases run before a 0.264-qualified trace hash
+// exists. Keep them in the normal shard/--only selection, across both port maps.
+for (const id of ['dragon64','coco2b']) for (const multi of [false,true]) {
+  // every part of the firmware (each from reset: MAME's 6809 clock slips against its GIME every 2,603,183 cycles)
+  const {all,verifyParts}=require('../tools/mame-diff/ssfm/outcome');
+  cases.push([`ssfm ${id} ${multi?'mpi':'native'} (every part)`, () => all(id,{multi}), verifyParts]);
+}
+
 // --shard i/n: run shard i (0-based) of n. The cases share no state -- each builds its own machine -- so the
 // shard's results are the whole run's for the cases it covers. Each case is in exactly one shard, and the shards
 // are about equal in cost (tests/regress-shards.js; tests/regress-shards.test.js checks the split). Running them
@@ -555,8 +630,9 @@ const actual = {};
 let fail = 0;
 const t0 = Date.now();
 (async () => {
-  for (const [name, run] of mine) {
+  for (const [name, run, verify] of mine) {
     const r = await run();
+    if (verify) { verify(r); console.log(`ok   ${name}: checked firmware outcome`); continue; }
     actual[name] = r;
     if (r.halted === false) { fail++; console.log(`FAIL ${name}: firmware did not reach HALT`); continue; }
     const exp = expected[name];

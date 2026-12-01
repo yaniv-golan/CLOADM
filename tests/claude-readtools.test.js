@@ -66,20 +66,20 @@ const stateOf = (s) => JSON.stringify(s.shownMachine.saveState());
     const byName = (n) => tools.find((t) => t.name === n);
     const props = (n) => byName(n).input_schema.properties;
     const isInt = (p) => p && p.type === 'integer' && Number.isInteger(p.minimum) && Number.isInteger(p.maximum) && typeof p.description === 'string' && p.description.length > 0;
-    check('peek: address and length are integers bounded by the exported constants',
-      isInt(props('peek').address) && isInt(props('peek').length)
-      && props('peek').address.minimum === Emu.ADDRESS_MIN && props('peek').address.maximum === Emu.ADDRESS_MAX
+    // an address: an integer bounded by the constants, or text (js/address.js reads it)
+    const isAddr = (p) => p && Array.isArray(p.anyOf) && isInt(Object.assign({ description: p.description }, p.anyOf[0])) && p.anyOf[0].minimum === Emu.ADDRESS_MIN && p.anyOf[0].maximum === Emu.ADDRESS_MAX && p.anyOf[1].type === 'string';
+    check('peek: address is an integer bounded by the exported constants or text, length an integer',
+      isAddr(props('peek').address) && isInt(props('peek').length)
       && props('peek').length.minimum === Emu.PEEK_LENGTH_MIN && props('peek').length.maximum === Emu.PEEK_LENGTH_MAX,
       JSON.stringify(props('peek')));
-    check('disassemble: address and count are integers bounded by the exported constants',
-      isInt(props('disassemble').address) && isInt(props('disassemble').count)
-      && props('disassemble').address.minimum === Emu.ADDRESS_MIN && props('disassemble').address.maximum === Emu.ADDRESS_MAX
+    check('disassemble: address is an integer bounded by the exported constants or text, count an integer',
+      isAddr(props('disassemble').address) && isInt(props('disassemble').count)
       && props('disassemble').count.minimum === Emu.DISASSEMBLE_MIN && props('disassemble').count.maximum === Emu.DISASSEMBLE_MAX,
       JSON.stringify(props('disassemble')));
     // the descriptions state the units: bytes for a length, instructions for a count, the address range
     check('the descriptions state units and the address range',
-      /\$0000-\$FFFF/.test(props('peek').address.description) && /bytes/.test(props('peek').length.description)
-      && /\$0000-\$FFFF/.test(props('disassemble').address.description) && /instructions/.test(props('disassemble').count.description),
+      /0-65535, as a number or decimal digits, "\$3000"/.test(props('peek').address.description) && /bytes/.test(props('peek').length.description)
+      && /0-65535, as a number or decimal digits, "\$3000"/.test(props('disassemble').address.description) && /instructions/.test(props('disassemble').count.description),
       JSON.stringify([props('peek').address.description, props('peek').length.description]));
     // and the descriptions state the DEFAULT for the optional parameter, from the same constant the call site
     // applies: a model that omits `length`/`count` is told what it will get, and one side cannot go stale alone.
@@ -372,7 +372,8 @@ const stateOf = (s) => JSON.stringify(s.shownMachine.saveState());
     const code = async (name, input) => { try { await Emu.runReadOnlyTool(t, name, input); return null; } catch (e) { return e.code; } };
     check('peek: an address out of range has code bad-address', await code('peek', { address: 70000 }) === Emu.TOOL_CODES.BAD_ADDRESS);
     check('peek: a length running past the end has code past-end', await code('peek', { address: 0xFFFF, length: 2 }) === Emu.TOOL_CODES.PAST_END);
-    check('peek: a non-number address has code not-a-number', await code('peek', { address: '3000' }) === Emu.TOOL_CODES.NOT_A_NUMBER);
+    check('peek: hex with no prefix, a fraction or a name that is no label has code bad-address', (await Promise.all(['C000', 1.5, 'NOPE'].map((address) => code('peek', { address })))).every((c) => c === Emu.TOOL_CODES.BAD_ADDRESS));
+    check('peek: "3000" is decimal 3000, "$0BB8" the same address', (await Emu.runReadOnlyTool(t, 'peek', { address: '3000' })).address === 3000 && (await Emu.runReadOnlyTool(t, 'peek', { address: '$0BB8' })).address === 3000);
     check('peek: a length below 1 has code bad-length', await code('peek', { address: 0, length: 0 }) === Emu.TOOL_CODES.BAD_LENGTH);
     check('peek: a length beyond the address space has code bad-length', await code('peek', { address: 0, length: 0x10001 }) === Emu.TOOL_CODES.BAD_LENGTH);
     // asking for more than the cap is NOT an error: it truncates, so no code's remedy is contradicted
@@ -392,7 +393,7 @@ const stateOf = (s) => JSON.stringify(s.shownMachine.saveState());
     // every code has a remedy the model can act on, and the ToolError carries both
     let remedyOk = true;
     try { await Emu.runReadOnlyTool(t, 'peek', { address: 70000 }); } catch (e) {
-      remedyOk = e.tool && e.tool.code === Emu.TOOL_CODES.BAD_ADDRESS && /0 to 65535/.test(e.tool.remedy) && e.tool.detail === '70000';
+      remedyOk = e.tool && e.tool.code === Emu.TOOL_CODES.BAD_ADDRESS && /0-65535/.test(e.tool.remedy) && /^70000 is not an address from 0 to 65535/.test(e.tool.detail);
     }
     check('a coded error carries its code, remedy and the offending value', remedyOk);
     // bad-length throws for both ends of its range, so its remedy has to be true at both ends: a length above

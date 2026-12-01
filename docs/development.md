@@ -6,7 +6,10 @@
 
 Run it locally with any static server: `python3 -m http.server`, then open `http://localhost:8000/play/`
 (`http://localhost:8000/` is the landing page). Opening the files straight from disk shows how instead: browsers
-don't load ES modules from `file://`.
+don't load ES modules from `file://`. That box, with the server instructions, is for `file://` alone
+(`js/ui/start-guard.js`): a served page whose scripts did not arrive reloads itself once, then says to reload or to
+open the page in the device's own browser, as one whose start-up failed does (`tests/start-guard.test.js`; the browser check's `uiCopy` group shows
+each).
 
 The tests, tools and browser check need Node 22.12 or later; CI runs Node 22. On a newer Node an unhandled rejection
 would end the process, so the browser check records one as a FAIL in the group that was running (with its reason) and
@@ -21,6 +24,25 @@ MCP server for coding agents ([mcp.md](mcp.md)): the tools in `js/mcp/tools.js`,
 by `cli/mcp.js`.
 [automation.md](automation.md) is the guide, with the Node API under it and what of it is stable.
 
+### One implementation
+
+A capability is implemented once, in `js/session.js` (or the Debugger, or a core module such as `js/address.js`,
+`js/conditions.js`, `js/media/picture-diff.js`), and the command line, the MCP server and the page are thin adapters
+over it: they read their own arguments, call the one function, and shape its answer for their own output. Two front
+ends that do the same thing do it through the same function, so they cannot drift (`--asm` and `assemble_and_run`
+both call `Session.runAssembled`; `--set-registers` and `set_registers` both call `Debugger.setRegisters`).
+What is a front end's own stays there: the command line's shell advice and exit codes, the MCP server's error codes,
+wall-time limit and media-root confinement, the page's controls. `tests/one-impl.test.js` is the guard: the front
+ends (the command line, the MCP server, the page's panels in `js/ui/` and the chat in `js/claude/`) may not reach the
+core internals a Session function should stand in front of (media identification, ZIPs, ROM identification, symbol
+maps, recordings, memory diffs, frame hashes), in any form: an import or re-export, `import()`, `require`, or a name
+through a namespace (`Emu.x`, `const { x } = Emu`). The ones still reached are listed there, per file, with the move
+that ends each, and the list only shrinks. The guard catches a reach into an internal, not logic copied: a front end
+that writes its own version of what a Session function does reaches nothing it lists. The defence there is the
+behaviour-parity suites, which run the command line and the MCP server on the same inputs and compare what each does
+(`cli-parity`, `mcp-parity`, `hold-parity`, `recording-parity`, `loadfile-parity`, `snapshot-save`, `picture`,
+`disks-cli-mcp`).
+
 ## The fast loop
 
 The full gates are slow (`node tests/all.js` about 5-6 minutes, the whole browser check 15-20), so while you work run the
@@ -32,20 +54,22 @@ names contain one of the parts, and `node tools/browser-check.js --only <group>[
 |---|---|---|
 | `js/cpu/` (6809, 6309, 6803) | `cpu,opcodes,disasm,asm,nmi-arm,regress` | `models,cpu6309` |
 | Video: `js/chips/` VDG, SAM, GIME, 6845, `js/video/` | `video,mc6847,mc6845,coco3,gime-vsc,composite,sammem,samrate,regress,state` | `models,display,glLoss` |
+| SuperSprite FM+ cartridge | `ssfm,state-carts,regress` | `ssfm` |
+| Standalone V9958 core | `v9958,state` (benchmark with `node tools/bench-v9958.mjs`; mutation check with `node tools/mutate-v9958.mjs`) | `ssfm` for cartridge integration |
 | Machines and profiles (`js/machines/`) | `machine,models,bus,coco3,mc10,alpha,d64plus,stub-sam,state,snapshot,regress` | `models,powerOn` |
 | Floppy disks, `js/media/` | `fdc,disk,detect,state` (`disk` also selects the `disks*` suites) | `disk,media` |
 | Cassette | `tape` (also `tape-sound`) | `tape,tapePanel,tapeHud` |
-| Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,audio` | `cartridge,sscBoard,audio` |
+| Cartridges and sound chips | `bus,carts,ssc,sp0256,ay8910,ym2149,ym2413,audio` | `cartridge,sscBoard,audio` |
 | Serial, printer, DriveWire | `serial,serial-api,acia,drivewire,web-serial,printout` | `driveWire,webSerial,printer,printerPanel` |
 | The assembler (`js/asm/`) | `asm,includes,disasm,source-share` | `debugger,sourceShare` |
-| Debugger | `debugger,debug-session,halt,probes,writewatch` | `debugger,debuggerScreen` |
-| Keyboard and input | `input,keyqueue,keyboard-symbols,touch-joystick,touch-thumb,press-break` | `input,inputScreen,touchJoystick,keyboardSymbols,typing` |
+| Debugger | `debugger,debug-session,debug-tools,halt,probes,writewatch` | `debugger,debuggerScreen` |
+| Keyboard and input | `input,keyqueue,keyboard-symbols,keyboard-rollover,touch-joystick,touch-thumb,press-break` | `input,inputScreen,touchJoystick,gameControls,keyboardSymbols,keyboardRollover,typing` |
 | `js/session.js`, snapshots | `session,snapshot,state,restore-points,writewatch` | `snapshot,state` |
 | The "needs BASIC" detector (`js/needs-basic.js`, `js/ui/needs-basic.js`, the firmware's `implemented`) | `needs-basic,stub,debugger,regress` | `needsBasic,romUi` |
 | `js/drives.js` (the floppy drives) | `session-drives,disks,disks-newdisk,disk-bare,disks-mount-case,disks-mount-race,restore-points` | `disk,driveWire` |
 | `js/library.js` (the media library) | `session-library,storage-move,move-inflight,library-case,recent,store-error-names,media-store,media-index-settled,media-multitab,store-races` | `library,librarySelect,mediaBackend` |
-| The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,commands,chatScreen` |
-| `cli/` (the command line and the MCP server) | `cli,mcp,game-guide,starter-game` | none |
+| The Claude chat and Ask Claude | `claude,chat-firmware` | `claude,ask,askDeclutter,commands,chatScreen` |
+| `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,assemble-and-run,one-impl,picture,mcp-state,disks-cli-mcp,hold-parity,recording-parity,loadfile-parity,snapshot-save,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
@@ -64,7 +88,7 @@ gates are still required:
   the images present (CI has none and only SKIPs it); say in the report that it ran;
 * **before you call the change done:** a green CI run, attempt 1, on the exact commit you report (AGENTS.md section 4).
   Attempt 1 runs every browser-check group: it is the full browser gate, and it is never re-run;
-* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.2-stage` and `main`; not a
+* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.4.3-stage` and `main`; not a
   gate). Run it locally when you want that coverage before CI, e.g. after a change to shared page code.
 
 When a full run fails, its last line names the failing suites (`FAILED: a.test.js, b.test.js`); rerun just those with
@@ -169,6 +193,17 @@ node tests/asm.test.js       # assembler encodings + scripted LIZA conversation
 node tests/disasm.test.js    # disassembler: every 6809/6803 opcode against the data sheet, round-trip, data lengths
 node tests/debugger.test.js  # debugger core: breakpoints, watchpoints, stepping, trace, against a free run
 node tests/debug-session.test.js  # the debugger through the Session: lifetime, symbols, errors, snapshots
+node tests/debug-tools.test.js  # watchpoints, pc-outside, s-below, illegal-opcode, the trace ring, memoryDiff and --hold until, against a free run; and the CLI steps
+node tests/screen-pixels.test.js # the picture as text (--screen-gfx, screen_pixels): shapes drawn by firmware in each VDG, GIME and MC-10 mode against pictures built from their coordinates; regions, blocks, renderer mutants
+node tests/cli-wait-budget.test.js # a --wait-for's timeout counts from its own start, not power-on; its result's from and frames
+node tests/poke-word.test.js     # --poke-word and poke_words write high byte first (peek and the CPU's LDD agree); little-endian mutants
+node tests/hold-read.test.js     # --hold and hold report the keyboard scans that saw each key (seen, read)
+node tests/mcp-files.test.js     # the MCP server's record and compare_screenshot write byte for byte what --wav, --record and --expect-screenshot do
+node tests/mcp-parity.test.js    # the MCP server's set_registers, printout, profile, load_symbols, boot fast_cas and 1024-instruction trace, against the CLI steps they match; none in the side panel
+node tests/cli-parity.test.js    # the CLI's --hold joystick, --find, --printout, --diff-ram NAME:WITH, --watch none and --set-registers, beside the MCP tools they match (the same results on the same program, the same limits)
+node tests/conditions.test.js    # the wait conditions (js/conditions.js): the command line's text form and MCP's until read the same; the CLI and MCP stop at the same frame and instruction on one program
+node tests/script-loads-nothing.test.js # a script that loads no program warns once
+node tests/profile-symbols-note.test.js # --profile without symbols says its rows are pages
 node tests/probes.test.js    # probes and bus taps: order, removal in any order, the debugger as a client, the CoCo 3 held instruction once, Session hooks across snapshots and switches
 node tests/writewatch.test.js # the memory-write observer (watchWrites): events against the trace, delivery points, input, 'stop', the CoCo 3 held instruction
 node tests/profiler.test.js  # hot-spot profiler: cycles per routine against hand counts (6809, 6803), total = cpu.totalCycles delta, spin vs compute, FDC HALT, samples, buckets, snapshots, the CLI; node tools/profile-cost.js measures its slowdown
@@ -186,11 +221,16 @@ node tests/liza6803.test.js  # LIZA for the 6803: same conversation as the 6809 
 node tests/state.test.js     # snapshots: save mid-run and part-way along a swept line, restore, identical frames
 node tests/state-fdc.test.js # the same for floppy controllers mid-transfer, one machine per controller (the slow part of the old state suite)
 node tests/state-carts.test.js  # the same for cartridges, a Multi-Pak and the Speech/Sound Pak mid-activity
-node tests/state-tape.test.js   # the same for the cassette deck: a recording in progress, a tape being played
+node tests/state-tape.test.js   # the same for the cassette deck: a recording in progress, a tape being played (and an older tape layout converted)
 node tests/snapshot.test.js  # snapshot files: format and version, defective files, every model opened elsewhere, ROMs by CRC, switching, slots
+node tests/snapshot-fuzz.test.js # one field of a real snapshot changed (every model, firmware mid-activity): refused or 3 frames in budget; --all for every kind of change
+node tests/untrusted-input.test.js # inherited names (constructor, __proto__) as options, tools, resources; the stdio server after a failure, reused ids, notifications; atomic writes; link size limits
+node tests/emu-exports.test.js # js/emu.js: every name each star-exported module exports is on Emu with its own value (two modules exporting one name would drop it silently)
+node tests/arrival-text.test.js # the arrival card's words (js/arrival-text.js): every variant of the approved copy table, word for word; one primary, first; Run wherever something can start; readLink's linkReason
 node tests/long-link.test.js # share links' #z= form: hand-built vectors, every model opened from a link, pre-launch #s= links refused, refusals
 node tests/program-pages.test.js # the program pages and cards are what tools/program-cards.js makes; PNG and card vectors
 node tests/short-link.test.js # short links on the page's side: sealing, the store over a mocked fetch, the key never sent, guardrails
+node tests/short-link-roms.test.js # short links on your own ROMs or a cartridge: the check against every stored image, an interleaved copy refused, the documented limit
 node tests/share-one-link.test.js # the Share screen's "one link": an untouched bundled program gives its page; every way in (a key, a typed line, a poke, an assembled program, a tape, a disk, BREAK) makes it a moment, its own running does not
 node tests/basic-share.test.js   # "Share your program": the card's condition, the LIST round trip (Dragon, CoCo, MC-10) through long and short links, the arrival with and without ROMs, the limits, the program link format
 node tests/link-freeze.test.js   # the frozen link formats: the golden links of every version open to what made them, and their bytes never change; the snapshot config rule
@@ -209,6 +249,7 @@ node tests/disk-trace.test.js  # session.disk on the WD2797, WD2791 and WD1773: 
 node tests/acia.test.js      # the 6551 alone: registers, data sheet rates, frames in every format both ways, errors, interrupts, state
 node tests/drivewire.test.js # the DriveWire server against the DW4 specification, the Becker port, the Session, a WebSocket channel
 node tests/claude-chat-drivewire.test.js # the Claude chat end to end over DriveWire channel 14 on the Becker port (mocked fetch)
+node tests/claude-markdown.test.js # Claude's replies as Markdown (js/claude/markdown.js): hand-written trees for every construct, an unclosed fence, HTML and links kept as text; the plain text the chat screen gets, streamed in any split
 node tests/restore-points.test.js # Ask Claude's restore points: one path for every acting tool, exact restores on 6809/6803/CoCo 3, a failed restore keeps everything, a disk rolls back only for the same mount and only when written
 node tests/claude-acting-contract.test.js # Claude's acting tools: every tool x every outcome as the model receives it (mocked fetch), schemas vs constants, the consent gate and restore point for every tool
 node tests/claude-ask-acting.test.js     # the person's input pauses an acting call at its gate (a card, an INCLUDE read): nothing acts, no restore point; Resume, Stop and the turn's end
@@ -223,7 +264,9 @@ node tests/reset.test.js     # Reset: never changes the machine, keeps RAM for a
 node tests/snapshot-boot.test.js   # a snapshot opened is not a power-on: no boot failure after it, while a real power-on still has one
 node tests/cli.test.js       # cli/cloadm.js as a child process: exit codes, --json, wait-for, typing, screen text, PNG pixels, snapshots, scripts, the guide's examples
 node tests/cli-type.test.js  # --type with ROMs: lines typed back to back into firmware that is busy after each ENTER all arrive (a listing, repeated keys), a machine that stops reading fails keys-not-taken
+node tests/typed-listing.test.js  # a BASIC listing typed in (--load .bas, Session.load, typeText, queueText, the MCP load tool, --type) into firmware busy longer after every ENTER (over 6 s): every key, in order; the first key typed after power-on, and a --type starting with the key the one before ended with; RUN after CLOAD only once the tape reaches its end-of-file block
 node tests/skill.test.js     # the agent skill: the .agents copy identical, frontmatter, its tool table equal to the server's, its claims and PMODE 4 recipe run on the server
+node tests/skill-evals-media.test.js  # the skill evals' media folders: no program source an agent could read the answer from (only a prompt's input files)
 node tests/skill-evals/run.js # the skill's evals with and without it: real, billed Claude runs (needs the claude CLI), not in tests/all.js; a case with `server: panel` runs on the side panel's stand-in, tests/skill-evals/panel-server.mjs (`panel_state: stopped` starts its machine stopped in the Debugger)
 node tests/plugin.test.js    # the plugin, marketplace and Claude Desktop extension manifests: one version, paths, placeholders, the tool list, the server starting as each starts it
 node tests/mcp.test.js       # the MCP server over stdio: both protocol eras, every tool's results and errors against the in-page tools, handles, --read-only, the media root, cancellation, --serve
@@ -268,11 +311,13 @@ node tools/flicker-measure.js # a .cas dropped on stored ROMs, first visit vs re
                               # writes (the toast placement loop's cost: see "the page's per-frame work" below)
 node tests/readme.test.js    # README.md and docs/*.md: only what GitHub renders; links, anchors and pictures resolve; no private or ROM-folder links
 node tests/tape.test.js      # cassette: WAV files, decoding impaired recordings, capturing csave.asm's output on every SAM model and the MC-10, Session
+node tests/tape-gapped.test.js  # a DATA file written and read block by block, the motor stopped between (gapwrite.asm, gapread.asm): the recording decodes exactly, short leaders made up, the Session
 node tests/tape-sound.test.js  # Tape sound: the tape's signal per frame tick for tick, silence when it stops, the low-pass, not machine state; the mux's cassette bias
 node tools/mame-diff/run.js dragon64 --cass-sound   # the sound mux on the cassette input while a tape plays, against MAME's -wavwrite (dragon32, coco too)
+node tools/mame-diff/run.js dragon64 --snden-hold   # the sound level while SNDEN (PIA1 CB2) is on and off, mux by mux, against MAME's -wavwrite
 node tests/tape-load.test.js # a tape dropped on the page: restarted, CLOADM, EXEC only when BASIC is back, a self-starting tape left alone (BASIC stand-in)
 node tests/input.test.js     # input: both keyboard modes on every family, the keyboard joystick, gamepads, the CoCo Max module
-node tools/mame-diff/tape/run-tape.js [profile ...]   # MAME records our writer firmware; MAME reads our .CAS and WAVs with our reader firmware
+node tools/mame-diff/tape/run-tape.js [profile ...]   # MAME records our writer firmware; MAME reads our .CAS and WAVs with our reader firmware (and the gapped DATA-file pair on the 6809 models)
 node tools/mame-diff/tape/run-program-tape.js [profile ...]   # MAME reads the BASIC program tapes Share makes (Session.programTape: .CAS/.C10 and .WAV) with our reader firmware
 node tools/mame-diff/tape/run-playback.js [profile ...]   # how a .CAS is played: the same silences and the same blocks read as MAME (--ours: ours only)
 node tests/tokens.test.js    # design tokens: agreed values, WCAG contrast, self-hosted WOFF2 fonts and licences
@@ -373,6 +418,7 @@ node tools/mame-diff/run.js <profile> --ops     # every instruction class at the
 node tools/mame-diff/ssc/speech.js <profile>    # the Speech/Sound Pak's SP0256 timing: address loads and status reads against MAME (coco, coco2b, coco3, dragon64)
 node tools/mame-diff/ssc/speech-audio.js <profile>   # the SP0256's sound on our own image (gen-voice.js) against MAME's -wavwrite at 9,285 Hz, within 1 LSB
 node tools/mame-diff/run.js <profile> --pia1b   # PIA1 port B's input pins (RAM size sense, serial in), with MAME (SAM machines, the Alpha and CoCo 3)
+node tools/mame-diff/run.js coco3 --fieldsync [linesync.asm] [--cpu 6309]   # FS, HS and the GIME timer as the CPU first sees them, polled (CoCo 3; coco3h with --cpu 6309)
 node tools/mame-diff/run.js <profile> --reset [--cpu 6309]   # the Reset button (sam/reset.asm): MAME's soft reset and ours, RAM kept, BASIC's warm-start vector taken and refused (SAM machines; the 6309 on dragon64h, tanodr64h)
 node tools/mame-diff/run.js dragon64 --fdc --images   # floppy controllers in lockstep with MAME, then the disk images byte for byte (also --fdc premierfdc, coco, coco3, dgnalpha --fdc alphafdc; --write: the mounting tests' firmware; --nmi: when the 6809 starts taking NMI; --multi: in a Multi-Pak's slot 4 with the Multi-Pak firmware; --blank vdk:40x1: a new blank disk formatted, add --no-trace for images only)
 node tools/mame-diff/run.js dgnalpha --board          # the Dragon Alpha's own hardware in lockstep (alpha/board.asm)

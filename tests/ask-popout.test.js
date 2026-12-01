@@ -11,6 +11,8 @@
 // askPopout group.
 const path = require('path');
 const Emu = require('./load')();
+// a link's moment, as the page reads one (Session.readLink): its snapshot, or null when the fragment holds no moment
+const readMoment = async (s, hash) => { const r = await s.readLink(hash); return r && r.what === 'moment' ? r.value : null; };
 const { synthNitrOs9Floppy } = require('./fixtures/nitros9-synth.js');
 
 let fail = 0, n = 0;
@@ -32,12 +34,12 @@ const BASE = 'https://cloadm.example/play/';
     && u.searchParams.get('machine') === 'dragon64' && u.searchParams.get('app') === 'claude', r.href.slice(0, 120));
   check('carried: never embed=1 (nor any embed parameter)', !u.searchParams.has('embed') && !/embed/.test(u.search), u.search);
   check('carried: the snapshot rides in the fragment (#z=), as the Share screen\'s link does', /^#z=[A-Za-z0-9_-]+$/.test(u.hash), u.hash.slice(0, 20));
-  const snap = await s.readSnapshotLink(u.hash);
+  const snap = await readMoment(s, u.hash);
   check('carried: the snapshot is this machine (Dragon 64)', snap && snap.machine === 'dragon64', snap && snap.machine);
   // open it in another session: the moment is this one (the bytes poked above are in its RAM)
   const t = new Emu.Session({ store: Emu.memoryStore(), media: new Emu.MemoryMediaStore() });
   await t.ready();
-  await t.openSnapshot(await t.readSnapshotLink(u.hash));
+  await t.openSnapshot(await readMoment(t, u.hash));
   check('carried: opened elsewhere, the snapshot is this moment (the marker bytes are in RAM)',
     [0, 1, 2].map((i) => t.shownMachine.read(0x3000 + i)).join() === [0xA5, 0x5A, 0x13].join(), [0, 1, 2].map((i) => t.shownMachine.read(0x3000 + i)).join());
   // the same parameters as the Share screen's link, plus app=claude
