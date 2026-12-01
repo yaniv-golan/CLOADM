@@ -45,10 +45,15 @@ behaviour-parity suites, which run the command line and the MCP server on the sa
 
 ## The fast loop
 
-The full gates are slow (`node tests/all.js` about 5-6 minutes, the whole browser check 15-20), so while you work run the
+The full gates are slow (`node tests/all.js` about 7 minutes on 4 cores, the whole browser check 15-20), so while you work run the
 suites and groups for what you changed: `node tests/all.js --only <part of a name>[,...]` runs the suites whose file
 names contain one of the parts, and `node tools/browser-check.js --only <group>[,...]` the browser-check groups
 (`--list-groups` lists them).
+
+A suite that starts a CLOADM server (`--mcp` or `--serve`) proves it does not read the person's own settings only when
+`tests/all.js` runs it: the runner gives those suites a HOME whose `config.json` is not JSON
+(`BROKEN_HOME_SUITES`, checked by `tests/user-config.test.js`). `node tests/<suite>.test.js` alone runs it under your
+own HOME; to check one such suite as the gate does, use `node tests/all.js --only <suite>`.
 
 | You changed | Suites (`tests/all.js --only ...`) | Browser-check groups (`--only ...`) |
 |---|---|---|

@@ -98,8 +98,11 @@ for (const [what, bytes, keys] of [['a plain tape', plain, `${CLOADM} ${EXEC}`],
   const r = drop(session('dragon64'), notSelfStarting);
   check('a tape over BASIC\'s line buffer that does not start itself: EXEC typed on its own line starts it', r.started && r.stage === 'E' && r.keys === `${CLOADM} ${EXEC}`, `stage ${r.stage}; keys ${r.keys}`);
 }
+// (a self-starting tape dropped on a machine just switched on: also the reference the restart below is compared with,
+// so it is loaded once - a load is a deterministic run of the machine, and nothing runs this one on afterwards)
+const freshSelfStart = drop(session('dragon64'), selfStarting(128));
 {
-  const r = drop(session('dragon64'), selfStarting(128));
+  const r = freshSelfStart;
   check('a self-starting tape starts (BLKIN returns into it), with no key typed after CLOADM', r.started && r.stage === 'C' && r.keys === CLOADM, `stage ${r.stage}; keys ${r.keys}; pc ${hex(r.m.cpu.pc)}`);
 }
 {
@@ -126,7 +129,7 @@ for (const [what, bytes, keys] of [['a plain tape', plain, `${CLOADM} ${EXEC}`],
   for (let i = 0; i < 10; i++) m.runFrame();
   check('(set-up: the machine is stuck in a program at $3000)', m.cpu.pc >= 0x3000 && m.cpu.pc < 0x3006 && m.cpu.s === 0x3000, hex(m.cpu.pc));
   const r = drop(s, selfStarting(128));
-  const clean = drop(session('dragon64'), selfStarting(128));
+  const clean = freshSelfStart;   // the same tape dropped on a machine just switched on (above)
   check('after a crashed program, the dropped tape still starts itself', r.started && r.keys === CLOADM, `stage ${r.stage}; keys ${r.keys}`);
   check('...from the state after a reset: the same stack as on a machine just switched on', r.m.cpu.s === clean.m.cpu.s, `${hex(r.m.cpu.s)} vs ${hex(clean.m.cpu.s)}`);
   check('...with the deck holding the tape, played to its end', r.m.deck.tape && r.m.deck.tape.atEnd());

@@ -130,33 +130,36 @@ function leaves(stateObj) {
   return [...seen.entries()].map(([c, p]) => ({ collapsed: c.slice(1), path: p }));
 }
 const clone = (Emu, snap) => Emu.state.fromJSON(Emu.state.toJSON(snap));
-function mutate(Emu, snap, p, kind) {
-  const s = clone(Emu, snap);
+// A mutant is the snapshot as a file holds it (state.toJSON) with ONE field changed, then opened from that text
+// (state.fromJSON). The change is made on the file's own JSON document: the source's text is encoded once (`json`,
+// the snapshot through state.toJSON), parsed as plain JSON for each mutant, changed, and written back. A path never
+// leads into a typed array or a non-finite number (leaves() stops at them), so replacing a field there gives the very
+// text that changing the decoded snapshot and encoding it again (toJSON) gives - the same bytes, without encoding every
+// RAM and disk image twice for every mutant (that was most of the suite's time). jsonValue is toJSON's encoding of
+// one value: a non-finite number as { $num }, everything else as JSON has it.
+const jsonValue = (v) => (typeof v === 'number' && !Number.isFinite(v) ? { $num: String(v) } : v);
+function mutate(Emu, json, p, kind) {
+  const s = JSON.parse(json);
   let o = s.state;
   for (const k of p.slice(0, -1)) o = o[k];
   const last = p[p.length - 1];
   if (kind === 'delete') { if (Array.isArray(o)) o.splice(Number(last), 1); else delete o[last]; }
   else if (kind.startsWith('value:')) o[last] = JSON.parse(kind.slice(6));
-  else o[last] = typeof KINDS[kind] === 'object' && KINDS[kind] !== null ? (Array.isArray(KINDS[kind]) ? [] : {}) : KINDS[kind];
+  else o[last] = jsonValue(typeof KINDS[kind] === 'object' && KINDS[kind] !== null ? (Array.isArray(KINDS[kind]) ? [] : {}) : KINDS[kind]);
   // (what a JSON file can carry: non-finite numbers go through $num, as files and links write them)
-  return Emu.state.fromJSON(Emu.state.toJSON(s));
+  return Emu.state.fromJSON(JSON.stringify(s));
 }
 
 // ---------------- worker: runs cases, says when each starts and how it ended ----------------
 if (!isMainThread) {
   const Emu = require('./load')();
-  const all = sources(Emu);
-  const cache = new Map();
-  const base = (name) => {
-    if (!cache.has(name)) cache.set(name, all.find((x) => x[0] === name)[1]());
-    return cache.get(name);
-  };
-  // every source this worker needs is built before the first case: building one runs firmware for many frames
-  for (const name of new Set(workerData.cases.map((c) => c.source))) base(name);
+  // the sources were built once, by the main thread, and come here as their snapshot's text (state.toJSON), their
+  // ROMs, and how they open (workerData.sources): a worker does not run every source's firmware again
+  const base = (name) => workerData.sources[name];
   for (const c of workerData.cases) {
     parentPort.postMessage({ start: c.i });
     const src = base(c.source);
-    const snap = mutate(Emu, src.snap, c.path, c.kind);
+    const snap = mutate(Emu, src.json, c.path, c.kind);
     const t = Date.now();
     let result, detail = '';
     if (src.session) {
@@ -262,9 +265,11 @@ function gimeTimerPoint() {
 
 const plan = [];
 const srcList = sources(Emu).filter(([name]) => !only || only.includes(name));
+const built = {};   // name -> { json, roms, session }: what the workers mutate (built here once, for all of them)
 srcList.forEach(([name, make], si) => {
-  const built = make(), { snap } = built;
-  crossLoad(name, built);
+  const b = make(), { snap } = b;
+  built[name] = { json: Emu.state.toJSON(snap), roms: b.roms, session: !!b.session };
+  crossLoad(name, b);
   leaves(snap.state).forEach((leaf, li) => {
     const kinds = ALL ? KIND_NAMES : [KIND_NAMES[(li * 7 + si * 3) % KIND_NAMES.length]];
     for (const kind of kinds) plan.push({ i: plan.length, source: name, path: leaf.path, collapsed: leaf.collapsed, kind });
@@ -280,12 +285,12 @@ const t0 = Date.now();
 function runSlice(cases) {
   return new Promise((resolve) => {
     if (!cases.length) return resolve();
-    const w = new Worker(__filename, { workerData: { cases } });
+    const w = new Worker(__filename, { workerData: { cases, sources: Object.fromEntries([...new Set(cases.map((c) => c.source))].map((n) => [n, built[n]])) } });
     let current = null, timer = null, done = false;
     const arm = () => { clearTimeout(timer); timer = setTimeout(hung, current == null ? 180000 : BUDGET_MS); };
     const finish = (rest) => { if (done) return; done = true; clearTimeout(timer); resolve(rest.length ? runSlice(rest) : undefined); };
     function hung() {
-      if (current == null) { for (const c of cases) results[c.i] = { result: 'worker-error', detail: 'the sources were not built in time' }; w.terminate(); return finish([]); }
+      if (current == null) { for (const c of cases) results[c.i] = { result: 'worker-error', detail: 'the worker did not start in time' }; w.terminate(); return finish([]); }
       results[current] = { result: 'hang', detail: `no answer in ${BUDGET_MS} ms`, ms: BUDGET_MS };
       w.terminate();
       finish(cases.slice(cases.findIndex((c) => c.i === current) + 1));

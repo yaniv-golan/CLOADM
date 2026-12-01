@@ -44,6 +44,19 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   moment, which a suite reading the page at the same time (`privacy-copy`) could see; `tools/gen-page-preload.js`
   takes `--page FILE`, and the test points it at a temporary copy.
 
+- **`node tests/all.js` is faster: 7 min 38 s to about 6 min 55 s on 4 cores, every check kept.** Most of the
+  saving is work that ran twice or waited on a clock. The suites that start a CLOADM server now run in the gate
+  under a HOME whose `config.json` is not JSON (`tests/all.js`). `tests/user-config.test.js` used to run them all a
+  second time under that config; it now checks that the runner really starts them that way. `tests/snapshot-fuzz.test.js`
+  builds each source snapshot once and changes its saved text, giving byte-identical mutants without encoding every
+  RAM and disk image twice per mutant. `tests/install-browser-deps.test.js` runs its stubbed installs three at a time
+  (each has its own directory, lock and process tokens). `tests/allsignal.test.js` sends its signals as soon as the
+  processes they interrupt are up, with the old delays as the limit. `tests/connector.test.js`,
+  `tests/claude-ask-acting.test.js`, `tests/claude-turn-scope.test.js` and `tests/chat-long-lines.test.js` no longer
+  wait on timers left running after their checks, or on a 1 ms timer per emulated frame. `tests/tape-load.test.js`
+  loads its reference tape once. The runner gives its suites a Node compile cache of the run's own, removed when the
+  run ends. `tests/suite-times.json` is re-recorded from a passing run.
+
 - **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release
   entry gives a command-line script the snapshot's extension, and that one entry tells what `.cloadm` means, read "### 0.4.3" (the release
   that made the change) instead of the section "Next version" names, so the post-release bump no longer turns them red.
