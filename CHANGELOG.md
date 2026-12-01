@@ -8,6 +8,8 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.3
+
 #### Added
 
 - **The SuperSprite FM+ cartridge**, on the Dragon 32, Dragon 64, Dragon 200-E and CoCo 2B (the models checked against
