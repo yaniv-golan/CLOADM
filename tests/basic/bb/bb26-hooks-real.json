@@ -1,0 +1,3555 @@
+{
+ "source": "black-box hook records of the original Dragon 64 BASIC (32K-mode and 64K-mode ROMs loaded by path), six scenarios from the 694 brief. Per case: the exact listing, the arming writes, the stop rule, the screen, the calls in order (slot, A, B, X, S; A and B are one byte each and recorded as values, X and S a word, \"ROM\" for any address inside the ROM, never the address), the counts per slot and the registers at each slot's first call. The slots are the published RAM hooks; no ROM byte or code is in this file.",
+ "hooks": {
+  "S015E": 350,
+  "KBD164": 356,
+  "KBD167": 359,
+  "CHOUT": 362,
+  "RUN1": 371,
+  "RUN2": 374,
+  "DEVOUT": 377,
+  "INLINE": 386,
+  "EVAL": 395,
+  "ERROR": 398,
+  "ERR2": 401,
+  "RUN3": 404,
+  "STMT": 407,
+  "NEXTST": 410,
+  "DONE": 419
+ },
+ "notes": [
+  "Two addresses inside the hook block that the published slot table does not name are entered from the ROM: $019D and $01A6 (in the in-program case). Both are JSR targets (the JSR return address is in the ROM); neither is a slot of its own in the table, and their bytes there are the cold-start RTS fill.",
+  "A warm reset leaves the RAM hook block as it was (it does not re-fill it with RTS); a call resets only the bytes the arming wrote into a slot.",
+  "The tape cases show that a namefile search calls $01A3 between its blocks: a JMP planted there is reached while the text load is running, before the load ends."
+ ],
+ "programs": [
+  {
+   "program": "warm-reset",
+   "machine": "dragon64",
+   "listing": [],
+   "arming": "passive taps only: every slot $015E-$01A8 holds RTS ($39) throughout",
+   "stop": "prompt-cr",
+   "screen": [
+    "OK"
+   ],
+   "warmflAtPrompt": "$55",
+   "stubHits": [],
+   "programStart": "$1E01",
+   "afterList": [
+    "OK",
+    "LIST",
+    "10 PRINT 1",
+    "OK"
+   ],
+   "counts": {
+    "KBD164": 1,
+    "STMT": 1,
+    "KBD167": 3,
+    "INLINE": 1,
+    "CHOUT": 1
+   },
+   "firstCall": {
+    "KBD164": {
+     "a": "$35",
+     "b": "$60",
+     "x": "$0600",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "KBD167": {
+     "a": "$4F",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "INLINE": {
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31"
+    },
+    "CHOUT": {
+     "a": "$0D",
+     "b": "$01",
+     "x": "$02DD",
+     "s": "$7F2D"
+    }
+   },
+   "order": [
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$164",
+     "$35",
+     "$60",
+     "$0600",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ]
+  },
+  {
+   "program": "warm-stub-0179",
+   "machine": "dragon64",
+   "listing": [],
+   "arming": "JMP stub written at $0179 ($7E $7E $00); stub = ORCC #$50; BRA * at $7E00; the other slots passive",
+   "stop": "stub-window-end",
+   "screen": [
+    "OK"
+   ],
+   "warmflAtPrompt": "$55",
+   "stubHits": [],
+   "programStart": "$1E01",
+   "afterList": [
+    "OK",
+    "LIST"
+   ],
+   "counts": {
+    "KBD164": 1,
+    "STMT": 1,
+    "KBD167": 3,
+    "INLINE": 1,
+    "CHOUT": 1
+   },
+   "firstCall": {
+    "KBD164": {
+     "a": "$35",
+     "b": "$60",
+     "x": "$0600",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "KBD167": {
+     "a": "$4F",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "INLINE": {
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31"
+    },
+    "CHOUT": {
+     "a": "$0D",
+     "b": "$01",
+     "x": "$02DD",
+     "s": "$7F2D"
+    }
+   },
+   "order": [
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$164",
+     "$35",
+     "$60",
+     "$0600",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ]
+  },
+  {
+   "program": "warm-stub-0182",
+   "machine": "dragon64",
+   "listing": [],
+   "arming": "JMP stub written at $0182; stub at $7E00; the other slots passive",
+   "stop": "stub",
+   "screen": [
+    "OK"
+   ],
+   "warmflAtPrompt": "$55",
+   "stubHits": [
+    {
+     "frame": 3163,
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31",
+     "screen": [
+      "OK"
+     ]
+    }
+   ],
+   "programStart": "$1E01",
+   "counts": {
+    "KBD164": 1,
+    "STMT": 1,
+    "KBD167": 3,
+    "INLINE": 1
+   },
+   "firstCall": {
+    "KBD164": {
+     "a": "$35",
+     "b": "$60",
+     "x": "$0600",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "KBD167": {
+     "a": "$4F",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "INLINE": {
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31"
+    }
+   },
+   "order": [
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE"
+   ],
+   "calls": [
+    [
+     "$164",
+     "$35",
+     "$60",
+     "$0600",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ]
+   ]
+  },
+  {
+   "program": "warm-stub-018B",
+   "machine": "dragon64",
+   "listing": [],
+   "arming": "JMP stub written at $018B; stub at $7E00; the other slots passive",
+   "stop": "stub-window-end",
+   "screen": [
+    "OK"
+   ],
+   "warmflAtPrompt": "$55",
+   "stubHits": [],
+   "programStart": "$1E01",
+   "afterList": [
+    "OK",
+    "LIST",
+    "10 PRINT 1",
+    "OK"
+   ],
+   "counts": {
+    "KBD164": 1,
+    "STMT": 1,
+    "KBD167": 3,
+    "INLINE": 1,
+    "CHOUT": 1
+   },
+   "firstCall": {
+    "KBD164": {
+     "a": "$35",
+     "b": "$60",
+     "x": "$0600",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "KBD167": {
+     "a": "$4F",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "INLINE": {
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31"
+    },
+    "CHOUT": {
+     "a": "$0D",
+     "b": "$01",
+     "x": "$02DD",
+     "s": "$7F2D"
+    }
+   },
+   "order": [
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$164",
+     "$35",
+     "$60",
+     "$0600",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ]
+  },
+  {
+   "program": "warm-stub-019A",
+   "machine": "dragon64",
+   "listing": [],
+   "arming": "JMP stub written at $019A; stub at $7E00; the other slots passive",
+   "stop": "stub-window-end",
+   "screen": [
+    "OK"
+   ],
+   "warmflAtPrompt": "$55",
+   "stubHits": [],
+   "programStart": "$1E01",
+   "afterList": [
+    "OK",
+    "LIST",
+    "10 PRINT 1",
+    "OK"
+   ],
+   "counts": {
+    "KBD164": 1,
+    "STMT": 1,
+    "KBD167": 3,
+    "INLINE": 1,
+    "CHOUT": 1
+   },
+   "firstCall": {
+    "KBD164": {
+     "a": "$35",
+     "b": "$60",
+     "x": "$0600",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "KBD167": {
+     "a": "$4F",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "INLINE": {
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31"
+    },
+    "CHOUT": {
+     "a": "$0D",
+     "b": "$01",
+     "x": "$02DD",
+     "s": "$7F2D"
+    }
+   },
+   "order": [
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$164",
+     "$35",
+     "$60",
+     "$0600",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ]
+  },
+  {
+   "program": "warm-stub-0197",
+   "machine": "dragon64",
+   "listing": [],
+   "arming": "JMP stub written at $0197; stub at $7E00; the other slots passive",
+   "stop": "stub",
+   "screen": [],
+   "warmflAtPrompt": "$55",
+   "stubHits": [
+    {
+     "frame": 3163,
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F",
+     "screen": []
+    }
+   ],
+   "programStart": "$1E01",
+   "counts": {
+    "KBD164": 1,
+    "STMT": 1
+   },
+   "firstCall": {
+    "KBD164": {
+     "a": "$35",
+     "b": "$60",
+     "x": "$0600",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    }
+   },
+   "order": [
+    "KBD164",
+    "STMT"
+   ],
+   "calls": [
+    [
+     "$164",
+     "$35",
+     "$60",
+     "$0600",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ]
+   ]
+  },
+  {
+   "program": "outchar",
+   "machine": "dragon64",
+   "listing": [
+    "PRINT \"Q\""
+   ],
+   "arming": "passive: taps on $0167, $016A, $0179 only",
+   "stop": "settled-at-ok",
+   "screen": [
+    "OK",
+    "PRINT \"Q\"",
+    "Q",
+    "OK"
+   ],
+   "counts": {
+    "KBD167": 15,
+    "CHOUT": 10,
+    "DEVOUT": 1
+   },
+   "firstCall": {
+    "KBD167": {
+     "a": "$50",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2F"
+    },
+    "CHOUT": {
+     "a": "$50",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2D"
+    },
+    "DEVOUT": {
+     "a": "$87",
+     "b": "$0A",
+     "x": "$02DB",
+     "s": "$7F31"
+    }
+   },
+   "order": [
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DEVOUT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$167",
+     "$50",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$50",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$52",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$52",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$05",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$05",
+     "$02E1",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$54",
+     "$06",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$54",
+     "$06",
+     "$02E2",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$07",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$07",
+     "$02E3",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$22",
+     "$08",
+     "$02E4",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$22",
+     "$08",
+     "$02E4",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$51",
+     "$09",
+     "$02E5",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$51",
+     "$09",
+     "$02E5",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$22",
+     "$0A",
+     "$02E6",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$22",
+     "$0A",
+     "$02E6",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$0A",
+     "$02E6",
+     "$7F2E"
+    ],
+    [
+     "$179",
+     "$87",
+     "$0A",
+     "$02DB",
+     "$7F31"
+    ],
+    [
+     "$167",
+     "$51",
+     "$01",
+     "$7FFF",
+     "$7F2A"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$FF",
+     "$7FFF",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ]
+  },
+  {
+   "program": "outchar-hook",
+   "machine": "dragon64",
+   "listing": [
+    "PRINT \"Q\""
+   ],
+   "arming": "seven bytes at $0167: CMPA #'Q' ($81 $51); BNE +2 ($26 $02); LDA #'!' ($86 $21); RTS ($39) - so $016A-$016D are overwritten",
+   "stop": "settled-at-ok",
+   "screen": [
+    "OK",
+    "PRINT \"!\"",
+    "!",
+    "OK"
+   ],
+   "counts": {
+    "KBD167": 15,
+    "CHOUT": 10
+   },
+   "firstCall": {
+    "KBD167": {
+     "a": "$50",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2F"
+    },
+    "CHOUT": {
+     "a": "$50",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2D"
+    }
+   },
+   "order": [
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$167",
+     "$50",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$50",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$52",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$52",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$05",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$05",
+     "$02E1",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$54",
+     "$06",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$54",
+     "$06",
+     "$02E2",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$07",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$07",
+     "$02E3",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$22",
+     "$08",
+     "$02E4",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$22",
+     "$08",
+     "$02E4",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$51",
+     "$09",
+     "$02E5",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$21",
+     "$09",
+     "$02E5",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$22",
+     "$0A",
+     "$02E6",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$22",
+     "$0A",
+     "$02E6",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$0A",
+     "$02E6",
+     "$7F2E"
+    ],
+    [
+     "$167",
+     "$51",
+     "$01",
+     "$7FFF",
+     "$7F2A"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$FF",
+     "$7FFF",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ],
+   "bytesBefore": [
+    "$39",
+    "$39",
+    "$39",
+    "$39",
+    "$39",
+    "$39",
+    "$39"
+   ],
+   "clobberedSlots": {
+    "$016A-$016D": [
+     "$39",
+     "$39",
+     "$39",
+     "$39"
+    ]
+   }
+  },
+  {
+   "program": "let",
+   "machine": "dragon64",
+   "listing": [
+    "A=5"
+   ],
+   "arming": "passive: taps on every slot $015E-$01A8",
+   "stop": "prompt-cr",
+   "screen": [
+    "OK",
+    "A=5",
+    "OK"
+   ],
+   "counts": {
+    "KBD167": 7,
+    "CHOUT": 4,
+    "DONE": 1,
+    "DEVOUT": 1,
+    "EVAL": 1,
+    "NEXTST": 1,
+    "KBD164": 1,
+    "STMT": 1,
+    "INLINE": 1
+   },
+   "firstCall": {
+    "KBD167": {
+     "a": "$41",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2F"
+    },
+    "CHOUT": {
+     "a": "$41",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2D"
+    },
+    "DONE": {
+     "a": "$41",
+     "b": "$32",
+     "x": "$02DC",
+     "s": "$7F31"
+    },
+    "DEVOUT": {
+     "a": "$41",
+     "b": "$08",
+     "x": "$02DB",
+     "s": "$7F31"
+    },
+    "EVAL": {
+     "a": "$1E",
+     "b": "$46",
+     "x": "$02DD",
+     "s": "$7F2B"
+    },
+    "NEXTST": {
+     "a": "$00",
+     "b": "$83",
+     "x": "$1E05",
+     "s": "$7F33"
+    },
+    "KBD164": {
+     "a": "$00",
+     "b": "$83",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$03",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "INLINE": {
+     "a": "$0D",
+     "b": "$00",
+     "x": "ROM",
+     "s": "$7F31"
+    }
+   },
+   "order": [
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DONE",
+    "DEVOUT",
+    "EVAL",
+    "NEXTST",
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$167",
+     "$41",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$41",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$3D",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$3D",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$35",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$35",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$04",
+     "$02E0",
+     "$7F2E"
+    ],
+    [
+     "$1A3",
+     "$41",
+     "$32",
+     "$02DC",
+     "$7F31"
+    ],
+    [
+     "$179",
+     "$41",
+     "$08",
+     "$02DB",
+     "$7F31"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$46",
+     "$02DD",
+     "$7F2B"
+    ],
+    [
+     "$19A",
+     "$00",
+     "$83",
+     "$1E05",
+     "$7F33"
+    ],
+    [
+     "$164",
+     "$00",
+     "$83",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ]
+  },
+  {
+   "program": "eval-print-neg",
+   "machine": "dragon64",
+   "listing": [
+    "PRINT -7"
+   ],
+   "arming": "passive: tap on $018B, with the byte at [X] read through the machine map",
+   "stop": "settled-at-ok",
+   "screen": [
+    "OK",
+    "PRINT -7",
+    "-7",
+    "OK"
+   ],
+   "counts": {
+    "EVAL": 2
+   },
+   "firstCall": {
+    "EVAL": {
+     "a": "$1E",
+     "b": "$3F",
+     "x": "$02DD",
+     "s": "$7F2A",
+     "xAt": "$20"
+    }
+   },
+   "order": [
+    "EVAL",
+    "EVAL"
+   ],
+   "calls": [
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DD",
+     "$7F2A",
+     "$20"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DD",
+     "$7F24",
+     "$20"
+    ]
+   ]
+  },
+  {
+   "program": "eval-print-pos",
+   "machine": "dragon64",
+   "listing": [
+    "PRINT 7"
+   ],
+   "arming": "passive: tap on $018B, with the byte at [X]",
+   "stop": "settled-at-ok",
+   "screen": [
+    "OK",
+    "PRINT 7",
+    " 7",
+    "OK"
+   ],
+   "counts": {
+    "EVAL": 1
+   },
+   "firstCall": {
+    "EVAL": {
+     "a": "$1E",
+     "b": "$3F",
+     "x": "$02DD",
+     "s": "$7F2A",
+     "xAt": "$20"
+    }
+   },
+   "order": [
+    "EVAL"
+   ],
+   "calls": [
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DD",
+     "$7F2A",
+     "$20"
+    ]
+   ]
+  },
+  {
+   "program": "eval-print-dev",
+   "machine": "dragon64",
+   "listing": [
+    "PRINT #-2,\"HI\""
+   ],
+   "arming": "passive: tap on $018B, with the byte at [X]; the printer reads ready",
+   "stop": "settled-at-ok",
+   "screen": [
+    "OK",
+    "PRINT #-2,\"HI\"",
+    "OK"
+   ],
+   "counts": {
+    "EVAL": 3
+   },
+   "firstCall": {
+    "EVAL": {
+     "a": "$1E",
+     "b": "$3F",
+     "x": "$02DE",
+     "s": "$7F26",
+     "xAt": "$23"
+    }
+   },
+   "order": [
+    "EVAL",
+    "EVAL",
+    "EVAL"
+   ],
+   "calls": [
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DE",
+     "$7F26",
+     "$23"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DE",
+     "$7F20",
+     "$23"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02E1",
+     "$7F2A",
+     "$2C"
+    ]
+   ]
+  },
+  {
+   "program": "eval-print-paren",
+   "machine": "dragon64",
+   "listing": [
+    "PRINT (7)"
+   ],
+   "arming": "passive: tap on $018B, with the byte at [X]",
+   "stop": "settled-at-ok",
+   "screen": [
+    "OK",
+    "PRINT (7)",
+    " 7",
+    "OK"
+   ],
+   "counts": {
+    "EVAL": 2
+   },
+   "firstCall": {
+    "EVAL": {
+     "a": "$1E",
+     "b": "$3F",
+     "x": "$02DD",
+     "s": "$7F2A",
+     "xAt": "$20"
+    }
+   },
+   "order": [
+    "EVAL",
+    "EVAL"
+   ],
+   "calls": [
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DD",
+     "$7F2A",
+     "$20"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$3F",
+     "$02DE",
+     "$7F25",
+     "$28"
+    ]
+   ]
+  },
+  {
+   "program": "tape-load-stub",
+   "machine": "dragon64",
+   "listing": [
+    "CLOADM",
+    "EXEC",
+    "CLOAD \"TXT\""
+   ],
+   "arming": "a binary loaded with CLOADM, then EXEC, writes JMP $7E00 into $01A3-$01A5 and the stub bytes (ORCC #$50; BRA *) at $7E00; then a text program is loaded with CLOAD",
+   "forms": {
+    "stub-at-$01A3": {
+     "listing": [
+      "CLOADM",
+      "EXEC",
+      "CLOAD \"TXT\" (stub planted at $01A3)"
+     ],
+     "stop": "stub",
+     "screen": [
+      "F MC",
+      "OK",
+      "EXEC",
+      "OK",
+      "CLOAD \"TXT\""
+     ],
+     "execAddress": "$2000",
+     "plantedAt01A3": [
+      "$7E",
+      "$7E",
+      "$00"
+     ],
+     "stubBytesWritten": [
+      "$1A",
+      "$50",
+      "$20",
+      "$FE"
+     ],
+     "afterCloadm": [
+      "F MC",
+      "OK"
+     ],
+     "afterExec": {
+      "screen": [
+       "F MC",
+       "OK",
+       "EXEC",
+       "OK"
+      ],
+      "pc": "ROM"
+     },
+     "stubHits": [
+      {
+       "frame": 759,
+       "a": "$43",
+       "b": "$32",
+       "x": "$02DC",
+       "s": "$7F31",
+       "screen": [
+        "F MC",
+        "OK",
+        "EXEC",
+        "OK",
+        "CLOAD \"TXT\""
+       ]
+      }
+     ],
+     "counts": {
+      "DONE": 3
+     },
+     "firstCall": {
+      "DONE": {
+       "a": "$43",
+       "b": "$32",
+       "x": "$02DC",
+       "s": "$7F31"
+      }
+     },
+     "order": [
+      "DONE",
+      "DONE",
+      "DONE"
+     ],
+     "calls": [
+      [
+       "$1A3",
+       "$43",
+       "$32",
+       "$02DC",
+       "$7F31"
+      ],
+      [
+       "$1A3",
+       "$45",
+       "$32",
+       "$02DC",
+       "$7F31"
+      ],
+      [
+       "$1A3",
+       "$43",
+       "$32",
+       "$02DC",
+       "$7F31"
+      ]
+     ]
+    },
+    "passive": {
+     "listing": [
+      "CLOADM",
+      "EXEC",
+      "CLOAD \"TXT\" (stub planted at $01A3)"
+     ],
+     "plantedAt01A3": [
+      "$39",
+      "$39",
+      "$39"
+     ],
+     "afterLoad": {
+      "stop": "idle-at-ok",
+      "screen": [
+       "F TXT",
+       "OK"
+      ],
+      "calls": [
+       [
+        "$1A3",
+        "$43",
+        "$32",
+        "$02DC",
+        "$7F31"
+       ],
+       [
+        "$1A3",
+        "$50",
+        "$0A",
+        "$000A",
+        "$7F31"
+       ]
+      ]
+     },
+     "afterLine": {
+      "screen": [
+       "F TXT",
+       "OK",
+       "PRINT 2",
+       " 2",
+       "OK"
+      ],
+      "calls": [
+       [
+        "$1A3",
+        "$50",
+        "$32",
+        "$02DC",
+        "$7F31"
+       ]
+      ]
+     },
+     "afterLoadSummary": {
+      "counts": {
+       "DONE": 2
+      },
+      "firstCall": {
+       "DONE": {
+        "a": "$43",
+        "b": "$32",
+        "x": "$02DC",
+        "s": "$7F31"
+       }
+      },
+      "order": [
+       "DONE",
+       "DONE"
+      ],
+      "calls": [
+       [
+        "$1A3",
+        "$43",
+        "$32",
+        "$02DC",
+        "$7F31"
+       ],
+       [
+        "$1A3",
+        "$50",
+        "$0A",
+        "$000A",
+        "$7F31"
+       ]
+      ]
+     }
+    }
+   },
+   "counts": {
+    "DONE": 2
+   },
+   "firstCall": {
+    "DONE": {
+     "a": "$43",
+     "b": "$32",
+     "x": "$02DC",
+     "s": "$7F31"
+    }
+   },
+   "order": [
+    "DONE",
+    "DONE"
+   ],
+   "calls": [
+    [
+     "$1A3",
+     "$43",
+     "$32",
+     "$02DC",
+     "$7F31"
+    ],
+    [
+     "$1A3",
+     "$45",
+     "$32",
+     "$02DC",
+     "$7F31"
+    ]
+   ]
+  },
+  {
+   "program": "in-program-input-lineinput-edit",
+   "machine": "dragon64",
+   "listing": [
+    "10 INPUT A",
+    "20 LINE INPUT B$",
+    "30 PRINT A;B$",
+    "RUN (answers: 5, HI)",
+    "EDIT 10",
+    "ENTER"
+   ],
+   "arming": "passive: taps on every slot $015E-$01A8",
+   "screens": {
+    "inputPrompt": [
+     "OK",
+     "10 INPUT A",
+     "20 LINE INPUT B$",
+     "30 PRINT A;B$",
+     "RUN",
+     "?"
+    ],
+    "lineInputPrompt": [
+     "OK",
+     "10 INPUT A",
+     "20 LINE INPUT B$",
+     "30 PRINT A;B$",
+     "RUN",
+     "? 5"
+    ],
+    "afterRun": [
+     "OK",
+     "10 INPUT A",
+     "20 LINE INPUT B$",
+     "30 PRINT A;B$",
+     "RUN",
+     "? 5",
+     "HI",
+     " 5 HI",
+     "OK"
+    ],
+    "afterEdit": [
+     "OK",
+     "10 INPUT A",
+     "20 LINE INPUT B$",
+     "30 PRINT A;B$",
+     "RUN",
+     "? 5",
+     "HI",
+     " 5 HI",
+     "OK",
+     "EDIT 10",
+     "10 INPUT A",
+     "10"
+    ],
+    "afterEnter": [
+     "OK",
+     "10 INPUT A",
+     "20 LINE INPUT B$",
+     "30 PRINT A;B$",
+     "RUN",
+     "? 5",
+     "HI",
+     " 5 HI",
+     "OK",
+     "EDIT 10",
+     "10 INPUT A",
+     "10 INPUT A"
+    ]
+   },
+   "counts": {
+    "KBD167": 93,
+    "CHOUT": 60,
+    "DONE": 6,
+    "STMT": 10,
+    "INLINE": 7,
+    "DEVOUT": 5,
+    "RUN3": 1,
+    "RUN1": 1,
+    "RUN2": 1,
+    "NEXTST": 4,
+    "$19D(not-a-slot)": 1,
+    "EVAL": 2,
+    "KBD164": 3,
+    "$1A6(not-a-slot)": 1
+   },
+   "firstCall": {
+    "KBD167": {
+     "a": "$31",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2F"
+    },
+    "CHOUT": {
+     "a": "$31",
+     "b": "$02",
+     "x": "$02DE",
+     "s": "$7F2D"
+    },
+    "DONE": {
+     "a": "$49",
+     "b": "$0A",
+     "x": "$000A",
+     "s": "$7F31"
+    },
+    "STMT": {
+     "a": "$00",
+     "b": "$45",
+     "x": "$1E00",
+     "s": "$7F31"
+    },
+    "INLINE": {
+     "a": "$00",
+     "b": "$00",
+     "x": "$1E09",
+     "s": "$7F31"
+    },
+    "DEVOUT": {
+     "a": "$8F",
+     "b": "$06",
+     "x": "$02DB",
+     "s": "$7F31"
+    },
+    "RUN3": {
+     "a": "$00",
+     "b": "$1E",
+     "x": "ROM",
+     "s": "$7F31"
+    },
+    "RUN1": {
+     "a": "$00",
+     "b": "$60",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "RUN2": {
+     "a": "$FF",
+     "b": "$60",
+     "x": "ROM",
+     "s": "$7F2F"
+    },
+    "NEXTST": {
+     "a": "$00",
+     "b": "$60",
+     "x": "ROM",
+     "s": "$7F33"
+    },
+    "$19D(not-a-slot)": {
+     "a": "$FF",
+     "b": "$FD",
+     "x": "$01AE",
+     "s": "$7F31"
+    },
+    "EVAL": {
+     "a": "$1E",
+     "b": "$6B",
+     "x": "$1E19",
+     "s": "$7F2A"
+    },
+    "KBD164": {
+     "a": "$35",
+     "b": "$00",
+     "x": "$03DC",
+     "s": "$7F2D"
+    },
+    "$1A6(not-a-slot)": {
+     "a": "$00",
+     "b": "$0A",
+     "x": "$1E01",
+     "s": "$7F31"
+    }
+   },
+   "order": [
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DONE",
+    "STMT",
+    "INLINE",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DONE",
+    "STMT",
+    "INLINE",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DONE",
+    "STMT",
+    "INLINE",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DONE",
+    "DEVOUT",
+    "RUN3",
+    "RUN1",
+    "RUN2",
+    "STMT",
+    "NEXTST",
+    "DEVOUT",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "NEXTST",
+    "DEVOUT",
+    "INLINE",
+    "CHOUT",
+    "KBD167",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "STMT",
+    "$19D(not-a-slot)",
+    "NEXTST",
+    "DEVOUT",
+    "EVAL",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD164",
+    "KBD167",
+    "EVAL",
+    "KBD167",
+    "KBD167",
+    "KBD164",
+    "KBD167",
+    "NEXTST",
+    "KBD164",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "INLINE",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "DONE",
+    "DEVOUT",
+    "$1A6(not-a-slot)",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "STMT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "CHOUT",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "KBD167",
+    "DONE",
+    "STMT",
+    "INLINE",
+    "CHOUT"
+   ],
+   "calls": [
+    [
+     "$167",
+     "$31",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$31",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$30",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$30",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$05",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$05",
+     "$02E1",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$06",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$06",
+     "$02E2",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$50",
+     "$07",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$50",
+     "$07",
+     "$02E3",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$55",
+     "$08",
+     "$02E4",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$55",
+     "$08",
+     "$02E4",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$54",
+     "$09",
+     "$02E5",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$54",
+     "$09",
+     "$02E5",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$0A",
+     "$02E6",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$0A",
+     "$02E6",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$41",
+     "$0B",
+     "$02E7",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$41",
+     "$0B",
+     "$02E7",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$0B",
+     "$02E7",
+     "$7F2E"
+    ],
+    [
+     "$1A3",
+     "$49",
+     "$0A",
+     "$000A",
+     "$7F31"
+    ],
+    [
+     "$197",
+     "$00",
+     "$45",
+     "$1E00",
+     "$7F31"
+    ],
+    [
+     "$182",
+     "$00",
+     "$00",
+     "$1E09",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$00",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$32",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$32",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$30",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$30",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4C",
+     "$05",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4C",
+     "$05",
+     "$02E1",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$06",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$06",
+     "$02E2",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$07",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$07",
+     "$02E3",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$45",
+     "$08",
+     "$02E4",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$45",
+     "$08",
+     "$02E4",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$09",
+     "$02E5",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$09",
+     "$02E5",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$0A",
+     "$02E6",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$0A",
+     "$02E6",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$0B",
+     "$02E7",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$0B",
+     "$02E7",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$50",
+     "$0C",
+     "$02E8",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$50",
+     "$0C",
+     "$02E8",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$55",
+     "$0D",
+     "$02E9",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$55",
+     "$0D",
+     "$02E9",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$54",
+     "$0E",
+     "$02EA",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$54",
+     "$0E",
+     "$02EA",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$0F",
+     "$02EB",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$0F",
+     "$02EB",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$42",
+     "$10",
+     "$02EC",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$42",
+     "$10",
+     "$02EC",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$24",
+     "$11",
+     "$02ED",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$24",
+     "$11",
+     "$02ED",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$11",
+     "$02ED",
+     "$7F2E"
+    ],
+    [
+     "$1A3",
+     "$4C",
+     "$14",
+     "$0014",
+     "$7F31"
+    ],
+    [
+     "$197",
+     "$00",
+     "$50",
+     "$1E00",
+     "$7F31"
+    ],
+    [
+     "$182",
+     "$00",
+     "$00",
+     "$1E14",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$00",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$33",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$33",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$30",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$30",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$50",
+     "$05",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$50",
+     "$05",
+     "$02E1",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$52",
+     "$06",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$52",
+     "$06",
+     "$02E2",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$07",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$07",
+     "$02E3",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$08",
+     "$02E4",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$08",
+     "$02E4",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$54",
+     "$09",
+     "$02E5",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$54",
+     "$09",
+     "$02E5",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$0A",
+     "$02E6",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$0A",
+     "$02E6",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$41",
+     "$0B",
+     "$02E7",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$41",
+     "$0B",
+     "$02E7",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$3B",
+     "$0C",
+     "$02E8",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$3B",
+     "$0C",
+     "$02E8",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$42",
+     "$0D",
+     "$02E9",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$42",
+     "$0D",
+     "$02E9",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$24",
+     "$0E",
+     "$02EA",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$24",
+     "$0E",
+     "$02EA",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$0E",
+     "$02EA",
+     "$7F2E"
+    ],
+    [
+     "$1A3",
+     "$50",
+     "$1E",
+     "$001E",
+     "$7F31"
+    ],
+    [
+     "$197",
+     "$00",
+     "$5B",
+     "$1E00",
+     "$7F31"
+    ],
+    [
+     "$182",
+     "$00",
+     "$00",
+     "$1E1F",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$00",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$52",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$52",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$55",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$55",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$4E",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$04",
+     "$02E0",
+     "$7F2E"
+    ],
+    [
+     "$1A3",
+     "$52",
+     "$32",
+     "$02DC",
+     "$7F31"
+    ],
+    [
+     "$179",
+     "$8F",
+     "$06",
+     "$02DB",
+     "$7F31"
+    ],
+    [
+     "$194",
+     "$00",
+     "$1E",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$173",
+     "$00",
+     "$60",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$176",
+     "$FF",
+     "$60",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$60",
+     "$1E00",
+     "$7F31"
+    ],
+    [
+     "$19A",
+     "$00",
+     "$60",
+     "ROM",
+     "$7F33"
+    ],
+    [
+     "$179",
+     "$89",
+     "$0A",
+     "$1E04",
+     "$7F31"
+    ],
+    [
+     "$167",
+     "$3F",
+     "$12",
+     "$02DC",
+     "$7F2B"
+    ],
+    [
+     "$167",
+     "$20",
+     "$12",
+     "$02DC",
+     "$7F2B"
+    ],
+    [
+     "$182",
+     "$20",
+     "$12",
+     "$02DC",
+     "$7F2B"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$01",
+     "$02DD",
+     "$7F27"
+    ],
+    [
+     "$167",
+     "$35",
+     "$02",
+     "$02DE",
+     "$7F29"
+    ],
+    [
+     "$16A",
+     "$35",
+     "$02",
+     "$02DE",
+     "$7F27"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$02",
+     "$02DE",
+     "$7F28"
+    ],
+    [
+     "$19A",
+     "$00",
+     "$00",
+     "$02DE",
+     "$7F33"
+    ],
+    [
+     "$179",
+     "$AA",
+     "$14",
+     "$1E0C",
+     "$7F31"
+    ],
+    [
+     "$182",
+     "$42",
+     "$54",
+     "$0015",
+     "$7F2B"
+    ],
+    [
+     "$16A",
+     "$42",
+     "$01",
+     "$02DD",
+     "$7F27"
+    ],
+    [
+     "$167",
+     "$48",
+     "$02",
+     "$02DE",
+     "$7F29"
+    ],
+    [
+     "$167",
+     "$48",
+     "$02",
+     "$02DE",
+     "$7F29"
+    ],
+    [
+     "$16A",
+     "$48",
+     "$02",
+     "$02DE",
+     "$7F27"
+    ],
+    [
+     "$167",
+     "$49",
+     "$03",
+     "$02DF",
+     "$7F29"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$03",
+     "$02DF",
+     "$7F27"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$03",
+     "$02DF",
+     "$7F28"
+    ],
+    [
+     "$197",
+     "$00",
+     "$02",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$19D",
+     "$FF",
+     "$FD",
+     "$01AE",
+     "$7F31"
+    ],
+    [
+     "$19A",
+     "$02",
+     "$00",
+     "$1E2A",
+     "$7F33"
+    ],
+    [
+     "$179",
+     "$87",
+     "$1E",
+     "$1E17",
+     "$7F31"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$6B",
+     "$1E19",
+     "$7F2A"
+    ],
+    [
+     "$197",
+     "$00",
+     "$02",
+     "$03DC",
+     "$7F2C"
+    ],
+    [
+     "$167",
+     "$20",
+     "$02",
+     "$03DB",
+     "$7F2A"
+    ],
+    [
+     "$167",
+     "$35",
+     "$01",
+     "$03DC",
+     "$7F2A"
+    ],
+    [
+     "$164",
+     "$35",
+     "$00",
+     "$03DC",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$00",
+     "$03DC",
+     "$7F2D"
+    ],
+    [
+     "$18B",
+     "$1E",
+     "$6B",
+     "$1E1B",
+     "$7F2A"
+    ],
+    [
+     "$167",
+     "$48",
+     "$02",
+     "$7FFE",
+     "$7F2A"
+    ],
+    [
+     "$167",
+     "$49",
+     "$01",
+     "$7FFF",
+     "$7F2A"
+    ],
+    [
+     "$164",
+     "$49",
+     "$FF",
+     "$7FFF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$FF",
+     "$7FFF",
+     "$7F2F"
+    ],
+    [
+     "$19A",
+     "$0D",
+     "$FF",
+     "$7FFF",
+     "$7F33"
+    ],
+    [
+     "$164",
+     "$00",
+     "$FF",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$197",
+     "$00",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4F",
+     "$03",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4B",
+     "$02",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$01",
+     "ROM",
+     "$7F2F"
+    ],
+    [
+     "$182",
+     "$0D",
+     "$00",
+     "ROM",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$0D",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$45",
+     "$02",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$45",
+     "$02",
+     "$02DE",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$44",
+     "$03",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$44",
+     "$03",
+     "$02DF",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$04",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$49",
+     "$04",
+     "$02E0",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$54",
+     "$05",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$54",
+     "$05",
+     "$02E1",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$20",
+     "$06",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$06",
+     "$02E2",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$31",
+     "$07",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$31",
+     "$07",
+     "$02E3",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$30",
+     "$08",
+     "$02E4",
+     "$7F2F"
+    ],
+    [
+     "$16A",
+     "$30",
+     "$08",
+     "$02E4",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$08",
+     "$02E4",
+     "$7F2E"
+    ],
+    [
+     "$1A3",
+     "$45",
+     "$32",
+     "$02DC",
+     "$7F31"
+    ],
+    [
+     "$179",
+     "$A7",
+     "$09",
+     "$02DB",
+     "$7F31"
+    ],
+    [
+     "$1A6",
+     "$00",
+     "$0A",
+     "$1E01",
+     "$7F31"
+    ],
+    [
+     "$197",
+     "$00",
+     "$02",
+     "$03DD",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$31",
+     "$02",
+     "$03DC",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$30",
+     "$01",
+     "$03DD",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$20",
+     "$00",
+     "$03DD",
+     "$7F31"
+    ],
+    [
+     "$167",
+     "$49",
+     "$F9",
+     "$02DD",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$F8",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$50",
+     "$F7",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$55",
+     "$F6",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$54",
+     "$F5",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$20",
+     "$F4",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$41",
+     "$F3",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$F2",
+     "$02E4",
+     "$7F31"
+    ],
+    [
+     "$197",
+     "$00",
+     "$02",
+     "$03DD",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$31",
+     "$02",
+     "$03DC",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$30",
+     "$01",
+     "$03DD",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$20",
+     "$00",
+     "$03DD",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$20",
+     "$00",
+     "$02DD",
+     "$7F2D"
+    ],
+    [
+     "$167",
+     "$49",
+     "$F9",
+     "$02DD",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$4E",
+     "$F8",
+     "$02DE",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$50",
+     "$F7",
+     "$02DF",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$55",
+     "$F6",
+     "$02E0",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$54",
+     "$F5",
+     "$02E1",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$20",
+     "$F4",
+     "$02E2",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$41",
+     "$F3",
+     "$02E3",
+     "$7F2F"
+    ],
+    [
+     "$167",
+     "$0D",
+     "$F2",
+     "$02E4",
+     "$7F31"
+    ],
+    [
+     "$1A3",
+     "$0D",
+     "$F2",
+     "$000A",
+     "$7F31"
+    ],
+    [
+     "$197",
+     "$00",
+     "$5B",
+     "$1E00",
+     "$7F31"
+    ],
+    [
+     "$182",
+     "$00",
+     "$00",
+     "$1E1F",
+     "$7F31"
+    ],
+    [
+     "$16A",
+     "$00",
+     "$01",
+     "$02DD",
+     "$7F2D"
+    ]
+   ],
+   "runCallsFrom": 93,
+   "editCallsFrom": 148
+  }
+ ]
+}
