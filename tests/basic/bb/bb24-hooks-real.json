@@ -1,0 +1,1932 @@
+{
+ "source": "black-box hook survey, the original by path vs the built image: passive taps on the hooks $015E-$01A8 our source calls. Counts per program per hook, register equality at the first call (a ROM-range value is only same/differ, never the value), RAM pointers (published BASIC RAM) and what they point at, and the hook-name sequence. No ROM byte or code.",
+ "hooks": {
+  "KBD164": 356,
+  "KBD167": 359,
+  "CHOUT": 362,
+  "DEVOUT": 377,
+  "INLINE": 386,
+  "EVAL": 395,
+  "ERROR": 398,
+  "ERR2": 401,
+  "STMT": 407,
+  "NEXTST": 410,
+  "DONE": 419
+ },
+ "programs": [
+  {
+   "program": "typed-print",
+   "counts": {
+    "original": {
+     "KBD167": 15,
+     "CHOUT": 8,
+     "DONE": 1,
+     "DEVOUT": 1,
+     "EVAL": 1,
+     "STMT": 2,
+     "KBD164": 2,
+     "NEXTST": 1,
+     "INLINE": 1
+    },
+    "ours": {
+     "DEVOUT": 15,
+     "CHOUT": 15,
+     "INLINE": 1,
+     "DONE": 2,
+     "NEXTST": 1,
+     "STMT": 1,
+     "EVAL": 1
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "same",
+      "b": "2 / 0",
+      "x": "734 / 1152",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 32556",
+      "dp": "same",
+      "cc": "137 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "regs": {
+      "a": "135 / 80",
+      "b": "8 / 3",
+      "x": "731 / 734",
+      "y": "differ",
+      "u": "738 / 171",
+      "s": "32561 / 32560",
+      "dp": "same",
+      "cc": "162 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8247,
+     "uAtOurs": 0
+    },
+    "INLINE": {
+     "regs": {
+      "a": "13 / 0",
+      "b": "0 / 7",
+      "x": "differ",
+      "y": "differ",
+      "u": "differ",
+      "s": "same",
+      "dp": "same",
+      "cc": "165 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "EVAL": {
+     "regs": {
+      "a": "30 / 55",
+      "b": "70 / 0",
+      "x": "differ",
+      "y": "differ",
+      "u": "738 / 171",
+      "s": "32554 / 32560",
+      "dp": "same",
+      "cc": "169 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8247,
+     "uAtOurs": 0
+    },
+    "STMT": {
+     "regs": {
+      "a": "0 / 135",
+      "b": "2 / 0",
+      "x": "988 / 731",
+      "y": "differ",
+      "u": "987 / 171",
+      "s": "32556 / 32562",
+      "dp": "same",
+      "cc": "160 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 14080,
+     "uAtOurs": 0
+    },
+    "NEXTST": {
+     "regs": {
+      "a": "13 / 135",
+      "b": "same",
+      "x": "988 / 731",
+      "y": "differ",
+      "u": "986 / 171",
+      "s": "32563 / 32562",
+      "dp": "same",
+      "cc": "164 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8247,
+     "uAtOurs": 0
+    },
+    "DONE": {
+     "regs": {
+      "a": "80 / 135",
+      "b": "50 / 0",
+      "x": "732 / 731",
+      "y": "differ",
+      "u": "65535 / 171",
+      "s": "32561 / 32564",
+      "dp": "same",
+      "cc": "164 / 192"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    }
+   },
+   "order": {
+    "original": [
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "DEVOUT",
+     "EVAL",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "KBD167",
+     "NEXTST",
+     "KBD164",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT"
+    ]
+   }
+  },
+  {
+   "program": "run-fornext",
+   "counts": {
+    "original": {
+     "KBD167": 48,
+     "CHOUT": 33,
+     "DONE": 2,
+     "STMT": 6,
+     "INLINE": 2,
+     "DEVOUT": 8,
+     "NEXTST": 8,
+     "EVAL": 5,
+     "KBD164": 4
+    },
+    "ours": {
+     "DEVOUT": 48,
+     "CHOUT": 48,
+     "INLINE": 2,
+     "DONE": 9,
+     "NEXTST": 8,
+     "STMT": 8,
+     "EVAL": 5
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "same",
+      "b": "2 / 0",
+      "x": "734 / 1152",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 32556",
+      "dp": "same",
+      "cc": "137 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "regs": {
+      "a": "143 / 49",
+      "b": "6 / 3",
+      "x": "731 / 734",
+      "y": "differ",
+      "u": "736 / 171",
+      "s": "32561 / 32560",
+      "dp": "same",
+      "cc": "162 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 32,
+     "uAtOurs": 0
+    },
+    "INLINE": {
+     "regs": {
+      "a": "same",
+      "b": "0 / 28",
+      "x": "7701 / 761",
+      "y": "differ",
+      "u": "7701 / 171",
+      "s": "same",
+      "dp": "same",
+      "cc": "132 / 192"
+     },
+     "ramPointers": {
+      "uAt": "same",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 0,
+     "uAtOurs": 0
+    },
+    "EVAL": {
+     "regs": {
+      "a": "30 / 49",
+      "b": "90 / 203",
+      "x": "7688 / 7705",
+      "y": "differ",
+      "u": "7710 / 7703",
+      "s": "32553 / 32558",
+      "dp": "same",
+      "cc": "169 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 17664,
+     "uAtOurs": 18688
+    },
+    "STMT": {
+     "regs": {
+      "a": "0 / 143",
+      "b": "81 / 3",
+      "x": "7680 / 731",
+      "y": "differ",
+      "u": "748 / 7701",
+      "s": "32561 / 32562",
+      "dp": "same",
+      "cc": "128 / 194"
+     },
+     "ramPointers": {
+      "uAt": "same",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 0,
+     "uAtOurs": 0
+    },
+    "NEXTST": {
+     "regs": {
+      "a": "0 / 143",
+      "b": "96 / 3",
+      "x": "differ",
+      "y": "differ",
+      "u": "736 / 7701",
+      "s": "32563 / 32562",
+      "dp": "same",
+      "cc": "164 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 32,
+     "uAtOurs": 0
+    },
+    "DONE": {
+     "regs": {
+      "a": "70 / 143",
+      "b": "10 / 3",
+      "x": "10 / 731",
+      "y": "differ",
+      "u": "65535 / 7701",
+      "s": "32561 / 32564",
+      "dp": "same",
+      "cc": "128 / 192"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    }
+   },
+   "order": {
+    "original": [
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "STMT",
+     "INLINE",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "DEVOUT",
+     "STMT",
+     "NEXTST",
+     "DEVOUT",
+     "EVAL",
+     "EVAL",
+     "NEXTST",
+     "DEVOUT",
+     "EVAL",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "KBD167",
+     "NEXTST",
+     "DEVOUT",
+     "NEXTST",
+     "DEVOUT",
+     "EVAL",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "KBD167",
+     "NEXTST",
+     "DEVOUT",
+     "NEXTST",
+     "DEVOUT",
+     "EVAL",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "KBD167",
+     "NEXTST",
+     "DEVOUT",
+     "NEXTST",
+     "KBD164",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "EVAL",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT"
+    ]
+   }
+  },
+  {
+   "program": "run-gosub",
+   "counts": {
+    "original": {
+     "KBD167": 35,
+     "CHOUT": 32,
+     "DONE": 3,
+     "STMT": 4,
+     "INLINE": 3,
+     "DEVOUT": 4,
+     "NEXTST": 3,
+     "KBD164": 1
+    },
+    "ours": {
+     "DEVOUT": 35,
+     "CHOUT": 35,
+     "INLINE": 3,
+     "DONE": 5,
+     "NEXTST": 4,
+     "STMT": 4
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "same",
+      "b": "2 / 0",
+      "x": "734 / 1152",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 32556",
+      "dp": "same",
+      "cc": "137 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "regs": {
+      "a": "143 / 49",
+      "b": "6 / 3",
+      "x": "731 / 734",
+      "y": "differ",
+      "u": "736 / 171",
+      "s": "32561 / 32560",
+      "dp": "same",
+      "cc": "162 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 82,
+     "uAtOurs": 0
+    },
+    "INLINE": {
+     "regs": {
+      "a": "same",
+      "b": "0 / 16",
+      "x": "7694 / 749",
+      "y": "differ",
+      "u": "7694 / 171",
+      "s": "same",
+      "dp": "same",
+      "cc": "132 / 192"
+     },
+     "ramPointers": {
+      "uAt": "same",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 0,
+     "uAtOurs": 0
+    },
+    "STMT": {
+     "regs": {
+      "a": "0 / 143",
+      "b": "74 / 3",
+      "x": "7680 / 731",
+      "y": "differ",
+      "u": "741 / 7700",
+      "s": "32561 / 32562",
+      "dp": "same",
+      "cc": "128 / 194"
+     },
+     "ramPointers": {
+      "uAt": "same",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 0,
+     "uAtOurs": 0
+    },
+    "NEXTST": {
+     "regs": {
+      "a": "0 / 143",
+      "b": "96 / 3",
+      "x": "differ",
+      "y": "differ",
+      "u": "736 / 7700",
+      "s": "32563 / 32562",
+      "dp": "same",
+      "cc": "164 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 82,
+     "uAtOurs": 0
+    },
+    "DONE": {
+     "regs": {
+      "a": "71 / 143",
+      "b": "10 / 3",
+      "x": "10 / 731",
+      "y": "differ",
+      "u": "65535 / 7700",
+      "s": "32561 / 32564",
+      "dp": "same",
+      "cc": "128 / 192"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    }
+   },
+   "order": {
+    "original": [
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "STMT",
+     "INLINE",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "STMT",
+     "INLINE",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "DEVOUT",
+     "STMT",
+     "NEXTST",
+     "DEVOUT",
+     "NEXTST",
+     "DEVOUT",
+     "NEXTST",
+     "DEVOUT",
+     "KBD164",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT"
+    ]
+   }
+  },
+  {
+   "program": "input-typed",
+   "counts": {
+    "original": {
+     "KBD167": 23,
+     "CHOUT": 11,
+     "DONE": 2,
+     "DEVOUT": 1,
+     "ERROR": 1,
+     "ERR2": 1,
+     "KBD164": 2,
+     "STMT": 3,
+     "INLINE": 2
+    },
+    "ours": {
+     "DEVOUT": 23,
+     "CHOUT": 23,
+     "INLINE": 2,
+     "DONE": 2,
+     "NEXTST": 1,
+     "STMT": 1,
+     "ERROR": 1,
+     "ERR2": 1
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "same",
+      "b": "2 / 0",
+      "x": "734 / 1152",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 32556",
+      "dp": "same",
+      "cc": "137 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "regs": {
+      "a": "137 / 73",
+      "b": "8 / 3",
+      "x": "731 / 734",
+      "y": "differ",
+      "u": "738 / 171",
+      "s": "32561 / 32560",
+      "dp": "same",
+      "cc": "162 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8257,
+     "uAtOurs": 0
+    },
+    "INLINE": {
+     "regs": {
+      "a": "13 / 0",
+      "b": "0 / 7",
+      "x": "differ",
+      "y": "differ",
+      "u": "differ",
+      "s": "same",
+      "dp": "same",
+      "cc": "165 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "ERROR": {
+     "regs": {
+      "a": "65 / 255",
+      "b": "22 / 3",
+      "x": "differ",
+      "y": "differ",
+      "u": "738 / 171",
+      "s": "32559 / 32562",
+      "dp": "same",
+      "cc": "160 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8257,
+     "uAtOurs": 0
+    },
+    "ERR2": {
+     "regs": {
+      "a": "65 / 255",
+      "b": "22 / 3",
+      "x": "differ",
+      "y": "differ",
+      "u": "738 / 171",
+      "s": "32559 / 32562",
+      "dp": "same",
+      "cc": "160 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8257,
+     "uAtOurs": 0
+    },
+    "STMT": {
+     "regs": {
+      "a": "0 / 137",
+      "b": "6 / 0",
+      "x": "differ",
+      "y": "differ",
+      "u": "738 / 171",
+      "s": "32559 / 32562",
+      "dp": "same",
+      "cc": "160 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8257,
+     "uAtOurs": 0
+    },
+    "NEXTST": {
+     "presence": "ours only"
+    },
+    "DONE": {
+     "regs": {
+      "a": "73 / 137",
+      "b": "50 / 0",
+      "x": "732 / 731",
+      "y": "differ",
+      "u": "65535 / 171",
+      "s": "32561 / 32564",
+      "dp": "same",
+      "cc": "164 / 192"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    }
+   },
+   "order": {
+    "original": [
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "DEVOUT",
+     "ERROR",
+     "ERR2",
+     "KBD164",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "STMT",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "ERROR",
+     "ERR2",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE"
+    ]
+   }
+  },
+  {
+   "program": "error",
+   "counts": {
+    "original": {
+     "KBD167": 17,
+     "CHOUT": 10,
+     "DONE": 1,
+     "DEVOUT": 1,
+     "EVAL": 1,
+     "STMT": 2,
+     "KBD164": 2,
+     "NEXTST": 1,
+     "INLINE": 1
+    },
+    "ours": {
+     "DEVOUT": 17,
+     "CHOUT": 17,
+     "INLINE": 1,
+     "DONE": 2,
+     "NEXTST": 1,
+     "STMT": 1,
+     "EVAL": 1
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "same",
+      "b": "2 / 0",
+      "x": "734 / 1152",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 32556",
+      "dp": "same",
+      "cc": "137 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "regs": {
+      "a": "135 / 80",
+      "b": "10 / 3",
+      "x": "731 / 734",
+      "y": "differ",
+      "u": "740 / 171",
+      "s": "32561 / 32560",
+      "dp": "same",
+      "cc": "162 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 23130,
+     "uAtOurs": 0
+    },
+    "INLINE": {
+     "regs": {
+      "a": "13 / 0",
+      "b": "0 / 9",
+      "x": "differ",
+      "y": "differ",
+      "u": "differ",
+      "s": "same",
+      "dp": "same",
+      "cc": "133 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "EVAL": {
+     "regs": {
+      "a": "30 / 90",
+      "b": "70 / 0",
+      "x": "differ",
+      "y": "differ",
+      "u": "740 / 171",
+      "s": "32554 / 32560",
+      "dp": "same",
+      "cc": "169 / 203"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 23130,
+     "uAtOurs": 0
+    },
+    "STMT": {
+     "regs": {
+      "a": "0 / 135",
+      "b": "2 / 0",
+      "x": "988 / 731",
+      "y": "differ",
+      "u": "987 / 171",
+      "s": "32556 / 32562",
+      "dp": "same",
+      "cc": "128 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 12288,
+     "uAtOurs": 0
+    },
+    "NEXTST": {
+     "regs": {
+      "a": "13 / 135",
+      "b": "same",
+      "x": "988 / 731",
+      "y": "differ",
+      "u": "986 / 171",
+      "s": "32563 / 32562",
+      "dp": "same",
+      "cc": "132 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 8240,
+     "uAtOurs": 0
+    },
+    "DONE": {
+     "regs": {
+      "a": "80 / 135",
+      "b": "50 / 0",
+      "x": "732 / 731",
+      "y": "differ",
+      "u": "65535 / 171",
+      "s": "32561 / 32564",
+      "dp": "same",
+      "cc": "164 / 192"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    }
+   },
+   "order": {
+    "original": [
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "DEVOUT",
+     "EVAL",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "KBD167",
+     "NEXTST",
+     "KBD164",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT"
+    ]
+   }
+  },
+  {
+   "program": "print-hash2",
+   "counts": {
+    "original": {
+     "KBD167": 21,
+     "CHOUT": 15,
+     "DONE": 1,
+     "DEVOUT": 1,
+     "EVAL": 3,
+     "STMT": 2,
+     "KBD164": 2,
+     "NEXTST": 1,
+     "INLINE": 1
+    },
+    "ours": {
+     "DEVOUT": 21,
+     "CHOUT": 21,
+     "INLINE": 1,
+     "DONE": 2,
+     "NEXTST": 1,
+     "STMT": 1,
+     "EVAL": 2
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "same",
+      "b": "2 / 0",
+      "x": "734 / 1152",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 32556",
+      "dp": "same",
+      "cc": "137 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "regs": {
+      "a": "135 / 80",
+      "b": "15 / 3",
+      "x": "731 / 734",
+      "y": "differ",
+      "u": "745 / 171",
+      "s": "32561 / 32560",
+      "dp": "same",
+      "cc": "162 / 193"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 18722,
+     "uAtOurs": 0
+    },
+    "INLINE": {
+     "regs": {
+      "a": "13 / 0",
+      "b": "0 / 14",
+      "x": "differ",
+      "y": "same",
+      "u": "differ",
+      "s": "same",
+      "dp": "same",
+      "cc": "133 / 192"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "differ"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "EVAL": {
+     "regs": {
+      "a": "30 / 196",
+      "b": "70 / 0",
+      "x": "differ",
+      "y": "differ",
+      "u": "745 / 171",
+      "s": "32550 / 32554",
+      "dp": "same",
+      "cc": "169 / 200"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 18722,
+     "uAtOurs": 0
+    },
+    "STMT": {
+     "regs": {
+      "a": "34 / 135",
+      "b": "2 / 0",
+      "x": "742 / 731",
+      "y": "differ",
+      "u": "0 / 171",
+      "s": "32552 / 32562",
+      "dp": "same",
+      "cc": "160 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": 34,
+     "uAtOurs": 0
+    },
+    "NEXTST": {
+     "regs": {
+      "a": "13 / 135",
+      "b": "255 / 0",
+      "x": "32767 / 731",
+      "y": "same",
+      "u": "32767 / 171",
+      "s": "32563 / 32562",
+      "dp": "same",
+      "cc": "132 / 194"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "differ"
+     },
+     "uAtOriginal": 126,
+     "uAtOurs": 0
+    },
+    "DONE": {
+     "regs": {
+      "a": "80 / 135",
+      "b": "50 / 0",
+      "x": "732 / 731",
+      "y": "differ",
+      "u": "65535 / 171",
+      "s": "32561 / 32564",
+      "dp": "same",
+      "cc": "164 / 192"
+     },
+     "ramPointers": {
+      "uAt": "differ",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    }
+   },
+   "order": {
+    "original": [
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "CHOUT",
+     "KBD167",
+     "DONE",
+     "DEVOUT",
+     "EVAL",
+     "EVAL",
+     "EVAL",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "KBD167",
+     "NEXTST",
+     "KBD164",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "INLINE",
+     "DONE",
+     "NEXTST",
+     "STMT",
+     "EVAL",
+     "EVAL",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT"
+    ]
+   }
+  },
+  {
+   "program": "warm-reset",
+   "counts": {
+    "original": {
+     "STMT": 4,
+     "KBD167": 84,
+     "KBD164": 1,
+     "INLINE": 1,
+     "CHOUT": 1
+    },
+    "ours": {
+     "DEVOUT": 16,
+     "CHOUT": 16,
+     "DONE": 1
+    }
+   },
+   "firstCall": {
+    "KBD164": {
+     "presence": "original only"
+    },
+    "KBD167": {
+     "presence": "original only"
+    },
+    "CHOUT": {
+     "regs": {
+      "a": "13 / 67",
+      "b": "1 / 0",
+      "x": "733 / 1024",
+      "y": "differ",
+      "u": "differ",
+      "s": "32557 / 723",
+      "dp": "same",
+      "cc": "128 / 80"
+     },
+     "ramPointers": {
+      "uAt": "one null",
+      "yAt": "one null"
+     },
+     "uAtOriginal": null,
+     "uAtOurs": 0
+    },
+    "DEVOUT": {
+     "presence": "ours only"
+    },
+    "INLINE": {
+     "presence": "original only"
+    },
+    "STMT": {
+     "presence": "original only"
+    },
+    "DONE": {
+     "presence": "ours only"
+    }
+   },
+   "order": {
+    "original": [
+     "STMT",
+     "STMT",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "KBD164",
+     "STMT",
+     "KBD167",
+     "KBD167",
+     "KBD167",
+     "INLINE",
+     "CHOUT"
+    ],
+    "ours": [
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DONE",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT",
+     "DEVOUT",
+     "CHOUT"
+    ]
+   }
+  }
+ ]
+}
