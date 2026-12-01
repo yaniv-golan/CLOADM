@@ -7,6 +7,10 @@
 // still 3 A's at its start and 3 D's at its end. Every other string the tests make is one character repeated, which
 // a copy in the wrong direction leaves as it was, so this case alone holds the direction. A mutant copying from the
 // start must change it.
+// Then the temporaries: a string held only by a temporary descriptor (the A$+C$ that MID$ is reading while the
+// expression goes on making X$) must be moved by the collection like a variable's, or what MID$ takes from it is
+// whatever the collection packed over it [OWN]. Thirty passes make enough garbage that X$'s 120 Z's set a collection
+// off mid-expression; A$+B$+C$ after the loop reads 6 A's and 24 B's. A mutant skipping the temporaries must change it.
 const { buildBasic } = require('../tools/build-basic.js');
 const { runCase } = require('./basic/harness.js');
 
@@ -50,6 +54,21 @@ GC11    LDA     ,Y+
 `);
 } }).rom;
 check('mutant "the move copied from the string\'s start": B$ changes', answer(forwards) !== WANT, JSON.stringify(answer(forwards)));
+
+const TEMPS = '10 CLEAR 700:A$=STRING$(100,"A"):B$=STRING$(50,"B")\n'
+  + '20 FOR I=1 TO 30:C$=STRING$(60,CHR$(64+I)):X$=MID$(A$+C$,99,4)+STRING$(120,"Z"):NEXT\n'
+  + '30 PRINT LEFT$(X$,6);LEN(X$)\n40 PRINT MID$(A$+B$+C$,95,30)\nRUN\n';
+const temps = (rom) => { const r = runCase(rom, TEMPS); return r.status === 'ok' ? r.transcript.slice(-3, -1) : [r.status]; };
+const TEMPS_WANT = ['AA^^ZZ 124', 'AAAAAABBBBBBBBBBBBBBBBBBBBBBBB'];
+check('strings held only by temporaries are moved by a collection: AA^^ZZ 124, 6 A\'s and 24 B\'s',
+  JSON.stringify(temps(buildBasic().rom)) === JSON.stringify(TEMPS_WANT), JSON.stringify(temps(buildBasic().rom)));
+const noTemps = buildBasic({ edit: (f, s) => {
+  if (f !== 'strings.inc') return s;
+  const from = '        LDY     <TEMPPT\n        BSR     GCSPAN\n';
+  if (!s.includes(from)) throw new Error('mutant source not found');
+  return s.replace(from, '        LDY     <TEMPPT\n        NOP\n        NOP\n');
+} }).rom;
+check('mutant "the collection skips the temporaries": the result changes', JSON.stringify(temps(noTemps)) !== JSON.stringify(TEMPS_WANT), JSON.stringify(temps(noTemps)));
 
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;
