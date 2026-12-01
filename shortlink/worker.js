@@ -65,9 +65,12 @@ export const sha256 = async (text) => new Uint8Array(await crypto.subtle.digest(
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
 // (id, report address) -> the "Report this link" paragraph (a mailto naming the id), or '' with no usable address
+// The address sits between <!--email_off--> and <!--/email_off-->, the markers Cloudflare's Email Obfuscation leaves
+// alone, so the page gives it nothing to rewrite and no email-decode script (which these pages' CSPs would block) to
+// inject. The setting should be off for s.cloadm.dev all the same (docs/shortlink-deploy.md).
 export function reportBlock(id, reportTo) {
   return /^[^@\s"<>]+@[A-Za-z0-9.-]+$/.test(reportTo || '')
-    ? `<p><a href="mailto:${esc(reportTo)}?subject=${encodeURIComponent(`Report CLOADM link ${id}`)}">Report this link</a></p>` : '';
+    ? `<!--email_off--><p><a href="mailto:${esc(reportTo)}?subject=${encodeURIComponent(`Report CLOADM link ${id}`)}">Report this link</a></p><!--/email_off-->` : '';
 }
 
 // the sealed object (js/media/link-crypto.js sealLink: byte 0 its version, byte 1 its label) and the upload body
@@ -93,6 +96,12 @@ const WORDS = {
   [LABEL.files]: { title: (name) => `A program for the ${name}, ready to run, CLOADM`, opening: (name) => `Opening a program for the ${name} in CLOADM…`, what: 'this program' },
 };
 
+// Browsers ignore frame-ancestors in a <meta> CSP (and say so in the console), so it is sent only as a header. The
+// arrival page is an R2 object that never passes through this Worker: its header comes from the zone's Transform Rule
+// (docs/shortlink-deploy.md, "Frame header"), which sets exactly this; the meta CSP keeps the rest. The report page is
+// the Worker's own response, and carries its whole CSP, this included, as a header (reportCsp).
+export const FRAME_ANCESTORS = "frame-ancestors 'none'";
+
 // (id, machine id, has a picture, report address, kind) -> the arrival page's HTML. No text from the request reaches it.
 export async function arrivalPage(id, machine, picture, reportTo, kind = LABEL.moment) {
   if (!ID.test(id) || !MACHINES[machine] || !WORDS[kind]) throw new Error('arrivalPage: not an id, a machine or a kind');
@@ -101,7 +110,7 @@ export async function arrivalPage(id, machine, picture, reportTo, kind = LABEL.m
   const image = picture ? `${SHORT}${id}.png` : 'https://cloadm.dev/icons/icon-512.png';
   const report = reportBlock(id, reportTo);
   const csp = `default-src 'none'; script-src 'sha256-${b64(await sha256(ARRIVAL_SCRIPT))}'; style-src 'sha256-${b64(await sha256(ARRIVAL_STYLE))}'; `
-    + "connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    + "connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -132,17 +141,19 @@ ${report}</main>
 
 // (id, report address) -> the report page (GET /api/report/<id>, the play page's arrival card links to it): the arrival
 // page's Report block and nothing else, or "Reporting isn't set up for this server." without an address. It needs no
-// key and reads no link: only the id's form is checked (a removed link can still be reported). No script.
+// key and reads no link: only the id's form is checked (a removed link can still be reported). No script. Its CSP is
+// the response's Content-Security-Policy header (reportCsp), not a <meta>, so frame-ancestors takes effect.
+export async function reportCsp() {
+  return `default-src 'none'; style-src 'sha256-${b64(await sha256(ARRIVAL_STYLE))}'; base-uri 'none'; form-action 'none'; ${FRAME_ANCESTORS}`;
+}
 export async function reportPage(id, reportTo) {
   if (!ID.test(id)) throw new Error('reportPage: not an id');
   const report = reportBlock(id, reportTo) || '<p>Reporting isn\'t set up for this server.</p>';
-  const csp = `default-src 'none'; style-src 'sha256-${b64(await sha256(ARRIVAL_STYLE))}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Report CLOADM link ${id}</title>
@@ -424,7 +435,7 @@ export default {
         const id = url.pathname.slice('/api/report/'.length);
         if (!ID.test(id)) return new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
         return new Response(request.method === 'HEAD' ? null : await reportPage(id, env.REPORT_EMAIL),
-          { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+          { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600', 'content-security-policy': await reportCsp() } });
       }
       if (request.method !== 'POST') { headers.set('Allow', 'POST'); throw new Refused(405, 'Only POST here.'); }
       switch (url.pathname) {
