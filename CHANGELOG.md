@@ -93,6 +93,21 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   start on top of it. It is now refused with the others ("load=, tape=, disk=, cart=, rom= and nitros9= are not used
   beside a share link: it opens only what it holds"), and the link opens only what it holds.
 
+- **The Games Master and the Orchestra-90 play at MAME's level against the machine's own sound.** Both cartridges have
+  speakers of their own in MAME, added to the recording at unity, but their levels joined the machine's in the machine's
+  units, which put them at 63/128 (about half) of MAME's loudness beside the DAC on every model. They now join in MAME's
+  units, as the SuperSprite FM+ does, and the Orchestra-90's two DACs rest at MAME's -0.5 (code 0) from power-on, so the
+  command line's `--wav` maps to MAME's recording with the one conversion it uses for the machine (level x 63/128 -
+  0.25). On the Dragon Alpha a rested Orchestra-90 sits with the AY's silence at -1.03 in MAME's units, just past full
+  scale, as in MAME: `--wav` there holds about -0.98 of full scale (-32000, with the DAC at 0 and the single bit low)
+  until the cartridge plays. The page's sound filters out that steady offset (its DC-blocking filter), so you hear
+  nothing different.
+
+- **Two sound cartridges in a Multi-Pak are mixed in time order.** A Games Master reports its changes when its stream is
+  brought up to date, an Orchestra-90 each write at once; in a Multi-Pak the Orchestra-90's write could go in before the
+  Games Master's earlier changes, holding the wrong sum until the next frame. The other slots are now brought up to a
+  slot's change before it is added.
+
 ##### For contributors
 
 - `tests/link-consent.test.js` pins that a program file link's disk never replaces a disk of the same name already in
@@ -106,6 +121,20 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   generator and its files in a temporary folder, first unchanged (it must pass) and then stale (it must fail).
   `tests/readme.test.js` writes its link probe outside `docs/`, and `tests/no-roms.test.js` uses `docs/` as its
   subdirectory instead of creating one in the repository.
+
+- **The cartridge sound comparison on the Dragon Alpha** (`tools/mame-diff/run.js dgnalpha --cart gmc|orch90 --audio`):
+  the machine's own speaker in its model of MAME's recording is now per model (`cart/audio.js` `ownLevel`): -0.25 on the
+  CoCos and Dragons, and on the Alpha also its AY-3-8912's three silent channels at 0.75 each (-0.28125, the constant
+  offset a maintainer's run measured on the Games Master). MAME now records with `-nocompressor`: its output stage's
+  compressor scaled the whole Alpha + Orchestra-90 mix down once the DACs at 0 took it to -1.03125, a limiter of MAME's
+  playback, not of the machine (no CoCo or Dragon setup reaches 1.0, so those runs are unchanged). It also records with
+  `-nosamples`: the Alpha's drives play MAME's floppy-drive sound samples (dgnalpha.cpp:352-355), drive noise CLOADM
+  doesn't model, which wobbled its idle level by up to 366 LSB. The tolerances are unchanged.
+- `tests/cart-mix.test.js` pins the sound cartridges' place in the mix with values worked out from MAME's routing (the
+  Alpha's AY at -4/7 of a unit, the Orchestra-90 at -64/63 at rest and 127/126 at $FF, the Games Master's loudest tone at
+  8191/16128), a restored Orchestra-90's level, the Multi-Pak's time order, and that the comparison's model of our side
+  is the sound the emulator itself records (the check the cartridge gain went missing past: the comparison rendered our
+  side from the writes alone).
 
 ### 0.4.3
 

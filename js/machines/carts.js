@@ -20,13 +20,22 @@
  *   makes the Multi-Pak's timer count from the exact time the slot's fired, as MAME's do.
  *
  * Sound (Machine.cartSound, mono): the SN76489A's stream (2 MHz) and the Orchestra-90's DACs are reported as
- * level changes at their exact sample times, with MAME's route gains (GMC 1.0; Orchestra-90 0.5 per side, the two
- * sides summed). A register write takes effect from the first stream sample that starts at or after the write's
- * time (sound_stream::update() before the write; time_to_buffer_index rounds up).
+ * level changes at their exact sample times. A register write takes effect from the first stream sample that starts
+ * at or after the write's time (sound_stream::update() before the write; time_to_buffer_index rounds up). Both
+ * boards have speakers of their OWN in MAME, not the machine's: coco_gmc.cpp:56-57 (SPEAKER "gmc_speaker"
+ * front_center, the SN76489A routed to it at 1.0) and coco_orch90.cpp:119-122 (SPEAKER "lspeaker" front_left and
+ * "rspeaker" front_right, each DAC_8BIT_R2R routed to its own at 0.5). sound_manager::update sums every speaker
+ * into the recording at unity (sound.cpp:1533-1534, speaker.cpp:119-147), so a board's level joins the machine's in
+ * MAME's stream units: each one reports its level divided by MAME_UNIT (js/machines/alpha.js; Device.speaker
+ * 'own'), the machine's units. Mono: the Games Master is centred, so its level is the same on both of MAME's
+ * channels; the Orchestra-90's two hard-panned sides are averaged, -0.5 + (L + R) / 512 (each DAC is -1..1, code
+ * 0 at -1, so a side is 0.5 x (code / 128 - 1)), the -0.5 included: that is where MAME's channels sit with both
+ * DACs at 0 (power-on).
  */
 import { SlotDevice, devices, fillRegion } from './bus.js';
 import { SN76489 } from '../chips/sn76489.js';
 import { crc32, registry, state } from '../util.js';
+import { MAME_UNIT } from './alpha.js';
 
 const ATTO = 1000000000000000000n;
 
@@ -92,10 +101,18 @@ class GamesMaster extends BankedRomCartridge {
     this.stream = new Stream(2000000, () => this.psg.sample());   // 4 MHz / 2
   }
   get name() { return 'Games Master Cartridge'; }
+  get speaker() { return 'own'; }
+  // the SN76489A's sample v at 1.0 into its own speaker, in the machine's units (the header above)
+  level(v = this.stream.value) { return v / 32768 / MAME_UNIT; }
+  // plugged in (or restored): its speaker holds the stream's last sample, so the machine's sum starts from it
+  attach(host) {
+    super.attach(host);
+    host.cartSound(host.tickAt(0), this.level());
+  }
   // the stream up to machine time t (attoseconds), reporting level changes to the host
   syncTo(t) {
     this.stream.sync(t, (k, v) => {
-      if (this.host) this.host.cartSound(Math.floor(this.clock.tickOf(BigInt(k) * this.stream.sampleAttos)), v / 32768);
+      if (this.host) this.host.cartSound(Math.floor(this.clock.tickOf(BigInt(k) * this.stream.sampleAttos)), this.level(v));
     });
   }
   syncAudio(tick) { if (this.host) this.syncTo(this.clock.timeAt(tick)); }
@@ -119,6 +136,15 @@ class Orchestra90 extends SlotDevice {
     this.left = 0; this.right = 0;
   }
   get name() { return 'Orchestra-90'; }
+  get speaker() { return 'own'; }
+  // the two DACs, each 0.5 x (code / 128 - 1) into its own hard-panned speaker, averaged to mono, in the machine's
+  // units (the header above)
+  level() { return (-0.5 + (this.left + this.right) / 512) / MAME_UNIT; }
+  // plugged in (or restored): its speakers hold the DACs' codes from now on (both 0 at power-on: -0.5)
+  attach(host) {
+    super.attach(host);
+    host.cartSound(host.tickAt(0), this.level());
+  }
   rom() { return this.eprom; }
   reset(hard) {
     super.reset(hard);
@@ -128,8 +154,7 @@ class Orchestra90 extends SlotDevice {
   writeIO(a, v) {
     if (a !== 0xFF7A && a !== 0xFF7B) return false;
     if (a === 0xFF7A) this.left = v; else this.right = v;
-    // DAC_8BIT_R2R: value / 256, routed to its speaker at gain 0.5; mono here: the two sides summed
-    if (this.host) this.host.cartSound(this.host.tickAt(-1), (this.left + this.right) / 512);
+    if (this.host) this.host.cartSound(this.host.tickAt(-1), this.level());
     return true;
   }
   saveState() { return Object.assign(super.saveState(), { bytes: this.bytes.slice(), left: this.left, right: this.right }); }
@@ -156,6 +181,7 @@ class MultiPak extends SlotDevice {
     this.select = 0xFF;      // device_start
     this.block = 0;
     this.levels = [0, 0, 0, 0];
+    this.mixing = false;     // bringing the slots' streams up to a slot's report (slotHost cartSound)
   }
   get name() { return 'Multi-Pak Interface'; }
   attach(host) {
@@ -191,7 +217,18 @@ class MultiPak extends SlotDevice {
       // getters to the MACHINE's PIAs, so a slot reads the live lines rather than a copy.
       get pia0() { return m.pia0; },
       get pia1() { return m.pia1; },
-      cartSound: (tick, level) => { mp.levels[n - 1] = level; m.cartSound(tick, mp.levels[0] + mp.levels[1] + mp.levels[2] + mp.levels[3]); },
+      // A slot's level joins the others' as of `tick`: the machine takes changes in time order, but a stream (the
+      // Games Master's) reports its changes only when it is brought up to date, while the Orchestra-90 reports each
+      // write at once. So the other slots' streams are brought up to `tick` first, and their earlier changes go in
+      // before this one. (Not while doing that: a stream reports from inside its own update.)
+      cartSound: (tick, level) => {
+        if (!mp.mixing) {
+          mp.mixing = true;
+          try { mp.slots.forEach((c, i) => { if (c && i !== n - 1) c.syncAudio(tick); }); } finally { mp.mixing = false; }
+        }
+        mp.levels[n - 1] = level;
+        m.cartSound(tick, mp.levels[0] + mp.levels[1] + mp.levels[2] + mp.levels[3]);
+      },
     };
   }
   // taken out: the cartridges in its slots first (their lines, events and media), then its own slot
