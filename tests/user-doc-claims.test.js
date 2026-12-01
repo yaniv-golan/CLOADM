@@ -87,16 +87,32 @@ check('a moment on your own ROMs or a cartridge has a short link (Session.shortL
 check('...so docs/using.md\'s list of when the long link is given does not name it', longWhen !== '' && !(romShort && /a moment on your ROMs, a cartridge|on your (own )?ROMs, a cartridge or/i.test(longWhen)), longWhen.slice(0, 160));
 // a command-line script is a .cloadmscript; .cloadm is a snapshot (--script refuses one): the CHANGELOG's coming
 // release and the docs never call a script a ".cloadm script"
-// [Unreleased] runs from its heading to the first released section ("### 0.4.2"); a released section is history
-const changelog = read('CHANGELOG.md'), from = changelog.indexOf('## [Unreleased]'), to = changelog.slice(from).search(/^### \d/m);
-const unreleased = from < 0 || to < 0 ? '' : changelog.slice(from, from + to);
-check('(CHANGELOG.md has an [Unreleased] section, ended by the newest released one)', unreleased.length > 1000 && !/^### \d/m.test(unreleased));
-check('--script refuses a snapshot (cli/cloadm.js), and neither the docs nor [Unreleased] call a script a `.cloadm` script',
+// The release being made: CHANGELOG.md's "Next version: X" (read as tests/plugin.test.js reads it). Until the release
+// is cut its entries are [Unreleased], from that heading to the first released section ("### 0.4.2"); the cut moves
+// them under "### X" (as the 0.4.2 cut did), and [Unreleased] is then empty. So the release's own section is read:
+// "### X" when it exists, up to the next released section, else [Unreleased]. A released section older than X is
+// history and never read here.
+const changelog = read('CHANGELOG.md'), from = changelog.indexOf('## [Unreleased]');
+const headEnd = from < 0 ? -1 : changelog.slice(from).search(/^### \d/m);
+const head = headEnd < 0 ? '' : changelog.slice(from, from + headEnd);
+const next = (/^Next version: (\S+?)\.? /m.exec(head) || /^Next version: (\S+)$/m.exec(head) || [])[1];
+const sectionOf = (version) => {
+  const at = changelog.search(new RegExp(`^### ${version.replace(/\./g, '\\.')}\\s*$`, 'm'));
+  if (at < 0) return null;
+  const body = changelog.slice(at).replace(/^.*\n/, ''), end = body.search(/^### \d/m);
+  return end < 0 ? '' : body.slice(0, end);   // no released section after it: nothing ends it, read as empty
+};
+const cut = next ? sectionOf(next) : null;
+const unreleased = cut !== null ? cut : head;
+const releaseName = cut !== null ? `the ${next} section` : '[Unreleased]';
+check(`(CHANGELOG.md names the next version (${next}), and the release's entries (${releaseName}) are there, ended by the newest released section)`,
+  !!next && unreleased.length > 1000 && !/^### \d/m.test(unreleased));
+check(`--script refuses a snapshot (cli/cloadm.js), and neither the docs nor ${releaseName} call a script a \`.cloadm\` script`,
   /--load-snapshot/.test(read('cli/cloadm.js')) && !/`\.cloadm` script/.test(unreleased) && said(/`\.cloadm` script/).length === 0, said(/`\.cloadm` script/).join('; '));
-// one story, one entry: what .cloadm means (a snapshot, and .cloadm-state retired) is told in one [Unreleased] entry
+// one story, one entry: what .cloadm means (a snapshot, and .cloadm-state retired) is told in one entry of the release
 const entries = unreleased.split(/^- /m).slice(1);
 const cloadmState = entries.filter((e) => /\.cloadm-state/.test(e));
-check('[Unreleased] tells what `.cloadm` means (a snapshot; `.cloadm-state` retired; scripts are `.cloadmscript`) in one entry', cloadmState.length === 1 && /\.cloadmscript/.test(cloadmState[0]),
+check(`${releaseName} tells what \`.cloadm\` means (a snapshot; \`.cloadm-state\` retired; scripts are \`.cloadmscript\`) in one entry`, cloadmState.length === 1 && /\.cloadmscript/.test(cloadmState[0]),
   `${cloadmState.length} entries name .cloadm-state`);
 
 console.log(`\n${n - fail}/${n} passed`);
