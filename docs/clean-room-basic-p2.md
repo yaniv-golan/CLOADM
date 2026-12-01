@@ -189,7 +189,7 @@ bytes. The drawing statements (sections 5, 6 and 8 as implemented): `line.inc` 3
 `draw.inc` 315 (budget 420), `getput.inc` 382 (budget 330) and 4 bytes in `gfx.inc` (`DRAW`'s scale at cold start):
 1,829 bytes for a budget of 1,820 (`line.inc` holds the span filler that `BF` and `PAINT` share, and `getput.inc`
 the array lookup that makes a missing array), 2,615 of the 3,600 with the first step; the image 15,051 bytes, 1,077
-free below the vectors for the budget of `sound.inc`, `play.inc` and their hooks (710). The sound step (section 7, "What the sound step implements"): `sound.inc` 261
+free below the vectors for the budget of `sound.inc`, `play.inc` and their hooks: 710 bytes. The sound step (section 7, "What the sound step implements"): `sound.inc` 261
 (budget 220: the cycle-counted tone loop of decision 4 is in it) and `play.inc` 418 (budget 450), 679 of the 710, reading
 its string with `mini.inc`; the `CLRVAR` hook costs nothing (its call to `RSTTMP` became a call to `PLINIT`, which ends
 there). The image with everything of P2: 15,730 bytes, 398 free below the vectors.

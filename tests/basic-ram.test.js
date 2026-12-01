@@ -4,8 +4,8 @@
 // addresses the original keeps its system variables at, from black-box records of a real Dragon 64 (bb3
 // ram-pointers, bb6 famous-pokes: tests/basic/bb/), pinned by symbol and by behaviour:
 //  * every fixed address in the assembled ROM's symbols;
-//  * a program that PEEKs and POKEs them: TRON (175), lower case (329), the program's start (25, NEW), TIMER (274),
-//    the cold-start flag (113), the output device (111: 0 and $FF only);
+//  * a program that PEEKs and POKEs them: TRON (address 175), lower case (address 329), the program's start (25, NEW), TIMER (address 274),
+//    the cold-start flag (address 113), the output device (address 111: 0 and $FF only);
 //  * the two real records replayed on ours: identical, apart from the lines whose values come from the
 //    interpreter's speed (TIMER after a run, the loop timings) and the printer (not built); bb8 ram-ptr25 ($25-26
 //    after each kind of string made, direct and in a program; a direct GOSUB whose INPUT reply overran the typed
@@ -27,7 +27,7 @@ for (const [name, at] of Object.entries(PINS)) check(`${name} at $${at.toString(
 // ---- the variables through PEEK and POKE ----
 {
   const r = run('PRINT PEEK(113);PEEK(175);PEEK(329);PEEK(111);PEEK(25);PEEK(26)\nTRON:PRINT PEEK(175):TROFF:PRINT PEEK(175)\n');
-  check('cold start: 113 is 85, TRON off (0), upper case (255), output to the screen (0), the program at $1E01', lines(r).includes(' 85  0  255  0  30  1'), JSON.stringify(lines(r)));
+  check('cold start: 113 is 85, TRON off (0), upper case (= 255), output to the screen (0), the program at $1E01', lines(r).includes(' 85  0  255  0  30  1'), JSON.stringify(lines(r)));
   check('TRON sets 175 to 79, TROFF to 0', lines(r).includes(' 79') && lines(r).filter((l) => l === ' 0').length >= 1, JSON.stringify(lines(r)));
 }
 {

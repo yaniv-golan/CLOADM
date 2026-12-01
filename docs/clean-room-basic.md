@@ -208,7 +208,7 @@ These are hard rules for everyone who works on this ROM.
     shifts a number below 65536 in D, `FIN` puts a number below 256 at the top before normalising and stores a first
     digit without multiplying, `SHFTR` makes 6 or 7 places a byte and 2 or 1 back, `FNDLIN` compares in D, `EVAL`'s
     stack check is inline. Then a counted wait for a loop of its own where one was still short: `DIVDLY` (a quotient,
-    `X=I/3`), `MIDDLY` (`MID$`), `GSDLY` (52), `FOIDLY` (625), `RNDDLY` (`RND`), and `NXDLY` in `NEXT` for a variable
+    `X=I/3`), `MIDDLY` (`MID$`), `GSDLY` (52), `FOIDLY` (625 cycles), `RNDDLY` (`RND`), and `NXDLY` in `NEXT` for a variable
     below 256 (bb2 `snd-timer`'s 500 empty passes take 29 fields on the original against `ram-pointers2`'s 2000 in 113:
     its early passes cost more; with `SHFTR`'s shorter way ours had them cheaper, 28).
 
@@ -388,11 +388,11 @@ These are hard rules for everyone who works on this ROM.
   and `UNCHAR` returns through one `RTS` with A cleared first (its callers test A, not the flags): 0 bytes, about 5
   cycles more a format character. `using-long-format` and `using-star-dollar` are identical on ours.
 * **Printing a number** [BB bb14 time-print-num]: 300 passes of CLS and `PRINT N;` (and `PRINT N`), the original's
-  against ours, for N = 5: 300 (312) against 281 (294); 55: 292 (304) against 292 (304); 555: 296 (307) against 310
-  (322); 5555: 288 (299) against 323 (335); -5 as 5; `PRINT` alone 155 against 155. The original's cost hardly
+  against ours, for N = 5: 300 (312 with the new line) against 281 (294 with it); 55: 292 (304 with it) against 292 (304 with it); 555: 296
+  (307 with it) against 310 (322 with it); 5555: 288 (299 with it) against 323 (335 with it); -5 as 5; `PRINT` alone 155 against 155. The original's cost hardly
   changes with the digits, ours grows by about 1,000 cycles a digit. `PRINT` now waits 1,170 cycles after a number
   of one digit and its sign (`LDX #145` into `DELAYX`, the printed text 2 characters), so that it is no faster: 301
-  (314). Three and four digits stay slower than the original's (5% and 12%; open, a faster digit loop would cost
+  (314 with the new line). Three and four digits stay slower than the original's (5% and 12%; open, a faster digit loop would cost
   bytes). `FOUT` itself is not changed, so `STR$` keeps the wait its records sized (`FOIDLY`). bb13b `cas-echo-5`
   (`PRINT I` with a carriage return, the screen moving up) goes from 601 fields to 630 from its first `END` to its
   last clear, against the original's 613: slower now by 2.8%, the wait sized for `PRINT 5;` being longer than such
@@ -1176,7 +1176,7 @@ All answered by the project owner and kept here with the decision, except where 
    30 references to line 2 after `CLEAR 24850`, `RENUM 10000,0,1`: `tests/basic-renum.test.js` checks only that the
    error comes); the room for the growth is to be checked before any reference is rewritten. (b) `RNLEN`, the old
    reference's length, is used as a signed byte, so a reference of more than 127 digits made junk lines of the
-   program (130 digits) or hung `RENUM` (196). (c) A
+   program (130 digits) or hung `RENUM` (196 digits). (c) A
    reference of 64000 or more is `?SN ERROR` as it is reached (bb15 `renum-wrap`, the program unchanged there, its
    one reference the first); one found after others were rewritten leaves those rewritten, as (a). A check of every
    reference before any change, as the room check in (a) wants, would close both: about 25 bytes (30, with (b)).
