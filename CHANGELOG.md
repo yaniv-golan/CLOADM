@@ -61,6 +61,9 @@ opens, through the card whose `catalog.id` it is.
   page, the command line and the MCP server say how many bytes it lacks ("a DragonDOS binary 1 byte shorter than its
   header says"), with no offer to load it as a memory dump. Bytes after the length the header gives are still ignored,
   as DragonDOS's `LOAD` ignores them.
+- **The Claude connector answers `resources/templates/list`.** It declares resources, but called the method unknown
+  (-32601), so a client that lists resources and their templates together got an error; it now answers with no
+  templates, cached as its other resource lists, as `cloadm --mcp` always has.
 - **The RAM-switch card names the program it offers.** Its last line said it "starts LIZA" for every program, so a
   16K CoCo opening Minesweeper was told the switch would start LIZA; it now names the program on the card.
 

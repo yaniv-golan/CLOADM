@@ -12,7 +12,8 @@
 //   open_emulator_inline  "Open CLOADM (offline copy)" ui://cloadm/inline.html  self-contained, nothing fetched (no csp)
 // The agent skill (skills/cloadm/) over the Skills extension, io.modelcontextprotocol/skills (js/mcp/skills.js), from
 // the files connector/build.js copied into the views (views.skills): skills/list, skills/get, and resources/read and
-// resources/list for its skill:// files beside the two views.
+// resources/list for its skill:// files beside the two views. resources/templates/list answers none (every resource
+// has its own URI), as the stdio server (cli/mcp.js) answers it.
 // Two protocol eras, as a dual-era server may (specification 2026-07-28, basic/versioning):
 //  * the handshake revisions (HTTP_HANDSHAKE_VERSIONS from js/mcp/protocol.js, initialize): as before; the skills
 //    extension is declared in an initialize result only to a client whose initialize declared it (those revisions
@@ -115,6 +116,9 @@ export function createServer(views) {
       // the skill files are listed to a 2026-07-28 client only: a stateless server cannot tell which handshake client
       // asked for skills, and the others keep the list they always had
       case 'resources/list': return reply({ resources: Object.entries(RES).map(([uri, r]) => ({ uri, name: r.name, mimeType: MIME })).concat(modern ? skills.resources() : []), ...cache(modern) });
+      // no templates: every resource has its own URI (the views, the skill files); answered, as the stdio server answers
+      // it, since resources is declared
+      case 'resources/templates/list': return reply({ resourceTemplates: [], ...cache(modern) });
       case 'resources/read': {
         const r = Object.hasOwn(RES, p.uri) ? RES[p.uri] : null;   // (an inherited name such as "constructor" is no resource)
         if (r) return reply({ contents: [{ uri: p.uri, mimeType: MIME, text: r.text, _meta: r.meta }], ...cache(modern) });
