@@ -30,10 +30,11 @@ export const currentView = () => ({ '#library': 'library', '#add-roms': 'roms', 
 const ATTENTION_HOME = { emulator: () => document.querySelector('#monitor .tube'), library: () => document.querySelector('#library .libhead'), roms: () => document.querySelector('#romCard .libhead'), share: () => document.querySelector('#share > header') };
 
 // sentences('ROM added', 'notes.txt wasn\'t added.', said) -> one message, each part ending in ONE full stop: a part that
-// already ends in . ! ? or … keeps its own, one that ends in none gets "." (empty parts are left out). Every toast
-// built from pieces joins them here, so a piece that brings its own full stop never reads ".." on the toast.
+// already ends in . ! ? or …, or in one of them and then closing quotes or brackets ('said "hi."', '(see notes.)'),
+// keeps its own; one that ends in none gets "." (empty parts are left out). Every toast built from pieces joins them
+// here, so a piece that brings its own full stop never reads ".." on the toast.
 export function sentences(...parts) {
-  return parts.map((p) => String(p || '').trim()).filter(Boolean).map((p) => (/[.!?\u2026]$/.test(p) ? p : `${p}.`)).join(' ');
+  return parts.map((p) => String(p || '').trim()).filter(Boolean).map((p) => (/[.!?\u2026]["'\u201d\u2019)\]]*$/.test(p) ? p : `${p}.`)).join(' ');
 }
 
 // "First sentence. The rest." -> [first, rest]; a message without a second sentence has no details

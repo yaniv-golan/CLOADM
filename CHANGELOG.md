@@ -74,10 +74,12 @@ opens, through the card whose `catalog.id` it is.
 - **No more ".." on the ROM page's toast.** Dropping a file that is not a ROM with the first ROMs read "notes.txt isn't
   a ROM image, so it wasn't added..": the note on how the browser keeps ROMs was joined to the toast with a full stop of
   its own. Toasts built from pieces now join them through one helper (`sentences` in `js/ui/feedback.js`) that ends
-  each piece in exactly one full stop; the Library's "files added" toast with errors uses it too.
-- **The RAM-switch card can be tapped in a phone's Settings sheet.** With the card up ("Switch to 32K and run
-  Minesweeper"), opening Menu → Settings… moved it into the sheet, but at the end of the sheet's content, so its buttons
-  were below the window. In an open sheet it now stands at the sheet's foot, as the machine-switch question does.
+  each piece in exactly one full stop (a closing quote or bracket after it counts); the Library's "files added" toast
+  with errors uses it too.
+- **The RAM-switch card can be tapped in a phone's sheet.** With the card up ("Switch to 32K and run Minesweeper"),
+  opening Menu → Settings… moved it into the sheet, but at the end of the sheet's content, so its buttons were below the
+  window. In a sheet it now stands under the sheet's heading, compact, where it covers none of the sheet's controls
+  upright or held sideways; taking it closes the sheet, so the screen shows the program, as the Programs sheet does.
 
 ##### For contributors
 

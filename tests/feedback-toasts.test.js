@@ -584,6 +584,10 @@ globalThis.matchMedia = () => ({ matches: false });
     t(['Done!', 'Next?', 'More\u2026', 'last'], 'Done! Next? More\u2026 last.');
     t(['  padded.  ', '', null, undefined, 'b'], 'padded. b.');
     t([], '');
+    // a full stop inside closing quotes or brackets is the piece's own: none is added after them
+    t(['She said "hi."', '(See notes.)', "It's 'done!'", 'Saved \u201cgame.\u201d'], 'She said "hi." (See notes.) It\'s \'done!\' Saved \u201cgame.\u201d');
+    // ... and a quote or bracket with no full stop inside still gets one
+    t(['She said "hi"', '(see notes)'], 'She said "hi". (see notes).');
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');
