@@ -116,15 +116,21 @@ const gate = (() => {
     const staleCache = path.join(os.tmpdir(), `cloadm-compile-cache-${deadPid}-stale${Date.now().toString(36)}`);
     const liveCache = path.join(os.tmpdir(), `cloadm-compile-cache-${process.pid}-live${Date.now().toString(36)}`);
     const callerCache = path.join(os.tmpdir(), `cloadm-compile-cache-${deadPid}-caller${Date.now().toString(36)}`);
-    for (const d of [staleCache, liveCache]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'entry'), 'x'); }
+    // and near-miss names, all with that dead pid, that are not a runner's cache and so must survive the sweep: another
+    // prefix, a suffix after the stamp, a stamp that is not base 36 lower case
+    const nearMisses = [`x-cloadm-compile-cache-${deadPid}-a`, `cloadm-compile-cache-${deadPid}-a.keep`, `cloadm-compile-cache-${deadPid}-A`]
+      .map((n) => path.join(os.tmpdir(), n + Date.now().toString(36).toUpperCase()));   // (an upper-case stamp keeps each a near miss)
+    for (const d of [staleCache, liveCache, ...nearMisses]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'entry'), 'x'); }
     let r, sweep;
     try {
       r = spawnSync(process.execPath, [path.join(t, 'all.js'), '--only', names.join(',')], { cwd: dir, encoding: 'utf8', timeout: 120000,
         // (no NODE_COMPILE_CACHE of the caller's: the runner makes its own, which is checked below as well)
         env: Object.assign(homeEnv(ownHome), { CLOADM_USER_CONFIG_REPORTS: reports, NODE_COMPILE_CACHE: '' }) });
-      sweep = { deadPid, staleGone: !fs.existsSync(staleCache), liveKept: fs.existsSync(path.join(liveCache, 'entry')) };
+      sweep = { deadPid, staleGone: !fs.existsSync(staleCache), liveKept: fs.existsSync(path.join(liveCache, 'entry')),
+        nearMissesGone: nearMisses.filter((d) => !fs.existsSync(path.join(d, 'entry'))).map((d) => path.basename(d)) };
       // then a directory the caller set, named like a dead runner's (made only now, as the run above would sweep it): it is
-      // the caller's, so it is kept
+      // the caller's, so it is kept. (It sits in the real temporary directory, so a runner started meanwhile elsewhere on
+      // this machine could sweep it first: a rare flake, accepted rather than give the runner a test-only directory.)
       fs.mkdirSync(callerCache); fs.writeFileSync(path.join(callerCache, 'entry'), 'x');
       const callerReports = path.join(dir, 'caller-reports');
       fs.mkdirSync(callerReports);
@@ -132,7 +138,7 @@ const gate = (() => {
         env: Object.assign(homeEnv(ownHome), { CLOADM_USER_CONFIG_REPORTS: callerReports, NODE_COMPILE_CACHE: callerCache }) });
       sweep.callerRun = rc.status;
       sweep.callerKept = fs.existsSync(path.join(callerCache, 'entry'));
-    } finally { for (const d of [staleCache, liveCache, callerCache]) fs.rmSync(d, { recursive: true, force: true }); }
+    } finally { for (const d of [staleCache, liveCache, callerCache, ...nearMisses]) fs.rmSync(d, { recursive: true, force: true }); }
     const got = Object.fromEntries(names.map((f) => { try { return [f, JSON.parse(fs.readFileSync(path.join(reports, f + '.json'), 'utf8'))]; } catch (e) { return [f, null]; } }));
     return { r, got, control, ownHome, sweep };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -159,6 +165,7 @@ const gate = (() => {
   check('...named for the runner\'s pid (cloadm-compile-cache-<pid>-...)', caches.length === 1 && typeof caches[0] === 'string' && /^cloadm-compile-cache-\d+-[0-9a-z]+$/.test(path.basename(caches[0])), JSON.stringify(caches));
   check('the runner sweeps a compile cache left by a runner that is gone (a SIGKILL never reaches its exit handler)', sweep.staleGone, JSON.stringify(sweep));
   check('...and keeps one whose runner is still alive', sweep.liveKept, JSON.stringify(sweep));
+  check('...and only names that are exactly a runner\'s (cloadm-compile-cache-<pid>-<base 36>): near misses with a dead pid survive', sweep.nearMissesGone.length === 0, JSON.stringify(sweep));
   check('...and a NODE_COMPILE_CACHE the caller set, whatever its name', sweep.callerRun === 0 && sweep.callerKept, JSON.stringify(sweep));
 }
 const CONFIGS = [

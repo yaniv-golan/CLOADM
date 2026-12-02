@@ -129,6 +129,8 @@ const GUARD = path.join(__dirname, 'no-exit.js');
 const COMPILE_CACHE_DIR = /^cloadm-compile-cache-(\d+)-[0-9a-z]+$/;
 const ownCompileCache = process.env.NODE_COMPILE_CACHE || process.argv.includes('--list') ? null
   : path.join(os.tmpdir(), `cloadm-compile-cache-${process.pid}-${Date.now().toString(36)}`);
+// EPERM (the pid is alive but not ours to signal: another user's runner sharing the temporary directory) counts as alive
+// on purpose. That branch cannot be tested from the suites, which run as root in CI, where every signal is permitted.
 function pidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
 }
