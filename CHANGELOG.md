@@ -71,6 +71,13 @@ opens, through the card whose `catalog.id` it is.
   fields are decimal numbers, as `registers` and the machine summaries are. No tool's output changed.
 - **The RAM-switch card names the program it offers.** Its last line said it "starts LIZA" for every program, so a
   16K CoCo opening Minesweeper was told the switch would start LIZA; it now names the program on the card.
+- **No more ".." on the ROM page's toast.** Dropping a file that is not a ROM with the first ROMs read "notes.txt isn't
+  a ROM image, so it wasn't added..": the note on how the browser keeps ROMs was joined to the toast with a full stop of
+  its own. Toasts built from pieces now join them through one helper (`sentences` in `js/ui/feedback.js`) that ends
+  each piece in exactly one full stop; the Library's "files added" toast with errors uses it too.
+- **The RAM-switch card can be tapped in a phone's Settings sheet.** With the card up ("Switch to 32K and run
+  Minesweeper"), opening Menu → Settings… moved it into the sheet, but at the end of the sheet's content, so its buttons
+  were below the window. In an open sheet it now stands at the sheet's foot, as the machine-switch question does.
 
 ##### For contributors
 

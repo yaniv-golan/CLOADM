@@ -3316,6 +3316,13 @@ async function romUiChecks(browser, base, check) {
   check('what you dropped: every file, with its outcome', found.length === 3 && /^ok\|✓ my-dump\.bin: .*\(recognised\)/.test(found[0]) && /^warn\|◆ extbas11\.rom: .*\(not recognised: matched by/.test(found[1])
     && /^no\|✗ notes\.txt: not a ROM, ignored/.test(found[2]), found.join(' / '));
   check('Add ROMs: "Switch on" once a drop makes BASIC bootable', await page.isVisible('#btnRomSwitchOn') && /^Switch on the CoCo 1\/2/.test(await page.textContent('#btnRomSwitchOn')), await page.textContent('#btnRomSwitchOn'));
+  // the toast: the file that was not a ROM, then (this drop stored the first ROMs) what the browser does with them,
+  // joined into one message. Its text is exact: the storage note once doubled the full stop ("…wasn't added..")
+  await waitFor(page, () => document.getElementById('toastDetails').textContent !== '');
+  const toastNow = await page.evaluate(() => ({ text: document.getElementById('toastText').textContent, details: document.getElementById('toastDetails').textContent, error: document.getElementById('toast').classList.contains('error') }));
+  check('Add ROMs: the toast for a file that is not a ROM reads exactly, one full stop, the storage note under Details',
+    toastNow.text === "notes.txt isn't a ROM image, so it wasn't added." && toastNow.error
+    && ['This browser may clear them when space runs low: Save ROM pack… keeps a copy.', 'Your ROMs are kept in this browser.'].includes(toastNow.details), JSON.stringify(toastNow));
   await shot('verified-unrecognised');
   await dropFiles(page, [['x.rom', EXT]]);
   await waitFor(page, () => document.querySelectorAll('#romSockets [data-status="verified"]').length === 2);
@@ -7081,6 +7088,66 @@ async function phoneChecks(browser, base, check) {
     const pick = pickOpen ? await rows('#machineMenu button[data-machine]') : [];
     check(`${L}: every model in the machine list is reachable by a tap${sideways ? '' : ` and ${tall} px tall or more`}`, pickOpen && ok(pick, sideways ? 0 : tall) && pick.length >= 13, JSON.stringify(pick.filter((x) => !x.hit || !x.inView || x.h < tall)));
     check(`${L}: no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    check(`${L}: no page errors`, !errs.length, errs.join('; '));
+    await closeCtx(c);
+  }
+  // The RAM-switch card (#ramOffer) up while a phone sheet opens. Menu → Programs… → Minesweeper on a 16K CoCo closes
+  // the Programs sheet and raises the card above the screen; a sheet opened while it is still up (Menu → Settings…,
+  // the Power chip) is a modal dialog, so the page behind it is inert. The card is one of the sheets' guests
+  // (js/ui/phone-sheets.js GUESTS) and moves INTO the open sheet: it must be visible, on top at each button's centre
+  // (what a finger hits) and in view, and both buttons must take a real tap: "Not now" leaves the 16K machine and the
+  // sheet as they were; "Switch to 32K and run Minesweeper" switches and runs it.
+  {
+    const L = 'phone: the RAM offer with a sheet open';
+    const { devices } = require('playwright');
+    const c = await browser.newContext({ ...devices['iPhone 15'], serviceWorkers: 'block' });
+    const p = await c.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=coco&ram=16`);
+    await started(p);
+    // where the card is, and what a finger at the centre of each of its buttons hits
+    const card = (sheet) => p.evaluate((sheet) => {
+      const o = document.getElementById('ramOffer'), hit = (id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { onTop: !!at && (at === b || b.contains(at)), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; };
+      return { shown: o.checkVisibility(), inSheet: !!o.closest(`#${sheet}`), sheet: document.getElementById(sheet).open, open: [...document.querySelectorAll('dialog[open]')].map((d) => d.id),
+        text: document.getElementById('ramOfferText').textContent, btn: document.getElementById('btnRamSwitch').textContent, sw: hit('btnRamSwitch'), cancel: hit('btnRamCancel'), ram: window.emu.machine.config.ram };
+    }, sheet);
+    const tappable = (k) => k.shown && k.sw.onTop && k.sw.inView && k.cancel.onTop && k.cancel.inView;
+    // the card up: Menu → Programs… → Minesweeper (the Programs sheet closes so the screen shows what the tap started)
+    const offer = async () => {
+      await p.tap('#btnMenu'); await p.tap('#navPrograms');
+      await waitFor(p, () => document.getElementById('sheetPrograms').open, null, 5000);
+      await p.tap('#shelf [data-shelf="examples/minesweeper.json"]');
+      return waitFor(p, () => !document.getElementById('ramOffer').hidden && !document.querySelector('dialog[open]'), null, 5000);
+    };
+    const up = await offer();
+    await p.tap('#btnMenu'); await p.tap('#navSettings');
+    await waitFor(p, () => document.getElementById('sheetSettings').open, null, 5000);
+    const set = await card('sheetSettings');
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'phone-ram-offer-settings.png') });
+    check(`${L}: the 32K card, up when Menu → Settings… opens the Settings sheet, is in that sheet, visible, each button on top and in view`,
+      up && set.sheet && set.inSheet && tappable(set) && set.ram === 16 && set.text === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.' && set.btn === 'Switch to 32K and run Minesweeper', JSON.stringify({ up, set }));
+    // (a tap only where the button is what the finger hits: under the modal sheet a tap would wait for its timeout)
+    if (tappable(set)) {
+      await p.tap('#btnRamCancel');
+      const after = await waitFor(p, () => document.getElementById('ramOffer').hidden, null, 5000) && await p.evaluate(() => ({ sheet: document.getElementById('sheetSettings').open, ram: window.emu.machine.config.ram }));
+      check(`${L}: a tap on "Not now" in the Settings sheet closes the card and keeps 16K, the sheet still open`, !!after && after.sheet && after.ram === 16, JSON.stringify(after));
+    }
+    // (a card a finger could not reach is closed by its own button, so the next steps still run)
+    await p.evaluate(() => { if (!document.getElementById('ramOffer').hidden) document.getElementById('btnRamCancel').click(); });
+    await p.tap('#sheetSettings .sheetdone');
+    await waitFor(p, () => !document.querySelector('dialog[open]'), null, 5000);
+    const again = await offer();
+    await p.tap('#chipPower');
+    await waitFor(p, () => document.getElementById('sheetPower').open, null, 5000);
+    const pow = await card('sheetPower');
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'phone-ram-offer-power.png') });
+    check(`${L}: the card, up when the Power chip opens its sheet, is in that sheet, visible, each button on top and in view`, again && pow.sheet && pow.inSheet && tappable(pow), JSON.stringify(pow));
+    if (tappable(pow)) await p.tap('#btnRamSwitch');
+    const ran = tappable(pow) && await waitFor(p, () => window.emu.machine.config.ram === 32 && window.emu.session.gameRunning && document.getElementById('ramOffer').hidden, null, 15000);
+    const end = await p.evaluate(() => ({ ram: window.emu.machine.config.ram, game: window.emu.session.gameRunning, open: [...document.querySelectorAll('dialog[open]')].map((d) => d.id) }));
+    check(`${L}: a tap on "Switch to 32K and run Minesweeper" in the Power sheet switches to 32K and runs it`, ran, JSON.stringify(end));
     check(`${L}: no page errors`, !errs.length, errs.join('; '));
     await closeCtx(c);
   }
