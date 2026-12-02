@@ -41,6 +41,14 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 Share links and snapshots are unchanged: a link's or a snapshot's `program` (`liza`, `2048`, `minesweeper`) still
 opens, through the card whose `catalog.id` it is.
 
+##### For contributors
+
+- **Housekeeping.** The daily whole browser check (`browser-daily.yml`) runs on `main` and on the release-stage
+  branch it picks at run time, the one with the highest version (`.github/scripts/daily-refs.js`; AGENTS.md 4.7), so
+  it never runs on a stale stage again. The one-off Worker that purged the pre-0.4.3 short links is removed. The MCP
+  protocol versions both servers speak (`cloadm --mcp` and the connector) come from one file, `js/mcp/protocol.js`,
+  and `tests/mcp-versions.test.js` fails if the servers' lists diverge.
+
 #### Fixed
 
 ##### For contributors

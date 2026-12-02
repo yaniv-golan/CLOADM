@@ -598,7 +598,9 @@ function gatesProblems(text) {
     check(`...and refuses ${what}`, m !== daily && dailyProblems(m).length > 0, dailyProblems(m).join(' | '));
   }
   const J = JSON.stringify;
-  const C = 'claude' + '/';   // (branch names written whole are refused by tests/private-paths.test.js)
+  // tests/private-paths.test.js refuses a branch name that is not a CI glob or a real release-stage name (as
+  // claude/v0.4.9-stage is, written whole below): the near-miss names are built from C so they stay out of its way
+  const C = 'claude' + '/';
   const ls = (...names) => names.map((n, i) => `${String(i).padStart(40, '0')}\trefs/heads/${n}`);
   for (const [what, lines, want] of [
     ['the highest stage, by number not by text (0.4.10 after 0.4.9)', ls('main', 'claude/v0.4.9-stage', 'claude/v0.4.10-stage', 'claude/v0.4.3-stage'), ['claude/v0.4.10-stage', 'main']],
