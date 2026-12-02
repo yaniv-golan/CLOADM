@@ -3310,8 +3310,8 @@ async function romUiChecks(browser, base, check) {
   check('sockets: verified and loaded-unrecognised', await rows() === 'bas:verified extbas:loaded-unrecognised', await rows());
   check('Your ROMs: what each ROM is', /✓ my-dump\.bin · Recognised/.test(await state('bas')) && /◆ extbas11\.rom · loaded, not recognised/.test(await state('extbas')), await state('bas'));
   const odd = await page.textContent('#romOdd');
-  check('a ROM not recognised: what it means, its CRC32 and where to compare it', /extbas11\.rom: 8 KB, not recognised\. It is the size of the Extended Color BASIC, so it's in use as that/.test(odd)
-    && /CRC32 \([0-9A-F]{8}\)/.test(odd) && await page.$eval('#romOdd a', (a) => new URL(a.href).pathname) === '/roms/', odd);
+  check('a ROM not recognised: what it means, its CRC32 (the dropped file\'s own, as crc32 gives it) and where to compare it', /extbas11\.rom: 8 KB, not recognised\. It is the size of the Extended Color BASIC, so it's in use as that/.test(odd)
+    && odd.includes(`CRC32 (${require('../tests/load')().crc32(new Uint8Array(fake(8192, 23)))})`) && await page.$eval('#romOdd a', (a) => new URL(a.href).pathname) === '/roms/', odd);
   const found = await page.$$eval('#romFound li', (l) => l.map((x) => `${x.className}|${x.textContent}`));
   check('what you dropped: every file, with its outcome', found.length === 3 && /^ok\|✓ my-dump\.bin: .*\(recognised\)/.test(found[0]) && /^warn\|◆ extbas11\.rom: .*\(not recognised: matched by/.test(found[1])
     && /^no\|✗ notes\.txt: not a ROM, ignored/.test(found[2]), found.join(' / '));

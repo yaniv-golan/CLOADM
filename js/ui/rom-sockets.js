@@ -125,11 +125,11 @@ export function setupRomSockets(page, romInput, { confirmSwitch }) {
       card.append(el('span', null, 'dot'), body);
       return card;
     }) : []));
-    // a loaded file that is not a known dump: what it means and what to do
+    // a loaded file that is not a known dump: what it means and what to do (s.crc is crc32's text, 8 upper-case hex digits)
     $('romOdd').replaceChildren(...info.sockets.filter((s) => s.status === 'loaded-unrecognised').map((s) => {
       const d = el('div', null, 'odd');
       d.append(el('strong', `${s.file || 'The file'}: ${kb(s.size)}, not recognised.`),
-        ` It is the size of the ${s.label}, so it's in use as that. If BASIC doesn't start, it may be a different revision or a damaged copy: run the ROM self-test below, or compare its CRC32 (${s.crc.toString(16).toUpperCase().padStart(8, '0')}) with the recognised ROMs listed on `);
+        ` It is the size of the ${s.label}, so it's in use as that. If BASIC doesn't start, it may be a different revision or a damaged copy: run the ROM self-test below, or compare its CRC32 (${s.crc}) with the recognised ROMs listed on `);
       const a = el('a', 'the ROMs page'); a.href = 'roms/';
       d.append(a, '.');
       return d;
