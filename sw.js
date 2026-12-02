@@ -202,6 +202,7 @@ const FILES = [
   'js/machines/stub.js',
   'js/machines/typist.js',
   'js/mcp/local-tools.js',
+  'js/mcp/protocol.js',
   'js/mcp/skills.js',
   'js/mcp/tools.js',
   'js/media/avi.js',

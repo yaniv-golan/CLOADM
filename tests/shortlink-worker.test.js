@@ -475,48 +475,6 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
     check('0.4.3 uploadBody refuses a sealed object that isn\'t version 2', (() => { try { Emu.uploadBody('dragon64', sealed().map((v, i) => (i === 0 ? 1 : v))); return false; } catch (e) { return e instanceof Emu.ShortLinkError; } })());
   }
 
-  // ---------------- the purge at 0.4.3's deploy (shortlink/purge-pre-043.js) ----------------
-  {
-    const P = await import('../shortlink/purge-pre-043.js');
-    const env = envOf();
-    const made = { old: [], kept: [] };
-    // the links stored before 0.4.3 (sealed version 1), as that server stored them: the Worker refuses to make one now
-    const oldLink = async (id, withPng) => {
-      await env.BUCKET.put(`${id}.bin`, Uint8Array.from({ length: 1000 }, (_, j) => (j === 0 ? 1 : j === 1 ? 1 : j & 0xFF)), { customMetadata: { tokenHash: 'x', machine: 'dragon64', kind: '1' } });
-      if (withPng) await env.BUCKET.put(`${id}.png`, png);
-      await env.BUCKET.put(id, '<!doctype html>');
-      return id;
-    };
-    for (let i = 0; i < 5; i++) made.old.push(await oldLink(`old0000${i}`, i === 0));
-    for (let i = 0; i < 4; i++) made.kept.push((await (await call(env, req('/api/new', { body: Emu.uploadBody('dragon64', Uint8Array.from({ length: 800 }, (_, j) => (j === 0 ? 2 : j === 1 ? 1 + i : j & 0xFF)), i === 0 ? png : null), ip: `198.51.100.${9 + i}` }))).json()).id);
-    const keysBefore = [...env.BUCKET.objects.keys()].sort();
-    const purge = (over = {}, q = '', method = 'POST') => P.default.fetch(new Request(`https://purge.example/${q}`, { method, headers: over }), { BUCKET: env.BUCKET, PURGE_TOKEN: 'a-long-enough-purge-token' });
-    const no = [(await purge({})).status, (await purge({ Authorization: 'Bearer wrong-token-of-length' })).status, (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '', 'GET')).status];
-    check('purge: refused without the token (403), with a wrong one (403), and for GET (405)', JSON.stringify(no) === '[403,403,405]', JSON.stringify(no));
-    const shortToken = await P.default.fetch(new Request('https://purge.example/', { method: 'POST', headers: { Authorization: 'Bearer short' } }), { BUCKET: env.BUCKET, PURGE_TOKEN: 'short' });
-    check('purge: a PURGE_TOKEN under 16 characters is never accepted', shortToken.status === 403);
-    const dry = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' })).json();
-    check('purge, a dry run (the default): counts 5 old and 4 kept, deletes nothing', dry.dryRun === true && dry.scanned === 9 && dry.old === 5 && dry.kept === 4 && dry.deleted === 0
-      && JSON.stringify([...env.BUCKET.objects.keys()].sort()) === JSON.stringify(keysBefore), JSON.stringify(dry));
-    // a page size of 2 makes the listing go on over pages while it deletes
-    const real = await P.purgePre043({ list: (o) => env.BUCKET.list(Object.assign({}, o, { limit: 2 })), get: (k) => env.BUCKET.get(k), delete: (k) => env.BUCKET.delete(k) }, { dryRun: false });
-    const left = [...env.BUCKET.objects.keys()];
-    check('purge with delete: the 5 links from before 0.4.3 are gone, all three objects of each (the .bin, the .png, the page)', real.deleted === 5 && real.old === 5
-      && made.old.every((id) => ![`${id}.bin`, `${id}.png`, id].some((k) => left.includes(k))), JSON.stringify(real));
-    check('... the 4 links of 0.4.3 are all there, with their pictures and pages, and so are the totals', made.kept.every((id) => left.includes(`${id}.bin`) && left.includes(id)) && left.includes(`${made.kept[0]}.png`)
-      && left.includes('stats/counts.json') && left.includes('stats/'), left.join(' '));
-    // an empty .bin (no byte to read) is skipped and counted, and the purge goes on past it
-    // ('--------' is the first 8-character id in the listing's order: '-' sorts before every other id character)
-    await env.BUCKET.put('--------.bin', new Uint8Array(0));
-    made.oldAfter = await oldLink('zzold999', false);
-    const pastEmpty = await P.purgePre043(env.BUCKET, { dryRun: false });
-    check('purge: an empty .bin is skipped and counted, and the old link listed after it is still deleted', pastEmpty.empty === 1 && pastEmpty.deleted === 1
-      && env.BUCKET.objects.has('--------.bin') && !env.BUCKET.objects.has(`${made.oldAfter}.bin`) && [...env.BUCKET.objects.keys()].sort()[0] === '--------.bin', JSON.stringify(pastEmpty));
-    env.BUCKET.objects.delete('--------.bin');
-    const again = await (await purge({ Authorization: 'Bearer a-long-enough-purge-token' }, '?delete=1')).json();
-    check('purge run again: nothing old is left to delete', again.old === 0 && again.deleted === 0 && again.kept === 4, JSON.stringify(again));
-  }
-
   console.log(fail ? `${fail} FAILED` : 'all passed');
   process.exitCode = fail ? 1 : 0;
 })().catch((e) => { console.log('FAIL the suite threw:', e.stack); process.exitCode = 1; });

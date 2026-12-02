@@ -7,6 +7,11 @@
 # a bug report: its summary lists every FAIL line, and the screenshots and group times are kept. There is no
 # quarantine and no skip list: a group that fails here is fixed, not hidden.
 #
+# The branches: main, and the current stage branch, chosen at run time so this file never names a stale one. The
+# first job lists the remote branches (`git ls-remote --heads origin`) and .github/scripts/daily-refs.js takes the
+# release-stage branch (named as `claude/v0.4.5-stage` is) with the highest version, compared number by number (0.4.10
+# after 0.4.9); with no stage branch, main alone. tests/workflows.test.js refuses a stage name written into the matrix.
+#
 # A scheduled workflow runs from the default branch's copy of this file, so the schedule starts once it is on main;
 # workflow_dispatch runs it by hand from any branch (Actions -> browser check (daily) -> Run workflow).
 #
@@ -29,7 +34,27 @@ permissions:
   contents: read
 
 jobs:
+  refs:
+    name: pick the branches (main and the current stage)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      refs: ${{ steps.pick.outputs.refs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '22'
+      - id: pick
+        name: List the stage branches and take the highest version
+        run: |
+          set -o pipefail
+          refs=$(git ls-remote --heads origin | node .github/scripts/daily-refs.js)
+          echo "branches: $refs"
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+
   whole:
+    needs: refs
     name: whole browser check (${{ matrix.ref }})
     runs-on: ubuntu-24.04
     # the whole check is ~20 minutes of work on one runner; this only stops a hung run
@@ -37,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [claude/v0.4.3-stage, main]
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

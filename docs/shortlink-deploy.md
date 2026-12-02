@@ -133,39 +133,11 @@ does not change the public totals: "Short links deleted by whoever made them" co
 urgent, flip the kill switch as well, and purge `https://s.cloadm.dev/<id>` by hand in the dashboard (Caching →
 Configuration → Custom Purge).
 
-## 0.4.3: deleting the short links made before it
+## 0.4.3: the short links made before it
 
 The link format changed once, at 0.4.3 (docs/automation.md, "Link format (0.4.3)"): short links made before it can't
-open in a page of 0.4.3 or later, so at the deploy that brings the 0.4.3 Worker they are deleted. **Run this once, by
-hand, at that deploy, and at no other time.** It is a Worker of its own, `shortlink/purge-pre-043.js`: it lists the
-bucket and, for every `<id>.bin` whose sealed object is the old version (byte 0 = 1), deletes `<id>.bin`, `<id>.png`
-and `<id>`. 0.4.3's links (byte 0 = 2), `stats/` and `limits/` are left alone; the public totals don't change.
-
-1. Deploy the 0.4.3 Worker first (step 5 above), so no new link of the old format is stored after the purge.
-2. Make a throwaway Wrangler config for the purge beside the real one, `shortlink/purge.toml` (don't commit it):
-   `name = "cloadm-shortlink-purge"`, `main = "purge-pre-043.js"`, the same `[[r2_buckets]]` binding as `wrangler.toml`
-   (`binding = "BUCKET"`), `workers_dev = true`, no routes and no triggers. Then from `shortlink/`:
-
-   ```
-   npx wrangler deploy -c purge.toml
-   npx wrangler secret put PURGE_TOKEN -c purge.toml          # 16 characters or more, random
-   ```
-
-3. A dry run first: it deletes nothing and answers how many it would.
-
-   ```
-   curl -X POST -H "Authorization: Bearer <PURGE_TOKEN>" https://cloadm-shortlink-purge.<account>.workers.dev/
-   # {"scanned":…,"old":…,"kept":…,"deleted":0,"dryRun":true}
-   ```
-
-4. Then for real, and once more to see nothing old is left (`"old":0`):
-
-   ```
-   curl -X POST -H "Authorization: Bearer <PURGE_TOKEN>" "https://cloadm-shortlink-purge.<account>.workers.dev/?delete=1"
-   ```
-
-5. Delete the purge Worker: `npx wrangler delete -c purge.toml`. Cached copies of the deleted links expire within a
-   day (the cache rule's TTL); a page of 0.4.3 says such a link was made before 0.4.3 in any case.
+open in a page of 0.4.3 or later, and the ones stored in the bucket were deleted at 0.4.3's deploy, by a one-off
+Worker that is no longer in the repository. A page of 0.4.3 or later says such a link was made by an older CLOADM.
 
 ## Storage and cost
 

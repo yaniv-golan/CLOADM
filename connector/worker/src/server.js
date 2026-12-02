@@ -14,10 +14,10 @@
 // the files connector/build.js copied into the views (views.skills): skills/list, skills/get, and resources/read and
 // resources/list for its skill:// files beside the two views.
 // Two protocol eras, as a dual-era server may (specification 2026-07-28, basic/versioning):
-//  * the handshake revisions (VERSIONS, initialize): as before; the skills extension is declared in an initialize
-//    result only to a client whose initialize declared it (those revisions define no skills), so a client that does not
-//    ask sees the same handshake, tools and resources; being stateless, the Worker answers skills/list and skills/get to
-//    any client that calls them;
+//  * the handshake revisions (HTTP_HANDSHAKE_VERSIONS from js/mcp/protocol.js, initialize): as before; the skills
+//    extension is declared in an initialize result only to a client whose initialize declared it (those revisions
+//    define no skills), so a client that does not ask sees the same handshake, tools and resources; being stateless,
+//    the Worker answers skills/list and skills/get to any client that calls them;
 //  * 2026-07-28 (MODERN_VERSIONS), stateless: a request whose params._meta names its protocol version. Its HTTP headers
 //    are checked against the body (MCP-Protocol-Version, Mcp-Method, and Mcp-Name for tools/call and resources/read:
 //    400 and HeaderMismatch -32020 when one is missing or differs), an unknown version is 400 with
@@ -26,6 +26,7 @@
 //    _meta (basic/transports/streamable-http, server/discover).
 // createServer(views) -> { fetch(request) }; ./index.js gives it the generated views.
 import { createSkillServer, SKILLS_EXTENSION } from '../../../js/mcp/skills.js';
+import { MODERN_VERSIONS, HTTP_HANDSHAKE_VERSIONS } from '../../../js/mcp/protocol.js';
 export const MIME = 'text/html;profile=mcp-app';
 export const ORIGIN = 'https://cloadm.dev';
 // Origin (MCP Streamable HTTP, "Security": servers MUST validate it; a present, invalid Origin gets 403). Claude's clients
@@ -33,8 +34,6 @@ export const ORIGIN = 'https://cloadm.dev';
 // one, and only Claude's own sites and this Worker's are let through (docs/deploy-connector.md, "Origin").
 export const ALLOWED_ORIGINS = Object.freeze(['https://claude.ai', 'https://claude.com', 'https://mcp.cloadm.dev']);
 export const BODY_MAX = 64 * 1024;   // the largest request read; a tools/call here has no arguments
-const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-export const MODERN_VERSIONS = ['2026-07-28'];
 const META = 'io.modelcontextprotocol/';
 const LIST_TTL_MS = 3600000;   // the tools and views only change with a new deploy
 
@@ -99,11 +98,11 @@ export function createServer(views) {
     switch (msg.method) {
       case 'server/discover':
         if (!modern) break;
-        return reply({ supportedVersions: [...MODERN_VERSIONS, ...VERSIONS], capabilities: withSkills, instructions: views.instructions, ...cache(true) });
+        return reply({ supportedVersions: [...MODERN_VERSIONS, ...HTTP_HANDSHAKE_VERSIONS], capabilities: withSkills, instructions: views.instructions, ...cache(true) });
       case 'initialize': {
         if (modern) break;
         const asks = !!(p.capabilities && p.capabilities.extensions && typeof p.capabilities.extensions === 'object' && p.capabilities.extensions[SKILLS_EXTENSION]);
-        return reply({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0],
+        return reply({ protocolVersion: HTTP_HANDSHAKE_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : HTTP_HANDSHAKE_VERSIONS[0],
           capabilities: asks ? withSkills : capabilities, serverInfo: info, instructions: views.instructions });
       }
       case 'ping': if (modern) break; return reply({});
@@ -175,7 +174,7 @@ export function createServer(views) {
         const version = meta[`${META}protocolVersion`];
         const mismatch = headerMismatch(req, msg, version);
         if (mismatch) return json(err(msg.id, -32020, mismatch), 400);
-        if (!MODERN_VERSIONS.includes(version)) return json(err(msg.id, -32022, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS, ...VERSIONS], requested: version }), 400);
+        if (!MODERN_VERSIONS.includes(version)) return json(err(msg.id, -32022, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS, ...HTTP_HANDSHAKE_VERSIONS], requested: version }), 400);
       }
       const [status, body] = handle(msg, modern);
       return json(body, status);
