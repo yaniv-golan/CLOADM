@@ -8,6 +8,8 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.4
+
 #### Added
 
 - **Share links from the command line and the MCP server.** An agent or a script can now do with a link what the
