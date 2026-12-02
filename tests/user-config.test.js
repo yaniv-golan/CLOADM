@@ -110,15 +110,35 @@ const gate = (() => {
     const control = 'zz-ordinary.test.js', names = [...serverSuites, control];
     for (const f of names) fs.writeFileSync(path.join(t, f), standIn);
     const ownHome = fs.mkdtempSync(path.join(dir, 'home-'));
-    const r = spawnSync(process.execPath, [path.join(t, 'all.js'), '--only', names.join(',')], { cwd: dir, encoding: 'utf8', timeout: 120000,
-      // (no NODE_COMPILE_CACHE of the caller's: the runner makes its own, which is checked below as well)
-      env: Object.assign(homeEnv(ownHome), { CLOADM_USER_CONFIG_REPORTS: reports, NODE_COMPILE_CACHE: '' }) });
+    // a compile cache a killed runner left behind (its pid is gone) and one of a runner still alive (this process):
+    // the runner sweeps the first at startup and keeps the second
+    const deadPid = spawnSync(process.execPath, ['-e', '']).pid;
+    const staleCache = path.join(os.tmpdir(), `cloadm-compile-cache-${deadPid}-stale${Date.now().toString(36)}`);
+    const liveCache = path.join(os.tmpdir(), `cloadm-compile-cache-${process.pid}-live${Date.now().toString(36)}`);
+    const callerCache = path.join(os.tmpdir(), `cloadm-compile-cache-${deadPid}-caller${Date.now().toString(36)}`);
+    for (const d of [staleCache, liveCache]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'entry'), 'x'); }
+    let r, sweep;
+    try {
+      r = spawnSync(process.execPath, [path.join(t, 'all.js'), '--only', names.join(',')], { cwd: dir, encoding: 'utf8', timeout: 120000,
+        // (no NODE_COMPILE_CACHE of the caller's: the runner makes its own, which is checked below as well)
+        env: Object.assign(homeEnv(ownHome), { CLOADM_USER_CONFIG_REPORTS: reports, NODE_COMPILE_CACHE: '' }) });
+      sweep = { deadPid, staleGone: !fs.existsSync(staleCache), liveKept: fs.existsSync(path.join(liveCache, 'entry')) };
+      // then a directory the caller set, named like a dead runner's (made only now, as the run above would sweep it): it is
+      // the caller's, so it is kept
+      fs.mkdirSync(callerCache); fs.writeFileSync(path.join(callerCache, 'entry'), 'x');
+      const callerReports = path.join(dir, 'caller-reports');
+      fs.mkdirSync(callerReports);
+      const rc = spawnSync(process.execPath, [path.join(t, 'all.js'), '--only', control], { cwd: dir, encoding: 'utf8', timeout: 120000,
+        env: Object.assign(homeEnv(ownHome), { CLOADM_USER_CONFIG_REPORTS: callerReports, NODE_COMPILE_CACHE: callerCache }) });
+      sweep.callerRun = rc.status;
+      sweep.callerKept = fs.existsSync(path.join(callerCache, 'entry'));
+    } finally { for (const d of [staleCache, liveCache, callerCache]) fs.rmSync(d, { recursive: true, force: true }); }
     const got = Object.fromEntries(names.map((f) => { try { return [f, JSON.parse(fs.readFileSync(path.join(reports, f + '.json'), 'utf8'))]; } catch (e) { return [f, null]; } }));
-    return { r, got, control, ownHome };
+    return { r, got, control, ownHome, sweep };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 })();
 {
-  const { r, got, control, ownHome } = gate;
+  const { r, got, control, ownHome, sweep } = gate;
   check('the gate (a scratch copy of tests/all.js) ran the stand-ins and passed', r.status === 0 && serverSuites.every((f) => got[f]), `exit ${r.status}: ${(r.stdout + r.stderr).split('\n').slice(-4).join(' | ')}`);
   const bad = serverSuites.filter((f) => { const g = got[f]; return !g || g.home === ownHome || g.config === null || g.xdgConfig !== g.config || g.userprofile !== g.home
     || g.xdg !== path.join(g.home, '.config') || g.appdata !== path.join(g.home, 'AppData'); });
@@ -135,6 +155,11 @@ const gate = (() => {
   const caches = [...new Set(Object.values(got).map((g) => g && g.compileCache))];
   check('the runner gives every suite one compile cache of its own, in the temporary directory, and removes it when it is done',
     caches.length === 1 && typeof caches[0] === 'string' && path.dirname(caches[0]) === os.tmpdir() && !fs.existsSync(caches[0]), JSON.stringify(caches));
+  // ...whose name carries the runner's pid, so a later run can tell a killed runner's cache from a live one's
+  check('...named for the runner\'s pid (cloadm-compile-cache-<pid>-...)', caches.length === 1 && typeof caches[0] === 'string' && /^cloadm-compile-cache-\d+-[0-9a-z]+$/.test(path.basename(caches[0])), JSON.stringify(caches));
+  check('the runner sweeps a compile cache left by a runner that is gone (a SIGKILL never reaches its exit handler)', sweep.staleGone, JSON.stringify(sweep));
+  check('...and keeps one whose runner is still alive', sweep.liveKept, JSON.stringify(sweep));
+  check('...and a NODE_COMPILE_CACHE the caller set, whatever its name', sweep.callerRun === 0 && sweep.callerKept, JSON.stringify(sweep));
 }
 const CONFIGS = [
   { name: 'a config naming a ROM file that is gone', body: (h) => JSON.stringify({ roms: [path.join(h, 'gone', 'roms.zip')] }), says: /roms\.zip/, suites: ['success-paths.test.js'] },
