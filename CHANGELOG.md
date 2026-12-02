@@ -6,7 +6,17 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+
+#### Fixed
+
+##### For contributors
+
+- **The test tools clean up after themselves.** `tools/gen-page-preload.js --page` with no file after it is refused
+  (exit 2) instead of quietly checking `play/index.html`, and `tests/pagepreload.test.js` removes its temporary copy
+  even when a check fails. `node tests/all.js` removes, when it starts, the compile caches that runners killed
+  outright left behind (about 40 MB each), keeping those of runners still alive and a `NODE_COMPILE_CACHE` set by
+  the caller.
 
 ### 0.4.4
 

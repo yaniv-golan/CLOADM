@@ -121,9 +121,30 @@ const results = new Map();   // file -> { ok, seconds, output }
 // from temporary copies of the tree, whose entries would only pile up in a cache kept between runs (about 40 MB a run).
 // Inherited like NODE_OPTIONS; a directory the caller set is used instead (and kept), and NODE_DISABLE_COMPILE_CACHE=1
 // still turns it off.
+// A runner that is killed (SIGKILL: a cancelled CI job, tests/allsignal.js giving up) never reaches its exit handler, so
+// its directory stays behind. The name carries the runner's pid, and each run starts by removing the directories whose
+// runner is no longer alive. A live runner's directory is kept (a pid that is alive, or not ours to signal, counts as
+// alive), and so is a directory the caller set, whatever its name.
 const GUARD = path.join(__dirname, 'no-exit.js');
+const COMPILE_CACHE_DIR = /^cloadm-compile-cache-(\d+)-[0-9a-z]+$/;
 const ownCompileCache = process.env.NODE_COMPILE_CACHE || process.argv.includes('--list') ? null
   : path.join(os.tmpdir(), `cloadm-compile-cache-${process.pid}-${Date.now().toString(36)}`);
+// EPERM (the pid is alive but not ours to signal: another user's runner sharing the temporary directory) counts as alive
+// on purpose. That branch cannot be tested from the suites, which run as root in CI, where every signal is permitted.
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
+}
+function sweepStaleCompileCaches() {
+  const keep = new Set([ownCompileCache, process.env.NODE_COMPILE_CACHE].filter(Boolean).map((d) => path.resolve(d)));
+  let names = [];
+  try { names = fs.readdirSync(os.tmpdir()); } catch (e) { return; }
+  for (const name of names) {
+    const m = COMPILE_CACHE_DIR.exec(name), dir = path.join(os.tmpdir(), name);
+    if (!m || keep.has(dir) || pidAlive(Number(m[1]))) continue;
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* best effort: another runner may be removing it too */ }
+  }
+}
+if (!process.argv.includes('--list')) sweepStaleCompileCaches();
 const guardEnv = Object.assign({}, process.env, {
   NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${JSON.stringify(GUARD)}`].filter(Boolean).join(' '),
 }, ownCompileCache ? { NODE_COMPILE_CACHE: ownCompileCache } : {});
