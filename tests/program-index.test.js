@@ -326,6 +326,33 @@ const screen = (s) => s.screenText().join('\n');
     check('... with --json the note is the step\'s (nothing on stderr)', shadowJ.status === 0 && JSON.parse(shadowJ.stdout).steps[0].note === NOTE && !shadowJ.stderr, shadowJ.stderr);
     const mine = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', './examples/liza.json'], { encoding: 'utf8', cwd: tmp });
     check('... and ./examples/liza.json is the folder\'s own file (here not a card: refused as one)', mine.status === 3 && /examples\/liza\.json: This is not a link card/.test(JSON.parse(mine.stdout).error.message), mine.stdout.slice(0, 300));
+    // ./examples/liza.json as a working card of the folder's own: that card runs (its own file), not CLOADM's LIZA
+    const local = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/demo.json'), 'utf8'));
+    delete local.catalog.id; delete local.catalog.runs;
+    local.variants[0].open.start.files[0] = { name: 'mine.bin', type: 'bin', data: 'mine.bin', put: 'memory' };
+    fs.writeFileSync(path.join(tmp, 'examples/liza.json'), JSON.stringify(local));
+    fs.copyFileSync(path.join(ROOT, 'examples/demo.bin'), path.join(tmp, 'examples/mine.bin'));
+    const ownLocal = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', './examples/liza.json', '--frames', '20'], { encoding: 'utf8', cwd: tmp });
+    const ol = JSON.parse(ownLocal.stdout || '{}');
+    check('... ./examples/liza.json, a card of the folder\'s own: that card runs (its mine.bin), not CLOADM\'s LIZA, and no note', ownLocal.status === 0 && ol.steps[0].program === './examples/liza.json'
+      && /^mine\.bin loaded/.test(ol.steps[0].message) && !('note' in ol.steps[0]), ownLocal.stdout.slice(0, 300));
+    // no note where nothing is shadowed: a bundled binary by its absolute path (its card beside it), and the index path
+    // run inside CLOADM's own folder (the file there IS CLOADM's card)
+    const binAbs = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '-m', 'dragon64', '--load', path.join(ROOT, 'examples/liza.bin'), '--frames', '80', '--screen'], { encoding: 'utf8', cwd: tmp });
+    check('no note for a bundled binary named by its absolute path (nothing in the folder is shadowed)', binAbs.status === 0 && /I AM LIZA/.test(binAbs.stdout) && !binAbs.stderr, binAbs.stderr);
+    const inRoot = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', 'examples/liza.json'], { encoding: 'utf8', cwd: ROOT });
+    check('no note for examples/liza.json run in CLOADM\'s own folder (the file there is CLOADM\'s card)', inRoot.status === 0 && !('note' in JSON.parse(inRoot.stdout).steps[0]), inRoot.stdout.slice(0, 300));
+    // a symbolic link to CLOADM's card, or to its examples/ folder, is CLOADM's own card; a copy elsewhere is a card of yours
+    fs.symlinkSync(path.join(ROOT, 'examples/demo.json'), path.join(tmp, 'demo-link.json'));
+    fs.symlinkSync(path.join(ROOT, 'examples'), path.join(tmp, 'ex'));
+    for (const f of ['demo-link.json', 'ex/2048.json']) {
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', f], { encoding: 'utf8', cwd: tmp });
+      check(`a symbolic link to CLOADM's own card (${f}): its card, as CLOADM's own`, r.status === 0 && JSON.parse(r.stdout).steps[0].program === (f === 'ex/2048.json' ? 'examples/2048.json' : 'examples/demo.json'), r.stdout.slice(0, 300));
+    }
+    fs.mkdirSync(path.join(tmp, 'copy'));
+    for (const f of ['demo.json', 'demo.bin']) fs.copyFileSync(path.join(ROOT, 'examples', f), path.join(tmp, 'copy', f));
+    const copy = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', 'copy/demo.json'], { encoding: 'utf8', cwd: tmp });
+    check('... a copy of it elsewhere is a card of yours: its catalog.id and runs are refused', copy.status === 3 && /copy\/demo\.json: catalog\.id and catalog\.runs are for the programs CLOADM brings/.test(JSON.parse(copy.stdout).error.message), copy.stdout.slice(0, 300));
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
