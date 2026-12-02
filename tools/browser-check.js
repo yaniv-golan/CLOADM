@@ -7216,7 +7216,10 @@ async function phoneChecks(browser, base, check) {
         return { id: e.id || e.textContent.trim().slice(0, 20), onTop: !!at && (at === e || e.contains(at) || (!!e.labels && [...e.labels].some((l) => l.contains(at)))), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; };
       const ctl = [...d.querySelectorAll('.sheetbody :is(button, input, select, a[href], [role="tab"])')].filter((e) => e.checkVisibility());
       const o = document.getElementById(card);
-      return { sheet: d.id, inSheet: d.contains(o), shown: o.checkVisibility(), buttons: buttons.map((b) => hit(document.getElementById(b), card === 'ramOffer')), last: hit(ctl[ctl.length - 1], false) };
+      // (the card's place: its top at or below the sheet heading's foot, the sheet at its top; null for a foot guest)
+      d.scrollTop = 0;
+      const head = card === 'ramOffer' ? { card: Math.round(o.getBoundingClientRect().top), head: Math.round(d.querySelector('.sheethead').getBoundingClientRect().bottom) } : null;
+      return { sheet: d.id, inSheet: d.contains(o), shown: o.checkVisibility(), head, buttons: buttons.map((b) => hit(document.getElementById(b), card === 'ramOffer')), last: hit(ctl[ctl.length - 1], false) };
     }, [card, buttons]);
     const reached = (r) => r.inSheet && r.shown && [...r.buttons, r.last].every((x) => x.onTop && x.inView);
     // the card up: Menu → Programs… → Minesweeper (the Programs sheet closes so the screen shows what the tap started)
@@ -7234,8 +7237,8 @@ async function phoneChecks(browser, base, check) {
       const text = await p.evaluate(() => [document.getElementById('ramOfferText').textContent, document.getElementById('btnRamSwitch').textContent]);
       await p.evaluate(() => { document.querySelector('dialog.sheet[open]').scrollTop = 0; });
       await shot(id);
-      check(`${L}: the 32K card, up when ${id} opens, is in that sheet with its buttons in reach, and so is the sheet's last control`,
-        up && opened && r.sheet === id && reached(r) && text.join('|') === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.|Switch to 32K and run Minesweeper', JSON.stringify({ up, opened, r, text }));
+      check(`${L}: the 32K card, up when ${id} opens, is in that sheet under its heading (its top at or below the heading's foot), with its buttons in reach, and so is the sheet's last control`,
+        up && opened && r.sheet === id && reached(r) && r.head && r.head.card >= r.head.head && text.join('|') === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.|Switch to 32K and run Minesweeper', JSON.stringify({ up, opened, r, text }));
       if (id === 'sheetPower') break;
       // "Not now" (a tap only where the button is what the finger hits: under the modal sheet a tap would wait for its
       // timeout; the card is then closed by its own button, so the next steps still run)
