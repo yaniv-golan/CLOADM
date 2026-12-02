@@ -264,6 +264,22 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     await s.drives.importImage('notes.vdk', empty, 1);
     check('on the built-in firmware, a disk with no program on it: not offered', s.fileShares.shareable() === null);
     s.drives.eject(1);
+    // a disk whose first binary is cut short (its header gives 14 bytes, the file holds 13), a whole one after it: on the
+    // built-in firmware it starts nothing (never GOOD.BIN in its place), so it is not offered, a card of it is refused
+    // saying why, and a link of it can't be made
+    const cutDisk = Emu.toVdk(Emu.dragonDosDisk([{ name: 'CUT', ext: 'BIN', data: dragonBin.subarray(0, 9 + 13) }, { name: 'GOOD', ext: 'BIN', data: Emu.formats.writeDragonDos([{ addr: 0x4000, data: FILL }], 0x4000) }]), 40, 1);
+    const CUT_WHY = 'cut.vdk starts no program on the built-in firmware: CUT.BIN is a DragonDOS binary 1 byte shorter than its header says (the header gives 14 bytes of data, the file holds 13)';
+    await s.drives.importImage('cut.vdk', cutDisk, 1);
+    check('on the built-in firmware, a disk whose first binary is cut short: not offered', s.fileShares.shareable() === null);
+    s.drives.eject(1);
+    const cutCard = (() => { try { s.fileShares.cardOf('cut.vdk', cutDisk); return null; } catch (e) { return e.message; } })();
+    check('... a card of it is refused, saying which file is short and by how much', cutCard === `${CUT_WHY}.`, cutCard);
+    const cutLink = await rejects(Emu.encodeLink(s.fileShares.linkOf({ machine: 'dragon64', config: s.shareConfig(s.shownMachine), basic: 'builtin', name: 'cut.vdk', type: 'vdk', autorun: true, bytes: cutDisk })));
+    check('... and a link of it can\'t be made, for the same reason', !!cutLink && cutLink.message === `Can't make this link: ${CUT_WHY}.`, cutLink && cutLink.message);
+    check('... and Run would start nothing on it (builtinRunStart: no exec, and why)', (() => {
+      const at = Emu.builtinRunStart({ firmware: 'builtin', machine: 'dragon64', open: { start: { program: null, build: null, files: [{ name: 'cut.vdk', type: 'vdk', put: 'drive', drive: 0, data: cutDisk }] } } });
+      return at.exec === null && /^CUT\.BIN is a DragonDOS binary 1 byte shorter/.test(at.why);
+    })());
     // a disk: offered while it is in its drive
     await s.drives.importImage('fill.vdk', vdk, 0);
     check('the person\'s disk: offered while it is in a drive', s.fileShares.shareable().kind === 'disk');

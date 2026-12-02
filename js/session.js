@@ -1237,7 +1237,7 @@ export class Session {
   async loadFile(name, bytes, { as = null, run } = {}) {
     const d = formats.identify(name, bytes), disk = detectMedia(name, bytes).kind === 'disk';
     if (as === 'cart' && d.kind !== 'cart') throw new FileLoadError('bad-media', `${name}: not a cartridge ROM image (it reads as ${d.kind})`);
-    if (d.kind === 'raw' && !disk) throw new FileLoadError('bad-media', `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
+    if (d.kind === 'raw' && !disk) throw new FileLoadError('bad-media', d.error ? `${name}: ${d.error}` : `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
     if (run != null && d.kind !== 'basictext') throw new FileLoadError('not-a-listing', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
     if (disk) return { kind: 'disk', message: await this.drives.importImage(name, bytes, 0), listing: null };
     return { kind: d.kind, message: this.load(name, bytes, { remember: false, run: run !== false }), listing: d.kind === 'basictext' ? d.text : null };
@@ -3517,6 +3517,8 @@ export class Session {
         return where(`${name}: typing BASIC listing…`);
 
       default: {
+        // a known format cut short (formats.identify's error): said, not loaded as a raw dump
+        if (d.error) throw new SessionError(`${name}: ${d.error}`);
         const a = askAddresses && askAddresses(name, bytes.length);
         if (!a) throw new SessionError(`${name}: unknown format (${bytes.length} bytes)`);
         go();
@@ -3585,7 +3587,7 @@ export class Session {
   // { family, suggest: machine id to open it on, suggestName } when it is for another family (or needs a
   // cartridge port this machine doesn't have).
   // A file that is none of the kinds CLOADM opens (OPENS_TEXT): { text, details } for the page to say, or null when it
-  // opens (or may be a raw memory dump: loadMedia asks where it goes)
+  // opens (or may be a raw memory dump: loadMedia asks where it goes). cut: a known format cut short (no raw load either)
   // formats.identify, remembered for the last WAV recording: one file opened on the page is identified in turn by
   // inspect, unopenable, tapeLoadLoses, load and loadMedia, and decoding a WAV (seconds of audio) is the one slow
   // identification. Only a WAV's answer is kept: its tape is a new array (formats.js), so nothing the deck writes can
@@ -3599,7 +3601,11 @@ export class Session {
   }
   detect(name, bytes) { return detectMedia(name, bytes, (n, b) => this.identify(n, b)); }
   unopenable(name, bytes) {
-    if (this.detect(name, bytes).kind !== 'raw') return null;
+    const media = this.detect(name, bytes);
+    if (media.kind !== 'raw') return null;
+    // a known format cut short: said whatever the file's name (a .bin is no memory dump to place)
+    if (media.error) return { text: `${name}: ${media.error}.`, cut: true,
+      details: 'The header at its start gives the length of the program after it, and the file ends before that: it may have been cut short in a download or a copy. Get the file again.' };
     const ext = (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
     if (RAW_EXTENSIONS.includes(ext) || OPENS_EXTENSIONS.includes(ext)) return null;
     return { text: `${name} isn't a file CLOADM opens.`, details: OPENS_TEXT };

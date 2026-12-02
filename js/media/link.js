@@ -71,7 +71,7 @@ import { profiles } from '../machines/profiles.js';
 import { encodeSnapshot, decodeSnapshot } from './snapshot.js';
 import { sealLink, openLink, SEAL_OVERHEAD } from './link-crypto.js';
 import { crc32, fromBase64Url } from '../util.js';
-import { diskProgram } from './dos.js';
+import { diskProgramOf } from './dos.js';
 
 export const LINK_FORMAT = 6;
 export const LINK_V = 1;
@@ -357,14 +357,15 @@ function checkStart(h, p, ctx) {
   if (s.program === null && !s.files.length && s.type === null) bad('start opens nothing');
   if (h.firmware === 'builtin' && s.program === null && s.build === null && ctx.bytes) {
     const at = builtinStartOf(s, p, (f) => ctx.bytes(f.data.$b));
-    if (at && at.from === 'drive' && at.exec === null) bad(`${at.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS)`);
+    if (at && at.from === 'drive' && at.exec === null) bad(at.why ? `${at.name} starts no program on the built-in firmware: ${at.why}` : `${at.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS)`);
   }
 }
 
 // What Run starts on the built-in firmware, which has no BASIC and no DOS: the cartridge, else the binary in memory,
 // else the tape's file, else the disk in the lowest drive, whose first machine-code file with a start address it loads
 // as its DOS would (js/media/dos.js diskProgram: today's rule). (start, profile, bytesOf(file)) -> { from: 'cart' |
-// 'memory' | 'deck' | 'drive', name, drive?, exec?: the disk program's start, null when it has none } or null (nothing)
+// 'memory' | 'deck' | 'drive', name, drive?, exec?: the disk program's start, null when it has none, why?: when its
+// program is a binary cut short (diskProgramOf) } or null (nothing)
 function builtinStartOf(s, p, bytesOf) {
   for (const from of ['cart', 'memory', 'deck']) {
     const f = s.files.find((x) => x.put === from);
@@ -373,9 +374,9 @@ function builtinStartOf(s, p, bytesOf) {
   const disks = s.files.filter((f) => f.put === 'drive').sort((a, b) => a.drive - b.drive);
   if (!disks.length) return null;
   const f = disks[0];
-  let prog = null;
-  try { prog = diskProgram(bytesOf(f), f.name, p.lineage); } catch (e) { prog = null; }
-  return { from: 'drive', name: f.name, drive: f.drive, exec: prog ? prog.exec : null };
+  let prog = null, why = null;
+  try { ({ program: prog, why } = diskProgramOf(bytesOf(f), f.name, p.lineage)); } catch (e) { prog = null; }
+  return Object.assign({ from: 'drive', name: f.name, drive: f.drive, exec: prog ? prog.exec : null }, why ? { why } : {});
 }
 // a link (in memory) on the built-in firmware -> what its Run starts (builtinStartOf), or null when it is on the
 // model's ROMs, a moment, LIZA or a source (their Run is their own)

@@ -104,6 +104,10 @@ function server(args = []) {
   check('stdio resources/read: every file in the manifest, byte for byte skills/cloadm/', badRead.length === 0, J(badRead));
   const rlist = await s.request('resources/list', {}, META);
   check('stdio resources/list: the skill files', rlist.result && J(rlist.result.resources.map((r) => r.uri).sort()) === J(WANT_MANIFEST.map((r) => r.uri).sort()), J(rlist).slice(0, 300));
+  // resources/templates/list: answered with no templates, cached as resources/list (the Worker's below)
+  const sTpl = await s.request('resources/templates/list', {}, META);
+  check('stdio resources/templates/list on 2026-07-28: no templates, resultType complete, with ttlMs and cacheScope as its resources/list',
+    !!sTpl.result && J(sTpl.result.resourceTemplates) === '[]' && sTpl.result.resultType === 'complete' && sTpl.result.ttlMs === rlist.result.ttlMs && sTpl.result.cacheScope === rlist.result.cacheScope, J(sTpl));
   // errors
   const unknown = await s.request('skills/get', { uri: 'skill://nope/SKILL.md' }, META);
   const fileUri = await s.request('skills/get', { uri: 'skill://cloadm/references/debugging.md' }, META);
@@ -178,6 +182,33 @@ function server(args = []) {
   check('Worker resources/read on 2026-07-28: the views still, with their _meta', wViews.body.result.contents[0].text === views.site && !!wViews.body.result.contents[0]._meta.ui.csp && wViews.body.result.resultType === 'complete');
   const wRes = await modern(8, 'resources/list');
   check('Worker resources/list on 2026-07-28: the views and the skill files', J(wRes.body.result.resources.map((r) => r.uri)) === J(['ui://cloadm/panel.html', 'ui://cloadm/inline.html', ...WANT_MANIFEST.map((r) => r.uri)]), J(wRes.body).slice(0, 400));
+  // resources/templates/list: both servers declare resources and answer it with no templates, cached as their
+  // other resources/* replies; a server that declared resources but called it an unknown method broke clients that list both
+  const wTplCheck = async (srv) => {
+    const call = (body, headers) => srv.fetch(new Request('https://mcp.cloadm.dev/mcp', { method: 'POST', body: J(body), headers: Object.assign({ 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, headers) })).then(async (r) => ({ status: r.status, body: await r.json() }));
+    const m = await call({ jsonrpc: '2.0', id: 30, method: 'resources/templates/list', params: { _meta: META } }, { 'MCP-Protocol-Version': MODERN, 'Mcp-Method': 'resources/templates/list' });
+    const l = await call({ jsonrpc: '2.0', id: 31, method: 'resources/templates/list' }, {});
+    const ml = await call({ jsonrpc: '2.0', id: 32, method: 'resources/list', params: { _meta: META } }, { 'MCP-Protocol-Version': MODERN, 'Mcp-Method': 'resources/list' });
+    return { m, l, ok: m.status === 200 && !!m.body.result && J(m.body.result.resourceTemplates) === '[]' && m.body.result.resultType === 'complete'
+      && m.body.result.ttlMs === ml.body.result.ttlMs && m.body.result.cacheScope === ml.body.result.cacheScope
+      && l.status === 200 && !!l.body.result && J(l.body.result) === J({ resourceTemplates: [] }) };
+  };
+  const wTpl = await wTplCheck(worker);
+  check('Worker resources/templates/list: no templates, on 2026-07-28 (cached as its resources/list) and on the handshake revisions (as before, no 2026-07-28 fields)', wTpl.ok, J([wTpl.m.body, wTpl.l.body]));
+  check('both servers answer resources/templates/list with the same templates (none)', !!sTpl.result && J(sTpl.result.resourceTemplates) === J(wTpl.m.body.result && wTpl.m.body.result.resourceTemplates));
+  // the mutant: the Worker without the case (as it was before) must fail the check above
+  {
+    const mut = path.join(TMP, 'mutant-worker');
+    fs.mkdirSync(path.join(mut, 'connector', 'worker', 'src'), { recursive: true });
+    fs.symlinkSync(path.join(ROOT, 'js'), path.join(mut, 'js'));
+    const src = fs.readFileSync(path.join(ROOT, 'connector/worker/src/server.js'), 'utf8');
+    const from = "      case 'resources/templates/list': return reply({ resourceTemplates: [], ...cache(modern) });\n";
+    check('the mutant (no resources/templates/list on the Worker) applies exactly once', src.split(from).length === 2);
+    fs.writeFileSync(path.join(mut, 'connector/worker/src/server.js'), src.replace(from, ''));
+    const M = await import(pathToFileURL(path.join(mut, 'connector/worker/src/server.js')).href);
+    const red = await wTplCheck(M.createServer(views));
+    check('the mutant Worker (resources/templates/list an unknown method, -32601) fails the templates check', !red.ok && red.m.status === 404 && red.m.body.error.code === -32601, J([red.m.body, red.l.body]));
+  }
   const wTools = await modern(9, 'tools/list');
   const wCall = await modern(10, 'tools/call', { name: 'open_emulator', arguments: {} });
   check('Worker tools on 2026-07-28: the two tools, and a call opens the view', wTools.body.result.tools.map((t) => t.name).join() === 'open_emulator,open_emulator_inline' && /opening in the view/.test(wCall.body.result.content[0].text) && wCall.body.result.resultType === 'complete', J(wCall.body).slice(0, 300));

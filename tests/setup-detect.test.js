@@ -311,6 +311,17 @@ const rsBasic = (name) => ({ name, ext: 'BAS', type: 'basic', ascii: false, data
   // ranked first among two (likely); DragonDOS runs nothing at power-up (p.4), so the link types the RUN
   is('DragonDOS, AUTOEXEC', auto, 'steps', ['RUN"AUTOEXEC.BAS"'], 'likely');
   whyHas('DragonDOS, AUTOEXEC', auto, 'steps', /runs nothing by itself at power-up.*p\.4/);
+  // a binary cut short (its header gives 64 bytes, the file holds 63) ahead of a whole one: nothing is picked in its place,
+  // and on the built-in firmware Run starts nothing, saying why (as dos.js diskProgram stops at it)
+  const cutBin = (name) => ({ name, ext: 'BIN', data: writeDragonDos([{ addr: 0x3000, data: code(0x40) }], 0x3000).subarray(0, 9 + 63) });
+  const cutDisk = run('DragonDOS, a binary cut short first', [casFile('c.vdk', ddDisk([cutBin('CUT'), ddBin('GOOD')]))]);
+  is('DragonDOS, a binary cut short first', cutDisk, 'steps', ['DIR'], 'ask');
+  whyHas('DragonDOS, a binary cut short first', cutDisk, 'steps', /^c\.vdk's CUT\.BIN is a DragonDOS binary 1 byte shorter than its header says \(the header gives 64 bytes of data, the file holds 63\), so no program is picked$/);
+  is('DragonDOS, a binary cut short first', cutDisk, 'builtinStart', { from: 'drive', name: 'c.vdk', drive: 0, exec: null,
+    why: 'CUT.BIN is a DragonDOS binary 1 byte shorter than its header says (the header gives 64 bytes of data, the file holds 63)' }, 'sure');
+  whyHas('DragonDOS, a binary cut short first', cutDisk, 'builtinStart', /Run starts c\.vdk, which starts nothing: CUT\.BIN is a DragonDOS binary 1 byte shorter/);
+  const cutAfter = run('DragonDOS, a whole binary first', [casFile('w.vdk', ddDisk([ddBin('GOOD'), cutBin('CUT')]))]);
+  is('DragonDOS, a whole binary first', cutAfter, 'builtinStart', { from: 'drive', name: 'w.vdk', drive: 0, exec: 0x3000 }, 'sure');
   // a boot disk: track 0 sector 3 starting exactly "OS" (measured on DragonDOS 1.0): BOOT, which jumps to $2602 by
   // itself, so no EXEC follows
   const bootDisk = (sig, files = [ddBin('GAME')]) => { const raw = dragonDosDisk(files); raw.set(sig, 2 * 256); return toVdk(raw, 40, 1); };
