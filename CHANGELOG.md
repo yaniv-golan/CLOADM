@@ -85,6 +85,10 @@ opens, through the card whose `catalog.id` it is.
   sheet, raised the card at the end of the sheet; with the card up, opening Menu → Settings… put it there too. On an
   iPhone SE, and held sideways, its buttons were below the window (or covered the sheet's last controls). Both cards now
   stand under the sheet's heading, compact, like the RAM-switch card.
+- **The ROM toast keeps what it said when it adds the storage note.** With the first ROMs of a visit, the drop's toast
+  is raised again to say how the browser keeps them, and that dropped its Details ("Not ROMs: …", a ROM refused) and its
+  "See What you dropped." button: a red toast was left whose Details held only the note. The note is now added after
+  the Details (or to the text of a toast with a button), and the button stays.
 
 ##### For contributors
 

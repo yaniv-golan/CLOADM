@@ -803,7 +803,9 @@ export function createFeedback() {
     // this toast goes now, if it is still the one up (a hint its program's first key has made moot); a newer one stays
     dismiss: (t) => { if (t && cur === t) end('cleared'); },
     // (text: with the action's label where an inline action stands, as the toast reads)
-    get current() { return cur ? { text: cur.text.replace(INLINE, cur.action ? cur.action.label : ''), error: cur.error, view: cur.view, also: cur.also ? cur.also.text : null } : null; },
+    // (template: the text as raised, an inline action's {action} in place; details, action: as raised. What a caller
+    // needs to raise the toast again with more to say, losing nothing: js/ui/rom-panel.js take)
+    get current() { return cur ? { text: cur.text.replace(INLINE, cur.action ? cur.action.label : ''), template: cur.text, details: cur.details, action: cur.action, error: cur.error, view: cur.view, also: cur.also ? cur.also.text : null } : null; },
     // the toast up, and whether its time is running (seen)
     get pending() { return (cur ? [cur] : []).map((t) => ({ text: t.text, seen: !!t.seen, paused: !!t.paused, opened: !!t.opened, clamped: !!t.clamped })); },
     get attentionText() { return att ? att.text : null; },

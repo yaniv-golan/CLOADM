@@ -3430,6 +3430,40 @@ async function romUiChecks(browser, base, check) {
   check('ROMs card: no request ever went to colorcomputerarchive.com', archive.length === 0, archive.join(' '));
   check('ROMs card: no page errors', !errors.length, errors.join('; '));
   await closeCtx(ctx);
+  // A mixed drop, a ROM and files that are not ROMs, the first ROMs of the visit: the drop's toast is raised again with
+  // the note on how the browser keeps ROMs, and keeps all it said. (1) On the screen, a folder: "Not ROMs: …" under
+  // Details, the note after it. (2) On Add ROMs, two files that are not ROMs: the toast's "See What you dropped." stays,
+  // and still leads to the card; the note joins its text.
+  const NOTE = /^(Your ROMs are kept in this browser\.|This browser may clear them when space runs low: Save ROM pack… keeps a copy\.)$/;
+  for (const where of ['screen', 'roms']) {
+    const c = await guardedContext(browser, archive);
+    const p = await c.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=coco`); await started(p);
+    const toast = () => p.evaluate(() => ({ text: document.getElementById('toastText').textContent, details: document.getElementById('toastDetails').textContent,
+      action: document.getElementById('toastAction').hidden ? null : document.getElementById('toastAction').textContent, error: document.getElementById('toast').classList.contains('error') }));
+    if (where === 'screen') {
+      await dropFiles(p, [['bas12.rom', fake(8192, 41)], ['notes.txt', Buffer.from('not a ROM')]], 'dumps');
+      await waitFor(p, () => /kept in this browser|space runs low/.test(document.getElementById('toastDetails').textContent + document.getElementById('toastText').textContent));
+      const t = await toast();
+      const [before, note] = t.details.split(/(?<=\.) (?=Your ROMs|This browser)/);
+      check('ROMs, a mixed first drop on the screen: the toast keeps its "Not ROMs" Details and adds the storage note after them, its text as it was',
+        /^ROM added\b/.test(t.text) && !/kept in this browser|space runs low/.test(t.text) && /^Not ROMs: \S*notes\.txt\.$/.test(before || '') && NOTE.test(note || '') && t.action === 'Details', JSON.stringify(t));
+    } else {
+      await openRoms(p);
+      await dropFiles(p, [['bas12.rom', fake(8192, 42)], ['notes.txt', Buffer.from('not a ROM')], ['photo.jpg', Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 1, 2])]], null, 'romCard');
+      await waitFor(p, () => /kept in this browser|space runs low/.test(document.getElementById('toastText').textContent));
+      const t = await toast();
+      const [first, note] = t.text.split(/(?<=\.) (?=Your ROMs|This browser)/);
+      check('ROMs, a mixed first drop on Add ROMs: the toast keeps its error, its words and its "See What you dropped.", the storage note joined to its text',
+        first === "2 files weren't ROM images, so they weren't added." && NOTE.test(note || '') && t.error && t.action === 'See What you dropped.', JSON.stringify(t));
+      await p.click('#toastAction');
+      check('ROMs, a mixed first drop on Add ROMs: the kept "See What you dropped." still leads to the card', await waitFor(p, () => document.activeElement === document.querySelector('#romCard .found'), null, 5000));
+    }
+    check(`ROMs, a mixed first drop (${where}): no page errors`, !errs.length, errs.join('; '));
+    await closeCtx(c);
+  }
 }
 
 // The welcome tune's DAC edges, counted on the page: the welcome tune drives the DAC to its high level ($FC), which no

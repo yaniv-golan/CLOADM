@@ -134,8 +134,16 @@ export function setupRomPanel(page) {
     if ((roms.length || report.restored) && session.hasAnyRoms && !keepAsked) {
       keepAsked = true;
       const said = { kept: 'Your ROMs are kept in this browser.', 'may-clear': 'This browser may clear them when space runs low: Save ROM pack… keeps a copy.' }[await keepStorage()];
-      // said with what the drop reported, in the same toast
-      if (said) { const cur = page.feedback.current; page.status(cur ? sentences(cur.text, said) : said, !!(cur && cur.error)); }
+      // said with what the drop reported, in the same toast, which keeps all it said: its Details ("Not ROMs: …", a
+      // rejection) gain the note; one with an action (notRoms' way to the "What you dropped" card, whose button
+      // stands where Details would) keeps it and says the note in its text, as a plain toast does
+      if (said) {
+        const cur = page.feedback.current;
+        if (!cur) page.status(said);
+        else if (cur.action) page.toast(sentences(cur.template, said), { error: cur.error, action: cur.action, details: cur.details });
+        else if (cur.details || cur.error) page.toast(cur.text, { error: cur.error, details: sentences(cur.details, said) });
+        else page.status(sentences(cur.text, said));
+      }
     }
     // (the program loader settles the focus itself: an offer it shows keeps it)
     if (loose.length && onPrograms) await onPrograms(loose);
