@@ -10,6 +10,8 @@
 //  - its own breakpoint is removed after (one the Debugger already had stays), also when the run throws;
 //  - partial (the command line's waits on any condition but pc) counts the frame a stop ended part way;
 //  - the command line and the MCP server stop on the same condition at the same frame;
+//  - the MCP server's hooks: its wall-time limit (exactly wallMs frames on a clock that ticks once a check, "time
+//    limit") and the progress values it reports;
 // and the mutants that must fail it: a budget counted from power-on, and each caller running a loop of its own
 // instead of Session.runUntil (a copy that behaves the same: only the route shows it).
 // The guest is docs/examples/framecount.asm: its byte $3100 counts video fields, so when a condition holds is known.
@@ -190,6 +192,49 @@ process.on('exit', () => process.stderr.write('runUntil calls: ' + k + '\\n'));\
       check('mutant: the MCP server\'s own loop runs as before, and the route check catches it', r.ok && r.run === 0 && r.hold === 0, J(r));
     }
     Session.prototype.runUntil = real;
+  }
+
+  // ---- the MCP server's hooks, pinned: the wall-time limit and the progress it reports ----
+  // A host whose clock ticks once a read (nodeHost's now) and a wallMs of 37: every read of the clock is one frame's
+  // check, so the limit ends a run after exactly 37 frames, "time limit"; progress every 50 frames, of the budget.
+  {
+    const SRC_TOOLS = path.join(ROOT, 'js', 'mcp', 'tools.js');
+    const mcpHooks = async (createToolbox) => {
+      const out = {};
+      const machine = async (opts, host = {}) => {
+        const tb = createToolbox(M.nodeHost(Object.assign({ mediaRoot: TMP, roms: [] }, host)), opts);
+        const id = { machine_id: (await tb.call('boot', { model: 'dragon64', roms: false })).data.machine.machine_id };
+        await tb.call('assemble_and_load', Object.assign({ source: SOURCE }, id));
+        await tb.call('run', Object.assign({ target: '$3000' }, id));
+        return { tb, id };
+      };
+      let tick = 0;
+      const w = await machine({ wallMs: 37 }, { now: () => tick++ });
+      const res = (r) => (r.ok ? [r.data.status, r.data.frames_run, r.data.stopped_by] : [r.error.code]);
+      out.mem = res(await w.tb.call('run_frames', Object.assign({ frames: 400, until: { address: '$3100', value: 255 } }, w.id)));
+      out.pc = res(await w.tb.call('run_frames', Object.assign({ frames: 400, until: { pc: '$0000' } }, w.id)));
+      out.hold = res(await w.tb.call('hold', Object.assign({ keys: ['SPACE'], frames: 400, until: { pc: '$0000' } }, w.id)));
+      tick = 0;
+      const p100 = [], w2 = await machine({ wallMs: 100 }, { now: () => tick++ });
+      out.p100 = [res(await w2.tb.call('run_frames', Object.assign({ frames: 400, until: { pc: '$0000' } }, w2.id), { progress: (a, b) => p100.push([a, b]) })), p100];
+      const p160 = [], w3 = await machine({});
+      out.p160 = [res(await w3.tb.call('run_frames', Object.assign({ frames: 160 }, w3.id), { progress: (a, b) => p160.push([a, b]) })), p160];
+      return out;
+    };
+    const pinned = (o) => J(o.mem) === J(['not-yet', 37, 'time limit']) && J(o.pc) === J(['not-yet', 37, 'time limit']) && J(o.hold) === J(['not-yet', 37, 'time limit'])
+      && J(o.p100) === J([['not-yet', 100, 'time limit'], [[50, 400], [100, 400]]]) && J(o.p160) === J([['done', 160, undefined], [[50, 160], [100, 160], [150, 160]]]);
+    const { createToolbox } = await import(url.pathToFileURL(SRC_TOOLS).href);
+    const o = await mcpHooks(createToolbox);
+    check('MCP wall-time limit: run_frames (mem and pc) and hold stop after exactly 37 frames with stopped_by "time limit"; progress is [[50,400],[100,400]] for a 400-frame run stopped at 100, [[50,160],[100,160],[150,160]] for 160', pinned(o), J(o));
+    // the reviewer's mutants: M5, the wall ending the run as 'budget' (stopped_by gone); M3, progress counted before the frame
+    const M5 = mutantModule(TMP, 'js/mcp/tools.js', "if (host.now() - t0 > wallMs) return 'wall';", "if (host.now() - t0 > wallMs) return 'budget';");
+    const M3 = mutantModule(TMP, 'js/mcp/tools.js', 'if (ran && progress && (n + 1) % 50 === 0) progress(n + 1, frames);', 'if (ran && progress && n % 50 === 0) progress(n, frames);');
+    check('mutants M3 and M5 are in js/mcp/tools.js', !!M5 && !!M3);
+    for (const [name, file] of [['M5 (the wall returns budget)', M5], ['M3 (progress before the frame)', M3]]) {
+      if (!file) continue;
+      const mo = await mcpHooks((await import(url.pathToFileURL(file).href)).createToolbox);
+      check(`mutant ${name}: the pinned values fail`, !pinned(mo), J(mo));
+    }
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });
