@@ -43,6 +43,9 @@ opens, through the card whose `catalog.id` it is.
 
 #### Fixed
 
+- **The RAM-switch card names the program it offers.** Its last line said it "starts LIZA" for every program, so a
+  16K CoCo opening Minesweeper was told the switch would start LIZA; it now names the program on the card.
+
 ##### For contributors
 
 - **The test tools clean up after themselves.** `tools/gen-page-preload.js --page` with no file after it is refused
