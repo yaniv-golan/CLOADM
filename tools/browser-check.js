@@ -5596,6 +5596,16 @@ async function snapshotChecks(browser, base, check) {
 // shelf in the drawer's Media tab, a typed sentence gets the expected reply, the status line names the
 // program that was loaded, and the page raises no error. On a 4K MC-10 the shelf offers the one-click 20K
 // switch and runs LIZA once it is taken. On a 6809 machine the same LIZA comes from the welcome menu's key 1.
+// the RAM-switch card's whole text, in order (headline, muted line, both buttons), and every program title on it
+// other than the one offered: the card must name the program it offers, and no other (it once said "starts LIZA" for all)
+const RAM_OFFER_TITLES = ['LIZA', 'Minesweeper', '2048', 'WYRMFIRE', 'Colour demo', 'Catch', 'Welcome menu'];   // the cards' titles (examples/**/*.json)
+const ramOfferCard = (page, title) => page.evaluate(([title, titles]) => {
+  const parts = ['ramOfferText', 'ramOfferNote', 'btnRamSwitch', 'btnRamCancel'].map((id) => document.getElementById(id).textContent);
+  const all = document.getElementById('ramOffer').textContent;
+  return { parts, others: titles.filter((t) => t !== title && all.includes(t)) };
+}, [title, RAM_OFFER_TITLES]);
+const ramOfferExpected = (title, ram, name, have) => [`${title} needs the ${ram}K RAM option. This ${name} has ${have}K.`,
+  `One click switches the RAM option (the machine restarts, as with any RAM change) and starts ${title}.`, `Switch to ${ram}K and run ${title}`, 'Not now'];
 async function liza6803Checks(browser, base, check) {
   const screenOf = (page) => page.evaluate(() => window.emu.session.screenText().join('\n'));
   const shelfLiza = (page) => page.evaluate(() => {
@@ -5664,18 +5674,21 @@ async function liza6803Checks(browser, base, check) {
     const tag = await page.evaluate(() => { const b = document.querySelector('#shelf [data-shelf="examples/liza.json"]'); return b && `${b.querySelector('.name').textContent}|${b.querySelector('.desc').textContent}|${b.querySelector('.tag').textContent}|${b.dataset.needs}|${b.title}`; });
     check('4K MC-10: the shelf\'s LIZA says it needs 20K', tag === 'LIZA|An ELIZA-style chat program|needs 20K|20|A computer you can talk to, in the manner of ELIZA: type a line, press ENTER, and LIZA answers. It needs the 20K RAM option.', tag);
     await page.click('#shelf :is(a, button)[data-needs="20"]');
-    await waitFor(page, () => !document.getElementById('lizaOffer').hidden && document.activeElement.id === 'btnLizaRam');
-    const card = { shown: await page.isVisible('#lizaOffer'), text: await page.textContent('#lizaOfferText'), btn: await page.textContent('#btnLizaRam'),
+    await waitFor(page, () => !document.getElementById('ramOffer').hidden && document.activeElement.id === 'btnRamSwitch');
+    const card = { shown: await page.isVisible('#ramOffer'), text: await page.textContent('#ramOfferText'), btn: await page.textContent('#btnRamSwitch'),
       focus: await page.evaluate(() => document.activeElement.id), error: await page.evaluate(() => document.getElementById('toast').classList.contains('error')) };
     check('4K MC-10: choosing LIZA offers the 20K switch above the screen (focused, not an error)', card.shown && card.text === 'LIZA needs the 20K RAM option. This MC-10 has 4K.'
-      && card.btn === 'Switch to 20K and run LIZA' && card.focus === 'btnLizaRam' && !card.error, JSON.stringify(card));
+      && card.btn === 'Switch to 20K and run LIZA' && card.focus === 'btnRamSwitch' && !card.error, JSON.stringify(card));
+    const whole = await ramOfferCard(page, 'LIZA');
+    check('4K MC-10: the whole offer card names LIZA (headline, the line under it, the button) and no other program',
+      JSON.stringify(whole.parts) === JSON.stringify(ramOfferExpected('LIZA', 20, 'MC-10', 4)) && !whole.others.length, JSON.stringify(whole));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'liza-20k-offer.png') });
-    await page.click('#btnLizaRamCancel');
-    check('4K MC-10: "Not now" closes the offer and keeps 4K', await page.isHidden('#lizaOffer') && await page.evaluate(() => window.emu.machine.config.ram) === 4);
+    await page.click('#btnRamCancel');
+    check('4K MC-10: "Not now" closes the offer and keeps 4K', await page.isHidden('#ramOffer') && await page.evaluate(() => window.emu.machine.config.ram) === 4);
     await page.click('#shelf :is(a, button)[data-needs="20"]');
-    await page.click('#btnLizaRam');
+    await page.click('#btnRamSwitch');
     const switched = await waitFor(page, () => window.emu.machine.config.ram === 20 && window.emu.session.screenText().join('').includes('I AM LIZA'), null, 8000);
-    check('4K MC-10: one click fits 20K and LIZA runs; the offer and the tag are gone', switched && await page.isHidden('#lizaOffer')
+    check('4K MC-10: one click fits 20K and LIZA runs; the offer and the tag are gone', switched && await page.isHidden('#ramOffer')
       && !(await page.$('#shelf :is(a, button)[data-needs]')), `${await page.evaluate(() => window.emu.machine.config.ram)}K`);
     check('4K MC-10: no page errors', !errors.length, errors.join('; '));
     if (shotDir) await page.locator('#screenWrap').screenshot({ path: path.join(shotDir, 'liza6803-4k-switch.png') });
@@ -5688,12 +5701,12 @@ async function liza6803Checks(browser, base, check) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}?machine=alice&ram=4&program=examples/liza.json`);
-    const offered = await waitFor(page, () => !document.getElementById('lizaOffer').hidden, null, 6000);
-    const fits = await page.evaluate(() => { const r = document.getElementById('lizaOffer').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; });
+    const offered = await waitFor(page, () => !document.getElementById('ramOffer').hidden, null, 6000);
+    const fits = await page.evaluate(() => { const r = document.getElementById('ramOffer').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; });
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'liza-20k-offer-phone.png') });
-    await page.click('#btnLizaRam');
+    await page.click('#btnRamSwitch');
     const ran = await waitFor(page, () => window.emu.machine.config.ram === 20 && window.emu.session.screenText().join('').includes('I AM LIZA'), null, 8000);
-    check('?program=examples/liza.json on a 4K Alice (phone): the 20K offer fits the screen, then LIZA runs', offered && fits && ran && (await page.textContent('#lizaOfferText')) === 'LIZA needs the 20K RAM option. This Matra Alice has 4K.'
+    check('?program=examples/liza.json on a 4K Alice (phone): the 20K offer fits the screen, then LIZA runs', offered && fits && ran && (await page.textContent('#ramOfferText')) === 'LIZA needs the 20K RAM option. This Matra Alice has 4K.'
       && !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
@@ -13338,10 +13351,15 @@ async function urlChecks(browser, base, check) {
   // under 32K the games are refused, saying why, and nothing runs
   await open('?machine=coco&ram=16&program=examples/minesweeper.json');
   // (the card's needs: the RAM offer above the screen, as LIZA's 20K on a 4K MC-10, and nothing runs until it is taken)
-  check('link: program=examples/minesweeper.json on a 16K CoCo offers the 32K switch (the card\'s needs), and runs nothing', await waitFor(page, () => !document.getElementById('lizaOffer').hidden
-    && document.getElementById('lizaOfferText').textContent === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.' && document.getElementById('btnLizaRam').textContent === 'Switch to 32K and run Minesweeper')
-    && await ev(() => (window.emu.machine.pia1.saveState().b.or & 0x80) === 0 && window.emu.machine.config.ram === 16), await page.textContent('#lizaOfferText'));
-  await page.click('#btnLizaRam');
+  check('link: program=examples/minesweeper.json on a 16K CoCo offers the 32K switch (the card\'s needs), and runs nothing', await waitFor(page, () => !document.getElementById('ramOffer').hidden
+    && document.getElementById('ramOfferText').textContent === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.' && document.getElementById('btnRamSwitch').textContent === 'Switch to 32K and run Minesweeper')
+    && await ev(() => (window.emu.machine.pia1.saveState().b.or & 0x80) === 0 && window.emu.machine.config.ram === 16), await page.textContent('#ramOfferText'));
+  {
+    const whole = await ramOfferCard(page, 'Minesweeper');
+    check('link: ... the whole offer card names Minesweeper (headline, the line under it, the button) and no other program: it never says it starts LIZA',
+      JSON.stringify(whole.parts) === JSON.stringify(ramOfferExpected('Minesweeper', 32, 'CoCo 1/2', 16)) && !whole.others.length, JSON.stringify(whole));
+  }
+  await page.click('#btnRamSwitch');
   check('link: ... taking it switches to 32K and Minesweeper runs', await waitFor(page, () => window.emu.machine.config.ram === 32 && JSON.stringify(window.emu.session.lastRun) === '{"kind":"program","name":"Minesweeper","path":"examples/minesweeper.json"}'),
     await ev(() => JSON.stringify([window.emu.machine.config.ram, window.emu.session.lastRun])));
   await open('?machine=mc10&program=examples/2048.json');
@@ -22425,17 +22443,17 @@ async function uiQaChecks(browser, base, check) {
   // a 4K MC-10's LIZA offer
   await page.goto(`${base}?machine=mc10&ram=4`); await ready(page);
   await page.click('#shelf :is(a, button)[data-needs="20"]');
-  await waitFor(page, () => !document.getElementById('lizaOffer').hidden);
+  await waitFor(page, () => !document.getElementById('ramOffer').hidden);
   await page.keyboard.press('Escape');
-  check('Esc closes the LIZA RAM offer ("Not now")', await waitFor(page, () => document.getElementById('lizaOffer').hidden) && await page.evaluate(() => window.emu.machine.config.ram) === 4);
+  check('Esc closes the LIZA RAM offer ("Not now")', await waitFor(page, () => document.getElementById('ramOffer').hidden) && await page.evaluate(() => window.emu.machine.config.ram) === 4);
   // a question above the screen answers "no" to Esc with the focus on the screen too (reviewer: the offer stayed),
   // and that Esc is not BREAK
   await page.click('#shelf :is(a, button)[data-needs="20"]');
-  await waitFor(page, () => !document.getElementById('lizaOffer').hidden);
+  await waitFor(page, () => !document.getElementById('ramOffer').hidden);
   await page.focus('#screen');
   await watchKeys();
   await page.keyboard.press('Escape');
-  check('Esc with the focus on the screen closes the LIZA RAM offer too, and is not BREAK', await waitFor(page, () => document.getElementById('lizaOffer').hidden)
+  check('Esc with the focus on the screen closes the LIZA RAM offer too, and is not BREAK', await waitFor(page, () => document.getElementById('ramOffer').hidden)
     && await page.evaluate(() => window.emu.machine.config.ram === 4 && window.reached.length === 0), await page.evaluate(() => window.reached.join()));
   check('desktop: no page errors', !errors.length, errors.join(' | '));
   await closeCtx(ctx);
@@ -23136,7 +23154,7 @@ async function installChecks(browser, base, check) {
       history.replaceState(history.state, '', `${location.pathname}${location.search}`);
       window.emu.session.claudeView = null;
       const b = document.getElementById('btnMenu'); if (document.getElementById('appbar').classList.contains('menu-open')) b.click();
-      for (const id of ['welcome', 'mediaOffer', 'lizaOffer', 'snapNeeds', 'bootHelp']) { const e = document.getElementById(id); if (e && id !== 'welcome') e.hidden = true; }
+      for (const id of ['welcome', 'mediaOffer', 'ramOffer', 'snapNeeds', 'bootHelp']) { const e = document.getElementById(id); if (e && id !== 'welcome') e.hidden = true; }
       window.emu.feedback.clear();
     });
     await emuFrames(page, 3);
@@ -25681,7 +25699,7 @@ async function mobileChecks(browser, base, check) {
 // view open its controls are reachable again. The emulator behind an open view is inert (js/ui/page.js).
 async function closedViewsChecks(browser, base, check) {
   const VIEWS = [['#share', '#share', '#shareBack'], ['#library', '#library', '#btnLibBack'], ['#debugView', '#debugger', '#btnDbgBack'], ['#romCard', '#add-roms', '#btnRomBack']];
-  const PANELS = ['#ask', '#claude', '#cmdBox', '#snapNeeds', '#lizaOffer', '#mediaOffer', '#installOffer', '#switchConfirm', '#machineMenu'];
+  const PANELS = ['#ask', '#claude', '#cmdBox', '#snapNeeds', '#ramOffer', '#mediaOffer', '#installOffer', '#switchConfirm', '#machineMenu'];
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const page = await ctx.newPage();
