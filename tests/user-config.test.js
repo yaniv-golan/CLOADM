@@ -118,8 +118,10 @@ const gate = (() => {
     const callerCache = path.join(os.tmpdir(), `cloadm-compile-cache-${deadPid}-caller${Date.now().toString(36)}`);
     // and near-miss names, all with that dead pid, that are not a runner's cache and so must survive the sweep: another
     // prefix, a suffix after the stamp, a stamp that is not base 36 lower case
-    const nearMisses = [`x-cloadm-compile-cache-${deadPid}-a`, `cloadm-compile-cache-${deadPid}-a.keep`, `cloadm-compile-cache-${deadPid}-A`]
-      .map((n) => path.join(os.tmpdir(), n + Date.now().toString(36).toUpperCase()));   // (an upper-case stamp keeps each a near miss)
+    // (each differs from a runner's name in that one way only, so each guards one part of the pattern)
+    const stamp = Date.now().toString(36);
+    const nearMisses = [`x-cloadm-compile-cache-${deadPid}-a${stamp}`, `cloadm-compile-cache-${deadPid}-a${stamp}.keep`, `cloadm-compile-cache-${deadPid}-A${stamp.toUpperCase()}`]
+      .map((n) => path.join(os.tmpdir(), n));
     for (const d of [staleCache, liveCache, ...nearMisses]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'entry'), 'x'); }
     let r, sweep;
     try {
