@@ -8,7 +8,7 @@ import { readZip } from '../media/zip.js';
 import { looksLikeSnapshot } from '../media/snapshot.js';
 import { detectMedia } from '../media/detect.js';
 import { $ } from './page.js';
-import { currentView } from './feedback.js';
+import { currentView, sentences } from './feedback.js';
 import { droppedFiles, expand, pickedFiles } from './files.js';
 
 // never fetch from the ROM archive: it is only ever an outbound link
@@ -135,7 +135,7 @@ export function setupRomPanel(page) {
       keepAsked = true;
       const said = { kept: 'Your ROMs are kept in this browser.', 'may-clear': 'This browser may clear them when space runs low: Save ROM pack… keeps a copy.' }[await keepStorage()];
       // said with what the drop reported, in the same toast
-      if (said) { const cur = page.feedback.current; page.status(cur ? `${cur.text}. ${said}` : said, !!(cur && cur.error)); }
+      if (said) { const cur = page.feedback.current; page.status(cur ? sentences(cur.text, said) : said, !!(cur && cur.error)); }
     }
     // (the program loader settles the focus itself: an offer it shows keeps it)
     if (loose.length && onPrograms) await onPrograms(loose);

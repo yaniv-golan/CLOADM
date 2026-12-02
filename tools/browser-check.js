@@ -3316,6 +3316,13 @@ async function romUiChecks(browser, base, check) {
   check('what you dropped: every file, with its outcome', found.length === 3 && /^ok\|✓ my-dump\.bin: .*\(recognised\)/.test(found[0]) && /^warn\|◆ extbas11\.rom: .*\(not recognised: matched by/.test(found[1])
     && /^no\|✗ notes\.txt: not a ROM, ignored/.test(found[2]), found.join(' / '));
   check('Add ROMs: "Switch on" once a drop makes BASIC bootable', await page.isVisible('#btnRomSwitchOn') && /^Switch on the CoCo 1\/2/.test(await page.textContent('#btnRomSwitchOn')), await page.textContent('#btnRomSwitchOn'));
+  // the toast: the file that was not a ROM, then (this drop stored the first ROMs) what the browser does with them,
+  // joined into one message. Its text is exact: the storage note once doubled the full stop ("…wasn't added..")
+  await waitFor(page, () => document.getElementById('toastDetails').textContent !== '');
+  const toastNow = await page.evaluate(() => ({ text: document.getElementById('toastText').textContent, details: document.getElementById('toastDetails').textContent, error: document.getElementById('toast').classList.contains('error') }));
+  check('Add ROMs: the toast for a file that is not a ROM reads exactly, one full stop, the storage note under Details',
+    toastNow.text === "notes.txt isn't a ROM image, so it wasn't added." && toastNow.error
+    && ['This browser may clear them when space runs low: Save ROM pack… keeps a copy.', 'Your ROMs are kept in this browser.'].includes(toastNow.details), JSON.stringify(toastNow));
   await shot('verified-unrecognised');
   await dropFiles(page, [['x.rom', EXT]]);
   await waitFor(page, () => document.querySelectorAll('#romSockets [data-status="verified"]').length === 2);
@@ -7084,6 +7091,94 @@ async function phoneChecks(browser, base, check) {
     check(`${L}: no page errors`, !errs.length, errs.join('; '));
     await closeCtx(c);
   }
+  // The RAM-switch card (#ramOffer) up while a phone sheet opens, upright and held sideways, on a tall phone and on
+  // the iPhone SE. Menu → Programs… → Minesweeper on a 16K CoCo closes the Programs sheet and raises the card above the
+  // screen; a sheet opened while it is still up (Settings, Power) is a modal dialog, so the page behind it is inert. The
+  // card is one of the sheets' guests (js/ui/phone-sheets.js GUESTS) and moves INTO the open sheet, under its heading,
+  // compact. In each window: the card's buttons are on top at their centres (what a finger hits) and in view with the
+  // sheet at its top, AND the sheet's last control is with the sheet scrolled to its end (the card, pinned to the
+  // sheet's foot, once covered the last controls held sideways); "Not now" leaves the 16K machine and the sheet as they
+  // were; "Switch to 32K and run Minesweeper" switches, runs it and closes the sheet. Then the switch question (a RAM
+  // change in Settings → Machine while Minesweeper runs), pinned to the sheet's foot: the same two reaches.
+  for (const dev of ['iPhone 15', 'iPhone 15 landscape', 'iPhone SE']) {
+    const L = `phone: the RAM offer with a sheet open (${dev})`;
+    const { devices } = require('playwright');
+    const c = await browser.newContext({ ...devices[dev], serviceWorkers: 'block' });
+    const p = await c.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=coco&ram=16`);
+    await started(p);
+    // Menu: the app bar's (upright), or the touch keys' Menu sheet (held sideways); Power: its chip where there are chips
+    const sideways = await p.evaluate(() => !document.getElementById('btnMenu').checkVisibility());
+    const menu = async (label) => {
+      if (sideways) { await p.tap('#tkMenu'); await waitFor(p, () => !document.getElementById('tkMenuSheet').hidden, null, 5000); await p.locator('#tkMenuSheet button', { hasText: label }).first().tap(); }
+      else { await p.tap('#btnMenu'); await p.locator('#appbar nav > :is(a, button)', { hasText: label }).first().tap(); }
+    };
+    const openSheet = async (id) => {
+      if (id === 'sheetPower' && await p.isVisible('#chipPower')) await p.tap('#chipPower'); else await menu(id === 'sheetPower' ? 'Power' : 'Settings');
+      return waitFor(p, (id) => document.getElementById(id).open, id, 5000);
+    };
+    // what a finger at the centre of each control hits: the card's buttons with the sheet at its top (the card is
+    // there) or, for the switch question, at its end; the sheet's last control with the sheet at its end
+    const reach = (card, buttons) => p.evaluate(([card, buttons]) => {
+      const d = document.querySelector('dialog.sheet[open]');
+      const hit = (e, top) => { d.scrollTop = top ? 0 : d.scrollHeight; const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { id: e.id || e.textContent.trim().slice(0, 20), onTop: !!at && (at === e || e.contains(at) || (!!e.labels && [...e.labels].some((l) => l.contains(at)))), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; };
+      const ctl = [...d.querySelectorAll('.sheetbody :is(button, input, select, a[href], [role="tab"])')].filter((e) => e.checkVisibility());
+      const o = document.getElementById(card);
+      return { sheet: d.id, inSheet: d.contains(o), shown: o.checkVisibility(), buttons: buttons.map((b) => hit(document.getElementById(b), card === 'ramOffer')), last: hit(ctl[ctl.length - 1], false) };
+    }, [card, buttons]);
+    const reached = (r) => r.inSheet && r.shown && [...r.buttons, r.last].every((x) => x.onTop && x.inView);
+    // the card up: Menu → Programs… → Minesweeper (the Programs sheet closes so the screen shows what the tap started)
+    const offer = async () => {
+      await menu('Programs');
+      await waitFor(p, () => document.getElementById('sheetPrograms').open, null, 5000);
+      await p.tap('#shelf [data-shelf="examples/minesweeper.json"]');
+      return waitFor(p, () => !document.getElementById('ramOffer').hidden && !document.querySelector('dialog[open]'), null, 5000);
+    };
+    const shot = async (name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `phone-ram-offer-${dev.replace(/ /g, '-')}-${name}.png`) }); };
+    const up = await offer();
+    for (const id of ['sheetSettings', 'sheetPower']) {
+      const opened = await openSheet(id);
+      const r = await reach('ramOffer', ['btnRamSwitch', 'btnRamCancel']);
+      const text = await p.evaluate(() => [document.getElementById('ramOfferText').textContent, document.getElementById('btnRamSwitch').textContent]);
+      await p.evaluate(() => { document.querySelector('dialog.sheet[open]').scrollTop = 0; });
+      await shot(id);
+      check(`${L}: the 32K card, up when ${id} opens, is in that sheet with its buttons in reach, and so is the sheet's last control`,
+        up && opened && r.sheet === id && reached(r) && text.join('|') === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.|Switch to 32K and run Minesweeper', JSON.stringify({ up, opened, r, text }));
+      if (id === 'sheetPower') break;
+      // "Not now" (a tap only where the button is what the finger hits: under the modal sheet a tap would wait for its
+      // timeout; the card is then closed by its own button, so the next steps still run)
+      await p.evaluate(() => { document.querySelector('dialog.sheet[open]').scrollTop = 0; });
+      if (reached(r)) await p.tap('#btnRamCancel'); else await p.evaluate(() => document.getElementById('btnRamCancel').click());
+      const after = await waitFor(p, () => document.getElementById('ramOffer').hidden, null, 5000) && await p.evaluate(() => ({ sheet: document.getElementById('sheetSettings').open, ram: window.emu.machine.config.ram }));
+      check(`${L}: a tap on "Not now" in the Settings sheet closes the card and keeps 16K, the sheet still open`, !!after && after.sheet && after.ram === 16, JSON.stringify(after));
+      await p.tap('#sheetSettings .sheetdone');
+      await waitFor(p, () => !document.querySelector('dialog[open]'), null, 5000);
+      await offer();
+    }
+    // "Switch to 32K and run Minesweeper" in the Power sheet: switched, running, and the sheet closed
+    await p.evaluate(() => { document.querySelector('dialog.sheet[open]').scrollTop = 0; });
+    const tappable = await p.evaluate(() => { const b = document.getElementById('btnRamSwitch'), r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && b.contains(at); });
+    if (tappable) await p.tap('#btnRamSwitch'); else await p.evaluate(() => document.getElementById('btnRamSwitch').click());
+    const ran = await waitFor(p, () => window.emu.machine.config.ram === 32 && window.emu.session.gameRunning && document.getElementById('ramOffer').hidden, null, 15000);
+    const end = await p.evaluate(() => ({ ram: window.emu.machine.config.ram, game: window.emu.session.gameRunning, open: [...document.querySelectorAll('dialog[open]')].map((d) => d.id) }));
+    check(`${L}: a tap on "Switch to 32K and run Minesweeper" in the Power sheet switches to 32K, runs it and closes the sheet`, tappable && ran && !end.open.length, JSON.stringify({ tappable, end }));
+    // the switch question in the Settings sheet (Machine tab, RAM 16K while Minesweeper runs): at the sheet's foot
+    // (a sheet the switch left open, failed above, is closed first, so the steps below still run)
+    await p.evaluate(() => { const d = document.querySelector('dialog.sheet[open]'); if (d) d.querySelector('.sheetdone').click(); });
+    await openSheet('sheetSettings');
+    await p.evaluate(() => document.getElementById('tab-machine').click());
+    await p.selectOption('#ramSel', '16');
+    const asked = await waitFor(p, () => !document.getElementById('switchConfirm').hidden, null, 5000);
+    const q = await reach('switchConfirm', ['btnSwitch', 'btnSwitchCancel']);
+    await shot('switch-question');
+    check(`${L}: the switch question in the Settings sheet has its buttons in reach, and so does the sheet's last control`, asked && q.sheet === 'sheetSettings' && reached(q), JSON.stringify(q));
+    await p.evaluate(() => document.getElementById('btnSwitchCancel').click());
+    check(`${L}: no page errors`, !errs.length, errs.join('; '));
+    await closeCtx(c);
+  }
   await phoneSnapshotChecks(browser, base, check);
   await phoneLandscapeFirstChecks(browser, base, check);
   await phoneWyrmPadChecks(browser, base, check);
@@ -8383,6 +8478,18 @@ async function libraryChecks(browser, base, check) {
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'library-typein-desktop.png') });
     await page.fill('#typeinSource', '20 A=1\n10 B=2\nPRINT');
     check('type-in: the line check names what is wrong', /Line check: 10 comes after 20; line 3 has no line number/.test(await page.textContent('#typeinCheck')), await page.textContent('#typeinCheck'));
+    // adding a file and a damaged ZIP: what was added, then the ZIP's problem, each ending in ONE full stop (the
+    // toast's pieces are joined by sentences(), js/ui/feedback.js), the problem again under Details
+    await page.evaluate(() => { location.hash = '#library'; });
+    await waitFor(page, () => !document.getElementById('library').hidden);
+    fs.writeFileSync(path.join(tmp, 'MORE.CAS'), cas);
+    fs.writeFileSync(path.join(tmp, 'bad.zip'), Buffer.from([1, 2, 3, 4]));
+    await page.setInputFiles('#fileLib', [path.join(tmp, 'MORE.CAS'), path.join(tmp, 'bad.zip')]);
+    await waitFor(page, () => /bad\.zip/.test(document.getElementById('toastText').textContent));
+    const libToast = await page.evaluate(() => ({ text: document.getElementById('toastText').textContent, details: document.getElementById('toastDetails').textContent, error: document.getElementById('toast').classList.contains('error') }));
+    check('library: a file added with a damaged ZIP: the toast reads exactly, one full stop after each part, the problem under Details',
+      libToast.text === '1 file added to your Library. bad.zip: not a ZIP archive, or truncated (no end of central directory).' && libToast.error
+      && libToast.details === 'bad.zip: not a ZIP archive, or truncated (no end of central directory)', JSON.stringify(libToast));
     check('library: no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }

@@ -212,7 +212,9 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     $('ramOfferText').textContent = `${e.title} needs the ${need.ram}K RAM option. This ${name} has ${need.have}K.`;
     $('btnRamSwitch').textContent = `Switch to ${need.ram}K and run ${e.title}`;
     $('ramOfferNote').textContent = `One click switches the RAM option (the machine restarts, as with any RAM change) and starts ${e.title}.`;
-    $('btnRamSwitch').onclick = async () => { offer.hidden = true; session.switchForProgram(e.path); await run(e, { fromMenu }); };
+    // (taken in a phone's sheet, where the card is a guest: the sheet closes so the screen shows the program, as the
+    // Programs sheet does when it starts one)
+    $('btnRamSwitch').onclick = async () => { offer.hidden = true; if (page.sheets) page.sheets.close(false); session.switchForProgram(e.path); await run(e, { fromMenu }); };
     offer.hidden = false;
     $('btnRamSwitch').focus();
   }
