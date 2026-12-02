@@ -28,6 +28,23 @@ function machine(profileId, slots, config = {}) {
 module.exports = {
   family: 'alpha',
   slotsFor,
+  // the parallel printer (run.js dgnalpha --printer): the Dragon's own port — PIA1 PA1 the strobe, PIA0 port B
+  // the data lines — wired by SamMachine.wireIO's lineage-dragon branch, which this machine runs unmodified
+  // (AlphaMachine overrides nothing in it), so the sam spec's parallel printer comparison is this machine's
+  // own. The firmware itself goes through slotsFor, as every Alpha comparison's does: the sam spec's one
+  // slotData fill puts the $8000-based image in the BASIC socket and a slice in the boot socket, but the
+  // Alpha starts in the boot bank, so the pager must page the BASIC bank in and jump its reset vector
+  printer(profileId, opts) {
+    const t = sam.printer(profileId, opts);
+    if (!t) return t;
+    const { bank0 } = sam.images('printer-parallel.asm');
+    const slots = slotsFor(bank0);
+    const files = filesFor(loadEmu().profiles[profileId], slots);
+    return Object.assign(t, {
+      install: () => writeRoms(t.work, t.system, files),
+      machine: () => machine(profileId, slots, opts && opts.config),
+    });
+  },
   trace(profileId, { regenerate = true, config = {}, work = workDir(profileId) } = {}) {
     const Emu = loadEmu(), profile = Emu.profiles[profileId];
     const resolved = Emu.resolveConfig(profileId, Object.assign({ mameCompat: true }, config));

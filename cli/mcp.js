@@ -62,6 +62,22 @@ function instructions(toolbox) {
   return lines.join('\n');
 }
 
+// The short-link server links are read from and, when asked, uploaded to (js/host/link-store.js ShortLinkStore):
+// https://s.cloadm.dev/, or the server CLOADM_SHORT_LINK_SERVER names (a self-hosted copy of shortlink/worker.js, or a
+// test's own). The command line's --make-link, --read-link and --open-link use the same one.
+const SHORT_LINK_ENV = 'CLOADM_SHORT_LINK_SERVER';
+function shortLinkStore(env = process.env) {
+  const E = require('../js/emu.js'), v = env[SHORT_LINK_ENV];
+  let base = E.SHORT_LINK_BASE;
+  if (v) {
+    let u;
+    try { u = new URL(v); } catch (e) { throw new Error(`${SHORT_LINK_ENV} is not a URL: ${v}`); }
+    if (!/^https?:$/.test(u.protocol)) throw new Error(`${SHORT_LINK_ENV} is an http or https URL, not ${v}`);
+    base = u.href.endsWith('/') ? u.href : `${u.href}/`;
+  }
+  return new E.ShortLinkStore({ base });
+}
+
 // ---------------- the Node host ----------------
 // mediaRoot: a directory (or null: no files at all); roms: [{ name, bytes, source }] (source "cli" or "config")
 // configPath: the settings file that can name a media root, for the no-media-root error to point at
@@ -231,6 +247,8 @@ function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, decode
     // (width, height, RGBA) -> PNG bytes, for compare_screenshot's picture of the differences
     rgbaPng,
     program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', path.basename(f)))),
+    // the short-link server (make_link short, read_link and open_link of a short link)
+    shortLinks: () => shortLinkStore(),
     now,
     // snapshots record when they were taken: SOURCE_DATE_EPOCH (seconds) fixes it, for byte-identical files
     date: () => { const e = process.env.SOURCE_DATE_EPOCH; return e && /^\d+$/.test(e) ? new Date(Number(e) * 1000) : new Date(now()); },
@@ -472,4 +490,4 @@ async function serve({ toolbox, input, out, log = stderrLog('serve') }) {
   return 0;
 }
 
-module.exports = { mcp, serve, nodeHost, MODERN_VERSIONS, LEGACY_VERSIONS, instructions, LOCAL_ROUTE_LINE };
+module.exports = { mcp, serve, nodeHost, shortLinkStore, SHORT_LINK_ENV, MODERN_VERSIONS, LEGACY_VERSIONS, instructions, LOCAL_ROUTE_LINE };

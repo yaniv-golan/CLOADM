@@ -45,10 +45,15 @@ behaviour-parity suites, which run the command line and the MCP server on the sa
 
 ## The fast loop
 
-The full gates are slow (`node tests/all.js` about 5-6 minutes, the whole browser check 15-20), so while you work run the
+The full gates are slow (`node tests/all.js` about 7 minutes on 4 cores, the whole browser check 15-20), so while you work run the
 suites and groups for what you changed: `node tests/all.js --only <part of a name>[,...]` runs the suites whose file
 names contain one of the parts, and `node tools/browser-check.js --only <group>[,...]` the browser-check groups
 (`--list-groups` lists them).
+
+A suite that starts a CLOADM server (`--mcp` or `--serve`) proves it does not read the person's own settings only when
+`tests/all.js` runs it: the runner gives those suites a HOME whose `config.json` is not JSON
+(`BROKEN_HOME_SUITES`, checked by `tests/user-config.test.js`). `node tests/<suite>.test.js` alone runs it under your
+own HOME; to check one such suite as the gate does, use `node tests/all.js --only <suite>`.
 
 | You changed | Suites (`tests/all.js --only ...`) | Browser-check groups (`--only ...`) |
 |---|---|---|
@@ -177,6 +182,26 @@ It runs the gates, packs the extension, checks the artifact hand-off, and checks
 "Next version" line -- and skips `attest` and `publish` by their own `if:` conditions, so no Release is created and no
 write scope is used.
 
+**Making a release: the order.** A release is prepared on its own branch (the stage) and landed on `main` once.
+1. **Cut the CHANGELOG on the stage.** The commit that moves the entries under `### X.Y.Z` (below the "Next version:
+   X.Y.Z" line) goes on the stage, before landing, so what lands is what gets tagged.
+2. **Run the release candidate's checks on the stage**: its green `tests` run, and the whole browser check in ONE
+   process (`node tools/browser-check.js`, alone on the machine), which catches what the CI shards cannot. Landing on
+   `main` IS the site deploy (GitHub Pages serves `main`: through `pages.yml` after green gates once
+   `PAGES_VIA_ACTIONS` is set, the legacy build until then), so nothing is checked after it.
+3. **Dry-run `release.yml` on the stage's SHA** (as above, *Run workflow* on the stage branch with `dry_run` checked);
+   it must pass before anything is tagged. `main` is then fast-forwarded to that same commit (not squashed), so the
+   SHA that is tagged is the SHA the dry run checked.
+4. **Land on `main`** by fast-forwarding it to the stage head. When `shortlink/` or `connector/` changed, their
+   Cloudflare deploys ([shortlink-deploy.md](shortlink-deploy.md), [deploy-connector.md](deploy-connector.md)) are part
+   of this step, done as soon as the site serves the new build, not left for later: the page and its servers go out
+   together.
+5. **Tag** the landed commit (the stage head, the dry run's SHA) `vX.Y.Z`.
+6. **After the release**, every long-running branch merges `main` (the tag's CHANGELOG section included):
+   `tests/changelog.test.js` compares every tag's section with the branch's file, so a branch that has not merged the
+   release fails it. Then the post-release bump: "Next version" moves to the next version, with an
+   `[Unreleased]` ready for the next release's entries.
+
 Don't run anything else on the machine while the browser check runs: it is timing-sensitive under load.
 
 ```
@@ -233,6 +258,7 @@ node tests/short-link.test.js # short links on the page's side: sealing, the sto
 node tests/short-link-roms.test.js # short links on your own ROMs or a cartridge: the check against every stored image, an interleaved copy refused, the documented limit
 node tests/share-one-link.test.js # the Share screen's "one link": an untouched bundled program gives its page; every way in (a key, a typed line, a poke, an assembled program, a tape, a disk, BREAK) makes it a moment, its own running does not
 node tests/basic-share.test.js   # "Share your program": the card's condition, the LIST round trip (Dragon, CoCo, MC-10) through long and short links, the arrival with and without ROMs, the limits, the program link format
+node tests/link-tools.test.js   # share links from the command line and MCP: make, read, open and run every kind; the consent rule (nothing runs before run_link); old, newer, damaged, cut-short and removed links; short links against a local copy of the Worker; CLI parity
 node tests/link-freeze.test.js   # the frozen link formats: the golden links of every version open to what made them, and their bytes never change; the snapshot config rule
 node tests/liza-postcard.test.js # LIZA postcards: the chat heard (BYE, Reset, a moment, the Claude chat), the link (round trip, refusals, newer), the replay pixel for pixel at 1, 20 and 23 lines on every model, the recipient's Replay and Skip
 node tests/source-share.test.js  # a program shared with its source: the link (sourceCrc by hand, round trip, limits, newer, damaged), the ROM guard, no auto-run, Run only on the same crc, tampering, INCLUDE from examples/ only

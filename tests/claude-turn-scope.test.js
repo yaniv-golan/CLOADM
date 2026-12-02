@@ -23,7 +23,12 @@ process.on('exit', () => { if (!finished) { console.log('FAIL the test did not f
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 3000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(5); } return !!fn(); };
 // a promise that has to settle within ms, else 'timeout' (so a turn that hangs fails the check instead of the run)
-const within = (p, ms = 2000) => Promise.race([p.then((v) => ({ v }), (e) => ({ e })), sleep(ms).then(() => 'timeout')]);
+// (its timer is cleared once p settles: a timer left running kept the process alive for up to 2 s after the last check)
+const within = (p, ms = 2000) => {
+  let t;
+  const timeout = new Promise((r) => { t = setTimeout(() => r('timeout'), ms); });
+  return Promise.race([p.then((v) => ({ v }), (e) => ({ e })), timeout]).finally(() => clearTimeout(t));
+};
 
 const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 const start = { type: 'message_start', message: { id: 'msg', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [] } };

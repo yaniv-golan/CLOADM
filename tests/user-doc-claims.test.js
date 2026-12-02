@@ -60,17 +60,17 @@ const setup = section('docs/automation.md', '#### Setup detection');
 check(`docs/automation.md's "Setup detection" says it is on its way exactly while nothing calls detectSetup (${callers.length ? callers.join(', ') : 'no caller yet'})`,
   setup !== null && ON_ITS_WAY.test(setup) === (callers.length === 0), setup === null ? 'no such section' : (setup.match(/.{0,40}being introduced.{0,60}/i) || ['(not said)'])[0]);
 // the command line and the MCP server make or read share links only once something under cli/ or js/mcp/ imports
-// js/media/link.js; until then no doc says they do (a clause naming them with make or read, and no "no", "not",
+// js/media/link.js, or js/link-tools.js (session.links, which reads and makes them through it); until then no doc says they do (a clause naming them with make or read, and no "no", "not",
 // "never" or "yet" in it). The docs read: docs/automation.md's two link sections, docs/mcp.md, and the user docs
 // (docs/using.md and README.md, where a reader looks for what the command line and Claude can do)
-const linkUsers = [...tree('cli', (n) => n.endsWith('.js')), ...tree('js/mcp', (n) => n.endsWith('.js'))].filter((f) => /from ['"][./]*(?:js\/)?media\/link\.js['"]|require\(['"][./]*(?:js\/)?media\/link\.js['"]\)/.test(read(f)));
+const linkUsers = [...tree('cli', (n) => n.endsWith('.js')), ...tree('js/mcp', (n) => n.endsWith('.js'))].filter((f) => /from ['"][./]*(?:js\/)?(?:media\/link|link-tools)\.js['"]|require\(['"][./]*(?:js\/)?(?:media\/link|link-tools)\.js['"]\)/.test(read(f)));
 const linkText = [section('docs/automation.md', '### Link format (0.4.3)'), section('docs/automation.md', '### Share links: what each one holds'), read('docs/mcp.md'),
   read('docs/using.md'), read('README.md')].join('\n');
 // clause by clause (split at . ; , and parentheses), so a "no" elsewhere in the sentence ("links made before 0.4.3 no
 // longer open") does not excuse the clause that names them
 const cliClaims = linkText.replace(/\n/g, ' ').split(/[.;,()]\s*/).filter((t) => /\b(command line|command-line tool|CLI|MCP server|MCP tools?)\b/.test(t)
   && /\b(makes?|reads?|opens?)\b[^.]*\b(links?|this format|only this)\b|\b(makes?|reads?)\b[^.]*\bonly this\b/i.test(t) && !/\b(no|not|never|yet)\b/i.test(t));
-check(`no doc (automation.md's link sections, mcp.md, using.md, README.md) says the command line or the MCP server makes or reads share links while nothing under cli/ or js/mcp/ imports js/media/link.js (${linkUsers.length ? linkUsers.join(', ') : 'none does'})`,
+check(`no doc (automation.md's link sections, mcp.md, using.md, README.md) says the command line or the MCP server makes or reads share links while nothing under cli/ or js/mcp/ imports js/media/link.js or js/link-tools.js (${linkUsers.length ? linkUsers.join(', ') : 'none does'})`,
   linkUsers.length > 0 || cliClaims.length === 0, cliClaims.map((t) => `"${t.slice(0, 140)}"`).join('; '));
 // a long link is the format byte, the packed length and its CRC, then deflate of a header and blobs: never "a version
 // byte, then the snapshot packed with deflate" (the layout before 0.4.3)
@@ -85,32 +85,29 @@ const romShort = /\bshortLinkFile\(/.test(session) && /\bshareImages\(/.test(ses
 const longWhen = (read('docs/using.md').match(/\*\*The long link where a short one can't be made\*\*:[^.]*/) || [''])[0];
 check('a moment on your own ROMs or a cartridge has a short link (Session.shortLinkFile over shareImages)...', romShort);
 check('...so docs/using.md\'s list of when the long link is given does not name it', longWhen !== '' && !(romShort && /a moment on your ROMs, a cartridge|on your (own )?ROMs, a cartridge or/i.test(longWhen)), longWhen.slice(0, 160));
-// a command-line script is a .cloadmscript; .cloadm is a snapshot (--script refuses one): the CHANGELOG's coming
-// release and the docs never call a script a ".cloadm script"
-// The release being made: CHANGELOG.md's "Next version: X" (read as tests/plugin.test.js reads it). Until the release
-// is cut its entries are [Unreleased], from that heading to the first released section ("### 0.4.2"); the cut moves
-// them under "### X" (as the 0.4.2 cut did), and [Unreleased] is then empty. So the release's own section is read:
-// "### X" when it exists, up to the next released section, else [Unreleased]. A released section older than X is
-// history and never read here.
-const changelog = read('CHANGELOG.md'), from = changelog.indexOf('## [Unreleased]');
-const headEnd = from < 0 ? -1 : changelog.slice(from).search(/^### \d/m);
-const head = headEnd < 0 ? '' : changelog.slice(from, from + headEnd);
-const next = (/^Next version: (\S+?)\.? /m.exec(head) || /^Next version: (\S+)$/m.exec(head) || [])[1];
+// a command-line script is a .cloadmscript; .cloadm is a snapshot (--script refuses one): the 0.4.3 release (which
+// made that change) and the docs never call a script a ".cloadm script"
+// The release that made the change is 0.4.3, so its own section is read: from "### 0.4.3" to the next released section
+// ("### 0.4.2"), whatever CHANGELOG.md's "Next version" now says. A section that never ends (no released section after
+// it) is read as empty, so the checks below cannot pass on a truncated file.
+const changelog = read('CHANGELOG.md');
 const sectionOf = (version) => {
   const at = changelog.search(new RegExp(`^### ${version.replace(/\./g, '\\.')}\\s*$`, 'm'));
   if (at < 0) return null;
   const body = changelog.slice(at).replace(/^.*\n/, ''), end = body.search(/^### \d/m);
-  return end < 0 ? '' : body.slice(0, end);   // no released section after it: nothing ends it, read as empty
+  return end < 0 ? '' : body.slice(0, end);
 };
-const cut = next ? sectionOf(next) : null;
-const unreleased = cut !== null ? cut : head;
-const releaseName = cut !== null ? `the ${next} section` : '[Unreleased]';
-check(`(CHANGELOG.md names the next version (${next}), and the release's entries (${releaseName}) are there, ended by the newest released section)`,
-  !!next && unreleased.length > 1000 && !/^### \d/m.test(unreleased));
-check(`--script refuses a snapshot (cli/cloadm.js), and neither the docs nor ${releaseName} call a script a \`.cloadm\` script`,
-  /--load-snapshot/.test(read('cli/cloadm.js')) && !/`\.cloadm` script/.test(unreleased) && said(/`\.cloadm` script/).length === 0, said(/`\.cloadm` script/).join('; '));
+const release = sectionOf('0.4.3') || '';
+// and what comes after it, [Unreleased] (from its heading to the first released section), never says it either
+const from = changelog.indexOf('## [Unreleased]'), headEnd = from < 0 ? -1 : changelog.slice(from).search(/^### \d/m);
+const unreleased = headEnd < 0 ? '' : changelog.slice(from, from + headEnd);
+const releaseName = 'the 0.4.3 section';
+check(`(CHANGELOG.md has "### 0.4.3", and its entries are there, ended by the next released section)`,
+  release.length > 1000 && !/^### \d/m.test(release));
+check(`--script refuses a snapshot (cli/cloadm.js), and neither the docs, ${releaseName} nor [Unreleased] call a script a \`.cloadm\` script`,
+  /--load-snapshot/.test(read('cli/cloadm.js')) && from >= 0 && !/`\.cloadm` script/.test(release + unreleased) && said(/`\.cloadm` script/).length === 0, said(/`\.cloadm` script/).join('; '));
 // one story, one entry: what .cloadm means (a snapshot, and .cloadm-state retired) is told in one entry of the release
-const entries = unreleased.split(/^- /m).slice(1);
+const entries = release.split(/^- /m).slice(1);
 const cloadmState = entries.filter((e) => /\.cloadm-state/.test(e));
 check(`${releaseName} tells what \`.cloadm\` means (a snapshot; \`.cloadm-state\` retired; scripts are \`.cloadmscript\`) in one entry`, cloadmState.length === 1 && /\.cloadmscript/.test(cloadmState[0]),
   `${cloadmState.length} entries name .cloadm-state`);

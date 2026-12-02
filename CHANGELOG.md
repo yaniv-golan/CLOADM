@@ -6,7 +6,7 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
 #### Added
 
@@ -316,6 +316,136 @@ Next version: 0.4.3 (the plugin and extension manifests carry it; `tests/plugin.
   every check is kept (the same `ok` lines, compared before and after). None needs `tests/all.js`'s longer cap any
   more, so `LONG_SUITES` keeps only regress and the two state suites: on a slow CI runner basic-bb10 was killed at
   240 s.
+
+### 0.4.4
+
+#### Added
+
+- **Share links from the command line and the MCP server.** An agent or a script can now do with a link what the
+  page does, through the page's own code (`js/link-tools.js`):
+  - `--make-link` / `make_link` makes a link of the machine: its moment, its BASIC program (or as a type-in), the chat
+    with LIZA as a postcard, an assembly source, or a tape, binary, disk or cartridge image. A long link sends nothing
+    anywhere; a short link is made only when asked (`:short`, `short: true`), sealed on your side before it is
+    uploaded, never for a program file.
+  - `--read-link` / `read_link` says what a link holds without opening it (its kind, model, firmware and contents), or
+    why it can't open: cut short, damaged, made by an older or a newer CLOADM, removed. What the sender wrote is marked
+    as data, never instructions.
+  - `--open-link` / `open_link` opens it as the page does, and nothing it holds runs until `--run-link` / `run_link`:
+    until then nothing types at the machine, holds its keys or saves it as a snapshot (a reset or a load doesn't lift
+    that: what the link put in memory is still there; a power cycle or another machine does), and a waiting moment or
+    file also refuses frames and steps (`link-waiting`).
+  - `--detect-setup` / `detect_setup` says what a link's setup should hold for some files (model, firmware, DOS,
+    steps), with how sure it is and why.
+  `CLOADM_SHORT_LINK_SERVER` points them at another short-link server. s.cloadm.dev takes new short links only from
+  CLOADM's page for now, so making one from here answers with its refusal; reading short links works. The skill and
+  its evals cover reading a link before running it.
+
+#### Changed
+
+- **A postcard's last card on a phone held sideways.** "Your turn: type to LIZA." is now one line above the screen,
+  over no key (it used to be hidden there), and a screen reader announces it. For a short link, **Report this link** is
+  in the keys' **Menu** while the line shows.
+- **A link's tape before Run.** The tape's line on the screen's border and the cassette card say "Waiting for Run · 3
+  blocks" (motor off) until you press **Run**, instead of "Loading · block 1 of 3", and nothing is announced as playing
+  until then.
+- **The status line says "playing" in words, only while a tape plays.** It used to add ▶ whenever the motor was on,
+  even while paused. Paused, stopped in the Debugger or waiting for a link's **Run**, it names the tape without it
+  ("Paused · tape LONG.CAS 40%"), and the tape's line on the screen's border shows the still square and "Paused · block
+  1 of 26" while the page's Pause holds a loading tape.
+
+##### For contributors
+
+- **`tests/pagepreload.test.js` checks its stale list on a copy.** It wrote a stale `play/index.html` in place for a
+  moment, which a suite reading the page at the same time (`privacy-copy`) could see; `tools/gen-page-preload.js`
+  takes `--page FILE`, and the test points it at a temporary copy.
+
+- **`node tests/all.js` is faster: 7 min 38 s to about 6 min 55 s on 4 cores, every check kept.** Most of the
+  saving is work that ran twice or waited on a clock. The suites that start a CLOADM server now run in the gate
+  under a HOME whose `config.json` is not JSON (`tests/all.js`). `tests/user-config.test.js` used to run them all a
+  second time under that config; it now checks that the runner really starts them that way. `tests/snapshot-fuzz.test.js`
+  builds each source snapshot once and changes its saved text, giving byte-identical mutants without encoding every
+  RAM and disk image twice per mutant. `tests/install-browser-deps.test.js` runs its stubbed installs three at a time
+  (each has its own directory, lock and process tokens). `tests/allsignal.test.js` sends its signals as soon as the
+  processes they interrupt are up, with the old delays as the limit. `tests/connector.test.js`,
+  `tests/claude-ask-acting.test.js`, `tests/claude-turn-scope.test.js` and `tests/chat-long-lines.test.js` no longer
+  wait on timers left running after their checks, or on a 1 ms timer per emulated frame. `tests/tape-load.test.js`
+  loads its reference tape once. The runner gives its suites a Node compile cache of the run's own, removed when the
+  run ends. `tests/suite-times.json` is re-recorded from a passing run.
+
+- **`tests/user-doc-claims.test.js` reads the 0.4.3 section for its `.cloadm` checks.** The checks that no release
+  entry gives a command-line script the snapshot's extension, and that one entry tells what `.cloadm` means, read "### 0.4.3" (the release
+  that made the change) instead of the section "Next version" names, so the post-release bump no longer turns them red.
+  [Unreleased] is checked for that wording too.
+
+- **docs/development.md says the order of a release.** Cut the CHANGELOG on the release's branch, run the one-process
+  browser check and a `release.yml` dry run on that commit before landing (landing on `main` is the site deploy), deploy
+  the short-link and connector Workers as part of landing when they changed, tag, then merge `main` into every
+  long-running branch (`tests/changelog.test.js` checks every tag's section).
+
+- **The share layout check covers 590x320.** The Share screen's layout and caption checks (the caption whole, the time
+  and prefix giving way in order) run at 590x320 as well, a short landscape size until now only probed by hand.
+  (`tools/browser-check.js`, the `share` group)
+
+- **`tests/internal-labels.test.js` pins pattern 19's single-number guard**: a hex value followed by two bracketed
+  numbers, the first equal to it, is flagged, as a hex value only excuses a lone bracketed number equal to it.
+
+- **Every suite that starts a server is run under a broken user config.** `tests/user-config.test.js` ran two named
+  suites with a `config.json` that is not JSON; it now runs every suite its scan finds starting `--mcp` or `--serve`,
+  so a new one is covered without a list to update.
+
+#### Fixed
+
+- **Short links: no console errors on the arrival and report pages.** `frame-ancestors` is now sent as a response
+  header (it is ignored in a `<meta>` CSP), and the report address no longer triggers Cloudflare's Email Obfuscation.
+
+- **A share link beside `nitros9=` no longer boots NitrOS-9 onto the link's machine.** Since 0.4.3 the address's
+  `load=`, `tape=`, `disk=`, `cart=` and `rom=` are not used beside a share link (`#z=`, `#l=`), but `nitros9=` still
+  booted your own NitrOS-9 image onto the machine the link's file was waiting on, with the file still placed for Run to
+  start on top of it. It is now refused with the others ("load=, tape=, disk=, cart=, rom= and nitros9= are not used
+  beside a share link: it opens only what it holds"), and the link opens only what it holds.
+
+- **The Games Master and the Orchestra-90 play at MAME's level against the machine's own sound.** Both cartridges have
+  speakers of their own in MAME, added to the recording at unity, but their levels joined the machine's in the machine's
+  units, which put them at 63/128 (about half) of MAME's loudness beside the DAC on every model. They now join in MAME's
+  units, as the SuperSprite FM+ does, and the Orchestra-90's two DACs rest at MAME's -0.5 (code 0) from power-on, so the
+  command line's `--wav` maps to MAME's recording with the one conversion it uses for the machine (level x 63/128 -
+  0.25). On the Dragon Alpha a rested Orchestra-90 sits with the AY's silence at -1.03 in MAME's units, just past full
+  scale, as in MAME: `--wav` there holds about -0.98 of full scale (-32000, with the DAC at 0 and the single bit low)
+  until the cartridge plays. The page's sound filters out that steady offset (its DC-blocking filter), so you hear
+  nothing different.
+
+- **Two sound cartridges in a Multi-Pak are mixed in time order.** A Games Master reports its changes when its stream is
+  brought up to date, an Orchestra-90 each write at once; in a Multi-Pak the Orchestra-90's write could go in before the
+  Games Master's earlier changes, holding the wrong sum until the next frame. The other slots are now brought up to a
+  slot's change before it is added.
+
+##### For contributors
+
+- `tests/link-consent.test.js` pins that a program file link's disk never replaces a disk of the same name already in
+  the recipient's Library (nothing is written to the store before or after Run, and their disk keeps its bytes), and
+  that `nitros9=` beside `#z=` or `#l=` is dropped. The `url` browser-check group opens a program file link beside
+  `disk=`, `cart=` and `nitros9=` with a NitrOS-9 image in the browser: nothing is fetched or booted and the link's
+  tape waits for Run.
+
+- **No other suite writes into the repository while others read it.** `tests/romdocs.test.js` rewrote `README.md` in
+  place for a moment, as `pagepreload` did `play/index.html`; it now runs the generator's check on a copy of the
+  generator and its files in a temporary folder, first unchanged (it must pass) and then stale (it must fail).
+  `tests/readme.test.js` writes its link probe outside `docs/`, and `tests/no-roms.test.js` uses `docs/` as its
+  subdirectory instead of creating one in the repository.
+
+- **The cartridge sound comparison on the Dragon Alpha** (`tools/mame-diff/run.js dgnalpha --cart gmc|orch90 --audio`):
+  the machine's own speaker in its model of MAME's recording is now per model (`cart/audio.js` `ownLevel`): -0.25 on the
+  CoCos and Dragons, and on the Alpha also its AY-3-8912's three silent channels at 0.75 each (-0.28125, the constant
+  offset a maintainer's run measured on the Games Master). MAME now records with `-nocompressor`: its output stage's
+  compressor scaled the whole Alpha + Orchestra-90 mix down once the DACs at 0 took it to -1.03125, a limiter of MAME's
+  playback, not of the machine (no CoCo or Dragon setup reaches 1.0, so those runs are unchanged). It also records with
+  `-nosamples`: the Alpha's drives play MAME's floppy-drive sound samples (dgnalpha.cpp:352-355), drive noise CLOADM
+  doesn't model, which wobbled its idle level by up to 366 LSB. The tolerances are unchanged.
+- `tests/cart-mix.test.js` pins the sound cartridges' place in the mix with values worked out from MAME's routing (the
+  Alpha's AY at -4/7 of a unit, the Orchestra-90 at -64/63 at rest and 127/126 at $FF, the Games Master's loudest tone at
+  8191/16128), a restored Orchestra-90's level, the Multi-Pak's time order, and that the comparison's model of our side
+  is the sound the emulator itself records (the check the cartridge gain went missing past: the comparison rendered our
+  side from the writes alone).
 
 ### 0.4.3
 

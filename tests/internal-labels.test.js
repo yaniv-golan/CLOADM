@@ -118,9 +118,9 @@ const PATTERNS = [
   // thousands group ("(255,191)", "(208,335)": no space after the comma). A number that is a value says what it
   // counts ("(512 bytes)", "(120 lines)", "(2026)" is four digits, "($FF00)" an address), so only a number with
   // nothing beside it inside the brackets is read, and it is excused (excusedNumber) only as an HTTP status, a hex
-  // value's decimal right after it, equal to it ("$8C (140)", "0x8C (140)"; "$A2 (542)" is not), or a colour's pixel
-  // count in the screen-pixels output ("#0A0A0A black (368)", js/screen-pixels.js). A decimal number before it excuses
-  // nothing ("0.4.3 (542)", "rows 2-5 (542)"). A leading zero ("(008)") is never a value.
+  // value's decimal right after it, alone and equal to it ("$8C (140)", "0x8C (140)"; not "$A2 (542)", nor
+  // "$A2 (162, 542)"), or a colour's pixel count in the screen-pixels output ("#0A0A0A black (368)",
+  // js/screen-pixels.js). A decimal number before it excuses nothing ("0.4.3 (542)", "rows 2-5 (542)"). A leading zero ("(008)") is never a value.
   // Known misses, accepted: a number in emphasis ("_(542)_"), a range or an unspaced list ("(542-580)", "(542,580)",
   // read as a thousands group), and a work item numbered like an HTTP status ("(404)").
   { id: 19, re: /(?<![\w$#.)\]\\])\(\d{3}(?:(?:,\s+|\/)\d{3})*\)/, number: true },
@@ -233,7 +233,7 @@ const POSITIVE = {
   18: ['fixed in PR-4', 'see PR #12', 'as issue #3 says', 'see #40 for why', 'a race (#123) in the mount', 'ticket #7'],
   19: ['// the toast stays (542)', 'nor the page (008)`', 'the card goes (542, 580)', '(580) the strip', 'see (542/580)', '* the band (100) moves',
     'refused (042)', 'the reload (580): a fresh page', '# the kill switch (999)', 'the colour #0A0A0A (542)',
-    '// the toast is fixed in 0.4.3 (542)', '// R8 = $A2 (542) for the band', '// see rows 2-5 (542)', '0x8C (141)', 'to 127 (511)'],
+    '// the toast is fixed in 0.4.3 (542)', '// R8 = $A2 (542) for the band', '// R8 = $A2 (162, 542) for the band', '// see rows 2-5 (542)', '0x8C (141)', 'to 127 (511)'],
   20: ['written to /tmp/w1-share/a.png', 'cd /tmp/w12/CLOADM', 'see /tmp/w3_probe.txt', '(/tmp/w7)'],
 };
 const NEGATIVE = {

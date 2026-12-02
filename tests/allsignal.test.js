@@ -53,6 +53,17 @@ async function settledSurvivors(probe) {
   }
 }
 
+// Call fire() as soon as ready() says so, polled every 50 ms, or at maxMs whatever it says (the fixed wait this used to
+// be): the signal goes out once what it is meant to interrupt is running, without waiting the rest of a delay sized
+// for a loaded machine. Returns a cancel function.
+function whenReady(ready, maxMs, fire) {
+  const until = Date.now() + maxMs;
+  let t = null, off = false;
+  const poll = () => { if (off) return; if (Date.now() >= until || ready()) { off = true; fire(); } else t = setTimeout(poll, 50); };
+  t = setTimeout(poll, 50);
+  return () => { off = true; clearTimeout(t); };
+}
+
 // Start the runner, wait until the hang suite is up, send `sig`, and report the exit code and any survivors.
 // Run the runner directly and send it the signal. Node reports a signal death as { code: null, signal }, which is
 // the same event a shell turns into 128+n; the check below converts it the way a shell does, so the assertion is
@@ -74,17 +85,18 @@ function run(sig, waitMs = 6000, runnerPath = path.join(tests, 'all.js')) {
     // listen from the start: a runner that exits before the signal is a failure reported as such (early: true),
     // not an exit nobody hears, which would end this file silently with status 0
     p.on('exit', async (code, signal) => {
-      clearTimeout(wait); clearTimeout(giveUp);
+      wait(); clearTimeout(giveUp);
       const left = await settledSurvivors(survivors);
       sweep();
       done({ code: code === null && signal ? 128 + SIG_NO[signal] : code, signal, left, early: !sent });
     });
-    const wait = setTimeout(() => {
+    // up: the hang suite and its child are both running (two processes carry TOKEN), so the runner is mid-run
+    const wait = whenReady(() => survivors().length >= 2, waitMs, () => {
       sent = true;
       p.kill(sig);
       giveUp = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) {} }, 15000);
-    }, waitMs);
-    p.on('error', () => { clearTimeout(wait); done({ code: null, signal: null, left: [], early: true }); });
+    });
+    p.on('error', () => { wait(); done({ code: null, signal: null, left: [], early: true }); });
   });
 }
 // the file always ends with its summary: if the checks never finish, that is a failure, not a silent 0
@@ -179,8 +191,9 @@ process.on('beforeExit', () => { if (!finished) { finished = true; console.log('
       // 1 instead of 130. runnerEnv drops only that one --require; the copied runner puts it back for its suites.
       const p = cp.spawn(process.execPath, [path.join(t2, 'all.js'), '--jobs', '1'],
         { stdio: 'ignore', env: Object.assign({}, runnerEnv, { CLOADM_REGRESS_COUNT_TIMEOUT_MS: '60000' }) });
-      // let the count child start, then signal the gate
-      setTimeout(() => { try { p.kill('SIGINT'); } catch (e) {} }, 4000);
+      // let the count child start (its child, carrying tok, is up), then signal the gate
+      whenReady(() => { try { return cp.execFileSync('pgrep', ['-f', tok], { encoding: 'utf8', timeout: 5000 }).trim() !== ''; } catch (e) { return false; } },
+        4000, () => { try { p.kill('SIGINT'); } catch (e) {} });
       const giveUp = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) {} }, 12000);
       p.on('exit', (code, signal) => { clearTimeout(giveUp); done({ code: code === null && signal ? 128 + SIG_NO[signal] : code, signal }); });
       // a spawn that fails never emits 'exit'; without this the await would hang until the gate killed the suite

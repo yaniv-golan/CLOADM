@@ -33,7 +33,10 @@ export const TEXT_MAX = 100000;
 export const DEBUG_LEFT_OUT = Object.freeze(['set_registers', 'set_watchpoints', 'set_stop_conditions', 'trace', 'memory_diff', 'profile', 'screen_pixels', 'poke_words']);
 // tools the panel leaves out that are neither file nor debugging tools -> what to use instead
 export const ELSEWHERE = Object.freeze({ assemble_and_run: 'Claude\'s side panel starts a program with assemble_and_load then run (the local server\'s assemble_and_run restarts the machine first, as the command line\'s --asm)' });
-export const LEFT_OUT = Object.freeze([...Object.keys(ELSEWHERE), 'close_machine', 'insert_tape', 'insert_disk', 'new_disk', 'write_protect', 'eject_disk', 'save_disk', 'load_symbols', 'printout', 'record', 'compare_screenshot', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
+// the share-link tools (js/link-tools.js): the panel's listing has no room for them either, and links are the page's
+// own Share screen's and arrival card's there
+export const LINK_LEFT_OUT = Object.freeze(['make_link', 'read_link', 'open_link', 'run_link', 'detect_setup']);
+export const LEFT_OUT = Object.freeze([...Object.keys(ELSEWHERE), ...LINK_LEFT_OUT, 'close_machine', 'insert_tape', 'insert_disk', 'new_disk', 'write_protect', 'eject_disk', 'save_disk', 'load_symbols', 'printout', 'record', 'compare_screenshot', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
 // the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
 // every model): variant A fetches them from the site beside js/, variant B carries them inline
 export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);

@@ -2,6 +2,8 @@
 // (the bindings a deployment configures: docs/shortlink-deploy.md). Nothing here reaches Cloudflare.
 //  * making a link: the three objects, the sealed bytes as sent, the arrival page from its fixed template (its script
 //    allowed by the hash in its CSP, worked out here; only the id and the machine's name in it; Report this link)
+//  * frame-ancestors only as a header (the report page's CSP header; the arrival page's from the documented Transform
+//    Rule), never in a <meta>; the report address inside Email Obfuscation's email_off markers
 //  * every refusal: origin, kill switch (existing links stay), per-address, global and daily limits, sizes, malformed
 //    requests, every way a picture can be wrong
 //  * delete by token (wrong token refused, stored as a hash only); opens counted by the daily cron from the zone's
@@ -153,6 +155,38 @@ const sealed = (n = 3000, seed = 1, kind = 1) => Uint8Array.from({ length: n }, 
         headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'GET' } }));
       check('report page: a preflight (OPTIONS, even from CLOADM\'s own origin) is 405 too, with no Allow-Methods: POST', pre.status === 405
         && pre.headers.get('Allow') === 'GET, HEAD' && !/POST/.test(pre.headers.get('Access-Control-Allow-Methods') || ''), `${pre.status} ${pre.headers.get('Allow')}`);
+      // frame-ancestors in a <meta> CSP is ignored by browsers (with a console error): the report page sends its whole
+      // CSP as a response header, frame-ancestors included, and has no meta CSP; a HEAD gets the same header
+      const hdr = rp.headers.get('content-security-policy') || '';
+      const h = (t) => require('crypto').createHash('sha256').update(t).digest('base64');
+      check('report page: its CSP is a Content-Security-Policy response header with frame-ancestors \'none\' (and the rest: default-src none, its style by hash)',
+        W.FRAME_ANCESTORS === "frame-ancestors 'none'" && hdr.split(/;\s*/).includes(W.FRAME_ANCESTORS) && /(^|; )default-src 'none'(;|$)/.test(hdr)
+        && hdr.includes(`style-src 'sha256-${h(W.ARRIVAL_STYLE)}'`) && /base-uri 'none'/.test(hdr) && /form-action 'none'/.test(hdr), hdr);
+      check('report page: no <meta> CSP (the header carries it all, so no ignored frame-ancestors in a meta)', !/http-equiv="Content-Security-Policy"/i.test(html) && !/frame-ancestors/.test(html));
+      const head = await call(envOf(), req(`/api/report/${out.id}`, { method: 'HEAD', origin: null }));
+      check('report page: a HEAD carries the same CSP header', head.status === 200 && head.headers.get('content-security-policy') === hdr, head.headers.get('content-security-policy'));
+      // Cloudflare's Email Obfuscation leaves what is between these markers alone, so no email-decode script (which
+      // the CSP blocks) is injected: every address on the page is inside them
+      const outside = html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, '');
+      check('report page: the report address is between <!--email_off--> and <!--/email_off--> (nothing for Email Obfuscation to rewrite)',
+        /<!--email_off--><p><a href="mailto:abuse@example\.com\?/.test(html) && !/@/.test(outside), outside);
+    }
+    // the arrival page (an R2 object, never served by the Worker): no frame-ancestors in its meta CSP (ignored there);
+    // that header comes from the zone's Transform Rule, docs/shortlink-deploy.md step "Frame header", set to exactly
+    // the Worker's FRAME_ANCESTORS
+    {
+      const arrival = env.BUCKET.text(out.id);
+      const acsp = (/http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(arrival) || [])[1] || '';
+      check('the arrival page: no frame-ancestors in its meta CSP (browsers ignore it there), every other directive kept',
+        !/frame-ancestors/.test(arrival) && ["default-src 'none'", "connect-src 'none'", "img-src 'self'", "base-uri 'none'", "form-action 'none'"].every((d) => acsp.includes(d)), acsp);
+      const outside = arrival.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, '');
+      check('the arrival page: the report address is between the email_off markers (nothing for Email Obfuscation to rewrite)',
+        /<!--email_off--><p><a href="mailto:abuse@example\.com\?/.test(arrival) && !/@/.test(outside));
+      const deploy = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'shortlink-deploy.md'), 'utf8');
+      const step = (/\*\*Frame header\.\*\*[\s\S]*?(?=\n\d+\. \*\*)/.exec(deploy) || [''])[0];
+      check('docs/shortlink-deploy.md: the Frame header step sets Content-Security-Policy to exactly FRAME_ANCESTORS on s.cloadm.dev outside /api/',
+        /Set static\*\* header `Content-Security-Policy`/.test(step) && step.includes('```\n   ' + W.FRAME_ANCESTORS + '\n   ```') && /hostname equals `s\.cloadm\.dev`/.test(step) && /does not start\s+with `\/api\/`/.test(step), step.slice(0, 80));
+      check('docs/shortlink-deploy.md: Email Obfuscation is turned off for s.cloadm.dev, not let through the CSP', /\*\*Email Obfuscation off\.\*\*[^\n]*\*\*Off\*\*/.test(deploy) && /email-decode\.min\.js/.test(deploy));
     }
     // an id already taken is never overwritten: another is drawn
     env.BUCKET.failNext.push((k) => k.endsWith('.bin'));

@@ -40,10 +40,22 @@ check('the doc points at the /roms page, never at the archive\'s ROM folder', /\
   const m = readme.match(/<!-- rom-table:start[^>]*-->\n([\s\S]*?)\n<!-- rom-table:end -->/);
   check('README ROM table is the generated one (same rows as docs/roms.md)', !!m && doc.includes(m[1]) && Object.values(Emu.profiles).every((p) => m[1].includes(`| ${p.name} |`)));
   const stale = readme.replace('-->\n| Machine |', '-->\n| Model |');   // inside the generated block
-  fs.writeFileSync(path.join(__dirname, '../README.md'), stale);
-  const r2 = run('--check');
-  fs.writeFileSync(path.join(__dirname, '../README.md'), readme);
-  check('the check fails on a stale README table', r2.status === 1 && /README\.md/.test(r2.stderr));
+  check('the stale case really changes the table', stale !== readme);
+  // on a copy of the generator and the files it checks, in a temporary tree, never on README.md itself: the suites
+  // run in parallel, and one reading the README while this one had it rewritten would see a partial file
+  const ROOT = path.join(__dirname, '..'), tree = fs.mkdtempSync(path.join(os.tmpdir(), 'romdocs-tree-'));
+  try {
+    for (const d of ['tools', 'docs', 'roms']) fs.mkdirSync(path.join(tree, d));
+    for (const f of ['tools/gen-rom-docs.js', 'docs/roms.md', 'roms/index.html']) fs.copyFileSync(path.join(ROOT, f), path.join(tree, f));
+    fs.symlinkSync(path.join(ROOT, 'tests'), path.join(tree, 'tests'), 'dir');   // the generator's require('../tests/load')
+    const copy = (...args) => cp.spawnSync(process.execPath, [path.join(tree, 'tools/gen-rom-docs.js'), ...args], { encoding: 'utf8' });
+    fs.writeFileSync(path.join(tree, 'README.md'), readme);
+    const r1 = copy('--check');
+    check('the copied tree checks as the repository does (so the stale case below is the edit, not the copy)', r1.status === 0, (r1.stderr || '').trim());
+    fs.writeFileSync(path.join(tree, 'README.md'), stale);
+    const r2 = copy('--check');
+    check('the check fails on a stale README table', r2.status === 1 && /README\.md/.test(r2.stderr), (r2.stderr || '').trim());
+  } finally { fs.rmSync(tree, { recursive: true, force: true }); }
 }
 
 console.log(fail ? `${fail} FAILED` : 'all passed');

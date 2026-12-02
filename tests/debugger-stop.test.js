@@ -71,6 +71,23 @@ for (const [what, act] of [
   check('debugger stop: running again, the speed not measured yet: "Running", nothing from before the stop', /^Running/.test(s.statusLine(null)), s.statusLine(null));
 }
 
+// A tape with the motor on: "playing" in words (no ▶) only while it can play; paused by the page or stopped in the
+// Debugger, the motor still on, the line says neither
+{
+  const { s } = stopped();
+  s.insertTape('LONG.CAS', Emu.buildCas([{ name: 'LONG', type: 'binary', load: 0x3000, exec: 0x3000, data: new Uint8Array(600) }], { family: 'dragon' }));
+  s.shownMachine.deck.setMotor(true);
+  const stop = s.statusLine(50);
+  check('status line: stopped in the Debugger with the motor on: the tape, no ▶ and no "playing"', /^Stopped in the Debugger · tape LONG\.CAS \d+%$/.test(stop), stop);
+  s.resume();
+  const paused = s.statusLine(0, true);
+  check('status line: the page\'s Pause with the motor on: "Paused · tape LONG.CAS 0%", no ▶ and no "playing"', paused === 'Paused · tape LONG.CAS 0%', paused);
+  const playing = s.statusLine(50);
+  check('status line: running with the motor on: "50 fps · 100% · tape LONG.CAS 0% playing" (a word, no ▶)', playing === '50 fps · 100% · tape LONG.CAS 0% playing', playing);
+  s.shownMachine.deck.setMotor(false);
+  check('status line: running, the motor off: no "playing"', s.statusLine(50) === '50 fps · 100% · tape LONG.CAS 0%', s.statusLine(50));
+}
+
 // Typing while stopped
 {
   const { s, events } = stopped();

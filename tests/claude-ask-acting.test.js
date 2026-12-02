@@ -31,7 +31,12 @@ process.on('exit', () => { if (!finished) { console.log('FAIL the test did not f
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tick = async (k = 30) => { for (let i = 0; i < k; i++) await new Promise((r) => setImmediate(r)); };
 const until = async (fn, ms = 3000) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(5); } return !!fn(); };
-const within = (p, ms = 3000) => Promise.race([p.then((v) => ({ v }), (e) => ({ e })), sleep(ms).then(() => 'timeout')]);
+// (its timer is cleared once p settles: a timer left running kept the process alive for up to 3 s after the last check)
+const within = (p, ms = 3000) => {
+  let t;
+  const timeout = new Promise((r) => { t = setTimeout(() => r('timeout'), ms); });
+  return Promise.race([p.then((v) => ({ v }), (e) => ({ e })), timeout]).finally(() => clearTimeout(t));
+};
 const frames = (s, k) => { for (let i = 0; i < k; i++) s.advance(1000 / s.shownMachine.fps + 0.01); };
 
 // the scripted Messages API: each request takes the next reply; { gate: true } holds it until open() is called

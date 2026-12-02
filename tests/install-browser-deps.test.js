@@ -25,7 +25,7 @@
 //   - run as a user, the script re-runs itself under sudo once, with INSTALL_DEPS_AS_ROOT=1.
 // Retrying the same mirror (MIRRORS reduced to one entry) turns cases 5 and 5b red; installing every package
 // (dropping $need) turns case 3 red; removing the check after dpkg (the review's mutant) turns case 4 red; running commands without setsid turns case 6
-// red; dropping the lock wait turns case 7 red; no lock wait before the repair turns case 8 red; no repair after a kill
+// red; dropping the lock wait before each try turns case 9 red; no lock wait before the repair turns case 8 red; no repair after a kill
 // turns case 9 red; no re-run under sudo turns case 10 red; bounded() stopping only $pid (TERM, or KILL) instead of its
 // whole group turns case 11 red.
 // Run: node tests/install-browser-deps.test.js
@@ -149,6 +149,45 @@ exit 0
 `,
 };
 
+// spawnSync's result shape ({ status, stdout, stderr }), without blocking: the runs below wait out their stubs' limits
+// (most of this suite's time is those waits, not work), so they run side by side. Each has a directory, a lock, stubs
+// and sleep tokens of its own (run()), so no run can see another's processes or files. `timeout` kills a hung one.
+// At most PARALLEL at once: every stub apt-get walks /proc, and with all fourteen runs going on a loaded 2-core CI
+// runner, stubs that do not hang passed the script's 4 s limit (CI 46640006613: 8 checks red). Three at a time keeps
+// each run's own work as light as one run beside a couple of others, and still overlaps the waits.
+const PARALLEL = 3;
+let running = 0;
+const queued = [];
+const slot = () => (running < PARALLEL ? (running++, Promise.resolve()) : new Promise((r) => queued.push(r)));
+const release = () => { const next = queued.shift(); if (next) next(); else running--; };
+async function spawnAsync(cmd, args, opts) {
+  await slot();
+  try { return await spawnOne(cmd, args, opts); } finally { release(); }
+}
+// The script runs in a process group of its own (detached), so a run past `timeout` is killed with everything it
+// started that stayed in that group, not only bash (a broken script, such as a mutant without setsid, leaves stubs
+// behind). The result is taken when bash exits: a process it left running, in that group or in a session of its own,
+// may still hold its stdout, and waiting for the pipes to close as well (spawnSync does) hung a mutant run for
+// minutes. What arrives within GRACE_MS after the exit is still read.
+const GRACE_MS = 1000;
+function spawnOne(cmd, args, { timeout, env }) {
+  return new Promise((resolve) => {
+    const p = cp.spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    let stdout = '', stderr = '', status = null, done = false;
+    p.stdout.on('data', (d) => { stdout += d; });
+    p.stderr.on('data', (d) => { stderr += d; });
+    const finish = () => {
+      if (done) return;
+      done = true; clearTimeout(t); clearTimeout(g);
+      p.stdout.destroy(); p.stderr.destroy();
+      resolve({ status, stdout, stderr });
+    };
+    let g = null;
+    const t = setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch (e) { p.kill('SIGKILL'); } }, timeout);
+    p.on('exit', (code) => { status = code; clearTimeout(t); g = setTimeout(finish, GRACE_MS); });
+    p.on('close', finish);
+  });
+}
 function run({ installed = [], cached = [], mirrorFails = false, stall = [], dpkgNoop = false, hang = null, hold = 2, preHold = false, uid = 0, script = REAL } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ibd-'));
   const bin = path.join(dir, 'bin'), state = path.join(dir, 'state'), debs = path.join(dir, 'debs'), arch = path.join(dir, 'archives');
@@ -173,12 +212,14 @@ function run({ installed = [], cached = [], mirrorFails = false, stall = [], dpk
   for (const p of cached) fs.writeFileSync(path.join(debs, `${p}_0.9_amd64.deb`), '');
   const sh = path.join(dir, 'install.sh');
   fs.writeFileSync(sh, script, { mode: 0o755 });
-  const r = cp.spawnSync('bash', [sh], {
-    encoding: 'utf8', timeout: 120000,   // the runs here take 1-15 s; this only stops a hung one
+  return spawnAsync('bash', [sh], {
+    timeout: 120000,   // the runs here take 1-15 s; this only stops a hung one
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STATE: state, NEEDED: NEEDED.join(' '), DEBS_DIR: debs,
       APT_CONF: path.join(dir, 'apt.conf'), APT_ARCHIVES: arch, SOURCES: path.join(dir, 'mirror.list'), T_INSTALL: '4', PAUSE: '0', LOCKS: path.join(state, 'lock'), TOK: tok, HOLD: holdTok,
       T_UPDATE: '4', KILL_AFTER: '1', LOCK_WAIT: '5' },   // 4 s: a stub apt-get that does not hang must finish well inside it under a loaded gate (1 s did not on CI)
-  });
+  }).then((r) => finish(r, { dir, state, debs, tok, holdTok }));
+}
+function finish(r, { dir, state, debs, tok, holdTok }) {
   const alive = (t) => cp.spawnSync('pgrep', ['-f', `sleep ${t}`], { encoding: 'utf8' }).stdout.trim();
   const survivors = [alive(tok), alive(holdTok)].filter(Boolean).join(' ');
   for (const t of [tok, holdTok]) cp.spawnSync('pkill', ['-f', `sleep ${t}`]);
@@ -195,23 +236,32 @@ function run({ installed = [], cached = [], mirrorFails = false, stall = [], dpk
 const has = (r, re) => r.calls.some((c) => re.test(c));
 const says = (r, re) => re.test(r.out);
 
+// The cases that run the script (1 to 10) are started together and their checks reported in this order once all have
+// finished (later(), below): the same runs and the same checks as one after another, in a fraction of the time.
+// A case is started where it is written (at most PARALLEL run at once); its checks are printed once it and every case
+// before it have finished (below), so a run that is stopped part-way still shows the cases that finished in order.
+const cases = [];
+const later = (fn) => {
+  const lines = [];
+  cases.push(Promise.resolve(fn((name, cond, detail = '') => lines.push([name, cond, detail]))).then(() => lines));
+};
 // 1. all present
-{
-  const r = run({ installed: NEEDED });
+later(async (check) => {
+  const r = await run({ installed: NEEDED });
   check('all present: exits 0 and says so', r.status === 0 && says(r, /OS packages: all present, nothing to install/), r.out.trim().split('\n').pop());
   check('...and installs nothing (no dpkg, no apt-get)', !has(r, /^dpkg|^apt-get/), r.calls.join(' | '));
-}
+});
 // 2. a cache hit, holding one file of a package the image already has (libgbm1): only the missing ones go to dpkg
-{
-  const r = run({ installed: ['libgbm1'], cached: [...NEEDED, 'libgbm1'] });
+later(async (check) => {
+  const r = await run({ installed: ['libgbm1'], cached: [...NEEDED, 'libgbm1'] });
   check('cache hit: exits 0, installed from the cache', r.status === 0 && says(r, /installed from the cache \(2 \.deb files\)/), r.out.trim().split('\n').pop());
   const d = r.calls.find((c) => /^dpkg -i/.test(c)) || '';
   check('...dpkg -i gets exactly the missing packages\' files', NEEDED.every((p) => d.includes(`/${p}_`)) && !d.includes('libgbm1'), d);
   check('...and no apt-get at all (no mirror)', !has(r, /^apt-get/), r.calls.join(' | '));
-}
+});
 // 3. no cache: the mirror; the kept files are the missing packages' only; apt's limits written before apt runs
-{
-  const r = run({});
+later(async (check) => {
+  const r = await run({});
   check('no cache: exits 0, installed from the first mirror', r.status === 0 && says(r, /installed from the mirror \(http:\/\/azure\.archive\.ubuntu\.com\/ubuntu\); 2 \.deb files kept/), r.out.trim().split('\n').pop());
   const inst = r.calls.filter((c) => /^apt-get install -y/.test(c));
   check('...one apt-get install, of exactly the missing packages, without recommends',
@@ -221,91 +271,91 @@ const says = (r, re) => re.test(r.out);
   check('...the cache keeps only the missing packages, not what else apt fetched', JSON.stringify(r.kept) === JSON.stringify(NEEDED.map((p) => `${p}_1.0_amd64.deb`)), r.kept.join(' '));
   check('...apt\'s time limits are in place before apt-get update runs', has(r, /^apt-get update mirror=http:\/\/azure\.archive\.ubuntu\.com\/ubuntu conf=yes$/) && !has(r, /conf=no/), r.calls.filter((c) => /^apt-get/.test(c)).join(' | '));
   check('...and the check ran again after the install', r.calls.filter((c) => /--dry-run/.test(c)).length === 2, `${r.calls.filter((c) => /--dry-run/.test(c)).length} checks`);
-}
+});
 // 4. a cache whose files do not satisfy the check: the mirror, after apt-get install -f
-{
-  const r = run({ cached: NEEDED, dpkgNoop: true });
+later(async (check) => {
+  const r = await run({ cached: NEEDED, dpkgNoop: true });
   check('cache that does not satisfy the check: not reported as installed from the cache', !says(r, /installed from the cache/), r.out.trim().split('\n').slice(-2).join(' | '));
   check('...repairs with apt-get install -f, then installs from the mirror', has(r, /^apt-get install -f -y/) && has(r, /^apt-get update/) && r.status === 0 && says(r, /installed from the mirror/),
     r.calls.join(' | '));
-}
+});
 // 5. mirrors that keep failing: three tries, each on the next mirror, then a loud failure
-{
-  const r = run({ mirrorFails: true });
+later(async (check) => {
+  const r = await run({ mirrorFails: true });
   const ups = r.calls.filter((c) => /^apt-get update/.test(c)).map((c) => c.replace(/^.*mirror=(\S+).*$/, '$1'));
   check('failing mirrors: exits 1, saying the browser check did not run', r.status === 1 && says(r, /could not be installed in 3 tries, from 3 mirrors.*the browser check did not run/), r.out.trim().split('\n').pop());
   check('...after exactly three tries, each on a different mirror: azure.archive, the image\'s, archive.ubuntu.com',
     JSON.stringify(ups) === JSON.stringify(['http://azure.archive.ubuntu.com/ubuntu', 'default', 'http://archive.ubuntu.com/ubuntu']), ups.join(' '));
   check('...a named mirror gets its own sources list: the release, -updates and -security, main and universe, signed by the Ubuntu archive key',
     r.sources === ['', '-updates', '-security'].map((x) => `deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble${x} main universe\n`).join(''), JSON.stringify(r.sources));
-}
+});
 // 5b. the first mirror stalls mid-install (CI 45333139695): stopped at its limit, then the next mirror installs
-{
-  const r = run({ stall: ['http://azure.archive.ubuntu.com/ubuntu'] });
+later(async (check) => {
+  const r = await run({ stall: ['http://azure.archive.ubuntu.com/ubuntu'] });
   check('a mirror that stalls mid-install: stopped at its limit', says(r, /'apt-get -o Acquire::Languages=none .*install -y --no-install-recommends .*' passed its 4 s limit/), r.out.split('\n').filter((l) => /limit/.test(l)).join(' | '));
   check('...and try 2 asks the next mirror, which installs', r.status === 0 && says(r, /try 1 \(http:\/\/azure\.archive\.ubuntu\.com\/ubuntu\) failed/) && says(r, /installed from the mirror \(default\)/),
     r.out.split('\n').filter((l) => /OS packages/.test(l)).join(' | '));
   check('...with no process of the stalled install left', r.survivors === '', `survivors: ${r.survivors}`);
-}
+});
 // 6. try 1's apt-get update hangs past its limit with a child of it holding the dpkg lock (CI 45180359317)
-{
-  const r = run({ hang: 'group' });
+later(async (check) => {
+  const r = await run({ hang: 'group' });
   check('a hung update with a child holding the lock: stopped at its limit', says(r, /'apt-get -o Acquire::Languages=none [^']*update' passed its 4 s limit: stopping its whole process group/), r.out.trim().split('\n').slice(0, 3).join(' | '));
   check('...try 2 gets the lock and the install succeeds', r.status === 0 && says(r, /installed from the mirror/) && !has(r, /lock held/), r.calls.join(' | '));
   check('...and no process of the stub survives', r.survivors === '', `survivors: ${r.survivors}`);
-}
+});
 // 7. a process outside that group holds the lock for 2 s after the hang: try 2 waits for it
-{
-  const r = run({ hang: 'escape', hold: 2 });
+later(async (check) => {
+  const r = await run({ hang: 'escape', hold: 2 });
   check('a lock held for a while by a process outside the group: try 2 waits for it and succeeds', r.status === 0 && says(r, /installed from the mirror/) && !has(r, /lock held/),
     r.out.trim().split('\n').slice(-2).join(' | '));
-}
+});
 // 8. ...and for good: after the wait the holder is stopped, by name, and try 2 succeeds; apt never meets the held lock
-{
-  const r = run({ hang: 'escape', hold: 1000 });
+later(async (check) => {
+  const r = await run({ hang: 'escape', hold: 1000 });
   check('a lock held for good by a process in its own session: stopped after the wait, named', says(r, /locks are still held after 5 s, by: .*\d+ \(sleep [\d.]+ \);.*- stopping them/),
     r.out.split('\n').filter((l) => /locks/.test(l)).join(' | '));
   check('...then try 2 succeeds, without running apt against the held lock', r.status === 0 && says(r, /installed from the mirror/) && !has(r, /lock held/), r.calls.join(' | '));
   check('...and the holder is gone', r.survivors === '', `survivors: ${r.survivors}`);
-}
+});
 // apt's own lock wait is bounded too
-{
+later((check) => {
   const conf = REAL.match(/printf '%s\\n' [\s\S]*?> "\$APT_CONF"/);
   check('apt waits for a dpkg lock at most LOCK_WAIT s (DPkg::Lock::Timeout in its config)', !!conf && /DPkg::Lock::Timeout \\"\$LOCK_WAIT\\"/.test(conf[0]), conf ? '' : 'no APT_CONF write found');
-}
+});
 
 // 8b. in case 8 the stopped holder left dpkg interrupted, and the repair ran with the lock free
-{
-  const r = run({ hang: 'escape', hold: 1000 });
+later(async (check) => {
+  const r = await run({ hang: 'escape', hold: 1000 });
   check('a stopped holder leaves dpkg interrupted: the repair runs with the lock free, and try 2 installs', r.status === 0 && !has(r, /dpkg: lock held/) && !has(r, /apt-get: interrupted/),
     r.calls.filter((c) => /dpkg|install|lock/.test(c)).join(' | '));
-}
+});
 // 9. a holder already there at the start (dpkg interrupted): stopped before try 1, repaired, and try 1 installs
-{
-  const r = run({ preHold: true, hold: 1000 });
+later(async (check) => {
+  const r = await run({ preHold: true, hold: 1000 });
   check('a lock held from before: stopped, dpkg repaired, try 1 installs', r.status === 0 && says(r, /repairing after the stopped holders/) && !says(r, /try 1 .*failed/) && !has(r, /apt-get: interrupted/),
     r.out.split('\n').filter((l) => /OS packages/.test(l)).join(' | '));
   check('...and the holder is gone', r.survivors === '', `survivors: ${r.survivors}`);
-}
+});
 // 10. run as a user: the part after the download re-runs itself under sudo, once, as root
-{
-  const r = run({ uid: 1000, installed: NEEDED });
+later(async (check) => {
+  const r = await run({ uid: 1000, installed: NEEDED });
   const sudos = r.calls.filter((c) => /^sudo /.test(c));
   check('as a user: one re-run under sudo with INSTALL_DEPS_AS_ROOT=1', sudos.length === 1 && /INSTALL_DEPS_AS_ROOT=1 bash /.test(sudos[0]), sudos.join(' | '));
   check('...the download ran once (as the user) and the root part once', r.status === 0 && r.calls.filter((c) => /^npx playwright install chromium$/.test(c)).length === 1
     && r.calls.filter((c) => /--dry-run/.test(c)).length === 1 && says(r, /all present/), r.calls.join(' | '));
-}
-{
-  const r = run({ uid: 0, installed: NEEDED });
+});
+later(async (check) => {
+  const r = await run({ uid: 0, installed: NEEDED });
   check('as root: no sudo at all', r.status === 0 && !has(r, /^sudo /), r.calls.join(' | '));
-}
+});
 // 11. bounded() on its own, taken from the script's own text: past its limit it stops the WHOLE process group, not only
 // the command it started. Cases 6 to 9 cannot show that: a child left holding the lock is stopped later by the lock wait,
 // so a bounded() that killed only $pid (`kill -TERM "$pid"`) still let them pass. Here the command leaves two children
 // behind it, one of which ignores TERM (an ignored signal survives exec), and nothing else would ever stop them: after
 // bounded returns, neither may be alive. Killing only $pid with TERM leaves both; TERM to the group with KILL only to
 // $pid leaves the one that ignores TERM.
-{
+later((check) => {
   const pick = (re) => (REAL.match(re) || [''])[0];
   const funcs = `${pick(/^now_ms\(\) \{.*$/m)}\n${pick(/^bounded\(\) \{\n[\s\S]*?\n\}$/m)}`;
   const tok = `${7000 + Math.floor(Math.random() * 900)}.${process.pid}`, ign = `${tok}1`;
@@ -318,8 +368,12 @@ const says = (r, re) => re.test(r.out);
   check('bounded() is read from the script (now_ms and bounded, whole)', /^now_ms\(\)/.test(funcs) && /\nbounded\(\) \{[\s\S]*setsid[\s\S]*\n\}$/.test(funcs), funcs.split('\n').length + ' lines');
   check('bounded(): a command past its limit is stopped, status 124, within its limit and KILL_AFTER', /status=124/.test(r.stdout) && took < 8000, `${(r.stdout || '').trim().split('\n').pop()} in ${took} ms ${r.stderr || ''}`);
   check('bounded(): ...and its whole process group with it (no child survives, not even one that ignores TERM)', left.length === 0, `still alive: ${left.map((t) => `sleep ${t}`).join(', ')}`);
-}
+});
 
+(async () => {
+  // every case's checks, collected while the runs went on side by side, reported in the order the cases are written
+  // each case's checks as soon as it and every case before it are done: the written order, printed as the run goes
+  for (const c of cases) for (const [name, cond, detail] of await c) check(name, cond, detail);
 // Both workflows run this one script, under a step time limit no shorter than the script's worst case, and keep its
 // cache: restored by the runner image, else the newest cache of an earlier image of the same OS; saved right after a
 // good install (not at the job's end, which a failing browser check would skip), unless the exact key was restored.
@@ -337,4 +391,5 @@ for (const wf of ['tests.yml', 'browser-daily.yml']) {
   check(`${wf} saves the .deb cache right after the install, unless the exact key was restored`, !!save && !!restore && save[1] === restore[1]);
 }
 
-done('install-browser-deps checks');
+  done('install-browser-deps checks');
+})();

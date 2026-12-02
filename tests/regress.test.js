@@ -164,6 +164,12 @@ cases.push(['trace d64plus plustext.asm', () => traceHash(spec('d64plus').plusTe
 // VDG never sees a bank
 cases.push(['trace d64plus paging.asm', () => traceHash(spec('d64plus').paging('d64plus'))]);
 for (const id of ['dragon64', 'coco', 'coco2b']) cases.push([`video ${id}`, () => videoHash(spec('sam').video(id))]);
+// the video of the models whose 20/20 comparison with MAME (run.js <profile> --video) had no key here:
+// the Dragons 32 and 200 (PAL colour) and the Tano (NTSC), the CoCo clones MX-1600, LZ Color64 and CD-6809
+// (NTSC artifact colours), each compared pixel by pixel (docs/verification.md, the display table). The
+// CP-400 is already pinned above (with the Dragon 200-E); its comparison was re-run with these and is
+// unchanged.
+for (const id of ['dragon32', 'dragon200', 'tanodr64', 'mx1600', 'lzcolor64', 'cd6809']) cases.push([`video ${id}`, () => videoHash(spec('sam').video(id))]);
 // SAM CPU rate: MAME-verified with config.mameCompat (run.js --rate / --ops), XRoar-verified without it
 // (sam/run-xroar.js); fast-rate video without it (sam/run-fastvid.js, data sheet model)
 for (const id of ['dragon64', 'coco']) {
@@ -189,6 +195,15 @@ for (let part = 1; part <= spec('coco3').vscParts(); part++) {
 }
 // the SAM display-counter probe at V 0 and V 1 (sam/samv.asm; sam/run-samv.js compares it with MAME)
 for (const id of ['dragon64', 'dragon200e']) cases.push([`samv ${id}`, () => videoHash(spec('sam').samv(id))]);
+// the Hi-Res joystick interfaces' timing, the lockstep spec's own machine at one stick position (sam/
+// run-hires.js compares every position with MAME to HALT; the key holds the trace at 682, the middle,
+// for both interfaces on every model the page offers them on: the PAL Dragons and the 200-E share the
+// Dragon 64's counts, the NTSC SAM-family CoCos one set, the CoCo 3 PAL the coco3 spec's)
+const HIRES_MODELS = ['dragon32', 'dragon64', 'dragon200', 'dragon200e', 'tanodr64', 'coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p'];
+for (const id of HIRES_MODELS) for (const kind of ['tandy', 'max3']) {
+  const family = id.startsWith('coco3') ? 'coco3' : 'sam';
+  cases.push([`hires ${id} ${kind}`, () => traceHash(spec(family).hiresLockstep(id, { kind }))]);
+}
 // floppy disk controllers: the fdc/ firmware as the DOS ROM, four drives (run.js <profile> --fdc [controller])
 for (const id of ['dragon64', 'coco', 'coco3']) cases.push([`trace ${id} fdc`, () => traceHash(spec('fdc').trace(id, { regenerate: false }))]);
 // when the 6809 starts taking NMI: before S is loaded, EXG with S, TFR r,S (fdc/nmi.asm, run.js dragon64 --fdc --nmi)
@@ -256,15 +271,42 @@ cases.push(['trace dgnalpha rate.asm', () => traceHash(spec('alpha').rate('dgnal
 // clockUnits' whole-tick anchor; the mameCompat run above cannot cover it - its units are whole CPU cycles)
 cases.push(['trace dgnalpha rate.asm hardware', () => traceHash(spec('alpha').rate('dgnalpha', { config: { mameCompat: false } }))]);
 cases.push(['sound dgnalpha', () => soundHash({ machine: spec('alpha').sound('dgnalpha').machine, frames: 240 })]);
-// cartridges: the cart/ firmware as the cartridge ROM (run.js coco --cart <setup> [--audio])
-// on the CoCo, the CoCo 3 and the Dragon 64 (run.js coco3 / dragon64 / dragon32 --cart; the Dragons have no banked board)
-for (const id of ['coco', 'coco3', 'dragon64']) {
+// cartridges: the cart/ firmware as the cartridge ROM (run.js <profile> --cart <setup> [--audio])
+// on every model the page offers each cartridge on (the spec's lists; the Dragons have no banked board on 0.264)
+for (const id of ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p', 'dragon32', 'dragon64', 'dragon200', 'dragon200e', 'tanodr64', 'dgnalpha', 'd64plus']) {
   for (const setup of ['banked', 'bankedshort', 'gmc', 'orch90', 'multi']) {
     if (spec('cart').SETUPS[setup].profiles.includes(id)) cases.push([`trace ${id} cart ${setup}`, () => traceHash(spec('cart').trace(id, { setup }))]);
   }
-  for (const [setup, frames] of [['gmc', 360], ['orch90', 240], ['multi', 120]]) cases.push([`sound ${id} cart ${setup}`, () => soundHash({ machine: spec('cart').trace(id, { setup }).machine, frames })]);
 }
-cases.push(['trace dragon32 cart multi', () => traceHash(spec('cart').trace('dragon32', { setup: 'multi' }))]);
+// the sound of the cartridges, only where MAME's own recording was compared and matched (run.js <profile>
+// --cart <setup> --audio: within 2 LSB for the Games Master, identical for the Orchestra-90 and the
+// Multi-Pak). The pairs whose audio was not compared with MAME, or whose comparison differs, get no key
+// here: a key would hold a sound the comparison does not vouch for.
+const CART_SOUND = [
+  ['coco', 'gmc'], ['coco', 'orch90'], ['coco', 'multi'],
+  ['coco3', 'gmc'], ['coco3', 'orch90'], ['coco3', 'multi'],
+  ['dragon64', 'gmc'], ['dragon64', 'orch90'], ['dragon64', 'multi'],
+  ['dragon32', 'gmc'], ['dragon32', 'orch90'], ['dragon32', 'multi'],
+  ['dragon200e', 'multi'],
+  ['coco2b', 'gmc'], ['coco2b', 'orch90'], ['coco2b', 'multi'],
+  ['mx1600', 'gmc'], ['mx1600', 'orch90'], ['mx1600', 'multi'],
+  ['lzcolor64', 'gmc'], ['lzcolor64', 'orch90'], ['lzcolor64', 'multi'],
+  ['cd6809', 'gmc'], ['cd6809', 'orch90'], ['cd6809', 'multi'],
+  ['dragon200', 'gmc'], ['dragon200', 'orch90'],
+  ['dragon200e', 'gmc'], ['dragon200e', 'orch90'],
+  ['tanodr64', 'gmc'], ['tanodr64', 'orch90'],
+  ['d64plus', 'gmc'], ['d64plus', 'orch90'],
+  // verified against MAME 0.264 -wavwrite with -nocompressor and -nosamples (cart/audio.js mameArgs): gmc 1,739,145
+  // instructions identical, HALT at 439,839, audio within 2 LSB with 0 over; orch90 1,172,632 identical, HALT at 194,443,
+  // 0 LSB
+  ['dgnalpha', 'gmc'], ['dgnalpha', 'orch90'],
+];
+// WHY THESE KEYS MOVED ONCE (AGENTS 4.2): the Games Master and the Orchestra-90 have speakers of their own in MAME, so
+// their levels now join the machine's in MAME's units (js/machines/carts.js: / MAME_UNIT, and the Orchestra-90's DACs
+// rest at -0.5), and a Multi-Pak adds its slots in time order. Measured on every pair against the tree before: the
+// CPU, the cycle counts and the machine's own level identical at every frame, and the cartridge level the old one
+// mapped (gmc old / (63/128), orch90 (old - 0.5) / (63/128)) at every reported tick, exactly.
+for (const [id, setup] of CART_SOUND) cases.push([`sound ${id} cart ${setup}`, () => soundHash({ machine: spec('cart').trace(id, { setup }).machine, frames: setup === 'gmc' ? 360 : setup === 'orch90' ? 240 : 120 })]);
 // Speech/Sound Pak (case c): the PIC enables INT3 ($30) and the 6809's wait is unbounded, so every
 // command is serviced through the ISR. The oracle is the OUTCOME, not an instruction lockstep
 // (tools/mame-diff/ssc/compare.js: the two CPUs genuinely overlap, so the poll counts differ by construction
@@ -467,15 +509,23 @@ for (const a of [0, 1, 2]) {
   cases.push([`video coco3 composite artifact ${a}`, () => { const v = spec('coco3').video('coco3', { file: 'vdg-composite.asm' }); return videoHash({ machine: () => { const m = v.machine(); m.gime.artifact = a; m.monitor = 'composite'; return m; }, frames: 2200 }); }]);
 }
 cases.push(['video mc10', () => videoHash(spec('mc10').video('mc10'))]);
-for (const [id, family] of [['dragon64', 'sam'], ['coco', 'sam'], ['coco3', 'coco3'], ['mc10', 'mc10']]) {
+// the printer (run.js <profile> --printer): the parallel port on the Dragons (and the two Dragon-based
+// machines, through their family specs), the bit-banger's serial printer on the CoCos and the MC-10 family.
+// Every model the page offers a printer on is compared and keyed; the io-coverage test holds the lists.
+for (const [id, family] of [['dragon64', 'sam'], ['dragon200', 'sam'], ['tanodr64', 'sam'], ['dgnalpha', 'alpha'], ['d64plus', 'd64plus'], ['coco', 'sam'], ['coco2b', 'sam'], ['mx1600', 'sam'], ['lzcolor64', 'sam'], ['cd6809', 'sam'], ['cp400', 'sam'], ['coco3', 'coco3'], ['coco3p', 'coco3'], ['mc10', 'mc10'], ['alice', 'mc10']]) {
   cases.push([`printer ${id}`, () => printerHash(spec(family).printer(id))]);
 }
-// the bit-banger serial port in loopback (run.js <profile> --serial)
-for (const [id, family] of [['coco', 'sam'], ['coco3', 'coco3'], ['mc10', 'mc10']]) {
+// the bit-banger serial port in loopback (run.js <profile> --serial): every machine with a bit-banger
+// (the io-coverage test holds the offer); the Dragons' parallel-only machines have none by design
+for (const [id, family] of [['coco', 'sam'], ['coco2b', 'sam'], ['mx1600', 'sam'], ['lzcolor64', 'sam'], ['cd6809', 'sam'], ['cp400', 'sam'], ['coco3', 'coco3'], ['coco3p', 'coco3'], ['mc10', 'mc10'], ['alice', 'mc10']]) {
   cases.push([`serial ${id}`, () => traceHash(spec(family).serial(id))]);
 }
 // the Dragon 64's 6551 ACIA with a loopback plug (run.js dragon64 --serial)
 cases.push(['acia dragon64', () => traceHash(spec('sam').serial('dragon64'))]);
+cases.push(['acia dragon200', () => traceHash(spec('sam').serial('dragon200'))]);
+cases.push(['acia dragon200e', () => traceHash(spec('sam').serial('dragon200e'))]);
+cases.push(['acia tanodr64', () => traceHash(spec('sam').serial('tanodr64'))]);
+cases.push(['acia d64plus', () => traceHash(spec('d64plus').serial('d64plus'))]);
 // the same chip with nothing in the port (run.js dragon64 --serial-idle): CTS, DSR and DCD idle high
 cases.push(['acia idle dragon64', () => traceHash(spec('sam').aciaIdle('dragon64'))]);
 cases.push(['acia idle dgnalpha', () => traceHash(spec('alpha').aciaIdle('dgnalpha'))]);
@@ -564,7 +614,7 @@ async function driveWireHash(id) {
   for (const [name, bytes] of Object.entries(r.files)) { for (const c of name) h = fnv(h, c.charCodeAt(0)); for (const v of bytes) h = fnv(h, v); }
   return { hash: (h >>> 0).toString(16).padStart(8, '0'), instructions: n, halted: r.done };
 }
-for (const id of ['coco', 'coco3']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
+for (const id of ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p']) cases.push([`drivewire ${id}`, () => driveWireHash(id)]);
 
 // Semantic cartridge firmware cases run before a 0.264-qualified trace hash
 // exists. Keep them in the normal shard/--only selection, across both port maps.

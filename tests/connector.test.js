@@ -18,6 +18,11 @@
 // The browser check's `connector` group runs both views in Chromium under the spec's CSP (tools/connector-check.js).
 // Run: node tests/connector.test.js
 const fs = require('fs'), path = require('path'), vm = require('vm');
+// The views' own timers (the bridge's 15 s early-call wait, reach's 8 s load wait), as the vm contexts below get them:
+// they fire as before, but one still armed when the checks are done does not keep the process alive until it fires (the
+// suite used to sit ~8 s after its last check). Every wait the checks make is a timer of their own, which still holds
+// the process; were a check left waiting only on a view's timer, the run would end without its summary, a failure.
+const viewSetTimeout = (fn, ms, ...args) => { const t = setTimeout(fn, ms, ...args); t.unref(); return t; };
 const { pathToFileURL } = require('url');
 const ROOT = path.join(__dirname, '..');
 const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
@@ -402,7 +407,7 @@ const J = JSON.stringify;
     const sent = [], handlers = [];
     const parent = { postMessage: (m) => sent.push(JSON.parse(J(m))) };
     const win = { CLOADM_VIEW: cfg, parent };
-    const ctx = vm.createContext({ window: win, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); }, setTimeout, clearTimeout, AbortController, Date, performance, Promise, JSON, String, Array, Object, Map });
+    const ctx = vm.createContext({ window: win, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); }, setTimeout: viewSetTimeout, clearTimeout, AbortController, Date, performance, Promise, JSON, String, Array, Object, Map });
     win.window = win;
     vm.runInContext(bridgeSrc, ctx);
     const deliver = (data) => handlers.forEach((fn) => fn({ source: parent, data }));
@@ -547,7 +552,7 @@ const J = JSON.stringify;
     const parent = { postMessage: (m) => sent.push(JSON.parse(J(m))) };
     const win = { CLOADM_VIEW: { api: panel.PANEL_API, tools: [{ name: 'screen_text' }], version: 'v' }, parent };
     const document = { getElementById: elem, addEventListener: (t, fn) => { if (t === 'securitypolicyviolation') docHandlers.push(fn); } };
-    const ctx = vm.createContext({ window: win, document, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); }, setTimeout, clearTimeout, AbortController, Date, performance, Promise, JSON, String, Array, Object, Map });
+    const ctx = vm.createContext({ window: win, document, addEventListener: (t, fn) => { if (t === 'message') handlers.push(fn); }, setTimeout: viewSetTimeout, clearTimeout, AbortController, Date, performance, Promise, JSON, String, Array, Object, Map });
     win.window = win;
     vm.runInContext(bridgeSrc, ctx);
     vm.runInContext(reachSrc.replace('__ORIGIN__', J(ORIGIN)).replace('const WAIT_MS = 8000;', `const WAIT_MS = ${waitMs};`), ctx);

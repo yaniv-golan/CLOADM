@@ -9,11 +9,21 @@ const { REGS } = require('../lib/regs');
 const { SN76489 } = require('./chips.js');
 
 const RAMSRC = 0xC800, RAMBASE = 0x1000;
-// the machines each setup runs on: MAME 0.264 offers the Games Master, the Orchestra-90 and the Multi-Pak on all of
-// them, the banked boards (banked_16k, picked through an RPK) only on the CoCos (coco_cart_add_basic_devices; the
-// Dragons' list, dragon_cart_add_basic_devices, has no banked board)
-const PROFILES = ['coco', 'coco3', 'dragon64', 'dragon32'];
-const COCOS = ['coco', 'coco3'];
+// the machines each setup runs on, extended to every model the page OFFERS each cartridge on
+// (js/machines/profiles.js: the cartridge drawer on every machine with a cartridge port; the Multi-Pak on
+// the profiles marked multiPak). MAME 0.264 offers the Games Master, the Orchestra-90 and the Multi-Pak on
+// every one of their drivers' cartridge slots, so all those offers are comparable; the banked boards
+// (banked_16k, picked through an RPK) only on the CoCos (coco_cart_add_basic_devices; the Dragons' list,
+// dragon_cart_add_basic_devices, has no banked board), so a Dragon taking a banked ROM cartridge — the page
+// offers the board on any machine with a cartridge port — cannot be compared on 0.264.
+const CARTS = ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p', 'dragon32', 'dragon64', 'dragon200', 'dragon200e', 'tanodr64', 'dgnalpha', 'd64plus'];
+const MULTIPAK = ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'coco3', 'dragon32', 'dragon64', 'dragon200e'];
+// the models the page offers a cartridge board on that MAME 0.264 cannot compare, and why
+const NOT_COMPARABLE = {
+  banked: { models: ['dragon32', 'dragon64', 'dragon200', 'dragon200e', 'tanodr64', 'dgnalpha', 'd64plus'], why: 'MAME 0.264 has no banked board in the Dragons\' cartridge list (dragon_cart_add_basic_devices)' },
+};
+// every offered model is either in a setup's list or in NOT_COMPARABLE for it: tests/cart-spec-lists.test.js holds that
+const COCOS = ['coco', 'coco2b', 'mx1600', 'lzcolor64', 'cd6809', 'cp400', 'coco3', 'coco3p'];
 const dragon = (profile) => profile.family !== 'coco3' && /^dragon/.test(profile.id);
 
 // a cartridge firmware: the code at $C000 plus its RAM code (assembled at $1000) placed at RAMSRC
@@ -60,7 +70,7 @@ const SETUPS = {
   bankedshort: { profiles: COCOS, file: 'banked.asm', seconds: 4, instructions: 4000, size: 0xA000 },
   // Games Master: MAME loads a plain image into the cartridge's 128K region (-ext gmc -cart)
   gmc: {
-    profiles: PROFILES, file: 'gmc.asm', seconds: 6, instructions: 440000, size: 0x10000,   // HALT at 439,801
+    profiles: CARTS, file: 'gmc.asm', seconds: 6, instructions: 440000, size: 0x10000,   // HALT at 439,801
     // the SN76489A's stream (4 MHz / 2) to its own speaker at gain 1.0, both channels
     audio: {
       seconds: 6,
@@ -85,7 +95,7 @@ const SETUPS = {
   },
   // Orchestra-90: our firmware is the cartridge's own ROM (-ext orch90, the ROM under its MAME file name)
   orch90: {
-    profiles: PROFILES, file: 'orch90.asm', seconds: 4, instructions: 200000,    // HALT at 194,383
+    profiles: CARTS, file: 'orch90.asm', seconds: 4, instructions: 200000,    // HALT at 194,383
     // two 8-bit DACs (192 kHz streams, range -1..1), the left one to the left speaker and the right one to the right,
     // each at gain 0.5
     audio: {
@@ -115,7 +125,7 @@ const SETUPS = {
   // Pak with the image's first 32K, which ignores the bank writes), slot 2 an Orchestra-90, slot 3 empty, slot 4 a
   // Games Master with the firmware (MAME: cart2-cart5 are slots 1-4)
   multi: {
-    profiles: [...PROFILES, 'dragon200e'], file: 'multi.asm', seconds: 4, instructions: 40000,      // HALT at 36,246
+    profiles: MULTIPAK, file: 'multi.asm', seconds: 4, instructions: 40000,      // HALT at 36,246
     audio: {
       seconds: 4,
       devices: [':ext:multi:slot2:orch90', ':ext:multi:slot4:gmc:gmc_psg'],
@@ -167,12 +177,21 @@ for (const s of ['banked', 'bankedshort']) {
 
 function slotData(profile, img) {
   const out = {};
+  // the Alpha family starts in its boot ROM bank (js/machines/alpha.js: two 8K banks, bank 0 holding the
+  // 8K boot ROM at $A000; bank 1 the 16K BASIC). One image in every socket cannot boot it: the pager's
+  // firmware closes the disk NMI gate, pages the BASIC bank in and jumps its reset vector, as the alpha
+  // spec's own comparisons build it (alpha/spec.js pager.asm, slotsFor)
+  if (profile.family === 'alpha') {
+    const pagerImage = romImage(assembleFile(path.join(__dirname, '../alpha/pager.asm'), '6809'), 0xA000, 0x2000, 0x12);
+    for (const sl of profile.roms) out[sl.id] = sl.id === 'boot' ? pagerImage : img.slice(sl.at - 0x8000, sl.at - 0x8000 + sl.size);
+    return out;
+  }
   for (const sl of profile.roms) out[sl.id] = sl.chip ? new Uint8Array(sl.size) : img.slice(sl.at - 0x8000, sl.at - 0x8000 + sl.size);
   return out;
 }
 
 module.exports = {
-  SETUPS, firmware, bankedImage, writeRpk,
+  SETUPS, firmware, bankedImage, writeRpk, CARTS, MULTIPAK, NOT_COMPARABLE,
   trace(profileId, { setup: id } = {}) {
     const Emu = loadEmu(), profile = Emu.profiles[profileId];
     const setup = SETUPS[id];
@@ -187,7 +206,7 @@ module.exports = {
     const files = {};
     for (const sl of profile.roms) for (const f of sl.files) files[f] = slots[sl.id];
     return {
-      label: `${profileId} ${id}`, system: profile.mame, work, seconds: setup.seconds,
+      label: `${profileId} ${id}`, profile, system: profile.mame, work, seconds: setup.seconds,
       regs: REGS, waitOps: ['CWAI', 'SYNC'], haltPc: fw.haltPc, setup, fw, built,
       instructions: setup.instructions,
       install: () => {

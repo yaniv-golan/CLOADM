@@ -87,9 +87,15 @@ export const tapeFileKind = (f) => (!f ? null : f.fileType === 2 ? 'code' : f.fi
 // What the deck is doing, in the one vocabulary the tape bar, the cassette card and the phone's Tape chip share: a
 // tapeStatus() (null: no tape) -> "Empty", "In the deck", "Loading · block 2 of 3", "Loaded and started", "At the end ·
 // block 3 of 3", "Read error at block 2" (and "In the deck · block 2 of 3" for a tape stopped part way). No percentages
-// and no addresses: the load's toast has those under Details.
-export function tapeSays(st) {
+// and no addresses: the load's toast has those under Details. held: a link's tape waiting for Run (Session.tapeHeld),
+// "Waiting for Run · 3 blocks": the held machine may have its motor on, but nothing plays before Run. short: the held
+// words without the count, "Waiting for Run", for a compact tape bar that can't hold them (js/ui/tape-panel.js).
+// paused: the machine held by the page's Pause or stopped in the Debugger with the motor on, mid-tape: "Paused · block 1
+// of 26" (it would say "Loading", and nothing loads).
+export function tapeSays(st, { held = false, short = false, paused = false } = {}) {
   if (!st) return 'Empty';
+  if (held) return short ? 'Waiting for Run' : `Waiting for Run · ${st.blocks} block${st.blocks === 1 ? '' : 's'}`;
+  if (paused && st.motor && !st.error && st.started == null && st.progress < 1) return `Paused · block ${Math.max(1, st.block)} of ${st.blocks}`;
   if (st.error) return `Read error at block ${st.error}`;
   if (st.started != null) return 'Loaded and started';
   if (st.progress >= 1) return `At the end · block ${st.blocks} of ${st.blocks}`;
@@ -115,6 +121,7 @@ import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
 import { FileShares } from './file-share.js';
+import { LinkTools } from './link-tools.js';
 import { encodeIndexedPng } from './media/png.js';
 import { shareCardPicture } from './video/bezel.js';
 import { SNAPSHOT_EXT, SnapshotError, snapshotNameError, decodeSnapshot, encodeSnapshot } from './media/snapshot.js';
@@ -866,6 +873,7 @@ export class Session {
     // a program shared as its source (js/source-share.js)
     this.sources = new SourceShares(this);
     this.fileShares = new FileShares(this);   // "Share your program file" (js/file-share.js): the last file loaded, per machine
+    this.links = new LinkTools(this);   // share links for the command line and the MCP server (js/link-tools.js)
     // The stored-ROM CRCs that did not start BASIC, per machine (Map<Machine, Set<crcs>>): a fresh try is a power-on
     // or a switch, which forgets them (poweredOn clears every machine's; adopt forgets the machine left behind), and
     // another set of ROMs is another key (storedRomsWaiting).
@@ -1871,7 +1879,8 @@ export class Session {
     this.acc = 0;
     this.poweredOn();
     // the machine on screen switched off and on: the page's Old TV warm-up (js/ui/warmup.js) may play
-    if (m === this.shownMachine) this.emit('poweron');
+    // (with the machine: js/link-tools.js releases a link's hold only for the machine it opened on)
+    if (m === this.shownMachine) this.emit('poweron', m);
     if (menu) this.offerMenu(null, 'reset');
   }
   // ROMs removed from storage while m ran them come out now, at a switch off and on: its sockets are filled again
@@ -1928,6 +1937,12 @@ export class Session {
   #startingLink = false;
   held(m) { const a = this.arrivedFromLink; return !!a && a.run === 'waiting' && m === this.personMachine; }
   get linkHeld() { return this.held(this.shownMachine); }
+  // the deck's tape is a link's file waiting for Run (the held machine's motor may be on: nothing plays before Run), so
+  // the tape bar and the cassette card say "Waiting for Run", not "Loading" (tapeSays held)
+  get tapeHeld() {
+    const a = this.arrivedFromLink, m = this.personMachine, t = m && m.deck.tape;
+    return !!t && this.held(m) && !!a.file && a.file.kind === 'tape' && t.name === a.file.name;
+  }
   // Run: the arrival goes on. A moment resumes where it was; a program file starts (FileShares.run: what
   // builtinRunStart names on the built-in firmware, or the link's steps typed into BASIC). -> the file's arrival info
   // after it, or null (a moment, or nothing waiting)
@@ -2340,7 +2355,8 @@ export class Session {
   // A URL's fragment -> what the link there opens, null when there is none (no #z= or #l=). The one reader of every
   // link: a long link (#z=, js/media/link.js decodeLinkText) or a short link (#l=<id>.<key>: fetched from `store` and
   // opened with its key here). -> { what: 'moment' | 'program' | 'postcard' | 'source' | 'file', value: what that kind's
-  // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id } }.
+  // opener takes (a snapshot, a program, a postcard, a source card, a file card), link: { kind: 'long' | 'short', id },
+  // raw: the link in memory (js/media/link.js), for a reader that describes it (js/link-tools.js) }.
   // SessionError saying why it can't open: cut short, damaged, from before 0.4.3, from a newer CLOADM, removed; its
   // `linkReason` says which ('truncated', 'damaged', 'old', 'newer', 'gone'; the page's warning card: js/arrival-text.js
   // problemCard), or is absent for another failure (a network error, a page with no short links).
@@ -2361,7 +2377,7 @@ export class Session {
         at = { kind: 'short', id: m[1] };
       }
     } catch (e) { throw e instanceof LinkError ? failed(e.message, ['truncated', 'damaged', 'old', 'newer'].includes(e.reason) ? e.reason : null) : e; }
-    return Object.assign(this.linkContent(link), { link: at });
+    return Object.assign(this.linkContent(link), { link: at, raw: link });
   }
   // a link (in memory) -> { what, value } as readLink gives them, each checked as its opener needs
   linkContent(link) {
@@ -4929,7 +4945,10 @@ export class Session {
     const m = this.shownMachine;
     let s = this.paused ? 'Stopped in the Debugger' : held ? 'Paused' : fps == null ? 'Running' : `${fps.toFixed(0)} fps · ${(fps / m.fps * 100).toFixed(0)}%`;
     const t = m.deck.tape;
-    if (t) s += ` · tape ${t.name} ${(t.progress() * 100).toFixed(0)}%${m.deck.motor ? ' ▶' : ''}`;
+    // (words, no glyph: "playing" only while the tape can move -- not paused by the page, stopped in the Debugger or
+    // waiting for a link's Run, when the motor may be on and nothing plays. `held` is the page's Pause or a link waiting
+    // for Run (js/ui/screen.js: paused || linkHeld), so a held link's tape needs no test of its own here)
+    if (t) s += ` · tape ${t.name} ${(t.progress() * 100).toFixed(0)}%${m.deck.motor && !held && !this.paused ? ' playing' : ''}`;
     return s;
   }
 }

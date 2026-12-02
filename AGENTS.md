@@ -12,7 +12,7 @@ The short version, for a first session. Everything below it is the full guide, a
 **The commands you'll use** (no `package.json` on purpose: there is nothing to install and no `npm test`):
 
 ```
-node tests/all.js                                   # the full suite gate (~5-6 min; `git fetch --tags` first); exit 0 = all passed
+node tests/all.js                                   # the full suite gate (~7 min on 4 cores; `git fetch --tags` first); exit 0 = all passed
 node tests/all.js --only cli,game-guide             # a quick subset while you work (marked SUBSET RUN: not the gate)
 node tests/regress.test.js                          # the regression hashes alone (MAME-verified traces and frames)
 node tools/browser-check.js --only pwa,models       # the browser-check groups your change touches: the local browser gate (4.7)

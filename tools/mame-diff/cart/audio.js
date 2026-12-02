@@ -9,8 +9,15 @@
 //                                                     input over its period, read 1 + floor(step) input samples late)
 //   sound_manager::update                             the speakers summed every 1/50 s (STREAMS_UPDATE_FREQUENCY),
 //                                                     each output sample stored as s16(x * 32767)
-// with the machine's own output added: the CoCo's 6-bit DAC and single-bit sound both route to its speaker at gain
-// 0.125 with range -1..1, so with the firmware's PIA1 outputs at 0 they hold -0.125 each (coco12.cpp).
+// with the machine's own speaker added (ownLevel below): the CoCo's and Dragon's 6-bit DAC and single-bit sound both
+// route to its speaker at gain 0.125 with range -1..1, so with the firmware's PIA1 outputs at 0 they hold -0.125 each
+// (coco12.cpp:434-437); the Dragon Alpha adds its AY-3-8912, whose three silent channels the firmware never writes.
+// MAME's own output stage is taken out of the recording: -nocompressor. sound_manager::update scales the whole mix
+// down by 1/peak when an update period's peak passes 1.0 and recovers 1% per period (sound.cpp:1557-1574; the
+// "compressor" option, emuopts.cpp:147, on by default): a limiter of MAME's own playback, not of the machine. No
+// setup reaches 1.0 on the CoCos and Dragons (at most 0.25 + 0.5); on the Alpha the Orchestra-90's DACs at 0 put
+// a channel at -0.25 - 0.28125 - 0.5 = -1.03125, which engaged it and moved every sample after it. Without it MAME
+// clamps to -1..1 as we do below.
 // Arithmetic is done in single precision where MAME's sample_t is a float.
 //
 // One constant is measured, not derived from MAME's source: MAME's recording is one output sample (1/48000 s) later
@@ -112,6 +119,18 @@ function chipStream(chip, rate, events, count) {
 }
 
 // run our machine for `seconds` with the setup's capture hooks; events get their MAME stream index per rate
+// The machine's own speaker in MAME's units while the firmware leaves it alone (it never writes the DAC, PB1 or the
+// AY): the DAC at 0 and the single-bit line low, each -0.125 (coco12.cpp:434-437: DAC_6BIT_BINARY_WEIGHTED and
+// DAC_1BIT, both add_route 0.125 over -1..1); on the Dragon Alpha also its AY-3-8912's three outputs, each routed at
+// 0.75 (dgnalpha.cpp:358-361, ALL_OUTPUTS) and each at the legacy table's silence, -0.125 (ay8910.cpp:847: the
+// normalised table is ((v - min) / (max - min) - 0.25) x 0.5, and volume 0 is its minimum): 3 x -0.125 x 0.75.
+// Each is a constant stream, so MAME's resamplers pass it through unchanged once their latency is past (the
+// skipped first period).
+function ownLevel(profile) {
+  const dacAndBit = -0.125 + -0.125;
+  return profile.family === 'alpha' ? dacAndBit + 3 * (-0.125 * 0.75) : dacAndBit;
+}
+
 function capture(t, seconds) {
   const m = t.machine();
   const events = [];
@@ -120,6 +139,11 @@ function capture(t, seconds) {
   for (let f = 0; f < frames; f++) m.runFrame();
   return events;
 }
+
+// MAME's arguments for the recording: the setup's, -wavwrite at OUT_RATE, no compressor (the header above), and no
+// samples: MAME's sample playback is drive noise here (dgnalpha.cpp:352-355, the Alpha's drives enable_sound(true),
+// floppy.cpp's floppy_sound_device), not the machine under test; CLOADM doesn't model drive sound
+function mameArgs(t, wav) { return [...t.args, '-wavwrite', wav, '-samplerate', String(OUT_RATE), '-nocompressor', '-nosamples']; }
 
 async function compare(t) {
   const a = t.setup.audio;
@@ -135,7 +159,7 @@ emu.register_frame_done(function()
   for _, img in pairs(manager.machine.images) do if img.exists then print('IMAGE ' .. img.device.tag .. ' ' .. img.filename) end end
 end)
 `;
-  const args = [...t.args, '-wavwrite', wav, '-samplerate', String(OUT_RATE)];
+  const args = mameArgs(t, wav);
   const run = runMame({ work: t.work, system: t.system, lua: probe, seconds: a.seconds, args });
   // only a finished run's recording is compared: a MAME killed or failing leaves a short or unfinished WAV
   if (run.signal || run.status !== 0 || !fs.existsSync(wav)) {
@@ -157,23 +181,20 @@ end)
   const events = capture(t, a.seconds + 0.05);
   // the cartridge's speakers per channel, then MAME's one-sample delay
   const cart = a.render(events, n, { resample, indexAt, chipStream });
+  const own = f32(ownLevel(t.profile)), quiet = Math.trunc(f32(own * 32767.0));
   let worst = 0, over = 0, firstBad = -1, sound = 0, early = 0;
   for (let c = 0; c < 2; c++) {
     for (let i = 10; i < n; i++) {
-      // + -0.25 is the machine's own level in MAME's units, NOT compensation for a bug: it is DAC 0 with the
-      // single-bit line low, which is where a machine that writes neither the DAC nor PB1 sits, and -8191 is what
-      // these runs' own MAME recordings hold for the machine's level. The DAC and single-bit outputs each route at
-      // gain 0.125 over -1..1 (coco12.cpp: DAC_6BIT_BINARY_WEIGHTED and DAC_1BIT, both add_route 0.125), so
-      // DAC 0 + PB1 low = -0.2500, DAC 32 + PB1 low = 0.0000, DAC 63 + PB1 low = +0.2422 - the levels
-      // run.js --snden-hold measures on MAME (20 windows, dragon64 and coco). This machine is centred on its own
-      // 0..1 scale in js/machines/cocopia.js, and -0.25 is where that scale's level 0 sits in MAME's.
-      // (This note used to say "DAC 32 is a flat -0.2500"; DAC 32 is 0.0000. The comparison is unaffected here
-      // because this firmware never writes the DAC or PB1, so the machine's level is always DAC 0 + PB1 low.)
-      const x = Math.max(-1, Math.min(1, f32(f32(-0.25) + cart[c][i - 1])));
+      // `own` is the machine's own speaker in MAME's units (ownLevel): -0.25 on the CoCos and Dragons (DAC 0 +
+      // PB1 low: DAC 32 + PB1 low is 0.0000, DAC 63 + PB1 low +0.2422, the levels run.js --snden-hold measures on
+      // MAME), -0.53125 on the Alpha (its AY's silence added). This machine is centred on its own 0..1 scale in
+      // js/machines/cocopia.js, and -0.25 is where that scale's level 0 sits in MAME's; `quiet`, the recording of
+      // that level alone, is -8191 on the CoCos and Dragons and -17407 on the Alpha.
+      const x = Math.max(-1, Math.min(1, f32(own + cart[c][i - 1])));
       const v = Math.trunc(f32(x * 32767.0));
       const d = Math.abs(v - mame.channels[c][i]);
       if (i < SKIP) { if (d > TOLERANCE) early++; continue; }
-      if (mame.channels[c][i] !== -8191) sound++;
+      if (mame.channels[c][i] !== quiet) sound++;
       if (d > worst) worst = d;
       if (d > TOLERANCE) { over++; if (firstBad < 0) firstBad = i; }
     }
@@ -195,4 +216,4 @@ end)
   return ok ? 0 : 1;
 }
 
-module.exports = { compare, resample, readWav, indexAt, chipStream, capture };
+module.exports = { compare, resample, readWav, indexAt, chipStream, capture, ownLevel, mameArgs };

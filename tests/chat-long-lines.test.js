@@ -48,7 +48,9 @@ function chatScreen(s) {
   }
   return out;
 }
-const settle = () => new Promise((r) => setTimeout(r, 0));
+// the backend's pending work (the mocked fetch and its stream: promises, no timers) runs before this resolves.
+// setImmediate rather than a 0 ms timeout: the same order of events, without the timer's 1 ms floor on every frame.
+const settle = () => new Promise((r) => setImmediate(r));
 const frames = async (s, k) => { for (let i = 0; i < k; i++) { s.advance(1000 / s.shownMachine.fps + 0.01); if (s.shownMachine.stall) await s.shownMachine.stall; } };
 // a line of text of length len, no space at either end (a line's trailing spaces are not sent)
 const CHARS = 'abcdefghij klmnopqrstuvwxyz ABCDEFGHIJKLM NOPQRSTUVWXYZ 0123456789 .,?!';
