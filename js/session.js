@@ -1021,6 +1021,48 @@ export class Session {
   // place of the one it has), and it is the machine's, so this reads it from there: one made on the machine
   // directly is the Session's from then on, and none is ever the Session's but not the machine's.
   get debugger() { const m = this.shownMachine; return (m && m.debugger) || null; }
+  // Run until a condition holds, at most `frames` frames: the one loop behind the command line's --wait-for and
+  // --hold until=, and the MCP server's run_frames and hold (and its typing's wait). -> { frames, reason }, frames the
+  // ones THIS run ran (the budget counts from the run's start, never from power-on: a budget counted from power-on
+  // had already run out on a wait after a long run, and a crash that happened in time read as "not reproducible").
+  //   cond: a condition as js/conditions.js resolves it, with its test holds() (any object with holds() will do);
+  //     null runs the whole budget. A pc condition stops at the instruction, through a breakpoint of the run's own
+  //     at its address (removed after, unless the Debugger already had one there): that breakpoint's stop is the
+  //     condition holding, and the run resumes it; any other stop is someone else's, and stays.
+  //   frame(n): runs one frame (n run so far) -> true when it ran whole, false when a stop ended it part way or it
+  //     could not run; default: runFrames(1).
+  //   interrupt(n): read before each frame -> a reason to end the run with (the MCP server's wall-time limit), or
+  //     nothing; it may throw (a cancelled call).
+  //   stopped(): a stop that is not the run's own ended a frame -> the reason to end with (default 'stopped'), or
+  //     nothing to go on running (it may throw: the MCP server's machine-stopped).
+  //   partial: a frame a stop ended part way counts as run, the condition is read again after it, and the run ends
+  //     before the next frame while stopped (the command line's waits on any condition but pc).
+  // reason: 'met' (cond holds, or the run's own breakpoint stopped it), 'budget' (frames ran first), 'stopped' (as
+  // stopped() says), or what interrupt() gave.
+  async runUntil(cond, { frames, frame = () => this.runFrames(1) === 1, interrupt = null, stopped = () => 'stopped', partial = false }) {
+    let n = 0;   // the frames THIS run has run: the budget counts from its start, never from power-on
+    const pc = !!cond && cond.kind === 'pc', d = pc ? this.debug : null, had = pc && d.breakpoints().includes(cond.address);
+    const own = () => pc && d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && d.pc === cond.address;
+    if (pc && !had) d.addBreakpoint(cond.address);
+    try {
+      for (;;) {
+        if (cond && cond.holds()) return { frames: n, reason: 'met' };
+        if (n >= frames) return { frames: n, reason: 'budget' };
+        const why = interrupt && interrupt(n);
+        if (why) return { frames: n, reason: why };
+        if (partial && this.paused) return { frames: n, reason: 'stopped' };
+        if (await frame(n)) { n++; continue; }
+        if (partial) { n++; continue; }
+        if (!this.paused) continue;
+        if (own()) return { frames: n, reason: 'met' };
+        const r = await stopped();
+        if (r) return { frames: n, reason: r };
+      }
+    } finally {
+      if (pc && !had) d.removeBreakpoint(cond.address);
+      if (own()) d.resume();
+    }
+  }
   // The picture on the screen, for the command line's --screenshot, --screen-gfx and --expect-screenshot and the MCP
   // server's screenshot, screen_pixels and compare_screenshot. The video chips draw each line as the beam passes it,
   // so a machine stopped part way through a frame (a step, a stop at an instruction) holds a frame half drawn.

@@ -24,6 +24,14 @@ through `tests/load.js`. `Session` (`js/session.js`) is the DOM-free front end: 
 options, ROM sockets, loading programs, tapes and cartridges, and real-time pacing. The page (`js/ui/`) is a thin layer
 of one module per panel over a Session, and an embedding page can drive a Session the same way.
 
+Running the machine until something happens is one loop, `Session.runUntil(cond, { frames, ... })` -> `{ frames,
+reason }`: the command line's `--wait-for` and `--hold ...:until=`, and the MCP server's `run_frames`, `hold` and its
+typing's wait all go through it. It ends with `met` (the condition holds; a pc condition stops at the instruction through
+a breakpoint of the run's own, which it removes after), `budget` (its frames ran first, counted from the run's start,
+never from power-on), `stopped` (someone else's stop, which stays), or a reason a caller's hook gives (the MCP server's
+wall-time limit). How each front end runs a frame, and what it does with another's stop, are hooks; the loop, the
+budget and the breakpoint are not. `tests/run-until.test.js` drives it directly and checks that both callers use it.
+
 | Folder | Contents |
 |---|---|
 | `js/cpu/` | CPU cores (`Emu.CPU6809`, `Emu.CPU6803`). A core only talks to a `bus` (`read`/`write`); what machines, the interrupt hub and the debugger use of a core is written down in `js/cpu/README.md`. |

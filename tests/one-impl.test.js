@@ -9,7 +9,7 @@
 // a reach is any import, re-export, import(), require or name through a namespace (Emu included).
 // What it catches is a reach into an internal, not logic copied: a front end that writes its own version of what a
 // Session function does reaches nothing listed here. The behaviour-parity suites (the CLI against the MCP server on
-// the same inputs: cli-parity, mcp-parity, hold-parity, recording-parity, loadfile-parity, snapshot-save, picture,
+// the same inputs: cli-parity, mcp-parity, hold-parity, run-until, recording-parity, loadfile-parity, snapshot-save, picture,
 // disks-cli-mcp) are the defence there.
 const fs = require('fs'), path = require('path');
 

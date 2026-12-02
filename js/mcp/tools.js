@@ -286,26 +286,45 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       throw fail('bad-argument', e.message);
     }
   };
-  // Run up to `frames` frames, stopping as soon as cond holds (null: never) -> runWhile's { frames, why }. A pc stops at
-  // the instruction, through a breakpoint of the call's own: the stop this call may resume is its own breakpoint at
-  // cond's address, hit there; a stop the person makes meanwhile (Pause, another breakpoint) is theirs, and the call
-  // fails machine-stopped, leaving it stopped. A condition on the screen is read from video memory, which the picture
-  // follows a frame behind (the beam drew the lines it had passed before the program wrote them): one more frame draws
-  // what it saw, so a screenshot now shows it whole (drawn: a hold runs it after letting go, so the program sees the keys
-  // only while the condition did not hold). A pc or memory condition gets no extra frame: the point is the machine as
-  // it is at the instruction.
-  const runUntil = async (m, cond, { frames, signal, progress }) => {
-    const s = m.session;
-    let r;
-    if (cond && cond.kind === 'pc') {
-      const d = s.debug, had = d.breakpoints().includes(cond.address);
-      const own = () => d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && d.pc === cond.address;
-      if (!had) d.addBreakpoint(cond.address);
-      try { r = await runWhile(m, { frames, done: cond.holds, signal, progress, keep: true, ownStop: own }); } finally { if (!had) d.removeBreakpoint(cond.address); if (own()) d.resume(); }
-    } else r = await runWhile(m, { frames, done: cond ? cond.holds : () => false, signal, progress });
-    return r;
+  // Run up to `frames` frames, stopping as soon as cond holds (null: never; any object with holds()), the wall-time
+  // limit passes or the call is cancelled -> Session.runUntil's { frames, reason: 'met' | 'budget' | 'wall' | 'stopped' }
+  // (the command line's --wait-for loop too). A machine waiting for the store (a DriveWire read) is waited for. A pc
+  // stops at the instruction, through a breakpoint of the call's own, so the last complete frame is kept before each
+  // frame. A Debugger stop during the run that is not the call's own: a watchpoint or stop condition the agent set ends
+  // it as 'stopped'; any other (the person's Pause or breakpoint) fails the call with machine-stopped, leaving it stopped.
+  const runUntil = (m, cond, { frames, signal, progress }) => {
+    const s = m.session, t0 = host.now(), keep = !!cond && cond.kind === 'pc';
+    return s.runUntil(cond, {
+      frames,
+      interrupt: (n) => {
+        if (host.now() - t0 > wallMs) return 'wall';
+        if (signal && signal.aborted) throw fail('cancelled', `after ${n} frames`);
+        return null;
+      },
+      frame: async (n) => {
+        if (keep) keepWhole(m);
+        linkGuard(m);
+        // (a recording under way takes the frame: Session.startRecording; one that cannot stops the run, its file written)
+        let ran;
+        try { ran = s.runFrames(1); } catch (e) { if (e instanceof RecordingStoppedError && m.recording) m.recording.stopped(e); throw e; }
+        if (!ran && s.paused) return false;   // a stop: Session.runUntil tells whose
+        if (ran && progress && (n + 1) % 50 === 0) progress(n + 1, frames);
+        await host.yield();
+        return !!ran;
+      },
+      stopped: async () => {
+        if (agentStop(m)) return 'stopped';   // a watchpoint or stop condition the agent set
+        notStopped(m);                        // stopped by the Debugger part-way: machine-stopped
+        await host.yield();
+        return null;
+      },
+    });
   };
-  const drawn = async (m, cond, r, signal) => { if (r.why !== 'stopped' && cond && onScreen(cond) && cond.holds()) r.frames += (await runWhile(m, { frames: 1, signal })).frames; };
+  // A condition on the screen is read from video memory, which the picture follows a frame behind (the beam drew the
+  // lines it had passed before the program wrote them): one more frame draws what it saw, so a screenshot now shows
+  // it whole (drawn: a hold runs it after letting go, so the program sees the keys only while the condition did not
+  // hold). A pc or memory condition gets no extra frame: the point is the machine as it is at the instruction.
+  const drawn = async (m, cond, r, signal) => { if (r.reason !== 'stopped' && cond && onScreen(cond) && cond.holds()) r.frames += (await runUntil(m, null, { frames: 1, signal })).frames; };
   // without the user's ROMs: what BASIC would need, so an agent need not read it off the firmware's screen
   const basicNote = (m) => {
     const mm = m.session.shownMachine;
@@ -378,34 +397,6 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     return chat;
   };
 
-  // Run frames until `done()` is true, `frames` have run, the wall-time limit passes or the call is cancelled.
-  // -> { frames, why: 'done' | 'frames' | 'wall' }. A machine waiting for the store (a DriveWire read) is waited for.
-  // keep: the run may stop inside a frame (a breakpoint), so the last complete frame is kept before each one.
-  // A Debugger stop during the run: ownStop() says whether it is the call's own (run_frames' until.pc breakpoint),
-  // which ends the run as done; any other (the person's Pause or breakpoint) fails the call with machine-stopped.
-  async function runWhile(m, { frames, done = () => false, signal, progress, keep = false, ownStop = () => false }) {
-    const s = m.session, t0 = host.now();
-    let n = 0;
-    for (;;) {
-      if (done()) return { frames: n, why: 'done' };
-      if (n >= frames) return { frames: n, why: 'frames' };
-      if (host.now() - t0 > wallMs) return { frames: n, why: 'wall' };
-      if (signal && signal.aborted) throw fail('cancelled', `after ${n} frames`);
-      if (keep) keepWhole(m);
-      linkGuard(m);
-      // (a recording under way takes the frame: Session.startRecording; one that cannot stops the run, its file written)
-      let ran;
-      try { ran = s.runFrames(1); } catch (e) { if (e instanceof RecordingStoppedError && m.recording) m.recording.stopped(e); throw e; }
-      if (ran) n++;
-      else if (s.paused) {
-        if (ownStop()) return { frames: n, why: 'done' };   // the call's own breakpoint (run_frames' pc condition)
-        if (agentStop(m)) return { frames: n, why: 'stopped' };   // a watchpoint or stop condition the agent set
-        notStopped(m);                                        // stopped by the Debugger part-way: machine-stopped
-      }
-      if (progress && n % 50 === 0 && ran) progress(n, frames);
-      await host.yield();
-    }
-  }
   // a page tool whose promise settles as frames run (typing): frames run until it settles, within the limits
   async function settle(m, promise, signal) {
     let settled = false, value, error;
@@ -414,14 +405,14 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
     // (a Debugger stop part-way ends the page's typing itself with machine-stopped, through the chat target's
     // onStopped; should the run see the stop first, the typing is stopped here and the call fails the same way)
     let r;
-    try { r = await runWhile(m, { frames: Infinity, done: () => settled, signal: null }); } catch (e) {
+    try { r = await runUntil(m, { holds: () => settled }, { frames: Infinity, signal: null }); } catch (e) {
       if (!settled) { m.chat.controller.abort(); await host.yield(); }
       if (settled && error) throw error;
       throw e;
     }
     // the agent's own watchpoint or stop condition ended the run part-way (the typing, say): stopped there, as
     // run_frames says, with how far the typing got; what was not typed is dropped
-    if (!settled && r.why === 'stopped') {
+    if (!settled && r.reason === 'stopped') {
       const typist = m.chat.target && m.chat.target.machine && m.chat.target.machine.typist;
       const job = typist && ((typist.state && typist.state.job) || (typist.queue[0] && typist.queue[0].job));
       m.chat.controller.abort();
@@ -435,7 +426,7 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const typist = m.chat.target && m.chat.target.machine && m.chat.target.machine.typist;
       const job = typist && ((typist.state && typist.state.job) || (typist.queue[0] && typist.queue[0].job));
       m.chat.controller.abort();
-      await runWhile(m, { frames: 2, done: () => settled });
+      await runUntil(m, { holds: () => settled }, { frames: 2 });
       if (!settled) {
         throw fail('time-limit', job ? `${job.consumed} of ${job.requested} keys typed before the time limit; the call did not finish`
           : 'the call did not finish');
@@ -627,8 +618,8 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const cond = untilOf(m, args.until);   // (read before anything is pressed: a bad condition presses nothing)
       const h = await m.session.holdKeys(hold, () => runUntil(m, cond, { frames, signal, progress }), mm), r = h.result;
       await drawn(m, cond, r, signal);
-      if (r.why === 'stopped') return Object.assign({ status: 'stopped', keys: held.keys, frames_run: r.frames }, resumed, stopInfo(m.session.debugger), { machine: info(m) });
-      return { ...(cond ? { status: cond.holds() ? 'met' : 'not-yet' } : {}), ...resumed, keys: h.keys, ...(h.keys.length ? { seen: h.seen, read: h.read } : {}), ...(j ? { joystick: Object.assign({ port: j.port || 'right' }, j) } : {}), frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      if (r.reason === 'stopped') return Object.assign({ status: 'stopped', keys: held.keys, frames_run: r.frames }, resumed, stopInfo(m.session.debugger), { machine: info(m) });
+      return { ...(cond ? { status: cond.holds() ? 'met' : 'not-yet' } : {}), ...resumed, keys: h.keys, ...(h.keys.length ? { seen: h.seen, read: h.read } : {}), ...(j ? { joystick: Object.assign({ port: j.port || 'right' }, j) } : {}), frames_run: r.frames, ...(r.reason === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
     },
   });
 
@@ -646,9 +637,9 @@ export function createToolbox(host, { readOnly = false, maxMachines = MAX_MACHIN
       const cond = untilOf(m, args.until);
       const r = await runUntil(m, cond, { frames, signal, progress });
       await drawn(m, cond, r, signal);
-      if (r.why === 'stopped') return Object.assign({ status: 'stopped', frames_run: r.frames }, resumed, stopInfo(s.debugger), { machine: info(m) });
+      if (r.reason === 'stopped') return Object.assign({ status: 'stopped', frames_run: r.frames }, resumed, stopInfo(s.debugger), { machine: info(m) });
       const status = !cond ? (r.frames >= frames ? 'done' : 'not-yet') : cond.holds() ? 'met' : 'not-yet';
-      const out = { status, ...resumed, frames_run: r.frames, ...(r.why === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
+      const out = { status, ...resumed, frames_run: r.frames, ...(r.reason === 'wall' ? { stopped_by: 'time limit' } : {}), machine: info(m) };
       return cond || status === 'not-yet' ? Object.assign(out, untrusted({ screen: screen(m.chat.target) })) : out;
     },
   });
