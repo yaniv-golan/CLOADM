@@ -20,7 +20,7 @@ const J = JSON.stringify;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-cli-parity-'));
 const cli = (args) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }); let json = null; try { json = JSON.parse(r.stdout); } catch (e) { /* none */ } return { code: r.status, json, err: r.stderr, out: r.stdout }; };
 const step = (r, name, i = 0) => (r.json ? r.json.steps.filter((x) => x.step === name)[i] : undefined);
-const host = { roms: () => [], png: () => new Uint8Array(0), program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', f))), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
+const host = { roms: () => [], png: () => new Uint8Array(0), program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f))), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
 const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host); const b = await tb.call('boot', { model, roms: false }); return { tb, id: b.data.machine.machine_id }; };
 
 (async () => {
@@ -28,11 +28,11 @@ const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host);
   {
     const ms = Emu.assemble(fs.readFileSync(path.join(ROOT, 'examples/minesweeper.asm'), 'utf8'), '6809', { include: (f) => fs.readFileSync(path.join(ROOT, 'examples', f), 'utf8') });
     const CURX = ms.symbols.get('CURX');
-    const c = cli(['-m', 'coco', '--program', 'minesweeper', '--frames', '30', '--type', ' ', '--frames', '10', '--hold', 'joy=0,32:12', '--frames', '30', '--peek', `${CURX}:2`]);
+    const c = cli(['-m', 'coco', '--load', 'examples/minesweeper.json', '--frames', '30', '--type', ' ', '--frames', '10', '--hold', 'joy=0,32:12', '--frames', '30', '--peek', `${CURX}:2`]);
     const held = step(c, 'hold'), pk = step(c, 'peek');
     const { tb, id } = await boot();
     await tb.call('run_frames', { machine_id: id, frames: 2 });
-    await tb.call('load', { machine_id: id, program: 'minesweeper' });
+    await tb.call('load', { machine_id: id, path: 'examples/minesweeper.json' });
     await tb.call('run_frames', { machine_id: id, frames: 30 });
     await tb.call('type_text', { machine_id: id, text: ' ' });
     await tb.call('run_frames', { machine_id: id, frames: 10 });
@@ -62,11 +62,11 @@ const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host);
 
   // ---------------- --find against find_bytes ----------------
   {
-    const c = cli(['-m', 'coco', '--program', 'liza', '--frames', '5', '--find', 'BD ?? ??:0x3000-0x3FFF', '--find', '00 00', '--find', '?? BD:0x3000-0x3FFF']);
+    const c = cli(['-m', 'coco', '--load', 'examples/liza.json', '--frames', '5', '--find', 'BD ?? ??:0x3000-0x3FFF', '--find', '00 00', '--find', '?? BD:0x3000-0x3FFF']);
     const f1 = step(c, 'find'), f2 = step(c, 'find', 1), f3 = step(c, 'find', 2);
     const { tb, id } = await boot();
     await tb.call('run_frames', { machine_id: id, frames: 2 });
-    await tb.call('load', { machine_id: id, program: 'liza' });
+    await tb.call('load', { machine_id: id, path: 'examples/liza.json' });
     await tb.call('run_frames', { machine_id: id, frames: 5 });
     const m1 = await tb.call('find_bytes', { machine_id: id, pattern: 'BD ?? ??', from: '$3000', to: '$3FFF' });
     const m2 = await tb.call('find_bytes', { machine_id: id, pattern: '0000' });
@@ -76,7 +76,7 @@ const boot = async (model = 'coco') => { const tb = LT.createLocalToolbox(host);
     check('a pattern that starts with ??: the same matches, each one byte before a $BD', f3.matches.length > 0 && J(f3.matches.map((a) => Emu.hex(a))) === J(m3.data.matches) && J(f3.matches) === J(f1.matches.filter((a) => a > 0x3000).map((a) => a - 1)), J({ f3: f3.matches.length, m3: m3.data.matches.length }));
     check('both stop at 64 matches and say so', f2.matches.length === Emu.DEBUG_LIMITS.findMatches && f2.truncated && m2.data.matches.length === 64 && m2.data.truncated);
     // LO is a bound: the JSR matches LIZA has from $3000 up, searched from just past the first, leave the first out
-    const all = f1.matches, lo = all[0] + 1, from = cli(['-m', 'coco', '--program', 'liza', '--frames', '5', '--find', `BD ?? ??:${lo}-0x3FFF`]);
+    const all = f1.matches, lo = all[0] + 1, from = cli(['-m', 'coco', '--load', 'examples/liza.json', '--frames', '5', '--find', `BD ?? ??:${lo}-0x3FFF`]);
     const fl = step(from, 'find');
     check('--find from LO: no match below LO, the ones from LO on as the whole search found them', fl && fl.from === lo && fl.matches.every((a) => a >= lo) && J(fl.matches) === J(all.filter((a) => a >= lo)) && fl.matches.length === all.length - 1, J([lo, fl && fl.matches.slice(0, 3)]));
     const bad = cli(['--find', 'XY']);

@@ -246,7 +246,12 @@ function nodeHost({ mediaRoot = null, createRoot = false, roms = [], png, decode
     decodePng,
     // (width, height, RGBA) -> PNG bytes, for compare_screenshot's picture of the differences
     rgbaPng,
-    program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', path.basename(f)))),
+    // a file of the programs CLOADM brings, by its path from the root: only under examples/ (a card, and what it names)
+    program: (p) => {
+      const full = path.resolve(ROOT, p), under = path.join(ROOT, 'examples') + path.sep;
+      if (!full.startsWith(under)) throw new Error(`${p} is not one of the files of the programs CLOADM brings`);
+      return new Uint8Array(fs.readFileSync(full));
+    },
     // the short-link server (make_link short, read_link and open_link of a short link)
     shortLinks: () => shortLinkStore(),
     now,

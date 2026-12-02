@@ -6,7 +6,9 @@
 // same function through the page's pointer events and the machine's held keys.
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { PROGRAM_CONTROLS } = require('./load')();
+const { PROGRAM_INDEX } = require('./load')();
+// what each program is played with, from its card (catalog.controls), by its card's id
+const PROGRAM_CONTROLS = Object.fromEntries(PROGRAM_INDEX.filter((e) => e.controls).map((e) => [e.id, e.controls]));
 
 (async () => {
 const { thumbKeys, THUMB_DEAD, programMode } = await import(pathToFileURL(path.join(__dirname, '..', 'js/ui/touch-layout.js')).href);

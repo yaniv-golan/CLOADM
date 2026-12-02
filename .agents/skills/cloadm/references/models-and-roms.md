@@ -51,12 +51,13 @@ not: BASIC (`load_basic`, typing `RUN`, `.bas` files are refused with `no-basic`
 
 ## The bundled programs
 
-`load` with `program`:
+`load` with the `path` of the program's card (the `load` tool's description lists every one):
 
-| Program | What it is | Models |
+| `path` | What it is | Models |
 |---|---|---|
-| `liza` | a small therapist chatbot: shows `>` and answers a typed line (`BYE` to leave) | 6809 models; the MC-10 and Alice get their own 6803 build |
-| `welcome` | CLOADM's welcome screen | 6809 models; 6803 builds for the MC-10 and Alice |
-| `demo` | prints through CHROUT, then draws colour bars in a graphics mode; waits for a key | 6809 models only (refused on a 6803) |
+| `examples/liza.json` | a small therapist chatbot: shows `>` and answers a typed line (`BYE` to leave) | 6809 models; the MC-10 and Alice get their own 6803 build (20K RAM) |
+| `examples/welcome.json` | CLOADM's welcome screen | 6809 models; 6803 builds for the MC-10 and Alice |
+| `examples/demo.json` | prints through CHROUT, then draws colour bars in a graphics mode; waits for a key | 6809 models only (refused on a 6803) |
+| `examples/2048.json`, `examples/minesweeper.json` | the games: they read the keyboard matrix (use `hold`) | 6809 models with 32K or more |
 
 They run the same with or without ROMs.

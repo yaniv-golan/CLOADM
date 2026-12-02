@@ -218,15 +218,15 @@ async function scenario(browser, check, name, { uri, cors = true, panelApi = nul
     const s2 = await call('screen_text', { machine_id: 'm1' });
     const lines = data(s2).machine_output.lines.join('\n');
     check(`connector ${name}: type_text types into LIZA and she answers`, typed.result && !typed.result.isError && /> I AM HAPPY *\n[A-Z]/.test(lines), `${JSON.stringify(typed).slice(0, 200)}\n${lines}`);
-    const game = await call('load', { machine_id: 'm1', program: '2048' });
+    const game = await call('load', { machine_id: 'm1', path: 'examples/2048.json' });
     await call('run_frames', { machine_id: 'm1', frames: 60 });
     const shot = await call('screenshot', { machine_id: 'm1', scale: 2 });
     const img = shot.result && shot.result.content.find((c) => c.type === 'image');
-    check(`connector ${name}: load runs the bundled 2048, and screenshot returns it as a PNG`, data(game) && data(game).loaded === '2048' && img && img.mimeType === 'image/png' && img.data.startsWith('iVBORw0KGgo')
+    check(`connector ${name}: load runs the bundled 2048, and screenshot returns it as a PNG`, data(game) && data(game).loaded === 'examples/2048.json' && img && img.mimeType === 'image/png' && img.data.startsWith('iVBORw0KGgo')
       && data(shot).width === 640, JSON.stringify([game, shot && shot.result && shot.result.structuredContent]).slice(0, 300));
     const peek = await call('peek', { machine_id: 'm1', address: 0x3000, length: 4 });
     check(`connector ${name}: peek reads memory without ROMs (the game's first bytes)`, data(peek) && /\$3000:/.test(data(peek).machine_output.hex), JSON.stringify(peek).slice(0, 200));
-    await call('load', { machine_id: 'm1', program: 'liza' });
+    await call('load', { machine_id: 'm1', path: 'examples/liza.json' });
     await call('run_frames', { machine_id: 'm1', frames: 60 });
     await v.click('#screen');
     await page.keyboard.type('BYE');
@@ -365,12 +365,12 @@ async function uiScenario(browser, check, { shots = null } = {}) {
     const listed = async () => { await v.click('#programs'); const r = await v.evaluate(() => [...document.querySelectorAll('#programs-menu [role="menuitem"]')].map((b) => b.dataset.program || b.dataset.action)); await page.keyboard.press('Escape'); return r; };
     const dragonList = await listed();
     const progs = {};
-    for (const p of ['liza', 'demo', '2048', 'minesweeper', 'welcome']) { await pick('programs', `[data-program="${p}"]`); progs[p] = await state(); }
+    for (const p of ['liza', 'demo', '2048', 'minesweeper', 'welcome']) { await pick('programs', `[data-program="examples/${p}.json"]`); progs[p] = await state(); }
     await wait(v, () => /PRESS 1 TO 5/.test(window.cloadmView.session.screenText().join('\n')), null, 6000);
     progs.welcome = await state();
-    check('connector ui: Programs lists what the Dragon 64 runs without ROMs (LIZA, the colour demo, 2048, Minesweeper, the Welcome menu, then Add ROMs for BASIC…), and each runs',
-      JSON.stringify(dragonList) === '["liza","demo","2048","minesweeper","welcome","roms"]' && /LIZA - A DRAGON 64/.test(progs.liza.screen) && /^LIZA is running · Dragon 64/.test(progs.liza.status)
-      && /^The colour demo is running/.test(progs.demo.status) && progs['2048'].last.name === '2048' && /^2048 is running/.test(progs['2048'].status)
+    check('connector ui: Programs lists what the Dragon 64 runs without ROMs, by their cards\' paths in the programs index\'s order (the Welcome menu, LIZA, the colour demo, 2048, Minesweeper, then Add ROMs for BASIC…), and each runs',
+      JSON.stringify(dragonList) === '["examples/welcome.json","examples/liza.json","examples/demo.json","examples/2048.json","examples/minesweeper.json","roms"]' && /LIZA - A DRAGON 64/.test(progs.liza.screen) && /^LIZA is running · Dragon 64/.test(progs.liza.status)
+      && /^Colour demo is running/.test(progs.demo.status) && progs['2048'].last.name === '2048' && /^2048 is running/.test(progs['2048'].status)
       && progs.minesweeper.last.name === 'Minesweeper' && /^Minesweeper is running/.test(progs.minesweeper.status) && /PRESS 1 TO 5/.test(progs.welcome.screen),
       JSON.stringify({ dragonList, status: Object.values(progs).map((x) => x.status), welcome: progs.welcome.screen.replace(/\s+/g, ' ') }));
     await v.click('#screen'); await page.keyboard.press('1');
@@ -387,11 +387,11 @@ async function uiScenario(browser, check, { shots = null } = {}) {
     const closed = await v.evaluate(() => [document.getElementById('programs-menu').hidden, document.getElementById('programs').getAttribute('aria-expanded'), document.activeElement.id]);
     await page.keyboard.press('ArrowUp'); const last = await v.evaluate(() => document.activeElement.dataset.action);
     await page.keyboard.press('Escape');
-    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await page.waitForTimeout(600);
     const kb = await state();
-    check('connector ui: the menus work from the keyboard (aria-expanded; ArrowDown opens on the first item, ArrowUp on the last; Home, End; Escape back to the trigger; Enter picks the third: 2048)',
-      JSON.stringify(first) === '["true","liza"]' && end === 'roms' && home === 'liza' && JSON.stringify(closed) === '[true,"false","programs"]' && last === 'roms' && kb.last.name === '2048', JSON.stringify({ first, end, home, closed, last, kb: kb.status }));
+    check('connector ui: the menus work from the keyboard (aria-expanded; ArrowDown opens on the first item, ArrowUp on the last; Home, End; Escape back to the trigger; Enter picks the fourth: 2048)',
+      JSON.stringify(first) === '["true","examples/welcome.json"]' && end === 'roms' && home === 'examples/welcome.json' && JSON.stringify(closed) === '[true,"false","programs"]' && last === 'roms' && kb.last.name === '2048', JSON.stringify({ first, end, home, closed, last, kb: kb.status }));
     // ---- Machine: every model switches, marked "needs ROMs" without them; then Reset, Switch off and on, Add ROMs…
     const ids = await v.evaluate(() => { document.getElementById('machine').click(); const r = [...document.querySelectorAll('#machine-menu [data-model]')].map((b) => [b.dataset.model, b.querySelector('.tag').textContent]); document.getElementById('machine').click(); return r; });
     await page.evaluate(() => window.resizeView(400, 720));
@@ -408,7 +408,7 @@ async function uiScenario(browser, check, { shots = null } = {}) {
     await pick('machine', '[data-action="roms"]');
     const chose = await chooser;
     await pick('machine', '[data-model="dragon64"]');
-    await pick('programs', '[data-program="liza"]');
+    await pick('programs', '[data-program="examples/liza.json"]');
     await call('type_text', { machine_id: 'm1', text: 'HELLO\n' });
     await pick('machine', '[data-action="reset"]');
     const reset = await state();
@@ -418,7 +418,7 @@ async function uiScenario(browser, check, { shots = null } = {}) {
       ids.length >= 17 && ids.every(([, t]) => t === 'needs ROMs') && switched.every(([, ok]) => ok) && chose && /^LIZA is running/.test(reset.status) && /LIZA - A DRAGON/.test(reset.screen) && !/> HELLO/.test(reset.screen)
       && /^Dragon 64 · no ROMs · Pick something from Programs, or ask Claude to play something\.$/.test(power.status), JSON.stringify({ switched: switched.filter(([, ok]) => !ok), chose, reset: reset.status, resetScreen: reset.screen.replace(/\s+/g, ' '), power: power.status }));
     check(`connector ui: on the ${ids[ids.length - 1][0]} (a 6803 machine, the last in the menu), Programs lists its own LIZA and Welcome menu, not the 6809 programs`,
-      ['mc10', 'alice'].includes(ids[ids.length - 1][0]) && JSON.stringify(mc10) === '["liza","welcome","roms"]', JSON.stringify(mc10));
+      ['mc10', 'alice'].includes(ids[ids.length - 1][0]) && JSON.stringify(mc10) === '["examples/welcome.json","examples/liza.json","roms"]', JSON.stringify(mc10));
     // ---- the "Click to type" chip goes while the screen has focus
     await v.click('#programs'); await page.keyboard.press('Escape');
     const hintOff = await v.evaluate(() => document.getElementById('hint').checkVisibility());
@@ -427,7 +427,7 @@ async function uiScenario(browser, check, { shots = null } = {}) {
     check('connector ui: "Click to type" shows on the bezel until the screen has focus', hintOff && !hintOn, JSON.stringify({ hintOff, hintOn }));
     // ---- Claude's chip. An acting call: the bezel in Claude's colour, "Claude is typing: " and the keys, one
     // announcement; after it, gone within 3 s and the status line keeps the action line
-    await pick('programs', '[data-program="liza"]');
+    await pick('programs', '[data-program="examples/liza.json"]');
     const shown0 = await v.evaluate(() => window.cloadmView.cue.shown);
     // the chip sampled in the view every animation frame while the call runs; the person presses a key part way
     await v.evaluate(() => {
@@ -470,7 +470,7 @@ async function uiScenario(browser, check, { shots = null } = {}) {
     const asText = await v.evaluate(() => ({ children: document.getElementById('chip-keys').childElementCount, text: document.getElementById('chip-keys').textContent, left: document.getElementById('chip-left').childElementCount }));
     check('connector ui: markup Claude types is shown as text in the chip (no elements made from it)', asText.children === 0 && asText.left === 0 && asText.text === markup, JSON.stringify(asText));
     // the announcement is short: a long text by its length; a loop of reads announces nothing
-    await pick('programs', '[data-program="liza"]');
+    await pick('programs', '[data-program="examples/liza.json"]');
     const long = 'HELLO THERE '.repeat(25);
     await page.evaluate((t) => { window.longCall = window.callView('tools/call', { name: 'type_text', arguments: { machine_id: 'm1', text: t } }); }, long);
     await page.waitForTimeout(250);
@@ -667,7 +667,7 @@ async function phoneScenario(browser, check, { shots = null } = {}) {
         check('connector phone: with a host that asks before each call, an approved call (after 1.5 s) is answered and acts, a denied one never reaches the view, and the next call works; Details names the last call',
           approved.result && !approved.result.isError && denied.denied && /> OK/.test(after) && /^screen_text ok \d+ ms$/.test(last), JSON.stringify({ approved: approved.result && approved.result.isError, last, after: after.slice(0, 300) }));
         // each program opens in the mode it is played with: 2048 the Pad, Minesweeper the Pad with F (Stick offered), LIZA the Keys
-        const pickProgram = async (id) => { await v.click('#programs'); await v.click(`#programs-menu [data-program="${id}"]`); await page.waitForTimeout(700); return modeState(); };
+        const pickProgram = async (id) => { await v.click('#programs'); await v.click(`#programs-menu [data-program="examples/${id}.json"]`); await page.waitForTimeout(700); return modeState(); };
         const extrasOf = () => v.evaluate(() => [...document.querySelectorAll('#keys-pad .kextras .k')].map((b) => b.dataset.key));
         const g2048 = await pickProgram('2048'), x2048 = await extrasOf();
         await shot(page, 'fullscreen-390x844-pad');
@@ -708,7 +708,7 @@ async function phoneScenario(browser, check, { shots = null } = {}) {
       let view = v;
       if (broken) { await page.reload(); await wait(page, () => window.hostT.listChanged, null, 30000); view = page.frames().find((f) => f.url() === 'about:srcdoc'); await wait(view, () => window.cloadmView && window.cloadmView.facts.storage !== '…'); }
       const mode = () => view.evaluate(() => window.cloadmView.keys.mode);
-      const pick = async (id) => { await view.click('#programs'); await view.click(`#programs-menu [data-program="${id}"]`); await page.waitForTimeout(600); };
+      const pick = async (id) => { await view.click('#programs'); await view.click(`#programs-menu [data-program="examples/${id}.json"]`); await page.waitForTimeout(600); };
       const errs0 = errors.length;
       await keys.locator('#keys-mode [data-mode="pad"]').tap();   // LIZA on the Pad
       await pick('2048'); const g = await mode();
@@ -733,7 +733,7 @@ async function phoneScenario(browser, check, { shots = null } = {}) {
       const { ctx, page, v, ready } = await opened({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, { w: 390, h: 844, mode: 'fullscreen', ctx: JSON.stringify({ containerDimensions: { width: 390, height: 844 } }) });
       const mode = () => v.evaluate(() => window.cloadmView.keys.mode);
       const start = await mode();
-      await page.evaluate(() => window.callView('tools/call', { name: 'load', arguments: { machine_id: 'm1', program: 'minesweeper' } }));
+      await page.evaluate(() => window.callView('tools/call', { name: 'load', arguments: { machine_id: 'm1', path: 'examples/minesweeper.json' } }));
       await page.waitForTimeout(600);
       const loaded = await mode();
       await v.evaluate(() => window.cloadmView.session.powerCycle({ menu: false }));

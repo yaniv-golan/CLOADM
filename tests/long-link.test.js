@@ -56,7 +56,7 @@ function run(m, frames, pixelsFrom = 0) {
       s.switchMachine('dragon64');
       for (let i = 0; i < 60; i++) s.shownMachine.runFrame();
       if (what === 'liza') s.runLiza(fs.readFileSync(path.join(__dirname, '../examples', s.lizaFile)));
-      else s.runGame(what, fs.readFileSync(path.join(__dirname, '../examples', s.gameFile(what))));
+      else s.runGame(`examples/${what}.json`, fs.readFileSync(path.join(__dirname, '../examples', `${what}.bin`)));
       for (let i = 0; i < 120; i++) s.shownMachine.runFrame();
       const f = await s.shareFile();
       const z = await s.snapshotLink('https://cloadm.dev/play/', f);

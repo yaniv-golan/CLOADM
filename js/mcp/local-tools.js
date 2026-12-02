@@ -587,7 +587,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
 
   // ---- share links (js/link-tools.js: the page's own makers, readers and openers) ----
   // the files a link needs on this side: LIZA's builds and the examples an INCLUDE names (the bundled programs)
-  const bundled = (f) => host.program(f);
+  const bundled = (f) => host.program(`examples/${f}`);
   // the short-link server (host.shortLinks: js/host/link-store.js), or null on a host with none
   const shortStore = () => (host.shortLinks ? host.shortLinks() : null);
   // a link that can't open: bad-link, its reason first (Session.readLink's linkReason)

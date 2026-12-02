@@ -211,8 +211,9 @@ CLOADM ships no ROMs; the person adds their own (in the side panel, in the panel
 computer** says). Read `references/models-and-roms.md` for which models the bundled programs suit.
 
 - **Without ROMs** every model runs CLOADM's built-in firmware. It runs machine code: `assemble_and_load` + `run`,
-  the bundled programs (`load` with `program: "liza"` - a small therapist chatbot - `"demo"`, `"welcome"`, or the
-  games `"2048"` and `"minesweeper"`), and on this computer `.bin` and `.cas` machine-code files and cartridges. Its
+  the bundled programs (`load` with their card's `path`: `"examples/liza.json"` - a small therapist chatbot -
+  `"examples/demo.json"`, `"examples/welcome.json"`, or the games `"examples/2048.json"` and
+  `"examples/minesweeper.json"`; the `load` tool's description lists them all), and on this computer `.bin` and `.cas` machine-code files and cartridges. Its
   keyboard routine (POLCAT, `JSR [$A000]`) returns what `type_text` types, and CHROUT (`JSR [$A002]`) prints A at the
   cursor. There is no BASIC: `load_basic`, `run "RUN"` and `.bas` files are refused with `no-basic`.
 - **With ROMs** the machine runs BASIC. Type short commands with `type_text`; put a program longer than about three
@@ -236,8 +237,8 @@ with the start address (`"0x3000"`), then `run_frames` until the effect, then ch
 SAM's memory size right for the RAM (power-on sets it; set it yourself to be safe). Take values from that table, not from
 memory: one wrong bit gives another mode with plausible-looking colours.
 
-**Games.** Load the game (a bundled one: `program: "2048"` or `"minesweeper"`, 6809 machines with 32K or more; on this
-computer also a `.bin`, `.cas` or cartridge), then wait for the title with `until: {screen: "changed"}` or for its
+**Games.** Load the game (a bundled one: `path: "examples/2048.json"` or `"examples/minesweeper.json"`, 6809 machines
+with 32K or more; on this computer also a `.bin`, `.cas` or cartridge), then wait for the title with `until: {screen: "changed"}` or for its
 text. Games read the keyboard matrix directly, so use `hold` (key names as on the keyboard: `LEFT`, `RIGHT`,
 `UP`, `DOWN`, `SPACE`, `ENTER`, letters; `frames` to hold them; a `joystick` with x/y 0-63 and `fire`). Take a
 screenshot to see what happened. To find which keys a program reads, see `references/debugging.md`.

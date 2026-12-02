@@ -3,7 +3,7 @@
  * the files; the Session runs it: Session.startWyrmfire).
  *
  * Entry points: the "Runs without ROMs" row (js/ui/welcome.js) and the Programs sheet it is part of, the palette's
- * "WYRMFIRE" (js/ui/command-box.js), ?start=wyrmfire (no question asked), and a .wad dropped anywhere or picked in Your
+ * "WYRMFIRE" (js/ui/command-box.js), its ?program= link (no question asked), and a .wad dropped anywhere or picked in Your
  * ROMs -> "Your game files" (the person's own WAD, converted here).
  *
  * The first seconds: the engine and the level are fetched BEFORE the switch, with the machine in use running on;
@@ -225,7 +225,7 @@ export function setupWyrmfire(page, { confirmSwitch }) {
     if (session.wyrmfireRunning || session.welcomeRunning) return false;
     return !(m.atStubPrompt && m.atStubPrompt());
   }
-  // fromLink: ?start=wyrmfire (nothing asked). fromMenu: the welcome menu's WYRMFIRE line (nothing asked: the menu is all
+  // fromLink: its ?program= link (nothing asked). fromMenu: the welcome menu's WYRMFIRE line (nothing asked: the menu is all
   // the machine has; a switch is said in a toast once it is made). again: Try again or Back to Freedoom (asked already,
   // or nothing to ask). own: { disk, name } for the person's converted level (its files are only the engine then).
   async function start({ fromLink = false, fromMenu = false, again = false, own = null } = {}) {

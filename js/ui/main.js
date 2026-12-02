@@ -1,6 +1,6 @@
 /*
  * The emulator page: a Session (js/session.js) driven by one module per panel.
- * URL parameters: js/config.js lists and checks them (machine and its options, start=welcome|liza for the
+ * URL parameters: js/config.js lists and checks them (machine and its options, program=examples/liza.json (a card's path) for the
  * landing page's "Try it now" and "Talk to LIZA", media to load, rom=URL, display, input, embed=1, ...).
  * The page is served at /play/ with <base href="../">.
  */
@@ -138,7 +138,7 @@ addEventListener('pagehide', () => { session.drives.flush(); session.index.flush
 document.addEventListener('visibilitychange', () => { if (document.hidden) { session.drives.flush(); session.index.flush().catch(() => {}); } });
 window.emu.storageChoices = availableChoices();
 const machinePanel = setupMachinePanel(page, { showRoms: () => romSockets.reveal() });
-// WYRMFIRE (js/ui/wyrmfire.js): the shelf, the palette and ?start=wyrmfire start it through page.wyrmfire
+// WYRMFIRE (js/ui/wyrmfire.js): the shelf, the palette and its ?program= start it through page.wyrmfire
 page.wyrmfire = setupWyrmfire(page, { confirmSwitch: machinePanel.confirmSwitch });
 setupPokePanel(page);
 setupPrinterPanel(page);
@@ -182,7 +182,7 @@ page.touchKeys = setupTouchKeys(page, { input: screen.input });
 setupDisplayPanel(page);
 // the Old TV warm-up (Display tab, off by default): at this page start, and at each power-on after it. What the visit
 // was opened with is read now, before the link's moment takes the hash away (?demo=1 is read as it stands: no setting)
-const warmup = setupWarmup(page, { hash: location.hash, start: link.start, demo: new URLSearchParams(location.search).get('demo') === '1', embed: !!link.embed });
+const warmup = setupWarmup(page, { hash: location.hash, program: link.program, demo: new URLSearchParams(location.search).get('demo') === '1', embed: !!link.embed });
 window.emu.warmup = warmup;
 warmup.play();
 setupKeyHint(page);
@@ -432,7 +432,7 @@ else if ('serviceWorker' in navigator) {
 window.emu.install = link.embed ? null : setupInstall(page, { started: () => window.emu.started, machineMenu: machinePanel });
 const fromLink = !!link.machine || link.roms.length > 0 || link.media.length > 0 || !!link.app || !!link.nitros9;
 // ROMs, media, an app (?app=claude) or NitrOS-9 (?nitros9=) decide what runs first, not the welcome menu
-const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 0 || link.media.length > 0 || !!link.app || !!link.nitros9, program: link.start });
+const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 0 || link.media.length > 0 || !!link.app || !!link.nitros9, program: link.program });
 (async () => {
   if (link.roms.length) {
     try { await romPanel.loadRomUrls(link.roms); if (link.selftest) selfTest.run(); }

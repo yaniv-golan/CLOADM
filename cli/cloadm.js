@@ -2,7 +2,7 @@
 // cloadm: the emulator on the command line, for CI and coding agents. Plain Node (built-ins only), no build step:
 // it drives the same Session the page does (js/session.js), headless, in emulated time only.
 //
-//   node cli/cloadm.js --machine coco --program liza --type 'I need a holiday\n' --wait-for 'text:WHY DO YOU NEED' --screen
+//   node cli/cloadm.js --machine coco --load examples/liza.json --type 'I need a holiday\n' --wait-for 'text:WHY DO YOU NEED' --screen
 //
 // Every option after the machine setup is a STEP, run in the order given; --script FILE reads the same steps from a
 // file, one per line (`type I need a holiday\n`). --describe prints the whole interface as JSON (steps, exit and
@@ -187,8 +187,6 @@ function condition(text) {
 }
 // Text to type. \n (or \r) is ENTER, \\ a backslash, {NAME} a key that is no character: ENTER, BREAK, CLEAR, UP,
 // DOWN, LEFT, RIGHT, SPACE. A real newline is ENTER too. Returns a list of characters and { key } items.
-// the bundled programs --program runs
-const PROGRAMS = Emu.BUNDLED_PROGRAMS;
 const KEY_NAMES = ['ENTER', 'BREAK', 'CLEAR', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'SPACE'];
 function typed(text) {
   const out = [];
@@ -240,12 +238,8 @@ const STEPS = {
     arg: 'FILE', help: 'open a snapshot (.cloadm), switching machine if it was taken on another', example: '--load-snapshot mid.cloadm',
     parse: (t) => t,
   },
-  program: {
-    arg: 'NAME', help: 'run a bundled program: welcome, liza, demo, 2048 or minesweeper (no ROMs needed)', example: '--program liza',
-    parse: (t) => { if (!PROGRAMS.includes(t)) throw usage(`program is ${PROGRAMS.slice(0, -1).join(', ')} or ${PROGRAMS.at(-1)}, not "${t}"`); return t; },
-  },
   load: {
-    arg: 'FILE', help: 'load and run a binary, .cas, .wav, cartridge or BASIC listing, as dropping it on the page; a disk image goes in drive 0', example: '--load game.bin',
+    arg: 'FILE', help: `load and run a binary, .cas, .wav, cartridge or BASIC listing, as dropping it on the page; a disk image goes in drive 0. A program card (.json), or a file with one beside it (game.bin and game.json), runs as its card says. The programs CLOADM brings, by their card's path (from any folder; no ROMs needed): ${Emu.PROGRAM_INDEX.map((e) => e.path).join(', ')}`, example: '--load examples/liza.json',
     parse: (t) => t,
   },
   asm: {
@@ -615,6 +609,28 @@ function parseArgs(argv) {
 }
 
 // ---------------- files ----------------
+// A file --load is given -> its program card ({ path, read }: what Session.runProgram takes), or null when it has none.
+// A program CLOADM brings is named by its card's path in the programs index (examples/liza.json), which is read from
+// CLOADM's own folder whatever the working folder; any other .json is a card of the person's, and any other file has
+// one when its sidecar (game.bin -> game.json, Emu.sidecarPath) is beside it. A card's files are read from its folder.
+function programCardOf(file) {
+  // (a path with its links followed: CLOADM's own card is the same card through a symbolic link to it or to its folder)
+  const real = (p) => { try { return fs.realpathSync(p); } catch (e) { return path.resolve(p); } };
+  // its index path, from any folder (a path starting ./ is the folder's own file). shadows: a file of that name is in
+  // the working folder too, and is not CLOADM's own (the step's note says which was loaded)
+  const named = !/^\.[/\\]/.test(file) && Emu.programAt(file.split(path.sep).join('/'));
+  if (named) {
+    const shadows = fs.existsSync(path.resolve(file)) && real(file) !== real(path.join(ROOT, named.path));
+    return { path: named.path, read: (p) => readFile(path.join(ROOT, p), 'program file'), shadows };
+  }
+  const card = /\.json$/i.test(file) ? file : fs.existsSync(Emu.sidecarPath(file)) ? Emu.sidecarPath(file) : null;
+  if (!card) return null;
+  // CLOADM's own card named by where it is (an absolute path, one from inside CLOADM, a symbolic link to it; a bundled
+  // program's binary whose card is beside it): its index entry, so it runs as CLOADM's own program. A COPY elsewhere is not.
+  const own = Emu.PROGRAM_INDEX.find((e) => real(path.join(ROOT, e.path)) === real(card));
+  if (own) return { path: own.path, read: (p) => readFile(path.join(ROOT, p), 'program file'), shadows: false };
+  return { path: card.split(path.sep).join('/'), read: (p) => readFile(p, 'program file'), shadows: false };
+}
 function readFile(file, what) {
   try { return new Uint8Array(fs.readFileSync(file)); } catch (e) { throw media(`cannot read the ${what} ${file}: ${e.code || e.message}`, 'cannot-read'); }
 }
@@ -653,7 +669,8 @@ function decodePng(bytes, file) {
 }
 
 // ---------------- running ----------------
-const DEFAULT_SETUP = () => ({ machine: 'dragon64', options: [], roms: [], noRoms: false, fastCas: false });
+// given: a --machine or --option was given (the caller's explicit setup, above a program card's own)
+const DEFAULT_SETUP = () => ({ machine: 'dragon64', options: [], roms: [], noRoms: false, fastCas: false, given: false });
 class Runner {
   constructor() {
     this.setup = DEFAULT_SETUP();
@@ -757,8 +774,8 @@ class Runner {
     let v = step.value;
     if (def.setup) {
       if (this.s) throw usage(`${step.where}: ${step.name} sets up the machine, so it must come before every other step`, 'setup-order');
-      if (step.name === 'machine') this.setup.machine = v;
-      else if (step.name === 'option') this.setup.options.push(v);
+      if (step.name === 'machine') { this.setup.machine = v; this.setup.given = true; }
+      else if (step.name === 'option') { this.setup.options.push(v); this.setup.given = true; }
       else if (step.name === 'roms') this.setup.roms.push(v);
       else if (step.name === 'no-roms') this.setup.noRoms = true;
       else if (step.name === 'fast-cas') this.setup.fastCas = true;
@@ -806,13 +823,23 @@ class Runner {
     if (!Emu.profiles[snap.machine]) throw media(`${file}: a snapshot of a machine this CLOADM does not have (${snap.machine})`);
     return this.record(step, { file, message: s.openSnapshot(snap) });
   }
-  async program(step, name, s) {
-    // the MCP server's load program (Session.runBundled); a program the machine cannot run is rejected
-    const message = await s.runBundled(name, (f) => readFile(path.join(ROOT, 'examples', f), 'program'));
-    return this.record(step, { program: name, message });
-  }
-  // the MCP server's load (Session.loadFile): a disk image into drive 0, anything else as the Session loads it
+  // the MCP server's load: a program card (Session.runProgram: a .json, or a file with its card beside it), or a file
+  // (Session.loadFile: a disk image into drive 0, anything else as the Session loads it)
   async load(step, file, s) {
+    const card = programCardOf(file);
+    if (card) {
+      // explicit arguments > the card > the machine as it is: a --machine or --option given is the caller's
+      const given = new Set(this.setup.options.map((o) => o.key));
+      const explicit = this.setup.given ? { machine: this.setup.machine, config: Object.fromEntries(Object.entries(Emu.checkedConfig(this.setup.machine, Object.fromEntries(this.setup.options.map((o) => [o.key, o.value]))).config).filter(([k]) => given.has(k))) } : {};
+      let message;
+      try { message = s.runProgram(card.path, card.read, { explicit }); } catch (e) {
+        if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, sessionCode(e));
+        throw e;
+      }
+      // a bundled program's path, with a file of that name in the working folder too: CLOADM's card is the one loaded
+      // (documented: "from any folder"), and the note says so, once, beside the step
+      return this.record(step, Object.assign({ file, program: card.path, message }, card.shadows ? { note: `${card.path} is one of the programs CLOADM brings: its own card is loaded, not the file of that name in this folder (load ./${card.path} for yours)` } : {}));
+    }
     const { message } = await s.loadFile(path.basename(file), readFile(file, 'file'));
     return this.record(step, Object.assign({ file, message }, diskNote(message)));
   }
@@ -1290,7 +1317,7 @@ class Runner {
   }
 }
 const STEP_METHODS = {
-  'load-snapshot': 'loadSnapshot', program: 'program', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
+  'load-snapshot': 'loadSnapshot', load: 'load', asm: 'asm', symbols: 'symbols', cart: 'cart', tape: 'tape', disk: 'disk',
   'new-disk': 'newDisk', 'write-protect': 'writeProtect', eject: 'eject', 'save-disk': 'saveDisk',
   type: 'type', frames: 'frames', seconds: 'seconds', 'wait-for': 'waitFor', 'expect-screen': 'expectScreen',
   'expect-mem': 'expectMem', 'expect-screenshot': 'expectScreenshot', hold: 'hold', wav: 'wavStep', 'wav-stop': 'wavStop', 'serial-trace': 'serialTraceStep', 'disk-trace': 'diskTraceStep', profile: 'profileStep', 'profile-stop': 'profileStop',
@@ -1366,11 +1393,11 @@ const regsText = (regs) => Object.entries(regs).map(([k, v]) => `${k.toUpperCase
 // A script whose steps (with the command line's) load nothing: no program, file, cartridge, tape, disk or snapshot. It then
 // tests only the machine's own firmware, which is rarely what a script means (a run that should have failed passes, a
 // bug "does not reproduce"): the warning, said once, or null. Steps from the command line alone are not warned about.
-const LOADS = new Set(['program', 'load', 'asm', 'cart', 'tape', 'disk', 'load-snapshot']);
+const LOADS = new Set(['load', 'asm', 'cart', 'tape', 'disk', 'load-snapshot']);
 function loadsNothing(steps) {
   const scripts = [...new Set(steps.filter((st) => !st.where.startsWith('--')).map((st) => st.where.replace(/:\d+$/, '')))];
   if (!scripts.length || steps.some((st) => LOADS.has(st.name))) return null;
-  return `${scripts.join(', ')} loads no program (no load, program, asm, cart, tape, disk or load-snapshot step, here or on the command line): it runs the machine's own firmware only${steps.some((st) => st.name === 'type') ? ', with what it types' : ''}`;
+  return `${scripts.join(', ')} loads no program (no load, asm, cart, tape, disk or load-snapshot step, here or on the command line): it runs the machine's own firmware only${steps.some((st) => st.name === 'type') ? ', with what it types' : ''}`;
 }
 
 // ---------------- the interface, described ----------------
@@ -1394,6 +1421,9 @@ function describe() {
     exitCodes: EXIT_TEXT,
     errorCodes: Object.fromEntries(Object.entries(ERROR_CODES).map(([c, [kind, text]]) => [c, { kind, exit: EXIT[kind], description: text }])),
     keys: KEY_NAMES,
+    // the programs CLOADM brings, from the programs index (js/program-index.js, written from their cards): --load takes
+    // each by its card's path (an added field: schemaVersion is unchanged)
+    programs: Emu.PROGRAM_INDEX.map((e) => ({ path: e.path, title: e.title, description: e.description, firmware: e.firmware })),
     defaults: { machine: 'dragon64', timeoutSeconds: DEFAULT_TIMEOUT },
     steps: Object.entries(STEPS).map(([name, def]) => ({
       name, help: def.help,

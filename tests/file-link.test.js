@@ -250,7 +250,7 @@ const screenAll = (s, v) => Array.from({ length: 0x200 }, (_, i) => s.readByte(0
     check('its link: a long link (#z=) whose byte 0 is 6, its length counted', /^https:\/\/cloadm\.dev\/play\/\?machine=dragon64.*#z=/.test(l.url) && !l.tooBig && l.chars === l.url.length
       && Buffer.from(l.url.split('#z=')[1], 'base64url')[0] === 6);
     // one of our own programs loaded after it: not offered
-    s.load('2048.bin', dragonBin, { remember: false, ours: true });
+    s.load('2048.bin', dragonBin, { remember: false, program: { path: 'examples/2048.json', title: '2048', firmware: 'builtin', shareable: false } });
     check('one of the project\'s own programs loaded after it: nothing offered', s.fileShares.shareable() === null);
     s.load('fill.bin', dragonBin);
     check('the person\'s binary: offered as a program', s.fileShares.shareable().kind === 'program');

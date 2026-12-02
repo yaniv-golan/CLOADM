@@ -1,9 +1,9 @@
 /*
  * The program pages: cloadm.dev/<id>/, one per program in this list, each with its own link preview (title,
- * description and a 1200 x 630 card) and a Play button for /play/?start=<id> (its start link), where the visitor is
- * also sent at once. One entry here is a page: tools/program-cards.js writes <id>/index.html and img/card-<id>.png
- * from it, tools/pwa-files.js keeps them for offline use, and Session.programPageUrl links to it. `id` must be a start
- * the page has (js/config.js STARTS).
+ * description and a 1200 x 630 card) and a Play button for /play/?program=<its card's path> (its start link), where
+ * the visitor is also sent at once. One entry here is a page: tools/program-cards.js writes <id>/index.html and
+ * img/card-<id>.png from it, tools/pwa-files.js keeps them for offline use, and Session.programPageUrl links to it.
+ * `id` must be the catalog.id of a card in the programs index (js/programs.js programById).
  *
  * A program page sends nothing anywhere: it is static, works offline, and counts nothing (docs/shortlink-deploy.md says
  * why a start counter was left out).

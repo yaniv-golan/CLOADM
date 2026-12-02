@@ -8,8 +8,15 @@ How CLOADM is put together. How to build and test it is in [development.md](deve
 
 The site: the landing page `index.html` at `/`, the emulator `play/index.html` at `/play/`, and the reading pages
 `roms/`, `help/` and `credits/` (each sets `<base href="../">`, so scripts, styles and examples load from the
-site root; every link CLOADM makes points at `/play/`). `?start=welcome` or `?start=liza` opens the emulator running that program.
+site root; every link CLOADM makes points at `/play/`). `?program=examples/welcome.json` or `?program=examples/liza.json` opens the emulator running that program.
 `img/` holds pictures of the emulator captured by `node tools/capture-images.js` with no ROMs loaded.
+
+The programs CLOADM brings live in `examples/`, each with a card beside its files (`examples/liza.json`: a share
+link's card plus `catalog` and `variants`, [automation.md](automation.md#program-cards)). `tools/build-examples.js`
+writes the programs index, `js/program-index.js`, from the cards; `js/programs.js` finds an entry in it (by its card's
+path, or by the id the frozen formats and the welcome firmware use). Every front end starts a program by its card's
+path through `Session.runProgram`: the page's Programs list and `?program=`, the command line's `--load`, the MCP
+server's `load`.
 
 Native ES modules, no build step (so the page must be served over HTTP; `file://` doesn't load modules). `js/emu.js`
 is the library entry point: it exports everything that runs without a browser page, and Node tests and tools load it
@@ -237,8 +244,8 @@ The file is gzip-compressed JSON (`js/media/snapshot.js`; an unpacked file is re
 `format` (`"cloadm-state"`), `version`, `machine` (the model's id), `name` (the model's name), `taken` (ISO 8601 time),
 `config` (the model's options), `roms` (the CRC of each ROM it ran with, never the ROM) and `state` (what every
 component's `saveState()` wrote, byte arrays as base64). A shared moment also has `share` (the ROM and cartridge images
-it names), and a moment of a bundled program has `program` (`"liza"`, `"2048"` or `"minesweeper"`:
-`Session.momentProgram`), which Start over and the arrival card's Start from the beginning use to start that program
+it names), and a moment of a bundled program has `program` (`"liza"`, `"2048"` or `"minesweeper"`, the `catalog.id` of its
+card: `Session.momentProgram`), which Start over and the arrival card's Start from the beginning use to start that program
 from its beginning; a page ignores a `program` it does not have. A moment opened from such a snapshot keeps its `program`
 (for its next snapshot or link) until something else runs on that machine: a load, a program started, a Reset or a
 power cycle. The layout is `SNAPSHOT_VERSION` in `js/machines/machine.js`.

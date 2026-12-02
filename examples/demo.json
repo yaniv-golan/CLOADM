@@ -1,0 +1,44 @@
+{
+ "v": 1,
+ "about": {
+  "title": "Colour demo",
+  "description": "The machine's colours and sound: press a key to start it, and another goes back to the menu."
+ },
+ "catalog": {
+  "order": 20,
+  "id": "demo",
+  "runs": "demo",
+  "menu": true,
+  "shareable": false,
+  "line": "The machine's colours and sound"
+ },
+ "firmware": "builtin",
+ "variants": [
+  {
+   "when": {
+    "cpus": [
+     "6809",
+     "6309"
+    ]
+   },
+   "open": {
+    "start": {
+     "program": null,
+     "files": [
+      {
+       "name": "demo.bin",
+       "type": "bin",
+       "data": "demo.bin",
+       "put": "memory"
+      }
+     ],
+     "dos": null,
+     "cart": null,
+     "steps": [],
+     "type": null,
+     "build": null
+    }
+   }
+  }
+ ]
+}

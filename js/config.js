@@ -2,23 +2,24 @@
  * URL configuration: every setting a link can carry, read and checked here without a browser,
  * and written back the same way (share links, the embed snippet). Every link points at /play.
  *
- *   parseUrlConfig(search, fallbackMachine, { hash }) -> { machine, config, display, media, autorun, roms, start, app, nitros9, embed,
+ *   parseUrlConfig(search, fallbackMachine, { hash }) -> { machine, config, display, media, autorun, roms, program, app, nitros9, embed,
  *                                                askClaude, sound, joy, fastTape, turbo, selftest, record, recordAspect, errors }
  *   buildUrl(base, cfg) -> the link for cfg (parseUrlConfig of it gives cfg back)
  *
  * Parameters (URL_PARAMS lists them):
  *   machine=ID              a model of profiles.js (unknown: the fallback machine, and an error)
  *   <option>=VALUE          the model's options (profile.options: ram, cpu, ...), each checked against its values
- *   start=welcome|liza|2048|minesweeper|wyrmfire
- *                           run that program, with no welcome menu first (the games on 6809 machines; elsewhere the
- *                           status line says why); it stays in the address while the program runs and goes once it
- *                           is left, as app=claude does for the chat (js/ui/welcome.js). wyrmfire (WYRMFIRE with the
- *                           Freedoom level, js/ui/wyrmfire.js) runs on the Dragon 64 only, so it opens the Dragon 64:
- *                           machine=<another model> with it is an error and is ignored (WYRMFIRE_MACHINE)
+ *   program=PATH            run one of the programs CLOADM brings, by its card's path (the programs index,
+ *                           js/program-index.js: examples/liza.json, examples/2048.json, ...), with no welcome menu
+ *                           first. Only a path the index lists: never a URL. It runs where its card has a build (the
+ *                           games on 6809 machines; elsewhere the status line says why); it stays in the address while
+ *                           the program runs and goes once it is left, as app=claude does for the chat
+ *                           (js/ui/welcome.js). A card of one machine (WYRMFIRE: the Dragon 64) opens that machine
+ *                           when the link names none (explicit > the card)
  *   nitros9=1|NAME          CoCo 3: boot NitrOS-9 over DriveWire from the user's own image in the library (1: the
  *                           one in DriveWire drive 0, else the bootable one for the link's CPU; NAME: that image).
  *                           The image itself is never in a link (Session.bootNitros9)
- *   app=claude              open the Claude chat (with start= too: the chat, and start= is ignored, saying so): the chat firmware on a 6809 machine, and the
+ *   app=claude              open the Claude chat (with program= too: the chat, and program= is ignored, saying so): the chat firmware on a 6809 machine, and the
  *                           chat's panel (API key, machine tools) beside the screen (js/ui/claude.js)
  *   load=URL                load and run a program, tape or cartridge, as a dropped file would
  *   tape=URL                put a tape in the deck; with autorun it loads and runs (CLOAD/RUN, or CLOADM then EXEC)
@@ -45,6 +46,7 @@
  */
 import { profiles } from './machines/profiles.js';
 import { readAtMost } from './util.js';
+import { programAt } from './programs.js';
 
 // the machines NitrOS-9 boots on from a link (the Session's Session.NITROS9_MACHINES)
 export const NITROS9_MACHINES = ['coco3'];
@@ -59,13 +61,10 @@ export const DISPLAY_PARAMS = {
 };
 const FLAGS = { sound: 'sound', fasttape: 'fastTape', turbo: 'turbo', embed: 'embed', selftest: 'selftest', askclaude: 'askClaude', record: 'record' };
 const MEDIA = ['load', 'tape', 'cart', 'disk'];
-export const URL_PARAMS = ['machine', 'start', 'app', 'nitros9', ...MEDIA, 'autorun', 'rom', ...Object.keys(DISPLAY_PARAMS), 'joy', 'touch', ...Object.keys(FLAGS), 'storage'];
+export const URL_PARAMS = ['machine', 'program', 'app', 'nitros9', ...MEDIA, 'autorun', 'rom', ...Object.keys(DISPLAY_PARAMS), 'joy', 'touch', ...Object.keys(FLAGS), 'storage'];
 // parameters the page reads itself, not settings: no error for them here. demo=1 (js/ui/main.js: no warm-up picture)
 export const PAGE_PARAMS = ['demo'];
 const STORAGE = ['opfs', 'fsa', 'fallback'];
-const STARTS = ['welcome', 'liza', '2048', 'minesweeper', 'wyrmfire'];
-// the one machine start=wyrmfire runs on (js/wyrmfire/pin.js names it too; tests/wyrmfire-config.test.js holds them equal)
-export const WYRMFIRE_MACHINE = 'dragon64';
 const APPS = ['claude'];
 const TOUCH_MODES = ['joystick', 'pad', 'keys'];
 
@@ -79,15 +78,16 @@ const isUrl = (v) => { try { return !!new URL(v, 'https://cloadm.dev/'); } catch
 export const LINK_QUERY_REFUSAL = 'load=, tape=, disk=, cart=, rom= and nitros9= are not used beside a share link: it opens only what it holds';
 export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = '' } = {}) {
   const p = new URLSearchParams(search), errors = [];
-  const cfg = { machine: null, config: {}, display: {}, media: [], autorun: false, roms: [], start: null, app: null, nitros9: null, joy: null, touch: null, storage: null, recordAspect: null, errors };
+  const cfg = { machine: null, config: {}, display: {}, media: [], autorun: false, roms: [], program: null, app: null, nitros9: null, joy: null, touch: null, storage: null, recordAspect: null, errors };
   for (const k of Object.values(FLAGS)) cfg[k] = null;
 
-  // start=wyrmfire opens the Dragon 64, whatever machine= says (unless app= takes the screen instead: below)
-  const wyrmfire = p.get('start') === 'wyrmfire' && !APPS.includes(p.get('app'));
+  // program=: a card of the programs index, by its path; a card of one machine opens that machine when machine= names
+  // none (explicit > the card; unless app= takes the screen instead: below)
+  const program = p.has('program') ? programAt(p.get('program')) : null;
+  const fixed = program && !APPS.includes(p.get('app')) ? (program.builds.find((b) => b.machine) || {}).machine : undefined;
   const asked = p.get('machine');
-  if (wyrmfire && asked !== null && asked !== WYRMFIRE_MACHINE) errors.push(`machine=${asked} is ignored: start=wyrmfire runs on the ${profiles[WYRMFIRE_MACHINE].name}`);
   // a NitrOS-9 link without a machine means the CoCo 3, where it boots
-  const id = wyrmfire ? WYRMFIRE_MACHINE : asked ?? (p.has('nitros9') ? NITROS9_MACHINES[0] : null);
+  const id = asked ?? fixed ?? (p.has('nitros9') ? NITROS9_MACHINES[0] : null);
   // (the fallback machine opens, and the message says which: the list of every machine made a toast of a whole paragraph)
   cfg.machine = id !== null && profiles[id] ? id : null;
   const profile = profiles[cfg.machine || fallbackMachine] || profiles.dragon64;
@@ -109,14 +109,15 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = ''
     errors.push(other ? `${k}: the ${profile.name} has no such option` : `${k}: not a CLOADM setting (ignored)`);
   }
 
-  const start = p.get('start');
-  if (start !== null) { if (STARTS.includes(start)) cfg.start = start; else errors.push(`start=${start} isn't a start CLOADM has (${STARTS.join(', ')})`); }
+  if (p.has('program')) {
+    if (program) cfg.program = program.path;
+    // (one short line, as every link error is: the Programs list shows what there is)
+    else errors.push(`program=${p.get('program')} isn't one of the programs CLOADM brings`);
+  }
   const app = p.get('app');
   if (app !== null) { if (APPS.includes(app)) cfg.app = app; else errors.push(`app=${app} isn't an app CLOADM has (${APPS.join(', ')})`); }
-  // both: the app wins (it takes the screen), and start= is not run behind it
-  if (cfg.app && cfg.start) { errors.push(`start=${cfg.start} is ignored: app=${cfg.app} opens instead`); cfg.start = null; }
-  // WYRMFIRE is a 6809 program: on the Dragon 64 it opens it runs on the 6809 (Session.startWyrmfire)
-  if (cfg.start === 'wyrmfire' && cfg.config.cpu && cfg.config.cpu !== '6809') { errors.push(`cpu=${cfg.config.cpu} is ignored: WYRMFIRE runs on the 6809`); delete cfg.config.cpu; }
+  // both: the app wins (it takes the screen), and program= is not run behind it
+  if (cfg.app && cfg.program) { errors.push(`program=${cfg.program} is ignored: app=${cfg.app} opens instead`); cfg.program = null; }
   // nitros9: true (the image the user has) or an image's name; only where NitrOS-9 boots (the CoCo 3)
   if (p.has('nitros9')) {
     const v = p.get('nitros9');
@@ -204,7 +205,7 @@ export function buildUrl(base, cfg) {
     const v = cfg.config && cfg.config[k];
     if (v !== undefined) s.set(k, typeof o.values[0] === 'boolean' ? (v ? '1' : '0') : String(v));
   }
-  if (cfg.start) s.set('start', cfg.start);
+  if (cfg.program) s.set('program', cfg.program);
   if (cfg.app) s.set('app', cfg.app);
   if (cfg.nitros9) s.set('nitros9', cfg.nitros9 === true ? '1' : cfg.nitros9);
   for (const m of cfg.media || []) s.append(m.kind, m.url);
@@ -219,6 +220,9 @@ export function buildUrl(base, cfg) {
   for (const [name, key] of Object.entries(FLAGS)) if (cfg[key] === true || cfg[key] === false) s.set(name, cfg[key] ? '1' : '0');
   if (cfg.storage) s.set('storage', cfg.storage);
   if (cfg.record === true && cfg.recordAspect === '16:9') s.set('aspect', '16:9');
+  // program='s value is a card's path: its '/' kept as it is (a query may hold one, RFC 3986 3.4), so the link reads as
+  // the path it names (?program=examples/liza.json); URLSearchParams would write each as %2F
+  if (cfg.program) u.search = u.search.replace(/([?&]program=)([^&]*)/, (m, k, v) => k + v.replace(/%2F/g, '/'));
   return u.toString();
 }
 

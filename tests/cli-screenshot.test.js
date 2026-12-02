@@ -81,7 +81,7 @@ function decodeRgba(buf) {
 
 // ---- the picture: the colour demo's colour bars on a Dragon 64, as the tool's --screenshot gives it (read back
 // with this test's decoder) ----
-const STEPS = ['--program', 'demo', '--frames', '100', '--type', ' ', '--frames', '20'];
+const STEPS = ['--load', 'examples/demo.json', '--frames', '100', '--type', ' ', '--frames', '20'];
 check('the demo runs to its colour bars', cli([...STEPS, '--screenshot', tmp('ref.png')]).code === 0);
 const ref = decodeRgba(fs.readFileSync(tmp('ref.png'))), W = ref.w, H = ref.h, rgba = ref.px;
 const rgb = Buffer.alloc(W * H * 3);

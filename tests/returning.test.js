@@ -72,8 +72,12 @@ const store = () => { const m = new Map(); return { get: (k) => (m.has(k) ? m.ge
   check('a file loaded is the last run, with its name and the hash of its bytes', JSON.stringify(s.lastRun) === `{"kind":"recent","name":"hello.bin","crc":"${s.library.recentMedia()[0].crc}"}`, JSON.stringify(s.lastRun));
   s.load('demo.bin', demo, { remember: false });
   check('a program that isn\'t remembered (the demo, loaded so) leaves it as it was', s.lastRun.kind === 'recent');
-  s.setLastRun('demo', 'Colour demo');
-  check('the page records the demo, and the next visit reads it', JSON.stringify(new Emu.Session({ store: st }).lastRun) === '{"kind":"demo","name":"Colour demo"}');
+  s.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
+  check('a program is recorded by its card\'s path, and the next visit reads it', JSON.stringify(new Emu.Session({ store: st }).lastRun) === '{"kind":"program","name":"Colour demo","path":"examples/demo.json"}');
+  s.setLastRun('program', 'Gone', { path: 'examples/gone.json' });
+  check('a program whose card is not in the programs index reads as none (nothing to carry on with)', s.lastRun === null);
+  st.set('lastRun', '{"kind":"liza","name":"LIZA"}');
+  check('a last run stored before 0.4.5 (a kind by name) reads as none', s.lastRun === null);
   st.set('lastRun', '{not json');
   check('a damaged entry reads as none', s.lastRun === null);
 }
@@ -114,14 +118,14 @@ const store = () => { const m = new Map(); return { get: (k) => (m.has(k) ? m.ge
     check('carry on: on a store that tells cases apart, LOOP.bin is not loop.bin', t.carryOn === null);
   }
   s.setLastRun('recent', 'loop.bin', { crc: s.library.recentMedia()[0].crc });
-  s.setLastRun('demo', 'Colour demo');
+  s.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
   s.switchMachine('mc10');
   check('carry on: the colour demo not on the MC-10 (no 6803 build)', s.carryOn === null);
   s.switchMachine('coco3');
-  check('carry on: the colour demo on another 6809 machine', s.carryOn && s.carryOn.kind === 'demo');
-  s.setLastRun('liza', 'LIZA');
+  check('carry on: the colour demo on another 6809 machine', s.carryOn && s.carryOn.path === 'examples/demo.json');
+  s.setLastRun('program', 'LIZA', { path: 'examples/liza.json' });
   s.switchMachine('alice');
-  check('carry on: LIZA on every machine', s.carryOn && s.carryOn.kind === 'liza');
+  check('carry on: LIZA on every machine (its card has a build for each)', s.carryOn && s.carryOn.path === 'examples/liza.json');
 }
 
 // leaving LIZA: BYE, the goodbye stays readable for 3 seconds, then 'menu', once
@@ -131,8 +135,8 @@ const store = () => { const m = new Map(); return { get: (k) => (m.has(k) ? m.ge
     s.switchMachine('dragon64');
     let menus = 0;
     s.on((e) => { if (e === 'menu') menus++; });
-    await s.startLiza(() => liza);
-    check('LIZA records itself as the last run', JSON.stringify(s.lastRun) === '{"kind":"liza","name":"LIZA"}');
+    s.runLiza(liza);
+    check('LIZA records itself as the last run', JSON.stringify(s.lastRun) === '{"kind":"program","name":"LIZA","path":"examples/liza.json"}');
     frames(s, 30);
     s.typeText('BYE\n');
     let at = null;
@@ -155,7 +159,7 @@ const store = () => { const m = new Map(); return { get: (k) => (m.has(k) ? m.ge
     s.switchMachine('dragon64');
     let menus = 0;
     s.on((e) => { if (e === 'menu') menus++; });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     s.typeText('BYE\n');
     for (let i = 0; i < 300 && s.shownMachine.cpu.pc !== Emu.Session.LIZA.done['6809']; i++) frames(s, 1);
@@ -174,11 +178,11 @@ const store = () => { const m = new Map(); return { get: (k) => (m.has(k) ? m.ge
   for (const [id, file] of [['dragon64', 'liza.bin'], ['mc10', 'liza6803-mc10.bin']]) {
     const s = new Emu.Session({ store: store() });
     s.switchMachine(id);
-    if (s.lizaNeeds()) s.switchLiza();
+    if (s.programNeeds('examples/liza.json')) s.switchForProgram('examples/liza.json');
     const fam = id === 'mc10' ? '6803' : '6809';
     let menus = 0;
     s.on((e) => { if (e === 'menu') menus++; });
-    await s.startLiza(() => read(file));
+    s.runLiza(read(file));
     frames(s, 30);
     s.typeText('I FEEL');
     frames(s, 30);

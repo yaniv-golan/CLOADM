@@ -38,9 +38,9 @@ const prompt = (sess = s, frames = 60, row = 14) => { sess.runFrames(frames); re
   s2.switchMachine('dragon64');
   const demo = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/demo.bin')));
   s2.load('demo.bin', demo, { remember: false });
-  s2.setLastRun('demo', 'Colour demo');
+  s2.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
   check('welcome: the Session has a carry-on for the old machine\'s demo',
-    JSON.stringify(s2.carryOn) === '{"kind":"demo","name":"Colour demo"}', JSON.stringify(s2.carryOn));
+    JSON.stringify(s2.carryOn) === '{"kind":"program","name":"Colour demo","path":"examples/demo.json"}', JSON.stringify(s2.carryOn));
   const offered = [];
   s2.on((ev, arg) => { if (ev === 'menu') offered.push(arg); });
   s2.chooseMachine('coco', { offer: 'none' });   // the machine QUESTION's call (js/ui/welcome.js)
@@ -57,7 +57,7 @@ const prompt = (sess = s, frames = 60, row = 14) => { sess.runFrames(frames); re
   const store = Emu.memoryStore();
   const visit1 = new Emu.Session({ store, media: new MemoryMediaStore() });
   check('welcome: the first visit is recognised', visit1.visit().first && visit1.greetingFor('back') === 'first' && visit1.greetingFor(null) === 'first');
-  visit1.setLastRun('liza', 'LIZA');
+  visit1.setLastRun('program', 'LIZA', { path: 'examples/liza.json' });
   check('welcome: ...until something has run in it: then the menu greets "back"', visit1.greetingFor('back') === 'back' && visit1.greetingFor('none') === 'first');
   const visit2 = new Emu.Session({ store, media: new MemoryMediaStore() });
   check('welcome: the next visit in that browser is a returning one: "back"', !visit2.visit().first && visit2.greetingFor('back') === 'back' && visit2.greetingFor('none') === 'first');
@@ -76,7 +76,7 @@ const prompt = (sess = s, frames = 60, row = 14) => { sess.runFrames(frames); re
 {
   const s3 = new Emu.Session({ store: Emu.memoryStore(), media: new MemoryMediaStore() });
   s3.switchMachine('dragon64');
-  s3.setLastRun('demo', 'Colour demo');
+  s3.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
   const offered = [];
   s3.on((ev, arg) => { if (ev === 'menu') offered.push(arg); });
   s3.chooseMachine('coco');               // as the header menu does

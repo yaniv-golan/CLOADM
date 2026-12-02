@@ -54,9 +54,9 @@ function toFirstFrame(s) {
   const shareErr = await attempt(() => s.shareFile());
   const slotErr = await attempt(() => s.saveSlot(1));
   check('snapshots are off: snapshotFile, shareFile and a quick-save slot refuse with the muted reason', [snapErr, shareErr, slotErr].every((e) => e && e.message === SNAP_OFF), J([snapErr, shareErr, slotErr].map((e) => e && e.message)));
-  check('the share link starts WYRMFIRE afresh: ?start=wyrmfire only', s.shareUrl('https://cloadm.dev/play/') === 'https://cloadm.dev/play/?start=wyrmfire');
-  check('... and parses back to the Dragon 64 with WYRMFIRE, no errors', (() => { const c = Emu.parseUrlConfig('?start=wyrmfire', 'coco3'); return c.machine === 'dragon64' && c.start === 'wyrmfire' && !c.errors.length; })());
-  check('the chat\'s link (app=claude) never carries start=wyrmfire (they conflict)', !/start=/.test(s.shareUrl('https://cloadm.dev/play/', { app: 'claude' })));
+  check('the share link starts WYRMFIRE afresh: its card\'s program= only', s.shareUrl('https://cloadm.dev/play/') === 'https://cloadm.dev/play/?program=examples/wyrmfire/wyrmfire.json', s.shareUrl('https://cloadm.dev/play/'));
+  check('... and parses back to the Dragon 64 with WYRMFIRE, no errors', (() => { const c = Emu.parseUrlConfig(new URL(s.shareUrl('https://cloadm.dev/play/')).search, 'coco3'); return c.machine === 'dragon64' && c.program === 'examples/wyrmfire/wyrmfire.json' && !c.errors.length; })());
+  check('the chat\'s link (app=claude) never carries WYRMFIRE\'s program= (they conflict)', !/program=/.test(s.shareUrl('https://cloadm.dev/play/', { app: 'claude' })));
   const link = await s.claudeLink('https://cloadm.dev/play/');
   check('Ask Claude\'s pop-out link: a fresh machine with the chat, no snapshot', !link.carried && /app=claude/.test(link.href) && !/#s=|start=/.test(link.href), link.href);
 
@@ -130,7 +130,7 @@ function toFirstFrame(s) {
   }
   // the disk goes nowhere
   check('own WAD: snapshots (file, share, slot) refuse', (await Promise.all([attempt(() => u.snapshotFile()), attempt(() => u.shareFile()), attempt(() => u.saveSlot(2))])).every((e) => e && e.message === SNAP_OFF));
-  check('own WAD: the share link is ?start=wyrmfire (the Freedoom level), never the person\'s', u.shareUrl('https://cloadm.dev/play/') === 'https://cloadm.dev/play/?start=wyrmfire');
+  check('own WAD: the share link is WYRMFIRE\'s program= (the Freedoom level), never the person\'s', u.shareUrl('https://cloadm.dev/play/') === 'https://cloadm.dev/play/?program=examples/wyrmfire/wyrmfire.json');
   const dl = await attempt(() => u.drives.download(0)), keep = await attempt(() => u.drives.keepSnapshot(0));
   check('own WAD: the drive\'s Download and keep-in-Library refuse', dl && /converted from your own WAD/.test(dl.message) && keep && /not kept in the Library/.test(keep.message), J([dl && dl.message, keep && keep.message]));
   const kept = await u.saveGameFile(LEVEL, 'DOOM1.WAD');

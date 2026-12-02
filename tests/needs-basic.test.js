@@ -16,6 +16,8 @@ const Emu = require('./load')();
 const fs = require('fs');
 const path = require('path');
 const { needsBasicText, needsBasicWords, callsMissingBasic } = require('../js/needs-basic.js');
+// the colour demo's card, as Session.runProgram hands it to load (examples/demo.json: built-in firmware, not shareable)
+const DEMO_CARD = { path: 'examples/demo.json', title: 'Colour demo', firmware: 'builtin', shareable: false };
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -142,8 +144,8 @@ LOOP JSR $A176
       const { s, said } = session(id);
       if (prog === 'welcome') s.startWelcome(example(s.welcomeFile), { reason: 'shelf' });
       else if (prog === 'liza') s.runLiza(example(s.lizaFile));
-      else if (prog === 'demo') s.load('demo.bin', example('demo.bin'), { remember: false, ours: true });
-      else s.runGame(prog, example(s.gameFile(prog)));
+      else if (prog === 'demo') s.load('demo.bin', example('demo.bin'), { remember: false, program: DEMO_CARD });
+      else s.runGame(`examples/${prog}.json`, example(`${prog}.bin`));
       const armed = s.needsBasic.armed;
       s.needsBasic.arm(s.personMachine, prog, null);
       frames(s, 60);

@@ -56,7 +56,7 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   check('frames that stopped (a stall): slow', gap.slow(3500), String(gap.rate(3500)));
 
   // ---- when it never plays ----
-  const ok = { on: true, view: 'crt', hash: '', start: null };
+  const ok = { on: true, view: 'crt', hash: '', program: null };
   const B = W.warmupBlocked;
   check('on, CRT, nothing else: it plays', B(ok) === null);
   const cases = [
@@ -64,10 +64,10 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
     ['the Sharp view', { view: 'sharp' }, 'view'],
     ['a shared moment (#z=)', { hash: '#z=AAAA' }, 'shared-link'],
     ['a short link (#l=)', { hash: '#l=abc.def' }, 'shared-link'],
-    ['a program page (start=2048)', { start: '2048' }, 'program-page'],
-    ['a program page (start=liza)', { start: 'liza' }, 'program-page'],
-    ['a program page (start=minesweeper)', { start: 'minesweeper' }, 'program-page'],
-    ['start=wyrmfire', { start: 'wyrmfire' }, 'program-page'],
+    ['a program page (program=examples/2048.json)', { program: 'examples/2048.json' }, 'program-page'],
+    ['a program page (program=examples/liza.json)', { program: 'examples/liza.json' }, 'program-page'],
+    ['a program page (program=examples/minesweeper.json)', { program: 'examples/minesweeper.json' }, 'program-page'],
+    ['WYRMFIRE\'s program=', { program: 'examples/wyrmfire/wyrmfire.json' }, 'program-page'],
     ['the arrival card', { arrival: true }, 'arrival'],
     ['?demo=1', { demo: true }, 'demo'],
     ['?embed=1', { embed: true }, 'embed'],
@@ -78,8 +78,10 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   for (const [name, c, why] of cases) check(`never with ${name}`, B(Object.assign({}, ok, c)) === why, String(B(Object.assign({}, ok, c))));
   const { PROGRAM_PAGES } = await import(path.join(__dirname, '..', 'js', 'program-pages.js'));
   const pageIds = PROGRAM_PAGES.map((p) => p.id);
-  check('every program page\'s start is blocked (js/program-pages.js)', pageIds.length >= 3 && pageIds.every((id) => B(Object.assign({}, ok, { start: id })) === 'program-page'), pageIds.join());
-  check('start=welcome still plays (the landing page\'s menu, not a program page)', B(Object.assign({}, ok, { start: 'welcome' })) === null);
+  const { programById } = await import(path.join(__dirname, '..', 'js', 'programs.js'));
+  check('every program page\'s program= is blocked (js/program-pages.js, each page\'s card)', pageIds.length >= 3 && pageIds.every((id) => B(Object.assign({}, ok, { program: programById(id).path })) === 'program-page'), pageIds.join());
+  check('the welcome menu\'s program= still plays (the landing page\'s menu, not a program page), and so does a path no card has', B(Object.assign({}, ok, { program: 'examples/welcome.json' })) === null
+    && B(Object.assign({}, ok, { program: 'examples/nope.json' })) === null);
   check('a view hash (#library) still plays', B(Object.assign({}, ok, { hash: '#library' })) === null);
 
   // ---- the setting ----
