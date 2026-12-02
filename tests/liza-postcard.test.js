@@ -78,7 +78,7 @@ const MISS = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'I MISS MY DRAGON', 'Y
     s.startWelcome(bin('welcome.bin'));
     s.runFrames(5);
     check('after BYE, from the welcome menu: still offered', !!s.postcards.current() && s.bundledRunning === 'welcome');
-    s.runGame('2048', bin('2048.bin'));
+    s.runGame('examples/2048.json', bin('2048.bin'));
     s.runFrames(5);
     check('... and gone once another program runs', s.postcards.current() === null);
   }
@@ -174,8 +174,9 @@ const MISS = ['I MISS MY DRAGON', 'BECAUSE IT WAS MAGIC', 'I MISS MY DRAGON', 'Y
     check('a line of 60 characters and 20 lines read', !!(await r.readLink(z(Array(20).fill('B'.repeat(60))))));
     const cut = z(['HELLO']).slice(0, 22);
     check('refused: a link cut short, saying so', /cut short/.test((await rejects(r.readLink(cut))).message));
-    check('a model without LIZA is refused (a LIZA table without the Alice\'s build)', PC.lizaFileFor({ '6809': 'liza.bin', '6803': {} }, 'alice') === null
-      && PC.lizaFileFor(Emu.Session.LIZA, 'alice') === 'liza6803-alice.bin' && PC.lizaFileFor(Emu.Session.LIZA, 'zx81') === null);
+    check('LIZA\'s build for a model is its card\'s (examples/liza.json), and a model CLOADM lacks has none', PC.lizaBuildFor('alice').file === 'liza6803-alice.bin'
+      && PC.lizaBuildFor('alice').needs.ram === 20 && PC.lizaBuildFor('dragon64').file === 'liza.bin' && PC.lizaBuildFor('dragon64').needs === null
+      && PC.lizaBuildFor('coco3', { cpu: '6309' }).file === 'liza.bin' && PC.lizaBuildFor('zx81') === null);
     check('the encoder refuses what a reader would', (await rejects(r.postcards.bytes({ machine: 'dragon64', lines: ['lower'] }))) instanceof Emu.SessionError
       && (await rejects(r.postcards.bytes({ machine: 'dragon64', lines: Array(21).fill('X') }))) instanceof Emu.SessionError);
   }

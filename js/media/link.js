@@ -708,16 +708,36 @@ export async function linkFromCard({ card, files }) {
 // SIDECAR (loading demo.bin finds demo.json beside it: sidecarPath), as a DESCRIPTOR (loading liza.json picks the file
 // for the machine in use), and packed into a share link. Precedence: explicit arguments > the .json > detection
 // (mergeSetup). A program card is a link card with two more keys, neither of which a link ever carries:
-//   catalog?: { menu?, shareable? }   booleans: shown in the welcome menu and Programs list; may be shared as a file link
-//   variants?: [ { when, config?, firmware?, hints?, open: { start } } ]   in place of machine, config and open: one
-//              program built for several machines. when: { machines?, lineages?, cpus? } (lists; each one given must
-//              hold the machine in use, at least one given); the first variant that matches is used, and the link it
-//              makes is that variant on that machine (a link is concrete; a card on disk may offer several). firmware
-//              is the variant's, else the card's; hints are the card's with the variant's over them.
-// "Needs BASIC" is firmware 'roms'; a program on 'builtin' has no steps: Run starts it.
+//   catalog?: { menu?, shareable?, id?, runs?, needs?, controls? }   what CLOADM's own lists and the Session read; never
+//              in a link:
+//     menu       boolean: shown in the Programs list (and the programs index, js/program-index.js, marks it so)
+//     line       the Programs list's one line under its title: 1 to 34 printable characters
+//     order      0 to 999: its place in the Programs list (lower first; a card without one comes after, by title)
+//     shareable  boolean: may be shared as a file link (false: the program is CLOADM's own, never "your file")
+//     id         the name the frozen formats and the welcome firmware use for it (CATALOG_ID: a link's start.program and
+//                moment.program, LINK_START_PROGRAMS / LINK_MOMENT_PROGRAMS; a snapshot's program; the welcome menu's
+//                events, Session WELCOME.events; a program page, js/program-pages.js); one card per id
+//     runs       how the Session starts it, for a program that needs more than its file loaded (CATALOG_RUNS): 'welcome'
+//                (the start menu), 'liza' (LIZA: its postcards and BYE), 'game' (the games' shared header,
+//                examples/games.inc: BREAK goes back to the menu), 'demo' (the colour demo: a key once it draws goes
+//                back to the menu), 'wyrmfire' (its engine and level disk). Left out: the file is loaded and started,
+//                nothing more
+//     needs      { ram }: the least RAM option, in K, it runs with (a variant's own needs take its place)
+//     controls   { input: 'keyboard' | 'arrows', extra: [key], joystick, big?, thumb?, groups? }: what it is played
+//                with, for the page's touch panel (Session.programControls)
+//   variants?: [ { when, config?, firmware?, hints?, needs?, open: { start } } ]   in place of machine, config and open:
+//              one program built for several machines. when: { machines?, lineages?, cpus? } (lists; each one given
+//              must hold the machine in use, at least one given); the first variant that matches is used, and the link
+//              it makes is that variant on that machine (a link is concrete; a card on disk may offer several).
+//              firmware is the variant's, else the card's; hints are the card's with the variant's over them; config
+//              is what the link made of it carries, not a condition (needs is).
+// "Needs BASIC" is firmware 'roms'; a program on 'builtin' has no steps: Run starts it, and never needs BASIC.
 export const PROGRAM_CARD_EXT = '.json';
 const CPUS = ['6809', '6309', '6803'];
 const LINEAGES = ['dragon', 'coco', 'mc10'];
+export const CATALOG_RUNS = Object.freeze(['welcome', 'liza', 'game', 'demo', 'wyrmfire']);
+export const CATALOG_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const CONTROL_INPUTS = ['keyboard', 'arrows'];
 
 // a program file's path -> its sidecar's ('games/demo.bin' -> 'games/demo.json'; a name without an extension gains one)
 export function sidecarPath(file) {
@@ -758,11 +778,44 @@ function withoutNulls(v) {
   for (const [k, x] of Object.entries(v)) { const y = withoutNulls(x); if (y !== undefined) out[k] = y; }
   return Object.keys(out).length ? out : undefined;
 }
-const variantMatches = (when, machine, cpu) => (!when.machines || when.machines.includes(machine)) && (!when.lineages || when.lineages.includes(profiles[machine].lineage))
+// does a variant's `when` hold the machine in use (a profile id) with this CPU
+export const variantMatches = (when, machine, cpu) => (!when.machines || when.machines.includes(machine)) && (!when.lineages || when.lineages.includes(profiles[machine].lineage))
   && (!when.cpus || when.cpus.includes(cpu));
+const checkNeeds = (n, what) => {
+  keys(n, what, ['ram']);
+  if (!Number.isInteger(n.ram) || n.ram < 1 || n.ram > 1024) bad(`${what}.ram is a RAM size in K`);
+};
+const keyName = (k) => typeof k === 'string' && /^[A-Z0-9]{1,5}$/.test(k);
+const keyLabels = (l, what) => { if (!Array.isArray(l) || !l.length || !l.every((x) => Array.isArray(x) && x.length === 2 && keyName(x[0]) && typeof x[1] === 'string' && x[1].length >= 1 && x[1].length <= 8)) bad(`${what} is a list of [key, label]`); };
+function checkControls(c) {
+  keys(c, 'catalog.controls', ['input', 'extra', 'joystick'], ['big', 'thumb', 'groups']);
+  oneOf(c.input, CONTROL_INPUTS, 'catalog.controls.input');
+  if (!Array.isArray(c.extra) || !c.extra.every(keyName)) bad('catalog.controls.extra is a list of key names');
+  if (typeof c.joystick !== 'boolean') bad('catalog.controls.joystick is not true or false');
+  if (Object.hasOwn(c, 'thumb') && typeof c.thumb !== 'boolean') bad('catalog.controls.thumb is not true or false');
+  if (Object.hasOwn(c, 'big')) keyLabels(c.big, 'catalog.controls.big');
+  if (Object.hasOwn(c, 'groups')) {
+    if (!Array.isArray(c.groups) || !c.groups.length) bad('catalog.controls.groups is a list of [caption, keys]');
+    c.groups.forEach((g, i) => {
+      if (!Array.isArray(g) || g.length !== 2 || typeof g[0] !== 'string' || !g[0].length || g[0].length > 12) bad(`catalog.controls.groups ${i + 1} is [caption, keys]`);
+      keyLabels(g[1], `catalog.controls.groups ${i + 1}'s keys`);
+    });
+  }
+}
+function checkCatalog(c) {
+  keys(c, 'catalog', [], ['menu', 'shareable', 'id', 'line', 'order', 'runs', 'needs', 'controls']);
+  if (Object.hasOwn(c, 'order') && (!Number.isInteger(c.order) || c.order < 0 || c.order > 999)) bad('catalog.order is a whole number from 0 to 999');
+  if (Object.hasOwn(c, 'line')) text(c.line, 34, 'catalog.line');
+  for (const k of ['menu', 'shareable']) if (Object.hasOwn(c, k) && typeof c[k] !== 'boolean') bad(`catalog.${k} is not true or false`);
+  if (Object.hasOwn(c, 'id') && (typeof c.id !== 'string' || !CATALOG_ID.test(c.id))) bad('catalog.id is a short lower-case name');
+  if (Object.hasOwn(c, 'runs')) oneOf(c.runs, CATALOG_RUNS, 'catalog.runs');
+  if (Object.hasOwn(c, 'needs')) checkNeeds(c.needs, 'catalog.needs');
+  if (Object.hasOwn(c, 'controls')) checkControls(c.controls);
+}
 function checkVariant(v, i) {
   const what = `variant ${i + 1}`;
-  keys(v, what, ['when', 'open'], ['config', 'firmware', 'hints']);
+  keys(v, what, ['when', 'open'], ['config', 'firmware', 'hints', 'needs']);
+  if (Object.hasOwn(v, 'needs')) checkNeeds(v.needs, `${what}'s needs`);
   keys(v.when, `${what}'s when`, [], ['machines', 'lineages', 'cpus']);
   if (!Object.keys(v.when).length) bad(`${what}'s when is empty`);
   const list = (k, ok) => {
@@ -775,21 +828,20 @@ function checkVariant(v, i) {
   keys(v.open, `${what}'s open`, ['start']);
 }
 
-// (the .json: text or its parsed value, resolve(name) -> the bytes of a file it names (or a promise of them), { machine,
-// config }: the machine in use and its options, for a card with variants) -> { link, card, catalog, variant }: link
-// is the concrete link (checked as a page would open it), card its card.json (one variant, no catalog), catalog the
-// card's ({} when it has none), variant the index used (null without variants). LinkError: 'invalid' for a card that
-// is not one, or has no variant for the machine; 'newer' for a card of a newer CLOADM.
-export async function cardFromJson(json, resolve, { machine = null, config = {} } = {}) {
+// The card's own part, without its files (synchronous: the Session starts a program with it, js/session.js runProgram):
+// (the .json: text or its parsed value, { machine, config }: the machine in use and its options, for a card with
+// variants) -> { card, catalog, variant, needs }: card is the concrete card.json (one variant, no catalog), catalog the
+// card's ({} when it has none), variant the index used (null without variants), needs the variant's needs, else the
+// catalog's, else null. LinkError as cardFromJson's.
+export function cardVariant(json, { machine = null, config = {} } = {}) {
   let card = json;
   if (typeof json === 'string') { try { card = JSON.parse(json); } catch (e) { throw cardError('it is not JSON'); } }
   if (!isObj(card)) throw cardError('it is not an object');
   if (typeof card.v === 'number' && Number.isInteger(card.v) && card.v > LINK_V) throw new LinkError(newerText(`program card version ${card.v}; this version reads ${LINK_V}`), 'newer', 'v');
-  let concrete, catalog = {}, variant = null;
+  let concrete, catalog = {}, variant = null, needs = null;
   try {
     if (Object.hasOwn(card, 'catalog')) {
-      keys(card.catalog, 'catalog', [], ['menu', 'shareable']);
-      for (const [k, v] of Object.entries(card.catalog)) if (typeof v !== 'boolean') bad(`catalog.${k} is not true or false`);
+      checkCatalog(card.catalog);
       catalog = Object.assign({}, card.catalog);
     }
     const rest = Object.fromEntries(Object.entries(card).filter(([k]) => k !== 'catalog'));
@@ -803,6 +855,7 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
       variant = card.variants.findIndex((v) => variantMatches(v.when, machine, cpu));
       if (variant < 0) throw new LinkError(`This program has no version for the ${p.name}${p.options.cpu.values.length > 1 ? ` with the ${cpu}` : ''}.`, 'invalid', 'no variant matches');
       const v = card.variants[variant];
+      if (v.needs) needs = Object.assign({}, v.needs);
       // (a variant's null clears the card's key: no null reaches the link)
       const hints = withoutNulls(mergeSetup(v.hints, card.hints));
       // the link carries the CPU the variant was chosen for, unless it is the model's default
@@ -814,6 +867,16 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
         card.about ? { about: card.about } : {}, hints ? { hints } : {}, { open: v.open });
     } else concrete = rest;
   } catch (e) { if (e instanceof Bad) throw cardError(e.message); throw e; }
+  if (!needs && catalog.needs) needs = Object.assign({}, catalog.needs);
+  return { card: concrete, catalog, variant, needs };
+}
+
+// (the .json: text or its parsed value, resolve(name) -> the bytes of a file it names (or a promise of them), { machine,
+// config }: the machine in use and its options, for a card with variants) -> { link, card, catalog, variant, needs }:
+// link is the concrete link (checked as a page would open it), and the rest cardVariant's. LinkError: 'invalid' for a
+// card that is not one, or has no variant for the machine; 'newer' for a card of a newer CLOADM.
+export async function cardFromJson(json, resolve, opts = {}) {
+  const { card: concrete, catalog, variant, needs } = cardVariant(json, opts);
   // the files it names, through the resolver
   const files = new Map();
   const names = concrete.open && isObj(concrete.open.start) && Array.isArray(concrete.open.start.files) ? concrete.open.start.files.map((f) => f && f.data)
@@ -827,5 +890,5 @@ export async function cardFromJson(json, resolve, { machine = null, config = {} 
   }
   const link = await linkFromCard({ card: concrete, files });
   checkLink(link);
-  return { link, card: concrete, catalog, variant };
+  return { link, card: concrete, catalog, variant, needs };
 }

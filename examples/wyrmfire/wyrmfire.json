@@ -1,0 +1,100 @@
+{
+ "v": 1,
+ "about": {
+  "title": "WYRMFIRE",
+  "description": "A 3D game engine for the Dragon 64 (GPL-3.0) playing the Freedoom level E1M1 (BSD-3-Clause), from its own disk."
+ },
+ "catalog": {
+  "order": 50,
+  "id": "wyrmfire",
+  "runs": "wyrmfire",
+  "menu": true,
+  "shareable": false,
+  "line": "A 3D game for the Dragon 64",
+  "controls": {
+   "input": "arrows",
+   "extra": [
+    "Z",
+    "X",
+    "1",
+    "2",
+    "3"
+   ],
+   "joystick": false,
+   "big": [
+    [
+     "SPACE",
+     "FIRE"
+    ],
+    [
+     "E",
+     "USE"
+    ]
+   ],
+   "thumb": true,
+   "groups": [
+    [
+     "STRAFE",
+     [
+      [
+       "Z",
+       "◀"
+      ],
+      [
+       "X",
+       "▶"
+      ]
+     ]
+    ],
+    [
+     "WEAPON",
+     [
+      [
+       "1",
+       "1"
+      ],
+      [
+       "2",
+       "2"
+      ],
+      [
+       "3",
+       "3"
+      ]
+     ]
+    ]
+   ]
+  }
+ },
+ "machine": "dragon64",
+ "config": {
+  "ram": 64,
+  "cpu": "6809"
+ },
+ "firmware": "builtin",
+ "open": {
+  "start": {
+   "program": null,
+   "files": [
+    {
+     "name": "wyrmfire.bin",
+     "type": "bin",
+     "data": "wyrmfire.bin",
+     "put": "memory"
+    },
+    {
+     "name": "freedoom-e1m1.vdk",
+     "type": "vdk",
+     "data": "freedoom-e1m1.vdk",
+     "put": "drive",
+     "drive": 0
+    }
+   ],
+   "dos": null,
+   "cart": null,
+   "steps": [],
+   "type": null,
+   "build": null
+  }
+ }
+}

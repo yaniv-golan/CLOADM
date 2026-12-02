@@ -80,7 +80,7 @@ function shortServer({ origin = 'https://cloadm.dev' } = {}) {
 // ---------------- the MCP toolbox (in this process) ----------------
 const standinRoms = (id) => Object.entries(standin(Emu, id, { scan: true })).map(([k, v]) => ({ name: Emu.profiles[id].roms.find((x) => x.id === k).files[0], bytes: v, source: 'cli' }));
 const toolbox = ({ roms = [], base = null } = {}) => LT.createLocalToolbox({
-  roms: () => roms, png: () => new Uint8Array(0), program: example, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
+  roms: () => roms, png: () => new Uint8Array(0), program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f))), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
   // (a file not there is `missing`, as cli/mcp.js's host says it)
   readMedia: (p) => { try { return { name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(path.join(TMP, p))) }; } catch (e) { throw Object.assign(e, { missing: e.code === 'ENOENT' }); } },
   writeMedia: (p, bytes) => fs.writeFileSync(path.join(TMP, p), bytes),
@@ -125,7 +125,7 @@ let server = null;
   let momentUrl;
   {
     const a = await machine(tb);
-    ok(await tb.call('load', { machine_id: a, program: 'liza' }), 'load liza');
+    ok(await tb.call('load', { machine_id: a, path: 'examples/liza.json' }), 'load liza');
     ok(await tb.call('run_frames', { machine_id: a, until: { text: 'BYE' } }), 'liza');
     ok(await tb.call('type_text', { machine_id: a, text: 'I MISS MY DRAGON\n' }), 'type');
     ok(await tb.call('run_frames', { machine_id: a, frames: 30 }), 'frames');
@@ -209,7 +209,7 @@ let server = null;
   {
     const a = await machine(tb);
     const none = await tb.call('make_link', { machine_id: a, kind: 'postcard' });
-    ok(await tb.call('load', { machine_id: a, program: 'liza' }), 'load liza');
+    ok(await tb.call('load', { machine_id: a, path: 'examples/liza.json' }), 'load liza');
     ok(await tb.call('run_frames', { machine_id: a, until: { text: 'BYE' } }), 'liza');
     ok(await tb.call('type_text', { machine_id: a, text: 'MY DRAGON IS BLUE\n' }), 'type');
     ok(await tb.call('run_frames', { machine_id: a, frames: 30 }), 'frames');
@@ -253,7 +253,7 @@ let server = null;
       op.state === 'ready' && !/^\$3000: 8E 04 00/.test(mem) && !before.startsWith('HELLO') && ru.ran === 'source' && after.startsWith('HELLO'), J({ mem, ru, after: after.slice(0, 40) }));
     // what ends an arrival ends its run: a reset, a load
     const ends = {};
-    for (const [what, call] of [['reset', ['reset', {}]], ['load', ['load', { program: 'demo' }]]]) {
+    for (const [what, call] of [['reset', ['reset', {}]], ['load', ['load', { path: 'examples/demo.json' }]]]) {
       const c = await machine(tb, 'coco');
       ok(await tb.call('open_link', { machine_id: c, link: mk.url }), 'open source');
       ok(await tb.call(call[0], Object.assign({ machine_id: c }, call[1])), what);
@@ -424,7 +424,7 @@ let server = null;
   // ================= short links =================
   {
     const a = await machine(tb);
-    ok(await tb.call('load', { machine_id: a, program: 'liza' }), 'load liza');
+    ok(await tb.call('load', { machine_id: a, path: 'examples/liza.json' }), 'load liza');
     ok(await tb.call('run_frames', { machine_id: a, until: { text: 'BYE' } }), 'liza');
     ok(await tb.call('type_text', { machine_id: a, text: 'HELLO\n' }), 'type');
     ok(await tb.call('run_frames', { machine_id: a, frames: 30 }), 'frames');
@@ -513,7 +513,7 @@ let server = null;
     check('--open-link of a link cut short: exit 3, bad-link, "truncated:" first', bad.code === 3 && bad.json.error.code === 'bad-link' && /truncated: This link was cut short/.test(bad.json.error.message), J(bad.json && bad.json.error));
     const desc = await cli(['--read-link', 'hello'], env);
     check('--read-link of no link: exit 0, opens false, not-a-link (a description, not a failure)', desc.code === 0 && stepOf(desc, 'read-link').problem === 'not-a-link', J(stepOf(desc, 'read-link')));
-    const sh = await cli(['-m', 'dragon64', '--program', 'liza', '--frames', '30', '--make-link', 'moment:short'], env);
+    const sh = await cli(['-m', 'dragon64', '--load', 'examples/liza.json', '--frames', '30', '--make-link', 'moment:short'], env);
     const shRead = sh.code === 0 ? await cli(['--read-link', stepOf(sh, 'make-link').url], env) : null;
     check('--make-link moment:short uploads to the server CLOADM_SHORT_LINK_SERVER names, and --read-link reads it back', sh.code === 0 && stepOf(sh, 'make-link').short === true && stepOf(sh, 'make-link').url.startsWith(server.base)
       && shRead.code === 0 && stepOf(shRead, 'read-link').link === 'short' && stepOf(shRead, 'read-link').kind === 'moment', J([sh.code, sh.json && sh.json.error]));

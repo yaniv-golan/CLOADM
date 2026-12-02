@@ -15,7 +15,6 @@
 const zlib = require('zlib');
 const Emu = require('./load')();
 const L = require('../js/media/link.js');
-const { GAMES } = Emu;
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -153,8 +152,11 @@ const LABELS = { basic: 2, typein: 2, postcard: 3, source: 4, tape: 5, disk: 5, 
     inf.open.moment.snapshot.state = Object.assign({}, inf.open.moment.snapshot.state, { probe: Infinity, probe2: -Infinity });
     const ib = await L.decodeLink(await L.encodeLink(inf));
     check('moment: Infinity and -Infinity in the state come back', ib.open.moment.snapshot.state.probe === Infinity && ib.open.moment.snapshot.state.probe2 === -Infinity);
-    check('the moment programs are LIZA and the games (Session.momentProgramId\'s)', JSON.stringify(L.LINK_MOMENT_PROGRAMS) === JSON.stringify(['liza', ...Object.keys(GAMES.list)])
-      && L.LINK_MOMENT_PROGRAMS.every((p) => Emu.Session.momentProgramId(p) === p));
+    // (frozen: the names a moment may carry. Each is the catalog.id of one card in the programs index, which is how a
+    // page finds the program it starts again; tests/program-index.test.js holds every frozen id to its card)
+    check('the moment programs are LIZA and the games (Session.momentProgramId\'s): the cards that run liza or game', JSON.stringify(L.LINK_MOMENT_PROGRAMS) === JSON.stringify(['liza', '2048', 'minesweeper'])
+      && JSON.stringify(Emu.PROGRAM_INDEX.filter((e) => e.runs === 'liza' || e.runs === 'game').map((e) => e.id).sort()) === JSON.stringify([...L.LINK_MOMENT_PROGRAMS].sort())
+      && L.LINK_MOMENT_PROGRAMS.every((p) => Emu.Session.momentProgramId(p) === p) && Emu.Session.momentProgramId('demo') === null && Emu.Session.momentProgramId('tetris') === null);
   }
 
   // ---------------- what byte 0 says ----------------

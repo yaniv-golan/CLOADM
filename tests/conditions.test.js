@@ -147,8 +147,8 @@ const attempt = (fn) => { try { fn(); return null; } catch (e) { return e; } };
   }
   // text: a substring, not a pattern, through the CLI
   {
-    const lit = cli(['-m', 'coco', '--program', 'liza', '--timeout', '1', '--wait-for', 'text:LIZA.*THERAPIST']);
-    const sub = cli(['-m', 'coco', '--program', 'liza', '--wait-for', 'text/i:liza - a dragon', '--wait-for', 'text:\\n>']);
+    const lit = cli(['-m', 'coco', '--load', 'examples/liza.json', '--timeout', '1', '--wait-for', 'text:LIZA.*THERAPIST']);
+    const sub = cli(['-m', 'coco', '--load', 'examples/liza.json', '--wait-for', 'text/i:liza - a dragon', '--wait-for', 'text:\\n>']);
     check('CLI text: is a substring, not a pattern ("LIZA.*THERAPIST" is never on the screen); text/i: whatever the case; \\n a newline',
       lit.code === 1 && lit.json.error.code === 'timeout' && sub.code === 0, J({ lit: lit.json && lit.json.error && lit.json.error.message, sub: sub.json && sub.json.steps.filter((x) => x.step === 'wait-for') }));
   }

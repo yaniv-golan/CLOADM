@@ -15,7 +15,7 @@
  * no card asks the person to type a command (Run does it), none offers to send the moment back, and the snapshot's
  * own toast stays silent while a card shows.
  */
-import { GAMES } from './session.js';
+import { programById } from './programs.js';
 
 const RUN = Object.freeze({ id: 'run', label: 'Run' });
 const ROMS = Object.freeze({ id: 'roms', label: 'Add ROMs…' });
@@ -30,8 +30,8 @@ const card = (head, body, primary = null, secondary = [], minor = [], tone = 'ar
 // "a Dragon 64", "an MC-10": the article by how the name is said (a vowel sound: a vowel, or MC, "em-see")
 const aName = (machine) => `${/^(?:[AEIOU]|MC)/.test(machine) ? 'an' : 'a'} ${machine}`;
 
-// a bundled program's name, from the id a moment carries (Session.momentProgramId): LIZA, or a game's
-export const programName = (id) => (id === 'liza' ? 'LIZA' : id && Object.hasOwn(GAMES.list, id) ? GAMES.list[id].name : null);
+// a bundled program's name, from the id a moment carries (Session.momentProgramId): its card's title (LIZA, a game's)
+export const programName = (id) => { const e = programById(id); return e ? e.title : null; };
 
 export const ARRIVAL_TEXT = Object.freeze({
   momentHead: (machine, program = null) => (program ? `Someone sent you ${program} on ${aName(machine)}` : `Someone sent you ${aName(machine)}`),

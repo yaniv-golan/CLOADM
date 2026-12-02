@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The program pages (js/program-pages.js lists them: one entry is one page): cloadm.dev/<id>/, a small page with its
-// own link preview (og:title, og:description, og:image), a Play button for its start link /play/?start=<id>, where it
-// also sends the visitor at once. Their pictures, img/card-<id>.png, are 1200 x 630 cards (js/video/card.js) of the
+// own link preview (og:title, og:description, og:image), a Play button for its start link /play/?program=<its card's
+// path> (the card whose catalog.id is <id>: js/programs.js programById), where it also sends the visitor at once. Their pictures, img/card-<id>.png, are 1200 x 630 cards (js/video/card.js) of the
 // program running on the built-in firmware: no ROM is loaded, so no ROM pixel is in them. Everything here is made by this script, the same every time (fixed keys, fixed frames, the
 // games' random numbers seeded); tests/program-pages.test.js checks the committed files are what it makes.
 //   node tools/program-cards.js            write the pages and the cards, and bring sw.js's file list up to date
@@ -11,6 +11,7 @@ const SITE = 'https://cloadm.dev/';
 const KEY = { up: 94, down: 10, left: 8, right: 9, space: 32, enter: 13 };
 
 const { PROGRAM_PAGES } = require('../js/program-pages.js');
+const { programById } = require('../js/programs.js');
 const NAMES = PROGRAM_PAGES.map((p) => p.id);
 const PROGRAMS = Object.fromEntries(PROGRAM_PAGES.map((p) => [p.id, p]));
 
@@ -24,13 +25,12 @@ function frameOf(Emu, name, session = null) {
   const m = s.shownMachine;
   const rom = s.romCodeIn(m);
   if (rom !== null) throw new Error(`refusing to make a card: ${rom === 'roms' ? 'ROMs are loaded' : rom === 'cartridge' ? 'a cartridge is plugged in' : 'NitrOS-9 runs'}`);
-  const bin = (file) => fs.readFileSync(path.join(ROOT, 'examples', file));
-  if (name === 'liza') {
-    s.runLiza(bin(s.lizaFile));
+  const e = Emu.programById(name);
+  s.runProgram(e.path, (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f))));
+  if (e.runs === 'liza') {
     s.runFrames(120);
     for (const line of p.lines) { s.typeText(line + '\n'); s.runFrames(p.frames); }
   } else {
-    s.runGame(name, bin(s.gameFile(name)));
     s.runFrames(40);
     m.poke(Emu.GAMES.seed, p.seed >> 8); m.poke(Emu.GAMES.seed + 1, p.seed & 0xFF);
     for (const k of p.keys) { m.stubKeys.push(KEY[k]); s.runFrames(p.frames); }
@@ -42,7 +42,7 @@ function frameOf(Emu, name, session = null) {
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 // the page: its preview, and the visitor sent on at once (a fragment kept, so a moment link still works)
 function page(name) {
-  const p = PROGRAMS[name], to = `../play/?start=${name}`;
+  const p = PROGRAMS[name], to = `../play/?program=${programById(name).path}`;
   return `<!doctype html>
 <html lang="en">
 <head>

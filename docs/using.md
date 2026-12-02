@@ -134,7 +134,7 @@ The [README](../README.md#what-works) has the short version of this table.
 
 ### Games
 
-2048 and Minesweeper, written for CLOADM: the welcome menu's **5 PLAY A GAME**, which shows NEW GAMES FOR AN OLD MACHINE (1 2048, 2 Minesweeper, 3 WYRMFIRE (Dragon 64), 0 back), `?start=2048` or `?start=minesweeper`, the Media tab's "Runs without ROMs", or `--program` on the command line. They draw on the VDG's 128x192 four-colour screen, play their sounds on the DAC and read the keys through the firmware, so they run on every 6809 model with 32K or more (Dragon, CoCo 1/2/3, the clones, the 6309 option); not on a 4K or 16K CoCo (CLOADM says so) or the MC-10 or Alice (6803). 2048: the arrows or W A S D slide the tiles, R starts again. A move is animated: its tiles travel to where they land, the joined squares flash once, then the new tile pops in; a key pressed during the animation ends it at once and is played as the next move. Minesweeper (8x8, ten mines, the first square always safe): the arrows or either joystick (or the keyboard joystick) move the cursor, SPACE or ENTER opens, F flags, R starts again. On a joystick, fire opens on a tap and flags when held 0.4 s, and after a win or a loss fire starts again once you let it go. BREAK (Esc), on the title page too, leaves a game for the welcome menu, which then offers it as its last option. Like LIZA, the colour demo and the menu itself, the games always start on the built-in firmware, without your ROMs, even when you have added them: your ROMs stay stored and untouched, a moment of a game holds none of their code (so it can have a short link that anyone can open), and BASIC comes back from the menu's option 3 (use your ROMs for BASIC) or a reload. Starting one restarts the machine, so a BASIC program in memory is not kept: picking a program from the Programs list asks first ("Starting LIZA restarts the Dragon 64, and the BASIC program in memory (3 lines) will be lost.", with Start LIZA and Cancel), and with your ROMs stored the status line says "LIZA loaded · runs without ROMs; yours are untouched".
+2048 and Minesweeper, written for CLOADM: the welcome menu's **5 PLAY A GAME**, which shows NEW GAMES FOR AN OLD MACHINE (1 2048, 2 Minesweeper, 3 WYRMFIRE (Dragon 64), 0 back), `?program=examples/2048.json` or `?program=examples/minesweeper.json`, the Media tab's "Runs without ROMs", or `--program` on the command line. They draw on the VDG's 128x192 four-colour screen, play their sounds on the DAC and read the keys through the firmware, so they run on every 6809 model with 32K or more (Dragon, CoCo 1/2/3, the clones, the 6309 option); not on a 4K or 16K CoCo (CLOADM says so) or the MC-10 or Alice (6803). 2048: the arrows or W A S D slide the tiles, R starts again. A move is animated: its tiles travel to where they land, the joined squares flash once, then the new tile pops in; a key pressed during the animation ends it at once and is played as the next move. Minesweeper (8x8, ten mines, the first square always safe): the arrows or either joystick (or the keyboard joystick) move the cursor, SPACE or ENTER opens, F flags, R starts again. On a joystick, fire opens on a tap and flags when held 0.4 s, and after a win or a loss fire starts again once you let it go. BREAK (Esc), on the title page too, leaves a game for the welcome menu, which then offers it as its last option. Like LIZA, the colour demo and the menu itself, the games always start on the built-in firmware, without your ROMs, even when you have added them: your ROMs stay stored and untouched, a moment of a game holds none of their code (so it can have a short link that anyone can open), and BASIC comes back from the menu's option 3 (use your ROMs for BASIC) or a reload. Starting one restarts the machine, so a BASIC program in memory is not kept: picking a program from the Programs list asks first ("Starting LIZA restarts the Dragon 64, and the BASIC program in memory (3 lines) will be lost.", with Start LIZA and Cancel), and with your ROMs stored the status line says "LIZA loaded · runs without ROMs; yours are untouched".
 
 Each program has a program page of its own for sharing, with its own preview picture and a Play button: [cloadm.dev/2048/](https://cloadm.dev/2048/), [cloadm.dev/liza/](https://cloadm.dev/liza/) and [cloadm.dev/minesweeper/](https://cloadm.dev/minesweeper/). Opening one goes straight to its start link, `/play/?start=<program>`, and works offline after a first visit to the site.
 
@@ -149,14 +149,16 @@ level from a disk, free software under the GNU GPL version 3 or later. CLOADM se
 the title screen shows them (Enter goes on). Start it from **Programs** ("Runs without ROMs":
 **WYRMFIRE**, "A 3D game for the Dragon 64"; its licence and credits are in its Details and on its card under the
 screen), Ctrl+K's **WYRMFIRE**
-(it answers to doom, game, 3d, freedoom), or a link, `?start=wyrmfire`.
+(it answers to doom, game, 3d, freedoom), or a link, `?program=examples/wyrmfire/wyrmfire.json`.
 
 * It runs on the Dragon 64 (64K, 6809) without ROMs (Dragon 64 ROMs of yours come back when it ends: at the next
   switch off and on, or switch of machine), with the DragonDOS disk controller in the cartridge port without
   its ROM and the level write-protected in drive 0. A link switches straight away; from the page, with another machine
   or a program running, the switch question asks first ("Switching to Dragon 64 to play WYRMFIRE resets the …"). A disk
-  ROM of yours is not used and stays where it is. `?start=wyrmfire` with `machine=` another model, or with
-  `app=claude`, is an error on the status line (the machine is ignored; the chat opens instead of the game).
+  ROM of yours is not used and stays where it is. `?program=examples/wyrmfire/wyrmfire.json` alone opens the Dragon 64
+  (its card names it); with `machine=` another model the link's machine opens and the status line says WYRMFIRE runs on
+  the Dragon 64 (what a link asks for comes before the card); with `app=claude` the chat opens instead, and the status
+  line says so.
 * The first time, the engine and the level (about 730 KB) are downloaded before anything changes: a strip under the
   screen says "WYRMFIRE · Getting the game… 42%", with **Cancel**, then "Starting…". Once kept for offline use it starts
   at once. Offline and not yet kept, or a failed download, the strip says so with **Try again**, and the machine is left
@@ -177,7 +179,7 @@ screen), Ctrl+K's **WYRMFIRE**
   to it." The download, offline and failure cases are the strip's, as above; offline and not yet kept, the menu stays.
 * While it plays, the strip shows "WYRMFIRE 0.1.0 · Source ↗ · Level from Freedoom ↗ · Not affiliated with id
   Software", and "While WYRMFIRE runs: no snapshots. With your own WAD, no clips and no Claude screen reads." Snapshots
-  are off (the quick-save slots say so); **Share** gives `?start=wyrmfire` ("Opens WYRMFIRE from the start, with the
+  are off (the quick-save slots say so); **Share** gives `?program=examples/wyrmfire/wyrmfire.json` ("Opens WYRMFIRE from the start, with the
   Freedoom level."), never the game's state; a screenshot or clip of the Freedoom level carries "-freedoom" in its
   name and "Level: Freedoom (BSD)" (in the PNG's text too). Claude's chat works, and Claude reads the screen and
   memory as it does on any machine: with the Freedoom level loaded nothing is held back.
@@ -294,11 +296,37 @@ whatever image is in DriveWire drive 0 then.
   with ROMs**, which switches the machine off and on with them and loads the file again (if you dismissed the card, a
   toast offers it instead). It says this once per load, and never for the bundled programs, a cartridge's own code, the
   all-RAM map, a machine that has its ROMs, or while the Debugger has the machine stopped or is stepping it.
+* **A program card** (`.json`): a program's description, in the share link's own format (a link card with a
+  `catalog`): its file or files, which file each model or CPU gets (its `variants`), whether it runs on CLOADM's
+  built-in firmware (`"firmware": "builtin"`: it never needs BASIC) or on the model's own ROMs, the RAM it needs, and
+  whether it may be shared as a file. See [Program cards](#program-cards).
 * **A memory dump**: a `.bin` that is none of the above, a `.raw`, `.ram`, `.dmp` or `.mem` file, or a file with no
   extension loads as raw data at an address you enter.
 * **Any other file** (a photo, a PDF) is not loaded: CLOADM says "*name* isn't a file CLOADM opens.", with the kinds it
   opens under **Details**, and **Load as raw data at an address…** to load it as a memory dump all the same. NitrOS-9
   DriveWire images (`.img`) open from the DriveWire panel, not here.
+
+
+## Program cards
+
+Every program CLOADM brings (the welcome menu, LIZA, the colour demo, 2048, Minesweeper, WYRMFIRE and the starter game)
+has a card beside its file: `examples/liza.json`, `examples/2048.json`, `examples/wyrmfire/wyrmfire.json`. A card is a
+share link's card (the format of a link's `card.json`, [docs/automation.md](automation.md#program-cards)) with two
+more keys a link never carries: `catalog` (shown in the Programs list or not, shareable as a file or not, the RAM it
+needs, what it is played with) and `variants` (one build per model or CPU: LIZA's 6809 build, and the MC-10's and the
+Alice's own 6803 builds, which need the 20K RAM option). A program is always loaded **by its card's path**:
+
+* the page: **Programs** (the Media tab's "Runs without ROMs") lists the cards marked for it, each a link,
+  `?program=examples/liza.json`, that starts it on the machine in use (a card of one machine, WYRMFIRE's, names its
+  own: the Dragon 64). Only the paths of CLOADM's own cards are taken there, never a URL;
+* the command line: `--load examples/liza.json` (from any folder: CLOADM's own cards are found where CLOADM is);
+  `--describe` lists them;
+* the MCP server: `load` with `path: "examples/liza.json"`; its description lists them.
+
+Your own program can have a card too: `game.json` beside `game.bin` is found when `game.bin` is loaded on the
+command line or through the MCP server (a sidecar), and a `.json` of yours loads as its card says. What is said
+explicitly (the command line's `--machine` and `--option`) comes first, then the card, then what is detected from the
+file. The Programs list is written from the cards by `tools/build-examples.js` (`js/program-index.js`), never by hand.
 
 ## Library and type-ins
 
@@ -494,7 +522,8 @@ scan lines) or Sharp · RGB (the pixels as they are); NTSC artifact phase; integ
   warm-up when the machine is switched on (the page starting, Switch off and on, a machine switch), drawn over the
   screen in the CRT view: a dot becomes a horizontal line, the line opens to full height over-bright, then the picture
   fades in from 40%. It never plays on a visit from a share link (`#z=`, `#l=`) or a program page (a visit opened with
-  `start=` naming a program: `liza`, `2048`, `minesweeper`, `wyrmfire`; `start=welcome` still has it), with the arrival
+  `program=` naming a program's card: LIZA's, the games', WYRMFIRE's; the welcome menu's `program=examples/welcome.json`
+  still has it), with the arrival
   card up, with `?demo=1` (read from the address; it is not a setting) or `?embed=1`, with your system's Reduce motion or
   Save data, or when the picture ran below 45 fps over the last 2 seconds (at the page's start there are not yet 2
   seconds to measure, so it plays). Keys go to the machine while it plays, and it is never in a share card, GIF or screenshot.

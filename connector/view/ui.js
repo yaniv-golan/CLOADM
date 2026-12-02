@@ -159,15 +159,16 @@ export class CrispPresenter {
 
 // What one of Claude's calls does, for the chip, the status line and the announcement. read: the tool's
 // readOnlyHint (js/mcp/tools.js), which decides acting or reading. -> { read, now (while it runs), past (after it),
-// keys (what it types or presses, or null) }. names: { model(id), program(id) } give the names people know.
-export function describeCall(name, args = {}, { read = false, title = name, model = (id) => id, program = (id) => id } = {}) {
+// keys (what it types or presses, or null) }. names: { model(id), program(path) } give the names people know (program:
+// a bundled program's title from its card's path, or null for any other file)
+export function describeCall(name, args = {}, { read = false, title = name, model = (id) => id, program = () => null } = {}) {
   if (read) {
     const what = ['screen_text', 'screenshot'].includes(name) ? 'the screen' : ['peek', 'find_bytes', 'disassemble'].includes(name) ? 'memory'
       : name === 'registers' ? 'the registers' : 'the machine';
     return { read: true, now: `Claude read ${what}`, past: `Claude read ${what}`, keys: null };
   }
   const keys = (k) => (Array.isArray(k) ? k.join(' + ') : String(k || ''));
-  const loaded = args.program ? program(args.program) : String(args.path || '').split('/').pop() || 'a program';
+  const loaded = program(args.path) || String(args.path || '').split('/').pop() || 'a program';
   const say = (now, past, k = null) => ({ read: false, now, past, keys: k });
   switch (name) {
     case 'type_text': { const k = String(args.text || '').replace(/\r?\n/g, '↵'); return say('Claude is typing: ', 'Claude typed ', k); }

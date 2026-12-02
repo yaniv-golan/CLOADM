@@ -52,7 +52,7 @@ const bye = (s) => {
       // the page's handler (js/ui/welcome.js): the 'menu' event starts the menu on the machine in use
       s.startWelcome(welcome, { greeting: 'bye' });
     });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     check('LIZA on the BASIC session is watched for BYE', s.menuWatch && s.menuWatch.kind === 'liza' && s.menuWatch.m === basic);
@@ -89,7 +89,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     for (let i = 0; i < 400 && !greeted(s); i++) frames(s, 1);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -116,7 +116,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.typeText('BYE\n');
@@ -151,7 +151,7 @@ const bye = (s) => {
     s.on((e) => { if (e === 'menu') menus.push(e); });   // (counted, never started: starting a menu is not what this case is about)
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
     const basic = s.chatMachines.basic;
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     check('startLiza under the chat: the watch names the PERSON\'s machine, not the one on screen', s.menuWatch && s.menuWatch.kind === 'liza'
       && s.menuWatch.m === basic && s.shownMachine === s.chatMachines.chat, JSON.stringify(s.menuWatch && { onBasic: s.menuWatch.m === basic }));
     // ('menu' is counted, not started: starting the menu emits 'welcome', and the count is what this case is about)
@@ -181,7 +181,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
     const basic = s.chatMachines.basic;
-    s.runGame('2048', read('2048.bin'));
+    s.runGame('examples/2048.json', read('2048.bin'));
     check('runGame under the chat: the watch names the PERSON\'s machine', s.menuWatch && s.menuWatch.kind === 'game'
       && s.menuWatch.m === basic && s.shownMachine === s.chatMachines.chat, JSON.stringify(s.menuWatch && { onBasic: s.menuWatch.m === basic }));
   }
@@ -199,7 +199,7 @@ const bye = (s) => {
     let adopts = 0;
     const adopt = s.adopt.bind(s);
     s.adopt = (...a) => { adopts++; return adopt(...a); };
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -220,7 +220,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e, arg) => { if (e === 'menu') menus.push(arg || 'bye'); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 60);
     for (let i = 0; i < 400 && !greeted(s); i++) frames(s, 1);
     s.typeText('HELLO THERE\r');
@@ -241,7 +241,7 @@ const bye = (s) => {
   {
     const s = new Emu.Session({ store: store() });
     s.switchMachine('dragon64');
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine, basicRun = s.stubRun;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -312,7 +312,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -366,7 +366,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -392,7 +392,7 @@ const bye = (s) => {
     const rom = romImage(w, 0xC000, 0x2000, 0x00);
     const s = new Emu.Session({ store: store(), media: new Emu.MemoryMediaStore() });
     s.switchMachine('dragon64');
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.roms.put('dragondos', 'rom', rom, 'firmware.rom');       // as a stored disk ROM: the choice is ready
@@ -413,7 +413,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -434,7 +434,7 @@ const bye = (s) => {
       menus.push(arg || 'bye');
       s.startWelcome(welcome, { greeting: 'bye' });
     });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
@@ -454,7 +454,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     check('snapshot: LIZA is watched on the BASIC session', s.menuWatch && s.menuWatch.kind === 'liza' && s.menuWatch.m === basic);
@@ -473,7 +473,7 @@ const bye = (s) => {
     s.switchMachine('dragon64');
     const menus = [];
     s.on((e) => { if (e === 'menu') menus.push(e); });
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     const basic = s.shownMachine;
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });

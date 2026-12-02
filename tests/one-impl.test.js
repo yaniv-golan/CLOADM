@@ -47,7 +47,6 @@ const PENDING = {
     'media/snapshot.js': 'Session.loadFile telling a snapshot from a ROM (looksLikeSnapshot behind it)',
   },
   'js/ui/snapshot-panel.js': { 'media/snapshot.js': 'Session.readSnapshot and checkSnapshotSave (what is a snapshot file, and its name)' },
-  'js/ui/welcome.js': { 'cpu/cpus.js': 'the CPU family in Session.machineSummary' },
   // the chat's modules
   'js/claude/prompts.js': { 'cpu/cpus.js': 'the CPU family in Session.machineSummary' },
   'js/claude/readtools.js': { 'asm/disassembler.js': 'disassembleTool (the one disassembly the CLI and MCP use) moved into js/debugger.js' },

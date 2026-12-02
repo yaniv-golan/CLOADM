@@ -6,7 +6,7 @@
   "sampleRate": 44100,
   "channels": 1,
   "bits": 16,
-  "command": "node cli/cloadm.js -m dragon64 --program minesweeper --frames 30 --poke $3003=$5E,$ED --type ' ' --frames 20 --wav OUT.wav --type ' ' --frames 20 --type '{RIGHT}{DOWN}F' --frames 20 --type '{UP}{RIGHT}{RIGHT}' --frames 5 --type F --frames 10 --type F --frames 10 --type ' ' --frames 60 --wav-stop",
+  "command": "node cli/cloadm.js -m dragon64 --load examples/minesweeper.json --frames 30 --poke $3003=$5E,$ED --type ' ' --frames 20 --wav OUT.wav --type ' ' --frames 20 --type '{RIGHT}{DOWN}F' --frames 20 --type '{UP}{RIGHT}{RIGHT}' --frames 5 --type F --frames 10 --type F --frames 10 --type ' ' --frames 60 --wav-stop",
   "listen": "To hear it, run that command with OUT.wav set to a path outside this repository (the same sequence tests/games.test.js runs). Nothing is written into the repo.",
   "note": "Phase shift is expected and documented; the sound itself is unchanged."
 }

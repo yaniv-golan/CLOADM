@@ -60,7 +60,7 @@ for (const page of ['index.html', 'play/index.html']) {
     for (const d of DIRS) fs.cpSync(path.join(ROOT, d), path.join(dir, d), { recursive: true });
     for (const f of ['index.html', 'favicon.svg', 'favicon.ico', 'manifest.webmanifest', 'sw.js']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
     fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'tests'));
-    for (const f of ['build-examples.js', 'pwa-files.js']) fs.copyFileSync(path.join(ROOT, 'tools', f), path.join(dir, 'tools', f));
+    for (const f of ['build-examples.js', 'program-index.js', 'pwa-files.js']) fs.copyFileSync(path.join(ROOT, 'tools', f), path.join(dir, 'tools', f));
     fs.copyFileSync(path.join(ROOT, 'tests/load.js'), path.join(dir, 'tests/load.js'));
     fs.mkdirSync(path.join(dir, 'examples/zz-new-game'));
     fs.writeFileSync(path.join(dir, 'examples/zz-new-game/zz.bin'), Buffer.from([1, 2, 3]));

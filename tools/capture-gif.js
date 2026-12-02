@@ -32,7 +32,7 @@ const grab = (page) => page.evaluate(() => {
   const snap = async (page, delay) => { const s = await grab(page); shots.push({ ...s, delay }); };
   try {
     const page = await (await browser.newContext()).newPage();
-    await page.goto(`${base}?machine=dragon64&start=welcome`);
+    await page.goto(`${base}?machine=dragon64&program=examples/welcome.json`);
     await waitFor(page, () => window.emu && window.emu.machine && window.emu.session.welcomeRunning && window.emu.session.screenText()[14].includes('PRESS 1 TO 5'));
     if (await page.evaluate(() => window.emu.machine.hasRom)) throw new Error('ROMs loaded: refusing to capture');
     await page.waitForTimeout(300);

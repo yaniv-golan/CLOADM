@@ -53,7 +53,7 @@ const busy = roms('busy');
 }
 {
   // the built-in firmware (no ROMs) takes key codes from its own queue, as it did: a line typed to it still arrives whole
-  const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--program', 'liza', '--type', 'HELLO\n', '--frames', '30', '--screen'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [CLI, '--json', '--machine', 'dragon64', '--load', 'examples/liza.json', '--type', 'HELLO\n', '--frames', '30', '--screen'], { encoding: 'utf8' });
   check('no ROMs: --type still works on the built-in firmware (a line typed to LIZA is on the screen)', r.status === 0 && /HELLO/.test(r.stdout), r.stderr.slice(0, 200));
 }
 for (const d of made) fs.rmSync(d, { recursive: true, force: true });

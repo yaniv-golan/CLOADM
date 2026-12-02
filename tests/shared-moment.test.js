@@ -214,7 +214,7 @@ const arrive = async (link, { shared = true } = {}) => {
     const fs = require('fs'), path = require('path');
     const a = new Emu.Session({ store: Emu.memoryStore(), welcomeMenu: true });
     a.switchMachine('dragon64', undefined, { menu: false });
-    a.runGame('2048', fs.readFileSync(path.join(__dirname, '..', 'examples', a.gameFile('2048'))));
+    a.runGame('examples/2048.json', fs.readFileSync(path.join(__dirname, '..', 'examples', '2048.bin')));
     frames(a.shownMachine, 20);
     a.personInput();   // played: a moment of 2048 all the same
     const gameLink = await a.snapshotLink(BASE);

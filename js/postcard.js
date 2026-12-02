@@ -26,6 +26,7 @@ import { cpuFamily } from './cpu/cpus.js';
 import { profiles, resolveConfig } from './machines/profiles.js';
 import { LINK_POSTCARD_MAX as POSTCARD_LINES, encodeLink, decodeLink, startOpening, labelOf, LINK_LABEL, LinkError } from './media/link.js';
 import { buildUrl } from './config.js';
+import { programBuild, programRunning } from './programs.js';
 
 export const POSTCARD_CPS = 25;      // the replay's typing, characters a second (of the machine's time)
 // LIZA's own addresses, per build (examples/liza.asm and liza6803.asm; tests/liza-postcard.test.js checks them against
@@ -45,14 +46,15 @@ export const POSTCARD_TEXT = Object.freeze({
 });
 // (the arrival card's words for a postcard: js/arrival-text.js)
 
-// the LIZA build a model runs (Session.LIZA's table), or null for a model without one
-export function lizaFileFor(LIZA, machine, config = {}) {
+// LIZA's build for a model and its config (its card's, examples/liza.json: programBuild) -> { file: its binary, in the
+// card's folder, needs }, or null for a model it has none for
+export function lizaBuildFor(machine, config = {}) {
   if (!Object.hasOwn(profiles, machine)) return null;
   let cpu;
   try { cpu = resolveConfig(machine, config).cpu; } catch (e) { return null; }
-  const fam = cpuFamily(cpu);
-  if (fam === '6809') return LIZA['6809'];
-  return fam === '6803' ? LIZA['6803'][machine] || null : null;
+  const b = programBuild(programRunning('liza'), { id: machine, config: { cpu } });
+  const f = b && b.files.find((x) => x.put === 'memory');
+  return f ? { file: f.name, needs: b.needs } : null;
 }
 
 // the line LIZA's READLN left in INBUF (zero-terminated, at most its 60 characters)
@@ -124,7 +126,7 @@ export class LizaPostcards {
   // or one without LIZA)
   checked(card) {
     if (!card || !Object.hasOwn(profiles, card.machine)) throw new SessionError('This postcard is for a machine this CLOADM doesn\'t have.');
-    if (!lizaFileFor(this.s.constructor.LIZA, card.machine)) throw new SessionError(`This postcard is for the ${profiles[card.machine].name}, which can't run LIZA here.`);
+    if (!lizaBuildFor(card.machine)) throw new SessionError(`This postcard is for the ${profiles[card.machine].name}, which can't run LIZA here.`);
     return card;
   }
   // a link (in memory) labelled a postcard -> { machine, lines }
@@ -157,14 +159,13 @@ export class LizaPostcards {
     return m.render();
   }
   // the LIZA build the page fetches for a model (examples/<file>), or null for a model without one
-  fileFor(machine) { return lizaFileFor(this.s.constructor.LIZA, machine, this.lizaConfig(machine)); }
+  fileFor(machine) { const b = lizaBuildFor(machine, this.lizaConfig(machine)); return b ? b.file : null; }
   // the model's config for LIZA: the one this browser keeps for it, with the RAM the 6803 build needs
   lizaConfig(machine) {
     const c = Object.assign({}, this.s.savedConfig ? this.s.savedConfig(machine) : {});
-    const S = this.s.constructor;
-    let cpu;
-    try { cpu = resolveConfig(machine, c).cpu; } catch (e) { return {}; }
-    if (cpuFamily(cpu) === '6803' && !(c.ram >= S.LIZA.ram)) c.ram = S.LIZA.ram;
+    let b;
+    try { resolveConfig(machine, c); b = lizaBuildFor(machine, c); } catch (e) { return {}; }
+    if (b && b.needs && !(c.ram >= b.needs.ram)) c.ram = b.needs.ram;
     return c;
   }
 

@@ -28,6 +28,7 @@ import { $, showView, el } from './page.js';
 import { availableChoices, openMediaStore } from '../host/media-store-open.js';
 import { FsaMediaStore } from '../host/media-store-fsa.js';
 import { saveFolder, forgetFolder } from '../host/folder-handle.js';
+import { programById, programRunning } from '../programs.js';
 
 // (ROMs: not items of the Library: one card about Your ROMs, and under the ROMs chip a tile per stored image)
 const KINDS = [['all', 'All'], ['tape', 'Tapes'], ['disk', 'Disks'], ['cart', 'Cartridges'], ['program', 'Programs'], ['snapshot', 'Snapshots'], ['roms', 'ROMs']];
@@ -427,8 +428,8 @@ export function setupLibrary(page, { loadProgram, runShelf, changed, showRoms, r
     load(e.dataTransfer.getData(DRAG_TYPE));
   });
   // the programs that run without ROMs (the empty state's buttons)
-  $('btnLibLiza').onclick = () => { close(); runShelf('LIZA'); };
-  $('btnLibDemo').onclick = () => { close(); runShelf('Colour demo'); };
+  $('btnLibLiza').onclick = () => { close(); runShelf(programRunning('liza').path); };
+  $('btnLibDemo').onclick = () => { close(); runShelf(programById('demo').path); };
 
   // ---------------- where it is kept ----------------
   let moving = false;

@@ -12,7 +12,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 {
   const c = parse('');
   check('empty link: nothing set', c.machine === null && same(c.config, {}) && same(c.display, {}) && !c.media.length && !c.roms.length
-    && c.start === null && c.app === null && c.joy === null && c.sound === null && c.embed === null && c.storage === null && !c.errors.length);
+    && c.program === null && c.app === null && c.joy === null && c.sound === null && c.embed === null && c.storage === null && !c.errors.length);
 }
 
 // machine and options, checked against profile.options
@@ -57,11 +57,16 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   check('autorun=0 is off', parse('?autorun=0').autorun === false);
   check('autorun=maybe: error', /autorun=maybe: 1 or 0/.test(parse('?autorun=maybe').errors[0]));
   check('an empty media link: error', /tape=: not a link/.test(parse('?tape=').errors[0]));
-  check('start=welcome, liza, 2048, minesweeper and wyrmfire; anything else is an error', parse('?start=welcome').start === 'welcome' && parse('?start=liza').start === 'liza'
-    && parse('?start=2048').start === '2048' && parse('?start=minesweeper').start === 'minesweeper'
-    && parse('?app=claude&start=2048').start === null && parse('?app=claude&start=2048').app === 'claude'
-    && parse('?app=claude&start=2048').errors[0] === 'start=2048 is ignored: app=claude opens instead'
-    && parse('?start=game').start === null && parse('?start=game').errors[0] === "start=game isn't a start CLOADM has (welcome, liza, 2048, minesweeper, wyrmfire)", parse('?start=game').errors[0]);
+  // program=: every card of the programs index, by its path, and nothing else (a name, a URL, a path it lacks)
+  const ALL = Emu.PROGRAM_INDEX.map((e) => e.path);
+  check('program=<a card\'s path>: each card of the programs index; anything else is an error, one short line', ALL.length >= 7
+    && ALL.every((p) => parse(`?program=${p}`).program === p && !parse(`?program=${p}`).errors.length)
+    && parse('?app=claude&program=examples/2048.json').program === null && parse('?app=claude&program=examples/2048.json').app === 'claude'
+    && parse('?app=claude&program=examples/2048.json').errors[0] === 'program=examples/2048.json is ignored: app=claude opens instead'
+    && ['liza', 'https://evil.example/x.json', 'examples/../examples/liza.json', 'examples/liza.bin'].every((v) => parse(`?program=${encodeURIComponent(v)}`).program === null
+      && parse(`?program=${encodeURIComponent(v)}`).errors[0] === `program=${v} isn't one of the programs CLOADM brings`), parse('?program=liza').errors[0]);
+  check('start= is not a CLOADM setting any more (the names it took are gone: program= takes a card\'s path)', parse('?start=liza').program === null
+    && parse('?start=liza').errors[0] === 'start: not a CLOADM setting (ignored)', parse('?start=liza').errors[0]);
   check('app=claude; anything else is an error', parse('?app=claude').app === 'claude' && !parse('?app=claude').errors.length
     && parse('?app=bogus').app === null && parse('?app=bogus').errors[0] === "app=bogus isn't an app CLOADM has (claude)", parse('?app=bogus').errors[0]);
 check('a failed fetch of a link\'s file: a network or CORS failure (TypeError) gets a plain sentence, an HTTP status keeps its words',
@@ -124,7 +129,7 @@ check('a failed fetch of a link\'s file: a network or CORS failure (TypeError) g
   const cfgs = [
     { machine: 'coco3', config: { cpu: '6809', ram: 512 } },
     { machine: 'dragon32', config: {}, app: 'claude' },
-    { machine: 'dragon64', config: { cpu: '6809', ram: 64 }, start: 'liza', display: { view: 'sharp', phase: 2, aspect: 'fill', integer: true, curvature: 10, glow: 90 } },
+    { machine: 'dragon64', config: { cpu: '6809', ram: 64 }, program: 'examples/liza.json', display: { view: 'sharp', phase: 2, aspect: 'fill', integer: true, curvature: 10, glow: 90 } },
     { machine: 'coco', config: {}, media: [{ kind: 'tape', url: 'https://example.org/a b.cas' }, { kind: 'load', url: 'demo.bin' }], autorun: true, roms: ['https://x.org/bas12.rom'],
       joy: 'mouse', sound: false, fastTape: false, turbo: true, embed: true, selftest: true, storage: 'opfs' },
   ];

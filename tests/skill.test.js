@@ -138,7 +138,7 @@ check('the skill\'s tool table names no tool the server does not have', extra.le
     {
       const { machine } = await call('boot', { model: 'dragon64' }), id = machine.machine_id;
       await call('run_frames', { machine_id: id, until: { text: 'BUILT-IN STUB' } });
-      await call('load', { machine_id: id, program: 'liza' });
+      await call('load', { machine_id: id, path: 'examples/liza.json' });
       const p = await call('run_frames', { machine_id: id, until: { text: '>' } });
       check('LIZA: the skill\'s prompt wait (until text ">") is met, at the prompt', p.status === 'met' && p.machine_output.screen.lines[p.machine_output.screen.lines.length - 1] === '>');
       await call('hold', { machine_id: id, keys: ['H'], frames: 5 });

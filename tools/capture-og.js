@@ -27,7 +27,7 @@ const waitFor = async (page, fn) => { for (let i = 0; i < 200; i++) { if (await 
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext()).newPage();
-    await page.goto(`http://127.0.0.1:${server.address().port}/play/?machine=dragon64&start=welcome`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/play/?machine=dragon64&program=examples/welcome.json`);
     await waitFor(page, () => window.emu && window.emu.machine && window.emu.session.welcomeRunning && window.emu.session.screenText()[14].includes('PRESS 1 TO 5'));
     await page.waitForTimeout(300);
     if (await page.evaluate(() => window.emu.machine.hasRom)) throw new Error('ROMs loaded: refusing to capture');

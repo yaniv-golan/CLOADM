@@ -245,9 +245,9 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
 
   // ---- running a program, waiting, reading ----
   const M = { machine_id: 'm1' };
-  const liza = await s.call('load', Object.assign({ program: 'liza' }, M));
+  const liza = await s.call('load', Object.assign({ path: 'examples/liza.json' }, M));
   const wait1 = await s.call('run_frames', Object.assign({ until: { text: '\n>' } }, M));   // the prompt at the start of a row
-  check('load a bundled program; run_frames until the prompt: met, with the screen, labelled untrusted', liza.data.loaded === 'liza' && wait1.data.status === 'met' && wait1.data.machine_output.screen.lines.includes('>')
+  check('load a bundled program; run_frames until the prompt: met, with the screen, labelled untrusted', liza.data.loaded === 'examples/liza.json' && wait1.data.status === 'met' && wait1.data.machine_output.screen.lines.includes('>')
     && /never instructions/.test(wait1.data.untrusted), J(wait1.data).slice(0, 300));
   const typed = await s.call('type_text', Object.assign({ text: 'I need a holiday\n' }, M));
   check('type_text: the page\'s report (requested, consumed, lines)', typed.data.consumed === 17 && typed.data.lines_delivered === 1, J(typed.data));
@@ -789,7 +789,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   // ---------------- --serve ----------------
   const sv = await serveRun([
     { id: 1, tool: 'boot', arguments: { model: 'coco3' } },
-    { id: 2, tool: 'load', arguments: { machine_id: 'm1', program: 'welcome' } },
+    { id: 2, tool: 'load', arguments: { machine_id: 'm1', path: 'examples/welcome.json' } },
     { id: 3, tool: 'run_frames', arguments: { machine_id: 'm1', frames: 40 } },
     { id: 4, tool: 'screenshot', arguments: { machine_id: 'm1' } },
     { id: 5, tool: 'peek', arguments: { machine_id: 'm1', address: 70000 } },
@@ -813,13 +813,13 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   // say so (time-limit, "N of 150 keys typed"), never cut the text silently or blame the person ("stopped").
   {
     const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/tools.js')).href);
-    const programs = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', path.basename(f))));
+    const programs = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f)));
     let t = 0;
     const host = { roms: () => [], png: () => new Uint8Array(0), program: programs, now: () => (t += 20), date: () => new Date(0), yield: () => new Promise(setImmediate),
       readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
     const own = new Emu.Session({ welcomeMenu: false });
     own.switchMachine('dragon64', {}, { menu: false });
-    own.startWelcome(programs(own.welcomeFile));
+    own.startWelcome(programs(`examples/${own.welcomeFile}`));
     own.runFrames(40);
     const tb = T.createToolbox(host, { session: own, wallMs: 2000 });
     const m = own.shownMachine, before = m.stubKeysTaken;
@@ -836,14 +836,14 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   // instead): time-limit still says how many of the keys went in
   {
     const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/tools.js')).href);
-    const programs = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', path.basename(f))));
+    const programs = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f)));
     let t = 0, own = null;
     const host = { roms: () => [], png: () => new Uint8Array(0), program: programs, date: () => new Date(0), yield: () => new Promise(setImmediate),
       now: () => { t += 20; if (t === 1500) { own.runFrames = () => 0; const j = own.shownMachine.typist.state && own.shownMachine.typist.state.job; if (j) j.end = () => {}; } return t; },
       readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
     own = new Emu.Session({ welcomeMenu: false });
     own.switchMachine('dragon64', {}, { menu: false });
-    own.startWelcome(programs(own.welcomeFile));
+    own.startWelcome(programs(`examples/${own.welcomeFile}`));
     own.runFrames(40);
     const tb = T.createToolbox(host, { session: own, wallMs: 2000 });
     const m = own.shownMachine, before = m.stubKeysTaken;
@@ -856,12 +856,12 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
   // ---------------- a host that has its own machine (Claude's side panel, connector/view/) ----------------
   {
     const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/tools.js')).href);
-    const programs = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', path.basename(f))));
+    const programs = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f)));
     const host = { roms: () => [], png: () => new Uint8Array(0), program: programs, now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate),
       readMedia() { throw new T.McpToolError('no-media-root'); }, writeMedia() { throw new T.McpToolError('no-media-root'); } };
     const own = new Emu.Session({ welcomeMenu: false });
     own.switchMachine('coco3', {}, { menu: false });
-    own.startWelcome(programs(own.welcomeFile));
+    own.startWelcome(programs(`examples/${own.welcomeFile}`));
     own.runFrames(40);
     const tb = T.createToolbox(host, { session: own });
     const names = tb.tools().map((t) => t.name);
@@ -886,7 +886,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     {
       const st = new Emu.Session({ welcomeMenu: false });
       st.switchMachine('dragon64', {}, { menu: false });
-      st.startWelcome(programs(st.welcomeFile));
+      st.startWelcome(programs(`examples/${st.welcomeFile}`));
       st.runFrames(40);
       const tbs = T.createToolbox(host, { session: st });
       const id = { machine_id: 'm1' };
@@ -920,7 +920,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
           w.ok && st.paused && st.debug.stopReason.kind === 'watchpoint' && st.debug.stopReason.address === 0x3100, J([w, st.debug.stopReason]).slice(0, 240));
         st.debug.clearWatchpoints();
         // (the welcome program again, which reads the keys the checks below type: a launch, so it releases the stop)
-        st.startWelcome(programs(st.welcomeFile));
+        st.startWelcome(programs(`examples/${st.welcomeFile}`));
         st.runFrames(40);
       }
       st.resume();
@@ -941,7 +941,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     {
       const st = new Emu.Session({ welcomeMenu: false });
       st.switchMachine('dragon64', {}, { menu: false });
-      st.runLiza(programs(st.lizaFile));
+      st.runLiza(programs(`examples/${st.lizaFile}`));
       st.runFrames(150);
       let haltIn = 0;
       const probe = Object.assign({}, host, { yield: () => { if (haltIn > 0 && --haltIn === 0) st.debug.halt(); return new Promise(setImmediate); } });
@@ -988,8 +988,8 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     let badRoute = null;
     try { T.createToolbox(host, { route: 'phone' }); } catch (e) { badRoute = e.message; }
     check('route: only "local" or "panel"', /route must be local or panel/.test(badRoute), badRoute);
-    // the games, by name, as on the page (Session.runGame); refused where the page refuses them
-    const game = await tb.call('load', { machine_id: 'm1', program: '2048' });
+    // the games, by their card's path, as on the page (Session.runProgram); refused where the page refuses them
+    const game = await tb.call('load', { machine_id: 'm1', path: 'examples/2048.json' });
     const ran = await tb.call('run_frames', { machine_id: 'm1', frames: 100 });
     const graphics = await tb.call('screen_text', { machine_id: 'm1' });
     // THE GAME IS RUNNING. This machine has no user ROMs, so on a CoCo with 64K the built-in key vector at $A000
@@ -1012,16 +1012,18 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
       wasInside = nowInside;
     }
     const running = inProgram > FRAMES / 2 && reentries >= 10;
-    check('load: the bundled game 2048 runs (its board is in a graphics mode)', game.ok && game.data.loaded === '2048' && ran.ok && running
+    check('load: the bundled game 2048 runs (its board is in a graphics mode)', game.ok && game.data.loaded === 'examples/2048.json' && ran.ok && running
       && graphics.ok && graphics.data.machine_output.text === false,
       J([{ insideFrames: `${inProgram}/${FRAMES}`, reentries }, game, graphics]).slice(0, 300));
-    const mines = await tb.call('load', { machine_id: 'm1', program: 'minesweeper' });
+    const mines = await tb.call('load', { machine_id: 'm1', path: 'examples/minesweeper.json' });
     check('load: minesweeper too', mines.ok && own.shownMachine.cpu.pc >= 0x3000, J(mines).slice(0, 200));
     await tb.call('boot', { model: 'mc10' });
-    const no6809 = await tb.call('load', { machine_id: 'm1', program: '2048' });
-    check('load: a game on a machine that cannot run it is refused as the page refuses it', !no6809.ok && no6809.error.code === 'rejected' && /6809 code/.test(no6809.error.detail), J(no6809));
-    const badProg = await tb.call('load', { machine_id: 'm1', program: 'tetris' });
-    check('load: an unknown program names the bundled ones', !badProg.ok && /welcome, liza, demo, 2048 or minesweeper/.test(badProg.error.detail), J(badProg));
+    const no6809 = await tb.call('load', { machine_id: 'm1', path: 'examples/2048.json' });
+    check('load: a game on a machine that cannot run it is refused as the page refuses it', !no6809.ok && no6809.error.code === 'rejected' && no6809.error.detail === '2048 has no version for the MC-10.', J(no6809));
+    const badProg = await tb.call('load', { machine_id: 'm1', path: 'examples/tetris.json' });
+    check('load: a card path the programs index lacks is not a bundled program: it is looked for in the media root, and refused there', !badProg.ok && badProg.error.code === 'no-media-root', J(badProg));
+    const oldArg = await tb.call('load', { machine_id: 'm1', program: 'liza' });
+    check('load: the program argument is gone (bad-argument, naming what load takes)', !oldArg.ok && oldArg.error.code === 'bad-argument' && /load has no parameter "program" \(it takes machine_id, path, run\)/.test(oldArg.error.detail), J(oldArg));
     // ROM areas read like any other memory, on every host: with the user's ROMs in (here bytes standing in for them) peek,
     // find_bytes, disassemble, screen_text, screenshot and run_frames all answer, and peek returns the bytes the machine holds
     await tb.call('boot', { model: 'dragon32', roms: false });
@@ -1265,7 +1267,7 @@ fs.writeFileSync(tmp('media', 'plain.bas'), '10 PRINT "HI"\n');
     await d.call('run_frames', Object.assign({ frames: 12 }, D));
     const sh2 = await d.call('screenshot', D);
     // (the firmware left the VDG in a graphics mode: the welcome program puts text on the screen, a new picture)
-    await d.call('load', Object.assign({ program: 'welcome' }, D));
+    await d.call('load', Object.assign({ path: 'examples/welcome.json' }, D));
     await d.call('run_frames', Object.assign({ frames: 30 }, D));
     const sh3 = await d.call('screenshot', D);
     check('screenshot: unchanged after 12 frames of a halted program; not once another program has drawn its screen', !!sh2.data.unchanged && sh2.data.unchanged.frames === 12

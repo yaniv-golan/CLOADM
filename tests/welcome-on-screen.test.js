@@ -84,12 +84,12 @@ const draws = (s) => { for (let i = 0; i < 50 && !s.welcomeOnScreen; i++) run(s)
   s.on((ev) => { events.push(ev); if (['machine', 'loaded', 'lastrun'].includes(ev)) card = s.lastRun && s.lastRun.name; });
   s.runLiza(bin('liza.bin'));
   check('last run: runLiza emits lastrun after loaded', events.indexOf('lastrun') > events.indexOf('loaded') && events.includes('loaded'), events.join());
-  check('last run: after LIZA the card names LIZA', card === 'LIZA' && s.lastRun.kind === 'liza', String(card));
+  check('last run: after LIZA the card names LIZA', card === 'LIZA' && s.lastRun.path === 'examples/liza.json', String(card));
   events.length = 0;
-  s.runGame('2048', bin('2048.bin'));
+  s.runGame('examples/2048.json', bin('2048.bin'));
   check('last run: runGame emits lastrun after loaded', events.indexOf('lastrun') > events.indexOf('loaded') && events.includes('loaded'), events.join());
-  check('last run: after 2048 the card names 2048, what Run again runs', card === '2048' && s.lastRun.kind === 'game', String(card));
-  s.runGame('minesweeper', bin('minesweeper.bin'));
+  check('last run: after 2048 the card names 2048, what Run again runs', card === '2048' && s.lastRun.path === 'examples/2048.json', String(card));
+  s.runGame('examples/minesweeper.json', bin('minesweeper.bin'));
   check('last run: after Minesweeper the card names Minesweeper', card === s.lastRun.name && /mine/i.test(card), String(card));
 }
 
@@ -138,7 +138,7 @@ const draws = (s) => { for (let i = 0; i < 50 && !s.welcomeOnScreen; i++) run(s)
   s.load('data.raw', new Uint8Array(64), { askAddresses: () => ({ load: 0x4000, exec: null }) });
   check('running: a file loaded with no execution address is recorded but nothing runs: not on screen now', s.lastRun.name === 'data.raw' && !s.lastRunOnScreen);
   s.runLiza(bin('liza.bin'));
-  check('running: LIZA, recorded after its load, is on screen now', s.lastRun.kind === 'liza' && s.lastRunOnScreen);
+  check('running: LIZA, recorded after its load, is on screen now', s.lastRun.path === 'examples/liza.json' && s.lastRunOnScreen);
   // a snapshot opened over it
   const snap = await s.readSnapshot((await s.snapshotFile()).bytes);
   s.openSnapshot(snap);

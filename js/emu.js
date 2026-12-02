@@ -34,6 +34,7 @@ export * from './address.js';
 export * from './conditions.js';
 export * from './condition-text.js';
 export * from './program-pages.js';
+export * from './programs.js';
 export * from './embed-api.js';
 export * from './machines/bus.js';
 export * from './machines/fdc.js';

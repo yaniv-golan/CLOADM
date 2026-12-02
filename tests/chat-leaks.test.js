@@ -63,6 +63,8 @@ const NITROS9 = synthNitrOs9Floppy();
 // here as an 8K $C000 image in place of the DragonDOS cartridge's ROM - no real ROM is used, as AGENTS requires.
 const { assembleFile, romImage } = require('../tools/mame-diff/lib/firmware');
 const GAME_2048 = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/2048.bin')));
+// a file of the programs CLOADM brings, by its path from the root (Session.runProgram's reader)
+const READ_ROOT = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f)));
 const LIZA_6809 = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/liza.bin')));
 const WYRM_ENGINE = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/wyrmfire/wyrmfire.bin')));
 const WYRM_LEVEL = new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/wyrmfire/freedoom-e1m1.vdk')));
@@ -146,7 +148,9 @@ const ROWS = [
   ['Switch off and on (the Power button)', () => {}, (s) => s.powerCycle({ reason: 'you power cycled the machine' })],
   // (a machine switch and the LIZA RAM switch replace the machine and close the conversation: documented)
   ['switch machine', () => {}, (s) => s.switchMachine('coco3'), 'closes-chat'],
-  ['switch LIZA\'s RAM', () => {}, (s) => s.switchLiza(), 'closes-chat'],
+  // (the RAM switch a program's card asks for: on the Dragon 64 LIZA's card needs nothing, so nothing switches and the chat
+  // stays; the switch itself, on a 4K MC-10, is tests/program-index.test.js's)
+  ['switch for a program\'s RAM (LIZA on the Dragon 64: none needed, nothing switches)', () => {}, (s) => { if (s.switchForProgram('examples/liza.json') !== 64) throw new Error('a switch where none was needed'); }],
   // disks
   ['insert a disk', withDos, (s) => s.drives.importImage('d.vdk', Emu.blankDisk('vdk', 40, 1), 0)],
   ['eject a disk', withDos, async (s) => { await s.drives.importImage('e.vdk', Emu.blankDisk('vdk', 40, 1), 0); return s.drives.eject(0); }],
@@ -169,17 +173,18 @@ const ROWS = [
   // A game WITH BASIC ROMs is the case where the menu watch's machine matters: the watch is on for a ROM machine
   // whatever the stub choice, so it records whichever machine it was given - and BREAK has to hand THAT machine back.
   ['run a game (with BASIC ROMs, so the menu watch records its machine)', withRoms, (s) => {
-    const msg = s.runGame('2048', GAME_2048);
+    const msg = s.runGame('examples/2048.json', GAME_2048);
     if (!(s.menuWatch && s.menuWatch.m === s.chatMachines.basic)) throw new Error(`the menu watch is on ${s.menuWatch ? (s.menuWatch.m === s.chatMachines.chat ? 'the chat' : 'another machine') : 'nothing'}`);
     return msg;
   }],
-  ['run a game', () => {}, (s) => s.runGame('2048', GAME_2048)],
+  ['run a game', () => {}, (s) => s.runGame('examples/2048.json', GAME_2048)],
+  ['run a program by its card (the colour demo, Session.runProgram)', () => {}, (s) => s.runProgram('examples/demo.json', READ_ROOT)],
   // LIZA's menu watch is Session state, not the chat machine's memory: the row asserts it names the PERSON's machine,
   // or the predicate below would miss the very thing the routing is for (a BYE that never comes back to the menu).
   ['run LIZA', () => {}, (s) => { const msg = s.runLiza(LIZA_6809); if (!(s.menuWatch && s.menuWatch.m === s.chatMachines.basic)) throw new Error('the menu watch is not on the person\'s machine'); return msg; }],
-  ['check a game\'s needs', () => {}, (s) => s.checkGame('2048')],
-  ['the game RAM check', () => {}, (s) => s.gameNeeds()],
-  ['the LIZA RAM check', () => {}, (s) => s.lizaNeeds()],
+  ['check a game\'s needs', () => {}, (s) => s.checkProgram('examples/2048.json')],
+  ['the game RAM check', () => {}, (s) => s.programNeeds('examples/2048.json')],
+  ['the LIZA RAM check', () => {}, (s) => s.programNeeds('examples/liza.json')],
   ['start the welcome menu', () => {}, (s) => s.startWelcome(new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples/welcome.bin'))), { greeting: 'back' })],
   // the POKE book
   ['type a POKE from the book', () => {}, (s) => s.typePoke(0)],
@@ -594,9 +599,9 @@ const REQUIRED = require.main !== module;
   }
   // ---- coverage: every Session method the UI calls is a row, or classified ----
   // (names verified to be reads/pure by reading their bodies; a name that is wrong here shows as an unknown method)
-  const READ = new Set(['advance', 'basicRunning', 'besideMachine', 'drives.blankChoices', 'bootStatus', 'checkGame', 'checkLiza',
+  const READ = new Set(['advance', 'basicRunning', 'besideMachine', 'drives.blankChoices', 'bootStatus', 'checkProgram',
     'drives.checkNotInDrive', 'codeAt', 'cpuRate', 'drives.activity', 'drives.dosChoices', 'drives.status', 'driveWireFile',
-    'driveWireImages', 'gameFile', 'inspect', 'unopenable', 'drives.list', 'listMedia', 'listSlots', 'lizaNeeds', 'machineRoms',
+    'driveWireImages', 'inspect', 'unopenable', 'drives.list', 'listMedia', 'listSlots', 'programNeeds', 'machineRoms',
     'machineTicket', 'machinesWithRoms', 'nitros9Images', 'nitros9Loader', 'nitros9On', 'printoutFile', 'printoutText', 'printoutLines',
     'printoutTextFile',
     'readSlot', 'readSnapshot', 'recentMedia', 'sameName', 'savedConfig', 'screenText',

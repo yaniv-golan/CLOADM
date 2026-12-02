@@ -2297,7 +2297,7 @@ async function typingChecks(browser, base, check) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const lizaMachine = id !== 'mc10';
-    await page.goto(`${base}?machine=${id}${lizaMachine ? '&start=liza' : ''}`);
+    await page.goto(`${base}?machine=${id}${lizaMachine ? '&program=examples/liza.json' : ''}`);
     await started(page);
     if (lizaMachine) await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
     await page.evaluate(() => {
@@ -3671,7 +3671,7 @@ async function visitChecks(browser, base, check) {
     check(`games: BREAK (Esc) leaves ${name} for the welcome menu`, await waitForFrames(page, () => window.emu.session.welcomeRunning
       && window.emu.session.screenText()[6].trim() === 'BYE FOR NOW. PICK ANOTHER?', null, 400) && !(await graphics()));
   }
-  check('games: the last game is what the next visit\'s menu carries on with', await page.evaluate(() => JSON.stringify(window.emu.session.carryOn)) === '{"kind":"game","name":"Minesweeper"}');
+  check('games: the last game is what the next visit\'s menu carries on with', await page.evaluate(() => JSON.stringify(window.emu.session.carryOn)) === '{"kind":"program","name":"Minesweeper","path":"examples/minesweeper.json"}');
   await key('1');
   check('welcome: 1 runs LIZA', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
   // THE BUG'S ORDER: LIZA is running and watched, then the chat is opened (the page's own route: Ctrl+K, then Full
@@ -3711,7 +3711,7 @@ async function visitChecks(browser, base, check) {
   check('Add ROMs: "Choose files…" opens the ROM picker', !!chooser && chooser.isMultiple());
   await page.click('#btnRomBack');
   // the shelf runs the colour demo
-  await page.click('#shelf [data-shelf="Colour demo"]');
+  await page.click('#shelf [data-shelf="examples/demo.json"]');
   check('shelf: the colour demo runs', await waitFor(page, () => /^Colour demo loaded$/.test(document.getElementById('toast').textContent)));
   // the machine question, answered once
   // count the menu starts for that answer: the switch starts it ONCE (Session.chooseMachine -> offer 'none'), and
@@ -3773,18 +3773,18 @@ async function visitChecks(browser, base, check) {
   check('returning: the machine question is not asked again', !(await page.$('#askMachine')));
   await page.click('#btnRunAgain');
   check('returning: "Run again" loads it', await waitFor(page, () => /mine\.bin/.test(document.getElementById('toast').textContent) && window.emu.machine.cpu.pc >= 0x4000));
-  // a program page's link (?start=, where cloadm.dev/2048/ sends its visitor) opens no moment: no arrival card, and the
+  // a program page's link (?program=, where cloadm.dev/2048/ sends its visitor) opens no moment: no arrival card, and the
   // Session has not "just arrived from a link" (js/ui/arrival.js), while the program runs
   {
     const pctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     const pp = await pctx.newPage();
     pp.on('pageerror', (e) => errors.push(e.message));
-    await pp.goto(`${base}?machine=dragon64&start=2048`);
+    await pp.goto(`${base}?machine=dragon64&program=examples/2048.json`);
     await linkIn(pp);
     const ran = await waitFor(pp, () => window.emu.session.gameRunning, null, 60000);
     await pp.waitForTimeout(500);
     const r = await pp.evaluate(() => ({ card: !document.getElementById('arrival').hidden, state: window.emu.session.arrivedFromLink }));
-    check('visit: a program page (?start=2048) runs its program with no arrival card and no arrivedFromLink', ran && !r.card && r.state === null, JSON.stringify(r));
+    check('visit: a program page (?program=examples/2048.json) runs its program with no arrival card and no arrivedFromLink', ran && !r.card && r.state === null, JSON.stringify(r));
     await closeCtx(pctx);
   }
   check('visits: no page errors', !errors.length, errors.join('; '));
@@ -3818,7 +3818,7 @@ async function onScreenChecks(browser, base, check) {
       const { frameToRGBA } = await import(new URL('js/video/frame.js', document.baseURI).href);
       const s = window.emu.session, m = s.shownMachine;
       const drawn = () => { const px = frameToRGBA(m.render()), shown = window.emu.presented(); return !!shown && shown.length === px.length && px.every((v, i) => v === shown[i]); };
-      const tag = () => !!document.querySelector('#shelf [data-shelf="welcome"] .tag.now');
+      const tag = () => !!document.querySelector('#shelf [data-shelf="examples/welcome.json"] .tag.now');
       const a = { tag: tag(), drawn: drawn(), frames: m.frameCount };
       await new Promise((r) => { let k = 0; const f = () => (++k >= 20 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
       // (executing: the menu program runs; it is "on screen" once its prompt is drawn, which takes it a good number of frames)
@@ -3834,7 +3834,7 @@ async function onScreenChecks(browser, base, check) {
     check(`on screen (${step}): "on screen now" ${want ? 'shown' : 'not shown'}, exactly when the menu runs and the canvas shows the machine's frame`,
       r.ok && r.tag === want && r.drawn, JSON.stringify(r));
   };
-  const shelfClick = (key) => page.evaluate((k) => document.querySelector(`#shelf :is(a, button)[data-shelf="${k}"], #shelf a[href*="start=${k}"]`).click(), key);
+  const shelfClick = (key) => page.evaluate((k) => document.querySelector(`#shelf :is(a, button)[data-shelf="examples/${k}.json"]`).click(), key);
   const last = () => page.evaluate(() => ({ card: document.getElementById('lastTime').hidden ? null : document.getElementById('lastName').textContent,
     lastRun: window.emu.session.lastRun && window.emu.session.lastRun.name,
     marked: [...document.querySelectorAll('#shelf [aria-current="true"], #recentList [aria-current="true"]')].map((e) => e.textContent.replace(e.querySelector('.desc') ? e.querySelector('.desc').textContent : '', '').replace(/\s*on screen now$/, '').replace(/load again$/, '').trim()) }));
@@ -4042,7 +4042,7 @@ async function onScreenChecks(browser, base, check) {
     p2.on('pageerror', (e) => errors.push(e.message));
     await p2.goto(`${base}`); await started(p2);
     await waitFor(p2, () => window.emu.session.welcomeOnScreen);
-    await p2.evaluate(() => { window.__viol = 0; window.__watch = true; const f = () => { const t = !!document.querySelector('#shelf [data-shelf="welcome"] .tag.now'); if (t && !window.emu.session.screenText().some((r) => r.includes('PRESS 1 TO'))) window.__viol++; if (window.__watch) requestAnimationFrame(f); }; f(); });
+    await p2.evaluate(() => { window.__viol = 0; window.__watch = true; const f = () => { const t = !!document.querySelector('#shelf [data-shelf="examples/welcome.json"] .tag.now'); if (t && !window.emu.session.screenText().some((r) => r.includes('PRESS 1 TO'))) window.__viol++; if (window.__watch) requestAnimationFrame(f); }; f(); });
     await p2.click('#machineBtn');
     await p2.click('#machineMenu [data-machine="coco3"]');
     await waitFor(p2, () => !document.getElementById('switchConfirm').hidden);
@@ -4161,7 +4161,7 @@ async function returningChecks(browser, base, check) {
   check('returning (with ROMs): the machine boots its ROMs, not the menu; "Last time · games.bin · Dragon 64"; the welcome menu one click away; no card',
     !w.menu && w.rom && !w.card && w.last === 'games.bin · Dragon 64' && w.shelf === 'Welcome menu|LIZA|Colour demo|2048|Minesweeper|WYRMFIRE|Chat with Claude', JSON.stringify(w));
   await shot('with-roms');
-  await page.click('#shelf :is(a, button)[data-shelf="welcome"]');
+  await page.click('#shelf :is(a, button)[data-shelf="examples/welcome.json"]');
   check('returning (with ROMs): "Welcome menu" runs it', await waitFor(page, () => window.emu.session.welcomeRunning && window.emu.session.screenText()[6].trim() === 'WELCOME BACK'));
   // a restored snapshot's toast offers "Start over": the program the moment is of from its beginning (LIZA here), or,
   // for a moment of no bundled program, a power cycle into the same machine (Session.powerCycle: 'firmware')
@@ -4169,7 +4169,7 @@ async function returningChecks(browser, base, check) {
     const sctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
     const sp = await sctx.newPage();
     sp.on('pageerror', (e) => errors.push(e.message));
-    await sp.goto(`${base}?machine=dragon64&start=liza`);
+    await sp.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await linkIn(sp);
     await waitFor(sp, () => window.emu.session.screenText().join('').includes('I AM LIZA'), null, 60000);
     await sp.focus('#screen'); await sp.keyboard.type('HELLO', { delay: 40 }); await sp.keyboard.press('Enter');
@@ -4446,7 +4446,7 @@ async function powerOnChecks(browser, base, check) {
     && window.emu.session.screenText()[8].trim() === '1 TALK TO LIZA') && !(await bare()), await text());
   // Reset in LIZA: LIZA from the start
   await openTab(page, 'Media');
-  await page.click('#shelf [data-shelf="LIZA"]');
+  await page.click('#shelf [data-shelf="examples/liza.json"]');
   await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
   await page.focus('#screen'); await page.keyboard.type('HELLO THERE', { delay: 60 }); await page.keyboard.press('Enter');
   await waitFor(page, () => window.emu.session.screenText().join('').includes('HELLO THERE'));
@@ -5308,7 +5308,7 @@ async function inputChecks(browser, base, check) {
   const p2 = await c2.newPage();
   const errs2 = [];
   p2.on('pageerror', (e) => errs2.push(e.message));
-  await p2.goto(`${base}?machine=dragon200e&start=liza`);
+  await p2.goto(`${base}?machine=dragon200e&program=examples/liza.json`);
   await started(p2);
   await waitFor(p2, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
   await openTab(p2, 'Input');
@@ -5599,7 +5599,7 @@ async function snapshotChecks(browser, base, check) {
 async function liza6803Checks(browser, base, check) {
   const screenOf = (page) => page.evaluate(() => window.emu.session.screenText().join('\n'));
   const shelfLiza = (page) => page.evaluate(() => {
-    const b = document.querySelector('#shelf [data-shelf="LIZA"]');
+    const b = document.querySelector('#shelf [data-shelf="examples/liza.json"]');
     if (b) b.click();
     return !!b;
   });
@@ -5661,8 +5661,8 @@ async function liza6803Checks(browser, base, check) {
   // "Not now" leaves the machine alone; taking it fits 20K and LIZA runs
   {
     const { ctx, page, errors } = await firstVisitOn('mc10', 4);
-    const tag = await page.evaluate(() => { const b = document.querySelector('#shelf [data-shelf="LIZA"]'); return b && `${b.querySelector('.name').textContent}|${b.querySelector('.desc').textContent}|${b.querySelector('.tag').textContent}|${b.dataset.needs}|${b.title}`; });
-    check('4K MC-10: the shelf\'s LIZA says it needs 20K', tag === 'LIZA|An ELIZA-style chat program|needs 20K|20|An ELIZA-style conversation program (the 6803 build; needs the 20K RAM option)', tag);
+    const tag = await page.evaluate(() => { const b = document.querySelector('#shelf [data-shelf="examples/liza.json"]'); return b && `${b.querySelector('.name').textContent}|${b.querySelector('.desc').textContent}|${b.querySelector('.tag').textContent}|${b.dataset.needs}|${b.title}`; });
+    check('4K MC-10: the shelf\'s LIZA says it needs 20K', tag === 'LIZA|An ELIZA-style chat program|needs 20K|20|A computer you can talk to, in the manner of ELIZA: type a line, press ENTER, and LIZA answers. It needs the 20K RAM option.', tag);
     await page.click('#shelf :is(a, button)[data-needs="20"]');
     await waitFor(page, () => !document.getElementById('lizaOffer').hidden && document.activeElement.id === 'btnLizaRam');
     const card = { shown: await page.isVisible('#lizaOffer'), text: await page.textContent('#lizaOfferText'), btn: await page.textContent('#btnLizaRam'),
@@ -5687,13 +5687,13 @@ async function liza6803Checks(browser, base, check) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}?machine=alice&ram=4&start=liza`);
+    await page.goto(`${base}?machine=alice&ram=4&program=examples/liza.json`);
     const offered = await waitFor(page, () => !document.getElementById('lizaOffer').hidden, null, 6000);
     const fits = await page.evaluate(() => { const r = document.getElementById('lizaOffer').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; });
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'liza-20k-offer-phone.png') });
     await page.click('#btnLizaRam');
     const ran = await waitFor(page, () => window.emu.machine.config.ram === 20 && window.emu.session.screenText().join('').includes('I AM LIZA'), null, 8000);
-    check('?start=liza on a 4K Alice (phone): the 20K offer fits the screen, then LIZA runs', offered && fits && ran && (await page.textContent('#lizaOfferText')) === 'LIZA needs the 20K RAM option. This Matra Alice has 4K.'
+    check('?program=examples/liza.json on a 4K Alice (phone): the 20K offer fits the screen, then LIZA runs', offered && fits && ran && (await page.textContent('#lizaOfferText')) === 'LIZA needs the 20K RAM option. This Matra Alice has 4K.'
       && !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
@@ -5704,7 +5704,7 @@ async function liza6803Checks(browser, base, check) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}?machine=dragon64&start=liza`);
+    await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await started(page);
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && window.emu.session.screenText().join('').includes('I AM LIZA'));
     const tap = async (k) => { await page.locator(`#touchKeys [data-key="${k}"]:visible`).first().tap(); await emuFrames(page, 4); };
@@ -6606,7 +6606,7 @@ async function phoneChecks(browser, base, check) {
     progOrder.ids.join() === 'lastTime,welcome,shelfHead,shelf,recentHead,recentList,quickSave,linkLibrary'
       && progOrder.snap.join('|') === 'Snapshots|A snapshot reopens on the same machine, RAM and ROMs.', JSON.stringify(progOrder));
   if (shotDir) await page.screenshot({ path: path.join(shotDir, 'phone-sheetPrograms.png') });
-  await page.tap('#shelf [data-shelf="2048"]');
+  await page.tap('#shelf [data-shelf="examples/2048.json"]');
   const game = await waitFor(page, () => window.emu.session.gameRunning && window.emu.session.lastRun && window.emu.session.lastRun.name === '2048' && !document.querySelector('dialog[open]'), null, 15000);
   check('phone: Menu → Programs… → 2048 runs it in two taps, the sheet closed so the screen shows it', game,
     await page.evaluate(() => JSON.stringify({ game: window.emu.session.gameRunning, last: window.emu.session.lastRun, open: !!document.querySelector('dialog[open]') })));
@@ -6986,14 +6986,14 @@ async function phoneChecks(browser, base, check) {
     // 6809-only and go. Named rather than "whatever row is at that top": in a contiguous list some row is
     // nearly always at any top, so an unnamed search could hardly fail.
     const gone = await p.evaluate(async (machine) => {
-      const demo = document.querySelector('#shelf [data-shelf="Colour demo"]');
+      const demo = document.querySelector('#shelf [data-shelf="examples/demo.json"]');
       demo.focus({ preventScroll: true });
       const was = document.activeElement === demo;
       const at = demo.getBoundingClientRect().top;   // the place the focused item sat
       window.emu.session.switchMachine(machine);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await new Promise((r) => setTimeout(r, 100));  // the switch also greets the menu, which focuses the screen
-      const wyrm = document.querySelector('#shelf [data-shelf="wyrmfire"]');
+      const wyrm = document.querySelector('#shelf [data-shelf="examples/wyrmfire/wyrmfire.json"]');
       return { was, wyrmfireTookThePlace: !!wyrm && Math.abs(wyrm.getBoundingClientRect().top - at) < 2 };
     }, 'mc10');
     check('desktop: switching the machine takes the focused shelf item\'s place (WYRMFIRE, on every machine, where the Colour demo was; the 6809-only games are gone on the MC-10) - the geometry the identity restore must not jump to',
@@ -7142,7 +7142,7 @@ async function phoneWyrmPadChecks(browser, base, check) {
     const p = await ctx.newPage();
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(`${base}?start=wyrmfire`);
+    await p.goto(`${base}?program=examples/wyrmfire/wyrmfire.json`);
     await started(p);
     const up = await waitFor(p, () => !!window.emu.session.wyrmfireState && document.getElementById('touchKeys').dataset.mode === 'pad'
       && document.querySelector('#touchPad .padthumb') && !document.querySelector('#touchPad .padthumb').hidden, null, 30000);
@@ -7255,13 +7255,13 @@ async function phoneWyrmPadChecks(browser, base, check) {
   // either centre was #screen); 0.4.0's thumb-pad rework fixed the layout (the case above now covers four sizes
   // rect-wise, but never asks what a TAP on a key would hit). Here every pad key and the thumb stick must be the
   // element at its own centre -- not the picture over it -- and its box must not cross the picture's box. The
-  // exact state the report came from (?start=wyrmfire, Dragon 64, Pad, touch) is its own named case.
+  // exact state the report came from (?program=examples/wyrmfire/wyrmfire.json, Dragon 64, Pad, touch) is its own named case.
   {
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 653, height: 280 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(`${base}?start=wyrmfire`);
+    await p.goto(`${base}?program=examples/wyrmfire/wyrmfire.json`);
     await started(p);
     const up = await waitFor(p, () => !!window.emu.session.wyrmfireState && document.getElementById('touchKeys').dataset.mode === 'pad'
       && document.querySelector('#touchPad .padthumb') && !document.querySelector('#touchPad .padthumb').hidden, null, 30000);
@@ -7289,7 +7289,7 @@ async function phoneWyrmPadChecks(browser, base, check) {
       return { fails, keys: els.length, stick: stickShown, pic: [Math.round(pic.left), Math.round(pic.top), Math.round(pic.right), Math.round(pic.bottom)] };
     });
     const exact = await tap();
-    check('phone wyrmfire pad 653x280 (the reported state, ?start=wyrmfire, Dragon 64, Pad, touch): every pad key and the stick is what a tap at its centre hits, and none lies on the picture',
+    check('phone wyrmfire pad 653x280 (the reported state, ?program=examples/wyrmfire/wyrmfire.json, Dragon 64, Pad, touch): every pad key and the stick is what a tap at its centre hits, and none lies on the picture',
       up && exact.keys > 0 && exact.stick && !exact.fails.length, `at 653x280, ${exact.keys} tested, picture ${JSON.stringify(exact.pic)}: ${exact.fails.join('; ')}`);
     if (shotDir) await p.screenshot({ path: path.join(shotDir, 'wyrmfire-pad-653x280-tap.png') });
     // the grid: resize through the sideways sizes (the pad stays up; the media queries re-apply per size). Per
@@ -8380,7 +8380,7 @@ async function slotChecks(browser, base, check) {
   // the moment: LIZA, with a marker in memory once she has greeted. Not the welcome menu: quick save stays hidden
   // while it is all that has run (FV-1), and a moment of the stub's bare prompt opens on the menu
   await openTab(page, 'Media');
-  await page.click('#shelf [data-shelf="LIZA"]');
+  await page.click('#shelf [data-shelf="examples/liza.json"]');
   await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
   await page.evaluate(() => window.emu.machine.poke(1030, 77));
   await page.click('#btnPause');
@@ -9568,7 +9568,7 @@ async function firstVisitChecks(browser, base, check) {
       check('first visit: dismissed, still the one call to add ROMs; after Esc the key line under the slots shows instead of the hint',
         JSON.stringify(after.romCalls) === '["romPill"]' && JSON.stringify(after.legends) === '["hint"]', JSON.stringify(after));
       // something to save: LIZA from the Media tab's shelf
-      await page.click('#shelf [data-shelf="LIZA"]');
+      await page.click('#shelf [data-shelf="examples/liza.json"]');
       check('first visit: quick save appears once something else runs (LIZA)', await waitFor(page, () => {
         const q = document.getElementById('quickSave'); return q.getClientRects().length > 0 && document.querySelectorAll('#slotList .slot-row').length === 3;
       }));
@@ -10226,7 +10226,7 @@ async function landingChecks(browser, site, check) {
       await page.click('a[data-machine="coco3"]');
       check('landing: a machine card opens the emulator on that machine', await waitFor(page, () => window.emu && window.emu.machine.id === 'coco3'));
       await page.goto(site);
-      await page.click('a[href="play/?start=liza"]');
+      await page.click('a[href="play/?program=examples/liza.json"]');
       check('landing: "Talk to LIZA" opens the emulator running LIZA', await waitFor(page, () => window.emu && window.emu.session.screenText().join('').includes('I AM LIZA')));
       const r = await page.request.get(`${site}play`, { maxRedirects: 0 });
       check('/play redirects to /play/', r.status() === 301 && r.headers().location === '/play/');
@@ -10258,7 +10258,7 @@ async function debuggerStopChecks(browser, base, check) {
       role: document.getElementById('dbgStrip').getAttribute('role'), status: document.getElementById('status').textContent,
       stopped: s.paused, pc: s.debugger ? s.debugger.pc : null };
   });
-  const shelfClick = (key) => page.evaluate((k) => document.querySelector(`#shelf :is(a, button)[data-shelf="${k}"], #shelf a[href*="start=${k}"]`).click(), key);
+  const shelfClick = (key) => page.evaluate((k) => document.querySelector(`#shelf :is(a, button)[data-shelf="examples/${k}.json"]`).click(), key);
   const back = async () => { await page.click('#btnDbgBack'); await waitFor(page, () => document.getElementById('debugView').hidden); await ticks(page, 5); };
   const runs = async () => { const f0 = await page.evaluate(() => window.emu.machine.frameCount); return waitFor(page, (f) => window.emu.machine.frameCount > f + 2, f0, 10000); };
   await shelfClick('liza');
@@ -11390,7 +11390,7 @@ async function tapeChecks(browser, base, check) {
     for (const sgm of res.segments) if (sgm.addr >= base) img.set(sgm.data.subarray(0, end - sgm.addr), sgm.addr - base);
     s.addRoms(m.profile.roms.map((sl) => ({ name: sl.files[0], bytes: img.slice(sl.at - base, sl.at - base + sl.size) })));
   });
-  await page.evaluate(() => document.querySelector('#shelf :is(a, button)[data-shelf="welcome"]').click());
+  await page.evaluate(() => document.querySelector('#shelf :is(a, button)[data-shelf="examples/welcome.json"]').click());
   const menu = await waitFor(page, () => window.emu.session.welcomeRunning && window.emu.machine.useStub, null, 15000);
   await dropFiles(page, [['plain.cas', plain]]);
   const again = await waitFor(page, () => /^Using your ROMs again\. Loading PLAIN through BASIC \(CLOADM\)\. The machine was switched off and on first\.$/.test(document.getElementById('toastText').textContent), null, 10000);
@@ -12205,7 +12205,7 @@ async function gameControlsChecks(browser, base, check) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => { window.__buzz = []; navigator.vibrate = (ms) => { window.__buzz.push(ms); return true; }; });
-    await page.goto(`${base}?machine=dragon64&start=minesweeper`);
+    await page.goto(`${base}?machine=dragon64&program=examples/minesweeper.json`);
     await started(page);
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
     const cdp = await ctx.newCDPSession(page), t = touches(page, cdp);
@@ -12394,7 +12394,7 @@ async function gameControlsChecks(browser, base, check) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => { delete Navigator.prototype.vibrate; });
-    await page.goto(`${base}?machine=dragon64&start=minesweeper`);
+    await page.goto(`${base}?machine=dragon64&program=examples/minesweeper.json`);
     await started(page);
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'pad');
     await emuFrames(page, 5);
@@ -12423,7 +12423,7 @@ async function gameControlsChecks(browser, base, check) {
   for (const prog of ['2048', 'liza']) {
     const ctx = await ctxFor({ width: 390, height: 844 });
     const page = await ctx.newPage();
-    await page.goto(`${base}?machine=dragon64&start=${prog}`);
+    await page.goto(`${base}?machine=dragon64&program=examples/${prog}.json`);
     await started(page);
     await waitFor(page, (p) => !document.getElementById('touchKeys').hidden && window.emu.session.programControls && window.emu.session.programControls.id === p, prog);
     const words = await page.evaluate(() => [...document.querySelectorAll('#tkModeSwitch button')].filter((b) => b.checkVisibility()).map((b) => b.textContent));
@@ -12502,7 +12502,7 @@ async function gameControlsChecks(browser, base, check) {
     const L = 'game controls (844x390, Minesweeper, FIRE on the left)';
     const ctx = await ctxFor({ width: 844, height: 390 });
     const page = await ctx.newPage();
-    await page.goto(`${base}?machine=dragon64&start=minesweeper&touch=joystick`);
+    await page.goto(`${base}?machine=dragon64&program=examples/minesweeper.json&touch=joystick`);
     await started(page);
     await waitFor(page, () => !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').dataset.mode === 'joystick');
     await page.evaluate(() => { window.emu.session.store.set('touchJoy.dragon64.minesweeper', JSON.stringify({ fireLeft: true })); document.getElementById('selTouchKeys').dispatchEvent(new Event('change')); });
@@ -12588,7 +12588,7 @@ async function inputScreenChecks(browser, base, check) {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         if (inset) await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: inset });
-        await page.goto(`${base}?machine=dragon64&touch=${mode}${mode === 'keys' ? '&start=liza' : ''}`);
+        await page.goto(`${base}?machine=dragon64&touch=${mode}${mode === 'keys' ? '&program=examples/liza.json' : ''}`);
         await waitFor(page, () => window.emu && window.emu.ready && window.emu.machine);
         if (mode === 'keys') await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
         else await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'joystick');
@@ -12682,7 +12682,7 @@ async function inputScreenChecks(browser, base, check) {
         const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
         const page = await ctx.newPage();
         await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: ins });
-        await page.goto(`${base}?machine=dragon64&start=liza`);
+        await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
         await waitFor(page, () => window.emu && window.emu.session.screenText().join('').includes('I AM LIZA'));
         const s = await inside(page, '#claudeStatus', ins, { ids: ['claudeBar', 'claudeStatus'], classes: [['body', 'chat-phone']] });
         // 3c: and it is position:fixed, the thing that makes an inset a meaningful test (a flow box inside the
@@ -12696,7 +12696,7 @@ async function inputScreenChecks(browser, base, check) {
         const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
         const page = await ctx.newPage();
         await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: ins });
-        await page.goto(`${base}?machine=dragon64&start=liza`);
+        await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
         await waitFor(page, () => window.emu && window.emu.session.screenText().join('').includes('I AM LIZA'));
         await page.evaluate(() => { const w = document.getElementById('welcome'); if (w) w.hidden = true; window.emu.feedback.clear(); });
         // upright the emulator's toast waits here (every place covers the slots); the Library's toast keeps the
@@ -12768,7 +12768,7 @@ async function inputScreenChecks(browser, base, check) {
       const ctx = await browser.newContext({ viewport: { width: 1100, height: 480 }, serviceWorkers: 'block' });
       const page = await ctx.newPage();
       await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: SIDE });
-      await page.goto(`${base}?machine=dragon64&start=liza`);
+      await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
       await waitFor(page, () => window.emu && window.emu.session.screenText().join('').includes('I AM LIZA'));
       await page.evaluate(() => { const w = document.getElementById('welcome'); if (w) w.hidden = true; window.emu.feedback.clear(); });
       await pressInstall(page);
@@ -12789,7 +12789,7 @@ async function inputScreenChecks(browser, base, check) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}?machine=dragon64&start=liza`);
+    await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await waitFor(page, () => window.emu && window.emu.session.screenText().join('').includes('I AM LIZA'));
     const lay = await page.evaluate(() => {
       const r = (id) => document.getElementById(id).getBoundingClientRect();
@@ -12844,7 +12844,7 @@ async function inputScreenChecks(browser, base, check) {
         if (ios) ins.bottom = Math.max(ins.bottom, ios.bar);
         if (inset) await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: inset });
         // (Joystick on BASIC's machine: LIZA never reads a joystick, so it offers none)
-        await page.goto(`${base}?machine=dragon64${mode === 'keys' ? '&start=liza' : ''}&touch=${mode}`);
+        await page.goto(`${base}?machine=dragon64${mode === 'keys' ? '&program=examples/liza.json' : ''}&touch=${mode}`);
         if (mode === 'keys') await waitFor(page, () => window.emu && window.emu.machine && window.emu.session.screenText().join('').includes('I AM LIZA'));
         await waitFor(page, (m) => window.emu && window.emu.machine && !document.getElementById('touchKeys').hidden && document.getElementById('touchKeys').classList.contains('joystick') === (m === 'joystick'), mode);
         await painted(page);
@@ -12885,7 +12885,7 @@ async function inputScreenChecks(browser, base, check) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const cdp = await ctx.newCDPSession(page);
-    await page.goto(`${base}?machine=dragon64&start=liza`);
+    await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await waitFor(page, () => window.emu && window.emu.machine && window.emu.session.screenText().join('').includes('I AM LIZA'));
     await page.evaluate(() => {
       const m = window.emu.machine, set = m.setKey.bind(m), push = m.stubKeys.push.bind(m.stubKeys);
@@ -13111,7 +13111,7 @@ async function urlChecks(browser, base, check) {
   const msg = () => page.textContent('#toast');
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
-  // the program pages (tools/program-cards.js): each sends the visitor to /play/?start=<program>, and its preview
+  // the program pages (tools/program-cards.js): each sends the visitor to /play/?program=<its card>, and its preview
   // picture is served
   // a long link's moment after a program page's address (/2048/#z=…): the fragment survives the redirect and the moment
   // opens (made here in Node: a Dragon 64 on the built-in firmware with a program running and a marker in memory).
@@ -13134,7 +13134,7 @@ async function urlChecks(browser, base, check) {
     check('link: the moment made for the redirect holds the program\'s full screen (every cell $41)', filled);
     const hash = new URL(await s.snapshotLink('https://cloadm.dev/play/')).hash;
     await page.goto(`${new URL('../', base).href}2048/${hash}`);
-    await page.waitForURL(/\/play\/\?start=2048/, { timeout: 15000 }).catch(() => {});
+    await page.waitForURL(/\/play\/\?program=examples\/2048\.json/, { timeout: 15000 }).catch(() => {});
     const opened = await waitFor(page, () => !!window.emu && window.emu.linkDone === true && window.emu.machine.read(0x3000) === 0xA7, null, 20000);
     check('link: /2048/#z=… keeps the fragment through the redirect, and the moment opens on /play/', opened && await ev(() => location.pathname === '/play/' && location.hash === ''),
       `${hash.length} characters after #`);
@@ -13142,15 +13142,15 @@ async function urlChecks(browser, base, check) {
   for (const name of ['2048', 'liza', 'minesweeper']) {
     const root = new URL('../', base).href;
     await page.goto(`${root}${name}/`);
-    await page.waitForURL(/\/play\/\?start=/, { timeout: 15000 }).catch(() => {});   // the redirect, before the page is polled
+    await page.waitForURL(/\/play\/\?program=/, { timeout: 15000 }).catch(() => {});   // the redirect, before the page is polled
     const arrived = await waitFor(page, () => /\/play\/$/.test(location.pathname) && !!window.emu && window.emu.linkDone === true, null, 15000);
     const where = await ev(() => location.pathname + location.search);
-    // (what the Session records once a program runs: LIZA, or the game by name)
-    const ran = arrived && await waitFor(page, (n) => { const r = window.emu.session.lastRun; return !!r && (n === 'liza' ? r.kind === 'liza' : r.kind === 'game' && r.name.toLowerCase() === n); }, name, 15000);
+    // (what the Session records once a program runs: the program, by its card's path)
+    const ran = arrived && await waitFor(page, (n) => { const r = window.emu.session.lastRun; return !!r && r.kind === 'program' && r.path === `examples/${n}.json`; }, name, 15000);
     const card = await page.request.get(`${root}img/card-${name}.png`);
     const png = card.ok() ? await card.body() : Buffer.alloc(0);
-    check(`link: the ${name} page opens /play/?start=${name}, the program runs, and its 1200x630 card is served`,
-      arrived && where === `/play/?start=${name}` && ran && png.length > 24 && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630, `${where} ${png.length} bytes`);
+    check(`link: the ${name} page opens /play/?program=examples/${name}.json, the program runs, and its 1200x630 card is served`,
+      arrived && where === `/play/?program=examples/${name}.json` && ran && png.length > 24 && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630, `${where} ${png.length} bytes`);
   }
   await open('?machine=coco3&cpu=6809&ram=512');
   check('link: machine=, cpu= and ram= (profile.options)', await ev(() => window.emu.machine.id === 'coco3' && window.emu.machine.config.ram === 512 && window.emu.machine.config.cpu === '6809'));
@@ -13164,15 +13164,15 @@ async function urlChecks(browser, base, check) {
   check('link: becker=0 turns it off', await ev(() => window.emu.machine.config.becker === false), await msg());
   await open('?machine=zx81');
   check('link: an unknown machine is reported, the page still runs', /machine=zx81: no such machine/.test(await msg()) && await ev(() => !!window.emu.machine.id), await msg());
-  // The error is one short line naming the machine that opened (never an id or a list); app= and start= say what CLOADM has
+  // The error is one short line naming the machine that opened (never an id or a list); app= and program= say what CLOADM has
   {
     const m = await msg();
     check('link: the unknown-machine error is short and names the machine that opened (its display name), no list and no ids', /^This link has a setting CLOADM can't use: machine=zx81: no such machine \(opened [^)]+ instead\)$/.test(m) && m.length < 130 && !/dragon64|coco3|mc10/.test(m), m);
   }
   await open('?app=bogus');
   check('link: app=bogus says what CLOADM has', (await msg()).includes("app=bogus isn't an app CLOADM has (claude)") && await ev(() => !!window.emu.machine.id), await msg());
-  await open('?start=bogus');
-  check('link: start=bogus says what CLOADM has', (await msg()).includes("start=bogus isn't a start CLOADM has (welcome, liza, 2048, minesweeper, wyrmfire)"), await msg());
+  await open('?program=bogus');
+  check('link: program=bogus says it is not one of CLOADM\'s programs', (await msg()).includes("program=bogus isn't one of the programs CLOADM brings"), await msg());
   // a file at a host that doesn't allow other sites (no CORS header) fails in fetch with a TypeError: plain words, not "Failed to fetch"
   await ctx.route('https://nocors.example/**', (route) => route.abort('failed'));   // what the browser's fetch gives for a cross-origin refusal (Playwright's fulfill adds CORS headers itself, so abort stands in): a TypeError
   await open('?machine=dragon64&load=https://nocors.example/demo.bin');
@@ -13270,15 +13270,15 @@ async function urlChecks(browser, base, check) {
     && /ROM self-test: 1\/8 passed/.test(selftest.toast) && /^result: 1\/8 passed$/m.test(selftest.report)
     && JSON.stringify(verdicts) === JSON.stringify(['PASS Boot to OK prompt', 'FAIL Arithmetic', 'FAIL Keyboard symbols', 'FAIL CLOADM + EXEC from tape',
       'INFO CLOAD ASCII BASIC from tape', 'FAIL Joystick (JOYSTK)', 'FAIL Sound (SOUND)', 'INFO PRINT MEM']), JSON.stringify({ toast: selftest.toast, verdicts }));
-  await open('?machine=dragon64&start=liza');
-  check('link: start=liza runs LIZA', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
+  await open('?machine=dragon64&program=examples/liza.json');
+  check('link: program=examples/liza.json runs LIZA', await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA')));
   for (const [game, name] of [['2048', '2048'], ['minesweeper', 'Minesweeper']]) {
-    await open(`?machine=coco&start=${game}`);
-    check(`link: start=${game} runs the game on its title page (the four-colour screen)`, await waitFor(page, (n) => (window.emu.machine.pia1.saveState().b.or & 0x80) !== 0
-      && JSON.stringify(window.emu.session.lastRun) === JSON.stringify({ kind: 'game', name: n }), name));
+    await open(`?machine=coco&program=examples/${game}.json`);
+    check(`link: program=examples/${game}.json runs the game on its title page (the four-colour screen)`, await waitFor(page, (n) => (window.emu.machine.pia1.saveState().b.or & 0x80) !== 0
+      && JSON.stringify(window.emu.session.lastRun) === JSON.stringify({ kind: 'program', name: n[0], path: n[1] }), [name, `examples/${game}.json`]));
   }
   // Direct links: each opens its program with no welcome menu in between (the page's 'welcome' events are counted
-  // from the Session's creation, in a page of their own), and no page errors. ?start= stays in the address while the
+  // from the Session's creation, in a page of their own), and no page errors. ?program= stays in the address while the
   // program runs and goes once it is left (as ?app=claude does for the chat); the Media tab's entries are real links
   // to them, so "Copy link" gives the same address.
   {
@@ -13294,23 +13294,23 @@ async function urlChecks(browser, base, check) {
     dp.on('pageerror', (e) => derr.push(e.message));
     const go = async (q) => { await dp.goto(`${base}${q}`); return waitFor(dp, () => window.emu && window.emu.linkDone, null, 15000); };
     const graphics = () => dp.evaluate(() => (window.emu.machine.pia1.saveState().b.or & 0x80) !== 0);
-    await go('?machine=dragon64&start=liza');
-    check('direct link: ?start=liza opens LIZA, no welcome menu in between', await waitFor(dp, () => window.emu.session.screenText().join('').includes('I AM LIZA'))
+    await go('?machine=dragon64&program=examples/liza.json');
+    check('direct link: ?program=examples/liza.json opens LIZA, no welcome menu in between', await waitFor(dp, () => window.emu.session.screenText().join('').includes('I AM LIZA'))
       && await dp.evaluate(() => window.__welcomeStarts) === 0, String(await dp.evaluate(() => window.__welcomeStarts)));
     await go('?machine=dragon64&app=claude');
     check('direct link: ?app=claude opens the chat, no welcome menu in between', await waitFor(dp, () => document.body.classList.contains('claude-open') && window.emu.session.chatView === 'chat')
       && await dp.evaluate(() => window.__welcomeStarts) === 0, String(await dp.evaluate(() => window.__welcomeStarts)));
     for (const [game, name] of [['2048', '2048'], ['minesweeper', 'Minesweeper']]) {
       for (const m of ['dragon64', 'coco3']) {
-        await go(`?machine=${m}&start=${game}`);
-        check(`direct link: ?machine=${m}&start=${game} opens ${name}, no welcome menu in between`, await waitFor(dp, (n) => JSON.stringify(window.emu.session.lastRun) === JSON.stringify({ kind: 'game', name: n }), name)
-          && await graphics() && await dp.evaluate(() => window.__welcomeStarts) === 0 && new URL(dp.url()).searchParams.get('start') === game, dp.url());
+        await go(`?machine=${m}&program=examples/${game}.json`);
+        check(`direct link: ?machine=${m}&program=examples/${game}.json opens ${name}, no welcome menu in between`, await waitFor(dp, (n) => JSON.stringify(window.emu.session.lastRun) === JSON.stringify({ kind: 'program', name: n[0], path: n[1] }), [name, `examples/${game}.json`])
+          && await graphics() && await dp.evaluate(() => window.__welcomeStarts) === 0 && new URL(dp.url()).searchParams.get('program') === `examples/${game}.json`, dp.url());
       }
     }
-    // leaving the game: BREAK, the menu, and the address without start= (a reload is a plain visit)
+    // leaving the game: BREAK, the menu, and the address without program= (a reload is a plain visit)
     await dp.focus('#screen'); await dp.keyboard.press('Space'); await dp.waitForTimeout(300); await dp.keyboard.press('Escape');
-    check('direct link: BREAK leaves the game for the menu, and the address drops start=', await waitForFrames(dp, () => window.emu.session.welcomeRunning, null, 400)
-      && await waitFor(dp, () => !new URL(location.href).searchParams.has('start')), dp.url());
+    check('direct link: BREAK leaves the game for the menu, and the address drops program=', await waitForFrames(dp, () => window.emu.session.welcomeRunning, null, 400)
+      && await waitFor(dp, () => !new URL(location.href).searchParams.has('program')), dp.url());
     await dp.reload(); await waitFor(dp, () => window.emu && window.emu.linkDone, null, 15000);
     // (and the counter of welcome starts sees this one: the "no welcome menu in between" checks above are not blind)
     check('direct link: a reload after leaving opens the welcome menu, not the game', await waitFor(dp, () => window.emu.session.welcomeRunning) && !(await graphics())
@@ -13318,29 +13318,34 @@ async function urlChecks(browser, base, check) {
     // the Media tab's entries are links to the same addresses, on the machine in use
     const hrefs = await dp.evaluate(() => Object.fromEntries([...document.querySelectorAll('#shelf a')].map((a) => [a.querySelector('.name').textContent, new URL(a.href).search])));
     const want = (q) => (h) => !!h && new URLSearchParams(h).get('machine') === 'coco3' && Object.entries(q).every(([k, v]) => new URLSearchParams(h).get(k) === v);
-    check('direct link: the Media tab\'s welcome menu, LIZA, 2048, Minesweeper and Claude entries are links to them on this machine',
-      want({ start: 'welcome' })(hrefs['Welcome menu']) && want({ start: 'liza' })(hrefs.LIZA) && want({ start: '2048' })(hrefs['2048'])
-      && want({ start: 'minesweeper' })(hrefs.Minesweeper) && want({ app: 'claude' })(hrefs['Chat with Claude']), JSON.stringify(hrefs));
-    check('direct link: the WYRMFIRE entry is ?start=wyrmfire alone (it names its own machine, the Dragon 64)',
-      hrefs[Object.keys(hrefs).find((k) => k.startsWith('WYRMFIRE'))] === '?start=wyrmfire', JSON.stringify(hrefs));
-    const msHref = await dp.evaluate(() => document.querySelector('#shelf a[data-shelf="Minesweeper"]').href);
+    check('direct link: the Media tab\'s welcome menu, LIZA, 2048, Minesweeper and Claude entries are links to them on this machine, by their card\'s path (its \'/\' as it is)',
+      want({ program: 'examples/welcome.json' })(hrefs['Welcome menu']) && want({ program: 'examples/liza.json' })(hrefs.LIZA) && want({ program: 'examples/2048.json' })(hrefs['2048'])
+      && want({ program: 'examples/minesweeper.json' })(hrefs.Minesweeper) && want({ app: 'claude' })(hrefs['Chat with Claude']) && hrefs.LIZA.includes('program=examples/liza.json'), JSON.stringify(hrefs));
+    check('direct link: the WYRMFIRE entry is ?program=examples/wyrmfire/wyrmfire.json alone (it names its own machine, the Dragon 64)',
+      hrefs[Object.keys(hrefs).find((k) => k.startsWith('WYRMFIRE'))] === '?program=examples/wyrmfire/wyrmfire.json', JSON.stringify(hrefs));
+    const msHref = await dp.evaluate(() => document.querySelector('#shelf a[data-shelf="examples/minesweeper.json"]').href);
     await dp.goto(msHref); await waitFor(dp, () => window.emu && window.emu.linkDone, null, 15000);
-    check('direct link: the Minesweeper entry\'s link, opened, runs Minesweeper with no menu in between', await waitFor(dp, () => JSON.stringify(window.emu.session.lastRun) === '{"kind":"game","name":"Minesweeper"}')
+    check('direct link: the Minesweeper entry\'s link, opened, runs Minesweeper with no menu in between', await waitFor(dp, () => JSON.stringify(window.emu.session.lastRun) === '{"kind":"program","name":"Minesweeper","path":"examples/minesweeper.json"}')
       && await graphics() && await dp.evaluate(() => window.__welcomeStarts) === 0);
     check('direct links: no page errors', !derr.length, derr.join('; '));
     await closeCtx(dctx);
   }
-  // both app= and start=: the chat opens, the game does not start, and the link says start= was ignored
-  await open('?machine=dragon64&app=claude&start=2048');
-  check('link: app=claude&start=2048 opens the chat, not the game, and says start= is ignored', await waitFor(page, () => document.body.classList.contains('claude-open') && window.emu.session.chatView === 'chat')
-    && /start=2048 is ignored: app=claude opens instead/.test(await msg())
+  // both app= and program=: the chat opens, the game does not start, and the link says program= was ignored
+  await open('?machine=dragon64&app=claude&program=examples/2048.json');
+  check('link: app=claude&program=examples/2048.json opens the chat, not the game, and says program= is ignored', await waitFor(page, () => document.body.classList.contains('claude-open') && window.emu.session.chatView === 'chat')
+    && /program=examples\/2048\.json is ignored: app=claude opens instead/.test(await msg())
     && await ev(() => { const b = window.emu.session.chatMachines.basic.ram; return !(b[0x3005] === 0x20 && b[0x3006] === 0xFE); }), await msg());   // (no game's DONE loop in the BASIC machine)
   // under 32K the games are refused, saying why, and nothing runs
-  await open('?machine=coco&ram=16&start=minesweeper');
-  check('link: start=minesweeper on a 16K CoCo says it needs 32K', await waitFor(page, () => /Minesweeper needs 32K RAM or more; this CoCo 1\/2 has 16K/.test(document.getElementById('toast').textContent))
-    && await ev(() => (window.emu.machine.pia1.saveState().b.or & 0x80) === 0), await msg());
-  await open('?machine=mc10&start=2048');
-  check('link: start=2048 on an MC-10 says the game is 6809 code', await waitFor(page, () => /2048 is 6809 code; the MC-10 has a 6803/.test(document.getElementById('toast').textContent)), await msg());
+  await open('?machine=coco&ram=16&program=examples/minesweeper.json');
+  // (the card's needs: the RAM offer above the screen, as LIZA's 20K on a 4K MC-10, and nothing runs until it is taken)
+  check('link: program=examples/minesweeper.json on a 16K CoCo offers the 32K switch (the card\'s needs), and runs nothing', await waitFor(page, () => !document.getElementById('lizaOffer').hidden
+    && document.getElementById('lizaOfferText').textContent === 'Minesweeper needs the 32K RAM option. This CoCo 1/2 has 16K.' && document.getElementById('btnLizaRam').textContent === 'Switch to 32K and run Minesweeper')
+    && await ev(() => (window.emu.machine.pia1.saveState().b.or & 0x80) === 0 && window.emu.machine.config.ram === 16), await page.textContent('#lizaOfferText'));
+  await page.click('#btnLizaRam');
+  check('link: ... taking it switches to 32K and Minesweeper runs', await waitFor(page, () => window.emu.machine.config.ram === 32 && JSON.stringify(window.emu.session.lastRun) === '{"kind":"program","name":"Minesweeper","path":"examples/minesweeper.json"}'),
+    await ev(() => JSON.stringify([window.emu.machine.config.ram, window.emu.session.lastRun])));
+  await open('?machine=mc10&program=examples/2048.json');
+  check('link: program=examples/2048.json on an MC-10 says its card has no version for it', await waitFor(page, () => /2048 has no version for the MC-10\./.test(document.getElementById('toast').textContent)), await msg());
   await open('?machine=dragon64&embed=1');
   check('link: embed=1 shows the screen alone', await ev(() => document.body.classList.contains('embed')) && await page.isHidden('.appbar') && await page.isHidden('.drawer')
     && await ev(() => { const r = document.getElementById('screen').getBoundingClientRect(); return r.width > 300; }));
@@ -13664,9 +13669,9 @@ async function embedChecks(browser, site, check) {
 // WYRMFIRE (js/ui/wyrmfire.js, js/wyrmfire/): the shelf row and the palette start it, asking first on another machine
 // ("Switching to Dragon 64 to play WYRMFIRE resets the …"); the engine and level are fetched before the switch, with a
 // strip that counts and a Cancel that leaves the machine as it was; offline and not kept, or a failed download, the
-// strip says so with Try again and nothing changes; a tab in the background waits; ?start=wyrmfire boots it offline
+// strip says so with Try again and nothing changes; a tab in the background waits; ?program=examples/wyrmfire/wyrmfire.json boots it offline
 // after one visit; the link's conflicts say so; while it runs the strip carries the credits; Share gives
-// ?start=wyrmfire and the Freedoom credit; a WAD of the person's (synthetic headers built here, never id Software data)
+// ?program=examples/wyrmfire/wyrmfire.json and the Freedoom credit; a WAD of the person's (synthetic headers built here, never id Software data)
 // is refused in the page's words, by the picker and by a drop; with a level standing for one converted from the
 // person's own WAD (the Freedoom disk started as theirs), Share's screenshot and clip are off, and Claude's reads
 // refuse because it is id Software's game data
@@ -13712,13 +13717,13 @@ async function wyrmfireChecks(browser, site, check) {
     let release = null;
     await ctx.route('**/examples/wyrmfire/freedoom-e1m1.vdk', async (route) => { await new Promise((r) => { release = r; }); await route.continue(); });
     const page = await newPage(ctx);
-    await page.goto(`${base}?machine=coco3&start=2048`);
+    await page.goto(`${base}?machine=coco3&program=examples/2048.json`);
     await started(page);
-    const row = await page.evaluate(() => { const a = document.querySelector('#shelf [data-shelf="wyrmfire"]'); return a && { text: a.textContent, name: a.querySelector('.name').textContent, desc: a.querySelector('.desc').textContent, href: new URL(a.href).search }; });
+    const row = await page.evaluate(() => { const a = document.querySelector('#shelf [data-shelf="examples/wyrmfire/wyrmfire.json"]'); return a && { text: a.textContent, name: a.querySelector('.name').textContent, desc: a.querySelector('.desc').textContent, href: new URL(a.href).search }; });
     // (its licence and credit are in its Details and on its card, not on the row)
-    check('wyrmfire: "Runs without ROMs" has WYRMFIRE, "A 3D game for the Dragon 64" (no licence or credit on the row), a link to ?start=wyrmfire',
-      row && row.name === 'WYRMFIRE' && row.desc === 'A 3D game for the Dragon 64' && row.text === 'WYRMFIRE' + 'A 3D game for the Dragon 64' && row.href === '?start=wyrmfire', JSON.stringify(row));
-    await page.evaluate(() => document.querySelector('#shelf [data-shelf="wyrmfire"]').click());
+    check('wyrmfire: "Runs without ROMs" has WYRMFIRE, "A 3D game for the Dragon 64" (no licence or credit on the row), a link to ?program=examples/wyrmfire/wyrmfire.json',
+      row && row.name === 'WYRMFIRE' && row.desc === 'A 3D game for the Dragon 64' && row.text === 'WYRMFIRE' + 'A 3D game for the Dragon 64' && row.href === '?program=examples/wyrmfire/wyrmfire.json', JSON.stringify(row));
+    await page.evaluate(() => document.querySelector('#shelf [data-shelf="examples/wyrmfire/wyrmfire.json"]').click());
     const q = await waitFor(page, () => !document.getElementById('switchConfirm').hidden) && await page.textContent('#switchText');
     check('wyrmfire: on the CoCo 3 with a game running, the switch question asks first, in the words asked for',
       q === 'Switching to Dragon 64 to play WYRMFIRE resets the CoCo 3. The running program will be lost.', q);
@@ -13735,7 +13740,7 @@ async function wyrmfireChecks(browser, site, check) {
     await page.waitForTimeout(300);
     const after = await machine(page);
     check('wyrmfire: Cancel before the switch leaves the machine as it was (the CoCo 3, its game, running on)', after.id === 'coco3' && !after.wyrm && after.frame > during.frame
-      && await page.evaluate(() => JSON.stringify(window.emu.session.lastRun) === '{"kind":"game","name":"2048"}'), JSON.stringify(after));
+      && await page.evaluate(() => JSON.stringify(window.emu.session.lastRun) === '{"kind":"program","name":"2048","path":"examples/2048.json"}'), JSON.stringify(after));
     await ctx.close();
   }
 
@@ -13747,7 +13752,7 @@ async function wyrmfireChecks(browser, site, check) {
     await started(page);
     await stubPrompt(page);
     await ctx.setOffline(true);
-    await page.evaluate(() => document.querySelector('#shelf [data-shelf="wyrmfire"]').click());
+    await page.evaluate(() => document.querySelector('#shelf [data-shelf="examples/wyrmfire/wyrmfire.json"]').click());
     // (the Dragon 64 at the firmware's prompt runs nothing to lose: no question; if one shows, it is answered)
     if (await page.evaluate(() => !document.getElementById('switchConfirm').hidden)) await page.click('#btnSwitch');
     await waitFor(page, () => document.getElementById('wyrmStrip').dataset.state === 'error');
@@ -13784,7 +13789,7 @@ async function wyrmfireChecks(browser, site, check) {
     await stubPrompt(page);
     const changed = (file) => { const b = Buffer.from(fs.readFileSync(path.join(ROOT, file))); b[b.length >> 1] ^= 0x5A; return b; };
     const attemptWith = async (what) => {
-      await page.evaluate(() => document.querySelector('#shelf [data-shelf="wyrmfire"]').click());
+      await page.evaluate(() => document.querySelector('#shelf [data-shelf="examples/wyrmfire/wyrmfire.json"]').click());
       if (await page.evaluate(() => !document.getElementById('switchConfirm').hidden)) await page.click('#btnSwitch');
       await waitFor(page, () => document.getElementById('wyrmStrip').dataset.state === 'error', null, 30000);
       const st = await strip(page), m = await machine(page);
@@ -13886,7 +13891,7 @@ async function wyrmfireChecks(browser, site, check) {
     await page.setInputFiles('#fileWad', { name: 'P1.WAD', mimeType: 'application/octet-stream', buffer: wadBytes('IWAD', WIDE) });
     await waitFor(page, () => /^Load your own WAD:/.test(document.getElementById('wyrmLine').textContent), null, 15000);
     // the shelf starts the game, which replaces the notice; the drop it was asking about must not stick
-    await page.click('#shelf [data-shelf="wyrmfire"]');
+    await page.click('#shelf [data-shelf="examples/wyrmfire/wyrmfire.json"]');
     await page.waitForTimeout(600);
     await page.evaluate(() => { window.__reads = 0; });
     await page.setInputFiles('#fileWad', { name: 'P2.WAD', mimeType: 'application/octet-stream', buffer: wadBytes('IWAD', WIDE) });
@@ -13901,19 +13906,19 @@ async function wyrmfireChecks(browser, site, check) {
     await ctx.close();
   }
 
-  // ---- ?start=wyrmfire: no question; the strip's credits; Share; the palette; offline after one visit ----
+  // ---- ?program=examples/wyrmfire/wyrmfire.json: no question; the strip's credits; Share; the palette; offline after one visit ----
   {
     const ctx = await browser.newContext();
     const page = await newPage(ctx);
-    await page.goto(`${base}?start=wyrmfire`);
+    await page.goto(`${base}?program=examples/wyrmfire/wyrmfire.json`);
     await started(page);
-    check('wyrmfire: ?start=wyrmfire plays at once on the Dragon 64, no question', await playing(page) && await page.evaluate(() => document.getElementById('switchConfirm').hidden)
+    check('wyrmfire: ?program=examples/wyrmfire/wyrmfire.json plays at once on the Dragon 64, no question', await playing(page) && await page.evaluate(() => document.getElementById('switchConfirm').hidden)
       && (await machine(page)).id === 'dragon64');
     // no arrival card: a ?start= link is a program START, not a shared moment (Session.arrivedFromLink is set only by
     // openSnapshot). An own-WAD moment cannot be linked at all, so there is no link path to test here.
     const arrival = await page.evaluate(() => ({ card: document.getElementById('arrival') ? !document.getElementById('arrival').hidden : null,
       arrived: window.emu.session.arrivedFromLink }));
-    check('wyrmfire: ?start=wyrmfire shows no arrival card (a program start is not a shared moment), and arrivedFromLink is null',
+    check('wyrmfire: ?program=examples/wyrmfire/wyrmfire.json shows no arrival card (a program start is not a shared moment), and arrivedFromLink is null',
       arrival.card === false && arrival.arrived === null, JSON.stringify(arrival));
     // let the engine reach its first in-game picture (Enter skips the title cue)
     await page.evaluate(() => { const s = window.emu.session; window.__skip = setInterval(() => { s.personMachine.setKey('ENTER', true); setTimeout(() => s.personMachine.setKey('ENTER', false), 200); }, 500); });
@@ -13960,8 +13965,8 @@ async function wyrmfireChecks(browser, site, check) {
       primaryShown: document.getElementById('primaryWhy').checkVisibility(),
       primaryNote: document.getElementById('primaryNote').textContent, previewShown: !document.getElementById('previewSwitch').hidden }));
     const o1 = await opts();
-    check('wyrmfire: Share gives ?start=wyrmfire, "Opens WYRMFIRE from the start, with the Freedoom level.", the Freedoom credit',
-      new URL(sh.link).search === '?start=wyrmfire' && !new URL(sh.link).hash && sh.note === 'Opens WYRMFIRE from the start, with the Freedoom level.' && sh.when === 'Level: Freedoom (BSD)', JSON.stringify(sh));
+    check('wyrmfire: Share gives ?program=examples/wyrmfire/wyrmfire.json, "Opens WYRMFIRE from the start, with the Freedoom level.", the Freedoom credit',
+      new URL(sh.link).search === '?program=examples/wyrmfire/wyrmfire.json' && !new URL(sh.link).hash && sh.note === 'Opens WYRMFIRE from the start, with the Freedoom level.' && sh.when === 'Level: Freedoom (BSD)', JSON.stringify(sh));
     // RE-EXPRESSED for the one-link layout: the stage has no #shareLinkLabel. What that label said ("Link", not the
     // long link) is now carried by the caption ("WYRMFIRE · <machine>", like a program page) and by there being no
     // short-link switch at all -- this link only starts the game, nothing is uploaded for it.
@@ -13981,8 +13986,8 @@ async function wyrmfireChecks(browser, site, check) {
         heading: document.getElementById('shareHeading').textContent, link: document.getElementById('shareLink').value,
         shared: window.emu.session.sharedProgram(), threw };
     });
-    check('wyrmfire: no program mode - "What to share" is absent, the heading says a moment, the link is ?start=wyrmfire, and no program link can be made',
-      prog1.card === false && prog1.heading === 'Share this moment' && /\?start=wyrmfire$/.test(prog1.link)
+    check('wyrmfire: no program mode - "What to share" is absent, the heading says a moment, the link is ?program=examples/wyrmfire/wyrmfire.json, and no program link can be made',
+      prog1.card === false && prog1.heading === 'Share this moment' && /\?program=examples\/wyrmfire\/wyrmfire\.json$/.test(prog1.link)
       && prog1.shared === null && /no BASIC program/i.test(prog1.threw || ''), JSON.stringify(prog1));
     // at 375 px, where the reason line and the caption are most likely to wrap or crowd: the state a person sees
     if (shotDir) {
@@ -14011,9 +14016,9 @@ async function wyrmfireChecks(browser, site, check) {
       const forumAs = async (f) => { await page.evaluate((v) => { const d = document.getElementById('shareForum'); d.open = true; d.querySelector(':scope > :not(summary)').hidden = false; }, f);
         await page.check(`input[name="textFormat"][value="${f}"]`); return page.textContent('#forumText'); };
       const forum = { md: await forumAs('markdown'), bb: await forumAs('bbcode'), plain: await forumAs('plain') };
-      check('wyrmfire: "Copy as text" carries the ?start=wyrmfire link, "WYRMFIRE in CLOADM, from the start.", in all three formats',
-        /^\[WYRMFIRE in CLOADM, from the start\. Opens in the browser\.\]\([^)]*\?start=wyrmfire\)$/.test(forum.md) && /^\[url=[^\]]*\?start=wyrmfire\]WYRMFIRE in CLOADM, from the start\./.test(forum.bb)
-        && /^WYRMFIRE in CLOADM, from the start\. Opens in the browser\.\n\S*\?start=wyrmfire$/.test(forum.plain), JSON.stringify(forum));
+      check('wyrmfire: "Copy as text" carries the ?program=examples/wyrmfire/wyrmfire.json link, "WYRMFIRE in CLOADM, from the start.", in all three formats',
+        /^\[WYRMFIRE in CLOADM, from the start\. Opens in the browser\.\]\([^)]*\?program=examples\/wyrmfire\/wyrmfire\.json\)$/.test(forum.md) && /^\[url=[^\]]*\?program=examples\/wyrmfire\/wyrmfire\.json\]WYRMFIRE in CLOADM, from the start\./.test(forum.bb)
+        && /^WYRMFIRE in CLOADM, from the start\. Opens in the browser\.\n\S*\?program=examples\/wyrmfire\/wyrmfire\.json$/.test(forum.plain), JSON.stringify(forum));
     }
     await page.goBack();
     // Share during WYRMFIRE, back, a program loaded over it, Share again: the second capture says the ordinary moment's
@@ -14044,9 +14049,9 @@ async function wyrmfireChecks(browser, site, check) {
     const kept = await waitFor(page, async () => { const c = await caches.open('cloadm-v1'); const k = (await c.keys()).map((r) => r.url); return k.some((u) => u.endsWith('freedoom-e1m1.vdk')) && k.some((u) => u.endsWith('wyrmfire.bin')); }, null, 30000);
     check('wyrmfire: the engine and the level are kept for offline use', kept);
     await ctx.setOffline(true);
-    await page.goto(`${base}?start=wyrmfire`);
+    await page.goto(`${base}?program=examples/wyrmfire/wyrmfire.json`);
     await started(page);
-    check('wyrmfire: offline after one visit, ?start=wyrmfire boots it from the kept copy', await playing(page) && (await machine(page)).wyrm.level === 'freedoom');
+    check('wyrmfire: offline after one visit, ?program=examples/wyrmfire/wyrmfire.json boots it from the kept copy', await playing(page) && (await machine(page)).wyrm.level === 'freedoom');
     await ctx.setOffline(false);
     await ctx.close();
   }
@@ -14055,13 +14060,15 @@ async function wyrmfireChecks(browser, site, check) {
   {
     const ctx = await browser.newContext({ serviceWorkers: 'block' });
     const page = await newPage(ctx);
-    await page.goto(`${base}?start=wyrmfire&machine=coco3`);
+    await page.goto(`${base}?program=examples/wyrmfire/wyrmfire.json&machine=coco3`);
     await waitFor(page, () => window.emu && window.emu.linkDone, null, 20000);
-    check('wyrmfire: ?start=wyrmfire&machine=coco3 says so on the status line, and plays on the Dragon 64', /machine=coco3 is ignored: start=wyrmfire runs on the Dragon 64/.test(await page.textContent('#toast'))
-      && await playing(page) && (await machine(page)).id === 'dragon64', await page.textContent('#toast'));
-    await page.goto(`${base}?start=wyrmfire&app=claude`);
+    // (what the link names explicitly comes before the card: the CoCo 3 opens, and WYRMFIRE, whose card is the Dragon
+    // 64's, says where it runs and does not start)
+    check('wyrmfire: ?program=examples/wyrmfire/wyrmfire.json&machine=coco3 opens the CoCo 3, says WYRMFIRE runs on the Dragon 64, and does not start it', await waitFor(page, () => /WYRMFIRE runs on the Dragon 64\./.test(document.getElementById('toast').textContent))
+      && !(await machine(page)).wyrm && (await machine(page)).id === 'coco3', await page.textContent('#toast'));
+    await page.goto(`${base}?program=examples/wyrmfire/wyrmfire.json&app=claude`);
     await waitFor(page, () => window.emu && window.emu.linkDone, null, 20000);
-    check('wyrmfire: ?start=wyrmfire&app=claude says so, and the chat opens instead', /start=wyrmfire is ignored: app=claude opens instead/.test(await page.textContent('#toast'))
+    check('wyrmfire: ?program=examples/wyrmfire/wyrmfire.json&app=claude says so, and the chat opens instead', /program=examples\/wyrmfire\/wyrmfire\.json is ignored: app=claude opens instead/.test(await page.textContent('#toast'))
       && !(await machine(page)).wyrm, await page.textContent('#toast'));
     await ctx.close();
   }
@@ -14173,8 +14180,8 @@ async function wyrmfireChecks(browser, site, check) {
     const sh = await page.evaluate(() => Object.fromEntries([['clip', 'btnShareClip', 'shareClipWhy'], ['shot', 'btnShareShot', 'shareShotWhy'], ['file', 'btnShareDownload', 'shareDownloadWhy']]
       .map(([k, b, w]) => { const btn = document.getElementById(b), why = document.getElementById(w); return [k, { there: !!btn && btn.isConnected, off: btn.disabled, why: why.hidden ? '' : why.textContent }]; })));
     const link = await page.evaluate(() => document.getElementById('shareLink').value);
-    check('wyrmfire: own WAD: Share gives ?start=wyrmfire (the Freedoom level); the clip, screenshot and snapshot file are all listed, off, each with its reason beside it',
-      new URL(link).search === '?start=wyrmfire' && sh.clip.there && sh.clip.off && sh.clip.why === T.clips && sh.shot.there && sh.shot.off && sh.shot.why === T.clips
+    check('wyrmfire: own WAD: Share gives ?program=examples/wyrmfire/wyrmfire.json (the Freedoom level); the clip, screenshot and snapshot file are all listed, off, each with its reason beside it',
+      new URL(link).search === '?program=examples/wyrmfire/wyrmfire.json' && sh.clip.there && sh.clip.off && sh.clip.why === T.clips && sh.shot.there && sh.shot.off && sh.shot.why === T.clips
       && sh.file.there && sh.file.off && sh.file.why === 'Snapshots are off while WYRMFIRE runs.', JSON.stringify(sh));
     // Save GIF is off the same way, its reason beside it; clicked anyway it makes nothing; the forum text drops its GIF hint
     {
@@ -14204,10 +14211,10 @@ async function wyrmfireChecks(browser, site, check) {
       const c = document.getElementById('sharePicture');
       return { nopic: f.classList.contains('nopic'), text: n.textContent, shown: !n.hidden && n.checkVisibility(),
         canvasHidden: !c.checkVisibility(), label: c.getAttribute('aria-label') }; });
-    check('wyrmfire: own WAD: no program mode either - no "What to share", the heading says a moment, the link is still ?start=wyrmfire',
+    check('wyrmfire: own WAD: no program mode either - no "What to share", the heading says a moment, the link is still ?program=examples/wyrmfire/wyrmfire.json',
       await page.evaluate(() => ({ card: !document.getElementById('shareWhat').hidden,
         heading: document.getElementById('shareHeading').textContent, link: document.getElementById('shareLink').value }))
-        .then((p) => p.card === false && p.heading === 'Share this moment' && /\?start=wyrmfire$/.test(p.link)), 'program mode');
+        .then((p) => p.card === false && p.heading === 'Share this moment' && /\?program=examples\/wyrmfire\/wyrmfire\.json$/.test(p.link)), 'program mode');
     check('wyrmfire: own WAD: the preview says there is no picture (not a blank dark box), and the canvas is not shown to a reader',
       nopic.nopic && nopic.shown && /No picture: this moment is your own WAD/.test(nopic.text) && nopic.canvasHidden, JSON.stringify(nopic));
     if (shotDir) {
@@ -14234,7 +14241,7 @@ async function wyrmfireChecks(browser, site, check) {
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await newPage(ctx);
     await recordToasts(page);
-    await page.goto(`${base}?start=wyrmfire`);
+    await page.goto(`${base}?program=examples/wyrmfire/wyrmfire.json`);
     await started(page);
     await playing(page);
     const pad = await waitFor(page, () => document.getElementById('touchKeys').dataset.mode === 'pad') && await page.evaluate(() => ({
@@ -14242,7 +14249,7 @@ async function wyrmfireChecks(browser, site, check) {
       groups: [...document.querySelectorAll('#touchPad .padgroup')].map((g) => `${g.querySelector('.padcap').textContent} ${[...g.querySelectorAll('.tk')].map((b) => `${b.textContent}=${b.dataset.key}`).join(' ')}`) }));
     check('wyrmfire: a phone opens on Pad: FIRE (Space) and USE (E) as the big buttons, STRAFE ◀ ▶ (Z, X) and WEAPON 1 2 3, no plain extras',
       pad && pad.big.join() === 'FIRE:SPACE,USE:E' && pad.extra.join() === '' && pad.groups.join('|') === 'STRAFE ◀=Z ▶=X|WEAPON 1=1 2=2 3=3', JSON.stringify(pad));
-    check('wyrmfire: upright, ?start=wyrmfire: the keys toast, then the one-time hint "Turn sideways for a bigger view." (neither lost)',
+    check('wyrmfire: upright, ?program=examples/wyrmfire/wyrmfire.json: the keys toast, then the one-time hint "Turn sideways for a bigger view." (neither lost)',
       await waitFor(page, () => window.__toasts.length >= 2, null, 15000) && (await page.evaluate(() => window.__toasts)).join(' | ') === `${KEYS} | ${SIDEWAYS}`, JSON.stringify(await page.evaluate(() => window.__toasts)));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'wyrmfire-phone.png') });
     await ctx.close();
@@ -14383,7 +14390,7 @@ async function pwaChecks(browser, site, check) {
   check('PWA: the site is kept for offline use', kept > 100, `${kept} files`);
   check('PWA: the manifest is linked and served', await page.evaluate(async () => { const l = document.querySelector('link[rel="manifest"]'); const m = await (await fetch(l.href)).json(); return m.start_url === '/play/'; }));
   await ctx.setOffline(true);
-  await page.goto(`${site}play/?machine=dragon64&start=welcome`);
+  await page.goto(`${site}play/?machine=dragon64&program=examples/welcome.json`);
   check('PWA offline: /play/ reloads and runs the welcome program', await waitFor(page, () => window.emu && window.emu.session.welcomeRunning && window.emu.session.screenText()[14].includes('PRESS 1 TO 5'), null, 10000));
   // sound offline: the worklet's module comes from the kept copy, so a click starts the AudioWorkletNode and it
   // plays (the welcome tune: the processor reports samples taken, and its output is not silent)
@@ -14407,10 +14414,10 @@ async function pwaChecks(browser, site, check) {
   for (const { id, name } of require('../js/program-pages.js').PROGRAM_PAGES) {
     const res = await page.goto(`${site}${id}/`);
     await page.waitForURL(/\/play\/\?start=/, { timeout: 15000 }).catch(() => {});
-    const ran = await waitFor(page, (n) => { const r = window.emu && window.emu.session.lastRun; return !!r && (n === 'liza' ? r.kind === 'liza' : r.kind === 'game' && r.name.toLowerCase() === n); }, id, 15000);
+    const ran = await waitFor(page, (n) => { const r = window.emu && window.emu.session.lastRun; return !!r && r.kind === 'program' && r.path === `examples/${n}.json`; }, id, 15000);
     const card = await page.evaluate(async (u) => { const r = await fetch(u); return r.ok ? (await r.arrayBuffer()).byteLength : 0; }, `${site}img/card-${id}.png`);
     check(`PWA offline: the ${name} page opens, its card is kept, and Play's start link runs it`, res.ok() && ran && card > 1000
-      && await page.evaluate(() => location.pathname + location.search) === `/play/?start=${id}`, `${card} bytes`);
+      && await page.evaluate(() => location.pathname + location.search) === `/play/?program=examples/${id}.json`, `${card} bytes`);
   }
   await ctx.setOffline(false);
   check('PWA: no page errors', !errors.length, errors.join('; '));
@@ -14941,7 +14948,7 @@ async function firstUseChecks(browser, base, check) {
 
   // ---- a game's "how to play" toast goes at its first key; the colour demo's after 4 s, even hovered ----
   {
-    const { ctx, page, errors } = await open('?machine=dragon64&start=2048');
+    const { ctx, page, errors } = await open('?machine=dragon64&program=examples/2048.json');
     const up = await toastSeen(page, /^2048: press a key to start/, 15000);
     await screenFocus(page);
     await page.keyboard.press('ArrowUp');
@@ -15241,7 +15248,7 @@ async function uiCopyChecks(browser, base, check) {
   // deep links: a short toast, naming what happened
   {
     for (const [url, re, what] of [['?machine=nosuch', /^This link has a setting CLOADM can't use: machine=nosuch: no such machine \(opened Dragon 64 instead\)$/, 'machine=nosuch'],
-      ['?start=bogus', /^This link has a setting CLOADM can't use: start=bogus isn't a start CLOADM has \(welcome, liza, 2048, minesweeper, wyrmfire\)$/, 'start=bogus']]) {
+      ['?program=bogus', /^This link has a setting CLOADM can't use: program=bogus isn't one of the programs CLOADM brings$/, 'program=bogus']]) {
       const { ctx, page, errors } = await open({ width: 1280, height: 720 }, url);
       await started(page);
       await waitFor(page, () => window.emu.linkDone === true && document.getElementById('toastText').textContent !== '', null, 15000);
@@ -16470,7 +16477,7 @@ async function askEscChecks(browser, base, check) {
     await emuFrames(page, 120);
     replies.push({ body: tools([{ name: 'type_text', input: { text: '1' } }]) }, { hold: true, body: text('LIZA is up.') });
     await page.evaluate(() => { window.emu.session.chat.sendLine('Start LIZA for me'); });
-    const up = await waitFor(page, () => !!window.emu.session.lastRun && window.emu.session.lastRun.kind === 'liza', null, 15000);
+    const up = await waitFor(page, () => !!window.emu.session.lastRun && window.emu.session.lastRun.path === 'examples/liza.json', null, 15000);
     await emuFrames(page, 30);
     // (the whole conversation: no "[stopped…]" note, and the call's own line is no stop either - the key was read
     // before LIZA's start reset the machine, so the typing ended done, not stopped)
@@ -16495,7 +16502,7 @@ async function askEscChecks(browser, base, check) {
     const stopped = await waitFor(page, () => !window.emu.session.chat.busy && !window.emu.session.claudeBusyActing, null, 8000);
     const note = await page.textContent('#askMessages');
     if (release) release();
-    const after = await waitFor(page, () => !!window.emu.session.lastRun && window.emu.session.lastRun.kind === 'liza', null, 15000);
+    const after = await waitFor(page, () => !!window.emu.session.lastRun && window.emu.session.lastRun.path === 'examples/liza.json', null, 15000);
     const driven = await page.evaluate(() => window.emu.session.machineDriven);
     check('askEsc (welcome menu): the person\'s Reset while the machine\'s LIZA is fetched stops Claude ("you reset the machine"); the exemption covers only the start',
       !!release && stopped && /\[stopped: you reset the machine\]/.test(note) && after && driven === null, JSON.stringify({ fetched: !!release, stopped, after, driven, note: note.slice(-60) }));
@@ -16739,7 +16746,7 @@ async function askEscChecks(browser, base, check) {
     await page.evaluate(() => { window.emu.session.chat.sendLine('Poke for me'); });
     const acting = await waitFor(page, () => window.emu.session.claudeBusyActing && window.emu.session.claudeStatus.phase === 'thinking', null, 8000);
     await act(page);
-    const up = await waitFor(page, () => !!window.emu.session.lastRun && window.emu.session.lastRun.kind === 'liza', null, 15000);
+    const up = await waitFor(page, () => !!window.emu.session.lastRun && window.emu.session.lastRun.path === 'examples/liza.json', null, 15000);
     const stopped = await waitFor(page, () => !window.emu.session.chat.busy && window.emu.session.chat.error && window.emu.session.chat.error.code === 'aborted', null, 8000);
     check(`askEsc (F2 the welcome-menu repro, ${tag}): the person's "1" while Claude acts pauses Claude, and LIZA it starts stops Claude's turn`, acting && up && stopped, JSON.stringify({ acting, up, stopped }));
     if (replies.held) replies.held.release();
@@ -18443,17 +18450,19 @@ async function askPromptsChecks(browser, base, check) {
     check(`${L}: the welcome menu with ROMs for this machine (the ROM library's answer stood in for)`, await setIs(page, 'welcome-rom')
       && (await chips(page)).includes('Help me write my first BASIC program'), await set(page));
     await run(page, () => { delete window.emu.session.machineRoms; });
-    const program = async (name, start) => run(page, async ([n, st]) => {
-      const s = window.emu.session, b = new Uint8Array(await (await fetch(`examples/${n}.bin`)).arrayBuffer());
-      if (st === 'liza') s.runLiza(b); else if (st === 'game') s.runGame(n, b); else { s.load(`${n}.bin`, b, { remember: false }); s.setLastRun('demo', 'Colour demo'); }
-    }, [name, start]);
-    await program('liza', 'liza');
+    // a program, by its card's path, as the page's Programs list starts it (the card and the Dragon 64's build, fetched)
+    const program = async (name) => run(page, async (n) => {
+      const s = window.emu.session, files = new Map();
+      for (const f of [`examples/${n}.json`, `examples/${n}.bin`]) files.set(f, new Uint8Array(await (await fetch(f)).arrayBuffer()));
+      s.runProgram(`examples/${n}.json`, (f) => files.get(f));
+    }, name);
+    await program('liza');
     check(`${L}: LIZA: LIZA's questions`, await setIs(page, 'liza') && (await chips(page))[0] === 'How does LIZA work?', await set(page));
-    await program('2048', 'game');
+    await program('2048');
     check(`${L}: 2048: the 2048 questions`, await setIs(page, '2048') && (await chips(page))[0] === 'Give me a strategy for 2048', await set(page));
-    await program('minesweeper', 'game');
+    await program('minesweeper');
     check(`${L}: Minesweeper: its questions`, await setIs(page, 'minesweeper') && (await chips(page))[1] === 'How does it place the mines?', await set(page));
-    await program('demo', 'demo');
+    await program('demo');
     check(`${L}: the demo: its questions`, await setIs(page, 'demo') && (await chips(page))[0] === 'What are these colours?', await set(page));
     // (a power cycle with no menu: a launch, so the demo is over, and the stub's own prompt)
     await run(page, () => window.emu.session.powerCycle({ menu: false }));
@@ -18643,8 +18652,8 @@ async function askBesideChecks(browser, base, check) {
   const SCENES = [
     // [name, link, what must be on the person's machine before asking]
     ['the welcome menu', '?machine=dragon64', () => window.emu.session.welcomeRunning && /PRESS 1 TO [56]/.test(window.emu.session.screenText()[14])],
-    ['a running game (2048)', '?machine=dragon64&start=2048', () => !window.emu.session.welcomeRunning && !!window.emu.session.stubRun && window.emu.machine.frameCount > 30],
-    ['LIZA without BASIC ROMs', '?machine=dragon64&start=liza', () => !window.emu.machine.hasRom && window.emu.session.screenText().join('').includes('I AM LIZA')],
+    ['a running game (2048)', '?machine=dragon64&program=examples/2048.json', () => !window.emu.session.welcomeRunning && !!window.emu.session.stubRun && window.emu.machine.frameCount > 30],
+    ['LIZA without BASIC ROMs', '?machine=dragon64&program=examples/liza.json', () => !window.emu.machine.hasRom && window.emu.session.screenText().join('').includes('I AM LIZA')],
   ];
   for (const [label, viewport, opts] of [['desktop', { width: 1440, height: 900 }, {}], ['phone', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }]]) {
     for (const [scene, link, ready] of SCENES) {
@@ -20236,7 +20245,7 @@ async function shareScreenChecks(browser, base, check) {
     ['1024x640', { width: 1024, height: 640 }], ['1280x720', { width: 1280, height: 720 }]]) {
     const sc = await browser.newContext({ viewport: size, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
     const sp = await sc.newPage();
-    await sp.goto(`${base}?machine=dragon64&start=2048`);
+    await sp.goto(`${base}?machine=dragon64&program=examples/2048.json`);
     await linkIn(sp);
     await waitFor(sp, () => window.emu.session && window.emu.session.gameRunning, null, 30000);
     // 2048 has STARTED, not drawn: the check must wait for its TITLE, or the picture (the frame at the tap) is the blank
@@ -21379,7 +21388,7 @@ async function arrivalChecks(browser, base, check) {
   const sctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
   const src = await sctx.newPage();
   src.on('pageerror', (e) => errors.push(e.message));
-  await src.goto(`${base}?machine=dragon64&start=2048`);
+  await src.goto(`${base}?machine=dragon64&program=examples/2048.json`);
   await linkIn(src);
   await waitFor(src, () => window.emu.session.gameRunning, null, 60000);
   await src.focus('#screen'); await src.keyboard.press('Space'); await src.keyboard.press('ArrowLeft');
@@ -23061,7 +23070,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 1. no event, no iOS: no automatic offer; the Menu item shows this browser's steps ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     // (the link is in the app bar's nav: in the page, not hidden by its own rule)
     check('install: the Install link is on the page (in the app bar\'s nav)',
@@ -23082,7 +23091,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 2. the offer with a held prompt: every condition, broken one at a time ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     check('install: the prompt event is held with preventDefault (so the Android mini-infobar does not stand in)', await firePrompt(page)
       && await page.evaluate(() => !!window.emu.install.prompt));
@@ -23113,7 +23122,7 @@ async function installChecks(browser, base, check) {
     ['another card (the media offer) is up', (page) => page.evaluate(() => { document.getElementById('mediaOffer').hidden = false; })],
     ['a toast about something else is up', (page) => page.evaluate(() => window.emu.feedback.toast('Something to see first'))],
   ]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     // the clock is moved in steps, the condition set before the card's turn can come
@@ -23170,7 +23179,7 @@ async function installChecks(browser, base, check) {
   }
   // ---- 2a. a background tab runs no program: the clock settles when the page is hidden ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     // LIZA really runs, so the clock is counting before the tab goes away
@@ -23207,7 +23216,7 @@ async function installChecks(browser, base, check) {
   // (iOS on an iPad: a phone has no automatic offer; the mobile group checks that)
   for (const [label, opts] of [['Chromium', {}], ['iOS', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true,
     userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' }]]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, opts);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, opts);
     await liza(page);
     if (label === 'Chromium') await firePrompt(page);
     // never a history entry: the entries and the URL are the same before the card and with it up
@@ -23231,7 +23240,7 @@ async function installChecks(browser, base, check) {
   // ---- 2b''. Esc with the focus on nothing (the page's body: a first visit before any click) is "Not now": the
   //      screen's exemption is for the screen alone, so the card need not hold the focus to take Esc ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23250,7 +23259,7 @@ async function installChecks(browser, base, check) {
   //      machine did not ask for the card, so it neither swallows the key nor spends a "Not now" on it. The page's
   //      BREAK reaches a stub machine as key code 3 in its queue (the same tap as the askEsc group's). ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => {
@@ -23275,7 +23284,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 2c. the automatic offer does not take the keyboard from the machine ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.getElementById('screen').focus());
@@ -23293,7 +23302,7 @@ async function installChecks(browser, base, check) {
   //      rest typed while the card comes up (at 1440x900, and on a tablet with its touch keys), and LIZA has the whole
   //      line (a phone has no automatic offer: the mobile group) ----
   for (const [label, opts] of [['desktop', {}], ['tablet', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }]]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, opts);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, opts);
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.getElementById('screen').focus());
@@ -23316,7 +23325,7 @@ async function installChecks(browser, base, check) {
   // ---- 2d. A view open under the card: the card closes and stores nothing; Esc there closes the view ----
   {
     // Case A: the card is up, then a view opens: the card closes, and nothing is stored (it was not answered)
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23338,7 +23347,7 @@ async function installChecks(browser, base, check) {
   {
     // Case B: with the card up, a view is opened and Esc is pressed. Esc belongs to the view (the card closed with
     // the layout), so the view closes; the card stays shut and no answer is written.
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23365,7 +23374,7 @@ async function installChecks(browser, base, check) {
   // ---- 2e. focus after the card: back to the screen with no view; left alone with one ----
   {
     // "never refocus" must fail: card up with the screen focused, Not now, the screen has it again
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.getElementById('screen').focus());
@@ -23381,7 +23390,7 @@ async function installChecks(browser, base, check) {
   {
     // "always refocus" must fail: with a view open, the card's close() must not run page.focus() at all. The view's
     // own focus comes later, so the order-independent oracle is whether the close called page.focus(): spy on it.
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23406,7 +23415,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 3. "Not now" twice, the 14 days, and "Don't ask again" across reloads ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23461,7 +23470,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 4. Install accepted: the prompt runs once, appinstalled says so and ends the offers ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => { window.__choice = 'accepted'; });
@@ -23485,7 +23494,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 5. a dismissed prompt waits 14 days but is not a Not now ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23510,7 +23519,7 @@ async function installChecks(browser, base, check) {
       const mm = window.matchMedia.bind(window);
       window.matchMedia = (q) => (q === '(display-mode: standalone)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q));
     });
-    await page.goto(`${base}?machine=dragon64&start=liza`);
+    await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await started(page);
     await liza(page);
     await firePrompt(page);
@@ -23523,7 +23532,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 7. iOS (an iPad: a phone has no automatic offer): no event at all, and the card is the Share steps ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, {
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, {
       viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true,
       userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
     });
@@ -23565,7 +23574,7 @@ async function installChecks(browser, base, check) {
   // The invariant is 008's own: the bar is exactly as tall with the link as without it, at each width, whether or not
   // the bar already wraps for its existing links, so it cannot depend on font metrics.
   for (const [label, viewport] of [['laptop', { width: 1280, height: 720 }], ['desktop', { width: 1440, height: 900 }]]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport });
     await page.evaluate(() => document.fonts.ready);
     await emuFrames(page, 2);
     await painted(page);
@@ -23587,7 +23596,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 9. the placement: the card does not move the page, and covers neither the screen nor Reset ----
   for (const [label, viewport] of [['laptop', { width: 1280, height: 720 }], ['desktop', { width: 1440, height: 900 }], ['tablet', { width: 820, height: 1180 }]]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport });
     await liza(page);
     await firePrompt(page);
     // 008 is about what the CARD does. Everything that can reflow the page on its own is settled before the first
@@ -23673,7 +23682,7 @@ async function installChecks(browser, base, check) {
   //      owed, with every key still there; the same page at a tablet's size
   //      (still touch) gets the offer, clear of every key ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
     await liza(page);
     await firePrompt(page);
     await skipTo(page, 90);
@@ -23705,7 +23714,7 @@ async function installChecks(browser, base, check) {
   // ---- 10b. short landscape windows, with and without the on-screen keyboard: the card is clear of the screen,
   //      every app-bar button and every machine control — or it is not shown at all (and the offer stays pending) ----
   for (const [w, h, touch] of [[900, 480, false], [800, 400, false], [1000, 420, false], [960, 500, false], [740, 360, false], [844, 390, true]]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23777,7 +23786,7 @@ async function installChecks(browser, base, check) {
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(`${base}?machine=dragon64&start=liza`);
+      await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
       await started(page);
       await liza(page);
       await firePrompt(page);
@@ -23812,7 +23821,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 10d. a live resize with the card up: it hides where it cannot fit (keeping the offer) and returns ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 1440, height: 900 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 1440, height: 900 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23835,7 +23844,7 @@ async function installChecks(browser, base, check) {
   //      path: the card up at the first size, the window resized, the screen's size awaited until it holds still,
   //      and then the real boxes: clear, or not up and still owed. ----
   for (const [[w0, h0], [w1, h1]] of [[[1024, 600], [900, 480]], [[1440, 900], [768, 480]], [[1440, 900], [1024, 600]]]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: w0, height: h0 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: w0, height: h0 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23862,7 +23871,7 @@ async function installChecks(browser, base, check) {
   //      is held still, so the only way the card can come is the forced retry a resize makes. It must be up within
   //      the two frames the layout takes to settle (a third for the check's own timing). ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 900, height: 480 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 900, height: 480 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23904,7 +23913,7 @@ async function installChecks(browser, base, check) {
   //      and the screen is what re-places it, so the throttle's clock is held (no once-a-second re-check can do it):
   //      after each change, on the settled layout, the card is clear of everything or deferred unspent. ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23942,7 +23951,7 @@ async function installChecks(browser, base, check) {
   //      re-placed clear, or deferred unspent. With the throttle's clock held it is not re-checked at all (so the
   //      check is the frame loop's, not something else's). ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 1440, height: 900 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 1440, height: 900 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23974,7 +23983,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 10e. a size where the gutter is the answer ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 1000, height: 420 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 1000, height: 420 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -23990,7 +23999,7 @@ async function installChecks(browser, base, check) {
 
   // ---- 10f. a pending offer is not re-tried on every frame ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 900, height: 480 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 900, height: 480 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -24015,7 +24024,7 @@ async function installChecks(browser, base, check) {
   //      keep off the screen and controls — the corner's lift is what does that, and a failed placement must not drop
   //      it. And a toast raising the card is only allowed when the raised card still covers nothing. ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 900, height: 480 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 900, height: 480 } });
     await liza(page);
     await page.evaluate(() => document.fonts.ready);
     await emuFrames(page, 2);
@@ -24049,7 +24058,7 @@ async function installChecks(browser, base, check) {
   //      reading (the card sits above the menus, z-index 61 vs 20).
   //      So it closes — at a size where the two would overlap. ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 900, height: 720 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 900, height: 720 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -24090,7 +24099,7 @@ async function installChecks(browser, base, check) {
   // ---- 10h. a toast while the card is up: the two never overlap, and neither the card nor the page moves for it.
   //      (The toast does the moving: feedback.js keeps it off #installOffer — it is in its CONTROLS list.) ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -24127,7 +24136,7 @@ async function installChecks(browser, base, check) {
   //      product only adds .gutter when the corner has no room, so the rule is probed directly: the class on, the
   //      box read back, the class off. ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 700, height: 800 } });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 700, height: 800 } });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -24160,7 +24169,7 @@ async function installChecks(browser, base, check) {
   //      reload, with the card up or pending; then dismiss it with touch, mouse, pen and the keyboard (Enter/Space on
   //      a focused button, Esc for "not now"). Every button really receives each pointer type. ----
   {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 1440, height: 900 }, hasTouch: true });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 1440, height: 900 }, hasTouch: true });
     await liza(page);
     await firePrompt(page);
     await page.evaluate(() => document.fonts.ready);
@@ -24221,7 +24230,7 @@ async function installChecks(browser, base, check) {
     ['mouse', async (page) => { const b = await page.$('#btnInstallGo'); const box = await b.boundingBox(); await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); }],
     ['touch', async (page) => { const b = await page.$('#btnInstallGo'); const box = await b.boundingBox(); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); }],
   ]) {
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`, { viewport: { width: 1440, height: 900 }, hasTouch: true });
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`, { viewport: { width: 1440, height: 900 }, hasTouch: true });
     await liza(page);
     await page.evaluate(() => document.fonts.ready);
     await emuFrames(page, 2);
@@ -24236,7 +24245,7 @@ async function installChecks(browser, base, check) {
   {
     // keyboard: the Menu card focuses its button; Enter and then (a fresh card) Space dismiss it. Esc is "not now" on
     // an offer, which is checked in 2b; here it is the Menu card's own Esc (just closes).
-    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&start=liza`);
+    const { ctx, page, errors } = await open(browser, `${base}?machine=dragon64&program=examples/liza.json`);
     await liza(page);
     await page.evaluate(() => document.fonts.ready);
     await emuFrames(page, 2);
@@ -24260,7 +24269,7 @@ async function installChecks(browser, base, check) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('storage is off'); } }); });
-    await page.goto(`${base}?machine=dragon64&start=liza`);
+    await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await started(page);
     await liza(page);
     await firePrompt(page);
@@ -25376,7 +25385,7 @@ async function mobileChecks(browser, base, check) {
     }
     // Pad (2048 opens on it): the screen takes the page's width
     {
-      const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64&start=2048');
+      const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64&program=examples/2048.json');
       await until(page, () => document.getElementById('touchKeys').dataset.mode === 'pad', null, 5000);
       await painted(page);
       const s = await rect(page, '#screen'), k = await rect(page, '#touchKeys');
@@ -25480,7 +25489,7 @@ async function mobileChecks(browser, base, check) {
 
   // ---- what each program opens on; the pad's keys; the choice remembered per program and machine ----
   {
-    const { ctx, page, errors } = await open({ width: 375, height: 548 }, '?machine=dragon64&start=minesweeper');
+    const { ctx, page, errors } = await open({ width: 375, height: 548 }, '?machine=dragon64&program=examples/minesweeper.json');
     await until(page, () => document.getElementById('touchKeys').dataset.mode === 'pad', null, 5000);
     const pad = await page.evaluate(() => ({ mode: document.getElementById('touchKeys').dataset.mode,
       group: document.getElementById('touchDpad').getAttribute('aria-label'),
@@ -25500,15 +25509,17 @@ async function mobileChecks(browser, base, check) {
     check('mobile (Minesweeper): ABC shows the full keyboard for one key, then the pad comes back', once && await until(page, () => document.getElementById('touchPad')?.checkVisibility() && window.pressed.includes('Q+')));
     // the choice is remembered for this program on this machine, and only for it
     await tap(page, '[data-touchmode="keys"]');
-    await page.goto(`${base}?machine=dragon64&start=minesweeper`);
-    await until(page, () => window.emu && window.emu.session && window.emu.machine && window.emu.machine.cpu.pc >= 0x3000);
+    await page.goto(`${base}?machine=dragon64&program=examples/minesweeper.json`);
+    // (the game itself running, not just a PC above $3000: the stub's own loop is there too, before the card and its file arrive)
+    await until(page, () => window.emu && window.emu.session && window.emu.machine && window.emu.session.programControls && window.emu.session.programControls.id === 'minesweeper');
     await painted(page);
     const again = await mode(page);
-    await page.goto(`${base}?machine=dragon64&start=2048`);
-    await until(page, () => window.emu && window.emu.session && window.emu.machine && window.emu.machine.cpu.pc >= 0x3000);
+    await page.goto(`${base}?machine=dragon64&program=examples/2048.json`);
+    // (the game itself running, not just a PC above $3000: the stub's own loop is there too, before the card and its file arrive)
+    await until(page, () => window.emu && window.emu.session && window.emu.machine && window.emu.session.programControls && window.emu.session.programControls.id === '2048');
     await painted(page);
     const other = await mode(page);
-    await page.goto(`${base}?machine=dragon64&start=liza`);
+    await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await until(page, () => window.emu && window.emu.machine && /I AM LIZA/.test(window.emu.session.screenText().join('')));
     await painted(page);
     const liza = await mode(page);
@@ -25526,7 +25537,7 @@ async function mobileChecks(browser, base, check) {
 
   // ---- touch words: the games' toast says tap (no Esc, no press); Claude's paused text on touch ----
   for (const [w, h] of [[375, 548], [734, 343]]) {
-    const { ctx, page } = await open({ width: w, height: h }, '?machine=dragon64&start=2048');
+    const { ctx, page } = await open({ width: w, height: h }, '?machine=dragon64&program=examples/2048.json');
     await until(page, () => /2048/.test(document.getElementById('toastText').textContent));
     await painted(page);
     const t = await page.evaluate(() => {
@@ -25595,10 +25606,10 @@ async function mobileChecks(browser, base, check) {
   }
   // a computer (no touch): the toast keeps the keyboard's words
   {
-    const { ctx, page } = await open({ width: 1280, height: 800 }, '?machine=dragon64&start=2048', { touch: false });
+    const { ctx, page } = await open({ width: 1280, height: 800 }, '?machine=dragon64&program=examples/2048.json', { touch: false });
     await until(page, () => /2048/.test(document.getElementById('toastText').textContent));
     const text = await page.evaluate(() => document.getElementById('toastText').textContent);
-    check('mobile (desktop, ?start=2048): the toast still says press a key and BREAK (Esc) (guards: as v0.1.8)', /press a key/.test(text) && /BREAK \(Esc\)/.test(text), text);
+    check('mobile (desktop, ?program=examples/2048.json): the toast still says press a key and BREAK (Esc) (guards: as v0.1.8)', /press a key/.test(text) && /BREAK \(Esc\)/.test(text), text);
     await closeCtx(ctx);
   }
 
@@ -25628,7 +25639,7 @@ async function mobileChecks(browser, base, check) {
   // ---- no automatic install offer on a phone: its conditions met, on a second visit too; the
   // Menu item still shows the steps ----
   for (const [w, h] of [[375, 548], [734, 343]]) {
-    const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64&start=liza');
+    const { ctx, page, errors } = await open({ width: w, height: h }, '?machine=dragon64&program=examples/liza.json');
     const offer = async () => {
       await until(page, () => window.emu && window.emu.machine && window.emu.session.screenText().join('').includes('LIZA'));
       await page.evaluate(() => { const w = document.getElementById('welcome'); if (w) w.hidden = true; window.emu.feedback.clear();
@@ -26863,7 +26874,7 @@ async function layoutBugsChecks(browser, base, check) {
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(`${base}?machine=dragon64${start ? `&start=${start}` : ''}`); await started(page);
+      await page.goto(`${base}?machine=dragon64${start ? '&program=examples/wyrmfire/wyrmfire.json' : ''}`); await started(page);
       await emuFrames(page, 20);
       await page.evaluate(() => document.getElementById('screen').focus());
       await emuFrames(page, 3);
@@ -27012,7 +27023,7 @@ async function sidewaysToastChecks(browser, base, check) {
   }
   // game start, at 653x280: one line, the title row of the picture left fully visible (nothing drawn under the toast)
   for (const machine of ['dragon64', 'coco3']) for (const game of ['2048', 'minesweeper']) {
-    const { ctx, page } = await open(653, 280, `?machine=${machine}&start=${game}`);
+    const { ctx, page } = await open(653, 280, `?machine=${machine}&program=examples/${game}.json`);
     await waitFor(page, () => /tap a key to play/.test(document.getElementById('toastText').textContent), null, 15000);
     await emuFrames(page, 5);
     const x = await snap(page);
@@ -27039,7 +27050,7 @@ async function sidewaysToastChecks(browser, base, check) {
   }
   // WYRMFIRE's Pad at 653x280: FIRE and USE lie on the picture's top corners, so the toast takes the bottom edge there
   {
-    const { ctx, page } = await open(653, 280, '?machine=dragon64&start=wyrmfire');
+    const { ctx, page } = await open(653, 280, '?machine=dragon64&program=examples/wyrmfire/wyrmfire.json');
     // the real start toast, while it shows (FIRE and USE lie under the picture and are no keys, so the top edge is free: a toast
     // that took the bottom edge here covered the HUD for its whole life)
     await waitFor(page, () => /WYRMFIRE/.test(document.getElementById('toastText').textContent) && !document.getElementById('toast').hidden, null, 10000);
@@ -27199,7 +27210,7 @@ async function shortLinkChecks(browser, base, site, check) {
     && (await page.click('#btnShortQr'), await waitFor(page, () => document.getElementById('shortQrWrap').hidden)));
   if (shotDir) await page.screenshot({ path: path.join(shotDir, 'short-link-made.png'), fullPage: true });
 
-  // A program page (?start=liza, what cloadm.dev/liza/ opens) starts on the built-in firmware, WITHOUT the person's
+  // A program page (?program=examples/liza.json, what cloadm.dev/liza/ opens) starts on the built-in firmware, WITHOUT the person's
   // ROMs, even with ROMs stored for the model (stand-ins made from this project's firmware, never real ROMs): its
   // moment holds none of their code, so Copy link makes a SHORT link (through the stand-in Worker) and the sentence names
   // no ROMs; the stored ROMs are untouched, and BASIC afterwards (a plain visit) still starts on them.
@@ -27216,7 +27227,7 @@ async function shortLinkChecks(browser, base, site, check) {
     await p3.evaluate(async (r) => { const s = window.emu.session; for (const [k, v] of Object.entries(r)) s.roms.put('dragon64', k, Uint8Array.from(v), `${k}.rom`); s.switchMachine('dragon64'); await s.index.settled(); }, roms);
     const control = await p3.evaluate(() => ({ hasRom: window.emu.machine.hasRom, code: window.emu.session.romCodeIn() }));
     check('shortLink: (the control) with stand-in ROMs stored, a plain visit runs on them', control.hasRom && control.code === 'roms', JSON.stringify(control));
-    await p3.goto(`${base}?machine=dragon64&start=liza`);
+    await p3.goto(`${base}?machine=dragon64&program=examples/liza.json`);
     await linkIn(p3);
     const lizaUp = await waitFor(p3, () => /LIZA - A/.test(window.emu.session.screenText().join(' ')), null, 60000);
     // (touched: an untouched program gives its own page, not a moment; a person's key is a touch)
@@ -28120,7 +28131,7 @@ async function basicShareChecks(browser, base, site, check) {
         lines: (s.sharedProgram(s.personMachine) || { lines: 0 }).lines, hasRom: s.personMachine.hasRom, stub: s.personMachine.useStub, screen: s.screenText().join(' '),
         said: window.__said.slice(), stored: Object.values(s.roms.get('dragon64')).filter(Boolean).length }; });
     // an empty program: no question; LIZA runs, and the status says it runs without the ROMs (which stay stored)
-    await pick('LIZA');
+    await pick('examples/liza.json');
     const lizaUp = await waitFor(p3, () => /LIZA - A/.test(window.emu.session.screenText().join(' ')), null, 60000);
     const empty = await state();
     check('basicShare: no BASIC program in memory: Programs → LIZA asks nothing and runs LIZA, and the status line says it runs without the ROMs, which stay stored',
@@ -28130,7 +28141,7 @@ async function basicShareChecks(browser, base, site, check) {
     await waitFor(p3, () => window.emu.session.bootStatus().state === 'ok');
     await p3.evaluate(() => window.emu.session.loadBasic('10 REM ONE\n20 REM TWO\n30 END\n'));
     const before = await state();
-    await pick('LIZA');
+    await pick('examples/liza.json');
     const asked = await state();
     check('basicShare: with a 3-line program in memory, Programs → LIZA asks "Starting LIZA restarts the Dragon 64, and the BASIC program in memory (3 lines) will be lost." with [Start LIZA] and Cancel',
       before.lines === 3 && !before.asked && asked.asked && asked.text === 'Starting LIZA restarts the Dragon 64, and the BASIC program in memory (3 lines) will be lost.' && asked.yes === 'Start LIZA'
@@ -28138,7 +28149,7 @@ async function basicShareChecks(browser, base, site, check) {
     await p3.click('#btnSwitchCancel');
     const cancelled = await state();
     check('basicShare: Cancel keeps the program, the ROMs in the machine and BASIC where it was', !cancelled.asked && cancelled.lines === 3 && cancelled.hasRom && !/LIZA - A/.test(cancelled.screen), JSON.stringify(cancelled));
-    await pick('LIZA');
+    await pick('examples/liza.json');
     await p3.click('#btnSwitch');
     const started = await waitFor(p3, () => /LIZA - A/.test(window.emu.session.screenText().join(' ')), null, 60000);
     const lost = await state();
@@ -28153,7 +28164,7 @@ async function basicShareChecks(browser, base, site, check) {
     p4.on('pageerror', (e) => errors.push(e.message));
     await p4.goto(`${base}?machine=dragon64`);
     await linkIn(p4);
-    await p4.evaluate(() => document.querySelector('#shelf [data-shelf="LIZA"]').click());
+    await p4.evaluate(() => document.querySelector('#shelf [data-shelf="examples/liza.json"]').click());
     const up4 = await waitFor(p4, () => /LIZA - A/.test(window.emu.session.screenText().join(' ')), null, 60000);
     const said4 = await p4.evaluate(() => window.__said.slice());
     check('basicShare: without ROMs, Programs → LIZA says just "LIZA loaded", as before', up4 && said4.includes('LIZA loaded') && !said4.some((m) => /runs without ROMs/.test(m)), JSON.stringify(said4));
@@ -28196,9 +28207,9 @@ async function postcardChecks(browser, base, site, check) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   const heard = (n) => waitFor(page, (k) => { const c = window.emu.session.postcards.current(); return !!c && c.all === k; }, n, 15000);
-  await page.goto(`${base}?machine=dragon64&start=liza`);
+  await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
   await linkIn(page);
-  check('postcard: LIZA runs (?start=liza)', await waitFor(page, () => window.emu.session.bundledRunning === 'liza' && window.emu.session.screenText().join('').includes('>'), null, 15000));
+  check('postcard: LIZA runs (?program=examples/liza.json)', await waitFor(page, () => window.emu.session.bundledRunning === 'liza' && window.emu.session.screenText().join('').includes('>'), null, 15000));
   // the first line on the real keyboard, lower case (READLN makes it upper case), the second typed in
   await page.click('#screen');
   await page.keyboard.type('i miss my dragon');
@@ -28282,7 +28293,7 @@ async function postcardChecks(browser, base, site, check) {
   check('postcard: ... and the note has gone', await page.isHidden('#postcardNote'));
 
   // a chat of 21 lines: the postcard starts at line 2, and says so
-  await page.goto(`${base}?machine=dragon64&start=liza`);
+  await page.goto(`${base}?machine=dragon64&program=examples/liza.json`);
   await linkIn(page);
   await waitFor(page, () => window.emu.session.bundledRunning === 'liza', null, 15000);
   await page.evaluate(() => { for (let i = 0; i < 21; i++) window.emu.session.typeText(`LINE ${i + 1}\n`); });
@@ -28350,7 +28361,7 @@ async function postcardChecks(browser, base, site, check) {
   await phone.addInitScript(() => { navigator.share = async () => {}; navigator.canShare = () => true; });
   const p3 = await phone.newPage();
   p3.on('pageerror', (e) => errors.push(e.message));
-  await p3.goto(`${base}?machine=dragon64&start=liza`);
+  await p3.goto(`${base}?machine=dragon64&program=examples/liza.json`);
   await linkIn(p3);
   await waitFor(p3, () => window.emu.session.bundledRunning === 'liza', null, 15000);
   await p3.evaluate(() => window.emu.session.typeText('HELLO\n'));
@@ -29034,7 +29045,7 @@ async function warmupChecks(browser, base, check) {
   const excluded = [
     ['a shared moment (#z=)', '?machine=dragon64#z=AAAA', {}, 'shared-link'],
     ['a short link (#l=)', '?machine=dragon64#l=abc.def', {}, 'shared-link'],
-    ['a program page (start=2048)', '?start=2048', {}, 'program-page'],
+    ['a program page (start=2048)', '?program=examples/2048.json', {}, 'program-page'],
     ['?demo=1', '?machine=dragon64&demo=1', {}, 'demo'],
     ['?embed=1', '?machine=dragon64&embed=1', {}, 'embed'],
     ['Reduce motion', '?machine=dragon64', { ctxOpts: { reducedMotion: 'reduce' } }, 'reduced-motion'],
@@ -29448,8 +29459,8 @@ async function askSuggestChecks(browser, base, check) {
   check('askSuggest: no page errors', errors.length === 0, errors.join(' | '));
 }
 
-// The Menu, the machine sheet and the Programs rows, as designed (js/ui/menu.js; js/ui/welcome.js
-// SHELF): at 393x659 (upright), 659x393 and 653x280 (sideways, the touch keys) and 1440x900 (the desktop drawer), on
+// The Menu, the machine sheet and the Programs rows, as designed (js/ui/menu.js; js/ui/welcome.js, from the cards'
+// catalog: the programs index): at 393x659 (upright), 659x393 and 653x280 (sideways, the touch keys) and 1440x900 (the desktop drawer), on
 // the Dragon 64, the CoCo 3 and the MC-10. The designed list is written out here, not read from the page: each layout's
 // rows must be that list, in that order and in its four groups, less exactly the rows already on screen there.
 const DESIGN_MENU = [
@@ -29760,7 +29771,7 @@ async function menuStructureChecks(browser, base, check) {
   // a fresh visit with ROMs offered (the first visit's buttons gone, sideways): Open… and Add ROMs… are the Menu's
   {
     const { ctx, page, errors } = await open({ width: 659, height: 393 }, '?machine=dragon64');
-    await page.evaluate(() => window.emu.session.setLastRun('demo', 'Colour demo'));
+    await page.evaluate(() => window.emu.session.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' }));
     await until(page, () => !document.getElementById('tkOpen').checkVisibility());
     const absent = await onScreen(page, true);
     const m = await openMenu(page, true);

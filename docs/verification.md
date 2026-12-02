@@ -2499,6 +2499,19 @@ finds no 16-byte window of any ROM stand-in in it. The browser check (`share`) o
 `#s=junk` and `#share=junk` beside `#z=junk` (each answered with the refusal and cleared) and check that `#share`,
 `#library`, `#add-roms` and `#debugger` each still open their own view.
 
+**Program cards and the programs index (0.4.5).** Every program CLOADM brings has a card (`examples/**/*.json`, the
+link card format plus `catalog` and `variants`), and `js/program-index.js` is written from them by
+`tools/program-index.js`. `tests/program-index.test.js` holds the committed index to what the tool writes from the
+cards (a card added without running the tool fails there, shown on a copy of the tree with one more card), loads every
+card as a link (`cardFromJson`) on every model and CPU it has a build for and checks it is refused, naming the model, on
+the others, runs every card by path (`Session.runProgram`) on every model it has a build for and checks the refusal on
+the rest reads nothing but the card, checks the precedence (explicit arguments > the card > detection), that each id the
+frozen formats use (a link's `start.program` and `moment.program`, the welcome firmware's events, a program page) is
+exactly one card's, and the error cases (a missing card, a path the index lacks, a card that is not JSON, one naming a
+missing file, too little RAM, a card that types into BASIC) and a sidecar on the command line. No oracle beyond the
+cards themselves is needed: nothing here changes what the machine does (the regression hashes are unchanged), and the
+golden card `tests/fixtures/cards/liza.json` and the link fixtures still open as before.
+
 The program pages' cards are made on the built-in firmware (`tools/program-cards.js` refuses when a ROM or cartridge is
 loaded); `tests/program-pages.test.js` checks the committed pages and cards are what it makes, decoding the PNGs with
 Node's zlib, and checks the PNG writer against a file worked out by hand from the specification.
@@ -3105,7 +3118,7 @@ same screen.
 
 * `tests/cpu6309-session.test.js`: on every model with a 6309 option (`dragon64`, `tanodr64`, `coco`, `coco3`; the
   CoCo 2B has no CPU option, so a case there would resolve to 6809 and prove nothing) the Session's `welcomeFile`,
-  `lizaFile`, `lizaNeeds`, `carryOn`, `startWelcome`, `startLiza` and `startChat` behave as on the 6809; each build
+  `lizaFile`, `programNeeds`, `carryOn`, `startWelcome`, `runLiza` and `startChat` behave as on the 6809; each build
   (welcome, LIZA, demo, chat firmware) ends in the same CPU state and screen on the 6309 as on the 6809; a 4K MC-10 and
   its 6803 rules are unchanged; and the 6309 choice survives a visit. It fails 62 checks on the commit before the fix,
   so it is not vacuous.

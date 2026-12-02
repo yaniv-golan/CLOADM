@@ -32,7 +32,7 @@ publish their output from a run with your ROMs.
 ```sh
 node cli/cloadm.js --help
 node cli/cloadm.js --list-machines
-node cli/cloadm.js --machine coco --program liza --wait-for 'text:\n>' --type 'I need a holiday\n' --wait-for 'text:WHY DO YOU NEED' --screen
+node cli/cloadm.js --machine coco --load examples/liza.json --wait-for 'text:\n>' --type 'I need a holiday\n' --wait-for 'text:WHY DO YOU NEED' --screen
 ```
 
 Every option is a **step**, run in the order given. The machine setup comes first:
@@ -49,8 +49,7 @@ Then, in any order:
 
 | Step | What it does |
 |---|---|
-| `--program welcome\|liza\|demo\|2048\|minesweeper` | a bundled program (no ROMs needed; the demo and the games on a 6809-family machine) |
-| `--load FILE` | a binary, `.cas`, `.wav`, cartridge or BASIC listing, loaded and run as dropping it on the page; a disk image goes in drive 0 |
+| `--load FILE` | a binary, `.cas`, `.wav`, cartridge or BASIC listing, loaded and run as dropping it on the page; a disk image goes in drive 0. A [program card](#program-cards) (`.json`), or a file with its card beside it (`game.bin` and `game.json`), runs as its card says. The programs CLOADM brings are loaded by their card's path, from any folder (no ROMs needed): `examples/welcome.json`, `examples/liza.json`, `examples/demo.json`, `examples/2048.json`, `examples/minesweeper.json`, `examples/wyrmfire/wyrmfire.json`, `examples/starter-game/catch.json` (`--describe`'s `programs` lists them); each runs where its card has a build (the demo and the games on a 6809-family machine; WYRMFIRE switches to the Dragon 64). `--machine` and `--option` given come before the card |
 | `--asm FILE` | assemble a source file with the bundled assembler, for the machine's CPU, and **run** it (`INCLUDE`s are read from its folder); to write a file instead, see [Assemble to a file](#assemble-to-a-file) |
 | `--symbols FILE` | read a symbol map (what `--assemble --map` writes, or an LWLINK or CMOC map) into the labels `--disasm` shows and `--wait-for pc:LABEL` reaches; it replaces the labels `--asm` gave |
 | `--cart FILE` | plug in a cartridge ROM image |
@@ -267,7 +266,7 @@ as they do on the command line (`-m`, `-o`); no other step has an alias.
 ```text
 # example: liza-script
 machine coco
-program liza
+load examples/liza.json
 wait-for text:\n>
 type "I need a holiday\n"
 wait-for text:WHY DO YOU NEED A HOLIDAY
@@ -334,7 +333,7 @@ goes to stderr, with the screen when a condition failed. With `--json` it prints
   "exit": 0,
   "machine": { "machine": "coco", "name": "CoCo 1/2", "config": { "cpu": "6809", "ram": 64 }, "roms": false, "frame": 211, "pc": 45312 },
   "steps": [
-    { "step": "program", "program": "liza", "message": "liza.bin: …" },
+    { "step": "load", "file": "examples/liza.json", "program": "examples/liza.json", "message": "liza.bin: …" },
     { "step": "wait-for", "condition": "text:WHY DO YOU NEED", "frames": 42, "met": true },
     { "step": "screen", "text": true, "mode": "MC6847 text", "cols": 32, "base": 1024, "lines": ["…"], "rows": 9 },
     { "step": "peek", "address": 1024, "length": 4, "bytes": [76, 73, 90, 65] }
@@ -823,8 +822,8 @@ const s = new Session({ welcomeMenu: false });
 s.switchMachine('coco', { ram: 32 }, { menu: false });
 // your ROMs, if you have them: s.addRoms([{ name: 'bas13.rom', bytes }]) identifies them for every model
 
-// a bundled program; s.load(name, bytes) loads any binary, .cas, .wav, cartridge or BASIC listing
-await s.startLiza((name) => readFileSync(`examples/${name}`));
+// a bundled program, by its card; s.load(name, bytes) loads any binary, .cas, .wav, cartridge or BASIC listing
+s.runProgram('examples/liza.json', (path) => readFileSync(path));   // by its card's path (Session.runProgram)
 s.runFrames(60);                                  // one second of emulated time, the same on every run
 
 // typing: '\n' is ENTER; the keys go in over the next frames
@@ -1259,21 +1258,41 @@ the content), bytes 2-13 the IV, then AES-GCM of the link's bytes with bytes 0-1
 name, a moment's snapshot by `moment.cloadm`) beside those files. `cardFromLink` and `linkFromCard` convert, and
 packing, unpacking and packing again gives the same bytes.
 
-**Program cards.** A program's own `.json` is a link card with two more keys a link never carries: `catalog`
-(`{ menu, shareable }`, booleans: shown in the welcome menu and Programs list; may be shared as a file link) and
-`variants` (in place of `machine`, `config` and `open`: a list of `{ when, config?, firmware?, hints?, open: { start } }`,
+#### Program cards
+
+A program's own `.json` is a link card with two more keys a link never carries: `catalog` and `variants`.
+`catalog` holds the program's flags, each optional: `menu` (shown in the Programs list), `shareable` (may be shared
+as a file link; false for CLOADM's own programs), `id` (the name the frozen formats use for it: a link's
+`start.program` and `moment.program`, a snapshot's `program`, the welcome firmware's menu events, a program page; one
+card per id), `line` (the Programs list's second line, at most 34 characters), `runs` (how the Session starts a program
+that needs more than its file loaded: `welcome`, `liza`, `game`, `demo` or `wyrmfire`), `needs` (`{ ram }`: the least
+RAM option, in K) and `controls` (what it is played with, for the touch panel). "Doesn't need BASIC" is `firmware:
+"builtin"`. `variants` is
+(in place of `machine`, `config` and `open`) a list of `{ when, config?, firmware?, hints?, needs?, open: { start } }`,
 `when` being `{ machines?, lineages?, cpus? }`; the first that holds for the machine in use is taken, and the link it
 makes is that one variant, carrying the CPU it was chosen for when that is not the model's default; a CPU the model
 doesn't offer is refused, and a variant's `null` clears the card's key, so no null reaches the link). It is used as a sidecar (`sidecarPath('demo.bin')` is `demo.json`), as a descriptor
-(`liza.json` picks the build for the machine), and packed into a link. Precedence is explicit arguments, then the
-`.json`, then detection: `mergeSetup(explicit, json, detected)`. `cardFromJson(json, resolve, { machine, config })`
-reads one (resolve(name) gives a file's bytes) and returns `{ link, card, catalog, variant }`.
+(`liza.json` picks the build for the machine), and packed into a link. A variant's `config` is what the link made
+of it carries; what it needs on the machine in use is its `needs`. Precedence is explicit arguments, then the `.json`,
+then detection: `mergeSetup(explicit, json, detected)` (`Session.programSetup`). `cardFromJson(json, resolve, {
+machine, config })` reads one (resolve(name) gives a file's bytes) and returns `{ link, card, catalog, variant, needs
+}`; `cardVariant(json, { machine, config })` is its part without the files (synchronous).
 `tests/fixtures/cards/liza.json` is the golden one.
+
+Every program CLOADM brings has its card in `examples/` (`examples/liza.json`, `examples/wyrmfire/wyrmfire.json`, …),
+and is loaded by that path: `Session.runProgram(path, read, { explicit, noRoms })` reads the card through `read`,
+takes its setup (a card of one machine switches to it), checks what it needs (its variant for the model and CPU, its
+RAM) before reading anything else, and starts it as its `catalog.runs` says (else its files are loaded; a card whose
+start types into BASIC, builds a source or mounts a disk is a share link's to open, and is refused). The programs
+index, `js/program-index.js` (`PROGRAM_INDEX`), is written from the cards by `tools/program-index.js`
+(`tools/build-examples.js` runs it), never by hand: the page's Programs list, `?program=`, the command line's
+`--describe` and the MCP `load` tool's description list what is in it; `programAt(path)`, `programById(id)` and
+`programBuild(entry, machine)` (`js/programs.js`) find an entry.
 
 Node API (`js/media/link.js`; `uploadBody` is `js/host/link-store.js`'s): `encodeLink(link)`, `decodeLinkText(z)` (the `#z=` text: the way in for a link that arrived as text), `decodeLink(bytes)` (a `LinkError` whose `reason` is `old`, `newer`,
 `truncated` or `damaged`), `momentOpening(snap, program)`, `startOpening({ … })`, `labelOf(link)`, `sealedLink(link)`,
 `openSealedLink(sealed, key)`, `cardFromLink(link)`, `linkFromCard({ card, files })`, `checkLink(link)`,
-`cardFromJson(json, resolve, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `builtinRunStart(link)`, `uploadBody(machine, sealed, png)`.
+`cardFromJson(json, resolve, options)`, `cardVariant(json, options)`, `sidecarPath(path)`, `mergeSetup(...layers)`, `builtinRunStart(link)`, `uploadBody(machine, sealed, png)`.
 
 #### Setup detection
 
@@ -1490,7 +1509,7 @@ the Share screen writes them.
 | `new Session({ welcomeMenu })` | `false` for scripts: nothing offers the welcome menu |
 | `switchMachine(id, config, { menu })`, `shownMachine`, `personMachine`, `profiles` | the models and their options. `shownMachine` is the machine on screen (and `machine` is gone: it did not say which of the two it meant); `personMachine` is the one the person works on, the same machine unless a full-screen chat is open |
 | `addRoms(files)`, `machineRoms()`, `runWithoutRoms()` | your ROMs, identified per model |
-| `load(name, bytes, { remember: false })`, `insertTape`, `await drives.importImage(name, bytes, drive)`, `startLiza`, `startWelcome`, `runAssembled(assemble(src, cpu))` | media and programs |
+| `load(name, bytes, { remember: false })`, `insertTape`, `await drives.importImage(name, bytes, drive)`, `runProgram(path, read)` (a program card), `startWelcome`, `runAssembled(assemble(src, cpu))` | media and programs |
 | `buildCas(files, { family })`, `casToWav(cas, { family, gaps, wave, sampleRate, amplitude })`, `casToSamples(cas, opts)`, `tapeGaps(cas, { pad })`, `wavToCas(wav)` | a program as a `.CAS` tape and as the signal a player plays (see "A tape for a real Dragon or CoCo") |
 | `toBinary(result, { format })`, `writeDragonDos(segments, exec, { type, maxGap })`, `writeDecb(segments, exec)`, `parseSymbols(text)`, `formatSymbols(symbols)`, `setLabels(map)` | a program as a file (`format`: `'dragondos'` or `'decb'`, required) and its symbols |
 | `runFrames(n)` | emulated frames, no clock; `advance(ms)` is the page's real-time pacing |

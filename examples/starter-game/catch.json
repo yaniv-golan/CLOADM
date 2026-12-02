@@ -1,0 +1,44 @@
+{
+ "v": 1,
+ "about": {
+  "title": "Catch",
+  "description": "Blocks fall down the screen: move the paddle with the LEFT and RIGHT arrows to catch them. SPACE starts. The starter game of the game-development guide."
+ },
+ "catalog": {
+  "menu": false,
+  "shareable": true
+ },
+ "firmware": "builtin",
+ "variants": [
+  {
+   "when": {
+    "lineages": [
+     "dragon",
+     "coco"
+    ],
+    "cpus": [
+     "6809",
+     "6309"
+    ]
+   },
+   "open": {
+    "start": {
+     "program": null,
+     "files": [
+      {
+       "name": "catch.bin",
+       "type": "bin",
+       "data": "catch.bin",
+       "put": "memory"
+      }
+     ],
+     "dos": null,
+     "cart": null,
+     "steps": [],
+     "type": null,
+     "build": null
+    }
+   }
+  }
+ ]
+}
