@@ -206,17 +206,18 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
   // when the RAM option is what stands between the machine and a program its card says needs more (a 4K MC-10 or
   // Alice and LIZA's 20K). Taking it switches (the machine restarts, as any RAM change does) and starts the program;
   // "Not now" leaves the machine as it is.
-  const offer = $('lizaOffer');
+  const offer = $('ramOffer');
   function offerRam(e, { fromMenu = false } = {}) {
     const need = session.programNeeds(e.path), name = session.personMachine.profile.name;
-    $('lizaOfferText').textContent = `${e.title} needs the ${need.ram}K RAM option. This ${name} has ${need.have}K.`;
-    $('btnLizaRam').textContent = `Switch to ${need.ram}K and run ${e.title}`;
-    $('btnLizaRam').onclick = async () => { offer.hidden = true; session.switchForProgram(e.path); await run(e, { fromMenu }); };
+    $('ramOfferText').textContent = `${e.title} needs the ${need.ram}K RAM option. This ${name} has ${need.have}K.`;
+    $('btnRamSwitch').textContent = `Switch to ${need.ram}K and run ${e.title}`;
+    $('ramOfferNote').textContent = `One click switches the RAM option (the machine restarts, as with any RAM change) and starts ${e.title}.`;
+    $('btnRamSwitch').onclick = async () => { offer.hidden = true; session.switchForProgram(e.path); await run(e, { fromMenu }); };
     offer.hidden = false;
-    $('btnLizaRam').focus();
+    $('btnRamSwitch').focus();
   }
-  $('btnLizaRamCancel').onclick = () => { offer.hidden = true; page.focus(); };
-  page.onEscape(ESC.card, () => !offer.hidden, () => $('btnLizaRamCancel').click());
+  $('btnRamCancel').onclick = () => { offer.hidden = true; page.focus(); };
+  page.onEscape(ESC.card, () => !offer.hidden, () => $('btnRamCancel').click());
   // "Runs without ROMs" in the drawer's Media tab: the programs index's cards whose catalog says menu, in its order (the
   // welcome menu first: "on screen now" while it runs and is drawn, onScreen below), each where its card has a build
   // for this machine (a card of one machine everywhere: it switches), and the Claude chat. Each is a real link to it

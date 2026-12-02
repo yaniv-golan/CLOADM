@@ -465,8 +465,8 @@
   /* the first visit: one key legend at a time; while the one-time key hint is over the
      screen, the key line under the slots waits */
   body:has(#keyHint:not([hidden])) .layout .hint { display: none; }
-  #lizaOffer { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--phosphor); border-radius: var(--r-14); padding: 12px 16px; font-size: 15px; }
-  #lizaOffer[hidden] { display: none; }
+  #ramOffer { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--phosphor); border-radius: var(--r-14); padding: 12px 16px; font-size: 15px; }
+  #ramOffer[hidden] { display: none; }
   /* a Debugger stop, directly above the monitor (js/ui/debugger-stop.js); between the header and the screen on a phone */
   #dbgStrip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--panel); border: 1px solid var(--orange); border-radius: var(--r-14); padding: 8px 12px 8px 16px; font-size: 15px; }
   #dbgStrip[hidden] { display: none; }
@@ -496,8 +496,8 @@
   #dropOverlay span.wadline { font-size: 14px; max-width: 40em; }
   #dbgStripText { flex: 1 1 16em; min-width: 0; }
   #dbgStrip button { min-height: 44px; border-radius: var(--pill); }
-  #lizaOffer .bar { margin-top: 6px; }
-  #lizaOffer button { border-radius: var(--pill); }
+  #ramOffer .bar { margin-top: 6px; }
+  #ramOffer button { border-radius: var(--pill); }
   #shelf .tag { font-size: 14px; color: var(--orange); font-weight: 600; }
   /* the returning visit: one row a program, its tag on the right */
   #shelf { display: flex; flex-direction: column; gap: 8px; }
@@ -2315,9 +2315,9 @@ npx serve -l 8000 .</pre>
     <div id="snapNeeds" role="alertdialog" aria-labelledby="snapNeedsText" hidden><strong id="snapNeedsText"></strong>
       <div class="bar"><button id="btnSnapRoms" class="primary">Add ROMs</button><button id="btnSnapLook"></button>
         <button id="btnSnapDismiss">Dismiss</button></div></div>
-    <div id="lizaOffer" role="alertdialog" aria-labelledby="lizaOfferText" hidden><strong id="lizaOfferText"></strong>
-      <span class="muted">One click switches the RAM option (the machine restarts, as with any RAM change) and starts LIZA.</span>
-      <div class="bar"><button id="btnLizaRam" class="primary"></button><button id="btnLizaRamCancel">Not now</button></div></div>
+    <div id="ramOffer" role="alertdialog" aria-labelledby="ramOfferText" hidden><strong id="ramOfferText"></strong>
+      <span id="ramOfferNote" class="muted"></span>
+      <div class="bar"><button id="btnRamSwitch" class="primary"></button><button id="btnRamCancel">Not now</button></div></div>
     <div id="mediaOffer" hidden><span id="mediaOfferText"></span>
       <div class="bar"><button id="btnMediaSwitch" class="primary"></button><button id="btnMediaAnyway">Load anyway</button></div></div>
 
