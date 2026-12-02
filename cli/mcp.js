@@ -1,9 +1,9 @@
 // The transports for the machine toolbox (js/mcp/tools.js) on stdio, and the Node host it runs on:
 //  * --mcp: a Model Context Protocol server (JSON-RPC 2.0, one message per line; stdout carries nothing else,
 //    diagnostics go to stderr). Dual-era, as the specification allows: a client that opens with `initialize` is
-//    served by the handshake revisions (2025-11-25 and earlier, LEGACY_VERSIONS); a request that carries
-//    `_meta["io.modelcontextprotocol/protocolVersion"]` is served statelessly by the current revision (2026-07-28:
-//    server/discover, a resultType on every result, the server's identity in each result's _meta, an
+//    served by the handshake revisions (2025-11-25 and earlier, HANDSHAKE_VERSIONS from js/mcp/protocol.js); a request
+//    that carries `_meta["io.modelcontextprotocol/protocolVersion"]` is served statelessly by the current revision
+//    (2026-07-28: server/discover, a resultType on every result, the server's identity in each result's _meta, an
 //    UnsupportedProtocolVersionError for a version it does not speak). Specification:
 //    https://modelcontextprotocol.io/specification/2026-07-28 (basic/versioning, server/discover, server/tools,
 //    basic/transports/stdio, basic/patterns/cancellation) and .../2025-11-25 (basic/lifecycle).
@@ -30,9 +30,9 @@ const { writeFileAtomic } = require('./rom-store.js');
 const zlib = require('zlib');
 
 const ROOT = path.join(__dirname, '..');
-// the stateless revisions this server speaks (per-request _meta), and the handshake ones (initialize), newest first
-const MODERN_VERSIONS = ['2026-07-28'];
-const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+// the stateless revisions this server speaks (per-request _meta), and the handshake ones (initialize), newest first:
+// one list for both MCP servers (js/mcp/protocol.js)
+const { MODERN_VERSIONS, HANDSHAKE_VERSIONS } = require('../js/mcp/protocol.js');
 const SERVER_INFO = Object.freeze({ name: 'cloadm-files', title: 'CLOADM on this computer', version: '1' });
 const META = 'io.modelcontextprotocol/';
 const UNSUPPORTED_VERSION = -32022;   // 2026-07-28's UnsupportedProtocolVersionError
@@ -381,19 +381,19 @@ async function mcp({ toolbox, input, out, skills = null, log = stderrLog('mcp') 
     };
     const error = (code, message, data) => { if (!note) send({ id: msg.id, error: Object.assign({ code, message }, data ? { data } : {}) }); };
     if (modern && !MODERN_VERSIONS.includes(meta[`${META}protocolVersion`])) {
-      error(UNSUPPORTED_VERSION, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS, ...LEGACY_VERSIONS], requested: meta[`${META}protocolVersion`] });
+      error(UNSUPPORTED_VERSION, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS, ...HANDSHAKE_VERSIONS], requested: meta[`${META}protocolVersion`] });
       return;
     }
     switch (msg.method) {
       case 'server/discover':
-        answer({ supportedVersions: [...MODERN_VERSIONS, ...LEGACY_VERSIONS], capabilities: withSkills, instructions: instructions(toolbox), ttlMs: LIST_TTL_MS, cacheScope: 'private', _meta: { [`${META}serverInfo`]: SERVER_INFO } });
+        answer({ supportedVersions: [...MODERN_VERSIONS, ...HANDSHAKE_VERSIONS], capabilities: withSkills, instructions: instructions(toolbox), ttlMs: LIST_TTL_MS, cacheScope: 'private', _meta: { [`${META}serverInfo`]: SERVER_INFO } });
         return;
       case 'initialize': {
         elicitation = !!(p.capabilities && p.capabilities.elicitation && typeof p.capabilities.elicitation === 'object');
         const asks = skillsAsked = !!(p.capabilities && p.capabilities.extensions && typeof p.capabilities.extensions === 'object' && p.capabilities.extensions[SKILLS_EXTENSION]);
         // the handshake revisions: the client's version when this server speaks it, else the newest it speaks
         answer({
-          protocolVersion: LEGACY_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : LEGACY_VERSIONS[0],
+          protocolVersion: HANDSHAKE_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : HANDSHAKE_VERSIONS[0],
           capabilities: asks ? withSkills : capabilities, serverInfo: SERVER_INFO, instructions: instructions(toolbox),
         });
         return;
@@ -495,4 +495,4 @@ async function serve({ toolbox, input, out, log = stderrLog('serve') }) {
   return 0;
 }
 
-module.exports = { mcp, serve, nodeHost, shortLinkStore, SHORT_LINK_ENV, MODERN_VERSIONS, LEGACY_VERSIONS, instructions, LOCAL_ROUTE_LINE };
+module.exports = { mcp, serve, nodeHost, shortLinkStore, SHORT_LINK_ENV, instructions, LOCAL_ROUTE_LINE };

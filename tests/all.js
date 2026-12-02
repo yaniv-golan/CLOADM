@@ -156,8 +156,8 @@ const guardEnv = Object.assign({}, process.env, {
 // only through this runner: `node tests/<suite>.test.js` alone uses the caller's HOME, and `node tests/all.js --only
 // <suite>` checks one suite as the gate does. One temporary HOME for the run (only read by the suites), removed when
 // the runner exits.
-const BROKEN_HOME_SUITES = new Set(['cli-help.test.js', 'mcp-roms.test.js', 'mcp-skills.test.js', 'mcp.test.js',
-  'moved-text-page.test.js', 'plugin.test.js', 'success-paths.test.js', 'typed-listing.test.js']);
+const BROKEN_HOME_SUITES = new Set(['cli-help.test.js', 'mcp-roms.test.js', 'mcp-skills.test.js', 'mcp-versions.test.js',
+  'mcp.test.js', 'moved-text-page.test.js', 'plugin.test.js', 'success-paths.test.js', 'typed-listing.test.js']);
 const BROKEN_CONFIG = '{ "roms": [ not json';
 let brokenHome = null;
 function brokenHomeEnv() {
