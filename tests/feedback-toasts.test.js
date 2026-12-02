@@ -133,6 +133,10 @@ globalThis.matchMedia = () => ({ matches: false });
     const withAction = fb.toast('Typing BASIC needs your BASIC ROM: {action}.', { action: { label: 'Add ROMs', run() {} } });
     advance(SHORT + 1);
     check('toast: with an action it stays past 4 s', fb.current !== null, withAction.text);
+    // what a caller needs to raise it again losing nothing (js/ui/rom-panel.js take): the text as raised, its action
+    // (the same object), its details
+    check('toast: current gives the text as raised ({action} in place), the action and the details', fb.current.template === 'Typing BASIC needs your BASIC ROM: {action}.'
+      && fb.current.text === 'Typing BASIC needs your BASIC ROM: Add ROMs.' && fb.current.action === withAction.action && fb.current.details === null, JSON.stringify(fb.current));
     advance(LONG - SHORT - 2);
     check('toast: ... and is still up 1 ms before 8 s', fb.current !== null);
     advance(1);

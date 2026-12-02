@@ -25,11 +25,15 @@ const SHEETS = [
   { id: 'sheetSettings', chip: null, nodes: ['.drawer > [role="tablist"]', '#panel-media', '#panel-display', '#panel-input', '#panel-pokes', '#panel-machine'] },
 ];
 // what may open over a sheet, and so is shown in it while it is open (outside the dialog it would be inert, under it),
-// and where in the sheet: 'foot' after its controls; 'head' under its heading, for the RAM-switch card, which is up
-// BEFORE the sheet opens (a program picked from the Programs sheet, which closes, then a sheet opened over the card):
-// there it is the first thing seen and covers none of the sheet's controls, in a short window held sideways too. The
-// switch question, which a RAM change in the Settings sheet asks, is pinned to the sheet's foot (play/index.html).
-const GUESTS = [['#snapNeeds', 'foot'], ['#ramOffer', 'head'], ['#mediaOffer', 'foot'], ['#switchConfirm', 'foot']];
+// and where in the sheet: 'head' under its heading, in this order, compact and in the flow (play/index.html), for the
+// cards above the screen: the snapshot's ROMs card, the RAM-switch card and the "another machine" offer. Each can be up
+// BEFORE the sheet opens (a program picked from the Programs sheet, which closes, then a sheet opened over the card),
+// or be raised by a tap in the sheet (Restore in the Programs sheet, a cartridge picked in the Cartridge sheet); at the
+// foot of a long sheet (Settings) it was below the window, and held sideways it covered the sheet's last controls.
+// Under the heading it is the first thing seen and covers none of the sheet's controls, upright and sideways.
+// 'foot': after its controls, for the switch question, which a RAM change in the Settings sheet asks, pinned to the
+// sheet's foot (play/index.html).
+const GUESTS = [['#snapNeeds', 'head'], ['#ramOffer', 'head'], ['#mediaOffer', 'head'], ['#switchConfirm', 'foot']];
 const FOCUSABLE = 'button:not([hidden]):not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), a[href], summary, [tabindex]:not([tabindex="-1"])';
 
 export function setupPhoneSheets(page, { touchKeys, ask = null }) {
@@ -138,10 +142,11 @@ export function setupPhoneSheets(page, { touchKeys, ask = null }) {
     openSheet = d;
     opener = from || (document.activeElement !== document.body ? document.activeElement : null);
     // what opens over the sheet is shown in it (an offer after a load from the sheet, the snapshot card)
+    let under = d.querySelector('.sheethead');   // (the head guests one after another, in GUESTS' order)
     guests = GUESTS.map(([sel, at]) => [document.querySelector(sel), at]).filter(([el]) => el).map(([el, at]) => {
       const mark = document.createComment('sheet guest');
       el.before(mark);
-      if (at === 'head') d.querySelector('.sheethead').after(el); else d.append(el);
+      if (at === 'head') { under.after(el); under = el; } else d.append(el);
       return [mark, el];
     });
     d.hidden = false;   // (closed, a sheet is hidden for real: out of the accessibility tree and the focus order)
