@@ -23,7 +23,7 @@ import { profiles } from './machines/profiles.js';
 import { detectMedia } from './media/detect.js';
 import { formats } from './media/formats.js';
 import { buildCas, casToWav } from './media/cassette.js';
-import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError, diskProgram, dragonBootable } from './media/dos.js';
+import { diskSectors, toVdk, toJvc, dragonDosDisk, rsDosDisk, readDragonDos, readRsDos, dosName, DosError, diskProgramOf, dragonBootable } from './media/dos.js';
 import { encodeLink, startOpening, checkLinkStep, builtinRunStart, linkChars, LinkError, LINK_PUT_FOR, LINK_HEAD } from './media/link.js';
 import { buildUrl } from './config.js';
 import { toBase64Url } from './util.js';
@@ -93,7 +93,11 @@ export class FileShares {
     if (!FAMILIES.includes(m.profile.lineage)) return `A program file link is for a Dragon or a CoCo, not the ${m.profile.name}.`;
     if (this.s.nitros9On(m)) return 'Not while NitrOS-9 runs: its disk is your own NitrOS-9.';
     if (this.s.chatMachines) return 'Not while the Claude chat runs.';
-    if (FILE_KINDS[rec.type] === 'disk' && !m.hasRom && !diskProgram(rec.bytes, rec.name, m.profile.lineage)) return `${rec.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS): share it from a machine on its ROMs.`;
+    if (FILE_KINDS[rec.type] === 'disk' && !m.hasRom) {
+      const { program, why } = diskProgramOf(rec.bytes, rec.name, m.profile.lineage);
+      if (why) return `${rec.name} starts no program on the built-in firmware: ${why}.`;
+      if (!program) return `${rec.name} holds no machine-code program with a start address, which the built-in firmware needs to start it (it has no DOS): share it from a machine on its ROMs.`;
+    }
     return null;
   }
   #offer(rec, m) {
@@ -136,7 +140,7 @@ export class FileShares {
     } else if (kind === 'program') steps = ['EXEC'];
     else if (kind === 'disk' && profiles[card.machine].lineage === 'dragon' && dragonBootable(card.bytes, card.name)) steps = ['BOOT'];
     else if (kind === 'disk') {
-      const p = diskProgram(card.bytes, card.name, profiles[card.machine].lineage);
+      const p = diskProgramOf(card.bytes, card.name, profiles[card.machine].lineage).program;
       if (p) steps = profiles[card.machine].lineage === 'coco' ? [`LOADM"${p.ext && p.ext !== 'BIN' ? `${p.name}/${p.ext}` : p.name}":EXEC`] : [`LOAD"${p.name}.${p.ext || 'BIN'}"`, 'EXEC'];
     }
     if (!steps) return null;
@@ -281,7 +285,7 @@ export class FileShares {
       const at = builtinRunStart(this.linkOf(card));
       if (at && at.from === 'memory') { const d = formats.identify(card.name, bytes); s.inject(d.segments, d.exec, m); }
       else if (at && at.from === 'deck') this.loadAs(card, bytes);
-      else if (at && at.from === 'drive') { const prog = diskProgram(bytes, card.name, info.family); if (prog) s.inject(prog.segments, prog.exec, m); }
+      else if (at && at.from === 'drive') { const prog = diskProgramOf(bytes, card.name, info.family).program; if (prog) s.inject(prog.segments, prog.exec, m); }
       // ('cart': it is in the port, and starts as the held machine runs on)
     }
     info.state = 'running';

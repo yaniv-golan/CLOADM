@@ -412,7 +412,8 @@ function diskRules(P, name, bytes, media, index, out) {
   const kind = (f) => {
     if (layout === 'rsdos') return f.type === 'basic' ? 'basic' : f.type === 'binary' ? 'binary' : null;
     const d = formats.parseDragonDos(f.data);
-    return d ? (d.basic ? 'basic' : 'binary') : null;
+    if (d) return d.basic ? 'basic' : 'binary';
+    return formats.identify(`${f.name}.BIN`, f.data).error ? 'cut' : null;   // a program cut short (formats.js identify)
   };
   const progs = files.map((f) => ({ f, kind: kind(f), full: f.ext ? `${f.name}.${f.ext}` : f.name })).filter((p) => p.kind);
   // a boot track: RS-DOS's DOS command boots track 34 when it starts "OS"; DragonDOS's BOOT is dos.js dragonBootable
@@ -452,6 +453,12 @@ function diskRules(P, name, bytes, media, index, out) {
   const order = [...ranked, ...progs.filter((p) => !ranked.includes(p))], untyped = [];
   let pick = null, made = null;
   for (const p of order) {
+    // a program cut short is the one the order reaches: it can't load, and no other is typed in its place (as
+    // dos.js diskProgram stops at it)
+    if (p.kind === 'cut') {
+      P.add('steps', ['DIR'], 'ask', `${name}'s ${p.full} is ${formats.identify(`${p.f.name}.BIN`, p.f.data).error}, so no program is picked${untyped.length ? `; ${untyped.join('; ')}` : ''}`);
+      return;
+    }
     made = stepsFor(p);
     if (!made.no) { pick = p; break; }
     untyped.push(made.no);
@@ -562,7 +569,7 @@ function builtinStart(placed, inputs, lineage) {
     open: { start: { program: null, build: null, files } } });
   const runnable = placed.filter((f) => ['cart', 'memory', 'deck', 'drive'].includes(f.put));
   if (!value) return { value: null, level: 'sure', why: ['nothing here is one the built-in firmware starts (a BASIC listing needs BASIC)'] };
-  const what = `on the built-in firmware Run starts ${value.name}${value.from === 'drive' ? (value.exec != null ? `'s first machine-code file, at ${hex(value.exec)}` : ', which holds no machine-code file with a start address') : ''}`;
+  const what = `on the built-in firmware Run starts ${value.name}${value.from === 'drive' ? (value.exec != null ? `'s first machine-code file, at ${hex(value.exec)}` : value.why ? `, which starts nothing: ${value.why}` : ', which holds no machine-code file with a start address') : ''}`;
   if (runnable.length > 1) {
     return { value, level: 'ask', why: [`${what}: the cartridge comes first, then the binary in memory, the tape and the lowest drive (builtinRunStart); ${runnable.filter((f) => f.name !== value.name).map((f) => f.name).join(', ')} could be started instead`] };
   }

@@ -59,11 +59,13 @@ opens, through the card whose `catalog.id` it is.
 - **A DragonDOS binary cut short is said, not loaded.** A `.bin` one byte shorter than its DragonDOS header says was
   taken as that program and loaded without its last byte; a file shorter than its header now loads as nothing, and the
   page, the command line and the MCP server say how many bytes it lacks ("a DragonDOS binary 1 byte shorter than its
-  header says"), with no offer to load it as a memory dump. Bytes after the length the header gives are still ignored,
-  as DragonDOS's `LOAD` ignores them.
+  header says"; a BASIC one is named a DragonDOS BASIC program), with no offer to load it as a memory dump. On a disk,
+  a cut-short binary where the built-in firmware would start the first one starts nothing, and the share and link
+  checks say why: before, the next binary on the disk was started in its place. Bytes after the length the header
+  gives are still ignored.
 - **The Claude connector answers `resources/templates/list`.** It declares resources, but called the method unknown
   (-32601), so a client that lists resources and their templates together got an error; it now answers with no
-  templates, cached as its other resource lists, as `cloadm --mcp` always has.
+  templates, cached as its other resource lists, as `cloadm --mcp` does when it serves resources.
 - **Which MCP results give addresses as numbers and which as hex text is written down.** `docs/mcp.md` ("Addresses")
   lists both, tool by tool, and the skill no longer says `peek` and `disassemble` answer in hex: their `address`
   fields are decimal numbers, as `registers` and the machine summaries are. No tool's output changed.
