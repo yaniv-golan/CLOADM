@@ -490,7 +490,7 @@ These are hard rules for everyone who works on this ROM.
   * `PRINT USING`'s field operations trimmed (12);
   * helpers placed around the published entries so the code ends at `$BFD0` (0).
   16,329 bytes occupied, 32 free at `$BFD0-$BFEF`, three `$FF` before each pinned entry. The empty loop of
-  `time-math2` is a field over its bound from the per-statement hook calls (section 15), open.
+  `time-math2` subsequently came within its timing bound (section 15).
 
 ## 3. Memory map
 
@@ -506,7 +506,7 @@ These are hard rules for everyone who works on this ROM.
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. `U32DEC` goes to the end of `printer.inc`, so that a routine starts at `$BA77`: the pin goes in before `SNFC` (`sound.inc`), after `SDWAIT`'s `RTS`, with three `$FF` before it now (`$BA74-$BA76`) |
 | `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; three now (`$BBE2-$BBE4`), of the 8 allowed: a change that moves `PLAY`'s code may need a routine moved to keep it): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
 | `...-$BFEF` | free space: only this gap counts as free (`node tools/basic-size.js`) |
-| `$BFF0-$BFFF` | the hardware vectors (the SAM maps `$FFF0-$FFFF` here [HW]) |
+| `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). This 6809 image uses `$BFF0-$BFF1` as tail space. |
 
 The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!" (March 1983), printed pages 4-5; [provenance 69](#11-provenance-log)):
 
@@ -530,7 +530,7 @@ The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Ma
 
 Also published, on page 7: `JSR $8B2D` gives the floating-point accumulator as an integer in D and `JMP $8C37`
 returns D as `USR`'s value (no address of ours is fixed for them yet), and RAM hooks at `$015E-$01AF`, of which the
-page names `$0167` (input a character), `$016A` (output a character), `$0182` (read a line), `$018B` (evaluate),
+recorded traffic (bb24/bb26) identifies `$0167` (output a character) and `$016A` (fetch an input character). Other slots include `$0182` (read a line), `$018B` (evaluate),
 `$018E` (the error trap), `$0194` (`RUN`) and `$019A` (the next statement). Ours calls the hooks: section 15, "RAM
 hooks and vectors".
 
@@ -564,6 +564,10 @@ results (`MEM` at cold start, open question 3); both are single constants.
 * **A program line:** link to the next line (2 bytes, big-endian), line number (2), the crunched text, a 0 byte. Two
   0 bytes (a 0 link) end the program [MBF descriptions of Microsoft BASIC's program format; confirmed by the token
   probe, which reads program memory, section 7].
+* **Keyword boundaries** ([BB] bb23). An alphabetic keyword can begin the line or follow any emitted byte
+  outside ASCII A–Z. Thus `CINT` stays literal, `INTX` begins with the INT token, and `PRINTINT` gives two
+  tokens. Operators and the apostrophe still tokenize after a literal letter. Quotes, remarks and DATA retain
+  their own copying rules.
 * **A simple variable:** 7 bytes: the name (2 bytes; bit 7 of the second set for a string) and the value: a packed
   5-byte number, or a string descriptor (length, 0, address hi, address lo, 0).
 * **An array:** the name (2), its total size (2), the number of dimensions (1), each dimension's size (2 each), then
@@ -1609,6 +1613,5 @@ Users!", page 7, and OWNER-SPEC]; the tests are `tests/basic-hook-*.test.js` and
   and the cassette suites call them from machine code.
 
 Open: the original calls its hooks in other places and numbers than ours, and with other registers in some ([BB]
-the hook-call records); the per-statement calls are what make the empty loop of
-`time-math2` one field slower than its bound, so it and the two `EXP` loops of that record are listed open in
-`tests/basic/basic-timing-lib.js`. The two-byte calls at `$CD-$FF` stay our own (section 3).
+the hook-call records); the empty loop of `time-math2` now meets its bound. The two
+`EXP` loops of that record remain open in `tests/basic/basic-timing-lib.js`. The two-byte calls at `$CD-$FF` stay our own (section 3).

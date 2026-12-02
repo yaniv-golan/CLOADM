@@ -43,7 +43,18 @@ const mutant = (file, from, to) => buildBasic({ edit: (f, t) => {
   return t.replace(from, to);
 } }).rom;
 
-const { rom } = buildBasic();
+const { rom, symbols } = buildBasic();
+const commands = [['X', 'EDXT'], ['S', 'EDSRCH'], ['Q', 'EDQUIT'], ['L', 'EDLST'],
+  ['K', 'EDKILL'], ['I', 'EDINS'], ['H', 'EDHAK'], ['E', 'EDEND'], ['D', 'EDDEL'],
+  ['C', 'EDCHG'], ['A', 'EDAGIN'], [' ', 'EDSHOW'], ['\r', 'EDENT']];
+let pair = symbols.get('EDTAB');
+for (const [key, handler] of commands) {
+  const keyByte = rom[pair - 0x8000], offset = rom[pair + 1 - 0x8000];
+  pair += 2;
+  const target = pair + (offset < 128 ? offset : offset - 256);
+  check(`EDIT key ${keyByte} reaches ${handler}`, keyByte === key.charCodeAt(0) && target === symbols.get(handler));
+}
+check('EDIT table ends with zero', rom[pair - 0x8000] === 0);
 check('every EDIT case has its record', CASES.every((c) => records.has(c)), CASES.filter((c) => !records.has(c)).join());
 for (const name of CASES) {
   const r = same(rom, name);
@@ -57,21 +68,21 @@ for (const [what, name, from, to] of [
   ['ENTER does not show the rest of the line', 'stmt-edit', 'EDENT   BSR     EDREST', 'EDENT   BRN     EDREST'],
   ['X inserts where it is instead of at the end', 'stmt-edit', 'EDXT    BSR     EDREST', 'EDXT    BRN     EDREST'],
   ['L does not start the line again', 'stmt-edit', 'EDLST   BSR     EDREST', 'EDLST   BSR     EDREST\n        RTS'],
-  ['space moves to the end, not by the count', 'stmt-edit', "' ',EDSHOW-EDBASE", "' ',EDREST-EDBASE"],
+  ['space moves to the end, not by the count', 'stmt-edit', "' ',(EDSHOW-(*+2))&255", "' ',(EDREST-(*+2))&255"],
   ['nD deletes one character', 'stmt-edit', '        DECB\n        BNE     EDDEL', '        RTS\n        BNE     EDDEL'],
   ['H keeps the rest of the line', 'stmt-edit', 'EDHAK   CLR     ,X', 'EDHAK   TST     ,X'],
   ['a missing line is ?FC ERROR', 'stmt-edit', '        LBCC    ULERR', '        LBCC    FCERR'],
   ['EDIT ends at OK', 'stmt-edit', '        JMP     MAINLN', '        JMP     READY'],
-  ['I is not a command', 'stmt-edit2', "'I',EDINS-EDBASE", "'#',EDINS-EDBASE"],
+  ['I is not a command', 'stmt-edit2', "'I',(EDINS-(*+2))&255", "'#',(EDINS-(*+2))&255"],
   ['nC changes one character', 'stmt-edit2', '        DECB\n        BNE     EDCHG', '        RTS\n        BNE     EDCHG'],
   ['nS and nK find the first c whatever n is', 'stmt-edit2', '        DECB\n        BNE     EDF1', '        RTS\n        BNE     EDF1'],
   ['K deletes the c too', 'stmt-edit2', 'EDKILL  BSR     EDFIND', 'EDKILL  BSR     EDFIND\n        LEAU    1,U'],
   ['K with no such c deletes nothing', 'stmt-edit5', '        BEQ     EDF2', '        BNE     EDFMORE\n        TFR     X,U\n        RTS\nEDFMORE'],
   ['A keeps the changes made', 'stmt-edit2', '        LBRA    EDIT1', '        LBRA    EDNUM'],
-  ['E shows the rest', 'stmt-edit2', "'E',EDEND-EDBASE", "'E',EDENT-EDBASE"],
-  ['Q stores the line', 'stmt-edit2', "'Q',EDQUIT-EDBASE", "'Q',EDEND-EDBASE"],
+  ['E shows the rest', 'stmt-edit2', "'E',(EDEND-(*+2))&255", "'E',(EDENT-(*+2))&255"],
+  ['Q stores the line', 'stmt-edit2', "'Q',(EDQUIT-(*+2))&255", "'Q',(EDEND-(*+2))&255"],
   ['LEFT in insertion does nothing', 'stmt-edit3', '        CMPA    #8\n        BEQ     EDBS', '        CMPA    #8\n        BEQ     EDINS'],
-  ['SHIFT and up in insertion go in as a character', 'stmt-edit3', '        CMPA    #$5F            ; SHIFT and the up arrow: the commands again\n        BEQ     EDSH1', '        CMPA    #$5F\n        BRN     EDSH1'],
+  ['SHIFT and up in insertion go in as a character', 'stmt-edit3', '        CMPA    #$5F            ; SHIFT and the up arrow: the commands again\n        BEQ     EDNRET', '        CMPA    #$5F\n        BRN     EDNRET'],
   ['anything may follow the number', 'stmt-edit4c', '        JSR     ENDCHK', '        CMPX    ENDCHK'],
   ['A keeps an insertion', 'stmt-edit5', '        LBRA    EDIT1', '        LBRA    EDNUM'],
 ]) check(`mutant "${what}": ${name} no longer identical`, same(mutant('edit.inc', from, to), name).same === 0);
@@ -123,7 +134,7 @@ const ownCases = [
   ['C at the line\'s end changes nothing',
     '#timeout 20\n10 PRINT 7\n#nowait\nEDIT 10\n#type 99 3CZZZ\\n\nLIST\nPRINT 1\n',
     (t) => t.includes('LIST|10 PRINT 7|OK|PRINT 1| 1|OK'),
-    ['EDCHG   TST     ,X              ; nC: n characters changed, as far as the line goes\n        BEQ     EDSH1', 'EDCHG   TST     ,X\n        BRN     EDSH1']],
+    ['EDCHG   TST     ,X              ; nC: n characters changed, as far as the line goes\n        BEQ     EDSH1', 'EDCHG   TST     ,X\n        BRN     EDNRET']],
 ];
 for (const [what, text, ok, [from, to]] of ownCases) {
   const r = runCase(rom, text);

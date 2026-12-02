@@ -15,16 +15,22 @@ GMTAB   FCB     $58,6*8+3,$13,$80       ; PMODE 0: 128 x 96, 2 colours, 1 page (
         FCB     $78,24*8+6,$20,$80      ; PMODE 4: 256 x 192, 2 colours, 4 pages (RG6)
 GMTEND  EQU     *               ; (tools/build-basic.js: no mode's row is over GET and PUT's 256 bits)
 
-* GINIT: the cold start's graphics [UM: PCLEAR 4, done by PROGST; BB: PMODE 0,1; OWN: the last point 128,96]
-GINIT   LDD     #128
-        STD     <LASTX
-        LDB     #96
-        STD     <LASTY
-        LDA     #4
-        STA     <DRSCL          ; DRAW's scale 4/4, angle 0 [UM]
-        LDX     #GMTAB          ; PMODE 0,1 [BB bb2 gfx-defaults cold-start: a line drawn at 128 x 96]
-        LDA     #6
-        BSR     SETPM
+* The cold-start table seeds the graphics defaults. These leaf routines occupy the former initializer.
+* FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
+* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
+* rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+
+ASCFC   LDX     <STRPTR         ; temporary literal vs stored variable, tests/basic/fc/fc-018e.md: ASC("")
+        CLRA
+        CMPX    #TMPEND
+        BHS     ASCBAD
+        LDA     2,X             ; high byte of its string address
+ASCBAD  JMP     <ZFCERR
+
+        RMB     1
 * PMDEF: the default colours of the mode and set [OWN; BB]: two colours, foreground the set's (1 or 5) and
 * background black; four colours, the set's last and first (4 and 1, or 8 and 5)
 PMDEF   LDA     <GCSS

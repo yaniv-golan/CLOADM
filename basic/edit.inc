@@ -51,19 +51,12 @@ EDC2    ADDA    #'0'            ; restore the command key
         BNE     EDC3
         INCB
 EDC3    LDU     #EDTAB
-EDC4    TST     ,U
-        BEQ     EDC0            ; not a command: nothing
-        CMPA    ,U++
-        BNE     EDC4
+EDC4    CMPA    ,U++            ; descending keys, zero sentinel (KEYWT returns a nonzero key)
+        BLO     EDC4
+        BNE     EDC0
         LDA     -1,U
-        LDU     #EDBASE
         JSR     A,U
         BRA     EDC0
-* the commands: the key, and where its routine is from EDBASE
-EDTAB   FCB     13,EDENT-EDBASE,'E',EDEND-EDBASE,'Q',EDQUIT-EDBASE,'A',EDAGIN-EDBASE
-        FCB     'L',EDLST-EDBASE,' ',EDSHOW-EDBASE,'D',EDDEL-EDBASE,'C',EDCHG-EDBASE
-        FCB     'S',EDSRCH-EDBASE,'K',EDKILL-EDBASE,'I',EDINS-EDBASE,'H',EDHAK-EDBASE
-        FCB     'X',EDXT-EDBASE,0
 EDHAK   CLR     ,X              ; H: the rest gone
         FCB     $8C             ; (CMPX #: skips the BSR)
 EDXT    BSR     EDREST          ; X: to the end
@@ -72,7 +65,7 @@ EDINS   JSR     KEYWT
         CMPA    #13
         BEQ     EDENT
         CMPA    #$5F            ; SHIFT and the up arrow: the commands again
-        BEQ     EDSH1
+        BEQ     EDNRET
         CMPA    #8
         BEQ     EDBS
         CMPA    #' '
@@ -96,6 +89,21 @@ EDBS    CMPX    <TMPPT2         ; LEFT: the character before the cursor out (non
         LEAX    -1,X
         BSR     EDDEL1
         BRA     EDINS
+* Each offset is relative to U just after the matched pair.
+EDTAB   FCB     'X',(EDXT-(*+2))&255
+        FCB     'S',(EDSRCH-(*+2))&255
+        FCB     'Q',(EDQUIT-(*+2))&255
+        FCB     'L',(EDLST-(*+2))&255
+        FCB     'K',(EDKILL-(*+2))&255
+        FCB     'I',(EDINS-(*+2))&255
+        FCB     'H',(EDHAK-(*+2))&255
+        FCB     'E',(EDEND-(*+2))&255
+        FCB     'D',(EDDEL-(*+2))&255
+        FCB     'C',(EDCHG-(*+2))&255
+        FCB     'A',(EDAGIN-(*+2))&255
+        FCB     ' ',(EDSHOW-(*+2))&255
+        FCB     13,(EDENT-(*+2))&255
+        FCB     0
 * ENTER: the rest shown, and the line goes in as a typed one does (MAIN)
 EDENT   BSR     EDREST
 EDEND   JSR     <ZCRLF            ; (E: the rest not shown)
@@ -115,7 +123,7 @@ EDN1    LDA     ,X+
         CMPA    #' '
         BNE     EDN1
         STX     <TMPPT2
-        RTS
+EDNRET  RTS
 * EDREST: the rest of the line from X shown, X ending on its 0; EDSHOW (space): B characters of it at most
 EDREST  LDB     #$FF            ; (more than a line holds)
 EDSHOW  LDA     ,X
@@ -125,7 +133,6 @@ EDSHOW  LDA     ,X
         DECB
         BNE     EDSHOW
 EDSH1   RTS
-EDBASE  EQU     *
 EDDEL   TST     ,X              ; nD: n characters gone
         BEQ     EDSH1
         BSR     EDDEL1

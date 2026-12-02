@@ -346,6 +346,7 @@ ZMOVMF   RMB     3
         INCLUDE "errors.inc"
         INCLUDE "interp.inc"
         INCLUDE "program.inc"
+        INCLUDE "expmax.inc"    ; scalar EXP limit in the space after program
         INCLUDE "crunch.inc"
         INCLUDE "vars.inc"
         INCLUDE "expr.inc"
@@ -372,7 +373,7 @@ PYTAB   FCB     'O'
         FCB     0
         FDB     PYLN
 
-* FLOG's final addition (LOGONE below handles exponent 1). Then PAINT's PNENDS, moved here to balance the bytes below $A000.
+* FLOG's final addition (LOGONE handles exponent 1). Then PAINT's PNENDS, moved here to balance the bytes below $A000.
 LOGADD  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
 PNRTS   RTS
@@ -405,6 +406,7 @@ GFXROOM RMB     0
         INCLUDE "io.inc"
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
+        INCLUDE "expmin.inc"    ; scalar EXP limit in the space after edit
         INCLUDE "using.inc"
 * These routines precede cassette.inc to hold its published jump operands fixed.
 * Z marks an edge on return. Only crossing a byte needs an address check.
@@ -436,9 +438,9 @@ POKE    JSR     EVADR
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
 * Align the visible prompt cursor with the reference field after normal line output.
-CLRTOP  LDX     #691
+CLRTOP  LDX     #662
         JSR     DELAYX          ; X returns zero for the clear
-        EXG     X,X             ; eight cycles before D is cleared
+        TST     1,X             ; seven cycles before clearing D, X is zero
         CLRA
         CLRB
         RTS
@@ -480,40 +482,25 @@ FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of t
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
-* MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
-* is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings]. (Here, after the
-* pinned entries, so that nothing before them moves.)
-MSNAME  JSR     <ZCHRGOT        ; skip spaces at the borrowed text pointer (DRAW X N$;)
-        CMPA    #'A'
-        LBHS    PTRGET
-        JMP     <ZFCERR
-
-ASCFC   LDX     <STRPTR         ; temporary literal vs stored variable, bb-fc ASC("")
-        CLRA
-        CMPX    #TMPEND
-        BHS     ASCBAD
-        LDA     2,X             ; high byte of its string address
-ASCBAD  JMP     <ZFCERR
-
-* Preserve the parsed line number through each RUN hook. The numbered
-* form of RUN looks up the updated D after closing the cassette.
-RUNHKS  LDD     <BINVAL
-        JSR     $0173
-        JSR     $0176
-        JSR     $0194
-        STD     <BINVAL
-        JMP     CLO1
-
-* FLOG's final addition at exponent 1 (LOGADD's companion, moved here from beside it). At exponent 1, [BB bb10,
-* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
-* rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
-        RTS
-
-* Absolute value of FAC.
-ABS     CLR     <FACSGN
-        RTS
+* PIA 0: port A in (keyboard rows), port B out (keyboard columns); CB1 (field sync) interrupts
+PIATAB  FCB     $01,$00         ; control register A: the DDR
+        FCB     $00,$00         ; port A all inputs
+        FCB     $01,$34         ; CA2 output low, data register, CA1 interrupt off
+        FCB     $03,$00
+        FCB     $02,$FF         ; port B all outputs
+        FCB     $03,$35         ; CB2 output low, data register, CB1 interrupt on (falling edge)
+        FCB     $02,$FF         ; no column driven
+* PIA 1: port A bits 1-7 out (DAC), port B bits 1-7 out; PB2 high keeps the 32K-mode ROM selected, so it is
+* written to the data register before port B becomes an output
+        FCB     $21,$00
+        FCB     $20,$FE
+        FCB     $21,$34         ; CA2 (motor) low, data register
+        FCB     $23,$04         ; data register
+        FCB     $22,$04         ; PB2 = 1, VDG text mode
+        FCB     $23,$00         ; the DDR
+        FCB     $22,$FE
+        FCB     $23,$34         ; CB2 (sound) low, data register, CB1 interrupt off
+PIATBE  RMB     0
 
 ROMEND  RMB     0
 

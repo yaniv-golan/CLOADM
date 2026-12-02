@@ -52,34 +52,24 @@ CGCOPY  LDD     ,X++
         STD     ,U++
         CMPX    #CGIMEND
         BNE     CGCOPY
-        LDX     #USRTAB         ; the pointer and cold slots survive a warm reset
-        STX     <USRPTR
+* X is just past the copied character fetcher. Each record is an offset and a word.
+* Signed B indexing from $99 reaches every destination from TXTTAB ($19) to SEED+2 ($118).
+        LDY     #COLDMID
+COLDSET LDB     ,X+
+        BEQ     COLDUSR
+        LDU     ,X++
+        STU     B,Y
+        BRA     COLDSET
+COLDUSR LDX     <USRPTR         ; the pointer and cold slots survive a warm reset
         LDD     #FCERR
 USRSEED STD     ,X++
         CMPX    #USREND
         BNE     USRSEED
-        LDD     #EXRTS          ; EXEC's default: an RTS of ours, so a bare EXEC returns [OWN; the original's is its own, BB 532]
-        STD     <EXECAD
-        LDD     #STRTOP
-        STD     <MEMTOP
-        LDD     #STRTOP-STRDEF
-        STD     <STRBOT
-        LDD     #1118           ; the cursor's delay, $045E [BB bb10 scr-prompt-idle: PEEK(151);PEEK(152) 4 94]
-        STD     <KEYDLY
-        INC     <BLINK          ; the countdown at 1: the first update at the prompt shows the cursor [OWN]
-        LDD     #$804F          ; RNDX: 128 [BB bb9 rnd-state]; then RND's seed at a cold start, $4FC75259
-        STD     RNDX            ; [BB bb8 rnd-seq]
-        LDA     #$C7
-        STA     SEED+1
-        LDD     #$5259
-        STD     SEED+2
-        LDX     #PROGST
-        STX     <TXTTAB
+        INC     <BLINK          ; first prompt update shows the cursor
+        LDX     <TXTTAB
         CLR     -1,X
         JSR     NEWPRG          ; an empty program, cleared variables, the stack reset
-        JSR     GINIT           ; the graphics mode, colours and last point
-        LDA     #$55
-        STA     <WARMFL
+        CLRB                    ; preserve the cold caller register saved by screen output
         COM     CASEFL          ; upper case: 255 [BB bb6 famous-pokes]
         JSR     CLS
         LDX     #BANNER
@@ -103,26 +93,49 @@ CGIMAGE INC     <TXTPTR+1
 CGLOAD  LDA     >0
         JMP     CGREST
 CGIMEND RMB     0
+COLDMID EQU     $99
+        FCB     (USRPTR-COLDMID)&$FF
+        FDB     USRTAB
+        FCB     (EXECAD-COLDMID)&$FF
+        FDB     EXRTS
+        FCB     (MEMTOP-COLDMID)&$FF
+        FDB     STRTOP
+        FCB     (STRBOT-COLDMID)&$FF
+        FDB     STRTOP-STRDEF
+        FCB     (KEYDLY-COLDMID)&$FF
+        FDB     1118
+        FCB     (TXTTAB-COLDMID)&$FF
+        FDB     PROGST
+        FCB     (RNDX-COLDMID)&$FF
+        FDB     $804F
+        FCB     (SEED+1-COLDMID)&$FF
+        FDB     $C752
+        FCB     (SEED+2-COLDMID)&$FF
+        FDB     $5259
+        FCB     (WARMFL-COLDMID)&$FF
+        FDB     $5500
+        FCB     (FGCOL-COLDMID)&$FF
+        FDB     $0100
+        FCB     (LASTX-COLDMID)&$FF
+        FDB     128
+        FCB     (LASTY-COLDMID)&$FF
+        FDB     96
+        FCB     (DRSCL-COLDMID)&$FF
+        FDB     $0400
+        FCB     (GMENT-COLDMID)&$FF
+        FDB     GMTAB
+        FCB     (GBEG-COLDMID)&$FF
+        FDB     $0600
+        FCB     0
 
-* PIA 0: port A in (keyboard rows), port B out (keyboard columns); CB1 (field sync) interrupts
-PIATAB  FCB     $01,$00         ; control register A: the DDR
-        FCB     $00,$00         ; port A all inputs
-        FCB     $01,$34         ; CA2 output low, data register, CA1 interrupt off
-        FCB     $03,$00
-        FCB     $02,$FF         ; port B all outputs
-        FCB     $03,$35         ; CB2 output low, data register, CB1 interrupt on (falling edge)
-        FCB     $02,$FF         ; no column driven
-* PIA 1: port A bits 1-7 out (DAC), port B bits 1-7 out; PB2 high keeps the 32K-mode ROM selected, so it is
-* written to the data register before port B becomes an output
-        FCB     $21,$00
-        FCB     $20,$FE
-        FCB     $21,$34         ; CA2 (motor) low, data register
-        FCB     $23,$04         ; data register
-        FCB     $22,$04         ; PB2 = 1, VDG text mode
-        FCB     $23,$00         ; the DDR
-        FCB     $22,$FE
-        FCB     $23,$34         ; CB2 (sound) low, data register, CB1 interrupt off
-PIATBE  RMB     0
+* Preserve the parsed line number through each RUN hook. The numbered
+* form of RUN looks up the updated D after closing the cassette.
+RUNHKS  LDD     <BINVAL
+        JSR     $0173
+        JSR     $0176
+        JSR     $0194
+        STD     <BINVAL
+        JMP     CLO1
 
 BANNER  FCC     "CLOADM BASIC"  ; (a placeholder: the wording comes later)
         FCB     13

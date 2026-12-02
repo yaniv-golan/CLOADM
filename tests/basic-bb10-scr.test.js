@@ -7,7 +7,7 @@ const { identical, mutants, tally } = require('./basic/basic-bb10-lib.js');
 
 identical(['scr-prompt-idle']);
 mutants([
-  ['the debounce delay at its old value', 'boot.inc', '        LDD     #1118 ', '        LDD     #300 ', 'scr-prompt-idle'],
+  ['the debounce delay at its old value', 'boot.inc', '        FDB     1118', '        FDB     300', 'scr-prompt-idle'],
 ]);
 const total = tally();
 console.log(`\n${total.n - total.fail}/${total.n} passed`);

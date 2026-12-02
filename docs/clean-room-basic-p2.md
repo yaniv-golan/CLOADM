@@ -256,8 +256,8 @@ they showed, which the bullets here now describe.
   negative it gets the major delta back and the minor axis steps.
 * **`LINE`**: the corners are read as `PSET`'s (clamped to the picture); `PSET` or `PRESET` must follow
   (left out, or another word: `?SN ERROR`), then `,B` or `,BF`. The box is the four lines (x1,y1)-(x2,y1)-(x2,y2)-
-  (x1,y2)-(x1,y1); `BF` fills each row from the smaller x to the larger with `HSPAN` (whole bytes between two masked
-  end bytes), so a filled screen takes 0.7 s. The last point is (x2,y2) after every form.
+  (x1,y2)-(x1,y1); `BF` maps the left native pixel once per row and steps the mask across to the right endpoint,
+  writing each native pixel with the selected colour. The last point is (x2,y2) after every form.
 * **`CIRCLE`** (`circle.inc`): radius 0-255, colour 0-8 (else `?FC ERROR`), the ratio below 256 and start and end
   below 1024 (any other number: `?FC ERROR` [OWN]). In the mode's own pixels: the centre halved as the mode halves
   each axis, the radius r halved where it halves x; the ratio h in 8.8 fixed point (its fraction below 1/256

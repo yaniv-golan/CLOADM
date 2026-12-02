@@ -3,7 +3,7 @@
 // digits, rational coefficients 1/(2k+1), and the fitted EXP, LOG and SIN series (below). tools/build-basic.js
 // includes the result as "mathconst.inc"; the tables are the series' coefficients, highest power first (which
 // ones a series takes is given where basic/mathfn.inc calls POLY).
-function mathConstsInc() {
+function mathConstsInc(separateLimits = false) {
 // packed MBF constants from high-precision decimal strings (round to nearest)
   const dec = (s) => { const neg = s[0]==='-'; if (neg) s=s.slice(1); const [i,f='']=s.split('.'); return { num: BigInt(i+f)*(neg?-1n:1n), den: 10n**BigInt(f.length) }; };
   function packed(num, den, bits=32) {
@@ -69,12 +69,14 @@ function mathConstsInc() {
   out.push(fcb('TANP12', packed(2n*s3.den - s3.num, s3.den), 'tan(pi/12) = 2 - sqrt 3'));
   let sh=r(SQRH); out.push(fcb('SQRHLF', packed(sh.num,sh.den), 'sqrt 1/2'));
   out.push(fcb('SQRT2', packed(sh.num*2n,sh.den), 'sqrt 2'));
-  out.push(fcb('EXPMAX', packed(l.num*127n, l.den), '127 ln 2: above it EXP overflows'));
-  out.push(fcb('EXPMIN', packed(-l.num*129n, l.den), '-129 ln 2: below it EXP is 0'));
+  const max = fcb('EXPMAX', packed(l.num*127n, l.den), '127 ln 2: above it EXP overflows');
+  const min = fcb('EXPMIN', packed(-l.num*129n, l.den), '-129 ln 2: below it EXP is 0');
+  if (!separateLimits) out.push(max, min);
   // FPRUN's -1 and 1/2, after FPCON's block (numbered from it: basic/mathfn.inc's K_M1, K_HALF)
   out.push(fcb('FPM1', packed(-1n, 1n), '-1'));
   out.push(fcb('FPHALF', packed(1n, 2n), '0.5'));
-  return [...out, ...expOut].join('\n') + '\n';
+  const body = [...out, ...expOut].join('\n') + '\n';
+  return separateLimits ? { 'mathconst.inc': body, 'expmax.inc': max, 'expmin.inc': min } : body;
   
 }
 // CIRCLE's quarter-wave sine table (basic/circle.inc, docs/clean-room-basic-p2.md section 5): sin(k/64 turn) for k =

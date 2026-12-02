@@ -76,14 +76,14 @@ const SAME = (file, text) => text;
 // Entry points pinned at fixed addresses other programs call (docs/clean-room-basic.md, section 3): the label, the file
 // that holds it (included by the build at its place), the address, and the most $FF bytes allowed before it
 const PINS = [
-  { label: 'CLSDEF', file: 'clsfill.inc', addr: 0xBA77, slack: 8 },
-  { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, slack: 8 },
+  { label: 'CLSDEF', file: 'clsfill.inc', addr: 0xBA77, lead: 0, slack: 8 },
+  { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, lead: 3, slack: 8 },
 ];
 
 function buildBasic({ defines = {}, edit = SAME } = {}) {
   const Emu = require('../tests/load.js')();
   const json = JSON.parse(fs.readFileSync(path.join(DIR, 'tokens.json'), 'utf8'));
-  const gen = { ...tokensInc(json, true), 'mathconst.inc': require('./basic-consts.js').mathConstsInc(), 'sine.inc': require('./basic-consts.js').sineInc() };
+  const gen = { ...tokensInc(json, true), ...require('./basic-consts.js').mathConstsInc(true), 'sine.inc': require('./basic-consts.js').sineInc() };
   const include = (name) => gen[name] || (fs.existsSync(path.join(DIR, name)) ? edit(name, fs.readFileSync(path.join(DIR, name), 'utf8')) : null);
   // ins: what goes in where, [{ file, line, text }] (each before its line; line 0: at the file's end): the table of
   // published calls (vectbl.inc) and the pinned entries (PINS)
@@ -160,7 +160,7 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
     if (!res.ok) throw failed(res);
     img = image(res);
   } else {
-    const room = 0xBFF0 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
+    const room = 0xBFF2 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
     for (const at of places.filter((x) => 0xA000 - x.addr <= room)) {
       const r = assemble([table(at), ...tails]);
       if (!r.ok) continue;
@@ -177,8 +177,10 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
   const pinIns = [];
   PINS.forEach((pin, k) => {
     const rest = PINS.slice(k + 1).map(tail);
-    const at = routines(res.listing, [...tableIns, ...pinIns]).find((p) => p.addr <= pin.addr && pin.addr - p.addr <= pin.slack && p.file !== 'vectbl.inc');
-    const here = at ? { file: at.file, line: at.line, text: `        RMB     ${pin.addr - at.addr}\n        INCLUDE "${pin.file}"` } : null;
+    // The lead bytes are executable routines placed before the fixed public entry.
+    const start = pin.addr - pin.lead;
+    const at = routines(res.listing, [...tableIns, ...pinIns]).find((p) => p.addr <= start && start - p.addr <= pin.slack && p.file !== 'vectbl.inc');
+    const here = at ? { file: at.file, line: at.line, text: `        RMB     ${start - at.addr}\n        INCLUDE "${pin.file}"` } : null;
     if (here) {
       const r = assemble([...tableIns, ...pinIns, here, ...rest]);
       let placed = null;

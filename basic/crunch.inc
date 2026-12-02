@@ -2,7 +2,9 @@
 * CRUNCH: LINBUF (0-terminated) to CRNBUF, keywords replaced by their tokens (functions as $FF and the
 * token; ELSE and ' as ':' and the token, a ':' that LIST does not show). Strings in quotes, REM and ' remarks
 * and DATA up to the next ':' are copied as typed; '?' is PRINT [UM]. The longest keyword that matches wins.
-* The result ends with three 0 bytes.
+* An alphabetic keyword starts only when the preceding emitted byte is not A-Z, or at the start
+* of the line. INTX starts with INT; CINT stays literal. A token ends a word, so PRINTINT has two
+* tokens. Operators and the apostrophe can follow a literal letter [BB bb23]. Three zero bytes end the result.
 CRH1    LDA     ,X
         CMPA    #'0'
         BLO     CR1

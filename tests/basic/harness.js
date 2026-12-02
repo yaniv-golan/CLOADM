@@ -130,12 +130,14 @@ function tapeDeck(b) {
     } else if (x.length) s.sha256 = crypto.createHash('sha256').update(x).digest('hex');
     return s;
   };
+  const mount = cas => { stopRecording(); insert(cas); window(); };
   return {
+    mount,
     get inserted() { return win != null; },
     fixture(name, dir) {
       const { readFixture, fixtureCas } = require('../../tools/basic-bb/tapes.js');
       const cas = fixtureCas(dir ? readFixture(name, dir) : readFixture(name), Emu);
-      stopRecording(); insert(cas); window();
+      mount(cas);
     },
     blank() { stopRecording(); insert(null); d.startRecording(); recording = true; reported = 0; window(); },
     // -> false when there is nothing to rewind

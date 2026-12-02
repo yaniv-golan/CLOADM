@@ -344,15 +344,13 @@ RENUM   LDD     #10
         CLRB
         STD     <RNOLD
         JSR     <ZCHRGOT
-        BEQ     RNA3
         BCC     RNA1
         JSR     <ZLINGET
         STD     <RNNEW
 RNA1    JSR     <ZCHKCOM
         BNE     RNA3
         JSR     <ZCHRGET
-        BCC     RNA2
-        JSR     <ZLINGET
+        JSR     <ZLINGET        ; an omitted old line parses as its default zero
         STD     <RNOLD
 RNA2    JSR     <ZCHKCOM
         BNE     RNA3
@@ -475,7 +473,7 @@ RNRNO   PULS    X
 RNMATCH CMPD    <BINVAL
         BNE     RNSTEP
         LEAS    2,S
-        LDB     #1
+        COMA                    ; high byte of a legal line is below $FA, so Z clears
         RTS
 RNR5    TFR     Y,D
         JSR     LINSTR          ; X: the new digits, B: how many

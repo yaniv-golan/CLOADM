@@ -34,9 +34,9 @@ check('EXRTS is an RTS in the ROM', rom[exrts - 0x8000] === 0x39, rom[exrts - 0x
 
 const unseeded = buildBasic({ edit: (f, s) => {
   if (f !== 'boot.inc') return s;
-  const from = '        LDD     #EXRTS          ; EXEC\'s default';
+  const from = '        FDB     EXRTS';
   if (!s.includes(from)) throw new Error('mutant source not found');
-  return s.replace(from, '        LDD     #0              ; EXEC\'s default');
+  return s.replace(from, '        FDB     0');
 } }).rom;
 {
   const r = run(unseeded, 'EXEC\nPRINT "BACK"\n', { guard: false });

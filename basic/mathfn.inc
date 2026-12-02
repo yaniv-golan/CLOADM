@@ -16,6 +16,13 @@ P_E8    EQU     (FP1E8-POWTAB)/5
 P_E9    EQU     (FP1E9-POWTAB)/5
 FPONE   EQU     POWTAB          ; 1
 
+* MSNAME: MSVAR's PTRGET, for a name in a DRAW or PLAY string that starts with a letter; anything else there (X=Q$;)
+* is ?FC ERROR, as every other fault in the string, not PTRGET's ?SN [BB bb16 draw-equals-substrings].
+MSNAME  JSR     <ZCHRGOT        ; skip spaces at the borrowed text pointer (DRAW X N$;)
+        CMPA    #'A'
+        LBHS    PTRGET
+        JMP     <ZFCERR
+
 * FNARGN: ( numeric expression )
 FNARGN  JSR     <ZLPAREN
         JSR     <ZEVNUM
@@ -105,7 +112,7 @@ OP1     BSR     POLY
         FCB     F_MUL+4,0
         RTS
 
-* FTRUNC: FAC with its fraction dropped (towards 0). FRACNZ: nonzero if a fraction was dropped; TRSGN: the sign.
+* FTRUNC: FAC with its fraction dropped (towards 0). FRACNZ: minus the number of nonzero dropped parts (0 to -4); TRSGN: the sign.
 FTRUNC  JSR     ROUND
         CLR     <FRACNZ
         LDA     <FACSGN
@@ -116,7 +123,7 @@ FTRUNC  JSR     ROUND
         BHS     FTR9            ; 2^32 and up: whole already
         CMPA    #129
         BHS     FTR1
-        INC     <FRACNZ         ; below 1: 0, after a wait as the original's [BB bb10 time-int: INT(.5)]
+        DEC     <FRACNZ         ; below 1: 0, after a wait as the original's [BB bb10 time-int: INT(.5)]
         LDA     #INTB1
         BSR     FTRW
         JMP     FZERO
@@ -130,7 +137,7 @@ FTR2    CMPB    #8
         BLO     FTR3
         TST     ,X
         BEQ     FTR2A
-        INC     <FRACNZ
+        DEC     <FRACNZ
 FTR2A   CLR     ,X
         LEAX    -1,X
         SUBB    #8
@@ -145,7 +152,7 @@ FTR4    LSLA
         COMA
         ANDA    ,X
         BEQ     FTR5
-        INC     <FRACNZ
+        DEC     <FRACNZ
 FTR5    PULS    A
         ANDA    ,X
         STA     ,X
@@ -343,8 +350,8 @@ PW1     TST     <FACSGN
         JSR     <ZFPRUN         ; below 0: the exponent whole, its parity the sign
         FCB     F_LD+5,0
         JSR     FTRUNC
-        LDA     <FRACNZ         ; $FF on a negative base with a fractional power [bb-fc]
-        NEGA
+        LDB     <FRACNZ         ; sign-extend the negative count to A=$FF, or A=$00 for a whole power
+        SEX                     ; [BB bb27-probes-real.json; tests/basic/fc/fc-018e.md]
         LBNE    FCERR
         LDA     <FACEXP
         CMPA    #128+32         ; 2^32 and up: even (the mantissa holds no lower bit)

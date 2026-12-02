@@ -240,7 +240,7 @@ const caseText = (name) => fs.readFileSync(path.join(__dirname, 'basic/cases', `
 }
 // ---- mutants (built from edited source): each must turn a check above red ----
 for (const [name, file, from, to, test] of [
-  ['$0115 left 0 at a cold start', 'boot.inc', 'LDD     #$804F', 'LDD     #$004F', (rom) => !runCase(rom, 'PRINT PEEK(277)\n').transcript.includes(' 128')],
+  ['$0115 left 0 at a cold start', 'boot.inc', 'FDB     $804F', 'FDB     $004F', (rom) => !runCase(rom, 'PRINT PEEK(277)\n').transcript.includes(' 128')],
   ['n not made whole before the product', 'mathfn.inc', '        JSR     FTRUNC          ; INT(n)\n', '', (rom, sy) => argsBad(rom, sy).bad.length > 0],
   ['an exponent of 0 with the sign bit set reseeds', 'mathfn.inc', 'BEQ     RN1             ; 0, whatever its sign', 'BRN     RN1             ; 0, whatever its sign', (rom, sy) => negBad(rom, sy).length > 0],
 ]) {
