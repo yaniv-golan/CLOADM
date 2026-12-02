@@ -1,0 +1,442 @@
+{
+ "source": "black-box records of the original Dragon 64 BASIC (32K-mode and 64K-mode ROMs loaded by path), two probes from the 701 brief. Per probe: the exact listing, the arming, the stop rule, the screen, and what was measured. A and B are one byte each and recorded as values; any 16-bit value inside the ROM is \"ROM\", never the value. No ROM byte or code is in this file.",
+ "notes": [
+  "Probe 2 uses a data file built by the repository's own CAS writer: an ASCII (gapped) data file named D, its first data block exactly 255 bytes long and ending with a record's CR, its second data block damaged by one bit (that block's checksum is left as the writer computed it). The undamaged control is the same file unchanged, so a difference between them is the damaged checksum and nothing else.",
+  "The damaged byte is the third byte of block 2's payload: the CR that ends its first record, $0D, made $0C. Should that block ever be read, its first record would be \"M1\" followed by $0C instead of CR - but the checksum fails first, and neither case printed any block 2 record, so the damaged block is refused as a whole before the program can see it.",
+  "The motor runs are given in tape fields (17,784 cycles each) from the first run's start, as the cassette records count them."
+ ],
+ "programs": [
+  {
+   "program": "fc-negative-base-powers",
+   "listing": [
+    "PRINT (-2)^1.1",
+    "PRINT (-2)^.5",
+    "PRINT (-2)^1.5",
+    "PRINT (-2)^1.25",
+    "PRINT (-2)^1.0001",
+    "PRINT (-3)^.333"
+   ],
+   "arming": "passive: a probe at $018E, A and B recorded at every entry",
+   "stop": "each line run from a fresh prompt to its answer or error; the screen settles and the answer recorded",
+   "readings": [
+    {
+     "line": "PRINT (-2)^1.1",
+     "screen": [
+      "OK",
+      "PRINT (-2)^1.1",
+      "?FC ERROR",
+      "OK"
+     ],
+     "calls": [
+      {
+       "a": "$FF",
+       "b": "$08"
+      }
+     ]
+    },
+    {
+     "line": "PRINT (-2)^.5",
+     "screen": [
+      "OK",
+      "PRINT (-2)^.5",
+      "?FC ERROR",
+      "OK"
+     ],
+     "calls": [
+      {
+       "a": "$FF",
+       "b": "$08"
+      }
+     ]
+    },
+    {
+     "line": "PRINT (-2)^1.5",
+     "screen": [
+      "OK",
+      "PRINT (-2)^1.5",
+      "?FC ERROR",
+      "OK"
+     ],
+     "calls": [
+      {
+       "a": "$FF",
+       "b": "$08"
+      }
+     ]
+    },
+    {
+     "line": "PRINT (-2)^1.25",
+     "screen": [
+      "OK",
+      "PRINT (-2)^1.25",
+      "?FC ERROR",
+      "OK"
+     ],
+     "calls": [
+      {
+       "a": "$FF",
+       "b": "$08"
+      }
+     ]
+    },
+    {
+     "line": "PRINT (-2)^1.0001",
+     "screen": [
+      "OK",
+      "PRINT (-2)^1.0001",
+      "?FC ERROR",
+      "OK"
+     ],
+     "calls": [
+      {
+       "a": "$FF",
+       "b": "$08"
+      }
+     ]
+    },
+    {
+     "line": "PRINT (-3)^.333",
+     "screen": [
+      "OK",
+      "PRINT (-3)^.333",
+      "?FC ERROR",
+      "OK"
+     ],
+     "calls": [
+      {
+       "a": "$FF",
+       "b": "$08"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "program": "io-error-at-block-end",
+   "listing": [
+    "10 OPEN \"I\",#-1,\"D\"",
+    "20 INPUT #-1,A$",
+    "30 PRINT A$",
+    "40 GOTO 20",
+    "RUN"
+   ],
+   "arming": "a passive screen/motor observation: no hook or POKE; the tape is our own CAS writer's data file with block 2 damaged",
+   "stop": "run until the first ?IO ERROR, then 5 s to settle; the undamaged control runs the same budget and stops when the tape's data runs out",
+   "file": {
+    "name": "D",
+    "type": "data",
+    "ascii": true,
+    "recordsBlock1": "64 records: \"L01\"..\"L63\" (each 3 characters + CR, 4 bytes) + \"ZZ\" (2 characters + CR, 3 bytes) = 255 bytes",
+    "recordsBlock2": "3 records: \"M1\" + CR, \"M2\" + CR, \"M3\" + CR = 9 bytes",
+    "totalDataBytes": 264,
+    "blocks": [
+     {
+      "i": 0,
+      "start": 128,
+      "type": 0,
+      "length": 15,
+      "end": 147
+     },
+     {
+      "i": 1,
+      "start": 276,
+      "type": 1,
+      "length": 255,
+      "end": 535
+     },
+     {
+      "i": 2,
+      "start": 664,
+      "type": 1,
+      "length": 9,
+      "end": 677
+     },
+     {
+      "i": 3,
+      "start": 806,
+      "type": 255,
+      "length": 0,
+      "end": 810
+     }
+    ],
+    "damage": {
+     "block": 2,
+     "blockType": 1,
+     "payloadIndex": 2,
+     "fileOffset": 669,
+     "valueBefore": "$0D",
+     "valueAfter": "$0C",
+     "checksumLeftAsWritten": true
+    },
+    "blocksAfterDamage": [
+     {
+      "i": 0,
+      "start": 128,
+      "type": 0,
+      "length": 15,
+      "end": 147,
+      "checksumOk": true
+     },
+     {
+      "i": 1,
+      "start": 276,
+      "type": 1,
+      "length": 255,
+      "end": 535,
+      "checksumOk": true
+     },
+     {
+      "i": 2,
+      "start": 664,
+      "type": 1,
+      "length": 9,
+      "end": 677,
+      "checksumOk": false
+     },
+     {
+      "i": 3,
+      "start": 806,
+      "type": 255,
+      "length": 0,
+      "end": 810,
+      "checksumOk": true
+     }
+    ]
+   },
+   "damaged": {
+    "errorLine": "?IO ERROR IN 20",
+    "stop": "error-line",
+    "screen": [
+     "L51",
+     "L52",
+     "L53",
+     "L54",
+     "L55",
+     "L56",
+     "L57",
+     "L58",
+     "L59",
+     "L60",
+     "L61",
+     "L62",
+     "L63",
+     "?IO ERROR IN 20",
+     "OK"
+    ],
+    "recordCountPrinted": 63,
+    "firstRecordPrinted": "L01",
+    "lastRecordPrinted": "L63",
+    "block1LastRecordPrinted": false,
+    "anyBlock2RecordPrinted": false,
+    "motor": [
+     {
+      "start": 0,
+      "length": 137.45
+     },
+     {
+      "start": 137.49,
+      "length": 151.16
+     },
+     {
+      "start": 337.02,
+      "length": 35.66
+     }
+    ]
+   },
+   "control": {
+    "damage": "none (control: the same file, block 2's checksum good)",
+    "errorLine": "?IE ERROR IN 20",
+    "screen": [
+     "L55",
+     "L56",
+     "L57",
+     "L58",
+     "L59",
+     "L60",
+     "L61",
+     "L62",
+     "L63",
+     "ZZ",
+     "M1",
+     "M2",
+     "M3",
+     "?IE ERROR IN 20",
+     "OK"
+    ],
+    "recordCountPrinted": 67,
+    "firstRecordPrinted": "L01",
+    "lastRecordPrinted": "M3",
+    "block1LastRecordPrinted": true,
+    "anyBlock2RecordPrinted": true,
+    "motor": [
+     {
+      "start": 0,
+      "length": 137.45
+     },
+     {
+      "start": 137.49,
+      "length": 151.16
+     },
+     {
+      "start": 337.02,
+      "length": 35.64
+     },
+     {
+      "start": 375.02,
+      "length": 33.12
+     }
+    ]
+   },
+   "transcriptDamaged": [
+    "OK",
+    "10 OPEN \"I\",#-1,\"D\"",
+    "20 INPUT #-1,A$",
+    "30 PRINT A$",
+    "40 GOTO 20",
+    "RUN",
+    "L01",
+    "L02",
+    "L03",
+    "L04",
+    "L05",
+    "L06",
+    "L07",
+    "L08",
+    "L09",
+    "L10",
+    "L11",
+    "L12",
+    "L13",
+    "L14",
+    "L15",
+    "L16",
+    "L17",
+    "L18",
+    "L19",
+    "L20",
+    "L21",
+    "L22",
+    "L23",
+    "L24",
+    "L25",
+    "L26",
+    "L27",
+    "L28",
+    "L29",
+    "L30",
+    "L31",
+    "L32",
+    "L33",
+    "L34",
+    "L35",
+    "L36",
+    "L37",
+    "L38",
+    "L39",
+    "L40",
+    "L41",
+    "L42",
+    "L43",
+    "L44",
+    "L45",
+    "L46",
+    "L47",
+    "L48",
+    "L49",
+    "L50",
+    "L51",
+    "L52",
+    "L53",
+    "L54",
+    "L55",
+    "L56",
+    "L57",
+    "L58",
+    "L59",
+    "L60",
+    "L61",
+    "L62",
+    "L63",
+    "?IO ERROR IN 20",
+    "OK"
+   ],
+   "transcriptControl": [
+    "OK",
+    "10 OPEN \"I\",#-1,\"D\"",
+    "20 INPUT #-1,A$",
+    "30 PRINT A$",
+    "40 GOTO 20",
+    "RUN",
+    "L01",
+    "L02",
+    "L03",
+    "L04",
+    "L05",
+    "L06",
+    "L07",
+    "L08",
+    "L09",
+    "L10",
+    "L11",
+    "L12",
+    "L13",
+    "L14",
+    "L15",
+    "L16",
+    "L17",
+    "L18",
+    "L19",
+    "L20",
+    "L21",
+    "L22",
+    "L23",
+    "L24",
+    "L25",
+    "L26",
+    "L27",
+    "L28",
+    "L29",
+    "L30",
+    "L31",
+    "L32",
+    "L33",
+    "L34",
+    "L35",
+    "L36",
+    "L37",
+    "L38",
+    "L39",
+    "L40",
+    "L41",
+    "L42",
+    "L43",
+    "L44",
+    "L45",
+    "L46",
+    "L47",
+    "L48",
+    "L49",
+    "L50",
+    "L51",
+    "L52",
+    "L53",
+    "L54",
+    "L55",
+    "L56",
+    "L57",
+    "L58",
+    "L59",
+    "L60",
+    "L61",
+    "L62",
+    "L63",
+    "ZZ",
+    "M1",
+    "M2",
+    "M3",
+    "?IE ERROR IN 20",
+    "OK"
+   ]
+  }
+ ]
+}
