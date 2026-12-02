@@ -63,7 +63,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     && ALL.every((p) => parse(`?program=${p}`).program === p && !parse(`?program=${p}`).errors.length)
     && parse('?app=claude&program=examples/2048.json').program === null && parse('?app=claude&program=examples/2048.json').app === 'claude'
     && parse('?app=claude&program=examples/2048.json').errors[0] === 'program=examples/2048.json is ignored: app=claude opens instead'
-    && ['liza', 'https://evil.example/x.json', 'examples/../examples/liza.json', 'examples/liza.bin'].every((v) => parse(`?program=${encodeURIComponent(v)}`).program === null
+    && ['liza', 'https://evil.example/x.json', '//evil.example/examples/liza.json', 'examples/../examples/liza.json', '../examples/liza.json', '/examples/liza.json', 'file:///etc/passwd', 'examples/liza.bin', 'examples/nope.json'].every((v) => parse(`?program=${encodeURIComponent(v)}`).program === null
       && parse(`?program=${encodeURIComponent(v)}`).errors[0] === `program=${v} isn't one of the programs CLOADM brings`), parse('?program=liza').errors[0]);
   check('start= is not a CLOADM setting any more (the names it took are gone: program= takes a card\'s path)', parse('?start=liza').program === null
     && parse('?start=liza').errors[0] === 'start: not a CLOADM setting (ignored)', parse('?start=liza').errors[0]);

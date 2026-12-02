@@ -165,6 +165,13 @@ const screen = (s) => s.screenText().join('\n');
     const card = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/demo.json'), 'utf8'));
     const e4 = throws(() => s.runProgram('x.json', (f) => (f === 'x.json' ? JSON.stringify(card) : (() => { throw new Error('ENOENT'); })())));
     check('a card naming a file that is not there: refused (not a half-started program)', !!e4, e4 && e4.message);
+    for (const bad of ['../2048.bin', '/etc/passwd', 'sub/demo.bin', '..\\demo.bin', 'C:demo.bin', '..']) {
+      const c = JSON.parse(JSON.stringify(card)); c.variants[0].open.start.files[0].data = bad;
+      const read = [];
+      const e = throws(() => s.runProgram('mine/x.json', (f) => { read.push(f); return f === 'mine/x.json' ? JSON.stringify(c) : readRoot('examples/demo.bin'); }));
+      check(`a card naming a file outside its folder (${bad}) is refused, saying so, and nothing but the card is read`, e instanceof Emu.SessionError
+        && e.message === `mine/x.json names ${JSON.stringify(bad)}: a card's files are in its own folder, named without a path.` && J(read) === J(['mine/x.json']), e && e.message);
+    }
     const typed = JSON.parse(JSON.stringify(card)); typed.firmware = 'roms'; typed.variants[0].open.start.steps = ['RUN'];
     const e5 = throws(() => s.runProgram('x.json', () => JSON.stringify(typed)));
     check('a card that types into BASIC is a link\'s to open (its Run types), not run here', e5 instanceof Emu.SessionError && /open it as a share link/.test(e5.message), e5 && e5.message);

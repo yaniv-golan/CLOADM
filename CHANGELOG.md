@@ -8,6 +8,35 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+#### Changed
+
+- **Every program CLOADM brings has a card, and is loaded by its path.** The welcome menu, LIZA, the colour demo,
+  2048, Minesweeper, WYRMFIRE and the starter game each have a `.json` card beside their files (`examples/liza.json`,
+  `examples/wyrmfire/wyrmfire.json`, …), in the share link's own card format: which file each model or CPU gets
+  (`variants`), that it runs on the built-in firmware and never needs BASIC, the RAM it needs, whether it may be shared
+  as a file, and what it is played with (`catalog`). The page's Programs list, the command line and the MCP server read
+  the programs index that `tools/build-examples.js` writes from the cards (`js/program-index.js`); nothing lists the
+  programs by hand.
+- **The page:** `?program=examples/liza.json` (a card's path; only CLOADM's own) starts a program, in place of
+  `?start=liza`. The program pages (`cloadm.dev/liza/`, `/2048/`, `/minesweeper/`), the landing page and a WYRMFIRE
+  share link use it. `?start=` is gone. A game on a machine with too little RAM now gets the same one-click RAM switch
+  LIZA has ("Switch to 32K and run Minesweeper").
+- **The command line:** `--load examples/liza.json` (from any folder) starts a bundled program, in place of `--program
+  liza`; a `.json` card of your own runs as it says, and `--load game.bin` with `game.json` beside it uses that card.
+  `--machine` and `--option` come before the card, and the card before what is detected. A card's files must be in its
+  own folder, named without a path. `--describe` lists the programs. `--program` is gone.
+- **The MCP server:** `load` takes a bundled program by its card's `path` (`examples/liza.json`; its description lists
+  them), a card in the media root, or a file with its card beside it. Its `program` argument is gone. The skill and its
+  evals say so.
+- A program a model has no build for is refused in the same words everywhere ("2048 has no version for the MC-10."),
+  and too little RAM names the options that are enough ("LIZA needs 20K RAM or more; this MC-10 has 4K. Switch the RAM
+  option to 20K to run it.").
+- What ran last is remembered by its card's path; a "Last time" or carry-on entry stored before this version is
+  forgotten once.
+
+Share links and snapshots are unchanged: a link's or a snapshot's `program` (`liza`, `2048`, `minesweeper`) still
+opens, through the card whose `catalog.id` it is.
+
 #### Fixed
 
 ##### For contributors

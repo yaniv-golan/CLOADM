@@ -1147,6 +1147,10 @@ export class Session {
     if (r.card.machine !== m.id) throw new SessionError(`${title} runs on the ${profiles[r.card.machine].name}.`);
     const start = r.card.open && r.card.open.start;
     if (!start) throw new SessionError(`${path} opens a moment, not a program: open it as a snapshot.`);
+    // a card reaches only files in its own folder: a file it names by a path (a '/' or '\\', '..', a drive or an
+    // absolute path) is refused, so a card loaded by path can't read anything beside or above it
+    const outside = start.files.find((f) => typeof f.data !== 'string' || !f.data || /[/\\:]/.test(f.data) || f.data === '.' || f.data === '..');
+    if (outside) throw new SessionError(`${path} names ${JSON.stringify(outside.data)}: a card's files are in its own folder, named without a path.`);
     if (start.steps.length || start.type || start.program || start.build) throw new SessionError(`${path} types into BASIC or builds a source: open it as a share link, whose Run does that.`);
     if (!r.catalog.runs && start.files.some((f) => f.put === 'drive')) throw new SessionError(`${path} puts a disk in a drive: open it as a share link, or insert the disk.`);
     return Object.assign(r, { title });

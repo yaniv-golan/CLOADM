@@ -324,7 +324,8 @@ Alice's own 6803 builds, which need the 20K RAM option). A program is always loa
 * the MCP server: `load` with `path: "examples/liza.json"`; its description lists them.
 
 Your own program can have a card too: `game.json` beside `game.bin` is found when `game.bin` is loaded on the
-command line or through the MCP server (a sidecar), and a `.json` of yours loads as its card says. What is said
+command line or through the MCP server (a sidecar), and a `.json` of yours loads as its card says. A card reaches only files
+in its own folder: a file it names with a path (`../x.bin`, `/etc/…`, `sub/x.bin`) is refused. What is said
 explicitly (the command line's `--machine` and `--option`) comes first, then the card, then what is detected from the
 file. The Programs list is written from the cards by `tools/build-examples.js` (`js/program-index.js`), never by hand.
 
