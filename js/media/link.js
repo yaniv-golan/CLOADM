@@ -93,8 +93,8 @@ export const LINK_TYPE_MAX = Object.freeze({ cas: 1024 * 1024, bin: 0x20000, vdk
 export const LINK_DOSES = Object.freeze({ dragondos: 'dragon', deltados: 'dragon', rsdos: 'coco' });
 export const LINK_CART_BOARDS = Object.freeze(['auto', 'pak', 'banked', 'gmc', 'orch90']);
 export const LINK_START_PROGRAMS = Object.freeze(['liza']);
-// the bundled programs a moment may be of (Session.momentProgramId: LIZA and the games in GAMES.list;
-// tests/link-format.test.js checks the two agree)
+// the bundled programs a moment may be of (Session.momentProgramId: LIZA and the games, the cards whose catalog.id these
+// are; tests/link-format.test.js checks the two agree)
 export const LINK_MOMENT_PROGRAMS = Object.freeze(['liza', '2048', 'minesweeper']);
 // the short link's label (js/media/link-crypto.js): what the server's preview names, and what the page checks
 // against the content (labelOf)
@@ -826,6 +826,24 @@ function checkVariant(v, i) {
   list('lineages', (l) => LINEAGES.includes(l));
   list('cpus', (c) => CPUS.includes(c));
   keys(v.open, `${what}'s open`, ['start']);
+  checkCardStart(v.open.start, `${what}'s start`);
+}
+// a card's start, its shape alone (its files are names in its folder, not yet bytes; checkLink checks the rest once they
+// are read): every key a link's start has, each of its type, so nothing reading it later meets a missing list
+function checkCardStart(st, what) {
+  keys(st, what, ['program', 'files', 'dos', 'cart', 'steps', 'type', 'build']);
+  if (!Array.isArray(st.files) || st.files.length > LINK_FILES_MAX) bad(`${what}'s files is not a list of at most ${LINK_FILES_MAX} files`);
+  st.files.forEach((f, i) => {
+    const fw = `${what}'s file ${i + 1}`;
+    keys(f, fw, ['name', 'type', 'data', 'put'], ['drive']);
+    if (!fileName(f.name)) bad(`${fw}'s name is not a file name`);
+    oneOf(f.type, LINK_FILE_TYPES, `${fw}'s type`);
+    if (f.put !== LINK_PUT_FOR[f.type]) bad(`${fw} goes in the ${LINK_PUT_FOR[f.type]}`);
+    if (typeof f.data !== 'string' || !f.data) bad(`${fw}'s data is not the name of a file beside the card`);
+  });
+  if (!Array.isArray(st.steps) || !st.steps.every((x) => typeof x === 'string')) bad(`${what}'s steps is not a list of commands`);
+  for (const k of ['program', 'dos']) if (st[k] !== null && typeof st[k] !== 'string') bad(`${what}'s ${k} is not null or a name`);
+  for (const k of ['cart', 'type', 'build']) if (st[k] !== null && !isObj(st[k])) bad(`${what}'s ${k} is not null or an object`);
 }
 
 // The card's own part, without its files (synchronous: the Session starts a program with it, js/session.js runProgram):
@@ -865,7 +883,14 @@ export function cardVariant(json, { machine = null, config = {} } = {}) {
       if (cpu !== p.options.cpu.default) vconfig.cpu = cpu;
       concrete = Object.assign({ v: card.v, machine, config: vconfig, firmware: v.firmware !== undefined ? v.firmware : card.firmware },
         card.about ? { about: card.about } : {}, hints ? { hints } : {}, { open: v.open });
-    } else concrete = rest;
+    } else {
+      // a card of one machine: its machine and its opening, as a link's (the start's shape here; the rest once its files are read)
+      if (typeof rest.machine !== 'string' || !Object.hasOwn(profiles, rest.machine)) bad('its machine is not one CLOADM has');
+      if (!isObj(rest.open)) bad('it has no open');
+      if (Object.hasOwn(rest.open, 'start')) { keys(rest.open, 'open', ['start']); checkCardStart(rest.open.start, 'its start'); }
+      else keys(rest.open, 'open', ['moment']);
+      concrete = rest;
+    }
   } catch (e) { if (e instanceof Bad) throw cardError(e.message); throw e; }
   if (!needs && catalog.needs) needs = Object.assign({}, catalog.needs);
   return { card: concrete, catalog, variant, needs };

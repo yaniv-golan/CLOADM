@@ -142,7 +142,7 @@ const bye = (s) => {
       JSON.stringify({ watch: !!s.menuWatch, run: !!s.stubRun }));
   }
 
-  // startLiza is the Session's own path (the MCP server and the CLI call it), and it watches the PERSON's machine:
+  // runProgram (LIZA by its card) is the Session's own path (the MCP server and the CLI call it), and it watches the PERSON's machine:
   // with the chat full screen, the watch must name the BASIC session, and BYE on it must bring exactly one menu
   {
     const s = new Emu.Session({ store: store() });
@@ -151,15 +151,15 @@ const bye = (s) => {
     s.on((e) => { if (e === 'menu') menus.push(e); });   // (counted, never started: starting a menu is not what this case is about)
     s.startChat({ backend: { send: async () => ({ text: '', stopReason: 'end_turn' }) }, channel: new Emu.MemoryChannel(), firmware: chatFirmware });
     const basic = s.chatMachines.basic;
-    s.runLiza(liza);
-    check('startLiza under the chat: the watch names the PERSON\'s machine, not the one on screen', s.menuWatch && s.menuWatch.kind === 'liza'
+    s.runProgram('examples/liza.json', (f) => (f.endsWith('.json') ? fs.readFileSync(path.join(ROOT, f)) : liza));
+    check('runProgram under the chat: the watch names the PERSON\'s machine, not the one on screen', s.menuWatch && s.menuWatch.kind === 'liza'
       && s.menuWatch.m === basic && s.shownMachine === s.chatMachines.chat, JSON.stringify(s.menuWatch && { onBasic: s.menuWatch.m === basic }));
     // ('menu' is counted, not started: starting the menu emits 'welcome', and the count is what this case is about)
     s.endChat();
     frames(s, 30);
     const at = bye(s);
     frames(s, Math.floor(basic.fps * 3) + 10);
-    check('startLiza under the chat: BYE after the chat brings exactly ONE menu', at !== null && menus.length === 1, `at ${at}, menus ${menus.join()}`);
+    check('runProgram under the chat: BYE after the chat brings exactly ONE menu', at !== null && menus.length === 1, `at ${at}, menus ${menus.join()}`);
   }
 
   // the same order through the menu's runLiza (the page's Shelf, js/ui/welcome.js -> Session.runLiza), which loads

@@ -1099,6 +1099,12 @@ export class Session {
   // noRoms: start it without the person's ROMs (load's noRoms), as the page's Programs list does
   runProgram(path, read, { explicit = {}, noRoms = false } = {}) {
     const json = this.programCard(path, read);
+    // (its shape and its flags first: a card that is not one switches nothing; which variant is the check's below)
+    try { cardVariant(json, { machine: this.personMachine.id, config: this.personMachine.config }); } catch (e) {
+      if (!(e instanceof LinkError)) throw e;
+      if (e.detail !== 'no variant matches' && e.detail !== 'cpu') throw new SessionError(`${path}: ${e.message}`);
+    }
+    this.programOwnFlags(path, json);
     const setup = this.programSetup(explicit, json);
     if (setup.machine !== this.personMachine.id || Object.entries(setup.config).some(([k, v]) => this.personMachine.config[k] !== v)) {
       this.switchMachine(setup.machine, Object.assign(this.savedConfig(setup.machine), setup.config), { menu: false });
@@ -1144,6 +1150,7 @@ export class Session {
     if (r.needs && m.config.ram < r.needs.ram) {
       throw new SessionError(Session.needsText(title, r.needs.ram, m));
     }
+    this.programOwnFlags(path, json);
     if (r.card.machine !== m.id) throw new SessionError(`${title} runs on the ${profiles[r.card.machine].name}.`);
     const start = r.card.open && r.card.open.start;
     if (!start) throw new SessionError(`${path} opens a moment, not a program: open it as a snapshot.`);
@@ -1154,6 +1161,14 @@ export class Session {
     if (start.steps.length || start.type || start.program || start.build) throw new SessionError(`${path} types into BASIC or builds a source: open it as a share link, whose Run does that.`);
     if (!r.catalog.runs && start.files.some((f) => f.put === 'drive')) throw new SessionError(`${path} puts a disk in a drive: open it as a share link, or insert the disk.`);
     return Object.assign(r, { title });
+  }
+  // catalog.id and catalog.runs are CLOADM's own programs' alone (the index's cards): an id is what a link, a snapshot
+  // and Start over name a program by, and runs starts it with the Session's own handling (a game's header at $3000),
+  // so a card of anyone else's that claims them is refused rather than taken for that program
+  programOwnFlags(path, json) {
+    const c = json && typeof json === 'object' && json.catalog && typeof json.catalog === 'object' ? json.catalog : {};
+    const claimed = ['id', 'runs'].filter((k) => Object.hasOwn(c, k));
+    if (claimed.length && !programAt(path)) throw new SessionError(`${path}: catalog.${claimed.join(' and catalog.')} ${claimed.length > 1 ? 'are' : 'is'} for the programs CLOADM brings; a card of your own leaves ${claimed.length > 1 ? 'them' : 'it'} out.`);
   }
   // what a program needing `ram` K says on machine m, which has less: the RAM options of m's model that are enough
   static needsText(title, ram, m) {

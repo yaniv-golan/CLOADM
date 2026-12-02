@@ -280,7 +280,7 @@ screen
 node cli/cloadm.js --script test.cloadmscript --json
 ```
 
-A script that loads nothing (no `load`, `program`, `asm`, `cart`, `tape`, `disk` or `load-snapshot` step, in it or on the
+A script that loads nothing (no `load`, `asm`, `cart`, `tape`, `disk` or `load-snapshot` step, in it or on the
 command line) tests only the machine's own firmware, which is rarely what a test means: a bug "does not reproduce"
 because the program was never there. It still runs, but says so once, on stderr (`cloadm: warning: test.cloadmscript loads no
 program ...`) and, with `--json`, in `warnings`.
@@ -1282,7 +1282,9 @@ machine, config })` reads one (resolve(name) gives a file's bytes) and returns `
 Every program CLOADM brings has its card in `examples/` (`examples/liza.json`, `examples/wyrmfire/wyrmfire.json`, …),
 and is loaded by that path: `Session.runProgram(path, read, { explicit, noRoms })` reads the card through `read`,
 takes its setup (a card of one machine switches to it), checks what it needs (its variant for the model and CPU, its
-RAM) before reading anything else, and starts it as its `catalog.runs` says (else its files are loaded; a card whose
+RAM) before reading anything else (a malformed card, or one whose files are named with a path outside its folder, is
+refused in one line; `catalog.id` and `catalog.runs` only on CLOADM's own cards, refused on any other), and starts it as
+its `catalog.runs` says (else its files are loaded; a card whose
 start types into BASIC, builds a source or mounts a disk is a share link's to open, and is refused). The programs
 index, `js/program-index.js` (`PROGRAM_INDEX`), is written from the cards by `tools/program-index.js`
 (`tools/build-examples.js` runs it), never by hand: the page's Programs list, `?program=`, the command line's

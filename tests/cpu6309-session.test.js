@@ -9,7 +9,7 @@
 //
 // What is proved here, with no ROMs and no page:
 //  * the CPU family helper maps 6309 to the 6809 family and leaves 6803 alone;
-//  * on every 6309 model, Session.welcomeFile / lizaFile / carryOn and startWelcome / startLiza / startChat
+//  * on every 6309 model, Session.welcomeFile / lizaFile / carryOn and startWelcome / runLiza / startChat
 //    all behave as they do on the 6809;
 //  * the welcome build really runs on the 6309 core and shows the same menu (it reaches the same screen);
 //  * the 6803-only rules still apply to the 6803 models and nothing else (no demo where there is no build);
@@ -98,7 +98,7 @@ for (const id of two) {
     JSON.stringify(demo6309.state) === JSON.stringify(demo6809.state), `${demo6309.state.pc.toString(16)} vs ${demo6809.state.pc.toString(16)}`);
 }
 
-// ---- 3. startLiza on the 6309 runs the 6809 build, reaches LIZA, and BYE brings the menu back ----
+// ---- 3. runLiza on the 6309 runs the 6809 build, reaches LIZA, and BYE brings the menu back ----
 (async () => {
   for (const id of two) {
     const s = new Emu.Session({ store: store() });
@@ -107,7 +107,7 @@ for (const id of two) {
     s.on((e) => { if (e === 'menu') menus++; });
     let err = null, msg = null;
     try { msg = s.runLiza(liza); } catch (e) { err = e; }
-    check(`${id} 6309: startLiza loads the 6809 build`, !err && /liza\.bin/.test(msg), err ? err.message : msg);
+    check(`${id} 6309: runLiza loads the 6809 build`, !err && /liza\.bin/.test(msg), err ? err.message : msg);
     frames(s, 80);
     check(`${id} 6309: LIZA runs (I AM LIZA on the screen)`, /I AM LIZA/.test(s.screenText().join(' ')));
     // and it runs identically: 80 frames of the same liza.bin on the 6309 and on the 6809 end in the same state

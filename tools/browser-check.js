@@ -5627,7 +5627,7 @@ async function liza6803Checks(browser, base, check) {
     const greeted = await waitFor(page, () => window.emu.session.screenText().join('').includes('I AM LIZA'));
     check(`${id}: LIZA starts on the stub, with no ROMs`, greeted && !(await page.evaluate(() => window.emu.machine.hasRom)),
       (await screenOf(page)).split('\n')[2]);
-    // the status line says "LIZA loaded" (an un-awaited startLiza would show "[object Promise]" here), and the build
+    // the status line says "LIZA loaded" (an un-awaited start would show "[object Promise]" here), and the build
     // that ran is THIS machine's (the status no longer names the file: the Session's lizaFile does)
     check(`${id}: the status says LIZA loaded, and this machine's build ran`, await waitFor(page, () => document.getElementById('toast').textContent === 'LIZA loaded')
       && await page.evaluate((f) => window.emu.session.lizaFile === f, `liza6803-${id}.bin`), await page.textContent('#toast'));
@@ -13914,7 +13914,7 @@ async function wyrmfireChecks(browser, site, check) {
     await started(page);
     check('wyrmfire: ?program=examples/wyrmfire/wyrmfire.json plays at once on the Dragon 64, no question', await playing(page) && await page.evaluate(() => document.getElementById('switchConfirm').hidden)
       && (await machine(page)).id === 'dragon64');
-    // no arrival card: a ?start= link is a program START, not a shared moment (Session.arrivedFromLink is set only by
+    // no arrival card: a ?program= link is a program START, not a shared moment (Session.arrivedFromLink is set only by
     // openSnapshot). An own-WAD moment cannot be linked at all, so there is no link path to test here.
     const arrival = await page.evaluate(() => ({ card: document.getElementById('arrival') ? !document.getElementById('arrival').hidden : null,
       arrived: window.emu.session.arrivedFromLink }));
@@ -14413,7 +14413,7 @@ async function pwaChecks(browser, site, check) {
   // opens, its card is there, and it starts its program on /play/
   for (const { id, name } of require('../js/program-pages.js').PROGRAM_PAGES) {
     const res = await page.goto(`${site}${id}/`);
-    await page.waitForURL(/\/play\/\?start=/, { timeout: 15000 }).catch(() => {});
+    await page.waitForURL(/\/play\/\?program=/, { timeout: 15000 }).catch(() => {});
     const ran = await waitFor(page, (n) => { const r = window.emu && window.emu.session.lastRun; return !!r && r.kind === 'program' && r.path === `examples/${n}.json`; }, id, 15000);
     const card = await page.evaluate(async (u) => { const r = await fetch(u); return r.ok ? (await r.arrayBuffer()).byteLength : 0; }, `${site}img/card-${id}.png`);
     check(`PWA offline: the ${name} page opens, its card is kept, and Play's start link runs it`, res.ok() && ran && card > 1000
@@ -23601,7 +23601,7 @@ async function installChecks(browser, base, check) {
     await firePrompt(page);
     // 008 is about what the CARD does. Everything that can reflow the page on its own is settled before the first
     // measurement, so the only change between them is the card:
-    //   - the fonts land after start=liza and move text by tens of pixels (the browser check's other groups await
+    //   - the fonts land after program=examples/liza.json and move text by tens of pixels (the browser check's other groups await
     //     this too);
     //   - the first pointer or key anywhere unlocks audio, which hides the 43 px "click anywhere for sound" hint
     //     (js/ui/welcome.js). Dismissing the card is a click, so without this the dismissal measurement would see
@@ -28887,7 +28887,7 @@ async function sourceShareChecks(browser, base, site, check) {
 // The Display tab's "Old TV warm-up" (js/ui/warmup.js; the timeline is js/video/warmup.js, tests/warmup.test.js): off
 // by default; on, it plays over the canvas at the page's start and at Switch off and on, phase after phase, and is gone
 // by 1.1 s; a Reset is no power-on; it never plays in the Sharp view, on a visit from a share link (#z=, #l=) or a
-// program page (start=2048), with the arrival card up, with ?demo=1 or ?embed=1, with Reduce motion, with Save data, or
+// program page (program=examples/2048.json), with the arrival card up, with ?demo=1 or ?embed=1, with Reduce motion, with Save data, or
 // when the picture ran below 45 fps over 2 s; keys go to the machine through it; the canvas under it is the machine's
 // picture, untouched; a screenshot at 300 ms (warmup-300ms.png) to look at.
 async function warmupChecks(browser, base, check) {
@@ -29045,7 +29045,7 @@ async function warmupChecks(browser, base, check) {
   const excluded = [
     ['a shared moment (#z=)', '?machine=dragon64#z=AAAA', {}, 'shared-link'],
     ['a short link (#l=)', '?machine=dragon64#l=abc.def', {}, 'shared-link'],
-    ['a program page (start=2048)', '?program=examples/2048.json', {}, 'program-page'],
+    ['a program page (program=examples/2048.json)', '?program=examples/2048.json', {}, 'program-page'],
     ['?demo=1', '?machine=dragon64&demo=1', {}, 'demo'],
     ['?embed=1', '?machine=dragon64&embed=1', {}, 'embed'],
     ['Reduce motion', '?machine=dragon64', { ctxOpts: { reducedMotion: 'reduce' } }, 'reduced-motion'],

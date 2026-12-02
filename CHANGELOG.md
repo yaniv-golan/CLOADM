@@ -24,13 +24,17 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 - **The command line:** `--load examples/liza.json` (from any folder) starts a bundled program, in place of `--program
   liza`; a `.json` card of your own runs as it says, and `--load game.bin` with `game.json` beside it uses that card.
   `--machine` and `--option` come before the card, and the card before what is detected. A card's files must be in its
-  own folder, named without a path. `--describe` lists the programs. `--program` is gone.
+  own folder, named without a path. A malformed card is refused in one line, never as an internal error. Run in a folder
+  with its own `examples/liza.json`, CLOADM's card is still the one loaded, and a note says so (`./examples/liza.json`
+  loads yours). `--describe` lists the programs. `--program` is gone.
 - **The MCP server:** `load` takes a bundled program by its card's `path` (`examples/liza.json`; its description lists
   them), a card in the media root, or a file with its card beside it. Its `program` argument is gone. The skill and its
   evals say so.
-- A program a model has no build for is refused in the same words everywhere ("2048 has no version for the MC-10."),
-  and too little RAM names the options that are enough ("LIZA needs 20K RAM or more; this MC-10 has 4K. Switch the RAM
-  option to 20K to run it.").
+- A program a model has no build for is refused with its reason ("2048 has no version for the MC-10.") by the command
+  line and the MCP server alike, and the page's status line gives the same reason; too little RAM names the options
+  that are enough ("LIZA needs 20K RAM or more; this MC-10 has 4K. Switch the RAM option to 20K to run it.").
+- A card's `catalog.id` (the name links and snapshots use) and `catalog.runs` (the Session's own start: a game's header,
+  LIZA's postcards) count only for CLOADM's own programs: a card of yours that has them is refused, saying so.
 - What ran last is remembered by its card's path; a "Last time" or carry-on entry stored before this version is
   forgotten once.
 

@@ -2979,7 +2979,7 @@ independently in `tests/games.test.js`:
   Minesweeper's sounds a reference WAV through `--wav`, whose bursts (click, ticks, buzz, chirps, explosion) are
   checked from the samples; the flag's notes are measured on the DAC against the delay loop's 5*D+22 cycles.
 * The browser check (`visit`, `url`) opens both from the welcome menu's games menu, presses keys, sees the frame
-  change, leaves with BREAK (Esc) back to the menu, and opens them with `?start=`; the MC-10 refuses them.
+  change, leaves with BREAK (Esc) back to the menu, and opens them with `?program=` (their cards' paths); the MC-10 refuses them.
 * Ten deliberate breakages of the rules (a joined tile joining again, the 4's odds, the vertical-join test, the win
   value, mines next to the first square, the flood, the win count, the flag limit, the mines shown on a loss, the
   games menu's keys) each turn `tests/games.test.js` or `tests/welcome.test.js` red, and so do five more: the flood

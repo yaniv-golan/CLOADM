@@ -614,10 +614,16 @@ function parseArgs(argv) {
 // CLOADM's own folder whatever the working folder; any other .json is a card of the person's, and any other file has
 // one when its sidecar (game.bin -> game.json, Emu.sidecarPath) is beside it. A card's files are read from its folder.
 function programCardOf(file) {
-  const own = Emu.programAt(file.split(path.sep).join('/'));
-  if (own) return { path: own.path, read: (p) => readFile(path.join(ROOT, p), 'program file') };
+  // its index path, from any folder (a path starting ./ is the folder's own file)
+  const named = !/^\.[/\\]/.test(file) && Emu.programAt(file.split(path.sep).join('/'));
+  if (named) return { path: named.path, read: (p) => readFile(path.join(ROOT, p), 'program file') };
   const card = /\.json$/i.test(file) ? file : fs.existsSync(Emu.sidecarPath(file)) ? Emu.sidecarPath(file) : null;
-  return card ? { path: card.split(path.sep).join('/'), read: (p) => readFile(p, 'program file') } : null;
+  if (!card) return null;
+  // CLOADM's own card named by where it is (an absolute path, or one from inside CLOADM; a bundled program's binary
+  // whose card is beside it): its index entry, so it runs as CLOADM's own program
+  const own = Emu.PROGRAM_INDEX.find((e) => path.join(ROOT, e.path) === path.resolve(card));
+  if (own) return { path: own.path, read: (p) => readFile(path.join(ROOT, p), 'program file') };
+  return { path: card.split(path.sep).join('/'), read: (p) => readFile(p, 'program file') };
 }
 function readFile(file, what) {
   try { return new Uint8Array(fs.readFileSync(file)); } catch (e) { throw media(`cannot read the ${what} ${file}: ${e.code || e.message}`, 'cannot-read'); }
@@ -824,7 +830,10 @@ class Runner {
         if (e instanceof Emu.SessionError) throw media(`${step.where}: ${e.message}`, sessionCode(e));
         throw e;
       }
-      return this.record(step, { file, program: card.path, message });
+      // a bundled program's path, with a file of that name in the working folder too: CLOADM's card is the one loaded
+      // (documented: "from any folder"), and the note says so, once, beside the step
+      const shadowed = Emu.programAt(card.path) && fs.existsSync(file) && path.resolve(file) !== path.join(ROOT, card.path);
+      return this.record(step, Object.assign({ file, program: card.path, message }, shadowed ? { note: `${card.path} is one of the programs CLOADM brings: its own card is loaded, not the file of that name in this folder (load ./${card.path} for yours)` } : {}));
     }
     const { message } = await s.loadFile(path.basename(file), readFile(file, 'file'));
     return this.record(step, Object.assign({ file, message }, diskNote(message)));

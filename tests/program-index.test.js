@@ -54,6 +54,16 @@ const screen = (s) => s.screenText().join('\n');
     const dup = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/2048.json'), 'utf8'));
     fs.writeFileSync(path.join(tmp, 'examples/dup.json'), JSON.stringify(dup));
     check('two cards with one id are refused, naming both', /two cards have the id "2048": examples\/2048\.json and examples\/dup\.json/.test(((await rejects(tool.build(tmp))) || {}).message || ''));
+    fs.rmSync(path.join(tmp, 'examples/dup.json'));
+    // a need that is not a RAM option of a model it runs on (24K on a 4/16/32/64K CoCo): the one-click switch would
+    // set an option the model lacks, so the tool refuses the card, naming the model and its options
+    const odd = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/2048.json'), 'utf8'));
+    odd.catalog.needs.ram = 24; delete odd.catalog.id; odd.about.title = 'Odd';
+    fs.writeFileSync(path.join(tmp, 'examples/odd.json'), JSON.stringify(odd));
+    check('a card needing 24K RAM is refused by the tool: not a RAM option of the CoCo 1/2', /examples\/odd\.json: it needs 24K RAM, which is not a RAM option of the CoCo 1\/2 \(4K, 16K, 32K, 64K\)/.test(((await rejects(tool.build(tmp))) || {}).message || ''), ((await rejects(tool.build(tmp))) || {}).message);
+    odd.catalog.needs.ram = 1024;
+    fs.writeFileSync(path.join(tmp, 'examples/odd.json'), JSON.stringify(odd));
+    check('... and one needing more than a model it runs on has is refused too', /examples\/odd\.json: it needs 1024K RAM, more than the/.test(((await rejects(tool.build(tmp))) || {}).message || ''), ((await rejects(tool.build(tmp))) || {}).message);
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   {
@@ -162,7 +172,9 @@ const screen = (s) => s.screenText().join('\n');
     check('a path the programs index lacks (the page\'s check before it fetches): refused, naming it', e2 instanceof Emu.SessionError && /examples\/nope\.json among the programs CLOADM brings/.test(e2.message), e2 && e2.message);
     const e3 = throws(() => s.runProgram('x.json', () => '{ nope'));
     check('a card that is not JSON', e3 instanceof Emu.SessionError && e3.message === 'x.json is not a program card: it is not JSON.', e3 && e3.message);
+    // a card of the person's own: the demo's, without the flags that are CLOADM's own programs' alone (id, runs)
     const card = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/demo.json'), 'utf8'));
+    delete card.catalog.id; delete card.catalog.runs;
     const e4 = throws(() => s.runProgram('x.json', (f) => (f === 'x.json' ? JSON.stringify(card) : (() => { throw new Error('ENOENT'); })())));
     check('a card naming a file that is not there: refused (not a half-started program)', !!e4, e4 && e4.message);
     for (const bad of ['../2048.bin', '/etc/passwd', 'sub/demo.bin', '..\\demo.bin', 'C:demo.bin', '..']) {
@@ -185,13 +197,109 @@ const screen = (s) => s.screenText().join('\n');
       && mc.switchForProgram('examples/liza.json') === 20 && mc.programNeeds('examples/liza.json') === null && /liza6803-mc10/.test(mc.runProgram('examples/liza.json', readRoot)));
   }
 
+  // ---- a malformed card: a clear one-line refusal from the Session (the CLI's --load and MCP load say it), never an
+  // internal error, and nothing switched or read but the card ----
+  {
+    const base = { v: 1, machine: 'dragon64', firmware: 'builtin', open: { start: { program: null, files: [{ name: 'a.bin', type: 'bin', data: 'a.bin', put: 'memory' }], dos: null, cart: null, steps: [], type: null, build: null } } };
+    const variantOf = (st) => ({ v: 1, firmware: 'builtin', variants: [{ when: { cpus: ['6809'] }, open: { start: st } }] });
+    const startOf = (f) => { const c = JSON.parse(JSON.stringify(base)); f(c.open.start); return c; };
+    const cases = [
+      ['the review\'s card: a start with files alone', { v: 1, machine: 'dragon64', firmware: 'builtin', open: { start: { files: [] } } }, /its start lacks program/],
+      ['no steps', startOf((st) => { delete st.steps; }), /its start lacks steps/],
+      ['no files', startOf((st) => { delete st.files; }), /its start lacks files/],
+      ['steps not a list', startOf((st) => { st.steps = 'RUN'; }), /its start's steps is not a list of commands/],
+      ['files not a list', startOf((st) => { st.files = 'a.bin'; }), /its start's files is not a list/],
+      ['a file that is not an object', startOf((st) => { st.files = [7]; }), /its start's file 1 is not an object/],
+      ['a file of a type links lack', startOf((st) => { st.files[0].type = 'exe'; }), /its start's file 1's type is not one of/],
+      ['a file put where its type does not go', startOf((st) => { st.files[0].put = 'drive'; }), /its start's file 1 goes in the memory/],
+      ['type a string', startOf((st) => { st.type = 'RUN'; }), /its start's type is not null or an object/],
+      ['no open', { v: 1, machine: 'dragon64', firmware: 'builtin' }, /it has no open/],
+      ['a machine CLOADM lacks', Object.assign({}, base, { machine: 'zx81' }), /its machine is not one CLOADM has/],
+      ['a variant\'s start without steps', variantOf((() => { const st = JSON.parse(JSON.stringify(base.open.start)); delete st.steps; return st; })()), /variant 1's start lacks steps/],
+    ];
+    for (const [what, c, re] of cases) {
+      const s = fresh('coco'), read = [];
+      const e = throws(() => s.runProgram('bad/x.json', (f) => { read.push(f); return JSON.stringify(c); }));
+      check(`a malformed card (${what}): one SessionError line naming the card and why, nothing read but the card, nothing switched`, e instanceof Emu.SessionError && /^bad\/x\.json: This is not a link card: /.test(e.message)
+        && re.test(e.message) && !e.message.includes('\n') && J(read) === J(['bad/x.json']) && s.shownMachine.id === 'coco', e && `${e.constructor.name}: ${e.message}`);
+    }
+    // the same card on the command line and through the MCP server: exit 3 / a tool error, the same words, never "internal"
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-badcard-'));
+    fs.writeFileSync(path.join(tmp, 'bad.json'), JSON.stringify(cases[0][1]));
+    fs.writeFileSync(path.join(tmp, 'nosteps.json'), JSON.stringify(cases[1][1]));
+    const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js/mcp/local-tools.js')).href);
+    const { nodeHost } = require('../cli/mcp.js');
+    for (const f of ['bad.json', 'nosteps.json']) {
+      const r = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '--load', f], { encoding: 'utf8', cwd: tmp });
+      const j = JSON.parse(r.stdout || '{}');
+      const tb = T.createLocalToolbox(nodeHost({ mediaRoot: tmp, png: () => new Uint8Array(0) }));
+      await tb.call('boot', { model: 'dragon64', roms: false });
+      const m = await tb.call('load', { machine_id: 'm1', path: f });
+      check(`${f}: the command line refuses it (exit 3, rejected) and the MCP load tool does too (rejected), in the same words, no internal error`, r.status === 3 && j.error && j.error.code === 'rejected'
+        && !m.ok && m.error.code === 'rejected' && j.error.message === `--load: ${m.error.detail}` && /This is not a link card/.test(m.error.detail), J([j.error, m.error]));
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  // ---- catalog.id and catalog.runs are CLOADM's own programs' alone ----
+  {
+    const s = fresh('dragon64');
+    const own = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/demo.json'), 'utf8'));
+    own.catalog.id = '2048'; own.catalog.runs = 'game';
+    const read = [];
+    const reader = (f) => { read.push(f); return f.endsWith('.json') ? JSON.stringify(own) : readRoot('examples/demo.bin'); };
+    const e = throws(() => s.runProgram('mine/x.json', reader));
+    check('a card of the person\'s claiming a bundled id and runs (2048, game): refused, saying they are CLOADM\'s own programs\' alone; nothing read but the card',
+      e instanceof Emu.SessionError && e.message === 'mine/x.json: catalog.id and catalog.runs are for the programs CLOADM brings; a card of your own leaves them out.' && J(read) === J(['mine/x.json']), e && e.message);
+    for (const k of ['id', 'runs']) {
+      const one = JSON.parse(JSON.stringify(own)); delete one.catalog[k === 'id' ? 'runs' : 'id'];
+      const e1 = throws(() => s.runProgram('mine/x.json', (f) => (f.endsWith('.json') ? JSON.stringify(one) : readRoot('examples/demo.bin'))));
+      check(`... catalog.${k} alone is refused too`, e1 instanceof Emu.SessionError && e1.message.startsWith(`mine/x.json: catalog.${k} is for the programs CLOADM brings`), e1 && e1.message);
+    }
+    check('... so no moment of it is taken for 2048: the machine records no bundled program', s.momentProgram() === null && s.programControls === null && s.lastRun === null);
+    // and without the flags it runs as the person's own program: no id, no game handling, not a moment of 2048
+    delete own.catalog.id; delete own.catalog.runs;
+    s.runProgram('mine/x.json', (f) => (f.endsWith('.json') ? JSON.stringify(own) : readRoot('examples/demo.bin')));
+    check('... without them it runs as the person\'s own program (no bundled id, no game header handling)', s.momentProgram() === null && s.menuWatch === null && s.lastLoaded.name === 'demo.bin');
+  }
+
+  // ---- the frozen moment ids: only LIZA and the games are a moment's program ----
+  {
+    check('momentProgramId: liza, 2048 and minesweeper come through; the other cards\' ids (wyrmfire, demo, welcome) and unknown ones do not',
+      ['liza', '2048', 'minesweeper'].every((id) => Emu.Session.momentProgramId(id) === id) && ['wyrmfire', 'demo', 'welcome', 'catch', 'tetris', null, 7].every((id) => Emu.Session.momentProgramId(id) === null));
+    const src = fresh('dragon64');
+    src.runProgram('examples/liza.json', readRoot); src.runFrames(30);
+    const snap = await src.readSnapshot((await src.snapshotFile()).bytes);
+    for (const id of ['wyrmfire', 'demo', 'welcome']) {
+      const dst = fresh('dragon64');
+      dst.openSnapshot(Object.assign({}, snap, { program: id }));
+      check(`a snapshot whose program is "${id}" opens as a plain moment: no program to start over`, dst.momentProgram() === null, String(dst.momentProgram()));
+      const link = Object.assign({ v: 1, firmware: 'builtin' }, L.momentOpening(snap, 'liza'));
+      check(`(the same moment with program "liza" makes a link: the refusal below is the program's)`, (await L.decodeLink(await L.encodeLink(link))).open.moment.program === 'liza');
+      link.open.moment.program = id;
+      const err = await rejects(L.encodeLink(link));
+      check(`a link whose moment's program is "${id}" is refused (the link format's own list)`, err instanceof L.LinkError, err && err.message);
+    }
+  }
+
+  // ---- the MCP server's host reads CLOADM's own files under examples/ only ----
+  {
+    const { nodeHost } = require('../cli/mcp.js');
+    const h = nodeHost({ png: () => new Uint8Array(0) });
+    check('host.program reads a bundled card and its files', h.program('examples/liza.json').length > 0 && h.program('examples/wyrmfire/wyrmfire.bin').length > 0);
+    for (const p of ['js/session.js', 'examples/../js/session.js', '../CLOADM/js/session.js', '/etc/passwd', 'examplesX/x.json', 'examples']) {
+      const e = throws(() => h.program(p));
+      check(`host.program refuses ${p} (outside examples/)`, !!e && /is not one of the files of the programs CLOADM brings/.test(e.message), e && e.message);
+    }
+  }
+
   // ---- the command line: a sidecar, and a card of the person's own ----
   {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-sidecar-'));
     fs.copyFileSync(path.join(ROOT, 'examples/2048.bin'), path.join(tmp, 'game.bin'));
     const own = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/2048.json'), 'utf8'));
     own.variants[0].open.start.files[0] = { name: 'game.bin', type: 'bin', data: 'game.bin', put: 'memory' };
-    delete own.catalog.id;
+    delete own.catalog.id; delete own.catalog.runs; delete own.catalog.controls;
     fs.writeFileSync(path.join(tmp, 'game.json'), JSON.stringify(own));
     const cli = (args) => spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', ...args], { encoding: 'utf8', cwd: tmp });
     const r = cli(['-m', 'coco', '--load', 'game.bin', '--frames', '20']);
@@ -203,7 +311,21 @@ const screen = (s) => s.screenText().join('\n');
     const bare = cli(['-m', 'coco', '-o', 'ram=16', '--load', 'game.bin']);
     check('... without the card the file loads as a file (no sidecar, no card)', bare.status === 0 && !('program' in JSON.parse(bare.stdout).steps[0]), bare.status);
     const away = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', 'examples/liza.json', '--frames', '80', '--screen'], { encoding: 'utf8', cwd: tmp });
-    check('a bundled program by its card\'s path from another folder: CLOADM\'s own card is read', away.status === 0 && /I AM LIZA/.test(away.stdout), away.stderr);
+    check('a bundled program by its card\'s path from another folder: CLOADM\'s own card is read, and nothing is said', away.status === 0 && /I AM LIZA/.test(away.stdout) && !away.stderr, away.stderr);
+    const abs = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', path.join(ROOT, 'examples/demo.bin')], { encoding: 'utf8', cwd: tmp });
+    check('CLOADM\'s own program named by where it is (the demo\'s .bin, by an absolute path): its card, as CLOADM\'s own (its id and runs count)', abs.status === 0 && JSON.parse(abs.stdout).steps[0].program === 'examples/demo.json', abs.stdout.slice(0, 300));
+    // a folder with its own examples/liza.json: CLOADM's card is still the one read (documented: "from any folder"), and a
+    // one-line note says so
+    fs.mkdirSync(path.join(tmp, 'examples'));
+    fs.writeFileSync(path.join(tmp, 'examples/liza.json'), '{}');
+    const NOTE = 'examples/liza.json is one of the programs CLOADM brings: its own card is loaded, not the file of that name in this folder (load ./examples/liza.json for yours)';
+    const shadow = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '-m', 'dragon64', '--load', 'examples/liza.json', '--frames', '80', '--screen'], { encoding: 'utf8', cwd: tmp });
+    const notes = shadow.stderr.split('\n').filter(Boolean);
+    check('... a local examples/liza.json beside it: CLOADM\'s card still runs, and one note line says so', shadow.status === 0 && /I AM LIZA/.test(shadow.stdout) && notes.length === 1 && notes[0] === `cloadm: ${NOTE}`, shadow.stderr);
+    const shadowJ = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', 'examples/liza.json'], { encoding: 'utf8', cwd: tmp });
+    check('... with --json the note is the step\'s (nothing on stderr)', shadowJ.status === 0 && JSON.parse(shadowJ.stdout).steps[0].note === NOTE && !shadowJ.stderr, shadowJ.stderr);
+    const mine = spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), '--json', '-m', 'dragon64', '--load', './examples/liza.json'], { encoding: 'utf8', cwd: tmp });
+    check('... and ./examples/liza.json is the folder\'s own file (here not a card: refused as one)', mine.status === 3 && /examples\/liza\.json: This is not a link card/.test(JSON.parse(mine.stdout).error.message), mine.stdout.slice(0, 300));
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 

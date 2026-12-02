@@ -50,6 +50,19 @@ function entryOf(root, rel, L) {
     const cpu = b.when && b.when.cpus ? b.when.cpus.find((x) => profiles[machine].options.cpu.values.includes(x)) : undefined;
     try { L.cardVariant(json, { machine, config: cpu ? { cpu } : {} }); } catch (e) { throw new Error(`${rel}: ${e.message}`); }
   }
+  // what a build needs is a RAM option of every model it runs on that could have less: the page's one-click switch
+  // (Session.switchForProgram) sets that option, so a need no such model offers (24K on a CoCo of 4/16/32/64K) is refused
+  for (const b of builds) {
+    const need = (b.needs || c.needs || {}).ram;
+    if (need === undefined) continue;
+    for (const [id, p] of Object.entries(profiles)) {
+      const on = b.machine ? b.machine === id : p.options.cpu.values.some((cpu) => L.variantMatches(b.when, id, cpu));
+      if (!on) continue;
+      const rams = p.options.ram.values;
+      if (!rams.some((r) => r >= need)) throw new Error(`${rel}: it needs ${need}K RAM, more than the ${p.name} has (${rams.map((r) => `${r}K`).join(', ')})`);
+      if (rams.some((r) => r < need) && !rams.includes(need)) throw new Error(`${rel}: it needs ${need}K RAM, which is not a RAM option of the ${p.name} (${rams.map((r) => `${r}K`).join(', ')})`);
+    }
+  }
   const about = json.about || {};
   const out = { path: rel, dir, id: c.id || null, title: about.title || rel.slice(dir.length + 1, -5), line: c.line || null, description: about.description || null,
     menu: c.menu === true, shareable: c.shareable !== false, order: Number.isInteger(c.order) ? c.order : null, runs: c.runs || null, firmware: json.firmware, needs: c.needs || null, controls: c.controls || null, builds };
