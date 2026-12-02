@@ -8191,6 +8191,14 @@ async function feedbackChecks(browser, base, check) {
     await page.setInputFiles('#fileProgram', { name: 'dump.bin', mimeType: 'application/octet-stream', buffer: Buffer.from([1, 2, 3, 4, 5, 6, 7]) });
     for (let i = 0; i < 200 && !dialogs.length; i++) await page.waitForTimeout(50);   // (a condition wait: the prompt)
     check('feedback: a .bin of unknown format still asks for its load address', /^dump\.bin: unknown format \(7 bytes\)/.test(dialogs[0] || ''), dialogs.join(' | '));
+    // a DragonDOS binary one byte shorter than its header says: said as that, with no raw-load offer and no prompt
+    dialogs.length = 0;
+    await page.setInputFiles('#fileProgram', { name: 'cut.bin', mimeType: 'application/octet-stream', buffer: Buffer.from([0x55, 2, 0x30, 0, 0, 4, 0x30, 0, 0xAA, 1, 2, 3]) });
+    const cutSaid = await waitFor(page, () => /^cut\.bin: a DragonDOS binary/.test(document.getElementById('toastText').textContent), null, 10000);
+    const cut = await page.evaluate(() => ({ text: document.getElementById('toastText').textContent, also: document.getElementById('toastAlso').checkVisibility() }));
+    check('feedback: a DragonDOS binary cut one byte short is said as that, with no raw-load offer and no address prompt',
+      cutSaid && cut.text === 'cut.bin: a DragonDOS binary 1 byte shorter than its header says (the header gives 4 bytes of data, the file holds 3).' && !cut.also && !dialogs.length,
+      `${JSON.stringify(cut)} dialogs: ${dialogs.join(' | ')}`);
     check('feedback (unopenable): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }

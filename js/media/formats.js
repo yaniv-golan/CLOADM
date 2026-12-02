@@ -54,11 +54,14 @@ export function writeDecb(segments, exec) {
   return Uint8Array.from(parts);
 }
 
-// DragonDOS binary: 0x55 type loadHi loadLo lenHi lenLo execHi execLo 0xAA data...
+// DragonDOS binary: 0x55 type loadHi loadLo lenHi lenLo execHi execLo 0xAA, then exactly len bytes (DragonDOS LOAD reads
+// len bytes after the header, no more). A file shorter than that is no DragonDOS binary here: identify says how many
+// bytes it lacks (dragonDosShort). Bytes past the end of the data are ignored, as LOAD ignores them: a file padded out
+// to a block (an XMODEM transfer pads to 128 bytes, a disk to its last sector) still loads its len bytes.
 function parseDragonDos(b) {
   if (b.length < 9 || b[0] !== 0x55 || b[8] !== 0xAA) return null;
   const type = b[1], load = (b[2] << 8) | b[3], len = (b[4] << 8) | b[5], exec = (b[6] << 8) | b[7];
-  if (len === 0 || 9 + len > b.length + 1) return null;
+  if (len === 0 || 9 + len > b.length) return null;
   const data = b.subarray(9, 9 + len);
   return {
     format: 'DragonDOS ' + (type === 1 ? 'BASIC' : 'binary'),
@@ -66,6 +69,13 @@ function parseDragonDos(b) {
     segments: [{ addr: load, data }],
     exec: type === 1 ? null : exec,
   };
+}
+
+// A DragonDOS header with fewer data bytes after it than its length says -> how many it lacks, else 0
+function dragonDosShort(b) {
+  if (b.length < 9 || b[0] !== 0x55 || b[8] !== 0xAA) return 0;
+  const len = (b[4] << 8) | b[5];
+  return len > 0 && 9 + len > b.length ? 9 + len - b.length : 0;
 }
 
 // DECB-style segmented binary: (0x00 lenHi lenLo addrHi addrLo data)* 0xFF 00 00 execHi execLo
@@ -133,7 +143,8 @@ function looksLikeBasicText(b) {
 }
 
 // Identify a program file. Returns a descriptor:
-// { kind: 'binary'|'cas'|'cart'|'basictext'|'raw', ... }
+// { kind: 'binary'|'cas'|'cart'|'basictext'|'raw', ... }; a 'raw' file that is a known format cut short also has
+// error (why it can't load as that format) and format
 function identify(name, bytes) {
   const ext = (name.split('.').pop() || '').toLowerCase();
   // a WAV recording of a tape: decoded to .CAS bytes (js/media/cassette.js)
@@ -156,6 +167,13 @@ function identify(name, bytes) {
   if (decb) return Object.assign({ kind: 'binary' }, decb);
   const files = parseCas(bytes);
   if (files.length) return { kind: 'cas', files, bytes };
+  // a DragonDOS header whose file was cut short: not loaded as anything else, and the reason is said (error)
+  const short = dragonDosShort(bytes);
+  if (short) {
+    const len = (bytes[4] << 8) | bytes[5];
+    return { kind: 'raw', bytes, format: 'cut-short DragonDOS binary',
+      error: `a DragonDOS binary ${short} byte${short === 1 ? '' : 's'} shorter than its header says (the header gives ${len} bytes of data, the file holds ${bytes.length - 9})` };
+  }
   if (looksLikeBasicText(bytes)) return { kind: 'basictext', text: new TextDecoder('latin1').decode(bytes) };
   return { kind: 'raw', bytes };
 }

@@ -78,5 +78,7 @@ export function detectMedia(name, bytes, identify = formats.identify) {
     if (bytes[0] === 0x55) return { kind: 'binary', family: 'dragon', format: 'DragonDOS binary', reason: '' };
     if (bytes[0] === 0x00) return { kind: 'binary', family: 'coco', format: 'DECB binary', reason: '' };
   }
+  // (a known format cut short: error says why it doesn't open, Session.unopenable and load say it)
+  if (d.error && d.kind === 'raw') return { kind: 'raw', family: null, format: d.format, reason: d.error, error: d.error };
   return { kind: d.kind, family: null, format: d.format || d.kind, reason: '' };
 }

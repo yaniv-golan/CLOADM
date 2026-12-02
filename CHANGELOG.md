@@ -56,6 +56,11 @@ opens, through the card whose `catalog.id` it is.
 
 #### Fixed
 
+- **A DragonDOS binary cut short is said, not loaded.** A `.bin` one byte shorter than its DragonDOS header says was
+  taken as that program and loaded without its last byte; a file shorter than its header now loads as nothing, and the
+  page, the command line and the MCP server say how many bytes it lacks ("a DragonDOS binary 1 byte shorter than its
+  header says"), with no offer to load it as a memory dump. Bytes after the length the header gives are still ignored,
+  as DragonDOS's `LOAD` ignores them.
 - **The RAM-switch card names the program it offers.** Its last line said it "starts LIZA" for every program, so a
   16K CoCo opening Minesweeper was told the switch would start LIZA; it now names the program on the card.
 
