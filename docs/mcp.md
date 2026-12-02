@@ -446,7 +446,7 @@ changes with it). A number is a plain JSON number, in decimal (`12288` is `$3000
 | `disassemble`: each instruction's `address` and `target` (`bytes` and the operands in `text` are hex) | `disassemble`: `bytes`, and the operands in `text` (`"BRA $3002"`) |
 | `registers` and `step`: every register in `registers` (`pc`, `s`, `cc`, …) | `find_bytes`: `matches` (its `from` and `to` echo numbers) |
 | the machine summaries (`boot`, `switch_machine`, `list_machines`, the `machine` of `run_frames` and `hold`) and `machine_info`: `pc` | `trace`: each entry's `pc` and registers, `bytes` |
-| `find_bytes`: `from`, `to` | `stop` and `trace` in a `run_frames` or `step` that stopped, and what `set_watchpoints` and `set_stop_conditions` return |
+| `find_bytes`: `from`, `to` | `stop` (its `pc`, `instruction`, `from`, `address`, `value`, …) and `trace` in a `run_frames`, `hold` or `step` that stopped; `resumed` (the stop a `run_frames` or `hold` continued from, its `pc` and the rest); what `set_watchpoints` and `set_stop_conditions` return |
 | `poke` and `poke_words`: `address` (`poke_words`' `bytes` too) | `memory_diff`: each range's `start` and `end`, and `old` and `new` |
 | `assemble_and_load`: `start`, `ranges`' `from` and `to`, the `symbols` values | `profile`: each row's `start` and `end` |
 | `run`: `target`; `screen_text`: `base`, `physicalBase`, `startAddress` | |
