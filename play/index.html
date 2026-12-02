@@ -467,12 +467,15 @@
   body:has(#keyHint:not([hidden])) .layout .hint { display: none; }
   #ramOffer { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--phosphor); border-radius: var(--r-14); padding: 12px 16px; font-size: 15px; }
   #ramOffer[hidden] { display: none; }
-  /* in a phone's open sheet (a guest there: js/ui/phone-sheets.js) the card stands under the sheet's heading, compact
-     (its button says what the line under the headline says) and in the flow, so it covers none of the sheet's controls
-     in any window: pinned to the foot, it hid the sheet's last controls held sideways */
-  dialog.sheet > #ramOffer { margin: 12px 12px 0; padding: 10px 12px; gap: 4px; }
+  /* in a phone's open sheet (guests there: js/ui/phone-sheets.js) the cards above the screen stand under the sheet's
+     heading, compact (the RAM card's button says what the line under its headline says) and in the flow, so they cover
+     none of the sheet's controls in any window: at the foot they were below the window, or hid the sheet's last
+     controls held sideways */
+  dialog.sheet > :is(#ramOffer, #snapNeeds, #mediaOffer) { margin: 12px 12px 0; padding: 10px 12px; }
+  dialog.sheet > #ramOffer { gap: 4px; }
   dialog.sheet > #ramOffer #ramOfferNote { display: none; }
   dialog.sheet > #ramOffer .bar { margin-top: 2px; }
+  dialog.sheet > :is(#snapNeeds, #mediaOffer) .bar { margin-top: 6px; }
   /* a Debugger stop, directly above the monitor (js/ui/debugger-stop.js); between the header and the screen on a phone */
   #dbgStrip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--panel); border: 1px solid var(--orange); border-radius: var(--r-14); padding: 8px 12px 8px 16px; font-size: 15px; }
   #dbgStrip[hidden] { display: none; }

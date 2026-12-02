@@ -80,6 +80,11 @@ opens, through the card whose `catalog.id` it is.
   opening Menu → Settings… moved it into the sheet, but at the end of the sheet's content, so its buttons were below the
   window. In a sheet it now stands under the sheet's heading, compact, where it covers none of the sheet's controls
   upright or held sideways; taking it closes the sheet, so the screen shows the program, as the Programs sheet does.
+- **The snapshot's ROMs card and the "another machine" offer can be tapped in a phone's sheet too.** Restoring a
+  snapshot whose ROMs are missing from the Programs sheet, or picking a cartridge for another machine in the Cartridge
+  sheet, raised the card at the end of the sheet; with the card up, opening Menu → Settings… put it there too. On an
+  iPhone SE, and held sideways, its buttons were below the window (or covered the sheet's last controls). Both cards now
+  stand under the sheet's heading, compact, like the RAM-switch card.
 
 ##### For contributors
 

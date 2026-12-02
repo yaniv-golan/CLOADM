@@ -6299,6 +6299,95 @@ async function phoneLandscapeFirstChecks(browser, base, check) {
   await closeCtx(c);
 }
 
+// The two other cards a phone sheet takes in as guests (js/ui/phone-sheets.js GUESTS), on a tall phone upright, held
+// sideways and on the iPhone SE, each by a real route both ways: raised by a tap INSIDE an open sheet, then (the sheet
+// closed by Done, the card still up over the screen) with the Settings sheet, the longest, opened over it.
+//   #snapNeeds  a snapshot whose ROMs this browser hasn't got: Menu → Restore snapshot… → Restore snapshot 1 (a slot
+//               taken on a Dragon 32 whose synthetic ROM was then removed), in the Programs sheet
+//   #mediaOffer a cartridge for another machine: the Cartridge sheet's Insert cartridge… → game.dgn on a CoCo (the
+//               ports' side sheet, Cartridge tab, where there are no chips)
+// In each case, as the person sees it (no scrolling by the check): the card is in the open sheet under its heading (its
+// top at or below the heading's foot) and its buttons are what a finger at their centres hits, in view; and with the
+// sheet scrolled to its end, so is the sheet's last control. Then a tap on the card's own way out closes it.
+async function phoneGuestChecks(browser, base, check) {
+  const { devices } = require('playwright');
+  for (const dev of ['iPhone 15', 'iPhone 15 landscape', 'iPhone SE']) {
+    for (const card of ['snapNeeds', 'mediaOffer']) {
+      const L = `phone: the ${card === 'snapNeeds' ? 'snapshot\'s ROMs card' : '"another machine" offer'} with a sheet open (${dev})`;
+      const c = await browser.newContext({ ...devices[dev], serviceWorkers: 'block' });
+      const p = await c.newPage();
+      const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      await p.goto(`${base}?machine=${card === 'snapNeeds' ? 'dragon64' : 'coco'}`);
+      await started(p);
+      const sideways = await p.evaluate(() => !document.getElementById('btnMenu').checkVisibility());
+      const menu = async (label) => {
+        if (sideways) { await p.tap('#tkMenu'); await waitFor(p, () => !document.getElementById('tkMenuSheet').hidden, null, 5000); await p.locator('#tkMenuSheet button', { hasText: label }).first().tap(); }
+        else { await p.tap('#btnMenu'); await p.locator('#appbar nav > :is(a, button)', { hasText: label }).first().tap(); }
+      };
+      const sheetOpen = () => waitFor(p, () => !!document.querySelector('dialog.sheet[open]'), null, 5000);
+      // what a finger hits at each control's centre, as the sheet stands now (the card's buttons), and with the sheet
+      // scrolled to its end (the sheet's last control); where the card stands against the sheet's heading
+      const reach = () => p.evaluate((card) => {
+        const d = document.querySelector('dialog.sheet[open]'), o = document.getElementById(card);
+        if (!d) return null;
+        const hit = (e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { id: e.id || e.textContent.trim().slice(0, 20), top: Math.round(r.top), bottom: Math.round(r.bottom), onTop: !!at && (at === e || e.contains(at) || (!!e.labels && [...e.labels].some((l) => l.contains(at)))), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; };
+        const buttons = [...o.querySelectorAll('button')].filter((b) => b.checkVisibility()).map(hit);
+        const placed = { card: Math.round(o.getBoundingClientRect().top), cardBottom: Math.round(o.getBoundingClientRect().bottom), head: Math.round(d.querySelector('.sheethead').getBoundingClientRect().bottom), window: innerHeight };
+        const was = d.scrollTop;
+        d.scrollTop = d.scrollHeight;
+        const ctl = [...d.querySelectorAll('.sheetbody :is(button, input, select, a[href], [role="tab"])')].filter((e) => e.checkVisibility());
+        const last = hit(ctl[ctl.length - 1]);
+        d.scrollTop = was;
+        return { sheet: d.id, inSheet: d.contains(o), shown: o.checkVisibility(), placed, buttons, last };
+      }, card);
+      const fine = (r) => !!r && r.inSheet && r.shown && r.placed.card >= r.placed.head && r.buttons.length >= 2 && [...r.buttons, r.last].every((x) => x.onTop && x.inView);
+      const shot = async (name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `phone-guest-${card}-${dev.replace(/ /g, '-')}-${name}.png`) }); };
+      // 1. raised by a tap in an open sheet
+      let raisedIn;
+      if (card === 'snapNeeds') {
+        // a Dragon 32 snapshot in slot 1 (Menu → Take snapshot, on a Dragon 32 with a synthetic ROM), then the ROM gone
+        await p.evaluate((rom) => { const s = window.emu.session; s.roms.put('dragon32', 'basic', new Uint8Array(rom), 'd32.rom'); s.switchMachine('dragon32'); }, [...fake(16384, 91)]);
+        await menu('Take snapshot');
+        await waitFor(p, () => /Snapshot 1 taken/.test(document.getElementById('toast').textContent), null, 15000);
+        await p.evaluate(() => { const s = window.emu.session; s.roms.clear('dragon32'); s.switchMachine('dragon64'); });
+        await menu('Restore snapshot');
+        raisedIn = 'sheetPrograms';
+        await waitFor(p, () => document.getElementById('sheetPrograms').open && !document.querySelector('[aria-label="Restore snapshot 1"]').disabled, null, 5000);
+        await p.tap('[aria-label="Restore snapshot 1"]');
+      } else {
+        if (await p.isVisible('#chipCart')) { await p.tap('#chipCart'); raisedIn = 'sheetCart'; }
+        else { await menu('Tape, disks'); await sheetOpen(); await p.tap('#sheetPorts [role="tab"][data-sheet="sheetCart"]'); raisedIn = 'sheetPorts'; }
+        await sheetOpen();
+        const [chooser] = await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }), p.tap('#btnCart')]);
+        await chooser.setFiles({ name: 'game.dgn', mimeType: 'application/octet-stream', buffer: fake(8192, 17) });
+      }
+      const up = await waitFor(p, (id) => !document.getElementById(id).hidden, card, 10000);
+      const r1 = await reach();
+      await shot('raised-in-sheet');
+      check(`${L}: raised by a tap in the ${raisedIn} sheet, it is in that sheet under its heading with its buttons in reach as it opens, and so is the sheet's last control`,
+        up && r1 && r1.sheet === raisedIn && fine(r1), JSON.stringify(r1));
+      // 2. the sheet closed (Done), the card still up over the screen; then the Settings sheet opened over it
+      await p.tap('dialog.sheet[open] .sheetdone');
+      const back = await waitFor(p, (id) => !document.querySelector('dialog[open]') && !document.getElementById(id).hidden && !document.querySelector('dialog.sheet').contains(document.getElementById(id)), card, 5000);
+      await menu('Settings');
+      await waitFor(p, () => document.getElementById('sheetSettings').open, null, 5000);
+      const r2 = await reach();
+      await shot('then-settings');
+      check(`${L}: still up when the Settings sheet opens, it is in that sheet under its heading with its buttons in reach as it opens, and so is the sheet's last control`,
+        back && r2 && r2.sheet === 'sheetSettings' && fine(r2), JSON.stringify(r2));
+      // its way out, tapped (only where it is what a finger hits: under the modal sheet a tap would wait for its timeout)
+      const out = card === 'snapNeeds' ? '#btnSnapDismiss' : '#btnMediaAnyway';
+      if (fine(r2)) await p.tap(out); else await p.evaluate((s) => document.querySelector(s).click(), out);
+      const gone = await waitFor(p, (id) => document.getElementById(id).hidden, card, 5000);
+      check(`${L}: a tap on ${card === 'snapNeeds' ? 'Dismiss' : 'Load anyway'} closes the card`, gone);
+      check(`${L}: no page errors`, !errs.length, errs.join('; '));
+      await closeCtx(c);
+    }
+  }
+}
+
 async function phoneSnapshotChecks(browser, base, check) {
   // A phone's snapshots: Menu has "Take snapshot" and "Restore snapshot…" right under Share…. The slots' heading never
   // stands alone: with no snapshot, "Restore snapshot…" shows the list with the line "No snapshots yet. Take one from
@@ -7179,6 +7268,7 @@ async function phoneChecks(browser, base, check) {
     check(`${L}: no page errors`, !errs.length, errs.join('; '));
     await closeCtx(c);
   }
+  await phoneGuestChecks(browser, base, check);
   await phoneSnapshotChecks(browser, base, check);
   await phoneLandscapeFirstChecks(browser, base, check);
   await phoneWyrmPadChecks(browser, base, check);
