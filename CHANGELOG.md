@@ -64,6 +64,9 @@ opens, through the card whose `catalog.id` it is.
 - **The Claude connector answers `resources/templates/list`.** It declares resources, but called the method unknown
   (-32601), so a client that lists resources and their templates together got an error; it now answers with no
   templates, cached as its other resource lists, as `cloadm --mcp` always has.
+- **Which MCP results give addresses as numbers and which as hex text is written down.** `docs/mcp.md` ("Addresses")
+  lists both, tool by tool, and the skill no longer says `peek` and `disassemble` answer in hex: their `address`
+  fields are decimal numbers, as `registers` and the machine summaries are. No tool's output changed.
 - **The RAM-switch card names the program it offers.** Its last line said it "starts LIZA" for every program, so a
   16K CoCo opening Minesweeper was told the switch would start LIZA; it now names the program on the card.
 

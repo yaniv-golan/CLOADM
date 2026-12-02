@@ -283,9 +283,10 @@ and on this computer watchpoints, stop conditions, the instruction trace and mem
   take a screenshot then.
 - **Addresses** may be given as numbers or as text: `"$3000"` / `"0x3000"` hex, decimal digits (`"3000"` is
   decimal 3000; hex needs its prefix, and `"C000"` is refused), or a label of the program you assembled (it wins over
-  the other readings), in every tool that takes an address. `peek`, `disassemble` and `find_bytes`
-  answer in hex, but `registers` and the machine summaries (`pc`) give decimal numbers. Convert with care before you
-  report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
+  the other readings), in every tool that takes an address. Results mix the two: hex text in `find_bytes`' matches,
+  `peek`'s rows, `trace`, `stop`, `memory_diff` and `profile`; decimal numbers in `registers`, the machine summaries
+  (`pc`), and the `address` fields of `peek`, `disassemble`, `poke` and `run` (docs/mcp.md, "Addresses"). Convert with
+  care before you report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
 - **Limits.** `run_frames` runs at most 3000 frames and about 25 s of real time per call (`"not-yet"` then: call
   again). Typing stopped by those 25 s fails `time-limit`, saying how many keys went in: read the screen and type
   the rest in a shorter call.

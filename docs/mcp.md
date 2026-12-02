@@ -436,6 +436,24 @@ label BEEF when one is loaded. Hex digits with no prefix (`"C000"`) are refused 
 `peek`, `poke` and `disassemble`, as in the page; `bad-target` for `run`), naming `$C000` and `0xC000`, never guessed;
 so is a name that is no loaded label (`no label X`).
 
+**In results, an address is a number or hex text depending on the tool** (this is today's rule; no tool's output
+changes with it). A number is a plain JSON number, in decimal (`12288` is `$3000`); hex text is a string with its `$`
+(`"$3000"`, a byte `"$2A"`), and a run of bytes is hex pairs with no `$` (`"86 2A"`).
+
+| Numbers (decimal) | Hex text |
+|---|---|
+| `peek`: `address` (its rows are hex text: `"$0400: 4C 49 …"`) | `peek`: the rows of `hex` |
+| `disassemble`: each instruction's `address` and `target` (`bytes` and the operands in `text` are hex) | `disassemble`: `bytes`, and the operands in `text` (`"BRA $3002"`) |
+| `registers` and `step`: every register in `registers` (`pc`, `s`, `cc`, …) | `find_bytes`: `matches` (its `from` and `to` echo numbers) |
+| the machine summaries (`boot`, `switch_machine`, `list_machines`, the `machine` of `run_frames` and `hold`) and `machine_info`: `pc` | `trace`: each entry's `pc` and registers, `bytes` |
+| `find_bytes`: `from`, `to` | `stop` and `trace` in a `run_frames` or `step` that stopped, and what `set_watchpoints` and `set_stop_conditions` return |
+| `poke` and `poke_words`: `address` (`poke_words`' `bytes` too) | `memory_diff`: each range's `start` and `end`, and `old` and `new` |
+| `assemble_and_load`: `start`, `ranges`' `from` and `to`, the `symbols` values | `profile`: each row's `start` and `end` |
+| `run`: `target`; `screen_text`: `base`, `physicalBase`, `startAddress` | |
+
+Report a decimal one in hex with care (45040 is `$AFF0`), or give the decimal too. Counts and sizes (`length`,
+`cycles`, `size`, `count`) are always numbers.
+
 ### Debugging: watchpoints, stop conditions, the trace and memory diffs
 
 For finding where a program goes wrong without writing scripts on the CPU's trace hook. `set_watchpoints` and
