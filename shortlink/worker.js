@@ -8,8 +8,7 @@
  * are clear: its version and its label (1 a moment, 2 a BASIC program, 3 a LIZA postcard, 4 a program's source, 5
  * program files), which the arrival page names. Links come in upload body 3 with sealed version 2 (0.4.3's format,
  * js/media/link.js); the formats before 0.4.3 (upload bodies 1-2, sealed version 1) are refused, and the links stored
- * in them were deleted at 0.4.3's deploy (shortlink/purge-pre-043.js). Per link,
- * three R2 objects:
+ * in them were deleted at 0.4.3's deploy. Per link, three R2 objects:
  *   <id>.bin  the sealed object (64 KB at most)
  *   <id>.png  the preview picture, only when the person chose to show one: a 1200 x 630 indexed PNG, 16 colours or
  *             fewer, 32 KB at most, checked chunk by chunk (js/media/png.js readPngHeader)
