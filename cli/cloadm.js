@@ -961,33 +961,12 @@ class Runner {
       throw media(`${what}: ${e.message}`, 'rejected');
     }
   }
-  // Run until c holds, at most `limit` frames -> { frames, met }. met is false when the limit came first, or a stop of
-  // the run's own (watch, stop-on) ended it: the machine stays stopped there.
+  // Run until c holds, at most `limit` frames -> { frames, met } (Session.runUntil, the MCP server's run_frames' loop
+  // too): the limit counts from this wait's start. met is false when the limit came first, or a stop of the run's own
+  // (watch, stop-on) ended it: the machine stays stopped there.
   async runUntil(c, limit, s) {
-    let n = 0;   // the frames THIS wait has run: the limit is counted from its start, never from power-on
-    if (c.kind === 'pc') {
-      // a breakpoint stops the machine at the instruction, not at the end of a frame
-      const d = s.debug, had = d.breakpoints().includes(c.address);
-      const own = () => d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && this.m.cpu.pc === c.address;
-      if (!had) d.addBreakpoint(c.address);
-      try {
-        while (this.m.cpu.pc !== c.address) {
-          if (n >= limit) return { frames: n, met: false };
-          if (await this.frame()) { n++; continue; }
-          if (own()) break;
-          if (s.paused) return { frames: n, met: false };
-        }
-      } finally {
-        if (!had) d.removeBreakpoint(c.address);
-        if (own()) d.resume();
-      }
-      return { frames: n, met: true };
-    }
-    while (!c.holds()) {
-      if (n >= limit || s.paused) return { frames: n, met: false };
-      await this.frame(); n++;
-    }
-    return { frames: n, met: true };
+    const r = await s.runUntil(c, { frames: limit, frame: () => this.frame(), partial: c.kind !== 'pc' });
+    return { frames: r.frames, met: r.reason === 'met' };
   }
   async waitFor(step, c, s) {
     const secs = this.timeout, limit = this.framesFor(secs);

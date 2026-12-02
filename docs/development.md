@@ -41,7 +41,9 @@ that ends each, and the list only shrinks. The guard catches a reach into an int
 that writes its own version of what a Session function does reaches nothing it lists. The defence there is the
 behaviour-parity suites, which run the command line and the MCP server on the same inputs and compare what each does
 (`cli-parity`, `mcp-parity`, `hold-parity`, `recording-parity`, `loadfile-parity`, `snapshot-save`, `picture`,
-`disks-cli-mcp`).
+`disks-cli-mcp`). `run-until` is a unit and route suite for `Session.runUntil` rather than a parity suite: it drives the
+loop directly, checks that both front ends call it (a copy of the loop in either fails it), pins the MCP server's hooks
+(the wall-time limit and progress), and has one CLI/MCP parity check.
 
 ## The fast loop
 

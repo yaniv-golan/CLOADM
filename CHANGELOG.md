@@ -48,6 +48,11 @@ opens, through the card whose `catalog.id` it is.
   it never runs on a stale stage again. The one-off Worker that purged the pre-0.4.3 short links is removed. The MCP
   protocol versions both servers speak (`cloadm --mcp` and the connector) come from one file, `js/mcp/protocol.js`,
   and `tests/mcp-versions.test.js` fails if the servers' lists diverge.
+- **One run-until loop.** The command line's `--wait-for` and `--hold ...:until=` and the MCP server's `run_frames` and
+  `hold` ran the machine until a condition held in two loops of their own; both now use `Session.runUntil`
+  (`js/session.js`), with the same stop reasons, frame counts (the budget counted from the wait's start), error texts
+  and results. `tests/run-until.test.js` drives it for every stop reason, checks the command line and the MCP server
+  stop at the same frame, and fails when a caller runs a loop of its own.
 
 #### Fixed
 

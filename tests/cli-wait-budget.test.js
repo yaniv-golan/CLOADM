@@ -1,4 +1,4 @@
-// --wait-for's frame budget (cli/cloadm.js waitFor/runUntil): the timeout counts from the start of THAT wait, never
+// --wait-for's frame budget (cli/cloadm.js waitFor, through Session.runUntil; tests/run-until.test.js drives that directly): the timeout counts from the start of THAT wait, never
 // from power-on, so a wait after a long run still gets its whole timeout (a budget counted from power-on had already
 // run out there, and a crash that happened in time read as "not reproducible"). The guest is docs/examples/framecount.asm,
 // whose byte $3100 counts video fields, so when a condition can hold is known by construction. Its result gives the
@@ -40,7 +40,7 @@ function checks(cli, tag) {
 }
 const real = checks(path.join(ROOT, 'cli', 'cloadm.js'));
 check('a wait after a long run gets its whole timeout (mem:, a counter that wrapped, hold until=); its result gives its own frames and the frame it started at; a time-out runs exactly its frames and says so', !real.length, real.join('\n'));
-const mutant = mutantCli(TMP, "    let n = 0;   // the frames THIS wait has run: the limit is counted from its start, never from power-on", '    let n = this.m.frameCount;');
+const mutant = mutantCli(TMP, 'await s.runUntil(c, { frames: limit,', 'await s.runUntil(c, { frames: limit - this.m.frameCount,');
 check('the mutant (the budget counted from power-on) is in the CLI\'s source', !!mutant);
 if (mutant) check('mutant: a budget counted from power-on fails these checks', checks(mutant).length > 0);
 fs.rmSync(TMP, { recursive: true, force: true });
