@@ -94,20 +94,18 @@ function write() {
   console.log(`${want.bins.length} files, the longest ${max.toFixed(1)} s of cases; ${want.long.length} long case(s): ${want.long.join(', ')}`);
 }
 
-// For these five cases only, substitute the reviewed timing observations on the reference's record: the four bb20
-// timing cases, and gfx-draw, whose pictures are unchanged and whose run ends one frame later now that every S in a
-// DRAW pays its cost (not only one repeating the scale). In the bb20 cases all flag and clear events occur at the
-// final CLS; gfx-draw has none. Their contents, order and counts survive intact. Every old value is asserted before
-// it is replaced. This never reads the candidate image. Ordinary shard planning preserves the frozen digests.
+// Reviewed edits to records from the pinned reference build. The graphics cases change timing only.
+// Package 11 item 1 changes one error in the no-DOS transcript. Do not read the candidate here.
 const REFRESH = [
-  // name, transcript [index, old count, new count], old CLS frame (null: no flag or clear event), old frames, frame shift
-  ['time-gfx-c-arc', [[3, 414, 428], [4, 679, 693]], 4652, 4661, 28],
-  ['time-gfx-draw-scale', [[0, 24, 25], [1, 22, 24], [2, 22, 24]], 2095, 2104, 4],
-  ['time-gfx-draw-x', [[1, 46, 50]], 1874, 1882, 4],
-  ['time-gfx-paint', [[1, 146, 373]], 2656, 2664, 227],
+  // name, transcript [index, old text, new text], old CLS frame (null: no flag or clear event), old frames, frame shift
+  ['time-gfx-c-arc', [[3, ' 414', ' 428'], [4, ' 679', ' 693']], 4652, 4661, 28],
+  ['time-gfx-draw-scale', [[0, ' 24', ' 25'], [1, ' 22', ' 24'], [2, ' 22', ' 24']], 2095, 2104, 4],
+  ['time-gfx-draw-x', [[1, ' 46', ' 50']], 1874, 1882, 4],
+  ['time-gfx-paint', [[1, ' 146', ' 373']], 2656, 2664, 227],
   ['gfx-draw', [], null, 8559, 1],
+  ['dos-nodisk-load', [[9, '?SN ERROR', '?UL ERROR']], null, 313, 0], // package 11 item 1, bb21
 ];
-const FIDELITY = 'Five rows (four bb20 timing cases and gfx-draw) apply the reviewed count and frame changes in tools/basic-replay-shards.js --refresh-records to the pinned reference record.';
+const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits and the bb21 quoted RUN error (package 11 item 1) to the pinned records.';
 // The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
 // the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
 function refreshedRows() {
@@ -115,13 +113,13 @@ function refreshedRows() {
   const { checkedBase } = require('../tests/basic/replay-relocation.js');
   const { runCase } = require('../tests/basic/harness.js');
   const { digest } = require('../tests/basic/replay-gate.js');
-  const rows = REFRESH.map(([name, counts, clearFrame, frames, shift]) => {
+  const rows = REFRESH.map(([name, edits, clearFrame, frames, shift]) => {
     const program = fs.readFileSync(path.join(TESTS, 'basic', 'cases', name + '.bas'), 'utf8');
     const record = runCase(checkedBase().rom, program);
     assert.equal(record.status, 'ok');
-    for (const [index, before, after] of counts) {
-      assert.equal(record.transcript[index], ' ' + before);
-      record.transcript[index] = ' ' + after;
+    for (const [index, before, after] of edits) {
+      assert.equal(record.transcript[index], before);
+      record.transcript[index] = after;
     }
     const events = [...record.flags, ...record.clears];
     assert.equal(events.length > 0, clearFrame !== null);

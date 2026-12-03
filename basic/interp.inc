@@ -348,7 +348,7 @@ FORSIZ  EQU     17
 * RUN [n]: a cassette file open is closed first, as CLOSE does [BB bb8 cas-data-errors: an output file's last block
 * and end of file written before the program's own OPEN]
 RUN     BEQ     RUN1
-        BCC     GOSN
+        BCC     RUNARG
         JSR     <ZLINGET          ; RUN n
         JSR     RUNHKS
         JSR     CLRVAR
@@ -364,9 +364,10 @@ RUN1    JSR     RUNHKS
         STD     <CURLIN
         JMP     CL3
 
-NEW     BNE     GOSN            ; (GOTO's ?SN, shared)
-        JSR     NEWPRG
-        JMP     READY
+* A quoted filename without DOS gives ?UL [BB bb21 dos-nodisk-load].
+RUNARG  CMPA    #'"'
+        LBEQ    ULERR
+        JMP     <ZSNERR
 
 * CLS [c]: the screen cleared, or filled with colour c's block: 0 black, 1-8 green ... orange [UM]; a block is the
 * semigraphics-4 character with all four elements lit, its colour in bits 4-6 [HW: the MC6847 data sheet]. A colour

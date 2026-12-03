@@ -3,7 +3,7 @@
   "record": "runCase(rom, the case's .bas text) from tests/basic/harness.js, on the reference build; the four scans (replay-relocation.js, scans) through runScan(reference, name) with no address map",
   "reference": "the reference build: buildBasic() over the sources in tests/basic/replay-base/ (sources digest 8598ea21de5efe512f820c6bb96542089b9c9a6e9b9f8c3b8d598ec9c61fb1e7), image sha256 601ed0288a27905cbfe3d24bb52c1ef216e1eddac5c89615a28975960abc2172",
   "rows": "[case name, shard 1-8, digest]; every tests/basic/cases/*.bas but those marked '# local-only'",
-  "fidelity": "Five rows (four bb20 timing cases and gfx-draw) apply the reviewed count and frame changes in tools/basic-replay-shards.js --refresh-records to the pinned reference record.",
+  "fidelity": "tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits and the bb21 quoted RUN error (package 11 item 1) to the pinned records.",
   "cases": [
     ["cas-ascii-save",16,"c78ead340554c78b21c18f003ac4a8667b70c236e0cd3d36415a4c6cf60e2c2a"],
     ["cas-big-read",22,"2ceb4a34304be6dc6160c1ce591e605f7845ef72bc1fc7e3b7133ab8e11c998e"],
@@ -39,7 +39,7 @@
     ["cursor-print",18,"084d0961e09d74fc038a7d5b90a08a24a5337729743568ca4e77ddac29311711"],
     ["dos-nodisk-dir",29,"27ebed61f5c72f4cee9abd1f3557dd94db58e3356f9aee45201af0a1c963eef7"],
     ["dos-nodisk-errors",29,"fefc48f8d26080ad2e6efe9882c5385ec6d66493df46279cd9380e891571cd8e"],
-    ["dos-nodisk-load",29,"d29eabc6df1be672d4ef5cbc21e8267b1afbfba6d6ae54fb87320e7ec5621e63"],
+    ["dos-nodisk-load",29,"1540c8c03fcf7db43421ac988af555902bae0d02007854aa602622e9cba1b2b5"],
     ["dos-nodisk-maint",29,"d0283f65181f718ef4c9232838e71f9fdd810c5a50adec6bcebf5efd469f8431"],
     ["draw-compass-moves",26,"1e13666f21392ac8650e0fcb0acc5b38f30e73d59cbbbea0778f90f664e14817"],
     ["draw-equals-substrings",25,"7095813e5831ce8e4b4dad185f28a562dd7b513bb9ca5c1a9ea9a80ec956d47d"],

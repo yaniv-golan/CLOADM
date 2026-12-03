@@ -485,6 +485,12 @@ EXC1    LDX     <EXECAD
 * table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
 UNIMPL  JMP     <ZFCERR
 
+* NEW, moved here to keep the rest of interp.inc and the fixed entries in place.
+NEW     BEQ     NEWDO
+        JMP     <ZSNERR
+NEWDO   JSR     NEWPRG
+        JMP     READY
+
 ROMEND  RMB     0
 
 * the hardware vectors ($FFF2-$FFFF reads $BFF2-$BFFF) [HW]

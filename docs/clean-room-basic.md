@@ -527,6 +527,12 @@ These are hard rules for everyone who works on this ROM.
   modes: like the loops listed open in `tests/basic/basic-timing-lib.js` (`OPEN`), it is still to be timed on the
   original there.
 
+* **Quoted RUN without DOS** [BB bb21, `dos-nodisk-load`]. `RUN "NOPE"` reports `?UL ERROR`.
+  The same record gives `?SN ERROR` for both `LOAD "NOPE"` and `SAVE "NOPE"`. The replay refresh for
+  package 11 item 1 changes only the error after RUN. Moving NEW leaves the normal RUN paths at their
+  existing addresses. The image occupies 16,325 bytes, with 29 free at `$BFD3-$BFEF`. The 8 bytes at
+  `$A440-$A447` are held for graphics.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
