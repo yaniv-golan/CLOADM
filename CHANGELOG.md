@@ -8,6 +8,8 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.5
+
 #### Changed
 
 - **Every program CLOADM brings has a card, and is loaded by its path.** The welcome menu, LIZA, the colour demo,
