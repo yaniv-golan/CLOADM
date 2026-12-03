@@ -574,6 +574,42 @@ function gatesProblems(text) {
   }
 }
 
+// The long replay job is what keeps the rows tests/all.js cannot hold (tests/basic/replay-long.js) inside the gate:
+// gates requiring it (above) proves nothing unless the job runs that command. Read from the job's own lines, comments
+// stripped: exactly one run step, exactly `node tests/basic/replay-long.js`, and nothing that lets it pass without
+// running it (a job-level if:, continue-on-error).
+function replayLongProblems(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => /^  replay-long:\s*$/.test(l));
+  if (start < 0) return ['no replay-long job'];
+  let end = lines.findIndex((l, i) => i > start && /^ {2}\S/.test(l));
+  if (end < 0) end = lines.length;
+  const body = lines.slice(start + 1, end).map(stripComment).filter((l) => l.trim()).map((l) => l.trim());
+  const problems = [];
+  const runs = body.filter((l) => /^(- )?run:/.test(l)).map((l) => l.replace(/^(- )?run:\s*/, ''));
+  if (runs.length !== 1 || runs[0] !== 'node tests/basic/replay-long.js') problems.push(`its run steps are [${runs.join(' | ')}], not [node tests/basic/replay-long.js]`);
+  if (body.some((l) => /^if:/.test(l))) problems.push('it has a job-level if:');
+  if (body.some((l) => /^(- )?continue-on-error:/.test(l))) problems.push('it may fail and still pass (continue-on-error)');
+  return problems;
+}
+{
+  const tests = read('tests.yml');
+  const real = replayLongProblems(tests);
+  check('the replay-long job runs node tests/basic/replay-long.js, once, unconditionally', real.length === 0, real.join(' | '));
+  const RUN = '        run: node tests/basic/replay-long.js\n';
+  const mutants = {
+    'the run step replaced by echo skipped': (t) => t.replace(RUN, '        run: echo skipped\n'),
+    'the run line commented out': (t) => t.replace(RUN, '        # run: node tests/basic/replay-long.js\n'),
+    'a second command after it': (t) => t.replace(RUN, RUN + '      - run: echo more\n'),
+    'continue-on-error on the step': (t) => t.replace(RUN, RUN + '        continue-on-error: true\n'),
+    'a job-level if:': (t) => t.replace('  replay-long:\n', '  replay-long:\n    if: false\n'),
+  };
+  for (const [what, mutate] of Object.entries(mutants)) {
+    const m = mutate(tests);
+    check(`...and fails on ${what}`, m !== tests && replayLongProblems(m).length > 0, replayLongProblems(m).join(' | '));
+  }
+}
+
 // The daily whole browser check picks its stage branch at run time (.github/scripts/daily-refs.js): a stage name
 // written into the workflow goes stale at the next release (it ran on claude/v0.4.3-stage long after 0.4.4).
 {

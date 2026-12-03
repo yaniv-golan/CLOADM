@@ -501,7 +501,9 @@ These are hard rules for everyone who works on this ROM.
   counts, and only the recorded timing cases stand for them: a skip opcode in place of a `BRA` costs one cycle more
   in `CHRS1` (each lower-case character on the screen), `STOPIN`, `RNW1` (each line below `RENUM`'s cut) and
   `POINT`'s zero result; `SGXY` is 7 cycles faster (`SET`, `RESET`, `POINT`), `SET` 2 more, `CHR$` 8, `BLKIN` (the
-  published `$A006`) 3 and `CSAVEM` 1.
+  published `$A006`) 3 and `CSAVEM` 1. `KW2`'s four-cycle filler is `LEAS ,S` instead of `CMPX #0`, the same cycles,
+  so `KEYWT` returns with the carry the `$0167` hook left instead of a clear one; no caller reads it, and `KEYWT` is no
+  published entry.
 
 ## 3. Memory map
 
