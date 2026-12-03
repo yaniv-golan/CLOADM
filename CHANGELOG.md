@@ -12,6 +12,11 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- **A phone sheet opens at its top with two cards in it.** With the RAM-switch card and the "another machine" offer
+  both up, the Settings sheet opened scrolled past them (about 280 px on an iPhone SE), as the focus went to its first
+  tab, under the cards. The focus now goes to the first card's first button, in view under the sheet's heading
+  (`js/ui/phone-sheets.js`); the browser check's `phone` group opens Settings over both cards on three phones.
+
 ##### For contributors
 
 - **`tests/user-config.test.js` no longer races other test runs.** Its check that `tests/all.js` keeps a
