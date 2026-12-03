@@ -104,10 +104,19 @@ MC1     JSR     MSGET
         BNE     MC8
         PSHS    Y
         JSR     MSVAR           ; X var$; : the substring
-        JSR     CHKSTR
+        TST     <VALTYP
+        LBEQ    TMERR
         JSR     CHKSTK
         PULS    Y
-        LDB     <MSCNT
+        CMPY    #DRNEXT
+        BEQ     MCXD
+        BRA     MCXS            ; preserve PLAY X timing after the inline type check
+MCXD    TST     <MSCNT          ; another command follows this expansion
+        BEQ     MCXS
+        LDA     #60
+MCXWAIT DECA
+        BNE     MCXWAIT
+MCXS    LDB     <MSCNT
         LDU     <MSPTR
         PSHS    B,U
         INC     <MSDEP

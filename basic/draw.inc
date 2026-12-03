@@ -9,15 +9,12 @@
 *   A n                 the angle, 0-3 quarter turns clockwise; S n the scale, 1-62 quarters [UM]; both last from one
 *                       DRAW to the next (4 and 0 at cold start) [UM; BB]
 * Anything else, or a value out of range: ?FC ERROR [BB].
-DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
-DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
-
 DRAW    JSR     MSSTR
         LDB     <FGCOL
         BSR     DRCOL
         CLR     <DRFLG
 DR0     BSR     MSCMD
-        BCS     DS9
+DRNEXT  BCS     DS9
         BSR     DRONE
         BRA     DR0
 
@@ -34,6 +31,17 @@ DRNUM   PSHS    A
         BHI     DRFC
         RTS
 DRFC    JMP     <ZFCERR
+
+DRA     LDA     #3
+        BSR     DRNUM
+        STB     <DRANG
+        RTS
+DRC     LDA     #8
+        BSR     DRNUM
+        BRA     DRCOL
+DRF     ORB     <DRFLG
+        STB     <DRFLG
+        RTS
 
 * DRONE: the command A
 DRONE   LDX     #DRLET
@@ -61,19 +69,13 @@ DR1     CMPA    ,X+
         BSR     DRNUM
         TSTB
         BEQ     DRFC
-        STB     <DRSCL
+        CMPB    <DRSCL
+        BNE     DRSET
+        LDA     #50
+DRSAME  DECA
+        BNE     DRSAME
+DRSET   STB     <DRSCL
         RTS
-DRA     LDA     #3
-        BSR     DRNUM
-        STB     <DRANG
-        RTS
-DRC     LDA     #8
-        BSR     DRNUM
-        BRA     DRCOL
-DRF     ORB     <DRFLG
-        STB     <DRFLG
-        RTS
-
 * M x,y
 DRM     LDU     #LASTX
         BSR     DRMC

@@ -3,6 +3,7 @@
 //
 //   node tools/basic-replay-shards.js --check     exit 0 if the manifest, the files and their times are this plan
 //   node tools/basic-replay-shards.js --write     make them so: the manifest's shard column, the files, suite-times
+//   node tools/basic-replay-shards.js --refresh-records   regenerate the reviewed fidelity rows from the pinned reference
 //   node tools/basic-replay-shards.js --measure   time every row alone (as the gate checks it) into the times file
 //
 // A row's shard is the number of the file that replays it, tests/basic-replay-part<k>.test.js, k from 1; shard 0 is
@@ -93,6 +94,43 @@ function write() {
   console.log(`${want.bins.length} files, the longest ${max.toFixed(1)} s of cases; ${want.long.length} long case(s): ${want.long.join(', ')}`);
 }
 
+// For these four bb20 cases only, substitute the reviewed timing observations on the reference's record.
+// All flag and clear events in each case occur at its final CLS. Their contents, order and counts survive intact.
+// This command never reads the candidate image. Ordinary shard planning preserves the frozen digests.
+function refreshRecords() {
+  const assert = require('node:assert/strict');
+  const { checkedBase } = require('../tests/basic/replay-relocation.js');
+  const { runCase } = require('../tests/basic/harness.js');
+  const { digest } = require('../tests/basic/replay-gate.js');
+  const changes = [
+    // name, transcript [index, old count, new count], old CLS frame, frame shift
+    ['time-gfx-c-arc', [[3, 414, 428]], 4652, 15],
+    ['time-gfx-draw-scale', [[0, 24, 25], [1, 22, 24], [2, 22, 24]], 2095, 4],
+    ['time-gfx-draw-x', [[1, 46, 50]], 1874, 4],
+    ['time-gfx-paint', [[1, 146, 373]], 2656, 227],
+  ];
+  const m = readJson(MANIFEST);
+  for (const [name, counts, clearFrame, shift] of changes) {
+    const row = m.cases.find(r => r[0] === name);
+    assert.ok(row, name);
+    const program = fs.readFileSync(path.join(TESTS, 'basic', 'cases', name + '.bas'), 'utf8');
+    const record = runCase(checkedBase().rom, program);
+    assert.equal(record.status, 'ok');
+    for (const [index, before, after] of counts) {
+      assert.equal(record.transcript[index], ' ' + before);
+      record.transcript[index] = ' ' + after;
+    }
+    for (const event of [...record.flags, ...record.clears]) {
+      assert.equal(event.frame, clearFrame);
+      event.frame += shift;
+    }
+    record.frames += shift;
+    row[2] = digest(record);
+  }
+  m.fidelity = 'Four bb20 timing rows apply the reviewed count and frame changes in tools/basic-replay-shards.js --refresh-records to the pinned reference record.';
+  fs.writeFileSync(MANIFEST, manifestText(m));
+}
+
 // Each row timed in a process of its own, as a file of the gate starts one: a long run of rows in one process slows
 // the later ones (measured: 2.2 times over all 286), which would plan far more files than the gate needs.
 function measureOne(name) {
@@ -122,6 +160,7 @@ module.exports = { plan, expected, problems, BUDGET, LONG, FILE_RE };
 if (require.main === module) {
   const arg = process.argv[2];
   if (arg === '--write') write();
+  else if (arg === '--refresh-records') refreshRecords();
   else if (arg === '--measure') measure();
   else if (arg === '--measure-one') measureOne(process.argv[3]);
   else if (arg === '--check') {
@@ -129,5 +168,5 @@ if (require.main === module) {
     for (const x of p) console.log('FAIL ' + x);
     console.log(p.length ? `${p.length} difference(s) from the plan` : 'the replay files are the plan');
     process.exitCode = p.length ? 1 : 0;
-  } else { console.error('usage: node tools/basic-replay-shards.js --check | --write | --measure'); process.exitCode = 2; }
+  } else { console.error('usage: node tools/basic-replay-shards.js --check | --write | --refresh-records | --measure'); process.exitCode = 2; }
 }

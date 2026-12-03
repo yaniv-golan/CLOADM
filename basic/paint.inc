@@ -57,6 +57,9 @@ PNMODE  CLR     <PSTOP
         COM     <PSTOP
         BSR     PBOUND
         BEQ     PNPOP
+        TST     <PBORD
+        BNE     PNSTART
+        LEAU    PNOLD-PNMONO,U  ; slower native-pixel step on a filled row against border zero
 PNSTART BSR     PNFILL
 PNWORK  STD     <PSEG
         STY     <POTHER

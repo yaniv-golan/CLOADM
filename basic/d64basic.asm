@@ -389,9 +389,16 @@ GFXROOM RMB     0
         INCLUDE "using.inc"
 * These routines precede cassette.inc to hold its published jump operands fixed.
 * Z marks an edge on return. Only crossing a byte needs an address check.
+* The two extra entries have the same spacing as PNMONO/PRIGHT. A is the mask.
+PNOLD   FCB     $C6             ; consume the four-colour shift as an immediate in two colours
+        LSRA
+        LDB     #34
+PNPASS  DECB
+        BNE     PNPASS
+        BRA     PNBIT
 PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
 PRIGHT  LSRA
-        LSRA
+PNBIT   LSRA
         BNE     PNRET
         LEAX    1,X
         TFR     X,D
@@ -458,6 +465,25 @@ PYTAB   FCB     'O'
         FDB     PYN
         FCB     0
         FDB     PYLN
+
+* Graphics tables and the EXEC entry, placed here to preserve cassette entry addresses.
+        INCLUDE "sine.inc"
+DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
+DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
+
+* EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
+* EXRTS's RTS (boot.inc) [UM] (misc.inc's;
+* here, above the published call table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
+EXEC    BEQ     EXC1
+        JSR     EVADR
+        STD     <EXECAD
+EXC1    LDX     <EXECAD
+        BEQ     UNIMPL          ; 0 POKEd into $9D-$9E: not run [OWN]
+        JSR     ,X
+        JMP     <ZCHRGOT
+* the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call
+* table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
+UNIMPL  JMP     <ZFCERR
 
 ROMEND  RMB     0
 

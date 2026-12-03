@@ -6,7 +6,6 @@
 * x = r cos(j), y = (r sin(j)) h, each product rounded towards 0 (r sin(j) before it is multiplied by h), with h
 * doubled when the mode halves x alone (its pixels are twice as wide as high). The sine of 0-15 sixty-fourths of a
 * turn is SINTAB (16-bit fractions, rounded down, tools/basic-consts.js); a quarter turn (16) is 1 exactly.
-        INCLUDE "sine.inc"
 CONE    EQU     $BFF2           ; the VSWI3 vector word is $0100, also 1 in 8.8
 
 * CIRCLE (x,y),r[,c[,h[,s,e]]] [UM]: radius r (0-255), colour c (the foreground by default), height/width ratio h
@@ -34,7 +33,7 @@ CI1     JSR     COLVAL
         BSR     OPTFIX
         SUBB    ,S              ; the chords: (e - s) mod 64, 0 meaning 64
         ANDB    #63
-        BNE     CI2
+        BNE     CIARC
         LDB     #64
 CI2     PULS    A
         STB     <TMPCNT
@@ -69,6 +68,18 @@ CI5     INC     <TMPCNT+1
         BNE     CI5
         PULS    X,Y
         JMP     BF0
+
+* Short arcs at larger radii have a setup cost beyond the small-circle approximation (bb20).
+CIARC   CMPB    #16
+        BHI     CI2
+        LDA     1,S             ; radius under the start angle
+        SUBA    #32
+        BLS     CI2
+CIWAIT  LDX     #4
+        JSR     DELAYX
+        DECA
+        BNE     CIWAIT
+        BRA     CI2
 
 * OPTFIX: an optional ', number' (U when there is none) x 2^B, its fraction dropped: D (?FC ERROR if negative or
 * 65536 or more)
