@@ -23,7 +23,7 @@ LOGONE  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
         RTS
 
-        RMB     1               ; layout byte keeping the routine boundary at the published $A000 table
+        RMB     3               ; layout bytes keeping the routine boundary at the published $A000 table
 * PMODE m[,p]: the mode (0-4) and start page (default the current one) for drawing [UM]; ?FC ERROR if the pages go
 * past the reserved ones [BB]. It does not change what is shown (SCREEN does), and sets the default colours.
 PMODE   JSR     <ZGETBYT

@@ -264,19 +264,19 @@ IKMK    JMP     MKTMP
 * CLEAR [string space [, top of memory]]: no variables, the string space set, the stack emptied [UM]
 CLEAR   BEQ     CL3
         JSR     EVADR
-        STD     <TMPPT2         ; the size (TMPPT2: a &H top's digits are counted in TMPCNT, expr.inc's HX2)
+        STD     <TMPPT2         ; preserve the visible scratch word
+        PSHS    D               ; top evaluation may allocate an array and reuse both parser temporaries
         LDD     <MEMTOP
         STD     <TMPCNT         ; the top: as it was, or as given
         JSR     <ZCHKCOM
         BNE     CL1
         JSR     EVADR0
         SUBD    #1              ; the top given is the last byte used: stored as top - 1 [BB 532]
-        CMPD    #RAMTOP-1       ; a top above $8000, or of 0 ($FFFF here), refused [OWN]
-        LBHI    FCERR
+        LBMI    FCERR           ; only tops 1 through $8000 give a nonnegative top minus one
         STD     <TMPCNT
 CL1     JSR     ENDCHK
         LDD     <TMPCNT         ; the new bottom of the string space: top - size, above the variables
-        SUBD    <TMPPT2
+        SUBD    ,S++            ; subtract the saved string space and release its stack word
         BLO     SPACERR
         PSHS    D
         LDD     <VARTAB

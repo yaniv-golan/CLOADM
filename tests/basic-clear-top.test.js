@@ -41,6 +41,12 @@ for (const cmd of ['CLEAR 200,0', 'CLEAR 0,0', 'CLEAR 200,&H8001']) {
   check(`${cmd}: ?FC ERROR, the top and the string space as they were`, refused(rom, cmd) === '?FC ERROR /  32766  32566', JSON.stringify(refused(rom, cmd)));
 }
 
+for (const setup of ['', 'DIM Z(4)\n']) {
+  const cmd = setup + 'CLEAR 200,Z(0)+28000';
+  check((setup ? 'declared' : 'implicit') + ' array in CLEAR top preserves all 200 string bytes',
+    after(rom, cmd) === ' 27999  27799', JSON.stringify(after(rom, cmd)));
+}
+
 const mutant = (edit) => buildBasic({ edit: (f, s) => (f === 'strfunc.inc' ? edit(s) : s) }).rom;
 const asGiven = mutant((s) => {
   const from = /^        SUBD    #1 .*\n/m;
@@ -48,16 +54,26 @@ const asGiven = mutant((s) => {
   return s.replace(from, '');
 });
 check('mutant "the top stored as given": CLEAR 200,&H6FFF no longer leaves $6FFE', after(asGiven, 'CLEAR 200,&H6FFF') !== CASES[1][1], JSON.stringify(after(asGiven, 'CLEAR 200,&H6FFF')));
-const swapped = mutant((s) => {
-  const a = s.indexOf('CLEAR   BEQ'), b = s.indexOf('CL3     JSR');
-  if (a < 0 || b < a) throw new Error('mutant source not found');
-  return s.slice(0, a) + s.slice(a, b).replace(/TMPPT2|TMPCNT/g, (m) => (m === 'TMPPT2' ? 'TMPCNT' : 'TMPPT2')) + s.slice(b);
-});
+// Restore the old storage contract for the two scratch-clobber mutants.
+function temporarySize(s, swap = false) {
+  const start = s.indexOf('CLEAR   BEQ'), end = s.indexOf('CL3     JSR', start);
+  let clear = s.slice(start, end);
+  const push = /^        PSHS    D +; top evaluation.*\n/m;
+  if (start < 0 || end < start || !push.test(clear) || !clear.includes('SUBD    ,S++')) throw new Error('CLEAR mutant source not found');
+  clear = clear.replace(push, '').replace('SUBD    ,S++', 'SUBD    <TMPPT2');
+  if (swap) clear = clear.replace(/TMPPT2|TMPCNT/g, name => name === 'TMPPT2' ? 'TMPCNT' : 'TMPPT2');
+  return s.slice(0, start) + clear + s.slice(end);
+}
+const swapped = mutant(s => temporarySize(s, true));
 check('mutant "the size in the &H digits\' temporary": CLEAR 200,&H6FFF\'s string space no longer 200 bytes', after(swapped, 'CLEAR 200,&H6FFF') !== CASES[1][1], JSON.stringify(after(swapped, 'CLEAR 200,&H6FFF')));
 check('mutant "the size in the &H digits\' temporary": a decimal top still right (the mutant is that bug alone)', after(swapped, 'CLEAR 200,28000') === CASES[3][1], JSON.stringify(after(swapped, 'CLEAR 200,28000')));
 
+const lostArraySize = mutant(temporarySize);
+check('mutant saving the size in the array-index temporary loses the reservation',
+  after(lostArraySize, 'CLEAR 200,Z(0)+28000') === ' 27999  27999');
+
 const unchecked = mutant((s) => {
-  const from = /^        CMPD    #RAMTOP-1 .*\n        LBHI    FCERR\n/m;
+  const from = /^        LBMI    FCERR +; only tops.*\n/m;
   if (!from.test(s)) throw new Error('mutant source not found');
   return s.replace(from, '');
 });
