@@ -8,6 +8,18 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.6
+
+#### Fixed
+
+##### For contributors
+
+- **`tests/user-config.test.js` no longer races other test runs.** Its check that `tests/all.js` keeps a
+  `NODE_COMPILE_CACHE` the caller set (named like a killed runner's cache) failed whenever another `tests/all.js`
+  started meanwhile on the machine (`tests/allsummary.test.js` starts several) and swept that directory first. The
+  runners it checks now get a temporary directory of their own (`TMPDIR`, `TMP`, `TEMP`), so only the runner under
+  test sees the directories it plants.
+
 ### 0.4.5
 
 #### Changed
