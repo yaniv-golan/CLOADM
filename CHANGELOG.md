@@ -24,6 +24,10 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   started meanwhile on the machine (`tests/allsummary.test.js` starts several) and swept that directory first. The
   runners it checks now get a temporary directory of their own (`TMPDIR`, `TMP`, `TEMP`), so only the runner under
   test sees the directories it plants.
+- **The CI browser-check shards are rebalanced from CI's own times.** The `phone` group took about 113 s on CI against
+  29 s in `.github/browser-check-timings.json`; the times of a green stage run are merged in (`--merge`, smoothed).
+- **The debugger's disassembly heading is checked to name the CPU** ("Disassembly · 6809") on the desktop and at
+  390 px wide (`debuggerScreen`).
 
 ### 0.4.5
 
