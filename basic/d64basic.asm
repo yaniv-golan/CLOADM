@@ -377,7 +377,7 @@ PNENDS  LDA     <PFIRST
         INCLUDE "paint.inc"
 
 
-GFXROOM RMB     0
+GFXROOM RMB     8
         INCLUDE "mini.inc"
         INCLUDE "draw.inc"
         INCLUDE "getput.inc"

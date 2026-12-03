@@ -69,10 +69,9 @@ CI5     INC     <TMPCNT+1
         PULS    X,Y
         JMP     BF0
 
-* Short arcs at larger radii have a setup cost beyond the small-circle approximation (bb20).
-CIARC   CMPB    #16
-        BHI     CI2
-        LDA     1,S             ; radius under the start angle
+* Partial arcs at larger radii have a setup cost beyond the small-circle approximation (bb20). It is paid by every
+* partial arc (1-63 chords), so a longer arc is never faster than a shorter one at the same radius.
+CIARC   LDA     1,S             ; radius under the start angle
         SUBA    #32
         BLS     CI2
 CIWAIT  LDX     #4

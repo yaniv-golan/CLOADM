@@ -111,6 +111,9 @@ MC1     JSR     MSGET
         CMPY    #DRNEXT
         BEQ     MCXD
         BRA     MCXS            ; preserve PLAY X timing after the inline type check
+* DRAW's X costs extra only when another command follows it. That condition is a plausible mechanism (the outer
+* string is pushed only when something of it is left), not one a record requires: bb20's time-gfx-draw-x times
+* "X N$;" alone and three in a row, and the condition is one way to fit both.
 MCXD    TST     <MSCNT          ; another command follows this expansion
         BEQ     MCXS
         LDA     #60

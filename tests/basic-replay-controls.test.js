@@ -50,4 +50,17 @@ const { baseDir, baseSources, sourcesDigest } = require('./basic/replay-relocati
   assert.notEqual(sourcesDigest(new Map([...files].filter(([name]) => name !== first))), baseSources);
   assert.notEqual(sourcesDigest(new Map([...files, ['extra.inc', Buffer.alloc(0)]])), baseSources);
 }
+// The refreshed rows are what --refresh-records makes: its pure refresh, run on the pinned reference build, gives each
+// of its cases the manifest's digest, and the manifest's fidelity note is the tool's, word for word. (A changed count,
+// frame or note in the tool without a refresh, or a hand-edited digest, fails here.)
+{
+  const { refreshedRows, REFRESH } = require('../tools/basic-replay-shards.js');
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, 'basic', 'replay-reference.json'), 'utf8'));
+  const { rows, fidelity } = refreshedRows();
+  assert.deepEqual(rows.map(([name]) => name), ['time-gfx-c-arc', 'time-gfx-draw-scale', 'time-gfx-draw-x', 'time-gfx-paint', 'gfx-draw']);
+  assert.deepEqual(REFRESH.map(([name]) => name), rows.map(([name]) => name));
+  for (const [name, d] of rows) assert.equal(m.cases.find((r) => r[0] === name)[2], d, `${name}: the manifest's digest is not --refresh-records'`);
+  assert.equal(fidelity, 'Five rows (four bb20 timing cases and gfx-draw) apply the reviewed count and frame changes in tools/basic-replay-shards.js --refresh-records to the pinned reference record.');
+  assert.equal(m.fidelity, fidelity);
+}
 console.log('all replay controls passed');

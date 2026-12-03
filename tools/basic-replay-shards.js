@@ -94,25 +94,28 @@ function write() {
   console.log(`${want.bins.length} files, the longest ${max.toFixed(1)} s of cases; ${want.long.length} long case(s): ${want.long.join(', ')}`);
 }
 
-// For these four bb20 cases only, substitute the reviewed timing observations on the reference's record.
-// All flag and clear events in each case occur at its final CLS. Their contents, order and counts survive intact.
-// This command never reads the candidate image. Ordinary shard planning preserves the frozen digests.
-function refreshRecords() {
+// For these five cases only, substitute the reviewed timing observations on the reference's record: the four bb20
+// timing cases, and gfx-draw, whose pictures are unchanged and whose run ends one frame later now that every S in a
+// DRAW pays its cost (not only one repeating the scale). In the bb20 cases all flag and clear events occur at the
+// final CLS; gfx-draw has none. Their contents, order and counts survive intact. Every old value is asserted before
+// it is replaced. This never reads the candidate image. Ordinary shard planning preserves the frozen digests.
+const REFRESH = [
+  // name, transcript [index, old count, new count], old CLS frame (null: no flag or clear event), old frames, frame shift
+  ['time-gfx-c-arc', [[3, 414, 428], [4, 679, 693]], 4652, 4661, 28],
+  ['time-gfx-draw-scale', [[0, 24, 25], [1, 22, 24], [2, 22, 24]], 2095, 2104, 4],
+  ['time-gfx-draw-x', [[1, 46, 50]], 1874, 1882, 4],
+  ['time-gfx-paint', [[1, 146, 373]], 2656, 2664, 227],
+  ['gfx-draw', [], null, 8559, 1],
+];
+const FIDELITY = 'Five rows (four bb20 timing cases and gfx-draw) apply the reviewed count and frame changes in tools/basic-replay-shards.js --refresh-records to the pinned reference record.';
+// The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
+// the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
+function refreshedRows() {
   const assert = require('node:assert/strict');
   const { checkedBase } = require('../tests/basic/replay-relocation.js');
   const { runCase } = require('../tests/basic/harness.js');
   const { digest } = require('../tests/basic/replay-gate.js');
-  const changes = [
-    // name, transcript [index, old count, new count], old CLS frame, frame shift
-    ['time-gfx-c-arc', [[3, 414, 428]], 4652, 15],
-    ['time-gfx-draw-scale', [[0, 24, 25], [1, 22, 24], [2, 22, 24]], 2095, 4],
-    ['time-gfx-draw-x', [[1, 46, 50]], 1874, 4],
-    ['time-gfx-paint', [[1, 146, 373]], 2656, 227],
-  ];
-  const m = readJson(MANIFEST);
-  for (const [name, counts, clearFrame, shift] of changes) {
-    const row = m.cases.find(r => r[0] === name);
-    assert.ok(row, name);
+  const rows = REFRESH.map(([name, counts, clearFrame, frames, shift]) => {
     const program = fs.readFileSync(path.join(TESTS, 'basic', 'cases', name + '.bas'), 'utf8');
     const record = runCase(checkedBase().rom, program);
     assert.equal(record.status, 'ok');
@@ -120,14 +123,26 @@ function refreshRecords() {
       assert.equal(record.transcript[index], ' ' + before);
       record.transcript[index] = ' ' + after;
     }
-    for (const event of [...record.flags, ...record.clears]) {
+    const events = [...record.flags, ...record.clears];
+    assert.equal(events.length > 0, clearFrame !== null);
+    for (const event of events) {
       assert.equal(event.frame, clearFrame);
       event.frame += shift;
     }
+    assert.equal(record.frames, frames);
     record.frames += shift;
-    row[2] = digest(record);
+    return [name, digest(record)];
+  });
+  return { rows, fidelity: FIDELITY };
+}
+function refreshRecords() {
+  const m = readJson(MANIFEST), { rows, fidelity } = refreshedRows();
+  for (const [name, d] of rows) {
+    const row = m.cases.find((r) => r[0] === name);
+    if (!row) throw new Error(`tests/basic/replay-reference.json: no row ${name}`);
+    row[2] = d;
   }
-  m.fidelity = 'Four bb20 timing rows apply the reviewed count and frame changes in tools/basic-replay-shards.js --refresh-records to the pinned reference record.';
+  m.fidelity = fidelity;
   fs.writeFileSync(MANIFEST, manifestText(m));
 }
 
@@ -156,7 +171,7 @@ function measure() {
   console.log(`${Object.keys(cases).length} rows timed`);
 }
 
-module.exports = { plan, expected, problems, BUDGET, LONG, FILE_RE };
+module.exports = { plan, expected, problems, refreshedRows, REFRESH, BUDGET, LONG, FILE_RE };
 if (require.main === module) {
   const arg = process.argv[2];
   if (arg === '--write') write();

@@ -69,12 +69,10 @@ DR1     CMPA    ,X+
         BSR     DRNUM
         TSTB
         BEQ     DRFC
-        CMPB    <DRSCL
-        BNE     DRSET
         LDA     #50
-DRSAME  DECA
-        BNE     DRSAME
-DRSET   STB     <DRSCL
+DRSWAIT DECA
+        BNE     DRSWAIT
+        STB     <DRSCL
         RTS
 * M x,y
 DRM     LDU     #LASTX

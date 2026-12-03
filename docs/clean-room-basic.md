@@ -506,10 +506,26 @@ These are hard rules for everyone who works on this ROM.
   published entry.
 * **Graphics timing and `CLEAR`** [BB bb20]. Six graphics loops that ran faster than the original's take its time:
   `CIRCLE`'s short arc, `DRAW`'s repeated scale and `X` substrings, and `PAINT` with border 0 (67 bytes). `CLEAR n,top`
-  keeps n bytes of string space when the top expression uses an array (no bytes). 39 bytes are free at `$BFC9-$BFEF`.
-  Four bb20 replay rows (`time-gfx-c-arc`, `time-gfx-draw-scale`, `time-gfx-draw-x`, `time-gfx-paint`) are the pinned
-  reference's records with reviewed edits to their counts and frames, applied by
-  `node tools/basic-replay-shards.js --refresh-records`; the manifest's `fidelity` key says so.
+  keeps n bytes of string space when the top expression uses an array (no bytes). 39 bytes were free at `$BFC9-$BFEF`.
+  Then a review pass (p10b) took out two shortcuts that let more work run faster: `DRAW`'s `S` paid its cost only
+  when the scale repeated, so `DRAW "S2U8S4U8"` took 34 fields to `"S4U8S4U8"`'s 35 (now 36 and 35), and `CIRCLE`'s
+  arc setup cost applied only to arcs of 16 chords or fewer, so at r 255 an arc to .28 took 641 fields to .25's 653
+  (now 708 and 653; r 150: 643 and 603). Every `S` now pays it, and so does every partial arc (1-63 chords).
+  `CIRCLE r 80 to .5` goes from 679 to 693 fields, the original's 676 + 2.5%; the bb20 draw-scale counts stay 25, 24
+  and 24. `tests/basic-timing-gfx.test.js` checks both orders, and mutants restoring either shortcut fail it. The
+  two guards were 8 bytes, now held in `GFXROOM` (`$A440-$A447`), so that every routine from `DRAW`'s `S` on keeps
+  its address and the published tables at `$8006` and `$A000` are unchanged: 16,315 occupied, still 39 free at
+  `$BFC9-$BFEF`, 47 in all.
+  Five replay rows are the pinned reference's records with reviewed edits to their counts and frames, applied by
+  `node tools/basic-replay-shards.js --refresh-records`: the four bb20 rows (`time-gfx-c-arc`, `time-gfx-draw-scale`,
+  `time-gfx-draw-x`, `time-gfx-paint`), and `gfx-draw`, whose pictures are unchanged and whose run ends one frame
+  later (8,559 to 8,560) now that every `S` pays its cost. Each entry asserts its old counts and frames before it
+  replaces them. The manifest's `fidelity` key says so, and `tests/basic-replay-controls.test.js` runs the refresh
+  against the pinned reference build and requires the manifest's five digests and its note to be what it gives.
+  The `PAINT` border-0 rule (`basic/paint.inc`'s step to `PNOLD` in `d64basic.asm`, its `LDB #34` pass) is calibrated
+  on one record in one mode, bb20 `time-gfx-paint`'s `PAINT(128,96),1,0` in `PMODE 4`, and extrapolated to the other
+  modes: like the loops listed open in `tests/basic/basic-timing-lib.js` (`OPEN`), it is still to be timed on the
+  original there.
 
 ## 3. Memory map
 
@@ -523,7 +539,7 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
-| `GFXROOM` | Marker immediately after the graphics routines. Its present reservation is zero bytes. |
+| `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. Its present reservation is 8 bytes, at `$A440-$A447`. |
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The current layout leaves two padding bytes at `$BA75-$BA76`. |
 | `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
 | `$BFC9-$BFEF` | 39 contiguous free bytes between `ROMEND` and the first reserved vector. |
