@@ -494,7 +494,7 @@ These are hard rules for everyone who works on this ROM.
 * **Size pass 7** [OWN]. 87 bytes: entry points shared by callers that each fetched the next character or cleared
   a flag first (`EVNOT0`, `EVNEG0`, `EVPWR0`, `EVADR0`, `PTRGT0`, `FNNAM0`, `FRECUR`, `PRTNF`, `NEWLN0`, `FGOPT`,
   `FOUT9`, `CWLEAD1`), a `BRN` or `CMPX #` opcode in place of a short branch over one or two bytes, and routines
-  moved so that `$A000` and the pinned entries keep their places. 106 bytes are free at `$BF86-$BFEF`, and
+  moved so that `$A000` and the pinned entries keep their places. 106 bytes were free at `$BF86-$BFEF` after it, and
   `$BFF0-$BFF1` stays free for the 6309's trap vector (section 3). Every recorded case gives the same record; the
   four that read the ROM's addresses out of RAM (`cas-cloadm2`, `ram-pointers2`, `time-loopb`, `time-ops`) are
   compared with the addresses translated (`tests/basic/replay-relocation.js`). Some paths changed their cycle
@@ -504,6 +504,12 @@ These are hard rules for everyone who works on this ROM.
   published `$A006`) 3 and `CSAVEM` 1. `KW2`'s four-cycle filler is `LEAS ,S` instead of `CMPX #0`, the same cycles,
   so `KEYWT` returns with the carry the `$0167` hook left instead of a clear one; no caller reads it, and `KEYWT` is no
   published entry.
+* **Graphics timing and `CLEAR`** [BB bb20]. Six graphics loops that ran faster than the original's take its time:
+  `CIRCLE`'s short arc, `DRAW`'s repeated scale and `X` substrings, and `PAINT` with border 0 (67 bytes). `CLEAR n,top`
+  keeps n bytes of string space when the top expression uses an array (no bytes). 39 bytes are free at `$BFC9-$BFEF`.
+  Four bb20 replay rows (`time-gfx-c-arc`, `time-gfx-draw-scale`, `time-gfx-draw-x`, `time-gfx-paint`) are the pinned
+  reference's records with reviewed edits to their counts and frames, applied by
+  `node tools/basic-replay-shards.js --refresh-records`; the manifest's `fidelity` key says so.
 
 ## 3. Memory map
 
@@ -520,7 +526,7 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `GFXROOM` | Marker immediately after the graphics routines. Its present reservation is zero bytes. |
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The current layout leaves two padding bytes at `$BA75-$BA76`. |
 | `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
-| `$BF86-$BFEF` | 106 contiguous free bytes between `ROMEND` and the first reserved vector. |
+| `$BFC9-$BFEF` | 39 contiguous free bytes between `ROMEND` and the first reserved vector. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
 The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!" (March 1983), printed pages 4-5; [provenance 69](#11-provenance-log)):

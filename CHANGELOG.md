@@ -12,7 +12,7 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 
 - Dragon 64 BASIC recognizes keywords at word starts, reports the recorded ?FC register values, calls both keyboard hooks during idle waits and reads the final cassette block when a record consumes the last buffered byte. Filled boxes and graphics SCREEN now meet the recorded loop timings. DRAW accepts a space before a substring variable.
 - Dragon 64 clean-room BASIC now honors programs that redirect character fetching at `$009F-$00AA` or relocate the USR table through `$00B0-$00B1`.
-- Dragon 64 clean-room BASIC now runs machine code that hooks into it through the Dragon 64's RAM hooks and published calls: a DOS or a utility can take over interrupts through the RAM vectors at `$0100-$0111` and BASIC's input, output, errors, `RUN`, expressions and statements through the RAM hooks at `$015E-$01A8`, and tape loaders can call the published `$A000` table to synchronize, read and write blocks, write a leader and read the joysticks. The built-in BASIC occupies 16,361 bytes and has one byte free below the reserved tail.
+- Dragon 64 clean-room BASIC now runs machine code that hooks into it through the Dragon 64's RAM hooks and published calls: a DOS or a utility can take over interrupts through the RAM vectors at `$0100-$0111` and BASIC's input, output, errors, `RUN`, expressions and statements through the RAM hooks at `$015E-$01A8`, and tape loaders can call the published `$A000` table to synchronize, read and write blocks, write a leader and read the joysticks. The built-in BASIC occupies 16,323 bytes and has 39 bytes free below the reserved tail.
 - For contributors: the graphics and sound timing records (bb17 `SCREEN 1,1`, bb19 `LINE`, `B` and `BF`, bb20 `CIRCLE`, `DRAW`, `GET`, `PUT`, `PAINT`, `PCLS`, `PCOPY`, `SCREEN`, `SOUND` and `PLAY`) are checked by `tests/basic-timing-line.test.js`, `basic-timing-gfx.test.js` and `basic-timing-sound.test.js`: each loop within the original's count to 8% more, or listed open in `tests/basic/basic-timing-lib.js` with today's reading, faster or slower, so the list of what is left to match is exact.
 - For contributors: `docs/clean-room-basic.md` section 15 lists each RAM hook, when ours calls it and the registers it gets; `tests/basic-gc.test.js` now checks that a garbage collection moves strings only temporaries hold, and the timing suites hold the `time-math2` record, with its two `EXP` loops listed open.
 
@@ -291,6 +291,7 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- Dragon 64 clean-room BASIC's `CIRCLE` short arc, `DRAW`'s repeated scale (`S2`, `S4`, `S8`) and its `X` substrings, and `PAINT` with border 0 now take the original's time (bb20), where they were faster: `PAINT` with border 0 took 146 fields where the original takes 370, and now 373; the others match exactly. 67 bytes.
 - A negative base raised to a fractional power enters the ?FC error path with A = $FF and B = FRACNZ, the signed count from truncation.
 
 - The Dragon 64 clean-room BASIC's replay of every recorded case against the reference build runs in files planned from each case's measured time (`tools/basic-replay-shards.js`), each near 30 s alone, with the four longest of them (`time-line-bf`, `probe-keywords`, `probe-tokens`, `ram-pointers2`) in files of their own; `rnd-long`, over three minutes, runs as `node tests/basic/replay-long.js`, a CI job of its own that `gates` requires. `tests/basic-replay-controls.test.js` proves every row is replayed exactly once.
@@ -326,6 +327,10 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
   every check is kept (the same `ok` lines, compared before and after). None needs `tests/all.js`'s longer cap any
   more, so `LONG_SUITES` keeps only regress and the two state suites: on a slow CI runner basic-bb10 was killed at
   240 s.
+
+#### Fixed
+
+- Dragon 64 clean-room BASIC's `CLEAR n,top` keeps a string space of n bytes when the top is an expression that uses an array (`CLEAR 200,Z(0)+28000`), where ours kept none: working out the array overwrote the size it had read. It uses no bytes.
 
 ### 0.4.5
 
