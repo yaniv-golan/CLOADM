@@ -577,7 +577,8 @@ function gatesProblems(text) {
 // The long replay job is what keeps the rows tests/all.js cannot hold (tests/basic/replay-long.js) inside the gate:
 // gates requiring it (above) proves nothing unless the job runs that command. Read from the job's own lines, comments
 // stripped: exactly one run step, exactly `node tests/basic/replay-long.js`, and nothing that lets it pass without
-// running it (a job-level if:, continue-on-error).
+// running it (an if: on the job or a step, continue-on-error). A step's first key carries the list's "- ", so every
+// key is read with or without it.
 function replayLongProblems(text) {
   const lines = text.split('\n');
   const start = lines.findIndex((l) => /^  replay-long:\s*$/.test(l));
@@ -588,7 +589,7 @@ function replayLongProblems(text) {
   const problems = [];
   const runs = body.filter((l) => /^(- )?run:/.test(l)).map((l) => l.replace(/^(- )?run:\s*/, ''));
   if (runs.length !== 1 || runs[0] !== 'node tests/basic/replay-long.js') problems.push(`its run steps are [${runs.join(' | ')}], not [node tests/basic/replay-long.js]`);
-  if (body.some((l) => /^if:/.test(l))) problems.push('it has a job-level if:');
+  if (body.some((l) => /^(- )?if:/.test(l))) problems.push('it has an if: on the job or a step');
   if (body.some((l) => /^(- )?continue-on-error:/.test(l))) problems.push('it may fail and still pass (continue-on-error)');
   return problems;
 }
@@ -603,6 +604,8 @@ function replayLongProblems(text) {
     'a second command after it': (t) => t.replace(RUN, RUN + '      - run: echo more\n'),
     'continue-on-error on the step': (t) => t.replace(RUN, RUN + '        continue-on-error: true\n'),
     'a job-level if:': (t) => t.replace('  replay-long:\n', '  replay-long:\n    if: false\n'),
+    'an if: as the run step\'s first key': (t) => t.replace('      - name: Replay the long rows\n', '      - if: ${{ false }}\n        name: Replay the long rows\n'),
+    'an if: as a later key of the run step': (t) => t.replace(RUN, RUN + '        if: ${{ false }}\n'),
   };
   for (const [what, mutate] of Object.entries(mutants)) {
     const m = mutate(tests);
