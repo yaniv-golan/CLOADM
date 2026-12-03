@@ -5,8 +5,7 @@ READY   JSR     $01A3           ; direct completion, including a tape load
         CLR     <DIMFLG         ; also clear interrupted variable lookups after an error
         CLR     <VARCRE
         LDS     <BASESP         ; (above it: the FOR and GOSUB frames CONT needs, or nothing)
-        JSR     RSTTMP
-        JSR     NEWLIN
+        JSR     NEWLN0
         JSR     PRMSG
         FCC     "OK"
         FCB     13,0
@@ -100,6 +99,18 @@ EXFUNC  JSR     <ZCHRGET        ; a function name as a statement: TIMER = n
         JMP     TIMERS
 EXRTS   RTS
 
+CONT    BNE     EXSN
+        LDD     <OLDTXT
+        LBEQ    CNERR
+CONT1   STD     <TXTPTR
+        LDD     <OLDLIN
+        STD     <CURLIN
+        LDS     <BASESP
+        TST     <CONTMD
+        BNE     NEWST2
+CONT2   JMP     NEWSTT
+
+
 
 * Both RAM entries fetch through TXTPTR and the patchable jump before reaching here.
 CGREST  CMPA    #' '
@@ -192,7 +203,7 @@ STOP    BNE     SYNERR
 STOPIN  LDD     <STMTXT         ; BREAK while INPUT waits: CONT runs the INPUT again
         STD     <TXTPTR
         LDX     <FRMSP
-        BRA     STOPB1
+        FCB     $8C             ; skip TFR S,X with the saved frame pointer in X
 STOPBK  TFR     S,X             ; BRKTST has already returned to the dispatcher
 STOPB1  LDA     #1
         STA     <CONTMD
@@ -213,16 +224,6 @@ STOP2   JSR     CRLF
 STOP3   JMP     READY
 
 
-CONT    LBNE    SNERR
-        LDD     <OLDTXT
-        LBEQ    CNERR
-CONT1   STD     <TXTPTR
-        LDD     <OLDLIN
-        STD     <CURLIN
-        LDS     <BASESP
-        TST     <CONTMD
-        LBNE    NEWST2
-CONT2   JMP     NEWSTT
 
 * NXTOK: the next byte of the line at X outside strings, function tokens' second bytes and remarks; Z set at the
 * end of the line (X is then past its 0)
@@ -272,7 +273,7 @@ DS3     STX     <TXTPTR         ; REM and DATA finish at the delimiter in X
         RTS
 
 TRON    LDA     #79             ; (the original's value at $AF [BB bb6 famous-pokes])
-        BRA     TROF1
+        FCB     $21
 TROFF   CLRA
 TROF1   STA     <TRCFLG
         RTS

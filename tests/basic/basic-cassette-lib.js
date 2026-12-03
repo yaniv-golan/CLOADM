@@ -259,7 +259,7 @@ const MUTANTS = [
   ['INPUT #-1 says ?EXTRA IGNORED', 'io.inc', 'INP5    TST     <ITMCOL', 'INP5    TST     <TRCFLG', 'kinds'],
   ['OPEN "I" of machine code let through', 'cassette.inc', '        BHI     OPENFMT\n        TSTB', '        BRA     OP2\n        TSTB', 'kinds'],
   ['OPEN "I" of a tokenised program let through', 'cassette.inc', '        TSTB\n        BEQ     OPENFMT', '        TSTB\n        BRA     OP2', 'kinds'],
-  ['OPEN "O" with the printer\'s device is ?DN ERROR', 'cassette.inc', '        CMPD    #-1\n        BNE     OPNDN', '        CMPD    #-3\n        BNE     OPNDN', 'errors'],
+  ['OPEN "O" with the printer\'s device is ?DN ERROR', 'cassette.inc', '        LEAX    2,X\n        BNE     OPNDN', '        LEAX    4,X\n        BNE     OPNDN', 'errors'],
   ['?AO ERROR closes the file', 'cassette.inc', 'GETNAO  TST     <CLDBAS\n        BPL     GETNAM\n        LDB     #ERR_AO', 'GETNAO  TST     <CLDBAS\n        BPL     GETNAM\n        CLR     <CLDBAS\n        LDB     #ERR_AO', 'errors'],
   ['CLOAD refuses with a file open', 'cassette.inc', 'GETNAM  CLR     <CLDBAS', 'GETNAM  TST     <CLDBAS\n        LBMI    GETNAO\n        CLR     <CLDBAS', 'errors'],
   ['RUN leaves a file open', 'interp.inc', 'RUN1    JSR     RUNHKS', 'RUN1    NOP\n        NOP\n        NOP', 'across'],

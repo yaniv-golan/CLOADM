@@ -28,6 +28,24 @@ ERR_NO  EQU     46              ; file not open
 ERR_IE  EQU     48              ; input past end of file
 ERR_DS  EQU     50              ; direct statement in file
 ERR_NE  EQU     52              ; (reserved)
+* VARPTR(variable): the address of its value
+VARPTR  JSR     <ZLPAREN          ; (a variable that does not exist: ?FC ERROR; making it would move the arrays
+        JSR     PTRGT0
+        CMPX    #ZEROV
+        BEQ     FCERR
+        PSHS    X
+        JSR     <ZRPAREN
+        PULS    D
+        BRA     MEMGIV
+* MEM: the bytes free between the arrays and the stack, as the original counts them [BB bb2 gfx-pclear: 2 more]
+MEM     LEAX    4,S             ; (the original's MEM with its string space at 32766 [BB bb3 ram-pointers])
+        TFR     X,D
+        SUBD    <ARYEND
+MEMGIV  JMP     GIVUNS
+* TIMER: the fields counted since it was last set (50 a second); TIMER = n sets it [UM]
+TIMERF  LDD     TIMER
+        BRA     MEMGIV
+
 ERRTAB  FCC     "NFSNRGODFCOVOMULBSDD/0IDTMOSLSSTCNUFFDAODNIOFMNOIEDSNE"
 
 SNERR   LDB     #ERR_SN
@@ -71,8 +89,7 @@ ERRFC1  JSR     $018E
 ERRTAIL
         JSR     $0191
         DECB                    ; the count includes the question mark
-        JSR     RSTTMP          ; and the string temporaries
-        JSR     NEWLIN
+        JSR     NEWLN0
         LDA     #'?'
         JSR     <ZCHROUT
         PULS    X

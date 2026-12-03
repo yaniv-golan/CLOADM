@@ -115,12 +115,11 @@ CSRWAIT BSR     CRBIT
 BLKIN   LDX     <CBPTR
         LDB     #4
         BSR     CRSCAN
+        ORCC    #1
         PSHS    CC
         STA     <CRSUM
         LDA     <CBTYP
-        PULS    CC
-        ORCC    #1
-        RTS
+        PULS    CC,PC
 
 * CRBLK: the next block: wait for a leader and the sync byte after it, then CBTYP, CBLEN and the data to X on
 * (X ends past it). Z set when the checksum is right. The motor is left running. On hearing a block leader,
@@ -478,6 +477,7 @@ CADDR   JSR     <ZCOMMA
 * ---------------- writing ----------------
 * CWBYTE: A onto the tape, least significant bit first: each bit one cycle of a square wave on the DAC, high
 * then low. Keeps B, X.
+CWLEAD1 LDA     #$55
 CWBYTE  PSHS    D
         LDB     #8
         PSHS    B
@@ -502,8 +502,7 @@ CWDL1   DECB
 
 CWLEAD
         CLRB                    ; the leader: 256 $55 bytes
-CW1     LDA     #$55
-        BSR     CWBYTE
+CW1     BSR     CWLEAD1
         DECB
         BNE     CW1
         RTS
@@ -532,8 +531,7 @@ CW2A    ADDA    ,X+             ; 6  (17 cycles a byte)
         BNE     CW2A            ; 3
 CW2B    PULS    X               ; keep the eight-byte block contiguous with its leader
         STA     <CSUM
-        LDA     #$55
-        BSR     CWBYTE
+        BSR     CWLEAD1
         LDA     #$3C
         BSR     CWBYTE
         LDD     <CBTYP
@@ -542,19 +540,17 @@ CW2B    PULS    X               ; keep the eight-byte block contiguous with its 
         BSR     CWBYTE
         TSTB
         BEQ     CW4
-CW3     PSHS    B               ; a data byte: 36 cycles more than the type's and the length's
-        NOP
+CW3     PSHS    D               ; 7 + 11 + 11 + 7 cycles before each payload byte
         MUL
         MUL
-        PULS    B
+        PULS    D
         LDA     ,X+
         BSR     CWBYTE
         DECB
         BNE     CW3
 CW4     LDA     <CSUM
         BSR     CWBYTE
-        LDA     #$55
-        BRA     CWBYTE
+        BRA     CWLEAD1
 
 WRTLDR  JSR     CMSTD
         BSR     CWLEAD
@@ -646,9 +642,9 @@ CSAVEM  JSR     <ZCHRGET
         STD     <CEND
         JSR     CADDR
         STD     BLKBUF+11       ; (the namefile's exec and load: CWHEAD keeps them)
-        PULS    D
-        STD     BLKBUF+13
-        CMPD    <CEND
+        PULS    X
+        STX     BLKBUF+13
+        CMPX    <CEND
         LBHS    FCERR           ; the end before the start
         LDD     #$0200          ; machine code, not ASCII, no gaps
         STD     CFTYP
@@ -711,9 +707,10 @@ OP0     PSHS    A
         JSR     <ZCOMMA
         JSR     DEVAR0
         BEQ     OPN1
-        CMPD    #1
+        TFR     D,X
+        LEAX    -1,X
         BEQ     OP0A
-        CMPD    #-1
+        LEAX    2,X
         BNE     OPNDN
 OP0A    JSR     <ZCOMMA           ; the screen, the printer: the name only read
         JSR     EVSTR

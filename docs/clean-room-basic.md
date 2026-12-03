@@ -494,6 +494,8 @@ These are hard rules for everyone who works on this ROM.
 
 ## 3. Memory map
 
+At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
+
 ### ROM (`$8000-$BFFF`)
 
 | Range | Use |
@@ -502,11 +504,11 @@ These are hard rules for everyone who works on this ROM.
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
-| `$A45F-$A463` | `GFXROOM`: 5 bytes held `$FF` after `paint.inc` (`d64basic.asm`), so that a routine there can grow without moving the operands of the published cassette jumps; not code, and not counted free by `node tools/basic-size.js` (the tail only): with the tail's 25, 30 bytes unused (section 2, size pass 5) |
-| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. `U32DEC` goes to the end of `printer.inc`, so that a routine starts at `$BA77`: the pin goes in before `SNFC` (`sound.inc`), after `SDWAIT`'s `RTS`, with three `$FF` before it now (`$BA74-$BA76`) |
-| `$BBE5` | pinned (`basic/kbpoll.inc`, which `tools/build-basic.js` puts in before the last routine nothing runs on into that starts at most 8 bytes below `$BBE5`, the bytes between `$FF`; three now (`$BBE2-$BBE4`), of the 8 allowed: a change that moves `PLAY`'s code may need a routine moved to keep it): `JMP KEYIN`, the keyboard poll that programs call there beside `$8006` [third-party interface: Dig-It's published source, StoneRaiderII.asm, `KEY2 JSR $BBE5`; the 1983 Blitz type-in's source]. The ROM as built fails without such a place (a mutant's build puts it after the code); `tests/basic-fixed-entries.test.js` holds its place and what it does, and `$8000`'s sign |
-| `...-$BFEF` | free space: only this gap counts as free (`node tools/basic-size.js`) |
-| `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). This 6809 image uses `$BFF0-$BFF1` as tail space. |
+| `GFXROOM` | Marker immediately after the graphics routines. Its present reservation is zero bytes. |
+| `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The current layout leaves two padding bytes at `$BA75-$BA76`. |
+| `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
+| `$BF86-$BFEF` | 106 contiguous free bytes between `ROMEND` and the first reserved vector. |
+| `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
 The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!" (March 1983), printed pages 4-5; [provenance 69](#11-provenance-log)):
 

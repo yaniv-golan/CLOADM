@@ -265,9 +265,7 @@ USNUMFC JMP     <ZFCERR
 * has it, its sign dropped [OWN].
 UMOV    CMPA    #128+66
         BHI     UMOV2
-        INC     <FONINE
-        JSR     FOUT            ; nine digits in FPDIG, the exponent of the first in FPE10 (9 to 19)
-        CLR     <FONINE
+        BSR     FOUT9
         LDX     #FBUFFR
         LDU     #FPDIG
         LDB     #9
@@ -286,6 +284,10 @@ UMOV2   JSR     FOUT
         LDA     #'%'
         JSR     <ZCHROUT
         JMP     PRTSTR
+FOUT9   INC     <FONINE
+        JSR     FOUT
+        CLR     <FONINE
+        RTS
 * E notation: with no + or - in the field, its first place is the sign's, so "##.##^^^^" prints 12345 as
 * " 1.23E+04" [BB bb1 print-using]. When that place is the last before the point it shows 0 for a positive number
 * ("#.##^^^^": 0.12E+04, -.12E+04); with no # before the point it is the first after it, always 0, and a - does
@@ -306,9 +308,7 @@ UME1    TSTA
         BNE     UME2
         INCA
 UME2    STA     <USK            ; FOUT does not use the formatter's digit count
-        INC     <FONINE
-        JSR     FOUT
-        CLR     <FONINE
+        BSR     FOUT9
         LDX     #FPDIG
         LDB     <USK
         CMPB    #9

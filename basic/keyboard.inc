@@ -148,7 +148,7 @@ KW2     LDX     <KEYDLY         ; 1,118 at a cold start [OWNER-SPEC: the delay; 
         JSR     $0164
         JSR     $0167
         PSHS    B,X
-        CMPX    #0              ; four cycles keep the cursor-to-cursor cadence
+        LEAS    ,S              ; four cycles keep the cursor-to-cursor cadence
         TSTA
         BEQ     KW1
         LDB     #$60

@@ -174,7 +174,7 @@ FINT    BSR     FTRUNC
         LDX     #FPM1
         JMP     FADDX
 
-* INT(x), FIX(x), SGN(x) (ABS(x) is at this file's end)
+* INT(x), FIX(x), SGN(x) (ABS(x) precedes KBPOLL in kbpoll.inc)
 FIX     JSR     <ZFNARGN
         BRA     FTRUNC
 

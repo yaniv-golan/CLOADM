@@ -15,7 +15,7 @@ identical(['cas-close-pending', 'cas-prog-display']);
 mutants([
   ['no pause before a block (the decoder keeps every leader)', 'cassette.inc', '        TFR     A,A             ; 6', '        NOP', 'cas-close-pending'],
   ['a leader of 255 $55 before the block\'s own', 'cassette.inc', '        CLRB                    ; the leader: 256 $55 bytes', '        LDB     #255', 'cas-close-pending'],
-  ['a data byte written no slower than the leader\'s', 'cassette.inc', 'CW3     PSHS    B               ; a data byte: 36 cycles more than the type\'s and the length\'s\n        NOP\n        MUL\n        MUL\n        PULS    B', 'CW3     NOP', 'cas-close-pending'],
+  ['a data byte written no slower than the leader\'s', 'cassette.inc', 'CW3     PSHS    D               ; 7 + 11 + 11 + 7 cycles before each payload byte\n        MUL\n        MUL\n        PULS    D', 'CW3     NOP', 'cas-close-pending'],
 ]);
 const total = tally();
 console.log(`\n${total.n - total.fail}/${total.n} passed`);

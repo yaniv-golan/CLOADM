@@ -63,7 +63,7 @@ check('the routines count no byte twice and miss none but the vectors\' and unla
 const g = budget(b);
 check('the budget: occupied is the bytes the build lays down', g.occupied === b.used && g.occupied === romBytes, `${g.occupied}`);
 check('the budget: the published entry points reserved (36 + 14 bytes), never counted free', g.reserved === 50, String(g.reserved));
-check('the budget: free is the gap from the code\'s end to the vectors', g.free === 0xBFF2 - b.symbols.get('ROMEND') && g.free >= 0, `${g.free}`);
+check('the budget: free is the gap from the code\'s end to the vectors', g.free === 0xBFF0 - b.symbols.get('ROMEND') && g.free >= 0, `${g.free}`);
 // nothing of ours but the jumps and the table's words lies in the reserved spans: every line placed there is a JMP,
 // an FDB or an RMB (the listing, line by line)
 const inReserved = b.listing.filter((l) => l.bytes && l.bytes.length && [[0x8006, 0x802A], [0xA000, 0xA00E]].some(([s, e]) => l.addr < e && l.addr + l.bytes.length > s));

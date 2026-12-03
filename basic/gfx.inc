@@ -15,7 +15,7 @@ GMTAB   FCB     $58,6*8+3,$13,$80       ; PMODE 0: 128 x 96, 2 colours, 1 page (
         FCB     $78,24*8+6,$20,$80      ; PMODE 4: 256 x 192, 2 colours, 4 pages (RG6)
 GMTEND  EQU     *               ; (tools/build-basic.js: no mode's row is over GET and PUT's 256 bits)
 
-* The cold-start table seeds the graphics defaults. These leaf routines occupy the former initializer.
+* The cold-start table seeds the graphics defaults. LOGONE occupies part of the former initializer.
 * FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
 * bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
 * rounding.
@@ -23,29 +23,7 @@ LOGONE  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
         RTS
 
-ASCFC   LDX     <STRPTR         ; temporary literal vs stored variable, tests/basic/fc/fc-018e.md: ASC("")
-        CLRA
-        CMPX    #TMPEND
-        BHS     ASCBAD
-        LDA     2,X             ; high byte of its string address
-ASCBAD  JMP     <ZFCERR
-
-        RMB     1
-* PMDEF: the default colours of the mode and set [OWN; BB]: two colours, foreground the set's (1 or 5) and
-* background black; four colours, the set's last and first (4 and 1, or 8 and 5)
-PMDEF   LDA     <GCSS
-        INCA
-        LDX     <GMENT
-        LDB     3,X
-        ASLB
-        BPL     PD1             ; two colours
-        TFR     A,B
-        ADDA    #3
-        FCB     $21             ; (BRN: skips the CLRB)
-PD1     CLRB
-        STD     <FGCOL           ; FGCOL, then BGCOL
-        RTS
-
+        RMB     1               ; layout byte keeping the routine boundary at the published $A000 table
 * PMODE m[,p]: the mode (0-4) and start page (default the current one) for drawing [UM]; ?FC ERROR if the pages go
 * past the reserved ones [BB]. It does not change what is shown (SCREEN does), and sets the default colours.
 PMODE   JSR     <ZGETBYT
@@ -64,8 +42,28 @@ PMODE   JSR     <ZGETBYT
 PMOD1     LDA     <GBEG
         PULS    X
         BSR     SETPM
-        BCC     PMDEF
-GFC     JMP     <ZFCERR
+        BCS     GFC
+* PMDEF: the default colours of the mode and set [OWN; BB]: two colours, foreground the set's (1 or 5) and
+* background black; four colours, the set's last and first (4 and 1, or 8 and 5)
+PMDEF   LDA     <GCSS
+        INCA
+        LDX     <GMENT
+        LDB     3,X
+        ASLB
+        BPL     PD1             ; two colours
+        TFR     A,B
+        ADDA    #3
+        FCB     $21             ; (BRN: skips the CLRB)
+PD1     CLRB
+        STD     <FGCOL           ; FGCOL, then BGCOL
+        RTS
+
+ASCFC   LDX     <STRPTR         ; temporary literal vs stored variable, tests/basic/fc/fc-018e.md: ASC("")
+        CLRA
+        CMPX    #TMPEND
+        BHS     GFC
+        LDA     2,X             ; high byte of its string address
+GFC  JMP     <ZFCERR
 
 * SETPM: make X's mode, starting at the page whose address's high byte is A, the current one; C set (and nothing
 * changed) if its pages go past the reserved ones
@@ -210,6 +208,7 @@ COLOR   BSR     GETCL0
 
 * GETCOL: a ',' and a colour 0-8 into B; GETCL0: a colour without the ',' (?FC ERROR above 8 [BB])
 * OPTCOL: the same when a ',' follows; B is kept when none does (the caller's default)
+FGOPT   LDB     <FGCOL
 OPTCOL  JSR     <ZCHKCOM
         BNE     GCR
 GETCOL  JSR     <ZCOMMA
@@ -238,8 +237,7 @@ CV4     DECB
 * PSET (x,y[,c]): the point in colour c, the foreground by default; PRESET (x,y): in the background [UM]. Neither
 * moves the last point [BB bb2 gfx-line pmode4-boxes: LINE -(x,y) after PSET starts from the last LINE's end].
 PSET    BSR     GXYGET
-        LDB     <FGCOL
-        BSR     OPTCOL
+        BSR     FGOPT
         BRA     PS1
 PRESET  BSR     GXYGET
         LDB     <BGCOL
@@ -293,7 +291,7 @@ GP3     PSHS    A               ; the first pixel's mask, the bit offset in the 
         LDB     1,S
         ANDB    #7
         PULS    A
-        BRA     GP5
+        FCB     $21             ; BRN consumes the next one-byte instruction
 GP4     LSRA
 GP5     DECB
         BPL     GP4
@@ -414,19 +412,58 @@ SAM2     STA     ,X++
 SAM3     CMPX    #$FFD4
         BLO     SAM1
         RTS
-* FZERO: FAC = 0 (fp.inc's), and POS(n): the cursor's column, n not used (misc.inc's): here so that the code below
-* the published call table ends at $A000 (docs/clean-room-basic.md section 3)
-FZERO   CLR     <FACEXP
-        CLR     <FACSGN
-        CLR     <FACEXT
-        RTS
-* SGN(x), from mathfn.inc. The published call table goes at $A000, between FZERO's end and SGN.
-SGN     CLRA
-        CLRB
+
+* PIA 0: port A in (keyboard rows), port B out (keyboard columns); CB1 (field sync) interrupts
+PIATAB  FCB     $01,$00         ; control register A: the DDR
+        FCB     $00,$00         ; port A all inputs
+        FCB     $01,$34         ; CA2 output low, data register, CA1 interrupt off
+        FCB     $03,$00
+        FCB     $02,$FF         ; port B all outputs
+        FCB     $03,$35         ; CB2 output low, data register, CB1 interrupt on (falling edge)
+        FCB     $02,$FF         ; no column driven
+* PIA 1: port A bits 1-7 out (DAC), port B bits 1-7 out; PB2 high keeps the 32K-mode ROM selected, so it is
+* written to the data register before port B becomes an output
+        FCB     $21,$00
+        FCB     $20,$FE
+        FCB     $21,$34         ; CA2 (motor) low, data register
+        FCB     $23,$04         ; data register
+        FCB     $22,$04         ; PB2 = 1, VDG text mode
+        FCB     $23,$00         ; the DDR
+        FCB     $22,$FE
+        FCB     $23,$34         ; CB2 (sound) low, data register, CB1 interrupt off
+PIATBE  RMB     0
+
+
+FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of the sum fit in the guard byte
+        DEC     <ARGEXP
+        DEC     <ARGEXP
+        JSR     FADD
+        DEC     <FPE10+1        ; here FPE10 runs from -9 to at worst -47
+        LDA     <FACEXP
+        ADDA    #3
+        STA     <FACEXP
+        CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
+        BLO     FORDEC
+        JMP     FO3
+
+
+* POS returns the column of the text cursor.
+POS     LDB     <CURPOS+1
+        ANDB    #31
+        JMP     GIVB
+
+* LINE: LINE INPUT when INPUT follows, otherwise the graphics LINE (line.inc)
+LINE    CMPA    #T_INPUT
+        LBNE    GLINE
+        JSR     <ZCHRGET
+        JMP     LNINP
+* SGN(x), from mathfn.inc. The published call table goes at $A000, between LINE's end and SGN.
+SGN     CLRB
         TST     <FACEXP
         BEQ     SGN1
-        LDD     #1
+        INCB
         TST     <FACSGN
         BPL     SGN1
-        LDD     #-1
-SGN1    JMP     GIVABF
+        NEGB
+SGN1    SEX
+        JMP     GIVABF

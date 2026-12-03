@@ -28,9 +28,7 @@ SGX2     PSHS    A
         ADDB    1,S
         ADDA    #SCREEN/256
         TFR     D,X
-        PULS    A
-        LEAS    1,S
-        RTS
+        PULS    A,B,PC
 SGFC    JMP     <ZFCERR
 
 * SET (x,y,c): light the element in colour c (1-8; the cell's colour is c - 1); colour 0 lights it green, as 1
@@ -41,15 +39,12 @@ SET     BSR     SGXY
         DECB
         BPL     ST0
         CLRB
-ST0     ASLB
-        ASLB
-        ASLB
-        ASLB
+ST0     LDA     #16
+        MUL
         ORB     #$80
         JSR     RPKEEP
-        PULS    A,X
-        PSHS    A
-        ORB     ,S+             ; the colour and the element
+        ORB     ,S+
+        PULS    X
         LDA     ,X
         BPL     ST1             ; a text character: no other element lit
         ANDA    #$0F
@@ -85,7 +80,7 @@ POINT   BSR     SGXY
         INCB
         FCB     $21             ; (BRN: skips the CLRB)
 PT1     CLRB
-        CLRA
-        BRA     PT3
-PT2     LDD     #-1
-PT3     JMP     GIVNUM
+        FCB     $8C             ; consume LDB #$FF on the zero-result path
+PT2     LDB     #$FF
+        SEX
+        JMP     GIVNUM

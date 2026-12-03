@@ -375,8 +375,9 @@ class Basic {
 // A printer's strobe on the Dragon: a write to PIA1 port A that raises PA1 and leaves PA2-PA7 (the DAC) as the write
 // before had them. A sound's and the cassette's writes change the DAC's bits, so whatever they do to PA1 is no byte.
 const isPrinterStrobe = (prev, v) => (v & 0x02) !== 0 && (prev & 0x02) === 0 && (v & 0xFC) === (prev & 0xFC);
-function runCase(rom, text, { machine = 'dragon64', guard = true, tapes: tapeDir } = {}) {
+function runCase(rom, text, { machine = 'dragon64', guard = true, tapes: tapeDir, observe } = {}) {
   const b = new Basic(rom, { machine });
+  if (observe) observe(b.m);
   let refused = null;
   const shots = [], graphicsPages = [], sounds = [], typistNotes = [], tapes = [];
   const deck = tapeDeck(b);

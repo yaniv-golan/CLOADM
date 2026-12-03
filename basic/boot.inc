@@ -61,14 +61,16 @@ COLDSET LDB     ,X+
         STU     B,Y
         BRA     COLDSET
 COLDUSR LDX     <USRPTR         ; the pointer and cold slots survive a warm reset
-        LDD     #FCERR
+        LDD     <ZFCERR+1       ; cold init has just installed the error target
 USRSEED STD     ,X++
         CMPX    #USREND
         BNE     USRSEED
         INC     <BLINK          ; first prompt update shows the cursor
         LDX     <TXTTAB
         CLR     -1,X
-        JSR     NEWPRG          ; an empty program, cleared variables, the stack reset
+        LBSR    NEWPRG          ; an empty program, cleared variables, the stack reset
+        LDB     #$55            ; only a fully seeded workspace can take a warm reset
+        STB     <WARMFL
         CLRB                    ; preserve the cold caller register saved by screen output
         COM     CASEFL          ; upper case: 255 [BB bb6 famous-pokes]
         JSR     CLS
@@ -93,6 +95,9 @@ CGIMAGE INC     <TXTPTR+1
 CGLOAD  LDA     >0
         JMP     CGREST
 CGIMEND RMB     0
+* COLD1 already cleared BGCOL, DRSCL+1, GBEG+1 and WARMFL+1. The first
+* three also receive zero from these word stores. Keep the clear first.
+* The byte store to WARMFL after NEWPRG leaves WARMFL+1 alone.
 COLDMID EQU     $99
         FCB     (USRPTR-COLDMID)&$FF
         FDB     USRTAB
@@ -112,8 +117,6 @@ COLDMID EQU     $99
         FDB     $C752
         FCB     (SEED+2-COLDMID)&$FF
         FDB     $5259
-        FCB     (WARMFL-COLDMID)&$FF
-        FDB     $5500
         FCB     (FGCOL-COLDMID)&$FF
         FDB     $0100
         FCB     (LASTX-COLDMID)&$FF

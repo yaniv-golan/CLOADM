@@ -10,7 +10,7 @@
 //  * the constants: 0.5 and the powers of ten 10^0-10^17 are the exact values rounded to nearest (BigInt);
 //  * thousands of random operand pairs: add, subtract, multiply, divide, compare, each result bit for bit (FAC's
 //    exponent, mantissa, guard byte and sign) as the model gives it, including which ones overflow;
-//  * conversions: integers to FAC (I32FLT, GIVABF), QINT, FOUT's text for hand-worked values and random ones, FIN's
+//  * conversions: integers to FAC (FLT1, GIVABF), QINT, FOUT's text for hand-worked values and random ones, FIN's
 //    value for hand-worked texts and random ones, and a printed number read back, each exactly as the model of one
 //    rounded step of ten a place (finTen) gives it.
 const { buildBasic } = require('../tools/build-basic.js');
@@ -239,8 +239,11 @@ for (const [d, want] of [[0, [0, 0, 0, 0, 0]], [1, P.one], [-5, P.minus5], [10, 
 for (const [u, want] of [[1, P.one], [1000000000, F.POWBYTES[9]], [0xFFFFFFFF, [0xA0, 0x7F, 0xFF, 0xFF, 0xFF]]]) {
   const fm = sym('FACM');
   ram[fm] = u >>> 24; ram[fm + 1] = (u >>> 16) & 0xFF; ram[fm + 2] = (u >>> 8) & 0xFF; ram[fm + 3] = u & 0xFF;
-  call('I32FLT');
-  check(`I32FLT ${u}`, hex(romPack(get(FAC))) === hex(want), hex(romPack(get(FAC))));
+  // Enter the live normalizer with an unsigned 32-bit mantissa.
+  ram[sym('FACSGN')] = 0;
+  cpu.a = 128 + 32;
+  const status = call('FLT1');
+  check(`FLT1 unsigned ${u}`, status === 'ok' && hex(romPack(get(FAC))) === hex(want), hex(romPack(get(FAC))));
 }
 for (const [packed, want] of [[P.three, 3], [[0x82, 0x60, 0, 0, 0], 3], [P.half, 0], [[0x9E, 0x6E, 0x6B, 0x28, 0], 1000000000], [P.minus5, 5]]) {
   put(FAC, F.unpack(packed));

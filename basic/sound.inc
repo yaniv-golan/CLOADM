@@ -1,8 +1,17 @@
-* POS returns the column of the text cursor.
-POS     LDB     <CURPOS+1
-        ANDB    #31
-        JMP     GIVB
+* LLIST [range]: the normal output router reads DEVNUM for every character.
+LLIST   LDA     #$FE
+        STA     <DEVNUM
+        JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
 
+
+* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
+E10INC  LDB     #1
+        FCB     $8C             ; (CMPX #: skips the LDB)
+E10DEC  LDB     #-1
+E10ADJ  SEX
+        ADDD    <FPE10
+        STD     <FPE10
+        RTS
 
 * ---------------- sound: the tone loop, SOUND, AUDIO, JOYSTK ----------------
 * docs/clean-room-basic-p2.md sections 6 and 7. The hardware [HW: js/machines/cocopia.js]: the 6-bit DAC is PIA 1

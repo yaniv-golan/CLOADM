@@ -79,7 +79,6 @@ DRM     LDU     #LASTX
         BSR     DRMC
         PSHS    D
         JSR     MSGET
-        BCS     DRFC
         CMPA    #','
         BNE     DRFC
         LDU     #LASTY

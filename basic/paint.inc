@@ -20,8 +20,7 @@ PSCAN   EQU     USDSC
 PSMASK  EQU     USNA
 PROWRET EQU     TMPPT2
 PAINT   JSR     GXYRP
-        LDB     <FGCOL
-        JSR     OPTCOL
+        JSR     FGOPT
         PSHS    B
         JSR     OPTCOL
         JSR     COLVAL

@@ -17,8 +17,7 @@ PRINT   BEQ     PRCR
         RTS
 PR0     CMPA    #'@'            ; PRINT @n, ...: from screen position n (0-511) [UM], USING too
         BNE     PRU
-        JSR     <ZCHRGET
-        JSR     EVADR
+        JSR     EVADR0
         CMPD    #511
         LBHI    FCERR
         ADDD    #SCREEN
@@ -44,8 +43,7 @@ PR1     CMPA    #';'
         BEQ     PRNXT           ; (no space after it on the tape)
         JSR     SPACE
         BRA     PRNXT
-PRSTR   JSR     FRESTR
-        BSR     PRTN
+PRSTR   BSR     PRTNF
 PRNXT   JSR     <ZCHRGOT
         BNE     PR1
 PRCR    JMP     <ZCRLF
@@ -94,6 +92,7 @@ TAPEQ   LDB     <DEVNUM
         INCB
 TQ1     RTS
 * PRTN: print B characters from X
+PRTNF   JSR     FRESTR
 PRTN    TSTB
         BEQ     PRTN2
 PRTN1   LDA     ,X+

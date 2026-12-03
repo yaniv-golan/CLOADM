@@ -160,7 +160,7 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
     if (!res.ok) throw failed(res);
     img = image(res);
   } else {
-    const room = 0xBFF2 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
+    const room = 0xBFF0 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
     for (const at of places.filter((x) => 0xA000 - x.addr <= room)) {
       const r = assemble([table(at), ...tails]);
       if (!r.ok) continue;

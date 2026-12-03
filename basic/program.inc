@@ -364,7 +364,7 @@ RNA3    JSR     ENDCHK
         LDY     #0
         BSR     RNWALK
         LEAY    ,Y
-        LBEQ    RNEND
+        BEQ     RNEND
         LDD     <RNNEW          ; the last new number: new + (count - 1) x step, by additions; past 65535 or 63999:
 RNC1    LEAY    -1,Y            ; ?FC ERROR [BB bb15 renum-errors: RENUM 10,0,33000 on three lines]
         BEQ     RNC2
@@ -384,12 +384,18 @@ RNW1    LDD     ,X
         BHS     RNW2
         CMPD    <RNNEW
         BHS     RNFC
-        BRA     RNW3
+        FCB     $8C             ; skip the two-byte call for a line below the cut
 RNW2    JSR     ,U
 RNW3    LDX     ,X
         BRA     RNW1
 RNCOUNT LEAY    1,Y
 RNRET   RTS
+* the new numbers
+RNB10   LDU     #RNPUT
+        LDY     <RNNEW
+        BSR     RNWALK
+RNEND   JSR     CLRVAR
+        JMP     TXREADY
 RNB0    LDD     <VARTAB         ; first a pass that changes nothing: every reference parsed (?SN ERROR) and the
         STD     <RNTOP          ;   room for each growth checked (?OM ERROR) where the rewrite will check it
 * the references, by the old numbers (the lines keep them until the end)
@@ -429,12 +435,6 @@ RNB9    TST     <RNTOP          ; after the checking pass (RNTOP's high byte non
         BEQ     RNB10
         CLR     <RNTOP
         BRA     RNSCAN
-* the new numbers
-RNB10   LDU     #RNPUT
-        LDY     <RNNEW
-        BSR     RNWALK
-RNEND   JSR     CLRVAR
-        JMP     TXREADY
 RNPUT   STY     2,X
 RNSTEP  LDD     <RNINC
         LEAY    D,Y

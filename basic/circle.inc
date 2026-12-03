@@ -18,8 +18,7 @@ CONE    EQU     $BFF2           ; the VSWI3 vector word is $0100, also 1 in 8.8
 CIRCLE  JSR     GXYRP
         JSR     COMBYT          ; r
         PSHS    B
-        LDB     <FGCOL
-        JSR     OPTCOL
+        JSR     FGOPT
 CI1     JSR     COLVAL
         STB     <GCOLB
         LDB     #8              ; h x 256

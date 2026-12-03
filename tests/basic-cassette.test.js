@@ -22,7 +22,7 @@
 // The other parts: tests/basic-cassette-tapes.test.js (tapes made by buildCas, names, SKIPF, errors),
 // tests/basic-cassette-motor.test.js (searches, BREAK, MOTOR), tests/basic-cassette-data*.test.js (data files). The
 // original's bb8 cassette records replayed on ours: tests/basic-cassette-bb8.test.js.
-const { Emu, check, tally, eq, hex, tok, PROGST, boot, line, after, record, insert, program, listing, topBytes, watch, wiped, bytes } = require('./basic/basic-cassette-lib.js');
+const { buildBasic, Emu, check, tally, eq, hex, tok, PROGST, boot, line, after, record, insert, program, listing, topBytes, watch, wiped, bytes } = require('./basic/basic-cassette-lib.js');
 
 // ---------------- (1) CSAVE then CLOAD ----------------
 const LINES = ['10 PRINT "HI"', '20 A=1:GOTO 10'];
@@ -125,7 +125,58 @@ const LINES = ['10 PRINT "HI"', '20 A=1:GOTO 10'];
   check('CSAVEM: namefile: "CODE", type 2, not ASCII, exec $3002, load $3000',
     eq(head.data, [...bytes('CODE    '), 2, 0, 0, 0x30, 0x02, 0x30, 0x00]), hex(head.data));
   check('CSAVEM: the data is memory from start to end', eq(f.data, code), hex(f.data));
+  b.m.ram.fill(0, 0x3000, 0x300A);
+  insert(b, tape.bytes);
+  line(b, 'CLOADM "CODE"');
+  check('CLOADM recovers the saved bytes', eq([...b.m.ram.slice(0x3000, 0x300A)], code));
   check('CSAVEM with the end before the start: ?FC ERROR', after(b, 'CSAVEM "X",100,99,0').includes('?FC ERROR'));
+}
+
+// The character hook can return a suffix different from the text in RAM.
+{
+  const b = boot(), symbols = buildBasic().symbols;
+  const hook = Emu.assemble([
+    ' ORG $7000', ' CMPA #88', ' BNE NEXT', ' LDA #65',
+    'NEXT JMP ' + symbols.get('CGREST'),
+  ].join('\n'), '6809');
+  check('assemble the character hook', hook.ok);
+  b.m.ram.set(hook.segments[0].data, 0x7000);
+  b.m.ram.set([0x7E, 0x70, 0], symbols.get('CGHOOK'));
+  const tape = record(b, 'CSAVE "N",X');
+  check('CSAVE uses the ASCII suffix returned by CGHOOK',
+    tape.blocks[0]?.data[9] === 0xFF && eq(Emu.formats.parseCas(tape.bytes)[0].data, [13]));
+}
+
+// A machine-code caller can inspect U immediately after loading a program.
+{
+  const b = boot();
+  line(b, '10 PRINT "OK"');
+  const tape = record(b, 'CSAVE "N"');
+  line(b, 'NEW');
+  insert(b, tape.bytes);
+  line(b, 'CLOAD "N"');
+  const routine = Emu.assemble(' ORG $7000\n STU $7008\n RTS', '6809');
+  check('assemble the register probe', routine.ok);
+  b.m.ram.set(routine.segments[0].data, 0x7000);
+  line(b, 'EXEC &H7000');
+  check('EXEC after tokenized CLOAD sees the saved user register',
+    b.m.ram[0x7008] === 1 && b.m.ram[0x7009] === 0x2C);
+}
+
+// Later address expressions can read the public tape workspace. CSAVEM
+// publishes its load address after parsing exec; CLOADM zeroes its old offset
+// before evaluating the new one.
+{
+  const b = boot();
+  b.m.ram[0x01E7] = 0x77;  // name block's load high byte
+  b.m.ram[0x3000] = 0xAB;
+  const tape = record(b, 'CSAVEM "N",&H3000,&H3000,PEEK(487)');
+  check('exec expression sees the previous name-block byte', tape.blocks[0].data[12] === 0x77);
+  b.m.ram.fill(0, 0x3000, 0x3008);
+  b.m.ram[0xAD] = 7;       // low byte of the previous offset
+  insert(b, tape.bytes);
+  line(b, 'CLOADM "N",PEEK(173)');
+  check('offset expression sees zero', b.m.ram[0x3000] === 0xAB && b.m.ram[0x3007] === 0);
 }
 
 // ---------------- LIST and CLOAD as the corpus records show them [BB corpus] ----------------

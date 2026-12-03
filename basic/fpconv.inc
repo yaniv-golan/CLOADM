@@ -23,11 +23,6 @@ FDIVR   PSHS    X
         JSR     MOVFM
         JMP     FDIV
 
-* I32FLT: FAC = the unsigned 32-bit integer in FACM, positive
-I32FLT  CLR     <FACSGN
-        LDA     #128+32
-        BRA     FLT1
-
 * GIVABF: FAC = D, a signed 16-bit integer
 GIVABF  CLR     <FACSGN
         TSTA
@@ -441,7 +436,7 @@ QI1     SUBB    #24
         BLO     QI2
         LDA     <FACM           ; below 256: the top byte alone, shifted in A
         INCB
-        BRA     QIB2
+        FCB     $21             ; BRN consumes the next one-byte instruction
 QIB1    LSRA
 QIB2    DECB
         BNE     QIB1

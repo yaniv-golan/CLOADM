@@ -11,7 +11,7 @@ const ROM_AT = 0x8000, ROM_END = 0xC000;
 // the published entry points (section 3): the jumps at $8006-$8029 and the table of calls at $A000-$A00D, kept
 // whether or not a slot has a routine of ours, never free
 const RESERVED = [[0x8006, 0x802A], [0xA000, 0xA00E]];
-const VECTORS = 0xBFF2;                 // The MC6809 vector table occupies $BFF2-$BFFF.
+const VECTORS = 0xBFF0;                 // The HD6309 trap vector precedes the seven MC6809 vectors.
 
 // The budget: occupied (the bytes the build lays down), reserved (the published entry points, RESERVED) and free
 // (only the gap between the code's end, ROMEND, and the vectors: a hole elsewhere, such as $8000-$8005 or the bytes

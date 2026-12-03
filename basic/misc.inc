@@ -78,8 +78,7 @@ DEF1    CMPA    #T_FN
         BNE     DEFSYN
         JSR     DIRCHK
         LBEQ    IDERR           ; only in a program
-        JSR     <ZCHRGET
-        BSR     FNNAME
+        BSR     FNNAM0
         INC     <VARCRE
         JSR     PTRLKP
         PSHS    X
@@ -88,16 +87,14 @@ DEF1    CMPA    #T_FN
         PSHS    X
         JSR     <ZRPAREN
         JSR     SYNEQ
-        PULS    D
-        PULS    X
-        STD     2,X             ; the parameter
+        PULS    D,X
+        STD     2,X
         LDD     <TXTPTR
         STD     ,X              ; the expression
         JMP     DATAST          ; the rest of the statement is not run now
 * FN name(argument): the parameter takes the argument while the expression is evaluated, then gets its own
 * value back (?UF ERROR if the function was never defined)
-FNCALL  JSR     <ZCHRGET
-        BSR     FNNAME
+FNCALL  BSR     FNNAM0
         CLR     <VARCRE
         JSR     PTRLKP
         CMPX    #ZEROV
@@ -126,27 +123,9 @@ FNC1     PSHS    X               ; the definition
         JMP     <ZCHKNUM          ; (a function is numeric: its value too)
 * FNNAME: a function's name at the text pointer into VARNAM (bit 7 of its first letter set); a string name is
 * ?TM ERROR, in DEF too [BB bb1 fn-misc: DEF FN A$(X)=... is ?TM ERROR]
+FNNAM0  JSR     <ZCHRGET
 FNNAME  JSR     VNAME
         LDA     <VARNAM
         ORA     #$80
         STA     <VARNAM
         JMP     <ZCHKNUM
-
-* VARPTR(variable): the address of its value
-VARPTR  JSR     <ZLPAREN          ; (a variable that does not exist: ?FC ERROR; making it would move the arrays
-        CLR     <VARCRE         ; under an element address the expression may hold)
-        JSR     PTRGET
-        CMPX    #ZEROV
-        LBEQ    FCERR
-        PSHS    X
-        JSR     <ZRPAREN
-        PULS    D
-        BRA     MEMGIV
-* MEM: the bytes free between the arrays and the stack, as the original counts them [BB bb2 gfx-pclear: 2 more]
-MEM     LEAX    4,S             ; (the original's MEM with its string space at 32766 [BB bb3 ram-pointers])
-        TFR     X,D
-        SUBD    <ARYEND
-MEMGIV  JMP     GIVUNS
-* TIMER: the fields counted since it was last set (50 a second); TIMER = n sets it [UM]
-TIMERF  LDD     TIMER
-        BRA     MEMGIV

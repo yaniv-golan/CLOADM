@@ -29,8 +29,7 @@ EVAND   BSR     EVNOT
 EA1     CMPA    #T_AND
         BNE     EVRTS
         JSR     PSHINT
-        JSR     <ZCHRGET
-        BSR     EVNOT
+        BSR     EVNOT0
         LDB     #ANDDLY         ; AND's wait: ours would be faster than the original [BB bb10 time-ops: X=I AND 1]
 EA2     DECB
         BNE     EA2
@@ -42,10 +41,10 @@ EA2     DECB
         BRA     EA1
 EVRTS   RTS
 * NOT: applies to a relation; also an operand (EVATOM)
+EVNOT0  JSR     <ZCHRGET
 EVNOT   CMPA    #T_NOT
         BNE     EVREL
-        JSR     <ZCHRGET
-        BSR     EVNOT
+        BSR     EVNOT0
         JSR     INTCNV
         COMA
         COMB
@@ -134,8 +133,7 @@ EM1     CMPA    #T_MUL
 EM2     PSHS    A
         JSR     <ZCHKNUM
         JSR     PUSHV
-        JSR     <ZCHRGET
-        BSR     EVNEG
+        BSR     EVNEG0
         JSR     <ZCHKNUM
         JSR     POPARG
         PULS    A
@@ -152,14 +150,13 @@ EM4     DECB
         JSR     FDIV
         BRA     EM0
 * unary minus and plus
+EVNEG0  JSR     <ZCHRGET
 EVNEG   CMPA    #T_MINUS
         BEQ     EN1
         CMPA    #T_PLUS
         BNE     EVPOW
-        JSR     <ZCHRGET
-        BRA     EVNEG
-EN1     JSR     <ZCHRGET
-        BSR     EVNEG
+        BRA     EVNEG0
+EN1     BSR     EVNEG0
         JSR     <ZCHKNUM
         BRA     EVNEGJ
 * ^ (its right operand may have a sign)
@@ -169,22 +166,20 @@ EP1     JSR     <ZCHRGOT
         BNE     EVRTS2
         JSR     <ZCHKNUM
         JSR     PUSHV
-        JSR     <ZCHRGET
-        BSR     EVPWR
+        BSR     EVPWR0
         JSR     <ZCHKNUM
         JSR     POPARG
         JSR     FPOWER
         BRA     EP1
+EVPWR0  JSR     <ZCHRGET
 EVPWR   CMPA    #T_MINUS
         BNE     EVPW1
-        JSR     <ZCHRGET
-        BSR     EVPWR
+        BSR     EVPWR0
         BSR     CHKNUM
 EVNEGJ  JMP     FNEG
 EVPW1   CMPA    #T_PLUS
         BNE     EVATOM
-        JSR     <ZCHRGET
-        BRA     EVPWR
+        BRA     EVPWR0
 
 * an operand: a number, a string in quotes, ( expression ), a variable, a function
 EVATOM  CLR     <VALTYP
@@ -212,8 +207,7 @@ EVNUMB  JMP     FIN
 EVPAR   JSR     <ZCHRGET
         JSR     EVAL
         JMP     <ZRPAREN
-EVVAR   CLR     <VARCRE
-        JSR     PTRGET
+EVVAR   JSR     PTRGT0
         TST     <VALTYP
         LBEQ    MOVFM
 EVV1    STX     <STRPTR
@@ -319,6 +313,7 @@ GETIDX  BSR     INTCNV
         RTS
 * GETADR: FAC as an address, 0-65535, in D (?FC ERROR otherwise)
 * EVADR: an expression as an address
+EVADR0  JSR     <ZCHRGET
 EVADR   JSR     <ZEVNUM
 GETADR  JSR     <ZCHKNUM
         TST     <FACSGN

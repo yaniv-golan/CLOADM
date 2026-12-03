@@ -25,6 +25,7 @@ STERR   LDB     #ERR_ST
 
 * FRETMP: the string of the descriptor at X: X = its address, B = its length. If the descriptor is the last
 * temporary it is freed, and so is its string if it is the last one made.
+FRECUR  LDX     <STRPTR
 FRETMP  PSHS    A
         LEAU    5,X
         CMPU    <TEMPPT
@@ -44,8 +45,7 @@ FT1     PULS    A
 * FRESTR: the string value just evaluated (?TM ERROR if it is a number): X, B as FRETMP
 EVFREE  JSR     EVSTR           ; evaluate, then release the temporary string
 FRESTR  JSR     CHKSTR
-        LDX     <STRPTR
-        BRA     FRETMP
+        BRA     FRECUR
 
 * GETSPA: room for B bytes in the string space: X = their address. When there is too little, the garbage is
 * collected first; then ?OS ERROR. Keeps B. STRDST is then X + 1, and a copy into the new string (CPYSS) moves it to
@@ -241,8 +241,7 @@ CC1     JSR     GETSPA
         LDU     <STRPTR
         BSR     CCOPY
         BSR     DSTX
-        LDX     <STRPTR
-        JSR     FRETMP
+        JSR     FRECUR
         LDX     <ARGSTR
 FREMK   JSR     FRETMP
 PULMK   PULS    B,X
@@ -273,8 +272,7 @@ CCP2    RTS
 
 * STRCMP: compare the left string (ARGSTR) with the right one (STRPTR), character codes in order, a shorter one
 * that is the start of the other first. A = $FF, 0 or 1 as FCMP; both temporaries freed.
-STRCMP  LDX     <STRPTR
-        JSR     FRETMP
+STRCMP  JSR     FRECUR
         STB     <TMPCNT
         STX     <TMPPTR
         LDX     <ARGSTR

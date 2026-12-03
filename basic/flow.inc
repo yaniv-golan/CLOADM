@@ -95,8 +95,7 @@ NEXT    PULS    U
         STU     <NXRET
 NXA     JSR     <ZCHRGOT
         BEQ     NX1             ; no variable: the innermost loop
-        CLR     <VARCRE         ; (a variable that does not exist is not any loop's)
-        JSR     PTRGET
+        JSR     PTRGT0
         STX     <FORVAR
         BRA     NX2
 NX1     CLRA

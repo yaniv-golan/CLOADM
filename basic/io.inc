@@ -95,7 +95,7 @@ RD6     RTS
 * all; past the file's end ?IE ERROR [BB bb4 cas-files]; a bad number ?FD ERROR [OWN].
 * ITMCOL is $FF while it reads the tape.
 INPUT   LDB     #1
-        BRA     INP0
+        FCB     $21             ; BRN consumes the next one-byte instruction
 LNINP   CLRB                    ; LINE INPUT: the whole line into one string
 INP0    STB     <INPKND
         JSR     DIRCHK
@@ -115,8 +115,7 @@ INP0A   CMPA    #'"'
         JSR     STRLIT          ; the prompt
         LDB     #';'
         JSR     SYNCHR
-        JSR     FRESTR
-        JSR     PRTN
+        JSR     PRTNF
 INP1    LDD     <TXTPTR         ; where the variables are listed
         STD     <INPVAR
         STD     INPST
@@ -201,11 +200,11 @@ INLINE  TST     <ITMCOL         ; (a record from the tape)
         LBCS    STOPIN
         RTS
 
-* LINE: LINE INPUT when INPUT follows, otherwise the graphics LINE (line.inc)
-LINE    CMPA    #T_INPUT
-        LBNE    GLINE
-        JSR     <ZCHRGET
-        JMP     LNINP
+* FZERO: clear the floating-point accumulator.
+FZERO   CLR     <FACEXP
+        CLR     <FACSGN
+        CLR     <FACEXT
+        RTS
 * EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
 * EXRTS's RTS (boot.inc) [UM] (misc.inc's;
 * here, above the published call table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)

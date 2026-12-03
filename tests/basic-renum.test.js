@@ -90,7 +90,7 @@ assert.ok(longOk(rom), 'a reference of 200 digits: renumbered'); n++;
 for (const [what, from, to, fails, file] of [
   ['RNCOUNT counts by 2', 'RNCOUNT LEAY    1,Y', 'RNCOUNT LEAY    2,Y', (r) => JSON.stringify(after(r, CHECKS[1][1], CHECKS[1][2])) !== JSON.stringify(CHECKS[1][3])],
   ['63999 itself refused (BLO)', '        BLS     RNB0', '        BLO     RNB0', (r) => JSON.stringify(after(r, CHECKS[0][1], CHECKS[0][2])) !== JSON.stringify(CHECKS[0][3])],
-  ['a line before old equal to new allowed (BHI)', '        BHS     RNFC\n        BRA     RNW3', '        BHI     RNFC\n        BRA     RNW3', (r) => JSON.stringify(after(r, CHECKS[2][1], CHECKS[2][2])) !== JSON.stringify(CHECKS[2][3])],
+  ['a line before old equal to new allowed (BHI)', '        BHS     RNFC\n        FCB     $8C', '        BHI     RNFC\n        FCB     $8C', (r) => JSON.stringify(after(r, CHECKS[2][1], CHECKS[2][2])) !== JSON.stringify(CHECKS[2][3])],
   ['the addition\'s carry ignored', '        BCS     RNFC', '        BRN     RNFC', (r) => JSON.stringify(after(r, CHECKS[5][1], CHECKS[5][2])) !== JSON.stringify(CHECKS[5][3])],
   ['64000 taken as a reference (6400)', digitGuard, limitAt(6400), (r) => JSON.stringify(after(r, CHECKS[3][1], CHECKS[3][2])) !== JSON.stringify(CHECKS[3][3]), 'interp.inc'],
   ['63999 refused as a reference (6398)', digitGuard, limitAt(6398), (r) => JSON.stringify(after(r, CHECKS[4][1], CHECKS[4][2])) !== JSON.stringify(CHECKS[4][3]), 'interp.inc'],

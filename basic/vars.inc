@@ -55,6 +55,7 @@ PG2     CMPA    #'$'
         STA     <VARNAM+1
         JSR     <ZCHRGET
 PG3     RTS
+PTRGT0  CLR     <VARCRE
 PTRGET  BSR     VNAME
         CMPA    #'('
         BEQ     ARYGET

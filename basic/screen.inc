@@ -25,7 +25,7 @@ CHRS1   JSR     TXTSCR
         CMPA    #$60
         BLO     CHRUP
         SUBA    #$60            ; lower case: inverse
-        BRA     CHRPUT
+        FCB     $8C             ; CMPX immediate consumes the ORA
 CHRUP   ORA     #$40            ; digits and punctuation need bit six, capitals already have it
 CHRPUT  STA     ,X+             ; (output leaves the cursor's countdown alone [BB reconcile])
 CHRCHK  CMPX    #SCREND
@@ -93,6 +93,7 @@ CRLF1   JSR     <ZCHROUT
         PULS    A,PC
 
 * NEWLIN: a carriage return unless the cursor is at the start of a line
+NEWLN0  JSR     RSTTMP
 NEWLIN  JSR     PRTEND          ; (READY and ERROR: their text on the screen, and DEVNUM 0, after LLIST's BREAK too)
         PSHS    A
         LDA     <CURPOS+1

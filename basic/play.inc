@@ -94,13 +94,19 @@ PYP     BSR     PBYTE
         LDU     #VMID*256+VMID
         LDD     #PPER
         JMP     TONE
+* NEGD: signed negation in D.
+NEGD    COMA
+        COMB
+        ADDD    #1
+        RTS
+
+PFC     LBSR    PYEND
+        JMP     <ZFCERR
 * PBYTE: a number 0-255 into B, Z set for 0 (?FC ERROR if there is none, or for a value out of range)
 PBYTE   JSR     MSNUM
         BCS     PFC
         TSTB
         RTS
-PFC     LBSR    PYEND
-        JMP     <ZFCERR
 
 * a letter A-G, or a number alone (a note number; anything else gives ?FC ERROR from PBYTE)
 PYLN    SUBA    #'A'

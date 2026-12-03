@@ -346,7 +346,6 @@ ZMOVMF   RMB     3
         INCLUDE "errors.inc"
         INCLUDE "interp.inc"
         INCLUDE "program.inc"
-        INCLUDE "expmax.inc"    ; scalar EXP limit in the space after program
         INCLUDE "crunch.inc"
         INCLUDE "vars.inc"
         INCLUDE "expr.inc"
@@ -356,23 +355,6 @@ ZMOVMF   RMB     3
         INCLUDE "strfunc.inc"
         INCLUDE "mathfn.inc"
         INCLUDE "misc.inc"
-* PLAY dispatch (play.inc). Its 21 bytes fill the space below the published call table.
-* the commands: a character and its routine; the last, for any other character, a note
-PYTAB   FCB     'O'
-        FDB     PYO
-        FCB     'L'
-        FDB     PYL
-        FCB     'T'
-        FDB     PYT
-        FCB     'V'
-        FDB     PYV
-        FCB     'P'
-        FDB     PYP
-        FCB     'N'
-        FDB     PYN
-        FCB     0
-        FDB     PYLN
-
 * FLOG's final addition (LOGONE handles exponent 1). Then PAINT's PNENDS, moved here to balance the bytes below $A000.
 LOGADD  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+3,F_MUL+K_LN2,0
@@ -393,11 +375,7 @@ PNENDS  LDA     <PFIRST
         INCLUDE "line.inc"
         INCLUDE "circle.inc"
         INCLUDE "paint.inc"
-* NEGD: signed negation in D.
-NEGD    COMA
-        COMB
-        ADDD    #1
-        RTS
+
 
 GFXROOM RMB     0
         INCLUDE "mini.inc"
@@ -406,6 +384,7 @@ GFXROOM RMB     0
         INCLUDE "io.inc"
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
+        INCLUDE "expmax.inc"
         INCLUDE "expmin.inc"    ; scalar EXP limit in the space after edit
         INCLUDE "using.inc"
 * These routines precede cassette.inc to hold its published jump operands fixed.
@@ -438,8 +417,8 @@ POKE    JSR     EVADR
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
 * Align the visible prompt cursor with the reference field after normal line output.
-CLRTOP  LDX     #662
-        JSR     DELAYX          ; X returns zero for the clear
+CLRTOP  LDX     #664            ; two extra delay passes for the shorter cold table
+        LBSR     DELAYX          ; X returns zero for the clear
         TST     1,X             ; seven cycles before clearing D, X is zero
         CLRA
         CLRB
@@ -459,48 +438,26 @@ USEOL   TST     <USANY
         INCLUDE "printer.inc"
         INCLUDE "public.inc"
         INCLUDE "tokens.inc"
-* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
-E10INC  LDB     #1
-        FCB     $8C             ; (CMPX #: skips the LDB)
-E10DEC  LDB     #-1
-E10ADJ  SEX
-        ADDD    <FPE10
-        STD     <FPE10
-        RTS
 
-FORDEC  JSR     MOVAF           ; x + x/4, then multiply by eight; all bits of the sum fit in the guard byte
-        DEC     <ARGEXP
-        DEC     <ARGEXP
-        JSR     FADD
-        DEC     <FPE10+1        ; here FPE10 runs from -9 to at worst -47
-        LDA     <FACEXP
-        ADDA    #3
-        STA     <FACEXP
-        CMPA    #155            ; [2^26, 2^27) straddles the lower limit 1E8
-        BLO     FORDEC
-        JMP     FO3
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
-* PIA 0: port A in (keyboard rows), port B out (keyboard columns); CB1 (field sync) interrupts
-PIATAB  FCB     $01,$00         ; control register A: the DDR
-        FCB     $00,$00         ; port A all inputs
-        FCB     $01,$34         ; CA2 output low, data register, CA1 interrupt off
-        FCB     $03,$00
-        FCB     $02,$FF         ; port B all outputs
-        FCB     $03,$35         ; CB2 output low, data register, CB1 interrupt on (falling edge)
-        FCB     $02,$FF         ; no column driven
-* PIA 1: port A bits 1-7 out (DAC), port B bits 1-7 out; PB2 high keeps the 32K-mode ROM selected, so it is
-* written to the data register before port B becomes an output
-        FCB     $21,$00
-        FCB     $20,$FE
-        FCB     $21,$34         ; CA2 (motor) low, data register
-        FCB     $23,$04         ; data register
-        FCB     $22,$04         ; PB2 = 1, VDG text mode
-        FCB     $23,$00         ; the DDR
-        FCB     $22,$FE
-        FCB     $23,$34         ; CB2 (sound) low, data register, CB1 interrupt off
-PIATBE  RMB     0
+* PLAY dispatch (play.inc).
+* the commands: a character and its routine; the last, for any other character, a note
+PYTAB   FCB     'O'
+        FDB     PYO
+        FCB     'L'
+        FDB     PYL
+        FCB     'T'
+        FDB     PYT
+        FCB     'V'
+        FDB     PYV
+        FCB     'P'
+        FDB     PYP
+        FCB     'N'
+        FDB     PYN
+        FCB     0
+        FDB     PYLN
 
 ROMEND  RMB     0
 

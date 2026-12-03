@@ -20,10 +20,6 @@ PRDTAPE LDA     #$FE            ; (open for output)
         JSR     FILCHK          ; (A stays)
         INCA
         RTS
-* LLIST [range]: the normal output router reads DEVNUM for every character.
-LLIST   LDA     #$FE
-        STA     <DEVNUM
-        JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
 * PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
 PRTEND  CLR     <DEVNUM
 * PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before

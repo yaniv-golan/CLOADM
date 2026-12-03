@@ -42,8 +42,8 @@ CHRS    JSR     <ZLPAREN
         JSR     <ZGETBYT
         PSHS    B
         JSR     <ZRPAREN
-        PULS    A
-CHR1    PSHS    A               ; a string of the one character A, put in place (not copied: STRDST stays at its
+        FCB     $8C             ; keep the character already stacked, skip PSHS A
+CHR1    PSHS    A
         LDB     #1              ; start [BB bb8 ram-ptr25])
         JSR     GETSPA
         PULS    A
@@ -195,11 +195,9 @@ IN4     PULS    X
         BRA     IN2
 INYES   LDB     <TMPCNT+1
         INCB
-        CLRA
-        BRA     INGIV
-INNO    CLRA
-        CLRB
-INGIV   JMP     GIVNUM
+        FCB     $21
+INNO    CLRB
+        JMP     GIVB
 
 * STRING$(n, c) or STRING$(n, c$): n of the character
 STRNGS  JSR     <ZLPAREN
@@ -271,8 +269,7 @@ CLEAR   BEQ     CL3
         STD     <TMPCNT         ; the top: as it was, or as given
         JSR     <ZCHKCOM
         BNE     CL1
-        JSR     <ZCHRGET
-        JSR     EVADR
+        JSR     EVADR0
         SUBD    #1              ; the top given is the last byte used: stored as top - 1 [BB 532]
         CMPD    #RAMTOP-1       ; a top above $8000, or of 0 ($FFFF here), refused [OWN]
         LBHI    FCERR

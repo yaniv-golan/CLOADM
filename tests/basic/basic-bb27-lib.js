@@ -1,8 +1,6 @@
-// Run directly to compare the clean-room image against both recorded probes.
 const assert = require('node:assert/strict');
-const { Basic, Emu, tapeDeck } = require('../harness.js');
-const { buildBasic } = require('../../../tools/build-basic.js');
-const [power, cassette] = require('./bb27-probes-real.json').programs;
+const { Basic, Emu, tapeDeck } = require('./harness.js');
+const [power, cassette] = require('./bb/bb27-probes-real.json').programs;
 const hex = n => '$' + n.toString(16).padStart(2, '0').toUpperCase();
 function fresh(rom) {
   const b = new Basic(rom);
@@ -43,25 +41,4 @@ function readTape(rom, damaged) {
   b.run(250);
   return { screen: b.screen(), transcript: b.transcript(), motor: deck.summary('read').motor };
 }
-function checkTape(got, mode) {
-  const ref = cassette[mode];
-  assert.deepEqual(got.screen, ref.screen);
-  assert.deepEqual(got.transcript, cassette[mode === 'control' ? 'transcriptControl' : 'transcriptDamaged']);
-  assert.deepEqual(got.motor, ref.motor);
-}
-module.exports = { powers, power, readTape, checkTape };
-if (require.main === module) {
-  const { rom } = buildBasic();
-  const observed = { powers: powers(rom), damaged: readTape(rom, true), control: readTape(rom, false) };
-  console.log(JSON.stringify(observed));
-  assert.deepEqual(observed.powers, power.readings);
-  for (const mode of ['damaged', 'control']) {
-    try {
-      checkTape(observed[mode], mode);
-      console.log(mode + ' cassette matched');
-    } catch (error) {
-      process.exitCode = 1;
-      console.error(mode + ' cassette: ' + error.message);
-    }
-  }
-}
+module.exports = { powers, power, readTape, cassette };
