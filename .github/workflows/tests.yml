@@ -232,9 +232,24 @@ jobs:
             *.png
           if-no-files-found: ignore
 
+  replay-long:
+    # The BASIC replay rows too long for any file under tests/all.js's 240 s cap (tools/basic-replay-shards.js, LONG:
+    # rnd-long, about 3.5 minutes on this runner), checked as every other row is. A job of its own, which gates
+    # requires, so every row of the replay is inside the CI gate.
+    name: node tests/basic/replay-long.js
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '22'
+      - name: Replay the long rows
+        run: node tests/basic/replay-long.js
+
   gates:
     name: gates
-    needs: [shards, suites, pages]
+    needs: [shards, suites, pages, replay-long]
     # Runs even when a job it needs failed or was skipped, so that it reports and fails rather than being skipped
     # itself (a skipped job would leave nothing red to look at).
     if: always()
@@ -262,7 +277,7 @@ jobs:
             if [ "${{ github.run_attempt }}" != "1" ]; then
               echo "- **re-run: attempt ${{ github.run_attempt }}; earlier attempts did not all pass.** Not a first-run pass: see AGENTS.md section 6."
             fi
-            echo "- jobs: shards ${{ needs.shards.result }}, suites ${{ needs.suites.result }}, browser check ${{ needs.pages.result }}"
+            echo "- jobs: shards ${{ needs.shards.result }}, suites ${{ needs.suites.result }}, browser check ${{ needs.pages.result }}, long replay ${{ needs.replay-long.result }}"
             echo
             echo "| job | result | pass | fail | skip |"
             echo "|---|---|---|---|---|"
@@ -293,6 +308,7 @@ jobs:
           test "${{ needs.shards.result }}" = success || status=1
           test "${{ needs.suites.result }}" = success || status=1
           test "${{ needs.pages.result }}" = success || status=1
+          test "${{ needs.replay-long.result }}" = success || status=1
           exit $status
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

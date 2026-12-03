@@ -17,26 +17,33 @@ function digest(record) {
   };
   return crypto.createHash('sha256').update(JSON.stringify(record, sort)).digest('hex');
 }
-function gate(part) {
-  const manifest = require('./replay-reference.json').cases;
-  const dir = path.join(__dirname, 'cases');
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.bas') &&
-    !/^# local-only\b/m.test(fs.readFileSync(path.join(dir, f), 'utf8'))).map(f => f.slice(0, -4)).sort();
-  assert.deepEqual(manifest.map(row => row[0]).sort(), files);
-  const image = buildBasic();
-  const rows = manifest.filter(row => row[1] === part);
-  assert.ok(rows.length);
-  for (const [name, , expected] of rows) {
-    const text = fs.readFileSync(path.join(dir, name + '.bas'), 'utf8');
-    const raw = runCase(image.rom, text);
-    if (!scans.includes(name)) {
-      assert.equal(digest(raw), expected, name + ' differs from its reference record');
-      continue;
-    }
-    const base = checkedBase(), reference = runScan(base, name);
-    assert.equal(digest(reference.record), expected, name + ' base replay');
-    compareScan(base, image, name, reference);
+const CASES = path.join(__dirname, 'cases');
+// The manifest's rows, after checking that they name every case but the local-only ones, each once.
+function manifestRows() {
+  const rows = require('./replay-reference.json').cases;
+  const files = fs.readdirSync(CASES).filter(f => f.endsWith('.bas') &&
+    !/^# local-only\b/m.test(fs.readFileSync(path.join(CASES, f), 'utf8'))).map(f => f.slice(0, -4)).sort();
+  assert.deepEqual(rows.map(row => row[0]).sort(), files);
+  return rows;
+}
+// One row: a case's record on the image against its reference digest. The four scans read ROM addresses out of RAM,
+// so they are checked through the reference build's own run and the translated re-run instead of a raw digest.
+function checkRow(image, name, expected) {
+  if (!scans.includes(name)) {
+    const raw = runCase(image.rom, fs.readFileSync(path.join(CASES, name + '.bas'), 'utf8'));
+    assert.equal(digest(raw), expected, name + ' differs from its reference record');
+    return;
   }
+  const base = checkedBase(), reference = runScan(base, name);
+  assert.equal(digest(reference.record), expected, name + ' base replay');
+  compareScan(base, image, name, reference);
+}
+// The rows of one shard (tools/basic-replay-shards.js assigns them), on the current build; -> how many.
+function gate(part) {
+  const image = buildBasic();
+  const rows = manifestRows().filter(row => row[1] === part);
+  assert.ok(rows.length, 'shard ' + part + ' has no rows');
+  for (const [name, , expected] of rows) checkRow(image, name, expected);
   return rows.length;
 }
-module.exports = { gate, digest };
+module.exports = { gate, digest, checkRow, manifestRows };

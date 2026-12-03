@@ -1,9 +1,9 @@
-// Independent controls for the address map. Use the reference sources vendored in
-// tests/basic/replay-base/ (their digest is pinned). Never substitute an installed firmware.
+// The replay gate's own controls: the digest, the plan of its files and the vendored reference sources. The address
+// map's controls, which run the scans, are tests/basic-replay-map-*.test.js. Never substitute an installed firmware.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { baseDir, baseSources, sourcesDigest, checkedBase, baseline, compareScan, runScan, scans } = require('./basic/replay-relocation.js');
+const { baseDir, baseSources, sourcesDigest } = require('./basic/replay-relocation.js');
 // A record's digest ignores how a screenshot's PNG was compressed and nothing else: the same pixels encoded two
 // ways give one digest; one changed pixel (its sha256), a size, a transcript line or a frame count changes it.
 {
@@ -16,6 +16,30 @@ const { baseDir, baseSources, sourcesDigest, checkedBase, baseline, compareScan,
     assert.notEqual(digest(changed), digest(record()), what);
   }
 }
+// The replay files are the plan tools/basic-replay-shards.js makes from the rows' measured times, and together they
+// replay every row exactly once: each row's shard is 0 (tests/basic/replay-long.js) or the number of one of the
+// generated files basic-replay-part1..N.test.js, with no number missing and no file left over.
+{
+  const { problems, plan, BUDGET, LONG, FILE_RE } = require('../tools/basic-replay-shards.js');
+  const { manifestRows } = require('./basic/replay-gate.js');
+  assert.deepEqual(problems(), []);
+  const rows = manifestRows();
+  const parts = fs.readdirSync(__dirname).filter((f) => FILE_RE.test(f)).map((f) => Number(FILE_RE.exec(f)[1])).sort((a, b) => a - b);
+  assert.deepEqual(parts, parts.map((_, i) => i + 1));
+  assert.equal(new Set(rows.map((r) => r[0])).size, rows.length);
+  assert.ok(rows.every((r) => Number.isInteger(r[1]) && (r[1] === 0 || parts.includes(r[1]))));
+  assert.deepEqual([...new Set(rows.map((r) => r[1]))].filter((k) => k).sort((a, b) => a - b), parts);
+  assert.deepEqual(rows.filter((r) => r[1] === 0).map((r) => r[0]).sort(), [...LONG].sort());
+  assert.ok(fs.existsSync(path.join(__dirname, 'basic', 'replay-long.js')));
+  // the plan itself, on hand-made times: longest first onto the emptiest file with room, a case over the budget in a
+  // file of its own, a LONG case in shard 0, and the same plan whatever order the names come in
+  const s = (names, times) => Object.fromEntries(plan(names, times).shard);
+  assert.deepEqual(s(['a', 'b', 'c'], { a: 20, b: 10, c: 10 }), { a: 1, b: 2, c: 2 });
+  assert.deepEqual(s(['y', 'x'], { x: BUDGET + 13, y: 1 }), { x: 1, y: 2 });
+  assert.deepEqual(s(['c', 'b', 'a'], { a: 20, b: 10, c: 10 }), s(['a', 'b', 'c'], { a: 20, b: 10, c: 10 }));
+  assert.equal(s([LONG[0], 'z'], { z: 1 })[LONG[0]], 0);
+  assert.throws(() => plan(['q'], {}), /no time for q/);
+}
 // The pinned digest covers every vendored file: one changed byte, a file left out or a file added changes it.
 {
   const files = new Map(fs.readdirSync(baseDir).map(name => [name, fs.readFileSync(path.join(baseDir, name))]));
@@ -26,39 +50,4 @@ const { baseDir, baseSources, sourcesDigest, checkedBase, baseline, compareScan,
   assert.notEqual(sourcesDigest(new Map([...files].filter(([name]) => name !== first))), baseSources);
   assert.notEqual(sourcesDigest(new Map([...files, ['extra.inc', Buffer.alloc(0)]])), baseSources);
 }
-const base = checkedBase();
-const first = scans[0], reference = runScan(base, first);
-function replace(src, from, to) {
-  assert.ok(src.includes(from), from);
-  return src.replace(from, to);
-}
-const warm = baseline((f, t) => f === 'boot.inc' ? replace(t, 'FDB     $5500', 'FDB     $5600') : t);
-assert.throws(() => compareScan(base, warm, first, reference), /PEEK|translated record/);
-const swapped = baseline((f, t) => {
-  if (f === 'boot.inc') return replace(t, 'LINGET,CHKCOM,CASOFF,EVNUM', 'LINGET,CASOFF,CHKCOM,EVNUM');
-  if (f === 'd64basic.asm') return replace(t, 'ZCHKCOM  RMB     3\nZCASOFF  RMB     3', 'ZCASOFF  RMB     3\nZCHKCOM  RMB     3');
-  return t;
-});
-assert.throws(() => compareScan(base, swapped, first, reference), /PEEK|translated record/);
-// The cold banner leaves PRTSTR's stacked return in the area below LINBUF.
-// Widen the conditional before the call. The stacked address falls beyond the
-// first changed instruction, even though the routine still prints correctly.
-const changedCall = baseline((f, t) => f === 'screen.inc' ? replace(t,
-  'BEQ     PRTSD', 'LBEQ    PRTSD') : t);
-assert.throws(() => compareScan(base, changedCall, first, reference), /unmapped ROM address/);
-const ptr = baseline((f, t) => {
-  if (f === 'vars.inc') return replace(t, 'PTRGET  BSR', 'PTRGT0  CLR     <VARCRE\nPTRGET  BSR');
-  if (['expr.inc', 'flow.inc', 'misc.inc'].includes(f)) {
-    const re = /CLR     <VARCRE[^\n]*\n        JSR     PTRGET/;
-    assert.ok(re.test(t));
-    return t.replace(re, 'JSR     PTRGT0');
-  }
-  return t;
-});
-for (const name of scans) compareScan(base, ptr, name, name === first ? reference : runScan(base, name));
-const firq = baseline((f, t) => f === 'boot.inc' ? replace(t,
-  'FIRQSV  PSHS    A\n        LDA     PIA1B\n        PULS    A', 'FIRQSV  TST     PIA1B') : t);
-// FIRQSV has no shared instruction prefix. The first scan reads VFIRQ+1,
-// so the specified map must refuse this otherwise working interrupt handler.
-assert.throws(() => compareScan(base, firq, first, reference), /unmapped ROM address .*RAM \$110/);
 console.log('all replay controls passed');

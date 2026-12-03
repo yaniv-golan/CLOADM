@@ -39,10 +39,15 @@ function baseline(edit = (_, text) => text) {
   } });
   return build;
 }
+// The reference build, built and checked once per process (it is the same build every time).
+let checked = null;
 function checkedBase() {
-  const build = baseline();
-  assert.equal(crypto.createHash('sha256').update(build.rom).digest('hex'), baseSha);
-  return build;
+  if (!checked) {
+    const build = baseline();
+    assert.equal(crypto.createHash('sha256').update(build.rom).digest('hex'), baseSha);
+    checked = build;
+  }
+  return checked;
 }
 // Local labels delimit a prefix even when they emit no bytes. Never resume
 // after a changed instruction until the next symbol starts its own prefix.

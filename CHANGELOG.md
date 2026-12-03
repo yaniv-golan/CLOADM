@@ -293,6 +293,8 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 
 - A negative base raised to a fractional power enters the ?FC error path with A = $FF and B = FRACNZ, the signed count from truncation.
 
+- The Dragon 64 clean-room BASIC's replay of every recorded case against the reference build runs in files planned from each case's measured time (`tools/basic-replay-shards.js`), each near 30 s alone, with the three longest cases in files of their own; `rnd-long`, over three minutes, runs as `node tests/basic/replay-long.js`, a CI job of its own that `gates` requires. `tests/basic-replay-controls.test.js` proves every row is replayed exactly once.
+
 - Dragon 64 clean-room BASIC's cold start marks the workspace ready for a warm reset only after the empty program and the ten `USR` slots are in place: a reset pressed during cold initialization now starts cold again instead of taking the warm path over an unset workspace.
 
 - Dragon 64 clean-room BASIC keeps `$BFF0-$BFF1` free: on the 6309 CPU options that word is read at `$FFF0` as the trap vector, and the build refuses any byte of ours there.

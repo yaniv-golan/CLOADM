@@ -543,9 +543,9 @@ function gatesProblems(text) {
   const problems = [];
   const needs = (body.find((l) => /^needs:/.test(l)) || '').replace(/^needs:\s*/, '');
   const needed = needs.replace(/[[\]\s]/g, '').split(',').filter(Boolean).sort().join(',');
-  if (needed !== 'pages,shards,suites') problems.push(`needs is [${needed}], not [shards, suites, pages]`);
+  if (needed !== 'pages,replay-long,shards,suites') problems.push(`needs is [${needed}], not [shards, suites, pages, replay-long]`);
   if (!has(/^node \.github\/scripts\/suite-shards\.js counts\/all-\*\.log \|\| status=1$/)) problems.push('does not run suite-shards.js on counts/all-*.log with || status=1');
-  for (const job of ['shards', 'suites', 'pages']) {
+  for (const job of ['shards', 'suites', 'pages', 'replay-long']) {
     if (!has(new RegExp(`^test "\\$\\{\\{ needs\\.${job}\\.result \\}\\}" = success \\|\\| status=1$`))) problems.push(`does not require needs.${job}.result == success`);
   }
   if (!has(/^test "\$have" = "\$want" \|\| status=1$/)) problems.push('does not require every browser shard to have reported');
@@ -559,7 +559,9 @@ function gatesProblems(text) {
   const real = gatesProblems(tests);
   check('the gates job needs every job, runs the all.js completeness check, requires each success and exits with the status', real.length === 0, real.join(' | '));
   const mutants = {
-    'M6: a job dropped from needs': (t) => t.replace('needs: [shards, suites, pages]', 'needs: [shards, pages]'),
+    'M6: a job dropped from needs': (t) => t.replace('needs: [shards, suites, pages, replay-long]', 'needs: [shards, pages, replay-long]'),
+    'the long replay dropped from needs': (t) => t.replace('needs: [shards, suites, pages, replay-long]', 'needs: [shards, suites, pages]'),
+    'the long replay result not required': (t) => t.replace(/^ *test "\$\{\{ needs\.replay-long\.result \}\}" = success \|\| status=1\n/m, ''),
     'M7: the suites result not required': (t) => t.replace(/^ *test "\$\{\{ needs\.suites\.result \}\}" = success \|\| status=1\n/m, ''),
     'M8: the completeness check not run': (t) => t.replace(/^ *node \.github\/scripts\/suite-shards\.js counts\/all-\*\.log \|\| status=1\n/m, ''),
     'the completeness check run without || status=1': (t) => t.replace('counts/all-*.log || status=1', 'counts/all-*.log || true'),
