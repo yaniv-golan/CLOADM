@@ -5,20 +5,37 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { execFileSync } = require('node:child_process');
 const { buildBasic } = require('../../tools/build-basic.js');
 const { runCase } = require('./harness.js');
 
-const baseTree = '00371ee3e82d60eab8f0471325e64c9613d0069c';
+// The reference build: the basic/ sources of tree 00371ee3 (commit fe4f5784), copied into replay-base/ so that the
+// gate needs no git object outside the checkout (a squash, a shallow clone or an archive keeps working). The copy is
+// pinned by its digest below and the image it builds by baseSha; either mismatch fails, nothing is skipped. tokens.json
+// and the generated tables come from the build, as they always did, and baseSha covers them.
+const baseDir = path.join(__dirname, 'replay-base');
+const baseSources = '8598ea21de5efe512f820c6bb96542089b9c9a6e9b9f8c3b8d598ec9c61fb1e7';
 const baseSha = '601ed0288a27905cbfe3d24bb52c1ef216e1eddac5c89615a28975960abc2172';
 const scans = ['cas-cloadm2', 'ram-pointers2', 'time-loopb', 'time-ops'];
-const root = path.resolve(__dirname, '../..');
-const cache = new Map();
+let cache = null;
+// name, a newline, the file's SHA-256 and a newline, for each file in name order
+function sourcesDigest(files) {
+  const h = crypto.createHash('sha256');
+  for (const name of [...files.keys()].sort()) h.update(name + '\n' + crypto.createHash('sha256').update(files.get(name)).digest('hex') + '\n');
+  return h.digest('hex');
+}
+function baseSourcesRead() {
+  if (!cache) {
+    const files = new Map(fs.readdirSync(baseDir).map(name => [name, fs.readFileSync(path.join(baseDir, name))]));
+    assert.equal(sourcesDigest(files), baseSources, 'tests/basic/replay-base/ differs from the pinned reference sources');
+    cache = new Map([...files].map(([name, bytes]) => [name, bytes.toString('utf8')]));
+  }
+  return cache;
+}
 function baseline(edit = (_, text) => text) {
+  const sources = baseSourcesRead();
   const build = buildBasic({ edit(file) {
-    if (!cache.has(file)) cache.set(file, execFileSync('git', ['show', baseTree + ':basic/' + file],
-      { cwd: root, encoding: 'utf8' }));
-    return edit(file, cache.get(file));
+    assert.ok(sources.has(file), 'no reference source for ' + file);
+    return edit(file, sources.get(file));
   } });
   return build;
 }
@@ -151,4 +168,4 @@ function compareScan(base, trial, name, reference) {
   for (let i = 0; i < result.peeks.length; i++) assert.equal(result.peeks[i], reference.peeks[i], name + ' PEEK ' + i);
   return result;
 }
-module.exports = { checkedBase, baseline, mapAddresses, observe, runScan, compareScan, scans };
+module.exports = { baseDir, baseSources, sourcesDigest, checkedBase, baseline, mapAddresses, observe, runScan, compareScan, scans };

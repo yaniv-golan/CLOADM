@@ -293,6 +293,12 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
 
 - A negative base raised to a fractional power enters the ?FC error path with A = $FF and B = FRACNZ, the signed count from truncation.
 
+- Dragon 64 clean-room BASIC's cold start marks the workspace ready for a warm reset only after the empty program and the ten `USR` slots are in place: a reset pressed during cold initialization now starts cold again instead of taking the warm path over an unset workspace.
+
+- Dragon 64 clean-room BASIC keeps `$BFF0-$BFF1` free: on the 6309 CPU options that word is read at `$FFF0` as the trap vector, and the build refuses any byte of ours there.
+
+- Dragon 64 clean-room BASIC frees 87 bytes of its ROM (shared entry points, shorter skips over one or two bytes, routines moved): 106 contiguous bytes are free at `$BF86-$BFEF`. The first direct-mode `EXEC` now sees Y = `$0099` and U = `$0600` left by the cold start.
+
 - Dragon 64 clean-room BASIC's `INSTR` with an empty search string gives 0 when the start is past the string's end, as the original does (`INSTR(1,"","")` and `INSTR(3,"AB","")`; ours gave 1 and 3). No bytes. The original's 100 recorded bb16 cases are replayed on ours by `tests/basic-bb16.test.js`. A name in a `DRAW` or `PLAY` string that does not start with a letter (`DRAW "X=Q$;"`) is `?FC ERROR`, as on the original, not `?SN ERROR` (10 bytes: 16,335 used, 15 free). `PRINT USING` with a `;` or `,` after its last item still prints the format's characters up to the next field, as the original does (`PRINT USING "[##]";7;` prints `[ 7]`, ours printed `[ 7`), and then no new line (9 bytes: 16,344 used, 8 free). Eight bytes more are freed without changing a cycle (a constant 1 stored once, two shorter instructions, a shorter call): 16,336 used, 16 free.
 
 - Dragon 64 clean-room BASIC frees 106 more bytes of its ROM (a fifth size pass: `PAINT` scans in its mode's own coordinates, `PRINT USING` keeps the field width its parser found, `DRAW` reads both parts of a direction from one table); `PAINT` then takes 15 of them, for a fast pass over uniform bytes and its recorded timing, leaving 30 unused.

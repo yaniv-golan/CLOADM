@@ -199,6 +199,11 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
     }
   }
   const { rom, owner } = img;
+  // $BFF0-$BFF1 (read at $FFF0) is the HD6309's illegal-instruction and division-by-zero trap vector on the 6309 CPU
+  // options; it stays unwritten, so no code or data of ours may be laid there (docs/clean-room-basic.md, section 3)
+  for (const at of [0xBFF0, 0xBFF1]) {
+    if (owner[at - ROM_AT] >= 0) throw new Error(`basic: $${at.toString(16).toUpperCase()} is the HD6309 trap vector's word and must stay free`);
+  }
   // KEYIN indexes these mask planes with the active-low SHIFT input from PIA 0.
   if (res.symbols.get('KPLAIN') - res.symbols.get('KSHIFT') !== 0x40) {
     throw new Error('basic: the keyboard mask planes must be $40 bytes apart (program.inc)');

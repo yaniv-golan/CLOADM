@@ -1,7 +1,31 @@
-// Independent controls for the address map. Use the exact p8 source tree
-// retained in repository history. Never substitute an installed firmware.
+// Independent controls for the address map. Use the reference sources vendored in
+// tests/basic/replay-base/ (their digest is pinned). Never substitute an installed firmware.
 const assert = require('node:assert/strict');
-const { checkedBase, baseline, compareScan, runScan, scans } = require('./basic/replay-relocation.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const { baseDir, baseSources, sourcesDigest, checkedBase, baseline, compareScan, runScan, scans } = require('./basic/replay-relocation.js');
+// A record's digest ignores how a screenshot's PNG was compressed and nothing else: the same pixels encoded two
+// ways give one digest; one changed pixel (its sha256), a size, a transcript line or a frame count changes it.
+{
+  const { digest } = require('./basic/replay-gate.js');
+  const shot = (over) => ({ name: 's', width: 320, height: 240, sha256: 'a'.repeat(64), png: 'iVBORw0KGgoAAAA', ...over });
+  const record = (over = {}, s = {}) => ({ status: 'ok', transcript: ['OK'], frames: 9, shots: [shot(s)], ...over });
+  assert.equal(digest(record({}, { png: 'iVBORw0KGgoBBBB' })), digest(record()));
+  for (const [what, changed] of [['pixels', record({}, { sha256: 'b'.repeat(64) })], ['size', record({}, { height: 241 })],
+    ['transcript', record({ transcript: ['OK', ''] })], ['frames', record({ frames: 10 })]]) {
+    assert.notEqual(digest(changed), digest(record()), what);
+  }
+}
+// The pinned digest covers every vendored file: one changed byte, a file left out or a file added changes it.
+{
+  const files = new Map(fs.readdirSync(baseDir).map(name => [name, fs.readFileSync(path.join(baseDir, name))]));
+  assert.equal(sourcesDigest(files), baseSources);
+  const first = [...files.keys()].sort()[0], bytes = Buffer.from(files.get(first));
+  bytes[0] ^= 1;
+  assert.notEqual(sourcesDigest(new Map([...files, [first, bytes]])), baseSources);
+  assert.notEqual(sourcesDigest(new Map([...files].filter(([name]) => name !== first))), baseSources);
+  assert.notEqual(sourcesDigest(new Map([...files, ['extra.inc', Buffer.alloc(0)]])), baseSources);
+}
 const base = checkedBase();
 const first = scans[0], reference = runScan(base, first);
 function replace(src, from, to) {

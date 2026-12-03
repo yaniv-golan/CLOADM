@@ -87,11 +87,17 @@ for (const [name, edit] of [
 }
 
 {
-  // 5 bytes more before it than the ROM has free, and 8 more for the $FF before the pinned entries that a mutant's
-  // build can do without (tools/build-basic.js, PINS; 7 bytes before KBPOLL as built, up to 8 a pin): the code still
-  // fits without the table (14 bytes), but no place below $A000 leaves room for the table and the code after it
-  const grow = 0xBFF0 - symbols.get('ROMEND') + 5 + 8;
+  // 5 bytes more before it than the ROM has free, plus the $FF before the pinned entries that a mutant's build can do
+  // without (tools/build-basic.js, PINS; counted from the image as built: the $FF bytes right before CLSDEF and before
+  // ABS, which leads KBPOLL): the code still fits without the table (14 bytes) and below $BFF0, the 6309's trap word,
+  // but no place below $A000 leaves room for the table and the code after it
+  const padBefore = (at) => { let k = 0; while (rom[at - 1 - k - 0x8000] === 0xFF) k++; return k; };
+  const pads = padBefore(symbols.get('CLSDEF')) + padBefore(symbols.get('KBPOLL') - 3);
+  const grow = 0xBFF0 - symbols.get('ROMEND') + 5 + pads;
   const m = buildBasic({ edit: (f, t) => (f === 'd64basic.asm' ? t.replace('        INCLUDE "screen.inc"', `        RMB     ${grow}\n        INCLUDE "screen.inc"`) : t) });
+  const end = m.symbols.get('ROMEND');
+  check('the mutant\'s code fits below $BFF0 without the table, and the table would not fit', end <= 0xBFF0 && 0xBFF0 - end < 14,
+    `ROMEND $${end.toString(16)}`);
   check('a mutant\'s build with no room for it has no table', m.gap === null && !m.symbols.has('VECTBL'), `gap ${m.gap}`);
 }
 

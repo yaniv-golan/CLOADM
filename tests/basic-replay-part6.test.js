@@ -1,2 +1,3 @@
-// Disjoint p8 replay shard, balanced by the reference frame counts.
-require('./basic/replay-gate.js').gate(6);
+// Disjoint replay shard of the reference records, balanced by their frame counts.
+const n = require('./basic/replay-gate.js').gate(6);
+console.log(`${n}/${n} records passed`);

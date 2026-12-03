@@ -63,7 +63,7 @@ ASCFC   LDX     <STRPTR         ; temporary literal vs stored variable, tests/ba
         CMPX    #TMPEND
         BHS     GFC
         LDA     2,X             ; high byte of its string address
-GFC  JMP     <ZFCERR
+GFC     JMP     <ZFCERR
 
 * SETPM: make X's mode, starting at the page whose address's high byte is A, the current one; C set (and nothing
 * changed) if its pages go past the reserved ones

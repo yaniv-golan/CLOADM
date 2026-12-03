@@ -1,5 +1,6 @@
-// Every reading and motor interval is pinned. The OPEN timing deltas below
-// are the observed p8 results alongside the independent reference record.
+// The power readings, screens and transcripts are compared with the recorded probe. The motor intervals are pinned
+// to our own readings, which differ from the recorded ones (docs/clean-room-basic.md section 12, an open deviation):
+// the pin turns any change red, it does not say they match.
 const assert = require('node:assert/strict');
 const { buildBasic } = require('../tools/build-basic.js');
 const { powers, power, readTape, cassette } = require('./basic/basic-bb27-lib.js');

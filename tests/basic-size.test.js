@@ -84,5 +84,23 @@ for (const [what, from, to] of [['PMODE 1', '$60,12*8+4,$23,$C0', '$60,12*8+4,$2
   check(`the build refuses ${what} with x not halved (a 512-bit row for GET and PUT)`, msg.includes(`${what} exceeds GET and PUT's 256-bit row`), msg);
 }
 
+// $BFF0-$BFF1, read at $FFF0, is the HD6309 trap vector's word on the 6309 CPU options: the build refuses a byte of
+// ours on either address, and builds one that ends just below them. A NOP is put in after the code's end at each place.
+{
+  const nopAt = (at) => {
+    try {
+      const m = buildBasic({ edit: (f, t) => (f === 'd64basic.asm'
+        ? t.replace('ROMEND  RMB     0', `        RMB     ${at - b.symbols.get('ROMEND')}\n        NOP\nROMEND  RMB     0`) : t) });
+      return m.rom[at - 0x8000] === 0x12 ? 'built' : 'misplaced';
+    } catch (e) { return e.message; }
+  };
+  check('a NOP at $BFEF, the last free byte, is built', nopAt(0xBFEF) === 'built', nopAt(0xBFEF));
+  for (const at of [0xBFF0, 0xBFF1]) {
+    const msg = nopAt(at);
+    check(`the build refuses a byte at $${at.toString(16).toUpperCase()}`, msg.includes('the HD6309 trap vector\'s word and must stay free'), msg);
+  }
+  check('the image leaves $BFF0-$BFF1 unwritten', b.rom[0x3FF0] === 0xFF && b.rom[0x3FF1] === 0xFF);
+}
+
 console.log(`\n${n - fail}/${n} passed`);
 process.exitCode = fail ? 1 : 0;

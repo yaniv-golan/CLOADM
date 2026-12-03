@@ -491,6 +491,17 @@ These are hard rules for everyone who works on this ROM.
   * helpers placed around the published entries so the code ends at `$BFD0` (0).
   16,329 bytes occupied, 32 free at `$BFD0-$BFEF`, three `$FF` before each pinned entry. The empty loop of
   `time-math2` subsequently came within its timing bound (section 15).
+* **Size pass 7** [OWN]. 87 bytes: entry points shared by callers that each fetched the next character or cleared
+  a flag first (`EVNOT0`, `EVNEG0`, `EVPWR0`, `EVADR0`, `PTRGT0`, `FNNAM0`, `FRECUR`, `PRTNF`, `NEWLN0`, `FGOPT`,
+  `FOUT9`, `CWLEAD1`), a `BRN` or `CMPX #` opcode in place of a short branch over one or two bytes, and routines
+  moved so that `$A000` and the pinned entries keep their places. 106 bytes are free at `$BF86-$BFEF`, and
+  `$BFF0-$BFF1` stays free for the 6309's trap vector (section 3). Every recorded case gives the same record; the
+  four that read the ROM's addresses out of RAM (`cas-cloadm2`, `ram-pointers2`, `time-loopb`, `time-ops`) are
+  compared with the addresses translated (`tests/basic/replay-relocation.js`). Some paths changed their cycle
+  counts, and only the recorded timing cases stand for them: a skip opcode in place of a `BRA` costs one cycle more
+  in `CHRS1` (each lower-case character on the screen), `STOPIN`, `RNW1` (each line below `RENUM`'s cut) and
+  `POINT`'s zero result; `SGXY` is 7 cycles faster (`SET`, `RESET`, `POINT`), `SET` 2 more, `CHR$` 8, `BLKIN` (the
+  published `$A006`) 3 and `CSAVEM` 1.
 
 ## 3. Memory map
 
@@ -1338,6 +1349,11 @@ the tape (so `TIMER` does not count then [OWN]). Every block read or written goe
   separate SKIPF delay. Two other late restarts occur inside a single ASCII load, while its text lines are
   tokenized. bb4 `cas-save-load` run 5 now starts at 414.83 (recorded 413.83), and bb12 `cas-cload-clear`
   run 6 at 442.22 (recorded 442.01). Both ASCII-load starts are within the comparator's one-field limit.
+* **bb27 cassette probe, motor starts (open).** On both of its tapes, the damaged one and the control, the
+  first run lasts 137.46 fields (recorded 137.45) and the second starts at 137.52 (recorded 137.49), within the
+  one-field limit; the third starts at 342.41 (recorded 337.02), about 5.4 fields late, and the control tape's fourth
+  at 380.65 (recorded 375.02) follows it. Screens, transcripts and run lengths match. `tests/basic-bb27.test.js` pins
+  our readings so that any change shows; the gap to the recording stays open.
 * **`CLOAD`:** a tokenised program goes to the start of the program area, its links are rebuilt (it may have been
   saved at another address), the variables are cleared, then `OK`. There must be room for a whole block below the
   stack before each one is read, or `?OM ERROR` [OWN]. A text program, and a data file (type 1) [BB bb5
@@ -1615,5 +1631,8 @@ Users!", page 7, and OWNER-SPEC]; the tests are `tests/basic-hook-*.test.js` and
   and the cassette suites call them from machine code.
 
 Open: the original calls its hooks in other places and numbers than ours, and with other registers in some ([BB]
-the hook-call records); the empty loop of `time-math2` now meets its bound. The two
+the hook-call records); the empty loop of `time-math2` now meets its bound. Since size pass 7, `CONT` with
+something after it reaches `?SN ERROR` through the RAM jump at `ZSNERR`, so a program that has replaced that jump
+sees `CONT`'s error too, and `CSAVEM`'s end before its start reaches `?FC ERROR` with D the exec address and X the
+start (D was the start). The two
 `EXP` loops of that record remain open in `tests/basic/basic-timing-lib.js`. The two-byte calls at `$CD-$FF` stay our own (section 3).
