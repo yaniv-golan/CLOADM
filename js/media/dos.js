@@ -243,7 +243,11 @@ export function dragonBootable(bytes, name) {
 // The program a disk starts with on the built-in firmware (and when a program file's link starts it): the first
 // machine-code file in its directory (DragonDOS: any binary; RS-DOS: a file of type 2) that has a start address, read
 // off the disk here as its DOS would load it, so no DOS ROM is needed. A heuristic: a disk whose loader is not its first
-// binary starts the wrong one. -> { segments, exec, name, ext } (the file's directory name) or null
+// binary starts the wrong one. -> { segments, exec, name, ext } (the file's directory name) or null.
+// A DragonDOS binary shorter than its header says (formats.identify's error) ends the search: it is the program the
+// rule picks, and it can't load, so no other file is started in its place. That is a DiskProgramError naming the file
+// and how many bytes it lacks, for the caller to say why the disk starts nothing.
+export class DiskProgramError extends DosError {}
 export function diskProgram(bytes, name, family) {
   let files = [];
   try {
@@ -253,6 +257,14 @@ export function diskProgram(bytes, name, family) {
   for (const f of files) {
     const d = formats.identify(`${f.name}.BIN`, f.data);
     if (d.kind === 'binary' && !d.basic && d.exec != null) return { segments: d.segments, exec: d.exec, name: f.name, ext: f.ext || '' };
+    if (family !== 'coco' && d.error && !d.basic) throw new DiskProgramError(`${f.ext ? `${f.name}.${f.ext}` : f.name} is ${d.error}`);
   }
   return null;
+}
+// diskProgram, with why there is none -> { program: diskProgram's answer, why: the DiskProgramError's message or null }
+export function diskProgramOf(bytes, name, family) {
+  try { return { program: diskProgram(bytes, name, family), why: null }; } catch (e) {
+    if (!(e instanceof DiskProgramError)) throw e;
+    return { program: null, why: e.message };
+  }
 }

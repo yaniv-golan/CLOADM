@@ -41,7 +41,9 @@ that ends each, and the list only shrinks. The guard catches a reach into an int
 that writes its own version of what a Session function does reaches nothing it lists. The defence there is the
 behaviour-parity suites, which run the command line and the MCP server on the same inputs and compare what each does
 (`cli-parity`, `mcp-parity`, `hold-parity`, `recording-parity`, `loadfile-parity`, `snapshot-save`, `picture`,
-`disks-cli-mcp`).
+`disks-cli-mcp`). `run-until` is a unit and route suite for `Session.runUntil` rather than a parity suite: it drives the
+loop directly, checks that both front ends call it (a copy of the loop in either fails it), pins the MCP server's hooks
+(the wall-time limit and progress), and has one CLI/MCP parity check.
 
 ## The fast loop
 
@@ -77,6 +79,7 @@ own HOME; to check one such suite as the gate does, use `node tests/all.js --onl
 | `cli/` (the command line and the MCP server) | `cli,mcp,conditions,address,claude-act,cli-parity,mcp-parity,mcp-files,asm-start,assemble-and-run,one-impl,picture,mcp-state,disks-cli-mcp,hold-parity,recording-parity,loadfile-parity,snapshot-save,debug-tools,screen-pixels,cli-wait-budget,poke-word,hold-read,script-loads-nothing,profile-symbols-note,game-guide,starter-game` | none |
 | `connector/` (the side-panel connector) | `connector,mcp,skill` | `connector` |
 | `examples/` (a program or game) | `pwa,starter-game,game-guide,welcome` and the example's own suite | `pwa` (and the group that offers it) |
+| Program cards and the programs index (`examples/**/*.json`, `js/programs.js`, `js/program-index.js`) | `program-index,program-card,link-freeze,games,config,wyrmfire-config,program-pages,mcp,cli` | `visit,returning,url,landing,firstVisit,liza6803,wyrmfire,menuStructure,warmup,postcard` |
 | `js/ui/`, `play/`, `css/`, `index.html` | `session,readme,screen-alternative` | the panel's groups, `semantics` and `menuWords` (a label's words, in every menu and sheet; CI attempt 1 runs every group) |
 | Docs (`README.md`, `docs/`) | `readme,romdocs,game-guide,dev-docs-headless,disk-read-example` | none |
 | `CHANGELOG.md` | `changelog` | none |
@@ -93,8 +96,9 @@ gates are still required:
   the images present (CI has none and only SKIPs it); say in the report that it ran;
 * **before you call the change done:** a green CI run, attempt 1, on the exact commit you report (AGENTS.md section 4).
   Attempt 1 runs every browser-check group: it is the full browser gate, and it is never re-run;
-* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `claude/v0.4.3-stage` and `main`; not a
-  gate). Run it locally when you want that coverage before CI, e.g. after a change to shared page code.
+* **the whole check in one process** runs daily in CI (`browser-daily.yml`, on `main` and the current stage branch,
+  picked at run time; not a gate). Run it locally when you want that coverage before CI, e.g. after a change to
+  shared page code.
 
 When a full run fails, its last line names the failing suites (`FAILED: a.test.js, b.test.js`); rerun just those with
 `--only` while you fix them, then the full gate again.
@@ -254,6 +258,8 @@ node tests/emu-exports.test.js # js/emu.js: every name each star-exported module
 node tests/arrival-text.test.js # the arrival card's words (js/arrival-text.js): every variant of the approved copy table, word for word; one primary, first; Run wherever something can start; readLink's linkReason
 node tests/long-link.test.js # share links' #z= form: hand-built vectors, every model opened from a link, pre-launch #s= links refused, refusals
 node tests/program-pages.test.js # the program pages and cards are what tools/program-cards.js makes; PNG and card vectors
+node tests/program-index.test.js # the program cards (examples/**/*.json) and the programs index written from them: each card runs by path on every model it has a build for, precedence, the frozen ids, error cases, a sidecar
+node tools/program-index.js     # write js/program-index.js from the program cards (build-examples.js runs it); --check says whether it is up to date
 node tests/short-link.test.js # short links on the page's side: sealing, the store over a mocked fetch, the key never sent, guardrails
 node tests/short-link-roms.test.js # short links on your own ROMs or a cartridge: the check against every stored image, an interleaved copy refused, the documented limit
 node tests/share-one-link.test.js # the Share screen's "one link": an untouched bundled program gives its page; every way in (a key, a typed line, a poke, an assembled program, a tape, a disk, BREAK) makes it a moment, its own running does not
@@ -385,7 +391,7 @@ node tests/basic-corpus.test.js   # corpus mode: its lint, the ROM-read guard, t
 node tools/basic-bb/sheet.js CASE.bas    # a case as a typing sheet, to run it by hand on a real Dragon; tools/basic-bb/import.js turns the written transcripts into JSONL
 node tools/basic-bb/tapes.js NAME --wav FILE   # a tape fixture (tests/basic/tapes/NAME.json) as a recording to play to a real Dragon; --cas FILE for the tape image
 node tools/wyrmfire-vendor.js <wyrmfire checkout>   # vendor WYRMFIRE at js/wyrmfire/pin.js's commit into examples/wyrmfire/ and rebuild the Freedoom level (pinned download, SHA-256 checked); tests/wyrmfire-files.test.js checks the result against the pin; tests/wyrmfire-sprites.test.js's RAM map is re-taken from the new engine's bin/wyrmfire.sym (it fails until it is)
-node tools/build-examples.js # rebuild examples/liza.bin, liza6803-{mc10,alice}.bin, welcome.bin, welcome6803-{mc10,alice}.bin, chat.bin and starter-game/catch.bin from their .asm sources, then bring sw.js's offline file list up to date
+node tools/build-examples.js # rebuild examples/liza.bin, liza6803-{mc10,alice}.bin, welcome.bin, welcome6803-{mc10,alice}.bin, chat.bin and starter-game/catch.bin from their .asm sources, then write the programs index from the program cards (js/program-index.js, tools/program-index.js) and bring sw.js's offline file list up to date
 node tests/welcome.test.js   # welcome program on every 6809 model: screen, menu keys and events, the tune on the DAC
 node tests/welcome-tune.test.js   # when the welcome tune plays: the visit and Programs play it; a switch, Reset, a power cycle and a return are silent; both builds
 node tests/demo-tone.test.js # the welcome demo plays one short clean tone (440-880 Hz, 0.3-0.5 s, $80 +/- amp), then nothing on the DAC; the bars are as defined (Dragon 64, CoCo, CoCo 3)

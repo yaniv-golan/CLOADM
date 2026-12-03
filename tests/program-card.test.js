@@ -144,8 +144,16 @@ const CARD = {
     check('mergeSetup: no layers given, or only missing ones', L.mergeSetup() === undefined && L.mergeSetup(undefined, null) === undefined && JSON.stringify(L.mergeSetup({}, { a: 1 })) === '{"a":1}');
   }
 
-  // the bundled examples the golden program card names are the page's own LIZA builds (Session.LIZA)
-  check('the LIZA builds the golden card names are the Session\'s', Emu.Session.LIZA['6809'] === 'liza.bin' && Emu.Session.LIZA['6803'].mc10 === 'liza6803-mc10.bin' && Emu.Session.LIZA['6803'].alice === 'liza6803-alice.bin');
+  // the golden program card's builds are LIZA's own card's (examples/liza.json, which the Session runs): the same
+  // variants, the same files; the card adds only its catalog's newer flags and the 6803 builds' needs
+  {
+    const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/cards/liza.json'), 'utf8'));
+    const own = JSON.parse(fs.readFileSync(path.join(__dirname, '../examples/liza.json'), 'utf8'));
+    const strip = (c) => c.variants.map((v) => ({ when: v.when, config: v.config, open: v.open }));
+    check('the golden card\'s LIZA builds are examples/liza.json\'s', JSON.stringify(strip(golden)) === JSON.stringify(strip(own)) && JSON.stringify(golden.about) === JSON.stringify(own.about)
+      && golden.firmware === own.firmware && JSON.stringify(golden.hints) === JSON.stringify(own.hints)
+      && own.catalog.menu === golden.catalog.menu && own.catalog.shareable === golden.catalog.shareable);
+  }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');
   process.exitCode = fail ? 1 : 0;

@@ -519,7 +519,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
   });
 
   // ---- recording, and a picture against a reference ----
-  // A recording runs while the machine runs frames (run_frames, hold, typing): runWhile hands it each frame (m.recording)
+  // A recording runs while the machine runs frames (run_frames, hold, typing): runUntil (Session.runUntil) hands it each frame (m.recording)
   add('record', {
     title: 'Record the sound or a clip',
     description: `Record the machine as it runs, into a file under the media root (the command line's --wav and --record): sound (a .wav path) records the sound, a ${RECORD_RATE} Hz 16-bit mono WAV; video (an .avi path) the picture and sound, an AVI 1.0 at the machine's exact frame rate. Every frame run from now on (run_frames, hold, typing) goes in, until stop: true writes the file (a new record ends one under way, writing it). A clip stops with record-size-changed when the picture changes size (a mode or monitor change) and record-too-big past 1 GiB, its file written up to there. Returns what it started, or the file written.`,
@@ -587,7 +587,7 @@ export function addLocalTools({ freshState, PICTURE, pictureOf, add, get, fail, 
 
   // ---- share links (js/link-tools.js: the page's own makers, readers and openers) ----
   // the files a link needs on this side: LIZA's builds and the examples an INCLUDE names (the bundled programs)
-  const bundled = (f) => host.program(f);
+  const bundled = (f) => host.program(`examples/${f}`);
   // the short-link server (host.shortLinks: js/host/link-store.js), or null on a host with none
   const shortStore = () => (host.shortLinks ? host.shortLinks() : null);
   // a link that can't open: bad-link, its reason first (Session.readLink's linkReason)

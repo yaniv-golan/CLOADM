@@ -211,8 +211,9 @@ CLOADM ships no ROMs; the person adds their own (in the side panel, in the panel
 computer** says). Read `references/models-and-roms.md` for which models the bundled programs suit.
 
 - **Without ROMs** every model runs CLOADM's built-in firmware. It runs machine code: `assemble_and_load` + `run`,
-  the bundled programs (`load` with `program: "liza"` - a small therapist chatbot - `"demo"`, `"welcome"`, or the
-  games `"2048"` and `"minesweeper"`), and on this computer `.bin` and `.cas` machine-code files and cartridges. Its
+  the bundled programs (`load` with their card's `path`: `"examples/liza.json"` - a small therapist chatbot -
+  `"examples/demo.json"`, `"examples/welcome.json"`, or the games `"examples/2048.json"` and
+  `"examples/minesweeper.json"`; the `load` tool's description lists them all), and on this computer `.bin` and `.cas` machine-code files and cartridges. Its
   keyboard routine (POLCAT, `JSR [$A000]`) returns what `type_text` types, and CHROUT (`JSR [$A002]`) prints A at the
   cursor. There is no BASIC: `load_basic`, `run "RUN"` and `.bas` files are refused with `no-basic`.
 - **With ROMs** the machine runs BASIC. Type short commands with `type_text`; put a program longer than about three
@@ -236,8 +237,8 @@ with the start address (`"0x3000"`), then `run_frames` until the effect, then ch
 SAM's memory size right for the RAM (power-on sets it; set it yourself to be safe). Take values from that table, not from
 memory: one wrong bit gives another mode with plausible-looking colours.
 
-**Games.** Load the game (a bundled one: `program: "2048"` or `"minesweeper"`, 6809 machines with 32K or more; on this
-computer also a `.bin`, `.cas` or cartridge), then wait for the title with `until: {screen: "changed"}` or for its
+**Games.** Load the game (a bundled one: `path: "examples/2048.json"` or `"examples/minesweeper.json"`, 6809 machines
+with 32K or more; on this computer also a `.bin`, `.cas` or cartridge), then wait for the title with `until: {screen: "changed"}` or for its
 text. Games read the keyboard matrix directly, so use `hold` (key names as on the keyboard: `LEFT`, `RIGHT`,
 `UP`, `DOWN`, `SPACE`, `ENTER`, letters; `frames` to hold them; a `joystick` with x/y 0-63 and `fire`). Take a
 screenshot to see what happened. To find which keys a program reads, see `references/debugging.md`.
@@ -282,9 +283,10 @@ and on this computer watchpoints, stop conditions, the instruction trace and mem
   take a screenshot then.
 - **Addresses** may be given as numbers or as text: `"$3000"` / `"0x3000"` hex, decimal digits (`"3000"` is
   decimal 3000; hex needs its prefix, and `"C000"` is refused), or a label of the program you assembled (it wins over
-  the other readings), in every tool that takes an address. `peek`, `disassemble` and `find_bytes`
-  answer in hex, but `registers` and the machine summaries (`pc`) give decimal numbers. Convert with care before you
-  report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
+  the other readings), in every tool that takes an address. Results mix the two: hex text in `find_bytes`' matches,
+  `peek`'s rows, `trace`, `stop`, `memory_diff` and `profile`; decimal numbers in `registers`, the machine summaries
+  (`pc`), the `address` fields of `peek`, `disassemble` and `poke`, and `run`'s `target` (docs/mcp.md, "Addresses"). Convert with
+  care before you report one in hex (45040 is `$AFF0`, 12318 is `$301E`), or quote the decimal too.
 - **Limits.** `run_frames` runs at most 3000 frames and about 25 s of real time per call (`"not-yet"` then: call
   again). Typing stopped by those 25 s fails `time-limit`, saying how many keys went in: read the screen and type
   the rest in a shorter call.

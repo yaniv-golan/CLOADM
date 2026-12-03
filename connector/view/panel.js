@@ -8,7 +8,8 @@
 //   B (open_emulator_inline): this file and its whole import graph folded into the view (connector/fold.js).
 // globalThis.CLOADM_VIEW, set by the view's first script: { variant, api, version, tools, programs? } (programs: base64
 // of the bundled programs' files in B; A fetches them from the site, beside js/). No ROM is involved anywhere.
-import { Session, GAMES, PROGRAM_CONTROLS } from '../../js/session.js';
+import { Session } from '../../js/session.js';
+import { programAt, programById, programBuild, programRunning } from '../../js/programs.js';
 import { frameToRGBA } from '../../js/video/frame.js';
 import { HostInput } from '../../js/host/input.js';
 import { localStore } from '../../js/host/storage.js';
@@ -17,7 +18,7 @@ import { MemoryMediaStore } from '../../js/host/media-store-memory.js';
 import { Audio } from '../../js/host/audio.js';
 import { McpToolError } from '../../js/mcp/tools.js';
 import { profiles } from '../../js/machines/profiles.js';
-import { panelToolbox, PANEL_API, PROGRAM_FILES, MACHINE_GROUPS } from './tools.js';
+import { panelToolbox, PANEL_API, PANEL_PROGRAMS, PROGRAM_FILES, MACHINE_GROUPS } from './tools.js';
 import { menu, menuItem, fitScreen, CrispPresenter, describeCall, announcement, chip, insets, touchHost } from './ui.js';
 import { touchPanel } from './touch.js';
 
@@ -49,8 +50,8 @@ const nextTask = () => new Promise((r) => { yields.push(r); channel.port2.postMe
 async function programs(cfg) {
   if (cfg.programs) return Object.fromEntries(Object.entries(cfg.programs).map(([f, b]) => [f, fromBase64(b)]));
   const got = await Promise.all(PROGRAM_FILES.map(async (f) => {
-    const r = await fetch(new URL(`../../examples/${f}`, import.meta.url));
-    if (!r.ok) throw new Error(`examples/${f}: HTTP ${r.status}`);
+    const r = await fetch(new URL(`../../${f}`, import.meta.url));
+    if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
     return [f, new Uint8Array(await r.arrayBuffer())];
   }));
   return Object.fromEntries(got);
@@ -72,8 +73,6 @@ async function probeStorage() {
   return out.join(', ');
 }
 
-// the programs that run without ROMs, by the name people know (Programs lists the ones this machine runs)
-const PROGRAM_NAMES = { liza: 'LIZA', demo: 'The colour demo', 2048: GAMES.list[2048].name, minesweeper: GAMES.list.minesweeper.name, welcome: 'The Welcome menu' };
 // the sound switch's icons (drawn, not emoji: the same in every browser and font)
 const SPEAKER = '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>';
 const SPEAKER_ON = `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -174,43 +173,24 @@ export async function start() {
     if (ev === 'program') ran = arg;
     else if (['loaded', 'reset', 'welcome', 'firmware', 'machine'].includes(ev)) ran = null;
   });
-  const programControls = () => {
-    if (ran === 'liza') return { id: ran, ...PROGRAM_CONTROLS.liza };
-    return ran && GAMES.list[ran] ? { id: ran, ...GAMES.list[ran].controls } : null;
-  };
+  const programControls = () => { const e = programById(ran); return e && e.controls ? { id: e.id, ...e.controls } : null; };
   // a SessionError (a game on a machine that cannot run it) -> the status line
   const attempt = (fn) => { try { fn(); } catch (e) { status(e.message, { announce: true }); } };
 
-  const runLiza = () => {
-    if (session.shownMachine.hasRom) session.runWithoutRoms({ menu: false });
-    say(session.runLiza(files[session.lizaFile]));
-    running('LIZA');
-  };
-  const runProgram = (name) => attempt(() => {
-    if (name === 'liza') return runLiza();
-    if (name === 'welcome') { say(session.startWelcome(files[session.welcomeFile], { reason: 'shelf' })); return running(PROGRAM_NAMES.welcome); }
-    if (name === 'demo') {
-      if (session.shownMachine.hasRom) session.runWithoutRoms({ menu: false });
-      say(session.load('demo.bin', files['demo.bin'], { remember: false }));
-      return running(PROGRAM_NAMES.demo);
-    }
-    session.checkGame(name);
-    say(session.runGame(name, files[session.gameFile(name)]));
-    running(PROGRAM_NAMES[name]);
+  // a program the panel offers, by its card's path (Session.runProgram, reading the files the panel carries), without
+  // the person's ROMs (as the page's Programs list starts one)
+  const runProgram = (path) => attempt(() => {
+    say(session.runProgram(path, (f) => files[f], { noRoms: true }));
+    running(programAt(path).title);
   });
-  // what Programs offers on this machine: the no-ROM programs it runs (its own builds of LIZA and the Welcome menu)
-  const offered = () => {
-    const m = session.shownMachine, out = [];
-    if (PROGRAM_FILES.includes(session.lizaFile)) out.push('liza');
-    if (session.welcomeFile === 'welcome.bin' && PROGRAM_FILES.includes('demo.bin')) out.push('demo');   // the 6809 machines
-    for (const g of Object.keys(GAMES.list)) { try { session.checkGame(g); if (PROGRAM_FILES.includes(session.gameFile(g))) out.push(g); } catch (e) { /* not on this machine */ } }
-    if (PROGRAM_FILES.includes(session.welcomeFile)) out.push('welcome');
-    return out;
-  };
+  // what Programs offers on this machine: the panel's programs its card has a build for (LIZA and the Welcome menu on
+  // every model, their own builds; the colour demo and the games on the 6809 machines)
+  const offered = () => PANEL_PROGRAMS.filter((e) => programBuild(e, session.shownMachine));
   const pickRoms = () => $('rom').click();
   // the Welcome menu's choices (its keys emit them, after the frame): as on the page, minus what the panel lacks
   const welcomeChoice = (choice) => {
-    if (['liza', 'demo', '2048', 'minesweeper'].includes(choice)) runProgram(choice);
+    const e = programById(choice);
+    if (e && PANEL_PROGRAMS.includes(e) && e.runs !== 'welcome') runProgram(e.path);
     else if (choice === 'roms') status('Add ROMs for BASIC from Programs or Machine.', { announce: true });
     else if (choice === 'claude') status('You are with Claude already: ask in the chat.', { announce: true });
   };
@@ -225,7 +205,7 @@ export async function start() {
   });
   session.switchMachine('dragon64', undefined, { menu: false });
   if (session.shownMachine.hasRom) say('Your ROMs are stored in this panel: BASIC starts. LIZA is in Programs.');
-  else runLiza();
+  else runProgram(programRunning('liza').path);
   describe();
 
   // the tools: while one runs it drives the machine's frames itself, so the page's own frame loop only draws
@@ -246,14 +226,14 @@ export async function start() {
     const run = queue.then(async () => {
       busy = true;
       const t = tools.get(name), a = args || {};
-      const d = describeCall(name, a, { read: !!(t && t.annotations && t.annotations.readOnlyHint), title: t ? t.title : name, model, program: (id) => PROGRAM_NAMES[id] || id });
+      const d = describeCall(name, a, { read: !!(t && t.annotations && t.annotations.readOnlyHint), title: t ? t.title : name, model, program: (p) => { const e = programAt(p); return e ? e.title : null; } });
       cue.start(d);
       const said = announcement(d);
       if (said) $('announce').textContent = said;
       if (name === 'type_text' && d.keys) { typing = { m: session.shownMachine, total: d.keys.length }; cue.typed(0); }
       try {
         const r = await toolbox.call(name, args, { signal, base64: toBase64 });
-        if (!r.isError && name === 'load') now.program = a.program ? PROGRAM_NAMES[a.program] || a.program : String(a.path || '').split('/').pop();
+        if (!r.isError && name === 'load') now.program = programAt(a.path) ? programAt(a.path).title : String(a.path || '').split('/').pop();
         else if (!r.isError && name === 'assemble_and_load') now.program = 'Claude\'s program';
         if (keys) keys.apply();
         if (!d.read) status(`${d.past}${d.keys || ''} · ${clock(new Date())}`);
@@ -330,7 +310,7 @@ export async function start() {
   const programsMenu = $('programs-menu');
   menu($('programs'), programsMenu, {
     onOpen: () => {
-      const items = offered().map((id) => menuItem(id === 'welcome' ? 'Welcome menu' : PROGRAM_NAMES[id], { attrs: { 'data-program': id } }));
+      const items = offered().map((e) => menuItem(e.title, { attrs: { 'data-program': e.path } }));
       if (!session.machineRoms().bootable) {
         const sep = document.createElement('div');
         sep.setAttribute('role', 'separator');
@@ -374,7 +354,7 @@ export async function start() {
         if (id !== m.id) session.switchMachine(id, undefined, { menu: false });
         else if (session.storedRomsWaiting(m)) { session.useStoredRoms(m); session.powerCycle({ menu: false }); now.program = null; describe(); }
         // a model without its ROMs starts on the Welcome menu, as the page's machine menu does
-        if (id !== m.id && !session.shownMachine.hasRom) runProgram('welcome');
+        if (id !== m.id && !session.shownMachine.hasRom) runProgram(programRunning('welcome').path);
       }
       canvas.focus();
     },

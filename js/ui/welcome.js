@@ -22,33 +22,22 @@
  */
 import { $, ESC, touchPanel, el } from './page.js';
 import { profiles } from '../machines/profiles.js';
-import { cpuFamily } from '../cpu/cpus.js';
-import { gameKey, WELCOME } from '../session.js';
+import { WELCOME } from '../session.js';
+import { PROGRAM_INDEX, programAt, programById, programBuild, programRunning } from '../programs.js';
 import { buildUrl } from '../config.js';
-import { WYRM_TEXT } from './wyrmfire.js';
 
-// Programs that run without ROMs: our own only. Third-party homebrew is not bundled: the stub provides only
-// POLCAT and CHROUT, so most homebrew (which calls other ROM routines) wouldn't run, and anything listed here
-// is redistributed by the project, wherever CLOADM is hosted. A title
-// could join only with its author's written permission, recorded in CREDITS.md, and only if it runs on the
-// stub. The Claude chat terminal joins when it lands.
-// LIZA is one entry for every machine: the Session picks the 6809 or 6803 build by CPU and, on a 4K
-// MC-10 or Alice, offers the 20K switch the 6803 build needs. `cpu` is an instruction-set family: the 6309
-// runs the 6809 build, so the demo is offered on it too.
-// desc: the row's second line (at most 34 characters, so it is whole on one line on a 393 px phone beside "on screen
-// now"); the other rows' are SHELF_DESC's.
-export const SHELF = [
-  { name: 'LIZA', liza: true, desc: 'An ELIZA-style chat program', title: 'An ELIZA-style conversation program' },
-  { name: 'Colour demo', url: 'examples/demo.bin', cpu: '6809', desc: 'The machine\'s colours and sound', title: 'Graphics and colour demo' },
-  { name: '2048', game: '2048', cpu: '6809', desc: 'Slide and join the tiles', title: '2048: slide and join the tiles (arrows; BREAK leaves)' },
-  { name: 'Minesweeper', game: 'minesweeper', cpu: '6809', desc: 'Find the ten mines', title: 'Minesweeper: find the ten mines (arrows or joystick; SPACE or fire opens, F or hold fire flags; BREAK leaves)' },
-];
-// the welcome menu's, WYRMFIRE's (its licence and credits are in its Details sheet and the card under the screen:
-// js/ui/wyrmfire.js) and the chat's second lines
-export const SHELF_DESC = Object.freeze({ welcome: 'CLOADM\'s start menu', wyrmfire: 'A 3D game for the Dragon 64', claude: 'Claude, on the machine\'s screen' });
-const gameItem = (key) => SHELF.find((x) => x.game === key);
+// Programs that run without ROMs: our own only, each one a card in examples/ (the programs index, js/program-index.js,
+// is written from them: the Programs list is the cards whose catalog says menu). Third-party homebrew is not bundled:
+// the stub provides only POLCAT and CHROUT, so most homebrew (which calls other ROM routines) wouldn't run, and
+// anything listed here is redistributed by the project, wherever CLOADM is hosted. A title could join only with its
+// author's written permission, recorded in CREDITS.md, and only if it runs on the stub.
+// A program is one entry for every machine its card has a build for (LIZA: the 6809 build, or the MC-10's or the
+// Alice's own 6803 build, which needs the 20K RAM option: the card says so, and the 20K switch is offered); a card of
+// one machine (WYRMFIRE: the Dragon 64) is offered everywhere, and switches to it.
+// The chat's second line (it is not a program card: it opens the chat, ?app=claude)
+export const CLAUDE_LINE = 'Claude, on the machine\'s screen';
 // the welcome menu's key for LIZA ("1 TALK TO LIZA": the number whose event is 'liza', both builds)
-export const LIZA_KEY = WELCOME.events.indexOf('liza') + 1;
+export const LIZA_KEY = WELCOME.events.indexOf(programRunning('liza').id) + 1;
 // how long a program's "how to play" toast stays at most (howTo, below)
 export const HINT_MS = 4000;
 // the machine question: one button per family people are likely to have had
@@ -105,7 +94,7 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
   async function runWelcome({ greeting = 'first', carryOn = null } = {}, { ifIdle = false, byMachine = null, reason = undefined } = {}) {
     const m = session.personMachine, running = session.stubRun, gen = session.welcomeGenNow();
     try {
-      const bytes = await page.fetchBytes(`examples/${session.welcomeFile}`);   // this machine's build (6809, or its own 6803 one)
+      const bytes = await page.fetchBytes(`${programRunning('welcome').dir}/${session.welcomeFile}`);   // this machine's build (its card's: 6809, or its own 6803 one)
       if (ifIdle && (session.personMachine !== m || session.stubRun !== running || session.welcomeRunning)) return;
       // gen: a start whose fetch was overtaken (the menu cleared, a program loaded, a machine switch) is refused
       // in the Session itself, for every caller, so a late start cannot take the screen from what was started then
@@ -123,19 +112,18 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     if (ev === 'recent') { lastTime(); return; }
     // (what the menu or a program asks for: byMachine, so a key Claude typed does not stop Claude)
     const asked = session.machineTicket();   // (taken now, when the program asks: whose keys they were)
-    if (ev === 'welcome:liza') await run(SHELF[0], { byMachine: asked });
-    else if (ev === 'welcome:demo') {
-      await run(SHELF[1], { byMachine: asked });
-      showBack(true);
-      howTo(touchPanel() ? 'Colour demo: tap a key to start it; another tap goes back to the menu'
-        : 'Colour demo: press a key to start it; another key goes back to the menu');
-    } else if (ev === 'welcome:roms') showRoms();   // option 3, in both its readings: add them, or use the ones it has
+    // the menu's choices: 'roms', 'claude' and 'carryon' are the page's; every other is a program, by its card's id
+    // (WELCOME.events: the firmware's numbers), started by its card's path
+    if (ev === 'welcome:roms') showRoms();   // option 3, in both its readings: add them, or use the ones it has
     else if (ev === 'welcome:claude') await openClaude();
     else if (ev === 'welcome:carryon') await runAgain({ byMachine: asked });
-    else if (ev === 'welcome:2048' || ev === 'welcome:minesweeper') await run(gameItem(ev.slice(8)), { byMachine: asked });
     // WYRMFIRE: the 6809 build's games menu (3) or the 6803 build's option 5. No switch question: the menu is all the
     // machine has, so a switch loses nothing (js/ui/wyrmfire.js says that it switched)
-    else if (ev === 'welcome:wyrmfire') await page.wyrmfire.start({ fromMenu: true });
+    else if (typeof ev === 'string' && ev.startsWith('welcome:') && programById(ev.slice(8))) {
+      const e = programById(ev.slice(8));
+      if (e.runs === 'wyrmfire') await page.wyrmfire.start({ fromMenu: true });
+      else await run(e, { byMachine: asked, fromMenu: true });
+    }
     // back from a program ('bye'), or the machine turned on, or reset with nothing to restart, without ROMs ('back')
     else if (ev === 'menu') {
       showBack(false);
@@ -151,13 +139,11 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
         { ifIdle: true, byMachine: session.menuTicketFor(arg, asked) });
     }
   });
-  // what ran last, again: LIZA, the demo, or the file (from the recent list)
+  // what ran last, again: a program (by its card's path) or the file (from the recent list)
   async function runAgain({ byMachine = null } = {}) {
     const last = session.lastRun;
     if (!last) return;
-    if (last.kind === 'liza') await run(SHELF[0], { byMachine });
-    else if (last.kind === 'demo') await run(SHELF[1], { byMachine });
-    else if (last.kind === 'game') await run(gameItem(gameKey(last.name)), { byMachine });
+    if (last.kind === 'program') await run(programAt(last.path), { byMachine });
     else { page.attempt(() => startAs(byMachine, () => session.library.loadRecent(0))); page.focus(); }
   }
   // the Media tab's "Last time": the name (and the machine, for a file) and "Run again"
@@ -175,114 +161,107 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
   // A program the person picks from a list (the Media tab's, the Programs sheet, the Library's) starts on the built-in
   // firmware and restarts the machine, so a BASIC program in memory would be lost: asked first (the question box of the
   // machine menu), only then. No program in memory, no question. The welcome menu's own keys do not ask.
-  function start1(item) {
+  // e: the program's entry in the programs index
+  function start1(e) {
     const prog = session.sharedProgram(session.personMachine);
-    if (!prog || !ask) { run(item); return; }
-    ask({ text: `Starting ${item.name} restarts the ${session.personMachine.profile.name}, and the BASIC program in memory (${prog.lines} line${prog.lines === 1 ? '' : 's'}) will be lost.`,
-      label: `Start ${item.name}`, onYes: () => run(item) });
+    if (!prog || !ask) { run(e); return; }
+    ask({ text: `Starting ${e.title} restarts the ${session.personMachine.profile.name}, and the BASIC program in memory (${prog.lines} line${prog.lines === 1 ? '' : 's'}) will be lost.`,
+      label: `Start ${e.title}`, onYes: () => run(e) });
   }
-  async function run(item, { byMachine = null } = {}) {
+  // The program whose index entry is e, started BY ITS CARD'S PATH (Session.runProgram): the card and the files it names
+  // for this machine are fetched first, then it starts at once (synchronous, so byMachine covers only the start).
+  // What the machine lacks is said before anything is fetched (Session.checkProgram): another CPU, or too little RAM,
+  // which the RAM offer above the screen switches (LIZA's 20K on a 4K MC-10 or Alice, a game's 32K on a 16K CoCo).
+  // fromMenu: the welcome menu's own key started it (the colour demo then says how it goes back to the menu)
+  async function run(e, { byMachine = null, fromMenu = false } = {}) {
     // with the person's ROMs in the machine the program still runs without them: the status line says so
     const withRoms = !session.personMachine.useStub;
     const loaded = (name) => `${name} loaded${withRoms ? ' · runs without ROMs; yours are untouched' : ''}`;
-    // LIZA has a build per CPU; the Session chooses it and checks the RAM the 6803 build needs
-    if (item.liza && session.lizaNeeds()) return offerLizaRam(item);
+    if (e.runs === 'welcome') { await runWelcome({ greeting: session.greetingFor('back'), carryOn: session.carryOn }, { reason: 'shelf', byMachine }); return; }
+    if (e.runs === 'wyrmfire') { await page.wyrmfire.start(); return; }
+    if (session.programNeeds(e.path)) return offerRam(e, { fromMenu });
     try {
-      // (the bytes first, then LIZA at once: the start is synchronous, so byMachine covers only it)
-      if (item.liza) {
-        session.checkLiza();
-        const bytes = await page.fetchBytes(`examples/${session.lizaFile}`);
-        startAs(byMachine, () => session.runLiza(bytes, { noRoms: true }));
-        page.status(loaded('LIZA'));   // (our own program: no addresses; those are for files the visitor brings)
-      } else if (item.game) {
-        session.checkGame(item.game);   // (another CPU, or under 32K: says so before fetching anything)
-        const bytes = await page.fetchBytes(`examples/${session.gameFile(item.game)}`);
-        startAs(byMachine, () => session.runGame(item.game, bytes, { noRoms: true }));
+      session.checkProgram(e.path);
+      const files = new Map([[e.path, await page.fetchBytes(e.path)]]);
+      for (const f of programBuild(e, session.personMachine).files) files.set(`${e.dir}/${f.name}`, await page.fetchBytes(`${e.dir}/${f.name}`));
+      startAs(byMachine, () => session.runProgram(e.path, (p) => files.get(p), { noRoms: true }));
+      if (e.runs === 'game') {
         // (held sideways the keys stand round the screen and the toast lies over the picture's top: one short line there,
         // "2048: tap a key to play"; the BREAK hint, said upright, is the keys' own label)
-        howTo(touchPanel() ? (matchMedia('(orientation: landscape) and (max-height: 500px)').matches ? `${item.name}: tap a key to play` : `${item.name}: tap a key to play; tap BREAK for the menu`)
-          : `${item.name}: press a key to start; BREAK (Esc) goes back to the menu`);
-        if (withRoms) page.status(loaded(item.name));
+        howTo(touchPanel() ? (matchMedia('(orientation: landscape) and (max-height: 500px)').matches ? `${e.title}: tap a key to play` : `${e.title}: tap a key to play; tap BREAK for the menu`)
+          : `${e.title}: press a key to start; BREAK (Esc) goes back to the menu`);
+        if (withRoms) page.status(loaded(e.title));
       } else {
-        const bytes = await page.fetchBytes(item.url);
-        startAs(byMachine, () => session.load(item.url.split('/').pop(), bytes, { remember: false, ours: true, noRoms: true }));
-        page.status(loaded(item.name));
-        session.setLastRun('demo', item.name);
-        // the demo runs on the person's machine (the load above goes there, behind the chat): watch THAT machine,
-        // not whichever one is on screen, or a watch opened with the chat full screen would name the chat's machine
-        session.watchForMenu('demo', session.personMachine);
+        page.status(loaded(e.title));   // (our own program: no addresses; those are for files the visitor brings)
+        if (e.runs === 'demo' && fromMenu) {
+          showBack(true);
+          howTo(touchPanel() ? `${e.title}: tap a key to start it; another tap goes back to the menu`
+            : `${e.title}: press a key to start it; another key goes back to the menu`);
+        }
       }
-    } catch (e) { page.status(`${item.name}: ${e.message}`, true); }
+    } catch (err) { page.status(`${e.title}: ${err.message}`, true); }
     page.focus();
   }
   // the one-click switch: a card above the screen (the pattern of the other offers there), shown only
-  // when the RAM option is what stands between a 4K MC-10 or Alice and LIZA. Taking it switches to 20K (the
-  // machine restarts, as any RAM change does) and starts LIZA; "Not now" leaves the machine as it is.
-  const offer = $('lizaOffer');
-  function offerLizaRam(item) {
-    const need = session.lizaNeeds(), name = session.personMachine.profile.name;
-    $('lizaOfferText').textContent = `LIZA needs the ${need.ram}K RAM option. This ${name} has ${need.have}K.`;
-    $('btnLizaRam').textContent = `Switch to ${need.ram}K and run LIZA`;
-    $('btnLizaRam').onclick = async () => { offer.hidden = true; session.switchLiza(); await run(item); };
+  // when the RAM option is what stands between the machine and a program its card says needs more (a 4K MC-10 or
+  // Alice and LIZA's 20K). Taking it switches (the machine restarts, as any RAM change does) and starts the program;
+  // "Not now" leaves the machine as it is.
+  const offer = $('ramOffer');
+  function offerRam(e, { fromMenu = false } = {}) {
+    const need = session.programNeeds(e.path), name = session.personMachine.profile.name;
+    $('ramOfferText').textContent = `${e.title} needs the ${need.ram}K RAM option. This ${name} has ${need.have}K.`;
+    $('btnRamSwitch').textContent = `Switch to ${need.ram}K and run ${e.title}`;
+    $('ramOfferNote').textContent = `One click switches the RAM option (the machine restarts, as with any RAM change) and starts ${e.title}.`;
+    // (taken in a phone's sheet, where the card is a guest: the sheet closes so the screen shows the program, as the
+    // Programs sheet does when it starts one)
+    $('btnRamSwitch').onclick = async () => { offer.hidden = true; if (page.sheets) page.sheets.close(false); session.switchForProgram(e.path); await run(e, { fromMenu }); };
     offer.hidden = false;
-    $('btnLizaRam').focus();
+    $('btnRamSwitch').focus();
   }
-  $('btnLizaRamCancel').onclick = () => { offer.hidden = true; page.focus(); };
-  page.onEscape(ESC.card, () => !offer.hidden, () => $('btnLizaRamCancel').click());
-  // "Runs without ROMs" in the drawer's Media tab: the welcome menu ("on screen now" while it
-  // runs and is drawn: onScreen below), the programs for this machine's CPU, and the Claude chat. Each one a link can start (the welcome menu,
-  // LIZA, the games: ?start=; the chat: ?app=claude) is a real link to it on this machine, so "Copy link" gives the
-  // direct link; a plain click runs it here, as a button would (a click with a modifier is left to the browser).
+  $('btnRamCancel').onclick = () => { offer.hidden = true; page.focus(); };
+  page.onEscape(ESC.card, () => !offer.hidden, () => $('btnRamCancel').click());
+  // "Runs without ROMs" in the drawer's Media tab: the programs index's cards whose catalog says menu, in its order (the
+  // welcome menu first: "on screen now" while it runs and is drawn, onScreen below), each where its card has a build
+  // for this machine (a card of one machine everywhere: it switches), and the Claude chat. Each is a real link to it
+  // (?program=<its card's path> on this machine; a card of one machine names its own; the chat: ?app=claude), so "Copy
+  // link" gives the direct link; a plain click runs it here, as a button would (a click with a modifier is left to the
+  // browser).
   const linkTo = (params) => buildUrl(location.href, Object.assign({ machine: session.personMachine.id, config: session.personMachine.config }, params));
   // every row two lines: its name, and under it one short muted line saying what it is (its tag, if any, on the right)
   const lines = (b, text, desc) => { const t = el('span', null, 'txt'); t.append(el('span', text, 'name'), el('span', desc, 'desc')); b.append(t); return b; };
-  const entry = (text, desc, params, onclick) => {
-    if (!params) { const b = lines(el('button'), text, desc); b.onclick = onclick; return b; }
-    const a = lines(el('a'), text, desc); a.href = linkTo(params);
-    a.onclick = (e) => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onclick(); };
+  const entry = (text, desc, href, onclick) => {
+    const a = lines(el('a'), text, desc); a.href = href;
+    a.onclick = (ev) => { if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onclick(); };
     return a;
   };
+  const fixedMachine = (e) => (e.builds.find((b) => b.machine) || {}).machine;
   function shelf() {
     const row = $('shelf');
     // the shelf is rebuilt whenever its marks change ("on screen now", what runs), and a rebuild drops
     // the node that had the focus - to the body, losing the keyboard with it (openPrograms had put it
-    // there). The item that had focus gets it back - BY IDENTITY (its dataset.shelf key), not by place:
-    // a redraw happens because the contents changed, and the item at the same place can be a different
+    // there). The item that had focus gets it back - BY IDENTITY (its dataset.shelf key: the card's path), not by
+    // place: a redraw happens because the contents changed, and the item at the same place can be a different
     // one, which would move the keyboard to it silently. An item that is gone (a program the machine's
     // CPU does not run, after a switch) leaves the focus where the browser put it, on the body: the
     // keyboard was on something that no longer exists, and no silent jump to a neighbour is made.
     const had = document.activeElement && row.contains(document.activeElement) ? document.activeElement.dataset.shelf : null;
     row.replaceChildren();
-    const running = page.runningNow();
-    // every machine gets the welcome menu and LIZA (the 6809 or 6803 builds); the colour demo is a 6809 program
-    // (the 6309 runs it too: it is in the 6809 instruction-set family)
-    const cpu = session.personMachine.config.cpu, family = cpuFamily(cpu), need = session.lizaNeeds();
-    {
-      const w = entry('Welcome menu', SHELF_DESC.welcome, { start: 'welcome' }, () => runWelcome({ greeting: session.greetingFor('back'), carryOn: session.carryOn }, { reason: 'shelf' })); w.dataset.shelf = 'welcome';   // the focus key: the redraw restores by it
-      w.title = 'The Welcome menu: LIZA, colour and sound, adding ROMs, Claude, games';
-      tagged = onScreen();
-      shownRun = running ? `${running.kind}:${running.name}` : '';
-      if (tagged) { w.append(' ', el('span', 'on screen now', 'tag now')); w.setAttribute('aria-current', 'true'); }
-      row.append(w);
-    }
-    for (const item of SHELF.filter((x) => !x.cpu || x.cpu === family)) {
-      const b = entry(item.name, item.desc, item.liza ? { start: 'liza' } : item.game ? { start: item.game } : null, () => start1(item));
-      b.dataset.shelf = item.name;   // the focus key: the redraw restores by it
-      // the LIZA title names the build the machine actually runs (the 6309 runs the 6809 build)
-      b.title = item.liza ? `${item.title} (the ${family} build${need ? `; needs the ${need.ram}K RAM option` : ''})` : item.title;
-      if (item.liza && need) { const t = el('span', `needs ${need.ram}K`, 'tag'); b.append(' ', t); b.dataset.needs = String(need.ram); }
-      if (running && running.kind !== 'recent' && running.name === item.name) { b.append(' ', el('span', 'on screen now', 'tag now')); b.setAttribute('aria-current', 'true'); }
+    const running = page.runningNow(), m = session.personMachine;
+    tagged = onScreen();
+    shownRun = running ? `${running.kind}:${running.name}` : '';
+    for (const e of PROGRAM_INDEX.filter((x) => x.menu)) {
+      const fixed = fixedMachine(e);
+      if (!fixed && !programBuild(e, m)) continue;
+      const b = entry(e.title, e.line, fixed ? buildUrl(location.href, { program: e.path }) : linkTo({ program: e.path }), () => (e.runs === 'welcome' || fixed ? run(e) : start1(e)));
+      b.dataset.shelf = e.path;   // the focus key: the redraw restores by it
+      b.title = e.description;
+      const need = session.programNeeds(e.path);
+      if (need) { b.append(' ', el('span', `needs ${need.ram}K`, 'tag')); b.dataset.needs = String(need.ram); b.title += ` It needs the ${need.ram}K RAM option.`; }
+      const now = e.runs === 'welcome' ? tagged : !!running && running.kind === 'program' && running.path === e.path;
+      if (now) { b.append(' ', el('span', 'on screen now', 'tag now')); b.setAttribute('aria-current', 'true'); }
       row.append(b);
     }
-    // WYRMFIRE: on every machine (it switches to the Dragon 64, asking first: js/ui/wyrmfire.js); its link is
-    // ?start=wyrmfire alone, which names its machine itself
-    {
-      const a = lines(el('a'), WYRM_TEXT.name, SHELF_DESC.wyrmfire); a.href = buildUrl(location.href, { start: 'wyrmfire' }); a.dataset.shelf = 'wyrmfire';
-      a.onclick = (e) => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); page.wyrmfire.start(); };
-      a.title = `${WYRM_TEXT.name}: ${SHELF_DESC.wyrmfire}`;
-      row.append(a);
-    }
-    const c = entry('Chat with Claude', SHELF_DESC.claude, { app: 'claude' }, () => openClaude()); c.dataset.shelf = 'claude';
+    const c = entry('Chat with Claude', CLAUDE_LINE, linkTo({ app: 'claude' }), () => openClaude()); c.dataset.shelf = 'claude';
     row.append(c);
     const back = had !== null && row.querySelector(`[data-shelf="${CSS.escape(had)}"]`);
     if (back) back.focus({ preventScroll: true });
@@ -423,7 +402,7 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
   setInterval(showHint, 1000);
 
   // start: v = session.visit() before anything else is stored
-  // program: 'welcome', 'liza', '2048' or 'minesweeper' from the URL (?start=, as the landing page links), run
+  // program: a card's path from the URL (?program=, as the program pages link; the programs index has it), run
   // whatever the visit.
   // Resolves once the program it starts (if any) is running.
   // fromLink: the URL names a machine, ROMs or media; withMedia: ROMs or media (they decide what runs, not the menu)
@@ -432,23 +411,24 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     session.on((ev) => { if (ev === 'machine' && session.store.get('machineChosen')) answered(); });
     // the carry-on line only for what runs on the machine in use (Session.carryOn: another machine's file is not offered)
     const menu = v.first ? {} : { greeting: session.greetingFor('back'), carryOn: session.carryOn };
-    if (program) {
+    const e = program && programAt(program);
+    if (e) {
       if (v.first && !session.hasAnyRoms) firstVisit(!v.machineChosen);
-      // LIZA and the welcome program run on every machine (the 20K question comes first on a 4K MC-10 or
-      // Alice); the Session picks the build for the machine's CPU. The games are 6809 programs: on an MC-10 or
-      // Alice the Session refuses and the status line says why.
-      if (program === 'liza') await run(SHELF[0]);
-      else if (program === 'wyrmfire') await page.wyrmfire.start({ fromLink: true });   // (js/ui/wyrmfire.js: no question from a link)
-      else if (gameItem(program)) await run(gameItem(program));
-      else await runWelcome(menu, { reason: 'visit' });
-      // As ?app=claude is the address while the chat is open (js/ui/page.js), ?start= is while the program it
+      // it runs where its card has a build (the RAM question comes first on a 4K MC-10 or Alice for LIZA); elsewhere the
+      // status line says why. WYRMFIRE comes from a link with no question (js/ui/wyrmfire.js); a link that named
+      // another machine than its card's is told so (explicit > the card)
+      if (e.runs === 'welcome') await runWelcome(menu, { reason: 'visit' });
+      else if (e.runs === 'wyrmfire') {
+        try { session.checkProgram(e.path); await page.wyrmfire.start({ fromLink: true }); } catch (err) { page.status(err.message, true); }
+      } else await run(e);
+      // As ?app=claude is the address while the chat is open (js/ui/page.js), ?program= is while the program it
       // started runs: a reload starts it again. Once something else takes the machine (the program is left for the
       // menu, a switch, a load, the menu or another program started) the address drops it, so a reload or Back to
       // this entry opens what a plain visit would, not the program left behind.
       const drop = (ev) => {
         if (!['menu', 'machine', 'loaded', 'welcome', 'firmware'].includes(ev)) return;
         const u = new URL(location.href);
-        if (u.searchParams.has('start')) { u.searchParams.delete('start'); history.replaceState(history.state, '', u.href); }
+        if (u.searchParams.has('program')) { u.searchParams.delete('program'); history.replaceState(history.state, '', u.href); }
       };
       session.on(drop);
     } else if (!withMedia && session.personMachine.useStub && session.welcomeMenu) {
@@ -461,18 +441,20 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     shelf();
     lastTime();
   }
-  // a program of the no-ROM shelf by name (the Library's empty state)
-  function runShelf(name) {
-    const item = SHELF.find((x) => x.name === name);
-    if (item.cpu && cpuFamily(session.personMachine.config.cpu) !== item.cpu) { page.status(`${name} needs a Dragon or a CoCo; pick one from the machine menu.`, true); return; }
-    start1(item);
+  // a program of the no-ROM shelf by its card's path (the Library's empty state)
+  function runShelf(path) {
+    const e = programAt(path);
+    if (!e) return;
+    if (!fixedMachine(e) && !programBuild(e, session.personMachine)) { page.status(`${e.title} has no version for the ${session.personMachine.profile.name}; pick another machine from the machine menu.`, true); return; }
+    if (e.runs === 'welcome' || fixedMachine(e)) run(e); else start1(e);
   }
-  // a bundled program ('liza' or a game) started from its beginning, as its program page starts it (the arrival card's
-  // and the snapshot toast's Start over) -> false when there is no such program (the caller power cycles instead)
+  // a bundled program, by the id a moment carries, started from its beginning, as its program page starts it (the
+  // arrival card's and the snapshot toast's Start over) -> false when there is no such program (the caller power cycles
+  // instead)
   function runProgram(id) {
-    const item = id === 'liza' ? SHELF[0] : gameItem(id);
-    if (!item) return false;
-    run(item);
+    const e = programById(id);
+    if (!e) return false;
+    run(e);
     return true;
   }
   return { start, runShelf, runProgram };

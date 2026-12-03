@@ -115,8 +115,9 @@ export const CLAUDE_PAUSED_SHORT = 'Paused: you pressed a key · Esc stops Claud
 import { RomLibrary, identifyRoms, isBootable, isRomPack, looksLikeRom, makeRomPack, restoreRomPack, socketStatus } from './roms.js';
 import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
+import { programAt, programById, programRunning, programBuild, programFile } from './programs.js';
 import { AddressError, readAddress } from './address.js';
-import { encodeLink, decodeLinkText, momentOpening, startOpening, sealedLink, openSealedLink, labelOf, LINK_LABEL, LinkError } from './media/link.js';
+import { encodeLink, decodeLinkText, momentOpening, startOpening, sealedLink, openSealedLink, labelOf, LINK_LABEL, LINK_MOMENT_PROGRAMS, LinkError, cardVariant, mergeSetup } from './media/link.js';
 import { LizaPostcards } from './postcard.js';
 import { TypeIns, sourceFromField } from './typein-share.js';
 import { SourceShares } from './source-share.js';
@@ -263,41 +264,21 @@ const WELCOME_PROMPT = 'PRESS 1 TO';
 export const WELCOME = Object.freeze({
   // carryMax: the carry-on line's text, 0-terminated (none when the first byte is 0), this long at most (the 6809
   // build's line has the room for "CARRY ON WITH MINESWEEPER")
-  '6809': Object.freeze({ file: 'welcome.bin', start: 0x6000, event: 0x6003, soundOk: 0x6004, played: 0x6005, greet: 0x6006, carry: 0x6007, romsw: 0x6022, carryMax: 26 }),
-  '6803': Object.freeze({ file: null, start: 0x5000, event: 0x5003, soundOk: 0x5004, played: 0x5005, greet: 0x5006, carry: 0x5007, romsw: 0x5020, carryMax: 24 }),
+  '6809': Object.freeze({ start: 0x6000, event: 0x6003, soundOk: 0x6004, played: 0x6005, greet: 0x6006, carry: 0x6007, romsw: 0x6022, carryMax: 26 }),
+  '6803': Object.freeze({ start: 0x5000, event: 0x5003, soundOk: 0x5004, played: 0x5005, greet: 0x5006, carry: 0x5007, romsw: 0x5020, carryMax: 24 }),
   // the choices 1-8: keys 1-4 of the menu, its carry-on line (key 6), the 6809 build's games menu (key 5, then 1 or
   // 2), and WYRMFIRE (the 6809 build's games menu key 3; the 6803 build's key 5)
   events: Object.freeze(['liza', 'demo', 'roms', 'claude', 'carryon', '2048', 'minesweeper', 'wyrmfire']),
   greetings: Object.freeze(['first', 'back', 'bye']),   // greet: 0 the first visit, 1 "WELCOME BACK", 2 "BYE FOR NOW. PICK ANOTHER?"
 });
-// The games (examples/2048.asm, examples/minesweeper.asm): 6809 programs at $3000 that share a fixed header
-// (examples/games.inc): `seed`, a word that, when nonzero, starts their random numbers instead of the key-press
-// timing (the tests set it), `done`, the loop where a game stops after BREAK, back in text mode, and `samExit`, the
-// SAM memory size (M, 0-3) the game puts back on leaving (the Session sets the machine's; the SAM can't be read).
-// They need `ram` K: they set the SAM for 64K chips, which a 4K or 16K machine's chips are not.
-export const GAMES = Object.freeze({
-  list: Object.freeze({ 2048: Object.freeze({ file: '2048.bin', name: '2048', controls: Object.freeze({ input: 'arrows', extra: Object.freeze([]), joystick: false }) }),
-    minesweeper: Object.freeze({ file: 'minesweeper.bin', name: 'Minesweeper', controls: Object.freeze({ input: 'arrows', extra: Object.freeze(['F']), joystick: true }) }) }),
-  start: 0x3000, seed: 0x3003, done: 0x3005, samExit: 0x3007, ram: 32,
-});
-// the programs CLOADM brings (Session.runBundled): the command line's --program, the MCP server's load program
-export const BUNDLED_PROGRAMS = Object.freeze(['welcome', 'liza', 'demo', ...Object.keys(GAMES.list)]);
+// The games (examples/2048.asm, examples/minesweeper.asm; their cards say runs 'game'): 6809 programs at $3000 that
+// share a fixed header (examples/games.inc): `seed`, a word that, when nonzero, starts their random numbers instead of
+// the key-press timing (the tests set it), `done`, the loop where a game stops after BREAK, back in text mode, and
+// `samExit`, the SAM memory size (M, 0-3) the game puts back on leaving (the Session sets the machine's; the SAM can't
+// be read). What each game is called, what it needs and how it is played are in its card (catalog.needs, .controls).
+export const GAMES = Object.freeze({ start: 0x3000, seed: 0x3003, done: 0x3005, samExit: 0x3007 });
 // Color BASIC's and Dragon BASIC's warm-start flag: $55 there at reset means a warm start (the program kept)
 const BASIC_RSTFLG = 0x71;
-// What a bundled program is played with: `input` is 'keyboard', 'arrows' or 'joystick'; `extra`, the keys
-// beside the arrows it reads (Minesweeper's F flags a mine); `joystick`, whether it reads a joystick too. The page's
-// touch panel opens on what it says (arrows: the pad) and offers the stick only where the machine has the port.
-// The games' own entries are in GAMES.list; a program not listed is played on the keyboard.
-export const PROGRAM_CONTROLS = Object.freeze({
-  liza: Object.freeze({ input: 'keyboard', extra: Object.freeze([]), joystick: false }),
-  // WYRMFIRE's keys (its README, and src/native.c's key scan): the arrows move and turn, Z and X strafe, SPACE fires,
-  // E opens a door or uses the exit, 1 to 3 pick a weapon, ENTER skips a cue or restarts. `big`: the two keys the
-  // touch pad gives its big buttons (FIRE and USE). `thumb`: the pad's arrows are an 8-way thumb stick, and the
-  // switch is Keys | Pad (the game reads the keyboard, not the joystick). `groups`: the extra keys in labelled groups,
-  // [caption, [[key, label], ...]] (STRAFE ◀ ▶ for Z and X, WEAPON 1 2 3)
-  wyrmfire: Object.freeze({ input: 'arrows', extra: Object.freeze(['Z', 'X', '1', '2', '3']), joystick: false, big: Object.freeze([['SPACE', 'FIRE'], ['E', 'USE']]),
-    thumb: true, groups: Object.freeze([Object.freeze(['STRAFE', Object.freeze([['Z', '◀'], ['X', '▶']])]), Object.freeze(['WEAPON', Object.freeze([['1', '1'], ['2', '2'], ['3', '3']])])]) }),
-});
 // "Your game files" in the media store (Session.saveGameFile): the converted level and what it was converted from
 export const GAME_FILE = Object.freeze({ disk: `${GAMES_PREFIX}wyrmfire-own.vdk`, meta: `${GAMES_PREFIX}wyrmfire-own.json` });
 // What the Session says while WYRMFIRE runs (js/ui/wyrmfire.js shows the same words)
@@ -309,10 +290,6 @@ export const WYRMFIRE_TEXT = Object.freeze({
   userPicture: 'No picture: this moment is your own WAD\'s level, which is id Software\'s game data. The picture and the clip stay off.',
   userDisk: WYRMFIRE_USER_DISK,
 });
-// a game's GAMES.list key from its name ('Minesweeper' -> 'minesweeper'), or undefined
-export const gameKey = (name) => Object.keys(GAMES.list).find((k) => GAMES.list[k].name === name);
-// the 6803 welcome's files, per profile: the build's subtitle names the machine it runs on
-export const WELCOME6803 = Object.freeze({ mc10: 'welcome6803-mc10.bin', alice: 'welcome6803-alice.bin' });
 
 // The POKE book: what people typed into Dragon and CoCo BASIC, and the chip each one touches.
 // basic: needs BASIC itself (the stub firmware only carries out POKE lines); bank: Dragon 64 style ROM banks;
@@ -1044,6 +1021,48 @@ export class Session {
   // place of the one it has), and it is the machine's, so this reads it from there: one made on the machine
   // directly is the Session's from then on, and none is ever the Session's but not the machine's.
   get debugger() { const m = this.shownMachine; return (m && m.debugger) || null; }
+  // Run until a condition holds, at most `frames` frames: the one loop behind the command line's --wait-for and
+  // --hold until=, and the MCP server's run_frames and hold (and its typing's wait). -> { frames, reason }, frames the
+  // ones THIS run ran (the budget counts from the run's start, never from power-on: a budget counted from power-on
+  // had already run out on a wait after a long run, and a crash that happened in time read as "not reproducible").
+  //   cond: a condition as js/conditions.js resolves it, with its test holds() (any object with holds() will do);
+  //     null runs the whole budget. A pc condition stops at the instruction, through a breakpoint of the run's own
+  //     at its address (removed after, unless the Debugger already had one there): that breakpoint's stop is the
+  //     condition holding, and the run resumes it; any other stop is someone else's, and stays.
+  //   frame(n): runs one frame (n run so far) -> true when it ran whole, false when a stop ended it part way or it
+  //     could not run; default: runFrames(1).
+  //   interrupt(n): read before each frame -> a reason to end the run with (the MCP server's wall-time limit), or
+  //     nothing; it may throw (a cancelled call).
+  //   stopped(): a stop that is not the run's own ended a frame -> the reason to end with (default 'stopped'), or
+  //     nothing to go on running (it may throw: the MCP server's machine-stopped).
+  //   partial: a frame a stop ended part way counts as run, the condition is read again after it, and the run ends
+  //     before the next frame while stopped (the command line's waits on any condition but pc).
+  // reason: 'met' (cond holds, or the run's own breakpoint stopped it), 'budget' (frames ran first), 'stopped' (as
+  // stopped() says), or what interrupt() gave.
+  async runUntil(cond, { frames, frame = () => this.runFrames(1) === 1, interrupt = null, stopped = () => 'stopped', partial = false }) {
+    let n = 0;   // the frames THIS run has run: the budget counts from its start, never from power-on
+    const pc = !!cond && cond.kind === 'pc', d = pc ? this.debug : null, had = pc && d.breakpoints().includes(cond.address);
+    const own = () => pc && d.stopped && !!d.stopReason && d.stopReason.kind === 'breakpoint' && d.pc === cond.address;
+    if (pc && !had) d.addBreakpoint(cond.address);
+    try {
+      for (;;) {
+        if (cond && cond.holds()) return { frames: n, reason: 'met' };
+        if (n >= frames) return { frames: n, reason: 'budget' };
+        const why = interrupt && interrupt(n);
+        if (why) return { frames: n, reason: why };
+        if (partial && this.paused) return { frames: n, reason: 'stopped' };
+        if (await frame(n)) { n++; continue; }
+        if (partial) { n++; continue; }
+        if (!this.paused) continue;
+        if (own()) return { frames: n, reason: 'met' };
+        const r = await stopped();
+        if (r) return { frames: n, reason: r };
+      }
+    } finally {
+      if (pc && !had) d.removeBreakpoint(cond.address);
+      if (own()) d.resume();
+    }
+  }
   // The picture on the screen, for the command line's --screenshot, --screen-gfx and --expect-screenshot and the MCP
   // server's screenshot, screen_pixels and compare_screenshot. The video chips draw each line as the beam passes it,
   // so a machine stopped part way through a frame (a step, a stop at an instruction) holds a frame half drawn.
@@ -1107,20 +1126,108 @@ export class Session {
     return Object.assign({ against: name, with: other == null ? 'now' : other }, memoryDiff(was, now, { ranges: DEBUG_LIMITS.diffRanges, bytes: DEBUG_LIMITS.diffBytes }));
   }
   memoryNow(m = this.shownMachine) { return Uint8Array.from({ length: 0x10000 }, (_, a) => this.readByte(a, m)); }
-  // Start one of the programs CLOADM brings (BUNDLED_PROGRAMS: the command line's --program, the MCP server's load
-  // program) on the machine on screen; read(file) gives a file of examples/ (each front end reads its own) -> its
-  // message. A program the machine cannot run (6809 code on a 6803, a game wanting more RAM) is a SessionError.
-  async runBundled(name, read) {
-    const m = this.shownMachine;
-    if (name === 'welcome') { this.startWelcome(read(this.welcomeFile), { reason: 'shelf' }); return 'welcome program running'; }
-    if (name === 'liza') return this.startLiza(read);
-    if (name === 'demo') {
-      if (cpuFamily(m.config.cpu) !== '6809') throw new SessionError(`the demo is 6809 code; the ${m.profile.name} has a ${m.config.cpu}`);
-      return this.load('demo.bin', read('demo.bin'), { remember: false, ours: true });
+  // Start a program BY PATH, through its card (a link card with a catalog: js/media/link.js "program cards"): one of the
+  // programs CLOADM brings (the programs index lists them: 'examples/liza.json') or a card of the person's own (the
+  // command line's --load of a .json, or of a file with one beside it: sidecarPath). read(path) gives a file's bytes
+  // (or text): the card's, and those it names (in its folder); each front end reads its own. Synchronous: the page
+  // fetches the card and its files first.
+  // The setup is programSetup's (explicit arguments > the card > what the machine in use already is): a card of one
+  // machine switches to it; a card with variants takes the variant for the machine in use. What it needs (its CPU, as
+  // its variants say, and catalog.needs's RAM) is checked first: a program the machine cannot run is a SessionError
+  // saying why, and nothing is read but the card. How it starts is the card's catalog.runs (the welcome menu, LIZA,
+  // a game, the colour demo, WYRMFIRE: each with the Session's own start); without one its files are loaded as
+  // load() takes them (on the built-in firmware Run starts the binary). -> the load message
+  // explicit: { machine?, config? } from the caller (the command line's --machine and options)
+  // noRoms: start it without the person's ROMs (load's noRoms), as the page's Programs list does
+  runProgram(path, read, { explicit = {}, noRoms = false } = {}) {
+    const json = this.programCard(path, read);
+    // (its shape and its flags first: a card that is not one switches nothing; which variant is the check's below)
+    try { cardVariant(json, { machine: this.personMachine.id, config: this.personMachine.config }); } catch (e) {
+      if (!(e instanceof LinkError)) throw e;
+      if (e.detail !== 'no variant matches' && e.detail !== 'cpu') throw new SessionError(`${path}: ${e.message}`);
     }
-    if (!Object.hasOwn(GAMES.list, name)) throw new SessionError(`no program "${name}" (the programs are ${BUNDLED_PROGRAMS.join(', ')})`);
-    this.checkGame(name);   // (before its file is read: a game the machine cannot run reads nothing)
-    return this.runGame(name, read(this.gameFile(name)));
+    this.programOwnFlags(path, json);
+    const setup = this.programSetup(explicit, json);
+    if (setup.machine !== this.personMachine.id || Object.entries(setup.config).some(([k, v]) => this.personMachine.config[k] !== v)) {
+      this.switchMachine(setup.machine, Object.assign(this.savedConfig(setup.machine), setup.config), { menu: false });
+    }
+    const r = this.programCheck(path, json);
+    const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+    const start = r.card.open.start;
+    const bytes = (f) => { const b = read(dir + f.data); return b instanceof Uint8Array ? b : new TextEncoder().encode(b); };
+    const program = { path, title: r.title, firmware: r.card.firmware, shareable: r.catalog.shareable !== false };
+    const runs = r.catalog.runs || null;
+    const memory = start.files.find((f) => f.put === 'memory');
+    if (runs === 'welcome') { this.startWelcome(bytes(memory), { reason: 'shelf' }); return `${r.title} running`; }
+    if (runs === 'liza') return this.runLiza(bytes(memory), { noRoms });
+    if (runs === 'game') return this.#startGame(Object.assign({ id: r.catalog.id || null, controls: r.catalog.controls || null }, program), memory.name, bytes(memory), { noRoms });
+    if (runs === 'wyrmfire') return this.startWyrmfire(bytes(memory), bytes(start.files.find((f) => f.put === 'drive')));
+    let msg;
+    for (const f of start.files) msg = this.load(f.name, bytes(f), { remember: false, program, noRoms });
+    if (runs === 'demo') {
+      this.setLastRun('program', r.title, { path });
+      // (the demo runs on the person's machine, behind the chat too: watch THAT machine)
+      this.watchForMenu('demo', this.personMachine);
+    }
+    return msg;
+  }
+  // a card's .json, read by path -> its parsed value; SessionError when it is not JSON
+  programCard(path, read) {
+    let text;
+    try { text = read(path); } catch (e) { throw new SessionError(`There is no program card at ${path}.`); }
+    if (text == null) throw new SessionError(`There is no program card at ${path}.`);
+    try { return JSON.parse(typeof text === 'string' ? text : new TextDecoder().decode(text)); } catch (e) { throw new SessionError(`${path} is not a program card: it is not JSON.`); }
+  }
+  // Can the person's machine run this card (its parsed .json, read from path), as it is now: a variant for its model
+  // and CPU, the RAM catalog.needs says, a start that is files to load? -> cardVariant's answer and the title; a
+  // SessionError that says why not (and what to do) otherwise
+  programCheck(path, json, m = this.personMachine) {
+    let r;
+    try { r = cardVariant(json, { machine: m.id, config: m.config }); } catch (e) {
+      const title = (json.about && json.about.title) || path;
+      if (e instanceof LinkError) throw new SessionError(e.detail === 'no variant matches' ? e.message.replace(/^This program/, title) : e.detail === 'cpu' ? e.message : `${path}: ${e.message}`);
+      throw e;
+    }
+    const title = (json.about && json.about.title) || path;
+    if (r.needs && m.config.ram < r.needs.ram) {
+      throw new SessionError(Session.needsText(title, r.needs.ram, m));
+    }
+    this.programOwnFlags(path, json);
+    if (r.card.machine !== m.id) throw new SessionError(`${title} runs on the ${profiles[r.card.machine].name}.`);
+    const start = r.card.open && r.card.open.start;
+    if (!start) throw new SessionError(`${path} opens a moment, not a program: open it as a snapshot.`);
+    // a card reaches only files in its own folder: a file it names by a path (a '/' or '\\', '..', a drive or an
+    // absolute path) is refused, so a card loaded by path can't read anything beside or above it
+    const outside = start.files.find((f) => typeof f.data !== 'string' || !f.data || /[/\\:]/.test(f.data) || f.data === '.' || f.data === '..');
+    if (outside) throw new SessionError(`${path} names ${JSON.stringify(outside.data)}: a card's files are in its own folder, named without a path.`);
+    if (start.steps.length || start.type || start.program || start.build) throw new SessionError(`${path} types into BASIC or builds a source: open it as a share link, whose Run does that.`);
+    if (!r.catalog.runs && start.files.some((f) => f.put === 'drive')) throw new SessionError(`${path} puts a disk in a drive: open it as a share link, or insert the disk.`);
+    return Object.assign(r, { title });
+  }
+  // catalog.id and catalog.runs are CLOADM's own programs' alone (the index's cards): an id is what a link, a snapshot
+  // and Start over name a program by, and runs starts it with the Session's own handling (a game's header at $3000),
+  // so a card of anyone else's that claims them is refused rather than taken for that program
+  programOwnFlags(path, json) {
+    const c = json && typeof json === 'object' && json.catalog && typeof json.catalog === 'object' ? json.catalog : {};
+    const claimed = ['id', 'runs'].filter((k) => Object.hasOwn(c, k));
+    if (claimed.length && !programAt(path)) throw new SessionError(`${path}: catalog.${claimed.join(' and catalog.')} ${claimed.length > 1 ? 'are' : 'is'} for the programs CLOADM brings; a card of your own leaves ${claimed.length > 1 ? 'them' : 'it'} out.`);
+  }
+  // what a program needing `ram` K says on machine m, which has less: the RAM options of m's model that are enough
+  static needsText(title, ram, m) {
+    const fits = m.profile.options.ram.values.filter((v) => v >= ram).map((v) => `${v}K`);
+    return `${title} needs ${ram}K RAM or more; this ${m.profile.name} has ${m.config.ram}K. Switch the RAM option to ${fits.join(' or ')} to run it.`;
+  }
+  // The setup a card runs with, each part from the first layer that gives it (mergeSetup): explicit arguments
+  // ({ machine?, config? }), then the card (a card of one machine names its machine and config; a card with variants
+  // names none: its variant is chosen for the machine), then what is detected (by default the machine in use, as it
+  // is). -> { machine, config }: the model, and the options a layer above the machine in use set
+  programSetup(explicit = {}, card = {}, detected = { machine: this.personMachine.id, config: {} }) {
+    const fixed = card && !card.variants && typeof card.machine === 'string' ? { machine: card.machine, config: card.config || {} } : undefined;
+    const out = mergeSetup(explicit && Object.keys(explicit).length ? explicit : undefined, fixed, detected);
+    if (!Object.hasOwn(profiles, out.machine)) throw new SessionError(`There is no machine "${out.machine}".`);
+    // a card's config is for its own machine: on another one (named explicitly) only the explicit options hold
+    const config = !fixed || out.machine === fixed.machine ? out.config : mergeSetup(explicit.config, detected.config);
+    return { machine: out.machine, config: Object.assign({}, config) };
   }
   // A file a front end was given to load (the command line's --load and --cart, the MCP server's load): a disk image
   // goes in drive 0, anything else as load takes it (a program, a tape, a cartridge, a BASIC listing typed in) ->
@@ -1130,7 +1237,7 @@ export class Session {
   async loadFile(name, bytes, { as = null, run } = {}) {
     const d = formats.identify(name, bytes), disk = detectMedia(name, bytes).kind === 'disk';
     if (as === 'cart' && d.kind !== 'cart') throw new FileLoadError('bad-media', `${name}: not a cartridge ROM image (it reads as ${d.kind})`);
-    if (d.kind === 'raw' && !disk) throw new FileLoadError('bad-media', `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
+    if (d.kind === 'raw' && !disk) throw new FileLoadError('bad-media', d.error ? `${name}: ${d.error}` : `${name}: not a file load takes (${bytes.length} bytes of no format it knows)`);
     if (run != null && d.kind !== 'basictext') throw new FileLoadError('not-a-listing', `run (true or false) goes with a BASIC listing (.bas); ${name} is not one`);
     if (disk) return { kind: 'disk', message: await this.drives.importImage(name, bytes, 0), listing: null };
     return { kind: d.kind, message: this.load(name, bytes, { remember: false, run: run !== false }), listing: d.kind === 'basictext' ? d.text : null };
@@ -1518,8 +1625,9 @@ export class Session {
   // what the short-link server takes (shortlink/worker.js MAX_SEALED, PNG_COLOURS and MAX_PNG; a test keeps them equal)
   static SHORT_SEALED_MAX = 64 * 1024;
   // a snapshot's `program` (the bundled program it is a moment of: momentProgram) -> that id if it is one this page
-  // has (a GAMES.list key or 'liza'), else null: whatever a file or a link says, only a known program is started
-  static momentProgramId(id) { return typeof id === 'string' && (id === 'liza' || Object.hasOwn(GAMES.list, id)) ? id : null; }
+  // has (an id a link's moment may carry, LINK_MOMENT_PROGRAMS, whose card is in the programs index), else null:
+  // whatever a file or a link says, only a known program is started
+  static momentProgramId(id) { return LINK_MOMENT_PROGRAMS.includes(id) && programById(id) ? id : null; }
   static SHORT_PNG = Object.freeze({ colours: 16, bytes: 32 * 1024 });
   // which of our loaders is the ROM of machine m: 'drivewire', 'floppy' or null
   nitros9Loader(m = this.shownMachine) { return m && m.roms ? nitros9LoaderKind(m.roms.basic) : null; }
@@ -2266,12 +2374,12 @@ export class Session {
   // extra: more of the link's settings (claudeLink's app=claude), which override the machine's own
   shareUrl(base, extra = {}) {
     const m = this.shownMachine;
-    // WYRMFIRE running: the link starts WYRMFIRE afresh with the Freedoom level (start=wyrmfire names the machine
-    // itself; never the game's state, never the person's own level). Not with app= (the chat), which start= conflicts
+    // WYRMFIRE running: the link starts WYRMFIRE afresh with the Freedoom level (its program=, whose card names the
+    // machine itself; never the game's state, never the person's own level). Not with app= (the chat), which program= conflicts
     // with. This is also why a WYRMFIRE moment is never offered in the stage's PROGRAM mode: a program link (#z= with
     // its first byte 2) would carry a BASIC listing, and there is none here -- captureWyrmfire never sets one, and
     // this branch returns before any program link is built.
-    if (this.wyrmfireOn(m) && !extra.app) return buildUrl(base, { start: 'wyrmfire', ...extra });
+    if (this.wyrmfireOn(m) && !extra.app) return buildUrl(base, { program: programRunning('wyrmfire').path, ...extra });
     // NitrOS-9 running: the link boots it from the recipient's own image (never ours, never its name)
     return buildUrl(base, { machine: m.id, config: this.shareConfig(m), nitros9: this.nitros9On(m), ...extra });
   }
@@ -2960,21 +3068,26 @@ export class Session {
     return { first, machineChosen: this.store.get('machineChosen') !== null, recent: this.library.recentMedia() };
   }
   // What ran last (the returning visit's "Last time" and the menu's "CARRY ON WITH"), kept across visits:
-  // { kind: 'liza' | 'demo' | 'game' | 'recent', name } or null (a game's name is its GAMES.list name; a file also
-  // has `crc`, the hash of its bytes, which with the name tells it from another file of the same name). LIZA, the
-  // demo and the games aren't in the recent list (they are ours, not the user's files), so they are remembered
-  // here; a file is the recent list's first item.
+  // { kind: 'program' | 'recent', name } or null: a program CLOADM brings ('program': its card's title, and `path`,
+  // its card's, which Run again starts it by), or a file (`crc`, the hash of its bytes, which with the name tells it
+  // from another file of the same name). The programs aren't in the recent list (they are ours, not the user's files),
+  // so they are remembered here; a file is the recent list's first item. Anything else stored (a program no card
+  // in the index is now, a kind before 0.4.5) reads as nothing ran.
   get lastRun() {
-    try { const v = JSON.parse(this.store.get('lastRun') || 'null'); return v && typeof v.kind === 'string' && typeof v.name === 'string' ? v : null; }
-    catch (e) { return null; }
+    try {
+      const v = JSON.parse(this.store.get('lastRun') || 'null');
+      if (!v || typeof v.name !== 'string') return null;
+      return v.kind === 'recent' || (v.kind === 'program' && programAt(v.path)) ? v : null;
+    } catch (e) { return null; }
   }
   // emits 'lastrun': a program records itself AFTER its load has emitted 'loaded', so a view of lastRun (the Media
   // tab's "Last time") follows this event, not 'loaded', and names what Run again runs
   // running: false for a load that started nothing (data with no execution address): it is what ran last, but nothing
   // on screen runs it, so it is not "on screen now" (lastRunOnScreen)
   // crc: a file's content hash (the recent list's own), the identity a row of the list is told by besides its name
-  setLastRun(kind, name, { running = true, crc = null } = {}) {
-    this.store.set('lastRun', JSON.stringify(crc ? { kind, name, crc } : { kind, name }));
+  // path: a program's card ('program')
+  setLastRun(kind, name, { running = true, crc = null, path = null } = {}) {
+    this.store.set('lastRun', JSON.stringify(crc ? { kind, name, crc } : path ? { kind, name, path } : { kind, name }));
     this.lastRunOn = running ? this.personMachine : null;
     this.emit('lastrun');
   }
@@ -2984,8 +3097,8 @@ export class Session {
     const last = this.lastRun;
     return !!last && last.kind === 'recent' && this.library.sameName(entry.name, last.name) && String(entry.crc).toUpperCase() === last.crc;
   }
-  // What runs on the person's machine now, of the programs CLOADM brings: 'wyrmfire', 'welcome' (the menu), 'liza', a
-  // GAMES.list key ('2048', 'minesweeper') or 'demo', from its start until a launch takes the machine (lastRunOn); null for
+  // What runs on the person's machine now, of the programs CLOADM brings: its card's id ('wyrmfire', 'welcome' (the
+  // menu), 'liza', '2048', 'minesweeper', 'demo'), from its start until a launch takes the machine (lastRunOn); null for
   // anything else (BASIC, a file of the person's). (js/claude/prompts.js: the Ask panel's questions. bundledProgram,
   // below, is the Share screen's: the programs that have a page of their own.)
   get bundledRunning() {
@@ -2995,8 +3108,7 @@ export class Session {
     if (this.welcome === m) return 'welcome';
     const last = this.lastRun;
     if (!last || this.lastRunOn !== m) return null;
-    if (last.kind === 'liza' || last.kind === 'demo') return last.kind;
-    return (last.kind === 'game' && gameKey(last.name)) || null;
+    return last.kind === 'program' ? programAt(last.path).id : null;
   }
   // Is what lastRun names the program on screen now: recorded as it started on the machine in use, and nothing since
   // took the machine from it (a load, a launch, a reset, a switch, the welcome menu, a snapshot), not stopped by the
@@ -3006,15 +3118,13 @@ export class Session {
     return !!m && m === this.personMachine && m === this.shownMachine && !this.paused;
   }
   // What the welcome menu's carry-on line offers on the machine in use: what ran last, if it runs here. A file only
-  // on the machine it was loaded on (and only while its bytes are kept), the colour demo and the games only on a
-  // 6809-family CPU, LIZA on every machine (its 6809 or 6803 build). null: no carry-on line.
+  // on the machine it was loaded on (and only while its bytes are kept), a program only where its card has a build for
+  // the machine (the colour demo and the games: a 6809-family CPU; LIZA: every machine). null: no carry-on line.
   get carryOn() {
     const last = this.lastRun, m = this.shownMachine;
     if (!last || !m) return null;
     if (last.kind === 'recent') { const r = this.library.recentMedia()[0]; return r && r.stored && this.isLastRun(r) && r.machine === m.id ? last : null; }
-    if (last.kind === 'demo') return cpuFamily(m.config.cpu) === '6809' ? last : null;
-    if (last.kind === 'game') return cpuFamily(m.config.cpu) === '6809' && gameKey(last.name) ? last : null;
-    return last;
+    return programBuild(programAt(last.path), m) ? last : null;
   }
   // the machine picker is asked once, then remembered
   // The machine picker is asked once, then remembered. offer: how the menu is offered afterwards; the machine
@@ -3196,8 +3306,9 @@ export class Session {
   // load a file of any supported kind -> message. askAddresses(name, size) -> { load, exec } | null for raw
   // data; remember: false keeps it off the recent list.
   // run: false types a BASIC listing without the RUN after it (the MCP server's load; the page always runs it)
-  // ours: one of the project's own programs (LIZA, the colour demo, the games), which never need BASIC: the "needs
-  // BASIC" detector is armed only for the person's own (js/needs-basic.js)
+  // program: the card of the program this is ({ path, title, firmware, shareable }: Session.runProgram), else null (a
+  // file of the person's). Its flags decide: firmware 'builtin' never needs BASIC, so the "needs BASIC" detector is
+  // not armed for it (js/needs-basic.js); shareable false keeps it out of "Share your program file" (js/file-share.js)
   // noRoms: start it on the built-in firmware, without the person's ROMs, even when they have stored ROMs for this model
   // (only the page asks, for a program page and the Programs list: js/ui/welcome.js): the program never needs them, and a
   // moment of it then holds none of their code, so it can have a short link and anyone can open it. Only this run is
@@ -3206,7 +3317,7 @@ export class Session {
   // A machine's or a disk controller's ROM image (known contents or usual name: Session.isRom) is refused, not plugged in
   // as a cartridge (.rom is also a cartridge's extension): BASIC in the cartridge slot autostarts into itself and never
   // prints OK. It is a ROM to add (addRoms; the page's Open… and a drop on the screen send it there).
-  load(name, bytes, { askAddresses = null, remember = true, run = true, ours = false, noRoms = false } = {}) {
+  load(name, bytes, { askAddresses = null, remember = true, run = true, program = null, noRoms = false } = {}) {
     if (this.detect(name, bytes).kind === 'cart' && Session.isRom(name, bytes)) {
       throw new SessionError(`${name} is a ROM image for a machine or a disk controller, not a cartridge: add it as a ROM (Add ROMs on the page, \`add_roms\` for the MCP server, --roms for the command line).`);
     }
@@ -3219,10 +3330,10 @@ export class Session {
     this.endTypeIn(m);   // (once it is in: a file refused leaves a type-in typing)
     // the person's own file is the machine's last load, for "Share your program file" (js/file-share.js); one of the
     // project's own programs, or a load kept off the recent list (a program file link opening), is not
-    this.fileShares.noteLoad(m, name, bytes, { ours: ours || !remember });
+    this.fileShares.noteLoad(m, name, bytes, { ours: (!!program && !program.shareable) || !remember });
     // a program that started: what the last one found is over, and this one is watched afresh (data only, a tape
     // in the deck: what runs is still the program that was running)
-    if (this.loadStarted) this.needsBasic.loaded(m, name, bytes, ours);
+    if (this.loadStarted) this.needsBasic.loaded(m, name, bytes, !!program && program.firmware === 'builtin');
     if (remember) { this.library.rememberMedia(name, bytes); this.setLastRun('recent', name, { running: this.loadStarted, crc: crc32(bytes) }); }
     this.emit('loaded');
     return msg;
@@ -3406,6 +3517,8 @@ export class Session {
         return where(`${name}: typing BASIC listing…`);
 
       default: {
+        // a known format cut short (formats.identify's error): said, not loaded as a raw dump
+        if (d.error) throw new SessionError(`${name}: ${d.error}`);
         const a = askAddresses && askAddresses(name, bytes.length);
         if (!a) throw new SessionError(`${name}: unknown format (${bytes.length} bytes)`);
         go();
@@ -3474,7 +3587,7 @@ export class Session {
   // { family, suggest: machine id to open it on, suggestName } when it is for another family (or needs a
   // cartridge port this machine doesn't have).
   // A file that is none of the kinds CLOADM opens (OPENS_TEXT): { text, details } for the page to say, or null when it
-  // opens (or may be a raw memory dump: loadMedia asks where it goes)
+  // opens (or may be a raw memory dump: loadMedia asks where it goes). cut: a known format cut short (no raw load either)
   // formats.identify, remembered for the last WAV recording: one file opened on the page is identified in turn by
   // inspect, unopenable, tapeLoadLoses, load and loadMedia, and decoding a WAV (seconds of audio) is the one slow
   // identification. Only a WAV's answer is kept: its tape is a new array (formats.js), so nothing the deck writes can
@@ -3488,7 +3601,11 @@ export class Session {
   }
   detect(name, bytes) { return detectMedia(name, bytes, (n, b) => this.identify(n, b)); }
   unopenable(name, bytes) {
-    if (this.detect(name, bytes).kind !== 'raw') return null;
+    const media = this.detect(name, bytes);
+    if (media.kind !== 'raw') return null;
+    // a known format cut short: said whatever the file's name (a .bin is no memory dump to place)
+    if (media.error) return { text: `${name}: ${media.error}.`, cut: true,
+      details: 'The header at its start gives the length of the program after it, and the file ends before that: it may have been cut short in a download or a copy. Get the file again.' };
     const ext = (name.match(/\.([^./]+)$/) || [])[1]?.toLowerCase() || '';
     if (RAW_EXTENSIONS.includes(ext) || OPENS_EXTENSIONS.includes(ext)) return null;
     return { text: `${name} isn't a file CLOADM opens.`, details: OPENS_TEXT };
@@ -4158,81 +4275,78 @@ export class Session {
   }
 
   // ---------------- LIZA on every machine ----------------
-  // One way to start the conversation program. The 6803 build is for the MC-10 family (it uses that
-  // machine's ROM entry points and its $4000 text screen) and sits at $5000, so it needs the 20K RAM
-  // option; every 6809-family machine (the 6809 and the 6309) runs the 6809 build. The 6803 build's title
-  // names the machine, so it is built once per machine (its two images differ only in the title). The page
-  // fetches the file; startLiza is given the bytes because the emulator library has no file access of its own.
+  // The conversation program, examples/liza.json (its card says runs 'liza'): the 6803 build is for the MC-10 family
+  // (it uses that machine's ROM entry points and its $4000 text screen) and sits at $5000, so its variants need the
+  // 20K RAM option; every 6809-family machine (the 6809 and the 6309) runs the 6809 build. The 6803 build's title
+  // names the machine, so it is built once per machine (its two images differ only in the title). Which build, and
+  // what it needs, is the card's (programBuild); the page fetches the file, and runLiza is given the bytes.
   // done: each build's DONE loop, where it stops after BYE (tests/returning.test.js assembles the sources and
   // checks these)
-  static LIZA = { '6809': 'liza.bin', ram: 20, '6803': Object.freeze({ mc10: 'liza6803-mc10.bin', alice: 'liza6803-alice.bin' }),
-    done: Object.freeze({ '6809': 0x3033, '6803': 0x503C }) };
-  // the person's machine (personMachine): LIZA is theirs, so it is theirs to name. NOT proven by a red revert, and
-  // not claimed as a leak fix: the chat machine is built from the BASIC session (startChat: same model, same config,
-  // so same id and CPU), and both answer this getter the same - the id keys the 6803 table and the CPU picks the
-  // build. It is routed here because it is the person's program, which is what the classification asks; the sweep
-  // cannot show it (there is no state in which the two machines disagree).
-  get lizaFile() { const m = this.personMachine; return cpuFamily(m.config.cpu) === '6809' ? Session.LIZA['6809'] : Session.LIZA['6803'][m.id]; }
-  // what a machine needs before it can run LIZA -> { ram, have } when the RAM option is too small, else null
-  lizaNeeds() {
-    const m = this.personMachine, need = Session.LIZA.ram;
-    if (cpuFamily(m.config.cpu) !== '6803' || m.config.ram >= need) return null;
-    return { ram: need, have: m.config.ram };
+  static LIZA = { done: Object.freeze({ '6809': 0x3033, '6803': 0x503C }) };
+  // LIZA's build for the person's machine (personMachine: LIZA is theirs, so it is theirs to name), by its name in its
+  // card's folder (examples/), or null for a model its card has none for
+  get lizaFile() { return programFile(programRunning('liza'), this.personMachine); }
+  // What machine m lacks for the program whose card is at `path` (the index's entry: its build for m's model and CPU,
+  // and that build's needs) -> { ram, have } when its RAM option is under what it needs, else null (a model the card
+  // has no build for is programCheck's to refuse)
+  programNeeds(path, m = this.personMachine) {
+    const b = programBuild(programAt(path), m);
+    return b && b.needs && m.config.ram < b.needs.ram ? { ram: b.needs.ram, have: m.config.ram } : null;
   }
-  // startLiza(fetch) -> the load message. fetch(name) gives the file's bytes, or a promise of them
-  // (the page fetches it). On a machine with too little RAM it refuses and says what to do; switchLiza
-  // switches.
-  async startLiza(fetch) {
-    this.checkLiza();
-    return this.runLiza(await fetch(this.lizaFile));
+  // The one-step switch: the RAM option the program at `path` needs (programNeeds), the machine's other options kept
+  // -> the RAM it switched to
+  switchForProgram(path) {
+    const m = this.personMachine, need = this.programNeeds(path, m);
+    if (!need) return m.config.ram;
+    this.switchMachine(m.id, Object.assign({}, this.savedConfig(m.id), { ram: need.ram }));
+    return need.ram;
   }
-  checkLiza() {
-    const need = this.lizaNeeds();
-    if (need) throw new SessionError(`LIZA needs ${need.ram}K RAM on this machine, which has ${need.have}K. Switch the RAM option to ${need.ram}K to run it.`);
+  // Can the person's machine run the program at `path` (one of the index's: the page asks before it fetches anything)?
+  // Throws programCheck's SessionError (another CPU or model, too little RAM) when not
+  checkProgram(path) {
+    const e = programAt(path);
+    if (!e) throw new SessionError(`There is no program card at ${path} among the programs CLOADM brings.`);
+    const m = this.personMachine, b = programBuild(e, m);
+    if (!b) {
+      const fixed = e.builds.find((x) => x.machine);
+      throw new SessionError(fixed ? `${e.title} runs on the ${profiles[fixed.machine].name}.` : `${e.title} has no version for the ${m.profile.name}${m.profile.options.cpu.values.length > 1 ? ` with the ${m.config.cpu}` : ''}.`);
+    }
+    const need = this.programNeeds(path, m);
+    if (need) throw new SessionError(Session.needsText(e.title, need.ram, m));
   }
   // LIZA from its bytes (this.lizaFile's), at once -> the load message
   runLiza(bytes, { noRoms = false } = {}) {
-    this.checkLiza();
-    const msg = this.load(this.lizaFile, bytes, { remember: false, ours: true, noRoms });
-    this.setLastRun('liza', 'LIZA');
+    const e = programRunning('liza');
+    this.checkProgram(e.path);
+    const msg = this.load(this.lizaFile, bytes, { remember: false, program: { path: e.path, title: e.title, firmware: e.firmware, shareable: e.shareable }, noRoms });
+    this.setLastRun('program', e.title, { path: e.path });
     this.watchForMenu('liza', this.personMachine);
-    this.markProgramStart('liza', this.personMachine);
+    this.markProgramStart(e.id, this.personMachine);
     this.postcards.started(this.personMachine);   // a new chat, heard line by line (a postcard can be sent of it)
-    this.emit('program', 'liza');
+    this.emit('program', e.id);
     return msg;
   }
-  // A game (GAMES.list key) from its bytes, at once -> the load message. The games are 6809 programs: on another CPU
-  // the Session refuses, saying so.
-  gameFile(name) {
-    const g = GAMES.list[name];
-    if (!g) throw new SessionError(`There is no game called "${name}" (there are ${Object.keys(GAMES.list).join(' and ')}).`);
-    return g.file;
+  // A game (a card that runs 'game': the games' shared header, GAMES) from its bytes, at once -> the load message.
+  // path: its card's, in the programs index. A machine its card has no build for (the games are 6809 programs) or
+  // too little RAM is refused, saying so (checkProgram).
+  runGame(path, bytes, { noRoms = false } = {}) {
+    this.checkProgram(path);
+    const e = programAt(path);
+    if (e.runs !== 'game') throw new SessionError(`${e.title} is not a game with the games' header.`);
+    return this.#startGame({ path, id: e.id, title: e.title, firmware: e.firmware, shareable: e.shareable, controls: e.controls }, programFile(e, this.personMachine), bytes, { noRoms });
   }
-  // what the machine in use lacks for the games -> { ram, have } when its RAM option is under GAMES.ram, else null
-  gameNeeds() {
-    const m = this.personMachine;
-    return m.config.ram < GAMES.ram ? { ram: GAMES.ram, have: m.config.ram } : null;
-  }
-  // can game `name` run here? Throws a SessionError that says why not (another CPU, too little RAM)
-  checkGame(name) {
-    const g = GAMES.list[name], m = this.personMachine;
-    this.gameFile(name);
-    if (cpuFamily(m.config.cpu) !== '6809') throw new SessionError(`${g.name} is 6809 code; the ${m.profile.name} has a ${m.config.cpu}.`);
-    const need = this.gameNeeds();
-    if (need) throw new SessionError(`${g.name} needs ${need.ram}K RAM or more; this ${m.profile.name} has ${need.have}K. Switch the RAM option to ${need.ram}K or 64K to play it.`);
-  }
-  runGame(name, bytes, { noRoms = false } = {}) {
-    this.checkGame(name);
-    const file = this.gameFile(name), m = this.personMachine;
-    const msg = this.load(file, bytes, { remember: false, ours: true, noRoms });
+  // a game whose card (program: { path, id, title, firmware, shareable, controls }, checked already) names `file`
+  #startGame(program, file, bytes, { noRoms = false } = {}) {
+    const m = this.personMachine, { path } = program;
+    const msg = this.load(file, bytes, { remember: false, program, noRoms });
     // the SAM's memory size as the firmware or BASIC left it, for the game to put back on leaving (the CoCo 3's
     // GIME has no M bits: the header's default stays)
     if (m.sam) m.poke(GAMES.samExit, m.sam.memSize);
-    this.setLastRun('game', GAMES.list[name].name);
+    if (programAt(path)) this.setLastRun('program', program.title, { path });
     this.watchForMenu('game', m);
-    if (this.menuWatch) this.menuWatch.game = name;
-    this.markProgramStart(name, m);
-    this.emit('program', name);   // (after the watch: gameRunning and programControls hold for the listeners)
+    if (this.menuWatch) this.menuWatch.game = program;
+    this.markProgramStart(program.id, m);
+    this.emit('program', program.id);   // (after the watch: gameRunning and programControls hold for the listeners)
     return msg;
   }
   // Leaving a program goes back to the welcome menu: BYE in LIZA (it stops at its DONE
@@ -4293,12 +4407,6 @@ export class Session {
     this.menuTicket = w.ticket || this.machineTicket();
     this.menuReason = 'return';
     this.emit('menu');
-  }
-  // the one-step switch: fit the RAM option LIZA needs, keeping the other options
-  switchLiza() {
-    const m = this.shownMachine, need = Session.LIZA.ram;
-    this.switchMachine(m.id, Object.assign({}, this.savedConfig(m.id), { ram: need }));
-    return need;
   }
   // insert a tape for a manual CLOAD / CLOADM: .CAS bytes, or a WAV recording (decoded to .CAS) -> what the deck says.
   // The command is named from the tape's first namefile (its name as the machine shows it, trimmed; "This tape" without
@@ -4586,7 +4694,7 @@ export class Session {
   bundledProgram(base, m = this.shownMachine) {
     const c = this.programControls;
     if (!c || !m || m !== this.personMachine || m !== this.shownMachine) return null;
-    const name = (GAMES.list[c.id] || {}).name || (c.id === 'liza' ? 'LIZA' : null);
+    const e = programById(c.id), name = e && e.title;
     const page = name && this.programPageUrl(c.id, base);
     return page ? { id: c.id, name, page } : null;
   }
@@ -4601,7 +4709,7 @@ export class Session {
     return p;
   }
 
-  // The bundled program machine m's moment is of (a GAMES.list key or 'liza'), or null: what a snapshot of m records
+  // The bundled program machine m's moment is of (its card's id, as LINK_MOMENT_PROGRAMS has it), or null: what a snapshot of m records
   // as its `program` (shareFile, snapshotFile), so whoever opens it can start that program from the beginning
   // (arrivedFromLink.program, the page's Start over). Touched or not: a played game is still that game.
   // A moment opened from a snapshot (openSnapshot) has no watch of its own: the program its snapshot named is kept for
@@ -4609,21 +4717,22 @@ export class Session {
   // a power cycle), so a moment shared on again, Send it back, a slot or a file taken after arriving keeps it.
   momentProgram(m = this.shownMachine) {
     const w = this.menuWatch;
-    if (w && w.m === m) return w.kind === 'game' ? Session.momentProgramId(w.game) : w.kind === 'liza' ? 'liza' : null;
+    if (w && w.m === m) return w.kind === 'game' ? Session.momentProgramId(w.game.id) : w.kind === 'liza' ? Session.momentProgramId(programRunning('liza').id) : null;
     return (m && this.#openedProgram.get(m)) || null;
   }
   #ramCopies = null;                // the memory copies (saveRam) and the model and config they were taken on
   #openedProgram = new WeakMap();   // machine -> the program of the snapshot opened on it, until something else runs
   forgetOpenedProgram(m) { if (m) this.#openedProgram.delete(m); }
   // the bundled program running now and what it is played with -> { id, input, extra, joystick }, or null (BASIC, a
-  // file, the welcome menu: the keyboard). id: a GAMES.list key or 'liza' (the touch panel remembers its mode per
+  // file, the welcome menu: the keyboard), from its card's catalog.controls. id: its card's (the touch panel remembers its mode per
   // program and machine under it)
   get programControls() {
-    if (this.wyrmfireOn(this.shownMachine)) return { id: 'wyrmfire', ...PROGRAM_CONTROLS.wyrmfire };
+    const of = (e) => (e && e.controls ? { id: e.id, ...e.controls } : null);
+    if (this.wyrmfireOn(this.shownMachine)) return of(programRunning('wyrmfire'));
     const w = this.menuWatch;
     if (!w || w.m !== this.shownMachine) return null;
-    if (w.kind === 'game' && GAMES.list[w.game]) return { id: w.game, ...GAMES.list[w.game].controls };
-    if (w.kind === 'liza') return { id: 'liza', ...PROGRAM_CONTROLS.liza };
+    if (w.kind === 'game') return of(w.game);
+    if (w.kind === 'liza') return of(programRunning('liza'));
     return null;
   }
   // ---------------- WYRMFIRE (js/wyrmfire/pin.js; the page: js/ui/wyrmfire.js) ----------------
@@ -4661,8 +4770,10 @@ export class Session {
     // the disk is the game's: never linked to the Library (no onWrite), and it says whose it is
     fdc.drives[want.drive].media.gameData = level;
     this.emit('disks');
-    // (ours: the engine is bundled, and it drives the machine itself: the "needs BASIC" detector is not armed for it)
-    const msg = this.load('WYRMFIRE.BIN', engine, { remember: false, ours: true });
+    // (its card: the engine is bundled and drives the machine itself, firmware 'builtin', so the "needs BASIC" detector
+    // is not armed for it; not shareable as a file)
+    const e = programRunning('wyrmfire');
+    const msg = this.load('WYRMFIRE.BIN', engine, { remember: false, program: { path: e.path, title: e.title, firmware: e.firmware, shareable: e.shareable } });
     this.wyrmfire = { m, fdc, media: fdc.drives[want.drive].media, level, name: level === 'user' ? String(name || 'your WAD') : null, addedStub };
     if (level === 'user') this.userDataMachines.add(m);
     this.emit('program', 'wyrmfire');
@@ -4751,12 +4862,10 @@ export class Session {
     this.romsBack = w.m.id;
     if (w.m === this.shownMachine && w.m === this.personMachine && w.m.atStubPrompt && w.m.atStubPrompt()) this.powerCycle({ menu: false, reason: 'WYRMFIRE ended', on: w.m });
   }
-  // the welcome build this machine runs: the 6809 file for every 6809-family model (the 6309 included), the
-  // machine's own 6803 build on the MC-10 and the Alice (their subtitles differ). The page fetches it by this name.
-  get welcomeFile() {
-    const m = this.shownMachine, w = WELCOME[cpuFamily(m.config.cpu)];
-    return (w && w.file) || WELCOME6803[m.id];
-  }
+  // the welcome build this machine runs, as the welcome menu's card (examples/welcome.json) says: the 6809 file for
+  // every 6809-family model (the 6309 included), the machine's own 6803 build on the MC-10 and the Alice (their
+  // subtitles differ). The page fetches it by this name, in the card's folder.
+  get welcomeFile() { return programFile(programRunning('welcome'), this.shownMachine); }
   // the page unlocked audio: the welcome program plays its tune (once per start)
   welcomeSound() {
     this.welcomeSoundOn = true;

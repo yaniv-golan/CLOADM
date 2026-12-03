@@ -163,7 +163,7 @@ function server({ fail: failWith = null } = {}) {
         calls.preview === 0, JSON.stringify(calls));
       check('guardrail, own WAD: shareFile is never called either -- the refusal precedes building the moment',
         calls.shareFile === 0, JSON.stringify(calls));
-      check('guardrail, own WAD: the long link still works, and carries no level bytes', own.longLinkRefusal() === null && own.shareUrl('https://cloadm.dev/play/') === 'https://cloadm.dev/play/?start=wyrmfire');
+      check('guardrail, own WAD: the long link still works, and carries no level bytes', own.longLinkRefusal() === null && own.shareUrl('https://cloadm.dev/play/') === 'https://cloadm.dev/play/?program=examples/wyrmfire/wyrmfire.json');
     }
     check('guardrail: the ROM and cartridge moments keep their long link', roms.longLinkRefusal() === null && cart.longLinkRefusal() === null);
     // too large: refused before anything is sent

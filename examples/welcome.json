@@ -1,0 +1,94 @@
+{
+ "v": 1,
+ "about": {
+  "title": "Welcome menu",
+  "description": "CLOADM's start menu: LIZA, the colour demo, adding your ROMs, Claude and the games. It runs without ROMs."
+ },
+ "catalog": {
+  "order": 0,
+  "id": "welcome",
+  "runs": "welcome",
+  "menu": true,
+  "shareable": false,
+  "line": "CLOADM's start menu"
+ },
+ "firmware": "builtin",
+ "variants": [
+  {
+   "when": {
+    "cpus": [
+     "6809",
+     "6309"
+    ]
+   },
+   "open": {
+    "start": {
+     "program": null,
+     "files": [
+      {
+       "name": "welcome.bin",
+       "type": "bin",
+       "data": "welcome.bin",
+       "put": "memory"
+      }
+     ],
+     "dos": null,
+     "cart": null,
+     "steps": [],
+     "type": null,
+     "build": null
+    }
+   }
+  },
+  {
+   "when": {
+    "machines": [
+     "mc10"
+    ]
+   },
+   "open": {
+    "start": {
+     "program": null,
+     "files": [
+      {
+       "name": "welcome6803-mc10.bin",
+       "type": "bin",
+       "data": "welcome6803-mc10.bin",
+       "put": "memory"
+      }
+     ],
+     "dos": null,
+     "cart": null,
+     "steps": [],
+     "type": null,
+     "build": null
+    }
+   }
+  },
+  {
+   "when": {
+    "machines": [
+     "alice"
+    ]
+   },
+   "open": {
+    "start": {
+     "program": null,
+     "files": [
+      {
+       "name": "welcome6803-alice.bin",
+       "type": "bin",
+       "data": "welcome6803-alice.bin",
+       "put": "memory"
+      }
+     ],
+     "dos": null,
+     "cart": null,
+     "steps": [],
+     "type": null,
+     "build": null
+    }
+   }
+  }
+ ]
+}

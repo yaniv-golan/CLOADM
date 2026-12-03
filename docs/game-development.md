@@ -504,9 +504,9 @@ reads includes from the source's folder).
 Played from the command line, with the seed fixed:
 
 ```sh
-node cli/cloadm.js --program 2048 --frames 30 --poke '0x3003=0xBE,0xEF' --type ' ' --frames 20 \
+node cli/cloadm.js --load examples/2048.json --frames 30 --poke '0x3003=0xBE,0xEF' --type ' ' --frames 20 \
   --type '{LEFT}{UP}{LEFT}{UP}{RIGHT}{DOWN}' --frames 30 --expect-screenshot tests/fixtures/games/2048-board.png
-node cli/cloadm.js --program minesweeper --frames 30 --poke '0x3003=0x5E,0xED' --type ' ' --frames 20 \
+node cli/cloadm.js --load examples/minesweeper.json --frames 30 --poke '0x3003=0x5E,0xED' --type ' ' --frames 20 \
   --type ' ' --frames 20 --type '{BREAK}' --wait-for 'pc:0x3005'
 ```
 

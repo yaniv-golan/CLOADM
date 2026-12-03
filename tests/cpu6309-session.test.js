@@ -9,7 +9,7 @@
 //
 // What is proved here, with no ROMs and no page:
 //  * the CPU family helper maps 6309 to the 6809 family and leaves 6803 alone;
-//  * on every 6309 model, Session.welcomeFile / lizaFile / carryOn and startWelcome / startLiza / startChat
+//  * on every 6309 model, Session.welcomeFile / lizaFile / carryOn and startWelcome / runLiza / startChat
 //    all behave as they do on the 6809;
 //  * the welcome build really runs on the 6309 core and shows the same menu (it reaches the same screen);
 //  * the 6803-only rules still apply to the 6803 models and nothing else (no demo where there is no build);
@@ -66,7 +66,7 @@ for (const id of two) {
   check(`${id} 6309: the config keeps the 6309`, m.config.cpu === '6309');
   check(`${id} 6309: welcomeFile is the 6809 build`, s.welcomeFile === 'welcome.bin', s.welcomeFile);
   check(`${id} 6309: lizaFile is the 6809 build`, s.lizaFile === 'liza.bin', s.lizaFile);
-  check(`${id} 6309: lizaNeeds is null (the 6803 RAM rule does not apply)`, s.lizaNeeds() === null);
+  check(`${id} 6309: lizaNeeds is null (the 6803 RAM rule does not apply)`, s.programNeeds('examples/liza.json') === null);
 
   // the welcome menu starts (it threw "There is no Welcome menu for the ...'s 6309" before the fix) and runs
   let err = null;
@@ -86,10 +86,10 @@ for (const id of two) {
   check(`${id} 6309: key 1 emits welcome:liza`, events.join() === 'welcome:liza', events.join());
 
   // the demo is offered (a 6809-family program), and so is LIZA
-  s.setLastRun('demo', 'Colour demo');
-  check(`${id} 6309: the colour demo is offered as option 5`, s.carryOn && s.carryOn.kind === 'demo', JSON.stringify(s.carryOn));
-  s.setLastRun('liza', 'LIZA');
-  check(`${id} 6309: LIZA is offered as option 5`, s.carryOn && s.carryOn.kind === 'liza', JSON.stringify(s.carryOn));
+  s.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
+  check(`${id} 6309: the colour demo is offered as option 5`, s.carryOn && s.carryOn.path === 'examples/demo.json', JSON.stringify(s.carryOn));
+  s.setLastRun('program', 'LIZA', { path: 'examples/liza.json' });
+  check(`${id} 6309: LIZA is offered as option 5`, s.carryOn && s.carryOn.path === 'examples/liza.json', JSON.stringify(s.carryOn));
 
   // the demo loads and runs on the 6309, and ends in exactly the state it ends in on the 6809
   const demo6309 = runOn(id, '6309', demo, 'demo.bin', 40), demo6809 = runOn(id, '6809', demo, 'demo.bin', 40);
@@ -98,7 +98,7 @@ for (const id of two) {
     JSON.stringify(demo6309.state) === JSON.stringify(demo6809.state), `${demo6309.state.pc.toString(16)} vs ${demo6809.state.pc.toString(16)}`);
 }
 
-// ---- 3. startLiza on the 6309 runs the 6809 build, reaches LIZA, and BYE brings the menu back ----
+// ---- 3. runLiza on the 6309 runs the 6809 build, reaches LIZA, and BYE brings the menu back ----
 (async () => {
   for (const id of two) {
     const s = new Emu.Session({ store: store() });
@@ -106,8 +106,8 @@ for (const id of two) {
     let menus = 0;
     s.on((e) => { if (e === 'menu') menus++; });
     let err = null, msg = null;
-    try { msg = await s.startLiza(() => liza); } catch (e) { err = e; }
-    check(`${id} 6309: startLiza loads the 6809 build`, !err && /liza\.bin/.test(msg), err ? err.message : msg);
+    try { msg = s.runLiza(liza); } catch (e) { err = e; }
+    check(`${id} 6309: runLiza loads the 6809 build`, !err && /liza\.bin/.test(msg), err ? err.message : msg);
     frames(s, 80);
     check(`${id} 6309: LIZA runs (I AM LIZA on the screen)`, /I AM LIZA/.test(s.screenText().join(' ')));
     // and it runs identically: 80 frames of the same liza.bin on the 6309 and on the 6809 end in the same state
@@ -165,11 +165,11 @@ for (const id of two) {
     check('MC-10: lizaFile is its 6803 build', s.lizaFile === 'liza6803-mc10.bin', s.lizaFile);
     check('MC-10: welcomeFile is its 6803 build', s.welcomeFile === 'welcome6803-mc10.bin', s.welcomeFile);
     check('MC-10: the chat is refused (no 6809)', throws(() => s.startChat({ backend: new Emu.ClaudeBackend({ fetch: async () => null, apiKey: 'sk-ant-test' }), channel: new Emu.MemoryChannel(), firmware }), /needs a 6809/));
-    s.setLastRun('demo', 'Colour demo');
+    s.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
     check('MC-10: the colour demo is not offered (no 6803 build)', s.carryOn === null, JSON.stringify(s.carryOn));
     // 4K MC-10: LIZA needs the 20K option, as before
     s.switchMachine('mc10', { ram: 4 }, { menu: false });
-    check('MC-10 4K: LIZA needs the 20K option', JSON.stringify(s.lizaNeeds()) === '{"ram":20,"have":4}', JSON.stringify(s.lizaNeeds()));
+    check('MC-10 4K: LIZA needs the 20K option', JSON.stringify(s.programNeeds('examples/liza.json')) === '{"ram":20,"have":4}', JSON.stringify(s.programNeeds('examples/liza.json')));
   }
   // every 6809-only model keeps the 6809 lookups: each one named in the detail, so a regression says which
   {

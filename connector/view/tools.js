@@ -17,6 +17,7 @@
 // Used by connector/view/panel.js in the browser, and by connector/build.js in Node for the list the view's bridge
 // answers before the emulator has loaded.
 import { createToolbox, mcpResult, McpToolError } from '../../js/mcp/tools.js';
+import { PROGRAM_INDEX } from '../../js/programs.js';
 
 // The contract between the view's HTML (bridge.js and the CLOADM_VIEW config, built into the Worker) and this module
 // with panel.js (served from cloadm.dev in variant A). Raise it whenever either side's expectations of the other
@@ -37,10 +38,13 @@ export const ELSEWHERE = Object.freeze({ assemble_and_run: 'Claude\'s side panel
 // own Share screen's and arrival card's there
 export const LINK_LEFT_OUT = Object.freeze(['make_link', 'read_link', 'open_link', 'run_link', 'detect_setup']);
 export const LEFT_OUT = Object.freeze([...Object.keys(ELSEWHERE), ...LINK_LEFT_OUT, 'close_machine', 'insert_tape', 'insert_disk', 'new_disk', 'write_protect', 'eject_disk', 'save_disk', 'load_symbols', 'printout', 'record', 'compare_screenshot', 'save_snapshot', 'restore_snapshot', 'add_roms', 'remove_roms', ...DEBUG_LEFT_OUT]);
-// the bundled programs' files a load by name can ask for (Session.welcomeFile, lizaFile, gameFile and the demo, for
-// every model): variant A fetches them from the site beside js/, variant B carries them inline
-export const PROGRAM_FILES = Object.freeze(['welcome.bin', 'welcome6803-mc10.bin', 'welcome6803-alice.bin', 'liza.bin', 'liza6803-mc10.bin', 'liza6803-alice.bin', 'demo.bin', '2048.bin', 'minesweeper.bin']);
-export const NO_FILES = 'Claude\'s side panel has no media folder and reads no files: load a bundled program by name (program), or write code with assemble_and_load';
+// The programs the panel offers: the programs index's cards in the Programs list (catalog.menu) that run on the
+// machine in use (WYRMFIRE, a card of one machine with a 720K level disk, is the page's alone). Their files, by path
+// from the site's root (each card and every build it names, for every model): variant A fetches them from the site
+// beside js/, variant B carries them inline; a load by a card's path (Session.runProgram) reads them from there.
+export const PANEL_PROGRAMS = Object.freeze(PROGRAM_INDEX.filter((e) => e.menu && e.builds.every((b) => b.when)));
+export const PROGRAM_FILES = Object.freeze(PANEL_PROGRAMS.flatMap((e) => [e.path, ...new Set(e.builds.flatMap((b) => b.files.map((f) => `${e.dir}/${f.name}`)))]));
+export const NO_FILES = `Claude's side panel has no media folder and reads no files: load a bundled program by its card's path (${PANEL_PROGRAMS.map((e) => e.path).join(', ')}), or write code with assemble_and_load`;
 export const NO_DEBUG = 'Claude\'s side panel has no set_registers, watchpoints, stop conditions, trace, memory diff, profile, screen_pixels or poke_words tools (the local server has them): use run_frames with until pc or a memory byte, step and registers (the panel has no Debugger); screenshot shows the picture';
 
 // ---------------- the panel's tool list, compacted ----------------

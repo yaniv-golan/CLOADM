@@ -13,13 +13,13 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-profnote-'));
 const run = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
 const SAYS = 'none: the rows are 256-byte pages, not routines; --symbols FILE (or --asm) names them. The totals are right either way.', LINE = `labels: ${SAYS}`;
 
-const txt = path.join(TMP, 'p.txt'), r = run(['--program', 'demo', '--profile', txt, '--frames', '10']);
+const txt = path.join(TMP, 'p.txt'), r = run(['--load', 'examples/demo.json', '--profile', txt, '--frames', '10']);
 const lines = fs.existsSync(txt) ? fs.readFileSync(txt, 'utf8').trimEnd().split('\n') : [];
 check('no labels: the text table ends with the line, once', r.status === 0 && lines.at(-1) === LINE && lines.filter((l) => l === LINE).length === 1, lines.slice(-2).join(' | '));
 check('no labels: stderr says it once, naming the file', r.stderr.split('\n').filter((l) => l === `cloadm: profile ${txt}: ${LINE}`).length === 1, r.stderr);
 const total = /^(\d+) cycles; halted (\d+); outside any symbol (\d+)$/.exec(lines[0] || '');
 check('no labels: the totals are there, and every cycle outside any symbol (pages only)', !!total && +total[1] > 0 && total[3] === total[1], lines[0]);
-const js = path.join(TMP, 'p.json'), rj = run(['--json', '--program', 'demo', '--profile', js, '--frames', '10', '--profile-stop']);
+const js = path.join(TMP, 'p.json'), rj = run(['--json', '--load', 'examples/demo.json', '--profile', js, '--frames', '10', '--profile-stop']);
 const stop = JSON.parse(rj.stdout).steps.find((s) => s.step === 'profile-stop'), file = JSON.parse(fs.readFileSync(js, 'utf8'));
 check('no labels, --json: the profile-stop step and the JSON file have labels; nothing on stderr', stop && stop.labels === SAYS && file.labels === SAYS && !rj.stderr.includes(SAYS), JSON.stringify(stop));
 const labelled = path.join(TMP, 'l.txt'), rl = run(['--asm', path.join(ROOT, 'docs', 'examples', 'framecount.asm'), '--profile', labelled, '--frames', '10']);

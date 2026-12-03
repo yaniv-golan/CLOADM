@@ -5,8 +5,10 @@
 //  * js/asm/symbols.js: formatSymbols / parseSymbols (and js/address.js's lookupSymbol), with hand-written LWLINK and CMOC-style map samples;
 //  * the command line: defaults from --machine, the refusals, the error codes, --map, --json, and a two-process run (assemble
 //    to a file in one process, --load it with --expect-mem in another; --symbols with --disasm and --wait-for pc:LABEL);
+//  * a DragonDOS file's length against its header: exact is the program, one byte short is refused and said, one byte
+//    past the data loads the header's bytes; and the CLI's --load says why a cut-short file doesn't load;
 //  * mutants: the same checks run against copies of the code with one deliberate breakage each (load and exec bytes swapped,
-//    the DECB $FF $00 $00 postamble dropped, the gap rule off by one), and each copy must fail at least one check.
+//    the DECB $FF $00 $00 postamble dropped, the gap rule off by one, the DragonDOS length slack back), and each copy must fail at least one check.
 // Only this project's own assembler and firmware. Run: node tests/devapi-assemble.test.js
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -70,9 +72,49 @@ async function libraryChecks(root, check) {
   check('round trip: parseDecb(writeDecb(x)) gives the segments back, in order, with the exec address', !!dc && dc.exec === 0x3010 && dc.segments.length === 2 && dc.segments.every((g, i) => g.addr === segs[i].addr && same(g.data, segs[i].data)));
   const bytes = writeDecb(segs, 0x3010);
   check('round trip: writeDecb(parseDecb(file)) is the same bytes', same(writeDecb(formats.parseDecb(bytes).segments, formats.parseDecb(bytes).exec), bytes));
+  // the file's length against its header: a header by hand, $55 02 load $3000 length 4 exec $3002 $AA, then the
+  // data bytes. Exactly 4 is the program; 3 (one short) is no DragonDOS binary, and identify says it lacks 1 byte; 5 (one
+  // byte past the data) loads the 4 the header names, as DragonDOS LOAD reads only those (padding is ignored)
+  const head = [0x55, 0x02, 0x30, 0x00, 0x00, 0x04, 0x30, 0x02, 0xAA];
+  const exact = formats.parseDragonDos(Uint8Array.from([...head, 1, 2, 3, 4]));
+  check('DragonDOS length: a file of exactly its header\'s length is the program, its 4 bytes at $3000, exec $3002',
+    !!exact && exact.exec === 0x3002 && exact.segments.length === 1 && exact.segments[0].addr === 0x3000 && same(exact.segments[0].data, [1, 2, 3, 4]));
+  const shortBytes = Uint8Array.from([...head, 1, 2, 3]), shortId = formats.identify('cut.bin', shortBytes);
+  check('DragonDOS length: one byte short is no DragonDOS binary (parseDragonDos null), not loaded as one', formats.parseDragonDos(shortBytes) === null && shortId.kind === 'raw', JSON.stringify(shortId.kind));
+  check('DragonDOS length: one byte short is said: "1 byte shorter than its header says"',
+    shortId.error === 'a DragonDOS binary 1 byte shorter than its header says (the header gives 4 bytes of data, the file holds 3)', shortId.error);
+  check('DragonDOS length: three bytes short says 3 bytes', formats.identify('cut.bin', Uint8Array.from([...head, 1])).error === 'a DragonDOS binary 3 bytes shorter than its header says (the header gives 4 bytes of data, the file holds 1)');
+  const long = formats.parseDragonDos(Uint8Array.from([...head, 1, 2, 3, 4, 0xEE]));
+  check('DragonDOS length: one byte past the data loads the header\'s 4 bytes, the extra byte ignored', !!long && same(long.segments[0].data, [1, 2, 3, 4]) && !formats.identify('pad.bin', Uint8Array.from([...head, 1, 2, 3, 4, 0xEE])).error);
+  check('DragonDOS length: a file that is no DragonDOS header has no such error', !formats.identify('x.bin', Uint8Array.from([0x55, 1, 2, 3])).error);
   const ddBytes = writeDragonDos([seg(0x3000, 1, 2), seg(0x3010, 3)], 0x3000);
   const ddBack = formats.parseDragonDos(ddBytes);
   check('round trip: writeDragonDos(parseDragonDos(file)) is the same bytes', same(writeDragonDos(ddBack.segments, ddBack.exec), ddBytes));
+}
+
+// a cut-short DragonDOS file through the Session (load: the page, the embed API, the Library) and on a disk (diskProgramOf:
+// what a link or a file share starts on the built-in firmware), against a copy of the code at `root`
+async function shortFileChecks(root, check) {
+  const Emu = require(path.join(root, 'js/emu.js'));
+  const FILL = Uint8Array.from([0x8E, 0x04, 0x00, 0x86, 0x41, 0xA7, 0x80, 0x8C, 0x06, 0x00, 0x26, 0xF9, 0x20, 0xFE]);   // 14 bytes
+  const bin = (addr) => Emu.formats.writeDragonDos([{ addr, data: FILL }], addr);
+  const cut = bin(0x3000).subarray(0, 9 + 13);
+  const s = new Emu.Session({ store: Emu.memoryStore() });
+  s.switchMachine('dragon64', undefined, { menu: false });
+  let said = null;
+  try { s.load('cut.bin', cut, { remember: false }); } catch (e) { said = e.message; }
+  check('Session.load of a DragonDOS binary one byte short: refused, saying so, nothing loaded',
+    said === 'cut.bin: a DragonDOS binary 1 byte shorter than its header says (the header gives 14 bytes of data, the file holds 13)' && s.readByte(0x3000) !== 0x8E, String(said));
+  const basicCut = Emu.formats.writeDragonDos([{ addr: 0x2401, data: Uint8Array.from([1, 2, 3, 4]) }], 0, { type: 1 }).subarray(0, 9 + 2);
+  check('a cut-short type 1 file is named a DragonDOS BASIC program, not a binary', Emu.formats.identify('p.bas', basicCut).error === 'a DragonDOS BASIC program 2 bytes shorter than its header says (the header gives 4 bytes of data, the file holds 2)');
+  const disk = (files) => Emu.toVdk(Emu.dragonDosDisk(files), 40, 1);
+  const cutFirst = Emu.diskProgramOf(disk([{ name: 'CUT', ext: 'BIN', data: cut }, { name: 'GOOD', ext: 'BIN', data: bin(0x4000) }]), 'd.vdk', 'dragon');
+  check('a disk whose first binary is cut short starts nothing (not GOOD.BIN after it), and says why',
+    cutFirst.program === null && cutFirst.why === 'CUT.BIN is a DragonDOS binary 1 byte shorter than its header says (the header gives 14 bytes of data, the file holds 13)', JSON.stringify(cutFirst));
+  const goodFirst = Emu.diskProgramOf(disk([{ name: 'GOOD', ext: 'BIN', data: bin(0x4000) }, { name: 'CUT', ext: 'BIN', data: cut }]), 'd.vdk', 'dragon');
+  check('a disk whose first binary is whole starts it, a cut-short one after it notwithstanding', !!goodFirst.program && goodFirst.program.name === 'GOOD' && goodFirst.program.exec === 0x4000 && goodFirst.why === null);
+  const basicFirst = Emu.diskProgramOf(disk([{ name: 'P', ext: 'BAS', data: basicCut }, { name: 'GOOD', ext: 'BIN', data: bin(0x4000) }]), 'd.vdk', 'dragon');
+  check('a cut-short BASIC program is passed over as a whole one is (the built-in firmware starts machine code only)', !!basicFirst.program && basicFirst.program.name === 'GOOD');
 }
 
 async function toBinaryChecks(root, check) {
@@ -116,6 +158,9 @@ async function cliChecks(root, check) {
         r.code === 2 && r.err.trim() === `cloadm: The ${name} loads .c10 tapes, not binary files: there is no file format to save a program in for it. --format cas or wav writes a tape for it.` && !fs.existsSync(path.join(dir, 'm.bin')), r.err);
     }
   }
+  fs.writeFileSync(path.join(dir, 'cut.bin'), Uint8Array.from([0x55, 0x02, 0x30, 0x00, 0x00, 0x04, 0x30, 0x02, 0xAA, 1, 2, 3]));
+  r = cli(['--machine', 'dragon64', '--load', 'cut.bin', '--frames', '1']);
+  check('--load of a DragonDOS binary one byte short: refused, saying it is 1 byte shorter than its header says', r.code !== 0 && /cut\.bin: a DragonDOS binary 1 byte shorter than its header says/.test(r.err), `${r.code} ${r.err}`);
   r = cli(['--assemble', small, '--cpu', '6803', '--format', 'raw', '--out', 'm.bin']);
   check('without a machine, a 6803 program can still be written raw', r.code === 0 && same(bin('m.bin'), [0x86, 0x41, 0xB7, 0x31, 0x00, 0x20, 0xFE]), r.err);
   r = cli(['--assemble', small, '--machine', 'dragon64', '--format', 'decb', '--out', 'x.bin']);
@@ -247,6 +292,7 @@ async function symbolChecks(root, sy) {
   await libraryChecks(ROOT, real);
   await toBinaryChecks(ROOT, real);
   await cliChecks(ROOT, real);
+  await shortFileChecks(ROOT, real);
 
   const Emu = await import(pathToFileURL(path.join(ROOT, 'js/emu.js')).href);
   const sy = record('real');
@@ -265,13 +311,17 @@ async function symbolChecks(root, sy) {
     ['the gap rule off by one the other way (a gap one over the limit allowed)', 'g.addr - end > maxGap', 'g.addr - end > maxGap + 1'],
     ['an empty segment written as a DECB block', 'const kept = segments.filter((g) => g.data.length); ', 'const kept = segments; '],
     ['the default gap limit unlimited again', 'maxGap = 256 }', 'maxGap = 0xFFFF }'],
+    ['a DragonDOS file one byte short of its header accepted again', 'if (len === 0 || 9 + len > b.length) return null;', 'if (len === 0 || 9 + len > b.length + 1) return null;'],
+    ['a DragonDOS file cut short not said', 'return len > 0 && 9 + len > b.length ? 9 + len - b.length : 0;', 'return 0;'],
+    ['Session.load loading a cut-short file as raw data again', 'if (d.error) throw new SessionError(`${name}: ${d.error}`);', '', 'js/session.js'],
+    ['a disk program cut short passed over again (the next binary started)', "if (family !== 'coco' && d.error && !d.basic) throw", "if (false) throw", 'js/media/dos.js'],
     ['symbols: no separator required', "(?:\\\\s*[=:]\\\\s*|\\\\s+)", "\\\\s*(?:=|:)?\\\\s*", 'js/asm/symbols.js'],
     ['symbols: upper-case hexadecimal only', '[0-9A-Fa-f]{1,5}', '[0-9A-F]{1,5}', 'js/asm/symbols.js'],
   ];
   const copies = [];
   for (const [what, from, to, file = 'js/media/formats.js'] of mutants) {
     const root = fs.mkdtempSync(path.join(TMP, 'mutant-'));
-    for (const d of ['js', 'cli']) fs.cpSync(path.join(ROOT, d), path.join(root, d), { recursive: true });
+    for (const d of ['js', 'cli', 'docs']) fs.cpSync(path.join(ROOT, d), path.join(root, d), { recursive: true });   // (docs: cliChecks reads automation.md)
     const f = path.join(root, file), text = fs.readFileSync(f, 'utf8');
     if (text.split(from).length !== 2) { record('mutant')(`the mutation "${what}" applies exactly once (the code it breaks has moved)`, false); continue; }
     fs.writeFileSync(f, text.replace(from, to));
@@ -287,6 +337,7 @@ async function symbolChecks(root, sy) {
     await guarded(symbolChecks, root, m);
     await guarded(toBinaryChecks, root, m);
     await guarded(cliChecks, root, m);
+    await guarded(shortFileChecks, root, m);
     const red = failures.splice(before).map((x) => x.name);
     mutantResults.push({ what, red });
   }

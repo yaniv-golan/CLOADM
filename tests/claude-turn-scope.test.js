@@ -585,7 +585,7 @@ function askSession({ include = null, stallMs } = {}) {
       'a .bin load': (s) => s.load('x.bin', new Uint8Array([0x00, 0x00, 0x02, 0x40, 0x00, 0x20, 0xFE, 0xFF, 0x00, 0x00, 0x40, 0x00])),
       'a cartridge': (s) => s.load('x.ccc', new Uint8Array(8192).fill(0x12)),
       'the welcome menu': (s) => s.startWelcome(ex('welcome.bin')),
-      LIZA: (s) => s.startLiza((n) => ex(n)),
+      LIZA: (s) => s.runLiza(ex(s.lizaFile)),
     };
     for (const [how, act] of Object.entries(restarts)) {
       const { s, chat, replies } = askSession();
@@ -615,7 +615,7 @@ function askSession({ include = null, stallMs } = {}) {
     const loads = {
       'a machine-code .bin': (s) => s.load('x.bin', new Uint8Array([0x00, 0x00, 0x02, 0x40, 0x00, 0x20, 0xFE, 0xFF, 0x00, 0x00, 0x40, 0x00])),
       runAssembled: (s) => s.runAssembled(Emu.assemble('  ORG $4000\nL BRA L\n  END L\n', '6809')),
-      LIZA: (s) => s.startLiza((n) => ex(n)),
+      LIZA: (s) => s.runLiza(ex(s.lizaFile)),
       'a .bas listing': (s) => s.load('x.bas', new TextEncoder().encode('10 PRINT "HI"\n20 GOTO 10\n')),
     };
     for (const [how, act] of Object.entries(loads)) {

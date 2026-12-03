@@ -17,7 +17,7 @@ const warned = (r) => r.stderr.split('\n').filter((l) => /^cloadm: warning: .* l
 const bare = script('bare.cloadmscript', '# no program\nframes 5\nscreen\n');
 const r1 = run(['--script', bare]);
 check('a script that loads nothing: it runs (exit 0) and warns once, naming the script and the steps that would load something',
-  r1.status === 0 && warned(r1).length === 1 && warned(r1)[0].includes(bare) && /no load, program, asm, cart, tape, disk or load-snapshot step/.test(warned(r1)[0]) && /firmware only/.test(warned(r1)[0]), r1.stderr);
+  r1.status === 0 && warned(r1).length === 1 && warned(r1)[0].includes(bare) && /no load, asm, cart, tape, disk or load-snapshot step/.test(warned(r1)[0]) && /firmware only/.test(warned(r1)[0]), r1.stderr);
 const j1 = run(['--script', bare, '--json']), o1 = JSON.parse(j1.stdout);
 check('with --json: one entry in warnings, and nothing on stderr', j1.status === 0 && Array.isArray(o1.warnings) && o1.warnings.length === 1 && /loads no program/.test(o1.warnings[0]) && !warned(j1).length, JSON.stringify(o1.warnings));
 const typing = script('typing.cloadmscript', 'type "PRINT 1\\n"\n');
@@ -26,7 +26,7 @@ check('a script that only types says so too, mentioning what it types', warned(r
 const two = run(['--script', bare, '--script', script('bare2.cloadmscript', 'frames 1\n')]);
 check('two scripts that load nothing: still one warning, naming both', warned(two).length === 1 && warned(two)[0].includes('bare.cloadmscript') && warned(two)[0].includes('bare2.cloadmscript'), two.stderr);
 for (const [what, args] of [
-  ['a script with a program step', ['--script', script('liza.cloadmscript', 'program liza\nframes 5\n')]],
+  ['a script with a program step', ['--script', script('liza.cloadmscript', 'load examples/liza.json\nframes 5\n')]],
   ['a script with an asm step', ['--script', script('asm.cloadmscript', `asm ${path.join(ROOT, 'docs', 'examples', 'framecount.asm')}\nframes 5\n`)]],
   ['a script that loads nothing, with --load on the command line', ['--load', path.join(ROOT, 'examples', 'demo.bin'), '--script', bare]],
   ['a command line with no script and no program', ['--frames', '5', '--screen']],

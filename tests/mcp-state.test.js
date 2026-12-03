@@ -133,7 +133,7 @@ const cocoRoms = Emu.profiles.coco.roms.filter((r) => r.required).map((r, k) => 
   // ---------------- the agent's own stop, during typing and holding, and after ----------------
   {
     const D = await boot();
-    await tb.call('load', Object.assign({ program: 'liza' }, D));
+    await tb.call('load', Object.assign({ path: 'examples/liza.json' }, D));
     await tb.call('run_frames', Object.assign({ frames: 60 }, D));
     await tb.call('set_watchpoints', Object.assign({ watchpoints: [{ start: '$0400', end: '$05FF', access: 'write' }] }, D));
     const typed = await tb.call('type_text', Object.assign({ text: 'I AM SAD\n' }, D));

@@ -572,6 +572,46 @@ function gatesProblems(text) {
   }
 }
 
+// The daily whole browser check picks its stage branch at run time (.github/scripts/daily-refs.js): a stage name
+// written into the workflow goes stale at the next release (it ran on claude/v0.4.3-stage long after 0.4.4).
+{
+  const { pickRefs } = require('../.github/scripts/daily-refs.js');
+  const dailyProblems = (t) => {
+    const p = [];
+    const code = t.split('\n').map(stripComment).join('\n');
+    const matrix = code.match(/^\s+ref:\s*(.+)$/m);
+    if (!matrix || matrix[1].trim() !== '${{ fromJSON(needs.refs.outputs.refs) }}') p.push(`the matrix is not the picked branches: ${matrix ? matrix[1].trim() : 'no ref: line'}`);
+    if (/v\d+\.\d+\.\d+-stage/.test(code)) p.push('a stage branch is named in the workflow');
+    if (!/^\s+refs=\$\(git ls-remote --heads origin \| node \.github\/scripts\/daily-refs\.js\)$/m.test(code)) p.push('the refs job does not list the remote branches through daily-refs.js');
+    if (!/^\s+needs: refs$/m.test(code)) p.push('the whole job does not wait for the refs job');
+    if (!/^\s+schedule:/m.test(code) || !/^\s+workflow_dispatch:/m.test(code)) p.push('not scheduled and runnable by hand');
+    return p;
+  };
+  const daily = read('browser-daily.yml');
+  check('browser-daily.yml runs on main and the stage branch picked at run time, never a stage named in the file', dailyProblems(daily).length === 0, dailyProblems(daily).join(' | '));
+  for (const [what, mutate] of [
+    ['a hard-coded stage in the matrix', (t) => t.replace('${{ fromJSON(needs.refs.outputs.refs) }}', '[claude/v0.4.5-stage, main]')],
+    ['a stage named in a quoted matrix list', (t) => t.replace('${{ fromJSON(needs.refs.outputs.refs) }}', "['main', 'claude/v0.4.6-stage']")],
+    ['a stage passed to the picker', (t) => t.replace('| node .github/scripts/daily-refs.js)', '| node .github/scripts/daily-refs.js; echo claude/v0.4.5-stage)')],
+    ['no wait for the refs job', (t) => t.replace('    needs: refs\n', '')]]) {
+    const m = mutate(daily);
+    check(`...and refuses ${what}`, m !== daily && dailyProblems(m).length > 0, dailyProblems(m).join(' | '));
+  }
+  const J = JSON.stringify;
+  // tests/private-paths.test.js refuses a branch name that is not a CI glob or a real release-stage name (as
+  // claude/v0.4.9-stage is, written whole below): the near-miss names are built from C so they stay out of its way
+  const C = 'claude' + '/';
+  const ls = (...names) => names.map((n, i) => `${String(i).padStart(40, '0')}\trefs/heads/${n}`);
+  for (const [what, lines, want] of [
+    ['the highest stage, by number not by text (0.4.10 after 0.4.9)', ls('main', 'claude/v0.4.9-stage', 'claude/v0.4.10-stage', 'claude/v0.4.3-stage'), ['claude/v0.4.10-stage', 'main']],
+    ['a minor or major version outranks any patch', ls('claude/v0.4.99-stage', 'claude/v1.0.0-stage', 'claude/v0.5.0-stage'), ['claude/v1.0.0-stage', 'main']],
+    ['no stage branch: main alone', ls('main', `${C}v045-housekeeping`, 'ds' + '/feature'), ['main']],
+    ['names that only look like a stage are ignored', ls('claude/v0.4.5-stage', `${C}v0.9.0-stage-old`, 'claude/v0.9-stage', 'other/v0.9.0-stage', `${C}v0.9.0-stage/x`), ['claude/v0.4.5-stage', 'main']],
+    ['bare branch names work as well as ls-remote lines', ['claude/v0.4.4-stage', 'claude/v0.4.5-stage'], ['claude/v0.4.5-stage', 'main']]]) {
+    check(`daily-refs: ${what}`, J(pickRefs(lines)) === J(want), J(pickRefs(lines)));
+  }
+}
+
 // The updater that keeps the pins fresh is present, watches github-actions, and runs weekly.
 {
   const dep = fs.existsSync(path.join(__dirname, '..', '.github', 'dependabot.yml'))

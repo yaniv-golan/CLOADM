@@ -7,6 +7,8 @@ const Emu = require('./load')();
 const fs = require('fs');
 const path = require('path');
 const { build, NO_ROM_LINES } = require('../tools/build-demo.js');
+// the colour demo's card, as Session.runProgram hands it to load (examples/demo.json: built-in firmware, not shareable)
+const DEMO_CARD = { path: 'examples/demo.json', title: 'Colour demo', firmware: 'builtin', shareable: false };
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -21,7 +23,7 @@ for (const id of ['dragon64', 'coco', 'coco3']) {
   const s = new Emu.Session({});
   s.switchMachine(id);
   for (let i = 0; i < 20; i++) s.advance(21);
-  s.load('demo.bin', new Uint8Array(committed), { remember: false, ours: true });
+  s.load('demo.bin', new Uint8Array(committed), { remember: false, program: DEMO_CARD });
   for (let i = 0; i < 30; i++) s.advance(21);
   // the text screen, row by row, as Claude's screen_text reads it (screenTextTool), trailing spaces kept to the 32 columns
   const rows = Emu.screenTextTool(s.chatTarget()).lines.map((r) => r.padEnd(32));

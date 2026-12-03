@@ -6,7 +6,7 @@
 
 In 1983 a computer that talked back was a trick. **LIZA**, written for this project, is that trick: ELIZA-style
 keyword matching in 3 KB of 6809. It runs with no ROMs: press 1 on the welcome screen, or open
-[cloadm.dev/play/?start=liza](https://cloadm.dev/play/?start=liza).
+[cloadm.dev/play/?program=examples/liza.json](https://cloadm.dev/play/?program=examples/liza.json).
 
 `examples/liza.asm` is LIZA, an ELIZA-style conversation program written for this project in 6809 assembly. It finds
 keywords in what you type, swaps pronouns ("my" → "your", "I am" → "you are") and rotates through its replies.
@@ -19,7 +19,7 @@ There are two builds holding the same conversation, and the keywords, replies an
 bytes of code and data at `$3000`, and the 6803 build (`examples/liza6803.asm`, for the MC-10 and Matra Alice,
 in 6803 assembly) to 3556 at `$5000`: its loaded image ends at `$5DE3` and its variables extend to `$5FCE`. It sits
 above a 4K machine's RAM, so it needs the 20K option: on a 4K MC-10 or Alice the shelf's LIZA says so, and
-choosing it (or opening `play/?start=liza`) offers a one-click switch to 20K above the screen, which restarts the
+choosing it (or opening `play/?program=examples/liza.json`) offers a one-click switch to 20K above the screen, which restarts the
 machine with 20K and starts LIZA.
 
 The 6803 build is one per machine, because its title names the machine it runs on (`LIZA - AN MC-10 THERAPIST` /

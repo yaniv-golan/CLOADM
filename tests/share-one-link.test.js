@@ -23,7 +23,7 @@ const session = () => {
   frames(s.shownMachine, 40);
   return s;
 };
-const startGame = (s, name = '2048') => { s.runGame(name, example(s.gameFile(name))); frames(s.shownMachine, 20); };
+const startGame = (s, name = '2048') => { s.runGame(`examples/${name}.json`, example(`${name}.bin`)); frames(s.shownMachine, 20); };
 
 (async () => {
   // ---------------- the page it gives ----------------

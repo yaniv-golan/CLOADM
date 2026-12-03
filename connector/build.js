@@ -74,7 +74,7 @@ export function essentials(skillText = fs.readFileSync(path.join(repo, 'skills/c
   return text;
 }
 export const essentialsHash = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
-const programs = () => Object.fromEntries(PROGRAM_FILES.map((f) => [f, fs.readFileSync(path.join(repo, 'examples', f)).toString('base64')]));
+const programs = () => Object.fromEntries(PROGRAM_FILES.map((f) => [f, fs.readFileSync(path.join(repo, f)).toString('base64')]));
 // JSON inside a <script>: no "</script" or "<!--" can end or confuse it
 const scriptJson = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 

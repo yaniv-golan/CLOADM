@@ -2,7 +2,7 @@
 // pictures are made with (js/media/png.js, js/video/card.js).
 //  * the committed pages are what the tool writes, byte for byte; the committed cards hold the same picture it makes
 //    (decoded here with Node's zlib, not the project's code, so another zlib's bytes don't matter)
-//  * each page: its own title, description and 1200 x 630 og:image, and it sends the visitor to /play/?start=<program>,
+//  * each page: its own title, description and 1200 x 630 og:image, and it sends the visitor to /play/?program=<its card>,
 //    a start the page has; the service worker keeps them for offline use
 //  * PNG: a hand-built picture whose file bytes are worked out here from the specification (filter Up, 4-bit
 //    packing, chunk CRCs from zlib), 8-bit palettes, and readPngHeader's refusals
@@ -68,15 +68,15 @@ const colours = (d) => Array.from(d.pixels, (i) => d.palette[i].join(','));
       meta('og:title') === title && /CLOADM$/.test(title) && meta('og:description').length > 40 && meta('description') === meta('og:description')
       && meta('og:url') === `https://cloadm.dev/${name}/` && meta('og:image') === `https://cloadm.dev/img/card-${name}.png`
       && meta('og:image:width') === '1200' && meta('og:image:height') === '630' && meta('twitter:card') === 'summary_large_image', title);
-    const to = `../play/?start=${name}`;
-    check(`${name}: it sends the visitor to /play/?start=${name} (a script that keeps a fragment, and a refresh without one), with a Play button there too`,
+    const cardPath = Emu.programById(name).path, to = `../play/?program=${cardPath}`;
+    check(`${name}: it sends the visitor to /play/?program=${cardPath} (a script that keeps a fragment, and a refresh without one), with a Play button there too`,
       html.includes(`<meta http-equiv="refresh" content="0; url=${to}">`) && html.includes(`location.replace('${to}' + location.hash)`)
       && html.includes(`<a href="${to}">Play ${tool.PROGRAMS[name].name}</a>`));
     check(`${name}: Session.programPageUrl links to the page, from the site's root and from /play/`,
       new Emu.Session().programPageUrl(name, 'https://cloadm.dev/play/?machine=coco#z=AA') === `https://cloadm.dev/${name}/`
       && new Emu.Session().programPageUrl(name, 'https://cloadm.dev/') === `https://cloadm.dev/${name}/`);
-    const cfg = Emu.parseUrlConfig(`?start=${name}`);
-    check(`${name}: start=${name} is a start the page has`, cfg.start === name && !cfg.errors.length, JSON.stringify(cfg.errors));
+    const cfg = Emu.parseUrlConfig(`?program=${cardPath}`);
+    check(`${name}: program=${cardPath} is a program the page has (its card's id is the page's)`, cfg.program === cardPath && Emu.programAt(cardPath).id === name && !cfg.errors.length, JSON.stringify(cfg.errors));
   }
   check('no program page sends anything anywhere (no ping, no beacon, no request of its own)',
     tool.NAMES.every((n) => !/fetch\(|sendBeacon|XMLHttpRequest|new Image/.test(fs.readFileSync(path.join(ROOT, n, 'index.html'), 'utf8'))));

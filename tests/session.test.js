@@ -305,34 +305,33 @@ const userMedia = (async () => {
 (async () => {
   const st = Emu.memoryStore();
   const s2 = new Emu.Session({ store: st });
-  const files = { 'liza.bin': fs.readFileSync(path.join(__dirname, '../examples/liza.bin')),
-    'liza6803-mc10.bin': fs.readFileSync(path.join(__dirname, '../examples/liza6803-mc10.bin')),
-    'liza6803-alice.bin': fs.readFileSync(path.join(__dirname, '../examples/liza6803-alice.bin')) };
-  s2.load = (name) => `loaded ${name}`;                       // the page fetches the bytes; the test names the file
-  const fetch = (name) => files[name];
+  // LIZA by its card's path (Session.runProgram): the card, then the build its variant names for the model
+  const read = (f) => new Uint8Array(fs.readFileSync(path.join(__dirname, '..', f)));
+  s2.load = (name) => `loaded ${name}`;                       // (the load itself replaced: the test names the file the card chose)
   s2.switchMachine('dragon64');
-  check('LIZA on the Dragon 64 uses the 6809 build', await s2.startLiza(fetch) === 'loaded liza.bin');
+  check('LIZA on the Dragon 64 uses the 6809 build', s2.runProgram('examples/liza.json', read) === 'loaded liza.bin');
   s2.switchMachine('coco');
-  check('LIZA on the Color Computer uses the 6809 build', await s2.startLiza(fetch) === 'loaded liza.bin');
+  check('LIZA on the Color Computer uses the 6809 build', s2.runProgram('examples/liza.json', read) === 'loaded liza.bin');
   s2.switchMachine('mc10');
-  check('LIZA on the MC-10 uses the 6803 build', await s2.startLiza(fetch) === 'loaded liza6803-mc10.bin');
+  check('LIZA on the MC-10 uses the 6803 build', s2.runProgram('examples/liza.json', read) === 'loaded liza6803-mc10.bin');
   // the 20K question: the 6803 build sits at $5000, above a 4K machine's RAM
   s2.switchMachine('mc10', { ram: 4 });
-  check('a 4K MC-10 is told LIZA needs 20K', s2.lizaNeeds() && s2.lizaNeeds().ram === 20 && s2.lizaNeeds().have === 4,
-    JSON.stringify(s2.lizaNeeds()));
-  const refused = await s2.startLiza(fetch).then(() => null, (e) => e);
-  check('LIZA refuses to start on a 4K MC-10, saying what it needs', refused instanceof Emu.SessionError, refused && refused.message);
-  check('the one-step switch fits the 20K option', s2.switchLiza() === 20 && s2.shownMachine.config.ram === 20, `${s2.shownMachine.config.ram}K`);
-  check('after the switch LIZA starts', await s2.startLiza(fetch) === 'loaded liza6803-mc10.bin');
+  check('a 4K MC-10 is told LIZA needs 20K', s2.programNeeds('examples/liza.json') && s2.programNeeds('examples/liza.json').ram === 20 && s2.programNeeds('examples/liza.json').have === 4,
+    JSON.stringify(s2.programNeeds('examples/liza.json')));
+  let refused = null;
+  try { s2.runProgram('examples/liza.json', read); } catch (e) { refused = e; }
+  check('LIZA refuses to start on a 4K MC-10, saying what it needs', refused instanceof Emu.SessionError && refused.message === 'LIZA needs 20K RAM or more; this MC-10 has 4K. Switch the RAM option to 20K to run it.', refused && refused.message);
+  check('the one-step switch fits the 20K option', s2.switchForProgram('examples/liza.json') === 20 && s2.shownMachine.config.ram === 20, `${s2.shownMachine.config.ram}K`);
+  check('after the switch LIZA starts', s2.runProgram('examples/liza.json', read) === 'loaded liza6803-mc10.bin');
   s2.switchMachine('alice', { ram: 20 });
-  check('a 20K Alice runs LIZA directly, nothing to ask', s2.lizaNeeds() === null && await s2.startLiza(fetch) === 'loaded liza6803-alice.bin');
+  check('a 20K Alice runs LIZA directly, nothing to ask', s2.programNeeds('examples/liza.json') === null && s2.runProgram('examples/liza.json', read) === 'loaded liza6803-alice.bin');
   s2.switchMachine('coco3');
-  check('a 6809 machine with enough RAM is never asked about 20K', s2.lizaNeeds() === null && await s2.startLiza(fetch) === 'loaded liza.bin');
+  check('a 6809 machine with enough RAM is never asked about 20K', s2.programNeeds('examples/liza.json') === null && s2.runProgram('examples/liza.json', read) === 'loaded liza.bin');
 
   // and it really runs: through the Session's own loader, the MC-10 asks and answers a question
   const s3 = new Emu.Session({ store: Emu.memoryStore() });
   s3.switchMachine('mc10', { ram: 20 });
-  const msg3 = await s3.startLiza(fetch);
+  const msg3 = s3.runProgram('examples/liza.json', read);
   check('Session loads LIZA for real on a 20K MC-10', /liza6803-mc10\.bin loaded and started\. DragonDOS binary/.test(msg3), msg3);
   for (let i = 0; i < 20; i++) s3.shownMachine.runFrame();
   check('the MC-10 screen shows the LIZA title', s3.screenText().join(' ').includes('I AM LIZA'), s3.screenText()[2]);
@@ -340,12 +339,12 @@ const userMedia = (async () => {
   for (let i = 0; i < 90; i++) s3.shownMachine.runFrame();
   check('typing through the Session gets the reply on screen', s3.screenText().join(' ').includes('WHY DO YOU NEED A HOLIDAY?'),
     s3.screenText().filter((l) => l.trim()).slice(-2).join(' | '));
-  // the 4K question through the page's own path: the answer is reported before anything is loaded
+  // the 4K question through the card: the answer is reported before anything but the card is read
   const s4 = new Emu.Session({ store: Emu.memoryStore() });
   s4.switchMachine('alice', { ram: 4 });
-  let started = false;
-  try { await s4.startLiza(() => { started = true; return new Uint8Array(0); }); } catch (e) { /* refused, as it must be */ }
-  check('a refused 4K start fetches nothing', !started);
+  const reads = [];
+  try { s4.runProgram('examples/liza.json', (f) => { reads.push(f); return read(f); }); } catch (e) { /* refused, as it must be */ }
+  check('a refused 4K start reads only the card', JSON.stringify(reads) === '["examples/liza.json"]', JSON.stringify(reads));
 })().then(() => userMedia).then(() => {
   console.log(fail ? `${fail} FAILED` : 'all passed');
   process.exitCode = fail ? 1 : 0;

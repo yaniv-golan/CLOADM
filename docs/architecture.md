@@ -8,14 +8,29 @@ How CLOADM is put together. How to build and test it is in [development.md](deve
 
 The site: the landing page `index.html` at `/`, the emulator `play/index.html` at `/play/`, and the reading pages
 `roms/`, `help/` and `credits/` (each sets `<base href="../">`, so scripts, styles and examples load from the
-site root; every link CLOADM makes points at `/play/`). `?start=welcome` or `?start=liza` opens the emulator running that program.
+site root; every link CLOADM makes points at `/play/`). `?program=examples/welcome.json` or `?program=examples/liza.json` opens the emulator running that program.
 `img/` holds pictures of the emulator captured by `node tools/capture-images.js` with no ROMs loaded.
+
+The programs CLOADM brings live in `examples/`, each with a card beside its files (`examples/liza.json`: a share
+link's card plus `catalog` and `variants`, [automation.md](automation.md#program-cards)). `tools/build-examples.js`
+writes the programs index, `js/program-index.js`, from the cards; `js/programs.js` finds an entry in it (by its card's
+path, or by the id the frozen formats and the welcome firmware use). Every front end starts a program by its card's
+path through `Session.runProgram`: the page's Programs list and `?program=`, the command line's `--load`, the MCP
+server's `load`.
 
 Native ES modules, no build step (so the page must be served over HTTP; `file://` doesn't load modules). `js/emu.js`
 is the library entry point: it exports everything that runs without a browser page, and Node tests and tools load it
 through `tests/load.js`. `Session` (`js/session.js`) is the DOM-free front end: machine switching with remembered
 options, ROM sockets, loading programs, tapes and cartridges, and real-time pacing. The page (`js/ui/`) is a thin layer
 of one module per panel over a Session, and an embedding page can drive a Session the same way.
+
+Running the machine until something happens is one loop, `Session.runUntil(cond, { frames, ... })` -> `{ frames,
+reason }`: the command line's `--wait-for` and `--hold ...:until=`, and the MCP server's `run_frames`, `hold` and its
+typing's wait all go through it. It ends with `met` (the condition holds; a pc condition stops at the instruction through
+a breakpoint of the run's own, which it removes after), `budget` (its frames ran first, counted from the run's start,
+never from power-on), `stopped` (someone else's stop, which stays), or a reason a caller's hook gives (the MCP server's
+wall-time limit). How each front end runs a frame, and what it does with another's stop, are hooks; the loop, the
+budget and the breakpoint are not. `tests/run-until.test.js` drives it directly and checks that both callers use it.
 
 | Folder | Contents |
 |---|---|
@@ -30,7 +45,7 @@ of one module per panel over a Session, and an embedding page can drive a Sessio
 | `js/debugger.js`, `js/session.js`, `js/selftest.js` | The debugger (`Emu.Debugger`, reached through `Session.debug`), the DOM-free front end and the ROM self-test |
 | `js/drives.js` | The floppy drives of a Session (`Emu.DiskDrives`, `session.drives`): the disk controller and cartridge, blank disks, mounts from the media store and the writes back to it, the drives' status, and the links a restore point relinks |
 | `js/library.js` | The media library of a Session (`Emu.MediaLibrary`, `session.library`): what the person keeps in the media store (list, open, download, rename, delete, import), the recent list, disk-name creations one at a time, the store's case rule (`sameName`), and moving the library to another store |
-| `js/mcp/tools.js`, `cli/mcp.js` | The machine tools for MCP clients, transport-neutral (one table of name, schema, annotations and handler; the in-page Claude's tools run through the page's own path), and their stdio transports: the MCP server and `--serve` ([mcp.md](mcp.md)) |
+| `js/mcp/tools.js`, `js/mcp/protocol.js`, `cli/mcp.js` | The machine tools for MCP clients, transport-neutral (one table of name, schema, annotations and handler; the in-page Claude's tools run through the page's own path), the protocol revisions both MCP servers (stdio and the connector) speak, and their stdio transports: the MCP server and `--serve` ([mcp.md](mcp.md)) |
 | `cli/cloadm.js` | The command-line tool: a Session in Node, run in emulated frames (`Session.runFrames`) with no clock, steps from the command line or a script, one step table described by `--describe` ([automation.md](automation.md)) |
 | `js/claude/`, `js/host/key-store.js` | The Claude chat: the Messages API backend, the brief, the byte channels (in-page and DriveWire), the conversation and its machine tools; the host-side key store |
 | `js/config.js`, `js/embed-api.js`, `embed/cloadm.js` | URL parameters read, checked and written (`Emu.parseUrlConfig`, `Emu.buildUrl`); the embed API on a Session (`Emu.EmbedApi`) and the script an embedding page includes (`CLOADM.attach`) |
@@ -237,8 +252,8 @@ The file is gzip-compressed JSON (`js/media/snapshot.js`; an unpacked file is re
 `format` (`"cloadm-state"`), `version`, `machine` (the model's id), `name` (the model's name), `taken` (ISO 8601 time),
 `config` (the model's options), `roms` (the CRC of each ROM it ran with, never the ROM) and `state` (what every
 component's `saveState()` wrote, byte arrays as base64). A shared moment also has `share` (the ROM and cartridge images
-it names), and a moment of a bundled program has `program` (`"liza"`, `"2048"` or `"minesweeper"`:
-`Session.momentProgram`), which Start over and the arrival card's Start from the beginning use to start that program
+it names), and a moment of a bundled program has `program` (`"liza"`, `"2048"` or `"minesweeper"`, the `catalog.id` of its
+card: `Session.momentProgram`), which Start over and the arrival card's Start from the beginning use to start that program
 from its beginning; a page ignores a `program` it does not have. A moment opened from such a snapshot keeps its `program`
 (for its next snapshot or link) until something else runs on that machine: a load, a program started, a Reset or a
 power cycle. The layout is `SNAPSHOT_VERSION` in `js/machines/machine.js`.

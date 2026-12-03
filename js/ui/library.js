@@ -25,9 +25,11 @@ import { detectMedia, FAMILY_NAMES } from '../media/detect.js';
 import { expand, pickedFiles, droppedFiles, wadOf } from './files.js';
 import { DISK_PREFIX } from '../library.js';
 import { $, showView, el } from './page.js';
+import { sentences } from './feedback.js';
 import { availableChoices, openMediaStore } from '../host/media-store-open.js';
 import { FsaMediaStore } from '../host/media-store-fsa.js';
 import { saveFolder, forgetFolder } from '../host/folder-handle.js';
+import { programById, programRunning } from '../programs.js';
 
 // (ROMs: not items of the Library: one card about Your ROMs, and under the ROMs chip a tile per stored image)
 const KINDS = [['all', 'All'], ['tape', 'Tapes'], ['disk', 'Disks'], ['cart', 'Cartridges'], ['program', 'Programs'], ['snapshot', 'Snapshots'], ['roms', 'ROMs']];
@@ -393,7 +395,7 @@ export function setupLibrary(page, { loadProgram, runShelf, changed, showRoms, r
     await refresh();
     // "5 files added to your Library", with Load for a single file (and Show when the user has left the Library)
     const text = [kept && `${kept} ${kept === 1 ? 'file' : 'files'} added to your Library`, roms && `${roms === 1 ? '1 ROM' : `${roms} ROMs`} added to Your ROMs`].filter(Boolean).join(' · ');
-    if (errors.length) { say(text ? `${text}. ${errors.join(' · ')}` : errors.join(' · '), true, text ? { details: errors.join(' · ') } : {}); return; }
+    if (errors.length) { say(text ? sentences(text, errors.join(' · ')) : errors.join(' · '), true, text ? { details: errors.join(' · ') } : {}); return; }
     if (!text) { say('Nothing added: no files in what you gave'); return; }
     const one = kept === 1 && items.find((i) => base(i.name) === added[0]);
     // ROMs only: "Open Your ROMs"
@@ -427,8 +429,8 @@ export function setupLibrary(page, { loadProgram, runShelf, changed, showRoms, r
     load(e.dataTransfer.getData(DRAG_TYPE));
   });
   // the programs that run without ROMs (the empty state's buttons)
-  $('btnLibLiza').onclick = () => { close(); runShelf('LIZA'); };
-  $('btnLibDemo').onclick = () => { close(); runShelf('Colour demo'); };
+  $('btnLibLiza').onclick = () => { close(); runShelf(programRunning('liza').path); };
+  $('btnLibDemo').onclick = () => { close(); runShelf(programById('demo').path); };
 
   // ---------------- where it is kept ----------------
   let moving = false;

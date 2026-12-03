@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "about": {
+  "title": "Minesweeper",
+  "description": "Find the ten mines (arrows or joystick; SPACE or fire opens, F or hold fire flags; BREAK leaves)."
+ },
+ "catalog": {
+  "order": 40,
+  "id": "minesweeper",
+  "runs": "game",
+  "menu": true,
+  "shareable": false,
+  "line": "Find the ten mines",
+  "needs": {
+   "ram": 32
+  },
+  "controls": {
+   "input": "arrows",
+   "extra": [
+    "F"
+   ],
+   "joystick": true
+  }
+ },
+ "firmware": "builtin",
+ "variants": [
+  {
+   "when": {
+    "cpus": [
+     "6809",
+     "6309"
+    ]
+   },
+   "open": {
+    "start": {
+     "program": null,
+     "files": [
+      {
+       "name": "minesweeper.bin",
+       "type": "bin",
+       "data": "minesweeper.bin",
+       "put": "memory"
+      }
+     ],
+     "dos": null,
+     "cart": null,
+     "steps": [],
+     "type": null,
+     "build": null
+    }
+   }
+  }
+ ]
+}

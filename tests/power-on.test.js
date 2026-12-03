@@ -51,7 +51,7 @@ const newSession = (id) => {
   // Reset: LIZA restarts LIZA (from its entry point: what was typed is gone), still watched for BYE
   {
     const { s, menus } = newSession('dragon64');
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 60);
     type(s, 'HELLO THERE\r');
     frames(s, 30);
@@ -98,7 +98,7 @@ const newSession = (id) => {
   // Switch off and on: the welcome menu, whatever ran
   {
     const { s, menus } = newSession('dragon64');
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     frames(s, 30);
     s.powerCycle();
     check('switch off and on, no ROMs: asks for the welcome menu (back); LIZA not restarted', menus.join() === 'back' && !s.menuWatch && !s.welcomeRunning, menus.join());
@@ -156,9 +156,9 @@ const newSession = (id) => {
   }
   {
     const { s, menus } = newSession('mc10');
-    s.switchLiza();
+    s.switchForProgram('examples/liza.json');
     menus.length = 0;
-    await s.startLiza(() => liza6803);
+    s.runLiza(liza6803);
     frames(s, 60);
     type(s, 'HELLO THERE\r');
     frames(s, 30);
@@ -222,7 +222,7 @@ const newSession = (id) => {
     s.switchMachine('coco');
     s.clearRoms();
     s.runWithoutRoms();
-    await s.startLiza(() => liza);
+    s.runLiza(liza);
     check('embedded: no welcome menu asked for (switch, power-on, reset, Remove ROMs, Run without ROMs); LIZA not watched', !menus.length && s.menuWatch === null, menus.join());
     frames(s, 60);
     type(s, 'HELLO THERE\r');

@@ -15,7 +15,7 @@
 import { $ } from './page.js';
 import { warmupFrame, warmupBlocked, FrameRate, WARMUP_MS } from '../video/warmup.js';
 
-// visit: what the visit was opened with, read once at its start { hash, start, demo, embed }
+// visit: what the visit was opened with, read once at its start { hash, program, demo, embed }
 export function setupWarmup(page, visit = {}) {
   const { session, canvas } = page;
   const box = $('warmup'), top = box.querySelector('.wtop'), bot = box.querySelector('.wbot'),
@@ -28,7 +28,7 @@ export function setupWarmup(page, visit = {}) {
   const context = () => ({
     on: session.oldTvWarmup,
     view: session.display.view,
-    hash: visit.hash, start: visit.start, demo: visit.demo, embed: visit.embed,
+    hash: visit.hash, program: visit.program, demo: visit.demo, embed: visit.embed,
     arrival: !!(session.arrivedFromLink || session.sharedMoment) || !$('arrival').hidden,
     reducedMotion: media('(prefers-reduced-motion: reduce)'),
     saveData: !!(navigator.connection && navigator.connection.saveData),

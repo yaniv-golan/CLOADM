@@ -10,6 +10,8 @@
 // The "ROMs" are stand-ins built from this project's own firmware (examples/*.bin), never real ROMs.
 const fs = require('fs'), path = require('path');
 const Emu = require('./load')();
+// the colour demo's card, as Session.runProgram hands it to load (examples/demo.json: built-in firmware, not shareable)
+const DEMO_CARD = { path: 'examples/demo.json', title: 'Colour demo', firmware: 'builtin', shareable: false };
 
 let fail = 0;
 const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`FAIL ${name} ${detail}`); } else console.log(`ok   ${name} ${detail}`); };
@@ -32,9 +34,9 @@ const stored = (s) => Object.values(s.roms.get('dragon64')).filter(Boolean).leng
 (async () => {
   const programs = [
     ['LIZA', (s) => s.runLiza(bin('liza.bin'), { noRoms: true })],
-    ['the colour demo', (s) => s.load('demo.bin', bin('demo.bin'), { remember: false, ours: true, noRoms: true })],
-    ['2048', (s) => s.runGame('2048', bin('2048.bin'), { noRoms: true })],
-    ['Minesweeper', (s) => s.runGame('minesweeper', bin('minesweeper.bin'), { noRoms: true })],
+    ['the colour demo', (s) => s.load('demo.bin', bin('demo.bin'), { remember: false, program: DEMO_CARD, noRoms: true })],
+    ['2048', (s) => s.runGame('examples/2048.json', bin('2048.bin'), { noRoms: true })],
+    ['Minesweeper', (s) => s.runGame('examples/minesweeper.json', bin('minesweeper.bin'), { noRoms: true })],
   ];
   for (const [name, start] of programs) {
     const s = withRoms();
@@ -72,20 +74,20 @@ const stored = (s) => Object.values(s.roms.get('dragon64')).filter(Boolean).leng
     void before;
   }
 
-  // The MCP load {program} tool and the CLI's --program are not the page: they start on the machine as it is, so a boot
+  // The MCP load of a bundled program's card and the CLI's --load of one are not the page: they start on the machine as it is, so a boot
   // with roms:true after them still gives BASIC on the stored (stand-in) ROMs, as on main. Only the page asks for the
   // built-in firmware (noRoms, js/ui/welcome.js).
   {
     const T = await import(require('url').pathToFileURL(path.join(ROOT, 'js', 'mcp', 'tools.js')).href);
-    const host = { roms: () => [], png: () => new Uint8Array([1]), program: (f) => bin(f), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
+    const host = { roms: () => [], png: () => new Uint8Array([1]), program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f))), now: () => 0, date: () => new Date(0), yield: () => new Promise(setImmediate) };
     for (const program of ['liza', 'demo', '2048']) {
       const s = withRoms();
       const tb = T.createToolbox(host, { session: s, route: 'panel' });
-      const loaded = await tb.call('load', { machine_id: 'm1', program });
+      const loaded = await tb.call('load', { machine_id: 'm1', path: `examples/${program}.json` });
       s.runFrames(20);
-      check(`MCP load {program: ${program}} keeps the machine as it is: still on the stored ROMs, no stub chosen`, loaded.ok && s.shownMachine.hasRom && !s.shownMachine.useStub && !s.stubChosen.has('dragon64') && s.romCodeIn() === 'roms', JSON.stringify(loaded).slice(0, 200));
+      check(`MCP load {path: examples/${program}.json} keeps the machine as it is: still on the stored ROMs, no stub chosen`, loaded.ok && s.shownMachine.hasRom && !s.shownMachine.useStub && !s.stubChosen.has('dragon64') && s.romCodeIn() === 'roms', JSON.stringify(loaded).slice(0, 200));
       const boot = await tb.call('boot', { model: 'dragon64', roms: true });
-      check(`MCP load {program: ${program}} then boot {roms: true}: roms is true, with the stored (stand-in) ROMs`, boot.ok && boot.data.machine.roms === true && s.shownMachine.hasRom && s.romCodeIn() === 'roms', JSON.stringify(boot).slice(0, 240));
+      check(`MCP load {path: examples/${program}.json} then boot {roms: true}: roms is true, with the stored (stand-in) ROMs`, boot.ok && boot.data.machine.roms === true && s.shownMachine.hasRom && s.romCodeIn() === 'roms', JSON.stringify(boot).slice(0, 240));
     }
   }
 

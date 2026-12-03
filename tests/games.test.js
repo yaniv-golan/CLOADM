@@ -26,11 +26,11 @@ for (const name of ['2048', 'minesweeper']) {
   check(`${name}.asm assembles to the committed ${name}.bin`, a.ok && Buffer.from(Emu.toBinary(a, { format: 'dragondos' })).equals(Buffer.from(bin(name))), JSON.stringify(a.errors));
   const sym = (k) => a.symbols.get(k);
   check(`${name}: entry $3000, SEED $3003, DONE $3005 (Session GAMES)`, a.exec === Emu.GAMES.start && sym('ENTRY') === Emu.GAMES.start && sym('SEED') === Emu.GAMES.seed && sym('DONE') === Emu.GAMES.done
-    && Emu.GAMES.list[name].file === `${name}.bin`);
+    && Emu.programFile(Emu.programAt(`examples/${name}.json`), { id: 'dragon64', config: { cpu: '6809' } }) === `${name}.bin`);
   // The IMAGE and the variables below the 32K top, and clear of the stack and of every page the game shows.
   // CORRECTION: this used to hold the IMAGE below $4000 ("the free RAM above a game on a 16K machine"). That
-  // guarded a configuration these games already REFUSE: they need 32K (GAMES.ram = 32, js/session.js:100, and
-  // checkGame refuses a 16K machine, js/session.js:3493; the refusal is tested below). On the 32K machine they run
+  // guarded a configuration these games already REFUSE: they need 32K (their cards' catalog.needs, and
+  // Session.checkProgram refuses a 16K machine; the refusal is tested below). On the 32K machine they run
   // on, $4000-$7FFF is RAM, so the $4000 bound was never the games' real one. The real bounds:
   //   * the ROM the SAM maps above 32K starts at $8000 (js/machines/sam.js:246 `a < 0xC000 ? currentRom()[a-0x8000]`),
   //     and RAM is $0000-$7FFF on a 32K machine (js/machines/sam.js:243 `r < this.ramSize ? this.ram[r]`): the
@@ -684,10 +684,10 @@ const nb = (i) => { const out = []; const x = i & 7, y = i >> 3; for (let dy = -
   let controlsAtGame = null;
   s.on((e) => { events.push(e); if (e === 'program') { runningAtGame = s.gameRunning; controlsAtGame = s.programControls; } });
   check('Session.gameRunning: false on the welcome menu', s.gameRunning === false);
-  s.runGame('minesweeper', bin('minesweeper'));
+  s.runGame('examples/minesweeper.json', bin('minesweeper'));
   check('Session.runGame emits program, with gameRunning already true for the listeners (the touch panel\'s pad)', runningAtGame === true && s.gameRunning === true, events.join());
   check('Session.programControls: Minesweeper is played with the arrows, F and a joystick', JSON.stringify(controlsAtGame) === '{"id":"minesweeper","input":"arrows","extra":["F"],"joystick":true}', JSON.stringify(controlsAtGame));
-  check('Session.runGame remembers the game as the last run', JSON.stringify(s.lastRun) === '{"kind":"game","name":"Minesweeper"}' && s.carryOn && s.carryOn.name === 'Minesweeper');
+  check('Session.runGame remembers the game as the last run', JSON.stringify(s.lastRun) === '{"kind":"program","name":"Minesweeper","path":"examples/minesweeper.json"}' && s.carryOn && s.carryOn.name === 'Minesweeper');
   s.runFrames(5); s.shownMachine.stubKeys.push(32); s.runFrames(20); s.shownMachine.stubKeys.push(3); s.runFrames(20);
   check('BREAK in a game: the Session emits menu', events.includes('menu'), events.filter((e) => !/^(frame|status)/.test(e)).join());
   check('Session.gameRunning: false once the game is left; no program controls on the welcome menu', s.gameRunning === false && s.programControls === null);
@@ -695,37 +695,37 @@ const nb = (i) => { const out = []; const x = i & 7, y = i >> 3; for (let dy = -
   s.runFrames(50);
   check('the welcome menu offers it back as option 6', s.screenText()[12].trim() === '6 CARRY ON WITH MINESWEEPER', s.screenText()[12]);
   let err = null;
-  try { s.gameFile('tetris'); } catch (e) { err = e; }
-  check('an unknown game is a SessionError', err instanceof Emu.SessionError);
+  try { s.runGame('examples/tetris.json', bin('2048')); } catch (e) { err = e; }
+  check('a game with no card in the programs index is a SessionError', err instanceof Emu.SessionError && /examples\/tetris\.json/.test(err.message), err && err.message);
   s.switchMachine('mc10');
   err = null;
-  try { s.runGame('2048', bin('2048')); } catch (e) { err = e; }
-  check('the games are refused on the MC-10, saying why; no carry-on line for them there', err instanceof Emu.SessionError && /6809/.test(err.message) && s.carryOn === null, err && err.message);
+  try { s.runGame('examples/2048.json', bin('2048')); } catch (e) { err = e; }
+  check('the games are refused on the MC-10, saying why; no carry-on line for them there', err instanceof Emu.SessionError && err.message === '2048 has no version for the MC-10.' && s.carryOn === null, err && err.message);
   // under 32K: refused before anything is loaded (the SAM would be set for chips the machine hasn't)
   for (const ram of [4, 16]) {
     s.switchMachine('coco', { ram });
     const before = s.shownMachine.ram[0x3000];
     err = null;
-    try { s.runGame('2048', bin('2048')); } catch (e) { err = e; }
+    try { s.runGame('examples/2048.json', bin('2048')); } catch (e) { err = e; }
     check(`the games are refused on a ${ram}K CoCo, saying why, with nothing loaded`, err instanceof Emu.SessionError
-      && err.message === `2048 needs 32K RAM or more; this CoCo 1/2 has ${ram}K. Switch the RAM option to 32K or 64K to play it.`
-      && JSON.stringify(s.gameNeeds()) === JSON.stringify({ ram: 32, have: ram }) && s.shownMachine.ram[0x3000] === before, err && err.message);
+      && err.message === `2048 needs 32K RAM or more; this CoCo 1/2 has ${ram}K. Switch the RAM option to 32K or 64K to run it.`
+      && JSON.stringify(s.programNeeds('examples/2048.json')) === JSON.stringify({ ram: 32, have: ram }) && s.shownMachine.ram[0x3000] === before, err && err.message);
   }
   s.switchMachine('coco', { ram: 32 });
-  check('a 32K CoCo has what the games need', s.gameNeeds() === null);
+  check('a 32K CoCo has what the games need', s.programNeeds('examples/2048.json') === null);
   // Minesweeper too: the SAME refusal is enforced where the game is loaded, which is what makes the variables
   // above $4000 legitimate (see the image/variable check at the top of this file)
   {
     const before = s.shownMachine.ram[0x3000];
     s.switchMachine('coco', { ram: 16 });
     let merr = null;
-    try { s.runGame('minesweeper', bin('minesweeper')); } catch (e) { merr = e; }
+    try { s.runGame('examples/minesweeper.json', bin('minesweeper')); } catch (e) { merr = e; }
     check('Minesweeper is refused on a 16K CoCo, saying why, with nothing loaded',
       merr instanceof Emu.SessionError && /^Minesweeper needs 32K RAM or more; this CoCo 1\/2 has 16K/.test(merr.message)
       && s.shownMachine.ram[0x3000] === before, merr && merr.message);
     s.switchMachine('coco', { ram: 32 });
   }
-  s.runGame('2048', bin('2048'));
+  s.runGame('examples/2048.json', bin('2048'));
   const was = s.gameRunning;
   check('Session.programControls: 2048 is played with the arrows alone', JSON.stringify(s.programControls) === '{"id":"2048","input":"arrows","extra":[],"joystick":false}', JSON.stringify(s.programControls));
   s.switchMachine('dragon64');
@@ -740,7 +740,7 @@ for (const name of ['2048', 'minesweeper']) {
   const s = new Emu.Session({ welcomeMenu: false });
   s.switchMachine('dragon64', {}, { menu: false });
   const m = s.shownMachine;
-  s.runGame(name, bin(name));
+  s.runGame(`examples/${name}.json`, bin(name));
   const recorded = m.ram[Emu.GAMES.samExit] === m.sam.memSize && m.sam.memSize === 2;
   const m0 = 1;
   m.poke(Emu.GAMES.samExit, m0);
@@ -854,7 +854,7 @@ WARMS   FCB     $57,$41,$52,$4D,0
   check('(the control: the reset button with BASIC is a warm start, OK WARM)', s.screenText()[0].trim() === 'OK WARM', JSON.stringify(s.screenText()[0]));
   const events = [];
   s.on((e) => events.push(e));
-  s.runGame('2048', bin('2048'), { noRoms: true });
+  s.runGame('examples/2048.json', bin('2048'), { noRoms: true });
   s.runFrames(30);
   const push = (key) => { m.stubKeys.push(key); s.runFrames(20); };   // (the stub's keyboard: BREAK is 3)
   push(32);
@@ -925,20 +925,20 @@ WARMS   FCB     $57,$41,$52,$4D,0
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloadm-games-'));
   const cli = (args) => spawnSync(process.execPath, [path.join(ROOT, 'cli/cloadm.js'), ...args], { encoding: 'utf8' });
   const fix = (f) => path.join(__dirname, 'fixtures/games', f);
-  const r1 = cli(['-m', 'dragon64', '--program', '2048', '--frames', '30', '--expect-screenshot', fix('2048-title.png'), '--poke', '$3003=$BE,$EF',
+  const r1 = cli(['-m', 'dragon64', '--load', 'examples/2048.json', '--frames', '30', '--expect-screenshot', fix('2048-title.png'), '--poke', '$3003=$BE,$EF',
     '--type', ' ', '--frames', '20', '--type', '{LEFT}{UP}{LEFT}{UP}{RIGHT}{DOWN}', '--frames', '30', '--expect-screenshot', fix('2048-board.png')]);
   check('2048: the title page and the board after six moves match their reference pictures (--expect-screenshot)', r1.status === 0, r1.stderr);
   const lost = `$${A.minesweeper.symbols.get('LOST').toString(16)}=1`, wavFile = path.join(dir, 'sounds.wav');
-  const r2 = cli(['-m', 'dragon64', '--program', 'minesweeper', '--frames', '30', '--expect-screenshot', fix('minesweeper-title.png'), '--poke', '$3003=$5E,$ED',
+  const r2 = cli(['-m', 'dragon64', '--load', 'examples/minesweeper.json', '--frames', '30', '--expect-screenshot', fix('minesweeper-title.png'), '--poke', '$3003=$5E,$ED',
     '--type', ' ', '--frames', '20', '--wav', wavFile, '--type', ' ', '--frames', '20', '--type', '{RIGHT}{DOWN}F', '--frames', '20',
     '--expect-screenshot', fix('minesweeper-board.png'), '--type', '{UP}{RIGHT}{RIGHT}', '--frames', '5', '--type', 'F', '--frames', '10', '--type', 'F',
     '--frames', '10', '--type', ' ', '--frames', '60', '--wav-stop', '--expect-mem', lost]);
   check('Minesweeper: the title page and the field match their reference pictures; the mine at (6, 3) loses', r2.status === 0, r2.stderr);
   // under 32K the command line refuses too (exit 3, rejected), saying why
-  const r4 = cli(['-m', 'coco', '-o', 'ram=16', '--program', '2048']);
+  const r4 = cli(['-m', 'coco', '-o', 'ram=16', '--load', 'examples/2048.json']);
   check('the command line refuses the games on a 16K CoCo (exit 3, the reason)', r4.status === 3 && /2048 needs 32K RAM or more; this CoCo 1\/2 has 16K/.test(r4.stderr), r4.stderr);
   // the reference picture is not blind: the title page is not the field
-  const r3 = cli(['-m', 'dragon64', '--program', 'minesweeper', '--frames', '30', '--expect-screenshot', fix('minesweeper-board.png')]);
+  const r3 = cli(['-m', 'dragon64', '--load', 'examples/minesweeper.json', '--frames', '30', '--expect-screenshot', fix('minesweeper-board.png')]);
   check('(--expect-screenshot fails on another picture: the title page is not the field)', r3.status === 1, String(r3.status));
   const wav = fs.existsSync(wavFile) ? fs.readFileSync(wavFile) : Buffer.alloc(0);
   // The recording is not committed (media files are refused by the repository's pre-push guard), so its PCM samples

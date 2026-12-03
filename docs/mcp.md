@@ -346,7 +346,7 @@ are open at once.
 | `screen_pixels` | the picture as text (once: `rows: true` adds it as a list of rows too), from the frame `screenshot` sends: a header with the mode (`RG6 256x192 2-colour (PMODE 4)`, `GIME graphics, 320x192, 16 colours`, a text screen dot by dot), the picture's size in its own pixels and a one-character legend of each colour (`#RRGGBB`, a name, its pixel count; the most common is `.`), then a ruler of x every 8 columns and each row with its y. One character a pixel; a picture wider than 160 is shown in 2x2 (or larger) blocks, each showing its block's rarest colour so a thin line stays, as the header says. A hole in a line (a pixel of the common colour missing) does not show in blocks: check lines with a `region` (`x`, `y`, `width`, `height` in the picture's pixels), shown a pixel a character; `scale` (1, 2, 4, 8) sets the block. `.` is the most common colour of each view. When composite colours are on (NTSC artifact colours, PAL blending, the CoCo 3's composite monitor) a `note` says so: the colours are what a TV shows, not the pixels' values; `peek` video memory for the bits. See [The picture as text](automation.md#the-picture-as-text) | yes |
 | `reset`, `power_cycle` | the reset button; off and on (RAM cleared) | |
 | `set_display` | which of the Dragon 64 Plus's screens is shown (`main` or `plus`) | allowed |
-| `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0) or a bundled program (`welcome`, `liza`, `demo`, or the games `2048` and `minesweeper`). A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
+| `load` | run a file from the media root (binary, tape, cartridge, BASIC listing, disk into drive 0), a [program card](automation.md#program-cards) (`.json`, or a file with its card beside it: `game.bin` and `game.json`), or a program CLOADM brings by its card's `path` (`examples/welcome.json`, `examples/liza.json`, `examples/demo.json`, `examples/2048.json`, `examples/minesweeper.json`, `examples/wyrmfire/wyrmfire.json`, `examples/starter-game/catch.json`: read from CLOADM's own files, never the media root; the tool's description lists them from the programs index). A program its card has no build for on the machine, or too little RAM for, is `rejected`, saying why. A listing is typed as NEW, its lines and RUN (`run: false` leaves out RUN), and the result says what the keyboard typed differently (`changed`) or could not type (`dropped`). A machine's or a disk controller's ROM image (by its contents or its usual name, such as `d64_1.rom`) is `rejected`, not plugged in as a cartridge: add it with `add_roms` (or `--roms` when the server starts) | |
 | `insert_tape`, `insert_disk` | a tape in the deck (with no BASIC running its message says there is no CLOAD or CLOADM to type), a disk in a drive (without your disk ROM, on the disk controller alone: programs that read the disk directly can use it, DIR and the other disk commands cannot) | |
 | `new_disk`, `write_protect`, `eject_disk`, `save_disk` | a new, empty disk in a drive (`format` vdk, jvc or dmk, `tracks`, `sides`; default the first size the page offers), a disk write-protected (`on: false` lets it be written), taken out, or written to a file under the media root as it is now (what the machine wrote included); `insert_disk` takes `write_protected`. The command line's `--new-disk`, `--write-protect`, `--eject`, `--save-disk` and `--disk FILE:wp`, through the same Session drives | |
 | `save_snapshot`, `restore_snapshot` | the whole machine to a file under the media root, and back. Both take only names ending `.cloadm`, in any letter case (the page's snapshot files, the command line's rule too; another name is `bad-argument`), `save_snapshot` replaces an existing file only if it is a snapshot, and never writes the server's config file | |
@@ -435,6 +435,24 @@ assembled, or of a map `load_symbols` read, in any letter case. A label wins ove
 label BEEF when one is loaded. Hex digits with no prefix (`"C000"`) are refused (`bad-argument`; `bad-address` for
 `peek`, `poke` and `disassemble`, as in the page; `bad-target` for `run`), naming `$C000` and `0xC000`, never guessed;
 so is a name that is no loaded label (`no label X`).
+
+**In results, an address is a number or hex text depending on the tool** (this is today's rule; no tool's output
+changes with it). A number is a plain JSON number, in decimal (`12288` is `$3000`); hex text is a string with its `$`
+(`"$3000"`, a byte `"$2A"`), and a run of bytes is hex pairs with no `$` (`"86 2A"`).
+
+| Numbers (decimal) | Hex text |
+|---|---|
+| `peek`: `address` (its rows are hex text: `"$0400: 4C 49 …"`) | `peek`: the rows of `hex` |
+| `disassemble`: each instruction's `address` and `target` (`bytes` and the operands in `text` are hex) | `disassemble`: `bytes`, and the operands in `text` (`"BRA $3002"`) |
+| `registers` and `step`: every register in `registers` (`pc`, `s`, `cc`, …) | `find_bytes`: `matches` (its `from` and `to` echo numbers) |
+| the machine summaries (`boot`, `switch_machine`, `list_machines`, the `machine` of `run_frames` and `hold`) and `machine_info`: `pc` | `trace`: each entry's `pc` and registers, `bytes` |
+| `find_bytes`: `from`, `to` | `stop` (its `pc`, `instruction`, `from`, `address`, `value`, …) and `trace` in a `run_frames`, `hold` or `step` that stopped; `resumed` (the stop a `run_frames` or `hold` continued from, its `pc` and the rest); what `set_watchpoints` and `set_stop_conditions` return |
+| `poke` and `poke_words`: `address` (`poke_words`' `bytes` too) | `memory_diff`: each range's `start` and `end`, and `old` and `new` |
+| `assemble_and_load`: `start`, `ranges`' `from` and `to`, the `symbols` values | `profile`: each row's `start` and `end` |
+| `run`: `target`; `screen_text`: `base`, `physicalBase`, `startAddress` | |
+
+Report a decimal one in hex with care (45040 is `$AFF0`), or give the decimal too. Counts and sizes (`length`,
+`cycles`, `size`, `count`) are always numbers.
 
 ### Debugging: watchpoints, stop conditions, the trace and memory diffs
 
@@ -627,8 +645,9 @@ account or organization has yet.
 
 * There is one machine, `machine_id` `"m1"`, already on. `boot` and `switch_machine` change it to another model or
   options; `close_machine` is not offered.
-* `load` runs the bundled programs by name (`welcome`, `liza`, `demo`, `2048`, `minesweeper`). The panel has no files:
-  a `path` is refused with `no-media-root`, and `insert_tape`, `insert_disk`, `save_snapshot` and `restore_snapshot`
+* `load` runs the bundled programs by their card's path (`examples/welcome.json`, `examples/liza.json`,
+  `examples/demo.json`, `examples/2048.json`, `examples/minesweeper.json`: the programs index's cards in the Programs
+  list, but WYRMFIRE). The panel has no files: any other `path` is refused with `no-media-root`, and `insert_tape`, `insert_disk`, `save_snapshot` and `restore_snapshot`
   are not offered. Claude's views cannot download, so nothing is saved out of the panel either.
 * Your ROM files stay in the panel. Add them with **Add ROMs…** or by dropping the files on the view; they are kept
   in that view's own browser storage, and no tool takes or returns them as files (`add_roms` and `remove_roms` are not
@@ -692,7 +711,7 @@ The same tools for any program: one JSON object per line on stdin, one reply per
 
 ```text
 {"id": 1, "tool": "boot", "arguments": {"model": "coco"}}
-{"id": 2, "tool": "load", "arguments": {"machine_id": "m1", "program": "liza"}}
+{"id": 2, "tool": "load", "arguments": {"machine_id": "m1", "path": "examples/liza.json"}}
 {"id": 3, "tool": "run_frames", "arguments": {"machine_id": "m1", "until": {"text": "\n>"}}}
 {"id": 4, "tool": "type_text", "arguments": {"machine_id": "m1", "text": "I need a holiday\n"}}
 {"id": 5, "tool": "run_frames", "arguments": {"machine_id": "m1", "until": {"text": "HOLIDAY?"}}}

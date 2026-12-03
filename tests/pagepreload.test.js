@@ -58,11 +58,21 @@ check('no duplicates', new Set(list).size === list.length);
 {
   // (on a copy: the suites run in parallel, and another one may be reading play/index.html meanwhile)
   const stale = fs.readFileSync(PAGE, 'utf8').replace('<link rel="modulepreload" href="js/util.js">', '');
-  const copy = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'cloadm-preload-')), 'index.html');
-  fs.writeFileSync(copy, stale);
-  const bad = run('--check', '--page', copy);
-  fs.rmSync(path.dirname(copy), { recursive: true, force: true });
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cloadm-preload-')), copy = path.join(dir, 'index.html');
+  let bad;
+  try {
+    fs.writeFileSync(copy, stale);
+    bad = run('--check', '--page', copy);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   check('the check fails on a stale list', bad.status === 1 && /out of date/.test(bad.stderr), (bad.stderr || '').trim());
+}
+
+// `--page` with no file is refused, never quietly taken as play/index.html: a `--check --page` typo would otherwise
+// check the real page (up to date, exit 0) instead of the copy it meant. Also when the next word is another flag.
+for (const args of [['--check', '--page'], ['--page', '--check']]) {
+  const r = run(...args);
+  check(`${args.join(' ')}: refused, naming --page`, r.status !== 0 && r.status !== null && /--page needs a file/.test(r.stderr) && !/up to date|written/.test(r.stdout),
+    `exit ${r.status}: ${(r.stdout + r.stderr).trim()}`);
 }
 
 console.log(fail ? `${fail} FAILED` : 'all passed');

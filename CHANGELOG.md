@@ -6,7 +6,7 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
 #### Added
 
@@ -324,6 +324,98 @@ Next version: 0.4.4 (the plugin and extension manifests carry it; `tests/plugin.
   every check is kept (the same `ok` lines, compared before and after). None needs `tests/all.js`'s longer cap any
   more, so `LONG_SUITES` keeps only regress and the two state suites: on a slow CI runner basic-bb10 was killed at
   240 s.
+
+### 0.4.5
+
+#### Changed
+
+- **Every program CLOADM brings has a card, and is loaded by its path.** The welcome menu, LIZA, the colour demo,
+  2048, Minesweeper, WYRMFIRE and the starter game each have a `.json` card beside their files (`examples/liza.json`,
+  `examples/wyrmfire/wyrmfire.json`, …), in the share link's own card format: which file each model or CPU gets
+  (`variants`), that it runs on the built-in firmware and never needs BASIC, the RAM it needs, whether it may be shared
+  as a file, and what it is played with (`catalog`). The page's Programs list, the command line and the MCP server read
+  the programs index that `tools/build-examples.js` writes from the cards (`js/program-index.js`); nothing lists the
+  programs by hand.
+- **The page:** `?program=examples/liza.json` (a card's path; only CLOADM's own) starts a program, in place of
+  `?start=liza`. The program pages (`cloadm.dev/liza/`, `/2048/`, `/minesweeper/`), the landing page and a WYRMFIRE
+  share link use it. `?start=` is gone. A game on a machine with too little RAM now gets the same one-click RAM switch
+  LIZA has ("Switch to 32K and run Minesweeper").
+- **The command line:** `--load examples/liza.json` (from any folder) starts a bundled program, in place of `--program
+  liza`; a `.json` card of your own runs as it says, and `--load game.bin` with `game.json` beside it uses that card.
+  `--machine` and `--option` come before the card, and the card before what is detected. A card's files must be in its
+  own folder, named without a path. A malformed card is refused in one line, never as an internal error. Run in a folder
+  with its own `examples/liza.json`, CLOADM's card is still the one loaded, and a note says so (`./examples/liza.json`
+  loads yours). `--describe` lists the programs. `--program` is gone.
+- **The MCP server:** `load` takes a bundled program by its card's `path` (`examples/liza.json`; its description lists
+  them), a card in the media root, or a file with its card beside it. Its `program` argument is gone. The skill and its
+  evals say so.
+- A program a model has no build for is refused with its reason ("2048 has no version for the MC-10.") by the command
+  line and the MCP server alike, and the page's status line gives the same reason; too little RAM names the options
+  that are enough ("LIZA needs 20K RAM or more; this MC-10 has 4K. Switch the RAM option to 20K to run it.").
+- A card's `catalog.id` (the name links and snapshots use) and `catalog.runs` (the Session's own start: a game's header,
+  LIZA's postcards) count only for CLOADM's own programs: a card of yours that has them is refused, saying so.
+- What ran last is remembered by its card's path; a "Last time" or carry-on entry stored before this version is
+  forgotten once.
+
+Share links and snapshots are unchanged: a link's or a snapshot's `program` (`liza`, `2048`, `minesweeper`) still
+opens, through the card whose `catalog.id` it is.
+
+##### For contributors
+
+- **Housekeeping.** The daily whole browser check (`browser-daily.yml`) runs on `main` and on the release-stage
+  branch it picks at run time, the one with the highest version (`.github/scripts/daily-refs.js`; AGENTS.md 4.7), so
+  it never runs on a stale stage again. The one-off Worker that purged the pre-0.4.3 short links is removed. The MCP
+  protocol versions both servers speak (`cloadm --mcp` and the connector) come from one file, `js/mcp/protocol.js`,
+  and `tests/mcp-versions.test.js` fails if the servers' lists diverge.
+- **One run-until loop.** The command line's `--wait-for` and `--hold ...:until=` and the MCP server's `run_frames` and
+  `hold` ran the machine until a condition held in two loops of their own; both now use `Session.runUntil`
+  (`js/session.js`), with the same stop reasons, frame counts (the budget counted from the wait's start), error texts
+  and results. `tests/run-until.test.js` drives it for every stop reason, checks the command line and the MCP server
+  stop at the same frame, and fails when a caller runs a loop of its own.
+
+#### Fixed
+
+- **A DragonDOS binary cut short is said, not loaded.** A `.bin` one byte shorter than its DragonDOS header says was
+  taken as that program and loaded without its last byte; a file shorter than its header now loads as nothing, and the
+  page, the command line and the MCP server say how many bytes it lacks ("a DragonDOS binary 1 byte shorter than its
+  header says"; a BASIC one is named a DragonDOS BASIC program), with no offer to load it as a memory dump. On a disk,
+  a cut-short binary where the built-in firmware would start the first one starts nothing, and the share and link
+  checks say why: before, the next binary on the disk was started in its place. Bytes after the length the header
+  gives are still ignored.
+- **The Claude connector answers `resources/templates/list`.** It declares resources, but called the method unknown
+  (-32601), so a client that lists resources and their templates together got an error; it now answers with no
+  templates, cached as its other resource lists, as `cloadm --mcp` does when it serves resources.
+- **Which MCP results give addresses as numbers and which as hex text is written down.** `docs/mcp.md` ("Addresses")
+  lists both, tool by tool, and the skill no longer says `peek` and `disassemble` answer in hex: their `address`
+  fields are decimal numbers, as `registers` and the machine summaries are. No tool's output changed.
+- **The RAM-switch card names the program it offers.** Its last line said it "starts LIZA" for every program, so a
+  16K CoCo opening Minesweeper was told the switch would start LIZA; it now names the program on the card.
+- **No more ".." on the ROM page's toast.** Dropping a file that is not a ROM with the first ROMs read "notes.txt isn't
+  a ROM image, so it wasn't added..": the note on how the browser keeps ROMs was joined to the toast with a full stop of
+  its own. Toasts built from pieces now join them through one helper (`sentences` in `js/ui/feedback.js`) that ends
+  each piece in exactly one full stop (a closing quote or bracket after it counts); the Library's "files added" toast
+  with errors uses it too.
+- **The RAM-switch card can be tapped in a phone's sheet.** With the card up ("Switch to 32K and run Minesweeper"),
+  opening Menu → Settings… moved it into the sheet, but at the end of the sheet's content, so its buttons were below the
+  window. In a sheet it now stands under the sheet's heading, compact, where it covers none of the sheet's controls
+  upright or held sideways; taking it closes the sheet, so the screen shows the program, as the Programs sheet does.
+- **The snapshot's ROMs card and the "another machine" offer can be tapped in a phone's sheet too.** Restoring a
+  snapshot whose ROMs are missing from the Programs sheet, or picking a cartridge for another machine in the Cartridge
+  sheet, raised the card at the end of the sheet; with the card up, opening Menu → Settings… put it there too. On an
+  iPhone SE, and held sideways, its buttons were below the window (or covered the sheet's last controls). Both cards now
+  stand under the sheet's heading, compact, like the RAM-switch card.
+- **The ROM toast keeps what it said when it adds the storage note.** With the first ROMs of a visit, the drop's toast
+  is raised again to say how the browser keeps them, and that dropped its Details ("Not ROMs: …", a ROM refused) and its
+  "See What you dropped." button: a red toast was left whose Details held only the note. The note is now added after
+  the Details (or to the text of a toast with a button), and the button stays.
+
+##### For contributors
+
+- **The test tools clean up after themselves.** `tools/gen-page-preload.js --page` with no file after it is refused
+  (exit 2) instead of quietly checking `play/index.html`, and `tests/pagepreload.test.js` removes its temporary copy
+  even when a check fails. `node tests/all.js` removes, when it starts, the compile caches that runners killed
+  outright left behind (about 40 MB each), keeping those of runners still alive and a `NODE_COMPILE_CACHE` set by
+  the caller.
 
 ### 0.4.4
 

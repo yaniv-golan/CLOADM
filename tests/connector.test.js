@@ -39,7 +39,7 @@ const J = JSON.stringify;
   const T = await imp('js/mcp/tools.js'), LT = await imp('js/mcp/local-tools.js');
   const { Session } = await imp('js/session.js');
   const { profiles } = await imp('js/machines/profiles.js');
-  const { GAMES } = await imp('js/session.js');
+  const { programFile } = await imp('js/programs.js');
   const views = build.views();
 
   // ---------------- the Machine menu's groups ----------------
@@ -182,7 +182,7 @@ const J = JSON.stringify;
   check('A: the only thing it fetches is panel.js from cloadm.dev (which brings js/ from beside it); no src or href',
     J(fetched(views.site)) === J(['https://cloadm.dev/connector/view/panel.js']) && !/\s(src|href)\s*=/i.test(views.site.replace(/<script>[\s\S]*?<\/script>/g, '')), J(fetched(views.site)));
   check('B: nothing to fetch (no import, no src); the bundled programs inline', !/\bfrom\s*'(\.|https?:)|\bimport\s*\(|<script[^>]*\bsrc=/.test(views.inline)
-    && J(Object.keys(cfgB.programs)) === J(panel.PROGRAM_FILES) && panel.PROGRAM_FILES.every((f) => cfgB.programs[f] === fs.readFileSync(path.join(ROOT, 'examples', f)).toString('base64')));
+    && J(Object.keys(cfgB.programs)) === J(panel.PROGRAM_FILES) && panel.PROGRAM_FILES.every((f) => cfgB.programs[f] === fs.readFileSync(path.join(ROOT, f)).toString('base64')));
   check('both: the bridge before the emulator, PANEL_API and the version in CLOADM_VIEW, the tool list as the panel lists it',
     [views.site, views.inline].every((h) => h.indexOf('CLOADM_BRIDGE = {') < h.indexOf('<script type="module">')) && cfgA.api === panel.PANEL_API && cfgB.api === panel.PANEL_API
     && cfgA.version === build.version() && J(cfgA.tools) === J(build.panelTools()) && J(cfgB.tools) === J(cfgA.tools) && cfgA.programs === undefined);
@@ -356,9 +356,9 @@ const J = JSON.stringify;
   }
   const s = new Session({ welcomeMenu: false });
   s.switchMachine('dragon64', undefined, { menu: false });
-  const ptb = panel.panelToolbox(s, Object.assign({}, host, { program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', f))) }));
+  const ptb = panel.panelToolbox(s, Object.assign({}, host, { program: (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f))) }));
   const b64 = (b) => Buffer.from(b).toString('base64');
-  await ptb.call('load', { machine_id: 'm1', program: 'liza' }, { base64: b64 });
+  await ptb.call('load', { machine_id: 'm1', path: 'examples/liza.json' }, { base64: b64 });
   await ptb.call('run_frames', { machine_id: 'm1', frames: 100 }, { base64: b64 });
   const st = await ptb.call('screen_text', { machine_id: 'm1' }, { base64: b64 });
   check('panel tools: screen text comes back wrapped as untrusted machine_output, as from the local server', !st.isError && st.structuredContent.untrusted === T.UNTRUSTED_NOTE
@@ -384,7 +384,7 @@ const J = JSON.stringify;
     && peekText(romReads[0]).includes(romBytes(1)) && romReads[1].structuredContent.matches[0] === '$8000'
     && romReads[2].structuredContent.machine_output.instructions[0].bytes === '01 0E', J(romReads.map((r) => r.structuredContent)).slice(0, 400));
   await ptb.call('boot', { roms: false }, { base64: b64 });
-  await ptb.call('load', { machine_id: 'm1', program: 'liza' }, { base64: b64 });
+  await ptb.call('load', { machine_id: 'm1', path: 'examples/liza.json' }, { base64: b64 });
   const bigText = { content: [{ type: 'text', text: 'x'.repeat(panel.TEXT_MAX + 1) }] }, okText = { content: [{ type: 'text', text: 'x'.repeat(panel.TEXT_MAX) }] };
   const bigImage = { content: [{ type: 'text', text: '{}' }, { type: 'image', data: 'A'.repeat(panel.TEXT_MAX), mimeType: 'image/png' }] };
   check('panel tools: a result over 100,000 characters (text and image data together) is refused with too-long; one at the limit passes', panel.TEXT_MAX === 100000
@@ -392,14 +392,16 @@ const J = JSON.stringify;
   const shot = await ptb.call('screenshot', { machine_id: 'm1', scale: 3 }, { base64: b64 });
   check('panel tools: the picture is awaited (the browser encodes it) and sent as an image block', !shot.isError && shot.content[1].type === 'image', J(shot).slice(0, 200));
   check('panel tools: run_frames is capped as on the local server', offered.find((t) => t.name === 'run_frames').inputSchema.properties.frames.maximum === T.RUN_FRAMES_MAX && T.WALL_MS <= 25000);
-  // every bundled program file a model can ask for, on every model, is carried (B inline, A fetched)
-  const needed = new Set(['demo.bin', ...Object.values(GAMES.list).map((g) => g.file)]);
+  // every bundled program file a model can ask for, on every model, is carried (B inline, A fetched): each card the
+  // panel offers, and the file each model gets from it (Session.welcomeFile, lizaFile and the rest, through the card)
+  const needed = new Set(panel.PANEL_PROGRAMS.map((e) => e.path));
   for (const id of Object.keys(profiles)) {
     const ss = new Session({ welcomeMenu: false });
     ss.switchMachine(id, undefined, { menu: false });
-    for (const f of [ss.welcomeFile, ss.lizaFile]) if (f) needed.add(f);
+    for (const e of panel.PANEL_PROGRAMS) { const f = programFile(e, ss.shownMachine); if (f) needed.add(`${e.dir}/${f}`); }
   }
-  check('panel tools: PROGRAM_FILES is every welcome, LIZA, demo and game file a model can need', J([...needed].sort()) === J([...panel.PROGRAM_FILES].sort()), J([...needed].sort()));
+  check('panel tools: PROGRAM_FILES is every card the panel offers and every file a model can need from one (the welcome menu, LIZA, the demo, the games; not WYRMFIRE, nor a card not in the Programs list)',
+    J([...needed].sort()) === J([...panel.PROGRAM_FILES].sort()) && J(panel.PANEL_PROGRAMS.map((e) => e.id).sort()) === J(['2048', 'demo', 'liza', 'minesweeper', 'welcome']), J([...needed].sort()));
 
   // ---------------- the bridge, in a vm, playing the host ----------------
   const bridgeSrc = fs.readFileSync(path.join(ROOT, 'connector/view/bridge.js'), 'utf8');
@@ -680,12 +682,13 @@ const J = JSON.stringify;
     check('screen: the height is fixed in the side panel and fullscreen, or when the host gives one; inline it follows the content',
       ui.fixedHeight({ displayMode: 'fullscreen' }) && ui.fixedHeight({ displayMode: 'pip' }) && ui.fixedHeight({ displayMode: 'inline', containerDimensions: { height: 500 } })
       && !ui.fixedHeight({ displayMode: 'inline' }) && !ui.fixedHeight({ displayMode: 'inline', containerDimensions: { maxHeight: 900 } }) && !ui.fixedHeight({}));
-    const names = { model: (id) => ({ coco3: 'CoCo 3' })[id], program: (id) => ({ liza: 'LIZA' })[id] };
+    const names = { model: (id) => ({ coco3: 'CoCo 3' })[id], program: (p) => ({ 'examples/liza.json': 'LIZA' })[p] || null };
     const typing = ui.describeCall('type_text', { text: 'DIR\n' }), keys = ui.describeCall('hold', { keys: ['SHIFT', 'A'] });
-    const load = ui.describeCall('load', { program: 'liza' }, names), sw = ui.describeCall('switch_machine', { model: 'coco3' }, names), reset = ui.describeCall('reset');
+    const other = ui.describeCall('load', { path: 'games/mine.bin' }, names);
+    const load = ui.describeCall('load', { path: 'examples/liza.json' }, names), sw = ui.describeCall('switch_machine', { model: 'coco3' }, names), reset = ui.describeCall('reset');
     check('chip: typing says "Claude is typing: " and the keys (Enter as ↵), then "Claude typed "; a load, a switch and a reset say what they did',
       typing.now === 'Claude is typing: ' && typing.past === 'Claude typed ' && typing.keys === 'DIR↵' && !typing.read && keys.keys === 'SHIFT + A'
-      && load.past === 'Claude loaded LIZA' && !load.keys && sw.past === 'Claude switched to the CoCo 3' && reset.past === 'Claude reset the machine', J([typing, keys, load, sw, reset]));
+      && load.past === 'Claude loaded LIZA' && other.past === 'Claude loaded mine.bin' && !load.keys && sw.past === 'Claude switched to the CoCo 3' && reset.past === 'Claude reset the machine', J([typing, keys, load, sw, reset]));
     const reads = ['screen_text', 'screenshot', 'peek', 'find_bytes'].map((n) => ui.describeCall(n, {}, { read: true }));
     check('chip: a reading call is a quiet "Claude read the screen" or "Claude read memory"', reads.every((r) => r.read && !r.keys)
       && J(reads.map((r) => r.now)) === J(['Claude read the screen', 'Claude read the screen', 'Claude read memory', 'Claude read memory']), J(reads));
@@ -709,11 +712,11 @@ const J = JSON.stringify;
     check('keys: what an on-screen key sends (the page\'s and the view\'s): a letter, SHIFT + 1 ("!" for the stub), ENTER, the space bar ("_"), ← as LEFT (backspace 8), → as RIGHT (9); the full keyboard\'s 50 keys',
       J(tl.keyPress('A')) === J({ names: ['A'], code: 65 }) && J(tl.keyPress('1', true)) === J({ names: ['SHIFT', '1'], code: 33 }) && J(tl.keyPress('ENTER')) === J({ names: ['ENTER'], code: 13 })
       && J(tl.keyPress('_')) === J({ names: ['SPACE'], code: 32 }) && J(tl.keyPress('←', true)) === J({ names: ['SHIFT', 'LEFT'], code: 8 }) && tl.FULL.join(' ').split(' ').length === 50 && J(tl.keyPress('→')) === J({ names: ['RIGHT'], code: 9 }), J([tl.keyPress('1', true), tl.keyPress('←', true)]));
-    const S = await imp('js/session.js');
+    const P = await imp('js/programs.js');
     check('keys: a program\'s mode from what it is played with: the arrows the Pad, a joystick the Stick, the keyboard (and nothing) the Keys; 2048 and Minesweeper the Pad, LIZA the Keys',
       tl.programMode(null) === 'keys' && tl.programMode({ input: 'arrows' }) === 'pad' && tl.programMode({ input: 'joystick' }) === 'joystick' && tl.programMode({ input: 'keyboard' }) === 'keys'
-      && tl.programMode(S.GAMES.list[2048].controls) === 'pad' && tl.programMode(S.GAMES.list.minesweeper.controls) === 'pad' && J(S.GAMES.list.minesweeper.controls.extra) === '["F"]'
-      && tl.programMode(S.PROGRAM_CONTROLS.liza) === 'keys' && J(tl.MODES) === '["keys","pad","joystick"]' && !tl.DPAD.flat().includes('BREAK') && !tl.PAD_KEYS.includes('BREAK'));
+      && tl.programMode(P.programById('2048').controls) === 'pad' && tl.programMode(P.programById('minesweeper').controls) === 'pad' && J(P.programById('minesweeper').controls.extra) === '["F"]'
+      && tl.programMode(P.programById('liza').controls) === 'keys' && J(tl.MODES) === '["keys","pad","joystick"]' && !tl.DPAD.flat().includes('BREAK') && !tl.PAD_KEYS.includes('BREAK'));
     const vt = await imp('connector/view/touch.js');
     const kv = new Map(), works = vt.modeMemory({ getItem: (k) => (kv.has(k) ? kv.get(k) : null), setItem: (k, v) => kv.set(k, v) });
     works.set('dragon64.liza', 'pad');

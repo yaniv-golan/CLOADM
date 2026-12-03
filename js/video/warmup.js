@@ -16,7 +16,7 @@
  *     bright  how much white lies over the open part (0..1): the over-bright picture
  *     picture how much of the picture shows through (0..1): 0 while it is a dot, 0.4..1 while it fades
  */
-import { PROGRAM_PAGES } from '../program-pages.js';
+import { programAt } from '../programs.js';
 
 export const WARMUP_MS = 1000;
 export const DOT_MS = 150, OPEN_MS = 450;
@@ -59,23 +59,23 @@ export class FrameRate {
   slow(now) { const r = this.rate(now); return r != null && r < SLOW_FPS; }
 }
 
-// The programs whose start link the program pages (cloadm.dev/<id>/) send the visitor to: a visit opened with one of
-// these is a program page's, and gets no warm-up. The page can't tell a program page's visit from another start= link
-// to the same program (the landing's "Talk to LIZA" is the same link), so every start= naming a program counts.
-// From the program pages' own list (js/program-pages.js), plus WYRMFIRE: it has no program page, but start=wyrmfire
-// opens a program the same way and is linked to from its shelf and README, so it is treated as one.
-export const PROGRAM_STARTS = Object.freeze([...PROGRAM_PAGES.map((p) => p.id), 'wyrmfire']);
+// A visit opened with ?program= (a card of the programs index) is a program page's (cloadm.dev/<id>/ sends its visitor
+// to one), and gets no warm-up. The page can't tell a program page's visit from another program= link to the same
+// program (the landing's "Talk to LIZA" is the same link), so every program= naming a program counts, but the welcome
+// menu's (it is what a plain visit opens anyway). WYRMFIRE has no program page, but its program= is linked to from its
+// shelf and README, so it is treated as one.
+const programPageVisit = (path) => { const e = programAt(path); return !!e && e.runs !== 'welcome'; };
 
 // Why the warm-up does not play at a power-on, or null when it plays. ctx (every field optional):
 //   on: the setting; view: the Display view ('crt' | 'sharp'); hash: location.hash at the visit's start;
-//   start: the link's start=; demo, embed: ?demo=1, ?embed=1; arrival: a shared moment or the arrival card is up;
+//   program: the link's program= (a card's path); demo, embed: ?demo=1, ?embed=1; arrival: a shared moment or the arrival card is up;
 //   reducedMotion, saveData: the browser's preferences; slow: the picture ran below SLOW_FPS over SLOW_WINDOW_MS
 export function warmupBlocked(ctx) {
   const c = ctx || {};
   if (!c.on) return 'off';
   if (c.view !== 'crt') return 'view';
   if (/^#[zl]=/.test(c.hash || '')) return 'shared-link';
-  if (c.start && PROGRAM_STARTS.includes(c.start)) return 'program-page';
+  if (c.program && programPageVisit(c.program)) return 'program-page';
   if (c.arrival) return 'arrival';
   if (c.demo) return 'demo';
   if (c.embed) return 'embed';

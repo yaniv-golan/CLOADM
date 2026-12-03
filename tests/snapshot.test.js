@@ -481,7 +481,7 @@ const picture = (m) => { let h = 0x811C9DC5; for (const v of m.render().data) h 
     s.switchMachine('coco3', { ram: 128 });
     for (let i = 0; i < 30; i++) s.shownMachine.runFrame();
     s.shownMachine.poke(0x2000, 0x5A);
-    const link = await s.snapshotLink('https://cloadm.dev/play/?start=liza#share');
+    const link = await s.snapshotLink('https://cloadm.dev/play/?program=examples/liza.json#share');
     const u = new URL(link);
     check('share link: /play/ with the machine and its options, the snapshot after #z= in base64url (tests/long-link.test.js: the form)',
       u.pathname === '/play/' && u.search === '?machine=coco3&cpu=6809&ram=128&becker=0&ssc=none' && /^#z=[A-Za-z0-9_-]+$/.test(u.hash), link.slice(0, 90));

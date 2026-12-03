@@ -133,6 +133,10 @@ globalThis.matchMedia = () => ({ matches: false });
     const withAction = fb.toast('Typing BASIC needs your BASIC ROM: {action}.', { action: { label: 'Add ROMs', run() {} } });
     advance(SHORT + 1);
     check('toast: with an action it stays past 4 s', fb.current !== null, withAction.text);
+    // what a caller needs to raise it again losing nothing (js/ui/rom-panel.js take): the text as raised, its action
+    // (the same object), its details
+    check('toast: current gives the text as raised ({action} in place), the action and the details', fb.current.template === 'Typing BASIC needs your BASIC ROM: {action}.'
+      && fb.current.text === 'Typing BASIC needs your BASIC ROM: Add ROMs.' && fb.current.action === withAction.action && fb.current.details === null, JSON.stringify(fb.current));
     advance(LONG - SHORT - 2);
     check('toast: ... and is still up 1 ms before 8 s', fb.current !== null);
     advance(1);
@@ -572,6 +576,22 @@ globalThis.matchMedia = () => ({ matches: false });
     fb.toast('Unload.', { onEnd: (r) => log.push(r) });
     for (const fn of winListeners.pagehide || []) fn({ type: 'pagehide' });
     check('pagehide: ends the toast ("closed"), so what it was holding back happens', fb.current === null && log.join() === 'cleared,closed', log.join());
+  }
+
+  // sentences(): a toast built from pieces ends each piece in ONE full stop (the ROM page once said "notes.txt isn't a
+  // ROM image, so it wasn't added.." when the storage note was joined to it)
+  {
+    const { sentences } = await import(path.join(__dirname, '../js/ui/feedback.js'));
+    const t = (parts, want) => { const got = sentences(...parts); check(`sentences: ${JSON.stringify(parts)}`, got === want, JSON.stringify(got)); };
+    t(["notes.txt isn't a ROM image, so it wasn't added.", 'This browser may clear them.'], "notes.txt isn't a ROM image, so it wasn't added. This browser may clear them.");
+    t(['ROM added · bas ready', 'Your ROMs are kept in this browser.'], 'ROM added · bas ready. Your ROMs are kept in this browser.');
+    t(['Done!', 'Next?', 'More\u2026', 'last'], 'Done! Next? More\u2026 last.');
+    t(['  padded.  ', '', null, undefined, 'b'], 'padded. b.');
+    t([], '');
+    // a full stop inside closing quotes or brackets is the piece's own: none is added after them
+    t(['She said "hi."', '(See notes.)', "It's 'done!'", 'Saved \u201cgame.\u201d'], 'She said "hi." (See notes.) It\'s \'done!\' Saved \u201cgame.\u201d');
+    // ... and a quote or bracket with no full stop inside still gets one
+    t(['She said "hi"', '(see notes)'], 'She said "hi". (see notes).');
   }
 
   console.log(fail ? `${fail} FAILED` : 'all passed');

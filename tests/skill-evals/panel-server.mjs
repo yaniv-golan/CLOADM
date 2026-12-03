@@ -22,14 +22,15 @@ import { Session } from '../../js/session.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { framePng } = createRequire(import.meta.url)(path.join(ROOT, 'cli', 'cloadm.js'));
-const program = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'examples', f)));
+// a file of the programs CLOADM brings, by its path from the root (the panel's own files: a card and what it names)
+const program = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f)));
 
 const session = new Session({ welcomeMenu: false });
 session.switchMachine('dragon64', undefined, { menu: false });
-await session.startLiza(program);
+session.runProgram('examples/liza.json', program);
 if (process.argv.includes('--stopped')) { session.runFrames(150); session.debug.halt(); }
 if (process.argv.includes('--own-wad')) {
-  session.startWyrmfire(program('wyrmfire/wyrmfire.bin'), program('wyrmfire/freedoom-e1m1.vdk'), { level: 'user', name: 'DOOM1.WAD' });
+  session.startWyrmfire(program('examples/wyrmfire/wyrmfire.bin'), program('examples/wyrmfire/freedoom-e1m1.vdk'), { level: 'user', name: 'DOOM1.WAD' });
   session.runFrames(100);
 }
 const toolbox = panelToolbox(session, { png: framePng, program, now: () => Date.now(), date: () => new Date(), yield: () => new Promise((r) => setImmediate(r)) });

@@ -268,8 +268,9 @@ loop"](docs/development.md#the-fast-loop) says which ones a change touches.
 * **CI attempt 1** runs every group, split over parallel shards: that is the full browser gate. It is never re-run; a
   red shard is fixed with a new commit.
 * **Once a day** (`.github/workflows/browser-daily.yml`, not a gate) the whole check runs in ONE process on
-  `claude/v0.4.3-stage` and on `main`, and its summary lists every FAIL line. It catches what shards cannot: a group
-  that fails only after another has run in the same browser. A failure there is fixed, never quarantined or skipped.
+  the current release-stage branch (the one with the highest version, picked at run time) and on `main`, and its
+  summary lists every FAIL line. It catches what shards cannot: a group that fails only after another has run in the
+  same browser. A failure there is fixed, never quarantined or skipped.
 
 **Screenshots.** Authors look at the local screenshots (`--screenshots DIR`) of the groups they touched. Reviewers open
 the CI run's `browser-check-screenshots-<shard>` artifacts.

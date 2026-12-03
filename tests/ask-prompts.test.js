@@ -130,7 +130,7 @@ const arrivals = (async () => {
   s.powerCycle({ reason: 'you power cycled the machine' });
   check('Start over (a power cycle) ends it', !s.arrivedFromLink);
   await arrive(s);
-  s.runGame('2048', bin('2048'));
+  s.runGame('examples/2048.json', bin('2048'));
   check('Start over (the moment\'s program from its beginning) ends it', !s.arrivedFromLink);
   await arrive(s);
   s.load('liza.bin', bin('liza'), { remember: false });
@@ -155,15 +155,15 @@ const arrivals = (async () => {
   s.runLiza(bin('liza'));
   frames(s, 5);
   check('LIZA: liza', s.bundledRunning === 'liza' && id(s) === 'liza', id(s));
-  s.runGame('2048', bin('2048'));
+  s.runGame('examples/2048.json', bin('2048'));
   frames(s, 5);
   check('2048: the 2048 set', s.bundledRunning === '2048' && id(s) === '2048', id(s));
-  s.runGame('minesweeper', bin('minesweeper'));
+  s.runGame('examples/minesweeper.json', bin('minesweeper'));
   frames(s, 5);
   check('Minesweeper: minesweeper', s.bundledRunning === 'minesweeper' && id(s) === 'minesweeper', id(s));
   // the demo, as the page starts it (js/ui/welcome.js): a load, then the last run
   s.load('demo.bin', bin('demo'), { remember: false });
-  s.setLastRun('demo', 'Colour demo');
+  s.setLastRun('program', 'Colour demo', { path: 'examples/demo.json' });
   frames(s, 5);
   check('the demo: demo', s.bundledRunning === 'demo' && id(s) === 'demo', id(s));
   s.reset();

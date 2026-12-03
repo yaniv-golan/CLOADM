@@ -10,7 +10,8 @@
 // What it catches is a reach into an internal, not logic copied: a front end that writes its own version of what a
 // Session function does reaches nothing listed here. The behaviour-parity suites (the CLI against the MCP server on
 // the same inputs: cli-parity, mcp-parity, hold-parity, recording-parity, loadfile-parity, snapshot-save, picture,
-// disks-cli-mcp) are the defence there.
+// disks-cli-mcp) are the defence there. run-until is a unit and route suite for Session.runUntil: it drives the loop
+// directly, checks that both front ends call it (a copy of the loop in either fails it), and has one CLI/MCP parity check.
 const fs = require('fs'), path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -47,7 +48,6 @@ const PENDING = {
     'media/snapshot.js': 'Session.loadFile telling a snapshot from a ROM (looksLikeSnapshot behind it)',
   },
   'js/ui/snapshot-panel.js': { 'media/snapshot.js': 'Session.readSnapshot and checkSnapshotSave (what is a snapshot file, and its name)' },
-  'js/ui/welcome.js': { 'cpu/cpus.js': 'the CPU family in Session.machineSummary' },
   // the chat's modules
   'js/claude/prompts.js': { 'cpu/cpus.js': 'the CPU family in Session.machineSummary' },
   'js/claude/readtools.js': { 'asm/disassembler.js': 'disassembleTool (the one disassembly the CLI and MCP use) moved into js/debugger.js' },

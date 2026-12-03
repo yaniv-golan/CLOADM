@@ -56,7 +56,7 @@ export function setupMediaPanel(page, { snapshots, disks, nitros9, keep, roms })
     const no = session.unopenable(name, bytes);
     if (no) {
       page.toast(no.text, { error: true, details: no.details,
-        also: { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => doLoad(name, bytes) } } });
+        also: no.cut ? undefined : { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => doLoad(name, bytes) } } });
       return;
     }
     // a NitrOS-9 boot disk (DriveWire or floppy): boot it (on the CoCo 3), or put it in a floppy drive all the same
