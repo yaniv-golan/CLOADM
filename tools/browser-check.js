@@ -5905,7 +5905,10 @@ async function debuggerScreenChecks(browser, base, check) {
     const at = await page.evaluate(() => ({
       status: document.getElementById('dbgStatus').textContent, pc: document.querySelector('[data-reg="pc"]').value,
       line: document.querySelector('#dbgDis .dis.pc').textContent, run: document.getElementById('btnDbgRun').textContent,
-      trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth }));
+      trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth,
+      disHead: document.getElementById('dbgCpu').parentElement.textContent, cpuShown: document.getElementById('dbgCpu').checkVisibility() }));
+    // the disassembly's heading names the CPU at every width (js/ui/debugger-panel.js fills it each time the view refreshes)
+    check(`debugger screen (${label}): the disassembly's heading names the CPU ("Disassembly · 6809")`, at.disHead === 'Disassembly · 6809' && at.cpuShown, JSON.stringify(at));
     check(`debugger screen (${label}): opens from the header in place of the emulator; a breakpoint added by label stops the running machine there`,
       layoutHidden && /exec {2}KLOOP/.test(listed) && hit && /^● Stopped at breakpoint · KLOOP · cycle [\d,]+$/.test(at.status)
       && at.pc === `$${kloop.toString(16).toUpperCase()}` && /KLOOP/.test(at.line) && /TST/.test(at.line) && at.run === 'Run F5' && at.trace > 0 && at.fits, JSON.stringify(at));
