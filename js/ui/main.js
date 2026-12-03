@@ -181,8 +181,8 @@ page.linkTouch = link.touch;
 page.touchKeys = setupTouchKeys(page, { input: screen.input });
 setupDisplayPanel(page);
 // the Old TV warm-up (Display tab, off by default): at this page start, and at each power-on after it. What the visit
-// was opened with is read now, before the link's moment takes the hash away (?demo=1 is read as it stands: no setting)
-const warmup = setupWarmup(page, { hash: location.hash, program: link.program, demo: new URLSearchParams(location.search).get('demo') === '1', embed: !!link.embed });
+// was opened with is read now, before the link's moment takes the hash away (demo: the tour plays, ?demo=1 or ?demo=social)
+const warmup = setupWarmup(page, { hash: location.hash, program: link.program, demo: !!link.demo, embed: !!link.embed });
 window.emu.warmup = warmup;
 warmup.play();
 setupKeyHint(page);

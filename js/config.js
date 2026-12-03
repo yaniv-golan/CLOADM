@@ -2,7 +2,7 @@
  * URL configuration: every setting a link can carry, read and checked here without a browser,
  * and written back the same way (share links, the embed snippet). Every link points at /play.
  *
- *   parseUrlConfig(search, fallbackMachine, { hash }) -> { machine, config, display, media, autorun, roms, program, app, nitros9, embed,
+ *   parseUrlConfig(search, fallbackMachine, { hash }) -> { machine, config, display, media, autorun, roms, program, app, nitros9, embed, demo,
  *                                                askClaude, sound, joy, fastTape, turbo, selftest, record, recordAspect, errors }
  *   buildUrl(base, cfg) -> the link for cfg (parseUrlConfig of it gives cfg back)
  *
@@ -42,11 +42,18 @@
  *   record=1                for recording a video of the screen: no page chrome, the picture integer-scaled in a fixed 4:3
  *                           frame, or with aspect=16:9 a 16:9 frame with the picture pillarboxed (js/ui/record.js)
  *   storage=opfs|fsa|fallback  where ROMs and programs are kept (js/host/media-store-open.js)
+ *   demo=1|social           the tour (js/tour.js): 1 the two-minute loop, social the thirty-second cut played once. Only
+ *                           on a plain visit: a share link (#z=, #l=), program=, app=, nitros9=, embed=1 and the
+ *                           link's files and ROMs (load=, tape=, cart=, disk=, rom=) each open instead, and demo= is
+ *                           ignored, saying so. While the tour runs, machine=, the model's options, the Display
+ *                           settings and sound=, turbo=, fasttape=, autorun=, joy=, touch= and storage= are ignored,
+ *                           each saying so (the tour is its own Dragon 64); record=1 (and aspect=16:9 with it) stays
  * Errors are messages for the status line; a bad value is ignored, the rest of the link still applies.
  */
 import { profiles } from './machines/profiles.js';
 import { readAtMost } from './util.js';
 import { programAt } from './programs.js';
+import { tourMode, tourWinner, TOUR_MACHINE, TOUR_MODES } from './tour.js';
 
 // the machines NitrOS-9 boots on from a link (the Session's Session.NITROS9_MACHINES)
 export const NITROS9_MACHINES = ['coco3'];
@@ -61,9 +68,7 @@ export const DISPLAY_PARAMS = {
 };
 const FLAGS = { sound: 'sound', fasttape: 'fastTape', turbo: 'turbo', embed: 'embed', selftest: 'selftest', askclaude: 'askClaude', record: 'record' };
 const MEDIA = ['load', 'tape', 'cart', 'disk'];
-export const URL_PARAMS = ['machine', 'program', 'app', 'nitros9', ...MEDIA, 'autorun', 'rom', ...Object.keys(DISPLAY_PARAMS), 'joy', 'touch', ...Object.keys(FLAGS), 'storage'];
-// parameters the page reads itself, not settings: no error for them here. demo=1 (js/ui/main.js: no warm-up picture)
-export const PAGE_PARAMS = ['demo'];
+export const URL_PARAMS = ['machine', 'program', 'app', 'nitros9', ...MEDIA, 'autorun', 'rom', ...Object.keys(DISPLAY_PARAMS), 'joy', 'touch', ...Object.keys(FLAGS), 'storage', 'demo'];
 const STORAGE = ['opfs', 'fsa', 'fallback'];
 const APPS = ['claude'];
 const TOUCH_MODES = ['joystick', 'pad', 'keys'];
@@ -78,7 +83,7 @@ const isUrl = (v) => { try { return !!new URL(v, 'https://cloadm.dev/'); } catch
 export const LINK_QUERY_REFUSAL = 'load=, tape=, disk=, cart=, rom= and nitros9= are not used beside a share link: it opens only what it holds';
 export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = '' } = {}) {
   const p = new URLSearchParams(search), errors = [];
-  const cfg = { machine: null, config: {}, display: {}, media: [], autorun: false, roms: [], program: null, app: null, nitros9: null, joy: null, touch: null, storage: null, recordAspect: null, errors };
+  const cfg = { machine: null, config: {}, display: {}, media: [], autorun: false, roms: [], program: null, app: null, nitros9: null, joy: null, touch: null, storage: null, recordAspect: null, demo: null, errors };
   for (const k of Object.values(FLAGS)) cfg[k] = null;
 
   // program=: a card of the programs index, by its path; a card of one machine opens that machine when machine= names
@@ -104,7 +109,7 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = ''
   }
   // known parameters that aren't options of this model
   for (const k of new Set(p.keys())) {
-    if (URL_PARAMS.includes(k) || PAGE_PARAMS.includes(k) || options[k]) continue;
+    if (URL_PARAMS.includes(k) || options[k]) continue;
     const other = Object.values(profiles).some((pr) => pr.options && pr.options[k]);
     errors.push(other ? `${k}: the ${profile.name} has no such option` : `${k}: not a CLOADM setting (ignored)`);
   }
@@ -174,7 +179,26 @@ export function parseUrlConfig(search, fallbackMachine = 'dragon64', { hash = ''
   }
   // the corner chip is the embed's: the full page has Ask Claude in its app bar (a link to a new tab when framed)
   if (cfg.askClaude && cfg.embed !== true) { errors.push('askclaude=1: only with embed=1 (the full page has Ask Claude in its app bar)'); cfg.askClaude = null; }
+  if (p.has('demo')) tourConfig(p, cfg, hash);
   return cfg;
+}
+// demo=: the tour, when nothing else the link opens wins over it (tourWinner); then the settings it plays without are
+// taken out, each with its line. The rest of the link's errors stand as they are.
+function tourConfig(p, cfg, hash) {
+  const raw = p.get('demo'), mode = tourMode(raw);
+  if (!mode) { cfg.errors.push(`demo=${raw} isn't a tour CLOADM has (1, social)`); return; }
+  const winner = tourWinner(cfg, hash);
+  if (winner) { cfg.errors.push(`demo=${raw} is ignored: ${winner} opens instead`); return; }
+  cfg.demo = mode;
+  const ignored = (k) => cfg.errors.push(`${k}=${p.get(k)} is ignored: the tour has its own settings`);
+  if (p.has('machine')) { cfg.errors.push(`machine=${p.get('machine')} is ignored: the tour is the ${profiles[TOUR_MACHINE.id].name}`); cfg.machine = null; }
+  for (const k of Object.keys(cfg.config)) ignored(k);
+  cfg.config = {};
+  for (const [name, d] of Object.entries(DISPLAY_PARAMS)) if (cfg.display[d.key] !== undefined) { ignored(name); delete cfg.display[d.key]; }
+  for (const [name, key] of [['sound', 'sound'], ['turbo', 'turbo'], ['fasttape', 'fastTape'], ['joy', 'joy'], ['touch', 'touch'], ['storage', 'storage']]) {
+    if (cfg[key] !== null) { ignored(name); cfg[key] = null; }
+  }
+  if (p.has('autorun')) { ignored('autorun'); cfg.autorun = false; }
 }
 
 // What a failed fetch of a link's file (load=, tape=, cart=, disk=, rom=) says. The browser reports a network failure and a
@@ -220,6 +244,7 @@ export function buildUrl(base, cfg) {
   for (const [name, key] of Object.entries(FLAGS)) if (cfg[key] === true || cfg[key] === false) s.set(name, cfg[key] ? '1' : '0');
   if (cfg.storage) s.set('storage', cfg.storage);
   if (cfg.record === true && cfg.recordAspect === '16:9') s.set('aspect', '16:9');
+  if (cfg.demo) s.set('demo', Object.keys(TOUR_MODES).find((k) => TOUR_MODES[k] === cfg.demo));
   // program='s value is a card's path: its '/' kept as it is (a query may hold one, RFC 3986 3.4), so the link reads as
   // the path it names (?program=examples/liza.json); URLSearchParams would write each as %2F
   if (cfg.program) u.search = u.search.replace(/([?&]program=)([^&]*)/, (m, k, v) => k + v.replace(/%2F/g, '/'));
