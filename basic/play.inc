@@ -1,8 +1,8 @@
 * ---------------- PLAY ----------------
 * docs/clean-room-basic-p2.md section 6. PLAY s$: the music commands [UM]: A-G a note, # or + after it sharp, - flat;
-* N n (or n alone) note 1-12 of the octave; O n octave 1-5, O+ up one, O- down one; L n length 1/n, with dots; T n
-* tempo 1-255; V n volume 0-31; P n a pause of length 1/n; X var$; a substring; =var; for any number. Dots after a
-* length make it half as long again, a second dot a quarter, and so on [UM; OWN]; a dot anywhere else, and > or <, is
+* N n (or n alone) note 1-12 of the octave; O n octave 1-5, O+ up one, O- down one, O> double and O< halve; L n length 1/n, with dots; T n
+* tempo 1-255 (T> double, T< halve); V n volume 0-31; P n a pause of length 1/n; X var$; a substring; =var; for any number. Dots after a
+* length extend it (PLDUR); a dot anywhere else, or a bare > or <, is
 * ?FC ERROR after what came before it has played [BB bb2 snd-play-length dot-note, dot-both, pause-dot;
 * snd-play-persist octave-modifiers]. The settings last from one PLAY to the next until CLRVAR (RUN, NEW, CLEAR, cold
 * start) sets the defaults again: O3, L4, T2 and the default volume [UM; BB bb2 snd-play-persist; the octave BB
@@ -26,7 +26,7 @@ PPER    EQU     3460            ; a pause's period: four writes of the middle le
 PLAY    JSR     MSSTR
         JSR     SNDDAC
 PY0     JSR     MSCMD           ; (X var$; is run there; nothing of ours stays on the stack between commands)
-        BCC     PY2
+PYAFTER BCC     PY2
         JMP     PYEND
 PY2     LDX     #PYTAB-3
 PY3     LEAX    3,X
@@ -44,7 +44,7 @@ PYO     JSR     MSGET
         CMPA    #'-'
         BEQ     PYDN
         JSR     MSBACK
-PYO1    BSR     PBYTE
+PYO1    BSR     PONUM
         BRA     PYO2
 PYUP    LDB     <PLOCT
         INCB
@@ -72,7 +72,7 @@ PDT1    JSR     MSGET           ; (keeps B)
 PDT2    JSR     MSBACK
 PDT3    STB     PLDOT
         RTS
-PYT     BSR     PBYTE
+PYT     BSR     PTNUM
         BEQ     PFC
         STB     <PLTMP
         RTS
@@ -100,13 +100,51 @@ NEGD    COMA
         ADDD    #1
         RTS
 
-PFC     LBSR    PYEND
-        JMP     <ZFCERR
+* This routine boundary also leaves room to place the fixed keyboard entry
+* when a preceding routine grows in a mutation build.
 * PBYTE: a number 0-255 into B, Z set for 0 (?FC ERROR if there is none, or for a value out of range)
 PBYTE   JSR     MSNUM
         BCS     PFC
-        TSTB
+PNUMOK  TSTB
         RTS
+
+* The two already-invalid edge spellings keep their 29-cycle error path.
+* Give middle-octave errors time to recover the keyboard field phase. At O3
+* the additional 800 cycles preserve the length of the following bb16 note.
+PYBAD   LDA     >PLOCT
+        DECA
+        ANDA    #3
+        LDB     #80
+        MUL
+        INCB
+PYERRWT DECB
+        BNE     PYERRWT
+PFC     LBSR    PYEND
+        JMP     <ZFCERR
+* Keep the ordinary numeric O and T paths at PBYTE's cycle count. Only a
+* missing number can introduce a relative operator [BB bb16].
+PONUM   JSR     MSNUM
+        BCC     PNUMOK
+        LDX     #PLOCT
+        BRA     PREL
+PTNUM   JSR     MSNUM
+        BCC     PNUMOK
+        LDX     #PLTMP
+* Close the preceding note before changing the setting so the transition
+* retains the last sounding cycles of the old note. SNDDAC keeps X.
+PREL    JSR     SNDOFF
+        JSR     SNDDAC
+        LDB     ,X
+        JSR     MSGET           ; end gives $FF, which fails both comparisons
+        CMPA    #'>'
+        BEQ     PDBL
+        CMPA    #'<'
+        BNE     PFC
+        LSRB
+        RTS
+PDBL    ASLB
+        BCS     PFC
+PYRET   RTS
 
 * a letter A-G, or a number alone (a note number; anything else gives ?FC ERROR from PBYTE)
 PYLN    SUBA    #'A'
@@ -135,22 +173,20 @@ PYLET   LDX     #NTLET
 PYFL    DECB
         DECB
 PYSH    INCB
-* PYNOTE: note B (0-13: C- of the octave is 0, B+ 13) of the current octave: its period (NTPER above), its length,
-* its levels, high first: the note ends low, and the period the last field interrupt lengthened is never completed
-PYNOTE  PSHS    B
+* The validated note is already an index in this octave. Reproduce the
+* old setup time before the first DAC write: seven cycles per octave plus
+* two short calls (twelve cycles each). The saved octave serves the grid loop.
+PYNOTE  DECB
+        CMPB    #11
+        BHI     PYBAD
         LDA     <PLOCT
-        LDB     #12
-        MUL
-        ADDB    ,S+
-        SUBB    #13             ; the semitone from octave 1's C: 0-59
-        CMPB    #59
-        BHI     PFC
-        CLRA
-PYN1    INCA
-        SUBB    #12
-        BCC     PYN1
-        ADDB    #12             ; A = the octave 1-5, B = the note in it, 0-11
         PSHS    A
+PYOWAIT DECA
+        NOP
+        BNE     PYOWAIT
+        BSR     PYRET
+        BSR     PYRET
+        LDA     <<0,S           ; five-bit zero offset takes one cycle more than ,S
         ASLB
         LDX     #NTPER
         LDX     B,X
@@ -208,28 +244,40 @@ PLEVS   LDD     #(VMID+2)*256+VMID+2 ; the default is between two V settings
         ANDB    #$FC
         RTS
 
-* PLDUR: X = ceil(PLAYW / (B x tempo)), then a half, a quarter, ... for A dots, saturating at 255.
-* Subtract the positive divisor from PLAYW-1 until borrow; the number of attempts is the ceiling.
-* The sum stays in B and the next part in A. Carry means the dotted length has reached the cap.
-PLDUR   PSHS    A
+* The byte counter and word divisor borrow DRAW/PRINT USING scratch. PLAY
+* cannot run either statement while sounding a note. MSDEP and MSPTR stay live.
+PLCOUNT EQU     USKIND
+PLDIVIS EQU     USEXP
+* Two dots add two halves of the undotted length [BB bb16]. Keep the
+* established successive-halves rule for longer, unmeasured spellings.
+PLDTWO  PSHS    B
+        ANDB    #$FE
+        ADDB    ,S+
+        BCC     PLDHOLD
+        LDB     #255
+PLDHOLD CLRA                    ; retain the two setup iterations in the timing
+        BRA     PLD3
+PLDUR   STA     <PLCOUNT
         LDA     <PLTMP
         MUL
-        PSHS    D
+        STD     <PLDIVIS
         LDD     #PLAYW-1
         LDX     #0
 PLDIV   LEAX    1,X
-        SUBD    ,S
+        SUBD    <PLDIVIS
         BCC     PLDIV
         TFR     X,D
+        LDA     <PLCOUNT
+        CMPA    #2
+        BEQ     PLDTWO
         TFR     B,A
-PLD3    DEC     2,S
+PLD3    DEC     >PLCOUNT        ; seven cycles as for the former stack counter
         BMI     PLD4
         LSRA
-        STA     ,S
-        ADDB    ,S
+        STA     <PLDIVIS
+        ADDB    <PLDIVIS
         BCC     PLD3
-        LDB     #255
+PLDCAP  LDB     #255
 PLD4    CLRA
-PLD5    TFR     D,X             ; (a label no branch takes: tests/basic-size.test.js finds play.inc's last routine by it)
-        LEAS    3,S
+PLD5    TFR     D,X
         RTS

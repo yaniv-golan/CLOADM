@@ -65,21 +65,27 @@ const { check, tally, EQ, FIELD, PLAYW, GRID, VMID, PVDEF, SNDH, SNDL, SNDU, SND
   check('N1-N12 are C to B', cleanPeriods(m).join() === NOTES.map((_, k) => period(12 + k)).join());
   m = wav(b, 'PLAY "T8O2;1;3;5;12;10"');
   check('a number alone is a note: 1 3 5 12 10', cleanPeriods(m).join() === [12, 14, 16, 23, 21].map(period).join(), cleanPeriods(m).join(' '));
-  m = wav(b, 'PLAY "T8O2C-O3B+O2A O+A O-A"');
-  check('C- in O2 is O1\'s B, B+ in O3 is O4\'s C; O+ and O- move the octave', cleanPeriods(m).join() === [11, 36, 21, 33, 21].map(period).join(), cleanPeriods(m).join(' '));
-  for (const s of ['O3>A', 'O3<A', 'O1C-', 'O5B+']) { typeAll(b, [`PLAY "${s}"`]); check(`PLAY "${s}": ?FC ERROR`, last(b) === '?FC ERROR', last(b)); }
+  m = wav(b, 'PLAY "T8O2A O+A O-A"');
+  check('O+ and O- move the octave by one', cleanPeriods(m).join() === [21, 33, 21].map(period).join());
+  for (const s of ['O3>A', 'O3<A', 'O1C-', 'O5B+', 'O2C-', 'O3B+', 'O3B#']) {
+    m = wav(b, `PLAY "${s}"`);
+    check(`PLAY "${s}": ?FC ERROR without a pitched note [BB bb16]`,
+      last(b) === '?FC ERROR' && m.tones.every(t => t.period === null), last(b));
+  }
   const c = boot();
   m = wav(c, 'PLAY "A"');
   check('the first PLAY: octave 3, its A', m.tones.length === 1 && cleanPeriods(m)[0] === period(33), `${cleanPeriods(m)}`);
 }
 
 // ---- lengths in fields: L, T, dots, pauses ----
-// A note of 1/L at tempo T with d dots lasts c = PLAYW / (L x T) fields rounded up, each dot adding half the last
+// A note of 1/L at tempo T with d dots lasts c = PLAYW / (L x T) fields rounded up, with two dots adding two halves of the base, and other counts adding half the last
 // part, at most 255; it stops at the end of the period in which the c-th field since its start begins, so it lasts
 // from c - 1 fields to c fields and a period
 {
   const b = boot();
-  const fields = (L, T, d = 0) => { let q = Math.ceil(PLAYW / (L * T)), c = q; for (let i = 0; i < d; i++) { q >>= 1; c += q; } return Math.min(c, 255); };
+  const fields = (L, T, d = 0) => {
+    if (d === 2) { const base = Math.ceil(PLAYW / (L * T)); return Math.min(255, base + 2 * (base >> 1)); }
+    let q = Math.ceil(PLAYW / (L * T)), c = q; for (let i = 0; i < d; i++) { q >>= 1; c += q; } return Math.min(c, 255); };
   const near = (t, c) => t && t.length > (c - 1) * FIELD - 2 * t.period && t.length < c * FIELD + 2 * t.period;
   const cases = [['A', 4, 2, 0], ['L1A', 1, 2, 0], ['L2A', 2, 2, 0], ['L8A', 8, 2, 0], ['L64A', 64, 2, 0], ['T1L4A', 4, 1, 0], ['T5L4A', 4, 5, 0],
     ['T2L4.A', 4, 2, 1], ['T2L4..A', 4, 2, 2], ['L13T3A', 13, 3, 0], ['T1L1A', 1, 1, 0], ['T1L1.A', 1, 1, 1],

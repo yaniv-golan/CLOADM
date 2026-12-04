@@ -30,7 +30,6 @@ const { rom } = buildBasic();
 // (the original rests at 31 between tone values; ours does not), which shows up as a tone's first level, its length
 // or its write count. A fix on our side changes the count and turns the case red, which is what these records are for.
 const KNOWN = {
-  'play-dotted-default': 5,
   'play-letter-number-pairs': 1,
   'play-note-suffixes': 1,
   'play-rest-between-tones': 2,
@@ -52,7 +51,13 @@ for (const r of real) {
   // every case is recorded as it stands: a case that the original and ours agree on has no differences, and one that
   // they differ on is a KNOWN difference, listed in KNOWN below with its count, so a change either way is red
   const known = KNOWN[r.case];
-  if (known === undefined) {
+  if (r.case === 'play-dotted-default') {
+    // Package 13 fixes both lengths and their write counts. Pin the exact
+    // remaining phase difference so an unrelated mismatch cannot replace it.
+    const phase = ['sound twice tone 1: first level 31 vs 46'];
+    check('bb22 double-dot lengths and counts match; only the first level differs',
+      JSON.stringify(diffs) === JSON.stringify(phase), diffs.join('; '));
+  } else if (known === undefined) {
     check(`bb22 ${r.case}: ours reproduces the original's measures`, diffs.length === 0, diffs.join('; '));
   } else {
     check(`bb22 ${r.case}: the known ${known} difference(s) from the original are unchanged`, diffs.length === known, diffs.join('; '));

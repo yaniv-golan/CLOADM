@@ -100,6 +100,7 @@ function write() {
 // final CLS; gfx-draw has none. dos-nodisk-load (package 11 item 1, bb21) changes one error in the no-DOS transcript.
 // Everything else in each record survives intact. Every old value is asserted before it is replaced. This never reads
 // the candidate image. Ordinary shard planning preserves the frozen digests.
+const PLAY = require('./basic-play-refresh.js');
 const REFRESH = [
   // name, transcript [index, old text, new text], old CLS frame (null: no flag or clear event), old frames, frame shift
   ['time-gfx-c-arc', [[3, ' 414', ' 428'], [4, ' 679', ' 693']], 4652, 4661, 28],
@@ -108,8 +109,9 @@ const REFRESH = [
   ['time-gfx-paint', [[1, ' 146', ' 373']], 2656, 2664, 227],
   ['gfx-draw', [], null, 8559, 1],
   ['dos-nodisk-load', [[9, '?SN ERROR', '?UL ERROR']], null, 313, 0], // package 11 item 1, bb21
+  ...Object.keys(PLAY).map(name => [name]), // package 13 item 1, bb16 PLAY parsing
 ];
-const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits and the bb21 quoted RUN error (package 11 item 1) to the pinned records.';
+const FIDELITY = 'tools/basic-replay-shards.js --refresh-records applies the five reviewed graphics timing edits, the bb21 quoted RUN error (package 11 item 1), and five bb16 PLAY rows (package 13 item 1) to the pinned records.';
 // The refreshed rows, pure (it writes nothing): { rows: [[name, digest]] in REFRESH's order, fidelity }. Each record is
 // the pinned reference build's run of the case, its old counts and CLS frame asserted before they are replaced.
 function refreshedRows() {
@@ -121,6 +123,25 @@ function refreshedRows() {
     const program = fs.readFileSync(path.join(TESTS, 'basic', 'cases', name + '.bas'), 'utf8');
     const record = runCase(checkedBase().rom, program);
     assert.equal(record.status, 'ok');
+    if (PLAY[name]) {
+      const reviewed = PLAY[name];
+      assert.equal(digest(record), reviewed.before, name + ' pinned input');
+      for (const [field, ...change] of reviewed.edits) {
+        const keys = field.split('.');
+        const key = keys.pop();
+        const parent = keys.reduce((obj, k) => obj[k], record);
+        if (change.length === 2) {
+          const [before, after] = change;
+          assert.deepEqual(parent[key], before, name + ' ' + field);
+          parent[key] = after;
+        } else {
+          const [index, before, after] = change;
+          assert.deepEqual(parent[key].slice(index, index + before.length), before, name + ' ' + field);
+          parent[key].splice(index, before.length, ...after);
+        }
+      }
+      return [name, digest(record)];
+    }
     for (const [index, before, after] of edits) {
       assert.equal(record.transcript[index], before);
       record.transcript[index] = after;

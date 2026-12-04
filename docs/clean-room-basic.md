@@ -535,6 +535,8 @@ These are hard rules for everyone who works on this ROM.
   `$A440-$A447` are held for graphics.
 
 * **Size pass 12 (timing correction).** Sharing the `PRINT USING` scanner and taking decimal overflow from the full product in `FIN` frees 54 contiguous bytes over pass 11. The PLAY dispatch table fits beside the CIRCLE and DRAW tables before the fixed cassette entries. The fixed-field scaling routine moves into the tail. The image occupies 16,273 bytes and leaves 83 bytes at `$BF9D-$BFEF`. The direct-mode cycle regression compares each command with the p11 image. The 290 replay records stay identical.
+* **Fidelity pass 13, PLAY.** The bb16 recordings distinguish octave steps (`O+`, `O-`) from doubling and halving the octave number (`O>`, `O<`). The same arrows after `T` scale tempo. A bare arrow or an accidental outside the octave gives `?FC ERROR`. A missing substring terminator releases the sound gate. At T4 L4 the recorded double-dotted D and A take 32 fields apiece. The first DAC level can still differ. The image leaves 7 bytes at `$BFE9-$BFEF` plus the separate graphics reserve.
+
 
 ## 3. Memory map
 

@@ -21,9 +21,9 @@ const same = (rom, rec) => {
   return compare(new Map([[rec.case, rec]]), new Map([[rec.case, { ...o, case: rec.case }]]));
 };
 
-// the differences still open: MID$ as an assignment target, PLAY's
-// relative octave and tempo, its ?FC rules, dotted lengths and sound after an error, and five more (PAINT under
-// BREAK, the first DAC level of five PLAY cases, play-soft-loud-soft)
+// The five PLAY parsing rows still differ in their initial DAC levels. The
+// parser, note periods and duration bounds have their own record assertions
+// in basic-play-parsing.test.js. Keep the full-record check for those levels.
 const OPEN = new Set([
   'str-mid-first-last', 'str-mid-invalid-start', 'str-mid-replacement-width', 'str-gc-mid-alias',
   'play-octave-operators', 'play-tempo-halves', 'play-invalid-domain', 'play-dotted-default', 'play-substring-terminator',

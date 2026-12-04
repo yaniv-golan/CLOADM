@@ -375,14 +375,14 @@ last point (128,96 at cold start).
 
 | Command | Meaning |
 |---|---|
-| `A`-`G` | a note, with `#` or `+` (sharp) or `-` (flat) after it |
+| `A`-`G` | a note, optionally sharp (`#` or `+`) or flat (`-`). An accidental crossing the octave gives `?FC ERROR` |
 | `N n` | note n, 1-12, in the current octave (the `N` may be left out) |
-| `O n` | octave 1-5 (the manual: default 2; measured: the first `PLAY`'s notes are octave 3's [BB]); `O+`, `O-` one up or down |
+| `O n` | octave 1-5 (the manual: default 2; measured: the first `PLAY`'s notes are octave 3's [BB]); `O+`, `O-` move one octave. `O>` doubles the octave number and `O<` halves it |
 | `L n` | length: 1/n of a whole note (default 4); `.` after the length makes it half as long again |
-| `T n` | tempo 1-255 (default 2); higher is faster |
+| `T n` | tempo 1-255 (default 2). `T>` doubles and `T<` halves the setting |
 | `V n` | volume 1-31 (default 15) |
 | `P n` | a pause of length 1/n |
-| `X var$;` | run a substring |
+| `X var$;` | run a substring. A missing semicolon raises `?FC ERROR` and disables sound |
 
 The defaults are [UM] (the octave [BB]); they persist from one `PLAY` to the next until `RUN` or cold start [BB bb2
 `snd-play-persist`].
@@ -402,7 +402,7 @@ an interrupted one. The original's interrupt takes 104 cycles there; ours, entry
 `snd-play-pitch` o1]. The tone loop plays any period exactly to the cycle (section 7).
 
 **Length and tempo** [UM, BB]: the working model counts `ceil(255 / (L x T))` fields, then adds successive halved
-parts for dots and caps the result at 255. bb12 `snd-play-stop` distinguishes upward rounding at non-divisors.
+parts for dots and caps the result at 255. With exactly two dots, bb16's T4 L4 recording gives 32 fields from a 16-field base. The model adds the integer half twice. Longer spellings retain the previous rule. bb12 `snd-play-stop` distinguishes upward rounding at non-divisors.
 bb10 `snd-play-dac` at T255 L1 distinguishes numerators 255 and 256. The phase of the first field affects the
 elapsed time. A short request counts one field and can emit different numbers of writes at the same pitch.
 
@@ -788,7 +788,7 @@ Numbering continues P1's log.
 | 47 | Lengths counted in fields: `PLAYW` / (L x T) with `PLAYW` 256, at most 255; `SOUND`'s unit 4 fields; `TIMER` counting during sound; BREAK not stopping `SOUND` or `PLAY` | [BB] bb2 `snd-play-length`, `snd-sound`, `snd-timer` |
 | 48 | `SOUND`'s period 100 + 20 x (256 - t) and levels 0 and 63; `PLAY`'s levels 31 -/+ V, the default 17 and 46, `V0` silent; the DAC 0 at cold start and after `SOUND`; the next `PLAY` starting from the last one's level; sound off after `SOUND`, `PLAY` and an error, and after `AUDIO OFF` with the multiplexer left | [BB] bb2 `snd-sound`, `snd-play-volume`, `snd-audio`, `snd-joystk`; ours ending a `PLAY` on its high level [OWN] |
 | 49 | `JOYSTK(0)` reading all four axes, 1-3 the kept values, the axis order | [UM; BB]; the successive approximation [OWN]; the comparator and multiplexer [HW] `cocopia.js` |
-| 50 | `PLAY`'s default octave 3 (the manual: 2), L4, T2, kept until `CLRVAR`; `O+`, `O-` and no `>`, `<`; a dot after a note or a pause `?FC ERROR` after it plays; a length's dots until the next `L`; `C-` and `B+` crossing the octave; the errors of section 7 | [UM]; [BB] bb2 `snd-play-persist`, `snd-play-pitch`, `snd-play-length`; the rest [OWN] |
+| 50 | `PLAY`'s default octave 3 (the manual: 2), L4, T2, kept until `CLRVAR`; `O+`, `O-`, relative O/T arrows, and an error on bare arrows; a dot after a note or a pause `?FC ERROR` after it plays; a length's dots until the next `L`; an error for an accidental crossing the octave; the errors of section 7 | [UM]; [BB] bb2 `snd-play-persist`, `snd-play-pitch`, `snd-play-length` and bb16 PLAY parsing cases; the rest [OWN] |
 | 51 | Cold start `PMODE 0,1` (a line before any `PMODE` drawn at 128 x 96) | [BB] bb2 `gfx-defaults` cold-start |
 | 52 | Lines in the mode's own pixels, the ends halved; a tie goes to the pixel further along the major axis's increase, the same both ways | [BB] bb2 `gfx-line` (all five pictures), `gfx-defaults` |
 | 53 | `CIRCLE`: 64 chords, corners rounded towards 0 with a sine of 10 bits or more, y = (r sin) h, h to 1/256, start and end down to 1/64 turn mod 64; in PMODE 0-3 in the mode's pixels, r halved, h doubled where x alone is halved | [BB] bb2 `gfx-circle` (radii, ratios, arcs, pmode0, pmode3-colours) |

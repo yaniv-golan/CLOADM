@@ -443,14 +443,7 @@ POKE    JSR     EVADR
 * Keyboard bit masks.
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
-* Align the visible prompt cursor with the reference field after normal line output.
-CLRTOP  LDX     #664            ; two extra delay passes for the shorter cold table
-        LBSR     DELAYX          ; X returns zero for the clear
-        TST     1,X             ; seven cycles before clearing D, X is zero
-        CLRA
-        CLRB
-        RTS
-
+        RMB     2               ; keep cassette jump operands fixed after the string-reader change
         INCLUDE "cassette.inc"
 * USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
 * US6). Placed just beyond the cassette routines.
@@ -504,6 +497,12 @@ EXC1    LDX     <EXECAD
 * the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call
 * table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
 UNIMPL  JMP     <ZFCERR
+
+* Align the visible prompt cursor with the reference field after normal line output.
+CLRTOP  LDX     #666            ; two extra eight-cycle passes pay for the shared return
+        CLRA
+        CLRB
+        LBRA    DELAYX          ; X and D return zero at the same cold-start cycle
 
 ROMEND  RMB     0
 

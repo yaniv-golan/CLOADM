@@ -40,7 +40,7 @@ MSVAR   LDD     <TXTPTR
         LDU     <TXTPTR
         LDA     ,U+
         CMPA    #';'
-        BNE     MSFC
+        BNE     MSNAMEERR
         TFR     U,D
         SUBD    <MSPTR          ; the characters it took
         TSTA
@@ -54,6 +54,10 @@ MSVAR   LDD     <TXTPTR
         PULS    D
         STD     <TXTPTR
         RTS
+* During X expansion Y holds the music or drawing command continuation.
+MSNAMEERR CMPY  #PYAFTER
+        BNE     MSFC
+        JSR     SNDOFF
 MSFC    JMP     <ZFCERR
 
 * MSNUM: a number (see above)
