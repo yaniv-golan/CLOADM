@@ -22,6 +22,8 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   now, and a taller one docks under the screen (`js/ui/feedback.js`).
 - **The Library's rename field covers the whole card on a phone.** Its help line wraps at 390 px, and the editor,
   as tall as its content, stopped part-way down the card and cut through the card's "DragonDOS binary · Dragon" line.
+- **WYRMFIRE's strip:** a toast keeps off it, as it does the other controls (a WAD error's toast lay over the foot of
+  "Use your DOOM1.WAD…" on a 1440×900 window), and its buttons no longer flash Chrome's tap highlight.
 
 ##### For contributors
 

@@ -14460,6 +14460,30 @@ async function wyrmfireChecks(browser, site, check) {
       const r = await pick(name, buffer);
       check(`wyrmfire: ${name}: "${want}" in the strip and a toast; nothing starts`, r.strip === want && r.toast === want && !(await machine(page)).wyrm, JSON.stringify(r));
     }
+    // at 1440x900 the error's toast (the strip says it too, on purpose) covers none of the strip's buttons: the strip is
+    // one of the controls a toast keeps off (js/ui/feedback.js CONTROLS); it once lay over the foot of "Use your DOOM1.WAD…"
+    {
+      const was = page.viewportSize();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => window.emu.feedback.clear && window.emu.feedback.clear());
+      await pick('notes.wad', cases[0][1]);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const lies = await page.evaluate(() => {
+        const t = document.getElementById('toast'), r = t.getBoundingClientRect(), s = document.getElementById('wyrmStrip').getBoundingClientRect();
+        const hits = (o) => o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top;
+        return { toast: t.checkVisibility() ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null,
+          strip: [Math.round(s.top), Math.round(s.bottom)], overStrip: hits(s),
+          over: [...document.querySelectorAll('#wyrmStrip button')].filter((b) => b.checkVisibility() && hits(b.getBoundingClientRect())).map((b) => b.textContent.trim()) };
+      });
+      // (the whole strip, as for every control a toast keeps off: the buttons sit a few px inside its border, and where the
+      // toast lands depends on the window, so a toast on the strip's foot is the same fault as one on a button's)
+      check('wyrmfire: a WAD error\'s toast at 1440x900 lies on no part of the strip ("Use your DOOM1.WAD…", Close)', !!lies.toast && !lies.overStrip && !lies.over.length, JSON.stringify(lies));
+      // the strip's buttons have no tap highlight (Chrome's teal flash on a tap), as the toast's and the tape card's have
+      const flash = await page.evaluate(() => [...document.querySelectorAll('#wyrmStrip button')].filter((b) => b.checkVisibility()).map((b) => getComputedStyle(b).webkitTapHighlightColor));
+      check('wyrmfire: the strip\'s buttons have no tap highlight (-webkit-tap-highlight-color transparent)', flash.length >= 2 && flash.every((c) => c === 'rgba(0, 0, 0, 0)'), JSON.stringify(flash));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, 'wyrmfire-wad-error-1440.png') });
+      await page.setViewportSize(was);
+    }
     // too big: a file over the limit is refused before it is read (a sparse 41 MB of zeros, never a real WAD)
     const big = await pick('BIG.WAD', Buffer.alloc(41 * 1024 * 1024));
     check('wyrmfire: a file over 40 MB: "Too big to convert here (over 40 MB)."', big.strip === 'Too big to convert here (over 40 MB).', JSON.stringify(big));
