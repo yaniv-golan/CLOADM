@@ -30746,6 +30746,7 @@ const tourLook = (p) => p.evaluate(() => {
     soundHint: vis('soundHint'), soundChip: vis('soundChip'), pausedChip: vis('pausedChip'), stopped: s.paused, pc: s.shownMachine.cpu.pc,
     asm: $('asmSource').value, wyrmfire: s.wyrmfireRunning, welcome: s.welcomeRunning, frame: t.runner.frame, pass: t.runner.pass,
     holding: t.runner.holding, done: t.runner.done, playing: t.playing, scene: t.runner.scene && t.runner.scene.id,
+    askMachine: !!$('askMachine'), wadOffer: vis('wyrmLevel'),
   };
 });
 const tourTo = (p, frame) => p.evaluate((f) => window.emu.tour.runTo(f), frame);
@@ -30791,7 +30792,7 @@ async function tourChecks(browser, base, check) {
     const s = await tourLook(p);
     const cap = s.under !== null && s.dbg === null ? [s.under, 'under'] : s.dbg !== null && s.under === null ? [s.dbg, 'dbg'] : [null, JSON.stringify([s.under, s.dbg])];
     if (seen.length === 0 || seen[seen.length - 1][0] !== cap[0]) seen.push(cap);
-    if (s.chip || s.soundHint || s.soundChip || s.pausedChip || (s.toast && /object Object/.test(s.toast))) quiet.push(JSON.stringify({ frame, chip: s.chip, soundHint: s.soundHint, soundChip: s.soundChip, pausedChip: s.pausedChip, toast: s.toast }));
+    if (s.chip || s.soundHint || s.soundChip || s.pausedChip || s.askMachine || s.wadOffer || (s.toast && /object Object/.test(s.toast))) quiet.push(JSON.stringify({ frame, chip: s.chip, soundHint: s.soundHint, soundChip: s.soundChip, pausedChip: s.pausedChip, askMachine: s.askMachine, wadOffer: s.wadOffer, toast: s.toast }));
     return s;
   };
   let s = await probe(5);
@@ -30849,7 +30850,7 @@ async function tourChecks(browser, base, check) {
   const expect = loopCaps.map((c) => [c.text, where(c.start)]).concat([[null, 'under']]);
   check(`${L}: the loop's ${loopCaps.length} caption lines in order, each in its place (the Debugger header's slot in scenes 3-4, under the screen otherwise), then none on the end card`,
     JSON.stringify(seen.map(([t, w]) => [t, t === null ? 'under' : w])) === JSON.stringify(expect), JSON.stringify(seen));
-  check(`${L}: while it plays: no bezel chip on a desktop, no "click for sound" hint or chip, no PAUSED chip, no "[object Object]" toast`, quiet.length === 0, quiet.join(' | '));
+  check(`${L}: while it plays: no bezel chip on a desktop, no "click for sound" hint or chip, no PAUSED chip, no first-visit machine question (#askMachine), no own-WAD offer, no "[object Object]" toast`, quiet.length === 0, quiet.join(' | '));
   // the hold between passes: the end card gone, the loading card up; then the next pass's frame 0
   await tourTo(p, 5999);
   await tourSteps(p, 3);
@@ -30920,6 +30921,9 @@ async function tourChecks(browser, base, check) {
   const h = await waitFor(q, () => !!window.emu.tour.handedOver);
   s = await tourLook(q);
   check(`${L} social: a key after the card hands over ("${HANDOVER_TEXT.menu}"), the card gone`, h && s.end === null && s.toast === HANDOVER_TEXT.menu, JSON.stringify(s));
+  // after the hand-over the page is still the tour's: no machine question to switch its machine with
+  await emuFrames(q, 10);
+  check(`${L} social: after the hand-over, still no first-visit machine question (#askMachine)`, !(await q.evaluate(() => !!document.getElementById('askMachine'))));
   check(`${L}: no page errors (the social cut)`, !errors.length, errors.join(' | '));
   await closeCtx(ctx);
 }
@@ -30980,7 +30984,7 @@ async function tourHandoverChecks(browser, base, check) {
       // (a few frames on, where the machine runs; stopped in the Debugger, a few turns of the page's loop)
       if (kind === 'debugger') { await painted(p); await painted(p); } else await emuFrames(p, 6);
       const st = await p.evaluate(() => ({ h: window.emu.tour.handedOver, sets: window.__keySets.filter((n) => n.includes('G')), want: [...window.emu.session.keys.want], paused: window.emu.session.paused,
-        pausedChip: document.getElementById('pausedChip').checkVisibility(), linkHeld: window.emu.session.linkHeld, held: window.emu.session.held(window.emu.session.personMachine), toast: document.getElementById('toastText').textContent }));
+        askMachine: !!document.getElementById('askMachine'), pausedChip: document.getElementById('pausedChip').checkVisibility(), linkHeld: window.emu.session.linkHeld, held: window.emu.session.held(window.emu.session.personMachine), toast: document.getElementById('toastText').textContent }));
       let audio;
       if (kind === 'debugger') {
         // left stopped; Resume (a press) runs it on, with its sound
@@ -30988,7 +30992,7 @@ async function tourHandoverChecks(browser, base, check) {
         await p.click('#btnDbgRun');
         audio = stopped && await waitFor(p, () => !window.emu.session.paused && window.emu.audioRunning(), null, 5000);
       } else audio = await waitFor(p, () => window.emu.audioRunning(), null, 5000);
-      const ok = h && st.h.how === how && st.h.kind === kind && toasted && st.sets.length === 0 && !st.want.includes('G') && !st.pausedChip && !st.linkHeld && !st.held && audio;
+      const ok = h && st.h.how === how && st.h.kind === kind && toasted && st.sets.length === 0 && !st.want.includes('G') && !st.pausedChip && !st.askMachine && !st.linkHeld && !st.held && audio;
       if (!ok) bad.push(JSON.stringify({ scene, how, st, toasted, audio }));
       if (scene === 'listing') {
         // the card is live: Copy the listing copies it; Add ROMs… and Save .BIN ask Leave (Stay)

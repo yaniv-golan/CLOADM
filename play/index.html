@@ -279,6 +279,10 @@
   #tourEnd { background: rgba(11, 13, 12, .9); padding: 24px; box-sizing: border-box; }
   #tourEnd > p { margin: 0; font-size: clamp(18px, 3.2vw, 30px); line-height: 1.3; font-weight: 600; color: var(--phosphor); }
   #tourLoading[hidden], #tourEnd[hidden] { display: none; }
+  /* while the tour plays: the listing card's inert buttons look it (js/ui/arrival.js setInert), and WYRMFIRE's offer of
+     the person's own WAD waits (its credits, Freedoom's licence among them, stay) */
+  #arrival :is(button, a)[aria-disabled="true"] { opacity: .55; cursor: default; }
+  body.tour #wyrmLevel { display: none; }
   #askOpenLabel { color: var(--text-2); font-size: 14px; flex: none; }
   body:is(.touch-keys, .touch-hidden) #screenNotes, body.chat-phone #screenNotes { display: none; }
   /* Narrow notes column: the widest note on one line is the key hint, 358 px wide (14 px text, padding included), so a column
