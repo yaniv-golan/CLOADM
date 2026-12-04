@@ -143,7 +143,7 @@ const standIn = (size, seed) => { const b = new Uint8Array(size); for (let i = 0
     && /\$\('btnUseShort'\)\.onclick = \(\) => \{ shortOnce = true;/.test(share) && /const longChosen = \(\) => alwaysLong\(\) && !shortOnce/.test(share));
   check('js/ui/share.js: the page never changes "Always use long links": the only writer is the switch\'s own change handler',
     (share.match(/setAlwaysLong\(/g) || []).length === 1 && /const setAlwaysLong = \(on\) =>/.test(share) && /\$\('shareAlwaysLong'\)\.onchange = \(\) => \{ setAlwaysLong\(\$\('shareAlwaysLong'\)\.checked\)/.test(share)
-    && (share.match(/localStorage\.(setItem|removeItem)\(ALWAYS_LONG/g) || []).length === 2);
+    && (share.match(/kept\(\)\.(setItem|removeItem)\(ALWAYS_LONG/g) || []).length === 2);
   process.exitCode = fail ? 1 : 0;
   console.log(fail ? `${fail} FAILED` : 'all passed');
 })();

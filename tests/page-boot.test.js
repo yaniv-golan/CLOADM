@@ -63,4 +63,5 @@ for (const [search, hash] of [['?demo=1&program=examples/liza.json', ''], ['?dem
 check('the views the tour does not open on: Share, the Library, Add ROMs, the bug report (not the Debugger: the tour shows it)',
   J(ISOLATED_HASHES) === J(['#share', '#library', '#add-roms', '#bug-report']), J(ISOLATED_HASHES));
 
-if (fail) { console.log(`\n${fail} FAILED`); process.exitCode = 1; } else console.log('\nall page-boot checks passed');
+console.log(fail ? `${fail} FAILED` : 'all passed');
+process.exitCode = fail ? 1 : 0;

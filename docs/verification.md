@@ -3219,9 +3219,9 @@ typed `#library`; Open…, a ROM file, a `.wad`, a drop and a pasted file; Take 
 bug report by its hash and its Copy) shows "Leave the tour? CLOADM opens normally; the tour's game isn't kept." with
 [Open CLOADM] [Stay] and nothing else (no view, no address change, no file chooser); the Debugger and Reset ask
 nothing; Stay keeps it isolated; afterwards every seeded key and every OPFS file (size and SHA-256) is as it was; and
-Open CLOADM loads `play/` with no query and no hash. Its mutants: the real settings store (M2: `cloadm.*` read and
-written, the `romdata` keys moved), the chosen media store (M3: `getDirectory`, and the seeded ROMs boot), the
-migration fed the real store (M4: the `romdata` keys removed) and the service worker registered (M6) each turn it red.
+Open CLOADM loads `play/` with no query and no hash. Its mutants: the real settings store (`cloadm.*` read and
+written, the `romdata` keys moved), the chosen media store (`getDirectory`, and the seeded ROMs boot), the
+migration fed the real store (the `romdata` keys removed) and the service worker registered each turn it red.
 Not covered yet: the tour's runner itself (a full pass and the hand-over are added with it).
 
 ---
