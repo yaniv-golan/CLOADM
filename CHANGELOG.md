@@ -20,6 +20,8 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   screen may lie over the app bar, but only when it is one line; that was measured on its text alone, so a toast with
   Details open (about 110 px tall) lay at the top left over the machine chip and Add ROMs. The whole toast is measured
   now, and a taller one docks under the screen (`js/ui/feedback.js`).
+- **The Library's rename field covers the whole card on a phone.** Its help line wraps at 390 px, and the editor,
+  as tall as its content, stopped part-way down the card and cut through the card's "DragonDOS binary · Dragon" line.
 
 ##### For contributors
 

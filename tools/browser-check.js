@@ -6118,6 +6118,18 @@ async function librarySelectChecks(browser, base, check) {
       inItem: !!i.closest('.item') && !!i.closest('.item').querySelector('[data-name="library/CHAT.BIN"]'), help: i.closest('.rename').textContent }; });
     check(`${L}: Rename opens a name field on the item itself, filled in and focused, with "Enter saves · Esc cancels"`, !!editor && editor.value === 'CHAT.BIN' && editor.focused && editor.inItem
       && /Enter saves · Esc cancels/.test(editor.help), JSON.stringify(editor));
+    // the editor covers the card down to its inset: no line of the card's own text shows below it or is cut by its edge
+    // (on a phone the help line wraps, and an editor as tall as its content stopped part-way down the card, through its
+    // "binary · Dragon" line)
+    const covers = await page.evaluate(() => {
+      const ed = document.querySelector('#library .rename'), card = ed.offsetParent, e = ed.getBoundingClientRect(), c = card.getBoundingClientRect();
+      const lines = [...card.querySelectorAll('*')].filter((x) => !ed.contains(x) && x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+        .map((x) => ({ text: x.textContent.trim().slice(0, 30), r: x.getBoundingClientRect() })).filter((x) => x.r.right > e.left && x.r.left < e.right && x.r.bottom > e.bottom + 0.5)
+        .map((x) => `${x.text} (${Math.round(x.r.top)}-${Math.round(x.r.bottom)})`);
+      return { editor: [Math.round(e.top), Math.round(e.bottom)], card: [Math.round(c.top), Math.round(c.bottom)], below: lines };
+    });
+    check(`${L}: the rename editor covers the card to its inset (its bottom 10 px from the card's), no line of the card's text below it or cut by it`,
+      covers.editor[1] >= covers.card[1] - 11 && !covers.below.length, JSON.stringify(covers));
     await page.keyboard.press('Escape');
     s = await state();
     check(`${L}: Esc in the name field cancels the rename and stays in select mode`, !(await page.$('#library .rename')) && s.bar && s.pressed === 'CHAT.BIN' && /CHAT\.BIN/.test(await stored()), JSON.stringify(s));
