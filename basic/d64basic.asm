@@ -443,6 +443,12 @@ USEOL   TST     <USANY
 
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
+* NEW fits in the space the numeric parser released.
+NEW     BEQ     NEWDO
+        JMP     <ZSNERR
+NEWDO   JSR     NEWPRG
+        JMP     READY
+
         INCLUDE "sound.inc"
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
@@ -469,8 +475,6 @@ PYTAB   FCB     'O'
         FCB     0
         FDB     PYLN
 
-DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
-
 * EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
 * EXRTS's RTS (boot.inc) [UM] (misc.inc's;
 * here, above the published call table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
@@ -484,12 +488,6 @@ EXC1    LDX     <EXECAD
 * the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call
 * table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
 UNIMPL  JMP     <ZFCERR
-
-* NEW, moved here to keep the rest of interp.inc and the fixed entries in place.
-NEW     BEQ     NEWDO
-        JMP     <ZSNERR
-NEWDO   JSR     NEWPRG
-        JMP     READY
 
 ROMEND  RMB     0
 

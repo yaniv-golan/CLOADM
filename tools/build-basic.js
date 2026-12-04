@@ -161,7 +161,10 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
     img = image(res);
   } else {
     const room = 0xBFF0 - 14 - first.symbols.get('ROMEND');     // the gap and the table must fit below the vectors
-    for (const at of places.filter((x) => 0xA000 - x.addr <= room)) {
+    // A routine starting exactly at the published table needs no alignment bytes. Try that
+    // placement even when the added code reaches the trap word, so the reserved-word check
+    // sees the actual address instead of the fallback image with its public table omitted.
+    for (const at of places.filter((x) => 0xA000 - x.addr <= Math.max(0, room))) {
       const r = assemble([table(at), ...tails]);
       if (!r.ok) continue;
       try { img = image(r); } catch (e) { continue; }

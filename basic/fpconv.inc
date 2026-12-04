@@ -232,12 +232,12 @@ EXO2    INCA
 * integer then shifted right into the guard byte (FPDROP places) and rounded when it is next used, as the original
 * reads 4294967296 as 2^32 [BB bb9 rnd-args: RND(4294967296)]; later digits only count as places. Leaves the
 * text pointer on the first character after the number.
-FIDLY   EQU     156             ; a digit's wait (FPNX10), in steps of 5 cycles: see there
+FIDLY   EQU     158             ; a digit's wait (FPNX10), in steps of 5 cycles: see there
 FIBYT   EQU     12
 FINRM   EQU     15
-FIZERO  EQU     107
+FIZERO  EQU     109
 FIDP    EQU     40
-FIFST   EQU     20
+FIFST   EQU     22
 FIN     CLR     <FPDP
         CLR     <FPDROP
         CLR     <FACEXT
@@ -260,22 +260,15 @@ FI1     BCS     FIDIG
 FIDIG   SUBA    #'0'
         TST     <FPDROP
         BNE     FIIGN
-        LDX     <FACM            ; room for another digit within 32 bits: below 429496729 ($19999999), or
-        CMPX    #$1999          ; equal to it with a digit up to 5
-        BHI     FIDRP
-        BLO     FID1
-        LDX     <FACM+2
-        CMPX    #$9999
-        BLO     FID1
-        BHI     FIDRP
-        CMPA    #5
-        BHI     FIDRP
-FID1    JSR     FPNX10          ; x 10 + the digit
+* FPNX10 returns the high byte of the full product plus digit in A.
+* Charge the usual fitting-digit path its original comparison time.
+        JSR     FPNX10
+        TSTA
+        BNE     FIDR1
 FID2    TST     <FPDP
         BEQ     FINX
         JSR     E10DEC
         BRA     FINX
-FIDRP   JSR     FPNX10          ; the first digit that does not fit: x 10 + it, A the bits above 32 (1-9)
 FIDR1   INC     <FPDROP         ; shifted right until they fit, the bits out into the guard byte
         LSRA
         ROR     <FACM
@@ -399,11 +392,14 @@ FPW4    BEQ     FPN1            ; (a 0, or 8 or more)
         ADDB    #FINRM
         ASLA
         BRA     FPW4
-FPN1    DECB
-        BNE     FPN1
-        PULS    A
-FPN2    LDX     #FACM+4
-        PSHS    A
+FPN1    LDX     <FACM           ; preserve comparison time near the 32-bit digit boundary
+        CMPX    #$1999
+        BNE     FPWAIT
+        ADDB    #3
+        ABX                     ; 20 cycles at the boundary, then X is reloaded
+FPWAIT  DECB
+        BNE     FPWAIT
+        LDX     #FACM+4         ; the saved digit becomes the carry slot
 FPX1    LDA     ,-X
         LDB     #10
         MUL
