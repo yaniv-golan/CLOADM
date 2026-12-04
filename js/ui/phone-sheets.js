@@ -8,7 +8,8 @@
 // Each sheet is a modal <dialog> (showModal): the page behind it is inert and the machine's keyboard does not type
 // (js/ui/page.js and screen.js leave the keys alone while a dialog is open), while the machine keeps running.
 // One sheet at a time: opening one closes another, and closes Ask's phone sheet; opening the full-screen chat closes it.
-// It opens with the focus on its first control and gives the focus back to the chip that opened it when it closes.
+// It opens at its top with the focus on its first control (or, with cards under its heading, the first card's) and
+// gives the focus back to the chip that opened it when it closes.
 // Esc closes it, after anything open over it (the drive menu, the offer after a load, the snapshot card: ESC.sheet).
 import { $, ESC, viewOpen, markUndrawn } from './page.js';
 
@@ -147,12 +148,18 @@ export function setupPhoneSheets(page, { touchKeys, ask = null }) {
       const mark = document.createComment('sheet guest');
       el.before(mark);
       if (at === 'head') { under.after(el); under = el; } else d.append(el);
-      return [mark, el];
+      return [mark, el, at];
     });
     d.hidden = false;   // (closed, a sheet is hidden for real: out of the accessibility tree and the focus order)
     if (id === 'sheetSettings') fitSettings();
     d.showModal();
-    const first = d.querySelector('.sheetbody [aria-selected="true"]') || [...d.querySelectorAll(`.sheetbody ${FOCUSABLE}`)].find((e) => e.checkVisibility());
+    // the focus: with a card under the heading, the first card's first control (in view at the sheet's top, so the sheet
+    // opens at its top: the sheet's own first control, below two or three cards, would scroll it down past them on a
+    // short phone); otherwise the sheet's selected tab or first control
+    const visible = (els) => [...els].find((e) => e.checkVisibility());
+    const head = guests.filter(([, el, at]) => at === 'head' && el.checkVisibility()).map(([, el]) => visible(el.querySelectorAll(FOCUSABLE))).find(Boolean);
+    if (head) { head.focus({ preventScroll: true }); return; }
+    const first = d.querySelector('.sheetbody [aria-selected="true"]') || visible(d.querySelectorAll(`.sheetbody ${FOCUSABLE}`));
     (first || d.querySelector('.sheetdone')).focus();
   }
   // (refocus false: what closes it takes the focus itself, a view, the chat, ⌨ after Hide keys, the next sheet)

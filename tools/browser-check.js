@@ -5905,7 +5905,10 @@ async function debuggerScreenChecks(browser, base, check) {
     const at = await page.evaluate(() => ({
       status: document.getElementById('dbgStatus').textContent, pc: document.querySelector('[data-reg="pc"]').value,
       line: document.querySelector('#dbgDis .dis.pc').textContent, run: document.getElementById('btnDbgRun').textContent,
-      trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth }));
+      trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth,
+      disHead: document.getElementById('dbgCpu').parentElement.textContent, cpuShown: document.getElementById('dbgCpu').checkVisibility() }));
+    // the disassembly's heading names the CPU at every width (js/ui/debugger-panel.js fills it each time the view refreshes)
+    check(`debugger screen (${label}): the disassembly's heading names the CPU ("Disassembly · 6809")`, at.disHead === 'Disassembly · 6809' && at.cpuShown, JSON.stringify(at));
     check(`debugger screen (${label}): opens from the header in place of the emulator; a breakpoint added by label stops the running machine there`,
       layoutHidden && /exec {2}KLOOP/.test(listed) && hit && /^● Stopped at breakpoint · KLOOP · cycle [\d,]+$/.test(at.status)
       && at.pc === `$${kloop.toString(16).toUpperCase()}` && /KLOOP/.test(at.line) && /TST/.test(at.line) && at.run === 'Run F5' && at.trace > 0 && at.fits, JSON.stringify(at));
@@ -6115,6 +6118,18 @@ async function librarySelectChecks(browser, base, check) {
       inItem: !!i.closest('.item') && !!i.closest('.item').querySelector('[data-name="library/CHAT.BIN"]'), help: i.closest('.rename').textContent }; });
     check(`${L}: Rename opens a name field on the item itself, filled in and focused, with "Enter saves · Esc cancels"`, !!editor && editor.value === 'CHAT.BIN' && editor.focused && editor.inItem
       && /Enter saves · Esc cancels/.test(editor.help), JSON.stringify(editor));
+    // the editor covers the card down to its inset: no line of the card's own text shows below it or is cut by its edge
+    // (on a phone the help line wraps, and an editor as tall as its content stopped part-way down the card, through its
+    // "binary · Dragon" line)
+    const covers = await page.evaluate(() => {
+      const ed = document.querySelector('#library .rename'), card = ed.offsetParent, e = ed.getBoundingClientRect(), c = card.getBoundingClientRect();
+      const lines = [...card.querySelectorAll('*')].filter((x) => !ed.contains(x) && x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+        .map((x) => ({ text: x.textContent.trim().slice(0, 30), r: x.getBoundingClientRect() })).filter((x) => x.r.right > e.left && x.r.left < e.right && x.r.bottom > e.bottom + 0.5)
+        .map((x) => `${x.text} (${Math.round(x.r.top)}-${Math.round(x.r.bottom)})`);
+      return { editor: [Math.round(e.top), Math.round(e.bottom)], card: [Math.round(c.top), Math.round(c.bottom)], below: lines };
+    });
+    check(`${L}: the rename editor covers the card to its inset (its bottom 10 px from the card's), no line of the card's text below it or cut by it`,
+      covers.editor[1] >= covers.card[1] - 11 && !covers.below.length, JSON.stringify(covers));
     await page.keyboard.press('Escape');
     s = await state();
     check(`${L}: Esc in the name field cancels the rename and stays in select mode`, !(await page.$('#library .rename')) && s.bar && s.pressed === 'CHAT.BIN' && /CHAT\.BIN/.test(await stored()), JSON.stringify(s));
@@ -6419,6 +6434,71 @@ async function phoneGuestChecks(browser, base, check) {
       check(`${L}: no page errors`, !errs.length, errs.join('; '));
       await closeCtx(c);
     }
+  }
+}
+
+// Two head guests at once (js/ui/phone-sheets.js GUESTS): on a 16K CoCo, Menu → Programs… → Minesweeper raises the
+// RAM-switch card; then a Dragon cartridge picked in the Cartridge sheet raises the "another machine" offer; Done, and the
+// Settings sheet opened over both. As the person sees it (no scrolling by the check): the sheet is at its top (it once
+// opened scrolled about 280 px down on the iPhone SE, past both cards, as the focus went to its first tab, under them),
+// the cards are under the heading in GUESTS' order (the RAM card, then the offer), the focus is on the first card's
+// first button, and that card's buttons are in view and what a finger at their centres hits; the second card's are once
+// scrolled to (on a short phone they are below the window with the sheet at its top).
+async function phoneTwoGuestChecks(browser, base, check) {
+  const { devices } = require('playwright');
+  for (const dev of ['iPhone SE', 'iPhone 15', 'iPhone 15 landscape']) {
+    const L = `phone: two cards in a sheet (the RAM card and the "another machine" offer) (${dev})`;
+    const c = await browser.newContext({ ...devices[dev], serviceWorkers: 'block' });
+    const p = await c.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=coco&ram=16`);
+    await started(p);
+    const sideways = await p.evaluate(() => !document.getElementById('btnMenu').checkVisibility());
+    const menu = async (label) => {
+      if (sideways) { await p.tap('#tkMenu'); await waitFor(p, () => !document.getElementById('tkMenuSheet').hidden, null, 5000); await p.locator('#tkMenuSheet button', { hasText: label }).first().tap(); }
+      else { await p.tap('#btnMenu'); await p.locator('#appbar nav > :is(a, button)', { hasText: label }).first().tap(); }
+    };
+    const sheetOpen = () => waitFor(p, () => !!document.querySelector('dialog.sheet[open]'), null, 5000);
+    // the RAM card: Minesweeper from the Programs sheet (which closes)
+    await menu('Programs');
+    await waitFor(p, () => document.getElementById('sheetPrograms').open, null, 5000);
+    await p.tap('#shelf [data-shelf="examples/minesweeper.json"]');
+    const ram = await waitFor(p, () => !document.getElementById('ramOffer').hidden && !document.querySelector('dialog[open]'), null, 5000);
+    // the offer: a Dragon cartridge from the Cartridge sheet (its chip, or Menu → Tape, disks → Cartridge)
+    if (await p.isVisible('#chipCart')) await p.tap('#chipCart');
+    else { await menu('Tape, disks'); await sheetOpen(); await p.tap('#sheetPorts [role="tab"][data-sheet="sheetCart"]'); }
+    await sheetOpen();
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }), p.tap('#btnCart')]);
+    await chooser.setFiles({ name: 'game.dgn', mimeType: 'application/octet-stream', buffer: fake(8192, 17) });
+    const media = await waitFor(p, () => !document.getElementById('mediaOffer').hidden, null, 10000);
+    await p.tap('dialog.sheet[open] .sheetdone');
+    const both = await waitFor(p, () => !document.querySelector('dialog[open]') && !document.getElementById('ramOffer').hidden && !document.getElementById('mediaOffer').hidden, null, 5000);
+    // the Settings sheet over both, read as it opens
+    await menu('Settings');
+    await waitFor(p, () => document.getElementById('sheetSettings').open, null, 5000);
+    const r = await p.evaluate(() => {
+      const d = document.getElementById('sheetSettings'), f = document.activeElement;
+      const hit = (e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return { id: e.id, onTop: !!at && (at === e || e.contains(at)), inView: b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth }; };
+      const cards = [...d.querySelectorAll('#snapNeeds, #ramOffer, #mediaOffer')].filter((e) => e.checkVisibility());
+      return { scrollTop: d.scrollTop, focus: f && f.id, order: cards.map((e) => e.id), head: Math.round(d.querySelector('.sheethead').getBoundingClientRect().bottom),
+        firstTop: cards.length ? Math.round(cards[0].getBoundingClientRect().top) : null,
+        // (the first card's buttons as the sheet opens; then each later card's, scrolled to, and the sheet back at its top)
+        buttons: cards.flatMap((e, i) => [...e.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => {
+          if (i) b.scrollIntoView({ block: 'nearest' });
+          const h = hit(b);
+          d.scrollTop = 0;
+          return h;
+        })) };
+    });
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, `phone-two-guests-${dev.replace(/ /g, '-')}.png`) });
+    check(`${L}: the Settings sheet opens at its top, the cards under its heading in GUESTS' order (RAM card, then offer), the focus on the first card's first button`,
+      ram && media && both && r.scrollTop === 0 && r.order.join() === 'ramOffer,mediaOffer' && r.firstTop >= r.head && r.focus === 'btnRamSwitch', JSON.stringify({ ram, media, both, r }));
+    check(`${L}: the first card's buttons are in view and what a finger at their centres hits as it opens, the second card's once scrolled to`,
+      r.buttons.length >= 4 && r.buttons.every((b) => b.onTop && b.inView), JSON.stringify(r.buttons));
+    check(`${L}: no page errors`, !errs.length, errs.join('; '));
+    await closeCtx(c);
   }
 }
 
@@ -7306,6 +7386,7 @@ async function phoneChecks(browser, base, check) {
     await closeCtx(c);
   }
   await phoneGuestChecks(browser, base, check);
+  await phoneTwoGuestChecks(browser, base, check);
   await phoneSnapshotChecks(browser, base, check);
   await phoneLandscapeFirstChecks(browser, base, check);
   await phoneWyrmPadChecks(browser, base, check);
@@ -8396,6 +8477,19 @@ async function feedbackChecks(browser, base, check) {
       said && t.error && t.action === 'Details' && !dialogs.length
       && details === 'It opens tapes (.cas, .wav, .c10, .k7), disks (.vdk, .dsk, .jvc, .dmk, .os9), programs (.bin, .bas, .txt), cartridges (.rom, .ccc, .dgn), snapshots (.cloadm), ROM images and ZIPs of these.',
       `${await page.textContent('#toastText')} ${JSON.stringify(t)} details: ${details} dialogs: ${dialogs}`);
+    // with its Details open the toast is several lines tall: it covers none of the app bar's controls (the over-the-bar
+    // slot takes a toast of one line only, measured on its whole box: on its text alone, the 108 px toast lay at the top
+    // left over the machine chip and Add ROMs), and it is in view
+    const over = () => page.evaluate(() => {
+      const t = document.getElementById('toast').getBoundingClientRect();
+      return { toast: [Math.round(t.left), Math.round(t.top), Math.round(t.width), Math.round(t.height)], inView: t.top >= 0 && t.bottom <= innerHeight,
+        covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
+          return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
+    });
+    await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+    const detailsAt = await over();
+    check('feedback: the unopenable-file toast with its Details open covers none of the app bar\'s controls, and is in view (1440x900)',
+      details.startsWith('It opens') && !detailsAt.covers.length && detailsAt.inView, JSON.stringify(detailsAt));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'feedback-unopenable.png') });
     // its way in all the same: "Load as raw data at an address…" on the toast's second line opens the address prompt
     // (a .hex: not a memory dump's usual name, so said, not asked about)
@@ -8421,6 +8515,25 @@ async function feedbackChecks(browser, base, check) {
     check('feedback: a DragonDOS binary cut one byte short is said as that, with no raw-load offer and no address prompt',
       cutSaid && cut.text === 'cut.bin: a DragonDOS binary 1 byte shorter than its header says (the header gives 4 bytes of data, the file holds 3).' && !cut.also && !dialogs.length,
       `${JSON.stringify(cut)} dialogs: ${dialogs.join(' | ')}`);
+    // a tall toast with no Details (four lines and a second line; six lines): too tall for its place under the screen
+    // here, so it reaches the fallback slots, and over the app bar it would be two to five lines in the compact form. It
+    // never takes that slot (one line only, js/ui/feedback.js overBarTall): it covers none of the app bar's controls,
+    // in view. (Up to three lines and a second line a toast keeps its place under the screen at 1440x900, so a shorter
+    // one would not reach the slot at all.)
+    const LONG = 'This is a long message about a file that could not be opened, said in full so that it runs over the lines of the toast at its usual width, and then some more words to make it longer still, over three lines of the toast at its usual width';
+    for (const [name, text, also] of [['four lines and a second line', `${LONG}; and a fourth line of words to carry it on.`, true], ['seven lines', `${LONG}; ${LONG}; and a sixth line of words to carry it on further still.`, false]]) {
+      await page.evaluate(([text, also]) => {
+        window.emu.feedback.clear();
+        window.emu.feedback.toast(text, also ? { error: true, also: { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => {} } } } : { error: true });
+      }, [text, also]);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const at = await over();
+      const form = await page.evaluate(() => ({ compact: document.getElementById('toast').classList.contains('compact'), lines: Math.round(document.getElementById('toastText').getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById('toastText')).lineHeight)) }));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-tall-toast-${name.replace(/ /g, '-')}.png`) });
+      check(`feedback: a tall toast with no Details (${name}) does not take the over-the-bar slot: it covers none of the app bar's controls, in view (1440x900)`,
+        !form.compact && form.lines >= 4 && !at.covers.length && at.inView, JSON.stringify({ at, form }));
+    }
+    await page.evaluate(() => window.emu.feedback.clear());
     check('feedback (unopenable): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
@@ -14365,6 +14478,30 @@ async function wyrmfireChecks(browser, site, check) {
     for (const [name, buffer, want] of cases) {
       const r = await pick(name, buffer);
       check(`wyrmfire: ${name}: "${want}" in the strip and a toast; nothing starts`, r.strip === want && r.toast === want && !(await machine(page)).wyrm, JSON.stringify(r));
+    }
+    // at 1440x900 the error's toast (the strip says it too, on purpose) covers none of the strip's buttons: the strip is
+    // one of the controls a toast keeps off (js/ui/feedback.js CONTROLS); it once lay over the foot of "Use your DOOM1.WAD…"
+    {
+      const was = page.viewportSize();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => window.emu.feedback.clear && window.emu.feedback.clear());
+      await pick('notes.wad', cases[0][1]);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const lies = await page.evaluate(() => {
+        const t = document.getElementById('toast'), r = t.getBoundingClientRect(), s = document.getElementById('wyrmStrip').getBoundingClientRect();
+        const hits = (o) => o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top;
+        return { toast: t.checkVisibility() ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null,
+          strip: [Math.round(s.top), Math.round(s.bottom)], overStrip: hits(s),
+          over: [...document.querySelectorAll('#wyrmStrip button')].filter((b) => b.checkVisibility() && hits(b.getBoundingClientRect())).map((b) => b.textContent.trim()) };
+      });
+      // (the whole strip, as for every control a toast keeps off: the buttons sit a few px inside its border, and where the
+      // toast lands depends on the window, so a toast on the strip's foot is the same fault as one on a button's)
+      check('wyrmfire: a WAD error\'s toast at 1440x900 lies on no part of the strip ("Use your DOOM1.WAD…", Close)', !!lies.toast && !lies.overStrip && !lies.over.length, JSON.stringify(lies));
+      // the strip's buttons have no tap highlight (Chrome's teal flash on a tap), as the toast's and the tape card's have
+      const flash = await page.evaluate(() => [...document.querySelectorAll('#wyrmStrip button')].filter((b) => b.checkVisibility()).map((b) => getComputedStyle(b).webkitTapHighlightColor));
+      check('wyrmfire: the strip\'s buttons have no tap highlight (-webkit-tap-highlight-color transparent)', flash.length >= 2 && flash.every((c) => c === 'rgba(0, 0, 0, 0)'), JSON.stringify(flash));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, 'wyrmfire-wad-error-1440.png') });
+      await page.setViewportSize(was);
     }
     // too big: a file over the limit is refused before it is read (a sparse 41 MB of zeros, never a real WAD)
     const big = await pick('BIG.WAD', Buffer.alloc(41 * 1024 * 1024));
