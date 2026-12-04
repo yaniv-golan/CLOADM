@@ -291,6 +291,7 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Changed
 
+- Dragon 64 clean-room BASIC is 60 bytes smaller with the same behaviour and timing: `PRINT USING` shares its field scanning, sign handling and zero filling, and reading a number takes its decimal overflow from the product it already computed. Every recorded case gives the same record. 89 bytes are free at `$BF97-$BFEF`; the 8 `GFXROOM` bytes stay held for graphics.
 - Dragon 64 clean-room BASIC's `CIRCLE` short arc, `DRAW`'s repeated scale (`S2`, `S4`, `S8`) and its `X` substrings, and `PAINT` with border 0 now take the original's time (bb20), where they were faster: `PAINT` with border 0 took 146 fields where the original takes 370, and now 373; the others match exactly. 67 bytes. Every `S` in a `DRAW` and every partial `CIRCLE` arc now pays that cost, so changing the scale or drawing a longer arc is never faster than repeating the scale or drawing a shorter arc (8 bytes fewer, held after the graphics routines so that no published address moves).
 - A negative base raised to a fractional power enters the ?FC error path with A = $FF and B = FRACNZ, the signed count from truncation.
 
