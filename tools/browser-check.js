@@ -30562,7 +30562,8 @@ async function tourIsolationChecks(browser, base, check) {
 
     // ---- the Leave guard: every action asks, and does nothing else ----
     const asked = () => p.evaluate(() => { const d = document.getElementById('leaveTour'); return { open: d.open, text: d.querySelector('p').textContent, buttons: [...d.querySelectorAll('button')].map((b) => b.textContent) }; });
-    const stay = async () => { await p.click('#btnLeaveStay'); await waitFor(p, () => !document.getElementById('leaveTour').open); };
+    // (its close handler has run: the focus is back where it was before the next action)
+    const stay = async () => { await p.click('#btnLeaveStay'); await waitFor(p, () => { const d = document.getElementById('leaveTour'); return !d.open && d.hidden; }); };
     const QUESTION = "Leave the tour? CLOADM opens normally; the tour's game isn't kept.";
     // [what, how]: a person's press where the control is on screen, else the control's own click() (a script's press,
     // as the touch keys and Menu items make), a typed hash, a key on the welcome menu, a drop, a paste
