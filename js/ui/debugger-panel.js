@@ -351,6 +351,9 @@ export function setupDebuggerPanel(page) {
   return {
     refresh,
     // the tour's phone layout (js/ui/tour.js): the PC held on line pcLine of `lines` ({ lines, pcLine }), or null
+    // (unpinned, the listing goes back to its top once. Nothing can see that today: outside the tour's phone layout
+    // #dbgDis has no height of its own, so its scrollTop is always 0. It guards a future height, where the tour's last
+    // pinned scroll would otherwise stay behind in the Debugger's own listing, which no refresh scrolls)
     setPin(p) { pin = p ? { lines: p.lines, pcLine: p.pcLine } : null; disStart = null; if (!pin) $('dbgDis').scrollTop = 0; refresh(); },
   };
 }
