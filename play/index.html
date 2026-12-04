@@ -285,9 +285,10 @@
   /* reduced motion: every change in the tour is a cut */
   body.tour-reduced *, body.tour-reduced *::before, body.tour-reduced *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   /* while the tour plays: the listing card's inert buttons look it (js/ui/arrival.js setInert), and WYRMFIRE's offer of
-     the person's own WAD waits (its credits, Freedoom's licence among them, stay) */
+     the person's own WAD waits, with what is said about a WAD of one's own (where it stays, what is off while it runs);
+     its credits, Freedoom's licence among them, stay */
   #arrival :is(button, a)[aria-disabled="true"] { opacity: .55; cursor: default; }
-  body.tour #wyrmLevel { display: none; }
+  body.tour :is(#wyrmLevel, #wyrmPrivacy, #wyrmGuard) { display: none; }
   #askOpenLabel { color: var(--text-2); font-size: 14px; flex: none; }
   body:is(.touch-keys, .touch-hidden) #screenNotes, body.chat-phone #screenNotes { display: none; }
   /* Narrow notes column: the widest note on one line is the key hint, 358 px wide (14 px text, padding included), so a column

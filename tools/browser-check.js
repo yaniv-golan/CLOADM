@@ -31248,6 +31248,14 @@ async function tourPhoneChecks(browser, base, check) {
   let s = await at(p, 300);
   await shot(p, '844-wyrmfire');
   check(`${L}: 390x844, WYRMFIRE: body.tour-phone, the caption on the bezel chip, not under the screen`, s.phone && s.chip === TOUR_TEXT.wyrmfire && !s.under, J(s));
+  // the strip under the screen: WYRMFIRE's credits (Freedoom's licence among them), and nothing of a WAD of one's own:
+  // its offer (#wyrmLevel), where it stays (#wyrmPrivacy) and what is off while it runs (#wyrmGuard) wait for the tour
+  const strip = await p.evaluate(() => ({ credits: document.getElementById('wyrmLine').checkVisibility() && /Freedoom/.test(document.getElementById('wyrmLine').textContent),
+    vis: Object.fromEntries(['wyrmStrip', 'wyrmShort', 'wyrmCard', 'wyrmMore', 'wyrmLine', 'wyrmLevel', 'wyrmPrivacy', 'wyrmGuard'].map((id) => [id, document.getElementById(id).checkVisibility()])),
+    shown: ['wyrmLevel', 'wyrmPrivacy', 'wyrmGuard'].filter((id) => document.getElementById(id).checkVisibility()),
+    said: ['wyrmPrivacy', 'wyrmGuard'].every((id) => document.getElementById(id).textContent.trim().length > 0) }));
+  check(`${L}: 390x844, WYRMFIRE: the strip keeps its credits and shows nothing of a WAD of one's own (no offer, no privacy line, no guard line)`,
+    strip.credits && strip.said && !strip.shown.length, J(strip));
   s = await at(p, 1500);
   await shot(p, '844-debugger');
   check(`${L}: 390x844, the Debugger: the 44 px header with the status line and no toolbar, the screen 220 px, the registers 4 to a row at 16 px, 5 lines of disassembly at 15 px with no bytes column (none shrunk), the caption bar of 2 lines at 17 px fixed at the bottom with Stop tour, all panels shown`,
