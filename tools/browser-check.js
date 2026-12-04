@@ -5907,6 +5907,20 @@ async function debuggerScreenChecks(browser, base, check) {
       line: document.querySelector('#dbgDis .dis.pc').textContent, run: document.getElementById('btnDbgRun').textContent,
       trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth,
       disHead: document.getElementById('dbgCpu').parentElement.textContent, cpuShown: document.getElementById('dbgCpu').checkVisibility() }));
+    // the Debugger's own listing is never scrolled by a refresh (only the tour's pinned listing is, js/ui/debugger-panel.js
+    // setPin): given a height and scrolled by the person, a Step leaves it where they put it
+    const kept = await page.evaluate(() => {
+      const box = document.getElementById('dbgDis');
+      box.style.height = '120px'; box.style.overflow = 'auto';
+      box.scrollTop = 40;
+      const was = box.scrollTop;
+      document.getElementById('btnDbgStep').click();
+      const now = box.scrollTop;
+      box.style.height = ''; box.style.overflow = '';
+      return { was, now };
+    });
+    check(`debugger screen (${label}): a Step leaves the disassembly where the person scrolled it (no refresh scrolls the Debugger's own listing)`,
+      kept.was > 0 && kept.now === kept.was, JSON.stringify(kept));
     // the disassembly's heading names the CPU at every width (js/ui/debugger-panel.js fills it each time the view refreshes)
     check(`debugger screen (${label}): the disassembly's heading names the CPU ("Disassembly · 6809")`, at.disHead === 'Disassembly · 6809' && at.cpuShown, JSON.stringify(at));
     check(`debugger screen (${label}): opens from the header in place of the emulator; a breakpoint added by label stops the running machine there`,

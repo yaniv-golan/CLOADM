@@ -14,6 +14,12 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
   in Display showed a toast reading "[object Object]" since 0.4.4: `Session.selectScreen` handed the display settings
   back to the page, which says whatever comes back. It now returns nothing.
 
+##### For contributors
+
+- **The Debugger's listing is scrolled only by the tour.** `js/ui/debugger-panel.js` set the disassembly's scroll on
+  every refresh, to 0 outside the tour's pinned phone layout; it now writes it only while pinned (and puts it back once
+  when the tour unpins), so a listing given a height keeps where the person scrolled it (`debuggerScreen`).
+
 ### 0.4.6
 
 #### Added
