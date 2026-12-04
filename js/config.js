@@ -46,8 +46,9 @@
  *                           on a plain visit: a share link (#z=, #l=), program=, app=, nitros9=, embed=1 and the
  *                           link's files and ROMs (load=, tape=, cart=, disk=, rom=) each open instead, and demo= is
  *                           ignored, saying so. While the tour runs, machine=, the model's options, the Display
- *                           settings and sound=, turbo=, fasttape=, autorun=, joy=, touch= and storage= are ignored,
- *                           each saying so (the tour is its own Dragon 64); record=1 (and aspect=16:9 with it) stays
+ *                           settings and sound=, turbo=, fasttape=, autorun=, selftest=, joy=, touch= and storage=
+ *                           are ignored, each saying so (the tour is its own Dragon 64); record=1 (and aspect=16:9
+ *                           with it) stays
  * Errors are messages for the status line; a bad value is ignored, the rest of the link still applies.
  */
 import { profiles } from './machines/profiles.js';
@@ -191,7 +192,9 @@ function tourConfig(p, cfg, hash) {
   if (winner) { cfg.errors.push(`demo=${raw} is ignored: ${winner} opens instead`); return; }
   cfg.demo = mode;
   const ignored = (k) => cfg.errors.push(`${k}=${p.get(k)} is ignored: the tour has its own settings`);
-  if (p.has('machine')) { cfg.errors.push(`machine=${p.get('machine')} is ignored: the tour is the ${profiles[TOUR_MACHINE.id].name}`); cfg.machine = null; }
+  // (a machine= that is no machine has said so already: one line for it, not two)
+  if (p.has('machine') && profiles[p.get('machine')]) cfg.errors.push(`machine=${p.get('machine')} is ignored: the tour is the ${profiles[TOUR_MACHINE.id].name}`);
+  cfg.machine = null;
   for (const k of Object.keys(cfg.config)) ignored(k);
   cfg.config = {};
   for (const [name, d] of Object.entries(DISPLAY_PARAMS)) if (cfg.display[d.key] !== undefined) { ignored(name); delete cfg.display[d.key]; }
@@ -199,6 +202,9 @@ function tourConfig(p, cfg, hash) {
     if (cfg[key] !== null) { ignored(name); cfg[key] = null; }
   }
   if (p.has('autorun')) { ignored('autorun'); cfg.autorun = false; }
+  // selftest= tests a ROM a link fetches (rom=, which wins over the tour): with no rom= it has nothing to test, and the
+  // tour plays on the built-in firmware, so it is ignored like the other settings rather than winning
+  if (cfg.selftest !== null) { ignored('selftest'); cfg.selftest = null; }
 }
 
 // What a failed fetch of a link's file (load=, tape=, cart=, disk=, rom=) says. The browser reports a network failure and a

@@ -65,7 +65,7 @@ make the file bigger. Where a game's image and buffers must stop depends on the 
 For a game that runs on a 16K machine, `$3000-$3FFF` is the room above it: an image ending at `$4000` runs there,
 and the starter game is built that way.
 
-The games that REFUSE 16K (2048 and Minesweeper need 32K: `GAMES.ram = 32`, `js/session.js`, and `checkGame`
+The games that REFUSE 16K (2048 and Minesweeper need 32K: their cards' `catalog.needs`, and `Session.programCheck`
 refuses a 16K machine) are never run on a 16K machine, so `$4000` does not apply to them. On the 32K machine they
 run on, RAM is `$0000-$7FFF` (SAM's `memRead`, `js/machines/sam.js`, `r < this.ramSize ? this.ram[r]`) and the ROM
 the SAM maps above it starts at `$8000` (`a < 0xC000 ? currentRom()[a-0x8000]`). Their real bound is therefore

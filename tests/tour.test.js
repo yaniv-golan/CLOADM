@@ -1,6 +1,7 @@
 // The tour (js/tour.js, ?demo=1 and ?demo=social), without a page: its scenes and their frames, the captions in order
 // with each line's frames, the copy with and without BASIC built in, which link wins over the tour (through
-// parseUrlConfig), the hold for the page's WYRMFIRE preload, the social cut's one pass, and the tour itself played on
+// parseUrlConfig), the hold before frame 0 (the page's WYRMFIRE preload, then WYRMFIRE's warm-up with its title skipped),
+// the social cut's one pass, and the tour itself played on
 // a Session with the memory stores for two passes: the SHA-256 of the picture at each scene's first and last frame is
 // the same on both passes and the same as tests/fixtures/tour-frames.json. The expected frames and words are copied
 // from the tour's design table, not produced by the code under test.
@@ -18,6 +19,13 @@ const check = (name, cond, detail = '') => { if (!cond) { fail++; console.log(`F
 const J = JSON.stringify;
 const read = (f) => new Uint8Array(fs.readFileSync(path.join(ROOT, f)));
 const { tourScenes, tourCaptions, tourEvents, tourCopy, tourMode, captionAt, asmTypedAt, TourRunner, TOUR_TEXT, TOUR_BREAKPOINT, TOUR_FRAMES, parseUrlConfig } = Emu;
+// the pixels of the screen's bottom band (rows 186-209 of the picture, where the level's status bar is: AMMO, HEALTH, KEY, MAP) that
+// are not the band's most common colour: none on a blank band, the status bar's letters and lines on the level
+const hudLit = (s) => {
+  const f = s.shownMachine.render(), count = new Map();
+  for (let y = 186; y < 210; y++) for (let x = 40; x < 280; x++) { const v = f.data[y * f.width + x]; count.set(v, (count.get(v) || 0) + 1); }
+  return 24 * 240 - Math.max(...count.values());
+};
 const picture = (s) => { const f = s.shownMachine.render(); return crypto.createHash('sha256').update(Buffer.from(f.data.buffer, f.data.byteOffset, f.data.byteLength)).update(J(Array.from(f.table || []))).digest('hex'); };
 
 // ---------------- the words (the design's copy, word for word) ----------------
@@ -39,8 +47,14 @@ const W = {
 };
 check('the MAME line names the 6809, not "the CPU"', TOUR_TEXT.mame === W.mame && !Object.values(TOUR_TEXT).some((t) => /\bthe CPU\b/i.test(t)), TOUR_TEXT.mame);
 const copyA = tourCopy(false), copyB = tourCopy(true);
-check('no BASIC built in: the listing scene says it shows its listing and how to run BASIC; the end cards', J(copyA.listing) === J(W.listingA) && copyA.endCard === W.end && copyA.socialEnd === W.socialA, J(copyA));
-check('BASIC built in: Run, and it runs; the end cards', J(copyB.listing) === J(W.listingB) && copyB.endCard === W.end && copyB.socialEnd === W.socialB, J(copyB));
+check('no BASIC built in: the listing scene says it shows its listing and how to run BASIC; the social cut\'s card', J(copyA.listing) === J(W.listingA) && copyA.socialEnd === W.socialA, J(copyA));
+check('BASIC built in: Run, and it runs; the social cut\'s card', J(copyB.listing) === J(W.listingB) && copyB.socialEnd === W.socialB, J(copyB));
+check('the loop\'s end card is the same either way', TOUR_TEXT.endCard === W.end && [false, true].every((basic) => tourEvents('loop', { basic }).find((e) => e.do === 'endCard' && e.text).text === W.end));
+// the runner keeps the tour's own clock: nothing in it reads the wall clock or waits on a timer (the frame hashes below
+// would show a clock that drifts; this says where, before a run)
+const tourSource = fs.readFileSync(path.join(ROOT, 'js/tour.js'), 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '');
+const clocks = tourSource.match(/performance\.now|\bDate\b|setTimeout|setInterval|requestAnimationFrame/g);
+check('js/tour.js reads no clock and sets no timer (performance.now, Date, setTimeout, setInterval, requestAnimationFrame)', !clocks, J(clocks));
 
 // ---------------- scenes and captions: [text, first frame, frame after the last] ----------------
 const caps = (mode, opts) => tourCaptions(mode, opts).map((c) => [c.text, c.start, c.end]);
@@ -80,8 +94,10 @@ check('WYRMFIRE\'s keys stop when the Debugger opens (every key that goes down g
   }
   return true;
 })());
-check('a pass starts with a power-on and WYRMFIRE; the loop\'s end scene switches on again, to the welcome menu', J(tourEvents('loop').filter((e) => e.do === 'powerOn' || e.do === 'program').map((e) => [e.frame, e.do, e.path || null]))
-  === J([[0, 'powerOn', null], [0, 'program', 'examples/wyrmfire/wyrmfire.json'], [3100, 'program', 'examples/liza.json'], [3800, 'program', 'examples/minesweeper.json'], [5600, 'powerOn', null], [5600, 'program', 'examples/welcome.json']]));
+check('WYRMFIRE starts in the warm-up, before frame 0; the loop\'s end scene switches on again, to the welcome menu', J(tourEvents('loop').filter((e) => e.do === 'powerOn' || e.do === 'program').map((e) => [e.frame, e.do, e.path || null]))
+  === J([[3100, 'program', 'examples/liza.json'], [3800, 'program', 'examples/minesweeper.json'], [5600, 'powerOn', null], [5600, 'program', 'examples/welcome.json']])
+  && J(tourEvents('social').filter((e) => e.do === 'powerOn' || e.do === 'program').map((e) => [e.frame, e.path])) === J([[850, 'examples/liza.json'], [1100, 'examples/minesweeper.json']]));
+check('the warm-up: ENTER at frame 150, once the title is up, let go at 154, 340 frames in all', J(Emu.TOUR_WARMUP) === J({ enter: 150, release: 154, frames: 340 }));
 
 // ---------------- which link wins over the tour (parseUrlConfig) ----------------
 const P = (q, hash = '') => parseUrlConfig(q, 'dragon64', { hash });
@@ -102,6 +118,20 @@ for (const [name, q, hash, line] of winners) {
   const c = P(q, hash);
   check(`${name} wins over the tour: no tour, and the line says so`, c.demo === null && c.errors.includes(line), J(c.errors));
 }
+// each pair of neighbours in the order, both present: the earlier one is named
+const PAIRS = [
+  // (app= and program= both: the chat opens, program= put aside by parseUrlConfig, and the tour names the app)
+  ['app= over program=', '?demo=1&program=examples/liza.json&app=claude', 'app=claude'],
+  ['program= over nitros9=', '?demo=1&program=examples/liza.json&machine=coco3&nitros9=1', 'program=examples/liza.json'],
+  ['app= over nitros9=', '?demo=1&app=claude&machine=coco3&nitros9=1', 'app=claude'],
+  ['nitros9= over embed=1', '?demo=1&machine=coco3&nitros9=1&embed=1', 'nitros9=1'],
+  ['embed=1 over load=', '?demo=1&embed=1&load=https://x.org/a.bin', 'embed=1'],
+  ['load= over rom=', '?demo=1&rom=https://x.org/b.rom&load=https://x.org/a.bin', 'load=https://x.org/a.bin'],
+];
+for (const [name, q, what] of PAIRS) {
+  const c = P(q), lines = c.errors.filter((e) => e.startsWith('demo=1 is ignored'));
+  check(`the order, ${name}: only the earlier is named`, c.demo === null && J(lines) === J([`demo=1 is ignored: ${what} opens instead`]), J(c.errors));
+}
 check('the order: a share link before program=, program= before the link\'s files', P('?demo=1&program=examples/liza.json&load=https://x.org/a.bin', '#z=AAAA').errors.includes('demo=1 is ignored: the share link opens instead')
   && P('?demo=1&program=examples/liza.json&load=https://x.org/a.bin').errors.includes('demo=1 is ignored: program=examples/liza.json opens instead'));
 check('a program= that is not a card does not win: the tour plays, and the program= line says why', P('?demo=1&program=nope.json').demo === 'loop' && P('?demo=1&program=nope.json').errors.some((e) => /program=nope\.json isn't one/.test(e)));
@@ -114,6 +144,9 @@ const rec = P('?demo=social&record=1&aspect=16:9');
 check('record=1 plays with the social cut (and aspect=16:9 with it): nothing ignored', rec.demo === 'social' && rec.record === true && rec.recordAspect === '16:9' && rec.errors.length === 0, J(rec));
 check('record=1 with the loop too', P('?demo=1&record=1').demo === 'loop' && P('?demo=1&record=1').record === true);
 for (const v of ['0', 'yes', '2', '']) check(`demo=${v}: not a tour, said so, and the page opens as it would`, P(`?demo=${v}`).demo === null && J(P(`?demo=${v}`).errors) === J([`demo=${v} isn't a tour CLOADM has (1, social)`]), J(P(`?demo=${v}`).errors));
+check('a machine= that is no machine is said once, not twice', (() => { const c = P('?demo=1&machine=bogus'); return c.demo === 'loop' && c.machine === null && c.errors.filter((e) => e.startsWith('machine=bogus')).length === 1; })(), J(P('?demo=1&machine=bogus').errors));
+check('selftest= alone is ignored during the tour (no rom= to test), said so', (() => { const c = P('?demo=1&selftest=1'); return c.demo === 'loop' && c.selftest === null && J(c.errors) === J(['selftest=1 is ignored: the tour has its own settings']); })(), J(P('?demo=1&selftest=1').errors));
+check('selftest= with rom=: the ROM wins, the self-test stands', (() => { const c = P('?demo=1&rom=https://x.org/b.rom&selftest=1'); return c.demo === null && c.selftest === true; })());
 check('a bad demo= leaves the rest of the link as it was (machine=coco3 opens the CoCo 3)', P('?demo=2&machine=coco3').machine === 'coco3');
 check('buildUrl writes the tour back as parseUrlConfig reads it', P(new URL(Emu.buildUrl('https://cloadm.dev/play/', P('?demo=social'))).search).demo === 'social'
   && /[?&]demo=1(&|$)/.test(Emu.buildUrl('https://cloadm.dev/play/', P('?demo=1'))));
@@ -131,7 +164,9 @@ check('buildUrl writes the tour back as parseUrlConfig reads it', P(new URL(Emu.
     release();
     await new Promise((res) => setImmediate(res));
     r.tick();
-    check('once it resolves: frame 0 plays (WYRMFIRE on a fresh Dragon 64), then frame 1', r.frame === 1 && !r.holding && s.shownMachine.id === 'dragon64' && s.wyrmfireOn(), `${r.frame}`);
+    check('once it resolves: the warm-up starts WYRMFIRE on a fresh Dragon 64, the clock still at 0', r.frame === 0 && r.holding && r.warm === 1 && s.shownMachine.id === 'dragon64' && s.wyrmfireOn(), `${r.frame} ${r.warm}`);
+    for (let i = 1; i < Emu.TOUR_WARMUP.frames; i++) r.tick();
+    check('...for its 340 frames, the clock at 0 throughout; then frame 0 plays, then frame 1', r.frame === 0 && !r.holding && (r.tick(), r.frame === 1), `${r.frame}`);
     const s2 = new Emu.Session(), r2 = new TourRunner(s2, { read, preload: () => Promise.reject(new Error('offline')) });
     r2.tick();
     await new Promise((res) => setImmediate(res));
@@ -142,10 +177,10 @@ check('buildUrl writes the tour back as parseUrlConfig reads it', P(new URL(Emu.
   {
     const s = new Emu.Session(), cards = [];
     const r = new TourRunner(s, { mode: 'social', read, ui: { endCard: (t) => cards.push(t) } });
-    let ran = 0;
-    while (r.tick()) ran++;
-    ran++;   // (the last frame's tick returns false: the cut is over after it)
-    check('social: exactly 1500 frames, then over; no second pass', ran === 1500 && r.done && r.pass === 0 && r.tick() === false && r.frame === 1500, `${ran} ${r.frame}`);
+    let ran = 0, held = 0;
+    // (at most the ticks the cut takes: a clock that drifts from the frame slots ends the run here, and fails below)
+    for (let go = true, n = 0; go && n < Emu.TOUR_WARMUP.frames + TOUR_FRAMES.social + 10; n++) { const h = r.holding; go = r.tick(); if (h) held++; else ran++; }
+    check('social: the warm-up, then exactly 1500 frames, then over; no second pass', held === Emu.TOUR_WARMUP.frames && ran === 1500 && r.done && r.pass === 0 && r.tick() === false && r.frame === 1500, `${held} ${ran} ${r.frame}`);
     check('social: it ends on its card (no BASIC built in: "no ROMs needed. Add yours for BASIC.")', J(cards) === J([null, W.socialA]), J(cards));
     const rb = new TourRunner(new Emu.Session(), { mode: 'social', basic: true, read, ui: { endCard: (t) => cards.push(t) } });
     while (rb.tick());
@@ -154,20 +189,27 @@ check('buildUrl writes the tour back as parseUrlConfig reads it', P(new URL(Emu.
 
   // ---------------- two passes of the loop on a Session with the memory stores ----------------
   const s = new Emu.Session({ store: Emu.memoryStore(), media: new Emu.MemoryMediaStore() });
-  const seen = { captions: [[], []], views: [], dbg: [], asm: '', cards: [] };
+  const seen = { captions: [[], []], views: [], dbg: [], asm: '', cards: [], loading: [] };
   let pass = 0;
   const r = new TourRunner(s, { mode: 'loop', read, ui: {
     caption: (t) => seen.captions[pass].push(t), view: (v) => seen.views.push(v), debugger: (o) => seen.dbg.push(o),
-    asmText: (t) => { seen.asm = t; }, endCard: (t) => seen.cards.push(t),
+    asmText: (t) => { seen.asm = t; }, endCard: (t) => seen.cards.push(t), loading: (on) => seen.loading.push(on),
   } });
   const marks = tourScenes('loop').flatMap((x) => [[x.id, x.start], [x.id, x.end - 1]]);
   const want = new Map(marks.map(([, f]) => [f, null]));
   const hashes = [{}, {}];
   const at = {};   // what the Session says at chosen frames of the first pass
-  for (let i = 0; i < 2 * TOUR_FRAMES.loop; i++) {
-    const f = r.frame;
+  const holds = [0, 0], lit = [];
+  // (at most the ticks two passes take: a clock that drifts from the frame slots ends the run here, and fails below)
+  for (let n = 0; r.pass < 2 && n < 2 * (Emu.TOUR_WARMUP.frames + TOUR_FRAMES.loop) + 10; n++) {
     pass = r.pass;
+    if (r.holding) {
+      if (r.warm === 300) lit[pass] = { loading: hudLit(s) };   // (the warm-up's loading screen: the metric's own zero)
+      r.tick(); holds[pass]++; continue;
+    }
+    const f = r.frame;
     r.tick();
+    if (f === 0) lit[pass].level = hudLit(s);
     if (want.has(f)) hashes[pass][f] = picture(s);
     if (pass) continue;
     if (s.paused && at.stop === undefined) at.stop = { frame: f, pc: s.debug.pc };
@@ -180,6 +222,9 @@ check('buildUrl writes the tour back as parseUrlConfig reads it', P(new URL(Emu.
     if (f === 5599) at.arrival = s.arrivedFromLink && Object.assign({}, s.arrivedFromLink);
     if (f === 5999) at.welcome = s.welcomeRunning;
   }
+  check('the hold before frame 0 is the warm-up\'s 340 frames, the same on both passes, and the page hears of it', holds[0] === Emu.TOUR_WARMUP.frames && holds[1] === holds[0]
+    && J(seen.loading) === J([true, false, true, false]), J({ holds, loading: seen.loading }));
+  check('frame 0 shows the level (its status bar drawn), not the loading screen, on both passes', lit.every((l) => l.loading === 0 && l.level > 500), J(lit));
   check('the breakpoint stops the machine at $48B8 within 2 frames of being set at 1550 (inside the 150 frames it runs)', at.stop && at.stop.pc === TOUR_BREAKPOINT && at.stop.frame >= 1550 && at.stop.frame <= 1552, J(at.stop));
   check('the six steps move the PC, the machine still stopped after them; it runs again at 2166', at.beforeSteps === TOUR_BREAKPOINT && at.afterSteps.paused && at.afterSteps.pc !== TOUR_BREAKPOINT && at.resumed, J(at));
   check('the Assembler: the whole of tour.asm typed by Assemble & run, then the program runs (its loop at $3000-$301F)', at.asm === fs.readFileSync(path.join(ROOT, 'examples/tour/tour.asm'), 'utf8') && at.colours.pc >= 0x3000 && at.colours.pc < 0x3020 && !at.colours.paused, J(at.colours));

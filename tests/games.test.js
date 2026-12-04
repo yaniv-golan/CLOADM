@@ -25,7 +25,7 @@ for (const name of ['2048', 'minesweeper']) {
   A[name] = a;
   check(`${name}.asm assembles to the committed ${name}.bin`, a.ok && Buffer.from(Emu.toBinary(a, { format: 'dragondos' })).equals(Buffer.from(bin(name))), JSON.stringify(a.errors));
   const sym = (k) => a.symbols.get(k);
-  check(`${name}: entry $3000, SEED $3003, DONE $3005 (Session GAMES)`, a.exec === Emu.GAMES.start && sym('ENTRY') === Emu.GAMES.start && sym('SEED') === Emu.GAMES.seed && sym('DONE') === Emu.GAMES.done
+  check(`${name}: entry $3000, SEED $3003, DONE $3005 (js/programs.js GAMES)`, a.exec === Emu.GAMES.start && sym('ENTRY') === Emu.GAMES.start && sym('SEED') === Emu.GAMES.seed && sym('DONE') === Emu.GAMES.done
     && Emu.programFile(Emu.programAt(`examples/${name}.json`), { id: 'dragon64', config: { cpu: '6809' } }) === `${name}.bin`);
   // The IMAGE and the variables below the 32K top, and clear of the stack and of every page the game shows.
   // CORRECTION: this used to hold the IMAGE below $4000 ("the free RAM above a game on a 16K machine"). That

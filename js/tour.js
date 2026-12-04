@@ -13,7 +13,7 @@
  *   tourScenes(mode, { webgl })     [{ id, start, end, captions: [{ text, start, end }] }], frames end-exclusive
  *   tourEvents(mode, { webgl })     [{ frame, do, ... }] in frame order: what happens when
  *   tourCopy(basic)                 the words that depend on whether BASIC is built in: the listing scene's captions and
- *                                   the end cards
+ *                                   the social cut's end card
  *   asmTypedAt(mode, frame, n)      how many of the Assembler source's n characters are typed at a frame
  *   new TourRunner(session, opts)   plays it: tick() once per frame slot
  */
@@ -39,11 +39,16 @@ export const TOUR_FILES = Object.freeze({ asm: 'examples/tour/tour.asm', listing
 // breakpoint stops the machine within two frames of being set (tests/tour.test.js holds it to that address, there).
 export const TOUR_BREAKPOINT = 0x48B8;
 
-// WYRMFIRE's keys, [key, down, up) in frames of a pass: ENTER skips the title's music, then a walk through the level
-// (UP forward, LEFT and RIGHT turn, SPACE fires). The social cut plays the same table up to its Debugger scene.
+// WYRMFIRE's warm-up, before each pass's frame 0 and off the tour's clock (which stays at 0): switched on, it reads its
+// level disk, then shows its title with music; ENTER, pressed once the title is up (frame 150), skips the music, and the
+// engine reads the level and draws it by frame 334. So the warm-up is 340 frames, and frame 0 shows the level. Counted
+// in emulated frames like the rest, it ends on the same frame every pass.
+export const TOUR_WARMUP = Object.freeze({ enter: 150, release: 154, frames: 340 });
+// WYRMFIRE's keys in the level, [key, down, up) in frames of a pass: a walk through it (UP forward, LEFT and RIGHT turn,
+// SPACE fires). The social cut plays the same table up to its Debugger scene.
 export const WYRMFIRE_KEYS = Object.freeze([
-  ['ENTER', 210, 214], ['UP', 420, 760], ['LEFT', 760, 800], ['UP', 800, 1000], ['RIGHT', 1000, 1060],
-  ['UP', 1060, 1300], ['SPACE', 1300, 1304], ['UP', 1320, 1400],
+  ['UP', 10, 350], ['LEFT', 350, 390], ['UP', 390, 590], ['RIGHT', 590, 650], ['UP', 650, 890],
+  ['SPACE', 890, 894], ['UP', 910, 1100], ['RIGHT', 1100, 1140], ['UP', 1140, 1380],
 ].map(Object.freeze));
 
 export const TOUR_TEXT = Object.freeze({
@@ -58,20 +63,22 @@ export const TOUR_TEXT = Object.freeze({
   games: 'New games for an old machine. Nothing to install.',
   endCard: 'cloadm.dev · Dragon, CoCo and MC-10 in your browser.',
 });
-// What depends on whether the machine has BASIC built in (basic: true) or needs the person's ROMs for it (false)
+// What depends on whether the machine has BASIC built in (basic: true) or needs the person's ROMs for it (false): the
+// listing scene's two lines and the social cut's end card (the loop's end card is the same either way: TOUR_TEXT.endCard)
 export function tourCopy(basic) {
   return basic
-    ? { listing: ['A BASIC program from a link: Run, and it runs.', 'BASIC built in: no ROMs needed.'], endCard: TOUR_TEXT.endCard, socialEnd: 'cloadm.dev · BASIC built in. No ROMs needed.' }
-    : { listing: ['A BASIC program from a link shows its listing.', 'To run BASIC, add your own ROMs.'], endCard: TOUR_TEXT.endCard, socialEnd: 'cloadm.dev · no ROMs needed. Add yours for BASIC.' };
+    ? { listing: ['A BASIC program from a link: Run, and it runs.', 'BASIC built in: no ROMs needed.'], socialEnd: 'cloadm.dev · BASIC built in. No ROMs needed.' }
+    : { listing: ['A BASIC program from a link shows its listing.', 'To run BASIC, add your own ROMs.'], socialEnd: 'cloadm.dev · no ROMs needed. Add yours for BASIC.' };
 }
 
 // What a link opens instead of the tour, in this order (the first that applies is named), or null when the tour runs:
-// a share link's fragment (#z=, #l=: its own arrival), a program card, an app, a NitrOS-9 boot, an embed, then the
-// link's files and ROMs. cfg: parseUrlConfig's result (its accepted values: a bad program= does not win).
+// a share link's fragment (#z=, #l=: its own arrival), an app, a program card, a NitrOS-9 boot, an embed, then the
+// link's files and ROMs. cfg: parseUrlConfig's result (its accepted values: a bad program= does not win). (app= before
+// program=: with both, parseUrlConfig has already put program= aside for the app, which is what opens.)
 export function tourWinner(cfg, hash = '') {
   if (/^#[zl]=/.test(hash || '')) return 'the share link';
-  if (cfg.program) return `program=${cfg.program}`;
   if (cfg.app) return `app=${cfg.app}`;
+  if (cfg.program) return `program=${cfg.program}`;
   if (cfg.nitros9) return `nitros9=${cfg.nitros9 === true ? '1' : cfg.nitros9}`;
   if (cfg.embed === true) return 'embed=1';
   if (cfg.media.length) return `${cfg.media[0].kind}=${cfg.media[0].url}`;
@@ -124,7 +131,8 @@ export function asmTypedAt(mode, frame, n) {
 }
 
 // The events of a pass, in frame order. Each is { frame, do } and what it needs:
-//   powerOn              a fresh Dragon 64 switched on (TOUR_MACHINE), with nothing from before
+//   powerOn              a fresh Dragon 64 switched on (TOUR_MACHINE), with nothing from before (a pass's own
+//                        power-on, and WYRMFIRE's start, are its warm-up's: TourRunner)
 //   program { path }     start a program by its card
 //   key { key, down }    a key of the keyboard matrix down or up (WYRMFIRE reads the matrix)
 //   view { view }        the Display view: 'crt' or 'sharp'
@@ -143,11 +151,9 @@ export function tourEvents(mode, { webgl = true, basic = false } = {}) {
   const scenes = Object.fromEntries(tourScenes(mode, { webgl, basic }).map((s) => [s.id, s]));
   const social = mode === 'social', ev = [];
   const at = (frame, e) => ev.push(Object.freeze(Object.assign({ frame }, e)));
-  // a pass starts on a fresh machine: WYRMFIRE switches one on; its keys, as far as the scenes it plays in go
+  // a pass starts with WYRMFIRE's level on screen (its warm-up ran before frame 0); its keys, as far as its scenes go
   at(0, { do: 'endCard', text: null });
   at(0, { do: 'view', view: 'crt' });
-  at(0, { do: 'powerOn' });
-  at(0, { do: 'program', path: TOUR_PROGRAMS.wyrmfire });
   const keysEnd = scenes.debugger.start;
   for (const [key, down, up] of WYRMFIRE_KEYS) {
     if (down >= keysEnd) continue;
@@ -188,7 +194,7 @@ export function tourEvents(mode, { webgl = true, basic = false } = {}) {
     at(e.start, { do: 'powerOn' });
     at(e.start, { do: 'program', path: TOUR_PROGRAMS.welcome });
   }
-  at(e.start, { do: 'endCard', text: social ? c.socialEnd : c.endCard });
+  at(e.start, { do: 'endCard', text: social ? c.socialEnd : TOUR_TEXT.endCard });
   // (in the order made where frames are equal: a pass's power-on before its program)
   return Object.freeze(ev.map((x, i) => [x, i]).sort((a, b) => a[0].frame - b[0].frame || a[1] - b[1]).map(([x]) => x));
 }
@@ -199,7 +205,10 @@ export function tourEvents(mode, { webgl = true, basic = false } = {}) {
 //   read(path): a file's bytes or text, at once (the page fetches the tour's files first)
 //   preload: () => a Promise, waited for before a pass's first frame until it has resolved once (the page's WYRMFIRE
 //     files); the clock stays at frame 0 meanwhile. A rejection ends the tour (error holds it)
-//   ui: the page's parts, each optional: view(view), debugger(open), asmText(text), caption(text|null),
+// Then each pass's warm-up (TOUR_WARMUP): a fresh Dragon 64, WYRMFIRE started and its title skipped, the clock still at
+// frame 0; the pass's frame 0 shows the level.
+//   ui: the page's parts, each optional: loading(on) (the hold before frame 0: the preload and the warm-up; true when
+//     it starts, false when frame 0 is next), view(view), debugger(open), asmText(text), caption(text|null),
 //     endCard(text|null), program(path) and assembleAndRun(source) in place of the Session's own (the page's panels
 //     show what they do), listing(prog) likewise
 export class TourRunner {
@@ -220,34 +229,53 @@ export class TourRunner {
     this.preload = preload;
     this.loaded = !preload;
     this.waiting = null;     // the preload's promise while it is pending
+    this.warm = null;        // the warm-up's frames run, from its start to TOUR_WARMUP.frames; null before it starts
     this.held = new Set();   // WYRMFIRE's keys down now
     this.shown = { caption: undefined, asm: -1 };
   }
-  get holding() { return !this.loaded && !this.done; }
+  // before a pass's frame 0: the preload pending or the warm-up running
+  get holding() { return !this.done && (!this.loaded || this.warm !== TOUR_WARMUP.frames); }
   get scene() { return sceneAt(this.mode, this.frame, this.opts); }
   get caption() { return captionAt(this.mode, this.frame, this.opts); }
   text(path) { const t = this.read(path); return typeof t === 'string' ? t : new TextDecoder().decode(t); }
 
   // One frame slot: the events due at this frame, the machine's frame (unless the Debugger holds it), the clock on.
   // -> false once the tour is over (the social cut after its last frame, or a failed preload), true otherwise; while
-  // the preload is pending nothing happens and the clock stays where it is
+  // the preload is pending nothing happens, and while the warm-up runs the machine does, both with the clock at 0
   tick() {
     if (this.done) return false;
+    if (this.warm === null && this.ui.loading) this.ui.loading(true);
     if (!this.loaded) {
+      if (this.warm === null) this.warm = -1;   // (loading said once: the warm-up starts at 0)
       if (!this.waiting) {
         this.waiting = Promise.resolve().then(() => this.preload()).then(() => { this.loaded = true; this.waiting = null; },
           (e) => { this.error = e; this.done = true; this.waiting = null; });
       }
       return true;
     }
+    if (this.warm !== TOUR_WARMUP.frames) { this.warmUp(); return true; }
     this.due();
     if (!this.session.paused) this.session.runFrames(1);
     this.frame++;
     if (this.frame === this.length) {
       if (this.mode === 'social') { this.done = true; return false; }
-      this.frame = 0; this.pass++;
+      this.frame = 0; this.pass++; this.warm = null;
     }
     return true;
+  }
+  // a frame of the warm-up: its first switches on a fresh Dragon 64 and starts WYRMFIRE; ENTER skips the title
+  warmUp() {
+    const s = this.session;
+    if (this.warm === null || this.warm < 0) {
+      this.warm = 0;
+      this.apply({ do: 'powerOn' });
+      this.apply({ do: 'program', path: TOUR_PROGRAMS.wyrmfire });
+    }
+    if (this.warm === TOUR_WARMUP.enter) this.apply({ do: 'key', key: 'ENTER', down: true });
+    if (this.warm === TOUR_WARMUP.release) this.apply({ do: 'key', key: 'ENTER', down: false });
+    s.runFrames(1);
+    this.warm++;
+    if (this.warm === TOUR_WARMUP.frames && this.ui.loading) this.ui.loading(false);
   }
   // what the frame about to run brings: its events, then the caption and the Assembler's text where they changed
   due() {

@@ -19,7 +19,7 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   only on a plain visit: a share link, `program=`, `app=claude`, `nitros9=`, `embed=1` and a link's files and ROMs
   (`load=`, `tape=`, `cart=`, `disk=`, `rom=`) each open instead, and the status line says `demo=1 is ignored: … opens
   instead`. While it plays, `machine=`, the model's options, the Display settings, `sound=`, `turbo=`, `fasttape=`,
-  `autorun=`, `joy=`, `touch=` and `storage=` are ignored, one line each; `record=1` stays. Any other `demo=` value is
+  `autorun=`, `selftest=`, `joy=`, `touch=` and `storage=` are ignored, one line each; `record=1` stays. Any other `demo=` value is
   refused in one line (`demo=0 isn't a tour CLOADM has (1, social)`), and the page opens as it would.
 
 #### Changed
