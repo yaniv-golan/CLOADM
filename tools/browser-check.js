@@ -31163,6 +31163,293 @@ async function tourHandoverChecks(browser, base, check) {
   await closeCtx(ctx);
 }
 
+// ---- the tour on a phone (js/ui/tour.js body.tour-phone; play/index.html's .tour-phone rules) ----
+// what the phone layout shows now, measured: the header, the status line and the toolbar, the registers (how many to a
+// row, their values' size), the screen's height, the disassembly (its lines, its size, the bytes column, the PC's line,
+// how it scrolls), the caption bar (its lines, its size, where it stands), the Assembler's buttons and lines, the chip
+const phoneLook = (p) => p.evaluate(() => {
+  const $ = (id) => document.getElementById(id), vis = (e) => !!e && e.checkVisibility();
+  const box = (e) => (vis(e) ? e.getBoundingClientRect() : null), px = (e, k) => parseFloat(getComputedStyle(e)[k]);
+  const b = document.body, regs = [...document.querySelectorAll('#dbgRegs .reg')].filter(vis);
+  const top0 = regs.length ? regs[0].getBoundingClientRect().top : 0;
+  const dis = $('dbgDis'), pc = dis.querySelector('.dis.pc'), row = dis.querySelector('.dis');
+  const bar = $('dbgTourCaption'), capT = $('dbgTourCaptionText'), src = $('asmSource'), screen = box($('dbgScreen'));
+  const lh = (e) => px(e, 'lineHeight');
+  return {
+    phone: b.classList.contains('tour-phone'), one: b.classList.contains('tour-one'), scene: b.dataset.tourScene || null, panel: b.dataset.tourPanel || null, inner: innerHeight,
+    head: vis($('debugView')) ? Math.round(document.querySelector('.dbghead').getBoundingClientRect().height) : null,
+    status: vis($('dbgStatus')), toolbar: vis($('btnDbgRun')), back: vis($('btnDbgBack')),
+    regs: vis($('dbgRegs')) ? { perRow: regs.filter((r) => Math.abs(r.getBoundingClientRect().top - top0) < 2).length, size: px(regs[0].querySelector('input'), 'fontSize'), flags: vis(document.querySelector('#dbgRegs .cc')) } : null,
+    screen: screen ? Math.round(screen.height) : null,
+    dis: vis(dis) ? { lines: Math.round(dis.clientHeight / row.offsetHeight), size: px(row, 'fontSize'), bytes: vis(row.querySelector('.bytes')), behavior: getComputedStyle(dis).scrollBehavior,
+      pcLine: pc ? Math.round((pc.getBoundingClientRect().top - dis.getBoundingClientRect().top) / pc.offsetHeight) + 1 : null, pc: pc ? pc.dataset.addr : null, shrunk: row.offsetHeight < lh(row) } : null,
+    bar: vis(bar) ? { fixed: getComputedStyle(bar).position === 'fixed', bottom: Math.round(bar.getBoundingClientRect().bottom), size: px(capT, 'fontSize'),
+      lines: Math.round(capT.clientHeight / lh(capT)), clipped: capT.scrollHeight > capT.clientHeight + 1, text: capT.textContent, stop: vis($('btnDbgTourStop')) } : null,
+    asm: vis(src) ? { buttons: [...document.querySelectorAll('#asmPanel button')].filter(vis).map((x) => x.id), size: px(src, 'fontSize'),
+      lines: Math.floor((src.clientHeight - px(src, 'paddingTop') - px(src, 'paddingBottom')) / lh(src)), out: vis($('asmOut')) ? Math.round($('asmOut').getBoundingClientRect().top) : null, screenTop: screen ? Math.round(screen.top) : null } : null,
+    chip: vis($('tourChip')) ? $('tourChipText').textContent : null, under: vis($('tourCaption')),
+    panes: { screen: vis($('dbgScreenPane')), regs: vis($('dbgRegs')), dis: vis($('dbgDisPane')) },
+  };
+});
+
+// The tour's phone layout, in a window 390 px wide: 844, 664 and 568 tall (the iPhone 13's, a shorter one with the
+// browser's bars, the iPhone SE's). The emulator's scenes take their caption on the bezel chip; the Debugger scene: the
+// 44 px header with the status line alone, the screen 150 px (220 px 844 tall), the registers 4 to a row at 16 px, 5
+// lines of disassembly at 15 px with no bytes and the PC on the 3rd at every step (set at once: no smooth scroll), the
+// caption bar of 2 lines at 17 px fixed at the bottom; the Assembler: Assemble & run alone, 8 lines of source at 15
+// px, the status line, then the screen 130 px. 568 tall, where they don't fit: one panel at a time (screen, registers,
+// disassembly, screen). The social cut's Debugger: 3 lines, the PC on the 2nd, no flags, the screen 200 px, its short
+// caption. The hand-over takes the layout away: the page's own Debugger. On a touch phone held sideways, the Leave
+// question stands over the touch keys' sheet, its buttons the ones a tap reaches. Screenshots: tour-phone-*.png.
+async function tourPhoneChecks(browser, base, check) {
+  const L = 'tourPhone';
+  const { TOUR_TEXT } = require('../tests/load')();
+  const errors = [];
+  const open = async (search, viewport, extra = {}) => {
+    const ctx = await browser.newContext(Object.assign({ viewport }, extra));
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${base}${search}`);
+    await started(p);
+    await tourHeld(p);
+    return { ctx, p };
+  };
+  const shot = async (p, name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `tour-phone-${name}.png`) }); };
+  const at = async (p, frame) => { await tourTo(p, frame); return phoneLook(p); };
+  const J = JSON.stringify;
+  const STEPS = [1640, 1730, 1820, 1910, 2000, 2090];   // after each of the 6 steps (1638 + 88 n)
+
+  // ---------------- 390 x 844 ----------------
+  const { ctx, p } = await open('?demo=1', { width: 390, height: 844 });
+  let s = await at(p, 300);
+  await shot(p, '844-wyrmfire');
+  check(`${L}: 390x844, WYRMFIRE: body.tour-phone, the caption on the bezel chip, not under the screen`, s.phone && s.chip === TOUR_TEXT.wyrmfire && !s.under, J(s));
+  s = await at(p, 1500);
+  await shot(p, '844-debugger');
+  check(`${L}: 390x844, the Debugger: the 44 px header with the status line and no toolbar, the screen 220 px, the registers 4 to a row at 16 px, 5 lines of disassembly at 15 px with no bytes column (none shrunk), the caption bar of 2 lines at 17 px fixed at the bottom with Stop tour, all panels shown`,
+    s.phone && !s.one && s.scene === 'debugger' && s.head === 44 && s.status && !s.toolbar && !s.back && s.screen === 220 && s.regs && s.regs.perRow === 4 && s.regs.size === 16
+    && s.dis && s.dis.lines === 5 && s.dis.size === 15 && !s.dis.bytes && !s.dis.shrunk && s.bar && s.bar.fixed && s.bar.bottom === 844 && s.bar.size === 17 && s.bar.lines === 2 && s.bar.stop && !s.bar.clipped, J(s));
+  const pcs = [];
+  for (const f of STEPS) { const x = await at(p, f); pcs.push([f, x.dis && x.dis.pcLine, x.dis && x.dis.pc, x.dis && x.dis.behavior]); }
+  await shot(p, '844-stepping');
+  check(`${L}: 390x844, each of the 6 steps: the PC on the 3rd of the 5 lines at once (scroll-behavior auto: never a smooth scroll), a new PC each step`,
+    pcs.every(([, line, , beh]) => line === 3 && beh === 'auto') && new Set(pcs.map((x) => x[2])).size === 6, J(pcs));
+  s = await at(p, 2090);
+  check(`${L}: 390x844, the long MAME line whole in the bar's 2 lines`, s.bar && s.bar.text === TOUR_TEXT.mame && s.bar.lines === 2 && !s.bar.clipped, J(s.bar));
+  s = await at(p, 2850);
+  await shot(p, '844-assembler');
+  check(`${L}: 390x844, the Assembler: Assemble & run the only button, 8 lines of source at 15 px, the status line, then the screen 130 px; no registers or disassembly`,
+    s.scene === 'assembler' && s.asm && J(s.asm.buttons) === J(['btnAsmRun']) && s.asm.lines === 8 && s.asm.size === 15 && s.asm.out !== null && s.asm.out < s.asm.screenTop && s.screen === 130 && !s.panes.regs && !s.panes.dis && s.head === 44, J(s));
+
+  // ---------------- 390 x 664: the same, the screen 150 px ----------------
+  await p.setViewportSize({ width: 390, height: 664 });
+  await p.evaluate(() => window.emu.tour.restart());
+  await tourHeld(p);
+  s = await at(p, 1500);
+  const s664 = [];
+  for (const f of [1910, 2000]) { const x = await at(p, f); s664.push(x.dis && x.dis.pcLine); }
+  await shot(p, '664-debugger');
+  check(`${L}: 390x664, the Debugger: all panels fit (measured: no tour-one), the screen 150 px, 5 lines with the PC on the 3rd, the bar at the bottom`,
+    s.phone && !s.one && s.screen === 150 && s.regs && s.regs.perRow === 4 && s.dis && s.dis.lines === 5 && s.bar && s.bar.bottom === 664 && J(s664) === J([3, 3]), J({ s, s664 }));
+
+  // ---------------- 390 x 568: one panel at a time; then the hand-over ----------------
+  await p.setViewportSize({ width: 390, height: 568 });
+  await p.evaluate(() => window.emu.tour.restart());
+  await tourHeld(p);
+  const one = [];
+  for (const [f, want] of [[1500, 'screen'], [1700, 'regs'], [1950, 'dis'], [2050, 'dis'], [2200, 'screen']]) {
+    const x = await at(p, f);
+    await shot(p, `568-${f}-${want}`);
+    const shown = Object.keys(x.panes).filter((k) => x.panes[k]);
+    one.push({ f, one: x.one, shown, pcLine: x.dis && x.dis.pcLine, bar: !!x.bar, ok: x.one && J(shown) === J([want]) && (want !== 'dis' || x.dis.pcLine === 3) && !!x.bar });
+  }
+  check(`${L}: 390x568, the Debugger's panels don't fit (measured): one at a time, the screen, then the registers, then the disassembly (the PC on its 3rd line), then the screen; the caption bar throughout`,
+    one.every((x) => x.ok), J(one));
+  await tourTo(p, 1950);
+  const box = await p.evaluate(() => { const r = document.getElementById('btnDbgTourStop').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await p.mouse.click(box.x, box.y);
+  await waitFor(p, () => !!window.emu.tour.handedOver);
+  await painted(p);
+  s = await phoneLook(p);
+  const normal = await p.evaluate(() => ({ cls: document.body.className, row: document.querySelector('#dbgDis .dis').offsetHeight, dis: document.getElementById('dbgDis').clientHeight, mem: document.getElementById('dbgMem').checkVisibility() }));
+  await shot(p, '568-handed-over');
+  check(`${L}: the hand-over (Stop tour, 568 tall): the phone layout gone (no tour-phone, tour-one or data-tour), the page's Debugger: its toolbar and back link, the bytes column, every panel, the whole listing, the memory`,
+    !s.phone && !s.one && s.scene === null && s.toolbar && s.back && s.dis && s.dis.bytes && s.panes.screen && s.panes.regs && s.panes.dis && normal.dis > 5 * normal.row && normal.mem && s.head !== 44, J({ s, normal }));
+  await closeCtx(ctx);
+
+  // ---------------- the social cut's Debugger, 390 x 844 ----------------
+  {
+    const { ctx: c2, p: q } = await open('?demo=social', { width: 390, height: 844 });
+    const lines = [];
+    for (const f of [610, 690, 760]) { const x = await at(q, f); lines.push([x.dis && x.dis.lines, x.dis && x.dis.pcLine, x.dis && x.dis.pc]); }
+    const x = await phoneLook(q);
+    await shot(q, '844-social-debugger');
+    check(`${L}: the social cut's Debugger: 3 lines of disassembly with the PC on the 2nd at each of its 3 steps, no flags, the screen 200 px, "${TOUR_TEXT.mameShort}" in the bar`,
+      lines.every(([n, l]) => n === 3 && l === 2) && new Set(lines.map((l) => l[2])).size === 3 && x.regs && !x.regs.flags && x.regs.perRow === 4 && x.screen === 200 && x.bar && x.bar.text === TOUR_TEXT.mameShort && !x.bar.clipped, J({ lines, x }));
+    await closeCtx(c2);
+  }
+
+  // ---------------- a touch phone held sideways: the Leave question over the touch keys' sheet ----------------
+  {
+    const { devices } = require('playwright');
+    const { ctx: c3, p: q } = await open('?demo=1', null, Object.assign({}, devices['iPhone 13 landscape']));
+    await tourTo(q, 300);
+    await q.tap('#screen');
+    await waitFor(q, () => !!window.emu.tour.handedOver);
+    await q.tap('#tkMenu');
+    await waitFor(q, () => !document.getElementById('tkMenuSheet').hidden);
+    await q.tap('#tkMenuSheet [data-item="share"]');
+    const asked = await waitFor(q, () => document.getElementById('leaveTour').open, null, 5000);
+    const top = await q.evaluate(() => ['btnLeaveOpen', 'btnLeaveStay'].map((id) => { const e = document.getElementById(id); if (!e) return false; const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }));
+    await shot(q, 'sideways-leave-over-sheet');
+    await q.tap('#btnLeaveStay');
+    const stayed = await waitFor(q, () => !document.getElementById('leaveTour').open, null, 5000);
+    check(`${L}: a touch phone held sideways, after the hand-over: Share… in the touch keys' sheet asks Leave over the sheet, both its buttons the topmost thing where they stand; Stay closes it`,
+      asked && top.every(Boolean) && stayed, J({ asked, top, stayed }));
+    await closeCtx(c3);
+  }
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+}
+
+// The tour's fallbacks on the page, at 1280x900: without WebGL (the CRT view unavailable) no Display scene, and WYRMFIRE's
+// two lines take 700 frames each (to 1399), the view never flipped; with reduced motion [Play the 2-minute tour] and no
+// tour before it (no frames, nothing run over a while), then the press plays it muted (no sound), with no transition or
+// animation on the page; ?demo=social played once to its end card, the frame held after it; ?demo=social&record=1 (and
+// aspect=16:9) the record layout with the cut playing in it; and on the page, a share link (#l=, #z=) and ?program=
+// win over the tour, and the lines a link's settings get show in the status line. Screenshots: tour-fallback-*.png.
+async function tourFallbacksChecks(browser, base, check) {
+  const L = 'tourFallbacks';
+  const { TOUR_TEXT, tourCopy } = require('../tests/load')();
+  const fs = require('fs');
+  const J = JSON.stringify;
+  const errors = [];
+  // the toasts the page shows, each text as it shows (the status line is a toast)
+  const TOASTS = () => {
+    window.__toasts = [];
+    const seen = () => { const t = document.getElementById('toastText'); if (t && t.textContent && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent); };
+    new MutationObserver(seen).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  };
+  const open = async (search, ctxOpts = {}, init = null) => {
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 900 } }, ctxOpts));
+    await ctx.addInitScript(TOASTS);
+    if (init) await ctx.addInitScript(init);
+    // (no request leaves the site: a short link's fetch is refused here, as offline)
+    await ctx.route((u) => !u.href.startsWith(new URL(base).origin), (r) => r.abort());
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${base}${search}`);
+    await started(p);
+    return { ctx, p };
+  };
+  const shot = async (p, name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `tour-fallback-${name}.png`) }); };
+
+  // ---------------- no WebGL ----------------
+  {
+    const { ctx, p } = await open('?demo=1', {}, () => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : get.call(this, type, ...rest); };
+    });
+    await tourHeld(p);
+    const looks = [];
+    for (const f of [5, 699, 700, 1100, 1399, 1400]) { await tourTo(p, f); const s = await tourLook(p); looks.push([f, s.scene, s.under !== null ? s.under : s.dbg, s.view]); }
+    await shot(p, 'nowebgl-1100');
+    const crt = await p.evaluate(() => window.emu.tour.runner.opts.webgl);
+    const W = TOUR_TEXT;
+    check(`${L}: no WebGL: no Display scene; WYRMFIRE from 0 to 1399, its first line to 699 and its second from 700; the Debugger at 1400; the view never Sharp`,
+      crt === false && J(looks.map((l) => l.slice(0, 3))) === J([[5, 'wyrmfire', W.wyrmfire], [699, 'wyrmfire', W.wyrmfire], [700, 'wyrmfire', W.wyrmfireRoms], [1100, 'wyrmfire', W.wyrmfireRoms], [1399, 'wyrmfire', W.wyrmfireRoms], [1400, 'debugger', W.debugger]])
+      && looks.every((l) => l[3] !== 'sharp'), J({ crt, looks }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- reduced motion ----------------
+  {
+    const { ctx, p } = await open('?demo=1', { reducedMotion: 'reduce' });
+    await p.waitForTimeout(1500);
+    const before = await p.evaluate(() => ({ play: document.getElementById('tourPlay').checkVisibility(), label: document.getElementById('btnTourPlay').textContent, runner: window.emu.tour.runner, playing: window.emu.tour.playing,
+      loading: document.getElementById('tourLoading').checkVisibility(), caption: document.getElementById('tourCaption').checkVisibility() }));
+    await shot(p, 'reduced-play');
+    check(`${L}: reduced motion: [Play the 2-minute tour] over the screen, and no tour before it (no runner, no loading card, no caption) after a while`,
+      before.play && before.label === 'Play the 2-minute tour' && before.runner === null && !before.playing && !before.loading && !before.caption, J(before));
+    // the tour's frames push no sound: count what reaches the audio output
+    await p.evaluate(() => { const a = window.emu.audio; window.__pushed = 0; const push = a.pushFrame.bind(a); a.pushFrame = (...x) => { window.__pushed++; return push(...x); }; });
+    await p.click('#btnTourPlay');
+    await tourHeld(p);
+    await p.evaluate(() => window.emu.tour.freeze(false));
+    await emuFrames(p, 30);
+    const s = await tourLook(p);
+    const after = await p.evaluate(() => {
+      const moving = [...document.querySelectorAll('body *')].filter((e) => e.checkVisibility()).filter((e) => { const c = getComputedStyle(e); return c.transitionDuration.split(',').some((d) => parseFloat(d) > 0) || c.animationName !== 'none'; }).map((e) => e.id || e.className || e.tagName);
+      return { reduced: document.body.classList.contains('tour-reduced'), moving: moving.slice(0, 8), pushed: window.__pushed, play: document.getElementById('tourPlay').checkVisibility() };
+    });
+    await shot(p, 'reduced-playing');
+    check(`${L}: reduced motion: the press plays the tour (its frames, its caption), muted (no frame of sound pushed), with no transition or animation on the page`,
+      s.playing && s.frame > 0 && s.under === TOUR_TEXT.wyrmfire && !after.play && after.reduced && after.pushed === 0 && after.moving.length === 0, J({ s: { frame: s.frame, under: s.under }, after }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- ?demo=social once, ending on its card ----------------
+  {
+    const { ctx, p } = await open('?demo=social');
+    await tourHeld(p);
+    await tourTo(p, 1499);
+    await tourSteps(p, 1).catch(() => {});
+    const end = await tourLook(p);
+    await p.evaluate(() => window.emu.tour.freeze(false));
+    await p.waitForTimeout(1500);
+    const later = await tourLook(p);
+    await shot(p, 'social-end');
+    const card = tourCopy(false).socialEnd;
+    check(`${L}: ?demo=social plays once and ends on its card ("${card}"), held: no second pass, the clock still at 1500 later`,
+      end.done && end.end === card && end.pass === 0 && later.end === card && later.frame === 1500 && later.pass === 0 && later.done && !later.loading, J({ end: [end.done, end.end, end.frame], later: [later.done, later.end, later.frame, later.pass] }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- ?demo=social&record=1 ----------------
+  for (const [q, aspect] of [['?demo=social&record=1', '4:3'], ['?demo=social&record=1&aspect=16:9', '16:9']]) {
+    const { ctx, p } = await open(q);
+    await tourHeld(p);
+    const looks = [];
+    for (const f of [100, 450, 1450]) { await tourTo(p, f); looks.push(await tourLook(p)); }
+    const r = await p.evaluate(() => { const t = document.querySelector('.tube').getBoundingClientRect(); return { record: document.body.classList.contains('record'), aspect: document.body.dataset.recordAspect, ratio: t.width / t.height, appbar: document.getElementById('appbar').checkVisibility() }; });
+    await shot(p, `record-${aspect.replace(':', 'x')}`);
+    const want = aspect === '16:9' ? 16 / 9 : 4 / 3;
+    check(`${L}: ${q}: the record layout (${aspect}, no page chrome) with the social cut in it: WYRMFIRE, the Sharp view at 450, its end card at 1450`,
+      r.record && r.aspect === aspect && Math.abs(r.ratio - want) < 0.02 && !r.appbar && looks[0].scene === 'wyrmfire' && looks[1].scene === 'display' && looks[1].view === 'sharp' && looks[2].end === tourCopy(false).socialEnd,
+      J({ r, looks: looks.map((s) => [s.scene, s.view, s.end]) }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- what wins over the tour, and the lines a link's settings get ----------------
+  {
+    const z = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/links/l6v1-basic.json'), 'utf8')).z;
+    const CASES = [
+      ['?demo=1#l=AAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBB', 'demo=1 is ignored: the share link opens instead'],
+      [`?demo=1#z=${z}`, 'demo=1 is ignored: the share link opens instead'],
+      ['?demo=1&program=examples/liza.json', 'demo=1 is ignored: program=examples/liza.json opens instead'],
+    ];
+    const bad = [];
+    for (const [q, line] of CASES) {
+      const { ctx, p } = await open(q);
+      const said = await waitFor(p, (l) => window.__toasts.some((t) => t.includes(l)), line, 10000);
+      const st = await p.evaluate(() => ({ tour: window.emu.tour, cls: document.body.className, toasts: window.__toasts }));
+      const opened = /#z=/.test(q) ? await waitFor(p, () => !document.getElementById('arrival').hidden, null, 10000)
+        : /program=/.test(q) ? await waitFor(p, () => window.emu.session.screenText().join('').includes('I AM LIZA'), null, 10000) : true;
+      if (!(said && st.tour === null && !/\btour\b/.test(st.cls) && opened)) bad.push(J({ q: q.slice(0, 40), said, tour: st.tour, cls: st.cls, toasts: st.toasts, opened }));
+      await closeCtx(ctx);
+    }
+    check(`${L}: on the page, a #l= link, a #z= link and ?program= each win over the tour (no tour, no tour class; the link's own opening) and the status line says "demo=1 is ignored: … opens instead"`, bad.length === 0, bad.join(' | '));
+    const { ctx, p } = await open('?demo=1&machine=coco3&sound=0&display=sharp');
+    const lines = ['machine=coco3 is ignored: the tour is the Dragon 64', 'sound=0 is ignored: the tour has its own settings', 'display=sharp is ignored: the tour has its own settings'];
+    const said = await waitFor(p, (ls) => window.__toasts.some((t) => ls.every((l) => t.includes(l))), lines, 10000);
+    await tourHeld(p);
+    const st = await p.evaluate(() => ({ machine: window.emu.session.shownMachine.id, playing: window.emu.tour.playing, toasts: window.__toasts }));
+    await shot(p, 'config-lines');
+    check(`${L}: ?demo=1&machine=coco3&sound=0&display=sharp: the tour plays on its Dragon 64, and the status line gives each setting's line`, said && st.playing && st.machine === 'dragon64', J(st));
+    await closeCtx(ctx);
+  }
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+}
+
 const GROUPS = (base, site) => [
   ['models', (b) => modelsChecks(b, base, check)],
   ['reset', (b) => resetChecks(b, base, check)],
@@ -31237,6 +31524,8 @@ const GROUPS = (base, site) => [
   ['tourIsolation', (b) => tourIsolationChecks(b, base, check)],
   ['tour', (b) => tourChecks(b, base, check)],
   ['tourHandover', (b) => tourHandoverChecks(b, base, check)],
+  ['tourPhone', (b) => tourPhoneChecks(b, base, check)],
+  ['tourFallbacks', (b) => tourFallbacksChecks(b, base, check)],
   ['wyrmfire', (b) => wyrmfireChecks(b, site, check)],
   ['install', (b) => installChecks(b, base, check)],
   ['settings', (b) => settingsChecks(b, base, check)],

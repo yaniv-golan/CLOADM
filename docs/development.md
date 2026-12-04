@@ -424,6 +424,7 @@ node tools/mame-diff/run.js coco3 --fdc cocofdc --nitros9 [--cpu 6309]   # the N
 node tools/mame-diff/run.js dragon64 --fdc --bare   # the controller with an empty ROM socket, driven by a program reading track 0 sector 1 (also coco), with MAME
 node tools/browser-check.js --only nitros9   # Boot NitrOS-9 from the page (the release images when fetched)
 node tools/browser-check.js --only semantics # landmarks, headings, closed surfaces hidden for real, the screen's text alternative, a reading mode (Readability)
+node tools/browser-check.js --only tourPhone,tourFallbacks   # the tour on a phone (390 wide: 844, 664 and 568 tall; the social cut's Debugger; the Leave question over the touch keys' sheet), and its fallbacks: no WebGL, reduced motion, ?demo=social once and with record=1, what wins over it on the page
 node tools/nitros9/boot-mame.js <image> --cpu 6809 --seconds 30 --type 'dir\r' --at 15 --record tests/fixtures/nitros9/coco3-6809-becker.json   # its MAME reference (also boot.js: the same boot on ours)
 node tools/mame-diff/run.js <profile> --rate    # SAM CPU rate firmware (sam/rate.asm) in lockstep with MAME (mameCompat)
 node tools/mame-diff/run.js <profile> --ops     # every instruction class at the SAM rates (sam/ops.asm), with MAME

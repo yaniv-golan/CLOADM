@@ -34,6 +34,16 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   Stop tour hands the machine over where it is, with the sound on: "It's yours.", "It's yours. Esc for the menu.", or in
   the Debugger "It's yours: stopped in the Debugger. Resume to run on.". The tour's listing card is live from then on.
   If the tour can't get its files, it says so and the page is yours.
+- **The tour on a phone, and its fallbacks:** in a window 700 px wide or less the emulator's scenes caption on the
+  monitor's bezel, and the Debugger and the Assembler are one column: a 44 px header with the status line, the
+  registers four to a row, the screen, five lines of disassembly with the PC held on the third as the tour steps (the
+  social cut: three lines, no flags, a bigger screen), the Assembler's eight lines with Assemble & run alone, and the
+  caption in a two-line bar at the bottom. Where the Debugger's panels don't fit (an iPhone SE), it shows one at a time:
+  the screen, the registers, the disassembly. The hand-over gives back the page's own Debugger. The Debugger now shows
+  each of the tour's steps as it is taken, on every width. Without WebGL there is no Display scene, and WYRMFIRE's two
+  lines take its time. With your system's Reduce motion nothing plays until **Play the 2-minute tour** (**Play the
+  30-second tour**) is pressed; the tour stays muted, and every change is a cut. `?demo=social&record=1` (and
+  `aspect=16:9`) plays the cut in the record layout, for recording it.
 
 #### Changed
 

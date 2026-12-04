@@ -83,11 +83,13 @@ const AREAS = [
   // groups are known.
   { paths: ['js/emu.js', 'js/util.js', 'js/errors.js', 'js/hooks.js', 'js/package.json'], suites: ['machine', 'session', 'regress'], groups: ['models'] },
   { paths: ['js/config.js'], suites: ['config', 'link-consent', 'tour', 'consistency'], groups: ['url'] },
-  { paths: ['js/tour.js', 'examples/tour/'], suites: ['tour', 'tour-files', 'tour-page', 'arrival-text', 'consistency'], groups: ['pwa', 'url', 'tour', 'tourHandover', 'tourIsolation'] },
+  { paths: ['js/tour.js', 'examples/tour/'], suites: ['tour', 'tour-files', 'tour-page', 'arrival-text', 'consistency'], groups: ['pwa', 'url', 'tour', 'tourHandover', 'tourIsolation', 'tourPhone', 'tourFallbacks'] },
   // the tour's page runner: its captions, cards and hand-over
-  { paths: ['js/ui/tour.js'], suites: ['tour-page', 'tour'], groups: ['tour', 'tourHandover', 'tourIsolation', 'warmup', 'pwa'] },
+  { paths: ['js/ui/tour.js'], suites: ['tour-page', 'tour'], groups: ['tour', 'tourHandover', 'tourIsolation', 'tourPhone', 'tourFallbacks', 'warmup', 'pwa'] },
   // the tour's isolated start-up and its Leave guard
   { paths: ['js/page-boot.js', 'js/ui/leave-guard.js'], suites: ['page-boot', 'tour', 'config'], groups: ['tourIsolation', 'tourHandover', 'pwa', 'url'] },
+  // the Debugger's PC pin, which the tour's phone layout uses
+  { paths: ['js/ui/debugger-panel.js'], suites: ['tour-page'], groups: ['tourPhone'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
   { paths: ['js/media/snapshot.js'], suites: ['snapshot', 'snapshot-freeze', 'long-link', 'share-roms', 'state'], groups: ['snapshot', 'share'] },

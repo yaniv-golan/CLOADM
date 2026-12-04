@@ -3259,8 +3259,35 @@ before and after its run) by a key, a tap and Stop tour: the key never reaches t
 from the hand-over on), the toast word for word, no PAUSED chip, the sound running (in the Debugger: the machine left
 stopped, and Resume runs it with its sound), and on the listing card Copy the listing copies, Add ROMs… and Save .BIN
 ask Leave, What are ROMs? opens the help. Its mutant M5 (the hand-over key let through to the machine) turns it red.
-Not covered here: the phone's layout of the tour (the bezel chip's look, the social debugger), the no-WebGL and
-reduced-motion paths, and `record=1` with the social cut.
+
+The phone layout (js/ui/tour.js sets `body.tour-phone` while the tour plays in a window 700 px wide or less; the
+`.tour-phone` rules in play/index.html) is the `tourPhone` group, in a window 390 px wide, everything measured on the
+page: at 844 tall the emulator's scenes caption on the bezel chip (not under the screen); the Debugger scene has a 44 px
+header with the status line and no toolbar, the screen 220 px (150 px at 664 tall), the registers four to a row at 16
+px, five lines of disassembly at 15 px with no bytes column and no line shrunk, the caption bar of two lines at 17 px
+fixed at the bottom (the long MAME line whole in it); at each of the six steps the PC is on the 3rd line at once
+(`scroll-behavior: auto`, the scroll set directly: never a smooth scroll) and a new PC; the Assembler scene has
+Assemble & run alone, eight lines of source at 15 px, the status line, then the screen 130 px. At 568 tall the panels
+don't fit above the bar (measured as the scene opens), so one shows at a time: the screen, the registers, the
+disassembly (the PC still on its 3rd line), the screen. Stop tour there hands over and the page's own Debugger is back
+(the toolbar, the bytes, every panel, the whole listing, the memory). The social cut's Debugger: three lines with the PC
+on the 2nd at each of its three steps, no flags, the screen 200 px, "Checked against MAME, instruction by instruction."
+On a touch phone held sideways the Leave question stands over the touch keys' sheet, its buttons the topmost thing
+where they stand. `tests/tour.test.js` holds the layout's numbers (`TOUR_PHONE`) and the one-panel order
+(`tourPanelAt`), and the page hearing each scene, panel and step; `tests/tour-page.test.js` the class from the first
+moment to the hand-over, the Debugger's pin and the redraw after each step.
+
+The `tourFallbacks` group: without WebGL (the canvas refuses a WebGL context) there is no Display scene and WYRMFIRE's
+two lines take frames 0-699 and 700-1399, the view never Sharp; with reduced motion **Play the 2-minute tour** stands
+over the screen and nothing plays before it, then the press plays the tour with no frame of sound pushed and no
+transition or animation on the page; `?demo=social` plays once and holds its end card (the clock still at 1500 later);
+`?demo=social&record=1`, with and without `aspect=16:9`, is the record layout (4:3 or 16:9, no page chrome) with the cut
+playing in it; and on the page a `#l=` link, a `#z=` link and `program=` each win over the tour with "demo=1 is
+ignored: … opens instead" in the status line, while `machine=`, `sound=` and `display=` get their "is ignored" lines and
+the tour plays on its Dragon 64.
+
+Not covered automatically: a real phone (the checks emulate its window, and an iPhone 13 held sideways for the touch
+keys), and the look, which is reviewed on the screenshots (`tour-phone-*.png`, `tour-fallback-*.png`).
 
 ---
 
