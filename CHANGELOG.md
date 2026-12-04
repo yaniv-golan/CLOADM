@@ -25,13 +25,23 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   an in-memory store for programs and ROMs, and no Claude: your saved machine, settings, Library, ROMs, quick snapshots
   and Claude key are never read or changed, no other CLOADM tab is told anything, and the page registers no service
   worker, asks the browser to keep nothing and offers no install. Anything that would reach your storage or send
-  something (Add ROMs, the Library, opening, dropping or pasting a file, snapshots, Share, Save .BIN, settings export and
-  import, Install, DriveWire, Claude, the bug report) first asks "Leave the tour? CLOADM opens normally; the tour's game
+  something (Add ROMs, the Library, opening, dropping or pasting a file, snapshots, Share, every download: Save .BIN, Save
+  printout, the tape's Save .WAV and Record, the DriveWire drive's Save; settings export and import, Install, DriveWire, Claude, the bug report) first asks "Leave the tour? CLOADM opens normally; the tour's game
   isn't kept." [Open CLOADM] [Stay]; Open CLOADM opens the plain page.
+- **The tour plays on the page:** "Loading the tour…" until WYRMFIRE's level is on screen, then each scene with its
+  caption under the screen (in the Debugger's header while it shows the Debugger and the Assembler), the end card over
+  the screen, and again from a fresh power-on; `?demo=social` plays once and holds its end card. The first key, tap or
+  Stop tour hands the machine over where it is, with the sound on: "It's yours.", "It's yours. Esc for the menu.", or in
+  the Debugger "It's yours: stopped in the Debugger. Resume to run on.". The tour's listing card is live from then on.
+  If the tour can't get its files, it says so and the page is yours.
 
 #### Changed
 
 - **The Old TV warm-up** no longer plays with `?demo=social` either: it is held back while either tour plays.
+
+#### Fixed
+
+- **CRT · composite and Sharp · RGB** no longer show a toast reading "[object Object]" when pressed.
 
 ### 0.4.5
 

@@ -59,6 +59,7 @@ import { setupClaudeFeatures } from './claude-features.js';
 import { setupRecord } from './record.js';
 import './version-stamp.js';   // the settings drawer's credits line: v<version> · <commit>
 import { setupArrival } from './arrival.js';
+import { setupTour } from './tour.js';
 import { ShortLinkStore } from '../host/link-store.js';
 import { setupSlotsPanel } from './slots-panel.js';
 import { setupTapePanel } from './tape-panel.js';
@@ -125,6 +126,8 @@ const page = createPage(session, new Audio());
 // the tour: isolated (js/page-boot.js), and the actions that would leave that ask first (js/ui/leave-guard.js). Set up
 // before the panels, so its hash and press handlers run ahead of theirs
 page.isolated = plan.isolated;
+// the tour has the machine from the start (js/ui/tour.js): no "click for sound" while it plays
+page.tourPlaying = !!link.demo;
 const leaveGuard = plan.leaveGuard ? setupLeaveGuard(page) : null;
 // a background write that fails (full storage, permission refused) must reach the user, not vanish
 session.index.writeError = (name, e) => page.status(session.library.indexWriteError(name, e), true);
@@ -197,7 +200,10 @@ const screen = setupScreen(page, { loadPrograms: media.loadPrograms, roms: romPa
 // arrives (the link's machine switches in below, after this)
 page.linkTouch = link.touch;
 page.touchKeys = setupTouchKeys(page, { input: screen.input });
-setupDisplayPanel(page);
+const display = setupDisplayPanel(page);
+// the tour (?demo=1, ?demo=social: js/ui/tour.js), started once the visit has (below)
+const tour = link.demo ? setupTour(page, { mode: link.demo, arrival, assembler: page.assembler, display, wyrmfire: page.wyrmfire }) : null;
+window.emu.tour = tour;
 // the Old TV warm-up (Display tab, off by default): at this page start, and at each power-on after it. What the visit
 // was opened with is read now, before the link's moment takes the hash away (demo: the tour plays, ?demo=1 or ?demo=social)
 const warmup = setupWarmup(page, { hash: location.hash, program: link.program, demo: !!link.demo, embed: !!link.embed });
@@ -471,6 +477,8 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
     } catch (e) { page.status(`Could not load ${kind}=${url}: ${linkFetchError(e)}`, true); }
   }
   await starting;
+  // the tour takes the machine from the welcome start: its first pass switches on a fresh Dragon 64 (js/tour.js)
+  if (tour) tour.start();
   // a share link (#z=, or a short link's #l=<id>.<key>, where its arrival page on s.cloadm.dev sends the visitor), once
   // the visit has started: read in this browser (one format for every link) and opened by what it holds
   // (js/ui/arrival.js takeLink). The reader answers a damaged, cut short, older or newer link with its own message.

@@ -108,7 +108,8 @@ export function setupScreen(page, { loadPrograms, roms }) {
     let ran = 0;
     if (!paused) {
       readPads();
-      ran = session.advance(dt, { onFrame: () => audio.pushFrame(m.audioEvents, m.frameCycles, m.fps, tapeFrame(m)), now: () => performance.now() });
+      // (the tour plays its own frames while it has the machine, js/ui/tour.js: page.driver, with no sound until the hand-over)
+      ran = page.driver ? page.driver(dt) : session.advance(dt, { onFrame: () => audio.pushFrame(m.audioEvents, m.frameCycles, m.fps, tapeFrame(m)), now: () => performance.now() });
       // Fast tape loading (and Turbo) run the machine flat out and push no frames' sound. The tape is still heard:
       // what passes the head at real speed, at its real pitch, for the real time that went by (the tape's own
       // tones, its leader and the gaps between blocks, as the deck flies through them). Played 30 to 60 times

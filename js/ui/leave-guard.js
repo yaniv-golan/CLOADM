@@ -10,8 +10,9 @@
  *     arrival card's Add ROMs… and a typed #library are all one door), and a #bug-report hash change
  *   - a file picked (every <input type=file>: Open…, a ROM, a .wad, a disk, a tape, a cartridge, an assembler source,
  *     a DriveWire image, a settings file), dropped, or pasted
- *   - the controls in GUARDED below: quick slots, Save .BIN, settings export, Install, DriveWire and serial connect,
- *     the printer's file, the Claude routes, the reports, the Programs sheet's stored rows
+ *   - the controls in GUARDED below: quick slots, every download (Save .BIN, the printer's Save printout, the tape's
+ *     Save .WAV and Record to .CAS, the DriveWire drive's Save), settings export, Install, DriveWire and serial connect,
+ *     the Claude routes, the reports, the Programs sheet's stored rows
  * Allowed with no question: copying the listing (the clipboard only), the display buttons, the Debugger, Reset and power
  * cycle, the keys and the touch panel.
  *
@@ -30,7 +31,8 @@ const GUARDED_VIEWS = ISOLATED_HASHES.filter((h) => h !== '#bug-report');
 // a press on any of these asks instead of acting: [what, selector]
 export const GUARDED = Object.freeze([
   ['share', '#btnShare, #navShare, #btnAsmShare, [data-item="share"]'],
-  ['save', '#btnAsmSave, #btnPrintSave'],
+  // (every download asks, as Save .BIN does: a file handed to the person's own folder is something outside the page)
+  ['save', '#btnAsmSave, #btnPrintSave, #btnTapeWav, #btnRecord, #btnDwSave'],
   ['snapshot', '#navSnapTake, #navSnapRestore, #quickSave button, [data-item="snapTake"], [data-item="snapRestore"]'],
   ['library', '#recentList button, #recentList .row, #btnRunAgain, #btnSwitchSaveDisk'],
   ['settings', '#btnSettingsExport, #btnSettingsImport'],

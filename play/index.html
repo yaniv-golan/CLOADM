@@ -261,6 +261,24 @@
   #screenNotes > #postcardNote { pointer-events: auto; padding: 0; background: none; }
   #postcardNote > button { height: 32px; min-height: 32px; padding: 0 14px; border-radius: var(--pill); font-size: 14px; }
   #screenNotes:has(> #postcardNote:not([hidden])) > :not(#postcardNote) { display: none; }
+  /* the tour's caption (js/ui/tour.js): the line's only note while it plays, whole (two lines where it needs them),
+     with Stop tour */
+  #screenNotes:has(> #tourCaption:not([hidden])) { height: auto; min-height: 44px; }
+  body.tour #screenNotes > :not(#tourCaption) { display: none; }
+  #screenNotes > #tourCaption { display: flex; align-items: center; gap: 12px; white-space: normal; pointer-events: auto; padding: 4px 6px 4px 14px; }
+  #screenNotes > #tourCaption[hidden] { display: none; }
+  #tourCaption > button, #tourChip > button, #dbgTourCaption > button { flex: none; height: 32px; min-height: 32px; padding: 0 12px; border-radius: var(--pill); font-size: 14px; }
+  #tourChip { display: none; position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); z-index: 4; align-items: center; gap: 8px;
+    max-width: calc(100% - 16px); box-sizing: border-box; font-size: 13px; line-height: 17px; padding: 2px 2px 2px 12px; border-radius: 18px;
+    background: rgba(11, 13, 12, .92); color: var(--text); border: 1px solid var(--line-strong); }
+  body:is(.touch-keys, .touch-hidden) #tourChip:not([hidden]) { display: flex; }
+  #tourChip > button { height: 28px; min-height: 28px; font-size: 13px; }
+  #tourLoading, #tourEnd { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; text-align: center;
+    border-radius: 10px; color: var(--text); }
+  #tourLoading { background: #000; font-size: 18px; }
+  #tourEnd { background: rgba(11, 13, 12, .9); padding: 24px; box-sizing: border-box; }
+  #tourEnd > p { margin: 0; font-size: clamp(18px, 3.2vw, 30px); line-height: 1.3; font-weight: 600; color: var(--phosphor); }
+  #tourLoading[hidden], #tourEnd[hidden] { display: none; }
   #askOpenLabel { color: var(--text-2); font-size: 14px; flex: none; }
   body:is(.touch-keys, .touch-hidden) #screenNotes, body.chat-phone #screenNotes { display: none; }
   /* Narrow notes column: the widest note on one line is the key hint, 358 px wide (14 px text, padding included), so a column
@@ -929,6 +947,8 @@
   .dbghead .grow { flex: 1; }
   #dbgStatus { font-size: 14px; color: var(--phosphor); }
   #dbgStatus.stopped { color: var(--orange); }
+  #dbgTourCaption { display: inline-flex; align-items: center; gap: 10px; margin-left: 16px; font-size: 14px; color: var(--text); max-width: 46ch; }
+  #dbgTourCaption[hidden] { display: none; }
   .dbghead kbd { font-size: 13px; opacity: .8; }
   #debugView .mono { font-family: var(--font-mono); }
   #debugView input:not([type]), #debugView select { background-color: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
@@ -2354,7 +2374,11 @@ npx serve -l 8000 .</pre>
           <!-- an embed whose snippet asks for it (askclaude=1): the "Ask Claude ↗" chip, js/ui/ask-popout.js -->
           <a id="embedAsk">Ask Claude ↗</a>
           <!-- a link's moment waiting for Run (Session.linkHeld): the screen says it is paused (js/ui/arrival.js) -->
-          <span id="pausedChip" hidden>Paused</span></div>
+          <span id="pausedChip" hidden>Paused</span>
+          <!-- the tour (js/ui/tour.js): its hold before the first frame, and its end card, over the screen area, never in
+               the machine's picture -->
+          <div id="tourLoading" role="status" hidden><span>Loading the tour…</span></div>
+          <div id="tourEnd" role="status" hidden><p id="tourEndText"></p></div></div>
         <!-- Claude acting on the machine: a pulsing ring on the screen and this pill with Stop -->
         <div id="askActing" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="askActingText">Claude is typing…</span><button id="btnAskResume" hidden>Resume</button><button id="btnAskStop">Stop</button></div>
         <div id="bootHelp" hidden role="status"><strong id="bootHelpTitle"></strong><span id="bootHelpText"></span>
@@ -2369,10 +2393,14 @@ npx serve -l 8000 .</pre>
       <!-- touch screens only (js/ui/welcome.js): a state cue on the bezel until sound runs; a tap anywhere unlocks it. After the
            screen in the page, so a reading mode starts with the screen's text; the cue is for the eyes, not read out -->
       <span id="soundChip" hidden aria-hidden="true">Tap for sound</span>
+      <!-- the tour's caption on the bezel where the line under the screen is not shown (the touch layouts), with Stop tour -->
+      <div id="tourChip" role="status" hidden><span id="tourChipText"></span><button id="btnTourChipStop" type="button">Stop tour</button></div>
       <div class="plate"><span id="badge">DRAGON 64</span><span class="led" aria-hidden="true"></span>
         <div id="focusHint" aria-hidden="true"><span class="fh-emu">Typing goes to the machine<span class="fh-tab"> · <kbd>Tab</kbd> leaves the screen</span></span><span class="fh-chat"><kbd>Esc</kbd> stops a reply, clears the line, then leaves the chat</span></div></div>
       <!-- the screen's hints, under it: they never lie over what the machine shows -->
       <div id="screenNotesBox"><div id="screenNotes">
+        <!-- the tour's caption (js/ui/tour.js), the line's only note while it plays -->
+        <div id="tourCaption" hidden><span id="tourCaptionText" role="status"></span><button id="btnTourStop" type="button">Stop tour</button></div>
         <div id="soundHint" hidden>Click or press a key for sound</div>
         <div id="keyHint" hidden><kbd>Esc</kbd> = BREAK · <kbd>Home</kbd> = CLEAR · <kbd>Backspace</kbd> = ←</div>
         <div id="typingHint">Typing goes to the machine · <kbd>Tab</kbd> leaves the screen</div>
@@ -2796,7 +2824,9 @@ npx serve -l 8000 .</pre>
 <div id="debugView" role="main" aria-labelledby="dbgHeading" hidden>
   <header class="dbghead">
     <a href="play/" id="btnDbgBack">← Emulator</a><h1 class="wordmark" id="dbgHeading">DEBUGGER</h1>
-    <span id="dbgStatus" class="mono" role="status"></span><span class="grow"></span>
+    <span id="dbgStatus" class="mono" role="status"></span>
+    <!-- the tour's caption while it shows the Debugger (js/ui/tour.js) -->
+    <span id="dbgTourCaption" hidden><span id="dbgTourCaptionText" role="status"></span><button id="btnDbgTourStop" type="button">Stop tour</button></span><span class="grow"></span>
     <div role="toolbar" aria-label="Execution" class="bar">
       <button id="btnDbgRun" class="primary">Run <kbd>F5</kbd></button><button id="btnDbgStep">Step <kbd>F11</kbd></button>
       <button id="btnDbgOver">Over <kbd>F10</kbd></button><button id="btnDbgOut">Out <kbd>⇧F11</kbd></button>
@@ -3234,6 +3264,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/claude-features.js">
 <link rel="modulepreload" href="js/ui/record.js">
 <link rel="modulepreload" href="js/ui/arrival.js">
+<link rel="modulepreload" href="js/ui/tour.js">
 <link rel="modulepreload" href="js/ui/slots-panel.js">
 <link rel="modulepreload" href="js/ui/tape-panel.js">
 <link rel="modulepreload" href="js/ui/nitros9-panel.js">

@@ -189,6 +189,10 @@ export function createPage(session, audio) {
     frameWork: [],
     // the Pause button holds the frame loop (js/ui/screen.js owns it): nothing runs, whatever is loaded
     paused: false,
+    // what runs the machine's frames in place of Session.advance: the tour while it plays (js/ui/tour.js), dt -> the
+    // frames run; null otherwise. tourPlaying: the tour has the machine (the sound's hint and chip stay down)
+    driver: null,
+    tourPlaying: false,
     // Resume, wherever it is pressed (the Pause button, the stop strip, the Debugger's F5), ends both holds:
     // the page's Pause and a Debugger stop (js/ui/screen.js sets it)
     resumeAll: () => {},

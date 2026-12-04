@@ -83,9 +83,11 @@ const AREAS = [
   // groups are known.
   { paths: ['js/emu.js', 'js/util.js', 'js/errors.js', 'js/hooks.js', 'js/package.json'], suites: ['machine', 'session', 'regress'], groups: ['models'] },
   { paths: ['js/config.js'], suites: ['config', 'link-consent', 'tour', 'consistency'], groups: ['url'] },
-  { paths: ['js/tour.js', 'examples/tour/'], suites: ['tour', 'tour-files', 'arrival-text', 'consistency'], groups: ['pwa', 'url', 'tourIsolation'] },
+  { paths: ['js/tour.js', 'examples/tour/'], suites: ['tour', 'tour-files', 'tour-page', 'arrival-text', 'consistency'], groups: ['pwa', 'url', 'tour', 'tourHandover', 'tourIsolation'] },
+  // the tour's page runner: its captions, cards and hand-over
+  { paths: ['js/ui/tour.js'], suites: ['tour-page', 'tour'], groups: ['tour', 'tourHandover', 'tourIsolation', 'warmup', 'pwa'] },
   // the tour's isolated start-up and its Leave guard
-  { paths: ['js/page-boot.js', 'js/ui/leave-guard.js'], suites: ['page-boot', 'tour', 'config'], groups: ['tourIsolation', 'pwa', 'url'] },
+  { paths: ['js/page-boot.js', 'js/ui/leave-guard.js'], suites: ['page-boot', 'tour', 'config'], groups: ['tourIsolation', 'tourHandover', 'pwa', 'url'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
   { paths: ['js/media/snapshot.js'], suites: ['snapshot', 'snapshot-freeze', 'long-link', 'share-roms', 'state'], groups: ['snapshot', 'share'] },
@@ -116,14 +118,14 @@ const AREAS = [
   { paths: ['js/host/example-reader.js'], suites: ['session'], groups: ['models'] },
   { paths: ['js/machines/nitros9.js', 'js/media/os9.js', 'js/ui/nitros9-panel.js'], suites: ['nitros9', 'os9'], groups: ['nitros9'] },
   { paths: ['js/ui/poke-panel.js'], suites: [], groups: ['poke'] },
-  { paths: ['js/ui/display-panel.js'], suites: ['display'], groups: ['display'] },
+  { paths: ['js/ui/display-panel.js'], suites: ['display'], groups: ['display', 'tour'] },
   { paths: ['js/ui/welcome.js'], suites: ['welcome'], groups: ['welcomeScreen', 'firstVisit'] },
-  { paths: ['js/wyrmfire/', 'js/ui/wyrmfire.js', 'examples/wyrmfire/', 'tools/wyrmfire-vendor.js'], suites: ['wyrmfire'], groups: ['wyrmfire', 'pwa'] },
+  { paths: ['js/wyrmfire/', 'js/ui/wyrmfire.js', 'examples/wyrmfire/', 'tools/wyrmfire-vendor.js'], suites: ['wyrmfire', 'tour-page'], groups: ['wyrmfire', 'pwa', 'tour'] },
   { paths: ['js/ui/install.js', 'sw.js', 'manifest.webmanifest', 'tools/pwa-files.js'], suites: ['pwa', 'install'], groups: ['pwa', 'install'] },
   { paths: ['js/ui/share.js', 'js/share-text.js'], suites: ['share-roms', 'share-card', 'basic-share', 'share-text', 'program-tape', 'source-share', 'file-link'], groups: ['share', 'basicShare', 'postcard', 'programTape', 'sourceShare', 'fileLink'] },
   // the arrival card: a shared moment's (the share group's arrival checks, and the visits a link starts and returns to)
   // and a shared BASIC program's (basicShare; the share screen's program mode is js/ui/share.js)
-  { paths: ['js/ui/arrival.js', 'js/arrival-text.js'], suites: ['arrival-text', 'shared-moment', 'link-consent', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link'], groups: ['share', 'uiCopy', 'ask', 'snapshot', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink'] },
+  { paths: ['js/ui/arrival.js', 'js/arrival-text.js'], suites: ['arrival-text', 'shared-moment', 'link-consent', 'basic-share', 'liza-postcard', 'source-share', 'switch-losses', 'file-link', 'tour-page'], groups: ['share', 'uiCopy', 'ask', 'snapshot', 'visit', 'returning', 'basicShare', 'postcard', 'sourceShare', 'switchLoses', 'fileLink', 'arrivalCards', 'tour', 'tourHandover'] },
   { paths: ['js/bugreport.js', 'js/ui/bug-report.js'], suites: ['bugreport'], groups: ['commands'] },
   { paths: ['js/media/gif.js', 'tools/capture-gif.js'], suites: ['gif', 'share-text'], groups: ['share'] },
   { paths: ['js/version.js', 'js/ui/version-stamp.js', 'tools/version.js'], suites: ['version'], groups: ['reading', 'settings'] },

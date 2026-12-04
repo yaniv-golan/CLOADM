@@ -3222,7 +3222,45 @@ nothing; Stay keeps it isolated; afterwards every seeded key and every OPFS file
 Open CLOADM loads `play/` with no query and no hash. Its mutants: the real settings store (`cloadm.*` read and
 written, the `romdata` keys moved), the chosen media store (`getDirectory`, and the seeded ROMs boot), the
 migration fed the real store (the `romdata` keys removed) and the service worker registered each turn it red.
-Not covered yet: the tour's runner itself (a full pass and the hand-over are added with it).
+Since the page runner (js/ui/tour.js) plays the tour, `tourIsolation` plays it whole before it looks: the social cut to
+its last frame, and the loop for a full pass and on to the next pass's end card, each then handed over with a key; the
+wrap adds `navigator.locks` and the rest of Cache Storage (`caches.has`/`delete`/`keys`, a cache's
+`put`/`add`/`addAll`/`delete`), and lets one call through on purpose: `caches.match`, the read js/ui/wyrmfire.js makes of
+WYRMFIRE's files where the service worker keeps them, which must be the only Cache Storage use and read only WYRMFIRE's
+pinned files. After the hand-over the Leave actions above are joined by every control of the guard's own table
+(js/ui/leave-guard.js `GUARDED`, read from the page): each part of each selector must match a control, and each control
+it matches is pressed (enabled for it if disabled; a Recent row loaded first), so a control added to the table is checked
+with no change to the check. Every download (Save .BIN, Save printout, the tape's Save .WAV and Record, the DriveWire
+drive's Save) is in that table, and no download may happen.
+
+## The tour on the page (`?demo=1`, `?demo=social`)
+
+No MAME oracle (section 4.6: what the page shows is the design's schedule, js/tour.js, whose frames and words
+`tests/tour.test.js` holds against the design table). The clock is the tour's own frames; the browser checks move it
+frame slot by frame slot (`window.emu.tour.runTo`, with the loop's own driving frozen), so every probe lands on its frame
+however slow the machine is.
+
+`node tests/tour-page.test.js` runs the page parts over a DOM stub and a real Session: Assemble & run with no click (no
+sound started), WYRMFIRE's quiet start (no strip, no toast; a failed download rejects silently), the listing card's kind
+`tour` with its buttons inert while the tour plays, and the hand-over in each kind of scene by a key, a tap and Stop tour
+(the event taken before anything else sees it, the toast's words, the machine stopped in the Debugger with the tour's
+breakpoint gone, the tour's held keys let go, the sound unlocked), the loading card over the hold between passes with the
+end card gone, and a failed preload ending the hold with its toast.
+
+The browser check's `tour` group plays the desktop loop: "Loading the tour…" from the page's first moment, the ten
+caption lines in order and each in its place (the Debugger header's slot in the Debugger and Assembler scenes, under the
+screen otherwise, never the bezel chip on a desktop), the CRT, Sharp, CRT flip with its buttons, the stop at the
+breakpoint, tour.asm typed and run, the listing card with the tour's head and inert buttons in both copies (BASIC built
+in is forced with the restart hook and our BASIC stand-in, `tests/fixtures/basic-standin.js`), the end card over the
+screen area on the welcome menu, the hold between passes and the next frame 0; then the social cut once, its end card
+held with no second pass, and a key after it handing over. A screenshot per scene (`tour-loop-*.png`,
+`tour-social-*.png`). The `tourHandover` group hands over in each of nine points of the loop (each scene, the Assembler
+before and after its run) by a key, a tap and Stop tour: the key never reaches the machine (no keyboard set holding it
+from the hand-over on), the toast word for word, no PAUSED chip, the sound running (in the Debugger: the machine left
+stopped, and Resume runs it with its sound), and on the listing card Copy the listing copies, Add ROMs… and Save .BIN
+ask Leave, What are ROMs? opens the help. Its mutant M5 (the hand-over key let through to the machine) turns it red.
+Not covered here: the phone's layout of the tour (the bezel chip's look, the social debugger), the no-WebGL and
+reduced-motion paths, and `record=1` with the social cut.
 
 ---
 

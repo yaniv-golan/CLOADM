@@ -51,6 +51,10 @@ export const WYRMFIRE_KEYS = Object.freeze([
   ['SPACE', 890, 894], ['UP', 910, 1100], ['RIGHT', 1100, 1140], ['UP', 1140, 1380],
 ].map(Object.freeze));
 
+// Whether the tour's Dragon 64 has BASIC built in: the one predicate the listing scene's copy and the social cut's end
+// card hang on (tourCopy; the page's runner asks it, js/ui/tour.js). False until CLOADM's own BASIC is part of the
+// built-in firmware; both variants are built and tested now (TourRunner's basic, and the browser check forces it)
+export const tourBasic = () => false;
 export const TOUR_TEXT = Object.freeze({
   wyrmfire: "WYRMFIRE: a Doom-format level on a Dragon 64's 6809.",
   wyrmfireRoms: "Freedoom's level, built-in firmware: no ROMs needed.",
@@ -128,6 +132,29 @@ const ASM = Object.freeze({ start: 2300, typed: 2780, run: 2800 });
 export function asmTypedAt(mode, frame, n) {
   if (mode !== 'loop' || frame < ASM.start) return 0;
   return Math.min(n, Math.floor(n * (frame - ASM.start) / (ASM.typed - ASM.start)));
+}
+
+// The hand-over (js/ui/tour.js): the toast that says the machine is the person's now, by where the tour was.
+export const HANDOVER_TEXT = Object.freeze({
+  menu: "It's yours. Esc for the menu.",
+  yours: "It's yours.",
+  debugger: "It's yours: stopped in the Debugger. Resume to run on.",
+  // the tour could not get its files (offline, a failed download): no tour, the page as it is
+  failed: "The tour couldn't load its files. It's yours. Esc for the menu.",
+});
+// Which of HANDOVER_TEXT's toasts a hand-over says (its key). runner: a TourRunner (its clock, the frame about to run;
+// done: the social cut after its last frame). Before frame 0, while the preload is pending the machine is the page's
+// own start (the welcome menu): 'menu'; in the warm-up it is WYRMFIRE: 'yours'. The Debugger scene, and the Assembler
+// scene until Assemble & run has been pressed (its frame has run), leave the machine stopped there: 'debugger'
+export function handoverKind(runner) {
+  if (runner.error) return 'failed';
+  if (runner.done) return 'menu';
+  if (runner.holding) return runner.loaded && runner.warm !== null && runner.warm >= 0 ? 'yours' : 'menu';
+  const s = runner.scene, id = s && s.id;
+  if (id === 'debugger') return 'debugger';
+  if (id === 'assembler') return runner.frame > ASM.run ? 'yours' : 'debugger';
+  if (id === 'liza' || id === 'games' || id === 'end') return 'menu';
+  return 'yours';
 }
 
 // The events of a pass, in frame order. Each is { frame, do } and what it needs:

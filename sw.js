@@ -299,6 +299,7 @@ const FILES = [
   'js/ui/terminal-text.js',
   'js/ui/touch-keys.js',
   'js/ui/touch-layout.js',
+  'js/ui/tour.js',
   'js/ui/typein.js',
   'js/ui/version-stamp.js',
   'js/ui/warmup.js',

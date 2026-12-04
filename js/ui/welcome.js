@@ -376,8 +376,9 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     if (audio.running) unlocked = true;
     // (neither the hint nor the chip while the arrival card shows: one thing speaks at a time, and its Run starts the
     // sound anyway)
-    hint.hidden = audio.running || !audio.enabled || !$('arrival').hidden;
-    chip.hidden = unlocked || !touch.matches || !audio.enabled || !$('arrival').hidden;
+    // (nor while the tour plays, js/ui/tour.js: its sound is off until the hand-over, which starts it)
+    hint.hidden = audio.running || !audio.enabled || !$('arrival').hidden || !!page.tourPlaying;
+    chip.hidden = unlocked || !touch.matches || !audio.enabled || !$('arrival').hidden || !!page.tourPlaying;
   };
   session.on((ev) => { if (ev === 'arrival') showHint(); });
   // Unlocking is a one-time job, so the listeners remove themselves once the audio context is running rather

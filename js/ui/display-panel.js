@@ -39,7 +39,8 @@ export function setupDisplayPanel(page) {
   page.onFrame(() => {
     if (session.hasV9958 && $('selScreen').value !== session.screenChoice) $('selScreen').value = session.screenChoice;
   });
-  const set = (changes) => { page.attempt(() => session.setDisplay(changes)); };
+  // (an error is said; the settings setDisplay returns are not a message: page.attempt would toast "[object Object]")
+  const set = (changes) => { page.attempt(() => { session.setDisplay(changes); return null; }); };
   $('btnCrt').onclick = () => set({ view: 'crt' });
   $('btnSharp').onclick = () => set({ view: 'sharp' });
   for (const k of ['curvature', 'glow']) $(`rng-${k}`).oninput = (e) => set({ [k]: Number(e.target.value) });
@@ -49,4 +50,6 @@ export function setupDisplayPanel(page) {
   $('selScreen').onchange = (e) => page.attempt(() => session.selectScreen(e.target.value));
   session.on((ev) => { if (ev === 'display' || ev === 'machine' || ev === 'loaded' || ev === 'disks') show(); });
   show();
+  // set({ view: 'sharp' }): what the panel's buttons do, for the tour's Display scene (js/ui/tour.js)
+  return { set };
 }
