@@ -125,6 +125,33 @@ try {
     assert.strictEqual(readJson(last.timings).groups.zzNewGroup, Math.round((a * 60 + (1 - a) * 40) * 10) / 10, 'a second run averages with the first');
     console.log('ok   an untimed new group takes its first time, the plan passes, and the next run averages with it');
   }
+  // --merge-out: the same merge written to another file, the timings and shards untouched. CI's `gates` job publishes
+  // its run's `browser-check-timings` artifact this way, so that artifact is ALREADY smoothed: --merge of it again would
+  // smooth twice. The docs that say how to rebalance from a CI run must therefore name the raw per-shard times
+  // (timings-<shard>.json in counts-pages-<shard>), never tell you to --merge the merged artifact.
+  {
+    const t = path.join(dir, 'measured-out.json'), out = path.join(dir, 'merged-out.json');
+    fs.writeFileSync(t, JSON.stringify({ groups: { nav: 777 } }));
+    const m = run({ args: ['--merge-out', out, t] });
+    assert.strictEqual(m.status, 0, m.stdout + m.stderr);
+    const a = realTimings.smoothing, ema = Math.round((a * 777 + (1 - a) * realTimings.groups.nav) * 10) / 10;
+    assert.strictEqual(readJson(out).groups.nav, ema, '--merge-out writes the smoothed time');
+    assert.deepStrictEqual(readJson(last.timings), realTimings, '--merge-out leaves the timings file alone');
+    const twice = run({ args: ['--merge', out] });
+    assert.strictEqual(twice.status, 0, twice.stdout + twice.stderr);
+    const double = readJson(last.timings).groups.nav;
+    assert.strictEqual(double, Math.round((a * ema + (1 - a) * realTimings.groups.nav) * 10) / 10, 'merging the --merge-out file smooths a second time');
+    assert.notStrictEqual(double, ema, 'so merging the published artifact is not the same as merging the run\'s own times');
+    const gates = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'tests.yml'), 'utf8');
+    assert.match(gates, /browser-check-shards\.js --merge-out browser-check-timings\.json counts\/timings-\*\.json/, 'the gates job publishes the artifact with --merge-out');
+    for (const doc of ['AGENTS.md', 'docs/development.md']) {
+      const text = fs.readFileSync(path.join(ROOT, doc), 'utf8').replace(/\s+/g, ' ');
+      assert.ok(!/`--merge` the `browser-check-timings` artifact|`browser-check-timings` artifact \(merge it/.test(text), `${doc} tells you to --merge the browser-check-timings artifact, which is already smoothed (--merge-out)`);
+      assert.match(text, /`--merge` the raw per-shard times[^.]*`timings-<shard>\.json` in [^.]*`counts-pages-<shard>`/, `${doc} names the raw per-shard times as what to --merge`);
+      assert.match(text, /`browser-check-timings` artifact[^.]*`--merge-out`[^.]*smooth twice/, `${doc} says why the merged artifact is not merged again`);
+    }
+    console.log(`ok   --merge-out writes the smoothed times elsewhere (nav -> ${ema}); merging that file again smooths twice (-> ${double}), and AGENTS.md and docs/development.md say to merge the raw per-shard times instead`);
+  }
   fails(run({ timings: { ...realTimings, smoothing: 0 } }), /"smoothing" must be a number in \(0, 1\]/, 'no smoothing weight');
   fails(run({ timings: { ...realTimings, smoothing: 1.5 } }), /"smoothing" must be a number in \(0, 1\]/, 'a smoothing weight above 1');
 

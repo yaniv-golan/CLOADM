@@ -133,8 +133,8 @@ times in `.github/browser-check-timings.json` (longest group first onto the leas
 how many). Without arguments the script fails if a group is in no shard, in two, isn't a group, has no time, or if the
 shard file is not the plan (stale or edited by hand); it reads the groups from `node tools/browser-check.js
 --list-groups`, the `GROUPS` table itself. After adding a group: `node tools/browser-check.js --only <group> --timings
-t.json`, then `node .github/scripts/browser-check-shards.js --merge t.json`. Every CI run publishes its own times as
-the `browser-check-timings` artifact (merge it to rebalance: `--merge` keeps a smoothed average per group, weighted by the timings file's `"smoothing"`, so one noisy run cannot swing the plan), and `node tests/all.js --record-times` rewrites
+t.json`, then `node .github/scripts/browser-check-shards.js --merge t.json`. To rebalance from CI's own times, `--merge` the raw per-shard times of a green run
+(`timings-<shard>.json` in the `counts-pages-<shard>` artifacts): `--merge` keeps a smoothed average per group, weighted by the timings file's `"smoothing"`, so one noisy run cannot swing the plan. The run's `browser-check-timings` artifact is not for `--merge`: the `gates` job wrote it with `--merge-out`, already smoothed against the timings file of the run's commit, so merging it would smooth twice (where `.github/browser-check-timings.json` is unchanged since that commit, the artifact can replace it, then `--write`). And `node tests/all.js --record-times` rewrites
 `tests/suite-times.json` from a passing whole run (`--timings FILE` writes one run's or one part's times elsewhere). A green run's `gates` summary (commit SHA, tree hash, each job's counts) is the
 definition of done; see AGENTS.md section 4.
 

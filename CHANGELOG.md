@@ -24,6 +24,11 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
   every refresh, to 0 outside the tour's pinned phone layout; it now writes it only while pinned (and puts it back once
   when the tour unpins), so a listing given a height keeps where the person scrolled it (`debuggerScreen`).
 
+- **Rebalancing the browser-check shards from a CI run: merge the raw per-shard times.** AGENTS.md and
+  docs/development.md said to `--merge` a run's `browser-check-timings` artifact, which the `gates` job already writes
+  smoothed (`--merge-out`), so following them smoothed twice. They now name the shards' own `timings-<shard>.json` (in
+  `counts-pages-<shard>`); `tests/browser-check-shards.test.js` shows the double smoothing and holds the docs to it.
+
 ### 0.4.6
 
 #### Added
