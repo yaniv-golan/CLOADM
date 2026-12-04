@@ -280,13 +280,17 @@ export function createFeedback() {
   const px = (v) => (typeof v === 'number' ? `${Math.round(v)}px` : v);
   const put = (left, top, width = null) => placedAt(px(left), px(top), width === null ? null : px(width));
   const hitsRect = (r, o) => !(r.bottom <= o.top || r.top >= o.bottom || r.right <= o.left || r.left >= o.right);
-  // the toast box b (its getBoundingClientRect) taller than one line: its content (b less padding and borders) over a line
-  // and a half of its text's line height
-  function overBarTall(b) {
+  // the toast more than one line: what it says (its text, its Details, its second line: every part but the action) spans
+  // over a line and a half of its text's line height, or the action has wrapped under the text. (The action is left out
+  // of the span: on a touch screen it is 44 px tall, beside a single line of text.)
+  function overBarTall() {
     if (typeof getComputedStyle !== 'function') return false;
-    const s = getComputedStyle(box), n = (v) => parseFloat(v) || 0;
-    const inner = b.height - n(s.paddingTop) - n(s.paddingBottom) - n(s.borderTopWidth) - n(s.borderBottomWidth);
-    return inner > 1.5 * (n(getComputedStyle(textEl).lineHeight) || 16);
+    const lh = parseFloat(getComputedStyle(textEl).lineHeight) || 16;
+    const parts = [textEl, detEl, alsoEl].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    if (!parts.length) return false;
+    const span = Math.max(...parts.map((r) => r.bottom)) - Math.min(...parts.map((r) => r.top));
+    const text = textEl.getBoundingClientRect(), act = actEl.hidden ? null : actEl.getBoundingClientRect();
+    return span > 1.5 * lh || (!!act && act.height > 0 && act.top >= text.bottom - 1);
   }
   const inViewOf = (c, area) => c.left >= area.left && c.right <= area.right && c.top >= area.top && c.bottom <= area.bottom;
   function placedAt(left, top, width) {
@@ -377,10 +381,10 @@ export function createFeedback() {
       apply();
       const b = box.getBoundingClientRect();
       if (pic && name !== 'over-screen' && name !== 'dock-keys' && hitsRect(b, pic)) { dropClass(box, 'passthru'); continue; }
-      // (over the app bar only a toast of one line: the whole box, less its padding and borders, no taller than a line and
-      // a half. Its text alone is not enough: open Details, a second line or an action wrapped under the text make the
-      // box taller, and a 108 px toast there covered the machine chip and Add ROMs)
-      if (name === 'over-bar' && overBarTall(b)) continue;
+      // (over the app bar only a toast of one line, overBarTall: its text alone is not enough, as open Details, a second
+      // line or an action wrapped under the text make it taller, and a 108 px toast there covered the machine chip and
+      // Add ROMs)
+      if (name === 'over-bar' && overBarTall()) continue;
       const covered = I.stops.filter((o) => hitsRect(b, o)).length;
       if (covered === 0) return name;
       tried.push([name, apply, covered]);
