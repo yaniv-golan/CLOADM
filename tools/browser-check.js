@@ -8465,6 +8465,19 @@ async function feedbackChecks(browser, base, check) {
       said && t.error && t.action === 'Details' && !dialogs.length
       && details === 'It opens tapes (.cas, .wav, .c10, .k7), disks (.vdk, .dsk, .jvc, .dmk, .os9), programs (.bin, .bas, .txt), cartridges (.rom, .ccc, .dgn), snapshots (.cloadm), ROM images and ZIPs of these.',
       `${await page.textContent('#toastText')} ${JSON.stringify(t)} details: ${details} dialogs: ${dialogs}`);
+    // with its Details open the toast is several lines tall: it covers none of the app bar's controls (the over-the-bar
+    // slot takes a toast of one line only, measured on its whole box: on its text alone, the 108 px toast lay at the top
+    // left over the machine chip and Add ROMs), and it is in view
+    const over = () => page.evaluate(() => {
+      const t = document.getElementById('toast').getBoundingClientRect();
+      return { toast: [Math.round(t.left), Math.round(t.top), Math.round(t.width), Math.round(t.height)], inView: t.top >= 0 && t.bottom <= innerHeight,
+        covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
+          return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
+    });
+    await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+    const detailsAt = await over();
+    check('feedback: the unopenable-file toast with its Details open covers none of the app bar\'s controls, and is in view (1440x900)',
+      details.startsWith('It opens') && !detailsAt.covers.length && detailsAt.inView, JSON.stringify(detailsAt));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'feedback-unopenable.png') });
     // its way in all the same: "Load as raw data at an address…" on the toast's second line opens the address prompt
     // (a .hex: not a memory dump's usual name, so said, not asked about)

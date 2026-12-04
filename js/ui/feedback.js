@@ -279,6 +279,14 @@ export function createFeedback() {
   const px = (v) => (typeof v === 'number' ? `${Math.round(v)}px` : v);
   const put = (left, top, width = null) => placedAt(px(left), px(top), width === null ? null : px(width));
   const hitsRect = (r, o) => !(r.bottom <= o.top || r.top >= o.bottom || r.right <= o.left || r.left >= o.right);
+  // the toast box b (its getBoundingClientRect) taller than one line: its content (b less padding and borders) over a line
+  // and a half of its text's line height
+  function overBarTall(b) {
+    if (typeof getComputedStyle !== 'function') return false;
+    const s = getComputedStyle(box), n = (v) => parseFloat(v) || 0;
+    const inner = b.height - n(s.paddingTop) - n(s.paddingBottom) - n(s.borderTopWidth) - n(s.borderBottomWidth);
+    return inner > 1.5 * (n(getComputedStyle(textEl).lineHeight) || 16);
+  }
   const inViewOf = (c, area) => c.left >= area.left && c.right <= area.right && c.top >= area.top && c.bottom <= area.bottom;
   function placedAt(left, top, width) {
     const want = { left, top, width };
@@ -368,8 +376,10 @@ export function createFeedback() {
       apply();
       const b = box.getBoundingClientRect();
       if (pic && name !== 'over-screen' && name !== 'dock-keys' && hitsRect(b, pic)) { dropClass(box, 'passthru'); continue; }
-      // (over the app bar only a toast of one line: its text no taller than a line and a half)
-      if (name === 'over-bar' && textEl.getBoundingClientRect().height > 1.5 * ((typeof getComputedStyle === 'function' && parseFloat(getComputedStyle(textEl).lineHeight)) || 16)) continue;
+      // (over the app bar only a toast of one line: the whole box, less its padding and borders, no taller than a line and
+      // a half. Its text alone is not enough: open Details, a second line or an action wrapped under the text make the
+      // box taller, and a 108 px toast there covered the machine chip and Add ROMs)
+      if (name === 'over-bar' && overBarTall(b)) continue;
       const covered = I.stops.filter((o) => hitsRect(b, o)).length;
       if (covered === 0) return name;
       tried.push([name, apply, covered]);

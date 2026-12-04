@@ -16,6 +16,10 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   both up, the Settings sheet opened scrolled past them (about 280 px on an iPhone SE), as the focus went to its first
   tab, under the cards. The focus now goes to the first card's first button, in view under the sheet's heading
   (`js/ui/phone-sheets.js`); the browser check's `phone` group opens Settings over both cards on three phones.
+- **A toast with its Details open no longer covers the app bar.** On a wide window a toast that has no room by the
+  screen may lie over the app bar, but only when it is one line; that was measured on its text alone, so a toast with
+  Details open (about 110 px tall) lay at the top left over the machine chip and Add ROMs. The whole toast is measured
+  now, and a taller one docks under the screen (`js/ui/feedback.js`).
 
 ##### For contributors
 
