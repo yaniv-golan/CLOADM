@@ -14,16 +14,26 @@
  * then the cards and files the tour reads (each fetched once, read synchronously after). It fails (offline, a failed
  * download): the hold ends, and the page is the person's with a toast saying the tour couldn't load.
  *
+ * On a phone (TOUR_PHONE.query: a window 700 px wide or less) the tour plays in its own layout, body.tour-phone
+ * (play/index.html's .tour-phone rules): the emulator's scenes take their caption on the bezel chip; the Debugger and the
+ * Assembler are one column under a 44 px header with the status line, the caption in a bar at the bottom, and the
+ * disassembly a few lines with the PC held on one (the Debugger panel's pin: TOUR_PHONE.dis). Where the Debugger's
+ * panels don't fit above that bar (measured as the scene opens, and again when the window changes), one shows at a
+ * time (body.tour-one, js/tour.js tourPanelAt): the screen, then the registers, then the disassembly.
+ * With reduced motion (prefers-reduced-motion: reduce) nothing plays until [Play the 2-minute tour] (the social cut: [Play
+ * the 30-second tour]) is pressed; the press is a gesture, but the tour stays muted as ever (its frames push no sound
+ * until the hand-over), and every change is a cut (body.tour-reduced: no transition or animation on the page).
+ *
  * The hand-over: the first keydown, pointerdown or Stop tour stops the runner where it is (nothing reset, no machine
  * switched), takes the event (a key never reaches the machine or the input layer; a tap's click is swallowed with it),
  * starts the sound (it is a gesture), takes the captions, the loading card and the end card away, makes the listing
  * card live, and says whose it is (js/tour.js handoverKind): "It's yours." / "It's yours. Esc for the menu." / "It's
  * yours: stopped in the Debugger. Resume to run on." (the machine is left stopped there: halted first if the tour had
- * resumed it). The page stays isolated (js/page-boot.js: the same memory stores, no Claude, no service worker; the
+ * resumed it), and the phone layout goes: the page's own Debugger is back. The page stays isolated (js/page-boot.js: the same memory stores, no Claude, no service worker; the
  * Leave guard asks as before).
  *
- *   setupTour(page, { mode, arrival, assembler, display, wyrmfire, basic }) -> the tour (window.emu.tour):
- *     start()                 the first pass begins (the welcome start has run)
+ *   setupTour(page, { mode, arrival, assembler, display, wyrmfire, debuggerPanel, basic }) -> the tour (window.emu.tour):
+ *     start()                 the first pass begins (the welcome start has run); with reduced motion, once Play is pressed
  *     playing                 the runner has the machine (false after the hand-over)
  *     handOver(how)           what a key, a tap and Stop tour do ('key' | 'tap' | 'stop'); -> its record, or null
  *     handedOver              { how, kind, text, scene, frame, pass } once handed over, else null
@@ -33,15 +43,15 @@
  *                             as the loop would) to the next time it reads `frame` past the hold; a fresh runner (the
  *                             copy that depends on BASIC built in forced), the machine taken back after a hand-over
  */
-import { TourRunner, TOUR_FPS, TOUR_PROGRAMS, TOUR_FILES, TOUR_MACHINE, HANDOVER_TEXT, handoverKind, tourBasic } from '../tour.js';
+import { TourRunner, TOUR_FPS, TOUR_PROGRAMS, TOUR_FILES, TOUR_MACHINE, TOUR_PHONE, HANDOVER_TEXT, handoverKind, tourBasic } from '../tour.js';
 import { WYRMFIRE_PIN as PIN } from '../wyrmfire/pin.js';
 import { cardVariant } from '../media/link.js';
 import { $ } from './page.js';
 
 const FRAME_MS = 1000 / TOUR_FPS;
 
-export function setupTour(page, { mode, arrival, assembler, display, wyrmfire, basic = tourBasic() }) {
-  const { session } = page;
+export function setupTour(page, { mode, arrival, assembler, display, wyrmfire, debuggerPanel, basic = tourBasic() }) {
+  const { session } = page, body = document.body;
   // ---------------- the files: fetched once, then read synchronously ----------------
   const files = new Map();
   const read = (p) => { if (!files.has(p)) throw new Error(`The tour has no file ${p}.`); return files.get(p); };
@@ -81,11 +91,41 @@ export function setupTour(page, { mode, arrival, assembler, display, wyrmfire, b
     $('tourLoading').hidden = !on;
     if (on) { endCard(null); caption(null); }
   }
+  // ---------------- the phone layout ----------------
+  const phoneQ = matchMedia(TOUR_PHONE.query);
+  // on while the tour has the page (from its first moment to the hand-over) in a phone's width
+  function phone() {
+    const on = body.classList.contains('tour') && phoneQ.matches;
+    if (on !== body.classList.contains('tour-phone')) {
+      body.classList.toggle('tour-phone', on);
+      if (debuggerPanel) debuggerPanel.setPin(on ? TOUR_PHONE.dis[mode] : null);
+    }
+    fit();
+  }
+  // The Debugger's panels on a phone: all of them where they fit above the caption bar, else one at a time (tour-one).
+  // Measured with all of them laid out, never guessed from the window's size.
+  function fit() {
+    body.classList.remove('tour-one');
+    if (!body.classList.contains('tour-phone') || body.dataset.tourScene !== 'debugger' || location.hash !== '#debugger') return;
+    const bar = $('dbgTourCaption'), limit = bar.checkVisibility() ? bar.getBoundingClientRect().top : innerHeight;
+    let bottom = 0;
+    for (const e of document.querySelectorAll('#debugView .dbggrid > *')) if (e.checkVisibility()) bottom = Math.max(bottom, e.getBoundingClientRect().bottom);
+    body.classList.toggle('tour-one', bottom > limit);
+  }
+  phoneQ.addEventListener('change', phone);
+  addEventListener('resize', () => { if (body.classList.contains('tour-phone')) fit(); });
+
   let pending = null;   // an Assemble & run under way: the clock waits for it
   const ui = {
     loading,
     caption,
     endCard,
+    scene: (id) => { body.dataset.tourScene = id || ''; },
+    // (a step is no frame: the Debugger hears of it from here, as its own Step button refreshes it)
+    stepped: () => { if (debuggerPanel) debuggerPanel.refresh(); },
+    // (the Debugger scene's panel, from its first frame: the view is open by then, so it is measured now)
+    // (and drawn again: a panel that was hidden has no layout, so its PC line is pinned now it shows)
+    panel: (name) => { body.dataset.tourPanel = name || ''; fit(); if (name && debuggerPanel) debuggerPanel.refresh(); },
     view: (view) => display.set({ view }),
     debugger: (open) => { if (open) page.openView('#debugger'); else page.closeView(); },
     asmText: (text) => {
@@ -135,7 +175,11 @@ export function setupTour(page, { mode, arrival, assembler, display, wyrmfire, b
     const scene = runner.scene ? runner.scene.id : null;
     playing = false;
     page.tourPlaying = false;
-    document.body.classList.remove('tour');
+    body.classList.remove('tour', 'tour-one', 'tour-reduced');
+    delete body.dataset.tour;
+    delete body.dataset.tourScene;
+    delete body.dataset.tourPanel;
+    phone();
     page.driver = null;
     // the tour's fingers off the keys (its walk through WYRMFIRE's level); the person's own keys start from none
     session.keys.set(new Set());
@@ -180,17 +224,38 @@ export function setupTour(page, { mode, arrival, assembler, display, wyrmfire, b
   // activation is a click alone)
   for (const id of ['btnTourStop', 'btnTourChipStop', 'btnDbgTourStop']) $(id).addEventListener('click', () => handOver('stop'));
 
-  // the hold shows from the page's first moment (the welcome start runs under it), the tour's caption line alone
-  loading(true);
-  document.body.classList.add('tour');
+  // the hold shows from the page's first moment (the welcome start runs under it), the tour's caption line alone; with
+  // reduced motion, Play instead, and nothing runs until it is pressed
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pressed = !reduced, wanted = false;
+  body.classList.add('tour');
+  body.dataset.tour = mode;
+  body.classList.toggle('tour-reduced', reduced);
+  if (reduced) {
+    $('btnTourPlay').textContent = mode === 'social' ? 'Play the 30-second tour' : 'Play the 2-minute tour';
+    $('tourPlay').hidden = false;
+    $('btnTourPlay').addEventListener('click', () => {
+      if (pressed) return;
+      pressed = true;
+      $('tourPlay').hidden = true;
+      loading(true);
+      if (wanted) begin();
+    });
+  } else loading(true);
+  phone();
+  function begin() {
+    runner = make();
+    playing = true;
+    arrival.setInert(true);
+    page.driver = drive;
+  }
   const tour = {
     start() {
       if (runner) return;
-      runner = make();
-      playing = true;
-      arrival.setInert(true);
-      page.driver = drive;
+      wanted = true;
+      if (pressed) begin();
     },
+    get reduced() { return reduced; },
     get playing() { return playing; },
     get handedOver() { return handedOver; },
     get runner() { return runner; },
@@ -228,7 +293,10 @@ export function setupTour(page, { mode, arrival, assembler, display, wyrmfire, b
         playing = true;
         handedOver = null;
         page.tourPlaying = true;
-        document.body.classList.add('tour');
+        body.classList.add('tour');
+        body.classList.toggle('tour-reduced', reduced);
+        body.dataset.tour = mode;
+        phone();
         arrival.setInert(true);
         page.closeView();
         page.driver = drive;

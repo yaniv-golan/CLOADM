@@ -15,6 +15,8 @@
  *   tourCopy(basic)                 the words that depend on whether BASIC is built in: the listing scene's captions and
  *                                   the social cut's end card
  *   asmTypedAt(mode, frame, n)      how many of the Assembler source's n characters are typed at a frame
+ *   tourPanelAt(mode, frame, opts)  the one Debugger panel a phone too short for all of them shows at a frame
+ *   TOUR_PHONE                      the phone layout's numbers (js/ui/tour.js, the page's .tour-phone rules)
  *   new TourRunner(session, opts)   plays it: tick() once per frame slot
  */
 import { assemble } from './asm/assembler.js';
@@ -134,6 +136,25 @@ export function asmTypedAt(mode, frame, n) {
   return Math.min(n, Math.floor(n * (frame - ASM.start) / (ASM.typed - ASM.start)));
 }
 
+// The phone layout (js/ui/tour.js sets body.tour-phone while the tour plays in a window this narrow; play/index.html's
+// .tour-phone rules): one column, the Debugger's disassembly a few lines with the PC held on one of them, and the
+// caption in a bar at the bottom. The social cut's Debugger is shorter: three lines, no flags, a bigger screen.
+export const TOUR_PHONE = Object.freeze({
+  query: '(max-width: 700px)',
+  dis: Object.freeze({ loop: Object.freeze({ lines: 5, pcLine: 3 }), social: Object.freeze({ lines: 3, pcLine: 2 }) }),
+});
+// Where the phone's Debugger is too short for its panels (measured on the page), one panel at a time, in this order:
+// the screen while the machine runs to the breakpoint, the registers for the first half of the steps, the disassembly
+// for the rest, then the screen again once it runs on. null outside the Debugger scene.
+export function tourPanelAt(mode, frame, opts = {}) {
+  const s = sceneAt(mode, frame, opts);
+  if (!s || s.id !== 'debugger') return null;
+  const ev = tourEvents(mode, opts), at = (what) => ev.filter((e) => e.do === what).map((e) => e.frame);
+  const stop = at('break')[0], steps = at('step'), resume = at('resume')[0];
+  if (frame < stop || frame >= resume) return 'screen';
+  return frame < steps[Math.ceil(steps.length / 2)] ? 'registers' : 'disassembly';
+}
+
 // The hand-over (js/ui/tour.js): the toast that says the machine is the person's now, by where the tour was.
 export const HANDOVER_TEXT = Object.freeze({
   menu: "It's yours. Esc for the menu.",
@@ -236,8 +257,8 @@ export function tourEvents(mode, { webgl = true, basic = false } = {}) {
 // frame 0; the pass's frame 0 shows the level.
 //   ui: the page's parts, each optional: loading(on) (the hold before frame 0: the preload and the warm-up; true when
 //     it starts, false when frame 0 is next), view(view), debugger(open), asmText(text), caption(text|null),
-//     endCard(text|null), program(path) and assembleAndRun(source) in place of the Session's own (the page's panels
-//     show what they do), listing(prog) likewise
+//     endCard(text|null), stepped() (a step taken: the Debugger shows where it is now), scene(id|null) and panel(name|null) (tourPanelAt) where they change, program(path) and
+//     assembleAndRun(source) in place of the Session's own (the page's panels show what they do), listing(prog) likewise
 export class TourRunner {
   constructor(session, { mode = 'loop', webgl = true, basic = false, read, preload = null, ui = {} } = {}) {
     if (!TOUR_FRAMES[mode]) throw new Error(`TourRunner: no tour ${JSON.stringify(mode)}`);
@@ -258,7 +279,10 @@ export class TourRunner {
     this.waiting = null;     // the preload's promise while it is pending
     this.warm = null;        // the warm-up's frames run, from its start to TOUR_WARMUP.frames; null before it starts
     this.held = new Set();   // WYRMFIRE's keys down now
-    this.shown = { caption: undefined, asm: -1 };
+    this.shown = { caption: undefined, asm: -1, scene: undefined, panel: undefined };
+    // the Debugger scene's panels by frame, worked out once (tourPanelAt)
+    this.panels = new Map();
+    for (const sc of tourScenes(mode, this.opts)) if (sc.id === 'debugger') for (let f = sc.start; f < sc.end; f++) this.panels.set(f, tourPanelAt(mode, f, this.opts));
   }
   // before a pass's frame 0: the preload pending or the warm-up running
   get holding() { return !this.done && (!this.loaded || this.warm !== TOUR_WARMUP.frames); }
@@ -304,10 +328,14 @@ export class TourRunner {
     this.warm++;
     if (this.warm === TOUR_WARMUP.frames && this.ui.loading) this.ui.loading(false);
   }
-  // what the frame about to run brings: its events, then the caption and the Assembler's text where they changed
+  // what the frame about to run brings: the scene where it changed, its events, then the caption, the Debugger's panel
+  // and the Assembler's text where they changed
   due() {
-    const f = this.frame;
+    const f = this.frame, sc = this.scene, id = sc ? sc.id : null;
+    if (id !== this.shown.scene) { this.shown.scene = id; if (this.ui.scene) this.ui.scene(id); }
     for (const e of this.events) if (e.frame === f) this.apply(e);
+    const panel = this.panels.get(f) || null;
+    if (panel !== this.shown.panel) { this.shown.panel = panel; if (this.ui.panel) this.ui.panel(panel); }
     const cap = this.caption;
     if (cap !== this.shown.caption) { this.shown.caption = cap; if (this.ui.caption) this.ui.caption(cap); }
     if (this.mode === 'loop' && this.ui.asmText) {
@@ -333,7 +361,7 @@ export class TourRunner {
       case 'debugger': if (ui.debugger) ui.debugger(e.open); return;
       case 'break': s.debug.addBreakpoint(e.address); return;
       // (stopped before and after, as the Debugger's Step leaves it: a step alone leaves the machine running)
-      case 'step': { const d = s.debug; if (!d.stopped) d.halt(); d.step(); if (!d.stopped) d.halt(); return; }
+      case 'step': { const d = s.debug; if (!d.stopped) d.halt(); d.step(); if (!d.stopped) d.halt(); if (ui.stepped) ui.stepped(); return; }
       case 'resume': s.debug.clearBreakpoints(); s.resume(); return;
       case 'assembler': this.shown.asm = -1; return;
       case 'assemble': {

@@ -1,7 +1,8 @@
 // The tour (js/tour.js, ?demo=1 and ?demo=social), without a page: its scenes and their frames, the captions in order
 // with each line's frames, the copy with and without BASIC built in, which link wins over the tour (through
 // parseUrlConfig), the hold before frame 0 (the page's WYRMFIRE preload, then WYRMFIRE's warm-up with its title skipped),
-// the social cut's one pass, and the tour itself played on
+// the social cut's one pass (and what the page hears as it plays: each scene, the Debugger's panel, each step), the phone
+// layout's numbers and the order its Debugger shows one panel at a time in (tourPanelAt), and the tour itself played on
 // a Session with the memory stores for two passes: the SHA-256 of the picture at each scene's first and last frame is
 // the same on both passes and the same as tests/fixtures/tour-frames.json. The expected frames and words are copied
 // from the tour's design table, not produced by the code under test.
@@ -99,6 +100,18 @@ check('WYRMFIRE starts in the warm-up, before frame 0; the loop\'s end scene swi
   && J(tourEvents('social').filter((e) => e.do === 'powerOn' || e.do === 'program').map((e) => [e.frame, e.path])) === J([[850, 'examples/liza.json'], [1100, 'examples/minesweeper.json']]));
 check('the warm-up: ENTER at frame 150, once the title is up, let go at 154, 340 frames in all', J(Emu.TOUR_WARMUP) === J({ enter: 150, release: 154, frames: 340 }));
 
+// ---------------- the phone layout's numbers and its one-panel order (js/ui/tour.js, play/index.html .tour-phone) ----------------
+const { tourPanelAt, TOUR_PHONE } = Emu;
+check('the phone layout: a window 700 px wide or less; the loop\'s disassembly 5 lines with the PC on the 3rd, the social cut\'s 3 with it on the 2nd',
+  TOUR_PHONE.query === '(max-width: 700px)' && J(TOUR_PHONE.dis) === J({ loop: { lines: 5, pcLine: 3 }, social: { lines: 3, pcLine: 2 } }), J(TOUR_PHONE));
+// [first frame, panel] runs over a scene's frames
+const runs = (mode, opts) => { const out = []; for (let f = 0; f < TOUR_FRAMES[mode]; f++) { const v = tourPanelAt(mode, f, opts); if (!out.length || out[out.length - 1][1] !== v) out.push([f, v]); } return out; };
+check('one panel at a time (loop): the screen while it runs to the breakpoint, the registers for the first 3 steps, the disassembly for the last 3, the screen once it runs on; none outside the Debugger',
+  J(runs('loop')) === J([[0, null], [1400, 'screen'], [1550, 'registers'], [1902, 'disassembly'], [2166, 'screen'], [2300, null]]), J(runs('loop')));
+check('one panel at a time (social): the screen, the registers from the breakpoint, the disassembly from the 3rd step, the screen once it runs on',
+  J(runs('social')) === J([[0, null], [500, 'screen'], [525, 'registers'], [750, 'disassembly'], [825, 'screen'], [850, null]]), J(runs('social')));
+check('one panel at a time without WebGL: the same frames (the Debugger scene does not move)', J(runs('loop', { webgl: false })) === J(runs('loop')));
+
 // ---------------- which link wins over the tour (parseUrlConfig) ----------------
 const P = (q, hash = '') => parseUrlConfig(q, 'dragon64', { hash });
 const winners = [
@@ -185,6 +198,19 @@ check('buildUrl writes the tour back as parseUrlConfig reads it', P(new URL(Emu.
     const rb = new TourRunner(new Emu.Session(), { mode: 'social', basic: true, read, ui: { endCard: (t) => cards.push(t) } });
     while (rb.tick());
     check('social, BASIC built in: its card says so', cards[cards.length - 1] === W.socialB);
+  }
+
+  // ---------------- what the page hears as the social cut plays: its scenes, the Debugger's panels, its steps ----------------
+  {
+    const s = new Emu.Session(), scenes = [], panels = [], steps = [];
+    const r = new TourRunner(s, { mode: 'social', read, ui: {
+      scene: (id) => scenes.push([r.frame, id]), panel: (p) => panels.push([r.frame, p]), stepped: () => steps.push([r.frame, s.debug.stopped, s.shownMachine.cpu.pc]),
+    } });
+    while (r.tick());
+    check('social: the page hears each scene as it starts, once', J(scenes) === J(tourScenes('social').map((x) => [x.start, x.id])), J(scenes));
+    check('social: the page hears the Debugger\'s panel as it changes (tourPanelAt), and none after it', J(panels) === J([[0, null], [500, 'screen'], [525, 'registers'], [750, 'disassembly'], [825, 'screen'], [850, null]]), J(panels));
+    check('social: the page hears each of the 3 steps, the machine stopped after it and the PC moved on each', steps.length === 3 && J(steps.map((x) => x[0])) === J([600, 675, 750]) && steps.every((x) => x[1])
+      && new Set([TOUR_BREAKPOINT, ...steps.map((x) => x[2])]).size === 4, J(steps));
   }
 
   // ---------------- two passes of the loop on a Session with the memory stores ----------------

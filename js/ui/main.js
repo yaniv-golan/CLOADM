@@ -192,7 +192,7 @@ const nitros9 = setupNitros9Panel(page);
 window.emu.nitros9Shown = () => nitros9.shown();   // (the browser check: the panel shows the session's latest state)
 const media = setupMediaPanel(page, { snapshots, disks, nitros9, keep: (name, bytes) => library && library.keep(name, bytes), roms: romPanel });
 page.assembler = setupAssemblerPanel(page);   // (a shared source arrives in it: js/ui/arrival.js)
-setupDebuggerPanel(page);
+const debuggerPanel = setupDebuggerPanel(page);
 setupDebuggerStop(page);
 const selfTest = setupSelfTestPanel(page);
 const screen = setupScreen(page, { loadPrograms: media.loadPrograms, roms: romPanel });
@@ -202,7 +202,7 @@ page.linkTouch = link.touch;
 page.touchKeys = setupTouchKeys(page, { input: screen.input });
 const display = setupDisplayPanel(page);
 // the tour (?demo=1, ?demo=social: js/ui/tour.js), started once the visit has (below)
-const tour = link.demo ? setupTour(page, { mode: link.demo, arrival, assembler: page.assembler, display, wyrmfire: page.wyrmfire }) : null;
+const tour = link.demo ? setupTour(page, { mode: link.demo, arrival, assembler: page.assembler, display, wyrmfire: page.wyrmfire, debuggerPanel }) : null;
 window.emu.tour = tour;
 // the Old TV warm-up (Display tab, off by default): at this page start, and at each power-on after it. What the visit
 // was opened with is read now, before the link's moment takes the hash away (demo: the tour plays, ?demo=1 or ?demo=social)

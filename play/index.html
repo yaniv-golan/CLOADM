@@ -269,7 +269,7 @@
   #screenNotes > #tourCaption[hidden] { display: none; }
   #tourCaption > button, #tourChip > button, #dbgTourCaption > button { flex: none; height: 32px; min-height: 32px; padding: 0 12px; border-radius: var(--pill); font-size: 14px; }
   #tourChip { display: none; position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); z-index: 4; align-items: center; gap: 8px;
-    max-width: calc(100% - 16px); box-sizing: border-box; font-size: 13px; line-height: 17px; padding: 2px 2px 2px 12px; border-radius: 18px;
+    width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; font-size: 13px; line-height: 17px; padding: 2px 2px 2px 12px; border-radius: 18px;
     background: rgba(11, 13, 12, .92); color: var(--text); border: 1px solid var(--line-strong); }
   body:is(.touch-keys, .touch-hidden) #tourChip:not([hidden]) { display: flex; }
   #tourChip > button { height: 28px; min-height: 28px; font-size: 13px; }
@@ -279,6 +279,11 @@
   #tourEnd { background: rgba(11, 13, 12, .9); padding: 24px; box-sizing: border-box; }
   #tourEnd > p { margin: 0; font-size: clamp(18px, 3.2vw, 30px); line-height: 1.3; font-weight: 600; color: var(--phosphor); }
   #tourLoading[hidden], #tourEnd[hidden] { display: none; }
+  #tourPlay { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; background: #000; }
+  #tourPlay[hidden] { display: none; }
+  #tourPlay > button { min-height: 48px; padding: 0 24px; border-radius: var(--pill); font-size: 17px; }
+  /* reduced motion: every change in the tour is a cut */
+  body.tour-reduced *, body.tour-reduced *::before, body.tour-reduced *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
   /* while the tour plays: the listing card's inert buttons look it (js/ui/arrival.js setInert), and WYRMFIRE's offer of
      the person's own WAD waits (its credits, Freedoom's licence among them, stay) */
   #arrival :is(button, a)[aria-disabled="true"] { opacity: .55; cursor: default; }
@@ -1002,6 +1007,52 @@
   .trow .addr, .trow .cyc { color: #8A968C; }
   .trow .text { flex: 1; color: var(--text-2); }
   @media (max-width: 700px) { .dbghead { padding: 10px 16px; } .dbggrid { padding: 12px 16px; } .memrow .text { display: none; } }
+
+  /* ---- the tour on a phone (js/ui/tour.js: body.tour-phone while it plays in a window 700 px wide or less) ---- */
+  /* the emulator's scenes: the caption on the bezel chip, not under the screen */
+  body.tour-phone #tourChip:not([hidden]) { display: flex; }
+  body.tour-phone #screenNotes > #tourCaption { display: none; }
+  /* the Debugger and the Assembler: one column under a 44 px header with the status line (Stop tour at its right),
+     the caption in a two-line bar at the bottom */
+  body.tour-phone { --tour-bar: calc(60px + var(--safe-b)); --dis-row: 24px; }
+  body.tour-phone .dbghead { height: 44px; box-sizing: border-box; flex-wrap: nowrap; padding: 0 128px 0 16px; overflow: hidden; }
+  body.tour-phone .dbghead > :not(#dbgStatus, #dbgTourCaption) { display: none; }
+  body.tour-phone #dbgStatus { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.tour-phone #dbgTourCaption { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; max-width: none; height: var(--tour-bar); box-sizing: border-box;
+    padding: 8px 16px calc(8px + var(--safe-b)); background: var(--panel); border-top: 1px solid var(--line); font-size: 17px; line-height: 22px; }
+  body.tour-phone #dbgTourCaptionText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  body.tour-phone #btnDbgTourStop { position: fixed; top: 6px; right: 16px; }
+  body.tour-phone .dbggrid { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px 16px calc(var(--tour-bar) + 8px); }
+  body.tour-phone .dbggrid .pane { padding: 8px 10px; gap: 6px; }
+  body.tour-phone .dbggrid > .wide, body.tour-phone .dbggrid .panehead, body.tour-phone .dbggrid .foot, body.tour-phone #dbgDisPane > :not(#dbgDis),
+    body.tour-phone #asmPanel h2, body.tour-phone #asmPanel .bar > :not(#btnAsmRun), body.tour-phone #asmSaveNote { display: none; }
+  /* the Debugger scene: registers four to a row, the screen 150 px (220 px in a window 844 px tall or more), five lines
+     of disassembly with no bytes, the PC held on the third (the panel's pin sets scrollTop: never a smooth scroll) */
+  body.tour-phone[data-tour-scene="debugger"] #asmPanel { display: none; }
+  body.tour-phone .regs { gap: 2px 6px; }
+  body.tour-phone #debugView .reg input { font-size: 16px; padding: 0 2px; }
+  body.tour-phone .reg .name, body.tour-phone .cc .name { font-size: 12px; }
+  body.tour-phone .flag { min-height: 26px; min-width: 26px; padding: 0 6px; font-size: 13px; }
+  body.tour-phone #dbgScreen { display: block; height: 150px; width: auto; max-width: 100%; margin: 0 auto; }
+  @media (min-height: 844px) { body.tour-phone #dbgScreen { height: 220px; } }
+  body.tour-phone #dbgDis { height: calc(5 * var(--dis-row)); overflow: hidden; scroll-behavior: auto; }
+  body.tour-phone .dis { flex: none; padding: 0 6px; font-size: 15px; line-height: var(--dis-row); }
+  body.tour-phone .dis .bytes { display: none; }
+  /* the social cut's Debugger: three lines, no flags, the screen 200 px */
+  body.tour-phone[data-tour="social"] .cc { display: none; }
+  body.tour-phone[data-tour="social"] #dbgScreen { height: 200px; }
+  body.tour-phone[data-tour="social"] #dbgDis { height: calc(3 * var(--dis-row)); }
+  /* where they don't fit above the caption bar (measured: body.tour-one), one panel at a time (data-tour-panel) */
+  body.tour-one:not([data-tour-panel="screen"]) #dbgScreenPane, body.tour-one:not([data-tour-panel="registers"]) #dbgRegs,
+    body.tour-one:not([data-tour-panel="disassembly"]) #dbgDisPane { display: none !important; }
+  /* the Assembler scene: Assemble & run alone, eight lines of source, the status line, then the screen 130 px */
+  body.tour-phone[data-tour-scene="assembler"] #dbgRegs, body.tour-phone[data-tour-scene="assembler"] #dbgDisPane { display: none !important; }
+  body.tour-phone #asmPanel #asmSource { flex: none; min-height: 0; height: calc(8 * 21px + 18px); margin-top: 6px; padding: 8px; font-size: 15px; line-height: 21px; resize: none; }
+  body.tour-phone #asmOut { margin-top: 4px; min-height: 21px; max-height: 21px; line-height: 21px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  body.tour-phone[data-tour-scene="assembler"] #dbgScreen { height: 130px; }
+  /* (the page's footer is not part of the scene, and a toast stands above the caption bar, not over it) */
+  body.tour-phone.debug-open footer { display: none; }
+  body.tour-phone.debug-open #toastRegion { bottom: calc(var(--tour-bar) + 12px); }
   /* ---- the on-screen panel (keys, or the joystick: js/ui/touch-keys.js) ---- */
   #touchKeys[hidden] { display: none !important; }
   /* A grid of ten columns, so each mode puts its pieces in named places and nothing lies over anything else:
@@ -2382,6 +2433,8 @@ npx serve -l 8000 .</pre>
           <!-- the tour (js/ui/tour.js): its hold before the first frame, and its end card, over the screen area, never in
                the machine's picture -->
           <div id="tourLoading" role="status" hidden><span>Loading the tour…</span></div>
+          <!-- with reduced motion nothing plays until this is pressed (js/ui/tour.js) -->
+          <div id="tourPlay" hidden><button id="btnTourPlay" type="button" class="primary">Play the 2-minute tour</button></div>
           <div id="tourEnd" role="status" hidden><p id="tourEndText"></p></div></div>
         <!-- Claude acting on the machine: a pulsing ring on the screen and this pill with Stop -->
         <div id="askActing" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="askActingText">Claude is typing…</span><button id="btnAskResume" hidden>Resume</button><button id="btnAskStop">Stop</button></div>
@@ -2853,10 +2906,10 @@ npx serve -l 8000 .</pre>
     </section>
     <section class="stack" aria-label="Registers and screen">
       <div class="pane regs" id="dbgRegs"></div>
-      <div class="pane"><canvas id="dbgScreen" aria-label="The machine's screen"></canvas>
+      <div class="pane" id="dbgScreenPane"><canvas id="dbgScreen" aria-label="The machine's screen"></canvas>
         <div class="foot"><span>The machine's screen</span><span>Live while running and stepping</span></div></div>
     </section>
-    <section class="pane" aria-label="Disassembly and breakpoints">
+    <section class="pane" id="dbgDisPane" aria-label="Disassembly and breakpoints">
       <div class="panehead"><span>Disassembly · <span id="dbgCpu"></span></span><span>Click a line for a breakpoint</span></div>
       <div id="dbgDis" class="mono"></div>
       <div class="panehead">Breakpoints and watchpoints</div>

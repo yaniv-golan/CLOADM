@@ -12,7 +12,11 @@
 //  * the hand-over (js/ui/tour.js): a key, a tap and Stop tour, by scene: the event taken (never reaching what listens
 //    after the window's capture phase), the toast's words, the machine stopped in the Debugger with the tour's
 //    breakpoint gone, the tour's keys released, the sound unlocked, the card made live; the hold's loading card over a
-//    pass's warm-up with the end card of the pass before gone; a failed preload ends the hold with its toast.
+//    pass's warm-up with the end card of the pass before gone; a failed preload ends the hold with its toast;
+//  * a phone's width (js/ui/tour.js): body.tour-phone from the first moment, the Debugger's PC pinned (5 lines, the 3rd;
+//    the social cut 3, the 2nd), the scene and panel on <body>, a step redrawing the Debugger, all of it gone at the
+//    hand-over and back with the checks' restart;
+//  * reduced motion: Play (its words per tour) and nothing before it; the press starts the tour, muted, the same loop.
 // Run: node tests/tour-page.test.js
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -30,7 +34,7 @@ function mk(id = '', tag = 'div') {
   const e = {
     id, tagName: tag.toUpperCase(), hidden: false, textContent: '', value: '', className: '', type: '', href: '', target: '', rel: '',
     children: [], dataset: {}, style: {}, scrollTop: 0, scrollHeight: 400, disabled: false, checked: false, listeners: [], onclick: null, onchange: null,
-    classList: { contains: (c) => classes.has(c), toggle(c, on) { const v = on === undefined ? !classes.has(c) : !!on; if (v) classes.add(c); else classes.delete(c); return v; }, add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
+    classList: { contains: (c) => classes.has(c), toggle(c, on) { const v = on === undefined ? !classes.has(c) : !!on; if (v) classes.add(c); else classes.delete(c); return v; }, add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)) },
     setAttribute(k, v) { attrs.set(k, String(v)); }, getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), removeAttribute(k) { attrs.delete(k); }, hasAttribute: (k) => attrs.has(k),
     addEventListener(t, f, o) { listen(e.listeners, t, f, o); }, removeEventListener() {},
     append(...c) { e.children.push(...c); }, replaceChildren(...c) { e.children = c; }, appendChild(c) { e.children.push(c); return c; }, remove() {},
@@ -72,7 +76,9 @@ globalThis.location = { hash: '', href: 'http://localhost/play/?demo=1', pathnam
 globalThis.history = { state: null, pushState() {}, replaceState() {}, back() {} };
 globalThis.addEventListener = (t, f, o) => listen(winListeners, t, f, o);
 globalThis.removeEventListener = () => {};
-globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+// (the media queries a check turns on: a phone's width, reduced motion)
+const media = new Set();
+globalThis.matchMedia = (q) => ({ matches: media.has(q), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
 globalThis.window = globalThis;
 globalThis.requestAnimationFrame = () => 0;
 globalThis.getSelection = () => ({ selectAllChildren() {} });
@@ -206,17 +212,18 @@ globalThis.fetch = async (url) => {
 
   // ---------------- the hand-over ----------------
   // a tour on a real Session, its panels stood in for: what each is asked to do is kept
-  function makeTour({ preloadFails = false } = {}) {
+  function makeTour({ preloadFails = false, mode = 'loop' } = {}) {
     for (const k of [...winListeners.keys()]) delete winListeners[k];
     winListeners.length = 0;
     const s = new Emu.Session();
     const page = makePage(s);
-    const asked = { views: [], inert: [], listings: 0, assembled: 0, wyrmfire: 0 };
+    const asked = { views: [], inert: [], listings: 0, assembled: 0, wyrmfire: 0, pins: [], refreshes: 0 };
     const wyrmfire = { start: async () => { asked.wyrmfire++; if (preloadFails) throw new Error('offline'); const r = (p) => new Uint8Array(fs.readFileSync(path.join(ROOT, p))); return { engine: r(PIN.files.engine.path), level: r(PIN.files.level.path) }; } };
     const assembler = { setSource: (t) => { $('asmSource').value = t; }, assembleAndRun: async (src) => { asked.assembled++; const res = Emu.assemble(src, '6809'); s.runAssembled(res); return res; } };
     const display = { set: ({ view }) => { asked.views.push(view); s.setDisplay({ view }); } };
     const arrival = { setInert: (on) => asked.inert.push(on), openTourProgram: (prog) => { asked.listings++; s.openSharedProgram(prog, { kind: 'tour' }); } };
-    const tour = setupTour(page, { mode: 'loop', arrival, assembler, display, wyrmfire });
+    const debuggerPanel = { setPin: (p) => asked.pins.push(p), refresh: () => asked.refreshes++ };
+    const tour = setupTour(page, { mode, arrival, assembler, display, wyrmfire, debuggerPanel });
     return { s, page, asked, tour };
   }
   const key = (code = 'KeyG') => dispatch('keydown', { key: code.slice(-1).toLowerCase(), code });
@@ -229,6 +236,55 @@ globalThis.fetch = async (url) => {
     tour.start();
     check('start: the screen\'s loop asks the tour for its frames (page.driver), the card\'s buttons inert', typeof page.driver === 'function' && tour.playing, '');
   }
+  // a phone's width: the tour's phone layout from the first moment, the Debugger's PC pinned; the scene and the panel on
+  // <body> for the page's rules; each step redraws the Debugger; the hand-over takes the layout away
+  media.add('(max-width: 700px)');
+  {
+    const { s, page, asked, tour } = makeTour();
+    check('a phone: body.tour-phone from the first moment, the Debugger\'s PC pinned on line 3 of 5', bodyEl.classList.contains('tour-phone') && J(asked.pins) === J([{ lines: 5, pcLine: 3 }]), J(asked.pins));
+    tour.start();
+    await tour.runTo(1560);
+    const at = { scene: bodyEl.dataset.tourScene, panel: bodyEl.dataset.tourPanel, tour: bodyEl.dataset.tour };
+    const r0 = asked.refreshes;
+    await tour.runTo(1750);
+    check('a phone, the Debugger scene: body says the scene, the panel (registers after the breakpoint) and the tour; a step redraws the Debugger',
+      at.scene === 'debugger' && at.panel === 'registers' && at.tour === 'loop' && asked.refreshes >= r0 + 2, J({ at, refreshes: asked.refreshes - r0 }));
+    key();
+    check('a phone, the hand-over: the phone layout gone (no tour-phone, tour-one or data-tour*), the pin taken off, the page\'s own Debugger back',
+      tour.handedOver && !['tour-phone', 'tour-one', 'tour'].some((c) => bodyEl.classList.contains(c)) && !('tourScene' in bodyEl.dataset) && !('tourPanel' in bodyEl.dataset) && !('tour' in bodyEl.dataset)
+      && asked.pins[asked.pins.length - 1] === null && s.debug.stopped, J({ pins: asked.pins, data: bodyEl.dataset }));
+    tour.restart();
+    check('a phone, the tour taken back (the checks\' restart): the phone layout again', bodyEl.classList.contains('tour-phone') && J(asked.pins[asked.pins.length - 1]) === J({ lines: 5, pcLine: 3 }));
+    tour.handOver('stop');
+    const sc = makeTour({ mode: 'social' });
+    check('a phone, the social cut: its Debugger pinned on line 2 of 3', J(sc.asked.pins) === J([{ lines: 3, pcLine: 2 }]) && bodyEl.dataset.tour === 'social', J(sc.asked.pins));
+    sc.tour.start();
+    sc.tour.handOver('stop');
+  }
+  media.delete('(max-width: 700px)');
+
+  // reduced motion: Play, and nothing before it; the press starts the tour, muted, and the page takes no transition
+  media.add('(prefers-reduced-motion: reduce)');
+  {
+    const { page, tour } = makeTour();
+    const before = { play: !$('tourPlay').hidden, label: $('btnTourPlay').textContent, loading: !$('tourLoading').hidden };
+    tour.start();
+    const waiting = { runner: tour.runner, playing: tour.playing, driver: page.driver };
+    check('reduced motion: [Play the 2-minute tour] over the screen, no loading card; start() plays nothing (no runner, the loop\'s own frames)',
+      before.play && before.label === 'Play the 2-minute tour' && !before.loading && waiting.runner === null && !waiting.playing && waiting.driver === null && tour.reduced, J({ before, playing: waiting.playing }));
+    for (const l of $('btnTourPlay').listeners.filter((x) => x.type === 'click')) l.fn({});
+    check('reduced motion: the press starts the tour (the loading card, then its frames), muted (no sound unlocked), body.tour-reduced',
+      !!tour.runner && tour.playing && typeof page.driver === 'function' && $('tourPlay').hidden && !$('tourLoading').hidden && page.said.audio.unlock === 0 && bodyEl.classList.contains('tour-reduced'), J(page.said.audio));
+    await tour.runTo(5);
+    check('reduced motion: the same loop otherwise (frame 5: WYRMFIRE, its caption)', tour.runner.frame === 5 && $('tourCaptionText').textContent === Emu.TOUR_TEXT.wyrmfire, $('tourCaptionText').textContent);
+    tour.handOver('key');
+    check('reduced motion: the hand-over takes body.tour-reduced away with the tour', !bodyEl.classList.contains('tour-reduced'));
+    const sc = makeTour({ mode: 'social' });
+    check('reduced motion, the social cut: [Play the 30-second tour]', $('btnTourPlay').textContent === 'Play the 30-second tour');
+    sc.tour.handOver('key');
+  }
+  media.delete('(prefers-reduced-motion: reduce)');
+
   // the Debugger scene: a key
   {
     const { s, page, asked, tour } = makeTour();
