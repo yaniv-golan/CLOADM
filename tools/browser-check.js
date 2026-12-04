@@ -31244,7 +31244,6 @@ async function tourPhoneChecks(browser, base, check) {
   // ---------------- 390 x 664: the same, the screen 150 px ----------------
   await p.setViewportSize({ width: 390, height: 664 });
   await p.evaluate(() => window.emu.tour.restart());
-  await tourHeld(p);
   s = await at(p, 1500);
   const s664 = [];
   for (const f of [1910, 2000]) { const x = await at(p, f); s664.push(x.dis && x.dis.pcLine); }
@@ -31255,7 +31254,6 @@ async function tourPhoneChecks(browser, base, check) {
   // ---------------- 390 x 568: one panel at a time; then the hand-over ----------------
   await p.setViewportSize({ width: 390, height: 568 });
   await p.evaluate(() => window.emu.tour.restart());
-  await tourHeld(p);
   const one = [];
   for (const [f, want] of [[1500, 'screen'], [1700, 'regs'], [1950, 'dis'], [2050, 'dis'], [2200, 'screen']]) {
     const x = await at(p, f);
@@ -31351,7 +31349,8 @@ async function tourFallbacksChecks(browser, base, check) {
     });
     await tourHeld(p);
     const looks = [];
-    for (const f of [5, 699, 700, 1100, 1399, 1400]) { await tourTo(p, f); const s = await tourLook(p); looks.push([f, s.scene, s.under !== null ? s.under : s.dbg, s.view]); }
+    // (each frame's own: the clock run past it, as a probe of its caption is everywhere)
+    for (const f of [5, 699, 700, 1100, 1399, 1400]) { await tourTo(p, f + 1); const s = await tourLook(p); looks.push([f, await p.evaluate(() => document.body.dataset.tourScene), s.under !== null ? s.under : s.dbg, s.view]); }
     await shot(p, 'nowebgl-1100');
     const crt = await p.evaluate(() => window.emu.tour.runner.opts.webgl);
     const W = TOUR_TEXT;
@@ -31370,8 +31369,9 @@ async function tourFallbacksChecks(browser, base, check) {
     await shot(p, 'reduced-play');
     check(`${L}: reduced motion: [Play the 2-minute tour] over the screen, and no tour before it (no runner, no loading card, no caption) after a while`,
       before.play && before.label === 'Play the 2-minute tour' && before.runner === null && !before.playing && !before.loading && !before.caption, J(before));
-    // the tour's frames push no sound: count what reaches the audio output
-    await p.evaluate(() => { const a = window.emu.audio; window.__pushed = 0; const push = a.pushFrame.bind(a); a.pushFrame = (...x) => { window.__pushed++; return push(...x); }; });
+    // the tour's frames push no sound: count what reaches the audio output while it plays (under the Play card the
+    // page's own start runs, as it does under the loading card)
+    await p.evaluate(() => { const a = window.emu.audio; window.__pushed = 0; const push = a.pushFrame.bind(a); a.pushFrame = (...x) => { if (window.emu.tour.playing) window.__pushed++; return push(...x); }; });
     await p.click('#btnTourPlay');
     await tourHeld(p);
     await p.evaluate(() => window.emu.tour.freeze(false));
