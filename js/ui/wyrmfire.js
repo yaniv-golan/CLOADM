@@ -281,8 +281,9 @@ export function setupWyrmfire(page, { confirmSwitch }) {
     } });
   }
   // "Turn sideways for a bigger view.": once, on a phone held upright -> whether to say it (it is marked said as it is raised)
+  // (never in the tour, js/page-boot.js: it reads and writes none of the person's storage, and this mark is in it)
   function sideways() {
-    if (!touchPanel() || !matchMedia('(orientation: portrait)').matches) return false;
+    if (page.isolated || !touchPanel() || !matchMedia('(orientation: portrait)').matches) return false;
     try { if (localStorage.getItem('wyrmfire.sideways')) return false; } catch (e) { /* storage off: said every time */ }
     return true;
   }
