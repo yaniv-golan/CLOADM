@@ -419,7 +419,7 @@
   #tapeCard .inner { flex: 1 1 240px; }
   #tapeCard button { white-space: nowrap; }
   /* no tap highlight box on the touch panel (it stayed drawn over the Tape chip that opened the sheet) */
-  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow { -webkit-tap-highlight-color: transparent; }
+  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow, #wyrmStrip button { -webkit-tap-highlight-color: transparent; }
   #tapeCard button:active { filter: brightness(.85); }
   #tapeCard button:focus-visible { box-shadow: none; outline: 2px solid var(--phosphor); outline-offset: -2px; }
   .tapestate { font-size: 15px; color: var(--text-2); }
@@ -1547,9 +1547,11 @@
   .romtile .size, .romtile .users { font-size: 14px; color: var(--muted); }
   .romtile .libbtn { align-self: flex-start; margin-top: 4px; }
   @media (max-width: 700px) { .romtiles { grid-template-columns: 1fr; } }
-  #library .rename { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 2; background: #13240F; padding: 6px; border-radius: 8px; display: flex;
-    flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-  .spines .rename { right: auto; left: 0; width: 220px; }
+  /* (at least the card's height less its 10 px insets: on a phone its help line wraps and an editor sized by its content
+     stopped part-way down the card, cutting through the card's "DragonDOS binary · Dragon" line) */
+  #library .rename { position: absolute; left: 10px; right: 10px; top: 10px; min-height: calc(100% - 20px); box-sizing: border-box; z-index: 2; background: #13240F;
+    padding: 6px; border-radius: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .spines .rename { right: auto; left: 0; width: 220px; min-height: 0; }
   #library .rename label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; color: var(--text-2); font-size: 13px; }
   #library .rename input { display: block; width: 100%; box-sizing: border-box; background: var(--ground); color: var(--text); border: 2px solid var(--phosphor);
     border-radius: 6px; padding: 7px 8px; font: inherit; font-size: 15px; }
