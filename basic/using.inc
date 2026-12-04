@@ -7,20 +7,7 @@
 * [OWN, provisional until the black-box run: a 0 before the point when there is room for one; the sign of a
 * number with no + or - in its field takes a digit's place.]
 
-* the format character at USPOS (Z set past its end); keeps X
-USCHR   PSHS    X
-        LDX     <USDSC
-        LDB     <USPOS
-        CLRA                    ; (D = USPOS: an index of 128 and more reads on into the format [BB bb14
-        CMPB    ,X              ; using-long-format], not back before it as a signed B would)
-        BHS     UC1
-        LDX     2,X
-        LDA     D,X
-        ANDCC   #$FB
-        PULS    X,PC
 USFC    JMP     <ZFCERR
-UC1     CLRA                    ; (Z set)
-        PULS    X,PC
 PRUSNG  JSR     <ZCHRGET          ; (on USING)
         JSR     EVSTR
         LDX     <STRPTR         ; the format stays a temporary until the end (read through its descriptor)
@@ -32,16 +19,13 @@ PRUSNG  JSR     <ZCHRGET          ; (on USING)
         CLR     <USPOS
         CLR     <USANY
 * one item: literal characters up to a field, then the field
-US1     BSR     USCHR
-        BNE     US2
-        TST     <USANY          ; the end of the format: again from its start (?FC ERROR if it has no field)
-        BEQ     USFC
-        CLR     <USPOS
-        BRA     US1
-US2     BSR     USFLD
+US1     BSR     USLITS
         BCC     US3
-        JSR     <ZCHROUT          ; a literal
-        INC     <USPOS
+        TST     <USANY          ; the format ended; recycle after its first field
+        BEQ     USFC
+        MUL                     ; 13 cycles between fields when the format wraps
+        NOP
+        CLR     <USPOS
         BRA     US1
 US3     INC     <USANY
         JSR     EVAL
@@ -50,8 +34,7 @@ US3     INC     <USANY
         JSR     <ZCHKNUM
         JSR     USNUM
         BRA     US5
-USS     JSR     CHKSTR
-        BSR     USSTR
+USS     BSR     USSTR           ; FRESTR checks the evaluated string
 US5     JSR     <ZCHRGOT          ; ; or , : another item, or the end with no new line
         BEQ     US7
         CMPA    #';'
@@ -61,20 +44,27 @@ US5     JSR     <ZCHRGOT          ; ; or , : another item, or the end with no ne
 US6     JSR     <ZCHRGET
         BNE     US1
         CLR     <USANY          ; ; or , at the end: the literals up to the next field still printed, then no new line
-US7     BSR     USCHR           ; the end: the literals up to the next field, then a new line
-        BEQ     US8
-        BSR     USFLD
-        BCC     US8
-        JSR     <ZCHROUT
-        INC     <USPOS
-        BRA     US7
+US7     BSR     USLITS
 US8     JSR     USEOL
 US9     LDX     <USDSC
         JMP     FRETMP
 
-* USFLD: does a field start at USPOS? C clear if so (USKIND: 0 a number, 1 !, 2 %...%), A = the character;
-* C set for a literal
-USFLD   CLR     <USKIND         ; both callers have just read A with USCHR
+* Read character B from the descriptor. Carry means a valid index. A is zero at the end.
+USAT    LDX     <USDSC          ; read format character B without changing the cursor
+        CLRA                    ; (D = USPOS: an index of 128 and more reads on into the format [BB bb14
+        CMPB    ,X              ; using-long-format], not back before it as a signed B would)
+        BHS     UC1
+        LDX     2,X
+        LDA     D,X
+UC1
+        RTS
+
+* Print literals through the next field (C clear) or the end (C set).
+USLITS  LDD     <USDSC          ; five scan cycles before the index and character replace D
+        LDB     <USPOS
+        BSR     USAT
+        BCC     USLEND
+USFLD   CLR     <USKIND         ; classify the character in A
         CMPA    #'#'
         BEQ     UFYES
         CMPA    #'+'
@@ -91,19 +81,25 @@ USFLD   CLR     <USKIND         ; both callers have just read A with USCHR
         INC     <USKIND
         CMPA    #'%'
         BEQ     UFYES
-        ORCC    #1
-UFYES   RTS                     ; an equal comparison already cleared carry
+USLITC  JSR     <ZCHROUT
+        MUL                     ; preserve the per-literal cadence before D is reloaded
+        INC     <USPOS
+        BRA     USLITS
+USLEND  ORCC    #1
+UFYES   RTS
+
 UFDOT   LDB     #'#'             ; . must precede #, whereas * and $ must repeat
-        BRA     UFLOOK
+        FCB     $8C             ; CMPX immediate skips TFR A,B
 UFPAIR  TFR     A,B
 UFLOOK  PSHS    D
-        INC     <USPOS
-        JSR     USCHR
-        DEC     <USPOS
-        CMPA    1,S
-        BEQ     UFEXIT
-        ORCC    #1
-UFEXIT  PULS    D,PC            ; restore the character without changing carry
+        LDB     <USPOS
+        INCB                    ; a valid cursor is at most 254
+        BSR     USAT
+        SUBA    1,S
+        NEGA                    ; C set exactly when the characters differ
+        PULS    D               ; restore the character without changing carry
+        BCS     USLITC
+        RTS
 
 * USSTR: the string field: ! its first character, %..% that many characters, padded with spaces
 USSTR   JSR     FRESTR
@@ -163,7 +159,7 @@ UNPAIR  BSR     UNFLAG
         INC     <USNB
         INCB
 UNNEXT  INCB
-UNCHAR  CLRA                    ; (A 0 past the end; D unsigned, as in USCHR; the callers test A, not the flags)
+UNCHAR  CLRA                    ; (A 0 past the end; D unsigned, as in USAT; the callers test A, not the flags)
         CMPB    ,X
         BHS     UNEND
         LDA     D,U
@@ -266,24 +262,29 @@ USNUMFC JMP     <ZFCERR
 UMOV    CMPA    #128+66
         BHI     UMOV2
         BSR     FOUT9
-        LDX     #FBUFFR
+* The wide path has at least ten digits and up to seventeen fractional places.
+* Leave space for the seven possible leading zeros. FPDIG is ahead of the copy.
+        LDX     #FBUFFR+7
         LDU     #FPDIG
         LDB     #9
         JSR     CPYUX
         LDB     <FPE10+1        ; the zeros: FPE10 - 8 of them
         SUBB    #8
-        LDA     #'0'
-UMOV1   STA     ,X+
-        DECB
-        BNE     UMOV1
+        BSR     UMZEROS
         LDB     <FPE10+1
         INCB
-        LDX     #FBUFFR
+        LDX     #FBUFFR+7
         LBRA    UMBODY
-UMOV2   JSR     FOUT
+UMOV2   LDX     <USDSC          ; five overflow-field cycles before FOUT replaces X
+        JSR     FOUT
         LDA     #'%'
         JSR     <ZCHROUT
         JMP     PRTSTR
+UMZEROS LDA     #'0'
+UMZFILL STA     ,X+
+        DECB
+        BNE     UMZFILL
+        RTS
 FOUT9   INC     <FONINE
         JSR     FOUT
         CLR     <FONINE
@@ -339,11 +340,8 @@ UME5    TST     <FACEXP
         CLRA
         CLRB
         STD     <FPE10
-        LDA     #'0'            ; (0: zeros)
         LDB     #9
-UME5A   STA     ,X+
-        DECB
-        BNE     UME5A
+        BSR     UMZEROS
 UME6    LDB     <USNB
         DECB
         NEGB
@@ -372,12 +370,11 @@ UME10   JSR     CPYUX
 UME11   CMPU    #FPDIG+9        ; a tenth place before the point shows nothing: the body is one shorter and lies
         BLS     UME11A          ; a place further right, the exponent still counted for ten ("###########^^^^"
 * USNA advances only in UNFRAC, after the point.
-        TST     <USNA           ; (no place after the point: as with none)
-        BEQ     UME11B
+        LEAX    -1,X            ; remove the extra position, or replace it with zero
+        TST     <USNA
+        BEQ     UME11A
         LDA     #'0'
-        STA     -1,X
-        BRA     UME11A
-UME11B  LEAX    -1,X
+        STA     ,X+
 UME11A  TFR     X,U
         LDD     <USEXP
         JSR     EXPOUT
@@ -390,13 +387,16 @@ UME9    LDD     #$2E30          ; .0 and the other places
         BRA     UME10
 * the body from the digits (X, B): the integer part, commas, the point and the decimals
 UMBODY  LEAU    4,S
-        PSHS    B
-        SUBB    <USNA           ; integer digits
+        SUBB    <USNA           ; signed integer digit count, at least -17
         BHI     UMB1
-        CLRB                    ; none: a 0 if there is room for one
-        LDA     <USNB
-        BEQ     UMB2
         LDA     #'0'
+        TSTB
+        BEQ     UMBZERO
+UMBPAD  STA     ,-X             ; put missing fractional zeros before the digits
+        INCB
+        BNE     UMBPAD
+UMBZERO TST     <USNB
+        BEQ     UMB2
         STA     ,U+
         BRA     UMB2
 UMB1    LDA     ,X+
@@ -418,20 +418,10 @@ UMB2    LDA     <USFLG
         BCC     UMB5
         LDA     #'.'
         STA     ,U+
-        LDB     <USNA           ; copy the digits present, with any missing leading zeros
-        SUBB    ,S
-        BLS     UMB4
-        LDA     #'0'
-UMB3    STA     ,U+
-        DECB
-        BNE     UMB3
-        LDB     ,S
-        BRA     UMB4A
-UMB4    LDB     <USNA
-UMB4A
+        LDB     <USNA
         BEQ     UMB5
         JSR     CPYXU
-UMB5    LEAS    1,S
+UMB5
 * X and U delimit the completed field, with two prefix bytes available
 * before the digits. Even a 20-digit fixed body with commas, a point and a
 * trailing sign fits in the 40-byte field frame.
@@ -441,23 +431,25 @@ UMOUT2  LEAX    4,S
         BEQ     UMOP
         LDA     #'$'
         STA     ,-X
-UMOP    BITB    #16
-        BNE     UMOPL
-        BITB    #32+64
-        BNE     UMOT
+UMOP    LDA     #'+'
         TST     <USNEG
+        BEQ     UMOPOS
+        LDA     #'-'
+UMOPOS  BITB    #16
+        BNE     UMLEAD
+        BITB    #32+64
+        BNE     UMTAIL
+        CMPA    #'-'
+        BNE     UMOWID
+UMLEAD  STA     ,-X
+        BITB    #32+64
         BEQ     UMOWID
-UMOPL   LDA     #'+'
-        BSR     USGSIGN
-        STA     ,-X
-UMOT    BITB    #32+64
-        BEQ     UMOWID
-        LDA     #'+'
-        BITB    #64
-        BEQ     UMOTS
+UMTAIL  BITB    #64
+        BEQ     UMSTORE
+        CMPA    #'+'
+        BNE     UMSTORE
         LDA     #' '
-UMOTS   BSR     USGSIGN
-        STA     ,U+
+UMSTORE STA     ,U+
 UMOWID  PSHS    X
         TFR     U,D
         SUBD    ,S++
@@ -480,11 +472,6 @@ UMOLOOP JSR     <ZCHROUT
         BNE     UMOLOOP
 UMOBODY LDB     <USK
         JMP     PRTN
-USGSIGN TST     <USNEG
-        BEQ     UMORET
-        LDA     #'-'
-UMORET  RTS
-
 * Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
 * Save its rounded magnitude (FMUL rounds its operand on entry) and form the
 * scale independently, so the magnitude is multiplied only once. FPT1 is
@@ -492,12 +479,11 @@ UMORET  RTS
 USSCALE PSHS    B
         JSR     <ZFPRUN
         FCB     F_STO+1,F_LD+K_ONE,0
-        TST     ,S
-        BEQ     USPROD
+        BRA     USPOWT
 USPOW10 LDX     #FPTEN
         JSR     FMULX
-        DEC     ,S
-        BNE     USPOW10
-USPROD  PULS    B
+USPOWT  DEC     ,S
+        BPL     USPOW10          ; 0..17 decimal places
+        PULS    B
         LDX     #FPT1
         JMP     FMULX

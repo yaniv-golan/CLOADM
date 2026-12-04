@@ -387,6 +387,9 @@ GFXROOM RMB     8
         INCLUDE "expmax.inc"
         INCLUDE "expmin.inc"    ; scalar EXP limit in the space after edit
         INCLUDE "using.inc"
+* Pack the CIRCLE and DRAW tables before the fixed cassette entries.
+        INCLUDE "sine.inc"
+DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
 * These routines precede cassette.inc to hold its published jump operands fixed.
 * Z marks an edge on return. Only crossing a byte needs an address check.
 * The two extra entries have the same spacing as PNMONO/PRIGHT. A is the mask.
@@ -466,10 +469,7 @@ PYTAB   FCB     'O'
         FCB     0
         FDB     PYLN
 
-* Graphics tables and the EXEC entry, placed here to preserve cassette entry addresses.
-        INCLUDE "sine.inc"
 DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
-DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
 
 * EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
 * EXRTS's RTS (boot.inc) [UM] (misc.inc's;
