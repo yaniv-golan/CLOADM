@@ -2985,8 +2985,8 @@ independently in `tests/games.test.js`:
   games menu's keys) each turn `tests/games.test.js` or `tests/welcome.test.js` red, and so do five more: the flood
   opening flagged squares (testing OPEN only), the title page ignoring BREAK, the SAM's M not put back, no reset at
   `DONE` with ROMs, and no RAM check.
-* Where a game's image and variables may reach: both games REFUSE a 16K machine (`GAMES.ram = 32`, and `checkGame`
-  refuses), so the 16K bound (`$4000`) does not apply to them. `tests/games.test.js` holds them instead to their real
+* Where a game's image and variables may reach: both games REFUSE a 16K machine (their cards' `catalog.needs`, and
+  `Session.programCheck` refuses), so the 16K bound (`$4000`) does not apply to them. `tests/games.test.js` holds them instead to their real
   bound, the 32K machine's RAM top and ROM base: image and variables below `$8000`. It also records every display
   base the SAM's F register is set to across the scripted game (`displayBase = F6..F0 * 512`,
   `js/chips/sam6883.js:101`) and requires the pages shown to be exactly `$0400` while the image and the variables stay

@@ -1,5 +1,6 @@
 // Small mismatches between what the code does and what the docs, comments and messages say, each held to one answer:
-//  * ?demo=1 is a parameter the page reads (no warm-up picture), so a link with it gets no "setting CLOADM can't use";
+//  * ?demo=1 and ?demo=social are settings (the tour), so a link with one gets no "setting CLOADM can't use", and the
+//    warm-up hears of the tour from the parsed link;
 //  * the 6551 ACIA: the docs name every model the profiles give the chip with its RS-232 port (the Dragon 64, 200,
 //    200-E, Tano and 64 Plus), and say the Alpha has the chip with no port;
 //  * the Dragon Alpha has two drives (fdc.js fits 2), and js/machines/alpha.js and docs/machines.md say so;
@@ -18,12 +19,13 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 (async () => {
   // ---------------- ?demo=1 ----------------
   const { parseUrlConfig } = await import('../js/config.js');
-  for (const q of ['?demo=1', '?machine=coco&demo=1', '?demo=0']) {
+  for (const [q, mode] of [['?demo=1', 'loop'], ['?demo=social', 'social']]) {
     const c = parseUrlConfig(q);
-    check(`${q}: no "setting CLOADM can't use" (the page reads demo itself)`, c.errors.length === 0, J(c.errors));
+    check(`${q}: the tour (${mode}), and no "setting CLOADM can't use"`, c.demo === mode && c.errors.length === 0, J(c));
   }
+  check('?demo=0: not a tour, said so; nothing plays', parseUrlConfig('?demo=0').demo === null && J(parseUrlConfig('?demo=0').errors) === J(["demo=0 isn't a tour CLOADM has (1, social)"]), J(parseUrlConfig('?demo=0').errors));
   check('...while a parameter nobody reads is still reported', /frob: not a CLOADM setting/.test(parseUrlConfig('?frob=1').errors.join()), J(parseUrlConfig('?frob=1').errors));
-  check('...and js/ui/main.js does read demo=1 from the address', /get\('demo'\) === '1'/.test(read('js/ui/main.js')));
+  check('...and js/ui/main.js tells the warm-up of the tour from the parsed link (both modes, not only demo=1)', /demo: !!link\.demo/.test(read('js/ui/main.js')) && !/get\('demo'\)/.test(read('js/ui/main.js')));
 
   // ---------------- the 6551 ACIA ----------------
   const SHORT = { dragon64: '64', dragon200: '200', dragon200e: '200-E', tanodr64: 'Tano', d64plus: '64 Plus' };

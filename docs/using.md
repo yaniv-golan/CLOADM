@@ -527,7 +527,7 @@ scan lines) or Sharp · RGB (the pixels as they are); NTSC artifact phase; integ
   fades in from 40%. It never plays on a visit from a share link (`#z=`, `#l=`) or a program page (a visit opened with
   `program=` naming a program's card: LIZA's, the games', WYRMFIRE's; the welcome menu's `program=examples/welcome.json`
   still has it), with the arrival
-  card up, with `?demo=1` (read from the address; it is not a setting) or `?embed=1`, with your system's Reduce motion or
+  card up, with the tour (`?demo=1`, `?demo=social`) or `?embed=1`, with your system's Reduce motion or
   Save data, or when the picture ran below 45 fps over the last 2 seconds (at the page's start there are not yet 2
   seconds to measure, so it plays). Keys go to the machine while it plays, and it is never in a share card, GIF or screenshot.
 * **Dragon 64 Plus:** the Display tab also picks which of its two screens you see, the Dragon's own (MC6847) or
@@ -913,6 +913,7 @@ doesn't have is reported in a message (with Details) and the rest of the link st
 | `record` | `1` | for recording a video of the screen: no page chrome (no app bar, drawer, controls, toasts or hints), the picture integer-scaled and centred in the largest 4:3 frame the window holds. URL only: nothing on the page leads here, and nothing is stored |
 | `aspect` | `16:9` | with `record=1` only: a 16:9 frame, the 4:3 picture pillarboxed (black bars beside it); without `record=1` it is refused |
 | `storage` | `opfs`, `fsa`, `fallback` | where ROMs and programs are kept |
+| `demo` | `1`, `social` | the tour: `1` a two-minute loop, `social` a thirty-second cut played once, on a Dragon 64 with the built-in firmware. Only on a plain visit: a share link (`#z=`, `#l=`), `program`, `app`, `nitros9`, `embed` and the link's `load`, `tape`, `cart`, `disk` and `rom` open instead, and the status line says `demo=1 is ignored: … opens instead`. While it plays, `machine`, the model's options, the Display settings, `sound`, `turbo`, `fasttape`, `autorun`, `selftest`, `joy`, `touch` and `storage` are ignored, one line each; `record=1` stays. Any other value is refused in one line |
 
 Files given by link are fetched by the browser, so their server must allow CORS.
 

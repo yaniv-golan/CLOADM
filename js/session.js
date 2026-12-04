@@ -115,7 +115,7 @@ export const CLAUDE_PAUSED_SHORT = 'Paused: you pressed a key · Esc stops Claud
 import { RomLibrary, identifyRoms, isBootable, isRomPack, looksLikeRom, makeRomPack, restoreRomPack, socketStatus } from './roms.js';
 import { writeZip } from './media/zip.js';
 import { programPage } from './program-pages.js';
-import { programAt, programById, programRunning, programBuild, programFile } from './programs.js';
+import { programAt, programById, programRunning, programBuild, programFile, GAMES } from './programs.js';
 import { AddressError, readAddress } from './address.js';
 import { encodeLink, decodeLinkText, momentOpening, startOpening, sealedLink, openSealedLink, labelOf, LINK_LABEL, LINK_MOMENT_PROGRAMS, LinkError, cardVariant, mergeSetup } from './media/link.js';
 import { LizaPostcards } from './postcard.js';
@@ -271,12 +271,6 @@ export const WELCOME = Object.freeze({
   events: Object.freeze(['liza', 'demo', 'roms', 'claude', 'carryon', '2048', 'minesweeper', 'wyrmfire']),
   greetings: Object.freeze(['first', 'back', 'bye']),   // greet: 0 the first visit, 1 "WELCOME BACK", 2 "BYE FOR NOW. PICK ANOTHER?"
 });
-// The games (examples/2048.asm, examples/minesweeper.asm; their cards say runs 'game'): 6809 programs at $3000 that
-// share a fixed header (examples/games.inc): `seed`, a word that, when nonzero, starts their random numbers instead of
-// the key-press timing (the tests set it), `done`, the loop where a game stops after BREAK, back in text mode, and
-// `samExit`, the SAM memory size (M, 0-3) the game puts back on leaving (the Session sets the machine's; the SAM can't
-// be read). What each game is called, what it needs and how it is played are in its card (catalog.needs, .controls).
-export const GAMES = Object.freeze({ start: 0x3000, seed: 0x3003, done: 0x3005, samExit: 0x3007 });
 // Color BASIC's and Dragon BASIC's warm-start flag: $55 there at reset means a warm start (the program kept)
 const BASIC_RSTFLG = 0x71;
 // "Your game files" in the media store (Session.saveGameFile): the converted level and what it was converted from
@@ -2670,7 +2664,7 @@ export class Session {
   // (no typing), then LIST typed. -> { state: 'listed', lines } or, when this browser has no BASIC ROM for the
   // machine, { state: 'needs-roms', name, lines } (the machine is switched to, running without ROMs: the page shows
   // the listing as text and loads it once the ROMs are added: call this again). SessionError when it can't load.
-  // link: { kind: 'long' | 'short', id } when it came from a link: arrivedFromLink then holds the arrival, as a shared
+  // link: { kind: 'long' | 'short' | 'tour', id } when it came from a link (or the tour's listing): arrivedFromLink then holds the arrival, as a shared
   // moment's does, with `basic`: { lines, listed, text (the listing, while it waits for ROMs), name }, for the page's
   // arrival card (js/ui/arrival.js), and `source` (where it is from, or null).
   // A type-in (prog.typeIn, from a link) is not loaded: BASIC waits at its prompt with nothing typed, and
@@ -2686,7 +2680,8 @@ export class Session {
     const name = m.profile.name.replace(/^Tandy /, '');
     const arrived = (listed) => {
       if (!link) return;
-      this.arrivedFromLink = { kind: link.kind === 'short' ? 'short' : 'long', id: link.kind === 'short' ? link.id || null : null, machine: m.profile.name, program: null,
+      // (kind 'tour': the tour's listing, js/tour.js, whose card says so rather than that someone sent it)
+      this.arrivedFromLink = { kind: link.kind === 'short' || link.kind === 'tour' ? link.kind : 'long', id: link.kind === 'short' ? link.id || null : null, machine: m.profile.name, program: null,
         basic: { lines: lines.length, listed, text: listed ? null : prog.text, name, source: prog.source || null } };
       this.emit('arrival');
     };

@@ -8,7 +8,23 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
-### 0.4.6
+#### Added
+
+- **The tour's link and schedule:** `?demo=1` is a two-minute loop of what CLOADM does, `?demo=social` a thirty-second
+  cut played once, both on a Dragon 64 with the built-in firmware (no ROMs): WYRMFIRE walking its level, the CRT and
+  Sharp views, the Debugger stopping WYRMFIRE's main loop and stepping it, the Assembler typing and running a short
+  program (`examples/tour/tour.asm`), LIZA, Minesweeper and a BASIC listing as a link brings one
+  (`examples/tour/listing.bas`), each with its caption. `js/tour.js` holds the scenes, their frames and captions, and
+  plays them on a Session by emulated frames, never the wall clock, so every pass shows the same pictures. The tour plays
+  only on a plain visit: a share link, `program=`, `app=claude`, `nitros9=`, `embed=1` and a link's files and ROMs
+  (`load=`, `tape=`, `cart=`, `disk=`, `rom=`) each open instead, and the status line says `demo=1 is ignored: … opens
+  instead`. While it plays, `machine=`, the model's options, the Display settings, `sound=`, `turbo=`, `fasttape=`,
+  `autorun=`, `selftest=`, `joy=`, `touch=` and `storage=` are ignored, one line each; `record=1` stays. Any other `demo=` value is
+  refused in one line (`demo=0 isn't a tour CLOADM has (1, social)`), and the page opens as it would.
+
+#### Changed
+
+- **The Old TV warm-up** no longer plays with `?demo=social` either: it is held back while either tour plays.
 
 #### Fixed
 
@@ -18,8 +34,8 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   (`js/ui/phone-sheets.js`); the browser check's `phone` group opens Settings over both cards on three phones.
 - **A toast with its Details open no longer covers the app bar.** On a wide window a toast that has no room by the
   screen may lie over the app bar, but only when it is one line; that was measured on its text alone, so a toast with
-  Details open (about 110 px tall) lay at the top left over the machine chip and Add ROMs. The whole toast is measured
-  now, and a taller one docks under the screen (`js/ui/feedback.js`).
+  Details open (about 110 px tall) lay at the top left over the machine chip and Add ROMs. Now all it says is measured
+  (its text, Details and second line), and a taller one docks under the screen (`js/ui/feedback.js`).
 - **The Library's rename field covers the whole card on a phone.** Its help line wraps at 390 px, and the editor,
   as tall as its content, stopped part-way down the card and cut through the card's "DragonDOS binary · Dragon" line.
 - **WYRMFIRE's strip:** a toast keeps off it, as it does the other controls (a WAD error's toast lay over the foot of
