@@ -33,6 +33,33 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
 
 - **The Old TV warm-up** no longer plays with `?demo=social` either: it is held back while either tour plays.
 
+#### Fixed
+
+- **A phone sheet opens at its top with two cards in it.** With the RAM-switch card and the "another machine" offer
+  both up, the Settings sheet opened scrolled past them (about 280 px on an iPhone SE), as the focus went to its first
+  tab, under the cards. The focus now goes to the first card's first button, in view under the sheet's heading
+  (`js/ui/phone-sheets.js`); the browser check's `phone` group opens Settings over both cards on three phones.
+- **A toast with its Details open no longer covers the app bar.** On a wide window a toast that has no room by the
+  screen may lie over the app bar, but only when it is one line; that was measured on its text alone, so a toast with
+  Details open (about 110 px tall) lay at the top left over the machine chip and Add ROMs. Now all it says is measured
+  (its text, Details and second line), and a taller one docks under the screen (`js/ui/feedback.js`).
+- **The Library's rename field covers the whole card on a phone.** Its help line wraps at 390 px, and the editor,
+  as tall as its content, stopped part-way down the card and cut through the card's "DragonDOS binary · Dragon" line.
+- **WYRMFIRE's strip:** a toast keeps off it, as it does the other controls (a WAD error's toast lay over the foot of
+  "Use your DOOM1.WAD…" on a 1440×900 window), and its buttons no longer flash Chrome's tap highlight.
+
+##### For contributors
+
+- **`tests/user-config.test.js` no longer races other test runs.** Its check that `tests/all.js` keeps a
+  `NODE_COMPILE_CACHE` the caller set (named like a killed runner's cache) failed whenever another `tests/all.js`
+  started meanwhile on the machine (`tests/allsummary.test.js` starts several) and swept that directory first. The
+  runners it checks now get a temporary directory of their own (`TMPDIR`, `TMP`, `TEMP`), so only the runner under
+  test sees the directories it plants.
+- **The CI browser-check shards are rebalanced from CI's own times.** The `phone` group took about 113 s on CI against
+  29 s in `.github/browser-check-timings.json`; the times of a green stage run are merged in (`--merge`, smoothed).
+- **The debugger's disassembly heading is checked to name the CPU** ("Disassembly · 6809") on the desktop and at
+  390 px wide (`debuggerScreen`).
+
 ### 0.4.5
 
 #### Changed
