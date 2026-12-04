@@ -8515,6 +8515,25 @@ async function feedbackChecks(browser, base, check) {
     check('feedback: a DragonDOS binary cut one byte short is said as that, with no raw-load offer and no address prompt',
       cutSaid && cut.text === 'cut.bin: a DragonDOS binary 1 byte shorter than its header says (the header gives 4 bytes of data, the file holds 3).' && !cut.also && !dialogs.length,
       `${JSON.stringify(cut)} dialogs: ${dialogs.join(' | ')}`);
+    // a tall toast with no Details (four lines and a second line; six lines): too tall for its place under the screen
+    // here, so it reaches the fallback slots, and over the app bar it would be two to five lines in the compact form. It
+    // never takes that slot (one line only, js/ui/feedback.js overBarTall): it covers none of the app bar's controls,
+    // in view. (Up to three lines and a second line a toast keeps its place under the screen at 1440x900, so a shorter
+    // one would not reach the slot at all.)
+    const LONG = 'This is a long message about a file that could not be opened, said in full so that it runs over the lines of the toast at its usual width, and then some more words to make it longer still, over three lines of the toast at its usual width';
+    for (const [name, text, also] of [['four lines and a second line', `${LONG}; and a fourth line of words to carry it on.`, true], ['seven lines', `${LONG}; ${LONG}; and a sixth line of words to carry it on further still.`, false]]) {
+      await page.evaluate(([text, also]) => {
+        window.emu.feedback.clear();
+        window.emu.feedback.toast(text, also ? { error: true, also: { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => {} } } } : { error: true });
+      }, [text, also]);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const at = await over();
+      const form = await page.evaluate(() => ({ compact: document.getElementById('toast').classList.contains('compact'), lines: Math.round(document.getElementById('toastText').getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById('toastText')).lineHeight)) }));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-tall-toast-${name.replace(/ /g, '-')}.png`) });
+      check(`feedback: a tall toast with no Details (${name}) does not take the over-the-bar slot: it covers none of the app bar's controls, in view (1440x900)`,
+        !form.compact && form.lines >= 4 && !at.covers.length && at.inView, JSON.stringify({ at, form }));
+    }
+    await page.evaluate(() => window.emu.feedback.clear());
     check('feedback (unopenable): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
