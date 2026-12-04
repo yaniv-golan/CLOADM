@@ -11352,7 +11352,16 @@ async function displayChecks(browser, base, check) {
     m.drawPlus();
   });
   const shown = () => page.evaluate(() => { const f = window.emu.machine.render(); return { view: window.emu.machine.view, w: f.width, h: f.height }; });
-  await page.selectOption('#selScreen', 'plus');
+  // the choice itself says nothing: no toast (one read "[object Object]", the settings object Session.selectScreen
+  // returned into page.attempt); the ROM import's own toast is cleared first, so any toast after the choice is its own
+  const noToast = async (value) => {
+    await page.evaluate(() => window.emu.feedback.clear());
+    await page.selectOption('#selScreen', value);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => ({ current: window.emu.feedback.current && window.emu.feedback.current.text, shown: !document.getElementById('toast').hidden, text: document.getElementById('toastText').textContent }));
+  };
+  const toPlus = await noToast('plus');
+  check('display: choosing the 80-column screen raises no toast', toPlus.current === null && !toPlus.shown, JSON.stringify(toPlus));
   await waitFor(page, () => window.emu.machine.view === 'plus');
   await setUpPlus();
   check('display: the 80-column screen: the machine draws the CRTC\'s 640 x 264 picture',
@@ -11360,7 +11369,8 @@ async function displayChecks(browser, base, check) {
   const lit = await page.evaluate(() => { const d = window.emu.machine.render().data; let on = 0; for (const v of d) if (v) on++; return on; });
   check('display: ... with a real picture from the character generator loaded', lit > 50000 && lit < 168960 * 0.75, `${lit} of 168960 lit`);
   if (shotDir) await page.locator('#monitor').screenshot({ path: path.join(shotDir, 'display-d64plus-80col.png') });
-  await page.selectOption('#selScreen', 'main');
+  const toMain = await noToast('main');
+  check('display: ... and choosing the Dragon video back raises none either', toMain.current === null && !toMain.shown, JSON.stringify(toMain));
   await waitFor(page, () => window.emu.machine.view === 'vdg');
   check('display: back to the Dragon video: 320 x 240', JSON.stringify(await shown()) === JSON.stringify({ view: 'vdg', w: 320, h: 240 }), JSON.stringify(await shown()));
   // leave the store as this check found it, and let the removal reach OPFS before the reload

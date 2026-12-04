@@ -8,6 +8,12 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+#### Fixed
+
+- **The Dragon 64 Plus's 80-column screen no longer says "[object Object]".** Choosing it (or the Dragon video back)
+  in Display showed a toast reading "[object Object]" since 0.4.4: `Session.selectScreen` handed the display settings
+  back to the page, which says whatever comes back. It now returns nothing.
+
 ### 0.4.6
 
 #### Added
