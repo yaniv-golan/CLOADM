@@ -30555,7 +30555,7 @@ async function tourIsolationChecks(browser, base, check) {
     await started(p);
     await tourHeld(p);
     if (search === '?demo=social') { await tourTo(p, 1499); await tourSteps(p, 1); }
-    else { await tourTo(p, 0); await tourTo(p, 5700); }
+    else { await tourTo(p, 5999); await tourSteps(p, 1); await tourTo(p, 5700); }
     const played = await p.evaluate(() => { const r = window.emu.tour.runner; return { pass: r.pass, frame: r.frame, done: r.done }; });
     await p.focus('#screen');
     await p.keyboard.press('g');
