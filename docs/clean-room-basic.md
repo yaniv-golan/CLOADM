@@ -503,7 +503,8 @@ These are hard rules for everyone who works on this ROM.
   `POINT`'s zero result; `SGXY` is 7 cycles faster (`SET`, `RESET`, `POINT`), `SET` 2 more, `CHR$` 8, `BLKIN` (the
   published `$A006`) 3 and `CSAVEM` 1. `KW2`'s four-cycle filler is `LEAS ,S` instead of `CMPX #0`, the same cycles,
   so `KEYWT` returns with the carry the `$0167` hook left instead of a clear one; no caller reads it, and `KEYWT` is no
-  published entry.
+  published entry. During `PRINT USING` literal output the `$0179` character hook sees the scanner’s X
+  (the format data or its descriptor at end-of-format lookahead). The caller’s X is not preserved across the scan.
 * **Graphics timing and `CLEAR`** [BB bb20]. Six graphics loops that ran faster than the original's take its time:
   `CIRCLE`'s short arc, `DRAW`'s repeated scale and `X` substrings, and `PAINT` with border 0 (67 bytes). `CLEAR n,top`
   keeps n bytes of string space when the top expression uses an array (no bytes). 39 bytes were free at `$BFC9-$BFEF`.
@@ -533,7 +534,7 @@ These are hard rules for everyone who works on this ROM.
   existing addresses. The image occupies 16,325 bytes, with 29 free at `$BFD3-$BFEF`. The 8 bytes at
   `$A440-$A447` are held for graphics.
 
-* **Size pass 12.** Sharing the PRINT USING field scanner and reusing the full decimal product in FIN frees 60 contiguous bytes. The layout packs the CIRCLE table, both DRAW tables and NEW around the fixed entries. The current image occupies 16,267 bytes and leaves 89 bytes at `$BF97-$BFEF`.
+* **Size pass 12 (timing correction).** Sharing the `PRINT USING` scanner and taking decimal overflow from the full product in `FIN` frees 54 contiguous bytes over pass 11. The PLAY dispatch table fits beside the CIRCLE and DRAW tables before the fixed cassette entries. The fixed-field scaling routine moves into the tail. The image occupies 16,273 bytes and leaves 83 bytes at `$BF9D-$BFEF`. The direct-mode cycle regression compares each command with the p11 image. The 290 replay records stay identical.
 
 ## 3. Memory map
 

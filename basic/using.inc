@@ -20,11 +20,9 @@ PRUSNG  JSR     <ZCHRGET          ; (on USING)
         CLR     <USANY
 * one item: literal characters up to a field, then the field
 US1     BSR     USLITS
-        BCC     US3
+        BCS     US3
         TST     <USANY          ; the format ended; recycle after its first field
         BEQ     USFC
-        MUL                     ; 13 cycles between fields when the format wraps
-        NOP
         CLR     <USPOS
         BRA     US1
 US3     INC     <USANY
@@ -34,7 +32,9 @@ US3     INC     <USANY
         JSR     <ZCHKNUM
         JSR     USNUM
         BRA     US5
-USS     BSR     USSTR           ; FRESTR checks the evaluated string
+USS     MUL                     ; replace the 22 cycles of a successful duplicate CHKSTR
+        MUL                     ; FRESTR checks the type before reading the value
+        BSR     USSTR
 US5     JSR     <ZCHRGOT          ; ; or , : another item, or the end with no new line
         BEQ     US7
         CMPA    #';'
@@ -54,14 +54,14 @@ USAT    LDX     <USDSC          ; read format character B without changing the c
         CLRA                    ; (D = USPOS: an index of 128 and more reads on into the format [BB bb14
         CMPB    ,X              ; using-long-format], not back before it as a signed B would)
         BHS     UC1
+        LBSR    USLEND          ; 14 cycles on a valid index, retaining D and carry
         LDX     2,X
         LDA     D,X
 UC1
         RTS
 
-* Print literals through the next field (C clear) or the end (C set).
-USLITS  LDD     <USDSC          ; five scan cycles before the index and character replace D
-        LDB     <USPOS
+* Print literals through the next field (C set) or the end (C clear).
+USLITS  LDB     <USPOS
         BSR     USAT
         BCC     USLEND
 USFLD   CLR     <USKIND         ; classify the character in A
@@ -82,24 +82,26 @@ USFLD   CLR     <USKIND         ; classify the character in A
         CMPA    #'%'
         BEQ     UFYES
 USLITC  JSR     <ZCHROUT
-        MUL                     ; preserve the per-literal cadence before D is reloaded
+        MUL                     ; keep literal output at or above the original cadence
+        MUL                     ; D is reloaded on the next scan
         INC     <USPOS
         BRA     USLITS
-USLEND  ORCC    #1
-UFYES   RTS
+UFYES   COMB                    ; carry means a field; B is dead on return
+USLEND  RTS
 
 UFDOT   LDB     #'#'             ; . must precede #, whereas * and $ must repeat
         FCB     $8C             ; CMPX immediate skips TFR A,B
 UFPAIR  TFR     A,B
 UFLOOK  PSHS    D
+        MUL                     ; pace lookahead before USAT replaces D
         LDB     <USPOS
         INCB                    ; a valid cursor is at most 254
         BSR     USAT
         SUBA    1,S
         NEGA                    ; C set exactly when the characters differ
         PULS    D               ; restore the character without changing carry
-        BCS     USLITC
-        RTS
+        BCC     UFYES
+        BRA     USLITC
 
 * USSTR: the string field: ! its first character, %..% that many characters, padded with spaces
 USSTR   JSR     FRESTR
@@ -275,8 +277,7 @@ UMOV    CMPA    #128+66
         INCB
         LDX     #FBUFFR+7
         LBRA    UMBODY
-UMOV2   LDX     <USDSC          ; five overflow-field cycles before FOUT replaces X
-        JSR     FOUT
+UMOV2   JSR     FOUT
         LDA     #'%'
         JSR     <ZCHROUT
         JMP     PRTSTR
@@ -421,7 +422,8 @@ UMB2    LDA     <USFLG
         LDB     <USNA
         BEQ     UMB5
         JSR     CPYXU
-UMB5
+UMB5    MUL                     ; allow for the 22 cycles saved on a fixed field with a point
+        MUL
 * X and U delimit the completed field, with two prefix bytes available
 * before the digits. Even a 20-digit fixed body with commas, a point and a
 * trailing sign fits in the 40-byte field frame.
@@ -431,25 +433,23 @@ UMOUT2  LEAX    4,S
         BEQ     UMOP
         LDA     #'$'
         STA     ,-X
-UMOP    LDA     #'+'
+UMOP    BITB    #16
+        BNE     UMOPL
+        BITB    #32+64
+        BNE     UMOT
         TST     <USNEG
-        BEQ     UMOPOS
-        LDA     #'-'
-UMOPOS  BITB    #16
-        BNE     UMLEAD
-        BITB    #32+64
-        BNE     UMTAIL
-        CMPA    #'-'
-        BNE     UMOWID
-UMLEAD  STA     ,-X
-        BITB    #32+64
         BEQ     UMOWID
-UMTAIL  BITB    #64
-        BEQ     UMSTORE
-        CMPA    #'+'
-        BNE     UMSTORE
+UMOPL   LDA     #'+'
+        BSR     USGSIGN
+        STA     ,-X
+UMOT    BITB    #32+64
+        BEQ     UMOWID
+        LDA     #'+'
+        BITB    #64
+        BEQ     UMOTS
         LDA     #' '
-UMSTORE STA     ,U+
+UMOTS   BSR     USGSIGN
+        STA     ,U+
 UMOWID  PSHS    X
         TFR     U,D
         SUBD    ,S++
@@ -472,18 +472,7 @@ UMOLOOP JSR     <ZCHROUT
         BNE     UMOLOOP
 UMOBODY LDB     <USK
         JMP     PRTN
-* Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
-* Save its rounded magnitude (FMUL rounds its operand on entry) and form the
-* scale independently, so the magnitude is multiplied only once. FPT1 is
-* scratch here, after evaluation and before FOUT uses FBUFFR.
-USSCALE PSHS    B
-        JSR     <ZFPRUN
-        FCB     F_STO+1,F_LD+K_ONE,0
-        BRA     USPOWT
-USPOW10 LDX     #FPTEN
-        JSR     FMULX
-USPOWT  DEC     ,S
-        BPL     USPOW10          ; 0..17 decimal places
-        PULS    B
-        LDX     #FPT1
-        JMP     FMULX
+USGSIGN TST     <USNEG
+        BEQ     UMORET
+        LDA     #'-'
+UMORET  RTS

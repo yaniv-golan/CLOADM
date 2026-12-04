@@ -387,9 +387,26 @@ GFXROOM RMB     8
         INCLUDE "expmax.inc"
         INCLUDE "expmin.inc"    ; scalar EXP limit in the space after edit
         INCLUDE "using.inc"
-* Pack the CIRCLE and DRAW tables before the fixed cassette entries.
+* Pack CIRCLE, DRAW and PLAY data before the fixed cassette entries.
         INCLUDE "sine.inc"
 DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
+* PLAY dispatch (play.inc).
+* the commands: a character and its routine; the last, for any other character, a note
+PYTAB   FCB     'O'
+        FDB     PYO
+        FCB     'L'
+        FDB     PYL
+        FCB     'T'
+        FDB     PYT
+        FCB     'V'
+        FDB     PYV
+        FCB     'P'
+        FDB     PYP
+        FCB     'N'
+        FDB     PYN
+        FCB     0
+        FDB     PYLN
+
 * These routines precede cassette.inc to hold its published jump operands fixed.
 * Z marks an edge on return. Only crossing a byte needs an address check.
 * The two extra entries have the same spacing as PNMONO/PRIGHT. A is the mask.
@@ -458,22 +475,21 @@ NEWDO   JSR     NEWPRG
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
-* PLAY dispatch (play.inc).
-* the commands: a character and its routine; the last, for any other character, a note
-PYTAB   FCB     'O'
-        FDB     PYO
-        FCB     'L'
-        FDB     PYL
-        FCB     'T'
-        FDB     PYT
-        FCB     'V'
-        FDB     PYV
-        FCB     'P'
-        FDB     PYP
-        FCB     'N'
-        FDB     PYN
-        FCB     0
-        FDB     PYLN
+* Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
+* Save its rounded magnitude (FMUL rounds its operand on entry) and form the
+* scale independently, so the magnitude is multiplied only once. FPT1 is
+* scratch here, after evaluation and before FOUT uses FBUFFR.
+USSCALE PSHS    B
+        JSR     <ZFPRUN
+        FCB     F_STO+1,F_LD+K_ONE,0
+        BRA     USPOWT
+USPOW10 LDX     #FPTEN
+        JSR     FMULX
+USPOWT  DEC     ,S
+        BPL     USPOW10          ; 0..17 decimal places
+        PULS    B
+        LDX     #FPT1
+        JMP     FMULX
 
 * EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
 * EXRTS's RTS (boot.inc) [UM] (misc.inc's;
