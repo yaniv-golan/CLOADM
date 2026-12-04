@@ -75,6 +75,7 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
     ['Save data', { saveData: true }, 'save-data'],
     ['below 45 fps over 2 s', { slow: true }, 'slow'],
   ];
+  check('?demo= wins over the setting: the tour has none even with it off (its settings are its own, in memory)', B({ on: false, view: 'sharp', demo: true }) === 'demo', String(B({ on: false, view: 'sharp', demo: true })));
   for (const [name, c, why] of cases) check(`never with ${name}`, B(Object.assign({}, ok, c)) === why, String(B(Object.assign({}, ok, c))));
   const { PROGRAM_PAGES } = await import(path.join(__dirname, '..', 'js', 'program-pages.js'));
   const pageIds = PROGRAM_PAGES.map((p) => p.id);

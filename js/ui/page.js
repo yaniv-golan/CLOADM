@@ -70,6 +70,12 @@ export function createPage(session, audio) {
   const viewFns = [feedback.viewChanged], stepFns = [], firstFns = [];   // firstFns: the same step, before the views
   let shown = viewOpen() ? location.hash : '';
   function route() {
+    // a view the page may not open now (page.viewGuard: the tour's Leave guard, js/ui/leave-guard.js) reached by its
+    // hash (a typed #library, the browser's Forward): the address goes back to the view shown, and nothing changes
+    if (viewOpen() && location.hash !== shown && page.viewGuard && !page.viewGuard(location.hash)) {
+      history.replaceState(history.state, '', location.pathname + location.search + shown);
+      return;
+    }
     const v = viewOpen() ? location.hash : '';
     // BEFORE the view branch: a beforeView handler runs on EVERY step, the way an `every: true` one does, and for
     // the same reason. The chat's close is one, and the routes that need it most change no hash at all - Back off
@@ -228,8 +234,11 @@ export function createPage(session, audio) {
       }
       route();
     },
+    // viewGuard(hash): false keeps a view shut (it asks something instead); null while every view may open
+    viewGuard: null,
     openView(hash) {
       if (location.hash === hash) return;
+      if (page.viewGuard && !page.viewGuard(hash)) return;
       page.openStep({ view: hash }, location.pathname + location.search + hash);   // (not relative: they resolve against <base>)
     },
     closeView() { if (viewOpen()) page.toEmulator(); },

@@ -72,12 +72,13 @@ const programPageVisit = (path) => { const e = programAt(path); return !!e && e.
 //   reducedMotion, saveData: the browser's preferences; slow: the picture ran below SLOW_FPS over SLOW_WINDOW_MS
 export function warmupBlocked(ctx) {
   const c = ctx || {};
+  // (the tour first: it never has one, whatever its settings say - and it reads none of the person's, js/page-boot.js)
+  if (c.demo) return 'demo';
   if (!c.on) return 'off';
   if (c.view !== 'crt') return 'view';
   if (/^#[zl]=/.test(c.hash || '')) return 'shared-link';
   if (c.program && programPageVisit(c.program)) return 'program-page';
   if (c.arrival) return 'arrival';
-  if (c.demo) return 'demo';
   if (c.embed) return 'embed';
   if (c.reducedMotion) return 'reduced-motion';
   if (c.saveData) return 'save-data';

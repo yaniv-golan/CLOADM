@@ -28,10 +28,11 @@
 <script>
   // the touch layout's class on the body before the first paint, where the on-screen panel will be up (the
   // Input tab's setting, cloadm.touchKeys, and the same touch-screen test as js/ui/touch-keys.js), so the page does
-  // not reflow when the panel's module arrives; that module owns the class from then on. Not for an embed.
+  // not reflow when the panel's module arrives; that module owns the class from then on. Not for an embed. The tour
+  // (demo=, js/page-boot.js) reads none of the person's settings: 'auto', as its in-memory settings say.
   (function () {
     try {
-      var set = localStorage.getItem('cloadm.touchKeys') || 'auto';
+      var set = /[?&]demo=/.test(location.search) ? 'auto' : localStorage.getItem('cloadm.touchKeys') || 'auto';
       var touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
       if (/[?&]embed(=(1|true)?)?(&|$)/.test(location.search) || !(set === 'on' || (set === 'auto' && touch))) return;
       new MutationObserver(function (r, o) { if (document.body) { document.body.classList.add('touch-keys'); o.disconnect(); } })
@@ -2085,6 +2086,11 @@
   #fileShare .check { display: flex; gap: 8px; align-items: center; }
   #fileShare .check[hidden] { display: none; }
   #bugReport h2 { margin: 0; font-size: 20px; }
+  #leaveTour { box-sizing: border-box; width: min(480px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-strong);
+    border-radius: var(--r-14, 14px); color: var(--text); background: var(--panel); }
+  #leaveTour:not([open]) { display: none; }
+  #leaveTour::backdrop { background: rgba(0, 0, 0, .55); }
+  #leaveTour p { margin: 0 0 16px; }
   #bugReport p { margin: 0; }
   #bugText { margin: 0; overflow: auto; min-height: 120px; background: var(--panel-deep); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
     font: 13px/1.5 var(--font-mono); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -3154,6 +3160,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/session.js">
 <link rel="modulepreload" href="js/media/picture-diff.js">
 <link rel="modulepreload" href="js/host/input.js">
+<link rel="modulepreload" href="js/page-boot.js">
 <link rel="modulepreload" href="js/conditions.js">
 <link rel="modulepreload" href="js/condition-text.js">
 <link rel="modulepreload" href="js/embed-api.js">
@@ -3233,6 +3240,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/tape-panel.js">
 <link rel="modulepreload" href="js/ui/nitros9-panel.js">
 <link rel="modulepreload" href="js/ui/install.js">
+<link rel="modulepreload" href="js/ui/leave-guard.js">
 <!-- modulepreload:end -->
 <!-- a phone's sheets (js/ui/phone-sheets.js): the page's own controls move into them while the on-screen panel is on,
      and back when it is off; each is a modal dialog -->
@@ -3247,6 +3255,11 @@ npx serve -l 8000 .</pre>
   <div class="bar"><button type="button" id="btnFileShareCopy" class="primary">Copy program link</button></div>
   <p id="fileShareNote" class="small"></p>
   <p id="fileShareTooBig" hidden></p>
+</dialog>
+<!-- the tour's Leave guard (js/ui/leave-guard.js): an action that would reach the person's storage asks first -->
+<dialog id="leaveTour" hidden aria-labelledby="leaveTourText">
+  <p id="leaveTourText">Leave the tour? CLOADM opens normally; the tour's game isn't kept.</p>
+  <div class="bar"><button id="btnLeaveOpen" class="primary">Open CLOADM</button><button id="btnLeaveStay">Stay</button></div>
 </dialog>
 <dialog id="bugReport" hidden aria-labelledby="bugReportTitle" aria-describedby="bugReportNote">
   <h2 id="bugReportTitle">Copy bug report</h2>

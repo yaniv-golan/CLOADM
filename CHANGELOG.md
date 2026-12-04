@@ -21,6 +21,13 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
   instead`. While it plays, `machine=`, the model's options, the Display settings, `sound=`, `turbo=`, `fasttape=`,
   `autorun=`, `selftest=`, `joy=`, `touch=` and `storage=` are ignored, one line each; `record=1` stays. Any other `demo=` value is
   refused in one line (`demo=0 isn't a tour CLOADM has (1, social)`), and the page opens as it would.
+- **The tour reads and writes nothing of yours:** with `?demo=1` or `?demo=social` the page starts on in-memory settings,
+  an in-memory store for programs and ROMs, and no Claude: your saved machine, settings, Library, ROMs, quick snapshots
+  and Claude key are never read or changed, no other CLOADM tab is told anything, and the page registers no service
+  worker, asks the browser to keep nothing and offers no install. Anything that would reach your storage or send
+  something (Add ROMs, the Library, opening, dropping or pasting a file, snapshots, Share, Save .BIN, settings export and
+  import, Install, DriveWire, Claude, the bug report) first asks "Leave the tour? CLOADM opens normally; the tour's game
+  isn't kept." [Open CLOADM] [Stay]; Open CLOADM opens the plain page.
 
 #### Changed
 

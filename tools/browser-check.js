@@ -30582,6 +30582,214 @@ async function fileLinkChecks(browser, base, check) {
   check(`${L}: no page errors`, !errors.length, errors.join(' | '));
 }
 
+// The tour's isolation (js/page-boot.js) and its Leave guard (js/ui/leave-guard.js), through the page. The browser is
+// first seeded as a person's would be: real ROM images in OPFS (put there by a normal visit's drop), a quick snapshot,
+// settings, the service worker installed, and pre-release 'cloadm.romdata.*' keys (which a normal visit would move into
+// its store). Then ?demo=1 and ?demo=social open with every storage and service entry point wrapped before the page's
+// first script: Storage setItem/removeItem/clear (and getItem of CLOADM's keys), indexedDB.open, caches.open,
+// navigator.storage.getDirectory/persist, navigator.serviceWorker.register and BroadcastChannel, each call recorded,
+// and every request the page makes. Over a fixed number of the machine's frames: no call at all, only same-origin GETs,
+// the built-in firmware running (no ROM of the seeded ones), and afterwards the seeded keys and OPFS unchanged. Every
+// Leave action shows the question and does nothing else; Stay keeps the tour; Open CLOADM loads play/ with no demo= and
+// no hash. (The tour's runner is not on the page yet: a full pass and the hand-over join these checks with it.)
+async function tourIsolationChecks(browser, base, check) {
+  const L = 'tourIsolation';
+  const site = new URL(base).origin;
+  // service workers allowed: the tour must not register one even where it can (and a seeded one is installed)
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const errors = [];
+  const newPage = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return p; };
+  const D1 = fake(16384, 71), D2 = fake(16384, 72);
+  const ROMDATA = { 'cloadm.romdata.0badf00d': Buffer.from(fake(64, 73)).toString('base64'), 'cloadm.romname.0badf00d': 'early.rom', 'cloadm.rom.dragon64.basic': '0badf00d' };
+
+  // ---- the seed: a normal visit stores ROMs, a snapshot and its settings; then the pre-release keys ----
+  const seed = await newPage();
+  await seed.goto(`${base}?machine=dragon64`);
+  await started(seed);
+  await dropFiles(seed, [['d64_1.rom', D1], ['d64_2.rom', D2]]);
+  const seeded = await waitFor(seed, () => window.emu.session.machineRoms('dragon64').bootable);
+  await seed.evaluate(async () => { await window.emu.session.saveSlot(1); await window.emu.session.index.flush(); });
+  await seed.evaluate(() => navigator.serviceWorker.ready);
+  await closePage(seed);
+  // (set from a page that runs no CLOADM: a normal visit would migrate them at once)
+  const raw = await newPage();
+  await raw.goto(`${site}/sw.js`);
+  await raw.evaluate((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); }, ROMDATA);
+  // what the person has: every localStorage key and value, and every OPFS file with its size and SHA-256
+  const holdings = (p) => p.evaluate(async () => {
+    const ls = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+    const files = {};
+    const walk = async (dir, at) => {
+      for await (const [name, h] of dir.entries()) {
+        if (h.kind === 'directory') await walk(h, `${at}${name}/`);
+        else { const f = await h.getFile(); const d = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); files[at + name] = `${f.size}:${[...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')}`; }
+      }
+    };
+    await walk(await navigator.storage.getDirectory(), '');
+    return { ls, files };
+  });
+  const before = await holdings(raw);
+  await closePage(raw);
+  check(`${L}: the seed: ROM images and a snapshot in OPFS, the person's settings, and the pre-release ROM keys`,
+    seeded && Object.keys(before.files).filter((f) => /^roms\//.test(f)).length >= 2 && Object.keys(before.files).some((f) => /snapshots\//.test(f))
+    && before.ls['cloadm.machine'] === 'dragon64' && before.ls['cloadm.visited'] !== undefined && before.ls['cloadm.romdata.0badf00d'] === ROMDATA['cloadm.romdata.0badf00d'],
+    JSON.stringify({ files: Object.keys(before.files), ls: Object.keys(before.ls) }));
+
+  // ---- the wrap, before the page's first script ----
+  const wrap = () => {
+    const calls = window.__isoCalls = [];
+    const rec = (what) => calls.push(what);
+    const on = (proto, name, label) => {
+      if (!proto || typeof proto[name] !== 'function') return;
+      const f = proto[name];
+      proto[name] = function (...a) { rec(label(this, a)); return f.apply(this, a); };
+    };
+    // localStorage only: sessionStorage is this tab's own, gone with it (the start-up guard's retry mark,
+    // js/ui/start-guard.js, is kept there), never the person's
+    const local = (s) => { try { return s === window.localStorage; } catch (e) { return false; } };
+    for (const m of ['setItem', 'removeItem', 'clear']) {
+      const f = Storage.prototype[m];
+      Storage.prototype[m] = function (...a) { if (local(this)) rec(`localStorage.${m}(${a[0] === undefined ? '' : a[0]})`); return f.apply(this, a); };
+    }
+    // a read of the person's settings (CLOADM's keys) is a call too: the tour reads nothing of theirs
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (k) { if (local(this) && /^(cloadm\.|wyrmfire\.)/.test(String(k))) rec(`localStorage.getItem(${k})`); return get.call(this, k); };
+    on(window.IDBFactory && IDBFactory.prototype, 'open', (_, a) => `indexedDB.open(${a[0]})`);
+    on(window.CacheStorage && CacheStorage.prototype, 'open', (_, a) => `caches.open(${a[0]})`);
+    on(window.StorageManager && StorageManager.prototype, 'getDirectory', () => 'navigator.storage.getDirectory()');
+    on(window.StorageManager && StorageManager.prototype, 'persist', () => 'navigator.storage.persist()');
+    on(window.ServiceWorkerContainer && ServiceWorkerContainer.prototype, 'register', (_, a) => `navigator.serviceWorker.register(${a[0]})`);
+    const BC = window.BroadcastChannel;
+    if (BC) window.BroadcastChannel = class extends BC { constructor(name) { rec(`new BroadcastChannel(${name})`); super(name); } };
+  };
+  // one tour page: wrapped, every request recorded, started and run for `frames` of the machine's frames
+  const FRAMES = 300;
+  async function tourPage(search) {
+    const p = await newPage();
+    await p.addInitScript(wrap);
+    const requests = [];
+    p.on('request', (r) => requests.push(`${r.method()} ${r.url()}`));
+    const choosers = [];
+    p.on('filechooser', (fc) => choosers.push(fc));
+    await p.goto(`${base}${search}`);
+    await started(p);
+    await emuFrames(p, FRAMES);
+    return { p, requests, choosers };
+  }
+  const state = (p) => p.evaluate(() => {
+    const s = window.emu.session, m = s.personMachine;
+    return { isolated: window.emu.isolated, calls: window.__isoCalls.slice(), machine: m.id, romCrcs: Object.keys(m.romCrcs()), bootable: s.machineRoms(m.id).bootable,
+      media: s.media.kind, noClaude: document.body.classList.contains('no-claude'), install: window.emu.install, frames: m.frameCount,
+      sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller), visited: s.store.get('visited') };
+  });
+  const badRequests = (requests) => requests.filter((r) => { const [method, url] = r.split(' '); return method !== 'GET' || new URL(url).origin !== site; });
+
+  for (const [search, label] of [['?demo=social', 'demo=social'], ['?demo=1', 'demo=1']]) {
+    const { p, requests, choosers } = await tourPage(search);
+    const s = await state(p);
+    check(`${L} ${label}: isolated, with no call to Storage writes or CLOADM reads, indexedDB.open, caches.open, navigator.storage.getDirectory/persist, navigator.serviceWorker.register or BroadcastChannel over ${FRAMES} frames`,
+      s.isolated === true && s.calls.length === 0, JSON.stringify(s.calls));
+    check(`${L} ${label}: every request a same-origin GET`, badRequests(requests).length === 0, JSON.stringify(badRequests(requests)));
+    check(`${L} ${label}: the built-in firmware runs on the Dragon 64 (none of the seeded ROMs: no ROM in it, the machine's ROMs not bootable from the memory store)`,
+      s.machine === 'dragon64' && s.romCrcs.length === 0 && !s.bootable && s.media === 'memory' && s.frames >= FRAMES, JSON.stringify(s));
+    check(`${L} ${label}: Claude off (no-claude), no install offer, its settings in memory (visited there, not in localStorage)`,
+      s.noClaude && s.install === null && s.visited !== null, JSON.stringify(s));
+    if (label === 'demo=social') { await closePage(p); continue; }
+
+    // ---- the Leave guard: every action asks, and does nothing else ----
+    const asked = () => p.evaluate(() => { const d = document.getElementById('leaveTour'); return { open: d.open, text: d.querySelector('p').textContent, buttons: [...d.querySelectorAll('button')].map((b) => b.textContent) }; });
+    // (its close handler has run: the focus is back where it was before the next action)
+    const stay = async () => { await p.click('#btnLeaveStay'); await waitFor(p, () => { const d = document.getElementById('leaveTour'); return !d.open && d.hidden; }); };
+    const QUESTION = "Leave the tour? CLOADM opens normally; the tour's game isn't kept.";
+    // [what, how]: a person's press where the control is on screen, else the control's own click() (a script's press,
+    // as the touch keys and Menu items make), a typed hash, a key on the welcome menu, a drop, a paste
+    const el = (sel) => () => p.evaluate((sel) => document.querySelector(sel).click(), sel);
+    const hash = (h) => () => p.evaluate((h) => { location.hash = h; }, h);
+    const ACTIONS = [
+      ['Add ROMs: the header', () => p.click('#romPill')],
+      ['Add ROMs: Menu', el('#navRoms')],
+      // (held for a few frames: the machine reads its keyboard once a frame)
+      ['Add ROMs: the welcome menu\'s key 3', async () => {
+        await waitFor(p, () => window.emu.session.welcomeRunning && window.emu.session.screenText().some((r) => /^\s*3\s/.test(r)));
+        await p.focus('#screen'); await p.keyboard.down('3'); await emuFrames(p, 4); await p.keyboard.up('3');
+      }],
+      ['Add ROMs: the touch keys', el('#tkRoms')],
+      ['Add ROMs: #add-roms typed', hash('#add-roms')],
+      ['the Library: Menu', el('#navLibrary')],
+      ['the Library: Open your library →', el('#linkLibrary')],
+      ['the Library: #library typed', hash('#library')],
+      ['a file: Open…', () => p.click('#btnLoad')],
+      ['a file: a ROM picked', el('#fileRom')],
+      ['a .wad picked', el('#btnGameWad')],
+      ['a file dropped', () => dropFiles(p, [['d64_1.rom', D1]])],
+      ['a file pasted', () => p.evaluate(() => {
+        const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(8)], 'x.bin'));
+        document.getElementById('screen').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      })],
+      ['a quick snapshot: Take', el('#navSnapTake')],
+      ['a quick snapshot: Restore', el('#navSnapRestore')],
+      ['Share…: the app bar', () => p.click('#btnShare')],
+      ['Share…: #share typed', hash('#share')],
+      ['Save .BIN', el('#btnAsmSave')],
+      ['settings export', el('#btnSettingsExport')],
+      ['settings import', el('#btnSettingsImport')],
+      ['Install', () => pressInstall(p)],
+      ['DriveWire connect', el('#btnDwConnect')],
+      ['DriveWire over Web Serial', el('#btnDwSerial')],
+      ['the Claude panel', el('#btnAsk')],
+      ['the bug report: #bug-report typed', hash('#bug-report')],
+      ['the bug report: Copy', el('#btnBugCopy')],
+    ];
+    const missed = [];
+    for (const [what, act] of ACTIONS) {
+      const hashBefore = await p.evaluate(() => location.hash);
+      await act();
+      const ok = await maybeWaitFor('an action that did not ask is reported below', p, () => document.getElementById('leaveTour').open, null, 5000);
+      const a = await asked();
+      const after = await p.evaluate(() => ({ hash: location.hash, views: ['share', 'library', 'romCard'].filter((id) => !document.getElementById(id).hidden), bug: document.getElementById('bugReport').open }));
+      if (!ok || a.text !== QUESTION || a.buttons.join() !== 'Open CLOADM,Stay' || after.hash !== hashBefore || after.views.length || after.bug) missed.push(JSON.stringify({ what, a, after }));
+      if (a.open) await stay();
+    }
+    check(`${L}: each of the ${ACTIONS.length} Leave actions shows the question ("${QUESTION}" [Open CLOADM] [Stay]), and opens nothing (no view, no address change, no bug report)`,
+      missed.length === 0, missed.join(' | '));
+    check(`${L}: no file chooser opened (every pick, drop and paste was asked about first)`, choosers.length === 0, String(choosers.length));
+    // allowed, no question: the Debugger (the tour shows it), Reset, a key
+    await p.evaluate(() => { location.hash = '#debugger'; });
+    const dbg = await waitFor(p, () => !document.getElementById('debugView').hidden);
+    await p.evaluate(() => { location.hash = ''; });
+    await waitFor(p, () => document.getElementById('debugView').hidden);
+    await p.click('#btnReset');
+    await emuFrames(p, 10);
+    check(`${L}: the Debugger opens and Reset presses with no question`, dbg && !(await asked()).open);
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'tour-isolation-stay.png') });
+    const s2 = await state(p);
+    check(`${L}: after every action and Stay: still no call, still only same-origin GETs`, s2.calls.length === 0 && badRequests(requests).length === 0, JSON.stringify({ calls: s2.calls, bad: badRequests(requests) }));
+    // the person's holdings, read from a page that runs no CLOADM: as they were
+    const look = await newPage();
+    await look.goto(`${site}/sw.js`);
+    const after = await holdings(look);
+    await closePage(look);
+    check(`${L}: the seeded localStorage (settings and the pre-release romdata keys) unchanged`, JSON.stringify(after.ls) === JSON.stringify(before.ls),
+      JSON.stringify({ added: Object.keys(after.ls).filter((k) => !(k in before.ls)), removed: Object.keys(before.ls).filter((k) => !(k in after.ls)), changed: Object.keys(before.ls).filter((k) => k in after.ls && after.ls[k] !== before.ls[k]) }));
+    check(`${L}: OPFS unchanged (the ROMs and the snapshot, byte for byte)`, JSON.stringify(after.files) === JSON.stringify(before.files), JSON.stringify({ before: before.files, after: after.files }));
+    // Open CLOADM: play/ itself
+    await act0(p);
+    await closePage(p);
+  }
+  async function act0(p) {
+    await p.click('#romPill');
+    await waitFor(p, () => document.getElementById('leaveTour').open);
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'tour-isolation-leave.png') });
+    await Promise.all([p.waitForURL((u) => u.href === base, { timeout: 30000 }).catch(() => {}), p.click('#btnLeaveOpen')]);
+    await started(p);
+    const s = await p.evaluate(() => ({ href: location.href, isolated: window.emu.isolated }));
+    check(`${L}: Open CLOADM loads play/ with no demo= and no hash, a normal page`, s.href === base && s.isolated === false, JSON.stringify(s));
+  }
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+  await closeCtx(ctx);
+}
+
 const GROUPS = (base, site) => [
   ['models', (b) => modelsChecks(b, base, check)],
   ['reset', (b) => resetChecks(b, base, check)],
@@ -30653,6 +30861,7 @@ const GROUPS = (base, site) => [
   ['askPopout', (b) => askPopoutChecks(b, site, check)],
   ['armGuard', (b) => armGuardChecks(b, base, check)],
   ['pwa', (b) => pwaChecks(b, site, check)],
+  ['tourIsolation', (b) => tourIsolationChecks(b, base, check)],
   ['wyrmfire', (b) => wyrmfireChecks(b, site, check)],
   ['install', (b) => installChecks(b, base, check)],
   ['settings', (b) => settingsChecks(b, base, check)],

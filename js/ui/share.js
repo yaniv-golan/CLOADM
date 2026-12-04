@@ -87,8 +87,13 @@ const CLIP_LENGTHS = [6, 30], GIF_SECONDS = 6, CLIP_BITS = 2_000_000;
 const CHECK_LABEL_MS = 150;
 // page preferences (this browser, not settings): the clip's length, and the format "Copy as text" copies in
 const CLIP_PREF = 'cloadm.clipSeconds', TEXT_PREF = 'cloadm.textFormat';
-const pref = (k, ok, dflt) => { try { const v = localStorage.getItem(k); return ok(v) ? v : dflt; } catch (e) { return dflt; } };
-const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* no storage: for this visit */ } };
+// where they are kept: localStorage, or in the tour (js/page-boot.js: it reads and writes none of the person's storage)
+// a store of this visit's own, set by setupShare
+let prefs = null;
+const kept = () => prefs || localStorage;
+const memoryPrefs = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const pref = (k, ok, dflt) => { try { const v = kept().getItem(k); return ok(v) ? v : dflt; } catch (e) { return dflt; } };
+const setPref = (k, v) => { try { kept().setItem(k, v); } catch (e) { /* no storage: for this visit */ } };
 // what the browser can record, best first
 const clipType = () => {
   if (typeof MediaRecorder === 'undefined') return null;
@@ -100,10 +105,11 @@ const clipType = () => {
 
 // the delete tokens of the short links made in this browser: { id: token }
 const TOKENS = 'cloadm.shortLinks';
-const tokens = () => { try { return JSON.parse(localStorage.getItem(TOKENS) || '{}') || {}; } catch (e) { return {}; } };
-const keepToken = (id, token) => { try { const t = tokens(); if (token) t[id] = token; else delete t[id]; localStorage.setItem(TOKENS, JSON.stringify(t)); } catch (e) { /* no storage: no Delete later */ } };
+const tokens = () => { try { return JSON.parse(kept().getItem(TOKENS) || '{}') || {}; } catch (e) { return {}; } };
+const keepToken = (id, token) => { try { const t = tokens(); if (token) t[id] = token; else delete t[id]; kept().setItem(TOKENS, JSON.stringify(t)); } catch (e) { /* no storage: no Delete later */ } };
 
 export function setupShare(page, { linkStore }) {
+  prefs = page.isolated ? memoryPrefs() : null;
   const { session } = page;
   const view = $('share');
   let started = false;   // the visit has started (ready()): until then there is no machine to capture
@@ -315,8 +321,8 @@ export function setupShare(page, { linkStore }) {
   // ---------------- the primary link: one link ----------------
   let short = null;     // { url, id, deleteToken } once made for this capture (its field and Delete under the button)
   const ALWAYS_LONG = 'cloadm.alwaysLongLinks';   // this browser: every tap copies the long link
-  const alwaysLong = () => { try { return localStorage.getItem(ALWAYS_LONG) === '1'; } catch (e) { return false; } };
-  const setAlwaysLong = (on) => { try { if (on) localStorage.setItem(ALWAYS_LONG, '1'); else localStorage.removeItem(ALWAYS_LONG); } catch (e) { /* no storage: for this visit */ } $('shareAlwaysLong').checked = on; };
+  const alwaysLong = () => { try { return kept().getItem(ALWAYS_LONG) === '1'; } catch (e) { return false; } };
+  const setAlwaysLong = (on) => { try { if (on) kept().setItem(ALWAYS_LONG, '1'); else kept().removeItem(ALWAYS_LONG); } catch (e) { /* no storage: for this visit */ } $('shareAlwaysLong').checked = on; };
   const MAKING = 'Making the short link…';
   // the caption's words before the machine's name: a moment's is always "This moment ·", with ROMs or without; a program
   // page's picture is the first lines LIST shows, and a postcard's is the chat it replays (source mode shows no prefix)

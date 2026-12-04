@@ -3197,6 +3197,33 @@ streams to stock ymfm's published default instruments, and hashes the vibraphone
 first AM wrap, where a one-step error in the LFO count changes the DAC output
 ([Deviations from MAME](#deviations-from-mame) above says why ymfm's table and not MAME's).
 
+## The tour's isolation (`?demo=1`, `?demo=social`)
+
+The tour reads and writes nothing of the person's (js/page-boot.js decides it before the page opens anything; no MAME
+oracle, section 4.6: the oracle is the browser's own storage, read before and after). `node tests/page-boot.test.js`
+checks the plan in Node: for both tours every store is in memory (settings, media, the Claude key), no other tab is
+told, Claude, the service worker, the install offer and `navigator.storage.persist` are off and the Leave guard is on,
+and the person's saved machine is never read; a plain visit, a framed one, an embed and every link that wins over the
+tour start as they did before.
+
+The browser check's `tourIsolation` group seeds a browser as a person's would be (two ROM images and a quick snapshot in
+OPFS through a normal visit, its settings, the service worker installed, and pre-release `cloadm.romdata.*`,
+`cloadm.romname.*` and `cloadm.rom.*` keys), then opens `?demo=social` and `?demo=1` with `Storage` writes (and reads of
+CLOADM's keys), `indexedDB.open`, `caches.open`, `navigator.storage.getDirectory`/`persist`,
+`navigator.serviceWorker.register` and `BroadcastChannel` wrapped before the page's first script. Over 300 of the
+machine's frames: no call at all, every request a same-origin GET, the Dragon 64 on the built-in firmware (no ROM of
+the seeded ones), Claude off and no install offer. Then each of 26 Leave actions (Add ROMs from the header, Menu, the
+welcome menu's key 3, the touch keys and a typed `#add-roms`; the Library from Menu, the Programs sheet's link and a
+typed `#library`; Open…, a ROM file, a `.wad`, a drop and a pasted file; Take and Restore snapshot; Share… and a typed
+`#share`; Save .BIN; settings export and import; Install; DriveWire connect and over Web Serial; the Claude panel; the
+bug report by its hash and its Copy) shows "Leave the tour? CLOADM opens normally; the tour's game isn't kept." with
+[Open CLOADM] [Stay] and nothing else (no view, no address change, no file chooser); the Debugger and Reset ask
+nothing; Stay keeps it isolated; afterwards every seeded key and every OPFS file (size and SHA-256) is as it was; and
+Open CLOADM loads `play/` with no query and no hash. Its mutants: the real settings store (`cloadm.*` read and
+written, the `romdata` keys moved), the chosen media store (`getDirectory`, and the seeded ROMs boot), the
+migration fed the real store (the `romdata` keys removed) and the service worker registered each turn it red.
+Not covered yet: the tour's runner itself (a full pass and the hand-over are added with it).
+
 ---
 
 See also: [The HD6309 core](cpu6309.md) · [MAME 0.289 results](mame-0289-results.md) · [Development](development.md) · [Machines](machines.md)

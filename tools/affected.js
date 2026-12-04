@@ -83,7 +83,9 @@ const AREAS = [
   // groups are known.
   { paths: ['js/emu.js', 'js/util.js', 'js/errors.js', 'js/hooks.js', 'js/package.json'], suites: ['machine', 'session', 'regress'], groups: ['models'] },
   { paths: ['js/config.js'], suites: ['config', 'link-consent', 'tour', 'consistency'], groups: ['url'] },
-  { paths: ['js/tour.js', 'examples/tour/'], suites: ['tour', 'tour-files', 'arrival-text', 'consistency'], groups: ['pwa', 'url'] },
+  { paths: ['js/tour.js', 'examples/tour/'], suites: ['tour', 'tour-files', 'arrival-text', 'consistency'], groups: ['pwa', 'url', 'tourIsolation'] },
+  // the tour's isolated start-up and its Leave guard
+  { paths: ['js/page-boot.js', 'js/ui/leave-guard.js'], suites: ['page-boot', 'tour', 'config'], groups: ['tourIsolation', 'pwa', 'url'] },
   // the program pages and their cards, and the long link (#z=) and the share pictures
   { paths: ['js/program-pages.js', 'js/media/png.js', 'js/video/card.js', 'tools/program-cards.js'], suites: ['program-pages', 'pwa'], groups: ['url', 'pwa'] },
   { paths: ['js/media/snapshot.js'], suites: ['snapshot', 'snapshot-freeze', 'long-link', 'share-roms', 'state'], groups: ['snapshot', 'share'] },
