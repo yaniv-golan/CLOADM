@@ -8,6 +8,8 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.6
+
 #### Added
 
 - **The tour's link and schedule:** `?demo=1` is a two-minute loop of what CLOADM does, `?demo=social` a thirty-second
