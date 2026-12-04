@@ -15,7 +15,7 @@
 ; ---------------------------------------------------------------
 
         ORG     $3000
-; ---- fixed entry points: js/session.js GAMES and the tests know these addresses ----
+; ---- fixed entry points: js/programs.js GAMES and the tests know these addresses ----
 ENTRY   JMP     START           ; $3000
 SEED    FDB     0               ; $3003 nonzero: the random numbers start here (tests)
 DONE    BRA     DONE            ; $3005 stopped after BREAK

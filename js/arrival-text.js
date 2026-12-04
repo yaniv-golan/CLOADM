@@ -40,6 +40,8 @@ export const ARRIVAL_TEXT = Object.freeze({
   useWithout: (machine) => `Use the ${machine} without ROMs`,
   start: 'Start from the beginning',
   programHead: (source) => (source ? `Someone sent you a BASIC program from ${source}` : 'Someone sent you a BASIC program'),
+  // the tour's listing (js/tour.js): the same card as a link's, and no one sent it
+  tourProgramHead: 'A BASIC program, as a link brings it',
   programBody: (n) => `${lines(n)}, listed on the screen. It isn't running yet.`,
   programRomsBody: (n, machine) => `${lines(n)}. To run it, this ${machine} needs its BASIC ROM; here is the listing meanwhile.`,
   copyListing: 'Copy the listing',
@@ -122,8 +124,9 @@ export function arrivalCard(a, ctx = {}) {
     return card(head, T.typeInReady(ti.lines), { id: 'typeIn', label: T.typeIn }, [{ id: 'allAtOnce', label: T.allAtOnce }], report);
   }
   if (b) {
-    if (!b.listed) return card(T.programHead(b.source), T.programRomsBody(b.lines, b.name), ROMS, [{ id: 'copyListing', label: T.copyListing }], [WHAT_ROMS]);
-    return card(T.programHead(b.source), T.programBody(b.lines), RUN, [], report);
+    const head = a.kind === 'tour' ? T.tourProgramHead : T.programHead(b.source);
+    if (!b.listed) return card(head, T.programRomsBody(b.lines, b.name), ROMS, [{ id: 'copyListing', label: T.copyListing }], [WHAT_ROMS]);
+    return card(head, T.programBody(b.lines), RUN, [], report);
   }
   if (a.run !== 'waiting') return null;
   return card(T.momentHead(a.machine, programName(a.program)), T.momentBody, RUN, [{ id: 'start', label: T.start }], report);

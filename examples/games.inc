@@ -19,7 +19,7 @@
 ; Each game starts with this fixed header (the Session and the tests know the offsets):
 ;   ORG $3000: JMP START ($3000), SEED FDB ($3003, nonzero: the game's random numbers start from it
 ;   instead of from the key-press timing), DONE BRA DONE ($3005, where the game stops after BREAK,
-;   back in text mode; js/session.js GAMES.done), SAMEXIT FCB ($3007, the SAM memory size M, 0-3,
+;   back in text mode; js/programs.js GAMES.done), SAMEXIT FCB ($3007, the SAM memory size M, 0-3,
 ;   to put back on leaving: 2, BASIC's value on a 32K or 64K machine, unless the Session sets the
 ;   one the machine had; the SAM's registers cannot be read).
 ; Leaving (BREAK, on the title page too): the text screen at $0400, cleared, SAM V=0 and M as it was,

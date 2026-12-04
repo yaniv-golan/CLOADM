@@ -45,6 +45,14 @@ is('... one line', arrivalCard(basic({ lines: 1 })), 'Someone sent you a BASIC p
 is('... short link: Report this link', arrivalCard(basic({}, { kind: 'short', id: 'abcdEFGH' })), 'Someone sent you a BASIC program', "8 lines, listed on the screen. It isn't running yet.", 'Run', 'Report this link');
 is('BASIC program, no BASIC ROM', arrivalCard(basic({ listed: false })), 'Someone sent you a BASIC program',
   '8 lines. To run it, this Dragon 64 needs its BASIC ROM; here is the listing meanwhile.', 'Add ROMs… | Copy the listing', 'What are ROMs?');
+// the tour's listing (js/tour.js, ?demo=1): the same card as a link's, under its own head (no one sent it), and no
+// Report: the card is no short link's. Both copies: without BASIC built in (today: the listing, Add ROMs…) and with it
+is('the tour\'s listing, no BASIC ROM', arrivalCard(basic({ listed: false }, { kind: 'tour' })), 'A BASIC program, as a link brings it',
+  '8 lines. To run it, this Dragon 64 needs its BASIC ROM; here is the listing meanwhile.', 'Add ROMs… | Copy the listing', 'What are ROMs?');
+is('the tour\'s listing, BASIC built in (listed)', arrivalCard(basic({}, { kind: 'tour' })), 'A BASIC program, as a link brings it', "8 lines, listed on the screen. It isn't running yet.", 'Run');
+check('the tour\'s head is its own: ARRIVAL_TEXT.tourProgramHead', Emu.ARRIVAL_TEXT.tourProgramHead === 'A BASIC program, as a link brings it');
+check('the tour\'s listing never names a sender or a source, whatever the arrival holds', arrivalCard(basic({ source: 'Dragon User' }, { kind: 'tour', id: 'abcdEFGH' })).head === 'A BASIC program, as a link brings it'
+  && arrivalCard(basic({ source: 'Dragon User' }, { kind: 'tour', id: 'abcdEFGH' })).minor.length === 0);
 const ti = (t) => ({ kind: 'long', id: null, machine: 'Dragon 64', program: null, run: 'done', typeIn: Object.assign({ source: 'Dragon User, June 1983, p. 34', lines: 8, line: 0, state: 'ready' }, t) });
 is('type-in, ready', arrivalCard(ti({})), 'A type-in from Dragon User, June 1983, p. 34', '8 lines, ready to be typed in for you, line by line, as from the magazine.', 'Type it in | All at once');
 is('type-in, ready, no source', arrivalCard(ti({ source: null })), 'A type-in, sent to you', '8 lines, ready to be typed in for you, line by line, as from the magazine.', 'Type it in | All at once');
@@ -99,7 +107,8 @@ const all = [arrivalCard(moment()), arrivalCard(moment({ kind: 'short', id: 'abc
   arrivalCard(basic({})), arrivalCard(basic({ listed: false })), arrivalCard(ti({})), arrivalCard(ti({ state: 'typing', line: 2 })), arrivalCard(ti({ state: 'done' })),
   arrivalCard(pc({})), arrivalCard(pc({ state: 'done' })), arrivalCard(src({})), arrivalCard(src({ state: 'mismatch' })),
   arrivalCard(file({})), arrivalCard(file({ kind: 'disk', runLabel: 'list' })), arrivalCard(file({ kind: 'program', at: 0x3000 })), arrivalCard(file({ kind: 'cartridge' })),
-  arrivalCard(file({ state: 'needs-roms' }, { run: 'done' })), problemCard('damaged'), problemCard('gone'), problemCard('newer'), problemCard('old')];
+  arrivalCard(file({ state: 'needs-roms' }, { run: 'done' })), problemCard('damaged'), problemCard('gone'), problemCard('newer'), problemCard('old'),
+  arrivalCard(basic({ listed: false }, { kind: 'tour' })), arrivalCard(basic({}, { kind: 'tour' }))];
 check('every card: a headline and one sentence', all.every((c) => c.head && !/[.]$/.test(c.head) && /[.]$/.test(c.body)), all.filter((c) => !(c.head && /[.]$/.test(c.body))).map((c) => c.head).join('; '));
 check('every card: at most one primary, and it is first (the secondaries are never primary)', all.every((c) => !c.secondary.some((x) => x === c.primary)));
 check('Run wherever something can start: the moment, a listed program, a typed-in type-in, a source, every placed file',

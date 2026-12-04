@@ -63,6 +63,7 @@ export * from './asm/assembler.js';
 export * from './asm/symbols.js';
 export * from './asm/disassembler.js';
 export * from './session.js';
+export * from './tour.js';
 export { MediaLibrary, DISK_PREFIX, DW_PREFIX, MEDIA_MOVE_WAIT_MS } from './library.js';
 export { DiskDrives, BARE_NOTE, newDiskSize } from './drives.js';
 export * from './claude/backend.js';
