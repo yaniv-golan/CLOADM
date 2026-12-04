@@ -94,8 +94,12 @@ function write() {
   console.log(`${want.bins.length} files, the longest ${max.toFixed(1)} s of cases; ${want.long.length} long case(s): ${want.long.join(', ')}`);
 }
 
-// Reviewed edits to records from the pinned reference build. The graphics cases change timing only.
-// Package 11 item 1 changes one error in the no-DOS transcript. Do not read the candidate here.
+// Reviewed edits to records from the pinned reference build, for these six cases only. The four bb20 timing cases
+// change counts and frames; gfx-draw's pictures are unchanged and its run ends one frame later now that every S in a
+// DRAW pays its cost (not only one repeating the scale). In the bb20 cases all flag and clear events occur at the
+// final CLS; gfx-draw has none. dos-nodisk-load (package 11 item 1, bb21) changes one error in the no-DOS transcript.
+// Everything else in each record survives intact. Every old value is asserted before it is replaced. This never reads
+// the candidate image. Ordinary shard planning preserves the frozen digests.
 const REFRESH = [
   // name, transcript [index, old text, new text], old CLS frame (null: no flag or clear event), old frames, frame shift
   ['time-gfx-c-arc', [[3, ' 414', ' 428'], [4, ' 679', ' 693']], 4652, 4661, 28],

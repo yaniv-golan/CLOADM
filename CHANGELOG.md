@@ -331,6 +331,7 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 #### Fixed
 
 - Dragon 64 clean-room BASIC's `CLEAR n,top` keeps a string space of n bytes when the top is an expression that uses an array (`CLEAR 200,Z(0)+28000`), where ours kept none: working out the array overwrote the size it had read. It uses no bytes.
+- Dragon 64 clean-room BASIC's `RUN "name"` with no disk system gives `?UL ERROR`, as the original does (bb21), where ours gave `?SN ERROR`; `LOAD "name"` and `SAVE "name"` still give `?SN ERROR`, as on the original. 10 bytes.
 
 ### 0.4.5
 
