@@ -8551,6 +8551,42 @@ async function feedbackChecks(browser, base, check) {
     check('feedback (unopenable): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
+
+  // The over-the-bar slot's threshold itself (js/ui/feedback.js overBarTall: over a line and a half is too tall), where a
+  // toast of two or three lines actually reaches that slot: a 375x667 phone, upright, with the touch keys. There a
+  // one-line toast keeps its place under the screen, and a longer one is tried in the fallback slots, the over-the-bar
+  // one among them (measured 2026-12-04: 1440x900, 1366x768 and 1280x720 keep toasts of up to four lines under the
+  // screen, so no desktop window size reaches the slot with two or three). A threshold of 2.5 lines put the two-line
+  // toast over the bar, in the compact form, over the machine chip and the menu; at 1.5 it is placed lower down, off the bar.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`);
+    await started(page);
+    const WORDS = 'This is a long message about a file that could not be opened, said in full so that it runs over the lines of the toast at its usual width and then some more words to make it longer still';
+    for (const [lines, n] of [[2, 16], [3, 30]]) {
+      const text = WORDS.split(' ').slice(0, n).join(' ') + '.';
+      await page.evaluate((text) => { window.emu.feedback.clear(); window.emu.feedback.toast(text, { error: true }); }, text);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const at = await page.evaluate(() => {
+        const box = document.getElementById('toast'), t = box.getBoundingClientRect(), text = document.getElementById('toastText');
+        const bar = document.querySelector('header').getBoundingClientRect();
+        const lines = Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight));
+        return { lines, compact: box.classList.contains('compact'), top: Math.round(t.top), bottom: Math.round(t.bottom), bar: Math.round(bar.bottom), inView: t.top >= 0 && t.bottom <= innerHeight,
+          fallback: document.getElementById('toastRegion').classList.contains('top'),
+          covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
+            return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
+      });
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-over-bar-${lines}-lines-375x667.png`) });
+      check(`feedback (375x667 phone): a toast of ${lines} lines reaches the fallback slots and does not take the over-the-bar one (over a line and a half): under the app bar, covering none of its controls, in view`,
+        at.lines === lines && at.fallback && !at.compact && at.top >= at.bar && !at.covers.length && at.inView, JSON.stringify(at));
+    }
+    await page.evaluate(() => window.emu.feedback.clear());
+    check('feedback (375x667 phone, over-the-bar threshold): no page errors', !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
 }
 
 async function libraryChecks(browser, base, check) {

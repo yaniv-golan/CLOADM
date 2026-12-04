@@ -29,6 +29,11 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
   smoothed (`--merge-out`), so following them smoothed twice. They now name the shards' own `timings-<shard>.json` (in
   `counts-pages-<shard>`); `tests/browser-check-shards.test.js` shows the double smoothing and holds the docs to it.
 
+- **The toast's over-the-bar threshold is pinned where it matters.** The `feedback` browser group now raises toasts of
+  two and three lines on a 375x667 phone held upright, where they reach the fallback slots (no desktop size does: 1440x900,
+  1366x768 and 1280x720 keep up to four lines under the screen), and checks that neither takes the one-line slot over the
+  app bar. A threshold of 2.5 lines in `overBarTall` put the two-line toast over the bar and now fails it.
+
 ### 0.4.6
 
 #### Added
