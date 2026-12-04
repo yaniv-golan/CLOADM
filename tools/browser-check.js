@@ -31364,15 +31364,16 @@ async function tourFallbacksChecks(browser, base, check) {
   {
     const { ctx, p } = await open('?demo=1', { reducedMotion: 'reduce' });
     await p.waitForTimeout(1500);
-    const before = await p.evaluate(() => ({ play: document.getElementById('tourPlay').checkVisibility(), label: document.getElementById('btnTourPlay').textContent, runner: window.emu.tour.runner, playing: window.emu.tour.playing,
+    const before = await p.evaluate(() => ({ play: document.getElementById('tourPlay').checkVisibility(), label: document.getElementById('btnTourPlay').textContent, runner: !!window.emu.tour.runner, playing: window.emu.tour.playing,
       loading: document.getElementById('tourLoading').checkVisibility(), caption: document.getElementById('tourCaption').checkVisibility() }));
     await shot(p, 'reduced-play');
     check(`${L}: reduced motion: [Play the 2-minute tour] over the screen, and no tour before it (no runner, no loading card, no caption) after a while`,
-      before.play && before.label === 'Play the 2-minute tour' && before.runner === null && !before.playing && !before.loading && !before.caption, J(before));
+      before.play && before.label === 'Play the 2-minute tour' && !before.runner && !before.playing && !before.loading && !before.caption, J(before));
     // the tour's frames push no sound: count what reaches the audio output while it plays (under the Play card the
     // page's own start runs, as it does under the loading card)
     await p.evaluate(() => { const a = window.emu.audio; window.__pushed = 0; const push = a.pushFrame.bind(a); a.pushFrame = (...x) => { if (window.emu.tour.playing) window.__pushed++; return push(...x); }; });
-    await p.click('#btnTourPlay');
+    // (pressed where it shows: a tour that played without it is the check above's red, not a throw here)
+    if (before.play) await p.click('#btnTourPlay');
     await tourHeld(p);
     await p.evaluate(() => window.emu.tour.freeze(false));
     await emuFrames(p, 30);
