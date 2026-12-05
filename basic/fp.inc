@@ -75,6 +75,8 @@ MOVAF   BSR     ROUND
 MOVFA   LDX     #ARGEXP
         LDU     #FACEXP
 MOVR    LDB     #7
+* CPYXU: copy B bytes (at least one) from X to U. Both end past them, B = 0.
+CPYXU
 MOVR1   LDA     ,X+
         STA     ,U+
         DECB
@@ -450,24 +452,7 @@ FCSA    TSTB
         BMI     FCLT
         LDA     #1
         RTS
-FCLT    LDA     #$FF
+FCLT    SEX                     ; TSTB set N and cleared V, so A becomes $FF in two cycles
         RTS
 FCEQ0   CLRA
 FCEQ    RTS
-
-
-* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
-* is not a square root rounded once (mathfn.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md
-* section 3)
-FSQR    JSR     <ZFPRUN
-        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
-        JMP     PW5
-
-* RSTTMP: no temporaries in use (strings.inc's; here so that a routine starts at $A000: docs/clean-room-basic.md
-* section 3)
-RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
-        LDX     #TMPDSC
-        STX     <TEMPPT
-        CLR     <DIMFLG
-        CLR     <VARCRE
-        PULS    X,PC

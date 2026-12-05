@@ -90,8 +90,8 @@ SDNEXT  LDA     #VMID
         LDB     ,S
 SD2     DECB
         BNE     SD2
-        BRA     SDLOW           ; three cycles
-SDLOW   CLRA                    ; SNDL
+SDLOW   ABX                     ; B just counted down to zero: three cycles with X and CC intact
+        CLRA                    ; SNDL
         STA     ,U
         ORCC    #$10
         CMPY    TIMER

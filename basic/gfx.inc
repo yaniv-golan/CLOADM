@@ -15,15 +15,12 @@ GMTAB   FCB     $58,6*8+3,$13,$80       ; PMODE 0: 128 x 96, 2 colours, 1 page (
         FCB     $78,24*8+6,$20,$80      ; PMODE 4: 256 x 192, 2 colours, 4 pages (RG6)
 GMTEND  EQU     *               ; (tools/build-basic.js: no mode's row is over GET and PUT's 256 bits)
 
-* The cold-start table seeds the graphics defaults. LOGONE occupies part of the former initializer.
-* FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
-* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
-* rounding.
-LOGONE  JSR     <ZFPRUN
-        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
-        RTS
+* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
+* is not a square root rounded once. The ten-byte routine fits immediately before PMODE.
+FSQR    JSR     <ZFPRUN
+        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
+        JMP     PW5
 
-LOWROOM RMB     3               ; layout bytes keeping the routine boundary at the published $A000 table
 * PMODE m[,p]: the mode (0-4) and start page (default the current one) for drawing [UM]; ?FC ERROR if the pages go
 * past the reserved ones [BB]. It does not change what is shown (SCREEN does), and sets the default colours.
 PMODE   JSR     <ZGETBYT

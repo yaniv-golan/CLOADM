@@ -677,7 +677,6 @@ CFLUSH  LDB     <CBIDX
         JSR     CWBLK
         CLR     <CBIDX
         JMP     <ZCASOFF
-CFL1    RTS
 OPENFMT JMP     CLFM
 
 * ---------------- data files ----------------
@@ -731,7 +730,7 @@ OPN1    JSR     <ZCOMMA
 OP2     CLR     <CBLEN          ; no data in hand (CBTYP is 0, the namefile's: no end of file yet), so the first
         BSR     CFILL           ; data block is read now [BB bb10 cas-left-open2: OPEN "I" typed, F GOOD, then f]
         DEC     <CLDBAS         ; ($FF: open for input)
-        RTS
+CFL1    RTS                     ; CFLUSH also returns here with an empty buffer
 OPNDN   JMP     DNERR
 OPOUT   LDA     #1              ; a data file, ASCII, gaps
         STA     CFTYP
@@ -756,7 +755,7 @@ CLO1    LDA     <CLDBAS
 FNEOF   JSR     <ZFNARGN
         BSR     DEVD1
         BNE     OPNDN
-        LDA     #$FF
+        DECA                    ; DEVD1 returned D=0 for device -1
         BSR     FILCHK
         BSR     CFILL
         TFR     CC,B            ; C set (data): 0; clear (the end): -1
@@ -808,7 +807,6 @@ CFILL   LDB     <CBIDX
         LDA     <CBTYP          ; (data, or the end of file; a namefile: the file had no end)
         BNE     CFILL
 CFI3    JMP     CLIO
-CFI2    RTS
 
 * CGETC: the input file's next byte in A, C set; C clear at the end of the file
 CGETC   BSR     CFILL
@@ -817,7 +815,7 @@ CGETC   BSR     CFILL
         ABX                     ; (B unsigned: up to 254)
         LDA     ,X
         INC     <CBIDX
-        RTS
+CFI2    RTS                     ; CFILL also returns here for available data and EOF
 
 * CRDLN: a record from the input file into LINBUF, 0-terminated, for INPUT #-1 (io.inc, INLINE): the bytes up to a
 * carriage return (or the file's end), a longer one cut at LINMAX [OWN]; none left: ?IE ERROR [BB bb4 cas-files]

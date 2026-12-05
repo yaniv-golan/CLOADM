@@ -296,9 +296,8 @@ FISM    COMB
 FISP    CMPA    #'+'
         BEQ     FISN
         CMPA    #T_PLUS
-        BNE     FISG
+        BNE     FIE11           ; share FIN's unchanged-character exit
 FISN    JMP     <ZCHRGET
-FISG    JMP     <ZCHRGOT
 * the exponent
 FI3     CMPA    #'E'
         BNE     FIEND

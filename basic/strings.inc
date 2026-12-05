@@ -252,13 +252,13 @@ DSTX    LEAX    1,X
         STX     <STRDST
         LEAX    -1,X
         RTS
+* Align the visible prompt cursor with the reference field after normal line output.
+CLRTOP  LDX     #666            ; two extra eight-cycle passes pay for the shared return
+        CLRA
+        CLRB
+        LBRA    DELAYX          ; X and D return zero at the same cold-start cycle
+
 * CCOPY: copy the string of the descriptor at U to X, X ending past it
-* CPYXU: copy B bytes (at least one) from X to U; both end past them, B = 0
-CPYXU   LDA     ,X+
-        STA     ,U+
-        DECB
-        BNE     CPYXU
-        RTS
 * CPYUX: copy B bytes (0 for none) from U to X; both end past them, B = 0
 CCOPY   LDB     ,U
         LDU     2,U

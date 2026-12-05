@@ -387,9 +387,25 @@ GFXROOM RMB     8
         INCLUDE "expmax.inc"
         INCLUDE "expmin.inc"    ; scalar EXP limit in the space after edit
         INCLUDE "using.inc"
-* Pack CIRCLE, DRAW and PLAY data before the fixed cassette entries.
+* Pack two complete routines, the CIRCLE samples and the PLAY table before the cassette entries.
+* FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
+* bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
+* rounding.
+LOGONE  JSR     <ZFPRUN
+        FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
+        RTS
+
+* RSTTMP resets the string descriptor stack and the variable lookup flags at statement entry.
+RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
+        LDX     #TMPDSC
+        STX     <TEMPPT
+        CLR     <DIMFLG
+        CLR     <VARCRE
+        PULS    X,PC
+
+* Quarter-wave samples for CIRCLE.
         INCLUDE "sine.inc"
-DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
+
 * PLAY dispatch (play.inc).
 * the commands: a character and its routine; the last, for any other character, a note
 PYTAB   FCB     'O'
@@ -440,33 +456,15 @@ POKE    JSR     EVADR
         STB     ,X
         RTS
 
-* Keyboard bit masks.
-BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
-
-        RMB     2               ; keep cassette jump operands fixed after the string-reader change
         INCLUDE "cassette.inc"
-* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
-* US6). Placed just beyond the cassette routines.
-USEOL   TST     <USANY
-        LBNE    CRLF
-        RTS
+DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
 
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
-* NEW fits in the space the numeric parser released.
 NEW     BEQ     NEWDO
         JMP     <ZSNERR
 NEWDO   JSR     NEWPRG
         JMP     READY
-
-        INCLUDE "sound.inc"
-        INCLUDE "play.inc"
-        INCLUDE "printer.inc"
-        INCLUDE "public.inc"
-        INCLUDE "tokens.inc"
-
-
-FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
 * Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
 * Save its rounded magnitude (FMUL rounds its operand on entry) and form the
@@ -484,11 +482,22 @@ USPOWT  DEC     ,S
         LDX     #FPT1
         JMP     FMULX
 
-* Align the visible prompt cursor with the reference field after normal line output.
-CLRTOP  LDX     #666            ; two extra eight-cycle passes pay for the shared return
-        CLRA
-        CLRB
-        LBRA    DELAYX          ; X and D return zero at the same cold-start cycle
+        INCLUDE "sound.inc"
+        INCLUDE "play.inc"
+        INCLUDE "printer.inc"
+        INCLUDE "public.inc"
+        INCLUDE "tokens.inc"
+
+* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
+* US6).
+USEOL   TST     <USANY
+        LBNE    CRLF
+        RTS
+
+* Keyboard bit masks.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
+
+FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
 ROMEND  RMB     0
 

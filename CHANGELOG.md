@@ -10,6 +10,7 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC now leaves 35 contiguous bytes at `$BFCD-$BFEF`, 20 more than in pass 14. Keeping four free leaves 31 bytes for new code. The string and floating-point copy routines share a loop, and the lower-bank square-root entry uses the former three-byte hole.
 - Dragon 64 BASIC leaves 15 contiguous bytes above the interpreter (8 more than in pass 13) and has lower-bank hook space at `$85E5-$85E6` and `$9D42-$9D44`. PLAY now has a direct cycle check for invalid accidentals in every octave.
 - Dragon 64 BASIC recognizes keywords at word starts, reports the recorded ?FC register values, calls both keyboard hooks during idle waits and reads the final cassette block when a record consumes the last buffered byte. Filled boxes and graphics SCREEN now meet the recorded loop timings. DRAW accepts a space before a substring variable.
 - Dragon 64 clean-room BASIC now honors programs that redirect character fetching at `$009F-$00AA` or relocate the USR table through `$00B0-$00B1`.
