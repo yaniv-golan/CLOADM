@@ -588,6 +588,15 @@ function gatesProblems(text) {
     return p;
   };
   const daily = read('browser-daily.yml');
+  // the whole job's own limit only stops a hung run: it leaves the check its longest measured run past the install
+  // step's limit (a run cancelled at the old 75 minutes still had groups to run: 47473173313, 46803503248)
+  const LONGEST_WHOLE_MIN = 75;
+  const wholeLimit = (t) => { const m = t.match(/\n  whole:\n[\s\S]*?\n    timeout-minutes: (\d+)\n/); return m ? Number(m[1]) : null; };
+  const installLimit = (t) => { const m = t.match(/timeout-minutes: (\d+)\n\s+run: \.github\/scripts\/install-browser-deps\.sh\n/); return m ? Number(m[1]) : null; };
+  check(`browser-daily.yml's whole job leaves the check its longest measured run (${LONGEST_WHOLE_MIN} min) past the install step's limit`,
+    wholeLimit(daily) !== null && installLimit(daily) !== null && wholeLimit(daily) >= installLimit(daily) + LONGEST_WHOLE_MIN,
+    `job ${wholeLimit(daily)} min, install ${installLimit(daily)} min`);
+  check('...and refuses the old 75-minute limit', (() => { const m = daily.replace(/(\n    timeout-minutes: )120\n/, '$175\n'); return m !== daily && wholeLimit(m) < installLimit(m) + LONGEST_WHOLE_MIN; })());
   check('browser-daily.yml runs on main and the stage branch picked at run time, never a stage named in the file', dailyProblems(daily).length === 0, dailyProblems(daily).join(' | '));
   for (const [what, mutate] of [
     ['a hard-coded stage in the matrix', (t) => t.replace('${{ fromJSON(needs.refs.outputs.refs) }}', '[claude/v0.4.5-stage, main]')],
