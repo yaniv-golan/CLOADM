@@ -821,8 +821,11 @@ export function createFeedback() {
     // (template: the text as raised, an inline action's {action} in place; details, action: as raised. What a caller
     // needs to raise the toast again with more to say, losing nothing: js/ui/rom-panel.js take)
     get current() { return cur ? { text: cur.text.replace(INLINE, cur.action ? cur.action.label : ''), template: cur.text, details: cur.details, action: cur.action, error: cur.error, view: cur.view, also: cur.also ? cur.also.text : null } : null; },
-    // the toast up, and whether its time is running (seen)
-    get pending() { return (cur ? [cur] : []).map((t) => ({ text: t.text, seen: !!t.seen, paused: !!t.paused, opened: !!t.opened, clamped: !!t.clamped })); },
+    // the toast up, and whether its time is running (seen); pin: 'provisional' while the fallback slot's pin may still
+    // move (PROVISIONAL), 'held' while a provisional pin is hovered or focused (it is not moved under the user), 'pinned'
+    // once it is final, 'free' for a toast placed by the frame's own decision
+    get pending() { return (cur ? [cur] : []).map((t) => ({ text: t.text, seen: !!t.seen, paused: !!t.paused, opened: !!t.opened, clamped: !!t.clamped,
+      pin: t.pinned === 'provisional' ? (held() ? 'held' : 'provisional') : t.pinned === true ? 'pinned' : 'free' })); },
     get attentionText() { return att ? att.text : null; },
     // the placement's inputs, read from the page: the placement loop and its tests use it (the decision itself never
     // reads the DOM, so this is the one place that does)

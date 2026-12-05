@@ -599,6 +599,18 @@ const toastSeen = (page, re, ms = 10000) => waitFor(page, (src) => {
   const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
   return !!at && t.contains(at);
 }, re.source, ms);
+// the toast up has taken the place it keeps: seen, not in a provisional pin (js/ui/feedback.js PROVISIONAL: the
+// fallback slot may still move for 300 ms; one held under the pointer or the focus stays put), and its box where it was
+// at the previous poll (a free toast is decided
+// again every frame). What a check that measures where a toast lies waits on, rather than a fixed time.
+const toastPlaced = (page, ms = 10000) => waitFor(page, () => {
+  const p = window.emu.feedback.pending[0], t = document.getElementById('toast');
+  if (!p || !p.seen || p.pin === 'provisional' || t.hidden) { window.__toastAt = null; return false; }
+  const b = t.getBoundingClientRect(), at = [b.left, b.top, b.width, b.height].join(',');
+  const same = window.__toastAt === at;
+  window.__toastAt = at;
+  return same;
+}, null, ms);
 // the Add ROMs screen (#add-roms) is open, or open it
 const romsOpen = () => location.hash === '#add-roms' && !document.getElementById('romCard').hidden && document.body.classList.contains('roms-open')
   && getComputedStyle(document.querySelector('.layout')).display === 'none';
@@ -8500,7 +8512,7 @@ async function feedbackChecks(browser, base, check) {
         covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
           return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
     });
-    await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+    await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
     const detailsAt = await over();
     check('feedback: the unopenable-file toast with its Details open covers none of the app bar\'s controls, and is in view (1440x900)',
       details.startsWith('It opens') && !detailsAt.covers.length && detailsAt.inView, JSON.stringify(detailsAt));
@@ -8540,7 +8552,7 @@ async function feedbackChecks(browser, base, check) {
         window.emu.feedback.clear();
         window.emu.feedback.toast(text, also ? { error: true, also: { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => {} } } } : { error: true });
       }, [text, also]);
-      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
       const at = await over();
       const form = await page.evaluate(() => ({ compact: document.getElementById('toast').classList.contains('compact'), lines: Math.round(document.getElementById('toastText').getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById('toastText')).lineHeight)) }));
       if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-tall-toast-${name.replace(/ /g, '-')}.png`) });
@@ -8569,7 +8581,7 @@ async function feedbackChecks(browser, base, check) {
     for (const [lines, n] of [[2, 16], [3, 30]]) {
       const text = WORDS.split(' ').slice(0, n).join(' ') + '.';
       await page.evaluate((text) => { window.emu.feedback.clear(); window.emu.feedback.toast(text, { error: true }); }, text);
-      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
       const at = await page.evaluate(() => {
         const box = document.getElementById('toast'), t = box.getBoundingClientRect(), text = document.getElementById('toastText');
         const bar = document.querySelector('header').getBoundingClientRect();
@@ -14546,7 +14558,7 @@ async function wyrmfireChecks(browser, site, check) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.evaluate(() => window.emu.feedback.clear && window.emu.feedback.clear());
       await pick('notes.wad', cases[0][1]);
-      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
       const lies = await page.evaluate(() => {
         const t = document.getElementById('toast'), r = t.getBoundingClientRect(), s = document.getElementById('wyrmStrip').getBoundingClientRect();
         const hits = (o) => o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top;
