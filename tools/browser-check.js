@@ -603,14 +603,15 @@ const toastSeen = (page, re, ms = 10000) => waitFor(page, (src) => {
 // fallback slot may still move for 300 ms; one held under the pointer or the focus stays put), and its box where it was
 // at the previous poll (a free toast is decided
 // again every frame). What a check that measures where a toast lies waits on, rather than a fixed time.
-const toastPlaced = (page, ms = 10000) => waitFor(page, () => {
+// (each wait starts with no box remembered: a previous toast that ended where this one lies cannot count as "still")
+const toastPlaced = async (page, ms = 10000) => { await page.evaluate(() => { window.__toastAt = null; }); return waitFor(page, () => {
   const p = window.emu.feedback.pending[0], t = document.getElementById('toast');
   if (!p || !p.seen || p.pin === 'provisional' || t.hidden) { window.__toastAt = null; return false; }
   const b = t.getBoundingClientRect(), at = [b.left, b.top, b.width, b.height].join(',');
   const same = window.__toastAt === at;
   window.__toastAt = at;
   return same;
-}, null, ms);
+}, null, ms); };
 // the Add ROMs screen (#add-roms) is open, or open it
 const romsOpen = () => location.hash === '#add-roms' && !document.getElementById('romCard').hidden && document.body.classList.contains('roms-open')
   && getComputedStyle(document.querySelector('.layout')).display === 'none';
@@ -1947,6 +1948,8 @@ async function audioChecks(browser, base, check) {
     const frame = (t) => { gaps.push(t - lastF); lastF = t; if (on) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
     let lt = null;
+    // stopped by done(), or from the Node side when the probe's bound runs out (the loop must not run on behind it)
+    window.__toneProbeStop = () => { on = false; if (lt) lt.disconnect(); };
     try { lt = new PerformanceObserver((l) => { for (const e of l.getEntries()) longs.push(Math.round(e.duration)); }); lt.observe({ type: 'longtask' }); } catch (e) { lt = null; }
     return new Promise((res) => {
       const done = () => {
@@ -1955,7 +1958,7 @@ async function audioChecks(browser, base, check) {
         for (const b of bs) for (const v of b.out) { if (prev < 0 && v >= 0) up++; prev = v; nS++; }
         // the queue running dry while the tone plays steadily: blocks that took fewer than 128 queued samples
         const all = window.blocks.slice(from), dry = all.filter((b) => b.n < b.out.length).length;
-        on = false; if (lt) lt.disconnect();
+        window.__toneProbeStop();
         // the short blocks as runs [first block, how many], the queue's shallowest point (ms, at a block's start: how
         // deep the cushion was) and its trend, the re-primes in the window, the frame gaps over 25 ms (rounded), and the
         // long tasks (ms)
@@ -1978,6 +1981,8 @@ async function audioChecks(browser, base, check) {
   if (toneB.outcome === 'settled') tone = toneB.value;
   else if (toneB.outcome === 'timeout') toneWhy = `starved: no full second of blocks within ${TONE_MS} ms`;
   else toneWhy = `the probe rejected: ${(toneB.error && toneB.error.message) || String(toneB.error)}`;
+  // the page-side evidence loop stops on every path, not only in done() (bounded: a page that cannot answer costs nothing)
+  if (toneB.outcome !== 'settled') await bounded(page.evaluate(() => window.__toneProbeStop && window.__toneProbeStop()), TONE_STATE_MS);
   // NAMED, AND SEPARATE FROM THE POLL'S OWN RESULT: this check holds even if everything after the bound is
   // swallowed, because it asserts the measurement PRODUCED its numbers - a deleted FAIL line or a dropped
   // outcome cannot turn a starved run green (a mutant that only removed the FAIL above stays red HERE, by name).
