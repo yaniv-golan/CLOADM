@@ -8,6 +8,8 @@ All notable changes to CLOADM are recorded here. The format follows
 
 Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
+### 0.4.7
+
 #### Fixed
 
 - **The Dragon 64 Plus's 80-column screen no longer says "[object Object]".** Choosing it (or the Dragon video back)
