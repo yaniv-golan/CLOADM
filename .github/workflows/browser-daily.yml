@@ -57,8 +57,11 @@ jobs:
     needs: refs
     name: whole browser check (${{ matrix.ref }})
     runs-on: ubuntu-24.04
-    # the whole check is ~20 minutes of work on one runner; this only stops a hung run
-    timeout-minutes: 75
+    # This only stops a hung run. The whole check in one process measured 55-74 minutes a job (dailies 2026-12-01 to
+    # 12-05, the install included), and two dailies were cancelled at the old 75 minutes still running groups
+    # (47473173313 main, 46803503248): a cancelled daily proves nothing. 120 leaves the check its longest measured
+    # run (75 minutes, not finished) past the install step's own limit (40 below).
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
