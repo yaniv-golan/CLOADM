@@ -188,7 +188,13 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
       const r = assemble([...tableIns, ...pinIns, here, ...rest]);
       let placed = null;
       if (r.ok) { try { placed = image(r); } catch (e) { placed = null; } }
-      if (placed && r.symbols.get(pin.label) === pin.addr) { res = r; img = placed; pinIns.push(here); return; }
+      // A mutant can fit with this routine at the tail, yet overflow the trap word
+      // when padding is inserted before the fixed entry. Keep its existing tail
+      // fallback in that case. An input that already writes the trap still fails
+      // the reserved-word check below.
+      const trap = 0xBFF0 - ROM_AT;
+      const addsTrapWrite = mutant && placed && [trap, trap + 1].some(o => img.owner[o] < 0 && placed.owner[o] >= 0);
+      if (placed && !addsTrapWrite && r.symbols.get(pin.label) === pin.addr) { res = r; img = placed; pinIns.push(here); return; }
     }
     if (!mutant) throw new Error(`basic: no routine starts within ${pin.slack} bytes below $${pin.addr.toString(16).toUpperCase()} for ${pin.label} (${pin.file}): move a routine so one does`);
     pinIns.push(tail(pin));

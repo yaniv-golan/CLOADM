@@ -484,20 +484,6 @@ USPOWT  DEC     ,S
         LDX     #FPT1
         JMP     FMULX
 
-* EXEC [address]: call machine code (it returns with RTS); without an address, the last one given, or at a cold start
-* EXRTS's RTS (boot.inc) [UM] (misc.inc's;
-* here, above the published call table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
-EXEC    BEQ     EXC1
-        JSR     EVADR
-        STD     <EXECAD
-EXC1    LDX     <EXECAD
-        BEQ     UNIMPL          ; 0 POKEd into $9D-$9E: not run [OWN]
-        JSR     ,X
-        JMP     <ZCHRGOT
-* the statements and functions that come later in this phase, or in P2 (interp.inc's; here, above the published call
-* table, so that a routine starts at $A000: docs/clean-room-basic.md section 3)
-UNIMPL  JMP     <ZFCERR
-
 * Align the visible prompt cursor with the reference field after normal line output.
 CLRTOP  LDX     #666            ; two extra eight-cycle passes pay for the shared return
         CLRA

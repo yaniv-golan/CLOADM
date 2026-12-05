@@ -108,6 +108,21 @@ PBYTE   JSR     MSNUM
 PNUMOK  TSTB
         RTS
 
+* Keep the ordinary numeric O and T paths at PBYTE's cycle count. Only a
+* missing number can introduce a relative operator [BB bb16].
+PONUM   JSR     MSNUM
+        BCC     PNUMOK
+        LDX     #PLOCT
+        BRA     PREL
+* EXEC calls the supplied or saved machine-code address. A zero address is ?FC.
+EXEC    BEQ     EXC1
+        JSR     EVADR
+        STD     <EXECAD
+EXC1    LDX     <EXECAD
+        BEQ     UNIMPL          ; 0 POKEd into $9D-$9E: not run [OWN]
+        JSR     ,X
+        JMP     <ZCHRGOT
+
 * The two already-invalid edge spellings keep their 29-cycle error path.
 * Give middle-octave errors time to recover the keyboard field phase. At O3
 * the additional 800 cycles preserve the length of the following bb16 note.
@@ -120,13 +135,7 @@ PYBAD   LDA     >PLOCT
 PYERRWT DECB
         BNE     PYERRWT
 PFC     LBSR    PYEND
-        JMP     <ZFCERR
-* Keep the ordinary numeric O and T paths at PBYTE's cycle count. Only a
-* missing number can introduce a relative operator [BB bb16].
-PONUM   JSR     MSNUM
-        BCC     PNUMOK
-        LDX     #PLOCT
-        BRA     PREL
+UNIMPL  JMP     <ZFCERR
 PTNUM   JSR     MSNUM
         BCC     PNUMOK
         LDX     #PLTMP
@@ -174,29 +183,26 @@ PYFL    DECB
         DECB
 PYSH    INCB
 * The validated note is already an index in this octave. Reproduce the
-* old setup time before the first DAC write: seven cycles per octave plus
-* two short calls (twelve cycles each). The saved octave serves the grid loop.
+* setup time before the first DAC write. The saved octave counts the shifts.
 PYNOTE  DECB
         CMPB    #11
         BHI     PYBAD
         LDA     <PLOCT
         PSHS    A
-PYOWAIT DECA
-        NOP
-        BNE     PYOWAIT
-        BSR     PYRET
-        BSR     PYRET
-        LDA     <<0,S           ; five-bit zero offset takes one cycle more than ,S
         ASLB
         LDX     #NTPER
         LDX     B,X
         CMPA    #3              ; (C set below octave 3; the loads keep it)
-        LDD     #NGR3*256+NAD3
+        LDD     #NGR3*256+(NGR3-NAD3)
         BCC     PYN2
-        LDD     #NGR1*256+NAD1
-PYN2    PSHS    D               ; the grid, PC, the octave
+        LDD     #NGR1*256+(NGR1-NAD1)
+PYN2    PSHS    D               ; on stack: grid, grid minus period offset, octave
+        MUL                     ; two multiplies and a short call spend 34 cycles
+        MUL
+        BSR     PYRET           ; D is dead until the transfer from X
         TFR     X,D
-PYN3    DEC     2,S
+PYN3    TST     2,S             ; seven cycles per octave
+        DEC     2,S
         BEQ     PYN4
         LSRA
         RORB
@@ -215,8 +221,7 @@ PYNGR   SUBD    #640
 PYN5    SUBB    2,S             ; y's remainder on the grid
         SBCA    #0
         BCC     PYN5
-        ADDB    2,S
-        SUBB    3,S
+        ADDB    3,S             ; (remainder - grid) + (grid - NAD)
         NEGB
         SEX
         ADDD    ,S++            ; y rounded down to the grid, plus NAD
@@ -244,8 +249,8 @@ PLEVS   LDD     #(VMID+2)*256+VMID+2 ; the default is between two V settings
         ANDB    #$FC
         RTS
 
-* The byte counter and word divisor borrow DRAW/PRINT USING scratch. PLAY
-* cannot run either statement while sounding a note. MSDEP and MSPTR stay live.
+* PLDUR is a leaf. Its counter and divisor borrow USKIND and USEXP only
+* during that call. MSDEP and MSPTR stay live across it.
 PLCOUNT EQU     USKIND
 PLDIVIS EQU     USEXP
 * Two dots add two halves of the undotted length [BB bb16]. Keep the

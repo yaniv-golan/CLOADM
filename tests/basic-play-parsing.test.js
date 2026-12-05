@@ -71,6 +71,21 @@ for (const name of ['play-octave-operators', 'play-tempo-halves', 'play-invalid-
 const m = Emu.createMachine('dragon64');
 m.setRoms({ basic: rom, basic64: null });
 m.reset(true);
+// Measure only the invalid accidental's recovery, from PYBAD to the common
+// error path. At O3 the wait adds 800 E cycles to the 29-cycle edge path.
+for (const [octave, expected] of [[1, 29], [2, 429], [3, 829], [4, 1229], [5, 29]]) {
+  check('invalid accidental recovery at O' + octave, () => {
+    const cpu = m.cpu;
+    cpu.dp = 0;
+    cpu.cc = 0x50;
+    m.ram[symbols.get('PLOCT')] = octave;
+    cpu.jump(symbols.get('PYBAD'));
+    let cycles = 0;
+    while (cpu.pc !== symbols.get('PFC') && cycles < 2000) cycles += cpu.step();
+    assert.equal(cpu.pc, symbols.get('PFC'));
+    assert.equal(cycles, expected);
+  });
+}
 for (const [length, tempo, fields, floor] of [[255,255,1,134], [4,4,32,344],
   [1,2,255,1912], [1,1,255,3659]]) {
   check('double-dot setup L' + length + ' T' + tempo, () => {
@@ -91,5 +106,6 @@ for (const [length, tempo, fields, floor] of [[255,255,1,134], [4,4,32,344],
   });
 }
 for (const msg of failures) console.log('FAIL ' + msg);
-console.log(`\n${checks - failures.length}/${checks} passed`);
+const passed = checks - failures.length;
+console.log(`\n${passed}/${checks} passed`);
 process.exitCode = failures.length ? 1 : 0;

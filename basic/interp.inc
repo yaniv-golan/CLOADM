@@ -123,7 +123,7 @@ CGFLAG  CMPA    #T_ELSE         ; ELSE ends a statement too
         SUBA    #'0'
         SUBA    #-'0'           ; C set for '0'-'9', Z set for 0; A unchanged
 CG2     RTS
-CGSPACE JMP     <ZCHRGET
+FETCHROOM RMB   2               ; room for a lower-bank hook after CG2's return
 
 * CHKCOM: CHRGOT, and Z set for a ','
 CHKCOM  JSR     <ZCHRGOT
@@ -143,7 +143,7 @@ COMMA   LDB     #','
 SYNEQ   LDB     #T_EQ
 SYNCHR  CMPB    [TXTPTR]
         BNE     SYNERR
-        JMP     <ZCHRGET
+CGSPACE JMP     <ZCHRGET        ; spaces and matched punctuation both advance the RAM fetcher
 SYNERR  JMP     <ZSNERR
 * DIRCHK: D = the line running; Z set in direct mode
 DIRCHK  LDD     <CURLIN
