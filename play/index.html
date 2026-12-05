@@ -28,10 +28,11 @@
 <script>
   // the touch layout's class on the body before the first paint, where the on-screen panel will be up (the
   // Input tab's setting, cloadm.touchKeys, and the same touch-screen test as js/ui/touch-keys.js), so the page does
-  // not reflow when the panel's module arrives; that module owns the class from then on. Not for an embed.
+  // not reflow when the panel's module arrives; that module owns the class from then on. Not for an embed. The tour
+  // (demo=, js/page-boot.js) reads none of the person's settings: 'auto', as its in-memory settings say.
   (function () {
     try {
-      var set = localStorage.getItem('cloadm.touchKeys') || 'auto';
+      var set = /[?&]demo=/.test(location.search) ? 'auto' : localStorage.getItem('cloadm.touchKeys') || 'auto';
       var touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
       if (/[?&]embed(=(1|true)?)?(&|$)/.test(location.search) || !(set === 'on' || (set === 'auto' && touch))) return;
       new MutationObserver(function (r, o) { if (document.body) { document.body.classList.add('touch-keys'); o.disconnect(); } })
@@ -260,6 +261,33 @@
   #screenNotes > #postcardNote { pointer-events: auto; padding: 0; background: none; }
   #postcardNote > button { height: 32px; min-height: 32px; padding: 0 14px; border-radius: var(--pill); font-size: 14px; }
   #screenNotes:has(> #postcardNote:not([hidden])) > :not(#postcardNote) { display: none; }
+  /* the tour's caption (js/ui/tour.js): the line's only note while it plays, whole (two lines where it needs them),
+     with Stop tour */
+  #screenNotes:has(> #tourCaption:not([hidden])) { height: auto; min-height: 44px; }
+  body.tour #screenNotes > :not(#tourCaption) { display: none; }
+  #screenNotes > #tourCaption { display: flex; align-items: center; gap: 12px; white-space: normal; pointer-events: auto; padding: 4px 6px 4px 14px; }
+  #screenNotes > #tourCaption[hidden] { display: none; }
+  #tourCaption > button, #tourChip > button, #dbgTourCaption > button { flex: none; height: 32px; min-height: 32px; padding: 0 12px; border-radius: var(--pill); font-size: 14px; }
+  #tourChip { display: none; position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); z-index: 4; align-items: center; gap: 8px;
+    width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; font-size: 13px; line-height: 17px; padding: 2px 2px 2px 12px; border-radius: 18px;
+    background: rgba(11, 13, 12, .92); color: var(--text); border: 1px solid var(--line-strong); }
+  body:is(.touch-keys, .touch-hidden) #tourChip:not([hidden]) { display: flex; }
+  #tourChip > button { height: 28px; min-height: 28px; font-size: 13px; }
+  #tourLoading, #tourEnd { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; text-align: center;
+    border-radius: 10px; color: var(--text); }
+  #tourLoading { background: #000; font-size: 18px; }
+  #tourEnd { background: rgba(11, 13, 12, .9); padding: 24px; box-sizing: border-box; }
+  #tourEnd > p { margin: 0; font-size: clamp(18px, 3.2vw, 30px); line-height: 1.3; font-weight: 600; color: var(--phosphor); }
+  #tourLoading[hidden], #tourEnd[hidden] { display: none; }
+  #tourPlay { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; background: #000; }
+  #tourPlay[hidden] { display: none; }
+  #tourPlay > button { min-height: 48px; padding: 0 24px; border-radius: var(--pill); font-size: 17px; }
+  /* reduced motion: every change in the tour is a cut */
+  body.tour-reduced *, body.tour-reduced *::before, body.tour-reduced *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  /* while the tour plays: the listing card's inert buttons look it (js/ui/arrival.js setInert), and WYRMFIRE's offer of
+     the person's own WAD waits (its credits, Freedoom's licence among them, stay) */
+  #arrival :is(button, a)[aria-disabled="true"] { opacity: .55; cursor: default; }
+  body.tour #wyrmLevel { display: none; }
   #askOpenLabel { color: var(--text-2); font-size: 14px; flex: none; }
   body:is(.touch-keys, .touch-hidden) #screenNotes, body.chat-phone #screenNotes { display: none; }
   /* Narrow notes column: the widest note on one line is the key hint, 358 px wide (14 px text, padding included), so a column
@@ -391,7 +419,7 @@
   #tapeCard .inner { flex: 1 1 240px; }
   #tapeCard button { white-space: nowrap; }
   /* no tap highlight box on the touch panel (it stayed drawn over the Tape chip that opened the sheet) */
-  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow { -webkit-tap-highlight-color: transparent; }
+  #tapeCard button, #toast button, dialog.sheet, #touchKeys, #chipRow, #wyrmStrip button { -webkit-tap-highlight-color: transparent; }
   #tapeCard button:active { filter: brightness(.85); }
   #tapeCard button:focus-visible { box-shadow: none; outline: 2px solid var(--phosphor); outline-offset: -2px; }
   .tapestate { font-size: 15px; color: var(--text-2); }
@@ -928,6 +956,8 @@
   .dbghead .grow { flex: 1; }
   #dbgStatus { font-size: 14px; color: var(--phosphor); }
   #dbgStatus.stopped { color: var(--orange); }
+  #dbgTourCaption { display: inline-flex; align-items: center; gap: 10px; margin-left: 16px; font-size: 14px; color: var(--text); max-width: 46ch; }
+  #dbgTourCaption[hidden] { display: none; }
   .dbghead kbd { font-size: 13px; opacity: .8; }
   #debugView .mono { font-family: var(--font-mono); }
   #debugView input:not([type]), #debugView select { background-color: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
@@ -977,6 +1007,52 @@
   .trow .addr, .trow .cyc { color: #8A968C; }
   .trow .text { flex: 1; color: var(--text-2); }
   @media (max-width: 700px) { .dbghead { padding: 10px 16px; } .dbggrid { padding: 12px 16px; } .memrow .text { display: none; } }
+
+  /* ---- the tour on a phone (js/ui/tour.js: body.tour-phone while it plays in a window 700 px wide or less) ---- */
+  /* the emulator's scenes: the caption on the bezel chip, not under the screen */
+  body.tour-phone #tourChip:not([hidden]) { display: flex; }
+  body.tour-phone #screenNotes > #tourCaption { display: none; }
+  /* the Debugger and the Assembler: one column under a 44 px header with the status line (Stop tour at its right),
+     the caption in a two-line bar at the bottom */
+  body.tour-phone { --tour-bar: calc(60px + var(--safe-b)); --dis-row: 24px; }
+  body.tour-phone .dbghead { height: 44px; box-sizing: border-box; flex-wrap: nowrap; padding: 0 128px 0 16px; overflow: hidden; }
+  body.tour-phone .dbghead > :not(#dbgStatus, #dbgTourCaption) { display: none; }
+  body.tour-phone #dbgStatus { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.tour-phone #dbgTourCaption { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; max-width: none; height: var(--tour-bar); box-sizing: border-box;
+    padding: 8px 16px calc(8px + var(--safe-b)); background: var(--panel); border-top: 1px solid var(--line); font-size: 17px; line-height: 22px; }
+  body.tour-phone #dbgTourCaptionText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  body.tour-phone #btnDbgTourStop { position: fixed; top: 6px; right: 16px; }
+  body.tour-phone .dbggrid { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px 16px calc(var(--tour-bar) + 8px); }
+  body.tour-phone .dbggrid .pane { padding: 8px 10px; gap: 6px; }
+  body.tour-phone .dbggrid > .wide, body.tour-phone .dbggrid .panehead, body.tour-phone .dbggrid .foot, body.tour-phone #dbgDisPane > :not(#dbgDis),
+    body.tour-phone #asmPanel h2, body.tour-phone #asmPanel .bar > :not(#btnAsmRun), body.tour-phone #asmSaveNote { display: none; }
+  /* the Debugger scene: registers four to a row, the screen 150 px (220 px in a window 844 px tall or more), five lines
+     of disassembly with no bytes, the PC held on the third (the panel's pin sets scrollTop: never a smooth scroll) */
+  body.tour-phone[data-tour-scene="debugger"] #asmPanel { display: none; }
+  body.tour-phone .regs { gap: 2px 6px; }
+  body.tour-phone #debugView .reg input { font-size: 16px; padding: 0 2px; }
+  body.tour-phone .reg .name, body.tour-phone .cc .name { font-size: 12px; }
+  body.tour-phone .flag { min-height: 26px; min-width: 26px; padding: 0 6px; font-size: 13px; }
+  body.tour-phone #dbgScreen { display: block; height: 150px; width: auto; max-width: 100%; margin: 0 auto; }
+  @media (min-height: 844px) { body.tour-phone #dbgScreen { height: 220px; } }
+  body.tour-phone #dbgDis { height: calc(5 * var(--dis-row)); overflow: hidden; scroll-behavior: auto; }
+  body.tour-phone .dis { flex: none; padding: 0 6px; font-size: 15px; line-height: var(--dis-row); }
+  body.tour-phone .dis .bytes { display: none; }
+  /* the social cut's Debugger: three lines, no flags, the screen 200 px */
+  body.tour-phone[data-tour="social"] .cc { display: none; }
+  body.tour-phone[data-tour="social"] #dbgScreen { height: 200px; }
+  body.tour-phone[data-tour="social"] #dbgDis { height: calc(3 * var(--dis-row)); }
+  /* where they don't fit above the caption bar (measured: body.tour-one), one panel at a time (data-tour-panel) */
+  body.tour-one:not([data-tour-panel="screen"]) #dbgScreenPane, body.tour-one:not([data-tour-panel="registers"]) #dbgRegs,
+    body.tour-one:not([data-tour-panel="disassembly"]) #dbgDisPane { display: none !important; }
+  /* the Assembler scene: Assemble & run alone, eight lines of source, the status line, then the screen 130 px */
+  body.tour-phone[data-tour-scene="assembler"] #dbgRegs, body.tour-phone[data-tour-scene="assembler"] #dbgDisPane { display: none !important; }
+  body.tour-phone #asmPanel #asmSource { flex: none; min-height: 0; height: calc(8 * 21px + 18px); margin-top: 6px; padding: 8px; font-size: 15px; line-height: 21px; resize: none; }
+  body.tour-phone #asmOut { margin-top: 4px; min-height: 21px; max-height: 21px; line-height: 21px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  body.tour-phone[data-tour-scene="assembler"] #dbgScreen { height: 130px; }
+  /* (the page's footer is not part of the scene, and a toast stands above the caption bar, not over it) */
+  body.tour-phone.debug-open footer { display: none; }
+  body.tour-phone.debug-open #toastRegion { bottom: calc(var(--tour-bar) + 12px); }
   /* ---- the on-screen panel (keys, or the joystick: js/ui/touch-keys.js) ---- */
   #touchKeys[hidden] { display: none !important; }
   /* A grid of ten columns, so each mode puts its pieces in named places and nothing lies over anything else:
@@ -1471,9 +1547,11 @@
   .romtile .size, .romtile .users { font-size: 14px; color: var(--muted); }
   .romtile .libbtn { align-self: flex-start; margin-top: 4px; }
   @media (max-width: 700px) { .romtiles { grid-template-columns: 1fr; } }
-  #library .rename { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 2; background: #13240F; padding: 6px; border-radius: 8px; display: flex;
-    flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-  .spines .rename { right: auto; left: 0; width: 220px; }
+  /* (at least the card's height less its 10 px insets: on a phone its help line wraps and an editor sized by its content
+     stopped part-way down the card, cutting through the card's "DragonDOS binary · Dragon" line) */
+  #library .rename { position: absolute; left: 10px; right: 10px; top: 10px; min-height: calc(100% - 20px); box-sizing: border-box; z-index: 2; background: #13240F;
+    padding: 6px; border-radius: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .spines .rename { right: auto; left: 0; width: 220px; min-height: 0; }
   #library .rename label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; color: var(--text-2); font-size: 13px; }
   #library .rename input { display: block; width: 100%; box-sizing: border-box; background: var(--ground); color: var(--text); border: 2px solid var(--phosphor);
     border-radius: 6px; padding: 7px 8px; font: inherit; font-size: 15px; }
@@ -2083,6 +2161,11 @@
   #fileShare .check { display: flex; gap: 8px; align-items: center; }
   #fileShare .check[hidden] { display: none; }
   #bugReport h2 { margin: 0; font-size: 20px; }
+  #leaveTour { box-sizing: border-box; width: min(480px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-strong);
+    border-radius: var(--r-14, 14px); color: var(--text); background: var(--panel); }
+  #leaveTour:not([open]) { display: none; }
+  #leaveTour::backdrop { background: rgba(0, 0, 0, .55); }
+  #leaveTour p { margin: 0 0 16px; }
   #bugReport p { margin: 0; }
   #bugText { margin: 0; overflow: auto; min-height: 120px; background: var(--panel-deep); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
     font: 13px/1.5 var(--font-mono); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2348,7 +2431,13 @@ npx serve -l 8000 .</pre>
           <!-- an embed whose snippet asks for it (askclaude=1): the "Ask Claude ↗" chip, js/ui/ask-popout.js -->
           <a id="embedAsk">Ask Claude ↗</a>
           <!-- a link's moment waiting for Run (Session.linkHeld): the screen says it is paused (js/ui/arrival.js) -->
-          <span id="pausedChip" hidden>Paused</span></div>
+          <span id="pausedChip" hidden>Paused</span>
+          <!-- the tour (js/ui/tour.js): its hold before the first frame, and its end card, over the screen area, never in
+               the machine's picture -->
+          <div id="tourLoading" role="status" hidden><span>Loading the tour…</span></div>
+          <!-- with reduced motion nothing plays until this is pressed (js/ui/tour.js) -->
+          <div id="tourPlay" hidden><button id="btnTourPlay" type="button" class="primary">Play the 2-minute tour</button></div>
+          <div id="tourEnd" role="status" hidden><p id="tourEndText"></p></div></div>
         <!-- Claude acting on the machine: a pulsing ring on the screen and this pill with Stop -->
         <div id="askActing" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="askActingText">Claude is typing…</span><button id="btnAskResume" hidden>Resume</button><button id="btnAskStop">Stop</button></div>
         <div id="bootHelp" hidden role="status"><strong id="bootHelpTitle"></strong><span id="bootHelpText"></span>
@@ -2363,10 +2452,14 @@ npx serve -l 8000 .</pre>
       <!-- touch screens only (js/ui/welcome.js): a state cue on the bezel until sound runs; a tap anywhere unlocks it. After the
            screen in the page, so a reading mode starts with the screen's text; the cue is for the eyes, not read out -->
       <span id="soundChip" hidden aria-hidden="true">Tap for sound</span>
+      <!-- the tour's caption on the bezel where the line under the screen is not shown (the touch layouts), with Stop tour -->
+      <div id="tourChip" role="status" hidden><span id="tourChipText"></span><button id="btnTourChipStop" type="button">Stop tour</button></div>
       <div class="plate"><span id="badge">DRAGON 64</span><span class="led" aria-hidden="true"></span>
         <div id="focusHint" aria-hidden="true"><span class="fh-emu">Typing goes to the machine<span class="fh-tab"> · <kbd>Tab</kbd> leaves the screen</span></span><span class="fh-chat"><kbd>Esc</kbd> stops a reply, clears the line, then leaves the chat</span></div></div>
       <!-- the screen's hints, under it: they never lie over what the machine shows -->
       <div id="screenNotesBox"><div id="screenNotes">
+        <!-- the tour's caption (js/ui/tour.js), the line's only note while it plays -->
+        <div id="tourCaption" hidden><span id="tourCaptionText" role="status"></span><button id="btnTourStop" type="button">Stop tour</button></div>
         <div id="soundHint" hidden>Click or press a key for sound</div>
         <div id="keyHint" hidden><kbd>Esc</kbd> = BREAK · <kbd>Home</kbd> = CLEAR · <kbd>Backspace</kbd> = ←</div>
         <div id="typingHint">Typing goes to the machine · <kbd>Tab</kbd> leaves the screen</div>
@@ -2790,7 +2883,9 @@ npx serve -l 8000 .</pre>
 <div id="debugView" role="main" aria-labelledby="dbgHeading" hidden>
   <header class="dbghead">
     <a href="play/" id="btnDbgBack">← Emulator</a><h1 class="wordmark" id="dbgHeading">DEBUGGER</h1>
-    <span id="dbgStatus" class="mono" role="status"></span><span class="grow"></span>
+    <span id="dbgStatus" class="mono" role="status"></span>
+    <!-- the tour's caption while it shows the Debugger (js/ui/tour.js) -->
+    <span id="dbgTourCaption" hidden><span id="dbgTourCaptionText" role="status"></span><button id="btnDbgTourStop" type="button">Stop tour</button></span><span class="grow"></span>
     <div role="toolbar" aria-label="Execution" class="bar">
       <button id="btnDbgRun" class="primary">Run <kbd>F5</kbd></button><button id="btnDbgStep">Step <kbd>F11</kbd></button>
       <button id="btnDbgOver">Over <kbd>F10</kbd></button><button id="btnDbgOut">Out <kbd>⇧F11</kbd></button>
@@ -2813,10 +2908,10 @@ npx serve -l 8000 .</pre>
     </section>
     <section class="stack" aria-label="Registers and screen">
       <div class="pane regs" id="dbgRegs"></div>
-      <div class="pane"><canvas id="dbgScreen" aria-label="The machine's screen"></canvas>
+      <div class="pane" id="dbgScreenPane"><canvas id="dbgScreen" aria-label="The machine's screen"></canvas>
         <div class="foot"><span>The machine's screen</span><span>Live while running and stepping</span></div></div>
     </section>
-    <section class="pane" aria-label="Disassembly and breakpoints">
+    <section class="pane" id="dbgDisPane" aria-label="Disassembly and breakpoints">
       <div class="panehead"><span>Disassembly · <span id="dbgCpu"></span></span><span>Click a line for a breakpoint</span></div>
       <div id="dbgDis" class="mono"></div>
       <div class="panehead">Breakpoints and watchpoints</div>
@@ -3133,6 +3228,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/media/dos.js">
 <link rel="modulepreload" href="js/media/link.js">
 <link rel="modulepreload" href="js/programs.js">
+<link rel="modulepreload" href="js/tour.js">
 <link rel="modulepreload" href="js/config.js">
 <link rel="modulepreload" href="js/postcard.js">
 <link rel="modulepreload" href="js/typein-share.js">
@@ -3151,6 +3247,7 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/session.js">
 <link rel="modulepreload" href="js/media/picture-diff.js">
 <link rel="modulepreload" href="js/host/input.js">
+<link rel="modulepreload" href="js/page-boot.js">
 <link rel="modulepreload" href="js/conditions.js">
 <link rel="modulepreload" href="js/condition-text.js">
 <link rel="modulepreload" href="js/embed-api.js">
@@ -3226,10 +3323,12 @@ npx serve -l 8000 .</pre>
 <link rel="modulepreload" href="js/ui/claude-features.js">
 <link rel="modulepreload" href="js/ui/record.js">
 <link rel="modulepreload" href="js/ui/arrival.js">
+<link rel="modulepreload" href="js/ui/tour.js">
 <link rel="modulepreload" href="js/ui/slots-panel.js">
 <link rel="modulepreload" href="js/ui/tape-panel.js">
 <link rel="modulepreload" href="js/ui/nitros9-panel.js">
 <link rel="modulepreload" href="js/ui/install.js">
+<link rel="modulepreload" href="js/ui/leave-guard.js">
 <!-- modulepreload:end -->
 <!-- a phone's sheets (js/ui/phone-sheets.js): the page's own controls move into them while the on-screen panel is on,
      and back when it is off; each is a modal dialog -->
@@ -3244,6 +3343,11 @@ npx serve -l 8000 .</pre>
   <div class="bar"><button type="button" id="btnFileShareCopy" class="primary">Copy program link</button></div>
   <p id="fileShareNote" class="small"></p>
   <p id="fileShareTooBig" hidden></p>
+</dialog>
+<!-- the tour's Leave guard (js/ui/leave-guard.js): an action that would reach the person's storage asks first -->
+<dialog id="leaveTour" hidden aria-labelledby="leaveTourText">
+  <p id="leaveTourText">Leave the tour? CLOADM opens normally; the tour's game isn't kept.</p>
+  <div class="bar"><button id="btnLeaveOpen" class="primary">Open CLOADM</button><button id="btnLeaveStay">Stay</button></div>
 </dialog>
 <dialog id="bugReport" hidden aria-labelledby="bugReportTitle" aria-describedby="bugReportNote">
   <h2 id="bugReportTitle">Copy bug report</h2>

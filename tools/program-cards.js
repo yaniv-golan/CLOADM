@@ -8,9 +8,8 @@
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SITE = 'https://cloadm.dev/';
-const KEY = { up: 94, down: 10, left: 8, right: 9, space: 32, enter: 13 };
 
-const { PROGRAM_PAGES } = require('../js/program-pages.js');
+const { PROGRAM_PAGES, CARD_KEY_CODES: KEY } = require('../js/program-pages.js');
 const { programById } = require('../js/programs.js');
 const NAMES = PROGRAM_PAGES.map((p) => p.id);
 const PROGRAMS = Object.fromEntries(PROGRAM_PAGES.map((p) => [p.id, p]));

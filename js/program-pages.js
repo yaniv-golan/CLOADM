@@ -38,3 +38,5 @@ export const PROGRAM_PAGES = Object.freeze([
 ]);
 
 export const programPage = (id) => PROGRAM_PAGES.find((p) => p.id === id) || null;
+// the code the built-in firmware's POLCAT hands a game for each key name of a card's `keys` (Machine.stubKeys)
+export const CARD_KEY_CODES = Object.freeze({ up: 94, down: 10, left: 8, right: 9, space: 32, enter: 13 });

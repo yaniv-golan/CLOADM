@@ -6,7 +6,7 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
 #### Added
 
@@ -334,6 +334,77 @@ Next version: 0.4.5 (the plugin and extension manifests carry it; `tests/plugin.
 
 - Dragon 64 clean-room BASIC's `CLEAR n,top` keeps a string space of n bytes when the top is an expression that uses an array (`CLEAR 200,Z(0)+28000`), where ours kept none: working out the array overwrote the size it had read. It uses no bytes.
 - Dragon 64 clean-room BASIC's `RUN "name"` with no disk system gives `?UL ERROR`, as the original does (bb21), where ours gave `?SN ERROR`; `LOAD "name"` and `SAVE "name"` still give `?SN ERROR`, as on the original. 10 bytes.
+
+### 0.4.6
+
+#### Added
+
+- **The tour's link and schedule:** `?demo=1` is a two-minute loop of what CLOADM does, `?demo=social` a thirty-second
+  cut played once, both on a Dragon 64 with the built-in firmware (no ROMs): WYRMFIRE walking its level, the CRT and
+  Sharp views, the Debugger stopping WYRMFIRE's main loop and stepping it, the Assembler typing and running a short
+  program (`examples/tour/tour.asm`), LIZA, Minesweeper and a BASIC listing as a link brings one
+  (`examples/tour/listing.bas`), each with its caption. `js/tour.js` holds the scenes, their frames and captions, and
+  plays them on a Session by emulated frames, never the wall clock, so every pass shows the same pictures. The tour plays
+  only on a plain visit: a share link, `program=`, `app=claude`, `nitros9=`, `embed=1` and a link's files and ROMs
+  (`load=`, `tape=`, `cart=`, `disk=`, `rom=`) each open instead, and the status line says `demo=1 is ignored: … opens
+  instead`. While it plays, `machine=`, the model's options, the Display settings, `sound=`, `turbo=`, `fasttape=`,
+  `autorun=`, `selftest=`, `joy=`, `touch=` and `storage=` are ignored, one line each; `record=1` stays. Any other `demo=` value is
+  refused in one line (`demo=0 isn't a tour CLOADM has (1, social)`), and the page opens as it would.
+- **The tour reads and writes nothing of yours:** with `?demo=1` or `?demo=social` the page starts on in-memory settings,
+  an in-memory store for programs and ROMs, and no Claude: your saved machine, settings, Library, ROMs, quick snapshots
+  and Claude key are never read or changed, no other CLOADM tab is told anything, and the page registers no service
+  worker, asks the browser to keep nothing and offers no install. Anything that would reach your storage or send
+  something (Add ROMs, the Library, opening, dropping or pasting a file, snapshots, Share, every download: Save .BIN, Save
+  printout, the tape's Save .WAV and Record, the DriveWire drive's Save; settings export and import, Install, DriveWire, Claude, the bug report) first asks "Leave the tour? CLOADM opens normally; the tour's game
+  isn't kept." [Open CLOADM] [Stay]; Open CLOADM opens the plain page.
+- **The tour plays on the page:** "Loading the tour…" until WYRMFIRE's level is on screen, then each scene with its
+  caption under the screen (in the Debugger's header while it shows the Debugger and the Assembler), the end card over
+  the screen, and again from a fresh power-on; `?demo=social` plays once and holds its end card. The first key, tap or
+  Stop tour hands the machine over where it is, with the sound on: "It's yours.", "It's yours. Esc for the menu.", or in
+  the Debugger "It's yours: stopped in the Debugger. Resume to run on.". The tour's listing card is live from then on.
+  If the tour can't get its files, it says so and the page is yours.
+- **The tour on a phone, and its fallbacks:** in a window 700 px wide or less the emulator's scenes caption on the
+  monitor's bezel, and the Debugger and the Assembler are one column: a 44 px header with the status line, the
+  registers four to a row, the screen, five lines of disassembly with the PC held on the third as the tour steps (the
+  social cut: three lines, no flags, a bigger screen), the Assembler's eight lines with Assemble & run alone, and the
+  caption in a two-line bar at the bottom. Where the Debugger's panels don't fit (an iPhone SE), it shows one at a time:
+  the screen, the registers, the disassembly. The hand-over gives back the page's own Debugger. The Debugger now shows
+  each of the tour's steps as it is taken, on every width. Without WebGL there is no Display scene, and WYRMFIRE's two
+  lines take its time. With your system's Reduce motion nothing plays until **Play the 2-minute tour** (**Play the
+  30-second tour**) is pressed; the tour stays muted, and every change is a cut. `?demo=social&record=1` (and
+  `aspect=16:9`) plays the cut in the record layout, for recording it.
+
+#### Changed
+
+- **The Old TV warm-up** no longer plays with `?demo=social` either: it is held back while either tour plays.
+
+#### Fixed
+
+- **CRT · composite and Sharp · RGB** no longer show a toast reading "[object Object]" when pressed.
+- **A phone sheet opens at its top with two cards in it.** With the RAM-switch card and the "another machine" offer
+  both up, the Settings sheet opened scrolled past them (about 280 px on an iPhone SE), as the focus went to its first
+  tab, under the cards. The focus now goes to the first card's first button, in view under the sheet's heading
+  (`js/ui/phone-sheets.js`); the browser check's `phone` group opens Settings over both cards on three phones.
+- **A toast with its Details open no longer covers the app bar.** On a wide window a toast that has no room by the
+  screen may lie over the app bar, but only when it is one line; that was measured on its text alone, so a toast with
+  Details open (about 110 px tall) lay at the top left over the machine chip and Add ROMs. Now all it says is measured
+  (its text, Details and second line), and a taller one docks under the screen (`js/ui/feedback.js`).
+- **The Library's rename field covers the whole card on a phone.** Its help line wraps at 390 px, and the editor,
+  as tall as its content, stopped part-way down the card and cut through the card's "DragonDOS binary · Dragon" line.
+- **WYRMFIRE's strip:** a toast keeps off it, as it does the other controls (a WAD error's toast lay over the foot of
+  "Use your DOOM1.WAD…" on a 1440×900 window), and its buttons no longer flash Chrome's tap highlight.
+
+##### For contributors
+
+- **`tests/user-config.test.js` no longer races other test runs.** Its check that `tests/all.js` keeps a
+  `NODE_COMPILE_CACHE` the caller set (named like a killed runner's cache) failed whenever another `tests/all.js`
+  started meanwhile on the machine (`tests/allsummary.test.js` starts several) and swept that directory first. The
+  runners it checks now get a temporary directory of their own (`TMPDIR`, `TMP`, `TEMP`), so only the runner under
+  test sees the directories it plants.
+- **The CI browser-check shards are rebalanced from CI's own times.** The `phone` group took about 113 s on CI against
+  29 s in `.github/browser-check-timings.json`; the times of a green stage run are merged in (`--merge`, smoothed).
+- **The debugger's disassembly heading is checked to name the CPU** ("Disassembly · 6809") on the desktop and at
+  390 px wide (`debuggerScreen`).
 
 ### 0.4.5
 

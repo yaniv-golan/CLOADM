@@ -2985,8 +2985,8 @@ independently in `tests/games.test.js`:
   games menu's keys) each turn `tests/games.test.js` or `tests/welcome.test.js` red, and so do five more: the flood
   opening flagged squares (testing OPEN only), the title page ignoring BREAK, the SAM's M not put back, no reset at
   `DONE` with ROMs, and no RAM check.
-* Where a game's image and variables may reach: both games REFUSE a 16K machine (`GAMES.ram = 32`, and `checkGame`
-  refuses), so the 16K bound (`$4000`) does not apply to them. `tests/games.test.js` holds them instead to their real
+* Where a game's image and variables may reach: both games REFUSE a 16K machine (their cards' `catalog.needs`, and
+  `Session.programCheck` refuses), so the 16K bound (`$4000`) does not apply to them. `tests/games.test.js` holds them instead to their real
   bound, the 32K machine's RAM top and ROM base: image and variables below `$8000`. It also records every display
   base the SAM's F register is set to across the scripted game (`displayBase = F6..F0 * 512`,
   `js/chips/sam6883.js:101`) and requires the pages shown to be exactly `$0400` while the image and the variables stay
@@ -3196,6 +3196,98 @@ picture and keeps it the same in every field. The fast-rate picture has no autom
 streams to stock ymfm's published default instruments, and hashes the vibraphone stream after the
 first AM wrap, where a one-step error in the LFO count changes the DAC output
 ([Deviations from MAME](#deviations-from-mame) above says why ymfm's table and not MAME's).
+
+## The tour's isolation (`?demo=1`, `?demo=social`)
+
+The tour reads and writes nothing of the person's (js/page-boot.js decides it before the page opens anything; no MAME
+oracle, section 4.6: the oracle is the browser's own storage, read before and after). `node tests/page-boot.test.js`
+checks the plan in Node: for both tours every store is in memory (settings, media, the Claude key), no other tab is
+told, Claude, the service worker, the install offer and `navigator.storage.persist` are off and the Leave guard is on,
+and the person's saved machine is never read; a plain visit, a framed one, an embed and every link that wins over the
+tour start as they did before.
+
+The browser check's `tourIsolation` group seeds a browser as a person's would be (two ROM images and a quick snapshot in
+OPFS through a normal visit, its settings, the service worker installed, and pre-release `cloadm.romdata.*`,
+`cloadm.romname.*` and `cloadm.rom.*` keys), then opens `?demo=social` and `?demo=1` with `Storage` writes (and reads of
+CLOADM's keys), `indexedDB.open`, `caches.open`, `navigator.storage.getDirectory`/`persist`,
+`navigator.serviceWorker.register` and `BroadcastChannel` wrapped before the page's first script. Over 300 of the
+machine's frames: no call at all, every request a same-origin GET, the Dragon 64 on the built-in firmware (no ROM of
+the seeded ones), Claude off and no install offer. Then each of 26 Leave actions (Add ROMs from the header, Menu, the
+welcome menu's key 3, the touch keys and a typed `#add-roms`; the Library from Menu, the Programs sheet's link and a
+typed `#library`; Open…, a ROM file, a `.wad`, a drop and a pasted file; Take and Restore snapshot; Share… and a typed
+`#share`; Save .BIN; settings export and import; Install; DriveWire connect and over Web Serial; the Claude panel; the
+bug report by its hash and its Copy) shows "Leave the tour? CLOADM opens normally; the tour's game isn't kept." with
+[Open CLOADM] [Stay] and nothing else (no view, no address change, no file chooser); the Debugger and Reset ask
+nothing; Stay keeps it isolated; afterwards every seeded key and every OPFS file (size and SHA-256) is as it was; and
+Open CLOADM loads `play/` with no query and no hash. Its mutants: the real settings store (`cloadm.*` read and
+written, the `romdata` keys moved), the chosen media store (`getDirectory`, and the seeded ROMs boot), the
+migration fed the real store (the `romdata` keys removed) and the service worker registered each turn it red.
+Since the page runner (js/ui/tour.js) plays the tour, `tourIsolation` plays it whole before it looks: the social cut to
+its last frame, and the loop for a full pass and on to the next pass's end card, each then handed over with a key; the
+wrap adds `navigator.locks` and the rest of Cache Storage (`caches.has`/`delete`/`keys`, a cache's
+`put`/`add`/`addAll`/`delete`), and lets one call through on purpose: `caches.match`, the read js/ui/wyrmfire.js makes of
+WYRMFIRE's files where the service worker keeps them, which must be the only Cache Storage use and read only WYRMFIRE's
+pinned files. After the hand-over the Leave actions above are joined by every control of the guard's own table
+(js/ui/leave-guard.js `GUARDED`, read from the page): each part of each selector must match a control, and each control
+it matches is pressed (enabled for it if disabled; a Recent row loaded first), so a control added to the table is checked
+with no change to the check. Every download (Save .BIN, Save printout, the tape's Save .WAV and Record, the DriveWire
+drive's Save) is in that table, and no download may happen.
+
+## The tour on the page (`?demo=1`, `?demo=social`)
+
+No MAME oracle (section 4.6: what the page shows is the design's schedule, js/tour.js, whose frames and words
+`tests/tour.test.js` holds against the design table). The clock is the tour's own frames; the browser checks move it
+frame slot by frame slot (`window.emu.tour.runTo`, with the loop's own driving frozen), so every probe lands on its frame
+however slow the machine is.
+
+`node tests/tour-page.test.js` runs the page parts over a DOM stub and a real Session: Assemble & run with no click (no
+sound started), WYRMFIRE's quiet start (no strip, no toast; a failed download rejects silently), the listing card's kind
+`tour` with its buttons inert while the tour plays, and the hand-over in each kind of scene by a key, a tap and Stop tour
+(the event taken before anything else sees it, the toast's words, the machine stopped in the Debugger with the tour's
+breakpoint gone, the tour's held keys let go, the sound unlocked), the loading card over the hold between passes with the
+end card gone, and a failed preload ending the hold with its toast.
+
+The browser check's `tour` group plays the desktop loop: "Loading the tour…" from the page's first moment, the ten
+caption lines in order and each in its place (the Debugger header's slot in the Debugger and Assembler scenes, under the
+screen otherwise, never the bezel chip on a desktop), the CRT, Sharp, CRT flip with its buttons, the stop at the
+breakpoint, tour.asm typed and run, the listing card with the tour's head and inert buttons in both copies (BASIC built
+in is forced with the restart hook and our BASIC stand-in, `tests/fixtures/basic-standin.js`), the end card over the
+screen area on the welcome menu, the hold between passes and the next frame 0; then the social cut once, its end card
+held with no second pass, and a key after it handing over. A screenshot per scene (`tour-loop-*.png`,
+`tour-social-*.png`). The `tourHandover` group hands over in each of nine points of the loop (each scene, the Assembler
+before and after its run) by a key, a tap and Stop tour: the key never reaches the machine (no keyboard set holding it
+from the hand-over on), the toast word for word, no PAUSED chip, the sound running (in the Debugger: the machine left
+stopped, and Resume runs it with its sound), and on the listing card Copy the listing copies, Add ROMs… and Save .BIN
+ask Leave, What are ROMs? opens the help. Its mutant M5 (the hand-over key let through to the machine) turns it red.
+
+The phone layout (js/ui/tour.js sets `body.tour-phone` while the tour plays in a window 700 px wide or less; the
+`.tour-phone` rules in play/index.html) is the `tourPhone` group, in a window 390 px wide, everything measured on the
+page: at 844 tall the emulator's scenes caption on the bezel chip (not under the screen); the Debugger scene has a 44 px
+header with the status line and no toolbar, the screen 220 px (150 px at 664 tall), the registers four to a row at 16
+px, five lines of disassembly at 15 px with no bytes column and no line shrunk, the caption bar of two lines at 17 px
+fixed at the bottom (the long MAME line whole in it); at each of the six steps the PC is on the 3rd line at once
+(`scroll-behavior: auto`, the scroll set directly: never a smooth scroll) and a new PC; the Assembler scene has
+Assemble & run alone, eight lines of source at 15 px, the status line, then the screen 130 px. At 568 tall the panels
+don't fit above the bar (measured as the scene opens), so one shows at a time: the screen, the registers, the
+disassembly (the PC still on its 3rd line), the screen. Stop tour there hands over and the page's own Debugger is back
+(the toolbar, the bytes, every panel, the whole listing, the memory). The social cut's Debugger: three lines with the PC
+on the 2nd at each of its three steps, no flags, the screen 200 px, "Checked against MAME, instruction by instruction."
+On a touch phone held sideways the Leave question stands over the touch keys' sheet, its buttons the topmost thing
+where they stand. `tests/tour.test.js` holds the layout's numbers (`TOUR_PHONE`) and the one-panel order
+(`tourPanelAt`), and the page hearing each scene, panel and step; `tests/tour-page.test.js` the class from the first
+moment to the hand-over, the Debugger's pin and the redraw after each step.
+
+The `tourFallbacks` group: without WebGL (the canvas refuses a WebGL context) there is no Display scene and WYRMFIRE's
+two lines take frames 0-699 and 700-1399, the view never Sharp; with reduced motion **Play the 2-minute tour** stands
+over the screen and nothing plays before it, then the press plays the tour with no frame of sound pushed and no
+transition or animation on the page; `?demo=social` plays once and holds its end card (the clock still at 1500 later);
+`?demo=social&record=1`, with and without `aspect=16:9`, is the record layout (4:3 or 16:9, no page chrome) with the cut
+playing in it; and on the page a `#l=` link, a `#z=` link and `program=` each win over the tour with "demo=1 is
+ignored: … opens instead" in the status line, while `machine=`, `sound=` and `display=` get their "is ignored" lines and
+the tour plays on its Dragon 64.
+
+Not covered automatically: a real phone (the checks emulate its window, and an iPhone 13 held sideways for the touch
+keys), and the look, which is reviewed on the screenshots (`tour-phone-*.png`, `tour-fallback-*.png`).
 
 ---
 

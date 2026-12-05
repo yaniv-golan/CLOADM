@@ -12,6 +12,13 @@
 import { PROGRAM_INDEX } from './program-index.js';
 import { variantMatches } from './media/link.js';
 
+// The games (examples/2048.asm, examples/minesweeper.asm; their cards say runs 'game'): 6809 programs at $3000 that
+// share a fixed header (examples/games.inc): `seed`, a word that, when nonzero, starts their random numbers instead of
+// the key-press timing (the tests set it), `done`, the loop where a game stops after BREAK, back in text mode, and
+// `samExit`, the SAM memory size (M, 0-3) the game puts back on leaving (the Session sets the machine's; the SAM can't
+// be read). What each game is called, what it needs and how it is played are in its card (catalog.needs, .controls).
+export const GAMES = Object.freeze({ start: 0x3000, seed: 0x3003, done: 0x3005, samExit: 0x3007 });
+
 export { PROGRAM_INDEX };
 export const programAt = (p) => PROGRAM_INDEX.find((e) => e.path === p) || null;
 export const programById = (id) => (typeof id === 'string' && PROGRAM_INDEX.find((e) => e.id === id)) || null;

@@ -5905,7 +5905,10 @@ async function debuggerScreenChecks(browser, base, check) {
     const at = await page.evaluate(() => ({
       status: document.getElementById('dbgStatus').textContent, pc: document.querySelector('[data-reg="pc"]').value,
       line: document.querySelector('#dbgDis .dis.pc').textContent, run: document.getElementById('btnDbgRun').textContent,
-      trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth }));
+      trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth,
+      disHead: document.getElementById('dbgCpu').parentElement.textContent, cpuShown: document.getElementById('dbgCpu').checkVisibility() }));
+    // the disassembly's heading names the CPU at every width (js/ui/debugger-panel.js fills it each time the view refreshes)
+    check(`debugger screen (${label}): the disassembly's heading names the CPU ("Disassembly · 6809")`, at.disHead === 'Disassembly · 6809' && at.cpuShown, JSON.stringify(at));
     check(`debugger screen (${label}): opens from the header in place of the emulator; a breakpoint added by label stops the running machine there`,
       layoutHidden && /exec {2}KLOOP/.test(listed) && hit && /^● Stopped at breakpoint · KLOOP · cycle [\d,]+$/.test(at.status)
       && at.pc === `$${kloop.toString(16).toUpperCase()}` && /KLOOP/.test(at.line) && /TST/.test(at.line) && at.run === 'Run F5' && at.trace > 0 && at.fits, JSON.stringify(at));
@@ -6115,6 +6118,18 @@ async function librarySelectChecks(browser, base, check) {
       inItem: !!i.closest('.item') && !!i.closest('.item').querySelector('[data-name="library/CHAT.BIN"]'), help: i.closest('.rename').textContent }; });
     check(`${L}: Rename opens a name field on the item itself, filled in and focused, with "Enter saves · Esc cancels"`, !!editor && editor.value === 'CHAT.BIN' && editor.focused && editor.inItem
       && /Enter saves · Esc cancels/.test(editor.help), JSON.stringify(editor));
+    // the editor covers the card down to its inset: no line of the card's own text shows below it or is cut by its edge
+    // (on a phone the help line wraps, and an editor as tall as its content stopped part-way down the card, through its
+    // "binary · Dragon" line)
+    const covers = await page.evaluate(() => {
+      const ed = document.querySelector('#library .rename'), card = ed.offsetParent, e = ed.getBoundingClientRect(), c = card.getBoundingClientRect();
+      const lines = [...card.querySelectorAll('*')].filter((x) => !ed.contains(x) && x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+        .map((x) => ({ text: x.textContent.trim().slice(0, 30), r: x.getBoundingClientRect() })).filter((x) => x.r.right > e.left && x.r.left < e.right && x.r.bottom > e.bottom + 0.5)
+        .map((x) => `${x.text} (${Math.round(x.r.top)}-${Math.round(x.r.bottom)})`);
+      return { editor: [Math.round(e.top), Math.round(e.bottom)], card: [Math.round(c.top), Math.round(c.bottom)], below: lines };
+    });
+    check(`${L}: the rename editor covers the card to its inset (its bottom 10 px from the card's), no line of the card's text below it or cut by it`,
+      covers.editor[1] >= covers.card[1] - 11 && !covers.below.length, JSON.stringify(covers));
     await page.keyboard.press('Escape');
     s = await state();
     check(`${L}: Esc in the name field cancels the rename and stays in select mode`, !(await page.$('#library .rename')) && s.bar && s.pressed === 'CHAT.BIN' && /CHAT\.BIN/.test(await stored()), JSON.stringify(s));
@@ -6419,6 +6434,71 @@ async function phoneGuestChecks(browser, base, check) {
       check(`${L}: no page errors`, !errs.length, errs.join('; '));
       await closeCtx(c);
     }
+  }
+}
+
+// Two head guests at once (js/ui/phone-sheets.js GUESTS): on a 16K CoCo, Menu → Programs… → Minesweeper raises the
+// RAM-switch card; then a Dragon cartridge picked in the Cartridge sheet raises the "another machine" offer; Done, and the
+// Settings sheet opened over both. As the person sees it (no scrolling by the check): the sheet is at its top (it once
+// opened scrolled about 280 px down on the iPhone SE, past both cards, as the focus went to its first tab, under them),
+// the cards are under the heading in GUESTS' order (the RAM card, then the offer), the focus is on the first card's
+// first button, and that card's buttons are in view and what a finger at their centres hits; the second card's are once
+// scrolled to (on a short phone they are below the window with the sheet at its top).
+async function phoneTwoGuestChecks(browser, base, check) {
+  const { devices } = require('playwright');
+  for (const dev of ['iPhone SE', 'iPhone 15', 'iPhone 15 landscape']) {
+    const L = `phone: two cards in a sheet (the RAM card and the "another machine" offer) (${dev})`;
+    const c = await browser.newContext({ ...devices[dev], serviceWorkers: 'block' });
+    const p = await c.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${base}?machine=coco&ram=16`);
+    await started(p);
+    const sideways = await p.evaluate(() => !document.getElementById('btnMenu').checkVisibility());
+    const menu = async (label) => {
+      if (sideways) { await p.tap('#tkMenu'); await waitFor(p, () => !document.getElementById('tkMenuSheet').hidden, null, 5000); await p.locator('#tkMenuSheet button', { hasText: label }).first().tap(); }
+      else { await p.tap('#btnMenu'); await p.locator('#appbar nav > :is(a, button)', { hasText: label }).first().tap(); }
+    };
+    const sheetOpen = () => waitFor(p, () => !!document.querySelector('dialog.sheet[open]'), null, 5000);
+    // the RAM card: Minesweeper from the Programs sheet (which closes)
+    await menu('Programs');
+    await waitFor(p, () => document.getElementById('sheetPrograms').open, null, 5000);
+    await p.tap('#shelf [data-shelf="examples/minesweeper.json"]');
+    const ram = await waitFor(p, () => !document.getElementById('ramOffer').hidden && !document.querySelector('dialog[open]'), null, 5000);
+    // the offer: a Dragon cartridge from the Cartridge sheet (its chip, or Menu → Tape, disks → Cartridge)
+    if (await p.isVisible('#chipCart')) await p.tap('#chipCart');
+    else { await menu('Tape, disks'); await sheetOpen(); await p.tap('#sheetPorts [role="tab"][data-sheet="sheetCart"]'); }
+    await sheetOpen();
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser', { timeout: 5000 }), p.tap('#btnCart')]);
+    await chooser.setFiles({ name: 'game.dgn', mimeType: 'application/octet-stream', buffer: fake(8192, 17) });
+    const media = await waitFor(p, () => !document.getElementById('mediaOffer').hidden, null, 10000);
+    await p.tap('dialog.sheet[open] .sheetdone');
+    const both = await waitFor(p, () => !document.querySelector('dialog[open]') && !document.getElementById('ramOffer').hidden && !document.getElementById('mediaOffer').hidden, null, 5000);
+    // the Settings sheet over both, read as it opens
+    await menu('Settings');
+    await waitFor(p, () => document.getElementById('sheetSettings').open, null, 5000);
+    const r = await p.evaluate(() => {
+      const d = document.getElementById('sheetSettings'), f = document.activeElement;
+      const hit = (e) => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return { id: e.id, onTop: !!at && (at === e || e.contains(at)), inView: b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth }; };
+      const cards = [...d.querySelectorAll('#snapNeeds, #ramOffer, #mediaOffer')].filter((e) => e.checkVisibility());
+      return { scrollTop: d.scrollTop, focus: f && f.id, order: cards.map((e) => e.id), head: Math.round(d.querySelector('.sheethead').getBoundingClientRect().bottom),
+        firstTop: cards.length ? Math.round(cards[0].getBoundingClientRect().top) : null,
+        // (the first card's buttons as the sheet opens; then each later card's, scrolled to, and the sheet back at its top)
+        buttons: cards.flatMap((e, i) => [...e.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => {
+          if (i) b.scrollIntoView({ block: 'nearest' });
+          const h = hit(b);
+          d.scrollTop = 0;
+          return h;
+        })) };
+    });
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, `phone-two-guests-${dev.replace(/ /g, '-')}.png`) });
+    check(`${L}: the Settings sheet opens at its top, the cards under its heading in GUESTS' order (RAM card, then offer), the focus on the first card's first button`,
+      ram && media && both && r.scrollTop === 0 && r.order.join() === 'ramOffer,mediaOffer' && r.firstTop >= r.head && r.focus === 'btnRamSwitch', JSON.stringify({ ram, media, both, r }));
+    check(`${L}: the first card's buttons are in view and what a finger at their centres hits as it opens, the second card's once scrolled to`,
+      r.buttons.length >= 4 && r.buttons.every((b) => b.onTop && b.inView), JSON.stringify(r.buttons));
+    check(`${L}: no page errors`, !errs.length, errs.join('; '));
+    await closeCtx(c);
   }
 }
 
@@ -7306,6 +7386,7 @@ async function phoneChecks(browser, base, check) {
     await closeCtx(c);
   }
   await phoneGuestChecks(browser, base, check);
+  await phoneTwoGuestChecks(browser, base, check);
   await phoneSnapshotChecks(browser, base, check);
   await phoneLandscapeFirstChecks(browser, base, check);
   await phoneWyrmPadChecks(browser, base, check);
@@ -8396,6 +8477,19 @@ async function feedbackChecks(browser, base, check) {
       said && t.error && t.action === 'Details' && !dialogs.length
       && details === 'It opens tapes (.cas, .wav, .c10, .k7), disks (.vdk, .dsk, .jvc, .dmk, .os9), programs (.bin, .bas, .txt), cartridges (.rom, .ccc, .dgn), snapshots (.cloadm), ROM images and ZIPs of these.',
       `${await page.textContent('#toastText')} ${JSON.stringify(t)} details: ${details} dialogs: ${dialogs}`);
+    // with its Details open the toast is several lines tall: it covers none of the app bar's controls (the over-the-bar
+    // slot takes a toast of one line only, measured on its whole box: on its text alone, the 108 px toast lay at the top
+    // left over the machine chip and Add ROMs), and it is in view
+    const over = () => page.evaluate(() => {
+      const t = document.getElementById('toast').getBoundingClientRect();
+      return { toast: [Math.round(t.left), Math.round(t.top), Math.round(t.width), Math.round(t.height)], inView: t.top >= 0 && t.bottom <= innerHeight,
+        covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
+          return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
+    });
+    await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+    const detailsAt = await over();
+    check('feedback: the unopenable-file toast with its Details open covers none of the app bar\'s controls, and is in view (1440x900)',
+      details.startsWith('It opens') && !detailsAt.covers.length && detailsAt.inView, JSON.stringify(detailsAt));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, 'feedback-unopenable.png') });
     // its way in all the same: "Load as raw data at an address…" on the toast's second line opens the address prompt
     // (a .hex: not a memory dump's usual name, so said, not asked about)
@@ -8421,6 +8515,25 @@ async function feedbackChecks(browser, base, check) {
     check('feedback: a DragonDOS binary cut one byte short is said as that, with no raw-load offer and no address prompt',
       cutSaid && cut.text === 'cut.bin: a DragonDOS binary 1 byte shorter than its header says (the header gives 4 bytes of data, the file holds 3).' && !cut.also && !dialogs.length,
       `${JSON.stringify(cut)} dialogs: ${dialogs.join(' | ')}`);
+    // a tall toast with no Details (four lines and a second line; six lines): too tall for its place under the screen
+    // here, so it reaches the fallback slots, and over the app bar it would be two to five lines in the compact form. It
+    // never takes that slot (one line only, js/ui/feedback.js overBarTall): it covers none of the app bar's controls,
+    // in view. (Up to three lines and a second line a toast keeps its place under the screen at 1440x900, so a shorter
+    // one would not reach the slot at all.)
+    const LONG = 'This is a long message about a file that could not be opened, said in full so that it runs over the lines of the toast at its usual width, and then some more words to make it longer still, over three lines of the toast at its usual width';
+    for (const [name, text, also] of [['four lines and a second line', `${LONG}; and a fourth line of words to carry it on.`, true], ['seven lines', `${LONG}; ${LONG}; and a sixth line of words to carry it on further still.`, false]]) {
+      await page.evaluate(([text, also]) => {
+        window.emu.feedback.clear();
+        window.emu.feedback.toast(text, also ? { error: true, also: { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => {} } } } : { error: true });
+      }, [text, also]);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const at = await over();
+      const form = await page.evaluate(() => ({ compact: document.getElementById('toast').classList.contains('compact'), lines: Math.round(document.getElementById('toastText').getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById('toastText')).lineHeight)) }));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-tall-toast-${name.replace(/ /g, '-')}.png`) });
+      check(`feedback: a tall toast with no Details (${name}) does not take the over-the-bar slot: it covers none of the app bar's controls, in view (1440x900)`,
+        !form.compact && form.lines >= 4 && !at.covers.length && at.inView, JSON.stringify({ at, form }));
+    }
+    await page.evaluate(() => window.emu.feedback.clear());
     check('feedback (unopenable): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
@@ -14365,6 +14478,30 @@ async function wyrmfireChecks(browser, site, check) {
     for (const [name, buffer, want] of cases) {
       const r = await pick(name, buffer);
       check(`wyrmfire: ${name}: "${want}" in the strip and a toast; nothing starts`, r.strip === want && r.toast === want && !(await machine(page)).wyrm, JSON.stringify(r));
+    }
+    // at 1440x900 the error's toast (the strip says it too, on purpose) covers none of the strip's buttons: the strip is
+    // one of the controls a toast keeps off (js/ui/feedback.js CONTROLS); it once lay over the foot of "Use your DOOM1.WAD…"
+    {
+      const was = page.viewportSize();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => window.emu.feedback.clear && window.emu.feedback.clear());
+      await pick('notes.wad', cases[0][1]);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const lies = await page.evaluate(() => {
+        const t = document.getElementById('toast'), r = t.getBoundingClientRect(), s = document.getElementById('wyrmStrip').getBoundingClientRect();
+        const hits = (o) => o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top;
+        return { toast: t.checkVisibility() ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null,
+          strip: [Math.round(s.top), Math.round(s.bottom)], overStrip: hits(s),
+          over: [...document.querySelectorAll('#wyrmStrip button')].filter((b) => b.checkVisibility() && hits(b.getBoundingClientRect())).map((b) => b.textContent.trim()) };
+      });
+      // (the whole strip, as for every control a toast keeps off: the buttons sit a few px inside its border, and where the
+      // toast lands depends on the window, so a toast on the strip's foot is the same fault as one on a button's)
+      check('wyrmfire: a WAD error\'s toast at 1440x900 lies on no part of the strip ("Use your DOOM1.WAD…", Close)', !!lies.toast && !lies.overStrip && !lies.over.length, JSON.stringify(lies));
+      // the strip's buttons have no tap highlight (Chrome's teal flash on a tap), as the toast's and the tape card's have
+      const flash = await page.evaluate(() => [...document.querySelectorAll('#wyrmStrip button')].filter((b) => b.checkVisibility()).map((b) => getComputedStyle(b).webkitTapHighlightColor));
+      check('wyrmfire: the strip\'s buttons have no tap highlight (-webkit-tap-highlight-color transparent)', flash.length >= 2 && flash.every((c) => c === 'rgba(0, 0, 0, 0)'), JSON.stringify(flash));
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, 'wyrmfire-wad-error-1440.png') });
+      await page.setViewportSize(was);
     }
     // too big: a file over the limit is refused before it is read (a sparse 41 MB of zeros, never a real WAD)
     const big = await pick('BIG.WAD', Buffer.alloc(41 * 1024 * 1024));
@@ -30445,6 +30582,875 @@ async function fileLinkChecks(browser, base, check) {
   check(`${L}: no page errors`, !errors.length, errors.join(' | '));
 }
 
+// The tour's isolation (js/page-boot.js) and its Leave guard (js/ui/leave-guard.js), through the page. The browser is
+// first seeded as a person's would be: real ROM images in OPFS (put there by a normal visit's drop), a quick snapshot,
+// settings, the service worker installed, and pre-release 'cloadm.romdata.*' keys (which a normal visit would move into
+// its store). Then ?demo=1 and ?demo=social open with every storage and service entry point wrapped before the page's
+// first script: Storage setItem/removeItem/clear (and getItem of CLOADM's keys), indexedDB.open, caches.open,
+// navigator.storage.getDirectory/persist, navigator.serviceWorker.register and BroadcastChannel, each call recorded,
+// and every request the page makes. Over a fixed number of the machine's frames: no call at all, only same-origin GETs,
+// the built-in firmware running (no ROM of the seeded ones), and afterwards the seeded keys and OPFS unchanged. Every
+// Leave action shows the question and does nothing else; Stay keeps the tour; Open CLOADM loads play/ with no demo= and
+// no hash. (The tour's runner is not on the page yet: a full pass and the hand-over join these checks with it.)
+async function tourIsolationChecks(browser, base, check) {
+  const L = 'tourIsolation';
+  const site = new URL(base).origin;
+  // service workers allowed: the tour must not register one even where it can (and a seeded one is installed)
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const errors = [];
+  const newPage = async () => { const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); return p; };
+  const D1 = fake(16384, 71), D2 = fake(16384, 72);
+  const ROMDATA = { 'cloadm.romdata.0badf00d': Buffer.from(fake(64, 73)).toString('base64'), 'cloadm.romname.0badf00d': 'early.rom', 'cloadm.rom.dragon64.basic': '0badf00d' };
+
+  // ---- the seed: a normal visit stores ROMs, a snapshot and its settings; then the pre-release keys ----
+  const seed = await newPage();
+  await seed.goto(`${base}?machine=dragon64`);
+  await started(seed);
+  await dropFiles(seed, [['d64_1.rom', D1], ['d64_2.rom', D2]]);
+  const seeded = await waitFor(seed, () => window.emu.session.machineRoms('dragon64').bootable);
+  await seed.evaluate(async () => { await window.emu.session.saveSlot(1); await window.emu.session.index.flush(); });
+  await seed.evaluate(() => navigator.serviceWorker.ready);
+  await closePage(seed);
+  // (set from a page that runs no CLOADM: a normal visit would migrate them at once)
+  const raw = await newPage();
+  await raw.goto(`${site}/sw.js`);
+  await raw.evaluate((kv) => { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); }, ROMDATA);
+  // what the person has: every localStorage key and value, and every OPFS file with its size and SHA-256
+  const holdings = (p) => p.evaluate(async () => {
+    const ls = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
+    const files = {};
+    const walk = async (dir, at) => {
+      for await (const [name, h] of dir.entries()) {
+        if (h.kind === 'directory') await walk(h, `${at}${name}/`);
+        else { const f = await h.getFile(); const d = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); files[at + name] = `${f.size}:${[...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')}`; }
+      }
+    };
+    await walk(await navigator.storage.getDirectory(), '');
+    return { ls, files };
+  });
+  const before = await holdings(raw);
+  await closePage(raw);
+  check(`${L}: the seed: ROM images and a snapshot in OPFS, the person's settings, and the pre-release ROM keys`,
+    seeded && Object.keys(before.files).filter((f) => /^roms\//.test(f)).length >= 2 && Object.keys(before.files).some((f) => /snapshots\//.test(f))
+    && before.ls['cloadm.machine'] === 'dragon64' && before.ls['cloadm.visited'] !== undefined && before.ls['cloadm.romdata.0badf00d'] === ROMDATA['cloadm.romdata.0badf00d'],
+    JSON.stringify({ files: Object.keys(before.files), ls: Object.keys(before.ls) }));
+
+  // ---- the wrap, before the page's first script ----
+  const wrap = () => {
+    const calls = window.__isoCalls = [];
+    const rec = (what) => calls.push(what);
+    const on = (proto, name, label) => {
+      if (!proto || typeof proto[name] !== 'function') return;
+      const f = proto[name];
+      proto[name] = function (...a) { rec(label(this, a)); return f.apply(this, a); };
+    };
+    // localStorage only: sessionStorage is this tab's own, gone with it (the start-up guard's retry mark,
+    // js/ui/start-guard.js, is kept there), never the person's
+    const local = (s) => { try { return s === window.localStorage; } catch (e) { return false; } };
+    for (const m of ['setItem', 'removeItem', 'clear']) {
+      const f = Storage.prototype[m];
+      Storage.prototype[m] = function (...a) { if (local(this)) rec(`localStorage.${m}(${a[0] === undefined ? '' : a[0]})`); return f.apply(this, a); };
+    }
+    // a read of the person's settings (CLOADM's keys) is a call too: the tour reads nothing of theirs
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (k) { if (local(this) && /^(cloadm\.|wyrmfire\.)/.test(String(k))) rec(`localStorage.getItem(${k})`); return get.call(this, k); };
+    on(window.IDBFactory && IDBFactory.prototype, 'open', (_, a) => `indexedDB.open(${a[0]})`);
+    on(window.CacheStorage && CacheStorage.prototype, 'open', (_, a) => `caches.open(${a[0]})`);
+    // Cache Storage: READ on purpose, never written. WYRMFIRE's files are read from the service worker's cache when it
+    // keeps them (js/ui/wyrmfire.js cached(): caches.match, the tour's quiet start included); that read is allowed and
+    // kept apart (__cacheReads), and every other Cache Storage call (has, delete, keys, and a cache's put, add, addAll,
+    // delete) is a call like the rest
+    const reads = window.__cacheReads = [];
+    if (window.CacheStorage) {
+      const m = CacheStorage.prototype.match;
+      CacheStorage.prototype.match = function (...a) { reads.push(String(a[0] && a[0].url || a[0])); return m.apply(this, a); };
+      for (const k of ['has', 'delete', 'keys']) on(CacheStorage.prototype, k, (_, a) => `caches.${k}(${a[0] === undefined ? '' : a[0]})`);
+    }
+    if (window.Cache) for (const k of ['put', 'add', 'addAll', 'delete']) on(Cache.prototype, k, (_, a) => `cache.${k}(${a[0] && a[0].url || a[0]})`);
+    // a lock on the person's media index (the tour shares none with other tabs)
+    on(window.LockManager && LockManager.prototype, 'request', (_, a) => `navigator.locks.request(${a[0]})`);
+    on(window.LockManager && LockManager.prototype, 'query', () => 'navigator.locks.query()');
+    on(window.StorageManager && StorageManager.prototype, 'getDirectory', () => 'navigator.storage.getDirectory()');
+    on(window.StorageManager && StorageManager.prototype, 'persist', () => 'navigator.storage.persist()');
+    on(window.ServiceWorkerContainer && ServiceWorkerContainer.prototype, 'register', (_, a) => `navigator.serviceWorker.register(${a[0]})`);
+    const BC = window.BroadcastChannel;
+    if (BC) window.BroadcastChannel = class extends BC { constructor(name) { rec(`new BroadcastChannel(${name})`); super(name); } };
+  };
+  // one tour page: wrapped, every request and download recorded, started and played whole: the social cut to its end
+  // card, the loop for a full pass and on to its second pass's end card (the welcome menu under it); then handed over
+  // with a key, as a person would
+  async function tourPage(search) {
+    const p = await newPage();
+    await p.addInitScript(wrap);
+    const requests = [], downloads = [];
+    p.on('request', (r) => requests.push(`${r.method()} ${r.url()}`));
+    p.on('download', (d) => downloads.push(d.suggestedFilename()));
+    const choosers = [];
+    p.on('filechooser', (fc) => choosers.push(fc));
+    await p.goto(`${base}${search}`);
+    await started(p);
+    await tourHeld(p);
+    if (search === '?demo=social') { await tourTo(p, 1499); await tourSteps(p, 1); }
+    else { await tourTo(p, 5999); await tourSteps(p, 1); await tourTo(p, 5700); }
+    const played = await p.evaluate(() => { const r = window.emu.tour.runner; return { pass: r.pass, frame: r.frame, done: r.done }; });
+    await p.focus('#screen');
+    await p.keyboard.press('g');
+    const handed = await waitFor(p, () => !!(window.emu.tour.handedOver), null, 5000);
+    await emuFrames(p, 10);
+    return { p, requests, choosers, downloads, played, handed };
+  }
+  const state = (p) => p.evaluate(() => {
+    const s = window.emu.session, m = s.personMachine;
+    return { isolated: window.emu.isolated, calls: window.__isoCalls.slice(), cacheReads: window.__cacheReads.slice(), machine: m.id, romCrcs: Object.keys(m.romCrcs()), bootable: s.machineRoms(m.id).bootable,
+      media: s.media.kind, noClaude: document.body.classList.contains('no-claude'), install: window.emu.install, frames: m.frameCount,
+      sw: !!(navigator.serviceWorker && navigator.serviceWorker.controller), visited: s.store.get('visited') };
+  });
+  const badRequests = (requests) => requests.filter((r) => { const [method, url] = r.split(' '); return method !== 'GET' || new URL(url).origin !== site; });
+
+  // WYRMFIRE's pinned files: the only reads of Cache Storage
+  const { WYRMFIRE_PIN } = await import(path.join(ROOT, 'js/wyrmfire/pin.js'));
+  const pinned = [WYRMFIRE_PIN.files.engine.path, WYRMFIRE_PIN.files.level.path];
+  for (const [search, label] of [['?demo=social', 'demo=social'], ['?demo=1', 'demo=1']]) {
+    const { p, requests, choosers, downloads, played, handed } = await tourPage(search);
+    const s = await state(p);
+    check(`${L} ${label}: played whole (${label === 'demo=1' ? 'a full pass and on to the next pass\'s end card' : 'the cut to its last frame'}) and handed over with a key`,
+      handed && (label === 'demo=1' ? played.pass === 1 && played.frame === 5700 : played.done), JSON.stringify(played));
+    check(`${L} ${label}: isolated, with no call to Storage writes or CLOADM reads, indexedDB.open, Cache Storage (but its reads), navigator.storage.getDirectory/persist, navigator.serviceWorker.register, navigator.locks or BroadcastChannel, from the start through the hand-over`,
+      s.isolated === true && s.calls.length === 0, JSON.stringify(s.calls));
+    check(`${L} ${label}: Cache Storage read on purpose, only WYRMFIRE's pinned files (caches.match), never written`,
+      s.cacheReads.length > 0 && s.cacheReads.every((u) => pinned.some((f) => u.endsWith(`/${f}`))), JSON.stringify(s.cacheReads));
+    check(`${L} ${label}: every request a same-origin GET`, badRequests(requests).length === 0, JSON.stringify(badRequests(requests)));
+    check(`${L} ${label}: the built-in firmware runs on the Dragon 64 (none of the seeded ROMs: no ROM in it, the machine's ROMs not bootable from the memory store)`,
+      s.machine === 'dragon64' && s.romCrcs.length === 0 && !s.bootable && s.media === 'memory' && s.frames > 0, JSON.stringify(s));
+    check(`${L} ${label}: Claude off (no-claude), no install offer, its settings in memory (visited there, not in localStorage)`,
+      s.noClaude && s.install === null && s.visited !== null, JSON.stringify(s));
+    if (label === 'demo=social') { await closePage(p); continue; }
+
+    // ---- the Leave guard: every action asks, and does nothing else ----
+    const asked = () => p.evaluate(() => { const d = document.getElementById('leaveTour'); return { open: d.open, text: d.querySelector('p').textContent, buttons: [...d.querySelectorAll('button')].map((b) => b.textContent) }; });
+    // (its close handler has run: the focus is back where it was before the next action)
+    const stay = async () => { await p.click('#btnLeaveStay'); await waitFor(p, () => { const d = document.getElementById('leaveTour'); return !d.open && d.hidden; }); };
+    const QUESTION = "Leave the tour? CLOADM opens normally; the tour's game isn't kept.";
+    // [what, how]: a person's press where the control is on screen, else the control's own click() (a script's press,
+    // as the touch keys and Menu items make), a typed hash, a key on the welcome menu, a drop, a paste
+    const el = (sel) => () => p.evaluate((sel) => document.querySelector(sel).click(), sel);
+    const hash = (h) => () => p.evaluate((h) => { location.hash = h; }, h);
+    // a stored row in the Programs sheet's Recent list (a file loaded through the Session, kept in the tour's memory
+    // store; a DragonDOS binary: two bytes at $3000, BRA *, started there), then back to the welcome menu for its key 3
+    await p.evaluate(() => window.emu.session.load('stored.bin', new Uint8Array([0x55, 0x02, 0x30, 0x00, 0x00, 0x02, 0x30, 0x00, 0xAA, 0x20, 0xFE])));
+    const storedRow = await waitFor(p, () => document.querySelectorAll('#recentList button').length > 0, null, 5000);
+    await p.evaluate(() => window.emu.session.powerCycle());
+    check(`${L}: a stored row in the Programs sheet's Recent list to press`, storedRow);
+    const enabled = (sel) => () => p.evaluate((sel) => { const b = document.querySelector(sel); b.disabled = false; b.click(); }, sel);
+    const ACTIONS = [
+      ['Add ROMs: the header', () => p.click('#romPill')],
+      ['Add ROMs: Menu', el('#navRoms')],
+      // (held for a few frames: the machine reads its keyboard once a frame)
+      ['Add ROMs: the welcome menu\'s key 3', async () => {
+        await waitFor(p, () => window.emu.session.welcomeRunning && window.emu.session.screenText().some((r) => /^\s*3\s/.test(r)));
+        await p.focus('#screen'); await p.keyboard.down('3'); await emuFrames(p, 4); await p.keyboard.up('3');
+      }],
+      ['Add ROMs: the touch keys', el('#tkRoms')],
+      ['Add ROMs: #add-roms typed', hash('#add-roms')],
+      ['the Library: Menu', el('#navLibrary')],
+      ['the Library: Open your library →', el('#linkLibrary')],
+      ['the Library: #library typed', hash('#library')],
+      ['a file: Open…', () => p.click('#btnLoad')],
+      ['a file: a ROM picked', el('#fileRom')],
+      ['a .wad picked', el('#btnGameWad')],
+      ['a file dropped', () => dropFiles(p, [['d64_1.rom', D1]])],
+      ['a file pasted', () => p.evaluate(() => {
+        const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array(8)], 'x.bin'));
+        document.getElementById('screen').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      })],
+      ['a quick snapshot: Take', el('#navSnapTake')],
+      ['a quick snapshot: Restore', el('#navSnapRestore')],
+      ['Share…: the app bar', () => p.click('#btnShare')],
+      ['Share…: #share typed', hash('#share')],
+      ['Share…: the Assembler (its Share…, enabled)', enabled('#btnAsmShare')],
+      ['Share…: the touch keys\' Menu', el('#tkMenuSheet [data-item="share"]')],
+      ['the Programs sheet: a stored row', el('#recentList button')],
+      ['the Programs sheet: Run again', enabled('#btnRunAgain')],
+      ['Save .BIN', el('#btnAsmSave')],
+      // every download asks, as Save .BIN does
+      ['Save printout', enabled('#btnPrintSave')],
+      ['the tape\'s Save .WAV', enabled('#btnTapeWav')],
+      ['the tape\'s Record (to .CAS)', enabled('#btnRecord')],
+      ['the DriveWire drive\'s Save', enabled('#btnDwSave')],
+      ['settings export', el('#btnSettingsExport')],
+      ['settings import', el('#btnSettingsImport')],
+      ['Install', () => pressInstall(p)],
+      ['DriveWire connect', el('#btnDwConnect')],
+      ['DriveWire over Web Serial', el('#btnDwSerial')],
+      ['the Claude panel', el('#btnAsk')],
+      ['the bug report: #bug-report typed', hash('#bug-report')],
+      ['the bug report: Copy', el('#btnBugCopy')],
+    ];
+    const missed = [];
+    for (const [what, act] of ACTIONS) {
+      const hashBefore = await p.evaluate(() => location.hash);
+      await act();
+      const ok = await maybeWaitFor('an action that did not ask is reported below', p, () => document.getElementById('leaveTour').open, null, 5000);
+      const a = await asked();
+      const after = await p.evaluate(() => ({ hash: location.hash, views: ['share', 'library', 'romCard'].filter((id) => !document.getElementById(id).hidden), bug: document.getElementById('bugReport').open }));
+      if (!ok || a.text !== QUESTION || a.buttons.join() !== 'Open CLOADM,Stay' || after.hash !== hashBefore || after.views.length || after.bug) missed.push(JSON.stringify({ what, a, after }));
+      if (a.open) await stay();
+    }
+    check(`${L}: each of the ${ACTIONS.length} Leave actions shows the question ("${QUESTION}" [Open CLOADM] [Stay]), and opens nothing (no view, no address change, no bug report)`,
+      missed.length === 0, missed.join(' | '));
+    // Every control in the Leave guard's own table (js/ui/leave-guard.js GUARDED), read from the page: each part of each
+    // selector matches something here, and each element it matches is pressed (a disabled one enabled for it, a hidden
+    // one pressed by script), so a control added to the table is checked with no change here. First a stored row in
+    // the Programs sheet's Recent list (a file loaded through the Session: kept in the tour's memory store)
+    const table = await p.evaluate(async () => {
+      const { GUARDED } = await import(new URL('js/ui/leave-guard.js', document.baseURI).href);
+      return GUARDED.flatMap(([what, sel]) => sel.split(',').map((q) => q.trim()).map((q) => ({ what, q, n: document.querySelectorAll(q).length })));
+    });
+    // (none in the tour, for a reason the page holds: the touch keys' Menu builds no Ask Claude… or Commands… row while
+    // Claude is off, as it is in the tour, js/ui/touch-keys.js; Report this link is a short link's card's alone, and the
+    // tour's listing card is not one)
+    const absent = await p.evaluate(() => ({ '[data-item="ask"]': document.body.classList.contains('no-claude'), '[data-item="commands"]': document.body.classList.contains('no-claude'),
+      '#arrivalReport': !window.emu.session.arrivedFromLink || window.emu.session.arrivedFromLink.kind !== 'short' }));
+    const unmatched = table.filter((t) => t.n === 0 && !absent[t.q]);
+    check(`${L}: every part of every selector in the Leave guard's table matches a control on the page (${table.length} parts)`, unmatched.length === 0, JSON.stringify(unmatched));
+    const missedT = [];
+    let pressed = 0;
+    for (const { what, q, n } of table) {
+      for (let i = 0; i < n; i++) {
+        const hashBefore = await p.evaluate(() => location.hash);
+        await p.evaluate(([q, i]) => { const e = document.querySelectorAll(q)[i]; e.disabled = false; e.click(); }, [q, i]);
+        pressed++;
+        const ok = await maybeWaitFor('a control that did not ask is reported below', p, () => document.getElementById('leaveTour').open, null, 5000);
+        const a = await asked();
+        const after = await p.evaluate(() => ({ hash: location.hash, views: ['share', 'library', 'romCard'].filter((id) => !document.getElementById(id).hidden), bug: document.getElementById('bugReport').open }));
+        if (!ok || a.text !== QUESTION || after.hash !== hashBefore || after.views.length || after.bug) missedT.push(JSON.stringify({ what, q, i, a, after }));
+        if (a.open) await stay();
+      }
+    }
+    check(`${L}: each of the ${pressed} controls the table matches shows the question when pressed, and does nothing else`, pressed >= table.length && missedT.length === 0, missedT.join(' | '));
+    check(`${L}: no file chooser opened (every pick, drop and paste was asked about first)`, choosers.length === 0, String(choosers.length));
+    check(`${L}: no download (Save .BIN, the printout, the tape's .WAV and .CAS, the DriveWire drive: each asked first)`, downloads.length === 0, JSON.stringify(downloads));
+    // allowed, no question: the Debugger (the tour shows it), Reset, a key
+    await p.evaluate(() => { location.hash = '#debugger'; });
+    const dbg = await waitFor(p, () => !document.getElementById('debugView').hidden);
+    await p.evaluate(() => { location.hash = ''; });
+    await waitFor(p, () => document.getElementById('debugView').hidden);
+    await p.click('#btnReset');
+    await emuFrames(p, 10);
+    check(`${L}: the Debugger opens and Reset presses with no question`, dbg && !(await asked()).open);
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'tour-isolation-stay.png') });
+    const s2 = await state(p);
+    check(`${L}: after every action and Stay: still no call, still only same-origin GETs`, s2.calls.length === 0 && badRequests(requests).length === 0, JSON.stringify({ calls: s2.calls, bad: badRequests(requests) }));
+    // the person's holdings, read from a page that runs no CLOADM: as they were
+    const look = await newPage();
+    await look.goto(`${site}/sw.js`);
+    const after = await holdings(look);
+    await closePage(look);
+    check(`${L}: the seeded localStorage (settings and the pre-release romdata keys) unchanged`, JSON.stringify(after.ls) === JSON.stringify(before.ls),
+      JSON.stringify({ added: Object.keys(after.ls).filter((k) => !(k in before.ls)), removed: Object.keys(before.ls).filter((k) => !(k in after.ls)), changed: Object.keys(before.ls).filter((k) => k in after.ls && after.ls[k] !== before.ls[k]) }));
+    check(`${L}: OPFS unchanged (the ROMs and the snapshot, byte for byte)`, JSON.stringify(after.files) === JSON.stringify(before.files), JSON.stringify({ before: before.files, after: after.files }));
+    // Open CLOADM: play/ itself
+    await act0(p);
+    await closePage(p);
+  }
+  async function act0(p) {
+    await p.click('#romPill');
+    await waitFor(p, () => document.getElementById('leaveTour').open);
+    if (shotDir) await p.screenshot({ path: path.join(shotDir, 'tour-isolation-leave.png') });
+    await Promise.all([p.waitForURL((u) => u.href === base, { timeout: 30000 }).catch(() => {}), p.click('#btnLeaveOpen')]);
+    await started(p);
+    const s = await p.evaluate(() => ({ href: location.href, isolated: window.emu.isolated }));
+    check(`${L}: Open CLOADM loads play/ with no demo= and no hash, a normal page`, s.href === base && s.isolated === false, JSON.stringify(s));
+  }
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+  await closeCtx(ctx);
+}
+
+// ---- the tour on the page (js/ui/tour.js) ----
+// what the tour shows now: the caption in each of its three places (null where it is not drawn), the cards, the view,
+// the listing card's buttons, the machine
+const tourLook = (p) => p.evaluate(() => {
+  const $ = (id) => document.getElementById(id), vis = (id) => $(id).checkVisibility();
+  const s = window.emu.session, t = window.emu.tour, toast = $('toast');
+  return {
+    under: vis('tourCaption') ? $('tourCaptionText').textContent : null, dbg: vis('dbgTourCaption') ? $('dbgTourCaptionText').textContent : null, chip: vis('tourChip'),
+    end: vis('tourEnd') ? $('tourEndText').textContent : null, loading: vis('tourLoading'), hash: location.hash, view: s.display.view,
+    crtPressed: $('btnCrt').getAttribute('aria-pressed'), sharpPressed: $('btnSharp').getAttribute('aria-pressed'),
+    toast: toast && !toast.hidden && toast.checkVisibility() ? $('toastText').textContent : null, dbgStatus: $('dbgStatus').textContent,
+    arrival: $('arrival').hidden ? null : { head: $('arrivalHead').textContent, body: $('arrivalText').textContent,
+      buttons: [...document.querySelectorAll('#arrivalActions button, #arrivalMinor a')].map((b) => [b.id, b.getAttribute('aria-disabled')]) },
+    soundHint: vis('soundHint'), soundChip: vis('soundChip'), pausedChip: vis('pausedChip'), stopped: s.paused, pc: s.shownMachine.cpu.pc,
+    asm: $('asmSource').value, wyrmfire: s.wyrmfireRunning, welcome: s.welcomeRunning, frame: t.runner.frame, pass: t.runner.pass,
+    holding: t.runner.holding, done: t.runner.done, playing: t.playing, scene: t.runner.scene && t.runner.scene.id,
+    askMachine: !!$('askMachine'), wadOffer: vis('wyrmLevel'),
+  };
+});
+const tourTo = (p, frame) => p.evaluate((f) => window.emu.tour.runTo(f), frame);
+const tourSteps = (p, n) => p.evaluate((n) => window.emu.tour.steps(n), n);
+// the hold over: the first pass's frame 0 can run (the preload in, WYRMFIRE's warm-up done); then the loop's own driving
+// held, so only the check moves the clock (runTo, steps): a probe lands on its frame however slow the machine is
+const tourHeld = async (p) => {
+  const ok = await waitFor(p, () => { const t = window.emu && window.emu.tour; return !!(t && t.runner && !t.runner.holding); }, null, 120000);
+  await p.evaluate(() => window.emu.tour.freeze(true));
+  return ok;
+};
+
+// The tour played on the page: the desktop loop's captions in order and in their places (under the screen; the
+// Debugger header's slot in the Debugger and Assembler scenes; never the bezel chip on a desktop), the hold's "Loading the
+// tour…" card, the Display flip, the Debugger's stop, the Assembler's text and Assemble & run, the listing card with the
+// tour's head and inert buttons in both copies (BASIC built in forced by the restart hook), the end card over the screen
+// area, the hold between passes (the end card gone under the loading card) and the next pass's frame 0; then the social
+// cut once, its end card held and no second pass. A screenshot at each scene (tour-loop-<n>-<scene>.png,
+// tour-social-<n>-<scene>.png). The clock is run frame slot by frame slot (window.emu.tour.runTo), as the loop runs it.
+async function tourChecks(browser, base, check) {
+  const L = 'tour';
+  const Emu = require('../tests/load')();
+  const { tourCaptions, tourCopy, TOUR_TEXT, TOUR_FILES, HANDOVER_TEXT } = Emu;
+  const listing = fs.readFileSync(path.join(ROOT, TOUR_FILES.listing), 'utf8'), asmText = fs.readFileSync(path.join(ROOT, TOUR_FILES.asm), 'utf8');
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(base).origin });
+  const errors = [];
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`${base}?demo=1`);
+  await waitFor(p, () => !!(window.emu && window.emu.tour));
+  const hold = await p.evaluate(() => { const e = document.getElementById('tourLoading'); return { shown: e.checkVisibility(), text: e.textContent.trim() }; });
+  check(`${L}: the hold shows "Loading the tour…" over the screen from the page's first moment`, hold.shown && hold.text === 'Loading the tour…', JSON.stringify(hold));
+  await started(p);
+  await tourHeld(p);
+  const shot = async (name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `${name}.png`) }); };
+  const seen = [], quiet = [];
+  // [frame, what to look at]: every caption's first frames, and what each scene does in between, in frame order
+  const loopCaps = tourCaptions('loop');
+  const where = (frame) => (frame >= 1400 && frame < 3100 ? 'dbg' : 'under');
+  const probe = async (frame) => {
+    await tourTo(p, frame);
+    const s = await tourLook(p);
+    const cap = s.under !== null && s.dbg === null ? [s.under, 'under'] : s.dbg !== null && s.under === null ? [s.dbg, 'dbg'] : [null, JSON.stringify([s.under, s.dbg])];
+    if (seen.length === 0 || seen[seen.length - 1][0] !== cap[0]) seen.push(cap);
+    if (s.chip || s.soundHint || s.soundChip || s.pausedChip || s.askMachine || s.wadOffer || (s.toast && /object Object/.test(s.toast))) quiet.push(JSON.stringify({ frame, chip: s.chip, soundHint: s.soundHint, soundChip: s.soundChip, pausedChip: s.pausedChip, askMachine: s.askMachine, wadOffer: s.wadOffer, toast: s.toast }));
+    return s;
+  };
+  let s = await probe(5);
+  await shot('tour-loop-1-wyrmfire');
+  check(`${L}: frame 5: WYRMFIRE's level, the CRT view, no card over it`, s.wyrmfire && s.view === 'crt' && !s.loading && s.end === null && s.hash === '', JSON.stringify(s));
+  await probe(loopCaps[1].start + 5);
+  s = await probe(1050);
+  const crt0 = s.view === 'crt' && s.crtPressed === 'true';
+  await shot('tour-loop-2-display');
+  s = await probe(1150);
+  const sharp = s.view === 'sharp' && s.sharpPressed === 'true';
+  await shot('tour-loop-2-display-sharp');
+  s = await probe(1350);
+  check(`${L}: the flip: CRT at 1050, Sharp · RGB at 1150 (its button pressed), CRT again at 1350`, crt0 && sharp && s.view === 'crt' && s.crtPressed === 'true', JSON.stringify(s));
+  s = await probe(1405);
+  check(`${L}: frame 1405: the Debugger view open (#debugger), WYRMFIRE running`, s.hash === '#debugger' && !s.stopped && s.wyrmfire, JSON.stringify(s));
+  s = await probe(1560);
+  await shot('tour-loop-3-debugger');
+  check(`${L}: frame 1560: stopped at the breakpoint (the Debugger's own status line)`, s.stopped && /^● Stopped at breakpoint · \$48B8 · cycle/.test(s.dbgStatus), s.dbgStatus);
+  await probe(loopCaps.find((c) => c.text === TOUR_TEXT.mame).start + 5);
+  s = await probe(2305);
+  s = await probe(2600);
+  await shot('tour-loop-4-assembler');
+  check(`${L}: frame 2600: the Assembler's source being typed (a beginning of tour.asm)`, s.asm.length > 20 && s.asm.length < asmText.length && asmText.startsWith(s.asm), JSON.stringify(s.asm.length));
+  s = await probe(2790);
+  check(`${L}: frame 2790: tour.asm typed whole`, s.asm === asmText, JSON.stringify(s.asm.length));
+  s = await probe(2850);
+  await shot('tour-loop-4-assembler-run');
+  check(`${L}: frame 2850: Assemble & run has run it (the PC in the program at $3000, running)`, !s.stopped && s.pc >= 0x3000 && s.pc < 0x3020, JSON.stringify({ pc: s.pc, stopped: s.stopped }));
+  s = await probe(3105);
+  check(`${L}: frame 3105: the emulator view again (no hash)`, s.hash === '', JSON.stringify(s));
+  await probe(3400);
+  await shot('tour-loop-5-liza');
+  await probe(3805);
+  await probe(4300);
+  await shot('tour-loop-6-games');
+  s = await probe(4905);
+  await shot('tour-loop-7-listing');
+  const a = s.arrival;
+  check(`${L}: frame 4905 (no BASIC built in): the listing card with the tour's head, its body, Add ROMs… and Copy the listing, What are ROMs?, every one aria-disabled`,
+    a && a.head === 'A BASIC program, as a link brings it' && a.body === "8 lines. To run it, this Dragon 64 needs its BASIC ROM; here is the listing meanwhile."
+    && a.buttons.map((b) => b[0]).join() === 'btnArrivalRoms,btnArrivalCopyListing,arrivalWhatRoms' && a.buttons.every((b) => b[1] === 'true'), JSON.stringify(a));
+  // a script's press (no pointer: not a hand-over) on the inert buttons does nothing
+  await p.evaluate(() => navigator.clipboard.writeText('before'));
+  await p.evaluate(() => { document.getElementById('btnArrivalCopyListing').click(); document.getElementById('btnArrivalRoms').click(); });
+  await painted(p);
+  const inert = await p.evaluate(async () => ({ clip: await navigator.clipboard.readText(), leave: document.getElementById('leaveTour').open, playing: window.emu.tour.playing, toast: document.getElementById('toastText').textContent }));
+  check(`${L}: the inert card: Copy the listing copies nothing, Add ROMs… asks nothing, the tour plays on`, inert.clip === 'before' && !inert.leave && inert.playing && !/Listing copied/.test(inert.toast), JSON.stringify(inert));
+  await probe(loopCaps.find((c) => c.text === tourCopy(false).listing[1]).start + 5);
+  s = await probe(5605);
+  await shot('tour-loop-8-end');
+  const box = await p.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); const e = r('tourEnd'), w = r('screenWrap'); return { inside: e.left >= w.left - 1 && e.right <= w.right + 1 && e.top >= w.top - 1 && e.bottom <= w.bottom + 1, w: e.width, h: e.height }; });
+  check(`${L}: frame 5605: the end card ("${TOUR_TEXT.endCard}") over the screen area, the machine under it switched on afresh (the welcome menu), no caption`,
+    s.end === TOUR_TEXT.endCard && box.inside && box.w > 100 && s.welcome && s.under === null && s.dbg === null, JSON.stringify({ s, box }));
+  const expect = loopCaps.map((c) => [c.text, where(c.start)]).concat([[null, 'under']]);
+  check(`${L}: the loop's ${loopCaps.length} caption lines in order, each in its place (the Debugger header's slot in scenes 3-4, under the screen otherwise), then none on the end card`,
+    JSON.stringify(seen.map(([t, w]) => [t, t === null ? 'under' : w])) === JSON.stringify(expect), JSON.stringify(seen));
+  check(`${L}: while it plays: no bezel chip on a desktop, no "click for sound" hint or chip, no PAUSED chip, no first-visit machine question (#askMachine), no own-WAD offer, no "[object Object]" toast`, quiet.length === 0, quiet.join(' | '));
+  // the hold between passes: the end card gone, the loading card up; then the next pass's frame 0
+  await tourTo(p, 5999);
+  await tourSteps(p, 3);
+  const between = await p.evaluate(() => { const r = window.emu.tour.runner; return r.pass === 1 && r.holding && r.warm > 0; });
+  s = await tourLook(p);
+  await shot('tour-loop-9-hold');
+  check(`${L}: pass 2's hold: the loading card over the warm-up, the end card of pass 1 gone`, between && s.loading && s.end === null, JSON.stringify(s));
+  s = await probe(0);
+  check(`${L}: pass 2's frame 0: WYRMFIRE's level again, the loading card down, the CRT view`, s.pass === 1 && s.wyrmfire && !s.loading && s.end === null && s.view === 'crt' && s.hash === '', JSON.stringify(s));
+  // BASIC built in (forced: the restart hook, and our BASIC stand-in, tests/fixtures/basic-standin.js, in the tour's
+  // memory ROM store before the listing, so it is LISTed as a link's is): the same head, its body and Run, inert; the
+  // captions of that copy; the same end card
+  const { build } = require('../tests/fixtures/basic-standin');
+  const basicRoms = Object.fromEntries(Object.entries(build(Emu, 'dragon64')).map(([k, v]) => [k, [...v]]));
+  await p.evaluate(() => window.emu.tour.restart({ basic: true }));
+  await tourTo(p, 4899);
+  await p.evaluate((roms) => { const s = window.emu.session; for (const [k, v] of Object.entries(roms)) s.roms.put('dragon64', k, new Uint8Array(v), `${k}.rom`); s.stubChosen.delete('dragon64'); }, basicRoms);
+  s = await probe(4905);
+  await shot('tour-loop-7-listing-basic');
+  const b = s.arrival, copyB = tourCopy(true);
+  check(`${L}: BASIC built in: the listing card with the tour's head, "8 lines, listed on the screen…", Run, inert; the caption "${copyB.listing[0]}"`,
+    b && b.head === 'A BASIC program, as a link brings it' && b.body === "8 lines, listed on the screen. It isn't running yet." && b.buttons.map((x) => x[0]).join() === 'btnArrivalRun'
+    && b.buttons.every((x) => x[1] === 'true') && s.under === copyB.listing[0], JSON.stringify(s));
+  s = await probe(5255);
+  const l2 = s.under;
+  s = await probe(5605);
+  check(`${L}: BASIC built in: the second line "${copyB.listing[1]}", and the same end card`, l2 === copyB.listing[1] && s.end === TOUR_TEXT.endCard, JSON.stringify({ l2, end: s.end }));
+  check(`${L}: no page errors (the loop)`, !errors.length, errors.join(' | '));
+  await closePage(p);
+
+  // ---- the social cut: once, its end card held ----
+  const q = await ctx.newPage();
+  q.on('pageerror', (e) => errors.push(e.message));
+  await q.goto(`${base}?demo=social`);
+  await started(q);
+  await tourHeld(q);
+  const socialCaps = tourCaptions('social'), seenS = [];
+  const probeS = async (frame, name) => {
+    await tourTo(q, frame);
+    const st = await tourLook(q);
+    const cap = st.under !== null ? [st.under, 'under'] : st.dbg !== null ? [st.dbg, 'dbg'] : [null, 'under'];
+    if (!seenS.length || seenS[seenS.length - 1][0] !== cap[0]) seenS.push(cap);
+    if (name && shotDir) await q.screenshot({ path: path.join(shotDir, `tour-social-${name}.png`) });
+    return st;
+  };
+  await probeS(5, '1-wyrmfire');
+  const v1 = (await probeS(405, '2-display')).view, v2 = (await probeS(430)).view, v3 = (await probeS(485)).view;
+  check(`${L} social: the flip: CRT at 405, Sharp at 430, CRT at 485`, v1 === 'crt' && v2 === 'sharp' && v3 === 'crt', JSON.stringify([v1, v2, v3]));
+  const d0 = await probeS(505), d1 = await probeS(530, '3-debugger');
+  check(`${L} social: the Debugger at 505, stopped at the breakpoint by 530`, d0.hash === '#debugger' && d1.stopped, JSON.stringify({ h: d0.hash, stopped: d1.stopped }));
+  await probeS(855, '4-liza');
+  await probeS(1105, '5-games');
+  s = await probeS(1405, '6-end');
+  const socialEnd = tourCopy(false).socialEnd;
+  check(`${L} social: the end card "${socialEnd}" at 1405`, s.end === socialEnd, JSON.stringify(s));
+  check(`${L} social: its captions in order, in their places, none on the end card`,
+    JSON.stringify(seenS) === JSON.stringify(socialCaps.map((c) => [c.text, c.start >= 500 && c.start < 850 ? 'dbg' : 'under']).concat([[null, 'under']])), JSON.stringify(seenS));
+  await tourTo(q, 1499);
+  await tourSteps(q, 1);
+  const over = await q.evaluate(() => window.emu.tour.runner.done);
+  // (the loop's own driving let go: nothing more plays, the card stays)
+  await q.evaluate(() => window.emu.tour.freeze(false));
+  await emuFrames(q, 0);
+  await new Promise((r) => setTimeout(r, 1500));
+  s = await tourLook(q);
+  check(`${L} social: played once: after its last frame the end card held, no second pass, the tour still the machine's (a key hands over)`, over && s.done && s.pass === 0 && s.end === socialEnd && s.playing, JSON.stringify(s));
+  await q.keyboard.press('g');
+  const h = await waitFor(q, () => !!window.emu.tour.handedOver);
+  s = await tourLook(q);
+  check(`${L} social: a key after the card hands over ("${HANDOVER_TEXT.menu}"), the card gone`, h && s.end === null && s.toast === HANDOVER_TEXT.menu, JSON.stringify(s));
+  // after the hand-over the page is still the tour's: no machine question to switch its machine with
+  await emuFrames(q, 10);
+  check(`${L} social: after the hand-over, still no first-visit machine question (#askMachine)`, !(await q.evaluate(() => !!document.getElementById('askMachine'))));
+  check(`${L}: no page errors (the social cut)`, !errors.length, errors.join(' | '));
+  await closeCtx(ctx);
+}
+
+// The hand-over, in every scene of the loop, by a key, a tap and Stop tour (none on the end card, which has no caption
+// line): the key never reaches the machine (no keyboard set with it, from the hand-over on), the toast word for word, no
+// PAUSED chip, the sound running (stopped in the Debugger: the machine left stopped, and Resume runs it with the sound);
+// on the listing card Copy the listing copies, and Add ROMs… and Save .BIN ask Leave. One page: the tour is taken back
+// for each case (window.emu.tour.restart).
+async function tourHandoverChecks(browser, base, check) {
+  const L = 'tourHandover';
+  const Emu = require('../tests/load')();
+  const { HANDOVER_TEXT, TOUR_FILES } = Emu;
+  const listing = fs.readFileSync(path.join(ROOT, TOUR_FILES.listing), 'utf8');
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(base).origin });
+  const errors = [];
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  const popups = [];
+  ctx.on('page', (pg) => popups.push(pg));
+  await p.goto(`${base}?demo=1`);
+  await started(p);
+  await tourHeld(p);
+  const SCENES = [['wyrmfire', 100, 'yours'], ['display', 1200, 'yours'], ['debugger', 1600, 'debugger'], ['assembler, typing', 2500, 'debugger'],
+    ['assembler, run', 2900, 'yours'], ['liza', 3300, 'menu'], ['games', 4000, 'menu'], ['listing', 5000, 'yours'], ['end', 5700, 'menu']];
+  let first = true;
+  const bad = [];
+  for (const [scene, frame, kind] of SCENES) {
+    for (const how of ['key', 'tap', 'stop']) {
+      if (scene === 'end' && how === 'stop') continue;
+      if (!first) await p.evaluate(() => window.emu.tour.restart());
+      first = false;
+      await tourTo(p, frame);
+      // every keyboard set the machine is given from now on, and the page's view
+      const before = await p.evaluate(() => {
+        const s = window.emu.session, k = s.keys;
+        window.__keySets = [];
+        if (!k.__wrapped) { const set = k.set; k.set = function (names, rolls) { window.__keySets.push([...names]); return set.call(this, names, rolls); }; k.__wrapped = true; }
+        return { debugger: location.hash === '#debugger' };
+      });
+      if (how === 'key') {
+        await p.evaluate((dbg) => { if (dbg) document.activeElement && document.activeElement.blur(); else document.getElementById('screen').focus(); }, before.debugger);
+        await p.keyboard.press('g');
+      } else if (how === 'tap') {
+        const box = await p.evaluate((dbg) => { const r = document.getElementById(dbg ? 'dbgRegs' : 'screen').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, before.debugger);
+        await p.mouse.click(box.x, box.y);
+      } else {
+        const id = before.debugger ? 'btnDbgTourStop' : 'btnTourStop';
+        await p.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), id);
+        await painted(p);
+        const box = await p.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, id);
+        await p.mouse.click(box.x, box.y);
+      }
+      const h = await waitFor(p, () => !!window.emu.tour.handedOver);
+      const text = HANDOVER_TEXT[kind];
+      const toasted = await waitFor(p, (t) => document.getElementById('toastText').textContent === t, text, 5000);
+      // (a few frames on, where the machine runs; stopped in the Debugger, a few turns of the page's loop)
+      if (kind === 'debugger') { await painted(p); await painted(p); } else await emuFrames(p, 6);
+      const st = await p.evaluate(() => ({ h: window.emu.tour.handedOver, sets: window.__keySets.filter((n) => n.includes('G')), want: [...window.emu.session.keys.want], paused: window.emu.session.paused,
+        askMachine: !!document.getElementById('askMachine'), pausedChip: document.getElementById('pausedChip').checkVisibility(), linkHeld: window.emu.session.linkHeld, held: window.emu.session.held(window.emu.session.personMachine), toast: document.getElementById('toastText').textContent }));
+      let audio;
+      if (kind === 'debugger') {
+        // left stopped; Resume (a press) runs it on, with its sound
+        const stopped = st.paused;
+        await p.click('#btnDbgRun');
+        audio = stopped && await waitFor(p, () => !window.emu.session.paused && window.emu.audioRunning(), null, 5000);
+      } else audio = await waitFor(p, () => window.emu.audioRunning(), null, 5000);
+      const ok = h && st.h.how === how && st.h.kind === kind && toasted && st.sets.length === 0 && !st.want.includes('G') && !st.pausedChip && !st.askMachine && !st.linkHeld && !st.held && audio;
+      if (!ok) bad.push(JSON.stringify({ scene, how, st, toasted, audio }));
+      if (scene === 'listing') {
+        // the card is live: Copy the listing copies it; Add ROMs… and Save .BIN ask Leave (Stay)
+        await p.evaluate(() => navigator.clipboard.writeText('before'));
+        await p.click('#btnArrivalCopyListing');
+        const copied = await waitFor(p, (t) => navigator.clipboard.readText().then((c) => c === t), listing, 5000);
+        const leave = async (act) => {
+          await act();
+          const asked = await waitFor(p, () => document.getElementById('leaveTour').open, null, 5000);
+          await p.click('#btnLeaveStay');
+          await waitFor(p, () => !document.getElementById('leaveTour').open && document.getElementById('leaveTour').hidden);
+          return asked;
+        };
+        const roms = await leave(() => p.click('#btnArrivalRoms'));
+        const bin = await leave(() => p.evaluate(() => document.getElementById('btnAsmSave').click()));
+        // What are ROMs? opens the help in a new tab, which is not a Leave action
+        const n0 = popups.length;
+        await p.click('#arrivalWhatRoms');
+        const opened = await new Promise((r) => { const t0 = Date.now(); const tick = () => (popups.length > n0 || Date.now() - t0 > 5000 ? r(popups.length > n0) : setTimeout(tick, 50)); tick(); });
+        const helpUrl = opened ? popups[popups.length - 1].url() : null;
+        const noLeave = !(await p.evaluate(() => document.getElementById('leaveTour').open));
+        for (const pg of popups.splice(n0)) await closePage(pg);
+        if (!(copied && roms && bin && opened && noLeave)) bad.push(JSON.stringify({ scene, how, copied, roms, bin, opened, helpUrl, noLeave }));
+      }
+    }
+  }
+  check(`${L}: in each of the ${SCENES.length} scenes, a key, a tap and Stop tour hand over: the key never reaches the machine, the toast word for word ("It's yours." / "It's yours. Esc for the menu." / "It's yours: stopped in the Debugger. Resume to run on."), no PAUSED chip, the sound running (in the Debugger: the machine stopped, and Resume runs it with its sound); on the listing card Copy the listing copies, Add ROMs… and Save .BIN ask Leave, What are ROMs? opens the help`,
+    bad.length === 0, bad.join(' | '));
+  if (shotDir) await p.screenshot({ path: path.join(shotDir, 'tour-handover.png') });
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+  await closeCtx(ctx);
+}
+
+// ---- the tour on a phone (js/ui/tour.js body.tour-phone; play/index.html's .tour-phone rules) ----
+// what the phone layout shows now, measured: the header, the status line and the toolbar, the registers (how many to a
+// row, their values' size), the screen's height, the disassembly (its lines, its size, the bytes column, the PC's line,
+// how it scrolls), the caption bar (its lines, its size, where it stands), the Assembler's buttons and lines, the chip
+const phoneLook = (p) => p.evaluate(() => {
+  const $ = (id) => document.getElementById(id), vis = (e) => !!e && e.checkVisibility();
+  const box = (e) => (vis(e) ? e.getBoundingClientRect() : null), px = (e, k) => parseFloat(getComputedStyle(e)[k]);
+  const b = document.body, regs = [...document.querySelectorAll('#dbgRegs .reg')].filter(vis);
+  const top0 = regs.length ? regs[0].getBoundingClientRect().top : 0;
+  const dis = $('dbgDis'), pc = dis.querySelector('.dis.pc'), row = dis.querySelector('.dis');
+  const bar = $('dbgTourCaption'), capT = $('dbgTourCaptionText'), src = $('asmSource'), screen = box($('dbgScreen'));
+  const lh = (e) => px(e, 'lineHeight');
+  return {
+    phone: b.classList.contains('tour-phone'), one: b.classList.contains('tour-one'), scene: b.dataset.tourScene || null, panel: b.dataset.tourPanel || null, inner: innerHeight,
+    head: vis($('debugView')) ? Math.round(document.querySelector('.dbghead').getBoundingClientRect().height) : null,
+    status: vis($('dbgStatus')), toolbar: vis($('btnDbgRun')), back: vis($('btnDbgBack')),
+    regs: vis($('dbgRegs')) ? { perRow: regs.filter((r) => Math.abs(r.getBoundingClientRect().top - top0) < 2).length, size: px(regs[0].querySelector('input'), 'fontSize'), flags: vis(document.querySelector('#dbgRegs .cc')) } : null,
+    screen: screen ? Math.round(screen.height) : null,
+    dis: vis(dis) ? { lines: Math.round(dis.clientHeight / row.offsetHeight), size: px(row, 'fontSize'), bytes: vis(row.querySelector('.bytes')), behavior: getComputedStyle(dis).scrollBehavior,
+      pcLine: pc ? Math.round((pc.getBoundingClientRect().top - dis.getBoundingClientRect().top) / pc.offsetHeight) + 1 : null, pc: pc ? pc.dataset.addr : null, shrunk: row.offsetHeight < lh(row) } : null,
+    bar: vis(bar) ? { fixed: getComputedStyle(bar).position === 'fixed', bottom: Math.round(bar.getBoundingClientRect().bottom), size: px(capT, 'fontSize'),
+      lines: Math.round(capT.clientHeight / lh(capT)), clipped: capT.scrollHeight > capT.clientHeight + 1, text: capT.textContent, stop: vis($('btnDbgTourStop')) } : null,
+    asm: vis(src) ? { buttons: [...document.querySelectorAll('#asmPanel button')].filter(vis).map((x) => x.id), size: px(src, 'fontSize'),
+      lines: Math.floor((src.clientHeight - px(src, 'paddingTop') - px(src, 'paddingBottom')) / lh(src)), out: vis($('asmOut')) ? Math.round($('asmOut').getBoundingClientRect().top) : null, screenTop: screen ? Math.round(screen.top) : null } : null,
+    chip: vis($('tourChip')) ? $('tourChipText').textContent : null, under: vis($('tourCaption')),
+    panes: { screen: vis($('dbgScreenPane')), regs: vis($('dbgRegs')), dis: vis($('dbgDisPane')) },
+  };
+});
+
+// The tour's phone layout, in a window 390 px wide: 844, 664 and 568 tall (the iPhone 13's, a shorter one with the
+// browser's bars, the iPhone SE's). The emulator's scenes take their caption on the bezel chip; the Debugger scene: the
+// 44 px header with the status line alone, the screen 150 px (220 px 844 tall), the registers 4 to a row at 16 px, 5
+// lines of disassembly at 15 px with no bytes and the PC on the 3rd at every step (set at once: no smooth scroll), the
+// caption bar of 2 lines at 17 px fixed at the bottom; the Assembler: Assemble & run alone, 8 lines of source at 15
+// px, the status line, then the screen 130 px. 568 tall, where they don't fit: one panel at a time (screen, registers,
+// disassembly, screen). The social cut's Debugger: 3 lines, the PC on the 2nd, no flags, the screen 200 px, its short
+// caption. The hand-over takes the layout away: the page's own Debugger. On a touch phone held sideways, the Leave
+// question stands over the touch keys' sheet, its buttons the ones a tap reaches. Screenshots: tour-phone-*.png.
+async function tourPhoneChecks(browser, base, check) {
+  const L = 'tourPhone';
+  const { TOUR_TEXT } = require('../tests/load')();
+  const errors = [];
+  const open = async (search, viewport, extra = {}) => {
+    const ctx = await browser.newContext(Object.assign({ viewport }, extra));
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${base}${search}`);
+    await started(p);
+    await tourHeld(p);
+    return { ctx, p };
+  };
+  const shot = async (p, name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `tour-phone-${name}.png`) }); };
+  const at = async (p, frame) => { await tourTo(p, frame); return phoneLook(p); };
+  const J = JSON.stringify;
+  const STEPS = [1640, 1730, 1820, 1910, 2000, 2090];   // after each of the 6 steps (1638 + 88 n)
+
+  // ---------------- 390 x 844 ----------------
+  const { ctx, p } = await open('?demo=1', { width: 390, height: 844 });
+  let s = await at(p, 300);
+  await shot(p, '844-wyrmfire');
+  check(`${L}: 390x844, WYRMFIRE: body.tour-phone, the caption on the bezel chip, not under the screen`, s.phone && s.chip === TOUR_TEXT.wyrmfire && !s.under, J(s));
+  s = await at(p, 1500);
+  await shot(p, '844-debugger');
+  check(`${L}: 390x844, the Debugger: the 44 px header with the status line and no toolbar, the screen 220 px, the registers 4 to a row at 16 px, 5 lines of disassembly at 15 px with no bytes column (none shrunk), the caption bar of 2 lines at 17 px fixed at the bottom with Stop tour, all panels shown`,
+    s.phone && !s.one && s.scene === 'debugger' && s.head === 44 && s.status && !s.toolbar && !s.back && s.screen === 220 && s.regs && s.regs.perRow === 4 && s.regs.size === 16
+    && s.dis && s.dis.lines === 5 && s.dis.size === 15 && !s.dis.bytes && !s.dis.shrunk && s.bar && s.bar.fixed && s.bar.bottom === 844 && s.bar.size === 17 && s.bar.lines === 2 && s.bar.stop && !s.bar.clipped, J(s));
+  const pcs = [];
+  for (const f of STEPS) { const x = await at(p, f); pcs.push([f, x.dis && x.dis.pcLine, x.dis && x.dis.pc, x.dis && x.dis.behavior]); }
+  await shot(p, '844-stepping');
+  check(`${L}: 390x844, each of the 6 steps: the PC on the 3rd of the 5 lines at once (scroll-behavior auto: never a smooth scroll), a new PC each step`,
+    pcs.every(([, line, , beh]) => line === 3 && beh === 'auto') && new Set(pcs.map((x) => x[2])).size === 6, J(pcs));
+  s = await at(p, 2090);
+  check(`${L}: 390x844, the long MAME line whole in the bar's 2 lines`, s.bar && s.bar.text === TOUR_TEXT.mame && s.bar.lines === 2 && !s.bar.clipped, J(s.bar));
+  s = await at(p, 2850);
+  await shot(p, '844-assembler');
+  check(`${L}: 390x844, the Assembler: Assemble & run the only button, 8 lines of source at 15 px, the status line, then the screen 130 px; no registers or disassembly`,
+    s.scene === 'assembler' && s.asm && J(s.asm.buttons) === J(['btnAsmRun']) && s.asm.lines === 8 && s.asm.size === 15 && s.asm.out !== null && s.asm.out < s.asm.screenTop && s.screen === 130 && !s.panes.regs && !s.panes.dis && s.head === 44, J(s));
+
+  // ---------------- 390 x 664: the same, the screen 150 px ----------------
+  await p.setViewportSize({ width: 390, height: 664 });
+  await p.evaluate(() => window.emu.tour.restart());
+  s = await at(p, 1500);
+  const s664 = [];
+  for (const f of [1910, 2000]) { const x = await at(p, f); s664.push(x.dis && x.dis.pcLine); }
+  await shot(p, '664-debugger');
+  check(`${L}: 390x664, the Debugger: all panels fit (measured: no tour-one), the screen 150 px, 5 lines with the PC on the 3rd, the bar at the bottom`,
+    s.phone && !s.one && s.screen === 150 && s.regs && s.regs.perRow === 4 && s.dis && s.dis.lines === 5 && s.bar && s.bar.bottom === 664 && J(s664) === J([3, 3]), J({ s, s664 }));
+
+  // ---------------- 390 x 568: one panel at a time; then the hand-over ----------------
+  await p.setViewportSize({ width: 390, height: 568 });
+  await p.evaluate(() => window.emu.tour.restart());
+  const one = [];
+  for (const [f, want] of [[1500, 'screen'], [1700, 'regs'], [1950, 'dis'], [2050, 'dis'], [2200, 'screen']]) {
+    const x = await at(p, f);
+    await shot(p, `568-${f}-${want}`);
+    const shown = Object.keys(x.panes).filter((k) => x.panes[k]);
+    one.push({ f, one: x.one, shown, pcLine: x.dis && x.dis.pcLine, bar: !!x.bar, ok: x.one && J(shown) === J([want]) && (want !== 'dis' || x.dis.pcLine === 3) && !!x.bar });
+  }
+  check(`${L}: 390x568, the Debugger's panels don't fit (measured): one at a time, the screen, then the registers, then the disassembly (the PC on its 3rd line), then the screen; the caption bar throughout`,
+    one.every((x) => x.ok), J(one));
+  await tourTo(p, 1950);
+  const box = await p.evaluate(() => { const r = document.getElementById('btnDbgTourStop').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await p.mouse.click(box.x, box.y);
+  await waitFor(p, () => !!window.emu.tour.handedOver);
+  await painted(p);
+  s = await phoneLook(p);
+  const normal = await p.evaluate(() => ({ cls: document.body.className, row: document.querySelector('#dbgDis .dis').offsetHeight, dis: document.getElementById('dbgDis').clientHeight, mem: document.getElementById('dbgMem').checkVisibility() }));
+  await shot(p, '568-handed-over');
+  check(`${L}: the hand-over (Stop tour, 568 tall): the phone layout gone (no tour-phone, tour-one or data-tour), the page's Debugger: its toolbar and back link, the bytes column, every panel, the whole listing, the memory`,
+    !s.phone && !s.one && s.scene === null && s.toolbar && s.back && s.dis && s.dis.bytes && s.panes.screen && s.panes.regs && s.panes.dis && normal.dis > 5 * normal.row && normal.mem && s.head !== 44, J({ s, normal }));
+  await closeCtx(ctx);
+
+  // ---------------- the social cut's Debugger, 390 x 844 ----------------
+  {
+    const { ctx: c2, p: q } = await open('?demo=social', { width: 390, height: 844 });
+    const lines = [];
+    for (const f of [610, 690, 760]) { const x = await at(q, f); lines.push([x.dis && x.dis.lines, x.dis && x.dis.pcLine, x.dis && x.dis.pc]); }
+    const x = await phoneLook(q);
+    await shot(q, '844-social-debugger');
+    check(`${L}: the social cut's Debugger: 3 lines of disassembly with the PC on the 2nd at each of its 3 steps, no flags, the screen 200 px, "${TOUR_TEXT.mameShort}" in the bar`,
+      lines.every(([n, l]) => n === 3 && l === 2) && new Set(lines.map((l) => l[2])).size === 3 && x.regs && !x.regs.flags && x.regs.perRow === 4 && x.screen === 200 && x.bar && x.bar.text === TOUR_TEXT.mameShort && !x.bar.clipped, J({ lines, x }));
+    await closeCtx(c2);
+  }
+
+  // ---------------- a touch phone held sideways: the Leave question over the touch keys' sheet ----------------
+  {
+    const { devices } = require('playwright');
+    const { ctx: c3, p: q } = await open('?demo=1', null, Object.assign({}, devices['iPhone 13 landscape']));
+    await tourTo(q, 300);
+    await q.tap('#screen');
+    await waitFor(q, () => !!window.emu.tour.handedOver);
+    await q.tap('#tkMenu');
+    await waitFor(q, () => !document.getElementById('tkMenuSheet').hidden);
+    await q.tap('#tkMenuSheet [data-item="share"]');
+    const asked = await waitFor(q, () => document.getElementById('leaveTour').open, null, 5000);
+    const top = await q.evaluate(() => ['btnLeaveOpen', 'btnLeaveStay'].map((id) => { const e = document.getElementById(id); if (!e) return false; const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }));
+    await shot(q, 'sideways-leave-over-sheet');
+    await q.tap('#btnLeaveStay');
+    const stayed = await waitFor(q, () => !document.getElementById('leaveTour').open, null, 5000);
+    check(`${L}: a touch phone held sideways, after the hand-over: Share… in the touch keys' sheet asks Leave over the sheet, both its buttons the topmost thing where they stand; Stay closes it`,
+      asked && top.every(Boolean) && stayed, J({ asked, top, stayed }));
+    await closeCtx(c3);
+  }
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+}
+
+// The tour's fallbacks on the page, at 1280x900: without WebGL (the CRT view unavailable) no Display scene, and WYRMFIRE's
+// two lines take 700 frames each (to 1399), the view never flipped; with reduced motion [Play the 2-minute tour] and no
+// tour before it (no frames, nothing run over a while), then the press plays it muted (no sound), with no transition or
+// animation on the page; ?demo=social played once to its end card, the frame held after it; ?demo=social&record=1 (and
+// aspect=16:9) the record layout with the cut playing in it; and on the page, a share link (#l=, #z=) and ?program=
+// win over the tour, and the lines a link's settings get show in the status line. Screenshots: tour-fallback-*.png.
+async function tourFallbacksChecks(browser, base, check) {
+  const L = 'tourFallbacks';
+  const { TOUR_TEXT, tourCopy } = require('../tests/load')();
+  const fs = require('fs');
+  const J = JSON.stringify;
+  const errors = [];
+  // the toasts the page shows, each text as it shows (the status line is a toast)
+  const TOASTS = () => {
+    window.__toasts = [];
+    const seen = () => { const t = document.getElementById('toastText'); if (t && t.textContent && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent); };
+    new MutationObserver(seen).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  };
+  const open = async (search, ctxOpts = {}, init = null) => {
+    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 900 } }, ctxOpts));
+    await ctx.addInitScript(TOASTS);
+    if (init) await ctx.addInitScript(init);
+    // (no request leaves the site: a short link's fetch is refused here, as offline)
+    await ctx.route((u) => !u.href.startsWith(new URL(base).origin), (r) => r.abort());
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`${base}${search}`);
+    await started(p);
+    return { ctx, p };
+  };
+  const shot = async (p, name) => { if (shotDir) await p.screenshot({ path: path.join(shotDir, `tour-fallback-${name}.png`) }); };
+
+  // ---------------- no WebGL ----------------
+  {
+    const { ctx, p } = await open('?demo=1', {}, () => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : get.call(this, type, ...rest); };
+    });
+    await tourHeld(p);
+    const looks = [];
+    // (each frame's own: the clock run past it, as a probe of its caption is everywhere)
+    for (const f of [5, 699, 700, 1100, 1399, 1400]) { await tourTo(p, f + 1); const s = await tourLook(p); looks.push([f, await p.evaluate(() => document.body.dataset.tourScene), s.under !== null ? s.under : s.dbg, s.view]); }
+    await shot(p, 'nowebgl-1100');
+    const crt = await p.evaluate(() => window.emu.tour.runner.opts.webgl);
+    const W = TOUR_TEXT;
+    check(`${L}: no WebGL: no Display scene; WYRMFIRE from 0 to 1399, its first line to 699 and its second from 700; the Debugger at 1400; the view never Sharp`,
+      crt === false && J(looks.map((l) => l.slice(0, 3))) === J([[5, 'wyrmfire', W.wyrmfire], [699, 'wyrmfire', W.wyrmfire], [700, 'wyrmfire', W.wyrmfireRoms], [1100, 'wyrmfire', W.wyrmfireRoms], [1399, 'wyrmfire', W.wyrmfireRoms], [1400, 'debugger', W.debugger]])
+      && looks.every((l) => l[3] !== 'sharp'), J({ crt, looks }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- reduced motion ----------------
+  {
+    const { ctx, p } = await open('?demo=1', { reducedMotion: 'reduce' });
+    await p.waitForTimeout(1500);
+    const before = await p.evaluate(() => ({ play: document.getElementById('tourPlay').checkVisibility(), label: document.getElementById('btnTourPlay').textContent, runner: !!window.emu.tour.runner, playing: window.emu.tour.playing,
+      loading: document.getElementById('tourLoading').checkVisibility(), caption: document.getElementById('tourCaption').checkVisibility() }));
+    await shot(p, 'reduced-play');
+    check(`${L}: reduced motion: [Play the 2-minute tour] over the screen, and no tour before it (no runner, no loading card, no caption) after a while`,
+      before.play && before.label === 'Play the 2-minute tour' && !before.runner && !before.playing && !before.loading && !before.caption, J(before));
+    // the tour's frames push no sound: count what reaches the audio output while it plays (under the Play card the
+    // page's own start runs, as it does under the loading card)
+    await p.evaluate(() => { const a = window.emu.audio; window.__pushed = 0; const push = a.pushFrame.bind(a); a.pushFrame = (...x) => { if (window.emu.tour.playing) window.__pushed++; return push(...x); }; });
+    // (pressed where it shows: a tour that played without it is the check above's red, not a throw here)
+    if (before.play) await p.click('#btnTourPlay');
+    await tourHeld(p);
+    await p.evaluate(() => window.emu.tour.freeze(false));
+    await emuFrames(p, 30);
+    const s = await tourLook(p);
+    const after = await p.evaluate(() => {
+      const moving = [...document.querySelectorAll('body *')].filter((e) => e.checkVisibility()).filter((e) => { const c = getComputedStyle(e); return c.transitionDuration.split(',').some((d) => parseFloat(d) > 0) || c.animationName !== 'none'; }).map((e) => e.id || e.className || e.tagName);
+      return { reduced: document.body.classList.contains('tour-reduced'), moving: moving.slice(0, 8), pushed: window.__pushed, play: document.getElementById('tourPlay').checkVisibility() };
+    });
+    await shot(p, 'reduced-playing');
+    check(`${L}: reduced motion: the press plays the tour (its frames, its caption), muted (no frame of sound pushed), with no transition or animation on the page`,
+      s.playing && s.frame > 0 && s.under === TOUR_TEXT.wyrmfire && !after.play && after.reduced && after.pushed === 0 && after.moving.length === 0, J({ s: { frame: s.frame, under: s.under }, after }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- ?demo=social once, ending on its card ----------------
+  {
+    const { ctx, p } = await open('?demo=social');
+    await tourHeld(p);
+    await tourTo(p, 1499);
+    await tourSteps(p, 1).catch(() => {});
+    const end = await tourLook(p);
+    await p.evaluate(() => window.emu.tour.freeze(false));
+    await p.waitForTimeout(1500);
+    const later = await tourLook(p);
+    await shot(p, 'social-end');
+    const card = tourCopy(false).socialEnd;
+    check(`${L}: ?demo=social plays once and ends on its card ("${card}"), held: no second pass, the clock still at 1500 later`,
+      end.done && end.end === card && end.pass === 0 && later.end === card && later.frame === 1500 && later.pass === 0 && later.done && !later.loading, J({ end: [end.done, end.end, end.frame], later: [later.done, later.end, later.frame, later.pass] }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- ?demo=social&record=1 ----------------
+  for (const [q, aspect] of [['?demo=social&record=1', '4:3'], ['?demo=social&record=1&aspect=16:9', '16:9']]) {
+    const { ctx, p } = await open(q);
+    await tourHeld(p);
+    const looks = [];
+    for (const f of [100, 450, 1450]) { await tourTo(p, f); looks.push(await tourLook(p)); }
+    const r = await p.evaluate(() => { const t = document.querySelector('.tube').getBoundingClientRect(); return { record: document.body.classList.contains('record'), aspect: document.body.dataset.recordAspect, ratio: t.width / t.height, appbar: document.getElementById('appbar').checkVisibility() }; });
+    await shot(p, `record-${aspect.replace(':', 'x')}`);
+    const want = aspect === '16:9' ? 16 / 9 : 4 / 3;
+    check(`${L}: ${q}: the record layout (${aspect}, no page chrome) with the social cut in it: WYRMFIRE, the Sharp view at 450, its end card at 1450`,
+      r.record && r.aspect === aspect && Math.abs(r.ratio - want) < 0.02 && !r.appbar && looks[0].scene === 'wyrmfire' && looks[1].scene === 'display' && looks[1].view === 'sharp' && looks[2].end === tourCopy(false).socialEnd,
+      J({ r, looks: looks.map((s) => [s.scene, s.view, s.end]) }));
+    await closeCtx(ctx);
+  }
+
+  // ---------------- what wins over the tour, and the lines a link's settings get ----------------
+  {
+    const z = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/links/l6v1-basic.json'), 'utf8')).z;
+    const CASES = [
+      ['?demo=1#l=AAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBB', 'demo=1 is ignored: the share link opens instead'],
+      [`?demo=1#z=${z}`, 'demo=1 is ignored: the share link opens instead'],
+      ['?demo=1&program=examples/liza.json', 'demo=1 is ignored: program=examples/liza.json opens instead'],
+    ];
+    const bad = [];
+    for (const [q, line] of CASES) {
+      const { ctx, p } = await open(q);
+      const said = await waitFor(p, (l) => window.__toasts.some((t) => t.includes(l)), line, 10000);
+      const st = await p.evaluate(() => ({ tour: window.emu.tour, cls: document.body.className, toasts: window.__toasts }));
+      const opened = /#z=/.test(q) ? await waitFor(p, () => !document.getElementById('arrival').hidden, null, 10000)
+        : /program=/.test(q) ? await waitFor(p, () => window.emu.session.screenText().join('').includes('I AM LIZA'), null, 10000) : true;
+      if (!(said && st.tour === null && !/\btour\b/.test(st.cls) && opened)) bad.push(J({ q: q.slice(0, 40), said, tour: st.tour, cls: st.cls, toasts: st.toasts, opened }));
+      await closeCtx(ctx);
+    }
+    check(`${L}: on the page, a #l= link, a #z= link and ?program= each win over the tour (no tour, no tour class; the link's own opening) and the status line says "demo=1 is ignored: … opens instead"`, bad.length === 0, bad.join(' | '));
+    const { ctx, p } = await open('?demo=1&machine=coco3&sound=0&display=sharp');
+    const lines = ['machine=coco3 is ignored: the tour is the Dragon 64', 'sound=0 is ignored: the tour has its own settings', 'display=sharp is ignored: the tour has its own settings'];
+    const said = await waitFor(p, (ls) => window.__toasts.some((t) => ls.every((l) => t.includes(l))), lines, 10000);
+    await tourHeld(p);
+    const st = await p.evaluate(() => ({ machine: window.emu.session.shownMachine.id, playing: window.emu.tour.playing, toasts: window.__toasts }));
+    await shot(p, 'config-lines');
+    check(`${L}: ?demo=1&machine=coco3&sound=0&display=sharp: the tour plays on its Dragon 64, and the status line gives each setting's line`, said && st.playing && st.machine === 'dragon64', J(st));
+    await closeCtx(ctx);
+  }
+  check(`${L}: no page errors`, !errors.length, errors.join(' | '));
+}
+
 const GROUPS = (base, site) => [
   ['models', (b) => modelsChecks(b, base, check)],
   ['reset', (b) => resetChecks(b, base, check)],
@@ -30516,6 +31522,11 @@ const GROUPS = (base, site) => [
   ['askPopout', (b) => askPopoutChecks(b, site, check)],
   ['armGuard', (b) => armGuardChecks(b, base, check)],
   ['pwa', (b) => pwaChecks(b, site, check)],
+  ['tourIsolation', (b) => tourIsolationChecks(b, base, check)],
+  ['tour', (b) => tourChecks(b, base, check)],
+  ['tourHandover', (b) => tourHandoverChecks(b, base, check)],
+  ['tourPhone', (b) => tourPhoneChecks(b, base, check)],
+  ['tourFallbacks', (b) => tourFallbacksChecks(b, base, check)],
   ['wyrmfire', (b) => wyrmfireChecks(b, site, check)],
   ['install', (b) => installChecks(b, base, check)],
   ['settings', (b) => settingsChecks(b, base, check)],

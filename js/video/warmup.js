@@ -68,16 +68,17 @@ const programPageVisit = (path) => { const e = programAt(path); return !!e && e.
 
 // Why the warm-up does not play at a power-on, or null when it plays. ctx (every field optional):
 //   on: the setting; view: the Display view ('crt' | 'sharp'); hash: location.hash at the visit's start;
-//   program: the link's program= (a card's path); demo, embed: ?demo=1, ?embed=1; arrival: a shared moment or the arrival card is up;
+//   program: the link's program= (a card's path); demo: the tour plays (?demo=1, ?demo=social); embed: ?embed=1; arrival: a shared moment or the arrival card is up;
 //   reducedMotion, saveData: the browser's preferences; slow: the picture ran below SLOW_FPS over SLOW_WINDOW_MS
 export function warmupBlocked(ctx) {
   const c = ctx || {};
+  // (the tour first: it never has one, whatever its settings say - and it reads none of the person's, js/page-boot.js)
+  if (c.demo) return 'demo';
   if (!c.on) return 'off';
   if (c.view !== 'crt') return 'view';
   if (/^#[zl]=/.test(c.hash || '')) return 'shared-link';
   if (c.program && programPageVisit(c.program)) return 'program-page';
   if (c.arrival) return 'arrival';
-  if (c.demo) return 'demo';
   if (c.embed) return 'embed';
   if (c.reducedMotion) return 'reduced-motion';
   if (c.saveData) return 'save-data';

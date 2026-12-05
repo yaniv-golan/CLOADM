@@ -180,14 +180,15 @@ export function setupWyrmfire(page, { confirmSwitch }) {
     return out;
   }
   // the engine and the Freedoom level, each checked against the pin (SHA-256 and size): a mismatch is a failure
-  async function getFiles(signal, { level = true } = {}) {
+  // (quiet: nothing shown, the tour's preload: js/ui/tour.js)
+  async function getFiles(signal, { level = true, quiet = false } = {}) {
     const files = [PIN.files.engine, ...(level ? [PIN.files.level] : [])];
     const hits = await Promise.all(files.map((f) => cached(f.path)));
     const allCached = hits.every(Boolean);
     if (!allCached && typeof navigator !== 'undefined' && navigator.onLine === false) throw Object.assign(new Error('offline'), { offline: true });
     const total = files.reduce((a, f) => a + f.size, 0), got = files.map(() => 0);
-    const progress = () => { if (!allCached) show(WYRM_TEXT.getting(Math.min(99, Math.floor(got.reduce((a, b) => a + b, 0) * 100 / total))), [button('Cancel', cancel)]); };
-    if (allCached) show(WYRM_TEXT.starting, [button('Cancel', cancel)]); else progress();
+    const progress = () => { if (!allCached && !quiet) show(WYRM_TEXT.getting(Math.min(99, Math.floor(got.reduce((a, b) => a + b, 0) * 100 / total))), [button('Cancel', cancel)]); };
+    if (allCached) { if (!quiet) show(WYRM_TEXT.starting, [button('Cancel', cancel)]); } else progress();
     const out = [];
     for (let i = 0; i < files.length; i++) {
       let res = hits[i];
@@ -225,10 +226,13 @@ export function setupWyrmfire(page, { confirmSwitch }) {
     if (session.wyrmfireRunning || session.welcomeRunning) return false;
     return !(m.atStubPrompt && m.atStubPrompt());
   }
-  // fromLink: its ?program= link (nothing asked). fromMenu: the welcome menu's WYRMFIRE line (nothing asked: the menu is all
+  // quiet: the tour's start (js/ui/tour.js): the same files from the same places, but no strip, no question and no
+  // toast (no keys, no switch, no turn-sideways hint); it resolves once WYRMFIRE runs, with its files { engine, level },
+  // and a failure rejects (the strip says nothing: the tour says it). fromLink: its ?program= link (nothing asked). fromMenu: the welcome menu's WYRMFIRE line (nothing asked: the menu is all
   // the machine has; a switch is said in a toast once it is made). again: Try again or Back to Freedoom (asked already,
   // or nothing to ask). own: { disk, name } for the person's converted level (its files are only the engine then).
-  async function start({ fromLink = false, fromMenu = false, again = false, own = null } = {}) {
+  async function start({ fromLink = false, fromMenu = false, again = false, own = null, quiet = false } = {}) {
+    if (quiet) return run({ quiet: true });
     if (job) return;
     if (!fromLink && !fromMenu && !again && needsAsking()) {
       confirmSwitch({ name: profiles[PIN.machine.id].name, purpose: WYRM_TEXT.switchPurpose, id: PIN.machine.id, config: Object.assign({}, PIN.machine.config, { cpu: '6809' }) },
@@ -238,20 +242,22 @@ export function setupWyrmfire(page, { confirmSwitch }) {
     await run({ own, tell: fromMenu });
   }
   // tell: say in a toast when the start switched machines (the welcome menu's start, which asks nothing)
-  async function run({ own = null, tell = false } = {}) {
+  async function run({ own = null, tell = false, quiet = false } = {}) {
+    if (quiet && job) throw new Error('WYRMFIRE is already starting');
     job = { controller: new AbortController(), cancelled: false };
     const mine = job;
-    failedWith = { own, tell };
+    if (!quiet) failedWith = { own, tell };
     note = own ? note : null;
     try {
-      const files = await getFiles(mine.controller.signal, { level: !own });
+      const files = await getFiles(mine.controller.signal, { level: !own, quiet });
       if (mine.cancelled) throw new DOMException('cancelled', 'AbortError');
-      show(WYRM_TEXT.starting, [button('Cancel', cancel)]);
+      if (!quiet) show(WYRM_TEXT.starting, [button('Cancel', cancel)]);
       await visible();
       if (mine.cancelled) throw new DOMException('cancelled', 'AbortError');
       // the switch begins: no Cancel from here
-      show(WYRM_TEXT.starting, []);
+      if (!quiet) show(WYRM_TEXT.starting, []);
       job = null;
+      if (quiet) { session.startWyrmfire(files.engine, files.level); playing(); return files; }
       const switching = session.personMachine.id !== PIN.machine.id;
       const started = page.attempt(() => { session.startWyrmfire(files.engine, own ? own.disk : files.level, own ? { level: 'user', name: own.name } : {}); return null; });
       // one toast at a time, none lost: the switch, then the keys, then (an upright phone) the turn-sideways hint
@@ -259,6 +265,7 @@ export function setupWyrmfire(page, { confirmSwitch }) {
       page.focus();
     } catch (e) {
       job = null;
+      if (quiet) throw e;
       if (e && e.name === 'AbortError') { hide(); playing(); page.focus(); return; }
       const offline = !!(e && e.offline);
       show(offline ? WYRM_TEXT.offline : WYRM_TEXT.failed, [button('Try again', () => run(failedWith), true), button('Close', () => { hide(); playing(); })], 'error');
@@ -281,8 +288,9 @@ export function setupWyrmfire(page, { confirmSwitch }) {
     } });
   }
   // "Turn sideways for a bigger view.": once, on a phone held upright -> whether to say it (it is marked said as it is raised)
+  // (never in the tour, js/page-boot.js: it reads and writes none of the person's storage, and this mark is in it)
   function sideways() {
-    if (!touchPanel() || !matchMedia('(orientation: portrait)').matches) return false;
+    if (page.isolated || !touchPanel() || !matchMedia('(orientation: portrait)').matches) return false;
     try { if (localStorage.getItem('wyrmfire.sideways')) return false; } catch (e) { /* storage off: said every time */ }
     return true;
   }

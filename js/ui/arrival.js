@@ -35,6 +35,10 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
   const card = $('arrival');
   // a card that is not an arrival's (a link that can't open, a moment waiting for ROMs): { spec, on: { [action]: fn } }
   let notice = null;
+  // while the tour plays (js/ui/tour.js): the card's buttons and links do nothing (aria-disabled, their clicks
+  // swallowed); the hand-over makes them live
+  let inert = false;
+  const off = (e) => { if (inert) { e.preventDefault(); e.stopImmediatePropagation(); } };
   const attempt = (fn) => { try { fn(); } catch (e) { page.status(e.message, true); if (!(e instanceof SessionError)) console.error(e); } };
   function render(spec) {
     card.hidden = !spec;
@@ -55,6 +59,8 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
       if (act.id === 'run' && act.label === 'Run') { const g = document.createElement('span'); g.className = 'glyph'; g.setAttribute('aria-hidden', 'true'); g.textContent = '▶'; btn.append(g); }
       btn.append(act.label);
       btn.onclick = () => act_(act.id);
+      if (inert) btn.setAttribute('aria-disabled', 'true');
+      btn.addEventListener('click', off, true);
       return btn;
     }));
     const minor = $('arrivalMinor');
@@ -65,11 +71,15 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
         l.id = m.id === 'report' ? 'arrivalReport' : 'arrivalWhatRoms';
         l.textContent = m.label; l.target = '_blank'; l.rel = 'noopener noreferrer';
         l.href = m.id === 'report' ? reportUrl(a.id) : 'help/#roms';
+        if (inert) l.setAttribute('aria-disabled', 'true');
+        l.addEventListener('click', off, true);
         return l;
       }
       const btn = document.createElement('button');
       btn.type = 'button'; btn.textContent = m.label; btn.dataset.ext = m.label;
       btn.onclick = () => act_(m.id);
+      if (inert) btn.setAttribute('aria-disabled', 'true');
+      btn.addEventListener('click', off, true);
       return btn;
     }));
     minor.hidden = !spec.minor.length;
@@ -221,6 +231,13 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
     finally { opening = false; }
     waiting = r.state === 'needs-roms' ? { prog, link } : null;
   }
+  // the tour's listing (js/tour.js, scene 7): opened as a link's program is, with the tour's head on its card
+  // (kind 'tour'), and no switch question: the tour's machine holds nothing of the person's
+  function openTourProgram(prog) {
+    doProgram(prog, { kind: 'tour' });
+    show();
+  }
+  function setInert(on) { inert = !!on; show(); }
   // ---------------- a LIZA postcard ----------------
   // the postcard, opened: LIZA (this model's build, fetched as the welcome menu fetches it) started afresh, waiting for
   // Replay or Skip. link: { kind: 'long' | 'short', id }
@@ -368,5 +385,6 @@ export function setupArrival(page, { startOver, reportUrl, openRoms, confirmSwit
     return true;
   }
 
-  return { show, showNotice, clearNotice, openProgram, openPostcard, openSource, openFile, takeLink };
+  return { show, showNotice, clearNotice, openProgram, openPostcard, openSource, openFile, takeLink, openTourProgram, setInert,
+    get inert() { return inert; } };
 }

@@ -133,12 +133,28 @@ export function setupDebuggerPanel(page) {
     box.append(cc);
     lastRegs = regs;
   }
+  // pin: { lines, pcLine } while the tour's phone layout shows `lines` lines of the disassembly with the PC held on line
+  // pcLine (setPin; null: the listing as it always is, from the counter down)
+  let pin = null;
+  // an address `n` instructions before pc that disassembles into pc (the nearest such start: what comes before an
+  // instruction is not known for certain, so this is a reading of the bytes before it, as a listing shows them)
+  function startBefore(pc, n) {
+    for (let k = n; k <= 5 * n; k++) {
+      const a = pc - k;
+      if (a < 0) break;
+      const ls = session.debug.disassemble(a, n + 1);
+      if (ls[n] && ls[n].addr === pc) return a;
+    }
+    return pc;
+  }
   function disassembly() {
-    const d = session.debug, pc = d.pc;
-    // keep the listing still while the program counter moves inside it; otherwise start at the counter
-    if (disStart === null || pc < disStart || pc >= disStart + 3 * DIS_LINES) disStart = pc;
-    let lines = d.disassemble(disStart, DIS_LINES);
-    if (!lines.some((l) => l.addr === pc)) { disStart = pc; lines = d.disassemble(pc, DIS_LINES); }
+    const d = session.debug, pc = d.pc, before = pin ? pin.pcLine - 1 : 0, after = pin ? pin.lines - pin.pcLine : 0;
+    // keep the listing still while the program counter moves inside it; otherwise start at the counter (pinned: the
+    // lines before it too)
+    const at = () => (before ? startBefore(pc, before) : pc);
+    if (disStart === null || pc < disStart || pc >= disStart + 3 * DIS_LINES) disStart = at();
+    let lines = d.disassemble(disStart, DIS_LINES), i = lines.findIndex((l) => l.addr === pc);
+    if (i < before || i > DIS_LINES - 1 - after) { disStart = at(); lines = d.disassemble(disStart, DIS_LINES); }
     const bps = new Set(d.breakpoints()), labelAt = new Map([...labels()].map(([n, a]) => [a, n]));
     $('dbgDis').replaceChildren(...lines.map((l) => {
       const row = el('button', null, 'dis'); row.dataset.addr = l.addr;
@@ -150,6 +166,10 @@ export function setupDebuggerPanel(page) {
       return row;
     }));
     $('dbgCpu').textContent = session.shownMachine.config.cpu;
+    // pinned: the PC's line on line pcLine, set at once (never a smooth scroll: the line would arrive late, or not at
+    // all when the next step comes first)
+    const box = $('dbgDis'), row = box.querySelector('.dis.pc');
+    box.scrollTop = pin && row ? row.offsetTop - box.firstElementChild.offsetTop - before * row.offsetHeight : 0;
   }
   function breakpoints() {
     const d = session.debug, rows = [];
@@ -327,5 +347,9 @@ export function setupDebuggerPanel(page) {
   };
   requestAnimationFrame(loop);
   show();
-  return { refresh };
+  return {
+    refresh,
+    // the tour's phone layout (js/ui/tour.js): the PC held on line pcLine of `lines` ({ lines, pcLine }), or null
+    setPin(p) { pin = p ? { lines: p.lines, pcLine: p.pcLine } : null; disStart = null; refresh(); },
+  };
 }

@@ -90,14 +90,19 @@ export function setupAssemblerPanel(page) {
     $('asmName').textContent = f.name;
     lastAsm = null; syncShare();
   };
-  $('btnAsmRun').onclick = async () => {
+  // Assemble & run: the source in the box (or `source`, put there first), assembled, written and started -> the build,
+  // or null when it did not assemble (the errors are under the source). The button's press, and the tour's Assembler
+  // scene (js/ui/tour.js), which presses nothing: no sound started, no focus moved (sound: the button's own gesture)
+  async function assembleAndRun(source = null, { sound = false } = {}) {
+    if (source !== null && source !== $('asmSource').value) { $('asmSource').value = source; lastAsm = null; syncShare(); }
     const res = await assembleSource();
-    if (!res) return;
-    audio.start();
+    if (!res) return null;
+    if (sound) audio.start();
     page.status(session.runAssembled(res));
     ranAsm = res;
-    page.focus();
-  };
+    return res;
+  }
+  $('btnAsmRun').onclick = async () => { if (await assembleAndRun(null, { sound: true })) page.focus(); };
   // Save writes the file the open machine loads: DragonDOS on a Dragon, DECB on a CoCo. The MC-10 and Alice load .c10 tapes and
   // have no such file, so Save is off there, and the note says why (the same words as the command line's --assemble)
   const syncSave = () => {
@@ -130,6 +135,7 @@ export function setupAssemblerPanel(page) {
   };
   // a shared source arriving (js/ui/arrival.js): it is put here to read and build; nothing is assembled or run
   return {
+    assembleAndRun,
     setSource(text, name) { $('asmSource').value = text; $('asmName').textContent = name; lastAsm = null; syncShare(); message(''); },
     // the INCLUDE reader the panel uses (examples/ only), for a shared source's build
     includesFor: (src) => loadIncludes(src, fetchInclude),

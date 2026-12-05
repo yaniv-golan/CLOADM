@@ -376,8 +376,9 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     if (audio.running) unlocked = true;
     // (neither the hint nor the chip while the arrival card shows: one thing speaks at a time, and its Run starts the
     // sound anyway)
-    hint.hidden = audio.running || !audio.enabled || !$('arrival').hidden;
-    chip.hidden = unlocked || !touch.matches || !audio.enabled || !$('arrival').hidden;
+    // (nor while the tour plays, js/ui/tour.js: its sound is off until the hand-over, which starts it)
+    hint.hidden = audio.running || !audio.enabled || !$('arrival').hidden || !!page.tourPlaying;
+    chip.hidden = unlocked || !touch.matches || !audio.enabled || !$('arrival').hidden || !!page.tourPlaying;
   };
   session.on((ev) => { if (ev === 'arrival') showHint(); });
   // Unlocking is a one-time job, so the listeners remove themselves once the audio context is running rather
@@ -413,7 +414,7 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
     const menu = v.first ? {} : { greeting: session.greetingFor('back'), carryOn: session.carryOn };
     const e = program && programAt(program);
     if (e) {
-      if (v.first && !session.hasAnyRoms) firstVisit(!v.machineChosen);
+      if (v.first && !session.hasAnyRoms) firstVisit(!v.machineChosen && !page.isolated);
       // it runs where its card has a build (the RAM question comes first on a 4K MC-10 or Alice for LIZA); elsewhere the
       // status line says why. WYRMFIRE comes from a link with no question (js/ui/wyrmfire.js); a link that named
       // another machine than its card's is told so (explicit > the card)
@@ -435,7 +436,8 @@ export function setupWelcome(page, { showRoms, openClaude, ask }) {
       // Without this machine's ROMs the visit opens on the welcome menu, never the stub's bare screen: the
       // first visit's, or greeting a returning visitor back. A link that only names the machine (the landing page's
       // machine cards) does the same; the machine question is not asked then, the link answered it.
-      if (v.first && !session.hasAnyRoms) firstVisit(!v.machineChosen && !fromLink);
+      // (not in the tour, page.isolated: its machine is the tour's Dragon 64, and an answer would switch it)
+      if (v.first && !session.hasAnyRoms) firstVisit(!v.machineChosen && !fromLink && !page.isolated);
       await runWelcome(menu, { reason: 'visit' });
     }
     shelf();

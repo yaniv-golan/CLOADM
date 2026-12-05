@@ -131,7 +131,8 @@ export function setupRomPanel(page) {
     if (roms.length || report.restored || report.ignored.length || report.errors.length || report.skipped.length) { summarise(report); changed(report); }
     // the first ROMs stored: ask the browser to keep them (it may otherwise clear site storage when space runs
     // low), and say which it is
-    if ((roms.length || report.restored) && session.hasAnyRoms && !keepAsked) {
+    // (not in the tour, js/page-boot.js: its ROMs are in memory, and it asks the browser for nothing of the person's)
+    if ((roms.length || report.restored) && session.hasAnyRoms && !keepAsked && !page.isolated) {
       keepAsked = true;
       const said = { kept: 'Your ROMs are kept in this browser.', 'may-clear': 'This browser may clear them when space runs low: Save ROM pack… keeps a copy.' }[await keepStorage()];
       // said with what the drop reported, in the same toast, which keeps all it said: its Details ("Not ROMs: …", a

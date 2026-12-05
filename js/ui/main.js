@@ -6,7 +6,7 @@
  */
 // first, and before anything else: it tells the start-up guard (js/ui/start-guard.js) the module graph loaded
 import './start-mark.js';
-import { Session, SSC_TEXT } from '../session.js';
+import { Session, SSC_TEXT, memoryStore } from '../session.js';
 import * as Emu from '../emu.js';
 import { profiles } from '../machines/profiles.js';
 import { Audio } from '../host/audio.js';
@@ -44,7 +44,7 @@ import { setupDriveWirePanel } from './drivewire-panel.js';
 import { setupDisplayPanel } from './display-panel.js';
 import { setupWarmup } from './warmup.js';
 import { setupSnapshotPanel } from './snapshot-panel.js';
-import { parseUrlConfig, linkFetchError, claudeOffered, repairLinkAddress } from '../config.js';
+import { linkFetchError, repairLinkAddress } from '../config.js';
 import { setupAskPopout } from './ask-popout.js';
 import { setupArmGuard } from './arm-guard.js';
 import { setupEmbed } from './embed.js';
@@ -59,11 +59,14 @@ import { setupClaudeFeatures } from './claude-features.js';
 import { setupRecord } from './record.js';
 import './version-stamp.js';   // the settings drawer's credits line: v<version> · <commit>
 import { setupArrival } from './arrival.js';
+import { setupTour } from './tour.js';
 import { ShortLinkStore } from '../host/link-store.js';
 import { setupSlotsPanel } from './slots-panel.js';
 import { setupTapePanel } from './tape-panel.js';
 import { setupNitros9Panel } from './nitros9-panel.js';
 import { setupInstall } from './install.js';
+import { bootLink, bootPlan, ISOLATED_HASHES } from '../page-boot.js';
+import { setupLeaveGuard } from './leave-guard.js';
 
 // Storage: small settings stay in localStorage; ROMs and recent programs live in the media store: where the
 // user chose in the Library (settings 'storage': browser storage, a folder of theirs, or download and open; the
@@ -76,23 +79,32 @@ const LINK_UNREAD = "This share link couldn't be read.";
   const fixed = repairLinkAddress(location.search, location.hash);
   if (fixed) history.replaceState(history.state, '', location.pathname + fixed.search + fixed.hash);
 }
-const settings = localStore();
-const link = parseUrlConfig(location.search, settings.get('machine') || 'dragon64', { hash: location.hash });
-const choice = link.storage || settings.get('storage');
-let mediaStore = null, storageProblem = null, reconnect = null;
-try {
-  ({ store: mediaStore, reconnect } = await openChosenStore(choice, choice === 'fsa' ? await loadFolder() : null));
-} catch (e) {
-  storageProblem = e;
-  mediaStore = new MemoryMediaStore();
-}
-// Whether the Claude chat is offered here at all: a top-level page and no embed flag (js/config.js's claudeOffered).
-// A framed page is someone else's page, and the chat's key card would be on it - that is why this is one decision used
-// by both the key store and the controller, rather than the embed flag alone.
+// The address, read once. The tour (?demo=: js/tour.js) runs ISOLATED (js/page-boot.js): the person's settings, stored
+// files, other tabs, the service worker and the Claude key are never reached, in memory stores from the start, so the
+// person's last machine is read only when the tour will not run.
+const link = bootLink(location.search, location.hash, () => localStore().get('machine'));
 // "shown inside another page": window.self !== window.top. Reading it is a WindowProxy comparison, which does not throw
 // even in a sandboxed frame (checked), but a page that cannot tell is treated as framed - the decision fails closed.
 const framedInPage = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
-const chatHere = claudeOffered(link, framedInPage);
+const plan = bootPlan(link, { framed: framedInPage });
+// (the tour does not open on Share, the Library, Add ROMs or the bug report: each is a Leave action)
+if (plan.isolated && ISOLATED_HASHES.includes(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+const settings = plan.settings === 'memory' ? memoryStore() : localStore();
+let mediaStore = null, storageProblem = null, reconnect = null;
+if (plan.media === 'memory') mediaStore = new MemoryMediaStore();
+else {
+  const choice = link.storage || settings.get('storage');
+  try {
+    ({ store: mediaStore, reconnect } = await openChosenStore(choice, choice === 'fsa' ? await loadFolder() : null));
+  } catch (e) {
+    storageProblem = e;
+    mediaStore = new MemoryMediaStore();
+  }
+}
+// Whether the Claude chat is offered here at all: a top-level page, no embed flag and not the tour (js/config.js's
+// claudeOffered, through bootPlan). A framed page is someone else's page, and the chat's key card would be on it - that
+// is why this is one decision used by both the key store and the controller, rather than the embed flag alone.
+const chatHere = plan.claude;
 // a page with no chat says so on <body>, so the stylesheet hides the buttons that would open one rather than leaving
 // them on screen doing nothing (play/index.html hides #btnAsk, #navCommands, #claude, #ask, #askRail under this)
 if (!chatHere) document.body.classList.add('no-claude');
@@ -100,16 +112,23 @@ if (!chatHere) document.body.classList.add('no-claude');
 // Where the chat is not offered, the store is in memory, never the saved one: nothing on that page may reach a key
 // left in this browser (the chat is not set up there either, but the store is the second lock - a future route that
 // reads keyStore.get() finds nothing).
-const keyStore = chatHere ? (() => { try { return localStorage ? storageKeyStore(localStorage) : new MemoryKeyStore(); } catch (e) { return new MemoryKeyStore(); } })()
+const keyStore = plan.keys === 'saved' ? (() => { try { return localStorage ? storageKeyStore(localStorage) : new MemoryKeyStore(); } catch (e) { return new MemoryKeyStore(); } })()
   : new MemoryKeyStore();
 // embedded (?embed=1): no welcome menu of its own; the embedding page drives a plain machine
 // other tabs of this origin on the same store: one lock for the media index's lists, and a channel to say what changed
-const mediaShare = {
+// (none in the tour: its store is its own, and no other tab is told anything changed)
+const mediaShare = plan.mediaShare ? {
   locks: (typeof navigator !== 'undefined' && navigator.locks) || null,
   channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('cloadm-media') : null,
-};
+} : { locks: null, channel: null };
 const session = new Session({ store: settings, media: mediaStore, keyStore, welcomeMenu: !link.embed, mediaShare });
 const page = createPage(session, new Audio());
+// the tour: isolated (js/page-boot.js), and the actions that would leave that ask first (js/ui/leave-guard.js). Set up
+// before the panels, so its hash and press handlers run ahead of theirs
+page.isolated = plan.isolated;
+// the tour has the machine from the start (js/ui/tour.js): no "click for sound" while it plays
+page.tourPlaying = !!link.demo;
+const leaveGuard = plan.leaveGuard ? setupLeaveGuard(page) : null;
 // a background write that fails (full storage, permission refused) must reach the user, not vanish
 session.index.writeError = (name, e) => page.status(session.library.indexWriteError(name, e), true);
 // the handle exists before the awaited init, so anything watching the page sees it at once
@@ -118,7 +137,9 @@ window.emu = { session, profiles, Emu, feedback: page.feedback, ready: false, st
   get input() { return screen.input; }, readPads: () => screen.readPads(),
   // what the screen presented last, as RGBA (both presenters keep it), for the browser check's "the canvas shows
   // the machine's current frame" (onScreenChecks)
-  presented: () => screen.presented() };
+  presented: () => screen.presented(),
+  // the tour's isolation (js/page-boot.js) and its Leave guard, for the browser check
+  isolated: plan.isolated, leaveGuard };
 try {
   await session.ready();
 } catch (e) {
@@ -171,7 +192,7 @@ const nitros9 = setupNitros9Panel(page);
 window.emu.nitros9Shown = () => nitros9.shown();   // (the browser check: the panel shows the session's latest state)
 const media = setupMediaPanel(page, { snapshots, disks, nitros9, keep: (name, bytes) => library && library.keep(name, bytes), roms: romPanel });
 page.assembler = setupAssemblerPanel(page);   // (a shared source arrives in it: js/ui/arrival.js)
-setupDebuggerPanel(page);
+const debuggerPanel = setupDebuggerPanel(page);
 setupDebuggerStop(page);
 const selfTest = setupSelfTestPanel(page);
 const screen = setupScreen(page, { loadPrograms: media.loadPrograms, roms: romPanel });
@@ -179,10 +200,13 @@ const screen = setupScreen(page, { loadPrograms: media.loadPrograms, roms: romPa
 // arrives (the link's machine switches in below, after this)
 page.linkTouch = link.touch;
 page.touchKeys = setupTouchKeys(page, { input: screen.input });
-setupDisplayPanel(page);
+const display = setupDisplayPanel(page);
+// the tour (?demo=1, ?demo=social: js/ui/tour.js), started once the visit has (below)
+const tour = link.demo ? setupTour(page, { mode: link.demo, arrival, assembler: page.assembler, display, wyrmfire: page.wyrmfire, debuggerPanel }) : null;
+window.emu.tour = tour;
 // the Old TV warm-up (Display tab, off by default): at this page start, and at each power-on after it. What the visit
-// was opened with is read now, before the link's moment takes the hash away (?demo=1 is read as it stands: no setting)
-const warmup = setupWarmup(page, { hash: location.hash, program: link.program, demo: new URLSearchParams(location.search).get('demo') === '1', embed: !!link.embed });
+// was opened with is read now, before the link's moment takes the hash away (demo: the tour plays, ?demo=1 or ?demo=social)
+const warmup = setupWarmup(page, { hash: location.hash, program: link.program, demo: !!link.demo, embed: !!link.embed });
 window.emu.warmup = warmup;
 warmup.play();
 setupKeyHint(page);
@@ -422,14 +446,17 @@ if (link.sound !== null) setCheck('chkSound', link.sound);
 if (link.fastTape !== null) setCheck('chkFastTape', link.fastTape);
 if (link.turbo !== null && link.turbo !== session.turbo) $('btnTurbo').click();
 if (link.embed) setupEmbed(page);
-// offline use (sw.js, at the site root so it serves / and /play/); not from inside someone else's page
-else if ('serviceWorker' in navigator) {
+// offline use (sw.js, at the site root so it serves / and /play/); not from inside someone else's page, and not in the
+// tour (a worker already installed still answers its reads)
+if (plan.serviceWorker && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href, { scope: new URL('./', document.baseURI).href })
     .catch((e) => console.warn(`Offline use is not available: ${e.message}`));
 }
 // the Menu's "Install CLOADM…" and the offer card (over a running program, once a visit); the steps stand in for the
 // browser's prompt wherever it has none. In an embed there is no Menu and no offer.
-window.emu.install = link.embed ? null : setupInstall(page, { started: () => window.emu.started, machineMenu: machinePanel });
+// Not in the tour either: its in-memory settings read back what they are given, so the offer would think it could
+// remember an answer (Install is a Leave action there).
+window.emu.install = plan.install ? setupInstall(page, { started: () => window.emu.started, machineMenu: machinePanel }) : null;
 const fromLink = !!link.machine || link.roms.length > 0 || link.media.length > 0 || !!link.app || !!link.nitros9;
 // ROMs, media, an app (?app=claude) or NitrOS-9 (?nitros9=) decide what runs first, not the welcome menu
 const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 0 || link.media.length > 0 || !!link.app || !!link.nitros9, program: link.program });
@@ -450,6 +477,8 @@ const starting = welcome.start(visit, { fromLink, withMedia: link.roms.length > 
     } catch (e) { page.status(`Could not load ${kind}=${url}: ${linkFetchError(e)}`, true); }
   }
   await starting;
+  // the tour takes the machine from the welcome start: its first pass switches on a fresh Dragon 64 (js/tour.js)
+  if (tour) tour.start();
   // a share link (#z=, or a short link's #l=<id>.<key>, where its arrival page on s.cloadm.dev sends the visitor), once
   // the visit has started: read in this browser (one format for every link) and opened by what it holds
   // (js/ui/arrival.js takeLink). The reader answers a damaged, cut short, older or newer link with its own message.
