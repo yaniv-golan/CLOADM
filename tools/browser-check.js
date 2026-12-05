@@ -599,6 +599,18 @@ const toastSeen = (page, re, ms = 10000) => waitFor(page, (src) => {
   const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
   return !!at && t.contains(at);
 }, re.source, ms);
+// the toast up has taken the place it keeps: seen, not in a provisional pin (js/ui/feedback.js PROVISIONAL: the
+// fallback slot may still move for 300 ms; one held under the pointer or the focus stays put), and its box where it was
+// at the previous poll (a free toast is decided
+// again every frame). What a check that measures where a toast lies waits on, rather than a fixed time.
+const toastPlaced = (page, ms = 10000) => waitFor(page, () => {
+  const p = window.emu.feedback.pending[0], t = document.getElementById('toast');
+  if (!p || !p.seen || p.pin === 'provisional' || t.hidden) { window.__toastAt = null; return false; }
+  const b = t.getBoundingClientRect(), at = [b.left, b.top, b.width, b.height].join(',');
+  const same = window.__toastAt === at;
+  window.__toastAt = at;
+  return same;
+}, null, ms);
 // the Add ROMs screen (#add-roms) is open, or open it
 const romsOpen = () => location.hash === '#add-roms' && !document.getElementById('romCard').hidden && document.body.classList.contains('roms-open')
   && getComputedStyle(document.querySelector('.layout')).display === 'none';
@@ -1927,6 +1939,15 @@ async function audioChecks(browser, base, check) {
     const period = 2 * (ts[ts.length - 1] - ts[0]) / (ts.length - 1), expected = m.frameCycles * m.fps / period;
     const rate = window.emu.audio.ctx.sampleRate, from = window.blocks.length;
     window.__toneProbeFrom = from;   // the starve dump reads the blocks AFTER the probe started, or it proves nothing
+    // THE WINDOW'S OWN EVIDENCE, so a queue that ran short names why: each underrun costs a re-prime (no sound until
+    // TARGET_MS is queued again, about ten blocks), so one stall of the page's thread longer than the queue's depth is
+    // enough to cross 2%. Recorded: the page's frame gaps (requestAnimationFrame, the clock that feeds the queue), its
+    // long tasks, and the tap's own time on that thread (the test's listener, not the page's).
+    const gaps = [], longs = []; let lastF = performance.now(), on = true;
+    const frame = (t) => { gaps.push(t - lastF); lastF = t; if (on) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+    let lt = null;
+    try { lt = new PerformanceObserver((l) => { for (const e of l.getEntries()) longs.push(Math.round(e.duration)); }); lt.observe({ type: 'longtask' }); } catch (e) { lt = null; }
     return new Promise((res) => {
       const done = () => {
         const bs = window.blocks.slice(from).filter((b) => b.full).slice(0, Math.ceil(rate / 128));
@@ -1934,7 +1955,21 @@ async function audioChecks(browser, base, check) {
         for (const b of bs) for (const v of b.out) { if (prev < 0 && v >= 0) up++; prev = v; nS++; }
         // the queue running dry while the tone plays steadily: blocks that took fewer than 128 queued samples
         const all = window.blocks.slice(from), dry = all.filter((b) => b.n < b.out.length).length;
-        res({ expected, heard: up * rate / nS, nS, edges: ts.length, rate, dry, blocks: all.length });
+        on = false; if (lt) lt.disconnect();
+        // the short blocks as runs [first block, how many], the queue's shallowest point (ms, at a block's start: how
+        // deep the cushion was) and its trend, the re-primes in the window, the frame gaps over 25 ms (rounded), and the
+        // long tasks (ms)
+        const runs = [];
+        all.forEach((b, i) => { if (b.n >= b.out.length) return; const r = runs[runs.length - 1]; if (r && r[0] + r[1] === i) r[1]++; else runs.push([i, 1]); });
+        const qms = (b) => +(b.queued / rate * 1000).toFixed(1);
+        const why = { runs, minQueueMs: all.length ? +(Math.min(...all.map((b) => b.queued)) / rate * 1000).toFixed(1) : null,
+          // the queue's peak over the window's first and last quarters: each frame tops it up by a frame's worth, so a
+          // single block's depth is mostly where it sits in that saw tooth; the peaks show where the queue is heading
+          // (the page's clock and the audio card's drift apart, and nothing corrects inside LOW_MS..HIGH_MS)
+          trendMs: all.length >= 8 ? [all.slice(0, all.length >> 2), all.slice(-(all.length >> 2))].map((q) => qms({ queued: Math.max(...q.map((b) => b.queued)) })) : null,
+          primes: all.length ? all[all.length - 1].primes - all[0].primes : 0,
+          gaps: gaps.filter((g) => g > 25).map(Math.round), maxGap: Math.round(Math.max(0, ...gaps)), longs };
+        res({ expected, heard: up * rate / nS, nS, edges: ts.length, rate, dry, blocks: all.length, why });
       };
       const t = setInterval(() => { if (window.blocks.slice(from).filter((b) => b.full).length >= rate / 128) { clearInterval(t); done(); } }, 20);
     });
@@ -1983,7 +2018,7 @@ async function audioChecks(browser, base, check) {
   // processor's reported count) doesn't run dry; a stall longer than what is queued would, so the bound is 2% of
   // the blocks rather than none (each is a 5 ms fade to silence and back, not a click)
   check('sound: while a tone plays steadily the worklet\'s queue doesn\'t run dry (at most 2% of blocks)', tone.blocks > 300 && tone.dry <= tone.blocks * 0.02,
-    `${tone.dry} of ${tone.blocks} blocks short`);
+    `${tone.dry} of ${tone.blocks} blocks short ${JSON.stringify(tone.why)}`);
   // volume: the output stage's volume scales what the worklet plays (the page has no volume control; Audio.volume
   // is 0.5): at 0.25, the tone's peak is half what it was
   // the volume polls are the same shape as the tone probe (a page-side interval on window.blocks), so the same
@@ -8500,7 +8535,7 @@ async function feedbackChecks(browser, base, check) {
         covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
           return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
     });
-    await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+    await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
     const detailsAt = await over();
     check('feedback: the unopenable-file toast with its Details open covers none of the app bar\'s controls, and is in view (1440x900)',
       details.startsWith('It opens') && !detailsAt.covers.length && detailsAt.inView, JSON.stringify(detailsAt));
@@ -8540,7 +8575,7 @@ async function feedbackChecks(browser, base, check) {
         window.emu.feedback.clear();
         window.emu.feedback.toast(text, also ? { error: true, also: { text: 'A memory dump?', action: { label: 'Load as raw data at an address…', run: () => {} } } } : { error: true });
       }, [text, also]);
-      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
       const at = await over();
       const form = await page.evaluate(() => ({ compact: document.getElementById('toast').classList.contains('compact'), lines: Math.round(document.getElementById('toastText').getBoundingClientRect().height / parseFloat(getComputedStyle(document.getElementById('toastText')).lineHeight)) }));
       if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-tall-toast-${name.replace(/ /g, '-')}.png`) });
@@ -8569,7 +8604,7 @@ async function feedbackChecks(browser, base, check) {
     for (const [lines, n] of [[2, 16], [3, 30]]) {
       const text = WORDS.split(' ').slice(0, n).join(' ') + '.';
       await page.evaluate((text) => { window.emu.feedback.clear(); window.emu.feedback.toast(text, { error: true }); }, text);
-      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
       const at = await page.evaluate(() => {
         const box = document.getElementById('toast'), t = box.getBoundingClientRect(), text = document.getElementById('toastText');
         const bar = document.querySelector('header').getBoundingClientRect();
@@ -14546,7 +14581,7 @@ async function wyrmfireChecks(browser, site, check) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.evaluate(() => window.emu.feedback.clear && window.emu.feedback.clear());
       await pick('notes.wad', cases[0][1]);
-      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      await toastPlaced(page);   // (the place it keeps: past a provisional pin, and still)
       const lies = await page.evaluate(() => {
         const t = document.getElementById('toast'), r = t.getBoundingClientRect(), s = document.getElementById('wyrmStrip').getBoundingClientRect();
         const hits = (o) => o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top;
@@ -31659,11 +31694,11 @@ const GROUPS = (base, site) => [
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     site = `http://127.0.0.1:${server.address().port}/`;
     base = `${site}play/`;
-    let browser = null;
+    let browser = null, cdp = null;
     try {
       browser = await chromium.launch();
       // the browser's own CDP session, for what Playwright cannot list (lib.leftOpen); not a target, so it is not in it
-      let cdp = await browser.newBrowserCDPSession();
+      cdp = await browser.newBrowserCDPSession();
       // (contexts: only the ones a group opened; one open before it is not closed by its cleanup, and is not its own)
       const whatIsOpen = async (ours) => lib.leftOpen({ contexts: browser.contexts().filter(ours).length,
         contextIds: (await cdp.send('Target.getBrowserContexts')).browserContextIds, targets: (await cdp.send('Target.getTargets')).targetInfos });
@@ -31722,7 +31757,21 @@ const GROUPS = (base, site) => [
       // down is a defect in the run, not something to wait out.
       if (browser) {
         const b = await bounded(browser.close(), BROWSER_CLOSE_MS);
-        lib.reportClose(run.check, 'the browser closes at the end of the run', b, BROWSER_CLOSE_MS, 'killed when this process exits');
+        // A CLOSE THAT TIMES OUT NAMES WHAT HELD IT. Every group already ends with nothing of its own open, so a close
+        // that still waits has something no group reported (seen once, locally, on a badly overloaded machine, with only
+        // the timeout to go on): what the browser still holds -- each page with its URL, each context, worker and
+        // service worker, from Playwright and from Chromium itself (lib.leftOpen) -- goes into the FAIL's detail. The
+        // read is bounded too: a browser that cannot answer costs the list, not the run.
+        let open = '';
+        if (b.outcome === 'timeout') {
+          const pages = browser.contexts().flatMap((c) => c.pages().map((pg) => `page ${pg.url()}`));
+          const r = await bounded((async () => lib.leftOpen({ contexts: browser.contexts().length,
+            contextIds: cdp ? (await cdp.send('Target.getBrowserContexts')).browserContextIds : [],
+            targets: cdp ? (await cdp.send('Target.getTargets')).targetInfos : [] }))(), CLOSE_MS);
+          const what = r.outcome === 'settled' ? r.value.map((e) => e.what) : [`the browser did not say (${r.outcome === 'timeout' ? `no answer in ${CLOSE_MS} ms` : (r.error && r.error.message) || r.error})`];
+          open = `; still open: ${[...pages, ...what].join(', ') || 'nothing the browser lists'}`;
+        }
+        lib.reportClose(run.check, 'the browser closes at the end of the run', b, BROWSER_CLOSE_MS, `killed when this process exits${open}`);
       }
       server.close();
       server.closeAllConnections();   // (kept-alive connections would hold the run open after its summary)
