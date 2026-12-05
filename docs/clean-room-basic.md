@@ -553,14 +553,32 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `screen.inc`) |
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
-| `$85E5-$85E6` | Two free bytes after the character-fetch return (`FETCHROOM`). A space branches to the same RAM fetch jump as matched punctuation. |
-| `$9D3B-$9D44` | The ten-byte square-root entry (`FSQR`) fills the former `LOGONE` and `LOWROOM` space. Its final jump to `PW5` occupies `$9D42-$9D44`. |
+| `$85E5-$85E6` | In the current build, two free bytes follow the character-fetch return (`FETCHROOM`). A space branches to the same RAM fetch jump as matched punctuation. |
+| `$9D3D` | Fixed field IRQ entry for game-installed RAM vectors. The interrupt targets below give its observable behavior. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
 | `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. Its present reservation is 8 bytes, at `$A440-$A447`. |
+| `$B469` | Fixed FIRQ entry for game-installed RAM vectors. |
+| `$B9D9-$B9E2` | In the current build, the ten-byte square-root entry (`FSQR`) sits between `LLIST` and the sound routines. |
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The DRAW direction letters and the two-byte SOUND error jump now fill the space up to this entry. |
 | `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
-| `$BFCD-$BFEF` | 35 contiguous free bytes between `ROMEND` and the first reserved vector. Keeping the final four free leaves 31 bytes available through `$BFEB`. |
+| `$BFE7-$BFEF` | In the current build, nine contiguous bytes are free from `ROMEND` up to the reserved vector area. Five are available through `$BFEB`. The final four stay free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
+
+Dig-It installs these operands in its RAM interrupt vectors. Fishy Business and Gridrunner load the same jump instructions from cassette.
+
+| Fixed address | RAM vector | Measured entry-to-return behavior |
+|---|---|---|
+| `$9D3D` | IRQ at `$010C` | On a field interrupt, reads `$FF03` then `$FF02`, increments the 16-bit TIMER at `$0112-$0113`, and executes RTI in 77 cycles. With the field flag clear, it reads `$FF03` and returns in 23 cycles. |
+| `$B469` | FIRQ at `$010F` | Executes RTI in six cycles on a hardware short frame. The observed game runs never took FIRQ. |
+
+Cold start still installs the ordinary field and cartridge handlers. The ordinary field handler takes 81 cycles after the RAM vector's jump. The tests run Dig-It's stores at the recorded addresses and CLOADM synthetic vector blocks for the two tape titles.
+
+Cold and warm reset use the same PIA1 port B settings.
+
+| Guest register | Reset value | Observable behavior |
+|---|---|---|
+| `$FF22` with CRB bit 2 clear (DDRB) | `$F8` | PB3–PB7 are outputs. PB1 is an input, so writing its output latch leaves the speaker level unchanged. |
+| `$FF23` (CRB, low six bits) | `$37` | A rising CART edge latches IRQB1 and asserts FIRQ. Reading the port B data register acknowledges it. Holding CART high or lowering it after acknowledgement leaves the flag clear. |
 
 The published entry points ([DOC] Dragon Data Ltd, "Dragon 32 Information for Machine Code Users!" (March 1983), printed pages 4-5; [provenance 69](#11-provenance-log)):
 

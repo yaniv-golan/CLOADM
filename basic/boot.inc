@@ -153,7 +153,7 @@ IRQSRV  LDA     PIA0CB
         LEAX    1,X
         STX     TIMER
         MUL                     ; 36 cycles more (11 + 11 + 11 + 3): the whole interrupt, entry to RTI, takes the
-        MUL                     ; original's 104, which lengthens the period it falls in by as much (octave 1's C to
+IRQDLY  MUL                     ; original's 104, which lengthens the period it falls in by as much (octave 1's C to
         MUL                     ; G, whose median periods hold it) [BB bb2 snd-play-pitch]
         ABX
 IRQ1    RTI

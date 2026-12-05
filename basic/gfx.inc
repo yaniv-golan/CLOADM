@@ -15,11 +15,12 @@ GMTAB   FCB     $58,6*8+3,$13,$80       ; PMODE 0: 128 x 96, 2 colours, 1 page (
         FCB     $78,24*8+6,$20,$80      ; PMODE 4: 256 x 192, 2 colours, 4 pages (RG6)
 GMTEND  EQU     *               ; (tools/build-basic.js: no mode's row is over GET and PUT's 256 bits)
 
-* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
-* is not a square root rounded once. The ten-byte routine fits immediately before PMODE.
-FSQR    JSR     <ZFPRUN
-        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
-        JMP     PW5
+* Public field service. A hardware field IRQ saves the full register frame.
+GIRQRET RTI
+        RMB     1
+GAMEIRQ LDA     PIA0CB
+        BPL     GIRQRET
+        JMP     GIACK
 
 * PMODE m[,p]: the mode (0-4) and start page (default the current one) for drawing [UM]; ?FC ERROR if the pages go
 * past the reserved ones [BB]. It does not change what is shown (SCREEN does), and sets the default colours.
@@ -418,16 +419,16 @@ PIATAB  FCB     $01,$00         ; control register A: the DDR
         FCB     $02,$FF         ; port B all outputs
         FCB     $03,$35         ; CB2 output low, data register, CB1 interrupt on (falling edge)
         FCB     $02,$FF         ; no column driven
-* PIA 1: port A bits 1-7 out (DAC), port B bits 1-7 out; PB2 high keeps the 32K-mode ROM selected, so it is
-* written to the data register before port B becomes an output
+* PIA 1: PA1-PA7 and PB3-PB7 are outputs. Preload PB2 high in the data latch; while an input,
+* the pulled-up ROM select keeps the Dragon 64 in 32K mode. PB1 is an input (one-bit sound off).
         FCB     $21,$00
         FCB     $20,$FE
         FCB     $21,$34         ; CA2 (motor) low, data register
         FCB     $23,$04         ; data register
         FCB     $22,$04         ; PB2 = 1, VDG text mode
         FCB     $23,$00         ; the DDR
-        FCB     $22,$FE
-        FCB     $23,$34         ; CB2 (sound) low, data register, CB1 interrupt off
+        FCB     $22,$F8
+        FCB     $23,$37         ; CB2 (sound) low, data register, CART interrupts on its rising edge
 PIATBE  RMB     0
 
 

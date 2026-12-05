@@ -83,12 +83,6 @@ MOVR1   LDA     ,X+
         BNE     MOVR1
         RTS
 
-* FNEG: FAC = -FAC
-FNEG    TST     <FACEXP
-        BEQ     FNEG1
-        COM     <FACSGN
-FNEG1   RTS
-
 * FSUB: FAC = ARG - FAC
 FADDX   JSR     MOVAM           ; (FADDX, FSUBX: [X] + FAC, [X] - FAC; mathfn.inc)
         BRA     FADD
@@ -137,6 +131,20 @@ FA3     CMPB    #40
         INC     <FACEXP
         LBEQ    RNDOV
 FA9     RTS
+
+* NEW's two paths branch or jump past the fixed game FIRQ return.
+NEW     BEQ     NEWDO
+        JMP     <ZSNERR
+GAMEFIR RTI                     ; $B469, short hardware frame
+NEWDO   JSR     NEWPRG
+        JMP     READY
+
+* FNEG: FAC = -FAC
+FNEG    TST     <FACEXP
+        BEQ     FNEG1
+        COM     <FACSGN
+FNEG1   RTS
+
 * different signs: subtract, and negate if it went below 0
 FA7     LDA     <FACEXT
         SUBA    <ARGEXT

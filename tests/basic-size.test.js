@@ -64,6 +64,13 @@ const g = budget(b);
 check('the budget: occupied is the bytes the build lays down', g.occupied === b.used && g.occupied === romBytes, `${g.occupied}`);
 check('the budget: the published entry points reserved (36 + 14 bytes), never counted free', g.reserved === 50, String(g.reserved));
 check('the budget: free is the gap from the code\'s end to the vectors', g.free === 0xBFF0 - b.symbols.get('ROMEND') && g.free >= 0, `${g.free}`);
+// ROMEND points one byte past the last instruction or table. The last four tail bytes stay available.
+check('four bytes remain free immediately before the reserved vector area',
+  b.symbols.get('ROMEND') <= 0xBFEC && b.rom.subarray(0x3FEC, 0x3FF0).every(v => v === 0xFF),
+  `ROMEND $${b.symbols.get('ROMEND').toString(16)}`);
+const fetchRoom = b.symbols.get('FETCHROOM') - 0x8000;
+check('both FETCHROOM bytes remain $FF',
+  b.rom[fetchRoom] === 0xFF && b.rom[fetchRoom + 1] === 0xFF);
 // nothing of ours but the jumps and the table's words lies in the reserved spans: every line placed there is a JMP,
 // an FDB or an RMB (the listing, line by line)
 const inReserved = b.listing.filter((l) => l.bytes && l.bytes.length && [[0x8006, 0x802A], [0xA000, 0xA00E]].some(([s, e]) => l.addr < e && l.addr + l.bytes.length > s));

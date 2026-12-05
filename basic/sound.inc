@@ -3,15 +3,11 @@ LLIST   LDA     #$FE
         STA     <DEVNUM
         JMP     LIST            ; (it ends through READY, which ends the printer's output: PRTEND)
 
-
-* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
-E10INC  LDB     #1
-        FCB     $8C             ; (CMPX #: skips the LDB)
-E10DEC  LDB     #-1
-E10ADJ  SEX
-        ADDD    <FPE10
-        STD     <FPE10
-        RTS
+* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
+* is not a square root rounded once.
+FSQR    JSR     <ZFPRUN
+        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
+        JMP     PW5
 
 * ---------------- sound: the tone loop, SOUND, AUDIO, JOYSTK ----------------
 * docs/clean-room-basic-p2.md sections 6 and 7. The hardware [HW: js/machines/cocopia.js]: the 6-bit DAC is PIA 1

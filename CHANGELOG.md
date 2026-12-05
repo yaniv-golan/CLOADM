@@ -334,6 +334,9 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- Dragon 64 BASIC now accepts the interrupt-vector targets planted by Dig-It, Fishy Business, and Gridrunner. The field handler at `$9D3D` acknowledges the PIA and increments TIMER in 77 cycles including RTI. The short FIRQ frame returns through `$B469`.
+- Dragon 64 BASIC sets PIA1 port B DDRB to `$F8` and CRB to `$37` at reset. Writing PB1 leaves the speaker level unchanged. A rising cartridge-line edge asserts FIRQ.
+
 - Dragon 64 clean-room BASIC's `CLEAR n,top` keeps a string space of n bytes when the top is an expression that uses an array (`CLEAR 200,Z(0)+28000`), where ours kept none: working out the array overwrote the size it had read. It uses no bytes.
 - Dragon 64 clean-room BASIC's `RUN "name"` with no disk system gives `?UL ERROR`, as the original does (bb21), where ours gave `?SN ERROR`; `LOAD "name"` and `SAVE "name"` still give `?SN ERROR`, as on the original. 10 bytes.
 

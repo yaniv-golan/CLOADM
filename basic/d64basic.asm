@@ -461,11 +461,6 @@ DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i
 
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
-NEW     BEQ     NEWDO
-        JMP     <ZSNERR
-NEWDO   JSR     NEWPRG
-        JMP     READY
-
 * Only a fixed PRINT USING field can ask for any of 0..17 decimal places.
 * Save its rounded magnitude (FMUL rounds its operand on entry) and form the
 * scale independently, so the magnitude is multiplied only once. FPT1 is
@@ -498,6 +493,22 @@ USEOL   TST     <USANY
 BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
+
+* Acknowledge the field and increment the timer. Reuse the stock service's final delay and RTI.
+GIACK   LDA     PIA0B
+        LDD     TIMER
+        ADDD    #1
+        STD     TIMER
+        JMP     IRQDLY
+
+* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
+E10INC  LDB     #1
+        FCB     $8C             ; (CMPX #: skips the LDB)
+E10DEC  LDB     #-1
+E10ADJ  SEX
+        ADDD    <FPE10
+        STD     <FPE10
+        RTS
 
 ROMEND  RMB     0
 
