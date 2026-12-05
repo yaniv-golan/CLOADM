@@ -167,9 +167,10 @@ export function setupDebuggerPanel(page) {
     }));
     $('dbgCpu').textContent = session.shownMachine.config.cpu;
     // pinned: the PC's line on line pcLine, set at once (never a smooth scroll: the line would arrive late, or not at
-    // all when the next step comes first)
+    // all when the next step comes first). Only while pinned: the Debugger's own listing is never scrolled from here
+    // (setPin(null) puts it back at its top once)
     const box = $('dbgDis'), row = box.querySelector('.dis.pc');
-    box.scrollTop = pin && row ? row.offsetTop - box.firstElementChild.offsetTop - before * row.offsetHeight : 0;
+    if (pin && row) box.scrollTop = row.offsetTop - box.firstElementChild.offsetTop - before * row.offsetHeight;
   }
   function breakpoints() {
     const d = session.debug, rows = [];
@@ -350,6 +351,9 @@ export function setupDebuggerPanel(page) {
   return {
     refresh,
     // the tour's phone layout (js/ui/tour.js): the PC held on line pcLine of `lines` ({ lines, pcLine }), or null
-    setPin(p) { pin = p ? { lines: p.lines, pcLine: p.pcLine } : null; disStart = null; refresh(); },
+    // (unpinned, the listing goes back to its top once. Nothing can see that today: outside the tour's phone layout
+    // #dbgDis has no height of its own, so its scrollTop is always 0. It guards a future height, where the tour's last
+    // pinned scroll would otherwise stay behind in the Debugger's own listing, which no refresh scrolls)
+    setPin(p) { pin = p ? { lines: p.lines, pcLine: p.pcLine } : null; disStart = null; if (!pin) $('dbgDis').scrollTop = 0; refresh(); },
   };
 }

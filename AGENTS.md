@@ -283,8 +283,10 @@ container (no test suites, builds, MAME or a second browser check).
 `.github/browser-check-timings.json`, and the `shards` job fails if the file is not that plan or a group is in no
 shard, in two, or untimed. A new group is timed with `node tools/browser-check.js --only <group> --timings t.json`,
 then `node .github/scripts/browser-check-shards.js --merge t.json` (which also writes the shards). To rebalance from
-CI's own times, `--merge` the `browser-check-timings` artifact of a green run (a smoothed average: one noisy run moves
-a group's time by only the file's `"smoothing"` weight).
+CI's own times, `--merge` the raw per-shard times of a green run, `timings-<shard>.json` in its `counts-pages-<shard>`
+artifacts (a smoothed average: one noisy run moves a group's time by only the file's `"smoothing"` weight). Not its
+`browser-check-timings` artifact: the `gates` job already wrote that with `--merge-out`, smoothed against the timings
+file of the run's commit, so merging it again would smooth twice.
 
 ## 5. Oracle per area
 

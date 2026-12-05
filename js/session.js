@@ -1839,9 +1839,11 @@ export class Session {
   get screenChoice() { return this.shownMachine?.screenCard?.view ?? this.display.screen; }
   get screenLocked() { return !!this.shownMachine?.screenCard?.locked; }
   get hasV9958() { return !!this.shownMachine?.screenCard; }
+  // (returns nothing on either path: the page runs it through page.attempt, which says whatever comes back as a toast,
+  // and setDisplay's settings object once showed there as "[object Object]")
   selectScreen(screen) {
     const card = this.shownMachine?.screenCard;
-    if (!card) return this.setDisplay({ screen });
+    if (!card) { this.setDisplay({ screen }); return; }
     if (!['main','v9958'].includes(screen)) throw new SessionError('Unknown screen ' + screen);
     card.select(screen);
     this.emit('display');

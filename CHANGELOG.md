@@ -6,7 +6,7 @@ All notable changes to CLOADM are recorded here. The format follows
 
 ## [Unreleased]
 
-Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
+Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.test.js` keeps them in step).
 
 #### Added
 
@@ -336,6 +336,34 @@ Next version: 0.4.6 (the plugin and extension manifests carry it; `tests/plugin.
 
 - Dragon 64 clean-room BASIC's `CLEAR n,top` keeps a string space of n bytes when the top is an expression that uses an array (`CLEAR 200,Z(0)+28000`), where ours kept none: working out the array overwrote the size it had read. It uses no bytes.
 - Dragon 64 clean-room BASIC's `RUN "name"` with no disk system gives `?UL ERROR`, as the original does (bb21), where ours gave `?SN ERROR`; `LOAD "name"` and `SAVE "name"` still give `?SN ERROR`, as on the original. 10 bytes.
+
+### 0.4.7
+
+#### Fixed
+
+- **The Dragon 64 Plus's 80-column screen no longer says "[object Object]".** Choosing it (or the Dragon video back)
+  in Display showed a toast reading "[object Object]" since 0.4.4: `Session.selectScreen` handed the display settings
+  back to the page, which says whatever comes back. It now returns nothing.
+
+- **The tour shows WYRMFIRE's credits only.** While the tour plays, the strip under the screen no longer says where a
+  WAD of your own stays or what is off while one runs (its offer already waited): the credits, Freedoom's licence among
+  them, stay.
+
+##### For contributors
+
+- **The Debugger's listing is scrolled only by the tour.** `js/ui/debugger-panel.js` set the disassembly's scroll on
+  every refresh, to 0 outside the tour's pinned phone layout; it now writes it only while pinned (and puts it back once
+  when the tour unpins), so a listing given a height keeps where the person scrolled it (`debuggerScreen`).
+
+- **Rebalancing the browser-check shards from a CI run: merge the raw per-shard times.** AGENTS.md and
+  docs/development.md said to `--merge` a run's `browser-check-timings` artifact, which the `gates` job already writes
+  smoothed (`--merge-out`), so following them smoothed twice. They now name the shards' own `timings-<shard>.json` (in
+  `counts-pages-<shard>`); `tests/browser-check-shards.test.js` shows the double smoothing and holds the docs to it.
+
+- **The toast's over-the-bar threshold is pinned where it matters.** The `feedback` browser group now raises toasts of
+  two and three lines on a 375x667 phone held upright, where they reach the fallback slots (no desktop size does: 1440x900,
+  1366x768 and 1280x720 keep up to four lines under the screen), and checks that neither takes the one-line slot over the
+  app bar. A threshold of 2.5 lines in `overBarTall` put the two-line toast over the bar and now fails it.
 
 ### 0.4.6
 

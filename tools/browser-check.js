@@ -5907,6 +5907,20 @@ async function debuggerScreenChecks(browser, base, check) {
       line: document.querySelector('#dbgDis .dis.pc').textContent, run: document.getElementById('btnDbgRun').textContent,
       trace: document.querySelectorAll('#dbgTrace .trow').length, fits: document.documentElement.scrollWidth <= innerWidth,
       disHead: document.getElementById('dbgCpu').parentElement.textContent, cpuShown: document.getElementById('dbgCpu').checkVisibility() }));
+    // the Debugger's own listing is never scrolled by a refresh (only the tour's pinned listing is, js/ui/debugger-panel.js
+    // setPin): given a height and scrolled by the person, a Step leaves it where they put it
+    const kept = await page.evaluate(() => {
+      const box = document.getElementById('dbgDis');
+      box.style.height = '120px'; box.style.overflow = 'auto';
+      box.scrollTop = 40;
+      const was = box.scrollTop;
+      document.getElementById('btnDbgStep').click();
+      const now = box.scrollTop;
+      box.style.height = ''; box.style.overflow = '';
+      return { was, now };
+    });
+    check(`debugger screen (${label}): a Step leaves the disassembly where the person scrolled it (no refresh scrolls the Debugger's own listing)`,
+      kept.was > 0 && kept.now === kept.was, JSON.stringify(kept));
     // the disassembly's heading names the CPU at every width (js/ui/debugger-panel.js fills it each time the view refreshes)
     check(`debugger screen (${label}): the disassembly's heading names the CPU ("Disassembly · 6809")`, at.disHead === 'Disassembly · 6809' && at.cpuShown, JSON.stringify(at));
     check(`debugger screen (${label}): opens from the header in place of the emulator; a breakpoint added by label stops the running machine there`,
@@ -8535,6 +8549,42 @@ async function feedbackChecks(browser, base, check) {
     }
     await page.evaluate(() => window.emu.feedback.clear());
     check('feedback (unopenable): no page errors', !errors.length, errors.join('; '));
+    await closeCtx(ctx);
+  }
+
+  // The over-the-bar slot's threshold itself (js/ui/feedback.js overBarTall: over a line and a half is too tall), where a
+  // toast of two or three lines actually reaches that slot: a 375x667 phone, upright, with the touch keys. There a
+  // one-line toast keeps its place under the screen, and a longer one is tried in the fallback slots, the over-the-bar
+  // one among them (measured 2026-12-04: 1440x900, 1366x768 and 1280x720 keep toasts of up to four lines under the
+  // screen, so no desktop window size reaches the slot with two or three). A threshold of 2.5 lines put the two-line
+  // toast over the bar, in the compact form, over the machine chip and the menu; at 1.5 it is placed lower down, off the bar.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${base}?machine=dragon64`);
+    await started(page);
+    const WORDS = 'This is a long message about a file that could not be opened, said in full so that it runs over the lines of the toast at its usual width and then some more words to make it longer still';
+    for (const [lines, n] of [[2, 16], [3, 30]]) {
+      const text = WORDS.split(' ').slice(0, n).join(' ') + '.';
+      await page.evaluate((text) => { window.emu.feedback.clear(); window.emu.feedback.toast(text, { error: true }); }, text);
+      await page.waitForTimeout(400);   // (past the provisional placement's 300 ms: the place it is pinned in)
+      const at = await page.evaluate(() => {
+        const box = document.getElementById('toast'), t = box.getBoundingClientRect(), text = document.getElementById('toastText');
+        const bar = document.querySelector('header').getBoundingClientRect();
+        const lines = Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight));
+        return { lines, compact: box.classList.contains('compact'), top: Math.round(t.top), bottom: Math.round(t.bottom), bar: Math.round(bar.bottom), inView: t.top >= 0 && t.bottom <= innerHeight,
+          fallback: document.getElementById('toastRegion').classList.contains('top'),
+          covers: [...document.querySelectorAll('header :is(button, a[href], select)')].filter((e) => e.checkVisibility()).filter((e) => { const o = e.getBoundingClientRect();
+            return o.left < t.right && o.right > t.left && o.top < t.bottom && o.bottom > t.top; }).map((e) => e.id || e.textContent.trim().slice(0, 20)) };
+      });
+      if (shotDir) await page.screenshot({ path: path.join(shotDir, `feedback-over-bar-${lines}-lines-375x667.png`) });
+      check(`feedback (375x667 phone): a toast of ${lines} lines reaches the fallback slots and does not take the over-the-bar one (over a line and a half): under the app bar, covering none of its controls, in view`,
+        at.lines === lines && at.fallback && !at.compact && at.top >= at.bar && !at.covers.length && at.inView, JSON.stringify(at));
+    }
+    await page.evaluate(() => window.emu.feedback.clear());
+    check('feedback (375x667 phone, over-the-bar threshold): no page errors', !errors.length, errors.join('; '));
     await closeCtx(ctx);
   }
 }
@@ -11352,7 +11402,16 @@ async function displayChecks(browser, base, check) {
     m.drawPlus();
   });
   const shown = () => page.evaluate(() => { const f = window.emu.machine.render(); return { view: window.emu.machine.view, w: f.width, h: f.height }; });
-  await page.selectOption('#selScreen', 'plus');
+  // the choice itself says nothing: no toast (one read "[object Object]", the settings object Session.selectScreen
+  // returned into page.attempt); the ROM import's own toast is cleared first, so any toast after the choice is its own
+  const noToast = async (value) => {
+    await page.evaluate(() => window.emu.feedback.clear());
+    await page.selectOption('#selScreen', value);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => ({ current: window.emu.feedback.current && window.emu.feedback.current.text, shown: !document.getElementById('toast').hidden, text: document.getElementById('toastText').textContent }));
+  };
+  const toPlus = await noToast('plus');
+  check('display: choosing the 80-column screen raises no toast', toPlus.current === null && !toPlus.shown, JSON.stringify(toPlus));
   await waitFor(page, () => window.emu.machine.view === 'plus');
   await setUpPlus();
   check('display: the 80-column screen: the machine draws the CRTC\'s 640 x 264 picture',
@@ -11360,7 +11419,8 @@ async function displayChecks(browser, base, check) {
   const lit = await page.evaluate(() => { const d = window.emu.machine.render().data; let on = 0; for (const v of d) if (v) on++; return on; });
   check('display: ... with a real picture from the character generator loaded', lit > 50000 && lit < 168960 * 0.75, `${lit} of 168960 lit`);
   if (shotDir) await page.locator('#monitor').screenshot({ path: path.join(shotDir, 'display-d64plus-80col.png') });
-  await page.selectOption('#selScreen', 'main');
+  const toMain = await noToast('main');
+  check('display: ... and choosing the Dragon video back raises none either', toMain.current === null && !toMain.shown, JSON.stringify(toMain));
   await waitFor(page, () => window.emu.machine.view === 'vdg');
   check('display: back to the Dragon video: 320 x 240', JSON.stringify(await shown()) === JSON.stringify({ view: 'vdg', w: 320, h: 240 }), JSON.stringify(await shown()));
   // leave the store as this check found it, and let the removal reach OPFS before the reload
@@ -31224,6 +31284,14 @@ async function tourPhoneChecks(browser, base, check) {
   let s = await at(p, 300);
   await shot(p, '844-wyrmfire');
   check(`${L}: 390x844, WYRMFIRE: body.tour-phone, the caption on the bezel chip, not under the screen`, s.phone && s.chip === TOUR_TEXT.wyrmfire && !s.under, J(s));
+  // the strip under the screen: WYRMFIRE's credits (Freedoom's licence among them), and nothing of a WAD of one's own:
+  // its offer (#wyrmLevel), where it stays (#wyrmPrivacy) and what is off while it runs (#wyrmGuard) wait for the tour
+  const strip = await p.evaluate(() => ({ credits: document.getElementById('wyrmLine').checkVisibility() && /Freedoom/.test(document.getElementById('wyrmLine').textContent),
+    vis: Object.fromEntries(['wyrmStrip', 'wyrmShort', 'wyrmCard', 'wyrmMore', 'wyrmLine', 'wyrmLevel', 'wyrmPrivacy', 'wyrmGuard'].map((id) => [id, document.getElementById(id).checkVisibility()])),
+    shown: ['wyrmLevel', 'wyrmPrivacy', 'wyrmGuard'].filter((id) => document.getElementById(id).checkVisibility()),
+    said: ['wyrmPrivacy', 'wyrmGuard'].every((id) => document.getElementById(id).textContent.trim().length > 0) }));
+  check(`${L}: 390x844, WYRMFIRE: the strip keeps its credits and shows nothing of a WAD of one's own (no offer, no privacy line, no guard line)`,
+    strip.credits && strip.said && !strip.shown.length, J(strip));
   s = await at(p, 1500);
   await shot(p, '844-debugger');
   check(`${L}: 390x844, the Debugger: the 44 px header with the status line and no toolbar, the screen 220 px, the registers 4 to a row at 16 px, 5 lines of disassembly at 15 px with no bytes column (none shrunk), the caption bar of 2 lines at 17 px fixed at the bottom with Stop tour, all panels shown`,
