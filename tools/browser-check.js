@@ -31691,11 +31691,11 @@ const GROUPS = (base, site) => [
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     site = `http://127.0.0.1:${server.address().port}/`;
     base = `${site}play/`;
-    let browser = null;
+    let browser = null, cdp = null;
     try {
       browser = await chromium.launch();
       // the browser's own CDP session, for what Playwright cannot list (lib.leftOpen); not a target, so it is not in it
-      let cdp = await browser.newBrowserCDPSession();
+      cdp = await browser.newBrowserCDPSession();
       // (contexts: only the ones a group opened; one open before it is not closed by its cleanup, and is not its own)
       const whatIsOpen = async (ours) => lib.leftOpen({ contexts: browser.contexts().filter(ours).length,
         contextIds: (await cdp.send('Target.getBrowserContexts')).browserContextIds, targets: (await cdp.send('Target.getTargets')).targetInfos });
@@ -31754,7 +31754,21 @@ const GROUPS = (base, site) => [
       // down is a defect in the run, not something to wait out.
       if (browser) {
         const b = await bounded(browser.close(), BROWSER_CLOSE_MS);
-        lib.reportClose(run.check, 'the browser closes at the end of the run', b, BROWSER_CLOSE_MS, 'killed when this process exits');
+        // A CLOSE THAT TIMES OUT NAMES WHAT HELD IT. Every group already ends with nothing of its own open, so a close
+        // that still waits has something no group reported (seen once, locally, on a badly overloaded machine, with only
+        // the timeout to go on): what the browser still holds -- each page with its URL, each context, worker and
+        // service worker, from Playwright and from Chromium itself (lib.leftOpen) -- goes into the FAIL's detail. The
+        // read is bounded too: a browser that cannot answer costs the list, not the run.
+        let open = '';
+        if (b.outcome === 'timeout') {
+          const pages = browser.contexts().flatMap((c) => c.pages().map((pg) => `page ${pg.url()}`));
+          const r = await bounded((async () => lib.leftOpen({ contexts: browser.contexts().length,
+            contextIds: cdp ? (await cdp.send('Target.getBrowserContexts')).browserContextIds : [],
+            targets: cdp ? (await cdp.send('Target.getTargets')).targetInfos : [] }))(), CLOSE_MS);
+          const what = r.outcome === 'settled' ? r.value.map((e) => e.what) : [`the browser did not say (${r.outcome === 'timeout' ? `no answer in ${CLOSE_MS} ms` : (r.error && r.error.message) || r.error})`];
+          open = `; still open: ${[...pages, ...what].join(', ') || 'nothing the browser lists'}`;
+        }
+        lib.reportClose(run.check, 'the browser closes at the end of the run', b, BROWSER_CLOSE_MS, `killed when this process exits${open}`);
       }
       server.close();
       server.closeAllConnections();   // (kept-alive connections would hold the run open after its summary)
