@@ -91,5 +91,5 @@ for (const [length, tempo, fields, floor] of [[255,255,1,134], [4,4,32,344],
   });
 }
 for (const msg of failures) console.log('FAIL ' + msg);
-console.log((checks - failures.length) + '/' + checks + ' passed');
+console.log(`\n${checks - failures.length}/${checks} passed`);
 process.exitCode = failures.length ? 1 : 0;
