@@ -1956,14 +1956,17 @@ async function audioChecks(browser, base, check) {
         // the queue running dry while the tone plays steadily: blocks that took fewer than 128 queued samples
         const all = window.blocks.slice(from), dry = all.filter((b) => b.n < b.out.length).length;
         on = false; if (lt) lt.disconnect();
-        // the short blocks as runs [first block, how many], the queue's shallowest point and its depth at the window's
-        // first and last blocks (ms, at a block's start: how deep the cushion was, and where it was heading), the
-        // re-primes in the window, the frame gaps over 25 ms (rounded), and the long tasks (ms)
+        // the short blocks as runs [first block, how many], the queue's shallowest point (ms, at a block's start: how
+        // deep the cushion was) and its trend, the re-primes in the window, the frame gaps over 25 ms (rounded), and the
+        // long tasks (ms)
         const runs = [];
         all.forEach((b, i) => { if (b.n >= b.out.length) return; const r = runs[runs.length - 1]; if (r && r[0] + r[1] === i) r[1]++; else runs.push([i, 1]); });
         const qms = (b) => +(b.queued / rate * 1000).toFixed(1);
         const why = { runs, minQueueMs: all.length ? +(Math.min(...all.map((b) => b.queued)) / rate * 1000).toFixed(1) : null,
-          firstQueueMs: all.length ? qms(all[0]) : null, lastQueueMs: all.length ? qms(all[all.length - 1]) : null,
+          // the queue's peak over the window's first and last quarters: each frame tops it up by a frame's worth, so a
+          // single block's depth is mostly where it sits in that saw tooth; the peaks show where the queue is heading
+          // (the page's clock and the audio card's drift apart, and nothing corrects inside LOW_MS..HIGH_MS)
+          trendMs: all.length >= 8 ? [all.slice(0, all.length >> 2), all.slice(-(all.length >> 2))].map((q) => qms({ queued: Math.max(...q.map((b) => b.queued)) })) : null,
           primes: all.length ? all[all.length - 1].primes - all[0].primes : 0,
           gaps: gaps.filter((g) => g > 25).map(Math.round), maxGap: Math.round(Math.max(0, ...gaps)), longs };
         res({ expected, heard: up * rate / nS, nS, edges: ts.length, rate, dry, blocks: all.length, why });
