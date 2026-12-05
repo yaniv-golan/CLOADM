@@ -1939,6 +1939,15 @@ async function audioChecks(browser, base, check) {
     const period = 2 * (ts[ts.length - 1] - ts[0]) / (ts.length - 1), expected = m.frameCycles * m.fps / period;
     const rate = window.emu.audio.ctx.sampleRate, from = window.blocks.length;
     window.__toneProbeFrom = from;   // the starve dump reads the blocks AFTER the probe started, or it proves nothing
+    // THE WINDOW'S OWN EVIDENCE, so a queue that ran short names why: each underrun costs a re-prime (no sound until
+    // TARGET_MS is queued again, about ten blocks), so one stall of the page's thread longer than the queue's depth is
+    // enough to cross 2%. Recorded: the page's frame gaps (requestAnimationFrame, the clock that feeds the queue), its
+    // long tasks, and the tap's own time on that thread (the test's listener, not the page's).
+    const gaps = [], longs = []; let lastF = performance.now(), on = true;
+    const frame = (t) => { gaps.push(t - lastF); lastF = t; if (on) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+    let lt = null;
+    try { lt = new PerformanceObserver((l) => { for (const e of l.getEntries()) longs.push(Math.round(e.duration)); }); lt.observe({ type: 'longtask' }); } catch (e) { lt = null; }
     return new Promise((res) => {
       const done = () => {
         const bs = window.blocks.slice(from).filter((b) => b.full).slice(0, Math.ceil(rate / 128));
@@ -1946,7 +1955,18 @@ async function audioChecks(browser, base, check) {
         for (const b of bs) for (const v of b.out) { if (prev < 0 && v >= 0) up++; prev = v; nS++; }
         // the queue running dry while the tone plays steadily: blocks that took fewer than 128 queued samples
         const all = window.blocks.slice(from), dry = all.filter((b) => b.n < b.out.length).length;
-        res({ expected, heard: up * rate / nS, nS, edges: ts.length, rate, dry, blocks: all.length });
+        on = false; if (lt) lt.disconnect();
+        // the short blocks as runs [first block, how many], the queue's shallowest point and its depth at the window's
+        // first and last blocks (ms, at a block's start: how deep the cushion was, and where it was heading), the
+        // re-primes in the window, the frame gaps over 25 ms (rounded), and the long tasks (ms)
+        const runs = [];
+        all.forEach((b, i) => { if (b.n >= b.out.length) return; const r = runs[runs.length - 1]; if (r && r[0] + r[1] === i) r[1]++; else runs.push([i, 1]); });
+        const qms = (b) => +(b.queued / rate * 1000).toFixed(1);
+        const why = { runs, minQueueMs: all.length ? +(Math.min(...all.map((b) => b.queued)) / rate * 1000).toFixed(1) : null,
+          firstQueueMs: all.length ? qms(all[0]) : null, lastQueueMs: all.length ? qms(all[all.length - 1]) : null,
+          primes: all.length ? all[all.length - 1].primes - all[0].primes : 0,
+          gaps: gaps.filter((g) => g > 25).map(Math.round), maxGap: Math.round(Math.max(0, ...gaps)), longs };
+        res({ expected, heard: up * rate / nS, nS, edges: ts.length, rate, dry, blocks: all.length, why });
       };
       const t = setInterval(() => { if (window.blocks.slice(from).filter((b) => b.full).length >= rate / 128) { clearInterval(t); done(); } }, 20);
     });
@@ -1995,7 +2015,7 @@ async function audioChecks(browser, base, check) {
   // processor's reported count) doesn't run dry; a stall longer than what is queued would, so the bound is 2% of
   // the blocks rather than none (each is a 5 ms fade to silence and back, not a click)
   check('sound: while a tone plays steadily the worklet\'s queue doesn\'t run dry (at most 2% of blocks)', tone.blocks > 300 && tone.dry <= tone.blocks * 0.02,
-    `${tone.dry} of ${tone.blocks} blocks short`);
+    `${tone.dry} of ${tone.blocks} blocks short ${JSON.stringify(tone.why)}`);
   // volume: the output stage's volume scales what the worklet plays (the page has no volume control; Audio.volume
   // is 0.5): at 0.25, the tone's peak is half what it was
   // the volume polls are the same shape as the tone probe (a page-side interval on window.blocks), so the same
