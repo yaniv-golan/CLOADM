@@ -73,9 +73,11 @@ function tokensInc(json, separateFunctions = false) {
 }
 
 const SAME = (file, text) => text;
-// Entry points pinned at fixed addresses other programs call (docs/clean-room-basic.md, section 3): the label, the file
-// that holds it (included by the build at its place), the address, and the most $FF bytes allowed before it
+// Fixed entry points used by other programs (docs/clean-room-basic.md, section 3). Entries with a file
+// are placed by the build. The others are defined in their assembly modules and checked after placement.
 const PINS = [
+  { label: 'GAMEIRQ', addr: 0x9D3D },
+  { label: 'GAMEFIR', addr: 0xB469 },
   { label: 'CLSDEF', file: 'clsfill.inc', addr: 0xBA77, lead: 0, slack: 8 },
   { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, lead: 3, slack: 8 },
 ];
@@ -122,7 +124,8 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
   // routine moves). A mutant's build (edit given: tests only) takes the last such place below $A000 that a short
   // branch still reaches over and the code still fits after, the bytes up to $A000 left $FF, or else no table.
   const tail = (pin) => ({ file: 'printer.inc', line: 0, text: `        INCLUDE "${pin.file}"` });   // (the last module before the generated tables and the vectors)
-  const tails = PINS.map(tail);
+  const placedPins = PINS.filter((pin) => pin.file);
+  const tails = placedPins.map(tail);
   const first = assemble(tails);
   if (!first.ok) throw failed(first);
   const ends = /^\S*\s+(RTS|RTI|BRA|LBRA|JMP|PULS\s+\S*PC)\b/i;
@@ -178,8 +181,8 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
   // `slack` bytes below it, the bytes between left $FF (RMB). The ROM as built fails without such a place; a mutant's
   // build puts it there if one is left, or else after the code (its label kept, its address not).
   const pinIns = [];
-  PINS.forEach((pin, k) => {
-    const rest = PINS.slice(k + 1).map(tail);
+  placedPins.forEach((pin, k) => {
+    const rest = placedPins.slice(k + 1).map(tail);
     // The lead bytes are executable routines placed before the fixed public entry.
     const start = pin.addr - pin.lead;
     const at = routines(res.listing, [...tableIns, ...pinIns]).find((p) => p.addr <= start && start - p.addr <= pin.slack && p.file !== 'vectbl.inc');
@@ -204,7 +207,8 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
   });
   if (!mutant) {
     for (const pin of PINS) {
-      if (res.symbols.get(pin.label) !== pin.addr) throw new Error(`basic: ${pin.label} is at $${res.symbols.get(pin.label).toString(16).toUpperCase()}, not $${pin.addr.toString(16).toUpperCase()} (PINS: placing a later one moved it)`);
+      const addr = res.symbols.get(pin.label);
+      if (addr !== pin.addr) throw new Error(`basic: ${pin.label} must be at ${hex(pin.addr)} (PINS), found ${addr == null ? 'no label' : hex(addr)}`);
     }
   }
   const { rom, owner } = img;
