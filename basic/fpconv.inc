@@ -119,7 +119,7 @@ FOFIX
 FO3     LDX     #FP1E8          ; while FAC < 1E8: x 10
         JSR     FCMPM
         BLE     FO4
-        LDB     #1
+        INCB                    ; FCMPM leaves B zero on this positive path
         JSR     FMULP
         JSR     E10DEC
         BRA     FO3

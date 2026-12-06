@@ -542,6 +542,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Size pass 15.** String moves and floating-point register moves now use the same eight-byte forward copy loop. The cold-start delay fits into the old string copy site. Moving complete routines around the fixed tables and sharing cassette and numeric exits leaves 35 contiguous bytes at `$BFCD-$BFEF`. Four are held in reserve. The image occupies 16,322 bytes. The PLAY dispatcher retains its seven three-byte rows. A two-byte representation preserved command and device timing but moved foreground stack writes when interrupted.
 
+* **Size pass 17.** The game IRQ and FIRQ entries have production build guards. Sharing two table bytes with the packed numeric zero, two more with instruction opcodes, and several existing returns and error jumps frees space for whole routines to move. The shorter keyboard comparison and floating-point increment keep their instruction times. Twelve fewer bytes are occupied, eleven of them at the tail.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -554,14 +556,16 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
 | `$85E5-$85E6` | In the current build, two free bytes follow the character-fetch return (`FETCHROOM`). A space branches to the same RAM fetch jump as matched punctuation. |
+| `$860C` | In the current build, one free byte (`LINROOM`) precedes the line-number reader. |
+| `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
 | `$A000-$A00D` | the published indirect calls, a word each [DOC pp. 4-5]: every word filled with one of our routines (the table below; `basic/vectbl.inc`). `tools/build-basic.js` puts it in between two routines, before one that nothing runs on into (the instruction before it an `RTS`, `RTI`, `BRA`, `LBRA`, `JMP` or `PULS` of PC) that starts at `$A000` (`SGN` in the current build), so it costs no byte; the build fails if no routine starts there (code that grows below `$A000` then goes in a module after it, as `EDIT` does). A mutant's build (tests only) puts it before the last such routine below `$A000` that its short branches still reach over and the code still fits after, the bytes between left `$FF`, or goes without it |
-| `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. Its present reservation is 8 bytes, at `$A440-$A447`. |
+| `GFXROOM` | Bytes left `$FF` immediately after the graphics routines, so that they can change size without moving the published jumps' operands. In the current build, the reservation is 8 bytes at `$A440-$A447`. |
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
-| `$B9D9-$B9E2` | In the current build, the ten-byte square-root entry (`FSQR`) sits between `LLIST` and the sound routines. |
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The DRAW direction letters and the two-byte SOUND error jump now fill the space up to this entry. |
 | `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
-| `$BFE7-$BFEF` | In the current build, nine contiguous bytes are free from `ROMEND` up to the reserved vector area. Five are available through `$BFEB`. The final four stay free. |
+| `$BFD2-$BFDB` | In the current build, the ten-byte square-root entry (`FSQR`) ends immediately before `ROMEND`. |
+| `$BFDC-$BFEF` | In the current build, twenty contiguous bytes are free. Sixteen are available through `$BFEB`. The four at `$BFEC-$BFEF` stay free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
 Dig-It installs these operands in its RAM interrupt vectors. Fishy Business and Gridrunner load the same jump instructions from cassette.

@@ -153,6 +153,20 @@ DRSCAL  LDA     <DRSCL
         STD     <DRLEN
         RTS
 
+* PLAY walks this table backwards. Its first key O shares DRSGN's CLRA opcode ($4F).
+PYTAB   FDB     PYLN
+        FCB     0
+        FDB     PYN
+        FCB     'N'
+        FDB     PYP
+        FCB     'P'
+        FDB     PYV
+        FCB     'V'
+        FDB     PYT
+        FCB     'T'
+        FDB     PYL
+        FCB     'L'
+        FDB     PYO
 * DRSGN: D = DRLEN x B (B is -1, 0 or 1)
 DRSGN   CLRA
         ASLB                    ; zero stays zero, only -1 sets carry

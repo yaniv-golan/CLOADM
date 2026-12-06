@@ -39,7 +39,6 @@ EA2     DECB
         JSR     GIVABF
         JSR     <ZCHRGOT
         BRA     EA1
-EVRTS   RTS
 * NOT: applies to a relation; also an operand (EVATOM)
 EVNOT0  JSR     <ZCHRGET
 EVNOT   CMPA    #T_NOT

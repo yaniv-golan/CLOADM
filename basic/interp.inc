@@ -88,8 +88,8 @@ EXECST  BEQ     EXRTS           ; an empty statement
         LDX     A,X
         JSR     <ZCHRGET        ; past the token
         JMP     ,X
-EXSN    JMP     <ZSNERR
 EXLET   JMP     LET
+EXSN    JMP     <ZSNERR
 EXEXT   CMPA    #$FF
         BNE     EXSN
 EXFUNC  JSR     <ZCHRGET        ; a function name as a statement: TIMER = n
@@ -131,7 +131,7 @@ CHKCOM  JSR     <ZCHRGOT
         RTS
 * ENDCHK: the statement must end here (?SN ERROR)
 ENDCHK  JSR     <ZCHRGOT
-        BNE     SYNERR
+        BNE     EXSN
         RTS
 * SYNCHR: the character at the text pointer must be B; take it and the next one. SYNEQ: it must be =
 LPAREN  LDB     #'('            ; LPAREN, RPAREN, COMMA: the character must be ( ) or , ; take it
@@ -142,13 +142,15 @@ COMMA   LDB     #','
         FCB     $8C
 SYNEQ   LDB     #T_EQ
 SYNCHR  CMPB    [TXTPTR]
-        BNE     SYNERR
+        BNE     EXSN
 CGSPACE JMP     <ZCHRGET        ; spaces and matched punctuation both advance the RAM fetcher
-SYNERR  JMP     <ZSNERR
-* DIRCHK: D = the line running; Z set in direct mode
-DIRCHK  LDD     <CURLIN
-        CMPD    #$FFFF
-        RTS
+* Align the visible prompt cursor with the reference field after normal line output.
+CLRTOP  LDX     #666            ; two extra eight-cycle passes pay for the shared return
+        CLRA
+        CLRB
+        LBRA    DELAYX          ; X and D return zero at the same cold-start cycle
+
+LINROOM RMB     1               ; one available byte before the line-number reader
 
 * LINGET: a line number at the text pointer into BINVAL (and D); ?SN ERROR at 64000 and over [UM].
 * Leaves the text pointer on the first character after it, with CHRGOT's flags.
@@ -168,7 +170,7 @@ LG2     LDD     <BINVAL
 LGDIG   STA     <RNLEN
         LDD     <BINVAL
         CMPA    #25             ; $1900 * 10 = 64000
-        BHS     SYNERR
+        BHS     EXSN
         ASLB                    ; x 10
         ROLA
         ASLB
@@ -184,7 +186,7 @@ LGDIG   STA     <RNLEN
 * ---------------- END, STOP, CONT, REM, TRON, TROFF ----------------
 * CONTMD: 0 = CONT goes on after the statement at OLDTXT (STOP, END); 1 = OLDTXT is just before a statement
 * (BREAK). BASESP keeps the stack as it was, so the FOR and GOSUB frames are there for CONT.
-END     BNE     SYNERR
+END     BNE     GOSN
 END1    CLR     <CONTMD
         BSR     DIRCHK
         BEQ     ENDRUN
@@ -196,7 +198,7 @@ END1    CLR     <CONTMD
         STX     <BASESP
 ENDRUN  BRA     STOP3
 
-STOP    BNE     SYNERR
+STOP    BNE     GOSN
         CLR     <CONTMD
         LEAX    2,S
         BRA     STOP0X
@@ -225,6 +227,11 @@ STOP3   JMP     READY
 
 
 
+* DIRCHK: D = the line running; Z set in direct mode
+DIRCHK  LDD     <CURLIN
+        CMPD    #$FFFF
+        RTS
+
 * NXTOK: the next byte of the line at X outside strings, function tokens' second bytes and remarks; Z set at the
 * end of the line (X is then past its 0)
 NXTOK   LDA     ,X+
@@ -247,6 +254,9 @@ NXT3    CMPA    #T_REM
 NXT4    LDA     ,X+
         BNE     NXT4
 NXT9    RTS
+* The GO/RETURN and END/STOP error branches can all reach this jump.
+GOSN    JMP     <ZSNERR
+
 * REM and ': the rest of the line is a remark
 REM     LDX     <TXTPTR
 REM1    LDA     ,X
@@ -272,12 +282,6 @@ DS2     LEAX    1,X
 DS3     STX     <TXTPTR         ; REM and DATA finish at the delimiter in X
         RTS
 
-TRON    LDA     #79             ; (the original's value at $AF [BB bb6 famous-pokes])
-        FCB     $21
-TROFF   CLRA
-TROF1   STA     <TRCFLG
-        RTS
-
 * ---------------- GOTO, GOSUB, RETURN ----------------
 * GO TO n / GO SUB n
 GO      CMPA    #T_SUB
@@ -296,7 +300,6 @@ JMP1    LEAX    3,X             ; the byte before the line's text
         STD     <CURLIN
         INC     <JMPFLG
         RTS
-GOSN    JMP     <ZSNERR
 GSDLY   EQU     53              ; GOSUB's delay: 5 cycles a step (with RETURN's 24 for the statement's end)
 
 * a GOSUB frame on the stack: marker, CURLIN, TXTPTR (on the character after the line number) [OWN]
@@ -399,7 +402,14 @@ CLSB1   JMP     PRTSTR
 CLSMSG  FCC     "MADE WITHOUT PEEKING"  ; [OWN] the line CLS 9-255 prints (chosen for this BASIC)
         FCB     13,13
         FCN     ""
-CLSM67  FCC     "OK BOOMER"             ; [OWN] CLS 67's line instead (chosen for this BASIC)
-        FCB     13,13
-        FCN     ""
+* TRON and TROFF set the trace flag and share the store and return.
+TRON    LDA     #79             ; (the original's value at $AF [BB bb6 famous-pokes])
+        FCB     $21
+TROFF   CLRA
+TROF1   STA     <TRCFLG
+        RTS
 
+* GIVUNS: D (unsigned) into FAC, a number
+GIVUNS  CLR     <FACSGN
+        CLR     <VALTYP
+        JMP     GIV1

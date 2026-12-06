@@ -108,15 +108,13 @@ SS2     LDB     <SBCNT
         PSHS    B,U
         JMP     FREMK           ; the argument's temporary freed, then the result made
 
-* STR$(n): the number as PRINT shows it, without the space after
-STRS    JSR     <ZFNARGN
-        JSR     FOUT
-STRZ    CLRB                    ; the 0-terminated text at X as a string
-STZ1    TST     B,X
-        BEQ     STZ2
-        INCB
-        BRA     STZ1
-STZ2    JMP     STRCPY
+* RSTTMP resets the string descriptor stack and the variable lookup flags at statement entry.
+RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
+        LDX     #TMPDSC
+        STX     <TEMPPT
+        CLR     <DIMFLG
+        CLR     <VARCRE
+        PULS    X,PC
 
 * VAL(s$): the number at the start of the string (0 if there is none), read in place with a 0 put after it for
 * the while. An error in the number (?OV ERROR) leaves that 0 there: after 40 X=VAL("1E99") the line lists as

@@ -72,8 +72,8 @@ const LONG = ['5 GOTO ' + '0'.repeat(198) + '10', '10 REM'];
 const longOk = (rom2) => JSON.stringify(after(rom2, LONG, 'RENUM')) === JSON.stringify(['OK', 'LIST', '10 GOTO 20', '20 REM', 'OK']);
 // LINGET and RENUM now share the digit accumulator. These test mutations
 // replace its equivalent high-byte guard with a 16-bit off-by-one limit.
-const digitGuard = '        CMPA    #25             ; $1900 * 10 = 64000\n        BHS     SYNERR';
-const limitAt = max => '        CMPD    #' + max + '\n        BHI     SYNERR';
+const digitGuard = '        CMPA    #25             ; $1900 * 10 = 64000\n        BHS     EXSN';
+const limitAt = max => '        CMPD    #' + max + '\n        LBHI    EXSN';
 const mutant = (from, to, file = 'program.inc') => buildBasic({ edit: (f, t) => {
   if (f !== file) return t;
   if (!t.includes(from)) throw new Error(`mutant source not found: ${from}`);

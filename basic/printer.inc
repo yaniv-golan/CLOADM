@@ -20,13 +20,6 @@ PRDTAPE LDA     #$FE            ; (open for output)
         JSR     FILCHK          ; (A stays)
         INCA
         RTS
-* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
-PRTEND  CLR     <DEVNUM
-* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
-* any message (NEWLIN, at READY and ERROR). Uses X only.
-PRTOFF  LDX     #CHROUT
-        STX     <ZCHROUT+1
-        RTS
 * PRTOUT: A to the printer, once it is not busy (PIA 1 PB0, the printer's BUSY input, high) [DOC: Dragon Data Ltd,
 * "Dragon 32 Information for Machine Code Users!", the $FF22 entry]: the byte on PIA 0 port B, then the strobe, PIA 1
 * PA1, high then low [OWNER-SPEC step 3b], the DAC's bits as they are [HW]. Keeps every register. Entry

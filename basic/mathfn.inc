@@ -5,7 +5,7 @@
 * tests/basic-math.test.js checks them against exact values over many arguments.
 
 
-        INCLUDE "mathconst.inc"
+        INCLUDE "mathpacked.inc"
 * EXP2TAB ends in the 1 at POWTAB. FIN and FOUT need four scales.
 * Give each scale a slot; POWX's indexing and its timing stay the same.
 POWTAB  FCB     $81,$00,$00,$00,$00
@@ -74,11 +74,13 @@ FPR2    LDA     #5
         PULS    U
         BRA     FPR1
 FPR3    JMP     ,U
-* GIVUNS: D (unsigned) into FAC, a number
-GIVUNS  CLR     <FACSGN
-        CLR     <VALTYP
-        JMP     GIV1
-
+* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
+PRTEND  CLR     <DEVNUM
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS
 * POLY: FAC = c0 x^(n-1) + ... + c(n-1) for the variable x in FAC, the B coefficients packed at X (highest first)
 * A = the step from one coefficient to the next: 5, or 10 for every other one of the table.
 POLY    PSHS    D,X
@@ -367,7 +369,7 @@ PW6     JSR     FLOG
         FCB     F_MUL+5,0
         JSR     FEXP
         TST     <PWSGN
-        BEQ     RN9             ; (RND's RTS, shared)
+        BEQ     AT5             ; shared return
         JMP     FNEG
 
 * RND(x): the next number of the generator, seed = seed x $40E64DAB + $05B0658B (mod 2^32), the original's sequence
@@ -424,7 +426,6 @@ RNW     DECB
         JSR     <ZFPRUN         ; x f (f the right operand: the product's time hangs on its bits, as the original's
         FCB     F_STO+5,F_LD+4,F_MUL+5,F_ADD+K_ONE,0     ; [BB bb9 rnd-timing]), + 1
         JMP     FTRUNC
-RN9     RTS
 
 
 * MOVFM: FAC = the packed number at X. Keep X; use D. (fp.inc's, beside MOVAM; here so that a routine starts at
@@ -440,4 +441,4 @@ MOVFM   LDD     ,X
         LDA     4,X
         STA     <FACM+3
         CLR     <FACEXT         ; the guard byte
-        RTS
+RN9     RTS

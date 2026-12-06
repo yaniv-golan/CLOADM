@@ -252,11 +252,9 @@ DSTX    LEAX    1,X
         STX     <STRDST
         LEAX    -1,X
         RTS
-* Align the visible prompt cursor with the reference field after normal line output.
-CLRTOP  LDX     #666            ; two extra eight-cycle passes pay for the shared return
-        CLRA
-        CLRB
-        LBRA    DELAYX          ; X and D return zero at the same cold-start cycle
+CLSM67  FCC     "OK BOOMER"             ; [OWN] CLS 67's line instead (chosen for this BASIC)
+        FCB     13,13
+        FCN     ""
 
 * CCOPY: copy the string of the descriptor at U to X, X ending past it
 * CPYUX: copy B bytes (0 for none) from U to X; both end past them, B = 0

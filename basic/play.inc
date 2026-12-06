@@ -28,13 +28,13 @@ PLAY    JSR     MSSTR
 PY0     JSR     MSCMD           ; (X var$; is run there; nothing of ours stays on the stack between commands)
 PYAFTER BCC     PY2
         JMP     PYEND
-PY2     LDX     #PYTAB-3
-PY3     LEAX    3,X
+PY2     LDX     #DRSGN+3
+PY3     LEAX    -3,X
         LDB     ,X
         BEQ     PY4
         CMPA    ,X
         BNE     PY3
-PY4     JSR     [1,X]
+PY4     JSR     [-2,X]
         BRA     PY0
 * O n, O+, O-: the octave 1-5
 PYO     JSR     MSGET
@@ -154,6 +154,9 @@ PREL    JSR     SNDOFF
 PDBL    ASLB
         BCS     PFC
 PYRET   RTS
+
+* Keyboard bit masks. The final $80 is the immediate SUBA opcode at PYLN.
+BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40
 
 * a letter A-G, or a number alone (a note number; anything else gives ?FC ERROR from PBYTE)
 PYLN    SUBA    #'A'

@@ -10,6 +10,8 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC frees eleven contiguous bytes at the top of the interpreter. The tail now holds 20 bytes at `$BFDC-$BFEF`, with 16 available after the four-byte reserve. One more byte is free at `$860C`.
+
 - The Dragon 64 BASIC build now refuses layouts that move the game field IRQ entry at `$9D3D` or the FIRQ return at `$B469`.
 
 - Dragon 64 BASIC now leaves 35 contiguous bytes at `$BFCD-$BFEF`, 20 more than in pass 14. Keeping four free leaves 31 bytes for new code. The string and floating-point copy routines share a loop, and the lower-bank square-root entry uses the former three-byte hole.

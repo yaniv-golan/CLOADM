@@ -42,6 +42,7 @@ function mathConstsInc(separateLimits = false) {
   out.push('SINSER');
   const sinT = [[121,230,79,213,12],[125,40,10,61,47],[128,153,104,154,109],[130,35,53,224,93],[131,165,93,231,43],[130,73,15,218,162]];
   for (const b of sinT) out.push(fcb('', b, `${val(b)}`));
+  const sineEnd = out.length;
   // LOG's series, log2 m + 1/2 = t P(t^2) for t = 1 - sqrt 2 / (m + sqrt 1/2), m from 1/2 to 1 (t from -0.1716 to
   // 0.1716). The initial four-term least-squares fit is adjusted in all four coefficients.
   // Invert the final rounding steps to find the interval of P admitted by each BB result,
@@ -55,6 +56,7 @@ function mathConstsInc(separateLimits = false) {
   // the named constants, one block: basic/mathfn.inc numbers them from FPCON for FPRUN's steps
   // The final ATN coefficient is 1, whose packed fraction supplies four zero bytes.
   out.push('ZEROV   EQU     *-4', '        FCB     0');
+  const zeroEnd = out.length;
   out.push('FPCON');
   const r=(s)=>dec(s);
   let p=r(PI); const pio2={num:p.num, den:p.den*2n};
@@ -76,14 +78,21 @@ function mathConstsInc(separateLimits = false) {
   out.push(fcb('FPM1', packed(-1n, 1n), '-1'));
   out.push(fcb('FPHALF', packed(1n, 2n), '0.5'));
   const body = [...out, ...expOut].join('\n') + '\n';
-  return separateLimits ? { 'mathconst.inc': body, 'expmax.inc': max, 'expmin.inc': min } : body;
+  if (!separateLimits) return body;
+  // The active table starts CIRCLE's first (zero) word on the last two bytes
+  // of the packed zero. The frozen replay uses the earlier contiguous tables.
+  const active = [...out.slice(sineEnd, zeroEnd), 'SINTAB  EQU     *-2', sineInc(true),
+    ...out.slice(zeroEnd), ...expOut].join('\n') + '\n';
+  return { 'mathconst.inc': body, 'mathpacked.inc': active, 'sinser.inc': out.slice(0, sineEnd).join('\n'),
+    'expmax.inc': max, 'expmin.inc': min };
   
 }
 // CIRCLE's quarter-wave sine table (basic/circle.inc, docs/clean-room-basic-p2.md section 5): sin(k/64 turn) for k =
 // 0-15 as 16-bit fractions, rounded down (a radius times one, rounded down, is the original's corner offset: the
 // gfx-circle black-box pictures); k = 16 (1 exactly) is not stored. Included as "sine.inc".
-function sineInc() {
+function sineInc(sharedZero = false) {
   const v = Array.from({ length: 16 }, (_, k) => Math.floor(65536 * Math.sin(k * Math.PI / 32)));
+  if (sharedZero) return `SINTAIL FDB     ${v.slice(1).join(',')}`;
   return `SINTAB  FDB     ${v.join(',')}   ; sin(k/64 turn) x 65536, k = 0-15\n`;
 }
 module.exports = { mathConstsInc, sineInc };

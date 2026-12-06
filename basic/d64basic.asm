@@ -385,9 +385,8 @@ GFXROOM RMB     8
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
         INCLUDE "expmax.inc"
-        INCLUDE "expmin.inc"    ; scalar EXP limit in the space after edit
         INCLUDE "using.inc"
-* Pack two complete routines, the CIRCLE samples and the PLAY table before the cassette entries.
+* These routines and the floating-point dispatch table keep the cassette entries in place.
 * FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
 * bb13c] captures cancellation at one's place in 1 - (1/2 - p). Otherwise 1/2 - e is exact, avoiding a second
 * rounding.
@@ -395,58 +394,44 @@ LOGONE  JSR     <ZFPRUN
         FCB     F_SUBX+K_HALF,F_SUBX+K_ONE,F_MUL+K_LN2,0
         RTS
 
-* RSTTMP resets the string descriptor stack and the variable lookup flags at statement entry.
-RSTTMP  PSHS    X               ; (and PTRGET's modes: a new statement starts)
-        LDX     #TMPDSC
-        STX     <TEMPPT
-        CLR     <DIMFLG
-        CLR     <VARCRE
-        PULS    X,PC
+* Acknowledge the field and increment the timer. Reuse the stock service's final delay and RTI.
+GIACK   LDA     PIA0B
+        LDD     TIMER
+        ADDD    #1
+        STD     TIMER
+        JMP     IRQDLY
 
-* Quarter-wave samples for CIRCLE.
-        INCLUDE "sine.inc"
-
-* PLAY dispatch (play.inc).
-* the commands: a character and its routine; the last, for any other character, a note
-PYTAB   FCB     'O'
-        FDB     PYO
-        FCB     'L'
-        FDB     PYL
-        FCB     'T'
-        FDB     PYT
-        FCB     'V'
-        FDB     PYV
-        FCB     'P'
-        FDB     PYP
-        FCB     'N'
-        FDB     PYN
-        FCB     0
-        FDB     PYLN
-
-* These routines precede cassette.inc to hold its published jump operands fixed.
-* Z marks an edge on return. Only crossing a byte needs an address check.
-* The two extra entries have the same spacing as PNMONO/PRIGHT. A is the mask.
-PNOLD   FCB     $C6             ; consume the four-colour shift as an immediate in two colours
-        LSRA
-        LDB     #34
-PNPASS  DECB
-        BNE     PNPASS
-        BRA     PNBIT
-PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
-PRIGHT  LSRA
-PNBIT   LSRA
-        BNE     PNRET
-        LEAX    1,X
-        TFR     X,D
-        LDA     <PFIRST
-        BITB    <PWIDE
-PNRET   RTS
-
-* PEEK(address)
-PEEK    JSR     GETADR
-        TFR     D,X
-        LDB     ,X
-        JMP     GIVB
+* BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
+BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
+        STA     PIA0B
+        LDA     PIA0A
+        BITA    #$40
+        BEQ     BRKDN
+        LDA     #$FE            ; column 0: @ is row 2
+        STA     PIA0B
+        LDA     PIA0A
+        BITA    #$04
+        BNE     BRKNO
+        LDA     #$7F            ; with SHIFT?
+        STA     PIA0B
+        LDA     PIA0A
+        BITA    #$40
+        BNE     BRKNO
+BRKP1   JSR     KEYIN           ; wait for SHIFT-@ to be let go and another key pressed
+        BEQ     BRKP1
+        CMPA    #$13
+        BEQ     BRKP1
+        CMPA    #3
+        BEQ     BRKYES
+BRKNO   ANDCC   #$FE
+BRKX    LDA     #$FF            ; (the keyboard's columns back up; LDA and STA leave C as it is)
+        STA     PIA0B
+        RTS
+BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor does not see it again
+        ORA     #$40
+        STA     ROLLTB+2
+BRKYES  ORCC    #1
+        BRA     BRKX
 
 * POKE address, value
 POKE    JSR     EVADR
@@ -483,32 +468,26 @@ USPOWT  DEC     ,S
         INCLUDE "public.inc"
         INCLUDE "tokens.inc"
 
-* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
-* US6).
-USEOL   TST     <USANY
-        LBNE    CRLF
-        RTS
 
-* Keyboard bit masks.
-BITTAB  FCB     $01,$02,$04,$08,$10,$20,$40,$80
+        INCLUDE "expmin.inc"
+
+* STR$(n): the number as PRINT shows it, without the space after
+STRS    JSR     <ZFNARGN
+        JSR     FOUT
+STRZ    CLRB                    ; the 0-terminated text at X as a string
+STZ1    TST     B,X
+        BEQ     STZ2
+        INCB
+        BRA     STZ1
+STZ2    JMP     STRCPY
 
 FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 
-* Acknowledge the field and increment the timer. Reuse the stock service's final delay and RTI.
-GIACK   LDA     PIA0B
-        LDD     TIMER
-        ADDD    #1
-        STD     TIMER
-        JMP     IRQDLY
-
-* E10INC, E10DEC: FPE10 + 1, - 1. E10ADJ: FPE10 + B (signed). The new value is in D too.
-E10INC  LDB     #1
-        FCB     $8C             ; (CMPX #: skips the LDB)
-E10DEC  LDB     #-1
-E10ADJ  SEX
-        ADDD    <FPE10
-        STD     <FPE10
-        RTS
+* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
+* is not a square root rounded once.
+FSQR    JSR     <ZFPRUN
+        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
+        JMP     PW5
 
 ROMEND  RMB     0
 

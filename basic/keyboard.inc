@@ -113,7 +113,7 @@ KINONE  CLRB                    ; (2 cycles, as LDB #0; CLRA below sets every fl
 * comparison spend two pairs, paid for by reducing X from 300 to 298.
 KIDELAY LEAX    -2,X
         LDU     #KSHIFT
-KIRUN   CMPB    <KENDKEY-KSHIFT,U
+KIRUN   CMPB    <<KENDKEY-KSHIFT,U
         BLO     DELAYX
         LEAU    1,U
         BRN     *
@@ -156,34 +156,35 @@ KW2     LDX     <KEYDLY         ; 1,118 at a cold start [OWNER-SPEC: the delay; 
         STB     ,X
         PULS    B,X,PC
 
-* BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
-BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
-        STA     PIA0B
-        LDA     PIA0A
-        BITA    #$40
-        BEQ     BRKDN
-        LDA     #$FE            ; column 0: @ is row 2
-        STA     PIA0B
-        LDA     PIA0A
-        BITA    #$04
-        BNE     BRKNO
-        LDA     #$7F            ; with SHIFT?
-        STA     PIA0B
-        LDA     PIA0A
-        BITA    #$40
-        BNE     BRKNO
-BRKP1   JSR     KEYIN           ; wait for SHIFT-@ to be let go and another key pressed
-        BEQ     BRKP1
-        CMPA    #$13
-        BEQ     BRKP1
-        CMPA    #3
-        BEQ     BRKYES
-BRKNO   ANDCC   #$FE
-BRKX    LDA     #$FF            ; (the keyboard's columns back up; LDA and STA leave C as it is)
-        STA     PIA0B
+* SIN coefficients, PRINT USING, PAINT and PEEK occupy the former BREAK scan site.
+        INCLUDE "sinser.inc"
+
+* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
+* US6).
+USEOL   TST     <USANY
+        LBNE    CRLF
         RTS
-BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor does not see it again
-        ORA     #$40
-        STA     ROLLTB+2
-BRKYES  ORCC    #1
-        BRA     BRKX
+
+* Z marks an edge on return. Only crossing a byte needs an address check.
+* The two extra entries have the same spacing as PNMONO/PRIGHT. A is the mask.
+PNOLD   FCB     $C6             ; consume the four-colour shift as an immediate in two colours
+        LSRA
+        LDB     #34
+PNPASS  DECB
+        BNE     PNPASS
+        BRA     PNBIT
+PNMONO  FCB     $C6             ; LDB immediate consumes the first LSRA in two-colour modes
+PRIGHT  LSRA
+PNBIT   LSRA
+        BNE     PNRET
+        LEAX    1,X
+        TFR     X,D
+        LDA     <PFIRST
+        BITB    <PWIDE
+PNRET   RTS
+
+* PEEK(address)
+PEEK    JSR     GETADR
+        TFR     D,X
+        LDB     ,X
+        JMP     GIVB

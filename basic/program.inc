@@ -155,8 +155,8 @@ RESTOR  LDD     <TXTTAB
 *    KSHIFT and KPLAIN (tools/build-basic.js refuses the build), so PLAY's bytes between the planes must shrink to
 *    match;
 *  * the last end must stay above 54, the highest contact KEYIN can give;
-*  * KENDKEY must sit right before KSHIFT: KEYIN reaches it at an 8-bit offset from KSHIFT (KIRUN), and the debounce's
-*    cycle count relies on that instruction's length.
+*  * KIRUN reaches KENDKEY from KSHIFT with a signed five-bit indexed offset (-15 for the 15 ends).
+*    The two-byte compare takes five cycles.
 * The whole map, contact by contact, is written out in tests/basic-key-strobe.test.js (its plain and shifted arrays),
 * which checks these tables against it.
 KENDKEY FCB     1,12,16,17,32,43

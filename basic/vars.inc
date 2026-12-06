@@ -322,4 +322,4 @@ ASS1    PSHS    X
         STD     2,U
         LDA     4,X
         STA     4,U
-        RTS
+EVRTS   RTS

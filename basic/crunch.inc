@@ -134,7 +134,7 @@ KWNO    CLRB
 * (tested), so a complete match already identifies the token. Tape input returns to KWMAT at once. Typed input
 * finishes the table walks to retain its line-entry pace [BB bb8 cas-cloadm2, bb11 cas-skipf-end].
 KWSCAN  LDA     ,U
-        BEQ     KSDONE
+        BEQ     ISL1
         LDX     2,S             ; the text (KWMAT's saved X)
 KS2     LDA     ,U+
         PSHS    A
@@ -159,4 +159,3 @@ KSMISS  TST     ,S+
 KSM1    TST     ,U+
         BPL     KSM1
         BRA     KSNEXT
-KSDONE  RTS

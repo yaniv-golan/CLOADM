@@ -175,7 +175,7 @@ NXC2    TST     <FACSGN
         BPL     NXC3
         NEGA
 NXC3    TSTA
-        RTS
+ON6     RTS
 NXCSLO  JMP     FCMPM
 
 * ON expression GO TO / GO SUB line, line, ...: the nth line; past the list (or 0), the next statement [UM]
@@ -211,4 +211,3 @@ ON4     JSR     ENDCHK
         CMPA    #T_SUB
         LBEQ    GOSUB1          ; GOSUB: a frame returning to after this statement
         JMP     JUMPTO
-ON6     RTS
