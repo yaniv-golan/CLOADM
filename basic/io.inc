@@ -41,7 +41,7 @@ GI6     STX     <TXTPTR
         PULS    X
         JSR     MKTMP
 GIOK    ANDCC   #$FE
-        RTS
+RD6     RTS
 
 * READ variable, ...: each takes the next DATA item (?OD ERROR when there are no more)
 READ    LDA     #1
@@ -85,7 +85,6 @@ RD5     LDD     <TXTPTR
         BNE     RD6
         JSR     <ZCHRGET
         BRA     RD1
-RD6     RTS
 
 * INPUT ["prompt";] variable, ...: "? " (after the prompt), then a line typed; items separated by commas;
 * "??" asks for more when the line ran out, ?REDO when a number was badly formed (the whole INPUT again),

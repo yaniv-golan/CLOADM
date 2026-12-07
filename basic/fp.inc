@@ -456,11 +456,9 @@ FC1     LDA     <FACEXP
         BEQ     FCEQ0
 FC2     BHI     FCSA            ; |ARG| > |FAC|: ARG's sign; below it, the opposite
 FCINV   COMB
-FCSA    TSTB
-        BMI     FCLT
-        LDA     #1
-        RTS
-FCLT    SEX                     ; TSTB set N and cleared V, so A becomes $FF in two cycles
+FCSA    SEX
+        BRN     *
+        ORA     #1
         RTS
 FCEQ0   CLRA
 FCEQ    RTS

@@ -16,9 +16,6 @@ DMASK   EQU     TMPCNT
 SMASK   EQU     TMPCNT+1
 GPBUF   EQU     TMPPTR
 
-* PUT's actions: each a truth table, bit (2 x the array's bit + the screen's bit) the new bit
-GPACT   FCB     T_PSET,%1100,T_PRESET,%0011,T_AND,%1000,T_OR,%1110,T_NOT,%0101,0
-
 * GET (x1,y1)-(x2,y2),A[,G]; PUT (x1,y1)-(x2,y2),A[,action] [UM]
 GETST   LDB     #$FF
         FCB     $21             ; (BRN: skips the CLRB)
@@ -70,7 +67,7 @@ GQ4     STB     <GPLUT
         LDA     3,U
         ASLA
         BPL     GQ5A
-        LDB     #3
+        LSRB                   ; seven becomes three
 GQ5A    TFR     B,A
         ORB     ,S+
         COMA

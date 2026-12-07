@@ -56,7 +56,7 @@ DR1     CMPA    ,X+
         LDB     #1
         CMPA    #'B'
         BEQ     DRF
-        LDB     #2
+        INCB                    ; the B-prefix value was one
         CMPA    #'N'
         BEQ     DRF
         CMPA    #'C'
@@ -114,7 +114,7 @@ DRMOV   ADDB    <DRANG
         PSHS    X               ; keep the direction across the optional length
         JSR     MSNUM
         BCC     DV1
-        LDB     #1
+        INCB                    ; MSNUM returned zero when no length was present
 DV1     BSR     DRSCAL
         PULS    X
         LDB     ,X

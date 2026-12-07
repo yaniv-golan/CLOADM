@@ -384,7 +384,6 @@ GFXROOM RMB     8
         INCLUDE "io.inc"
 * EDPUT and PRTOUT must occupy different ROM pages: COLMN distinguishes their high bytes.
         INCLUDE "edit.inc"
-        INCLUDE "expmax.inc"
         INCLUDE "using.inc"
 * These routines and the floating-point dispatch table keep the cassette entries in place.
 * FLOG's final addition at exponent 1 (LOGADD's companion). At exponent 1, [BB bb10,
@@ -401,12 +400,23 @@ GIACK   LDA     PIA0B
         STD     TIMER
         JMP     IRQDLY
 
+* POKE address, value
+POKE    JSR     EVADR
+        PSHS    D
+        JSR     COMBYT
+        PULS    X
+        STB     ,X
+        RTS
+
+        INCLUDE "cassette.inc"
+DRVEC   EQU     DEVD1+2
+
 * BRKTST: C set if BREAK is down; SHIFT-@ pauses here until another key is pressed [UM]. The dispatcher and LIST use only carry and X.
 BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
         STA     PIA0B
         LDA     PIA0A
-        BITA    #$40
-        BEQ     BRKDN
+        ASLA
+        BPL     BRKDN
         LDA     #$FE            ; column 0: @ is row 2
         STA     PIA0B
         LDA     PIA0A
@@ -415,8 +425,8 @@ BRKTST  LDA     #$FB            ; column 2: BREAK is row 6
         LDA     #$7F            ; with SHIFT?
         STA     PIA0B
         LDA     PIA0A
-        BITA    #$40
-        BNE     BRKNO
+        ASLA
+        BMI     BRKNO
 BRKP1   JSR     KEYIN           ; wait for SHIFT-@ to be let go and another key pressed
         BEQ     BRKP1
         CMPA    #$13
@@ -432,17 +442,6 @@ BRKDN   LDA     ROLLTB+2        ; BREAK counts as already down, so the editor do
         STA     ROLLTB+2
 BRKYES  ORCC    #1
         BRA     BRKX
-
-* POKE address, value
-POKE    JSR     EVADR
-        PSHS    D
-        JSR     COMBYT
-        PULS    X
-        STB     ,X
-        RTS
-
-        INCLUDE "cassette.inc"
-DRVEC   FCB     -1,-1,0,1,1,1,0,-1,-1,-1   ; y at i, x a quarter turn ahead at i+2
 
         INCLUDE "fp.inc"
         INCLUDE "fpconv.inc"
@@ -469,7 +468,6 @@ USPOWT  DEC     ,S
         INCLUDE "tokens.inc"
 
 
-        INCLUDE "expmin.inc"
 
 * STR$(n): the number as PRINT shows it, without the space after
 STRS    JSR     <ZFNARGN
@@ -488,6 +486,11 @@ FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
 FSQR    JSR     <ZFPRUN
         FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
         JMP     PW5
+
+* PUT's actions: each a truth table, bit (2 x the array's bit + the screen's bit) the new bit
+GPACT   FCB     T_PSET,%1100,T_PRESET,%0011,T_AND,%1000,T_OR,%1110,T_NOT,%0101,0
+
+DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
 
 ROMEND  RMB     0
 

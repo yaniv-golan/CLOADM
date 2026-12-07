@@ -445,8 +445,8 @@ UMOPL   LDA     #'+'
 UMOT    BITB    #32+64
         BEQ     UMOWID
         LDA     #'+'
-        BITB    #64
-        BEQ     UMOTS
+        ASLB
+        BPL     UMOTS
         LDA     #' '
 UMOTS   BSR     USGSIGN
         STA     ,U+

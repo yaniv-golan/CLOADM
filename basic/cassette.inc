@@ -269,12 +269,26 @@ CFN2    LDX     #SCREEN+32      ; the cursor on the second row
 * after any other block when the last namefile read had gaps (a gapped file is passed over, skipped or loaded a block
 * at a time). Z as CRBLK.
 * Uses A, X.
+* For CLOADM the matched header selects one of two CMREAD call sites. LBSR stores its
+* return PC on the existing live stack, outside the workspace a running load can replace.
+* After the block, 0,S is saved CC, 1..2,S is CRTAG's return PC, and 3..4,S is that
+* CMREAD return PC. Its low-byte sign records whether the motor stops between blocks.
+CRTAG   LBSR    CRBLK
+        PSHS    CC
+        LDA     <CBTYP
+        BEQ     CRNAME
+        INCA
+        BEQ     CRK3
+        TST     4,S
+        BMI     CRK3
+        PULS    CC,PC
+
 CRDBLK  LDX     #BLKBUF
 CRDX    LBSR    CRBLK
         PSHS    CC
         LDA     <CBTYP
         BNE     CRK1
-        LDA     BLKBUF+10
+CRNAME  LDA     BLKBUF+10
         STA     CFGAP
         BSR     CASOFF
         JSR     CQUIET          ; (shown, the name and the letter take as long)
@@ -306,27 +320,29 @@ CSKIP   BSR     CRDBLK
         LDA     <CBTYP
         INCA
         BNE     CSKIP
-        RTS
+CLD2    RTS
 
-* CLDATA: the data blocks of the file found, to X on, up to its end-of-file block. For a program (CLDBAS set)
+* CLDATA: the data blocks of the file found, to X on, up to its end-of-file block. For a BASIC program
 * there must be room for a whole block below the stack [OWN]. ?IO ERROR on a bad checksum or a block out of place.
-CLDATA  TST     <CLDBAS
-        BEQ     CLD1
+CLDATA  LDA     ,S
+        LSRA                    ; the stored return page is even for CLOADM, odd for BASIC
+        BCC     CMREAD
         TFR     S,D
         SUBD    #320
         PSHS    X
         CMPD    ,S++
         LBLO    CLOM
 CLD1    BSR     CRDX
+        BEQ     CLTYPE
+CLBAD   JMP     CLIO
+CMREAD  BSR     CRTAG
         BNE     CLBAD
-        LDA     <CBTYP
+CLTYPE  LDA     <CBTYP
         INCA
         BEQ     CLD2
         CMPA    #2
         BNE     CLBAD
         BRA     CLDATA
-CLD2    RTS
-CLBAD   JMP     CLIO
 
 * CLOAD ["NAME"]: a program [UM]; CLOADM: machine code. After it, the OK prompt.
 CLOAD   CMPA    #'M'
@@ -341,7 +357,7 @@ CLOAD   CMPA    #'M'
         BNE     CLASC
         LDX     <TXTTAB
         BSR     CLDATA
-        STX     <VARTAB
+CLBASR  STX     <VARTAB
         JSR     RELNKE
 CLDONE  CLR     <CLDBAS
         BSR     CASOFF
@@ -379,6 +395,8 @@ CLA2    TST     <CLDBAS
         BSR     CLLINE
         BRA     CLA3A
 CLBADFM JMP     CLFM
+CMTAG0  LBSR    CMREAD
+CMTAG0R JMP     <ZCASOFF
 CLA2B   CMPA    #10             ; a line feed: dropped as read, wherever it is [BB 532, BB 558]
         BEQ     CLA3A
 CLA3    CMPU    #LINBUF+LINMAX
@@ -432,8 +450,10 @@ CLM1    JSR     CFIND
         LDD     BLKBUF+13
         ADDD    <CEND
         TFR     D,X
-        JSR     CLDATA
-        JMP     <ZCASOFF
+        LDA     CFGAP           ; sample once, before the first payload byte
+        BEQ     CMTAG0
+CMTAG1  LBSR    CMREAD
+CMTAG1R JMP     <ZCASOFF
 * SKIPF ["NAME"]: past the file (the next one, without a name) [UM]
 SKIPF   BSR     GETNAO
         JSR     CFIND
@@ -662,7 +682,7 @@ CHRTAP  LDB     <CBIDX           ; (from CHROUT, D and X pushed)
         STA     ,X
         INCB
         STB     <CBIDX
-        CMPB    #255
+        COMB                    ; Z exactly when the buffer contains 255 bytes
         BNE     CT1
         BSR     CFLUSH
 CT1     LDX     #CTDLY
@@ -790,6 +810,9 @@ DEVD1   JSR     INTCNV
         ADDD    #1
         RTS
 
+* DRAW classifies each of these ten shared bytes by zero and sign.
+* DEVD1+2 through CFILL+2 have signs -,-,0,+,+,+,0,-,-,-.
+        FCB     1,0
 * CFILL: C set when the input file has a byte to read (B = its place in BLKBUF), clear at its end: the next block
 * read when the last is used up (the motor stopped after it); a bad block, or a namefile, ?IO ERROR [as CLOAD]; a
 * block of another type is taken as data [OWN].

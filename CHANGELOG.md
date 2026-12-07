@@ -10,7 +10,7 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
-- Dragon 64 BASIC frees eleven contiguous bytes at the top of the interpreter. The tail now holds 20 bytes at `$BFDC-$BFEF`, with 16 available after the four-byte reserve. One more byte is free at `$860C`.
+- Dragon 64 BASIC frees eleven contiguous bytes at the top of the interpreter. One more byte is free at `$860C`.
 
 - The Dragon 64 BASIC build now refuses layouts that move the game field IRQ entry at `$9D3D` or the FIRQ return at `$B469`.
 
@@ -338,6 +338,7 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Fixed
 
+- Dragon 64 BASIC's `CLOADM` of a machine-code file loaded at `$0100` (Gridrunner, Fishy Business) no longer ends in `?IO ERROR`. The file's data replaced the gap flag at `$012E` that the reader was using, so the motor stopped after each block and every other block was missed. CLOADM now reads the flag once, before the first data byte. Writing `$00AE` during a CLOADM no longer turns it into a program load. The 14 bytes come from shorter code elsewhere, with no change in cycles: the tail now holds 6 bytes at `$BFEA-$BFEF`, with 2 available after the four-byte reserve.
 - Dragon 64 BASIC now accepts the interrupt-vector targets planted by Dig-It, Fishy Business, and Gridrunner. The field handler at `$9D3D` acknowledges the PIA and increments TIMER in 77 cycles including RTI. The short FIRQ frame returns through `$B469`.
 - Dragon 64 BASIC sets PIA1 port B DDRB to `$F8` and CRB to `$37` at reset. Writing PB1 leaves the speaker level unchanged. A rising cartridge-line edge asserts FIRQ.
 

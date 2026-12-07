@@ -212,6 +212,22 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
     }
   }
   const { rom, owner } = img;
+  if (!mutant) {
+    // CLDATA reads bit 0 of the saved return page. CRTAG reads bit 7 of the low byte.
+    for (const [label, mask, bits] of [['CLBASR', 0x100, 0x100], ['CMTAG0R', 0x180, 0], ['CMTAG1R', 0x180, 0x80]]) {
+      const address = res.symbols.get(label);
+      if (address == null || (address & mask) !== bits) throw new Error(`basic: ${label} has the wrong cassette return-address tag`);
+    }
+    // DRSGN doubles each byte and tests zero and carry. Its ten direction bytes overlap cassette code.
+    const vector = res.symbols.get('DRVEC') - ROM_AT;
+    const directions = [-1, -1, 0, 1, 1, 1, 0, -1, -1, -1];
+    directions.forEach((direction, i) => {
+      const value = rom[vector + i];
+      if ((value === 0 ? 0 : value < 0x80 ? 1 : -1) !== direction || value === 0x80) {
+        throw new Error(`basic: DRVEC byte ${i} no longer encodes the expected DRAW direction`);
+      }
+    });
+  }
   // $BFF0-$BFF1 (read at $FFF0) is the HD6309's illegal-instruction and division-by-zero trap vector on the 6309 CPU
   // options; it stays unwritten, so no code or data of ours may be laid there (docs/clean-room-basic.md, section 3)
   for (const at of [0xBFF0, 0xBFF1]) {
