@@ -10,6 +10,7 @@
 // gap: the bytes left $FF below the table of published calls at $A000, basic/vectbl.inc: 0 in the ROM as built, and
 // in a mutant's build the bytes it took, or null when it has no table);
 // buildBasic({ edit }) builds a mutant: edit(file, text) -> the text assembled for each source file in basic/.
+// Pass checks: 'production' with a test edit to require the normal placement and all release checks.
 // The keyword table (basic/tokens.json) becomes the generated include "tokens.inc": the T_ token equates, the two
 // keyword tables the cruncher and LIST use, and the statement and function dispatch tables; tools/basic-consts.js
 // gives the generated includes "mathconst.inc", the mathematical constants, and "sine.inc", CIRCLE's sine table.
@@ -82,7 +83,7 @@ const PINS = [
   { label: 'KBPOLL', file: 'kbpoll.inc', addr: 0xBBE5, lead: 3, slack: 8 },
 ];
 
-function buildBasic({ defines = {}, edit = SAME } = {}) {
+function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
   const Emu = require('../tests/load.js')();
   const json = JSON.parse(fs.readFileSync(path.join(DIR, 'tokens.json'), 'utf8'));
   const gen = { ...tokensInc(json, true), ...require('./basic-consts.js').mathConstsInc(true), 'sine.inc': require('./basic-consts.js').sineInc() };
@@ -152,7 +153,7 @@ function buildBasic({ defines = {}, edit = SAME } = {}) {
   };
   const places = routines(first.listing).filter((p) => p.addr <= 0xA000);
   const table = (at) => ({ file: at.file, line: at.line, text: '        INCLUDE "vectbl.inc"' });
-  const mutant = edit !== SAME;
+  const mutant = edit !== SAME && checks !== 'production';
   let tableIns = [];
   let res = null, img = null, gap = 0;
   if (!mutant) {

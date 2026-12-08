@@ -10,10 +10,9 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 
 #### Added
 
+- Dragon 64 BASIC tests check the motor stop after each gapped CLOADM data block, including loads over `$012E`, and exercise the production checks for fixed entries, cassette return addresses and DRAW directions.
 - Dragon 64 BASIC frees eleven contiguous bytes at the top of the interpreter. One more byte is free at `$860C`.
-
 - The Dragon 64 BASIC build now refuses layouts that move the game field IRQ entry at `$9D3D` or the FIRQ return at `$B469`.
-
 - Dragon 64 BASIC now leaves 35 contiguous bytes at `$BFCD-$BFEF`, 20 more than in pass 14. Keeping four free leaves 31 bytes for new code. The string and floating-point copy routines share a loop, and the lower-bank square-root entry uses the former three-byte hole.
 - Dragon 64 BASIC leaves 15 contiguous bytes above the interpreter (8 more than in pass 13) and has lower-bank hook space at `$85E5-$85E6` and `$9D42-$9D44`. PLAY now has a direct cycle check for invalid accidentals in every octave.
 - Dragon 64 BASIC recognizes keywords at word starts, reports the recorded ?FC register values, calls both keyboard hooks during idle waits and reads the final cassette block when a record consumes the last buffered byte. Filled boxes and graphics SCREEN now meet the recorded loop timings. DRAW accepts a space before a substring variable.
@@ -22,7 +21,6 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 - Dragon BASIC PLAY accepts relative octave and tempo arrows, rejects accidentals outside the octave, plays the bb16 double-dotted length, and turns sound off after an unterminated substring. This leaves 7 contiguous bytes at `$BFE9-$BFEF`.
 - For contributors: the graphics and sound timing records (bb17 `SCREEN 1,1`, bb19 `LINE`, `B` and `BF`, bb20 `CIRCLE`, `DRAW`, `GET`, `PUT`, `PAINT`, `PCLS`, `PCOPY`, `SCREEN`, `SOUND` and `PLAY`) are checked by `tests/basic-timing-line.test.js`, `basic-timing-gfx.test.js` and `basic-timing-sound.test.js`: each loop within the original's count to 8% more, or listed open in `tests/basic/basic-timing-lib.js` with today's reading, faster or slower, so the list of what is left to match is exact.
 - For contributors: `docs/clean-room-basic.md` section 15 lists each RAM hook, when ours calls it and the registers it gets; `tests/basic-gc.test.js` now checks that a garbage collection moves strings only temporaries hold, and the timing suites hold the `time-math2` record, with its two `EXP` loops listed open.
-
 - **A clean-room BASIC for the Dragon 64, phase 1: the design** ([docs/clean-room-basic.md](docs/clean-room-basic.md)): our own
   BASIC ROM, written from scratch, so a Dragon 64 without a ROM dump still runs BASIC. The document sets the clean-room
   rules, the memory map, the modules, the floating-point approach, the tests and the black-box comparison with the real
@@ -301,34 +299,23 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 - Dragon 64 clean-room BASIC size pass 12, with its timing correction, frees 54 contiguous bytes over p11. `PRINT USING` and decimal input give the same results and never run faster than p11. Literal scans, field lookahead, some fixed-point and exponent formats, and some decimal inputs near 32-bit overflow take extra cycles. All replay records are unchanged. 83 bytes are free at `$BF9D-$BFEF`; the 8 `GFXROOM` bytes remain reserved for graphics.
 - Dragon 64 clean-room BASIC's `CIRCLE` short arc, `DRAW`'s repeated scale (`S2`, `S4`, `S8`) and its `X` substrings, and `PAINT` with border 0 now take the original's time (bb20), where they were faster: `PAINT` with border 0 took 146 fields where the original takes 370, and now 373; the others match exactly. 67 bytes. Every `S` in a `DRAW` and every partial `CIRCLE` arc now pays that cost, so changing the scale or drawing a longer arc is never faster than repeating the scale or drawing a shorter arc (8 bytes fewer, held after the graphics routines so that no published address moves).
 - A negative base raised to a fractional power enters the ?FC error path with A = $FF and B = FRACNZ, the signed count from truncation.
-
 - The Dragon 64 clean-room BASIC's replay of every recorded case against the reference build runs in files planned from each case's measured time (`tools/basic-replay-shards.js`), each near 30 s alone, with the four longest of them (`time-line-bf`, `probe-keywords`, `probe-tokens`, `ram-pointers2`) in files of their own; `rnd-long`, over three minutes, runs as `node tests/basic/replay-long.js`, a CI job of its own that `gates` requires. `tests/basic-replay-controls.test.js` proves every row is replayed exactly once.
-
 - Dragon 64 clean-room BASIC's cold start marks the workspace ready for a warm reset only after the empty program and the ten `USR` slots are in place: a reset pressed during cold initialization now starts cold again instead of taking the warm path over an unset workspace.
-
 - Dragon 64 clean-room BASIC keeps `$BFF0-$BFF1` free: on the 6309 CPU options that word is read at `$FFF0` as the trap vector, and the build refuses any byte of ours there.
-
 - Dragon 64 clean-room BASIC frees 87 bytes of its ROM (shared entry points, shorter skips over one or two bytes, routines moved): 106 contiguous bytes are free at `$BF86-$BFEF`. The first direct-mode `EXEC` sees Y = `$0099` and U = `$0600` left by the cold start, as since the table-driven cold start.
-
 - Dragon 64 clean-room BASIC's `INSTR` with an empty search string gives 0 when the start is past the string's end, as the original does (`INSTR(1,"","")` and `INSTR(3,"AB","")`; ours gave 1 and 3). No bytes. The original's 100 recorded bb16 cases are replayed on ours by `tests/basic-bb16.test.js`. A name in a `DRAW` or `PLAY` string that does not start with a letter (`DRAW "X=Q$;"`) is `?FC ERROR`, as on the original, not `?SN ERROR` (10 bytes: 16,335 used, 15 free). `PRINT USING` with a `;` or `,` after its last item still prints the format's characters up to the next field, as the original does (`PRINT USING "[##]";7;` prints `[ 7]`, ours printed `[ 7`), and then no new line (9 bytes: 16,344 used, 8 free). Eight bytes more are freed without changing a cycle (a constant 1 stored once, two shorter instructions, a shorter call): 16,336 used, 16 free.
-
 - Dragon 64 clean-room BASIC frees 106 more bytes of its ROM (a fifth size pass: `PAINT` scans in its mode's own coordinates, `PRINT USING` keeps the field width its parser found, `DRAW` reads both parts of a direction from one table); `PAINT` then takes 15 of them, for a fast pass over uniform bytes and its recorded timing, leaving 30 unused.
-
 - Dragon 64 clean-room BASIC's PAINT follows the recorded bb18 timing ranges for small shapes, combs, full pages and repainting. All twelve graphics pages match the original, including the partial fill at the out-of-memory error. The recorder can capture graphics RAM after PRINT or an error switches the display to text.
-
 - Dragon 64 clean-room BASIC now prints all 151 recorded tiny values with the original's digits, including
   `5.00000001E-39` and `7.00000002E-37`.
-
 - The Dragon 64 clean-room BASIC keyboard map uses 49 fewer ROM bytes and keeps the scan and debounce timing.
   Sharing five instruction tails saves another 11 bytes, leaving 72 bytes free.
-
 - Dragon 64 BASIC evaluates the fractional power of two directly in EXP. The recorded
   bytes for EXP(2), SQR(3), SQR(1E30) and all 33 bb13c powers now match, as does
   the printed difference between SQR(1E8) and 10000. LOG also matches every byte of the
   29 distinct arguments in bb10 and bb13c, including the cancellation near 1. At the arguments bb14b time-math
   times (EXP(2), LOG(.625), SQR(3), 3^.5, 2^10), EXP, LOG, SQR and ^ are no faster than the original's and at most
   8% slower: EXP needs no wait, LOG waits 512 cycles. 0 bytes (16,266; 92 bytes free).
-
 - **For contributors: the long BASIC test suites are split by case group.** basic-cassette, basic-ram, basic-drawing,
   basic-bb10, basic-timing, basic-bb10-num, basic-sound, basic-cursor, basic-lang and basic-gfx (38 to 128 s alone)
   are now 43 files of at most about 30 s alone, each with the checks of its cases and the mutants that break them;
@@ -341,7 +328,6 @@ Next version: 0.4.7 (the plugin and extension manifests carry it; `tests/plugin.
 - Dragon 64 BASIC's `CLOADM` of a machine-code file loaded at `$0100` (Gridrunner, Fishy Business) no longer ends in `?IO ERROR`. The file's data replaced the gap flag at `$012E` that the reader was using, so the motor stopped after each block and every other block was missed. CLOADM now reads the flag once, before the first data byte. Writing `$00AE` during a CLOADM no longer turns it into a program load. The 14 bytes come from shorter code elsewhere, with no change in cycles: the tail now holds 6 bytes at `$BFEA-$BFEF`, with 2 available after the four-byte reserve.
 - Dragon 64 BASIC now accepts the interrupt-vector targets planted by Dig-It, Fishy Business, and Gridrunner. The field handler at `$9D3D` acknowledges the PIA and increments TIMER in 77 cycles including RTI. The short FIRQ frame returns through `$B469`.
 - Dragon 64 BASIC sets PIA1 port B DDRB to `$F8` and CRB to `$37` at reset. Writing PB1 leaves the speaker level unchanged. A rising cartridge-line edge asserts FIRQ.
-
 - Dragon 64 clean-room BASIC's `CLEAR n,top` keeps a string space of n bytes when the top is an expression that uses an array (`CLEAR 200,Z(0)+28000`), where ours kept none: working out the array overwrote the size it had read. It uses no bytes.
 - Dragon 64 clean-room BASIC's `RUN "name"` with no disk system gives `?UL ERROR`, as the original does (bb21), where ours gave `?SN ERROR`; `LOAD "name"` and `SAVE "name"` still give `?SN ERROR`, as on the original. 10 bytes.
 

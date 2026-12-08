@@ -324,6 +324,8 @@ CLD2    RTS
 
 * CLDATA: the data blocks of the file found, to X on, up to its end-of-file block. For a BASIC program
 * there must be room for a whole block below the stack [OWN]. ?IO ERROR on a bad checksum or a block out of place.
+* Every subroutine call to CLDATA or CMREAD needs a tagged return address. Label the
+* instruction after the call and list that label and its tag in tools/build-basic.js.
 CLDATA  LDA     ,S
         LSRA                    ; the stored return page is even for CLOADM, odd for BASIC
         BCC     CMREAD
