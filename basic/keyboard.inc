@@ -156,14 +156,8 @@ KW2     LDX     <KEYDLY         ; 1,118 at a cold start [OWNER-SPEC: the delay; 
         STB     ,X
         PULS    B,X,PC
 
-* SIN coefficients, PRINT USING, PAINT and PEEK occupy the former BREAK scan site.
+* SIN coefficients and PAINT occupy the former BREAK scan site.
         INCLUDE "sinser.inc"
-
-* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
-* US6).
-USEOL   TST     <USANY
-        LBNE    CRLF
-        RTS
 
 * Z marks an edge on return. Only crossing a byte needs an address check.
 * The two extra entries have the same spacing as PNMONO/PRIGHT. A is the mask.
@@ -182,9 +176,3 @@ PNBIT   LSRA
         LDA     <PFIRST
         BITB    <PWIDE
 PNRET   RTS
-
-* PEEK(address)
-PEEK    JSR     GETADR
-        TFR     D,X
-        LDB     ,X
-        JMP     GIVB

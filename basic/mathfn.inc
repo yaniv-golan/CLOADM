@@ -74,13 +74,11 @@ FPR2    LDA     #5
         PULS    U
         BRA     FPR1
 FPR3    JMP     ,U
-* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
-PRTEND  CLR     <DEVNUM
-* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
-* any message (NEWLIN, at READY and ERROR). Uses X only.
-PRTOFF  LDX     #CHROUT
-        STX     <ZCHROUT+1
-        RTS
+* GIVUNS: D (unsigned) into FAC, a number
+GIVUNS  CLR     <FACSGN
+        CLR     <VALTYP
+        JMP     GIV1
+
 * POLY: FAC = c0 x^(n-1) + ... + c(n-1) for the variable x in FAC, the B coefficients packed at X (highest first)
 * A = the step from one coefficient to the next: 5, or 10 for every other one of the table.
 POLY    PSHS    D,X
@@ -146,7 +144,7 @@ FTR2A   CLR     ,X
         BRA     FTR2
 FTR3    TSTB
         BEQ     FTR9
-        LDA     #$FF            ; the mask of the B low bits
+        DECA                    ; FTRW returned A zero; start the mask at $FF
 FTR4    LSLA
         DECB
         BNE     FTR4
@@ -209,34 +207,20 @@ FLOG    TST     <FACSGN
         JSR     GIVABF
         JMP     LOGADD          ; combine e - 1/2 first, exactly
 
-* EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
-* EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
-FEXP    LDX     #EXPMAX         ; (no wait: EXP(2) takes 187 fields for 120 passes, the original's 177 [BB bb14b
-*                                time-math])
-        JSR     FCMPM
-        LBMI    OVERR           ; above 127 ln 2: ?OV ERROR
-        LDX     #EXPMIN
-        JSR     FCMPM
-        LBGT    FZERO           ; below -129 ln 2: 0
-EXP1    JSR     <ZFPRUN           ; t = x / ln 2, kept
-        FCB     F_MUL+K_ILN2,F_STO+1,0
-        JSR     FINT
-        JSR     INTCNV
-        PSHS    D               ; n, kept to the end (below -128 when x is near EXPMIN)
-        JSR     GIVABF          ; f = t - n
-        JSR     FPRUN           ; absolute call keeps the published $A000 boundary
-        FCB     F_SUBX+1,0
-        LDX     #EXP2TAB
-        LDD     #$0508
-        JSR     POLY
-        LDB     <FACEXP         ; x 2^n
-        CLRA
-        ADDD    ,S++
-        LBLE    FZERO
-        TSTA
-        LBNE    OVERR
-        STB     <FACEXP
-        RTS
+        INCLUDE "public.inc"
+
+FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
+
+* STR$(n): the number as PRINT shows it, without the space after
+STRS    JSR     <ZFNARGN
+        JSR     FOUT
+STRZ    CLRB                    ; the 0-terminated text at X as a string
+STZ1    TST     B,X
+        BEQ     STZ2
+        INCB
+        BRA     STZ1
+STZ2    JMP     STRCPY
+
 
 * SIN(x) in turns, as the original [BB bb10 fn-last-bit: every SIN, COS and TAN bit for bit; fn-trig-big]:
 * f = x / 2 pi less its INT (from 2^32 turns on f is 0: SIN(1E10) is 0; at 1E9 a sixteenth of a turn,

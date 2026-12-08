@@ -41,5 +41,12 @@ refuse('cassette.inc', source => source.replace(/^CMTAG([01])R\b/gm,
 // Bytes 5 and 6 of DRVEC are the two data bytes between DEVD1 and CFILL. Make byte 5 negative.
 refuse('cassette.inc', source => source.replace(/^(\s*FCB\s+)1,0$/m, '$1$FF,0'),
   'basic: DRVEC byte 5 no longer encodes the expected DRAW direction');
-console.log('basic production checks: four pins at ±1, three cassette return tags and one DRAW sign refused');
+// A branch operand supplies the first table byte. Move the table label by one byte without
+// changing any instruction or assembly placement; each release check must diagnose its own table.
+for (const label of ['DRLET', 'GPACT']) {
+  const alias = new RegExp(`^(${label}\\s+EQU\\s+\\*)-1\\b`, 'm');
+  assert.throws(() => buildBasic({ checks: 'production', edit: (name, source) => source.replace(alias, '$1') }),
+    { message: `basic: ${label} has the wrong shared branch displacement` });
+}
+console.log('basic production checks: four pins at ±1, three cassette return tags, one DRAW sign and both shared branch bytes refused');
 console.log('all production layout checks passed');

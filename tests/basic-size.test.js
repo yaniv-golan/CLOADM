@@ -48,9 +48,10 @@ check('neither: LAST runs on (what the rules prevent)', size(routines(noModule.f
 const b = buildBasic();
 const rs = routines(b.listing);
 const pl = b.listing.filter((l) => l.file === 'play.inc');
-const at = pl.findIndex((l) => /^PLD5\b/.test(l.src));
+const at = pl.findIndex((l) => /^FSQR\b/.test(l.src));
 const byHand = pl.slice(at).reduce((s, l) => s + (l.bytes ? l.bytes.length : 0), 0);
-check('PLD5, play.inc\'s last routine, holds play.inc\'s last bytes only', at >= 0 && size(rs, 'PLD5') === byHand && byHand < 16, `${size(rs, 'PLD5')} (by the listing ${byHand})`);
+check('FSQR, play.inc\'s last routine, holds play.inc\'s last bytes only', at >= 0 && size(rs, 'FSQR') === byHand && byHand < 16, `${size(rs, 'FSQR')} (by the listing ${byHand})`);
+check('PLD5 still counts only TFR D,X and RTS', size(rs, 'PLD5') === 3, String(size(rs, 'PLD5')));
 for (const [t, file] of [['KWSTMT', 'tokens.inc'], ['KWFUNC', 'tokens.inc'], ['STMTDS', 'tokens.inc'], ['FUNCDS', 'funcds.inc']]) {
   check(`${file}'s ${t} is a routine of its own`, rs.some((r) => r.name === t && r.file === file && r.size > 0));
 }
@@ -68,9 +69,13 @@ check('the budget: free is the gap from the code\'s end to the vectors', g.free 
 check('four bytes remain free immediately before the reserved vector area',
   b.symbols.get('ROMEND') <= 0xBFEC && b.rom.subarray(0x3FEC, 0x3FF0).every(v => v === 0xFF),
   `ROMEND $${b.symbols.get('ROMEND').toString(16)}`);
-const fetchRoom = b.symbols.get('FETCHROOM') - 0x8000;
-check('both FETCHROOM bytes remain $FF',
-  b.rom[fetchRoom] === 0xFF && b.rom[fetchRoom + 1] === 0xFF);
+const exsn = b.symbols.get('EXSN'), fishRoom = b.symbols.get('FISHROOM');
+check('EXSN holds the two-byte JMP through the syntax-error RAM hook',
+  b.rom[exsn - 0x8000] === 0x0E &&
+  b.rom[exsn - 0x8000 + 1] === b.symbols.get('ZSNERR'));
+check('three unoccupied bytes at $83ED are available for the Fishy Business entry',
+  fishRoom === 0x83ED && !inRom.some(l => l.addr < fishRoom + 3 && l.addr + l.bytes.length > fishRoom) &&
+  b.rom.subarray(fishRoom - 0x8000, fishRoom - 0x8000 + 3).every(v => v === 0xFF));
 // nothing of ours but the jumps and the table's words lies in the reserved spans: every line placed there is a JMP,
 // an FDB or an RMB (the listing, line by line)
 const inReserved = b.listing.filter((l) => l.bytes && l.bytes.length && [[0x8006, 0x802A], [0xA000, 0xA00E]].some(([s, e]) => l.addr < e && l.addr + l.bytes.length > s));

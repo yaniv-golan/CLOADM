@@ -219,6 +219,10 @@ function buildBasic({ defines = {}, edit = SAME, checks } = {}) {
       const address = res.symbols.get(label);
       if (address == null || (address & mask) !== bits) throw new Error(`basic: ${label} has the wrong cassette return-address tag`);
     }
+    // The leading byte of each table is also the displacement of an executed BRA.
+    for (const [label, first] of [['DRLET', 0x55], ['GPACT', res.symbols.get('T_PSET')]]) {
+      if (rom[res.symbols.get(label) - ROM_AT] !== first) throw new Error(`basic: ${label} has the wrong shared branch displacement`);
+    }
     // DRSGN doubles each byte and tests zero and carry. Its ten direction bytes overlap cassette code.
     const vector = res.symbols.get('DRVEC') - ROM_AT;
     const directions = [-1, -1, 0, 1, 1, 1, 0, -1, -1, -1];

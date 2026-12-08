@@ -464,33 +464,37 @@ USPOWT  DEC     ,S
         INCLUDE "sound.inc"
         INCLUDE "play.inc"
         INCLUDE "printer.inc"
-        INCLUDE "public.inc"
+
+* EXP(x): t = x / ln 2 (rounded), n = INT(t), f = t - n, e^x = 2^n 2^f: base 2, as the original (its
+* EXP(11.5129255) is 100000.00344849, the rounding of t showing in the low digits) [BB bb2 fn-sqr-bits]
+FEXP    LDX     #EXPMAX         ; (no wait: EXP(2) takes 187 fields for 120 passes, the original's 177 [BB bb14b
+*                                time-math])
+        JSR     FCMPM
+        LBMI    OVERR           ; above 127 ln 2: ?OV ERROR
+        LDX     #EXPMIN
+        JSR     FCMPM
+        LBGT    FZERO           ; below -129 ln 2: 0
+EXP1    JSR     <ZFPRUN           ; t = x / ln 2, kept
+        FCB     F_MUL+K_ILN2,F_STO+1,0
+        JSR     FINT
+        JSR     INTCNV
+        PSHS    D               ; n, kept to the end (below -128 when x is near EXPMIN)
+        JSR     GIVABF          ; f = t - n
+        JSR     FPRUN           ; absolute call keeps the published $A000 boundary
+        FCB     F_SUBX+1,0
+        LDX     #EXP2TAB
+        LDD     #$0508
+        JSR     POLY
+        LDB     <FACEXP         ; x 2^n
+        CLRA
+        ADDD    ,S++
+        LBLE    FZERO
+        TSTA
+        LBNE    OVERR
+        STB     <FACEXP
+        RTS
+
         INCLUDE "tokens.inc"
-
-
-
-* STR$(n): the number as PRINT shows it, without the space after
-STRS    JSR     <ZFNARGN
-        JSR     FOUT
-STRZ    CLRB                    ; the 0-terminated text at X as a string
-STZ1    TST     B,X
-        BEQ     STZ2
-        INCB
-        BRA     STZ1
-STZ2    JMP     STRCPY
-
-FPOPS   FDB     MOVMF,MOVFM,FMULX,FADDX,FDIVR,FDIVX,FSUBX
-
-* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
-* is not a square root rounded once.
-FSQR    JSR     <ZFPRUN
-        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
-        JMP     PW5
-
-* PUT's actions: each a truth table, bit (2 x the array's bit + the screen's bit) the new bit
-GPACT   FCB     T_PSET,%1100,T_PRESET,%0011,T_AND,%1000,T_OR,%1110,T_NOT,%0101,0
-
-DRLET   FCC     "UERFDGLH"      ; the directions, an eighth of a turn apart clockwise
 
 ROMEND  RMB     0
 

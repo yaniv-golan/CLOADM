@@ -100,14 +100,13 @@ NEWLIN  JSR     PRTEND          ; (READY and ERROR: their text on the screen, an
         ANDA    #31
         PULS    A               ; (the flags stay)
         BNE     CRLF
-        RTS
+PRTSD   RTS
 
 * PRTSTR: print the 0-terminated string at X; X ends past the 0
 PRTSTR  LDA     ,X+
         BEQ     PRTSD
         JSR     <ZCHROUT
         BRA     PRTSTR
-PRTSD   RTS
 * PRMSG: print the 0-terminated text that follows the call; the code after the text goes on. Uses A, X.
 PRMSG   PULS    X
         BSR     PRTSTR

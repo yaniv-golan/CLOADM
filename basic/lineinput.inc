@@ -22,10 +22,6 @@ LI1     JSR     KEYWT
         STA     ,X+
 LIECHO  JSR     <ZCHROUT
         BRA     LI1
-LIBS    CMPX    #LINBUF
-        BEQ     LI1
-        LEAX    -1,X
-        BRA     LIECHO
 LIKILL  CMPX    #LINBUF
         BEQ     LI1
         LEAX    -1,X
@@ -34,6 +30,17 @@ LIKILL  CMPX    #LINBUF
         BRA     LIKILL
 LICLR   JSR     CLS
         BRA     LISTART
+* TIMER: the fields counted since it was last set (50 a second); TIMER = n sets it [UM]
+TIMERF  LDD     TIMER
+        BRA     MEMGIV
+
+* Space for the Fishy Business entry. The preceding TIMER function always branches away.
+FISHROOM RMB    3
+
+LIBS    CMPX    #LINBUF
+        BEQ     LI1
+        LEAX    -1,X
+        BRA     LIECHO
 * the line ends: ENTER (C clear) or BREAK (C set); D = its length, X = LINBUF
 LIEND   PSHS    A
         CLR     ,X

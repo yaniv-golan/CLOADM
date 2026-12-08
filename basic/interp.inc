@@ -22,23 +22,6 @@ MAINLN  LDD     #$FFFF          ; (EDIT's line comes in here)
         JSR     <ZLINGET          ; a line number: BINVAL
         JSR     EDLINE          ; store, replace or delete the line
         BRA     MAIN
-DIRECT  LDX     <TXTPTR
-        LEAX    -1,X
-        STX     <TXTPTR
-        BRA     NEWST1
-
-* NEWSTT: the next statement. Statements are called from here and return here (RTS) with the text pointer
-* on the character after them; the stack below this point holds only FOR and GOSUB frames. A statement that
-* jumps (GOTO and the others) points the text pointer at the byte before a line's text and sets JMPFLG.
-NEWSTT  LDX     <TXTPTR
-        LDA     ,X
-        BEQ     NEWEOL
-        CMPA    #':'
-        BEQ     NEWST1
-        CMPA    #T_ELSE         ; the end of a THEN part: the rest of the line is skipped
-        BNE     EXSN            ; something after a complete statement (the ?SN shared)
-        JSR     REM
-        BRA     NEWSTT
 NEWEOL  JSR     DIRCHK
         BEQ     DIREND          ; the end of a direct line
         LDD     1,X             ; the next line's link: 0 is the end of the program
@@ -53,28 +36,6 @@ NEWST1  JSR     $01A3           ; a following colon or numbered line
         JSR     BRKTST
         BCC     NEWST2
         JMP     STOPBK
-NEWST2  LDX     #TMPDSC         ; RSTTMP
-        STX     <TEMPPT
-        STS     <FRMSP          ; the stack and the text where this statement starts (BREAK in INPUT)
-        LDX     <TXTPTR
-        STX     <STMTXT
-        JSR     <ZCHRGET
-        BSR     EXECST
-        TST     <JMPFLG
-        BEQ     NEWSTT
-NEWJMP  CLR     <JMPFLG
-        BRA     NEWTRC
-DIREND  JMP     READY
-PRGEND  JSR     END1            ; the end of the program is an END: CONT there ends again [BB bb1 flow-cont]
-* TRON: each line's number in brackets as it starts [UM]
-TRCPRT  LDA     #'['
-        JSR     <ZCHROUT
-        LDD     <CURLIN
-        JSR     LINPRT
-        LDA     #']'
-        JSR     <ZCHROUT
-        BRA     NEWST1
-
 * EXECST: run the statement starting with A (CHRGET's flags)
 EXECST  BEQ     EXRTS           ; an empty statement
         JSR     $019A           ; the next statement
@@ -88,8 +49,46 @@ EXECST  BEQ     EXRTS           ; an empty statement
         LDX     A,X
         JSR     <ZCHRGET        ; past the token
         JMP     ,X
+NEWST2  LDX     #TMPDSC         ; RSTTMP
+        STX     <TEMPPT
+        STS     <FRMSP          ; the stack and the text where this statement starts (BREAK in INPUT)
+        LDX     <TXTPTR
+        STX     <STMTXT
+        JSR     <ZCHRGET
+        BSR     EXECST
+        TST     <JMPFLG
+        BEQ     NEWSTT
+NEWJMP  CLR     <JMPFLG
+        BRA     NEWTRC
+* NEWSTT: the next statement. Statements are called from here and return here (RTS) with the text pointer
+* on the character after them; the stack below this point holds only FOR and GOSUB frames. A statement that
+* jumps (GOTO and the others) points the text pointer at the byte before a line's text and sets JMPFLG.
+NEWSTT  LDX     <TXTPTR
+        LDA     ,X
+        BEQ     NEWEOL
+        CMPA    #':'
+        BEQ     NEWST1
+        CMPA    #T_ELSE         ; the end of a THEN part: the rest of the line is skipped
+        BNE     EXSN            ; something after a complete statement (the ?SN shared)
+        JSR     REM
+        BRA     NEWSTT
+DIRECT  LDX     <TXTPTR
+        LEAX    -1,X
+        STX     <TXTPTR
+        BRA     NEWST1
+
+DIREND  JMP     READY
+PRGEND  JSR     END1            ; the end of the program is an END: CONT there ends again [BB bb1 flow-cont]
+* TRON: each line's number in brackets as it starts [UM]
+TRCPRT  LDA     #'['
+        JSR     <ZCHROUT
+        LDD     <CURLIN
+        JSR     LINPRT
+        LDA     #']'
+        JSR     <ZCHROUT
+        BRA     NEWST1
+
 EXLET   JMP     LET
-EXSN    JMP     <ZSNERR
 EXEXT   CMPA    #$FF
         BNE     EXSN
 EXFUNC  JSR     <ZCHRGET        ; a function name as a statement: TIMER = n
@@ -123,7 +122,7 @@ CGFLAG  CMPA    #T_ELSE         ; ELSE ends a statement too
         SUBA    #'0'
         SUBA    #-'0'           ; C set for '0'-'9', Z set for 0; A unchanged
 CG2     RTS
-FETCHROOM RMB   2               ; room for a lower-bank hook after CG2's return
+EXSN    JMP     <ZSNERR
 
 * CHKCOM: CHRGOT, and Z set for a ','
 CHKCOM  JSR     <ZCHRGOT
@@ -409,7 +408,10 @@ TROFF   CLRA
 TROF1   STA     <TRCFLG
         RTS
 
-* GIVUNS: D (unsigned) into FAC, a number
-GIVUNS  CLR     <FACSGN
-        CLR     <VALTYP
-        JMP     GIV1
+* PRTEND: the output back on the screen and DEVNUM 0 (LLIST's end; NEWLIN, so READY and ERROR too)
+PRTEND  CLR     <DEVNUM
+* PRTOFF: output back to the screen (ZCHROUT to CHROUT), after LLIST or PRINT #-2 sent it to the printer, and before
+* any message (NEWLIN, at READY and ERROR). Uses X only.
+PRTOFF  LDX     #CHROUT
+        STX     <ZCHROUT+1
+        RTS

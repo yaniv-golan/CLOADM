@@ -14,6 +14,9 @@
 *   MSNUM   a number: =var; or decimal digits, 0-255 (?FC ERROR beyond) [OWN; BB]: D, C set if there was none (D 0)
 * Errors: anything wrong in the string (a ';' missing after a name, too long a number): ?FC ERROR [BB].
 
+* NTLET: the note number (1-12, C = 1) of the letters A-G
+NTLET   FCB     10,12,1,3,5,6,8
+
 * MSGET: the next character into A; C set if there is none (keeps B)
 MSGET   LDA     <MSCNT
         SUBA    #1

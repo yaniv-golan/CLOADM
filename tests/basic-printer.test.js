@@ -151,7 +151,7 @@ const brk = (rom) => {
 {
   const g = brk(built.rom);
   check('BREAK and an error in LLIST: no empty row, PEEK(111) 0 after each', g.ok, JSON.stringify(g.t));
-  const m = brk(mutant('mathfn.inc', 'PRTEND  CLR     <DEVNUM\n', 'PRTEND  NOP\n        NOP\n'));
+  const m = brk(mutant('interp.inc', 'PRTEND  CLR     <DEVNUM\n', 'PRTEND  NOP\n        NOP\n'));
   check('mutant "PRTEND leaves DEVNUM": PEEK(111) is not 0 after BREAK', !m.ok, JSON.stringify(m.t));
 }
 // PRINT #-23 is ?DN ERROR, as for any other device but -1 and -2 [OWN]

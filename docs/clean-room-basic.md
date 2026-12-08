@@ -548,6 +548,8 @@ These are hard rules for everyone who works on this ROM.
 
 * **Fidelity pass 18.** The gapped CLOADM regression loads two data blocks over `$012E` with values `$00`, `$B4` and `$FF`. It checks the loaded bytes and observes the motor relay after each block. The production-check test applies edits to the same layout and checks as a release assembly, including the four fixed entries, the cassette return-address tags and the ten DRAW direction signs.
 
+* **Size pass 18.** Sharing a return and three table bytes, using the note-table pointer for a two-byte call to MSGET, and initializing the fraction mask with DECA recover six occupied bytes. Five extend the tail. Together with the two bytes previously free after the character-fetch return, the sixth makes a three-byte slot at `$83ED` for Fishy Business. DRAW and PUT each read their first table byte from a branch displacement. The production builder checks those two bytes. The relation table ends on the first keyboard range byte.
+
 ## 3. Memory map
 
 At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` (COLDMID) and U = `$0600` (the initial graphics page). Before that table was introduced the values were `$0000` and `$00AB`. Machine code can observe both, including saved copies on the stack.
@@ -559,7 +561,8 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$8000-$8005` | a `JMP` to the keyboard poll at `$BBE5`, so that `$8000-$8001` read `$7E $BB`, CROSS-LIB's sign of a Dragon [third-party interface: CROSS-LIB's Dragon detection; otherwise its games scan a CoCo keyboard]; `$8003-$8005` `$FF`. Nothing is published there [DOC] (`PRTOFF`, there before, is in `screen.inc`) |
 | `$8006-$8029` | the published entry points, a 3-byte jump each [DOC pp. 4-5]: a `JMP` to our routine where it does what the page says, `$FF` where none of ours does (the table below; `tests/basic-entry.test.js`) |
 | `$802A-...` | the modules, in the order of section 4, packed, around the table at `$A000` |
-| `$85E5-$85E6` | In the current build, two free bytes follow the character-fetch return (`FETCHROOM`). A space branches to the same RAM fetch jump as matched punctuation. |
+| `$83ED-$83EF` | In the current build, three unoccupied bytes (`FISHROOM`) can hold a fixed-address jump for Fishy Business. |
+| `$85E5-$85E6` | In the current build, `EXSN` jumps through the syntax-error RAM hook here. |
 | `$860C` | In the current build, one free byte (`LINROOM`) precedes the line-number reader. |
 | `$9D3C` | In the current build, one free byte lies between the interrupt return and the fixed game IRQ entry. |
 | `$9D3D` | The production build checks that the game field IRQ entry, `GAMEIRQ`, stays here. The interrupt targets below give its observable behavior. |
@@ -568,8 +571,8 @@ At the first direct-mode `EXEC`, the table-driven cold start leaves Y = `$0099` 
 | `$B469` | The production build checks that the game FIRQ return, `GAMEFIR`, stays here. |
 | `$BA77`, `$BA79` | pinned (`basic/clsfill.inc`, placed as `$BBE5` is, below): `CLSDEF`, `LDB #$60`, falling into `CLSB`, `TFR B,A` and `JMP CLSC`: the text screen cleared with B (`$BA79`) or the default (`$BA77`), the cursor home [third-party interface: the CMOC C compiler's Dragon library, `src/stdlib/cls.c:66`, `jsr $BA79 ; takes byte to clear with in B`, and CLS with no argument at `$BA77`; on the original, 512 writes of B to `$0400-$05FF` and `$88-$89` at `$0400` [BB]]. The `EXP` range constants (`EXPMIN`, `EXPMAX`) and the two-byte SOUND error jump now fill the space up to this entry. |
 | `$BBE2-$BBE4`, `$BBE5` | `ABS` occupies the three bytes immediately before `KBPOLL`, the pinned `JMP KEYIN` that third-party programs call at `$BBE5` [Dig-It, StoneRaiderII.asm, and the 1983 Blitz type-in]. The production build allows up to eight bytes of padding before `ABS` and fails if it cannot place the pair. In the current layout the preceding routine ends immediately before `ABS`. `tests/basic-fixed-entries.test.js` checks the published call. |
-| `$BFCD-$BFE9` | In the current build, the ten-byte square-root entry (`FSQR`), PUT's action table (`GPACT`) and the DRAW direction letters (`DRLET`) end immediately before `ROMEND`. |
-| `$BFEA-$BFEF` | In the current build, six contiguous bytes are free. Two are available through `$BFEB`. The four at `$BFEC-$BFEF` stay free. |
+| `$BDC6-$BFE4` | In the current build, the two keyword spelling tables and statement dispatch table end immediately before `ROMEND`. |
+| `$BFE5-$BFEF` | In the current build, eleven contiguous bytes are free. Seven are available through `$BFEB`. The four at `$BFEC-$BFEF` stay free. |
 | `$BFF2-$BFFF` | the seven MC6809 hardware vectors (the SAM maps `$FFF2-$FFFF` here [HW]). The preceding word at `$BFF0-$BFF1` is reserved for the HD6309 trap at `$FFF0` on the 6309 CPU options. |
 
 Dig-It installs these operands in its RAM interrupt vectors. Fishy Business and Gridrunner load the same jump instructions from cassette.

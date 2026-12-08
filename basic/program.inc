@@ -159,6 +159,8 @@ RESTOR  LDD     <TXTTAB
 *    The two-byte compare takes five cycles.
 * The whole map, contact by contact, is written out in tests/basic-key-strobe.test.js (its plain and shifted arrays),
 * which checks these tables against it.
+* Relation masks (>, =, <). The < mask and first keyboard range end are both one.
+RELBIT  FCB     4,2
 KENDKEY FCB     1,12,16,17,32,43
         FCB     44,45,46,47,48,49,50,51,56
 KSHIFT  FCB     $00,$20,$30,$03,$50,$70
@@ -182,8 +184,11 @@ NTPER   FDB     (NOTEP*2*110218/65536+1)/2      ; C
         FDB     (NOTEP*2*65536/65536+1)/2       ; A
         FDB     (NOTEP*2*61858/65536+1)/2       ; A#
         FDB     (NOTEP*2*58386/65536+1)/2       ; B
-* NTLET: the note number (1-12, C = 1) of the letters A-G
-NTLET   FCB     10,12,1,3,5,6,8
+* FZERO: clear the floating-point accumulator.
+FZERO   CLR     <FACEXP
+        CLR     <FACSGN
+        CLR     <FACEXT
+        RTS
 
 * PLINIT: PLAY's defaults [UM; BB], then the temporary strings freed (CLRVAR's last step, which calls it)
 PLINIT  LDD     #3*256+4

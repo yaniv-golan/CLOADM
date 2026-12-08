@@ -61,7 +61,6 @@ ER2     CMPA    #T_GT           ; >, = and < are three tokens in a row
         JSR     <ZCHRGET
         BRA     ER2
 EXTYPE  JMP     TMERR
-RELBIT  FCB     4,2,1           ; the bits of >, =, <
 ER6     TSTB
         BEQ     EVRTS
         PSHS    B

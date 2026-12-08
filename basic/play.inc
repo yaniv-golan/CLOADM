@@ -172,7 +172,7 @@ PYN     BSR     PBYTE
         BRA     PYNOTE
 PYLET   LDX     #NTLET
         LDB     A,X
-        JSR     MSGET
+        JSR     <<MSGET-NTLET,X  ; X points at the seven note letters
         BCS     PYNOTE
         CMPA    #'-'
         BEQ     PYFL
@@ -238,54 +238,19 @@ PYN5    SUBB    2,S             ; y's remainder on the grid
         PULS    D
         JMP     TONE
 
+* PLDUR and PLDTWO use these workspace bytes in printer.inc.
+PLCOUNT EQU     USKIND
+PLDIVIS EQU     USEXP
+
 * PYEND: sound off, then the volume's high level on the DAC, unheard: where the next sound starts from [BB bb2
 * snd-audio: sound off after PLAY; snd-play-volume v1, v0: the next PLAY starts from the last one's high level]
 PYEND   JSR     SNDOFF
         BSR     PLEVS
         STA     PIA1A
         RTS
-* PLEVS: the volume's levels, A high (126 + v) and B low (126 - v), bits 0-1 clear [OWN; BB the levels]
-PLEVS   LDD     #(VMID+2)*256+VMID+2 ; the default is between two V settings
-        ADDA    <PLVOL
-        SUBB    <PLVOL
-        ANDA    #$FC
-        ANDB    #$FC
-        RTS
 
-* PLDUR is a leaf. Its counter and divisor borrow USKIND and USEXP only
-* during that call. MSDEP and MSPTR stay live across it.
-PLCOUNT EQU     USKIND
-PLDIVIS EQU     USEXP
-* Two dots add two halves of the undotted length [BB bb16]. Keep the
-* established successive-halves rule for longer, unmeasured spellings.
-PLDTWO  PSHS    B
-        ANDB    #$FE
-        ADDB    ,S+
-        BCC     PLDHOLD
-        LDB     #255
-PLDHOLD CLRA                    ; retain the two setup iterations in the timing
-        BRA     PLD3
-PLDUR   STA     <PLCOUNT
-        LDA     <PLTMP
-        MUL
-        STD     <PLDIVIS
-        LDD     #PLAYW-1
-        LDX     #0
-PLDIV   LEAX    1,X
-        SUBD    <PLDIVIS
-        BCC     PLDIV
-        TFR     X,D
-        LDA     <PLCOUNT
-        CMPA    #2
-        BEQ     PLDTWO
-        TFR     B,A
-PLD3    DEC     >PLCOUNT        ; seven cycles as for the former stack counter
-        BMI     PLD4
-        LSRA
-        STA     <PLDIVIS
-        ADDB    <PLDIVIS
-        BCC     PLD3
-PLDCAP  LDB     #255
-PLD4    CLRA
-PLD5    TFR     D,X
-        RTS
+* SQR(x): x^.5, through ^'s EXP(.5 LOG x) [BB]: the original prints SQR(1E10) as 99999.9999 (bb1, fn-math), so it
+* is not a square root rounded once.
+FSQR    JSR     <ZFPRUN
+        FCB     F_STO+6,F_LD+K_HALF,F_STO+5,F_LD+6,0
+        JMP     PW5

@@ -42,11 +42,15 @@ MEM     LEAX    4,S             ; (the original's MEM with its string space at 3
         TFR     X,D
         SUBD    <ARYEND
 MEMGIV  JMP     GIVUNS
-* TIMER: the fields counted since it was last set (50 a second); TIMER = n sets it [UM]
-TIMERF  LDD     TIMER
-        BRA     MEMGIV
 
 ERRTAB  FCC     "NFSNRGODFCOVOMULBSDD/0IDTMOSLSSTCNUFFDAODNIOFMNOIEDSNE"
+
+* PRTIN: print " IN " and the line number in D
+PRTIN   PSHS    D
+        JSR     PRMSG
+        FCN     " IN "
+        PULS    D
+        JMP     LINPRT
 
 SNERR   LDB     #ERR_SN
         FCB     $8C             ; (CMPX #: skips the next LDB)
@@ -104,9 +108,14 @@ ERRTAIL
 ERR1    JSR     CRLF
         BRA     READY
 
-* PRTIN: print " IN " and the line number in D
-PRTIN   PSHS    D
-        JSR     PRMSG
-        FCN     " IN "
-        PULS    D
-        JMP     LINPRT
+* USEOL: PRINT USING's new line at its end, unless the item list ended with ; or , (USANY cleared there: using.inc's
+* US6).
+USEOL   TST     <USANY
+        LBNE    CRLF
+        RTS
+
+* PEEK(address)
+PEEK    JSR     GETADR
+        TFR     D,X
+        LDB     ,X
+        JMP     GIVB

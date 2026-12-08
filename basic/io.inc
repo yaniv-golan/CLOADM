@@ -198,9 +198,3 @@ INLINE  TST     <ITMCOL         ; (a record from the tape)
         JSR     LINEIN
         LBCS    STOPIN
         RTS
-
-* FZERO: clear the floating-point accumulator.
-FZERO   CLR     <FACEXP
-        CLR     <FACSGN
-        CLR     <FACEXT
-        RTS
